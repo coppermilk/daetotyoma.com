@@ -23,7 +23,7 @@ const master = videoById('7631970817374440726');
   <PhotoSection title="«Yeah, It’s Inosuke»" kicker="Премьера · Австрия, январь 2026" phoneCols={2}>
     <Fragment slot="text">Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} вышел в ограниченный прокат в Австрии 21 января 2026 года. [Где был показ и что вы почувствовали, когда погас свет и на экране появился ваш кадр.] <a class="watch" href={film.letterboxd} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
     <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 100vw, (max-width: 900px) 50vw, 384px" />
-    <PhotoSlot ratio="3/4" label="Тёма у афиши в кинотеатре" immich={5} />
+    <PhotoSlot ratio="3/4" src="assets/photos/pr-poster.jpg" position="0% 50%" label="Тёма у афиши в кинотеатре" immich={5} />
     <PhotoSlot ratio="3/4" label="Тёма с командой в зале" immich={5} />
   </PhotoSection>
 
@@ -31,8 +31,8 @@ const master = videoById('7631970817374440726');
   <PhotoSection title="«Дьявол носит Prada»" phoneCols={2}>
     <Fragment slot="text">Офис Runway, ледяной взгляд и одно фирменное «Это всё». Миранда Пристли в моём исполнении — и краткий пересказ сиквела. <a class="watch" href={prada.url} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
     <PhotoSlot ratio="3/4" src="assets/miranda.jpg" label="Тёма в образе Миранды Пристли" sizes="(max-width: 520px) 100vw, (max-width: 900px) 50vw, 384px" />
-    <PhotoSlot ratio="3/4" label="Тёма — Миранда и сумка" immich={6} />
-    <PhotoSlot ratio="3/4" label="Тёма — пересказ «Дьявол носит Prada 2»" immich={6} />
+    <PhotoSlot ratio="3/4" src="assets/photos/cover-miranda-bag.jpg" label="Тёма — Миранда и сумка" immich={6} />
+    <PhotoSlot ratio="3/4" src="assets/photos/pr-prada2.jpg" position="0% 50%" alt="Тёма у афиши фильма «Дьявол носит Prada 2»" label="Тёма — пересказ «Дьявол носит Prada 2»" immich={6} />
   </PhotoSection>
 
   <Divider />
@@ -46,9 +46,9 @@ const master = videoById('7631970817374440726');
   <Divider />
   <PhotoSection title="«Мастер и Маргарита»" phoneCols={2}>
     <Fragment slot="text">Воланд и Бегемот снова в Москве — и, как выяснилось, сосед был вкусный. <a class="watch" href={master.url} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
-    <PhotoSlot ratio="3/4" label="Тёма — Воланд" immich={6} />
-    <PhotoSlot ratio="3/4" label="Тёма — Бегемот" immich={6} />
-    <PhotoSlot ratio="3/4" label="Тёма на Патриарших" immich={6} />
+    <PhotoSlot ratio="3/4" src="assets/photos/pr-woland.jpg" label="Тёма — Воланд" immich={6} />
+    <PhotoSlot ratio="3/4" src="assets/photos/pr-begemot.jpg" position="50% 0%" alt="Тёма в смокинге с чёрным котом" label="Тёма — Бегемот" immich={6} />
+    <PhotoSlot ratio="3/4" src="assets/photos/pr-patriarshy.jpg" position="50% 0%" alt="Тёма в чёрном костюме с тростью на скамейке в парке" label="Тёма на Патриарших" immich={6} />
   </PhotoSection>
 
   <Divider />

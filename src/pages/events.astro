@@ -17,24 +17,24 @@ import Cta from '../components/Cta.astro';
   <PhotoSection title="[Показ «Yeah, It’s Inosuke»] — [город, дата]">
     <Fragment slot="text">[Как прошёл показ, кто пришёл, что сказали зрители после фильма.]</Fragment>
     <PhotoSlot ratio="4/3" label="Тёма в зале перед показом" immich={5} />
-    <PhotoSlot ratio="4/3" label="Тёма с командой фильма" immich={5} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
     <PhotoSlot ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
   </PhotoSection>
 
   <Divider />
   <PhotoSection title="[Фан-фест или косплей-событие] — [город, дата]">
     <Fragment slot="text">[Как вы туда попали, в каком образе были и что показали подписчикам.]</Fragment>
-    <PhotoSlot ratio="4/3" label="Тёма в косплее" immich={10} />
-    <PhotoSlot ratio="4/3" label="Тёма с подписчиками" immich={10} />
-    <PhotoSlot ratio="4/3" label="Тёма на сцене или у фотозоны" immich={10} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма с подписчиками" immich={10} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
   </PhotoSection>
 
   <Divider />
   <PhotoSection title="Хеллоуин">
     <Fragment slot="text">Праздничный спецвыпуск в образе — «приходите почаще». [Добавьте пару кадров со съёмки.]</Fragment>
-    <PhotoSlot ratio="4/3" label="Тёма в хеллоуинском образе" immich={11} />
-    <PhotoSlot ratio="4/3" label="Тёма: грим" immich={11} />
-    <PhotoSlot ratio="4/3" label="Тёма: кадр из выпуска" immich={11} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-halloween.jpg" position="50% 28%" alt="Тёма — Дамблдор с тыквой" label="Тёма в хеллоуинском образе" immich={11} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
+    <PhotoSlot ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
   </PhotoSection>
 
   <Divider />
