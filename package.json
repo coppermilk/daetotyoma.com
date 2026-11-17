@@ -13,7 +13,8 @@
     "check": "astro check",
     "todo": "node scripts/todo.mjs",
     "og": "node scripts/og.mjs",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "immich": "node scripts/immich.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.5",

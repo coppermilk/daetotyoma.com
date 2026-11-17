@@ -108,3 +108,4 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
   полосы главной в 2 колонки по 220px, сетки в 1–2 колонки.
 - Шрифты свои (Fontsource, в `BaseLayout`), к Google с устройства зрителя запросов нет.
 - Деплой: `docs/DEPLOY.md`. Домен задаётся полем `site` в `astro.config.mjs`.
+- Фото из Immich: `scripts/immich.mjs` (см. README, раздел «Поиск фото в Immich»); адрес и ключ только в `.immich.env`, который в .gitignore.
