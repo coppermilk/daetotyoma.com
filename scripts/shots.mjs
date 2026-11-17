@@ -10,7 +10,7 @@
  * и проверки: нет горизонтальной прокрутки на 390, у всех <img> есть alt, внутренние ссылки
  * ведут на существующие файлы, на странице есть title, description и og:image.
  */
-import { createRequire } from 'node:module';
+import { loadPlaywright } from './lib/browser.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,15 +18,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Playwright берём откуда есть: из проекта, из глобальных модулей (NODE_PATH) или через import.
-async function loadPlaywright() {
-  for (const from of [import.meta.url, path.join(process.cwd(), 'x.js')]) {
-    try { return createRequire(from)('playwright'); } catch {}
-  }
-  try { return await import('playwright'); } catch {}
-  console.error('Не найден playwright. Поставьте: npm i -D playwright && npx playwright install chromium');
-  process.exit(1);
-}
 const { chromium } = await loadPlaywright();
 const dist = path.join(root, 'dist');
 const outDir = process.env.SHOTS_DIR || path.join(root, '.shots');
@@ -100,7 +91,7 @@ for (const pg of pages) {
       title: document.title,
       description: document.querySelector('meta[name="description"]')?.content ?? '',
       ogImage: document.querySelector('meta[property="og:image"]')?.content ?? '',
-      brackets: (document.body.innerText.match(/\[[^\]]+\]/g) || []).length,
+      brackets: ((document.querySelector('main')?.innerText ?? '').match(/\[[^\]]+\]/g) || []).length,
     }));
     const shot = path.join(outDir, `${pg.etalon}-site-${vp.name}.png`);
     await page.screenshot({ path: shot, fullPage: true });
@@ -125,6 +116,22 @@ for (const pg of pages) {
 
 await browser.close();
 server.close();
+
+// Сверка с docs/TODO.md: сумма скобок на страницах (на 1440) должна совпадать с числом в файле
+const todoFile = path.join(root, 'docs', 'TODO.md');
+const totalBrackets = rows.filter((r) => r.vp === '1440').reduce((n, r) => n + r.brackets, 0);
+if (!only.length) {
+  const m = fs.existsSync(todoFile) && fs.readFileSync(todoFile, 'utf8').match(/Всего мест в скобках: (\d+)/);
+  if (!m) report('docs/TODO.md не найден или без итога — запустите npm run todo');
+  else if (Number(m[1]) !== totalBrackets) report(`docs/TODO.md устарел: в нём ${m[1]} мест в скобках, на страницах ${totalBrackets} — запустите npm run todo`);
+}
+
+// Шрифты: в dist должны быть woff2 и кириллические диапазоны в CSS
+const astroDir = path.join(dist, '_astro');
+const files = fs.existsSync(astroDir) ? fs.readdirSync(astroDir) : [];
+const css = files.filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(astroDir, f), 'utf8')).join('');
+if (!files.some((f) => f.endsWith('.woff2'))) report('в dist/_astro нет woff2 — шрифты не собрались');
+if (!/U\+0?400-/i.test(css)) report('в CSS нет кириллических диапазонов шрифтов');
 
 console.table(rows);
 if (problems.length) {
