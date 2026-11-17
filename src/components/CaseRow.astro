@@ -1,0 +1,28 @@
+---
+import PhotoSlot from './PhotoSlot.astro';
+/** Кейс коллаборации: тёмный слот 16/9 слева, название и текст справа. Фото подставляется полем src. */
+interface Props { index: number; title: string; src?: string | null; alt?: string }
+const { index, title, src = null, alt } = Astro.props;
+---
+<div class="case">
+  <div class="media">
+    <PhotoSlot ratio="16/9" dark label={`Тёма в коллаборации ${index}`} src={src} alt={alt} sizes="(max-width: 760px) 100vw, 400px" />
+  </div>
+  <div class="body">
+    <h3>{title}</h3>
+    <p><slot /></p>
+  </div>
+</div>
+
+<style>
+  .case { display: flex; flex-wrap: wrap; gap: 28px; align-items: center; }
+  .media { flex: 1 1 280px; min-width: 0; }
+  .body { flex: 2 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  h3 { font-family: var(--font-display); font-weight: 800; font-size: 22px; color: var(--ink); }
+  p { font-size: 17px; line-height: 1.6; color: var(--body); }
+
+  @media (max-width: 600px) {
+    .case { gap: 16px; }
+    h3 { font-size: 20px; }
+  }
+</style>
