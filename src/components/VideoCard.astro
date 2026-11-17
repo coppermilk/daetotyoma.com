@@ -30,6 +30,7 @@ const { video, slotLabel, coverAlt } = Astro.props;
       label={slotLabel ?? video.title}
       alt={coverAlt}
       immich={video.photo_slot_immich_query}
+      position="50% 0%"
       sizes="(max-width: 760px) 50vw, 280px"
     />
     <span class="views"><Icon name="play" size={14} />{formatViews(video.views)}</span>
