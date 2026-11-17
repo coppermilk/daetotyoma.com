@@ -1,0 +1,23 @@
+---
+/**
+ * Плеер по клику для карточек видео (TikTok и YouTube). Ссылка a.cover[data-src] без JS ведёт на видео,
+ * с JS клик заменяет обложку на iframe с адресом из data-src. Подключается в карточке, в страницу попадает один раз.
+ */
+---
+<script>
+  document.addEventListener('click', (event) => {
+    const target = event.target as Element | null;
+    const link = target?.closest<HTMLAnchorElement>('a.cover[data-src]');
+    if (!link || link.classList.contains('playing')) return;
+    event.preventDefault();
+    const iframe = document.createElement('iframe');
+    iframe.src = link.dataset.src ?? '';
+    iframe.title = link.dataset.title ?? 'Видео';
+    iframe.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+    iframe.setAttribute('allowfullscreen', '');
+    link.classList.add('playing');
+    link.replaceChildren(iframe);
+    link.removeAttribute('href');
+    link.setAttribute('role', 'presentation');
+  });
+</script>

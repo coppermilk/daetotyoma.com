@@ -11,6 +11,9 @@ export const nav = [
   { href: '/contact/', label: 'Контакты' },
 ] as const;
 
+/** Меню в два ряда, как у magicbymikaila.com: четыре пункта сверху, пять снизу. */
+export const navRows = [nav.slice(0, 4), nav.slice(4)] as const;
+
 const strip = (p: string) => p.replace(/\/+$/, '') || '/';
 
 /** Текущая ли это страница (слэш в конце не учитывается). */

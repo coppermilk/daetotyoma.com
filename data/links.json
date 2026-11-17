@@ -11,5 +11,9 @@
  "manager": {
   "name": "[Имя]",
   "email": "[почта менеджера]"
+ },
+ "youtube": {
+  "url": "",
+  "channel_id": ""
  }
 }

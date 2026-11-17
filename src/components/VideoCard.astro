@@ -1,12 +1,13 @@
 ---
 import PhotoSlot from './PhotoSlot.astro';
 import Icon from './Icon.astro';
+import PlayerScript from './PlayerScript.astro';
 import type { Video } from '../lib/data';
 import { formatViews } from '../lib/format';
 /**
  * Карточка видео: обложка 3/4 с бейджем просмотров и заголовок.
  * Без JS обложка и заголовок — ссылки на видео в TikTok. С JS клик по обложке
- * заменяет её плеером https://www.tiktok.com/player/v1/<id> прямо в карточке.
+ * заменяет её плеером https://www.tiktok.com/player/v1/<id> прямо в карточке (см. PlayerScript).
  */
 interface Props {
   video: Video;
@@ -22,6 +23,7 @@ const { video, slotLabel, coverAlt } = Astro.props;
     target="_blank"
     rel="noopener"
     data-embed={video.tiktok_id}
+    data-src={`https://www.tiktok.com/player/v1/${video.tiktok_id}?autoplay=1&rel=0`}
     data-title={`TikTok: ${video.title}`}
     aria-label={`Смотреть ${video.title}`}
   >
@@ -38,24 +40,7 @@ const { video, slotLabel, coverAlt } = Astro.props;
   <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>
 </article>
 
-<script>
-  // Плеер TikTok по клику: обложка остаётся ссылкой на TikTok, если JS не загрузился.
-  document.addEventListener('click', (event) => {
-    const target = event.target as Element | null;
-    const link = target?.closest<HTMLAnchorElement>('a.cover[data-embed]');
-    if (!link || link.classList.contains('playing')) return;
-    event.preventDefault();
-    const iframe = document.createElement('iframe');
-    iframe.src = `https://www.tiktok.com/player/v1/${link.dataset.embed}?autoplay=1&rel=0`;
-    iframe.title = link.dataset.title ?? 'TikTok';
-    iframe.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
-    iframe.setAttribute('allowfullscreen', '');
-    link.classList.add('playing');
-    link.replaceChildren(iframe);
-    link.removeAttribute('href');
-    link.setAttribute('role', 'presentation');
-  });
-</script>
+<PlayerScript />
 
 <style>
   .card { display: flex; flex-direction: column; gap: 12px; }

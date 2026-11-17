@@ -52,6 +52,10 @@ for (const route of ROUTES) {
 const totalBrackets = pages.reduce((n, p) => n + [...p.brackets.values()].reduce((a, b) => a + b, 0), 0);
 const totalSlots = pages.reduce((n, p) => n + p.slots.length, 0);
 const today = new Date().toLocaleDateString('ru-RU');
+const linksJson = JSON.parse(fs.readFileSync(path.join(root, 'data', 'links.json'), 'utf8'));
+const youtubeNote = linksJson.youtube?.channel_id
+  ? ''
+  : '- **YouTube** — `data/links.json`, поле `youtube.channel_id` (id канала вида UC…) и `youtube.url`. Пока пусто, блок «Длинные видео» на «Скетчах» скрыт.\n';
 
 let md = `# Что осталось заполнить
 
@@ -69,7 +73,7 @@ let md = `# Что осталось заполнить
 - **Превью ссылки (OG)** — сейчас \`public/og.jpg\` собрана из логотипа (\`npm run og\`). Когда будет картинка №14 из плана — заменить файл.
 - **Фавикон** — сейчас маска из логотипа (\`public/favicon.svg\`), картинка №16 из плана заменит её.
 - **Домен** — \`astro.config.mjs\`, поле \`site\` (сейчас https://daetotyoma.com). Платформа и запуск — \`docs/DEPLOY.md\`.
-- **Раз в квартал** — цифры в \`data/audience.json\` (главная, «Коллаборации») и просмотры в \`data/videos.json\`.
+${youtubeNote}- **Раз в квартал** — цифры в \`data/audience.json\` (главная, «Коллаборации») и просмотры в \`data/videos.json\`.
 
 ## Скобки по страницам
 `;

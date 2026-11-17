@@ -28,3 +28,12 @@ export function statsMonth(source: string): string {
   if (!m) return '';
   return `${MONTHS[Number(m[2]) - 1]} ${m[3]}`;
 }
+
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+/** ISO-дата → «5 ноября 2026». */
+export function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}`;
+}

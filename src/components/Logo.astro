@@ -4,11 +4,12 @@
  * Все размеры — доли переменной --u (в эталоне 150px), поэтому на телефоне логотип
  * уменьшается одной строкой: --u: 96px.
  */
-interface Props { href?: string; class?: string }
-const { href = '/', class: className, ...rest } = Astro.props;
+interface Props { href?: string; size?: number; class?: string }
+const { href = '/', size, class: className, ...rest } = Astro.props;
+const style = size ? `--u: ${size}px` : undefined;
 const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z';
 ---
-<a href={href} class:list={['logo', className]} aria-label="Да это Тёма — на главную" {...rest}>
+<a href={href} class:list={['logo', className]} style={style} aria-label="Да это Тёма — на главную" {...rest}>
   <span class="t" aria-hidden="true">Т<svg class="mask" viewBox="0 0 120 48" aria-hidden="true">
       <path d="M4 14 C 20 2, 45 4, 60 14 C 75 4, 100 2, 116 14 C 118 30, 104 44, 84 42 C 72 41, 66 34, 60 30 C 54 34, 48 41, 36 42 C 16 44, 2 30, 4 14 Z" fill="#141010"></path>
       <path d="M22 24 C 26 17, 40 17, 46 23 C 40 29, 28 30, 22 24 Z" fill="#FFFFFF"></path>
