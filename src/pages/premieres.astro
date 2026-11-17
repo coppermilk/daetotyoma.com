@@ -1,0 +1,62 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Divider from '../components/Divider.astro';
+import PhotoSection from '../components/PhotoSection.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import Cta from '../components/Cta.astro';
+import { film, videoById } from '../lib/data';
+
+const prada = videoById('7620482691514879254');
+const hunger = videoById('7634568393722498326');
+const master = videoById('7631970817374440726');
+---
+<BaseLayout
+  title="Премьеры и пересказы — Да это Тёма"
+  description="Красные дорожки, большие экраны и любимые истории в моём кратком пересказе — где все роли, конечно, достаются мне."
+>
+  <PageIntro title="Премьеры и пересказы" note="попкорн в руке обязателен">
+    Красные дорожки, большие экраны и любимые истории в моём кратком пересказе — где все роли, конечно, достаются мне.
+  </PageIntro>
+
+  <Divider />
+  <PhotoSection title="«Yeah, It’s Inosuke»" kicker="Премьера · Австрия, январь 2026">
+    <Fragment slot="text">Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} вышел в ограниченный прокат в Австрии 21 января 2026 года. [Где был показ и что вы почувствовали, когда погас свет и на экране появился ваш кадр.] <a class="watch" href={film.letterboxd} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
+    <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 100vw, (max-width: 900px) 50vw, 384px" />
+    <PhotoSlot ratio="3/4" label="Тёма у афиши в кинотеатре" immich={5} />
+    <PhotoSlot ratio="3/4" label="Тёма с командой в зале" immich={5} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="«Дьявол носит Prada»">
+    <Fragment slot="text">Офис Runway, ледяной взгляд и одно фирменное «Это всё». Миранда Пристли в моём исполнении — и краткий пересказ сиквела. <a class="watch" href={prada.url} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
+    <PhotoSlot ratio="3/4" src="assets/miranda.jpg" label="Тёма в образе Миранды Пристли" sizes="(max-width: 520px) 100vw, (max-width: 900px) 50vw, 384px" />
+    <PhotoSlot ratio="3/4" label="Тёма — Миранда и сумка" immich={6} />
+    <PhotoSlot ratio="3/4" label="Тёма — пересказ «Дьявол носит Prada 2»" immich={6} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="«Голодные игры»">
+    <Fragment slot="text">Маленькое возвращение в Панем! Скетч, в котором я победил… сестру. <a class="watch" href={hunger.url} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
+    <PhotoSlot ratio="3/4" label="Тёма на арене" immich={6} />
+    <PhotoSlot ratio="3/4" label="Тёма и сестра-трибут" immich={6} />
+    <PhotoSlot ratio="3/4" label="Тёма-победитель" immich={6} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="«Мастер и Маргарита»">
+    <Fragment slot="text">Воланд и Бегемот снова в Москве — и, как выяснилось, сосед был вкусный. <a class="watch" href={master.url} target="_blank" rel="noopener">Смотреть ↗</a></Fragment>
+    <PhotoSlot ratio="3/4" label="Тёма — Воланд" immich={6} />
+    <PhotoSlot ratio="3/4" label="Тёма — Бегемот" immich={6} />
+    <PhotoSlot ratio="3/4" label="Тёма на Патриарших" immich={6} />
+  </PhotoSection>
+
+  <Divider />
+  <Cta title="Позовите меня на следующую премьеру" href="/contact/" label="Пригласить на премьеру" size="md" lead="text">
+    Готовите выход фильма, сериала или книги? Я приду, посмотрю, а потом сделаю пересказ, который захочется пересмотреть.
+  </Cta>
+</BaseLayout>
+
+<style>
+  .watch { color: var(--red); font-weight: 800; }
+</style>
