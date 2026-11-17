@@ -25,3 +25,18 @@ npm run og           # пересобрать public/og.jpg из логотип�
 - `docs/PLAN.md` — план проекта, `docs/TODO.md` — что осталось заполнить, `docs/DEPLOY.md` — как выложить.
 
 Правила проекта — в `CLAUDE.md`.
+
+## Поиск фото в Immich
+
+Скрипт `scripts/immich.mjs` прогоняет 12 запросов из `docs/PLAN.md` через API Immich с фильтром «Люди: Тёма» и складывает кандидатов в `.immich/` (листы с номерами). Запускать с компьютера, где открывается Immich. Адрес и ключ — в файле `.immich.env` в корне проекта (в git не попадает):
+
+```
+IMMICH_URL=http://адрес-immich:2283
+IMMICH_KEY=ключ из Immich → настройки аккаунта → API Keys
+```
+
+```bash
+npm run immich people          # проверить, что лицо названо «Тёма»
+npm run immich search          # все запросы; npm run immich search 3 5 — только №3 и №5
+npm run immich pull <id> <имя> # скачать кадр в assets/photos/<имя>.jpg
+```
