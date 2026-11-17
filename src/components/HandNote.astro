@@ -7,13 +7,14 @@ interface Props {
   color?: 'red' | 'ink';
   lineHeight?: number;
   as?: 'p' | 'span' | 'h1';
+  scale?: boolean;   // false — не уменьшать на телефоне
   class?: string;
 }
-const { size = 32, weight = 600, rotate = 0, color = 'red', lineHeight = 1.15, as = 'p', class: className, ...rest } = Astro.props;
+const { size = 32, weight = 600, rotate = 0, color = 'red', lineHeight = 1.15, as = 'p', scale = true, class: className, ...rest } = Astro.props;
 const Tag = as;
 ---
 <Tag
-  class:list={['hand', color, className]}
+  class:list={['hand', color, { noscale: !scale }, className]}
   style={`--size:${size}px;--weight:${weight};--rotate:${rotate}deg;--lh:${lineHeight}`}
   {...rest}
 ><slot /></Tag>
@@ -32,6 +33,6 @@ const Tag = as;
   .ink { color: var(--ink); }
 
   @media (max-width: 600px) {
-    .hand { font-size: calc(var(--size) * 0.82); }
+    .hand:not(.noscale) { font-size: calc(var(--size) * 0.82); }
   }
 </style>

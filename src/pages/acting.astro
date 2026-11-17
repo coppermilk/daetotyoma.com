@@ -1,0 +1,110 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { Image } from 'astro:assets';
+import PageIntro from '../components/PageIntro.astro';
+import SectionHead from '../components/SectionHead.astro';
+import PhotoGrid from '../components/PhotoGrid.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import Button from '../components/Button.astro';
+import Divider from '../components/Divider.astro';
+import { film, email, agent, manager, mailHref, HANDLE } from '../lib/data';
+import { resolveAsset } from '../lib/images';
+
+const poster = resolveAsset(film.poster);
+---
+<BaseLayout
+  title="Актёрство — Да это Тёма"
+  description="Хотите позвать меня в актёрский проект? Я буду просто счастлив! Кино, реклама, озвучка, косплей-съёмки — пишите, обсудим."
+>
+  <PageIntro title="Актёрство" note="я правда люблю играть - даже злодеев">
+    Хотите позвать меня в актёрский проект? Я буду просто счастлив! Кино, реклама, озвучка, косплей-съёмки — пишите, обсудим.
+  </PageIntro>
+
+  <section class="film">
+    <div class="poster">
+      <a href={film.letterboxd} target="_blank" rel="noopener" aria-label="Страница фильма на Letterboxd">
+        <Image src={poster} alt={`Постер фильма «${film.title}»: Artem Herych in a film by ${film.director}`} widths={[320, 480, 600]} sizes="(max-width: 760px) 100vw, 380px" />
+      </a>
+    </div>
+    <div class="about">
+      <p class="role">Главная роль · {film.year}</p>
+      <h2>«{film.title}»</h2>
+      <p class="synopsis">Короткий метр о косплеере и тиктокере из Киева, который начинает жизнь заново в Вене — и которому помогает умение превращаться в самых разных персонажей. Сыграть историю, настолько близкую к моей собственной, было и страшно, и очень здорово.</p>
+      <p class="credits">Режиссёр — {film.director} · Оператор — {film.cinematography} · Звук — {film.sound}<br />Filmakademie Wien · {film.runtime_min} минут · на русском языке<br />Ограниченный прокат в Австрии с 21 января 2026</p>
+      <div class="actions"><Button href={film.letterboxd} external>Фильм на Letterboxd</Button></div>
+    </div>
+  </section>
+
+  <section class="stills">
+    <SectionHead title="Кадры со съёмок" />
+    <PhotoGrid cols={4}>
+      <PhotoSlot ratio="3/4" label="Тёма в кадре фильма" immich={4} />
+      <PhotoSlot ratio="3/4" label="Тёма с хлопушкой" immich={3} />
+      <PhotoSlot ratio="3/4" label="Тёма в гриме" immich={4} />
+      <PhotoSlot ratio="3/4" label="Тёма и команда" immich={5} />
+    </PhotoGrid>
+  </section>
+
+  <Divider />
+  <section class="reps">
+    <p class="text">По вопросам ролей, кастингов и съёмок пишите моему представителю:</p>
+    <div class="rep">
+      <span class="name">Актёрский агент — {agent.name}</span>
+      <a href={mailHref(agent.email)}>{agent.email}</a>
+    </div>
+    <div class="rep">
+      <span class="name">Сценарии и скетчи на заказ — Тёма</span>
+      <a href={email.filled ? email.href : '/contact/'}>{email.filled ? email.display : '[ваша почта]'}</a>
+    </div>
+    <p class="text second">По актёрским предложениям, связанным с {HANDLE}, авторским проектам и рекламе:</p>
+    <div class="rep">
+      <span class="name">Менеджер — {manager.name}</span>
+      <a href={mailHref(manager.email)}>{manager.email}</a>
+    </div>
+  </section>
+
+  <section class="showreel">
+    <SectionHead title="Шоурил" />
+    <PhotoSlot ratio="16/9" dark label="Тёма: шоурил — Снейп, Дамблдор, Миранда, Воланд и кадры из «Yeah, It’s Inosuke»" immich={4} sizes="(max-width: 1000px) 100vw, 980px" />
+  </section>
+</BaseLayout>
+
+<style>
+  .film { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; margin: 32px 0 0; }
+  .poster { flex: 1 1 300px; min-width: 0; max-width: 380px; }
+  .poster a { display: block; }
+  .poster :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+    border: 2px solid var(--ink);
+  }
+  .about { flex: 2 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .role { font-weight: 800; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
+  h2 { font-family: var(--font-display); font-weight: 800; font-size: 34px; line-height: 1.15; color: var(--ink); }
+  .synopsis { max-width: 640px; font-size: 18px; line-height: 1.65; color: var(--body); }
+  .credits { font-size: 16px; line-height: 1.7; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  .stills { display: flex; flex-direction: column; gap: 16px; margin: 48px 0 0; }
+
+  .reps { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; }
+  .text { max-width: 820px; font-size: 18px; line-height: 1.65; color: var(--body); }
+  .second { margin: 28px 0 0; line-height: 1.6; }
+  .rep { display: flex; flex-direction: column; gap: 4px; padding: 20px 0; border-bottom: 2px solid var(--ink); }
+  .name { font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--ink); }
+  .rep a { font-size: 17px; color: var(--red); font-weight: 700; }
+  .rep a:hover { color: var(--ink); }
+
+  .showreel { max-width: 980px; margin: 56px auto 64px; display: flex; flex-direction: column; gap: 16px; }
+
+  @media (max-width: 600px) {
+    .film { gap: 24px; margin-top: 24px; }
+    .poster { max-width: 100%; }
+    h2 { font-size: 28px; }
+    .synopsis, .text { font-size: 17px; }
+    .showreel { margin: 40px auto 48px; }
+  }
+</style>

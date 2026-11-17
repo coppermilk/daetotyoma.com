@@ -1,0 +1,42 @@
+---
+import Icon from './Icon.astro';
+/** Кнопка-ссылка со страницы «Ссылки»: иконка, название и строка под ним; первая — тёмная. */
+interface Props {
+  href: string;
+  icon: 'tiktok' | 'telegram' | 'mail' | 'film' | 'globe';
+  title: string;
+  dark?: boolean;
+  external?: boolean;
+}
+const { href, icon, title, dark = false, external = false } = Astro.props;
+---
+<a href={href} class:list={['link', { dark }]} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined}>
+  <Icon name={icon} />
+  <span class="text">
+    <span class="title">{title}</span>
+    <span class="sub"><slot /></span>
+  </span>
+</a>
+
+<style>
+  .link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 60px;
+    padding: 10px 18px;
+    width: 100%;
+    background: var(--white);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    text-decoration: none;
+  }
+  .link.dark { background: var(--ink); color: var(--white); }
+  .link:hover,
+  .link:focus-visible { background: var(--red); color: var(--white); }
+  .link :global(svg) { flex: none; }
+  .text { display: flex; flex-direction: column; text-align: left; }
+  .title { font-family: var(--font-text); font-weight: 800; font-size: 16px; }
+  .sub { font-family: var(--font-text); font-weight: 500; font-size: 13px; opacity: 0.8; }
+</style>
