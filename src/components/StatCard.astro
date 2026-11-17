@@ -1,0 +1,32 @@
+---
+/** Карточка цифры: белая с рамкой, число Unbounded 34 красное, подпись 15px. */
+interface Props { value: string; label: string }
+const { value, label } = Astro.props;
+---
+<div class="stat">
+  <span class="value">{value}</span>
+  <span class="label">{label}</span>
+</div>
+
+<style>
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 24px;
+    background: var(--white);
+    border: 2px solid var(--ink);
+  }
+  .value {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 34px;
+    line-height: 1.1;
+    color: var(--red);
+  }
+  .label { font-size: 15px; line-height: 1.4; color: var(--body); }
+
+  @media (max-width: 600px) {
+    .value { font-size: 28px; }
+  }
+</style>

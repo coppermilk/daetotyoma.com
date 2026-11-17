@@ -10,17 +10,18 @@ interface Props {
   title: string;
   kicker?: string;
   cols?: 3 | 4;
+  phoneCols?: 1 | 2;   // колонок на телефоне: 2 для портретных кадров 3/4, 1 для 4/3
   gap?: number;
   more?: boolean;
   class?: string;
 }
-const { title, kicker, cols = 3, gap = 20, more = false, class: className, ...rest } = Astro.props;
+const { title, kicker, cols = 3, phoneCols, gap = 20, more = false, class: className, ...rest } = Astro.props;
 const hasPhotos = Astro.slots.has('default');
 ---
 <section class:list={['block', className]} style={`--gap:${gap}px`} {...rest}>
   <SectionHead title={title} kicker={kicker} />
   {Astro.slots.has('text') && <p class="text"><slot name="text" /></p>}
-  {hasPhotos && <PhotoGrid cols={cols}><slot /></PhotoGrid>}
+  {hasPhotos && <PhotoGrid cols={cols} phoneCols={phoneCols}><slot /></PhotoGrid>}
   {more && (
     <p class="more">
       Выше — мои любимые кадры, а ещё больше — в <a href={links.tiktok} target="_blank" rel="noopener">TikTok</a> и в <a href={links.telegram} target="_blank" rel="noopener">«подvале Тёмы»</a> в Telegram!

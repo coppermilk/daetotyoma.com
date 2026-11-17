@@ -14,3 +14,17 @@ function oneDecimal(x: number): string {
 export function roundStat(s: string): string {
   return s.replace(/^(\d+),\d+ тыс\.$/, '$1 тыс.');
 }
+
+/** 394400 → «394 тыс.» — как в тексте «Коллабораций», без десятых. */
+export function roundThousands(n: number): string {
+  return `${Math.round(n / 1000)} тыс.`;
+}
+
+const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+/** Из строки источника «… снято 17.11.2026» → «ноябрь 2026» для кикера «Кто смотрит». */
+export function statsMonth(source: string): string {
+  const m = source.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+  if (!m) return '';
+  return `${MONTHS[Number(m[2]) - 1]} ${m[3]}`;
+}
