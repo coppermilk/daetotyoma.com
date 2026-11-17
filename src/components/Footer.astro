@@ -1,0 +1,48 @@
+---
+import Icon from './Icon.astro';
+import HandNote from './HandNote.astro';
+import { links, email, HANDLE } from '../lib/data';
+---
+<footer class="footer">
+  <HandNote size={36} rotate={-2}>спасибо, что заглянули - заходите ещё ~тёма</HandNote>
+  <div class="social">
+    <a href={links.tiktok} target="_blank" rel="noopener" aria-label="TikTok @da_eto_tyoma"><Icon name="tiktok" /></a>
+    <a href={links.telegram} target="_blank" rel="noopener" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
+    <a href="/contact/" aria-label="Написать мне письмо"><Icon name="mail" /></a>
+  </div>
+  <p class="meta">{HANDLE} · {email.filled ? <a href={email.href}>{email.display}</a> : email.display}</p>
+  <a href="#top" class="top">↑ Наверх</a>
+</footer>
+
+<style>
+  .footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    padding: 56px 24px 48px;
+    border-top: 2px solid var(--ink);
+    margin-top: 24px;
+  }
+  .social { display: flex; gap: 14px; justify-content: center; }
+  .social a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;  /* в эталоне 48px + рамка 2px (content-box) */
+    height: 52px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    color: var(--ink);
+  }
+  .social a:hover { color: var(--red); }
+  .meta { font-family: var(--font-text); font-size: 14px; color: var(--muted); text-align: center; }
+  .top {
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 12px;
+  }
+</style>

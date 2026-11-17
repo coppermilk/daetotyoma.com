@@ -1,0 +1,93 @@
+---
+import { Image } from 'astro:assets';
+import { resolveAsset } from '../lib/images';
+/**
+ * Место под фото Тёмы. Пока фото нет — серый (или тёмный) слот с подписью «Тёма: …» и номером запроса Immich,
+ * как в эталоне. Чтобы подставить фото, достаточно одного поля: src="assets/photos/file.jpg".
+ */
+interface Props {
+  label: string;                 // подпись слота; для готового фото — alt по умолчанию
+  immich?: number | null;        // номер запроса Immich на бейдже
+  src?: string | null;           // путь к файлу в assets/
+  alt?: string;
+  ratio?: '3/4' | '4/3' | '16/9' | '2/3' | '1/1';
+  dark?: boolean;
+  sizes?: string;                // для srcset готового фото
+  loading?: 'lazy' | 'eager';
+  class?: string;
+}
+const {
+  label,
+  immich = null,
+  src = null,
+  alt,
+  ratio,
+  dark = false,
+  sizes = '(max-width: 700px) 50vw, 300px',
+  loading = 'lazy',
+  class: className,
+  ...rest
+} = Astro.props;
+const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
+---
+{src ? (
+  <Image
+    src={resolveAsset(src)}
+    alt={alt ?? label}
+    widths={[240, 320, 480, 640, 800, 1200]}
+    sizes={sizes}
+    loading={loading}
+    class:list={['photo', className]}
+    style={style}
+    {...rest}
+  />
+) : (
+  <div role="img" aria-label={`Место для фото: ${label}`} class:list={['slot', { dark }, className]} style={style} {...rest}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>
+    <span class="label">{label}</span>
+    {immich != null && <span class="badge">Immich · запрос №{immich}</span>}
+  </div>
+)}
+
+<style>
+  .photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+  }
+  .slot {
+    width: 100%;
+    background: var(--slot);
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+    border: 1.5px dashed rgba(28, 21, 23, 0.35);
+  }
+  .slot.dark { background: var(--slot-dark); color: var(--slot-dark-text); }
+  .icon { width: 28px; height: 28px; flex: none; }
+  .label {
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    max-width: 240px;
+  }
+  .badge {
+    font-family: var(--font-text);
+    font-weight: 800;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--red);
+    background: var(--cream);
+    padding: 4px 8px;
+  }
+</style>

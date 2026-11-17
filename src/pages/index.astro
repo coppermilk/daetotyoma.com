@@ -1,0 +1,148 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { Image } from 'astro:assets';
+import Button from '../components/Button.astro';
+import HandNote from '../components/HandNote.astro';
+import PhotoStrip from '../components/PhotoStrip.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import Cta from '../components/Cta.astro';
+import { audience } from '../lib/data';
+import { roundStat } from '../lib/format';
+import { resolveAsset } from '../lib/images';
+
+const avatar = resolveAsset('assets/avatar.jpg');
+const year = audience.last_365_days;
+const allTime = audience.all_time;
+const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z';
+---
+<BaseLayout
+  title="Главная — Да это Тёма"
+  description="Привет, я Тёма! Автор скетчей, актёр, косплеер и давний фанат хороших историй. Каждый скетч я сам пишу, снимаю, играю и монтирую."
+>
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Привет, я Тёма!</h1>
+      <p class="tagline">Автор скетчей, актёр, косплеер<br />и давний фанат хороших историй.</p>
+      <p class="lead">Я из Киева, сейчас живу в Вене — и, кажется, вся моя жизнь так или иначе про перевоплощения. Я обожаю придумывать, смешить людей и загораться всем, что будит воображение. Здесь всего понемногу: скетчи по любимым вселенным — от Хогвартса до «Сумерек», Воланда с Бегемотом и Миранды Пристли, — краткие пересказы фильмов, закулисье и наш короткий метр «Yeah, It’s Inosuke», где я сыграл главную роль.</p>
+      <p class="lead">Каждый скетч я сам пишу, снимаю, играю и монтирую. А больше всего на свете люблю делиться тем, что меня вдохновляет, — и делать то, от чего вы улыбаетесь. Спасибо, что вы здесь!</p>
+      <div><Button href="/sketches/">Смотреть скетчи</Button></div>
+      <p class="numbers"><strong>{year.video_views} просмотров</strong> и <strong>{roundStat(year.likes)} лайков</strong> за последний год в TikTok · {allTime.likes} лайков за всё время</p>
+    </div>
+    <div class="hero-photo">
+      <div class="portrait">
+        <div class="ring"></div>
+        <div class="ring-inner"></div>
+        <Image src={avatar} alt="Тёма — портрет в маске" class="face" widths={[320]} sizes="400px" loading="eager" />
+        <svg class="star star-1" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
+        <svg class="star star-2" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#1C1517"></path></svg>
+        <svg class="star star-3" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
+      </div>
+    </div>
+  </section>
+
+  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>жизнь смешнее с капелькой воображения!</HandNote></div>
+
+  <PhotoStrip cols={4} href="/sketches/" label="Скетчи">
+    <PhotoSlot src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
+    <PhotoSlot src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
+    <PhotoSlot src="assets/hogwarts_student.jpg" label="Тёма — студент Хогвартса" />
+    <PhotoSlot src="assets/snape_returns.jpg" label="Тёма — Снейп возвращается" />
+  </PhotoStrip>
+
+  <PhotoStrip cols={3} href="/backstage/" label="За кадром">
+    <PhotoSlot label="Тёма на площадке «Yeah, It’s Inosuke»" immich={3} />
+    <PhotoSlot label="Тёма в гриме и костюме для фильма" immich={4} />
+    <PhotoSlot label="Тёма в домашней студии: свет и парики" immich={7} />
+  </PhotoStrip>
+
+  <PhotoStrip cols={4} href="/premieres/" label="Премьеры и пересказы">
+    <PhotoSlot label="Тёма на показе «Yeah, It’s Inosuke»" immich={5} />
+    <PhotoSlot src="assets/miranda.jpg" label="Тёма в образе Миранды Пристли" />
+    <PhotoSlot label="Тёма в образе Воланда" immich={6} />
+    <PhotoSlot label="Тёма в костюме для пересказа" immich={6} />
+  </PhotoStrip>
+
+  <PhotoStrip cols={4} href="/events/" label="События">
+    <PhotoSlot label="Тёма с командой фильма" immich={5} />
+    <PhotoSlot label="Тёма с подписчиками" immich={10} />
+    <PhotoSlot label="Тёма в косплее на фестивале" immich={10} />
+    <PhotoSlot label="Тёма на Хеллоуин" immich={11} />
+  </PhotoStrip>
+
+  <PhotoStrip cols={5} href="/collabs/" label="Коллаборации">
+    <PhotoSlot label="Тёма + [бренд 1]" dark />
+    <PhotoSlot label="Тёма + [бренд 2]" dark />
+    <PhotoSlot label="Тёма + [бренд 3]" dark />
+    <PhotoSlot label="Тёма + [бренд 4]" dark />
+    <PhotoSlot label="Тёма + [бренд 5]" dark />
+  </PhotoStrip>
+
+  <Cta title="Давайте придумаем что-то смешное вместе!" href="/contact/" label="Написать мне">
+    Для коллабораций, идей и предложений — буду очень рад вашему письму.
+  </Cta>
+</BaseLayout>
+
+<style>
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 56px;
+    padding: 40px 0 24px;
+  }
+  .hero-text {
+    flex: 109 1 480px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 46px;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+  .tagline { font-weight: 800; font-size: 22px; line-height: 1.4; color: var(--red); }
+  .lead { font-size: 18px; line-height: 1.65; color: var(--body); }
+  .numbers { font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .numbers strong { color: var(--ink); }
+
+  .hero-photo {
+    flex: 91 1 360px;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+  }
+  .portrait { position: relative; width: 440px; max-width: 100%; aspect-ratio: 1 / 1; }
+  .ring { position: absolute; inset: 0; border-radius: 50%; background: var(--red); }
+  .ring-inner { position: absolute; inset: 12px; border-radius: 50%; background: var(--cream); }
+  .face {
+    position: absolute;
+    inset: 20px;
+    width: calc(100% - 40px);
+    height: calc(100% - 40px);
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  /* Звёздочки эталона: left/top/size в px от 440px переведены в проценты, чтобы держались на телефоне */
+  .star { position: absolute; aspect-ratio: 1 / 1; }
+  .star-1 { left: -1.4%; top: 9.1%; width: 6.8%; }
+  .star-2 { left: 90.9%; top: 75%; width: 5%; }
+  .star-3 { left: 86.4%; top: 4.5%; width: 3.2%; }
+
+  .slogan { margin: 64px 0; }
+
+  @media (max-width: 900px) {
+    .hero { gap: 40px; }
+  }
+  @media (max-width: 600px) {
+    .hero { gap: 32px; padding: 24px 0 16px; }
+    .hero-text { gap: 18px; }
+    h1 { font-size: 34px; }
+    .tagline { font-size: 19px; }
+    .lead { font-size: 17px; }
+    .slogan { margin: 40px 0; }
+  }
+</style>

@@ -1,0 +1,47 @@
+---
+import Button from './Button.astro';
+/** Полоса-коллаж на главной: 3–5 кадров высотой 400px без зазоров и кнопка под ней. На телефоне — 2 колонки по 220px. */
+interface Props { cols: 3 | 4 | 5; href: string; label: string }
+const { cols, href, label } = Astro.props;
+---
+<section class="strip-section">
+  <div class="strip" style={`--cols: ${cols}`}><slot /></div>
+  <Button href={href}>{label}</Button>
+</section>
+
+<style>
+  .strip-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    margin: 0 0 72px;
+  }
+  .strip {
+    --h: var(--strip-height);
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 0;
+    height: var(--h);
+    overflow: hidden;
+  }
+  .strip > :global(*) { min-width: 0; }
+  .strip > :global(.photo),
+  .strip > :global(.slot) {
+    width: 100%;
+    height: var(--h);
+    aspect-ratio: auto;
+    object-fit: cover;
+  }
+
+  @media (max-width: 700px) {
+    .strip-section { margin-bottom: 56px; }
+    .strip {
+      --h: 220px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      height: auto;
+    }
+    .strip > :global(:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+  }
+</style>

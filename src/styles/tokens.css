@@ -1,0 +1,22 @@
+/* Дизайн-токены из CLAUDE.md. Все цвета сайта — только отсюда. */
+:root {
+  --cream: #F6F1E9;   /* фон */
+  --ink: #1C1517;     /* текст, кнопки */
+  --red: #C8202A;     /* акцент, ссылки, приписки */
+  --muted: #5E524D;   /* второстепенный текст */
+  --body: #2B2325;    /* основной текст абзацев */
+  --slot: #EAE2D5;    /* серый слот под фото */
+  --slot-dark: #2A2224;      /* тёмный слот (бренды, шоурил) */
+  --slot-dark-text: #E9E1D6; /* подпись на тёмном слоте */
+  --white: #FFFFFF;
+  --mask: #141010;    /* маска в логотипе */
+
+  --font-display: 'Unbounded Variable', 'Unbounded', sans-serif;
+  --font-text: 'Manrope Variable', 'Manrope', sans-serif;
+  --font-hand: 'Caveat Variable', 'Caveat', cursive;
+  --font-envelope: 'Cormorant SC', serif;
+
+  --container: 1200px;
+  --gutter: 24px;
+  --strip-height: 400px;
+}

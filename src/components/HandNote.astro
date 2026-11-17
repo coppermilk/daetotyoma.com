@@ -1,0 +1,37 @@
+---
+/** Рукописная строка (Caveat): приписки под вступлением (32), слоган (58), футер (36), «Ссылки» (30). */
+interface Props {
+  size?: number;
+  weight?: 500 | 600 | 700;
+  rotate?: number;
+  color?: 'red' | 'ink';
+  lineHeight?: number;
+  as?: 'p' | 'span' | 'h1';
+  class?: string;
+}
+const { size = 32, weight = 600, rotate = 0, color = 'red', lineHeight = 1.15, as = 'p', class: className, ...rest } = Astro.props;
+const Tag = as;
+---
+<Tag
+  class:list={['hand', color, className]}
+  style={`--size:${size}px;--weight:${weight};--rotate:${rotate}deg;--lh:${lineHeight}`}
+  {...rest}
+><slot /></Tag>
+
+<style>
+  .hand {
+    margin: 0;
+    font-family: var(--font-hand);
+    font-weight: var(--weight);
+    font-size: var(--size);
+    line-height: var(--lh);
+    text-align: center;
+    transform: rotate(var(--rotate));
+  }
+  .red { color: var(--red); }
+  .ink { color: var(--ink); }
+
+  @media (max-width: 600px) {
+    .hand { font-size: calc(var(--size) * 0.82); }
+  }
+</style>
