@@ -1,0 +1,52 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Divider from '../components/Divider.astro';
+import PhotoSection from '../components/PhotoSection.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import Cta from '../components/Cta.astro';
+---
+<BaseLayout
+  title="События — Да это Тёма"
+  description="От показов и фан-фестов до встреч с подписчиками и праздничных спецвыпусков — мне правда повезло пережить кучу классных моментов."
+>
+  <PageIntro title="События" note="спасибо всем, кто был рядом">
+    От показов и фан-фестов до встреч с подписчиками и праздничных спецвыпусков — мне правда повезло пережить кучу классных моментов. Вот самые яркие из тех, что я разделил со своей аудиторией.
+  </PageIntro>
+
+  <PhotoSection title="[Показ «Yeah, It’s Inosuke»] — [город, дата]">
+    <Fragment slot="text">[Как прошёл показ, кто пришёл, что сказали зрители после фильма.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма в зале перед показом" immich={5} />
+    <PhotoSlot ratio="4/3" label="Тёма с командой фильма" immich={5} />
+    <PhotoSlot ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="[Фан-фест или косплей-событие] — [город, дата]">
+    <Fragment slot="text">[Как вы туда попали, в каком образе были и что показали подписчикам.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма в косплее" immich={10} />
+    <PhotoSlot ratio="4/3" label="Тёма с подписчиками" immich={10} />
+    <PhotoSlot ratio="4/3" label="Тёма на сцене или у фотозоны" immich={10} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="Хеллоуин">
+    <Fragment slot="text">Праздничный спецвыпуск в образе — «приходите почаще». [Добавьте пару кадров со съёмки.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма в хеллоуинском образе" immich={11} />
+    <PhotoSlot ratio="4/3" label="Тёма: грим" immich={11} />
+    <PhotoSlot ratio="4/3" label="Тёма: кадр из выпуска" immich={11} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="Другие события и впечатления" gap={12} class="other">
+    <Fragment slot="text">[Список: показы, конвенты, фестивали — по одной строке.]</Fragment>
+  </PhotoSection>
+
+  <Cta title="Позовите меня на событие!" href="/contact/" label="Пригласить">
+    Показы, фестивали, встречи — приду с хорошим настроением и, возможно, в парике.
+  </Cta>
+</BaseLayout>
+
+<style>
+  .other { padding: 0 0 24px; }
+</style>

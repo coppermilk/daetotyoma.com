@@ -1,0 +1,62 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Divider from '../components/Divider.astro';
+import PhotoSection from '../components/PhotoSection.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import { film } from '../lib/data';
+---
+<BaseLayout
+  title="За кадром — Да это Тёма"
+  description="Загляните за кулисы! Как один человек пишет сценарий, ставит свет, превращается то в Снейпа, то в Дамблдора, то в Миранду Пристли — и потом склеивает всё это в минуту смеха."
+>
+  <PageIntro title="За кадром" note="тут всё, что обычно остаётся за кадром">
+    Загляните за кулисы! Как один человек пишет сценарий, ставит свет, превращается то в Снейпа, то в Дамблдора, то в Миранду Пристли — и потом склеивает всё это в минуту смеха. А ещё — как выглядит настоящая съёмочная площадка: на нашем коротком метре «Yeah, It’s Inosuke».
+  </PageIntro>
+
+  <Divider />
+  <PhotoSection title="Съёмки «Yeah, It’s Inosuke»" kicker={`Короткий метр, ${film.year}`} gap={22} more>
+    <Fragment slot="text">Настоящая площадка, настоящая команда — и я в главной роли. Короткий метр режиссёра {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. [Пара слов от себя: каким был первый съёмочный день и что запомнилось больше всего.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма с хлопушкой «Yeah, It’s Inosuke»" immich={3} />
+    <PhotoSlot ratio="4/3" label="Тёма и режиссёр у монитора" immich={3} />
+    <PhotoSlot ratio="4/3" label="Тёма в гриме перед дублем" immich={4} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="Пишу" gap={22} more>
+    <Fragment slot="text">Каждый скетч начинается с идеи — из книги, фильма, вашего комментария или просто жизни. [Расскажите, где ловите идеи и как пишете: в заметках, вслух, на листочке.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма пишет сценарий" immich={12} />
+    <PhotoSlot ratio="4/3" label="Тёма читает текст вслух" immich={12} />
+    <PhotoSlot ratio="4/3" label="Тёма у доски с идеями" immich={7} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="Снимаю" gap={22} more>
+    <Fragment slot="text">Камера, свет и я — во всех ролях сразу. [Опишите свою «студию»: где снимаете, на что, сколько дублей уходит на одну сцену.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма ставит свет" immich={7} />
+    <PhotoSlot ratio="4/3" label="Тёма снимает дубль" immich={7} />
+    <PhotoSlot ratio="4/3" label="Тёма в двух ролях в одном кадре" immich={6} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="Перевоплощаюсь" gap={22} more>
+    <Fragment slot="text">Мантия и парик Снейпа, белая борода Дамблдора, седое каре Миранды. Каждый костюм — маленький характер. [Покажите любимые костюмы и расскажите, откуда они.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма в парике Снейпа" immich={6} />
+    <PhotoSlot ratio="4/3" label="Тёма с бородой Дамблдора" immich={6} />
+    <PhotoSlot ratio="4/3" label="Тёма в образе Миранды" immich={6} />
+  </PhotoSection>
+
+  <Divider />
+  <PhotoSection title="Монтирую" gap={22} more>
+    <Fragment slot="text">Самое волшебное — когда пять дублей со мной превращаются в разговор пяти разных людей. [Программа, фоны, сколько часов уходит на один ролик.]</Fragment>
+    <PhotoSlot ratio="4/3" label="Тёма за монтажом" immich={8} />
+    <PhotoSlot ratio="4/3" label="Тёма: до и после фона" immich={8} />
+    <PhotoSlot ratio="4/3" label="Тёма: финальный кадр" immich={6} />
+  </PhotoSection>
+
+  <div class="tail"></div>
+</BaseLayout>
+
+<style>
+  .tail { height: 64px; }
+</style>
