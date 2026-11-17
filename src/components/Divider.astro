@@ -1,0 +1,15 @@
+---
+/** Разделитель «линия — ромб — линия» между секциями. */
+---
+<div class="divider" aria-hidden="true"><span class="line"></span><span class="diamond"></span><span class="line"></span></div>
+
+<style>
+  .divider { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 56px 0; }
+  .line { width: 120px; height: 2px; background: var(--ink); }
+  .diamond { width: 10px; height: 10px; background: var(--red); transform: rotate(45deg); }
+
+  @media (max-width: 600px) {
+    .divider { margin: 40px 0; }
+    .line { width: 80px; }
+  }
+</style>

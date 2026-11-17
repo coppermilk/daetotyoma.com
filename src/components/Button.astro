@@ -1,0 +1,34 @@
+---
+/** Кнопка эталона: квадратная, фон --ink, белый текст капсом, стрелка ↗, при наведении --red. Высота не меньше 48px. */
+interface Props { href: string; external?: boolean; arrow?: boolean; class?: string }
+const { href, external = false, arrow = true, class: className, ...rest } = Astro.props;
+---
+<a
+  href={href}
+  class:list={['btn', className]}
+  target={external ? '_blank' : undefined}
+  rel={external ? 'noopener' : undefined}
+  {...rest}
+><slot />{arrow && <span aria-hidden="true">↗</span>}</a>
+
+<style>
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 28px;
+    background: var(--ink);
+    color: var(--white);
+    font-family: var(--font-text);
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: none;
+    text-align: center;
+  }
+  .btn:hover,
+  .btn:focus-visible { background: var(--red); color: var(--white); }
+</style>

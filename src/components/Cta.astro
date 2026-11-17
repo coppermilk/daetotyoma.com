@@ -1,0 +1,46 @@
+---
+import Button from './Button.astro';
+/** Призыв в конце страницы: заголовок, строка под ним (красная 16/800 или обычная 18) и кнопка. */
+interface Props {
+  title: string;
+  href: string;
+  label: string;
+  size?: 'lg' | 'md';
+  lead?: 'accent' | 'text';
+  external?: boolean;
+}
+const { title, href, label, size = 'lg', lead = 'accent', external = false } = Astro.props;
+---
+<section class:list={['cta', size]}>
+  <h2>{title}</h2>
+  <p class:list={['lead', lead]}><slot /></p>
+  <Button href={href} external={external}>{label}</Button>
+</section>
+
+<style>
+  .cta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+    padding: 24px 0 64px;
+  }
+  .cta.md { padding: 8px 0 64px; }
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 32px;
+    line-height: 1.2;
+    color: var(--ink);
+  }
+  .md h2 { font-size: 28px; }
+  .lead { margin: 0 0 10px; }
+  .accent { font-weight: 800; font-size: 16px; color: var(--red); }
+  .text { max-width: 640px; font-size: 18px; line-height: 1.6; color: var(--body); }
+
+  @media (max-width: 600px) {
+    h2 { font-size: 26px; }
+    .md h2 { font-size: 24px; }
+  }
+</style>

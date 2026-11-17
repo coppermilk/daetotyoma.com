@@ -1,0 +1,45 @@
+/**
+ * Единственная точка входа к данным из data/*.json.
+ * Правило проекта: цифры и факты на сайте — только отсюда.
+ */
+import videosJson from '../../data/videos.json';
+import audienceJson from '../../data/audience.json';
+import filmJson from '../../data/film.json';
+import linksJson from '../../data/links.json';
+
+export interface Video {
+  playlist: string;
+  title: string;
+  views: number;
+  tiktok_id: string;
+  url: string;
+  embed: string;
+  cover: string | null;
+  photo_slot_immich_query: number | null;
+}
+
+export const videos: Video[] = videosJson.videos;
+export const playlistSizes: Record<string, number> = videosJson.playlists_size;
+export const audience = audienceJson;
+export const film = filmJson;
+export const links = linksJson;
+
+export const SITE_NAME = 'Да это Тёма';
+export const HANDLE = '@da_eto_tyoma';
+
+/** Текст в [квадратных скобках] — то, что заполнит Тёма. */
+export const isPlaceholder = (s: string) => s.trim().startsWith('[');
+
+/** Подпись-плейсхолдер почты, дословно как в эталоне. */
+export const EMAIL_PLACEHOLDER = '[почта для сотрудничества]';
+
+/** Почта для сотрудничества: пока не заполнена в data/links.json — показываем плейсхолдер и пустой mailto:, как в эталоне. */
+export const email = isPlaceholder(links.email)
+  ? { filled: false, display: EMAIL_PLACEHOLDER, href: 'mailto:' }
+  : { filled: true, display: links.email, href: `mailto:${links.email}` };
+
+export const videoById = (id: string): Video => {
+  const v = videos.find((x) => x.tiktok_id === id);
+  if (!v) throw new Error(`Видео ${id} нет в data/videos.json`);
+  return v;
+};

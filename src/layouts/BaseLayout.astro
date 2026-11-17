@@ -1,0 +1,61 @@
+---
+import '@fontsource-variable/unbounded/index.css';
+import '@fontsource-variable/manrope/index.css';
+import '@fontsource-variable/caveat/index.css';
+import '@fontsource/cormorant-sc/600.css';
+import '@fontsource/cormorant-sc/700.css';
+import '../styles/tokens.css';
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { SITE_NAME } from '../lib/data';
+
+/**
+ * Общий каркас страницы: head с SEO и OG, шапка и футер.
+ * chrome={false} — для страницы «Ссылки», у которой нет шапки, футера и контейнера 1200px.
+ */
+interface Props {
+  title: string;
+  description: string;
+  chrome?: boolean;
+  ogImage?: string;
+}
+const { title, description, chrome = true, ogImage = '/og.jpg' } = Astro.props;
+const site = Astro.site ?? new URL('https://daetotyoma.com');
+const path = Astro.url.pathname;
+const canonical = new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
+const ogUrl = new URL(ogImage, site);
+---
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical.href} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta name="theme-color" content="#F6F1E9" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical.href} />
+    <meta property="og:image" content={ogUrl.href} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={SITE_NAME} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogUrl.href} />
+  </head>
+  <body>
+    {chrome && <a class="skip" href="#main">К содержанию</a>}
+    {chrome && <Header />}
+    <main id="main" class:list={{ container: chrome }}><slot /></main>
+    {chrome && <Footer />}
+  </body>
+</html>
