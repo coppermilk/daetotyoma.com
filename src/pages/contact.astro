@@ -1,0 +1,73 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import HandNote from '../components/HandNote.astro';
+import Envelope from '../components/Envelope.astro';
+import Note from '../components/Note.astro';
+import Icon from '../components/Icon.astro';
+import Button from '../components/Button.astro';
+import { email, links } from '../lib/data';
+---
+<BaseLayout
+  title="Контакты — Да это Тёма"
+  description="Буду очень рад вашему письму! Для рекламных интеграций, спонсорства, запросов прессы и других профессиональных предложений."
+>
+  <section class="intro">
+    <h1>Буду очень рад вашему письму!</h1>
+    <HandNote size={44} weight={700}>Давайте работать вместе!</HandNote>
+    <p class="lead">Для рекламных интеграций, спонсорства, запросов прессы и других профессиональных предложений.</p>
+  </section>
+
+  <section class="mail">
+    <Envelope href={email.href} />
+    <Note />
+  </section>
+
+  <section class="ways">
+    <a class="address" href={email.href}><Icon name="mail" />{email.display}</a>
+    <Button href={links.telegram} external>Или напишите в Telegram</Button>
+  </section>
+</BaseLayout>
+
+<style>
+  .intro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    padding: 48px 0 24px;
+  }
+  h1 { font-family: var(--font-display); font-weight: 800; font-size: 44px; line-height: 1.15; color: var(--ink); }
+  .lead { max-width: 640px; font-size: 19px; line-height: 1.6; color: var(--body); }
+  .mail {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 48px;
+    padding: 24px 0 96px;
+  }
+  .ways { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0 0 72px; }
+  .address {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 24px;
+    border: 2px solid var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-weight: 800;
+    font-size: 20px;
+    text-decoration: none;
+    text-align: center;
+  }
+  .address:hover { color: var(--red); }
+
+  @media (max-width: 600px) {
+    .intro { padding: 32px 0 16px; }
+    h1 { font-size: 32px; }
+    .lead { font-size: 17px; }
+    .mail { gap: 40px; padding: 16px 0 64px; }
+    .address { font-size: 17px; padding: 12px 18px; }
+  }
+</style>

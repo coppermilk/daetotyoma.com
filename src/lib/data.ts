@@ -43,3 +43,10 @@ export const videoById = (id: string): Video => {
   if (!v) throw new Error(`Видео ${id} нет в data/videos.json`);
   return v;
 };
+
+export interface Contact { name: string; email: string }
+export const agent: Contact = links.agent;
+export const manager: Contact = links.manager;
+
+/** Ссылка на почту представителя: пока вместо адреса плейсхолдер — ведёт на «Контакты», как в эталоне. */
+export const mailHref = (addr: string) => (isPlaceholder(addr) ? '/contact/' : `mailto:${addr}`);
