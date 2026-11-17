@@ -1,0 +1,55 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import SectionHead from '../components/SectionHead.astro';
+import VideoCard from '../components/VideoCard.astro';
+import Button from '../components/Button.astro';
+import { links, playlistSizes, videoById } from '../lib/data';
+import { sections } from '../data/sketches';
+
+const kickerOf = (s: (typeof sections)[number]) =>
+  s.playlist ? `Плейлист · ${playlistSizes[s.playlist]} видео · ${s.kicker}` : s.kicker;
+---
+<BaseLayout
+  title="Скетчи — Да это Тёма"
+  description="Здесь собраны мои любимые видео: скетчи по вселенным, краткие пересказы и жизненные истории, в которые я затащил своих зрителей."
+>
+  <PageIntro title="Скетчи" note="спойлер: Снейпа будет много">
+    Здесь собраны мои любимые видео: скетчи по вселенным, краткие пересказы и жизненные истории, в которые я затащил своих зрителей. Немного о том, что я люблю создавать, и об историях, которые люблю рассказывать!
+  </PageIntro>
+
+  {sections.map((section) => (
+    <section class="playlist">
+      <SectionHead title={section.title} kicker={kickerOf(section)} />
+      <div class="grid">
+        {section.cards.map((card) => (
+          <VideoCard video={videoById(card.id)} slotLabel={card.slotLabel} coverAlt={card.coverAlt} />
+        ))}
+      </div>
+    </section>
+  ))}
+
+  <div class="all">
+    <Button href={links.tiktok} external>Все видео в TikTok</Button>
+  </div>
+</BaseLayout>
+
+<style>
+  .playlist {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    margin: 24px 0 56px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .all { display: flex; justify-content: center; margin: 0 0 64px; }
+
+  @media (max-width: 760px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .playlist { margin: 16px 0 40px; }
+  }
+</style>
