@@ -37,7 +37,7 @@ for (const route of ROUTES) {
   const file = path.join(dist, route, 'index.html');
   if (!fs.existsSync(file)) continue;
   const html = fs.readFileSync(file, 'utf8');
-  const title = decode((html.match(/<title>(.*?)<\/title>/) || [, route])[1]).replace(/ — Да это Тёма$/, '');
+  const title = decode((html.match(/<title>(.*?)<\/title>/) || [, route])[1]).replace(/^da_eto_tyoma - /, '');
   const body = html.replace(/[\s\S]*<main[^>]*>/, '').replace(/<footer[\s\S]*$/, '');
   const brackets = new Map();
   for (const m of text(body).matchAll(/\[[^\]]+\]/g)) brackets.set(m[0], (brackets.get(m[0]) || 0) + 1);

@@ -109,3 +109,4 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Шрифты свои (Fontsource, в `BaseLayout`), к Google с устройства зрителя запросов нет.
 - Деплой: `docs/DEPLOY.md`. Домен задаётся полем `site` в `astro.config.mjs`.
 - Фото из Immich: `scripts/immich.mjs` (см. README, раздел «Поиск фото в Immich»); адрес и ключ только в `.immich.env`, который в .gitignore.
+- `<title>` страниц: «da_eto_tyoma - Название», как у magicbymikaila.com; префикс добавляет `BaseLayout`, страницы передают только название.
