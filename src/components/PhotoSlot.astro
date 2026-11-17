@@ -32,11 +32,16 @@ const {
 } = Astro.props;
 const photoStyle = [ratio && `aspect-ratio: ${ratio}`, position && `object-position: ${position}`].filter(Boolean).join('; ') || undefined;
 const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
+// Запасная картинка (атрибут src) не шире 1200px: иначе Astro кладёт в dist webp в полный размер оригинала (до 1 МБ)
+const img = src ? resolveAsset(src) : null;
+const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
 ---
-{src ? (
+{img ? (
   <Image
-    src={resolveAsset(src)}
+    src={img}
     alt={alt ?? label}
+    width={fallbackWidth}
+    height={Math.round((fallbackWidth * img.height) / img.width)}
     widths={[240, 320, 480, 640, 800, 1200]}
     sizes={sizes}
     loading={loading}
