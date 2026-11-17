@@ -110,3 +110,5 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Деплой: `docs/DEPLOY.md`. Домен задаётся полем `site` в `astro.config.mjs`.
 - Фото из Immich: `scripts/immich.mjs` (см. README, раздел «Поиск фото в Immich»); адрес и ключ только в `.immich.env`, который в .gitignore.
 - `<title>` страниц: «da_eto_tyoma - Название», как у magicbymikaila.com; префикс добавляет `BaseLayout`, страницы передают только название.
+- Шапка как у magicbymikaila.com: маленький логотип слева (`<Logo size={64} />`), меню в два ряда справа (`navRows` в `src/lib/nav.ts`), группа по центру.
+- Длинные видео с YouTube на «Скетчах»: `src/lib/youtube.ts` читает RSS при сборке, канал в `data/links.json` → `youtube`, кэш `data/youtube.json`; без канала блок скрыт.

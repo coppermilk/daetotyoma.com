@@ -4,8 +4,14 @@ import PageIntro from '../components/PageIntro.astro';
 import SectionHead from '../components/SectionHead.astro';
 import VideoCard from '../components/VideoCard.astro';
 import Button from '../components/Button.astro';
+import Divider from '../components/Divider.astro';
+import YouTubeCard from '../components/YouTubeCard.astro';
 import { links, playlistSizes, videoById } from '../lib/data';
 import { sections } from '../data/sketches';
+import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
+
+// Три последних длинных видео с YouTube (как блок Long-form videos у magicbymikaila.com). Без канала блок скрыт.
+const youtube = await fetchLongVideos(3);
 
 const kickerOf = (s: (typeof sections)[number]) =>
   s.playlist ? `Плейлист · ${playlistSizes[s.playlist]} видео · ${s.kicker}` : s.kicker;
@@ -32,6 +38,21 @@ const kickerOf = (s: (typeof sections)[number]) =>
   <div class="all">
     <Button href={links.tiktok} external>Все видео в TikTok</Button>
   </div>
+
+  {youtube.length > 0 && (
+    <>
+      <Divider />
+      <section class="playlist">
+        <SectionHead title="Длинные видео" kicker="Три последних выпуска на YouTube" />
+        <div class="grid grid-3">
+          {youtube.map((video) => <YouTubeCard video={video} />)}
+        </div>
+      </section>
+      <div class="all">
+        <Button href={youtubeUrl} external>Канал на YouTube</Button>
+      </div>
+    </>
+  )}
 </BaseLayout>
 
 <style>
@@ -46,10 +67,12 @@ const kickerOf = (s: (typeof sections)[number]) =>
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 24px;
   }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .all { display: flex; justify-content: center; margin: 0 0 64px; }
 
   @media (max-width: 760px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { grid-template-columns: minmax(0, 1fr); }
     .playlist { margin: 16px 0 40px; }
   }
 </style>

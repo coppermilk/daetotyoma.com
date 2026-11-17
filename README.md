@@ -40,3 +40,13 @@ npm run immich people          # проверить, что лицо назва�
 npm run immich search          # все запросы; npm run immich search 3 5 — только №3 и №5
 npm run immich pull <id> <имя> # скачать кадр в assets/photos/<имя>.jpg
 ```
+
+## Длинные видео с YouTube
+
+На «Скетчах» после плейлистов TikTok показываются три последних длинных видео с канала YouTube (как блок Long-form videos у magicbymikaila.com). Они читаются при сборке из RSS канала (`src/lib/youtube.ts`): плейлист `UULF…` отдаёт только длинные видео, без Shorts. Чтобы включить блок, впишите в `data/links.json`:
+
+```json
+"youtube": { "url": "https://www.youtube.com/@канал", "channel_id": "UC…" }
+```
+
+Id канала: YouTube Studio → Настройки → Канал → Расширенные настройки, либо в исходнике страницы канала (`"channelId"`). Удачный ответ ленты сохраняется в `data/youtube.json`, так что сборка без сети показывает последние известные видео. Новые выпуски появляются при следующей сборке.
