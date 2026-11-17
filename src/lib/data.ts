@@ -26,6 +26,8 @@ export const links = linksJson;
 
 export const SITE_NAME = 'Да это Тёма';
 export const HANDLE = '@da_eto_tyoma';
+/** Префикс <title> всех страниц, как у magicbymikaila.com: «da_eto_tyoma - Главная». */
+export const TITLE_PREFIX = 'da_eto_tyoma';
 
 /** Текст в [квадратных скобках] — то, что заполнит Тёма. */
 export const isPlaceholder = (s: string) => s.trim().startsWith('[');

@@ -8,19 +8,20 @@ import '../styles/tokens.css';
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import { SITE_NAME } from '../lib/data';
+import { SITE_NAME, TITLE_PREFIX } from '../lib/data';
 
 /**
  * Общий каркас страницы: head с SEO и OG, шапка и футер.
  * chrome={false} — для страницы «Ссылки», у которой нет шапки, футера и контейнера 1200px.
  */
 interface Props {
-  title: string;
+  title: string;          // название страницы, префикс «da_eto_tyoma - » добавляется здесь
   description: string;
   chrome?: boolean;
   ogImage?: string;
 }
 const { title, description, chrome = true, ogImage = '/og.jpg' } = Astro.props;
+const fullTitle = `${TITLE_PREFIX} - ${title}`;
 const site = Astro.site ?? new URL('https://daetotyoma.com');
 const path = Astro.url.pathname;
 const canonical = new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
@@ -31,7 +32,7 @@ const ogUrl = new URL(ogImage, site);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
+    <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical.href} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -40,7 +41,7 @@ const ogUrl = new URL(ogImage, site);
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:locale" content="ru_RU" />
-    <meta property="og:title" content={title} />
+    <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical.href} />
     <meta property="og:image" content={ogUrl.href} />
@@ -48,7 +49,7 @@ const ogUrl = new URL(ogImage, site);
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={SITE_NAME} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
+    <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogUrl.href} />
   </head>
