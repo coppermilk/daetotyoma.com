@@ -43,8 +43,8 @@ const kickerOf = (s: (typeof sections)[number]) =>
     <>
       <Divider />
       <section class="playlist">
-        <SectionHead title="Длинные видео" kicker="Три последних выпуска на YouTube" />
-        <div class="grid grid-3">
+        <SectionHead title="Длинные видео" kicker="Последние выпуски на YouTube" />
+        <div class="grid grid-yt" style={`--n: ${Math.min(youtube.length, 3)}`}>
           {youtube.map((video) => <YouTubeCard video={video} />)}
         </div>
       </section>
@@ -67,12 +67,12 @@ const kickerOf = (s: (typeof sections)[number]) =>
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 24px;
   }
-  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-yt { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
   .all { display: flex; justify-content: center; margin: 0 0 64px; }
 
   @media (max-width: 760px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-    .grid-3 { grid-template-columns: minmax(0, 1fr); }
+    .grid-yt { grid-template-columns: minmax(0, 1fr); }
     .playlist { margin: 16px 0 40px; }
   }
 </style>
