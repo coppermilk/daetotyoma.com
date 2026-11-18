@@ -108,3 +108,14 @@ id `top`; в подписи раздела показывается общее �
 
 Для одного аккаунта Тёмы песочницы достаточно. Для production TikTok попросит демо-видео и описание использования
 Display API; абзац про него уже есть в политике конфиденциальности (`/privacy/`).
+
+## Переезд на Cloudflare Pages (MIGRATION-CLOUDFLARE.md от Тёмы)
+
+На Cloudflare Pages нет функций и Blobs из `netlify/`, поэтому токены и лента живут в отдельном воркере
+**tiktok.daetotyoma.com**: вход через TikTok — `https://tiktok.daetotyoma.com/login`, лента — `/feed.json`
+(тот же формат, что ключ `feed` в Blobs). Сборка берёт ролики шагом `prebuild` (`scripts/fetch-tiktok.mjs`,
+запускается сам перед `astro build`): скачивает ленту у воркера, собирает подборки по `tiktok-rules.json` через
+`buildData` из `netlify/plugins/tiktok/lib.js` и пишет `src/data/tiktok.json` и обложки; если воркер недоступен,
+остаются прошлые данные (или ручной список), сборка не падает. Адрес воркера можно подменить переменной
+`TIKTOK_FEED_URL`. Заголовки и редиректы для Cloudflare — те же `public/_headers` и `public/_redirects`.
+Папка `netlify/` и `netlify.toml` остаются до переключения домена.

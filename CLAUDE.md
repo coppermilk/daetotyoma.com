@@ -149,3 +149,7 @@ MediaRow (ряд из одного-двух плееров по центру), C
   в `public/images/tiktok/` (оба в .gitignore); правила подборок `tiktok-rules.json` (сейчас одна, `top`: самые популярные).
   `src/lib/tiktok.ts` читает файл на «Скетчах»; без него — ручной список. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`,
   `BUILD_HOOK_URL` только в переменных Netlify.
+- Cloudflare Pages (переезд, `docs/TIKTOK.md` → «Переезд на Cloudflare Pages»): ролики TikTok берёт шаг `prebuild`
+  (`scripts/fetch-tiktok.mjs`) у воркера `tiktok.daetotyoma.com` (`/login` — вход через TikTok, `/feed.json` — лента);
+  без воркера сборка идёт на прошлых данных. `public/_headers` и `public/_redirects` общие для Netlify и Cloudflare,
+  без комментариев внутри (Cloudflare их не ждёт).
