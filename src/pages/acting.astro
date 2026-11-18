@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { Image } from 'astro:assets';
+import { Image, getImage } from 'astro:assets';
 import PageIntro from '../components/PageIntro.astro';
 import SectionHead from '../components/SectionHead.astro';
 import PhotoGrid from '../components/PhotoGrid.astro';
@@ -9,11 +9,15 @@ import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
 import { film, email, agent, manager, mailHref, HANDLE } from '../lib/data';
 import { resolveAsset } from '../lib/images';
+import { movieNode } from '../lib/seo';
 
 const poster = resolveAsset(film.poster);
+const posterUrl = (await getImage({ src: poster, width: 600 })).src;
+const site = Astro.site ?? new URL('https://daetotyoma.com');
 ---
 <BaseLayout
   title="Актёрство"
+  jsonLd={[movieNode(site, posterUrl)]}
   description="Хотите позвать меня в актёрский проект? Я буду просто счастлив! Кино, реклама, озвучка, косплей-съёмки — пишите, обсудим."
 >
   <PageIntro title="Актёрство" note="я правда люблю играть - даже злодеев">
@@ -23,7 +27,7 @@ const poster = resolveAsset(film.poster);
   <section class="film">
     <div class="poster">
       <a href={film.letterboxd} target="_blank" rel="noopener" aria-label="Страница фильма на Letterboxd">
-        <Image src={poster} alt={`Постер фильма «${film.title}»: Artem Herych in a film by ${film.director}`} widths={[320, 480, 600]} sizes="(max-width: 760px) 100vw, 380px" />
+        <Image src={poster} alt={`Постер фильма «${film.title}»: Artem Herych in a film by ${film.director}`} widths={[320, 480, 600]} sizes="(max-width: 760px) 100vw, 380px" loading="eager" fetchpriority="high" />
       </a>
     </div>
     <div class="about">

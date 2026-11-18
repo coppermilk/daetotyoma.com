@@ -53,7 +53,7 @@ const totalBrackets = pages.reduce((n, p) => n + [...p.brackets.values()].reduce
 const totalSlots = pages.reduce((n, p) => n + p.slots.length, 0);
 const today = new Date().toLocaleDateString('ru-RU');
 const linksJson = JSON.parse(fs.readFileSync(path.join(root, 'data', 'links.json'), 'utf8'));
-const youtubeNote = linksJson.youtube?.channel_id
+const youtubeNote = linksJson.youtube?.channel_id || linksJson.youtube?.url
   ? ''
   : '- **YouTube** — `data/links.json`, поле `youtube.channel_id` (id канала вида UC…) и `youtube.url`. Пока пусто, блок «Длинные видео» на «Скетчах» скрыт.\n';
 

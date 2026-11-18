@@ -14,7 +14,8 @@
     "todo": "node scripts/todo.mjs",
     "og": "node scripts/og.mjs",
     "shots": "node scripts/shots.mjs",
-    "immich": "node scripts/immich.mjs"
+    "immich": "node scripts/immich.mjs",
+    "audit": "node scripts/audit.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.5",
@@ -27,6 +28,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "axe-core": "^4.14.1",
+    "html-validate": "^11.21.1",
     "typescript": "^5.0.0"
   }
 }

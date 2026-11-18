@@ -33,10 +33,11 @@ const PAGES = [
   { route: '/links/', etalon: 'Links', phoneOnly: true },
   { route: '/acting/', etalon: 'Acting' },
   { route: '/contact/', etalon: 'Contact' },
+  { route: '/404.html', etalon: 'NotFound', noEtalon: true },
 ];
 const only = process.argv.slice(2);
 const pages = PAGES.filter((p) => !only.length || only.includes(p.etalon)).filter((p) =>
-  fs.existsSync(path.join(dist, p.route, 'index.html')),
+  fs.existsSync(p.route.endsWith('.html') ? path.join(dist, p.route) : path.join(dist, p.route, 'index.html')),
 );
 
 const VIEWPORTS = [
@@ -104,7 +105,8 @@ for (const pg of pages) {
     await ctx.close();
   }
 
-  // Эталон: на 1440 (Links — страница шириной 390, снимаем на 390)
+  // Эталон: на 1440 (Links — страница шириной 390, снимаем на 390); у 404 эталона нет
+  if (pg.noEtalon) continue;
   const vp = pg.phoneOnly ? VIEWPORTS[1] : VIEWPORTS[0];
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
