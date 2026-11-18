@@ -17,7 +17,8 @@
     "immich": "node scripts/immich.mjs",
     "audit": "node scripts/audit.mjs",
     "icons": "node scripts/icons.mjs",
-    "telegram": "node scripts/telegram.mjs"
+    "telegram": "node scripts/telegram.mjs",
+    "contact-art": "node scripts/contact-art.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.5",
