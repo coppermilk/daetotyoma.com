@@ -116,3 +116,4 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
 - Заголовки хостинга: `public/_headers` (Netlify, Cloudflare Pages) и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
+- Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.

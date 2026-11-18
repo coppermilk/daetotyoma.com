@@ -14,6 +14,7 @@ npm run shots        # снимки сайта и эталона на 1440/390 +
 npm run todo         # собрать docs/TODO.md: что осталось заполнить
 npm run og           # пересобрать public/og.jpg из логотипа
 npm run audit        # доступность (axe-core) и валидность HTML (html-validate) по dist/
+npm run icons        # favicon.ico, apple-touch-icon, PNG для Android и site.webmanifest из маски логотипа
 ```
 
 Lighthouse: `npm run preview`, затем `npx lighthouse http://localhost:4321/ --view`. Итоги последнего аудита в `docs/AUDIT.md`.
