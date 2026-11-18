@@ -23,11 +23,11 @@ const updated = '18 ноября 2026';
     <p>Если вы пишете на почту для сотрудничества, мы храним переписку столько, сколько нужно, чтобы ответить и вести совместный проект. Адреса и содержание писем не передаются третьим лицам и не используются для рассылок.</p>
 
     <h2>Приложение «Да это Тёма» для TikTok</h2>
-    <p>Чтобы на сайте показывались свежие скетчи и их просмотры, мы используем приложение, подключённое к TikTok через официальный интерфейс TikTok Display API. Оно работает только с аккаунтом {HANDLE}, то есть с собственным аккаунтом владельца сайта, и запрашивает лишь разрешения на чтение базовой информации профиля и списка его видео.</p>
+    <p>Чтобы на сайте показывались свежие скетчи и их просмотры, мы используем приложение, подключённое к TikTok через официальный интерфейс TikTok Display API. Оно работает только с аккаунтом {HANDLE}, то есть с собственным аккаунтом владельца сайта, и запрашивает лишь разрешения на чтение базовой информации профиля, его открытой статистики (подписчики, лайки, число видео) и списка его видео.</p>
     <ul>
       <li>Приложение не получает данных посетителей сайта и других пользователей TikTok.</li>
       <li>Получаемые сведения (названия видео, обложки, число просмотров и лайков) и так публичны; они публикуются на этом сайте и нигде больше не хранятся, кроме технической копии для сборки сайта.</li>
-      <li>Ключи доступа хранятся в защищённых переменных окружения хостинга, в открытый код не попадают.</li>
+      <li>Ключи доступа хранятся в закрытом хранилище хостинга Netlify (Netlify Blobs) и в его защищённых переменных окружения, в открытый код не попадают. При подключении аккаунта владельцу на 10 минут ставится одна техническая куки для защиты входа; посетителям сайта куки не ставятся.</li>
       <li>Доступ можно отозвать в любой момент в настройках TikTok (раздел управления разрешениями приложений); после этого сайт перестанет получать обновления.</li>
     </ul>
 
@@ -40,7 +40,7 @@ const updated = '18 ноября 2026';
     <h2 lang="en">Summary in English</h2>
     <div lang="en">
       <p>daetotyoma.com is the personal website of the comedy creator Tyoma (Artem Herych), Vienna, Austria. The site itself collects no personal data: no forms, accounts, cookies or analytics. It is hosted on Netlify, which keeps standard server logs. Embedded TikTok and YouTube players load only after you click a cover; from then on those services process viewing data under their own policies.</p>
-      <p>The “Да это Тёма” TikTok app uses the official TikTok Display API solely to display the owner’s own public videos and their view counts on this website. It accesses only the owner’s account (basic profile info and video list), never visitors’ or other users’ data. Access tokens are stored in protected hosting environment variables and access can be revoked at any time in TikTok settings. Questions and data requests: <a href={email.href}>{email.display}</a>.</p>
+      <p>The “Да это Тёма” TikTok app uses the official TikTok Display API solely to display the owner’s own public videos and their view counts on this website. It accesses only the owner’s account (basic profile info, public profile stats and video list), never visitors’ or other users’ data. Access tokens are kept in the host’s private storage (Netlify Blobs) and protected environment variables; access can be revoked at any time in TikTok settings. Questions and data requests: <a href={email.href}>{email.display}</a>.</p>
     </div>
   </article>
 </BaseLayout>

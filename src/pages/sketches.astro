@@ -6,16 +6,31 @@ import VideoCard from '../components/VideoCard.astro';
 import YouTubeCard from '../components/YouTubeCard.astro';
 import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
-import { links, playlistSizes, videoById } from '../lib/data';
-import { sections } from '../data/sketches';
+import { links, playlistSizes, videoById, type Video } from '../lib/data';
+import { sections, type SketchCard } from '../data/sketches';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
+import { loadTikTok, toVideo } from '../lib/tiktok';
 
 // Раскладка как у magicbymikaila.com/content: сначала длинные видео (одно в ряд, 560px), потом короткие —
-// большие кадры 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Тексты и порядок плейлистов прежние.
+// большие кадры 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Тексты и порядок разделов прежние.
 const youtube = await fetchLongVideos(3); // три последних длинных видео с YouTube; без канала блок скрыт
 
-const kickerOf = (s: (typeof sections)[number]) =>
-  s.playlist ? `Плейлист · ${playlistSizes[s.playlist]} видео · ${s.kicker}` : s.kicker;
+// Ролики разделов: подборка TikTok с тем же id (src/data/tiktok.json, правила в tiktok-rules.json), а пока TikTok
+// не подключён или правило ничего не нашло — ручной список из data/videos.json.
+const tiktok = loadTikTok();
+interface Card { video: Video; slotLabel?: string; coverAlt?: string }
+const blocks = sections.map((section) => {
+  const collection = tiktok?.collections.find((c) => c.id === section.id);
+  if (collection && collection.videos.length > 0) {
+    const cards: Card[] = collection.videos.map((v) => ({ video: toVideo(v, section.title) }));
+    const total = collection.total ?? collection.videos.length;
+    return { section, cards, kicker: `${total} видео · ${section.kicker}` };
+  }
+  const cards: Card[] = section.cards.map((card: SketchCard) => ({ video: videoById(card.id), slotLabel: card.slotLabel, coverAlt: card.coverAlt }));
+  const kicker = section.playlist ? `Плейлист · ${playlistSizes[section.playlist]} видео · ${section.kicker}` : section.kicker;
+  return { section, cards, kicker };
+});
+if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: ${blocks.map((b) => `${b.section.id}=${b.cards.length}`).join(', ')}`);
 ---
 <BaseLayout
   title="Скетчи"
@@ -40,12 +55,12 @@ const kickerOf = (s: (typeof sections)[number]) =>
     </>
   )}
 
-  {sections.map((section) => (
+  {blocks.map(({ section, cards, kicker }) => (
     <section class="block">
-      <SectionLabel title={section.title} kicker={kickerOf(section)} />
+      <SectionLabel title={section.title} kicker={kicker} />
       <div class="shorts">
-        {section.cards.map((card) => (
-          <VideoCard video={videoById(card.id)} slotLabel={card.slotLabel} coverAlt={card.coverAlt} />
+        {cards.map((card) => (
+          <VideoCard video={card.video} slotLabel={card.slotLabel} coverAlt={card.coverAlt} />
         ))}
       </div>
     </section>
