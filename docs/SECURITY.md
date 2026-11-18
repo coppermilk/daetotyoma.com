@@ -54,3 +54,5 @@
 - **CSP не менялась:** плееры TikTok и YouTube на «Скетчах» — `<iframe loading="lazy">` только с хостов из `frame-src`
   (`www.tiktok.com`, `www.youtube-nocookie.com`); грузятся при показе, об этом сказано в политике конфиденциальности.
 - **Отзыв доступа:** TikTok → Settings → Security → Manage app permissions; на сайте — удалить ключи в Blobs → tiktok.
+- **После переезда на Cloudflare Pages** вход через TikTok и лента живут в воркере `tiktok.daetotyoma.com`
+  (`/login`, `/feed.json`); сборка только читает публичную ленту (`scripts/fetch-tiktok.mjs`), секретов в ней нет.

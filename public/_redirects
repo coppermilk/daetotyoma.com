@@ -1,3 +1,3 @@
-# Старый адрес страницы «Контент» (бывшие «Скетчи»)
 /sketches    /content/        301
+/sketches/   /content/        301
 /sketches/*  /content/:splat  301
