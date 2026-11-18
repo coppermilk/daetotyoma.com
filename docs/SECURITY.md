@@ -18,7 +18,7 @@
 
 - **Content-Security-Policy** в `public/_headers` и `vercel.json`: скрипты, стили, шрифты и запросы только со своего домена, картинки свои (плюс `i.ytimg.com` как запасной вариант для обложек), iframe только `www.tiktok.com` и `www.youtube-nocookie.com`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`. Для этого скрипты Astro собираются внешними файлами (`vite.build.assetsInlineLimit: 0`): инлайновые скрипты под такой политикой не выполняются. Инлайновые `style="…"` разрешены (`'unsafe-inline'` только для стилей), это CSS-переменные и пропорции слотов.
 - **X-Frame-Options: SAMEORIGIN** и `frame-ancestors 'self'`: сайт нельзя встроить в чужой фрейм.
-- Остальные заголовки были и остались: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS от Netlify.
+- `Strict-Transport-Security` с `includeSubDomains; preload` и `Cross-Origin-Opener-Policy: same-origin`; остальные заголовки были и остались: `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`.
 - Локальный сервер для `npm run shots` и `npm run audit` применяет `dist/_headers`, поэтому плеер, 404 и аудит проверяются уже под боевой политикой.
 
 ## Секреты и доступы
@@ -31,6 +31,8 @@
 | Доступ к GitHub и Netlify | аккаунты Тёмы | включить двухфакторную защиту |
 
 ## Остаточные риски и рекомендации
+
+- **Netlify HUD** (плашка «Powered by Netlify») вставляет на каждую страницу свой скрипт, который пытается выполнить инлайновый код и упирается в нашу CSP: в консоли браузера видны две ошибки, Lighthouse снижает «лучшие практики» до 92. Это чужой скрипт, а не сайт. Выключить плашку в настройках сайта Netlify (раздел с HUD/бейджем), тогда ошибок не будет.
 
 - Включить в Netlify «Force HTTPS», чтобы http всегда уходил на https (HSTS уже стоит).
 - Деплои веток и превью пулл-реквестов Netlify публикует по своим адресам; они не индексируются, но доступны по ссылке. Если это мешает, отключить branch deploys в настройках.
