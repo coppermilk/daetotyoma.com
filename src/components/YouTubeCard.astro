@@ -15,8 +15,8 @@ const { video } = Astro.props;
     rel="noopener"
     data-src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0`}
     data-title={`YouTube: ${video.title}`}
-    aria-label={`Смотреть ${video.title}`}
   >
+    <span class="sr-only">Смотреть {video.title}</span>
     <img src={video.thumbnail} alt={`Обложка видео «${video.title}»`} width="480" height="360" loading="lazy" decoding="async" />
     <span class="views"><Icon name="play" size={14} />{video.views != null ? formatViews(video.views) : 'YouTube'}</span>
   </a>
@@ -35,7 +35,7 @@ const { video } = Astro.props;
     overflow: hidden;
     background: #000;
   }
-  .cover > :global(*) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cover > :global(*:not(.sr-only)) { position: absolute; inset: 0; width: 100%; height: 100%; }
   .cover img { object-fit: cover; }
   .cover :global(iframe) { border: 0; }
   .views {

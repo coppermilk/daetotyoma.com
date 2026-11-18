@@ -16,9 +16,9 @@ import Cta from '../components/Cta.astro';
 
   <PhotoSection title="[Показ «Yeah, It’s Inosuke»] — [город, дата]">
     <Fragment slot="text">[Как прошёл показ, кто пришёл, что сказали зрители после фильма.]</Fragment>
-    <PhotoSlot ratio="4/3" label="Тёма в зале перед показом" immich={5} />
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
-    <PhotoSlot ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
+    <PhotoSlot loading="eager" ratio="4/3" label="Тёма в зале перед показом" immich={5} />
+    <PhotoSlot loading="eager" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
+    <PhotoSlot loading="eager" ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
   </PhotoSection>
 
   <Divider />

@@ -1,0 +1,97 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Logo from '../components/Logo.astro';
+import HandNote from '../components/HandNote.astro';
+/**
+ * 404 в духе artlebedev.com/euo: одна фраза, в которой «ломается» ключевое слово, под ней логотип и несколько ссылок.
+ * Варианты сломанного слова собираются при сборке из комбинируемых диакритик (с фиксированным зерном, сборка
+ * воспроизводима), а маленький скрипт перебирает их, пока страница открыта. Без JS и при prefers-reduced-motion слово
+ * просто стоит сломанным. Astro кладёт страницу в dist/404.html: Netlify, Vercel и Cloudflare Pages показывают её сами.
+ */
+const WORD = 'неверный';
+const ABOVE = [0x0300, 0x0301, 0x0302, 0x0303, 0x0306, 0x0307, 0x0308, 0x030a, 0x030b, 0x030c, 0x0311, 0x0313, 0x033e, 0x0342, 0x0346, 0x034a, 0x034b, 0x034c, 0x0350, 0x0351, 0x0352, 0x0357, 0x035b, 0x0363];
+const BELOW = [0x0316, 0x0317, 0x0318, 0x0319, 0x031c, 0x031d, 0x031e, 0x031f, 0x0320, 0x0324, 0x0325, 0x0326, 0x0329, 0x032a, 0x032b, 0x032c, 0x032d, 0x032e, 0x032f, 0x0330, 0x0331, 0x0332, 0x0333, 0x0339, 0x033a, 0x033b, 0x033c, 0x0347, 0x0348, 0x0349, 0x034d, 0x034e, 0x0353, 0x0354, 0x0355, 0x0356, 0x0359, 0x035a];
+let seed = 404;
+const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+const pick = (arr: number[]) => String.fromCharCode(arr[Math.floor(rnd() * arr.length)]);
+const glitch = (word: string) =>
+  [...word]
+    .map((ch) => {
+      let s = ch;
+      const na = 1 + Math.floor(rnd() * 3);
+      const nb = Math.floor(rnd() * 3);
+      for (let i = 0; i < na; i++) s += pick(ABOVE);
+      for (let i = 0; i < nb; i++) s += pick(BELOW);
+      return s;
+    })
+    .join('');
+const variants = Array.from({ length: 8 }, () => glitch(WORD));
+---
+<BaseLayout chrome={false} title="Заблудились?" description="Такой страницы нет." noindex>
+  <section class="lost">
+    <h1 class="phrase">
+      Этот адрес <span class="glitch" aria-hidden="true" data-variants={JSON.stringify(variants)}>{variants[0]}</span><span class="sr-only">{WORD}</span>
+    </h1>
+    <Logo size={96} />
+    <nav aria-label="Куда дальше" class="links">
+      <a href="/sketches/">Скетчи</a>
+      <a href="/collabs/">Коллаборации</a>
+      <a href="/contact/">Написать мне</a>
+    </nav>
+    <HandNote size={30} rotate={-2}>заблудились? со мной бывает ~тёма</HandNote>
+  </section>
+</BaseLayout>
+
+<script>
+  const el = document.querySelector<HTMLElement>('.glitch');
+  const variants: string[] = JSON.parse(el?.dataset.variants ?? '[]');
+  if (el && variants.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let i = Math.floor(Math.random() * variants.length);
+    el.textContent = variants[i];
+    setInterval(() => {
+      i = (i + 1) % variants.length;
+      el.textContent = variants[i];
+    }, 160);
+  }
+</script>
+
+<style>
+  .lost {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 44px;
+    padding: 48px 24px;
+    text-align: center;
+  }
+  .phrase {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(32px, 6vw, 80px);
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  .glitch { color: var(--red); white-space: nowrap; }
+  .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; }
+  .links a {
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 18px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--red);
+    text-underline-offset: 4px;
+    text-decoration-thickness: 2px;
+    padding: 6px 0;
+  }
+  .links a:hover { color: var(--red); }
+
+  @media (max-width: 600px) {
+    .lost { gap: 32px; padding: 32px 16px; }
+    .phrase { line-height: 1.4; }
+    .links { gap: 8px 20px; }
+    .links a { font-size: 16px; }
+  }
+</style>

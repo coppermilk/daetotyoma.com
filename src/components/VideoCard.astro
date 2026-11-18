@@ -25,8 +25,8 @@ const { video, slotLabel, coverAlt } = Astro.props;
     data-embed={video.tiktok_id}
     data-src={`https://www.tiktok.com/player/v1/${video.tiktok_id}?autoplay=1&rel=0`}
     data-title={`TikTok: ${video.title}`}
-    aria-label={`Смотреть ${video.title}`}
   >
+    <span class="sr-only">Смотреть {video.title}</span>
     <PhotoSlot
       src={video.cover}
       label={slotLabel ?? video.title}
@@ -53,7 +53,7 @@ const { video, slotLabel, coverAlt } = Astro.props;
     background: #000;
     color: var(--ink);
   }
-  .cover > :global(*) {
+  .cover > :global(*:not(.sr-only)) {
     position: absolute;
     inset: 0;
     width: 100%;

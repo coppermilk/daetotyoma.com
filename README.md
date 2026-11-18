@@ -13,7 +13,10 @@ npm run check        # проверка типов и разметки (astro ch
 npm run shots        # снимки сайта и эталона на 1440/390 + проверки (нужен Playwright)
 npm run todo         # собрать docs/TODO.md: что осталось заполнить
 npm run og           # пересобрать public/og.jpg из логотипа
+npm run audit        # доступность (axe-core) и валидность HTML (html-validate) по dist/
 ```
+
+Lighthouse: `npm run preview`, затем `npx lighthouse http://localhost:4321/ --view`. Итоги последнего аудита в `docs/AUDIT.md`.
 
 ## Где что
 

@@ -112,3 +112,7 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - `<title>` страниц: «da_eto_tyoma - Название», как у magicbymikaila.com; префикс добавляет `BaseLayout`, страницы передают только название.
 - Шапка как у magicbymikaila.com: маленький логотип слева (`<Logo size={64} />`), меню в два ряда справа (`navRows` в `src/lib/nav.ts`), группа по центру.
 - Длинные видео с YouTube на «Скетчах»: `src/lib/youtube.ts` читает RSS при сборке, канал в `data/links.json` → `youtube`, кэш `data/youtube.json`; без канала блок скрыт.
+- `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
+- JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
+- 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
+- Заголовки хостинга: `public/_headers` (Netlify, Cloudflare Pages) и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
