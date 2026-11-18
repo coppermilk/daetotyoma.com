@@ -6,31 +6,29 @@ import VideoCard from '../components/VideoCard.astro';
 import YouTubeCard from '../components/YouTubeCard.astro';
 import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
-import { links, playlistSizes, videoById, type Video } from '../lib/data';
-import { sections, type SketchCard } from '../data/sketches';
+import { links, videos, type Video } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { loadTikTok, toVideo } from '../lib/tiktok';
 
-// Раскладка как у magicbymikaila.com/content: сначала длинные видео (одно в ряд, 560px), потом короткие —
-// большие кадры 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Тексты и порядок разделов прежние.
-const youtube = await fetchLongVideos(3); // три последних длинных видео с YouTube; без канала блок скрыт
+// Раскладка и плееры как у magicbymikaila.com/content: сначала длинные видео (настоящий плеер YouTube, одно в ряд,
+// 560px), потом короткие — настоящие плееры TikTok 9:16 по два в ряд (до 367px), подписи разделов капсом по центру.
+const LONG = 3;   // самые популярные длинные видео с YouTube
+const SHORT = 12; // самые популярные короткие видео из TikTok
 
-// Ролики разделов: подборка TikTok с тем же id (src/data/tiktok.json, правила в tiktok-rules.json), а пока TikTok
-// не подключён или правило ничего не нашло — ручной список из data/videos.json.
+const youtube = await fetchLongVideos(LONG); // без канала блок скрыт
+
+// Короткие: подборка top из src/data/tiktok.json (её пишет плагин Netlify из ленты TikTok, правила в tiktok-rules.json);
+// пока TikTok не подключён и локально — самые популярные из ручного списка data/videos.json.
 const tiktok = loadTikTok();
-interface Card { video: Video; slotLabel?: string; coverAlt?: string }
-const blocks = sections.map((section) => {
-  const collection = tiktok?.collections.find((c) => c.id === section.id);
-  if (collection && collection.videos.length > 0) {
-    const cards: Card[] = collection.videos.map((v) => ({ video: toVideo(v, section.title) }));
-    const total = collection.total ?? collection.videos.length;
-    return { section, cards, kicker: `${total} видео · ${section.kicker}` };
-  }
-  const cards: Card[] = section.cards.map((card: SketchCard) => ({ video: videoById(card.id), slotLabel: card.slotLabel, coverAlt: card.coverAlt }));
-  const kicker = section.playlist ? `Плейлист · ${playlistSizes[section.playlist]} видео · ${section.kicker}` : section.kicker;
-  return { section, cards, kicker };
-});
-if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: ${blocks.map((b) => `${b.section.id}=${b.cards.length}`).join(', ')}`);
+const top = tiktok?.collections.find((c) => c.id === 'top');
+const live = !!(top && top.videos.length);
+const shorts: Video[] = live
+  ? top!.videos.slice(0, SHORT).map((v) => toVideo(v, 'Короткие видео'))
+  : [...videos].sort((a, b) => b.views - a.views).slice(0, SHORT);
+const shortsKicker = live
+  ? `самые популярные из ${top!.total ?? tiktok!.videos.length} видео в TikTok`
+  : 'самые популярные скетчи в TikTok';
+if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: показываем ${shorts.length} из ${top?.total ?? 0}`);
 ---
 <BaseLayout
   title="Скетчи"
@@ -43,7 +41,7 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: ${blocks
   {youtube.length > 0 && (
     <>
       <section class="block">
-        <SectionLabel title="Длинные видео" kicker="Последние выпуски на YouTube" />
+        <SectionLabel title="Длинные видео" kicker="самые популярные выпуски на YouTube" />
         <div class="long">
           {youtube.map((video) => <YouTubeCard video={video} />)}
         </div>
@@ -55,16 +53,12 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: ${blocks
     </>
   )}
 
-  {blocks.map(({ section, cards, kicker }) => (
-    <section class="block">
-      <SectionLabel title={section.title} kicker={kicker} />
-      <div class="shorts">
-        {cards.map((card) => (
-          <VideoCard video={card.video} slotLabel={card.slotLabel} coverAlt={card.coverAlt} />
-        ))}
-      </div>
-    </section>
-  ))}
+  <section class="block">
+    <SectionLabel title="Короткие видео" kicker={shortsKicker} />
+    <div class="shorts">
+      {shorts.map((video) => <VideoCard video={video} />)}
+    </div>
+  </section>
 
   <div class="all all-end">
     <Button href={links.tiktok} external>Все видео в TikTok</Button>
@@ -83,7 +77,7 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: ${blocks
   .long > :global(*) { width: 100%; max-width: 560px; }
   .long :global(.title),
   .long :global(.date) { text-align: center; }
-  /* Короткие видео: два больших кадра в ряд, каждый до 367px (размер встроенного плеера TikTok у Микаэлы) */
+  /* Короткие видео: два плеера в ряд, каждый до 367px (размер встроенного плеера TikTok у Микаэлы) */
   .shorts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 367px));

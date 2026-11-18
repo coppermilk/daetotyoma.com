@@ -34,8 +34,9 @@
 ## Стек
 
 - Astro, статический сайт, без клиентского JS, где он не нужен. Стили — обычный CSS с переменными.
-- Видео TikTok встраивать через `https://www.tiktok.com/player/v1/<id>` (поле `embed` в `data/videos.json`),
-  лениво: сначала обложка, плеер — по клику.
+- Видео на «Скетчах» — настоящие плееры, как у magicbymikaila.com/content: TikTok через
+  `https://www.tiktok.com/player/v1/<id>` (поле `embed` в `data/videos.json`), YouTube через `youtube-nocookie.com`,
+  оба как `<iframe loading="lazy">` — грузятся, когда кадр долистали до экрана. Клиентского JS на сайте нет (кроме 404).
 - Картинки — через оптимизацию Astro (webp, размеры под экран).
 - Шрифты Google Fonts: Unbounded (заголовки), Manrope (текст), Caveat (рукописные приписки), Cormorant SC (конверт).
 
@@ -97,8 +98,7 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Страницы: `src/pages/*.astro` (тексты прямо в них, дословно из эталона). Компоненты: `src/components/`.
   Общий каркас и SEO: `src/layouts/BaseLayout.astro` (`chrome={false}` — без шапки и футера, только «Ссылки»).
 - Данные: `src/lib/data.ts` импортирует `data/*.json`; цифры форматирует `src/lib/format.ts`
-  (`formatViews`, `roundStat` воспроизводит округление эталона, `statsMonth`). Порядок плейлистов и подписи
-  слотов на «Скетчах» — `src/data/sketches.ts`.
+  (`formatViews`, `roundStat` воспроизводит округление эталона, `statsMonth`).
 - Фото: положить файл в `assets/photos/`, у нужного `<PhotoSlot>` указать `src="assets/photos/файл.jpg"`.
   Обложка видео — поле `cover` в `data/videos.json`. Пути резолвит `src/lib/images.ts` через `import.meta.glob`.
 - Почта: `data/links.json` → `email`; пока там плейсхолдер, сайт показывает «[почта для сотрудничества]» и пустой `mailto:`.
@@ -111,12 +111,13 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Фото из Immich: `scripts/immich.mjs` (см. README, раздел «Поиск фото в Immich»); адрес и ключ только в `.immich.env`, который в .gitignore.
 - `<title>` страниц: «da_eto_tyoma - Название», как у magicbymikaila.com; префикс добавляет `BaseLayout`, страницы передают только название.
 - Шапка как у magicbymikaila.com: маленький логотип слева (`<Logo size={64} />`), меню в два ряда справа (`navRows` в `src/lib/nav.ts`), группа по центру.
-- Длинные видео с YouTube на «Скетчах»: `src/lib/youtube.ts` читает RSS при сборке, канал в `data/links.json` → `youtube`, кэш `data/youtube.json`; без канала блок скрыт.
-- «Скетчи» свёрстаны как magicbymikaila.com/content (по просьбе Тёмы, эталон Sketches.html здесь уже не действует): сначала
-  длинные видео одно под другим (до 560px, кадр maxresdefault), потом плейлисты — большие кадры 9:16 по два в ряд (до 367px,
-  `VideoCard` с кнопкой «играть», на телефоне в одну колонку), подписи разделов капсом красным по центру (`SectionLabel`).
-  Обложки для кадров 9:16 нужны не уже 600px: `npm run covers` (с компьютера, tiktok.com из облака закрыт) качает кадры
-  TikTok через oEmbed в `assets/covers/` и прописывает `cover` в `data/videos.json`; мелкие (240px) и отсутствующие заменяет.
+- Длинные видео с YouTube на «Скетчах»: три самых популярных по просмотрам среди 15 последних из RSS (`src/lib/youtube.ts` читает ленту при сборке, канал в `data/links.json` → `youtube`, кэш `data/youtube.json`); без канала блок скрыт.
+- «Скетчи» свёрстаны как magicbymikaila.com/content (по просьбе Тёмы, эталон Sketches.html здесь уже не действует): интро,
+  «Длинные видео» — три самых популярных с YouTube одно под другим (до 560px), «Короткие видео» — 12 самых популярных
+  из TikTok по два плеера в ряд (до 367px, на телефоне в одну колонку), подписи разделов капсом красным по центру
+  (`SectionLabel`), под плеером заголовок-ссылка и просмотры. Короткие берутся из `src/data/tiktok.json` (подборка `top`,
+  пишет плагин Netlify, см. ниже), а без него — самые популярные из `data/videos.json`. Обложки на этой странице не нужны:
+  плеер показывает свой кадр.
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
@@ -127,11 +128,11 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
 - Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
   никаких `<script is:inline>` и обработчиков в атрибутах; JSON-LD экранирует `<`; локальный сервер проверок применяет `dist/_headers`.
-  Обложки YouTube скачиваются при сборке (`getImage`, `remotePatterns`), со страницы к Google запросов нет. Секреты только в
-  `.immich.env` и переменных окружения хостинга, в репозиторий не попадают.
+  Плееры TikTok и YouTube — iframe только с хостов из `frame-src`. Секреты только в `.immich.env`, переменных окружения
+  хостинга и Netlify Blobs, в репозиторий не попадают.
 - Юридические страницы `/privacy/` и `/terms/` (нужны для приложения TikTok): ссылки в футере, почта из `data/links.json`, раздел про Display API и выжимка на английском.
 - TikTok автоматически (`docs/TIKTOK.md`): функции Netlify `netlify/functions/tiktok-{login,callback,daily}.mjs` (OAuth, токены
   в Netlify Blobs, ежедневная пересборка по build hook), плагин `netlify/plugins/tiktok` пишет `src/data/tiktok.json` и обложки
-  в `public/images/tiktok/` (оба в .gitignore); правила подборок `tiktok-rules.json` (id = разделы в `src/data/sketches.ts`).
-  `src/lib/tiktok.ts` читает файл на «Скетчах»; без него — ручной список. Секреты: `TIKTOK_CLIENT_SECRET`, `BUILD_HOOK_URL`
-  только в переменных Netlify.
+  в `public/images/tiktok/` (оба в .gitignore); правила подборок `tiktok-rules.json` (сейчас одна, `top`: самые популярные).
+  `src/lib/tiktok.ts` читает файл на «Скетчах»; без него — ручной список. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`,
+  `BUILD_HOOK_URL` только в переменных Netlify.

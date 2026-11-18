@@ -3,9 +3,10 @@ import path from 'node:path';
 import { links } from './data';
 
 /**
- * Три последних длинных видео с канала YouTube для страницы «Скетчи».
+ * Самые популярные длинные видео с канала YouTube для страницы «Скетчи» (по просмотрам среди 15 последних,
+ * которые отдаёт RSS; видео старше в ленту не попадают).
  * При сборке: id канала (из data/links.json, из кэша или со страницы канала по хендлу) → RSS плейлиста UULF…
- * (только длинные видео, без Shorts), запасной вариант — лента всех загрузок. Удачный ответ кэшируется
+ * (только длинные видео, без Shorts), запасной вариант — лента всех загрузок. Удачный ответ (вся лента) кэшируется
  * в data/youtube.json; без сети берётся кэш; без канала и кэша блок на странице не показывается.
  */
 export interface YtVideo {
@@ -92,11 +93,15 @@ async function resolveChannelId(): Promise<string> {
 
 let memo: Promise<YtVideo[]> | null = null;
 
+/** Самые просматриваемые сверху; без цифр просмотров — в конце, в порядке ленты (новые первыми). */
+export const topByViews = (videos: YtVideo[], limit: number) =>
+  [...videos].sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, limit);
+
 export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
   memo ??= (async () => {
     const channel = await resolveChannelId();
     const fallback = () => {
-      const cached = (readCache().videos ?? []).slice(0, limit);
+      const cached = topByViews(readCache().videos ?? [], limit);
       if (cached.length) console.warn('[youtube] лента недоступна, взят кэш data/youtube.json');
       return cached;
     };
@@ -111,10 +116,10 @@ export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });
         if (!res.ok) continue;
-        const videos = parseFeed(await res.text()).slice(0, limit);
+        const videos = parseFeed(await res.text());
         if (videos.length) {
           writeCache({ channelId: channel, videos });
-          return videos;
+          return topByViews(videos, limit);
         }
       } catch (e) {
         console.warn(`[youtube] не удалось прочитать ${url}: ${(e as Error).message}`);
