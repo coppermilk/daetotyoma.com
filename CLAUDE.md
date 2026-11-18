@@ -127,7 +127,7 @@ StatCard, конверт и записка на «Контактах» (тепе
 - Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
 - «Контакты» как magicbymikaila.com/contact: картинка Тёмы с конвертом «Нажмите здесь, чтобы отправить мне email» и запиской —
   одна картинка-ссылка на почту на широком экране, на телефоне конверт (ссылка) и записка друг под другом. Исходник
-  `assets/photos/contact-art-source.jpg`, `npm run contact-art` убирает белый фон и режет на `contact-art.webp`,
+  `assets/photos/contact-art-source.webp`, `npm run contact-art` убирает белый фон и режет на `contact-art.webp`,
   `contact-envelope.webp`, `contact-note.webp` (прозрачный фон, лежат в `assets/photos/`).
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
 - Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
