@@ -1,38 +1,38 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { Image } from 'astro:assets';
-import Button from '../components/Button.astro';
 import HandNote from '../components/HandNote.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
 import Cta from '../components/Cta.astro';
 import { audience } from '../lib/data';
 import { roundStat } from '../lib/format';
-import { resolveAsset } from '../lib/images';
+import { resolveAsset, hasAsset } from '../lib/images';
 
-const avatar = resolveAsset('assets/avatar.jpg');
+// Портрет на главной: настоящее фото assets/photos/portrait.jpg, а пока его нет — нарисованный аватар
+const hasPortrait = hasAsset('assets/photos/portrait.jpg');
+const portrait = resolveAsset(hasPortrait ? 'assets/photos/portrait.jpg' : 'assets/avatar.jpg');
+const portraitAlt = hasPortrait ? 'Тёма' : 'Тёма — портрет в маске';
 const year = audience.last_365_days;
 const allTime = audience.all_time;
 const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z';
 ---
 <BaseLayout
   title="Главная"
-  description="Привет, я Тёма! Автор скетчей, актёр, косплеер и давний фанат хороших историй. Каждый скетч я сам пишу, снимаю, играю и монтирую."
+  description="Привет, это Тёма! Автор скетчей, актёр, косплеер и давний фанат хороших историй. Каждый скетч я сам пишу, снимаю, играю и монтирую."
 >
   <section class="hero">
     <div class="hero-text">
-      <h1>Привет, я Тёма!</h1>
+      <h1>Привет, это Тёма!</h1>
       <p class="tagline">Автор скетчей, актёр, косплеер<br />и давний фанат хороших историй.</p>
       <p class="lead">Я из Киева, сейчас живу в Вене — и, кажется, вся моя жизнь так или иначе про перевоплощения. Я обожаю придумывать, смешить людей и загораться всем, что будит воображение. Здесь всего понемногу: скетчи по любимым вселенным — от Хогвартса до «Сумерек», Воланда с Бегемотом и Миранды Пристли, — краткие пересказы фильмов, закулисье и наш короткий метр «Yeah, It’s Inosuke», где я сыграл главную роль.</p>
       <p class="lead">Каждый скетч я сам пишу, снимаю, играю и монтирую. А больше всего на свете люблю делиться тем, что меня вдохновляет, — и делать то, от чего вы улыбаетесь. Спасибо, что вы здесь!</p>
-      <div><Button href="/sketches/">Смотреть скетчи</Button></div>
-      <p class="numbers"><strong>{year.video_views} просмотров</strong> и <strong>{roundStat(year.likes)} лайков</strong> за последний год в TikTok · {allTime.likes} лайков за всё время</p>
+      <a class="explore" href="/sketches/">Смотреть скетчи <span aria-hidden="true">↗</span></a>
+      <p class="numbers">{year.video_views} просмотров и {roundStat(year.likes)} лайков за последний год в TikTok · {allTime.likes} лайков за всё время</p>
     </div>
     <div class="hero-photo">
       <div class="portrait">
-        <div class="ring"></div>
-        <div class="ring-inner"></div>
-        <Image src={avatar} alt="Тёма — портрет в маске" class="face" widths={[320]} sizes="400px" loading="eager" />
+        <Image src={portrait} alt={portraitAlt} class="face" widths={[440, 640]} sizes="(max-width: 760px) 100vw, 520px" loading="eager" fetchpriority="high" />
         <svg class="star star-1" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
         <svg class="star star-2" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#1C1517"></path></svg>
         <svg class="star star-3" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
@@ -40,7 +40,7 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     </div>
   </section>
 
-  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>жизнь смешнее с капелькой воображения!</HandNote></div>
+  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>жизнь лучше с капелькой воображения!</HandNote></div>
 
   <PhotoStrip cols={4} href="/sketches/" label="Скетчи">
     <PhotoSlot src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
@@ -106,8 +106,21 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
   }
   .tagline { font-weight: 800; font-size: 22px; line-height: 1.4; color: var(--red); }
   .lead { font-size: 18px; line-height: 1.65; color: var(--body); }
+  /* Как у magicbymikaila.com: текстовая ссылка вместо кнопки и серая строка с цифрами */
+  .explore {
+    align-self: flex-start;
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 4px 0;
+  }
+  .explore:hover,
+  .explore:focus-visible { color: var(--red); }
   .numbers { font-size: 16px; line-height: 1.5; color: var(--muted); }
-  .numbers strong { color: var(--ink); }
 
   .hero-photo {
     flex: 91 1 360px;
@@ -115,14 +128,11 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     display: flex;
     justify-content: center;
   }
-  .portrait { position: relative; width: 440px; max-width: 100%; aspect-ratio: 1 / 1; }
-  .ring { position: absolute; inset: 0; border-radius: 50%; background: var(--red); }
-  .ring-inner { position: absolute; inset: 12px; border-radius: 50%; background: var(--cream); }
+  .portrait { position: relative; width: 520px; max-width: 100%; aspect-ratio: 1 / 1; }
   .face {
-    position: absolute;
-    inset: 20px;
-    width: calc(100% - 40px);
-    height: calc(100% - 40px);
+    display: block;
+    width: 100%;
+    height: 100%;
     border-radius: 50%;
     object-fit: cover;
   }
