@@ -51,7 +51,12 @@ async function tokenRequest(params) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || !data.access_token) {
-    throw new Error(`TikTok token: ${data.error || res.status} ${data.error_description || ""}`.trim());
+    // invalid_client — ключ и секрет из разных приложений/окружений TikTok (Sandbox и Production различаются) или
+    // переменные Netlify поменяли без нового деплоя.
+    const hint = data.error === "invalid_client"
+      ? ` Сейчас используется client key ${CLIENT_KEY.slice(0, 6)}…: TIKTOK_CLIENT_SECRET должен быть из того же окружения приложения TikTok (например, Sandbox → Credentials). Надёжнее задать обе переменные, TIKTOK_CLIENT_KEY и TIKTOK_CLIENT_SECRET, с одного экрана. После смены переменных Netlify нужен новый деплой (Deploys → Trigger deploy).`
+      : "";
+    throw new Error(`TikTok token: ${data.error || res.status} ${data.error_description || ""}`.trim() + hint);
   }
   const now = Date.now();
   return {

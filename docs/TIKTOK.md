@@ -28,15 +28,20 @@ src/lib/tiktok.ts                     — чтение tiktok.json на стра
 `src/data/tiktok.json` и `public/images/tiktok/` в `.gitignore`: их каждый раз пишет плагин на Netlify.
 Локально файла нет, и «Скетчи» собираются из ручного списка `data/videos.json` — как и раньше.
 
-## Две переменные в Netlify
+## Переменные в Netlify
 
-Site configuration → Environment variables, обе с галочкой «Contains secret values», область **Functions**
+Site configuration → Environment variables, с галочкой «Contains secret values», область **Functions**
 (сборке они не нужны: плагин читает только Blobs):
 
 | Переменная | Где взять |
 | --- | --- |
-| `TIKTOK_CLIENT_SECRET` | developers.tiktok.com → Tyoma Website → Sandbox → site-build → Credentials → Client secret |
+| `TIKTOK_CLIENT_KEY` | developers.tiktok.com → Tyoma Website → Sandbox → site-build → Credentials → Client key |
+| `TIKTOK_CLIENT_SECRET` | там же, Client secret (значок глаза) — **с того же экрана, что и ключ** |
 | `BUILD_HOOK_URL` | Site configuration → Build & deploy → Build hooks → создать хук, например `daily-refresh`, ветка `main` |
+
+Ключ и секрет у Sandbox и Production разные; пара из разных окружений даёт ошибку `invalid_client` при входе.
+Без `TIKTOK_CLIENT_KEY` берётся ключ, записанный в `netlify/lib/tiktok.mjs`. **После смены переменных нужен новый
+деплой** (Deploys → Trigger deploy → Deploy site): функции получают переменные при деплое.
 
 Netlify Blobs включать отдельно не нужно: хранилище `tiktok` создастся при первой записи.
 
