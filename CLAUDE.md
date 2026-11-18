@@ -120,3 +120,7 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Деплой: `netlify.toml` с настройками сборки, `docs/DEPLOY-AGENT.md` — инструкция для браузерного агента по Netlify (доступ, импорт, проверки, домен только по подтверждению).
 - Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
+- Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
+  никаких `<script is:inline>` и обработчиков в атрибутах; JSON-LD экранирует `<`; локальный сервер проверок применяет `dist/_headers`.
+  Обложки YouTube скачиваются при сборке (`getImage`, `remotePatterns`), со страницы к Google запросов нет. Секреты только в
+  `.immich.env` и переменных окружения хостинга, в репозиторий не попадают.

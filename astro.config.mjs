@@ -6,4 +6,8 @@ import sitemap from '@astrojs/sitemap';
 export default defineConfig({
   site: 'https://daetotyoma.com',
   integrations: [sitemap()],
+  // Обложки YouTube скачиваются при сборке и отдаются с нашего домена (без запросов к Google со страницы)
+  image: { remotePatterns: [{ protocol: 'https', hostname: 'i.ytimg.com' }] },
+  // Скрипты всегда внешними файлами, а не инлайном: так работает строгая Content-Security-Policy (script-src 'self')
+  vite: { build: { assetsInlineLimit: 0 } },
 });

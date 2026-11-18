@@ -32,7 +32,7 @@ export function parseFeed(xml: string): YtVideo[] {
   for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
     const e = m[1];
     const id = e.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1];
-    if (!id) continue;
+    if (!id || !/^[\w-]{11}$/.test(id)) continue; // id YouTube — ровно 11 символов [A-Za-z0-9_-]
     out.push({
       id,
       title: decode(e.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''),

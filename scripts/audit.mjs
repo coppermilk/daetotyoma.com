@@ -63,7 +63,8 @@ const axePath = require.resolve('axe-core/axe.min.js');
 console.log('\nДоступность (axe-core):');
 for (const route of routes) {
   const width = route === '/links/' ? 390 : 1440;
-  const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+  // bypassCSP: axe подключается инлайновым скриптом, а боевая CSP (script-src 'self') его бы заблокировала
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, bypassCSP: true });
   const page = await ctx.newPage();
   await page.goto(base + route, { waitUntil: 'networkidle' });
   await page.addScriptTag({ path: axePath });

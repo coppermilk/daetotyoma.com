@@ -1,4 +1,5 @@
 ---
+import { getImage } from 'astro:assets';
 import Icon from './Icon.astro';
 import PlayerScript from './PlayerScript.astro';
 import type { YtVideo } from '../lib/youtube';
@@ -6,6 +7,13 @@ import { formatViews, formatDate } from '../lib/format';
 /** Карточка длинного видео с YouTube: обложка 16:9, бейдж просмотров, заголовок и дата. Плеер по клику, без JS — ссылка на YouTube. */
 interface Props { video: YtVideo }
 const { video } = Astro.props;
+// Обложка скачивается при сборке и отдаётся с нашего домена; если не вышло — остаётся ссылка на i.ytimg.com
+let thumb = video.thumbnail;
+try {
+  thumb = (await getImage({ src: video.thumbnail, width: 480, height: 360, format: 'webp' })).src;
+} catch (e) {
+  console.warn(`[youtube] обложка ${video.id} не скачалась: ${(e as Error).message}`);
+}
 ---
 <article class="card">
   <a
@@ -17,7 +25,7 @@ const { video } = Astro.props;
     data-title={`YouTube: ${video.title}`}
   >
     <span class="sr-only">Смотреть {video.title}</span>
-    <img src={video.thumbnail} alt={`Обложка видео «${video.title}»`} width="480" height="360" loading="lazy" decoding="async" />
+    <img src={thumb} alt={`Обложка видео «${video.title}»`} width="480" height="360" loading="lazy" decoding="async" />
     <span class="views"><Icon name="play" size={14} />{video.views != null ? formatViews(video.views) : 'YouTube'}</span>
   </a>
   <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>

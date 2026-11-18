@@ -29,7 +29,7 @@ const site = Astro.site ?? new URL('https://daetotyoma.com');
 const path = Astro.url.pathname;
 const canonical = new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
-const structured = graph([websiteNode(site), personNode(site), ...jsonLd]);
+const structured = JSON.stringify(graph([websiteNode(site), personNode(site), ...jsonLd])).replace(/</g, '\\u003c');
 ---
 <!doctype html>
 <html lang="ru">
@@ -60,7 +60,7 @@ const structured = graph([websiteNode(site), personNode(site), ...jsonLd]);
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogUrl.href} />
-    <script type="application/ld+json" set:html={JSON.stringify(structured)} />
+    <script type="application/ld+json" set:html={structured} />
   </head>
   <body>
     {chrome && <a class="skip" href="#main">К содержанию</a>}
