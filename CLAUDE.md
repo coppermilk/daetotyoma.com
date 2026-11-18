@@ -112,6 +112,11 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - `<title>` страниц: «da_eto_tyoma - Название», как у magicbymikaila.com; префикс добавляет `BaseLayout`, страницы передают только название.
 - Шапка как у magicbymikaila.com: маленький логотип слева (`<Logo size={64} />`), меню в два ряда справа (`navRows` в `src/lib/nav.ts`), группа по центру.
 - Длинные видео с YouTube на «Скетчах»: `src/lib/youtube.ts` читает RSS при сборке, канал в `data/links.json` → `youtube`, кэш `data/youtube.json`; без канала блок скрыт.
+- «Скетчи» свёрстаны как magicbymikaila.com/content (по просьбе Тёмы, эталон Sketches.html здесь уже не действует): сначала
+  длинные видео одно под другим (до 560px, кадр maxresdefault), потом плейлисты — большие кадры 9:16 по два в ряд (до 367px,
+  `VideoCard` с кнопкой «играть», на телефоне в одну колонку), подписи разделов капсом красным по центру (`SectionLabel`).
+  Обложки для кадров 9:16 нужны не уже 600px: `npm run covers` (с компьютера, tiktok.com из облака закрыт) качает кадры
+  TikTok через oEmbed в `assets/covers/` и прописывает `cover` в `data/videos.json`; мелкие (240px) и отсутствующие заменяет.
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.

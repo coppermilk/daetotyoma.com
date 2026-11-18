@@ -4,15 +4,26 @@ import Icon from './Icon.astro';
 import PlayerScript from './PlayerScript.astro';
 import type { YtVideo } from '../lib/youtube';
 import { formatViews, formatDate } from '../lib/format';
-/** Карточка длинного видео с YouTube: обложка 16:9, бейдж просмотров, заголовок и дата. Плеер по клику, без JS — ссылка на YouTube. */
+/** Карточка длинного видео с YouTube: кадр 16:9, бейдж просмотров, заголовок и дата. Плеер по клику, без JS — ссылка на YouTube. */
 interface Props { video: YtVideo }
 const { video } = Astro.props;
-// Обложка скачивается при сборке и отдаётся с нашего домена; если не вышло — остаётся ссылка на i.ytimg.com
+// Обложка скачивается при сборке и отдаётся с нашего домена. Сначала большой кадр maxresdefault (1280×720):
+// карточка теперь до 560px в ширину, hqdefault из RSS (480×360) для неё мелковат. Если YouTube большой кадр
+// не отдаёт — hqdefault; если не вышло вообще — остаётся ссылка на i.ytimg.com.
+const candidates = [
+  { src: `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`, width: 1120, height: 630 },
+  { src: video.thumbnail, width: 480, height: 360 },
+];
 let thumb = video.thumbnail;
-try {
-  thumb = (await getImage({ src: video.thumbnail, width: 480, height: 360, format: 'webp' })).src;
-} catch (e) {
-  console.warn(`[youtube] обложка ${video.id} не скачалась: ${(e as Error).message}`);
+let size = { width: 480, height: 360 };
+for (const candidate of candidates) {
+  try {
+    thumb = (await getImage({ src: candidate.src, width: candidate.width, height: candidate.height, format: 'webp' })).src;
+    size = candidate;
+    break;
+  } catch (e) {
+    console.warn(`[youtube] обложка ${candidate.src} не скачалась: ${(e as Error).message}`);
+  }
 }
 ---
 <article class="card">
@@ -25,7 +36,7 @@ try {
     data-title={`YouTube: ${video.title}`}
   >
     <span class="sr-only">Смотреть {video.title}</span>
-    <img src={thumb} alt={`Обложка видео «${video.title}»`} width="480" height="360" loading="lazy" decoding="async" />
+    <img src={thumb} alt={`Обложка видео «${video.title}»`} width={size.width} height={size.height} loading="lazy" decoding="async" />
     <span class="views"><Icon name="play" size={14} />{video.views != null ? formatViews(video.views) : 'YouTube'}</span>
   </a>
   <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>

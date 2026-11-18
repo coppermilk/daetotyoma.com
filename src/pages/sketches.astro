@@ -1,17 +1,18 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
-import SectionHead from '../components/SectionHead.astro';
+import SectionLabel from '../components/SectionLabel.astro';
 import VideoCard from '../components/VideoCard.astro';
+import YouTubeCard from '../components/YouTubeCard.astro';
 import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
-import YouTubeCard from '../components/YouTubeCard.astro';
 import { links, playlistSizes, videoById } from '../lib/data';
 import { sections } from '../data/sketches';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 
-// Три последних длинных видео с YouTube (как блок Long-form videos у magicbymikaila.com). Без канала блок скрыт.
-const youtube = await fetchLongVideos(3);
+// Раскладка как у magicbymikaila.com/content: сначала длинные видео (одно в ряд, 560px), потом короткие —
+// большие кадры 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Тексты и порядок плейлистов прежние.
+const youtube = await fetchLongVideos(3); // три последних длинных видео с YouTube; без канала блок скрыт
 
 const kickerOf = (s: (typeof sections)[number]) =>
   s.playlist ? `Плейлист · ${playlistSizes[s.playlist]} видео · ${s.kicker}` : s.kicker;
@@ -24,10 +25,25 @@ const kickerOf = (s: (typeof sections)[number]) =>
     Здесь собраны мои любимые видео: скетчи по вселенным, краткие пересказы и жизненные истории, в которые я затащил своих зрителей. Немного о том, что я люблю создавать, и об историях, которые люблю рассказывать!
   </PageIntro>
 
+  {youtube.length > 0 && (
+    <>
+      <section class="block">
+        <SectionLabel title="Длинные видео" kicker="Последние выпуски на YouTube" />
+        <div class="long">
+          {youtube.map((video) => <YouTubeCard video={video} />)}
+        </div>
+        <div class="all">
+          <Button href={youtubeUrl} external>Канал на YouTube</Button>
+        </div>
+      </section>
+      <Divider />
+    </>
+  )}
+
   {sections.map((section) => (
-    <section class="playlist">
-      <SectionHead title={section.title} kicker={kickerOf(section)} />
-      <div class="grid">
+    <section class="block">
+      <SectionLabel title={section.title} kicker={kickerOf(section)} />
+      <div class="shorts">
         {section.cards.map((card) => (
           <VideoCard video={videoById(card.id)} slotLabel={card.slotLabel} coverAlt={card.coverAlt} />
         ))}
@@ -35,44 +51,37 @@ const kickerOf = (s: (typeof sections)[number]) =>
     </section>
   ))}
 
-  <div class="all">
+  <div class="all all-end">
     <Button href={links.tiktok} external>Все видео в TikTok</Button>
   </div>
-
-  {youtube.length > 0 && (
-    <>
-      <Divider />
-      <section class="playlist">
-        <SectionHead title="Длинные видео" kicker="Последние выпуски на YouTube" />
-        <div class="grid grid-yt" style={`--n: ${Math.min(youtube.length, 3)}`}>
-          {youtube.map((video) => <YouTubeCard video={video} />)}
-        </div>
-      </section>
-      <div class="all">
-        <Button href={youtubeUrl} external>Канал на YouTube</Button>
-      </div>
-    </>
-  )}
 </BaseLayout>
 
 <style>
-  .playlist {
+  .block {
     display: flex;
     flex-direction: column;
-    gap: 24px;
-    margin: 24px 0 56px;
+    gap: 28px;
+    margin: 32px 0 64px;
   }
-  .grid {
+  /* Длинные видео: одно под другим, не шире 560px, как Long-form videos у Микаэлы */
+  .long { display: flex; flex-direction: column; align-items: center; gap: 36px; }
+  .long > :global(*) { width: 100%; max-width: 560px; }
+  .long :global(.title),
+  .long :global(.date) { text-align: center; }
+  /* Короткие видео: два больших кадра в ряд, каждый до 367px (размер встроенного плеера TikTok у Микаэлы) */
+  .shorts {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 24px;
+    grid-template-columns: repeat(2, minmax(0, 367px));
+    justify-content: center;
+    gap: 36px 40px;
   }
-  .grid-yt { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
-  .all { display: flex; justify-content: center; margin: 0 0 64px; }
+  .all { display: flex; justify-content: center; }
+  .all-end { margin: 0 0 72px; }
 
-  @media (max-width: 760px) {
-    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-    .grid-yt { grid-template-columns: minmax(0, 1fr); }
-    .playlist { margin: 16px 0 40px; }
+  @media (max-width: 600px) {
+    .block { gap: 20px; margin: 24px 0 48px; }
+    .long { gap: 28px; }
+    .shorts { grid-template-columns: minmax(0, 367px); gap: 28px; }
+    .all-end { margin-bottom: 56px; }
   }
 </style>
