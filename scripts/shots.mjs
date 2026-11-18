@@ -87,7 +87,7 @@ for (const pg of pages) {
     await page.evaluate(() => document.fonts.ready);
     const info = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
-      noAlt: [...document.images].filter((i) => !i.getAttribute('alt')).length,
+      noAlt: [...document.images].filter((i) => !i.hasAttribute('alt')).length,
       links: [...document.querySelectorAll('a[href^="/"]')].map((a) => a.getAttribute('href')),
       title: document.title,
       description: document.querySelector('meta[name="description"]')?.content ?? '',

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Превью ссылки (OG-картинка) 1200×630 → public/og.jpg.
- * Собирается из логотипа и строки с главной, пока у Тёмы нет картинки №14 из docs/PLAN.md.
+ * Собирается из логотипа (assets/logo.png, если есть, иначе SVG-версия) и строки с главной.
  * Когда она появится — просто замените public/og.jpg.
  *
  *   npm run og
@@ -51,8 +51,13 @@ const html = `<!doctype html>
   <p class="handle">@da_eto_tyoma</p>
 </body></html>`;
 
+// Если есть нарисованный логотип assets/logo.png, кладём его вместо SVG-версии
+const logoFile = path.join(root, 'assets', 'logo.png');
+const pageHtml = fs.existsSync(logoFile)
+  ? html.replace(/<div class="logo">[\s\S]*?<\/div>\n/, `<img src="${pathToFileURL(logoFile).href}" alt="" style="height: 300px; width: auto">\n`)
+  : html;
 const tmp = path.join(os.tmpdir(), `og-${process.pid}.html`);
-fs.writeFileSync(tmp, html);
+fs.writeFileSync(tmp, pageHtml);
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
