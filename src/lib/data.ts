@@ -14,7 +14,9 @@ export interface Video {
   tiktok_id: string;
   url: string;
   embed: string;
-  cover: string | null;
+  cover: string | null;             // путь в assets/ («assets/covers/….jpg») или адрес на сайте («/images/tiktok/….webp»)
+  cover_width?: number | null;      // размеры обложки с сайта (из src/data/tiktok.json)
+  cover_height?: number | null;
   photo_slot_immich_query: number | null;
 }
 

@@ -17,6 +17,8 @@ interface Props {
   coverAlt?: string;    // alt готовой обложки
 }
 const { video, slotLabel, coverAlt } = Astro.props;
+// Обложка из TikTok лежит в public/images/tiktok/ (её кладёт плагин сборки) — отдаём как есть, без оптимизации Astro.
+const siteCover = video.cover?.startsWith('/') ? video.cover : null;
 ---
 <article class="card">
   <a
@@ -29,13 +31,24 @@ const { video, slotLabel, coverAlt } = Astro.props;
     data-title={`TikTok: ${video.title}`}
   >
     <span class="sr-only">Смотреть {video.title}</span>
-    <PhotoSlot
-      src={video.cover}
-      label={slotLabel ?? video.title}
-      alt={coverAlt}
-      immich={video.photo_slot_immich_query}
-      sizes="(max-width: 600px) calc(100vw - 48px), 367px"
-    />
+    {siteCover ? (
+      <img
+        src={siteCover}
+        alt={coverAlt ?? `Кадр из видео «${video.title}»`}
+        width={video.cover_width ?? 760}
+        height={video.cover_height ?? 1351}
+        loading="lazy"
+        decoding="async"
+      />
+    ) : (
+      <PhotoSlot
+        src={video.cover}
+        label={slotLabel ?? video.title}
+        alt={coverAlt}
+        immich={video.photo_slot_immich_query}
+        sizes="(max-width: 600px) calc(100vw - 48px), 367px"
+      />
+    )}
     {video.cover && <span class="play" aria-hidden="true"><Icon name="play" size={30} /></span>}
     <span class="views"><Icon name="play" size={14} />{formatViews(video.views)}</span>
   </a>
@@ -62,6 +75,7 @@ const { video, slotLabel, coverAlt } = Astro.props;
     height: 100%;
   }
   .cover :global(iframe) { border: 0; }
+  .cover > img { object-fit: cover; }
   .cover > .play {
     inset: 50% auto auto 50%;
     width: 76px;

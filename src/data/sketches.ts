@@ -1,6 +1,8 @@
 /**
- * Страница «Скетчи»: порядок плейлистов и карточек, подзаголовки и подписи слотов — дословно из эталона.
+ * Страница «Скетчи»: порядок разделов и карточек, подзаголовки и подписи слотов — дословно из эталона.
  * Сами видео (заголовки, просмотры, ссылки, обложки, номера Immich) берутся из data/videos.json по tiktok_id.
+ * Когда TikTok подключён (docs/TIKTOK.md), карточки раздела заменяются подборкой с тем же id из src/data/tiktok.json;
+ * ручной список остаётся запасным — для локальной сборки и для разделов, где правило ничего не нашло.
  */
 export interface SketchCard {
   id: string;          // tiktok_id из data/videos.json
@@ -9,6 +11,7 @@ export interface SketchCard {
 }
 
 export interface SketchSection {
+  id: 'snape' | 'hogwarts' | 'retellings' | 'life'; // id подборки в tiktok-rules.json: оттуда приходят ролики, когда TikTok подключён
   title: string;
   playlist?: string;   // ключ в playlists_size, тогда кикер: «Плейлист · N видео · …»
   kicker: string;
@@ -17,6 +20,7 @@ export interface SketchSection {
 
 export const sections: SketchSection[] = [
   {
+    id: 'snape',
     title: 'Снейп',
     playlist: 'Снейп',
     kicker: 'мой любимый ворчун',
@@ -28,6 +32,7 @@ export const sections: SketchSection[] = [
     ],
   },
   {
+    id: 'hogwarts',
     title: 'Если бы я учился в Хогвартсе',
     playlist: 'Если бы я учился в Хогвартсе',
     kicker: 'да, я до сих пор жду письмо',
@@ -39,6 +44,7 @@ export const sections: SketchSection[] = [
     ],
   },
   {
+    id: 'retellings',
     title: 'Пересказы фильмов',
     kicker: 'Кино и книги за минуту — все роли мои',
     cards: [
@@ -49,6 +55,7 @@ export const sections: SketchSection[] = [
     ],
   },
   {
+    id: 'life',
     title: 'Жизненное',
     kicker: 'Скетчи про нас с вами',
     cards: [

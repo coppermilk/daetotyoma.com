@@ -5,3 +5,11 @@
 
 [build.environment]
   NODE_VERSION = "22.23.4"
+
+# Плагин сборки: перед `astro build` кладёт ролики TikTok из Netlify Blobs в src/data/tiktok.json
+# и webp-обложки в public/images/tiktok/ (см. docs/TIKTOK.md). Если TikTok ещё не подключён, сборка идёт как обычно.
+[[plugins]]
+  package = "./netlify/plugins/tiktok"
+  [plugins.inputs]
+    coverWidth = 760
+    coverQuality = 75

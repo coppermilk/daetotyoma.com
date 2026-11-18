@@ -130,3 +130,8 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
   Обложки YouTube скачиваются при сборке (`getImage`, `remotePatterns`), со страницы к Google запросов нет. Секреты только в
   `.immich.env` и переменных окружения хостинга, в репозиторий не попадают.
 - Юридические страницы `/privacy/` и `/terms/` (нужны для приложения TikTok): ссылки в футере, почта из `data/links.json`, раздел про Display API и выжимка на английском.
+- TikTok автоматически (`docs/TIKTOK.md`): функции Netlify `netlify/functions/tiktok-{login,callback,daily}.mjs` (OAuth, токены
+  в Netlify Blobs, ежедневная пересборка по build hook), плагин `netlify/plugins/tiktok` пишет `src/data/tiktok.json` и обложки
+  в `public/images/tiktok/` (оба в .gitignore); правила подборок `tiktok-rules.json` (id = разделы в `src/data/sketches.ts`).
+  `src/lib/tiktok.ts` читает файл на «Скетчах»; без него — ручной список. Секреты: `TIKTOK_CLIENT_SECRET`, `BUILD_HOOK_URL`
+  только в переменных Netlify.
