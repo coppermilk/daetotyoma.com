@@ -210,6 +210,9 @@ async function cmdSearch(nums) {
 
 async function cmdPull(id, name) {
   if (!id || !name) { console.error('Использование: node scripts/immich.mjs pull <id> <имя-файла-без-расширения>'); process.exit(1); }
+  if (!/^[0-9a-f-]{36}$/i.test(id)) { console.error('id кадра должен быть UUID из Immich'); process.exit(1); }
+  name = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!name) { console.error('Имя файла: латиница, цифры, дефис'); process.exit(1); }
   const info = await firstOk([`/api/assets/${id}`, `/api/asset/${id}`]);
   const mime = info.originalMimeType ?? '';
   const dir = path.join(root, 'assets', 'photos');
