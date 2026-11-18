@@ -22,7 +22,7 @@
 | Файл эталона | Страница | Адрес |
 | --- | --- | --- |
 | Main.html | Главная | `/` |
-| Sketches.html | Контент (в меню и заголовке «Контент», как Content у Микаэлы; раньше «Скетчи») | `/sketches` |
+| Sketches.html | Контент (как Content у Микаэлы; раньше «Скетчи», со старого `/sketches/` стоит 301) | `/content` |
 | Backstage.html | За кадром | `/backstage` |
 | Collabs.html | Коллаборации | `/collabs` |
 | Premieres.html | Премьеры и пересказы | `/premieres` |
@@ -121,7 +121,7 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
-- Заголовки хостинга: `public/_headers` (Netlify, Cloudflare Pages) и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
+- Заголовки хостинга: `public/_headers` (Netlify, Cloudflare Pages) и `vercel.json`; редиректы старых адресов — `public/_redirects` и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
 - Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.
 - Деплой: `netlify.toml` с настройками сборки, `docs/DEPLOY-AGENT.md` — инструкция для браузерного агента по Netlify (доступ, импорт, проверки, домен только по подтверждению).
 - Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.

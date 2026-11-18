@@ -25,7 +25,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const PAGES = [
   { route: '/', etalon: 'Main' },
-  { route: '/sketches/', etalon: 'Sketches' },
+  { route: '/content/', etalon: 'Sketches' },
   { route: '/backstage/', etalon: 'Backstage' },
   { route: '/collabs/', etalon: 'Collabs' },
   { route: '/premieres/', etalon: 'Premieres' },
