@@ -6,11 +6,11 @@ import LinkButton from '../components/LinkButton.astro';
 import { links, email, film, HANDLE } from '../lib/data';
 import { resolveAsset } from '../lib/images';
 
-// Страница для ссылки в профиле TikTok: без шапки и футера, колонка 390px, как в эталоне.
+// Как magicbymikaila.com/links: обычная страница с шапкой и футером, узкая колонка по центру —
+// картинка, приветствие, текст и кнопки-ссылки во всю ширину колонки.
 const avatar = resolveAsset('assets/avatar.jpg');
 ---
 <BaseLayout
-  chrome={false}
   title="Ссылки"
   description="Это Тёма, и здесь можно найти чуть больше того, что я делаю, чем делюсь и от чего горю."
 >
@@ -18,9 +18,9 @@ const avatar = resolveAsset('assets/avatar.jpg');
     <div class="avatar">
       <span class="ring"></span>
       <span class="ring-inner"></span>
-      <Image src={avatar} alt="Тёма — портрет в маске" widths={[240, 320]} sizes="120px" loading="eager" />
+      <Image src={avatar} alt="Тёма — портрет в маске" widths={[240, 320]} sizes="160px" loading="eager" />
     </div>
-    <HandNote as="h1" size={44} weight={700} lineHeight={1} scale={false}>ну, привет!</HandNote>
+    <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>ну, привет!</HandNote>
     <p class="lead">Это Тёма, и здесь можно найти чуть больше того, что я делаю, чем делюсь и от чего горю. Жмите на ссылки ниже — вот где ещё я есть в интернете!</p>
     <nav aria-label="Ссылки" class="list">
       <LinkButton href={links.tiktok} icon="tiktok" title="TikTok" dark external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
@@ -36,27 +36,34 @@ const avatar = resolveAsset('assets/avatar.jpg');
 <style>
   .page {
     width: 100%;
-    max-width: 390px;
-    min-height: 100vh;
+    max-width: 720px;
     margin: 0 auto;
-    padding: 36px 24px 28px;
+    padding: 32px 0 64px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 16px;
+    gap: 18px;
   }
-  .avatar { position: relative; width: 140px; height: 140px; }
+  .avatar { position: relative; width: 180px; height: 180px; }
   .ring { position: absolute; inset: 0; border-radius: 50%; background: var(--red); }
   .ring-inner { position: absolute; inset: 6px; border-radius: 50%; background: var(--cream); }
   .avatar :global(img) {
     position: absolute;
     inset: 10px;
-    width: 120px;
-    height: 120px;
+    width: 160px;
+    height: 160px;
     border-radius: 50%;
     object-fit: cover;
   }
-  .lead { text-align: center; font-size: 15px; line-height: 1.55; color: var(--body); }
-  .list { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
-  .bye { margin-top: 6px; }
+  .lead { max-width: 560px; text-align: center; font-size: 17px; line-height: 1.6; color: var(--body); }
+  .list { width: 100%; display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+  .bye { margin-top: 8px; }
+
+  @media (max-width: 600px) {
+    .page { padding: 16px 0 48px; gap: 14px; }
+    .avatar { width: 140px; height: 140px; }
+    .avatar :global(img) { width: 120px; height: 120px; }
+    .lead { font-size: 15px; }
+    .list { gap: 12px; }
+  }
 </style>

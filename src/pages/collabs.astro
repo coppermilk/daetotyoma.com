@@ -1,15 +1,16 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
-import SectionHead from '../components/SectionHead.astro';
+import SectionLabel from '../components/SectionLabel.astro';
 import StatCard from '../components/StatCard.astro';
 import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
-import Divider from '../components/Divider.astro';
 import Cta from '../components/Cta.astro';
 import { audience, playlistSizes, videoById } from '../lib/data';
 import { roundStat, roundThousands, statsMonth } from '../lib/format';
 
+// Раскладка как у magicbymikaila.com/collaborations: интро, кейсы в две колонки (подпись между двойными линиями слева,
+// вертикальный ролик справа). Цифры аудитории и форматы — наше, оформлены в том же духе: по центру, без рамок.
 const year = audience.last_365_days;
 const allTime = audience.all_time;
 const viewers = audience.viewers_7_days;
@@ -37,8 +38,15 @@ const caseText = '[Одно-два тёплых предложения: что �
     Мои любимые коллаборации с брендами, студиями и развлекательными проектами — через историю, креатив и немного смеха! Я верю, что реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию придумываю как настоящий скетч.
   </PageIntro>
 
-  <section class="who">
-    <SectionHead title="Кто смотрит" kicker={`TikTok Studio, последние 365 дней · ${statsMonth(audience.source)}`} />
+  <section class="block cases">
+    <SectionLabel title="Кейсы" kicker="Добавьте сюда первые интеграции" />
+    <CaseRow index={1} title="[Бренд] — [проект]">{caseText}</CaseRow>
+    <CaseRow index={2} title="[Бренд] — [проект]">{caseText}</CaseRow>
+    <CaseRow index={3} title="[Бренд] — [проект]">{caseText}</CaseRow>
+  </section>
+
+  <section class="block">
+    <SectionLabel title="Кто смотрит" kicker={`TikTok Studio, последние 365 дней · ${statsMonth(audience.source)}`} />
     <div class="stats stats-4">
       {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
@@ -47,9 +55,8 @@ const caseText = '[Одно-два тёплых предложения: что �
     </div>
   </section>
 
-  <Divider />
-  <section class="formats">
-    <SectionHead title="Что мы можем сделать вместе" />
+  <section class="block">
+    <SectionLabel title="Что мы можем сделать вместе" />
     <div class="features">
       <FeatureCard title="Кино и стриминг — пересказ к премьере">
         Пересказываю фильм или сериал за минуту в своём стиле, все роли — мои. Так появились «Дьявол носит Prada» и «Голодные игры» ({roundThousands(hunger.views)} просмотров).
@@ -66,29 +73,18 @@ const caseText = '[Одно-два тёплых предложения: что �
     </div>
   </section>
 
-  <Divider />
-  <section class="cases">
-    <SectionHead title="Кейсы" kicker="Добавьте сюда первые интеграции" />
-    <CaseRow index={1} title="[Бренд] — [проект]">{caseText}</CaseRow>
-    <CaseRow index={2} title="[Бренд] — [проект]">{caseText}</CaseRow>
-    <CaseRow index={3} title="[Бренд] — [проект]">{caseText}</CaseRow>
-  </section>
-
-  <div class="spacer"></div>
   <Cta title="Давайте придумаем что-то смешное вместе!" href="/contact/" label="Написать мне">
     Для коллабораций, идей и предложений — буду очень рад вашему письму.
   </Cta>
 </BaseLayout>
 
 <style>
-  .who { display: flex; flex-direction: column; gap: 20px; margin: 32px 0 0; }
-  .formats { display: flex; flex-direction: column; gap: 20px; }
-  .cases { display: flex; flex-direction: column; gap: 40px; }
-  .stats { display: grid; gap: 24px; }
+  .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
+  .cases { gap: 48px; }
+  .stats { display: grid; gap: 28px 24px; }
   .stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-  .spacer { height: 48px; }
+  .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
+  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
 
   @media (max-width: 900px) {
     .stats-4, .stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -97,8 +93,8 @@ const caseText = '[Одно-два тёплых предложения: что �
     .features { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 600px) {
-    .stats-4, .stats-3 { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-    .features { gap: 16px; }
-    .cases { gap: 32px; }
+    .block { gap: 20px; margin: 16px 0 48px; }
+    .cases { gap: 40px; }
+    .stats-4, .stats-3 { gap: 20px 16px; }
   }
 </style>
