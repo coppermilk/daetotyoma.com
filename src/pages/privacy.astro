@@ -1,0 +1,65 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { email, links, HANDLE } from '../lib/data';
+// Политика конфиденциальности: нужна для регистрации приложения TikTok (Display API) и просто по закону (владелец в Австрии, GDPR).
+const updated = '18 ноября 2026';
+---
+<BaseLayout title="Политика конфиденциальности" description="Какие данные обрабатывает сайт daetotyoma.com и приложение «Да это Тёма» для TikTok, и как с ними обращаются.">
+  <article class="legal">
+    <h1>Политика конфиденциальности</h1>
+    <p class="updated">Обновлено {updated}</p>
+
+    <h2>Кто отвечает за данные</h2>
+    <p>Сайт daetotyoma.com ведёт Тёма (Artem Herych), автор скетчей, Вена, Австрия. По всем вопросам о данных пишите на почту: <a href={email.href}>{email.display}</a>.</p>
+
+    <h2>Что собирает сайт</h2>
+    <p>Сам сайт ничего не собирает: здесь нет форм, регистрации, личных кабинетов, собственных куки и систем аналитики. Шрифты, картинки и обложки видео отдаются с нашего домена, со страницы не уходит запросов к сторонним сервисам, пока вы сами не нажмёте на видео.</p>
+    <p>Сайт размещён на хостинге Netlify. Как любой хостинг, Netlify ведёт технические журналы запросов (IP-адрес, время, запрошенная страница, тип браузера) для работы и безопасности сервиса. Подробнее в <a href="https://www.netlify.com/privacy/" target="_blank" rel="noopener">политике конфиденциальности Netlify</a>.</p>
+
+    <h2>Встроенные видео</h2>
+    <p>На страницах есть обложки видео из TikTok и YouTube. Плеер загружается только после нажатия на обложку. С этого момента данные о просмотре обрабатывают TikTok (<a href="https://www.tiktok.com/legal/page/row/privacy-policy/en" target="_blank" rel="noopener">политика TikTok</a>) и Google, причём YouTube подключается через домен youtube-nocookie.com, который не ставит куки до начала воспроизведения (<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">политика Google</a>). Нажимая на обложку, вы соглашаетесь с тем, что эти сервисы получат данные о вашем устройстве и просмотре.</p>
+
+    <h2>Письма</h2>
+    <p>Если вы пишете на почту для сотрудничества, мы храним переписку столько, сколько нужно, чтобы ответить и вести совместный проект. Адреса и содержание писем не передаются третьим лицам и не используются для рассылок.</p>
+
+    <h2>Приложение «Да это Тёма» для TikTok</h2>
+    <p>Чтобы на сайте показывались свежие скетчи и их просмотры, мы используем приложение, подключённое к TikTok через официальный интерфейс TikTok Display API. Оно работает только с аккаунтом {HANDLE}, то есть с собственным аккаунтом владельца сайта, и запрашивает лишь разрешения на чтение базовой информации профиля и списка его видео.</p>
+    <ul>
+      <li>Приложение не получает данных посетителей сайта и других пользователей TikTok.</li>
+      <li>Получаемые сведения (названия видео, обложки, число просмотров и лайков) и так публичны; они публикуются на этом сайте и нигде больше не хранятся, кроме технической копии для сборки сайта.</li>
+      <li>Ключи доступа хранятся в защищённых переменных окружения хостинга, в открытый код не попадают.</li>
+      <li>Доступ можно отозвать в любой момент в настройках TikTok (раздел управления разрешениями приложений); после этого сайт перестанет получать обновления.</li>
+    </ul>
+
+    <h2>Ваши права</h2>
+    <p>По европейскому регламенту о защите данных (GDPR) вы можете запросить, какие ваши данные у нас есть, попросить исправить или удалить их, а также возразить против обработки. Для этого достаточно письма на почту выше. Если считаете, что ваши права нарушены, можно обратиться в австрийский орган по защите данных (Datenschutzbehörde, <a href="https://www.dsb.gv.at/" target="_blank" rel="noopener">dsb.gv.at</a>).</p>
+
+    <h2>Изменения</h2>
+    <p>Если политика изменится, новая версия появится на этой странице с новой датой. Условия использования сайта: <a href="/terms/">daetotyoma.com/terms</a>.</p>
+
+    <h2 lang="en">Summary in English</h2>
+    <div lang="en">
+      <p>daetotyoma.com is the personal website of the comedy creator Tyoma (Artem Herych), Vienna, Austria. The site itself collects no personal data: no forms, accounts, cookies or analytics. It is hosted on Netlify, which keeps standard server logs. Embedded TikTok and YouTube players load only after you click a cover; from then on those services process viewing data under their own policies.</p>
+      <p>The “Да это Тёма” TikTok app uses the official TikTok Display API solely to display the owner’s own public videos and their view counts on this website. It accesses only the owner’s account (basic profile info and video list), never visitors’ or other users’ data. Access tokens are stored in protected hosting environment variables and access can be revoked at any time in TikTok settings. Questions and data requests: <a href={email.href}>{email.display}</a>.</p>
+    </div>
+  </article>
+</BaseLayout>
+
+<style>
+  .legal { max-width: 820px; margin: 0 auto; padding: 40px 0 72px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-family: var(--font-display); font-weight: 800; font-size: 36px; line-height: 1.15; color: var(--ink); }
+  .updated { font-size: 15px; color: var(--muted); }
+  h2 { font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1.25; color: var(--ink); margin-top: 20px; }
+  p, li { font-size: 17px; line-height: 1.65; color: var(--body); }
+  ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; }
+  li::marker { color: var(--red); }
+  a { color: var(--red); font-weight: 700; }
+  a:hover { color: var(--ink); }
+
+  @media (max-width: 600px) {
+    .legal { padding: 24px 0 56px; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 20px; }
+    p, li { font-size: 16px; }
+  }
+</style>
