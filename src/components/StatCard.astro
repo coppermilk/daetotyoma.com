@@ -1,5 +1,5 @@
 ---
-/** Карточка цифры: белая с рамкой, число Unbounded 34 красное, подпись 15px. */
+/** Цифра аудитории: как серые цифры на главной у magicbymikaila.com — крупное число и подпись, без рамок, по центру. */
 interface Props { value: string; label: string }
 const { value, label } = Astro.props;
 ---
@@ -9,22 +9,15 @@ const { value, label } = Astro.props;
 </div>
 
 <style>
-  .stat {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 24px;
-    background: var(--white);
-    border: 2px solid var(--ink);
-  }
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
   .value {
     font-family: var(--font-display);
     font-weight: 800;
     font-size: 34px;
     line-height: 1.1;
-    color: var(--red);
+    color: var(--ink);
   }
-  .label { font-size: 15px; line-height: 1.4; color: var(--body); }
+  .label { max-width: 240px; font-size: 15px; line-height: 1.4; color: var(--muted); }
 
   @media (max-width: 600px) {
     .value { font-size: 28px; }

@@ -1,0 +1,22 @@
+---
+/** Ряд из одного-двух плееров или фото по центру (как ряды-«tree» у magicbymikaila.com); на телефоне друг под другом. */
+interface Props { gap?: number; class?: string }
+const { gap = 40, class: className } = Astro.props;
+---
+<div class:list={['row', className]} style={`--gap: ${gap}px`}><slot /></div>
+
+<style>
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: var(--gap);
+    width: 100%;
+  }
+  .row > :global(*) { flex: 1 1 280px; margin: 0; }
+
+  @media (max-width: 600px) {
+    .row { gap: 24px; }
+  }
+</style>

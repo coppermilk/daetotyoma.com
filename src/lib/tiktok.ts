@@ -64,3 +64,17 @@ export function toVideo(v: TikTokVideo, playlist: string): Video {
     photo_slot_immich_query: null,
   };
 }
+
+const normTag = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
+
+/** Самые популярные ролики ленты с любым из тегов (регистр и ё/е не важны); пока ленты нет — пусто. */
+export function videosByTags(tags: string[], limit = 2, playlist = 'События'): Video[] {
+  const data = loadTikTok();
+  if (!data) return [];
+  const want = new Set(tags.map(normTag));
+  return data.videos
+    .filter((v) => (v.hashtags ?? []).some((h) => want.has(normTag(h))))
+    .sort((a, b) => b.views - a.views)
+    .slice(0, limit)
+    .map((v) => toVideo(v, playlist));
+}

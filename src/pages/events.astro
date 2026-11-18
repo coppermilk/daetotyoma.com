@@ -1,11 +1,19 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
-import Divider from '../components/Divider.astro';
-import PhotoSection from '../components/PhotoSection.astro';
-import SectionHead from '../components/SectionHead.astro';
+import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
+import MediaRow from '../components/MediaRow.astro';
+import Player from '../components/Player.astro';
+import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
+import { videosByTags } from '../lib/tiktok';
+
+// Раскладка как у magicbymikaila.com/events: кадры с события, под ними ролики, под ними подпись между двойными линиями.
+// Ролики берутся из ленты TikTok по хештегам (src/data/tiktok.json, пишет плагин Netlify); пока ленты нет — только кадры.
+const premiere = videosByTags(['#inosuke', '#иноске', '#иноскэ', '#yeahitsinosuke']);
+const comicCon = videosByTags(['#comiccon', '#viennacomiccon', '#комиккон', '#vieco']);
+const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#halloween']);
 ---
 <BaseLayout
   title="События"
@@ -15,32 +23,44 @@ import Cta from '../components/Cta.astro';
     От показов и фан-фестов до встреч с подписчиками и праздничных спецвыпусков — мне правда повезло пережить кучу классных моментов. Вот самые яркие из тех, что я разделил со своей аудиторией.
   </PageIntro>
 
-  <PhotoSection title="Премьера «Yeah, It’s Inosuke» — Вена, 19 декабря 2025">
-    <Fragment slot="text">Зимний вечер в Funkhaus: премьера документального фильма обо мне, а после показа — вечеринка на два этажа. Когда кусочки твоих роликов крутят в кинотеатре перед сотней людей и ты видишь их лица в реальном времени — это совсем не то же самое, что запостить ролик. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему. После показа люди подходили, говорили что-то. Странное чувство: будто прожил ещё одну жизнь за полчаса.</Fragment>
-    <PhotoSlot loading="eager" ratio="4/3" label="Тёма в зале перед показом" immich={5} />
-    <PhotoSlot loading="eager" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
-    <PhotoSlot loading="eager" ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot loading="eager" ratio="4/3" label="Тёма в зале перед показом" immich={5} />
+      <PhotoSlot loading="eager" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
+      <PhotoSlot loading="eager" ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
+    </PhotoGrid>
+    {premiere.length > 0 && <MediaRow>{premiere.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    <Caption title="Премьера «Yeah, It’s Inosuke» — Вена, 19 декабря 2025">
+      Зимний вечер в Funkhaus: премьера документального фильма обо мне, а после показа — вечеринка на два этажа. Когда кусочки твоих роликов крутят в кинотеатре перед сотней людей и ты видишь их лица в реальном времени — это совсем не то же самое, что запостить ролик. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему. После показа люди подходили, говорили что-то. Странное чувство: будто прожил ещё одну жизнь за полчаса.
+    </Caption>
+  </section>
 
-  <Divider />
-  <PhotoSection title="Vienna Comic Con — Вена, 22–23 ноября 2025">
-    <Fragment slot="text">Тысячи людей, все такие красивые. Особенная радость: читатели моего Telegram-канала тоже были там, и некоторые из них теперь в моих кадрах. Из тысяч снимков я отобрал топ-100 самых ярких, стильных и душевных моментов. Если не были на таких ивентах — очень советую. А годом раньше я пришёл на Comic Con в образе Иноске и снял, как он пристаёт к незнакомцам.</Fragment>
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма с подписчиками" immich={10} />
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
+      <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма с подписчиками" immich={10} />
+      <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
+    </PhotoGrid>
+    {comicCon.length > 0 && <MediaRow>{comicCon.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    <Caption title="Vienna Comic Con — Вена, 22–23 ноября 2025">
+      Тысячи людей, все такие красивые. Особенная радость: читатели моего Telegram-канала тоже были там, и некоторые из них теперь в моих кадрах. Из тысяч снимков я отобрал топ-100 самых ярких, стильных и душевных моментов. Если не были на таких ивентах — очень советую. А годом раньше я пришёл на Comic Con в образе Иноске и снял, как он пристаёт к незнакомцам.
+    </Caption>
+  </section>
 
-  <Divider />
-  <PhotoSection title="Хеллоуин">
-    <Fragment slot="text">Праздничный спецвыпуск в образе — «приходите почаще». Каждый октябрь выходит хеллоуинский скетч: в 2024-м Северус добавил тайну в Хэллоуин, в 2025-м у Гарри оказалось много подарков.</Fragment>
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-halloween.jpg" position="50% 28%" alt="Тёма — Дамблдор с тыквой" label="Тёма в хеллоуинском образе" immich={11} />
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
-    <PhotoSlot ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" src="assets/photos/ev-halloween.jpg" position="50% 28%" alt="Тёма — Дамблдор с тыквой" label="Тёма в хеллоуинском образе" immich={11} />
+      <PhotoSlot ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
+      <PhotoSlot ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
+    </PhotoGrid>
+    {halloween.length > 0 && <MediaRow>{halloween.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    <Caption title="Хеллоуин">
+      Праздничный спецвыпуск в образе — «приходите почаще». Каждый октябрь выходит хеллоуинский скетч: в 2024-м Северус добавил тайну в Хэллоуин, в 2025-м у Гарри оказалось много подарков.
+    </Caption>
+  </section>
 
-  <Divider />
-  <section class="other">
-    <SectionHead title="Другие события и впечатления" />
+  <section class="block other">
+    <Caption title="Другие события и впечатления" />
     <ul class="list">
       <li>Vienna Comic Con 2024 — Messe Wien, ноябрь 2024: пришёл в образе Иноске и снял, как он знакомится с незнакомцами, видео «Inosuke IRL» на YouTube.</li>
       <li>Vienna Comic Con 2025 — Messe Wien, 22–23 ноября 2025: фотоотчёт из ста лучших кадров в «подvале Тёмы».</li>
@@ -57,21 +77,23 @@ import Cta from '../components/Cta.astro';
 </BaseLayout>
 
 <style>
-  .other { display: flex; flex-direction: column; gap: 16px; padding: 0 0 24px; }
+  .block { display: flex; flex-direction: column; gap: 32px; margin: 24px 0 64px; }
+  .other { align-items: center; gap: 20px; }
   .list {
     margin: 0;
     padding-left: 1.2em;
-    max-width: 860px;
+    max-width: 760px;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 18px;
+    font-size: 17px;
     line-height: 1.65;
     color: var(--body);
   }
   .list li::marker { color: var(--red); }
 
   @media (max-width: 600px) {
-    .list { font-size: 17px; }
+    .block { gap: 24px; margin: 16px 0 48px; }
+    .list { font-size: 16px; }
   }
 </style>

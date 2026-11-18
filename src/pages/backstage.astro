@@ -1,10 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
-import Divider from '../components/Divider.astro';
-import PhotoSection from '../components/PhotoSection.astro';
+import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
+import Caption from '../components/Caption.astro';
 import { film } from '../lib/data';
+// Раскладка как у magicbymikaila.com/behind-the-scenes: сначала кадры, под ними подпись между двойными линиями.
 ---
 <BaseLayout
   title="За кадром"
@@ -14,49 +15,65 @@ import { film } from '../lib/data';
     Загляните за кулисы! Как один человек пишет сценарий, ставит свет, превращается то в Снейпа, то в Дамблдора, то в Миранду Пристли — и потом склеивает всё это в минуту смеха. А ещё — как выглядит настоящая съёмочная площадка: на нашем коротком метре «Yeah, It’s Inosuke».
   </PageIntro>
 
-  <Divider />
-  <PhotoSection title="Съёмки «Yeah, It’s Inosuke»" kicker={`Короткий метр, ${film.year}`} gap={22} more>
-    <Fragment slot="text">Настоящая площадка, настоящая команда — и я в главной роли. Короткий метр режиссёра {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Команда, читки, нервы, премьера — всё по-взрослому. До сих пор странно это писать.</Fragment>
-    <PhotoSlot ratio="4/3" label="Тёма с хлопушкой «Yeah, It’s Inosuke»" immich={3} />
-    <PhotoSlot ratio="4/3" label="Тёма и режиссёр у монитора" immich={3} />
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-makeup.jpg" label="Тёма в гриме перед дублем" immich={4} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" label="Тёма с хлопушкой «Yeah, It’s Inosuke»" immich={3} />
+      <PhotoSlot ratio="4/3" label="Тёма и режиссёр у монитора" immich={3} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-makeup.jpg" label="Тёма в гриме перед дублем" immich={4} />
+    </PhotoGrid>
+    <Caption title={`Съёмки «Yeah, It’s Inosuke» — короткий метр, ${film.year}`}>
+      Настоящая площадка, настоящая команда — и я в главной роли. Короткий метр режиссёра {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Команда, читки, нервы, премьера — всё по-взрослому. До сих пор странно это писать.
+    </Caption>
+  </section>
 
-  <Divider />
-  <PhotoSection title="Пишу" gap={22} more>
-    <Fragment slot="text">Каждый скетч начинается с идеи — из книги, фильма, вашего комментария или просто жизни. [Расскажите, где ловите идеи и как пишете: в заметках, вслух, на листочке.]</Fragment>
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-script.jpg" position="50% 16%" label="Тёма пишет сценарий" immich={12} />
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-reading.jpg" position="50% 0%" label="Тёма читает текст вслух" immich={12} />
-    <PhotoSlot ratio="4/3" label="Тёма у доски с идеями" immich={7} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-script.jpg" position="50% 16%" label="Тёма пишет сценарий" immich={12} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-reading.jpg" position="50% 0%" label="Тёма читает текст вслух" immich={12} />
+      <PhotoSlot ratio="4/3" label="Тёма у доски с идеями" immich={7} />
+    </PhotoGrid>
+    <Caption title="Пишу">
+      Каждый скетч начинается с идеи — из книги, фильма, вашего комментария или просто жизни. [Расскажите, где ловите идеи и как пишете: в заметках, вслух, на листочке.]
+    </Caption>
+  </section>
 
-  <Divider />
-  <PhotoSection title="Снимаю" gap={22} more>
-    <Fragment slot="text">Камера, свет и я — во всех ролях сразу. [Опишите свою «студию»: где снимаете, на что, сколько дублей уходит на одну сцену.]</Fragment>
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-light.jpg" position="50% 42%" alt="Тёма у студийного света" label="Тёма ставит свет" immich={7} />
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-shooting.jpg" alt="Тёма с микрофоном и кольцевой лампой на съёмке" label="Тёма снимает дубль" immich={7} />
-    <PhotoSlot ratio="4/3" label="Тёма в двух ролях в одном кадре" immich={6} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-light.jpg" position="50% 42%" alt="Тёма у студийного света" label="Тёма ставит свет" immich={7} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-shooting.jpg" alt="Тёма с микрофоном и кольцевой лампой на съёмке" label="Тёма снимает дубль" immich={7} />
+      <PhotoSlot ratio="4/3" label="Тёма в двух ролях в одном кадре" immich={6} />
+    </PhotoGrid>
+    <Caption title="Снимаю">
+      Камера, свет и я — во всех ролях сразу. [Опишите свою «студию»: где снимаете, на что, сколько дублей уходит на одну сцену.]
+    </Caption>
+  </section>
 
-  <Divider />
-  <PhotoSection title="Перевоплощаюсь" gap={22} more>
-    <Fragment slot="text">Мантия и парик Снейпа, белая борода Дамблдора, седое каре Миранды. Каждый костюм — маленький характер. [Покажите любимые костюмы и расскажите, откуда они.]</Fragment>
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-snape-wig.jpg" position="50% 29%" label="Тёма в парике Снейпа" immich={6} />
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-dumbledore-beard.jpg" position="50% 32%" label="Тёма с бородой Дамблдора" immich={6} />
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-miranda.jpg" position="50% 25%" label="Тёма в образе Миранды" immich={6} />
-  </PhotoSection>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-snape-wig.jpg" position="50% 29%" label="Тёма в парике Снейпа" immich={6} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-dumbledore-beard.jpg" position="50% 32%" label="Тёма с бородой Дамблдора" immich={6} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-miranda.jpg" position="50% 25%" label="Тёма в образе Миранды" immich={6} />
+    </PhotoGrid>
+    <Caption title="Перевоплощаюсь">
+      Мантия и парик Снейпа, белая борода Дамблдора, седое каре Миранды. Каждый костюм — маленький характер. [Покажите любимые костюмы и расскажите, откуда они.]
+    </Caption>
+  </section>
 
-  <Divider />
-  <PhotoSection title="Монтирую" gap={22} more>
-    <Fragment slot="text">Самое волшебное — когда пять дублей со мной превращаются в разговор пяти разных людей. [Программа, фоны, сколько часов уходит на один ролик.]</Fragment>
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-desk.jpg" position="50% 36%" alt="Тёма за рабочим столом у монитора" label="Тёма за монтажом" immich={8} />
-    <PhotoSlot ratio="4/3" label="Тёма: до и после фона" immich={8} />
-    <PhotoSlot ratio="4/3" src="assets/photos/bs-final.jpg" alt="Тёма: финальный кадр — коллаж из образов Снейпа" label="Тёма: финальный кадр" immich={6} />
-  </PhotoSection>
-
-  <div class="tail"></div>
+  <section class="block">
+    <PhotoGrid cols={3}>
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-desk.jpg" position="50% 36%" alt="Тёма за рабочим столом у монитора" label="Тёма за монтажом" immich={8} />
+      <PhotoSlot ratio="4/3" label="Тёма: до и после фона" immich={8} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-final.jpg" alt="Тёма: финальный кадр — коллаж из образов Снейпа" label="Тёма: финальный кадр" immich={6} />
+    </PhotoGrid>
+    <Caption title="Монтирую">
+      Самое волшебное — когда пять дублей со мной превращаются в разговор пяти разных людей. [Программа, фоны, сколько часов уходит на один ролик.]
+    </Caption>
+  </section>
 </BaseLayout>
 
 <style>
-  .tail { height: 64px; }
+  .block { display: flex; flex-direction: column; gap: 32px; margin: 24px 0 64px; }
+  @media (max-width: 600px) {
+    .block { gap: 24px; margin: 16px 0 48px; }
+  }
 </style>
