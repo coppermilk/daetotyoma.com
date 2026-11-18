@@ -58,7 +58,7 @@
 
 Header (логотип «да это Тёма» + меню), Footer (приписка «спасибо, что заглянули - заходите ещё ~тёма», соцсети,
 «Наверх»), Button, PhotoStrip (полоса фото + кнопка), PhotoSlot, VideoCard, HandNote (рукописная строка),
-StatCard, Envelope + Note (страница «Контакты»), Divider. Логотип и маска уже нарисованы в эталоне (SVG + текст) —
+StatCard, конверт и записка на «Контактах» (теперь картинка Тёмы, см. ниже), Divider. Логотип и маска уже нарисованы в эталоне (SVG + текст) —
 перенести как есть.
 
 ## Правила
@@ -125,6 +125,10 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.
 - Деплой: `netlify.toml` с настройками сборки, `docs/DEPLOY-AGENT.md` — инструкция для браузерного агента по Netlify (доступ, импорт, проверки, домен только по подтверждению).
 - Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
+- «Контакты» как magicbymikaila.com/contact: картинка Тёмы с конвертом «Нажмите здесь, чтобы отправить мне email» и запиской —
+  одна картинка-ссылка на почту на широком экране, на телефоне конверт (ссылка) и записка друг под другом. Исходник
+  `assets/photos/contact-art-source.jpg`, `npm run contact-art` убирает белый фон и режет на `contact-art.webp`,
+  `contact-envelope.webp`, `contact-note.webp` (прозрачный фон, лежат в `assets/photos/`).
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
 - Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
   никаких `<script is:inline>` и обработчиков в атрибутах; JSON-LD экранирует `<`; локальный сервер проверок применяет `dist/_headers`.

@@ -1,11 +1,19 @@
 ---
+import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
-import Envelope from '../components/Envelope.astro';
-import Note from '../components/Note.astro';
 import Icon from '../components/Icon.astro';
 import Button from '../components/Button.astro';
+import { resolveAsset } from '../lib/images';
 import { email, links } from '../lib/data';
+
+// Конверт и записка — картинка Тёмы (как конверт-ссылка у magicbymikaila.com/contact). На широком экране вся композиция
+// одной картинкой-ссылкой на почту; на телефоне конверт (ссылка) и записка одна под другой, чтобы текст записки читался.
+// Файлы из исходника делает scripts/contact-art.mjs (убирает белый фон и режет на части).
+const art = await getImage({ src: resolveAsset('assets/photos/contact-art.webp'), width: 1012, widths: [500, 760, 1012], sizes: '(max-width: 1000px) 100vw, 900px', format: 'webp' });
+const envelope = await getImage({ src: resolveAsset('assets/photos/contact-envelope.webp'), width: 614, widths: [400, 614], sizes: '100vw', format: 'webp' });
+const note = await getImage({ src: resolveAsset('assets/photos/contact-note.webp'), width: 452, widths: [360, 452], sizes: '100vw', format: 'webp' });
+const ART_ALT = 'Конверт с надписью «Нажмите здесь, чтобы отправить мне email» и записка на скотче: спасибо огромное, что заглянули! надеюсь, остаток дня будет волшебным - ну или хотя бы смешным. заходи в любое время! ~Тёма';
 ---
 <BaseLayout
   title="Контакты"
@@ -18,8 +26,33 @@ import { email, links } from '../lib/data';
   </section>
 
   <section class="mail">
-    <Envelope href={email.href} />
-    <Note />
+    <a class="art" href={email.href}>
+      <picture>
+        <source media="(max-width: 600px)" srcset={envelope.srcSet.attribute} sizes="100vw" width={envelope.attributes.width} height={envelope.attributes.height} />
+        <img
+          src={art.src}
+          srcset={art.srcSet.attribute}
+          sizes="(max-width: 1000px) 100vw, 900px"
+          width={art.attributes.width}
+          height={art.attributes.height}
+          alt={ART_ALT}
+          loading="eager"
+          fetchpriority="high"
+          decoding="async"
+        />
+      </picture>
+    </a>
+    <img
+      class="note"
+      src={note.src}
+      srcset={note.srcSet.attribute}
+      sizes="(max-width: 600px) 100vw, 360px"
+      width={note.attributes.width}
+      height={note.attributes.height}
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
   </section>
 
   <section class="ways">
@@ -41,12 +74,21 @@ import { email, links } from '../lib/data';
   .lead { max-width: 640px; font-size: 19px; line-height: 1.6; color: var(--body); }
   .mail {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-direction: column;
     align-items: center;
-    gap: 48px;
-    padding: 24px 0 96px;
+    gap: 28px;
+    padding: 16px 0 72px;
   }
+  .art { display: block; width: 100%; max-width: 900px; }
+  .art img {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: transform 0.2s ease;
+  }
+  .art:hover img,
+  .art:focus-visible img { transform: scale(1.01) rotate(-0.6deg); }
+  .note { display: none; width: 100%; max-width: 360px; height: auto; }
   .ways { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0 0 72px; }
   .address {
     display: inline-flex;
@@ -67,7 +109,9 @@ import { email, links } from '../lib/data';
     .intro { padding: 32px 0 16px; }
     h1 { font-size: 32px; }
     .lead { font-size: 17px; }
-    .mail { gap: 40px; padding: 16px 0 64px; }
+    .mail { gap: 20px; padding: 8px 0 56px; }
+    .art { max-width: 420px; }
+    .note { display: block; }
     .address { font-size: 17px; padding: 12px 18px; }
   }
 </style>
