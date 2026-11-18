@@ -15,7 +15,7 @@ if (!fs.existsSync(dist)) {
   process.exit(1);
 }
 
-const ROUTES = ['/', '/sketches/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/'];
+const ROUTES = ['/', '/sketches/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/privacy/', '/terms/'];
 const SOURCE = {
   '/': 'src/pages/index.astro',
   '/sketches/': 'src/data/sketches.ts (подписи) и data/videos.json (поле cover)',
@@ -26,6 +26,8 @@ const SOURCE = {
   '/links/': 'src/pages/links.astro',
   '/acting/': 'src/pages/acting.astro',
   '/contact/': 'src/pages/contact.astro',
+  '/privacy/': 'src/pages/privacy.astro (почта из data/links.json)',
+  '/terms/': 'src/pages/terms.astro (почта из data/links.json)',
 };
 
 const decode = (s) =>

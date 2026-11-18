@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { email } from '../lib/data';
+const updated = '18 ноября 2026';
+---
+<BaseLayout title="Условия использования" description="Условия использования сайта daetotyoma.com.">
+  <article class="legal">
+    <h1>Условия использования</h1>
+    <p class="updated">Обновлено {updated}</p>
+
+    <h2>О сайте</h2>
+    <p>daetotyoma.com — личный сайт-визитка Тёмы (Artem Herych): здесь собраны его скетчи, закулисье, информация о фильме и контакты для сотрудничества. Сайт бесплатный и не требует регистрации.</p>
+
+    <h2>Содержимое</h2>
+    <p>Тексты, фотографии, логотип и оформление сайта принадлежат Тёме. Видео показываются через официальные плееры TikTok и YouTube и остаются на этих платформах по их правилам. Цитировать и делиться ссылками можно, копировать материалы сайта для коммерческого использования без разрешения нельзя.</p>
+
+    <h2>Ссылки на другие сайты</h2>
+    <p>На сайте есть ссылки на TikTok, YouTube, Telegram и Letterboxd. За их содержимое и правила отвечают эти сервисы.</p>
+
+    <h2>Без гарантий</h2>
+    <p>Сайт предоставляется «как есть». Мы стараемся, чтобы всё работало и было точным, но не отвечаем за перебои хостинга, изменения в работе сторонних плееров и за решения, принятые на основе информации с сайта.</p>
+
+    <h2>Контакты и изменения</h2>
+    <p>Вопросы по условиям: <a href={email.href}>{email.display}</a>. Обновлённая версия условий всегда на этой странице. Как мы обращаемся с данными, описано в <a href="/privacy/">политике конфиденциальности</a>.</p>
+
+    <h2 lang="en">Summary in English</h2>
+    <p lang="en">daetotyoma.com is the personal website of the creator Tyoma (Artem Herych). All texts, photos and design belong to him; videos are embedded via official TikTok and YouTube players and remain subject to those platforms’ terms. The site is provided “as is”, free of charge, without registration. Questions: <a href={email.href}>{email.display}</a>.</p>
+  </article>
+</BaseLayout>
+
+<style>
+  .legal { max-width: 820px; margin: 0 auto; padding: 40px 0 72px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-family: var(--font-display); font-weight: 800; font-size: 36px; line-height: 1.15; color: var(--ink); }
+  .updated { font-size: 15px; color: var(--muted); }
+  h2 { font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1.25; color: var(--ink); margin-top: 20px; }
+  p { font-size: 17px; line-height: 1.65; color: var(--body); }
+  a { color: var(--red); font-weight: 700; }
+  a:hover { color: var(--ink); }
+
+  @media (max-width: 600px) {
+    .legal { padding: 24px 0 56px; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 20px; }
+    p { font-size: 16px; }
+  }
+</style>

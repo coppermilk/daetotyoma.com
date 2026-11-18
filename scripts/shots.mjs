@@ -34,6 +34,8 @@ const PAGES = [
   { route: '/acting/', etalon: 'Acting' },
   { route: '/contact/', etalon: 'Contact' },
   { route: '/404.html', etalon: 'NotFound', noEtalon: true },
+  { route: '/privacy/', etalon: 'Privacy', noEtalon: true },
+  { route: '/terms/', etalon: 'Terms', noEtalon: true },
 ];
 const only = process.argv.slice(2);
 const pages = PAGES.filter((p) => !only.length || only.includes(p.etalon)).filter((p) =>
