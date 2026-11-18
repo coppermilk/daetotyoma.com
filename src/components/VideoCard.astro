@@ -1,121 +1,66 @@
 ---
-import PhotoSlot from './PhotoSlot.astro';
 import Icon from './Icon.astro';
-import PlayerScript from './PlayerScript.astro';
 import type { Video } from '../lib/data';
 import { formatViews } from '../lib/format';
 /**
- * Карточка короткого видео в стиле magicbymikaila.com/content: большой кадр 9:16 (как плеер TikTok, до 367px
- * в ширину), кнопка «играть» по центру (только когда обложка есть, чтобы не закрывать подпись слота),
- * бейдж просмотров и заголовок под кадром.
- * Без JS кадр и заголовок — ссылки на видео в TikTok. С JS клик по кадру заменяет его плеером
- * https://www.tiktok.com/player/v1/<id> прямо в карточке (см. PlayerScript): сам плеер до клика не грузится.
+ * Короткое видео: настоящий плеер TikTok (https://www.tiktok.com/player/v1/<id>) в кадре 9:16 до 367px,
+ * как встроенные плееры у magicbymikaila.com/content. Грузится лениво — когда кадр долистали до экрана.
+ * Под кадром заголовок (ссылка на видео в TikTok) и просмотры.
  */
-interface Props {
-  video: Video;
-  slotLabel?: string;   // подпись серого слота, если обложки ещё нет
-  coverAlt?: string;    // alt готовой обложки
-}
-const { video, slotLabel, coverAlt } = Astro.props;
-// Обложка из TikTok лежит в public/images/tiktok/ (её кладёт плагин сборки) — отдаём как есть, без оптимизации Astro.
-const siteCover = video.cover?.startsWith('/') ? video.cover : null;
+interface Props { video: Video }
+const { video } = Astro.props;
+const src = `${video.embed}?rel=0`; // rel=0 — без чужих роликов в конце
 ---
 <article class="card">
-  <a
-    class="cover"
-    href={video.url}
-    target="_blank"
-    rel="noopener"
-    data-embed={video.tiktok_id}
-    data-src={`https://www.tiktok.com/player/v1/${video.tiktok_id}?autoplay=1&rel=0`}
-    data-title={`TikTok: ${video.title}`}
-  >
-    <span class="sr-only">Смотреть {video.title}</span>
-    {siteCover ? (
-      <img
-        src={siteCover}
-        alt={coverAlt ?? `Кадр из видео «${video.title}»`}
-        width={video.cover_width ?? 760}
-        height={video.cover_height ?? 1351}
-        loading="lazy"
-        decoding="async"
-      />
-    ) : (
-      <PhotoSlot
-        src={video.cover}
-        label={slotLabel ?? video.title}
-        alt={coverAlt}
-        immich={video.photo_slot_immich_query}
-        sizes="(max-width: 600px) calc(100vw - 48px), 367px"
-      />
-    )}
-    {video.cover && <span class="play" aria-hidden="true"><Icon name="play" size={30} /></span>}
-    <span class="views"><Icon name="play" size={14} />{formatViews(video.views)}</span>
-  </a>
-  <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>
+  <div class="frame">
+    <iframe
+      src={src}
+      title={`TikTok: ${video.title}`}
+      loading="lazy"
+      allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+      allowfullscreen
+    ></iframe>
+  </div>
+  <p class="caption">
+    <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>
+    <span class="views"><Icon name="play" size={12} />{formatViews(video.views)}</span>
+  </p>
 </article>
-
-<PlayerScript />
 
 <style>
   .card { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
-  .cover {
+  .frame {
     position: relative;
-    display: block;
     width: 100%;
     aspect-ratio: 9 / 16;
     overflow: hidden;
-    background: #000;
-    color: var(--ink);
+    background: var(--ink); /* пока плеер не загрузился */
   }
-  .cover > :global(*:not(.sr-only)) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  .cover :global(iframe) { border: 0; }
-  .cover > img { object-fit: cover; }
-  .cover > .play {
-    inset: 50% auto auto 50%;
-    width: 76px;
-    height: 76px;
-    transform: translate(-50%, -50%);
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .caption {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: rgba(20, 16, 16, 0.72);
-    color: var(--white);
-    transition: background 0.15s ease, transform 0.15s ease;
-  }
-  .play :global(svg) { margin-left: 4px; } /* треугольник оптически по центру круга */
-  .cover:hover > .play,
-  .cover:focus-visible > .play { background: var(--red); transform: translate(-50%, -50%) scale(1.06); }
-  .cover > .views {
-    inset: auto auto 12px 12px;
-    width: auto;
-    height: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    background: rgba(20, 16, 16, 0.82);
-    color: var(--white);
-    font-family: var(--font-text);
-    font-weight: 800;
-    font-size: 13px;
-    pointer-events: none;
+    gap: 4px;
+    text-align: center;
   }
   .title {
     font-family: var(--font-text);
     font-weight: 800;
     font-size: 17px;
     line-height: 1.35;
-    text-align: center;
     color: var(--ink);
     text-decoration: none;
   }
-  .card:hover .title,
+  .title:hover,
   .title:focus-visible { color: var(--red); }
+  .views {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--muted);
+  }
 </style>
