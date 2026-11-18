@@ -119,3 +119,4 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.
 - Деплой: `netlify.toml` с настройками сборки, `docs/DEPLOY-AGENT.md` — инструкция для браузерного агента по Netlify (доступ, импорт, проверки, домен только по подтверждению).
 - Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
+- Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
