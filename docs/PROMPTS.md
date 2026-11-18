@@ -25,7 +25,7 @@
 | 11 | Кнопки-ссылки | CSS в `src/components/LinkButton.astro` |
 | 12 | Конверт и записка | CSS в `Envelope.astro` и `Note.astro` |
 | 14 | OG-картинка | `npm run og` собирает из логотипа (можно заменить фото-версией, см. ниже) |
-| 16 | Фавикон | `public/favicon.svg` |
+| 16 | Фавикон и иконки | `npm run icons`: favicon.svg/.ico, apple-touch-icon, PNG для Android, манифест |
 
 ## Промпты
 
