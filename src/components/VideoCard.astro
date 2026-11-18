@@ -5,9 +5,11 @@ import PlayerScript from './PlayerScript.astro';
 import type { Video } from '../lib/data';
 import { formatViews } from '../lib/format';
 /**
- * Карточка видео: обложка 3/4 с бейджем просмотров и заголовок.
- * Без JS обложка и заголовок — ссылки на видео в TikTok. С JS клик по обложке
- * заменяет её плеером https://www.tiktok.com/player/v1/<id> прямо в карточке (см. PlayerScript).
+ * Карточка короткого видео в стиле magicbymikaila.com/content: большой кадр 9:16 (как плеер TikTok, до 367px
+ * в ширину), кнопка «играть» по центру (только когда обложка есть, чтобы не закрывать подпись слота),
+ * бейдж просмотров и заголовок под кадром.
+ * Без JS кадр и заголовок — ссылки на видео в TikTok. С JS клик по кадру заменяет его плеером
+ * https://www.tiktok.com/player/v1/<id> прямо в карточке (см. PlayerScript): сам плеер до клика не грузится.
  */
 interface Props {
   video: Video;
@@ -32,9 +34,9 @@ const { video, slotLabel, coverAlt } = Astro.props;
       label={slotLabel ?? video.title}
       alt={coverAlt}
       immich={video.photo_slot_immich_query}
-      position="50% 0%"
-      sizes="(max-width: 760px) 50vw, 280px"
+      sizes="(max-width: 600px) calc(100vw - 48px), 367px"
     />
+    {video.cover && <span class="play" aria-hidden="true"><Icon name="play" size={30} /></span>}
     <span class="views"><Icon name="play" size={14} />{formatViews(video.views)}</span>
   </a>
   <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>
@@ -43,12 +45,12 @@ const { video, slotLabel, coverAlt } = Astro.props;
 <PlayerScript />
 
 <style>
-  .card { display: flex; flex-direction: column; gap: 12px; }
+  .card { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
   .cover {
     position: relative;
     display: block;
     width: 100%;
-    aspect-ratio: 3 / 4;
+    aspect-ratio: 9 / 16;
     overflow: hidden;
     background: #000;
     color: var(--ink);
@@ -60,9 +62,24 @@ const { video, slotLabel, coverAlt } = Astro.props;
     height: 100%;
   }
   .cover :global(iframe) { border: 0; }
-  .views {
-    position: absolute;
-    inset: auto auto 10px 10px;
+  .cover > .play {
+    inset: 50% auto auto 50%;
+    width: 76px;
+    height: 76px;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(20, 16, 16, 0.72);
+    color: var(--white);
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+  .play :global(svg) { margin-left: 4px; } /* треугольник оптически по центру круга */
+  .cover:hover > .play,
+  .cover:focus-visible > .play { background: var(--red); transform: translate(-50%, -50%) scale(1.06); }
+  .cover > .views {
+    inset: auto auto 12px 12px;
     width: auto;
     height: auto;
     display: inline-flex;
@@ -81,6 +98,7 @@ const { video, slotLabel, coverAlt } = Astro.props;
     font-weight: 800;
     font-size: 17px;
     line-height: 1.35;
+    text-align: center;
     color: var(--ink);
     text-decoration: none;
   }

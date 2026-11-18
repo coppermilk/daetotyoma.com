@@ -1,0 +1,31 @@
+---
+/**
+ * Подпись раздела в стиле magicbymikaila.com/content («LONG-FORM VIDEOS»): капсом, красным, по центру;
+ * под ней — кикер серым (плейлист, число видео, подсказка). Тексты те же, что были у SectionHead.
+ */
+interface Props { title: string; kicker?: string; class?: string }
+const { title, kicker, class: className, ...rest } = Astro.props;
+---
+<div class:list={['label', className]} {...rest}>
+  <h2>{title}</h2>
+  {kicker && <p class="kicker">{kicker}</p>}
+</div>
+
+<style>
+  .label { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+    line-height: 1.4;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--red);
+  }
+  .kicker { font-family: var(--font-text); font-weight: 700; font-size: 16px; line-height: 1.5; color: var(--muted); }
+
+  @media (max-width: 600px) {
+    h2 { font-size: 16px; letter-spacing: 0.12em; }
+    .kicker { font-size: 15px; }
+  }
+</style>

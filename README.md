@@ -47,7 +47,7 @@ npm run immich pull <id> <имя> # скачать кадр в assets/photos/<и
 
 ## Длинные видео с YouTube
 
-На «Скетчах» после плейлистов TikTok показываются три последних длинных видео с канала YouTube (как блок Long-form videos у magicbymikaila.com). Они читаются при сборке из RSS канала (`src/lib/youtube.ts`): плейлист `UULF…` отдаёт только длинные видео, без Shorts. Чтобы включить блок, впишите в `data/links.json`:
+На «Скетчах» перед плейлистами TikTok показываются три последних длинных видео с канала YouTube (как блок Long-form videos у magicbymikaila.com/content, по той же раскладке свёрстана и вся страница). Они читаются при сборке из RSS канала (`src/lib/youtube.ts`): плейлист `UULF…` отдаёт только длинные видео, без Shorts. Чтобы включить блок, впишите в `data/links.json`:
 
 ```json
 "youtube": { "url": "https://www.youtube.com/@канал", "channel_id": "UC…" }
@@ -58,3 +58,16 @@ Id канала: YouTube Studio → Настройки → Канал → Рас
 ## Посты из Telegram
 
 `npm run telegram` выгружает все посты публичного канала через веб-версию t.me/s/… (без ключей) в `data/telegram.json` и собирает сводку `docs/TELEGRAM.md`, где посты про события помечены. По ней заполнены «События», показ на «Премьерах» и съёмки на «За кадром». В облачной сессии Claude команду запускать с `NODE_USE_ENV_PROXY=1`. Ключ `--photos` скачивает фото постов в `.telegram/photos/` (папка в .gitignore).
+
+## Обложки TikTok для «Скетчей»
+
+Кадры на «Скетчах» большие (9:16, до 367px в ширину), поэтому обложка должна быть не уже 600px. Скрипт берёт кадр-обложку
+самого TikTok через публичный oEmbed, без ключей и логина:
+
+```bash
+npm run covers
+```
+
+Скачивает в `assets/covers/<tiktok_id>.jpg` только недостающие и мелкие обложки и прописывает путь в `data/videos.json`
+(`--all` — заново все, `npm run covers -- <tiktok_id>` — только указанные). Запускать с компьютера: из облачной сессии
+tiktok.com недоступен. После этого `npm run build` и коммит `assets/covers` вместе с `data/videos.json`.
