@@ -7,7 +7,7 @@
 | Что | Значение |
 | --- | --- |
 | Репозиторий | `coppermilk/daetotyoma.com` на GitHub |
-| Ветка для публикации | `main`, если она есть в репозитории; иначе `claude/new-session-hh7xxa` |
+| Ветка для публикации | `main` |
 | Команда сборки | `npm run build` |
 | Папка публикации | `dist` |
 | Node | 22.23.4 (из `netlify.toml`) |
@@ -27,14 +27,14 @@
 ## Шаг 0. Доступ
 
 1. Открыть https://app.netlify.com. Если видна страница входа, остановиться: «Войдите в Netlify, лучше кнопкой Log in with GitHub, потом напишите „готово“».
-2. Открыть https://github.com/coppermilk/daetotyoma.com/branches и записать, есть ли ветка `main`. От этого зависит, какую ветку выбирать в шаге 1.
+2. Открыть https://github.com/coppermilk/daetotyoma.com/branches и убедиться, что ветка `main` есть.
 
 ## Шаг 1. Импорт сайта
 
 1. На https://app.netlify.com нажать «Add new site» (или «Add new project»), затем «Import an existing project».
 2. Выбрать GitHub. Если Netlify просит доступ к GitHub (окно Authorize или Install Netlify), остановиться и попросить человека подтвердить доступ, выбрав репозиторий `daetotyoma.com`.
 3. В списке найти `coppermilk/daetotyoma.com` и нажать на него.
-4. Проверить форму: Branch to deploy — ветка из шага 0; Build command — `npm run build`; Publish directory — `dist`; Base directory пустой; переменных окружения нет. Обычно всё уже подставлено из `netlify.toml`; если поля пустые, вписать.
+4. Проверить форму: Branch to deploy — `main`; Build command — `npm run build`; Publish directory — `dist`; Base directory пустой; переменных окружения нет. Обычно всё уже подставлено из `netlify.toml`; если поля пустые, вписать.
 5. Нажать «Deploy». Открыть вкладку Deploys и дождаться статуса «Published» (1–3 минуты, страницу можно обновлять).
 6. Если сборка упала (статус Failed): открыть лог, скопировать в чат последние 30 строк и остановиться.
 
