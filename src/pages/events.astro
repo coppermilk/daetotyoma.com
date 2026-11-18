@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Divider from '../components/Divider.astro';
 import PhotoSection from '../components/PhotoSection.astro';
+import SectionHead from '../components/SectionHead.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
 import Cta from '../components/Cta.astro';
 ---
@@ -14,16 +15,16 @@ import Cta from '../components/Cta.astro';
     От показов и фан-фестов до встреч с подписчиками и праздничных спецвыпусков — мне правда повезло пережить кучу классных моментов. Вот самые яркие из тех, что я разделил со своей аудиторией.
   </PageIntro>
 
-  <PhotoSection title="[Показ «Yeah, It’s Inosuke»] — [город, дата]">
-    <Fragment slot="text">[Как прошёл показ, кто пришёл, что сказали зрители после фильма.]</Fragment>
+  <PhotoSection title="Премьера «Yeah, It’s Inosuke» — Вена, 19 декабря 2025">
+    <Fragment slot="text">Зимний вечер в Funkhaus: премьера документального фильма обо мне, а после показа — вечеринка на два этажа. Когда кусочки твоих роликов крутят в кинотеатре перед сотней людей и ты видишь их лица в реальном времени — это совсем не то же самое, что запостить ролик. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему. После показа люди подходили, говорили что-то. Странное чувство: будто прожил ещё одну жизнь за полчаса.</Fragment>
     <PhotoSlot loading="eager" ratio="4/3" label="Тёма в зале перед показом" immich={5} />
     <PhotoSlot loading="eager" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
     <PhotoSlot loading="eager" ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
   </PhotoSection>
 
   <Divider />
-  <PhotoSection title="[Фан-фест или косплей-событие] — [город, дата]">
-    <Fragment slot="text">[Как вы туда попали, в каком образе были и что показали подписчикам.]</Fragment>
+  <PhotoSection title="Vienna Comic Con — Вена, 22–23 ноября 2025">
+    <Fragment slot="text">Тысячи людей, все такие красивые. Особенная радость: читатели моего Telegram-канала тоже были там, и некоторые из них теперь в моих кадрах. Из тысяч снимков я отобрал топ-100 самых ярких, стильных и душевных моментов. Если не были на таких ивентах — очень советую. А годом раньше я пришёл на Comic Con в образе Иноске и снял, как он пристаёт к незнакомцам.</Fragment>
     <PhotoSlot ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
     <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма с подписчиками" immich={10} />
     <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
@@ -31,16 +32,24 @@ import Cta from '../components/Cta.astro';
 
   <Divider />
   <PhotoSection title="Хеллоуин">
-    <Fragment slot="text">Праздничный спецвыпуск в образе — «приходите почаще». [Добавьте пару кадров со съёмки.]</Fragment>
+    <Fragment slot="text">Праздничный спецвыпуск в образе — «приходите почаще». Каждый октябрь выходит хеллоуинский скетч: в 2024-м Северус добавил тайну в Хэллоуин, в 2025-м у Гарри оказалось много подарков.</Fragment>
     <PhotoSlot ratio="4/3" src="assets/photos/ev-halloween.jpg" position="50% 28%" alt="Тёма — Дамблдор с тыквой" label="Тёма в хеллоуинском образе" immich={11} />
     <PhotoSlot ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
     <PhotoSlot ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
   </PhotoSection>
 
   <Divider />
-  <PhotoSection title="Другие события и впечатления" gap={12} class="other">
-    <Fragment slot="text">[Список: показы, конвенты, фестивали — по одной строке.]</Fragment>
-  </PhotoSection>
+  <section class="other">
+    <SectionHead title="Другие события и впечатления" />
+    <ul class="list">
+      <li>Vienna Comic Con 2024 — Messe Wien, ноябрь 2024: пришёл в образе Иноске и снял, как он знакомится с незнакомцами, видео «Inosuke IRL» на YouTube.</li>
+      <li>Vienna Comic Con 2025 — Messe Wien, 22–23 ноября 2025: фотоотчёт из ста лучших кадров в «подvале Тёмы».</li>
+      <li>Премьера «Yeah, It’s Inosuke» — Funkhaus Wien, 19 декабря 2025, «Зимний вечер» с показом и вечеринкой.</li>
+      <li>Ограниченный прокат «Yeah, It’s Inosuke» — Австрия, с 21 января 2026.</li>
+      <li>Фильм отправлен на кинофестивали Вены, Мюнхена и Португалии — февраль 2026, держим кулачки.</li>
+      <li>Моя анимация крутится на тысячах экранов венского транспорта — 2025.</li>
+    </ul>
+  </section>
 
   <Cta title="Позовите меня на событие!" href="/contact/" label="Пригласить">
     Показы, фестивали, встречи — приду с хорошим настроением и, возможно, в парике.
@@ -48,5 +57,21 @@ import Cta from '../components/Cta.astro';
 </BaseLayout>
 
 <style>
-  .other { padding: 0 0 24px; }
+  .other { display: flex; flex-direction: column; gap: 16px; padding: 0 0 24px; }
+  .list {
+    margin: 0;
+    padding-left: 1.2em;
+    max-width: 860px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 18px;
+    line-height: 1.65;
+    color: var(--body);
+  }
+  .list li::marker { color: var(--red); }
+
+  @media (max-width: 600px) {
+    .list { font-size: 17px; }
+  }
 </style>

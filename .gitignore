@@ -6,3 +6,4 @@ dist/
 .shots/
 .immich.env
 .immich/
+.telegram/
