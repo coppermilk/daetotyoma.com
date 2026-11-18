@@ -117,3 +117,4 @@ StatCard, Envelope + Note (страница «Контакты»), Divider. Ло
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
 - Заголовки хостинга: `public/_headers` (Netlify, Cloudflare Pages) и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
 - Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.
+- Деплой: `netlify.toml` с настройками сборки, `docs/DEPLOY-AGENT.md` — инструкция для браузерного агента по Netlify (доступ, импорт, проверки, домен только по подтверждению).

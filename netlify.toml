@@ -1,0 +1,7 @@
+# Настройки сборки для Netlify: интерфейс подхватит их сам, в форме ничего вписывать не нужно.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22.23.4"
