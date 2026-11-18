@@ -42,5 +42,17 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/sketches",
+      "destination": "/content/",
+      "permanent": true
+    },
+    {
+      "source": "/sketches/:path*",
+      "destination": "/content/:path*",
+      "permanent": true
+    }
   ]
 }

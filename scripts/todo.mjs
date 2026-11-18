@@ -15,10 +15,10 @@ if (!fs.existsSync(dist)) {
   process.exit(1);
 }
 
-const ROUTES = ['/', '/sketches/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/privacy/', '/terms/'];
+const ROUTES = ['/', '/content/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/privacy/', '/terms/'];
 const SOURCE = {
   '/': 'src/pages/index.astro',
-  '/sketches/': 'src/data/sketches.ts (подписи) и data/videos.json (поле cover)',
+  '/content/': 'src/pages/content.astro (ролики из TikTok и YouTube сами, ручной список — data/videos.json)',
   '/backstage/': 'src/pages/backstage.astro',
   '/collabs/': 'src/pages/collabs.astro',
   '/premieres/': 'src/pages/premieres.astro',
