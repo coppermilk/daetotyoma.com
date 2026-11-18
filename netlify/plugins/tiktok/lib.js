@@ -7,12 +7,15 @@ const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 
 export const hashtags = (text) => [...new Set((String(text || "").match(TAG_RE) || []).map(norm))];
 
+// Заголовок без хештегов: в TikTok поле title — это вся подпись, вместе с #снейп #скетч #комедия.
+const stripTags = (s) => String(s || "").replace(TAG_RE, "").replace(/[ \t]{2,}/g, " ").trim();
+const firstLine = (s) => s.split("\n").map((l) => l.trim()).find(Boolean) || "";
+
 export function normalizeVideo(v, coversUrl) {
   const description = v.video_description || "";
-  const fallbackTitle = description.replace(TAG_RE, "").split("\n").map((l) => l.trim()).find(Boolean) || "";
   return {
     id: String(v.id),
-    title: (v.title || fallbackTitle).trim(),
+    title: firstLine(stripTags(v.title)) || firstLine(stripTags(description)),
     description,
     hashtags: hashtags(`${v.title || ""} ${description}`),
     views: v.view_count ?? 0,
