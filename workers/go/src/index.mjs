@@ -409,6 +409,7 @@ async function linkSummary(env, slug) {
 }
 
 async function api(request, env, url) {
+  if (!env.DASHBOARD_PASSWORD && !env.API_TOKEN) return json({ error: "У воркера не заданы секреты DASHBOARD_PASSWORD (пароль админки сайта) и API_TOKEN (для ботов): Settings → Variables and Secrets, затем Deploy" }, 503);
   await ensureSchema(env);
   const g = await gate(env, request, apiAuthorized);
   if (g.locked) return tooMany();

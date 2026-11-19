@@ -8,7 +8,7 @@
 // Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
 // После 10 неверных паролей с одного IP — 429 на час (KV ADMIN_KV, если привязано к проекту, иначе кэш дата-центра).
 // Статические файлы под /admin/ (videos/, videos.csv, videos.json, data.json) отдаются после проверки пароля через ASSETS.
-import { gate, page, back, text, call, socialUrl, goUrl, basicAuth, esc } from "../_lib/html.mjs";
+import { gate, page, back, text, call, socialUrl, goUrl, basicAuth, esc, workerProblem, GO_NAME, SOCIAL_NAME } from "../_lib/html.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { youtubePage } from "../_lib/youtube.mjs";
@@ -44,31 +44,33 @@ export async function onRequest({ request, env }) {
     if (sub === "/refresh") {
       const platform = String(form?.get("platform") || "all");
       const r = await call(env, `${social}/refresh`, { method: "POST", body: new URLSearchParams({ platform }) });
-      return back("/admin/", r.data?.message || (r.ok ? "Готово" : `Воркер лент не ответил (${r.status || r.error || "нет связи"})`));
+      return back("/admin/", r.data?.message || (r.ok ? "Готово" : workerProblem(r, SOCIAL_NAME)));
     }
     if (sub === "/links") {
       const r = await call(env, `${go}/api/links`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: form?.get("url"), slug: form?.get("slug") || undefined, note: form?.get("note") || undefined }) });
-      if (!r.data) return back("/admin/links", `Сокращатель не ответил (${r.status || r.error || "нет связи"})`);
+      if (!r.ok && (!r.data || !r.data.error || r.status === 401 || r.status === 429 || r.status === 503)) return back("/admin/links", workerProblem(r, GO_NAME));
+      if (!r.data) return back("/admin/links", workerProblem(r, GO_NAME));
       if (r.data.error) return back("/admin/links", r.data.error);
       if (r.data.existing) return back("/admin/links", `На этот адрес ссылка уже есть: ${host}/${r.data.slug} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
       return back("/admin/links", `${r.data.updated ? "Обновлена" : "Создана"} ссылка ${host}/${r.data.slug}${r.data.canonical ? ` (основная на этот ролик — ${host}/${r.data.canonical})` : ""}`);
     }
     if (sub === "/links/sync") {
       const r = await call(env, `${go}/api/sync`, { method: "POST" });
-      if (!r.data) return back("/admin/links", `Сокращатель не ответил (${r.status || r.error || "нет связи"})`);
+      if (!r.ok || !r.data) return back("/admin/links", workerProblem(r, GO_NAME));
       const dead = Object.entries(r.data.feeds || {}).filter(([, ok]) => !ok).map(([p]) => p);
       return back("/admin/links", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
     }
     if (sub === "/traffic/sync") {
       const r = await call(env, `${go}/api/traffic/sync`, { method: "POST" });
-      if (!r.data) return back("/admin/traffic", `Сокращатель не ответил (${r.status || r.error || "нет связи"})`);
+      if (!r.ok && r.status !== 200 && (!r.data?.at)) return back("/admin/traffic", r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 ? r.data.error : workerProblem(r, GO_NAME));
+      if (!r.data) return back("/admin/traffic", workerProblem(r, GO_NAME));
       if (r.data.error && !r.data.at) return back("/admin/traffic", r.data.error);
       return back("/admin/traffic", r.data.ok ? `Собрано: сеть — ${r.data.zone ?? 0} дн., Web Analytics — ${r.data.rum ?? 0} дн., записано дней: ${r.data.days}` : `Собрано с ошибкой: ${r.data.error || "неизвестно"}; записано дней: ${r.data.days}`);
     }
     const del = sub.match(/^\/links\/([a-z0-9-]+)\/delete$/);
     if (del) {
       const r = await call(env, `${go}/api/links/${del[1]}`, { method: "DELETE" });
-      return back("/admin/links", r.ok ? `Удалена ссылка ${host}/${del[1]} вместе с её статистикой` : `Не удалилась (${r.status || r.error})`);
+      return back("/admin/links", r.ok ? `Удалена ссылка ${host}/${del[1]} вместе с её статистикой` : `Не удалилась: ${workerProblem(r, GO_NAME)}`);
     }
     return text("not found", 404);
   }
@@ -83,7 +85,7 @@ export async function onRequest({ request, env }) {
   }
   if (sub === "/links") {
     const r = await call(env, `${go}/api/links`);
-    if (!r.data?.links) return page("Ссылки", `<h1>Короткие ссылки</h1><p class="msg">Сокращатель ${esc(go)} не ответил (${esc(String(r.status || r.error || "нет связи"))}). Если воркер go ещё не развёрнут — см. workers/go/README.md.</p>`, { current: "/admin/links", msg });
+    if (!r.data?.links) return page("Ссылки", `<h1>Короткие ссылки</h1><p class="msg">${esc(workerProblem(r, GO_NAME))}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/links", msg });
     return linksList({ rows: r.data.links, q: url.searchParams.get("q") || "", host, goUrl: go, msg });
   }
   if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
@@ -97,7 +99,7 @@ export async function onRequest({ request, env }) {
   }
   if (sub === "/youtube") {
     const r = await call(env, `${social}/youtube/analytics.json`);
-    return youtubePage(r.ok ? r.data : null, { socialUrl: social, error: r.ok ? "" : r.status === 404 ? "" : `воркер ответил ${r.status || r.error}` });
+    return youtubePage(r.ok ? r.data : null, { socialUrl: social, error: r.ok ? "" : r.status === 404 ? "" : workerProblem(r, SOCIAL_NAME) });
   }
   if (sub === "/youtube.json") {
     const r = await call(env, `${social}/youtube/analytics.json`);
@@ -108,7 +110,7 @@ export async function onRequest({ request, env }) {
     const days = PERIODS.some(([n]) => n === asked) ? asked : Math.min(Math.max(asked, 1), 3660);
     const r = await call(env, `${go}/api/traffic?days=${days}`);
     if (sub === "/traffic.json") return new Response(JSON.stringify(r.data, null, 1), { status: r.ok ? 200 : 502, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-    return trafficPage({ t: r.ok ? r.data : null, days, msg, error: r.ok ? "" : String(r.status || r.error || "нет связи") });
+    return trafficPage({ t: r.ok ? r.data : null, days, msg, error: r.ok ? "" : workerProblem(r, GO_NAME) });
   }
   if (sub === "/traffic.csv") {
     const r = await call(env, `${go}/api/traffic?days=3660`);

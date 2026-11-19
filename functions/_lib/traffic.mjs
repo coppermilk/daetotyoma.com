@@ -55,7 +55,7 @@ export function trafficPage({ t, days, msg, error }) {
   const periods = `<p class="periods">${PERIODS.map(([n, name]) => `<a href="${current}?days=${n}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}<a href="${current}.csv">выгрузка CSV (весь архив)</a><a href="${current}.json?days=${days}">JSON</a></p>`;
   const intro = `<h1>Трафик сайта</h1>
 <p class="muted">Два источника, оба хранятся у нас по дням и никогда не удаляются. <b>Сеть</b> — всё, что пришло на daetotyoma.com через Cloudflare: 100&nbsp;% запросов без сэмплирования, блокировщики на цифру не влияют, но в ней есть и роботы (поисковики, превью ссылок в мессенджерах). <b>Люди</b> — Cloudflare Web Analytics по маячку на страницах: живые посетители, их страницы, источники и устройства; маячок режут блокировщики, поэтому это оценка снизу. Правду про людей смотрите между этими двумя цифрами.</p>`;
-  if (!t) return page("Трафик", `${intro}<p class="msg">Сокращатель не ответил (${esc(error || "нет связи")}). Архив трафика живёт в его базе; если воркер go ещё не развёрнут — см. workers/go/README.md.</p>${SETUP}`, { current, msg });
+  if (!t) return page("Трафик", `${intro}<p class="msg">${esc(error || "Сокращатель не ответил.")}</p><p class="muted">Архив трафика живёт в базе сокращателя, поэтому без него раздел пуст.</p>${SETUP}`, { current, msg });
 
   const st = t.status;
   const status = st
