@@ -193,6 +193,11 @@ MediaRow (ряд из одного-двух плееров по центру), C
   показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`. У воркера есть закрытый
   дашборд `/dashboard` (пароль `DASHBOARD_PASSWORD`, аналитика YouTube от другого агента) с блоком «Данные сайта»: состояние
   лент и кнопки «Обновить» по сети или все сразу (`POST /refresh`: синхронизация и пересборка сайта через `DEPLOY_HOOK_URL`).
+- Короткие ссылки со статистикой переходов: воркер `workers/go/` (`go.daetotyoma.com`, Cloudflare Workers + D1, README рядом):
+  `GET /<имя>` → 302 сразу, запись о переходе после ответа (время, страна/регион/город от Cloudflare, приложение-источник по UA и
+  referrer, устройство, ОС, язык, пометка «бот»; IP и UA целиком не хранятся). Админка `/_admin` под тем же `DASHBOARD_PASSWORD`:
+  создание ссылок, переходы по дням и часам (Вена), источники, страны, города, устройства, CSV и `stats.json`. Таблицы D1 создаёт
+  сам; деплой — отдельный Workers-проект с root `workers/go`, id базы в `wrangler.toml`. Раздел про ссылки есть в `/privacy/`.
 - Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
   или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
   CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.

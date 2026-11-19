@@ -1,0 +1,19 @@
+# Воркер go.daetotyoma.com: короткие ссылки со статистикой переходов (см. README.md рядом).
+name = "daetotyoma-go"
+main = "src/index.mjs"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+routes = [{ pattern = "go.daetotyoma.com", custom_domain = true }]
+
+[vars]
+SITE_URL = "https://daetotyoma.com"
+
+# База переходов: Cloudflare → Storage & Databases → D1 → Create → имя daetotyoma-go; id базы вписать сюда.
+# Таблицы воркер создаёт сам при первом запросе.
+[[d1_databases]]
+binding = "DB"
+database_name = "daetotyoma-go"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Пароль админки — только секрет воркера: DASHBOARD_PASSWORD (тот же, что у social.daetotyoma.com).
