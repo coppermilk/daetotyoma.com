@@ -12,6 +12,10 @@ crons = ["0 3 * * *"]   # 03:00 UTC — как у воркера TikTok
 [vars]
 SITE_URL = "https://daetotyoma.com"
 SELF_URL = "https://social.daetotyoma.com"
+# Конфигурация Facebook Login for Business (Unified login) в приложении Meta «Да это Тёма»: id, не секрет
+INSTAGRAM_CONFIG_ID = "1823255662066989"
+# id аккаунта @da_eto_tyoma (Business Settings → Instagram accounts): запасной путь, если Meta не отдаёт список аккаунтов
+INSTAGRAM_USER_ID = "17841468782519207"
 
 [[kv_namespaces]]
 binding = "SOCIAL"
