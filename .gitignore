@@ -10,3 +10,7 @@ dist/
 # Пишет шаг сборки scripts/fetch-tiktok.mjs из ленты TikTok (docs/TIKTOK.md)
 src/data/tiktok.json
 public/images/tiktok/
+src/data/instagram.json
+src/data/pinterest.json
+public/images/pinterest/
+workers/social/node_modules/
