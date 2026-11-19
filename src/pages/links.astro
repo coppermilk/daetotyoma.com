@@ -5,6 +5,7 @@ import HandNote from '../components/HandNote.astro';
 import LinkButton from '../components/LinkButton.astro';
 import { links, email, film, HANDLE } from '../lib/data';
 import { resolveAsset } from '../lib/images';
+import { track } from '../lib/track';
 
 // Как magicbymikaila.com/links: обычная страница с шапкой и футером, узкая колонка по центру —
 // картинка, приветствие, текст и кнопки-ссылки во всю ширину колонки.
@@ -23,9 +24,9 @@ const avatar = resolveAsset('assets/avatar.jpg');
     <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>ну, привет!</HandNote>
     <p class="lead">Это Тёма, и здесь можно найти чуть больше того, что я делаю, чем делюсь и от чего горю. Жмите на ссылки ниже — вот где ещё я есть в интернете!</p>
     <nav aria-label="Ссылки" class="list">
-      <LinkButton href={links.tiktok} icon="tiktok" title="TikTok" dark external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
-      <LinkButton href={links.telegram} icon="telegram" title="Telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
-      <LinkButton href={film.letterboxd} icon="film" title={`«${film.title}»`} external>мой фильм на Letterboxd</LinkButton>
+      <LinkButton href={track(links.tiktok, 'links')} icon="tiktok" title="TikTok" dark external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
+      <LinkButton href={track(links.telegram, 'links')} icon="telegram" title="Telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
+      <LinkButton href={track(film.letterboxd, 'links')} icon="film" title={`«${film.title}»`} external>мой фильм на Letterboxd</LinkButton>
       <LinkButton href="/" icon="globe" title="Сайт">скетчи, коллаборации, контакты</LinkButton>
       <LinkButton href="/contact/" icon="mail" title="Сотрудничество">{email.display}</LinkButton>
     </nav>

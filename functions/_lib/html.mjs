@@ -37,7 +37,7 @@ const norm = (p) => String(p || "").replace(/\/+$/, "") || "/";
 /** Шапка админки: логотип-ссылка, разделы (текущий подчёркнут), ссылка на сайт. */
 export function header(current = "/admin/") {
   const nav = SECTIONS.map(([href, name]) => `<a href="${href}"${norm(href) === norm(current) ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("");
-  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ↗</a></header>`;
+  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт <svg width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-0.02em"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a></header>`;
 }
 
 export const CSS = `

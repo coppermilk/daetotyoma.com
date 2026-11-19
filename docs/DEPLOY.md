@@ -36,3 +36,10 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 - `data/audience.json` — цифры аудитории (главная, «Коллаборации»), раз в квартал из TikTok Studio.
 - `data/videos.json` — ручной список роликов (запасной, когда лента недоступна). `data/links.json` — почта, агент, менеджер.
 - После любых правок: `npm run build`, затем `npm run shots` (снимки и проверки) и `npm run todo` (список того, что осталось заполнить, в `docs/TODO.md`).
+
+## link.daetotyoma.com — адрес для профиля TikTok
+
+Страница «Ссылки» (`/links/`) живёт и на отдельном домене `link.daetotyoma.com`, без редиректа: в профиле стоит короткий понятный
+адрес, человек получает ту же страницу (`functions/index.js` на корне подменяет `/` на `/links/` для этого хоста; канонический адрес
+остаётся `daetotyoma.com/links/`). Подключить: Cloudflare → Workers & Pages → проект сайта → Custom domains → Set up a custom domain →
+`link.daetotyoma.com` (DNS-запись Cloudflare создаст сам, зона уже у него). После этого в профилях ставить `link.daetotyoma.com`.

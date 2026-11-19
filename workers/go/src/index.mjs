@@ -455,6 +455,25 @@ async function syncFromFeeds(env) {
   return { feeds, videos: items.length, created, renamed, updated, at: new Date().toISOString() };
 }
 
+/**
+ * Профили и постоянные адреса без базы: переменная PROFILES («tiktok=https://…;telegram=https://…») задаёт имена вроде
+ * go.daetotyoma.com/tiktok, которыми сайт ведёт на соцсети (трекинг исходящих ссылок сайта с меткой ?s=страница). Неизвестное
+ * имя из этого списка заводится при первом переходе, так что ссылки работают и на пустой базе.
+ */
+function profileUrl(env, slug) {
+  for (const pair of String(env.PROFILES || "").split(";")) {
+    const i = pair.indexOf("=");
+    if (i > 0 && pair.slice(0, i).trim().toLowerCase() === slug) return pair.slice(i + 1).trim();
+  }
+  return null;
+}
+async function resolveProfile(env, slug) {
+  const url = profileUrl(env, slug);
+  if (!url) return null;
+  const r = await createLink(env, { url, slug, note: `Профиль: ${slug}` });
+  return r.error ? null : r.slug;
+}
+
 /** Неизвестное имя хешевого вида: найти ролик среди лент по его хешу и завести ссылку (имена восстанавливаются без базы). */
 let hashCache = { at: 0, map: new Map() };
 async function resolveVideoSlug(env, slug) {
@@ -486,7 +505,22 @@ async function linkRows(env) {
   const recent = (await env.DB.prepare("SELECT slug, ts FROM clicks WHERE bot = 0 AND ts >= ?").bind(new Date(now - 2 * 86_400_000).toISOString()).all()).results;
   const byToday = {};
   for (const r of recent) if (dayIn(r.ts) === today) byToday[r.slug] = (byToday[r.slug] || 0) + 1;
-  return rows.map((r) => ({ ...r, today: byToday[r.slug] || 0 }));
+  // накопленный портрет ссылки: главный источник, главная страна, доля телефонов — за всё время
+  const topOf = async (col) => {
+    const out = {};
+    for (const g of (await env.DB.prepare(`SELECT slug, ${col} AS k, COUNT(*) AS n FROM clicks WHERE bot = 0 AND ${col} IS NOT NULL GROUP BY slug, ${col}`).all()).results) {
+      const cur = out[g.slug];
+      if (!cur || g.n > cur.n) out[g.slug] = { k: g.k, n: g.n };
+    }
+    return out;
+  };
+  const [apps, countries, phones] = await Promise.all([topOf("app"), topOf("country"), env.DB.prepare("SELECT slug, SUM(device = 'phone') AS p, COUNT(*) AS n FROM clicks WHERE bot = 0 GROUP BY slug").all().then((r) => Object.fromEntries(r.results.map((x) => [x.slug, x])))]);
+  return rows.map((r) => ({
+    ...r, today: byToday[r.slug] || 0,
+    top_app: apps[r.slug]?.k || null, top_app_share: apps[r.slug] && r.clicks ? apps[r.slug].n / r.clicks : null,
+    top_country: countries[r.slug]?.k || null, top_country_share: countries[r.slug] && r.clicks ? countries[r.slug].n / r.clicks : null,
+    phone_share: phones[r.slug]?.n ? phones[r.slug].p / phones[r.slug].n : null,
+  }));
 }
 
 /** Сводка по ссылке для API и админки сайта: итоги по всем переходам, срезы — по последним SAMPLE. */
@@ -697,6 +731,9 @@ export default {
     if (VIDEO_SLUG_RE.test(slug)) {
       await ensureSchema(env);
       if (!(await getLink(env, slug)) && !(await resolveVideoSlug(env, slug).catch(() => null))) return notFound(env);
+    } else if (profileUrl(env, slug)) {
+      await ensureSchema(env);
+      if (!(await getLink(env, slug)) && !(await resolveProfile(env, slug).catch(() => null))) return notFound(env);
     }
     return redirect(request, env, ctx, slug);
   },

@@ -1,5 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Arrow from '../components/Arrow.astro';
+import { track } from '../lib/track';
 import PageIntro from '../components/PageIntro.astro';
 import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
@@ -20,7 +22,7 @@ const master = videoById('7631970817374440726');
 // Плеер с кадром-обложкой из assets/ (ручной список data/videos.json); сам плеер грузится по нажатию
 const tt = async (v: typeof prada) => {
   const poster = v.cover ? await getImage({ src: resolveAsset(v.cover), width: 760, format: 'webp' }) : null;
-  return { src: `${v.embed}?autoplay=1&rel=0`, href: v.url, title: `TikTok: ${v.title}`, poster: poster ? { src: poster.src, width: Number(poster.attributes.width) || null, height: Number(poster.attributes.height) || null } : null };
+  return { src: `${v.embed}?autoplay=1&rel=0`, href: track(v.url, 'premieres'), title: `TikTok: ${v.title}`, poster: poster ? { src: poster.src, width: Number(poster.attributes.width) || null, height: Number(poster.attributes.height) || null } : null };
 };
 const [pradaP, pradaBagP, hungerP, masterP] = await Promise.all([tt(prada), tt(pradaBag), tt(hunger), tt(master)]);
 ---
@@ -39,7 +41,7 @@ const [pradaP, pradaBagP, hungerP, masterP] = await Promise.all([tt(prada), tt(p
       <PhotoSlot ratio="3/4" label="Тёма с командой в зале" immich={5} />
     </PhotoGrid>
     <Caption title="«Yeah, It’s Inosuke» — премьера · Австрия, январь 2026">
-      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} вышел в ограниченный прокат в Австрии 21 января 2026 года. Премьера прошла 19 декабря 2025 в венском Funkhaus. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему: будто прожил ещё одну жизнь за полчаса. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть ↗</a>
+      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} вышел в ограниченный прокат в Австрии 21 января 2026 года. Премьера прошла 19 декабря 2025 в венском Funkhaus. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему: будто прожил ещё одну жизнь за полчаса. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
@@ -51,7 +53,7 @@ const [pradaP, pradaBagP, hungerP, masterP] = await Promise.all([tt(prada), tt(p
     </PhotoGrid>
     <MediaRow><Player {...pradaP} /><Player {...pradaBagP} /></MediaRow>
     <Caption title="«Дьявол носит Prada»">
-      Офис Runway, ледяной взгляд и одно фирменное «Это всё». Миранда Пристли в моём исполнении — и краткий пересказ сиквела. <a href={prada.url} target="_blank" rel="noopener">Смотреть ↗</a>
+      Офис Runway, ледяной взгляд и одно фирменное «Это всё». Миранда Пристли в моём исполнении — и краткий пересказ сиквела. <a href={prada.url} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
@@ -63,7 +65,7 @@ const [pradaP, pradaBagP, hungerP, masterP] = await Promise.all([tt(prada), tt(p
     </PhotoGrid>
     <MediaRow><Player {...hungerP} /></MediaRow>
     <Caption title="«Голодные игры»">
-      Маленькое возвращение в Панем! Скетч, в котором я победил… сестру. <a href={hunger.url} target="_blank" rel="noopener">Смотреть ↗</a>
+      Маленькое возвращение в Панем! Скетч, в котором я победил… сестру. <a href={track(hunger.url, 'premieres')} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
@@ -75,7 +77,7 @@ const [pradaP, pradaBagP, hungerP, masterP] = await Promise.all([tt(prada), tt(p
     </PhotoGrid>
     <MediaRow><Player {...masterP} /></MediaRow>
     <Caption title="«Мастер и Маргарита»">
-      Воланд и Бегемот снова в Москве — и, как выяснилось, сосед был вкусный. <a href={master.url} target="_blank" rel="noopener">Смотреть ↗</a>
+      Воланд и Бегемот снова в Москве — и, как выяснилось, сосед был вкусный. <a href={track(master.url, 'premieres')} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 

@@ -20,6 +20,10 @@ SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: на
 # значение стоит в маячке на страницах сайта). Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в
 # настройках воркера вместе с секретом CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.
 CF_SITE_TAG = "56b537981d0347da889948471fb90d42"
+# Постоянные имена для соцсетей и профилей (те же адреса, что в data/links.json сайта): go.daetotyoma.com/tiktok, /telegram,
+# /youtube, /letterboxd — сайт ведёт на соцсети через них с меткой ?s=страница, и переходы с сайта видны в разделе «Ссылки».
+# Имя из списка заводится само при первом переходе. Сменился адрес профиля — поправить здесь и в data/links.json.
+PROFILES = "tiktok=https://www.tiktok.com/@da_eto_tyoma;telegram=https://t.me/da_eto_tyoma;youtube=https://www.youtube.com/@da_eto_tyoma;letterboxd=https://letterboxd.com/film/yeah-its-inosuke/"
 
 # База переходов: Cloudflare → Storage & Databases → D1 → Create → имя daetotyoma-go; id базы вписать сюда.
 # Таблицы воркер создаёт сам при первом запросе.
