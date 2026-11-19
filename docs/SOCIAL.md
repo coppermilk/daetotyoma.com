@@ -1,0 +1,45 @@
+# Instagram и Pinterest → сайт
+
+Схема та же, что у TikTok (`docs/TIKTOK.md`): отдельный воркер держит токены и ленты, сборка сайта забирает их
+и кладёт в `src/data/`. Отличие — код воркера лежит в репозитории: `workers/social/` (там же README с деплоем
+и регистрацией приложений).
+
+## Сбор данных
+
+- Воркер `social.daetotyoma.com`: `/login/instagram`, `/login/pinterest`, `/instagram/feed.json`, `/pinterest/feed.json`, `/status`.
+  Каждое утро в 03:00 UTC продлевает токены, обновляет ленты и, если задан `DEPLOY_HOOK_URL`, пересобирает сайт.
+- Шаг сборки `scripts/fetch-social.mjs` (в цепочке `prebuild`, после TikTok) пишет `src/data/instagram.json` и
+  `src/data/pinterest.json`, картинки пинов скачивает в `public/images/pinterest/<id>.webp` (до 1200px; у Pinterest
+  ссылки временные). Всё это в `.gitignore`. Без воркера остаются прошлые данные, сборка не падает. Адрес воркера
+  можно подменить переменной `SOCIAL_FEED_URL`.
+- На страницах: `src/lib/social.ts` — `loadInstagram()`, `loadPinterest()`, `reelsTop(n)`, `reelsByTags(теги, n)`,
+  `board('Название доски')`, `igEmbedUrl(item)` (плеер Instagram в iframe). **Страницы пока ничего из этого не показывают** —
+  что и где выводить, решает Тёма. Для плеера Instagram в CSP (`public/_headers`, `vercel.json`) нужно будет добавить
+  `https://www.instagram.com` в `frame-src`.
+
+## Формат данных
+
+`src/data/instagram.json`:
+
+```json
+{ "fetched_at": "…", "user": { "id": "…", "username": "…", "name": "…", "followers": 0, "media_count": 0 },
+  "items": [ { "id": "…", "type": "REELS", "shortcode": "AAA111", "caption": "…", "title": "подпись без тегов",
+               "hashtags": ["#снейп"], "permalink": "https://www.instagram.com/reel/AAA111/", "thumbnail": "временная ссылка",
+               "timestamp": "…", "likes": 0, "comments": 0, "views": 0, "shares": 0, "saved": 0 } ] }
+```
+
+`views`, `shares`, `saved` берутся из insights и есть только у роликов (у 60 самых свежих). `src/data/pinterest.json`:
+
+```json
+{ "fetched_at": "…", "user": { "username": "…", "followers": 0, "monthly_views": 0, "pins": 0, "boards": 0 },
+  "boards": [ { "id": "…", "name": "За кадром", "description": "…", "pin_count": 0, "url": "…",
+                "pins": [ { "id": "…", "title": "…", "description": "…", "link": null, "url": "https://www.pinterest.com/pin/…/",
+                            "created_at": "…", "image": { "url": "временная ссылка", "src": "/images/pinterest/….webp", "width": 1200, "height": 1600 } } ] } ] }
+```
+
+## Запуск
+
+1. Зарегистрировать приложения и задеплоить воркер по `workers/social/README.md`.
+2. Открыть `https://social.daetotyoma.com/login/instagram` и `/login/pinterest`, нажать «Разрешить».
+3. Проверить `/status` и обе ленты, затем пересобрать сайт (deploy hook или пуш). В логе сборки будут строки
+   `[social] instagram: N элементов`, `[social] pinterest: N элементов`.

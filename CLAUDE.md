@@ -150,3 +150,8 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `public/images/tiktok/` (оба в .gitignore) по правилам `tiktok-rules.json` (сейчас одна подборка `top`: самые популярные).
   `src/lib/tiktok.ts` читает файл на «Контенте» и «Событиях»; без него — ручной список. Адрес ленты можно подменить
   переменной `TIKTOK_FEED_URL`. `public/_headers` и `public/_redirects` без комментариев внутри (Cloudflare их не ждёт).
+- Instagram и Pinterest (`docs/SOCIAL.md`): воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
+  `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
+  `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
+  и картинки пинов в `public/images/pinterest/` (всё в .gitignore). Доступ со страниц — `src/lib/social.ts`;
+  пока данные нигде не показываются, что выводить — решает Тёма.
