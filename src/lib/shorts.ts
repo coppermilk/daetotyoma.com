@@ -1,7 +1,7 @@
 import platformsJson from '../../data/platforms.json';
 import { loadTikTok } from './tiktok';
 import { loadInstagram, igEmbedUrl } from './social';
-import { fetchShorts } from './youtube';
+import { fetchLongAll, fetchShorts } from './youtube';
 
 /**
  * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels.
@@ -28,12 +28,16 @@ import { fetchShorts } from './youtube';
 export type Platform = 'tiktok' | 'youtube' | 'instagram';
 export interface Short {
   platform: Platform;
+  kind: 'short' | 'long';  // короткий ролик или длинное видео YouTube (длинные участвуют только в дашборде /admin/)
   id: string;
   title: string;
   key: string;             // название без хештегов, упоминаний и знаков — по нему ищутся копии
   tags: string[];          // хештеги без «#», в нижнем регистре, ё = е, по алфавиту
   views: number;
   likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saved: number | null;    // только Instagram
   published: string | null;
   duration: number | null; // секунды, если сеть их отдаёт (TikTok, YouTube)
   url: string;             // страница ролика в соцсети
@@ -44,9 +48,13 @@ export interface Short {
 }
 export interface ShortsResult {
   items: Short[];                            // топ, самые популярные первыми
-  counts: Partial<Record<Platform, number>>; // сколько роликов было в каждой сети (вместе с копиями)
+  counts: Partial<Record<Platform, number>>; // сколько коротких роликов было в каждой сети (вместе с копиями)
   platforms: Platform[];                     // сети, из которых были ролики
   total: number;                             // разных скетчей после склейки копий
+}
+export interface SketchesResult {
+  sketches: Short[];   // все скетчи и длинные видео: лучшая копия + остальные в copies, по убыванию просмотров
+  items: Short[];      // все ролики всех сетей до склейки
 }
 
 const cfg = platformsJson.shorts;
@@ -99,25 +107,27 @@ export function sameSketch(a: Short, b: Short, days: number = cfg.dedupe_days ??
 const distance = (a: Short, b: Short) =>
   (Math.abs(time(a) - time(b)) / DAY) * 1000 + (a.duration != null && b.duration != null ? Math.abs(a.duration - b.duration) : 0);
 
-/** Собрать все короткие ролики из лент в одном формате. */
-async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platform, number>> }> {
+/** Собрать все ролики из лент в одном формате: короткие всех сетей и длинные видео YouTube. */
+async function collect(): Promise<Short[]> {
   const weights = cfg.weights as Partial<Record<Platform, number>>;
   const weight = (p: Platform) => weights[p] ?? 1;
   const items: Short[] = [];
-  const counts: Partial<Record<Platform, number>> = {};
 
   const tt = loadTikTok();
   if (tt) {
-    counts.tiktok = tt.videos.length;
     for (const v of tt.videos) {
       items.push({
         platform: 'tiktok',
+        kind: 'short',
         id: v.id,
         title: v.title,
         key: titleKey(v.title || v.description),
         tags: hashtags(v.title || v.description, v.hashtags),
         views: v.views ?? 0,
         likes: v.likes ?? null,
+        comments: v.comments ?? null,
+        shares: v.shares ?? null,
+        saved: null,
         published: v.created_at || null,
         duration: v.duration ?? null,
         url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
@@ -129,21 +139,24 @@ async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platf
     }
   }
 
-  const yt = await fetchShorts();
-  if (yt.length) {
-    counts.youtube = yt.length;
-    for (const v of yt) {
+  const [ytShorts, ytLong] = await Promise.all([fetchShorts(), fetchLongAll()]);
+  for (const [kind, list] of [['short', ytShorts], ['long', ytLong]] as const) {
+    for (const v of list) {
       items.push({
         platform: 'youtube',
+        kind,
         id: v.id,
         title: v.title,
         key: titleKey(v.title),
         tags: hashtags(v.title),
         views: v.views ?? 0,
-        likes: null,
+        likes: v.likes ?? null,
+        comments: v.comments ?? null,
+        shares: null,
+        saved: null,
         published: v.published || null,
         duration: v.seconds ?? null,
-        url: `https://www.youtube.com/shorts/${v.id}`,
+        url: kind === 'short' ? `https://www.youtube.com/shorts/${v.id}` : v.url,
         embed: `https://www.youtube-nocookie.com/embed/${v.id}?rel=0`,
         score: (v.views ?? 0) * weight('youtube'),
         also: [],
@@ -155,16 +168,19 @@ async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platf
   const ig = loadInstagram();
   if (ig) {
     const reels = ig.items.filter((i) => (i.type === 'REELS' || i.type === 'VIDEO') && i.shortcode);
-    counts.instagram = reels.length;
     for (const i of reels) {
       items.push({
         platform: 'instagram',
+        kind: 'short',
         id: i.id,
         title: i.title,
         key: titleKey(i.title || i.caption),
         tags: hashtags(i.caption, i.hashtags),
         views: i.views ?? 0, // без insights просмотров нет — такой ролик в топ не попадёт, но копией учтётся
         likes: i.likes,
+        comments: i.comments,
+        shares: i.shares,
+        saved: i.saved,
         published: i.timestamp,
         duration: null,
         url: i.permalink ?? `https://www.instagram.com/reel/${i.shortcode}/`,
@@ -175,13 +191,19 @@ async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platf
       });
     }
   }
-  return { items, counts };
+  return items;
 }
 
-export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {
-  const { items, counts } = await collect();
+let sketchesMemo: Promise<SketchesResult> | null = null;
 
-  // Самые популярные первыми: они и будут «оригиналами», к которым подклеиваются копии послабее
+/** Все ролики всех сетей, склеенные в скетчи (лучшая копия + copies). Считается один раз за сборку: «Контент», /admin/, выгрузки. */
+export function allSketches(): Promise<SketchesResult> {
+  sketchesMemo ??= collect().then((items) => ({ sketches: cluster(items), items }));
+  return sketchesMemo;
+}
+
+/** Склейка копий: самые популярные первыми, они и будут «оригиналами», к которым подклеиваются копии послабее. */
+function cluster(items: Short[]): Short[] {
   items.sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a));
   const byKey = new Map<string, Short[]>();
   for (const it of items) {
@@ -209,7 +231,14 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
     }
     unique.push(a);
   }
+  return unique;
+}
 
+export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {
+  const { sketches, items } = await allSketches();
+  const unique = sketches.filter((s) => s.kind === 'short');
+  const counts: Partial<Record<Platform, number>> = {};
+  for (const it of items) if (it.kind === 'short') counts[it.platform] = (counts[it.platform] ?? 0) + 1;
   const platforms = Object.keys(counts) as Platform[];
 
   // Топ: по одному скетчу, самые популярные первыми. Если у скетча есть почти такая же сильная копия в сети, которой

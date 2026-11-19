@@ -21,6 +21,8 @@ export interface YtVideo {
   url: string;
   thumbnail: string;
   seconds?: number | null; // длительность, когда источник её отдаёт (воркер, API) — нужна для склейки копий в src/lib/shorts.ts
+  likes?: number | null;   // лайки и комментарии — только от воркера и API (для дашборда /admin/)
+  comments?: number | null;
 }
 
 export interface YtChannel { subscribers: number | null; views: number | null; videos: number | null }
@@ -124,6 +126,8 @@ export async function fetchViaApi(channel: string, kind: Kind = 'long'): Promise
         url: `https://www.youtube.com/watch?v=${v.id}`,
         thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
         seconds: isoSeconds(v.contentDetails?.duration) || null,
+        likes: num(v.statistics?.likeCount),
+        comments: num(v.statistics?.commentCount),
       });
     }
   }
@@ -218,6 +222,8 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
           url: i.url || (i.short ? `https://www.youtube.com/shorts/${i.id}` : `https://www.youtube.com/watch?v=${i.id}`),
           thumbnail: i.thumbnail || `https://i.ytimg.com/vi/${i.id}/hqdefault.jpg`,
           seconds: num(i.seconds),
+          likes: num(i.likes),
+          comments: num(i.comments),
         }));
       const ch = feed.channel;
       writeCache({
