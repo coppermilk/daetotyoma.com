@@ -3,14 +3,14 @@
  "telegram": "https://t.me/da_eto_tyoma",
  "telegram_name": "подvал Тёмы",
  "letterboxd": "https://letterboxd.com/film/yeah-its-inosuke/",
- "email": "[почта для сотрудничества]",
+ "email": "hello@daetotyoma.com",
  "agent": {
-  "name": "[Имя]",
-  "email": "[почта агента]"
+  "name": "Марина Радецкая",
+  "email": "casting@daetotyoma.com"
  },
  "manager": {
-  "name": "[Имя]",
-  "email": "[почта менеджера]"
+  "name": "Павел Орлов",
+  "email": "pr@daetotyoma.com"
  },
  "youtube": {
   "url": "https://www.youtube.com/@da_eto_tyoma",
