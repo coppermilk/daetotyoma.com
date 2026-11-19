@@ -17,7 +17,7 @@ const PIN_MAX_DOWNLOADS = 300;
 const IG_DIR = path.resolve("public/images/instagram");
 const IG_URL = "/images/instagram";
 const IG_WIDTH = 760;        // постер плеера 9:16 до 367px → хватит и на экраны 2x
-const IG_MAX_DOWNLOADS = 100; // обложки свежих рилсов (у Instagram ссылки на них временные)
+const IG_MAX_DOWNLOADS = 0;   // обложки рилсов на страницах сейчас не нужны (только оригинальные плееры); поднять, если понадобятся
 
 const log = (...a) => console.log("[social]", ...a);
 const warn = (...a) => console.warn("[social] ⚠️", ...a);
