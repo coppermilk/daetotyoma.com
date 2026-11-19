@@ -12,9 +12,12 @@
 // (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу, с именем из названия (tt-…, yt-…).
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
 
+import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
+
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 // Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
+const TRAFFIC_CRON = "30 2 * * *"; // ночной архив посещаемости сайта (traffic.mjs)
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
 const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
@@ -27,6 +30,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS clicks_slug_ts ON clicks (slug, ts)",
   "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
+  ...TRAFFIC_SCHEMA,
 ];
 let schemaReady = null;
 const ensureSchema = (env) => (schemaReady ??= (async () => {
@@ -415,6 +419,15 @@ async function api(request, env, url) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
   }
+  // Архив посещаемости сайта (раздел «Трафик» админки): GET /api/traffic?days=30, POST /api/traffic/sync
+  if (parts[1] === "traffic") {
+    if (parts[2] === "sync") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      return json(await syncTraffic(env));
+    }
+    if (parts.length === 2 && request.method === "GET") return json(await readTraffic(env, Number(url.searchParams.get("days")) || 30));
+    return json({ error: "not found" }, 404);
+  }
   if (parts[1] === "export.csv" && parts.length === 2) return exportCsv(env, null);
   if (parts[1] === "import" && parts.length === 2) {
     // Восстановление из снимка (например, /admin/links.json со сборки сайта): добавляются только отсутствующие имена
@@ -503,8 +516,10 @@ export default {
     return redirect(request, env, ctx, slug);
   },
 
-  // Раз в сутки: только старые записи о попытках входа. Переходы по ссылкам не удаляются никогда.
+  // По расписанию: 02:00 — старые записи о попытках входа (переходы по ссылкам не удаляются никогда);
+  // 02:30 — архив посещаемости сайта за последние дни (traffic.mjs).
   async scheduled(event, env, ctx) {
+    if (event.cron === TRAFFIC_CRON) { ctx.waitUntil(ensureSchema(env).then(() => syncTraffic(env)).catch(() => {})); return; }
     ctx.waitUntil(ensureSchema(env).then(() => env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run()));
   },
 };
