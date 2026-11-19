@@ -1,10 +1,10 @@
-// Воркер social.daetotyoma.com: вход через TikTok, Instagram и Pinterest, хранение токенов в KV, ежедневное
+// Воркер social.daetotyoma.com: вход через TikTok, Instagram, Pinterest и YouTube, хранение токенов в KV, ежедневное
 // продление и свежие ленты для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
 import { normalizeInstagram, normalizePinterest } from "./lib.mjs";
 
-const PLATFORMS = ["tiktok", "instagram", "pinterest"];
+const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
 const TT_API = "https://open.tiktokapis.com/v2";
 const TT_SCOPES = ["user.info.basic", "user.info.stats", "video.list"];
@@ -332,15 +332,394 @@ async function pinFeed(token) {
   return normalizePinterest(user, boards, pinsByBoard);
 }
 
+// ---------- YouTube (Data API v3 + Analytics API, вход через Google) ----------
+// Публичное (видео и Shorts со счётчиками) — в /youtube/feed.json для сайта, только публичные видео.
+// Закрытая аналитика (время просмотра, удержание, источники, аудитория) — в KV youtube:analytics,
+// наружу только через /dashboard и /youtube/analytics.json под паролем DASHBOARD_PASSWORD.
+
+const YT_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+const YT_TOKEN = "https://oauth2.googleapis.com/token";
+const YT_API = "https://www.googleapis.com/youtube/v3";
+const YT_ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports";
+const YT_SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"];
+const YT_MAX_VIDEOS = 500; // сколько загрузок разбирать (по 50 за запрос)
+const YT_RETENTION_VIDEOS = 6; // кривые удержания у стольких свежих публикаций
+const YT_DAYS = 90; // дневной график
+
+function ytAuthorizeUrl(env, request, state) {
+  const url = new URL(YT_AUTH);
+  url.search = new URLSearchParams({
+    client_id: env.YOUTUBE_CLIENT_ID,
+    redirect_uri: redirectUri(env, request, "youtube"),
+    response_type: "code",
+    scope: YT_SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "true",
+    state,
+  }).toString();
+  return url.toString();
+}
+
+async function ytToken(env, params) {
+  const r = await fetchJson(YT_TOKEN, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env.YOUTUBE_CLIENT_ID, client_secret: env.YOUTUBE_CLIENT_SECRET, ...params }),
+  });
+  const now = Date.now();
+  return { access_token: r.access_token, expires_at: now + (r.expires_in || 3600) * 1000, refresh_token: r.refresh_token || null, scope: r.scope || "", updated_at: new Date(now).toISOString() };
+}
+
+const ytGet = (token, url, params) => fetchJson(`${url}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
+
+async function ytExchange(env, request, code) {
+  const t = await ytToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri(env, request, "youtube") });
+  if (!t.refresh_token) throw new Error("Google не выдал постоянный доступ (refresh-токен): откройте /login/youtube ещё раз");
+  const ch = (await ytGet(t.access_token, `${YT_API}/channels`, { part: "id", mine: "true" })).items?.[0];
+  if (!ch) throw new Error("У этого аккаунта Google нет канала YouTube: при входе выберите аккаунт или бренд-аккаунт канала Тёмы");
+  return { ...t, channel_id: ch.id };
+}
+
+// Access-токен Google живёт час, refresh-токен — пока его не отзовут (приложение в режиме In production).
+async function ytRefreshIfNeeded(env, tokens) {
+  if (tokens.expires_at - Date.now() > 5 * 60_000) return tokens;
+  let fresh;
+  try {
+    fresh = await ytToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token });
+  } catch (err) {
+    if (/invalid_grant|expired|revoked/i.test(err.message)) throw new Error("Доступ к YouTube отозван или истёк: откройте /login/youtube ещё раз");
+    throw err;
+  }
+  fresh = { ...tokens, ...fresh, refresh_token: fresh.refresh_token || tokens.refresh_token };
+  await kvPut(env, "youtube:tokens", fresh);
+  return fresh;
+}
+
+const ytNum = (x) => (x == null || x === "" ? null : Number(x));
+const ytSeconds = (iso) => {
+  const m = String(iso || "").match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : null;
+};
+const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+async function ytReport(token, params) {
+  const r = await ytGet(token, YT_ANALYTICS, { ids: "channel==MINE", ...params });
+  const cols = (r.columnHeaders || []).map((c) => c.name);
+  return (r.rows || []).map((row) => Object.fromEntries(row.map((v, i) => [cols[i], v])));
+}
+
+async function ytFeed(env, tokens) {
+  const token = tokens.access_token;
+  const ch = (await ytGet(token, `${YT_API}/channels`, { part: "snippet,statistics,contentDetails", mine: "true" })).items?.[0];
+  if (!ch) throw new Error("Канал YouTube не найден");
+  const uploads = ch.contentDetails?.relatedPlaylists?.uploads;
+  const ids = [];
+  let pageToken = "";
+  while (uploads && ids.length < YT_MAX_VIDEOS) {
+    const r = await ytGet(token, `${YT_API}/playlistItems`, { part: "contentDetails", playlistId: uploads, maxResults: "50", ...(pageToken ? { pageToken } : {}) });
+    ids.push(...(r.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean));
+    pageToken = r.nextPageToken || "";
+    if (!pageToken) break;
+  }
+  // Длинные видео канала — служебный плейлист UULF; всё остальное до 3 минут считаем Shorts
+  const longIds = new Set();
+  if (uploads?.startsWith("UU")) {
+    try {
+      let pt = "";
+      for (let i = 0; i < 4; i++) {
+        const r = await ytGet(token, `${YT_API}/playlistItems`, { part: "contentDetails", playlistId: `UULF${uploads.slice(2)}`, maxResults: "50", ...(pt ? { pageToken: pt } : {}) });
+        for (const it of r.items || []) longIds.add(it.contentDetails?.videoId);
+        pt = r.nextPageToken || "";
+        if (!pt) break;
+      }
+    } catch (err) {
+      // у канала без длинных видео этого плейлиста нет
+    }
+  }
+  const videos = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await ytGet(token, `${YT_API}/videos`, { part: "snippet,statistics,contentDetails,status", id: ids.slice(i, i + 50).join(","), maxResults: "50" });
+    videos.push(...(r.items || []));
+  }
+  const items = videos
+    .map((v) => {
+      const seconds = ytSeconds(v.contentDetails?.duration);
+      const short = seconds != null && seconds > 0 && seconds <= 180 && !longIds.has(v.id);
+      const th = v.snippet?.thumbnails || {};
+      return {
+        id: v.id,
+        title: v.snippet?.title || "",
+        published_at: v.snippet?.publishedAt || null,
+        seconds,
+        short,
+        privacy: v.status?.privacyStatus || "public",
+        thumbnail: (th.maxres || th.standard || th.high || th.medium || th.default || {}).url || null,
+        url: short ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`,
+        views: ytNum(v.statistics?.viewCount),
+        likes: ytNum(v.statistics?.likeCount),
+        comments: ytNum(v.statistics?.commentCount),
+      };
+    })
+    .sort((a, b) => String(b.published_at || "").localeCompare(String(a.published_at || "")));
+  const sn = ch.snippet || {};
+  const channel = {
+    id: ch.id,
+    title: sn.title || "",
+    handle: sn.customUrl || null,
+    thumbnail: sn.thumbnails?.high?.url || sn.thumbnails?.default?.url || null,
+    subscribers: ch.statistics?.hiddenSubscriberCount ? null : ytNum(ch.statistics?.subscriberCount),
+    views: ytNum(ch.statistics?.viewCount),
+    videos: ytNum(ch.statistics?.videoCount),
+    created_at: sn.publishedAt || null,
+  };
+  await kvPut(env, "youtube:analytics", await ytAnalytics(token, channel, items));
+  // На сайт — только публичные видео и без служебных полей
+  const publicItems = items.filter((i) => i.privacy === "public").map(({ privacy, ...rest }) => rest);
+  return { fetched_at: new Date().toISOString(), channel, items: publicItems };
+}
+
+async function ytAnalytics(token, channel, items) {
+  const end = Date.now() - DAY; // за сегодня данных ещё нет
+  const endDate = ymd(end);
+  const start28 = ymd(end - 27 * DAY);
+  const startDays = ymd(end - (YT_DAYS - 1) * DAY);
+  const lifetime = (channel.created_at || "2005-04-23").slice(0, 10);
+  const out = { fetched_at: new Date().toISOString(), channel, period: { start: start28, end: endDate, days_from: startDays }, errors: {} };
+  const run = async (key, params) => {
+    try {
+      out[key] = await ytReport(token, { endDate, ...params });
+    } catch (err) {
+      out[key] = [];
+      out.errors[key] = err.message;
+    }
+  };
+  await run("daily", { startDate: startDays, dimensions: "day", metrics: "views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost,likes,comments,shares", sort: "day" });
+  await run("videos", { startDate: lifetime, dimensions: "video", metrics: "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained", sort: "-views", maxResults: "200" });
+  await run("traffic", { startDate: start28, dimensions: "insightTrafficSourceType", metrics: "views,estimatedMinutesWatched", sort: "-views" });
+  await run("devices", { startDate: start28, dimensions: "deviceType", metrics: "views,estimatedMinutesWatched", sort: "-views" });
+  await run("countries", { startDate: start28, dimensions: "country", metrics: "views,estimatedMinutesWatched", sort: "-views", maxResults: "15" });
+  await run("demographics", { startDate: start28, dimensions: "ageGroup,gender", metrics: "viewerPercentage", sort: "gender,ageGroup" });
+  await run("subscribed", { startDate: start28, dimensions: "subscribedStatus", metrics: "views,estimatedMinutesWatched,averageViewDuration" });
+  await run("content_types", { startDate: start28, dimensions: "creatorContentType", metrics: "views,estimatedMinutesWatched,averageViewDuration,subscribersGained" });
+  await run("impressions", { startDate: start28, dimensions: "video", metrics: "videoThumbnailImpressions,videoThumbnailImpressionsClickRate", sort: "-videoThumbnailImpressions", maxResults: "50" });
+  out.retention = {};
+  for (const v of items.filter((i) => i.seconds > 0).slice(0, YT_RETENTION_VIDEOS)) {
+    try {
+      out.retention[v.id] = await ytReport(token, { startDate: lifetime, endDate, dimensions: "elapsedVideoTimeRatio", metrics: "audienceWatchRatio", filters: `video==${v.id}` });
+    } catch (err) {
+      out.errors[`retention ${v.id}`] = err.message;
+    }
+  }
+  out.items = Object.fromEntries(items.map((i) => [i.id, { title: i.title, short: i.short, privacy: i.privacy, published_at: i.published_at, seconds: i.seconds, thumbnail: i.thumbnail, url: i.url, views: i.views, likes: i.likes, comments: i.comments }]));
+  return out;
+}
+
+// ---------- закрытый дашборд ----------
+
+function dashAuthorized(env, request) {
+  if (!env.DASHBOARD_PASSWORD) return false;
+  const m = (request.headers.get("authorization") || "").match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
+  if (!m) return false;
+  let given;
+  try {
+    const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
+    given = raw.slice(raw.indexOf(58) + 1); // всё после первого «:» — пароль, имя любое
+  } catch (err) {
+    return false;
+  }
+  const want = new TextEncoder().encode(env.DASHBOARD_PASSWORD);
+  let diff = given.length ^ want.length;
+  for (let i = 0; i < Math.max(given.length, want.length); i++) diff |= (given[i] || 0) ^ (want[i] || 0);
+  return diff === 0;
+}
+
+const DASH_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY" };
+
+const dashDenied = (env) =>
+  env.DASHBOARD_PASSWORD
+    ? new Response("Нужен пароль", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"', "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } })
+    : new Response("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+
+const YT_TRAFFIC = {
+  ADVERTISING: "Реклама", ANNOTATION: "Аннотации", CAMPAIGN_CARD: "Карточки", END_SCREEN: "Конечные заставки", EXT_URL: "Внешние сайты и приложения",
+  HASHTAGS: "Хештеги", LIVE_REDIRECT: "Перенаправления трансляций", NO_LINK_EMBEDDED: "Встроенный плеер", NO_LINK_OTHER: "Прямые и неизвестные",
+  NOTIFICATION: "Уведомления", PLAYLIST: "Плейлисты", PRODUCT_PAGE: "Страницы товаров", PROMOTED: "Продвижение", RELATED_VIDEO: "Похожие видео",
+  SHORTS: "Лента Shorts", SHORTS_CONTENT_LINKS: "Ссылки из Shorts", SOUND_PAGE: "Страницы звуков", SUBSCRIBER: "Главная и подписки",
+  VIDEO_REMIXES: "Ремиксы", YT_CHANNEL: "Страницы каналов", YT_OTHER_PAGE: "Другие страницы YouTube", YT_PLAYLIST_PAGE: "Страницы плейлистов", YT_SEARCH: "Поиск YouTube",
+};
+const YT_DEVICES = { MOBILE: "Телефон", DESKTOP: "Компьютер", TABLET: "Планшет", TV: "Телевизор", GAME_CONSOLE: "Игровая приставка", UNKNOWN_PLATFORM: "Неизвестно" };
+const YT_CONTENT = { SHORTS: "Shorts", VIDEO_ON_DEMAND: "Видео", LIVE_STREAM: "Трансляции", STORY: "Истории", UNSPECIFIED: "Другое" };
+const YT_SUBSCRIBED = { SUBSCRIBED: "Подписчики", UNSUBSCRIBED: "Не подписаны" };
+const YT_GENDER = { female: "Женщины", male: "Мужчины", user_specified: "Другое" };
+
+const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
+const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
+const fmtDur = (s) => {
+  if (s == null || Number.isNaN(+s)) return "—";
+  const t = Math.round(+s);
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+};
+const sumBy = (rows, key) => (rows || []).reduce((s, r) => s + (+r[key] || 0), 0);
+const deltaTag = (cur, prev) => {
+  if (!prev) return "";
+  const p = Math.round(((cur - prev) / Math.abs(prev)) * 100);
+  return ` <span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "+" : ""}${p}%</span>`;
+};
+const countryName = (code) => {
+  try {
+    return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code;
+  } catch (err) {
+    return code;
+  }
+};
+
+function svgBars(rows, key, color) {
+  const vals = rows.map((r) => +r[key] || 0);
+  const max = Math.max(1, ...vals);
+  const w = 900, h = 140, bw = w / Math.max(1, vals.length);
+  const bars = vals
+    .map((v, i) => {
+      const bh = (v / max) * h;
+      return `<rect x="${(i * bw).toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${Math.max(1, bw - 1.5).toFixed(1)}" height="${bh.toFixed(1)}" fill="${color}"><title>${esc(rows[i].day || "")}: ${fmtN(v)}</title></rect>`;
+    })
+    .join("");
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img">${bars}</svg>`;
+}
+
+function svgRetention(rows) {
+  const pts = rows.map((r) => [+r.elapsedVideoTimeRatio || 0, +r.audienceWatchRatio || 0]).sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return '<p class="muted">нет данных</p>';
+  const w = 300, h = 90, maxY = Math.max(1, ...pts.map((p) => p[1]));
+  const y = (v) => (h - (v / maxY) * h).toFixed(1);
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${(p[0] * w).toFixed(1)},${y(p[1])}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><line x1="0" x2="${w}" y1="${y(1)}" y2="${y(1)}" class="ref"/><path d="${d}"/></svg>`;
+}
+
+function shareTable(rows, nameOf, key = "views") {
+  if (!rows?.length) return '<p class="muted">нет данных</p>';
+  const total = sumBy(rows, key) || 1;
+  return `<table class="share">${rows
+    .map((r) => {
+      const v = +r[key] || 0;
+      return `<tr><td>${esc(nameOf(r))}</td><td class="bar"><span style="width:${((v / total) * 100).toFixed(1)}%"></span></td><td class="num">${fmtN(v)}</td><td class="num muted">${fmtPct((v / total) * 100)}</td></tr>`;
+    })
+    .join("")}</table>`;
+}
+
+function videoRows(list, a, impressions) {
+  return list
+    .map(({ id, stats }) => {
+      const it = a.items?.[id] || {};
+      const imp = impressions[id] || {};
+      const title = it.title || id;
+      const badge = it.short ? '<span class="tag">Shorts</span>' : "";
+      const priv = it.privacy && it.privacy !== "public" ? ` <span class="tag muted">${esc(it.privacy)}</span>` : "";
+      return `<tr>
+<td class="thumb">${it.thumbnail ? `<img src="${esc(it.thumbnail)}" alt="" loading="lazy">` : ""}</td>
+<td><a href="${esc(it.url || `https://www.youtube.com/watch?v=${id}`)}" target="_blank" rel="noopener">${esc(title)}</a> ${badge}${priv}<div class="muted">${esc((it.published_at || "").slice(0, 10))} · ${fmtDur(it.seconds)}</div></td>
+<td class="num">${fmtN(stats.views ?? it.views)}</td><td class="num">${fmtN(stats.estimatedMinutesWatched != null ? stats.estimatedMinutesWatched / 60 : null)}</td>
+<td class="num">${fmtDur(stats.averageViewDuration)}</td><td class="num">${fmtPct(stats.averageViewPercentage)}</td>
+<td class="num">${fmtN(stats.likes ?? it.likes)}</td><td class="num">${fmtN(stats.comments ?? it.comments)}</td><td class="num">${fmtN(stats.shares)}</td>
+<td class="num">${fmtN(stats.subscribersGained)}</td><td class="num">${fmtN(imp.videoThumbnailImpressions)}</td><td class="num">${fmtPct(imp.videoThumbnailImpressionsClickRate)}</td>
+</tr>`;
+    })
+    .join("");
+}
+
+const VIDEO_HEAD = "<tr><th></th><th>Публикация</th><th>Просмотры</th><th>Часы</th><th>Ср. просмотр</th><th>Досмотр</th><th>Лайки</th><th>Комм.</th><th>Репосты</th><th>+Подп.</th><th>Показы¹</th><th>CTR¹</th></tr>";
+
+const DASH_CSS = `
+:root{--fg:#18181b;--muted:#71717a;--line:#e4e4e7;--bg:#fafafa;--card:#fff;--acc:#2563eb;--up:#15803d;--down:#b91c1c}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
+main{max-width:1180px;margin:0 auto;padding:28px 18px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:0 0 12px}
+.muted{color:var(--muted)}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:18px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}.kpi b{display:block;font-size:24px}
+.kpi span{color:var(--muted);font-size:13px}.up{color:var(--up)}.down{color:var(--down)}.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.chart{width:100%;height:140px;display:block}.spark{width:100%;height:90px;display:block}.spark path{fill:none;stroke:var(--acc);stroke-width:2}.spark .ref{stroke:var(--line);stroke-dasharray:4 4}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:12px;color:var(--muted);font-weight:600}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.share td:first-child{min-width:150px}.share .bar{width:32%}.share .bar span{display:block;height:8px;border-radius:4px;background:var(--acc);margin-top:7px}
+.thumb img{width:96px;height:54px;object-fit:cover;border-radius:6px;display:block}.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px}
+.scroll{overflow-x:auto}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}.ret{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.ret p{margin:0 0 6px;font-size:13px}.err{font-size:13px;color:var(--muted)}
+`;
+
+function ytDashboardPage(a, status) {
+  const shell = (body) => new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>YouTube — аналитика</title><style>${DASH_CSS}</style><body><main>${body}</main></body></html>`, { headers: DASH_HEADERS });
+  if (!a) return shell(`<h1>YouTube ещё не подключён</h1><p>Откройте <a href="/login/youtube">/login/youtube</a> и войдите аккаунтом канала.</p>${status?.error ? `<p class="err">${esc(status.error)}</p>` : ""}`);
+  const ch = a.channel || {};
+  const daily = a.daily || [];
+  const cur = daily.slice(-28), prev = daily.slice(-56, -28);
+  const k = (rows) => {
+    const views = sumBy(rows, "views"), minutes = sumBy(rows, "estimatedMinutesWatched");
+    return { views, hours: minutes / 60, avg: views ? (minutes * 60) / views : null, subs: sumBy(rows, "subscribersGained") - sumBy(rows, "subscribersLost"), likes: sumBy(rows, "likes"), comments: sumBy(rows, "comments"), shares: sumBy(rows, "shares") };
+  };
+  const c = k(cur), p = k(prev);
+  const kpi = (label, val, cv, pv) => `<div class="card kpi"><span>${label}</span><b>${val}</b>${prev.length >= 28 ? `<span>к прошлым 28 дням:${deltaTag(cv, pv) || " —"}</span>` : ""}</div>`;
+  const impressions = Object.fromEntries((a.impressions || []).map((r) => [r.video, r]));
+  const statsById = Object.fromEntries((a.videos || []).map((r) => [r.video, r]));
+  const top = (a.videos || []).slice(0, 25).map((r) => ({ id: r.video, stats: r }));
+  const recent = Object.entries(a.items || {})
+    .sort((x, y) => String(y[1].published_at || "").localeCompare(String(x[1].published_at || "")))
+    .slice(0, 20)
+    .map(([id]) => ({ id, stats: statsById[id] || {} }));
+  const ages = [...new Set((a.demographics || []).map((r) => r.ageGroup))].sort();
+  const genders = [...new Set((a.demographics || []).map((r) => r.gender))];
+  const demo = ages.length
+    ? `<table><tr><th>Возраст</th>${genders.map((g) => `<th class="num">${esc(YT_GENDER[g] || g)}</th>`).join("")}</tr>${ages
+        .map((age) => `<tr><td>${esc(String(age).replace("age", "").replace("-", "–"))}</td>${genders.map((g) => `<td class="num">${fmtPct((a.demographics.find((r) => r.ageGroup === age && r.gender === g) || {}).viewerPercentage)}</td>`).join("")}</tr>`)
+        .join("")}</table>`
+    : '<p class="muted">нет данных (YouTube показывает аудиторию только при достаточном числе зрителей)</p>';
+  const retention = Object.entries(a.retention || {})
+    .map(([id, rows]) => `<div><p><a href="${esc(a.items?.[id]?.url || "#")}" target="_blank" rel="noopener">${esc(a.items?.[id]?.title || id)}</a></p>${svgRetention(rows)}</div>`)
+    .join("");
+  const errors = Object.entries(a.errors || {});
+  return shell(`
+<h1>${esc(ch.title || "YouTube")}</h1>
+<p class="muted">${esc(ch.handle || "")} · подписчиков ${fmtN(ch.subscribers)} · просмотров всего ${fmtN(ch.views)} · видео ${fmtN(ch.videos)}<br>
+Данные от ${esc((a.fetched_at || "").replace("T", " ").slice(0, 16))} UTC, последние 28 дней: ${esc(a.period?.start || "")} — ${esc(a.period?.end || "")}. <a href="/youtube/analytics.json">JSON</a></p>
+<div class="grid">
+${kpi("Просмотры", fmtN(c.views), c.views, p.views)}
+${kpi("Часы просмотра", fmtN(c.hours), c.hours, p.hours)}
+${kpi("Средний просмотр", fmtDur(c.avg), c.avg || 0, p.avg || 0)}
+${kpi("Подписчики (+/−)", `${c.subs >= 0 ? "+" : ""}${fmtN(c.subs)}`, c.subs, p.subs)}
+${kpi("Лайки", fmtN(c.likes), c.likes, p.likes)}
+${kpi("Репосты", fmtN(c.shares), c.shares, p.shares)}
+</div>
+<div class="card"><h2>Просмотры по дням, ${daily.length} дн.</h2>${svgBars(daily, "views", "#2563eb")}<h2 style="margin-top:14px">Часы просмотра</h2>${svgBars(daily.map((r) => ({ ...r, hours: (+r.estimatedMinutesWatched || 0) / 60 })), "hours", "#7c3aed")}</div>
+<div class="cols">
+<div class="card"><h2>Откуда приходят зрители</h2>${shareTable(a.traffic, (r) => YT_TRAFFIC[r.insightTrafficSourceType] || r.insightTrafficSourceType)}</div>
+<div class="card"><h2>Shorts и видео</h2>${shareTable(a.content_types, (r) => YT_CONTENT[r.creatorContentType] || r.creatorContentType)}
+<h2 style="margin-top:14px">Подписчики и нет</h2>${shareTable(a.subscribed, (r) => YT_SUBSCRIBED[r.subscribedStatus] || r.subscribedStatus)}</div>
+<div class="card"><h2>Устройства</h2>${shareTable(a.devices, (r) => YT_DEVICES[r.deviceType] || r.deviceType)}</div>
+<div class="card"><h2>Страны</h2>${shareTable(a.countries, (r) => countryName(r.country))}</div>
+<div class="card"><h2>Возраст и пол зрителей, %</h2>${demo}</div>
+</div>
+<div class="card"><h2>Удержание: какая доля зрителей смотрит каждый момент</h2><p class="muted">Пунктир — 100%. Выше линии — пересматривают.</p><div class="ret">${retention || '<p class="muted">нет данных</p>'}</div></div>
+<div class="card scroll"><h2>Последние публикации (статистика за всё время)</h2><table>${VIDEO_HEAD}${videoRows(recent, a, impressions)}</table></div>
+<div class="card scroll"><h2>Топ по просмотрам за всё время</h2><table>${VIDEO_HEAD}${videoRows(top, a, impressions)}</table>
+<p class="muted">¹ Показы обложки и CTR — за последние 28 дней, если YouTube отдаёт их через API.</p></div>
+${errors.length ? `<div class="card"><h2>Не удалось получить</h2>${errors.map(([key, msg]) => `<p class="err"><b>${esc(key)}</b>: ${esc(msg)}</p>`).join("")}</div>` : ""}
+`);
+}
+
+// ---------- расписание ----------
+// У каждого запуска по расписанию свой лимит внешних запросов, поэтому сети разнесены по трём запускам;
+// последний просит сайт пересобраться, если хоть одна сеть обновилась за сутки.
+const CRON_GROUPS = { "0 3 * * *": ["tiktok", "instagram"], "10 3 * * *": ["pinterest"], "20 3 * * *": ["youtube"] };
+const CRON_LAST = "20 3 * * *";
+
 // ---------- общее ----------
 
 const adapters = {
   tiktok: { authorizeUrl: ttAuthorizeUrl, exchange: ttExchange, refresh: ttRefreshIfNeeded, feed: (t) => ttFeed(t.access_token), owner: (t) => t.open_id, scopeOk: (t) => t.scope.includes("video.list") },
   instagram: { authorizeUrl: igAuthorizeUrl, exchange: igExchange, refresh: igRefreshIfNeeded, feed: (t, env) => igFeed(env, t), owner: (t) => t.user_id, scopeOk: () => true },
   pinterest: { authorizeUrl: pinAuthorizeUrl, exchange: pinExchange, refresh: pinRefreshIfNeeded, feed: (t) => pinFeed(t.access_token), owner: async (t) => (await pinFeed(t.access_token)).user?.username || "pinterest", scopeOk: () => true },
+  youtube: { authorizeUrl: ytAuthorizeUrl, exchange: ytExchange, refresh: ytRefreshIfNeeded, feed: (t, env) => ytFeed(env, t), owner: (t) => t.channel_id, scopeOk: (t) => YT_SCOPES.every((s) => t.scope.includes(s)) },
 };
 const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
-const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" };
+const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest", youtube: "YouTube" };
 
 async function syncPlatform(env, platform, source) {
   const adapter = adapters[platform];
@@ -432,6 +811,13 @@ export default {
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
       return json(out);
     }
+    // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
+    if (head === "dashboard" || (head === "youtube" && tail === "analytics.json")) {
+      if (!dashAuthorized(env, request)) return dashDenied(env);
+      const analytics = await kvGet(env, "youtube:analytics");
+      if (head === "youtube") return analytics ? json(analytics) : json({ error: "not connected" }, 404);
+      return ytDashboardPage(analytics, await kvGet(env, "youtube:status"));
+    }
     if (head === "login" && PLATFORMS.includes(tail)) return handleLogin(env, request, tail);
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
     if (PLATFORMS.includes(head) && tail === "feed.json") {
@@ -444,8 +830,12 @@ export default {
   // Каждое утро: продлить токены, забрать свежие ленты, попросить сайт пересобраться
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
-      const results = await Promise.all(PLATFORMS.map((p) => syncPlatform(env, p, "daily")));
-      if (results.some((r) => r.ok)) await triggerDeploy(env, "daily social refresh");
+      const group = CRON_GROUPS[event.cron] || PLATFORMS;
+      for (const p of group) await syncPlatform(env, p, "daily");
+      if (event.cron === CRON_LAST || !CRON_GROUPS[event.cron]) {
+        const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
+        if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
+      }
     })());
   },
 };
