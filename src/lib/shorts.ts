@@ -16,6 +16,9 @@ import { fetchShorts } from './youtube';
  *    выпуски рубрики не склеиваются;
  *  - у Instagram длительности нет — сравниваются хештеги (у копий они совпадают один в один, у разных выпусков разные),
  *    а если хештегов нет, хватает названия и даты. Из нескольких кандидатов берётся ближайший по дате, по одному на сеть.
+ * Чтобы в топе были видны и другие сети, но только сильными роликами (`prefer_other_networks`): если копия скетча в другой
+ * сети не слабее `copy_min_share` (половины) просмотров лучшей копии, а её сеть в топе пока представлена меньше, показывается
+ * она — так «безопасность хогвартса» идёт плеером Instagram (398 тыс.), а не TikTok (489 тыс.).
  * Веса из data/platforms.json — множители просмотров (1 = как есть), на случай если какую-то сеть надо приподнять.
  */
 export type Platform = 'tiktok' | 'youtube' | 'instagram';
@@ -31,8 +34,9 @@ export interface Short {
   duration: number | null; // секунды, если сеть их отдаёт (TikTok, YouTube)
   url: string;             // страница ролика в соцсети
   embed: string;           // адрес плеера
-  score: number;           // просмотры × вес сети
-  also: Platform[];        // где ещё выложен этот скетч (копии с меньшими просмотрами)
+  score: number;           // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
+  also: Platform[];        // где ещё выложен этот скетч
+  copies: Short[];         // остальные копии этого скетча (у них copies пустой)
 }
 export interface ShortsResult {
   items: Short[];                            // топ, самые популярные первыми
@@ -116,6 +120,7 @@ async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platf
         embed: `https://www.tiktok.com/player/v1/${v.id}?rel=0`,
         score: (v.views ?? 0) * weight('tiktok'),
         also: [],
+        copies: [],
       });
     }
   }
@@ -138,6 +143,7 @@ async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platf
         embed: `https://www.youtube-nocookie.com/embed/${v.id}?rel=0`,
         score: (v.views ?? 0) * weight('youtube'),
         also: [],
+        copies: [],
       });
     }
   }
@@ -161,6 +167,7 @@ async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platf
         embed: igEmbedUrl(i)!,
         score: (i.views ?? 0) * weight('instagram'),
         also: [],
+        copies: [],
       });
     }
   }
@@ -192,12 +199,34 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
         if (taken.has(b.platform)) continue;
         taken.add(b.platform);
         claimed.add(b);
+        a.copies.push(b);
         if (b.platform !== a.platform && !a.also.includes(b.platform)) a.also.push(b.platform);
       }
     }
     unique.push(a);
   }
 
+  // Топ: по одному скетчу, самые популярные первыми. Если у скетча есть почти такая же сильная копия в сети, которой
+  // в топе пока меньше, показываем её — так другие сети видны, но слабые ролики не проходят
+  const shown: Partial<Record<Platform, number>> = {};
+  const items_out: Short[] = [];
+  for (const a of unique) {
+    if (a.views <= 0) continue;
+    if (items_out.length >= limit) break;
+    let pick = a;
+    if (cfg.prefer_other_networks) {
+      const alt = a.copies
+        .filter((c) => c.views >= (cfg.copy_min_share ?? 0.5) * a.views && (shown[c.platform] ?? 0) < (shown[a.platform] ?? 0))
+        .sort((x, y) => y.views - x.views)[0];
+      if (alt) {
+        const rest = [a, ...a.copies.filter((c) => c !== alt)];
+        pick = { ...alt, score: a.score, copies: rest, also: [...new Set(rest.map((c) => c.platform).filter((p) => p !== alt.platform))] };
+      }
+    }
+    shown[pick.platform] = (shown[pick.platform] ?? 0) + 1;
+    items_out.push(pick);
+  }
+
   const platforms = Object.keys(counts) as Platform[];
-  return { items: unique.filter((s) => s.views > 0).slice(0, limit), counts, platforms, total: unique.length };
+  return { items: items_out, counts, platforms, total: unique.length };
 }

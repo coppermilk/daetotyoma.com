@@ -106,14 +106,15 @@ const yearVideos = reach ? Object.values(reach.breakdown).reduce((s, b) => s + b
           <li>
             <a href={s.url} target="_blank" rel="noopener">{s.title.trim()}</a>
             <span class="stat">
-              {PLATFORM_NAMES[s.platform]} · {formatViews(s.views)} просмотров{s.also.length ? ` · есть ещё в ${s.also.map((p) => PLATFORM_NAMES[p]).join(' и ')}` : ''}
+              {PLATFORM_NAMES[s.platform]} · {formatViews(s.views)} просмотров{s.copies.length ? ` · ещё ${s.copies.map((c) => `${PLATFORM_NAMES[c.platform]} ${formatViews(c.views)}`).join(', ')}` : ''}
             </span>
           </li>
         ))}
       </ol>
       <p class="hint">
         Самые популярные по просмотрам среди всех сетей; один скетч в нескольких сетях показывается один раз — там, где его
-        смотрели больше. Разных скетчей во всех лентах: {n(ranked.total)}.
+        смотрели больше, либо в другой сети, если там его смотрели не меньше чем вполовину, а этой сети в топе меньше.
+        Разных скетчей во всех лентах: {n(ranked.total)}.
       </p>
     ) : (
       <p class="hint">Лент нет — на «Контенте» ручной список из data/videos.json.</p>
