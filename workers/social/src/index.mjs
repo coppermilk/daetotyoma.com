@@ -2,7 +2,7 @@
 // продление и свежие ленты для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, parseSlots, inSlot } from "./lib.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -579,6 +579,11 @@ const dashDenied = (env) =>
 // последний просит сайт пересобраться, если хоть одна сеть обновилась за сутки.
 const CRON_GROUPS = { "0 3 * * *": ["tiktok", "instagram"], "10 3 * * *": ["pinterest"], "20 3 * * *": ["youtube"] };
 const CRON_LAST = "20 3 * * *";
+// Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
+// каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
+// сети и пересборка сайта, чтобы лента постов и «Контент» обновились через несколько минут после выхода ролика.
+const FRESH_CRON = "*/5 15-20 * * 1,4"; // UTC с запасом на зимнее и летнее время; точное окно по Вене проверяет inSlot
+const HOURLY_CRON = "0 * * * *";
 
 // ---------- общее ----------
 
@@ -607,6 +612,60 @@ async function syncPlatform(env, platform, source) {
     await setStatus(env, platform, status);
     return status;
   }
+}
+
+const feedIds = (platform, feed) => (platform === "tiktok" ? (feed?.videos || []).map((v) => String(v.id))
+  : platform === "pinterest" ? (feed?.boards || []).flatMap((b) => (b.pins || []).map((x) => String(x.id)))
+  : (feed?.items || []).map((i) => String(i.id)));
+
+/** Первая страница ленты сети — только id: дёшево, чтобы спрашивать часто. */
+async function firstPageIds(env, platform, tokens) {
+  if (platform === "tiktok") {
+    const d = await ttApi(`${TT_API}/video/list/?fields=id`, tokens.access_token, { max_count: 20 });
+    return (d.videos || []).map((v) => String(v.id));
+  }
+  if (platform === "instagram") {
+    const auth = await igAuth(env, tokens.access_token);
+    const d = await fetchJson(igUrl(`${tokens.user_id}/media`, { fields: "id", limit: "20", ...auth }));
+    return (d.data || []).map((m) => String(m.id));
+  }
+  if (platform === "pinterest") {
+    const d = await fetchJson(`${PIN_API}/pins?${new URLSearchParams({ page_size: "25" })}`, { headers: { Authorization: `Bearer ${tokens.access_token}` } });
+    return (d.items || []).map((x) => String(x.id));
+  }
+  if (platform === "youtube") {
+    const token = tokens.access_token;
+    const ch = (await ytGet(token, `${YT_API}/channels`, { part: "contentDetails", mine: "true" })).items?.[0];
+    const uploads = ch?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploads) return [];
+    const r = await ytGet(token, `${YT_API}/playlistItems`, { part: "contentDetails", playlistId: uploads, maxResults: "20" });
+    return (r.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+  }
+  return [];
+}
+
+/** Есть ли новые ролики: сравнить первую страницу каждой сети с лентой в KV; новые → синхронизация сети и пересборка сайта. */
+async function freshCheck(env, reason) {
+  const found = [], errors = [];
+  for (const p of PLATFORMS) {
+    let tokens = await kvGet(env, `${p}:tokens`);
+    if (!tokens) continue;
+    try {
+      tokens = await adapters[p].refresh(env, tokens);
+      const known = new Set(feedIds(p, await kvGet(env, `${p}:feed`)));
+      const fresh = (await firstPageIds(env, p, tokens)).filter((id) => !known.has(id));
+      if (!fresh.length) continue;
+      const st = await syncPlatform(env, p, reason);
+      if (st.ok) found.push(`${PLATFORM_NAME[p]} +${fresh.length}`);
+      else errors.push(`${PLATFORM_NAME[p]}: ${st.error}`);
+    } catch (err) {
+      errors.push(`${PLATFORM_NAME[p]}: ${err.message}`);
+    }
+  }
+  const deployed = found.length ? await triggerDeploy(env, `fresh: ${found.join(", ")}`) : false;
+  const record = { at: new Date().toISOString(), reason, found, errors, deployed };
+  await kvPut(env, "fresh:last", record);
+  return record;
 }
 
 async function triggerDeploy(env, title) {
@@ -710,6 +769,7 @@ export default {
       if (!feedAuthorized(env, request)) return feedDenied();
       const out = {};
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
+      out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
       return json(out);
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
@@ -733,6 +793,12 @@ export default {
   // Каждое утро: продлить токены, забрать свежие ленты, попросить сайт пересобраться
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
+      if (event.cron === FRESH_CRON) {
+        const slots = parseSlots(env.FRESH_SLOTS || "mon,thu 17:00-18:00");
+        if (inSlot(slots, new Date(), env.FRESH_TZ || "Europe/Vienna", Number(env.FRESH_WATCH_HOURS) || 3)) await freshCheck(env, "slot");
+        return;
+      }
+      if (event.cron === HOURLY_CRON) { await freshCheck(env, "hourly"); return; }
       const group = CRON_GROUPS[event.cron] || PLATFORMS;
       for (const p of group) await syncPlatform(env, p, "daily");
       if (event.cron === CRON_LAST || !CRON_GROUPS[event.cron]) {

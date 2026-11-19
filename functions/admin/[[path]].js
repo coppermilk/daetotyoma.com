@@ -1,6 +1,7 @@
 // Админка daetotyoma.com/admin — одна на всё, по разделам (Cloudflare Pages Functions, работает вместе со статическим сайтом):
 //   /admin/            Обзор: состояние лент (живое), кнопки «Обновить», сводка последней сборки
 //   /admin/videos/     Видео: все ролики по сетям, графики, фильтры — статическая страница сборки (src/pages/admin/videos.astro)
+//   /admin/posts/      Посты: лента готовых постов для Telegram (src/pages/admin/posts.astro), сама лента — /admin/posts.json
 //   /admin/links.json  снимок всех коротких ссылок со сборки — резервная копия для POST /api/import сокращателя
 //   /admin/links/      Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
 //   /admin/youtube/    YouTube: аналитика канала из воркера social
@@ -14,7 +15,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { youtubePage } from "../_lib/youtube.mjs";
 import { trafficPage, trafficCsv, PERIODS } from "../_lib/traffic.mjs";
 
-const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json)(\/.*)?$/;
+const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json|posts|posts\.json)(\/.*)?$/;
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
@@ -67,7 +68,7 @@ export async function onRequest({ request, env }) {
       if (r.data.error && !r.data.at) return back("/admin/traffic/", r.data.error);
       return back("/admin/traffic/", r.data.ok ? `Собрано: сеть — ${r.data.zone ?? 0} дн., Web Analytics — ${r.data.rum ?? 0} дн., записано дней: ${r.data.days}` : `Собрано с ошибкой: ${r.data.error || "неизвестно"}; записано дней: ${r.data.days}`);
     }
-    const del = sub.match(/^\/links\/([a-z0-9-]+)\/delete$/);
+    const del = sub.match(/^\/links\/([a-z0-9-]+(?:\/[a-z0-9]+)?)\/delete$/);
     if (del) {
       const r = await call(env, `${go}/api/links/${del[1]}`, { method: "DELETE" });
       return back("/admin/links/", r.ok ? `Удалена ссылка ${host}/${del[1]} вместе с её статистикой` : `Не удалилась: ${workerProblem(r, GO_NAME)}`);
@@ -89,9 +90,9 @@ export async function onRequest({ request, env }) {
     return linksList({ rows: r.data.links, q: url.searchParams.get("q") || "", host, goUrl: go, msg });
   }
   if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
-  const csv = sub.match(/^\/links\/([a-z0-9-]+)\.csv$/);
+  const csv = sub.match(/^\/links\/([a-z0-9-]+(?:\/[a-z0-9]+)?)\.csv$/);
   if (csv) return proxy(env, `${go}/api/links/${csv[1]}/clicks.csv`, `clicks-${csv[1]}.csv`);
-  const one = sub.match(/^\/links\/([a-z0-9-]+)$/);
+  const one = sub.match(/^\/links\/([a-z0-9-]+(?:\/[a-z0-9]+)?)$/);
   if (one) {
     const r = await call(env, `${go}/api/links/${one[1]}`);
     if (!r.data || r.data.error) return page("Ссылки", `<h1>Такой ссылки нет</h1><p><a href="/admin/links/">Ко всем ссылкам</a></p>`, { current: "/admin/links/" });

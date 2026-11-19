@@ -6,7 +6,7 @@ import { fmtStat } from '../../lib/reach';
 import { formatViews } from '../../lib/format';
 import { sketchRows, PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../lib/admin';
 import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMonth, median } from '../../lib/admin-charts';
-import { shortLinks, sourceKey, GO_HOST } from '../../lib/golinks';
+import { linksByVideo, sourceKey } from '../../lib/golinks';
 
 /**
  * Раздел «Видео» админки (/admin/videos/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
@@ -18,8 +18,8 @@ import { shortLinks, sourceKey, GO_HOST } from '../../lib/golinks';
 const builtAt = new Date().toISOString();
 const ig = loadInstagram(); // для пометки на графике: с какой даты у Instagram есть просмотры
 const rows = (await sketchRows()).slice().sort((a, b) => b.views - a.views);
-const go = await shortLinks(); // короткие ссылки на ролики, если при сборке задан GO_API_TOKEN
-const goOf = (p: Platform, id: string, url: string) => go.get(sourceKey(p, id, url));
+const byVideo = await linksByVideo(); // все короткие ссылки на ролики (если при сборке есть пароль или токен go), основная первой
+const goOf = (p: Platform, id: string, url: string) => byVideo.get(sourceKey(p, id, url)) ?? [];
 
 const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
 const when = (iso: string | null | undefined) =>
@@ -208,9 +208,9 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
                     <a href={r.by[r.best]!.url} target="_blank" rel="noopener">{r.title}</a>
                     <span class="sub">{day(r.published)}{r.duration != null && ` · ${r.duration} с`}{r.kind === 'long' && ' · длинное'}{r.series && ` · ${r.series}`}</span>
                     {r.tags.length > 0 && <span class="tags">{r.tags.map((t) => <button type="button" class="tag" data-tag={t}>#{t}</button>)}</span>}
-                    {go.size > 0 && (
+                    {byVideo.size > 0 && (
                       <span class="shorts">
-                        {r.platforms.map((p) => { const l = goOf(p, r.by[p]!.id, r.by[p]!.url); return l ? <span class="golink"><a href={l.short} target="_blank" rel="noopener">{GO_HOST}/{l.slug}</a> · {count(l.clicks, 'переход', 'перехода', 'переходов')}</span> : null; })}
+                        {r.platforms.flatMap((p) => goOf(p, r.by[p]!.id, r.by[p]!.url).map((l) => <span class="golink"><a href={l.short} target="_blank" rel="noopener">{l.short.replace(/^https?:\/\//, '')}</a> · {count(l.clicks, 'переход', 'перехода', 'переходов')}</span>))}
                       </span>
                     )}
                     <details>

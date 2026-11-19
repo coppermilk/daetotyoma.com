@@ -6,6 +6,9 @@ workers_dev = false
 keep_vars = true   # переменные, заданные в панели Cloudflare (CF_ACCOUNT_ID, CF_ZONE_ID), деплой не стирает
 
 routes = [{ pattern = "go.daetotyoma.com", custom_domain = true }]
+# Имена роликов (tiktok/<хеш> и т. д.) живут и на домене сайта: сейчас public/_redirects у Pages отправляет их сюда (302, один
+# лишний прыжок). Чтобы прыжка не было, можно добавить маршруты зоны — Workers маршруты имеют приоритет над Pages:
+#   { pattern = "daetotyoma.com/tiktok/*", zone_name = "daetotyoma.com" }, и так же для youtube, instagram, pinterest.
 
 [triggers]
 crons = ["0 2 * * *", "30 2 * * *"]   # 02:00 чистка записей о попытках входа (переходы не удаляются никогда); 02:30 архив посещаемости сайта

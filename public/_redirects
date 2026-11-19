@@ -1,3 +1,7 @@
 /sketches    /content/        301
 /sketches/   /content/        301
 /sketches/*  /content/:splat  301
+/tiktok/*     https://go.daetotyoma.com/tiktok/:splat     302
+/youtube/*    https://go.daetotyoma.com/youtube/:splat    302
+/instagram/*  https://go.daetotyoma.com/instagram/:splat  302
+/pinterest/*  https://go.daetotyoma.com/pinterest/:splat  302

@@ -6,15 +6,23 @@
 // пометку «бот» для превью-ботов мессенджеров и поисковиков. IP-адрес, User-Agent целиком и куки не сохраняем.
 // Своей админки у воркера нет: раздел «Ссылки» в админке сайта daetotyoma.com/admin/links ходит в API (/api/links,
 // /api/links/<имя>, /api/sync, /api/export.csv) под паролем DASHBOARD_PASSWORD; боты — с токеном API_TOKEN.
-// Восстановление: имена детерминированы (при занятости — хвост от ключа ролика, а не порядковый номер), есть адреса по id
-// (/t/<id>, /y/<id>, /i/<код>, /p/<id>), которые работают без базы, и POST /api/import для снимка /admin/links.json.
+// Имя ссылки на ролик — чистая функция от сети и id (решение Тёмы «по id, только поприятнее»): папка сети и семь знаков хеша
+// SHA-256 от «сеть:id» алфавитом без похожих знаков — tiktok/k7mqz4x, youtube/f3nwp8q, instagram/zb5tx2m, pinterest/h9krd6e.
+// Переименование ролика, удаление соседей и потеря базы ни на что не влияют: имена выводятся заново точь-в-точь, а неизвестное
+// имя такого вида воркер сам находит среди роликов лент (resolveVideoSlug) и заводит. Эти адреса работают и на самом сайте:
+// daetotyoma.com/tiktok/<хеш> (редирект Pages на go, см. public/_redirects; можно и маршрутом зоны — wrangler.toml).
+// Старые имена из названий (tt-…, yt-…) остаются работать, но основной ссылкой ролика (source) становится хешевая.
+// Восстановление: есть ещё адреса по id (/t/<id>, /y/<id>, /i/<код>, /p/<id>) и POST /api/import для снимка /admin/links.json.
 // Ссылка на видео «в две стороны»: POST /api/links с адресом ролика сначала ищет уже существующую ссылку на этот ролик
-// (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу, с именем из названия (tt-…, yt-…).
+// (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу.
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
+const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика: папка сети и хеш от id
+const isSlug = (s) => SLUG_RE.test(s) || VIDEO_SLUG_RE.test(s);
+const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 // Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
 const TRAFFIC_CRON = "30 2 * * *"; // ночной архив посещаемости сайта (traffic.mjs)
@@ -162,6 +170,16 @@ async function freeSlug(base, key, isTaken) {
   for (let n = 2; RESERVED.has(slug) || (await isTaken(slug)); n++) slug = `${base.slice(0, 40 - tail.length - 3)}-${tail}${n}`;
   return slug;
 }
+/** Имя ролика из сети и id: tiktok/k7mqz4x. При совпадении хеша с ДРУГИМ роликом (вероятность порядка 1e-5 на тысячу) — на знак длиннее. */
+const hashName = async (source, len = HASH_LEN) => `${source.split(":")[0]}/${await shortHash(source, len)}`;
+async function videoSlug(env, source) {
+  for (let len = HASH_LEN; len <= 12; len++) {
+    const slug = await hashName(source, len);
+    const row = await env.DB.prepare("SELECT source FROM links WHERE slug = ?").bind(slug).first();
+    if (!row || row.source === source) return slug;
+  }
+  throw new Error("hash collision");
+}
 const safeEqual = (a, b) => {
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let diff = x.length ^ y.length;
@@ -193,18 +211,24 @@ async function createLink(env, input) {
     return { error: "Нужен адрес вида https://…" };
   }
   let slug = slugOf(input.slug);
-  if (slug && (!SLUG_RE.test(slug) || RESERVED.has(slug))) return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
+  if (slug && (!isSlug(slug) || RESERVED.has(slug))) return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
   const main = await env.DB.prepare("SELECT slug, url, note, created_at FROM links WHERE source = ?").bind(t.source).first();
-  if (!slug && input.reuse !== false && main) return { slug: main.slug, url: main.url, note: main.note, created_at: main.created_at, source: t.source, existing: true };
-  const note = String(input.note || "").trim().slice(0, 120) || (t.platform ? `${SOURCE_NAMES[t.platform]} · ${await feedTitle(env, t.source).catch(() => null) || t.id}`.slice(0, 120) : "");
-  if (!slug) slug = await freeSlug(await suggestSlug(env, t), t.source, async (x) => !!(await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(x).first()));
+  const reuse = !slug && input.reuse !== false;
+  // Основная ссылка уже есть: у чужого адреса — любая, у ролика — только хешевого вида (старое tt-… ниже заменяется хешевым)
+  if (reuse && main && (!t.platform || VIDEO_SLUG_RE.test(main.slug))) return { slug: main.slug, url: main.url, note: main.note, created_at: main.created_at, source: t.source, existing: true };
+  const note = String(input.note || "").trim().slice(0, 120) || main?.note || (t.platform ? `${SOURCE_NAMES[t.platform]} · ${await feedTitle(env, t.source).catch(() => null) || t.id}`.slice(0, 120) : "");
+  const replaces = reuse && main ? main.slug : null; // старое имя остаётся работать, но без source: основной становится хешевая
+  if (!slug) slug = t.platform ? await videoSlug(env, t.source) : await freeSlug(await suggestSlug(env, t), t.source, async (x) => !!(await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(x).first()));
   const exists = await env.DB.prepare("SELECT created_at, source FROM links WHERE slug = ?").bind(slug).first();
-  const created_at = exists?.created_at || new Date().toISOString();
-  const isMain = !main || main.slug === slug; // основная ссылка ролика — одна; остальные (своё имя, reuse:false) без source
-  if (exists) await env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(t.canonical, note, isMain ? t.source : null, slug).run();
-  else await env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, t.canonical, note, created_at, isMain ? t.source : null).run();
+  const created_at = exists?.created_at || (replaces ? main.created_at : null) || new Date().toISOString();
+  const isMain = !main || main.slug === slug || !!replaces; // основная ссылка ролика — одна; остальные (своё имя, reuse:false) без source
+  const stmts = [];
+  if (replaces) stmts.push(env.DB.prepare("UPDATE links SET source = NULL WHERE slug = ?").bind(replaces));
+  if (exists) stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(t.canonical, note, isMain ? t.source : null, slug));
+  else stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, t.canonical, note, created_at, isMain ? t.source : null));
+  await env.DB.batch(stmts);
   linkCache.delete(slug);
-  return { slug, url: t.canonical, note, created_at, source: isMain ? t.source : null, updated: !!exists, ...(main && !isMain ? { canonical: main.slug } : {}) };
+  return { slug, url: t.canonical, note, created_at, source: isMain ? t.source : null, updated: !!exists, ...(main && !isMain ? { canonical: main.slug } : {}), ...(replaces ? { replaces } : {}) };
 }
 
 /** Есть ли уже ссылка на этот адрес (без создания). */
@@ -260,7 +284,7 @@ async function expandShort(raw) {
   } catch { return raw; }
 }
 
-// ---------- название ролика для имени ссылки: лента social (кэш 10 минут), затем oEmbed сети ----------
+// ---------- название ролика для заметки ссылки: лента social (кэш 10 минут) ----------
 
 let feedCache = { at: 0, titles: new Map() };
 async function feedTitle(env, source) {
@@ -270,22 +294,8 @@ async function feedTitle(env, source) {
   }
   return feedCache.titles.get(source) || null;
 }
-async function oembedTitle(t) {
-  const api = t.platform === "tiktok" ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(t.canonical)}`
-    : t.platform === "youtube" ? `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(t.canonical)}`
-    : t.platform === "pinterest" ? `https://www.pinterest.com/oembed.json?url=${encodeURIComponent(t.canonical)}` : null;
-  if (!api) return null;
-  try {
-    const res = await fetch(api, { signal: AbortSignal.timeout(3000), headers: { "User-Agent": "daetotyoma-go/1.0" } });
-    if (!res.ok) return null;
-    return (await res.json())?.title || null;
-  } catch { return null; }
-}
+/** Имя для чужого адреса (сайт, канал, QR): из хоста и пути. Ролики именуются хешем (videoSlug), см. шапку файла. */
 async function suggestSlug(env, t) {
-  if (t.platform) {
-    const title = (await feedTitle(env, t.source)) || (await oembedTitle(t));
-    return slugFromTitle(SOURCES[t.platform], title, t.id);
-  }
   const u = new URL(t.canonical);
   const words = `${u.hostname.replace(/^www\./, "").split(".").slice(0, -1).join(" ")} ${u.pathname.split("/").filter(Boolean).slice(0, 2).join(" ")}`;
   const base = slugFromTitle("go", words, "").replace(/^go-/, "");
@@ -294,12 +304,11 @@ async function suggestSlug(env, t) {
 
 // ---------- ссылка на каждое видео: синхронизация с лентами воркера social (кнопка и POST /api/sync) ----------
 
-const SOURCES = { tiktok: "tt", youtube: "yt", instagram: "ig", pinterest: "pin" };
 const SOURCE_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
 const TRANSLIT = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya", і: "i", ї: "yi", є: "ye", ґ: "g" };
 const TITLE_MAX = 24;
 
-/** Имя ссылки из названия ролика: tt-sneyp-hotel-poprobovat — латиница, до 24 знаков после префикса, обрезка по слову. */
+/** Имя из слов (для чужих адресов): go-sneyp-hotel-poprobovat → без префикса; латиница, до 24 знаков, обрезка по слову. */
 function slugFromTitle(prefix, title, fallback) {
   const base = String(title || "").toLowerCase().replace(/#[^\s#]+/g, " ").replace(/@[\w.]+/g, " ")
     .split("").map((c) => (c in TRANSLIT ? TRANSLIT[c] : c)).join("")
@@ -335,30 +344,57 @@ async function feedItems(env) {
   return { items, feeds: { tiktok: !!tt, youtube: !!yt, instagram: !!ig, pinterest: !!pin } };
 }
 
-/** Завести ссылку на каждый ролик из лент, у уже заведённых обновить адрес и заметку. Имя ссылки после создания не меняется. */
+/**
+ * Завести хешевую ссылку на каждый ролик из лент (бекфил), у уже заведённых обновить адрес и заметку. Ролик со старым именем
+ * (tt-…) получает хешевую основную ссылку, старое имя остаётся работать без source. Имена после создания не меняются.
+ */
 async function syncFromFeeds(env) {
   await ensureSchema(env);
   const { items, feeds } = await feedItems(env);
-  const existing = (await env.DB.prepare("SELECT slug, url, note, source FROM links").all()).results;
+  const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links").all()).results;
   const bySource = new Map(existing.filter((l) => l.source).map((l) => [l.source, l]));
-  const taken = new Set(existing.map((l) => l.slug));
-  const inserts = [], updates = [];
+  const bySlug = new Map(existing.map((l) => [l.slug, l]));
+  const stmts = [];
+  let created = 0, updated = 0, renamed = 0;
   for (const it of items) {
     const platform = it.source.split(":")[0];
     const note = `${SOURCE_NAMES[platform]} · ${it.title.replace(/\s+/g, " ").trim()}`.slice(0, 120);
     const old = bySource.get(it.source);
-    if (old) {
-      if (old.url !== it.url || old.note !== note) updates.push(env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(it.url, note, old.slug));
+    if (old && VIDEO_SLUG_RE.test(old.slug)) {
+      if (old.url !== it.url || old.note !== note) { updated++; stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(it.url, note, old.slug)); }
       continue;
     }
-    const slug = await freeSlug(slugFromTitle(SOURCES[platform], it.title, it.source.split(":")[1]), it.source, async (x) => taken.has(x));
-    taken.add(slug);
-    inserts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, it.url, note, it.published || new Date().toISOString(), it.source));
+    let slug = null;
+    for (let len = HASH_LEN; len <= 12 && !slug; len++) {
+      const candidate = await hashName(it.source, len);
+      const row = bySlug.get(candidate);
+      if (!row || row.source === it.source) slug = candidate;
+    }
+    if (!slug) continue;
+    if (old) { renamed++; stmts.push(env.DB.prepare("UPDATE links SET source = NULL WHERE slug = ?").bind(old.slug)); }
+    if (bySlug.has(slug)) stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(it.url, note, it.source, slug));
+    else { created++; stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, it.url, note, old?.created_at || it.published || new Date().toISOString(), it.source)); }
+    bySlug.set(slug, { slug, url: it.url, note, source: it.source });
   }
-  for (let i = 0; i < inserts.length; i += 100) await env.DB.batch(inserts.slice(i, i + 100));
-  for (let i = 0; i < updates.length; i += 100) await env.DB.batch(updates.slice(i, i + 100));
+  for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
   linkCache.clear();
-  return { feeds, videos: items.length, created: inserts.length, updated: updates.length, at: new Date().toISOString() };
+  return { feeds, videos: items.length, created, renamed, updated, at: new Date().toISOString() };
+}
+
+/** Неизвестное имя хешевого вида: найти ролик среди лент по его хешу и завести ссылку (имена восстанавливаются без базы). */
+let hashCache = { at: 0, map: new Map() };
+async function resolveVideoSlug(env, slug) {
+  const [platform, hash] = slug.split("/");
+  if (Date.now() - hashCache.at > 600_000) {
+    const { items } = await feedItems(env).catch(() => ({ items: [] }));
+    const map = new Map();
+    for (const it of items) for (let len = HASH_LEN; len <= 12; len++) map.set(await hashName(it.source, len), it);
+    hashCache = { at: Date.now(), map };
+  }
+  const it = hashCache.map.get(`${platform}/${hash}`);
+  if (!it) return null;
+  const r = await createLink(env, { url: it.url });
+  return r.error ? null : r.slug;
 }
 
 const LINK_ROWS_SQL = `SELECT l.slug, l.url, l.note, l.created_at, l.source,
@@ -415,7 +451,7 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
-  const short = (s) => `${url.origin}/${s}`;
+  const short = (s) => (VIDEO_SLUG_RE.test(s) ? `${siteUrl(env)}/${s}` : `${url.origin}/${s}`); // имена роликов живут и на сайте
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
@@ -442,7 +478,7 @@ async function api(request, env, url) {
     let skipped = 0;
     for (const l of list) {
       const slug = slugOf(l.slug);
-      let ok = SLUG_RE.test(slug) && !RESERVED.has(slug) && !existing.has(slug) && /^https?:\/\//.test(String(l.url || ""));
+      let ok = isSlug(slug) && !RESERVED.has(slug) && !existing.has(slug) && /^https?:\/\//.test(String(l.url || ""));
       if (!ok) { skipped++; continue; }
       const source = l.source && !sources.has(l.source) ? String(l.source) : null;
       if (source) sources.add(source);
@@ -453,9 +489,11 @@ async function api(request, env, url) {
     linkCache.clear();
     return json({ imported: stmts.length, skipped });
   }
-  if (parts[1] === "links" && parts[3] === "clicks.csv") return exportCsv(env, slugOf(parts[2]));
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
-  const slug = parts[2] ? slugOf(parts[2]) : null;
+  const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
+  const wantCsv = rest.at(-1) === "clicks.csv";
+  const slug = rest.length ? slugOf((wantCsv ? rest.slice(0, -1) : rest).join("/")) : null;
+  if (wantCsv && slug) return exportCsv(env, slug);
   if (request.method === "POST" && !slug) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
@@ -513,7 +551,11 @@ export default {
       return redirect(request, env, ctx, r.slug);
     }
     const slug = path.slice(1).toLowerCase();
-    if (!SLUG_RE.test(slug)) return notFound(env);
+    if (!isSlug(slug)) return notFound(env);
+    if (VIDEO_SLUG_RE.test(slug)) {
+      await ensureSchema(env);
+      if (!(await getLink(env, slug)) && !(await resolveVideoSlug(env, slug).catch(() => null))) return notFound(env);
+    }
     return redirect(request, env, ctx, slug);
   },
 
