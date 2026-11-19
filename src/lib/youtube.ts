@@ -3,11 +3,13 @@ import path from 'node:path';
 import { links } from './data';
 
 /**
- * Самые популярные длинные видео с канала YouTube для страницы «Контент» (/content/) (по просмотрам среди 15 последних,
- * которые отдаёт RSS; видео старше в ленту не попадают).
- * При сборке: id канала (из data/links.json, из кэша или со страницы канала по хендлу) → RSS плейлиста UULF…
- * (только длинные видео, без Shorts), запасной вариант — лента всех загрузок. Удачный ответ (вся лента) кэшируется
- * в data/youtube.json; без сети берётся кэш; без канала и кэша блок на странице не показывается.
+ * Самые популярные длинные видео с канала YouTube для страницы «Контент» (/content/).
+ * Два источника, при сборке:
+ *  - YouTube Data API v3, если задан ключ `YOUTUBE_API_KEY` (переменная сборки на хостинге): все длинные видео канала
+ *    (плейлист UULF…, без Shorts) с просмотрами и статистика канала (подписчики, просмотры, число видео);
+ *  - иначе RSS плейлиста UULF… (15 последних видео с просмотрами), запасной вариант — лента всех загрузок.
+ * Id канала — из data/links.json, из кэша или со страницы канала по хендлу. Удачный ответ кэшируется в data/youtube.json;
+ * без сети берётся кэш; без канала и кэша блок на странице не показывается. Ключ в репозиторий не попадает.
  */
 export interface YtVideo {
   id: string;
@@ -18,11 +20,15 @@ export interface YtVideo {
   thumbnail: string;
 }
 
-interface Cache { fetched?: string; channelId?: string; videos?: YtVideo[] }
+export interface YtChannel { subscribers: number | null; views: number | null; videos: number | null }
+interface Cache { fetched?: string; channelId?: string; source?: 'api' | 'rss'; channel?: YtChannel; videos?: YtVideo[] }
 
 // Сборка запускается из корня проекта, поэтому кэш ищем от process.cwd(): import.meta.url у собранного файла указывает в dist/
 const CACHE = path.join(process.cwd(), 'data', 'youtube.json');
 const TIMEOUT = 10_000;
+const API_KEY = (process.env.YOUTUBE_API_KEY || '').trim();
+const API_BASE = (process.env.YOUTUBE_API_BASE || 'https://www.googleapis.com/youtube/v3').replace(/\/$/, '');
+const MAX_VIDEOS = 500; // больше одного канала Тёмы не понадобится; квота API: ~25 запросов на такую сборку
 
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
@@ -44,6 +50,72 @@ export function parseFeed(xml: string): YtVideo[] {
     });
   }
   return out;
+}
+
+const num = (v: unknown): number | null => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+
+/** Длительность ISO 8601 (PT1H2M3S) в секундах. */
+export function isoSeconds(d: string | undefined): number {
+  const m = (d ?? '').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
+}
+
+/**
+ * YouTube Data API v3: статистика канала и все длинные видео с просмотрами. Плейлист UULF… (длинные загрузки) API
+ * обычно принимает; если нет — берём все загрузки UU… и отсеиваем ролики до 3 минут (Shorts).
+ */
+export async function fetchViaApi(channel: string): Promise<{ channel: YtChannel; videos: YtVideo[] }> {
+  const api = async (resource: string, params: Record<string, string>) => {
+    const res = await fetch(`${API_BASE}/${resource}?${new URLSearchParams({ ...params, key: API_KEY })}`, { signal: AbortSignal.timeout(TIMEOUT) });
+    if (!res.ok) throw new Error(`${resource}: HTTP ${res.status}`);
+    return res.json();
+  };
+  const ch = await api('channels', { part: 'statistics', id: channel });
+  const st = ch.items?.[0]?.statistics ?? {};
+  const stats: YtChannel = { subscribers: num(st.subscriberCount), views: num(st.viewCount), videos: num(st.videoCount) };
+
+  const ids: string[] = [];
+  const listPlaylist = async (playlistId: string) => {
+    let pageToken = '';
+    do {
+      const page = await api('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...(pageToken ? { pageToken } : {}) });
+      for (const item of page.items ?? []) {
+        const id = item.contentDetails?.videoId;
+        if (id && /^[\w-]{11}$/.test(id) && !ids.includes(id)) ids.push(id);
+      }
+      pageToken = page.nextPageToken ?? '';
+    } while (pageToken && ids.length < MAX_VIDEOS);
+  };
+  let longFormPlaylist = true;
+  try {
+    await listPlaylist('UULF' + channel.slice(2));
+  } catch (e) {
+    console.warn(`[youtube] плейлист UULF недоступен (${(e as Error).message}), беру все загрузки и отсеиваю Shorts`);
+    longFormPlaylist = false;
+    await listPlaylist('UU' + channel.slice(2));
+  }
+
+  const videos: YtVideo[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const page = await api('videos', { part: 'snippet,statistics,contentDetails', id: ids.slice(i, i + 50).join(',') });
+    for (const v of page.items ?? []) {
+      if (!longFormPlaylist && isoSeconds(v.contentDetails?.duration) <= 180) continue;
+      videos.push({
+        id: v.id,
+        title: v.snippet?.title ?? '',
+        published: v.snippet?.publishedAt ?? '',
+        views: num(v.statistics?.viewCount),
+        url: `https://www.youtube.com/watch?v=${v.id}`,
+        thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
+      });
+    }
+  }
+  return { channel: stats, videos };
+}
+
+/** Статистика канала из кэша (пишется, когда сборка шла через API); пока на страницах не используется. */
+export function channelStats(): YtChannel | null {
+  return readCache().channel ?? null;
 }
 
 /** Id канала из HTML его страницы (youtube.com/@хендл). */
@@ -106,6 +178,19 @@ export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
       return cached;
     };
     if (!channel) return fallback();
+    if (API_KEY) {
+      try {
+        const { channel: stats, videos } = await fetchViaApi(channel);
+        if (videos.length) {
+          writeCache({ channelId: channel, source: 'api', channel: stats, videos });
+          console.log(`[youtube] API: ${videos.length} длинных видео, подписчиков ${stats.subscribers ?? '?'}`);
+          return topByViews(videos, limit);
+        }
+        console.warn('[youtube] API не вернул видео, пробую RSS');
+      } catch (e) {
+        console.warn(`[youtube] API недоступен: ${(e as Error).message} — пробую RSS`);
+      }
+    }
     const feeds = process.env.YOUTUBE_FEED
       ? [process.env.YOUTUBE_FEED]
       : [
@@ -118,7 +203,7 @@ export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
         if (!res.ok) continue;
         const videos = parseFeed(await res.text());
         if (videos.length) {
-          writeCache({ channelId: channel, videos });
+          writeCache({ channelId: channel, source: 'rss', videos });
           return topByViews(videos, limit);
         }
       } catch (e) {
