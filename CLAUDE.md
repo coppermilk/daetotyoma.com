@@ -211,7 +211,9 @@ MediaRow (ряд из одного-двух плееров по центру), C
 - Безопасность, аудит 19.11.2026 — `docs/SECURITY-AUDIT.md` (что исправлено, что нужно от Тёмы: Cloudflare Access на админки,
   rate limiting, секрет `FEED_TOKEN` + переменная сборки `SOCIAL_FEED_TOKEN`, снос старого воркера tiktok.daetotyoma.com).
   Ленты воркера social и `/status` при заданном `FEED_TOKEN` требуют `Authorization: Bearer` (шлют `scripts/fetch-*.mjs`) или пароль
-  дашборда. На публичных страницах не называть адреса сервисов, хранилища и имена секретов.
+  дашборда — по решению Тёмы пока не включено, ленты открыты. После 10 неверных паролей или токенов с одного IP оба воркера
+  отвечают 429 на час (`dashGate` в social через KV, `gate` в go через таблицу `auth_fail`). На публичных страницах не называть
+  адреса сервисов, хранилища и имена секретов.
 - Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
   или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
   CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.
