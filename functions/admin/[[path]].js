@@ -1,0 +1,99 @@
+// Админка daetotyoma.com/admin — одна на всё, по разделам (Cloudflare Pages Functions, работает вместе со статическим сайтом):
+//   /admin/            Обзор: состояние лент (живое), кнопки «Обновить», сводка последней сборки
+//   /admin/videos/     Видео: все ролики по сетям, графики, фильтры — статическая страница сборки (src/pages/admin/videos.astro)
+//   /admin/links       Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
+//   /admin/youtube     YouTube: аналитика канала из воркера social
+// Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
+// Статические файлы под /admin/ (videos/, videos.csv, videos.json, data.json) отдаются после проверки пароля через ASSETS.
+import { authorized, denied, page, back, text, call, socialUrl, goUrl, basicAuth, esc } from "../_lib/html.mjs";
+import { overviewPage } from "../_lib/overview.mjs";
+import { linksList, linkDetail } from "../_lib/links.mjs";
+import { youtubePage } from "../_lib/youtube.mjs";
+
+const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json)(\/.*)?$/;
+
+export async function onRequest({ request, env }) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (!authorized(env, request)) return denied(env);
+  const sub = path.slice("/admin".length) || "/";
+  const social = socialUrl(env), go = goUrl(env);
+  const host = go.replace(/^https?:\/\//, "");
+
+  // Статика сборки под /admin/ — после пароля
+  if (STATIC.test(sub)) {
+    const res = await env.ASSETS.fetch(request);
+    const h = new Headers(res.headers);
+    h.set("Cache-Control", "no-store");
+    h.set("X-Robots-Tag", "noindex, nofollow");
+    return new Response(res.body, { status: res.status, headers: h });
+  }
+
+  if (request.method === "POST") {
+    const site = request.headers.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") return text("cross-site", 403);
+    const form = await request.formData().catch(() => null);
+    if (sub === "/refresh") {
+      const platform = String(form?.get("platform") || "all");
+      const r = await call(env, `${social}/refresh`, { method: "POST", body: new URLSearchParams({ platform }) });
+      return back("/admin/", r.data?.message || (r.ok ? "Готово" : `Воркер лент не ответил (${r.status || r.error || "нет связи"})`));
+    }
+    if (sub === "/links") {
+      const r = await call(env, `${go}/api/links`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: form?.get("url"), slug: form?.get("slug") || undefined, note: form?.get("note") || undefined }) });
+      if (!r.data) return back("/admin/links", `Сокращатель не ответил (${r.status || r.error || "нет связи"})`);
+      if (r.data.error) return back("/admin/links", r.data.error);
+      if (r.data.existing) return back("/admin/links", `На этот адрес ссылка уже есть: ${host}/${r.data.slug} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
+      return back("/admin/links", `${r.data.updated ? "Обновлена" : "Создана"} ссылка ${host}/${r.data.slug}${r.data.canonical ? ` (основная на этот ролик — ${host}/${r.data.canonical})` : ""}`);
+    }
+    if (sub === "/links/sync") {
+      const r = await call(env, `${go}/api/sync`, { method: "POST" });
+      if (!r.data) return back("/admin/links", `Сокращатель не ответил (${r.status || r.error || "нет связи"})`);
+      const dead = Object.entries(r.data.feeds || {}).filter(([, ok]) => !ok).map(([p]) => p);
+      return back("/admin/links", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
+    }
+    const del = sub.match(/^\/links\/([a-z0-9-]+)\/delete$/);
+    if (del) {
+      const r = await call(env, `${go}/api/links/${del[1]}`, { method: "DELETE" });
+      return back("/admin/links", r.ok ? `Удалена ссылка ${host}/${del[1]} вместе с её статистикой` : `Не удалилась (${r.status || r.error})`);
+    }
+    return text("not found", 404);
+  }
+
+  const msg = url.searchParams.get("msg") || "";
+  if (sub === "/") {
+    const [st, built] = await Promise.all([
+      fetch(`${social}/status`, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      env.ASSETS.fetch(new URL("/admin/data.json", url)).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+    return overviewPage({ statuses: st, data: built, msg, socialUrl: social });
+  }
+  if (sub === "/links") {
+    const r = await call(env, `${go}/api/links`);
+    if (!r.data?.links) return page("Ссылки", `<h1>Короткие ссылки</h1><p class="msg">Сокращатель ${esc(go)} не ответил (${esc(String(r.status || r.error || "нет связи"))}). Если воркер go ещё не развёрнут — см. workers/go/README.md.</p>`, { current: "/admin/links", msg });
+    return linksList({ rows: r.data.links, q: url.searchParams.get("q") || "", host, goUrl: go, msg });
+  }
+  if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
+  const csv = sub.match(/^\/links\/([a-z0-9-]+)\.csv$/);
+  if (csv) return proxy(env, `${go}/api/links/${csv[1]}/clicks.csv`, `clicks-${csv[1]}.csv`);
+  const one = sub.match(/^\/links\/([a-z0-9-]+)$/);
+  if (one) {
+    const r = await call(env, `${go}/api/links/${one[1]}`);
+    if (!r.data || r.data.error) return page("Ссылки", `<h1>Такой ссылки нет</h1><p><a href="/admin/links">Ко всем ссылкам</a></p>`, { current: "/admin/links" });
+    return linkDetail({ d: r.data, host });
+  }
+  if (sub === "/youtube") {
+    const r = await call(env, `${social}/youtube/analytics.json`);
+    return youtubePage(r.ok ? r.data : null, { socialUrl: social, error: r.ok ? "" : r.status === 404 ? "" : `воркер ответил ${r.status || r.error}` });
+  }
+  if (sub === "/youtube.json") {
+    const r = await call(env, `${social}/youtube/analytics.json`);
+    return new Response(JSON.stringify(r.data, null, 1), { status: r.ok ? 200 : 404, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">К обзору</a></p>`);
+}
+
+async function proxy(env, url, filename) {
+  const res = await fetch(url, { headers: { Authorization: basicAuth(env) }, signal: AbortSignal.timeout(25_000) }).catch(() => null);
+  if (!res || !res.ok) return text("не удалось получить выгрузку", 502);
+  return new Response(res.body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "no-store" } });
+}

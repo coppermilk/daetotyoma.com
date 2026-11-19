@@ -335,7 +335,7 @@ async function pinFeed(token) {
 // ---------- YouTube (Data API v3 + Analytics API, вход через Google) ----------
 // Публичное (видео и Shorts со счётчиками) — в /youtube/feed.json для сайта, только публичные видео.
 // Закрытая аналитика (время просмотра, удержание, источники, аудитория) — в KV youtube:analytics,
-// наружу только через /dashboard и /youtube/analytics.json под паролем DASHBOARD_PASSWORD.
+// наружу только через /youtube/analytics.json под паролем DASHBOARD_PASSWORD (раздел «YouTube» админки сайта).
 
 const YT_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const YT_TOKEN = "https://oauth2.googleapis.com/token";
@@ -551,7 +551,6 @@ function feedAuthorized(env, request) {
 }
 const feedDenied = () => json({ error: "unauthorized" }, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
 
-const DASH_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" };
 
 // Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (счётчик в KV, живёт столько же).
 // Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является.
@@ -574,185 +573,6 @@ const dashDenied = (env) =>
   env.DASHBOARD_PASSWORD
     ? new Response("Нужен пароль", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"', "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } })
     : new Response("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
-
-const YT_TRAFFIC = {
-  ADVERTISING: "Реклама", ANNOTATION: "Аннотации", CAMPAIGN_CARD: "Карточки", END_SCREEN: "Конечные заставки", EXT_URL: "Внешние сайты и приложения",
-  HASHTAGS: "Хештеги", LIVE_REDIRECT: "Перенаправления трансляций", NO_LINK_EMBEDDED: "Встроенный плеер", NO_LINK_OTHER: "Прямые и неизвестные",
-  NOTIFICATION: "Уведомления", PLAYLIST: "Плейлисты", PRODUCT_PAGE: "Страницы товаров", PROMOTED: "Продвижение", RELATED_VIDEO: "Похожие видео",
-  SHORTS: "Лента Shorts", SHORTS_CONTENT_LINKS: "Ссылки из Shorts", SOUND_PAGE: "Страницы звуков", SUBSCRIBER: "Главная и подписки",
-  VIDEO_REMIXES: "Ремиксы", YT_CHANNEL: "Страницы каналов", YT_OTHER_PAGE: "Другие страницы YouTube", YT_PLAYLIST_PAGE: "Страницы плейлистов", YT_SEARCH: "Поиск YouTube",
-};
-const YT_DEVICES = { MOBILE: "Телефон", DESKTOP: "Компьютер", TABLET: "Планшет", TV: "Телевизор", GAME_CONSOLE: "Игровая приставка", UNKNOWN_PLATFORM: "Неизвестно" };
-const YT_CONTENT = { SHORTS: "Shorts", VIDEO_ON_DEMAND: "Видео", LIVE_STREAM: "Трансляции", STORY: "Истории", UNSPECIFIED: "Другое" };
-const YT_SUBSCRIBED = { SUBSCRIBED: "Подписчики", UNSUBSCRIBED: "Не подписаны" };
-const YT_GENDER = { female: "Женщины", male: "Мужчины", user_specified: "Другое" };
-
-const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
-const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
-const fmtDur = (s) => {
-  if (s == null || Number.isNaN(+s)) return "—";
-  const t = Math.round(+s);
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
-  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
-};
-const sumBy = (rows, key) => (rows || []).reduce((s, r) => s + (+r[key] || 0), 0);
-const deltaTag = (cur, prev) => {
-  if (!prev) return "";
-  const p = Math.round(((cur - prev) / Math.abs(prev)) * 100);
-  return ` <span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "+" : ""}${p}%</span>`;
-};
-const countryName = (code) => {
-  try {
-    return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code;
-  } catch (err) {
-    return code;
-  }
-};
-
-function svgBars(rows, key, color) {
-  const vals = rows.map((r) => +r[key] || 0);
-  const max = Math.max(1, ...vals);
-  const w = 900, h = 140, bw = w / Math.max(1, vals.length);
-  const bars = vals
-    .map((v, i) => {
-      const bh = (v / max) * h;
-      return `<rect x="${(i * bw).toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${Math.max(1, bw - 1.5).toFixed(1)}" height="${bh.toFixed(1)}" fill="${color}"><title>${esc(rows[i].day || "")}: ${fmtN(v)}</title></rect>`;
-    })
-    .join("");
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img">${bars}</svg>`;
-}
-
-function svgRetention(rows) {
-  const pts = rows.map((r) => [+r.elapsedVideoTimeRatio || 0, +r.audienceWatchRatio || 0]).sort((a, b) => a[0] - b[0]);
-  if (!pts.length) return '<p class="muted">нет данных</p>';
-  const w = 300, h = 90, maxY = Math.max(1, ...pts.map((p) => p[1]));
-  const y = (v) => (h - (v / maxY) * h).toFixed(1);
-  const d = pts.map((p, i) => `${i ? "L" : "M"}${(p[0] * w).toFixed(1)},${y(p[1])}`).join(" ");
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><line x1="0" x2="${w}" y1="${y(1)}" y2="${y(1)}" class="ref"/><path d="${d}"/></svg>`;
-}
-
-function shareTable(rows, nameOf, key = "views") {
-  if (!rows?.length) return '<p class="muted">нет данных</p>';
-  const total = sumBy(rows, key) || 1;
-  return `<table class="share">${rows
-    .map((r) => {
-      const v = +r[key] || 0;
-      return `<tr><td>${esc(nameOf(r))}</td><td class="bar"><span style="width:${((v / total) * 100).toFixed(1)}%"></span></td><td class="num">${fmtN(v)}</td><td class="num muted">${fmtPct((v / total) * 100)}</td></tr>`;
-    })
-    .join("")}</table>`;
-}
-
-function videoRows(list, a, impressions) {
-  return list
-    .map(({ id, stats }) => {
-      const it = a.items?.[id] || {};
-      const imp = impressions[id] || {};
-      const title = it.title || id;
-      const badge = it.short ? '<span class="tag">Shorts</span>' : "";
-      const priv = it.privacy && it.privacy !== "public" ? ` <span class="tag muted">${esc(it.privacy)}</span>` : "";
-      return `<tr>
-<td class="thumb">${it.thumbnail ? `<img src="${esc(it.thumbnail)}" alt="" loading="lazy">` : ""}</td>
-<td><a href="${esc(it.url || `https://www.youtube.com/watch?v=${id}`)}" target="_blank" rel="noopener">${esc(title)}</a> ${badge}${priv}<div class="muted">${esc((it.published_at || "").slice(0, 10))} · ${fmtDur(it.seconds)}</div></td>
-<td class="num">${fmtN(stats.views ?? it.views)}</td><td class="num">${fmtN(stats.estimatedMinutesWatched != null ? stats.estimatedMinutesWatched / 60 : null)}</td>
-<td class="num">${fmtDur(stats.averageViewDuration)}</td><td class="num">${fmtPct(stats.averageViewPercentage)}</td>
-<td class="num">${fmtN(stats.likes ?? it.likes)}</td><td class="num">${fmtN(stats.comments ?? it.comments)}</td><td class="num">${fmtN(stats.shares)}</td>
-<td class="num">${fmtN(stats.subscribersGained)}</td><td class="num">${fmtN(imp.videoThumbnailImpressions)}</td><td class="num">${fmtPct(imp.videoThumbnailImpressionsClickRate)}</td>
-</tr>`;
-    })
-    .join("");
-}
-
-const VIDEO_HEAD = "<tr><th></th><th>Публикация</th><th>Просмотры</th><th>Часы</th><th>Ср. просмотр</th><th>Досмотр</th><th>Лайки</th><th>Комм.</th><th>Репосты</th><th>+Подп.</th><th>Показы¹</th><th>CTR¹</th></tr>";
-
-const DASH_CSS = `
-:root{--fg:#18181b;--muted:#71717a;--line:#e4e4e7;--bg:#fafafa;--card:#fff;--acc:#2563eb;--up:#15803d;--down:#b91c1c}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
-main{max-width:1180px;margin:0 auto;padding:28px 18px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:0 0 12px}
-.muted{color:var(--muted)}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:18px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}.kpi b{display:block;font-size:24px}
-.kpi span{color:var(--muted);font-size:13px}.up{color:var(--up)}.down{color:var(--down)}.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
-.chart{width:100%;height:140px;display:block}.spark{width:100%;height:90px;display:block}.spark path{fill:none;stroke:var(--acc);stroke-width:2}.spark .ref{stroke:var(--line);stroke-dasharray:4 4}
-table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:12px;color:var(--muted);font-weight:600}
-.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.share td:first-child{min-width:150px}.share .bar{width:32%}.share .bar span{display:block;height:8px;border-radius:4px;background:var(--acc);margin-top:7px}
-.thumb img{width:96px;height:54px;object-fit:cover;border-radius:6px;display:block}.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px}
-.scroll{overflow-x:auto}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}.ret{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-.ret p{margin:0 0 6px;font-size:13px}.err{font-size:13px;color:var(--muted)}
-`;
-
-// Блок «Данные сайта»: состояние лент по сетям и кнопки «Обновить» (POST /refresh, тот же пароль)
-function dataBlock(statuses, message) {
-  const rows = PLATFORMS.map((p) => {
-    const st = statuses[p];
-    const when = st?.at ? esc(st.at.replace("T", " ").slice(0, 16)) + " UTC" : "—";
-    const state = !st ? "не подключено" : st.ok ? `ок, элементов: ${fmtN(st.items)}` : `ошибка: ${esc(st.error || "")}`;
-    return `<tr><td>${PLATFORM_NAME[p]}</td><td>${state}</td><td class="num">${when}</td><td><form method="post" action="/refresh"><button name="platform" value="${p}">Обновить</button></form></td></tr>`;
-  }).join("");
-  return `<div class="card"><h2>Данные сайта</h2>${message ? `<p class="msg">${esc(message)}</p>` : ""}
-<table><tr><th>Сеть</th><th>Последняя синхронизация</th><th class="num">Когда</th><th></th></tr>${rows}</table>
-<form method="post" action="/refresh" class="all"><button name="platform" value="all">Обновить все данные и пересобрать сайт</button>
-<span class="muted">Забирает свежие ленты у всех подключённых сетей и запускает сборку сайта (deploy hook). Обычно 1–3 минуты.</span></form></div>`;
-}
-
-function ytDashboardPage(a, status, statuses = {}, message = "") {
-  const shell = (body) => new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Дашборд — daetotyoma.com</title><style>${DASH_CSS}
-button{font:inherit;padding:6px 12px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:#fff;cursor:pointer}button:hover{opacity:.9}.all{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}.msg{padding:8px 10px;border-radius:6px;background:#eef2ff}
-</style><body><main>${dataBlock(statuses, message)}${body}</main></body></html>`, { headers: DASH_HEADERS });
-  if (!a) return shell(`<h1>YouTube ещё не подключён</h1><p>Откройте <a href="/login/youtube">/login/youtube</a> и войдите аккаунтом канала.</p>${status?.error ? `<p class="err">${esc(status.error)}</p>` : ""}`);
-  const ch = a.channel || {};
-  const daily = a.daily || [];
-  const cur = daily.slice(-28), prev = daily.slice(-56, -28);
-  const k = (rows) => {
-    const views = sumBy(rows, "views"), minutes = sumBy(rows, "estimatedMinutesWatched");
-    return { views, hours: minutes / 60, avg: views ? (minutes * 60) / views : null, subs: sumBy(rows, "subscribersGained") - sumBy(rows, "subscribersLost"), likes: sumBy(rows, "likes"), comments: sumBy(rows, "comments"), shares: sumBy(rows, "shares") };
-  };
-  const c = k(cur), p = k(prev);
-  const kpi = (label, val, cv, pv) => `<div class="card kpi"><span>${label}</span><b>${val}</b>${prev.length >= 28 ? `<span>к прошлым 28 дням:${deltaTag(cv, pv) || " —"}</span>` : ""}</div>`;
-  const impressions = Object.fromEntries((a.impressions || []).map((r) => [r.video, r]));
-  const statsById = Object.fromEntries((a.videos || []).map((r) => [r.video, r]));
-  const top = (a.videos || []).slice(0, 25).map((r) => ({ id: r.video, stats: r }));
-  const recent = Object.entries(a.items || {})
-    .sort((x, y) => String(y[1].published_at || "").localeCompare(String(x[1].published_at || "")))
-    .slice(0, 20)
-    .map(([id]) => ({ id, stats: statsById[id] || {} }));
-  const ages = [...new Set((a.demographics || []).map((r) => r.ageGroup))].sort();
-  const genders = [...new Set((a.demographics || []).map((r) => r.gender))];
-  const demo = ages.length
-    ? `<table><tr><th>Возраст</th>${genders.map((g) => `<th class="num">${esc(YT_GENDER[g] || g)}</th>`).join("")}</tr>${ages
-        .map((age) => `<tr><td>${esc(String(age).replace("age", "").replace("-", "–"))}</td>${genders.map((g) => `<td class="num">${fmtPct((a.demographics.find((r) => r.ageGroup === age && r.gender === g) || {}).viewerPercentage)}</td>`).join("")}</tr>`)
-        .join("")}</table>`
-    : '<p class="muted">нет данных (YouTube показывает аудиторию только при достаточном числе зрителей)</p>';
-  const retention = Object.entries(a.retention || {})
-    .map(([id, rows]) => `<div><p><a href="${esc(a.items?.[id]?.url || "#")}" target="_blank" rel="noopener">${esc(a.items?.[id]?.title || id)}</a></p>${svgRetention(rows)}</div>`)
-    .join("");
-  const errors = Object.entries(a.errors || {});
-  return shell(`
-<h1>${esc(ch.title || "YouTube")}</h1>
-<p class="muted">${esc(ch.handle || "")} · подписчиков ${fmtN(ch.subscribers)} · просмотров всего ${fmtN(ch.views)} · видео ${fmtN(ch.videos)}<br>
-Данные от ${esc((a.fetched_at || "").replace("T", " ").slice(0, 16))} UTC, последние 28 дней: ${esc(a.period?.start || "")} — ${esc(a.period?.end || "")}. <a href="/youtube/analytics.json">JSON</a></p>
-<div class="grid">
-${kpi("Просмотры", fmtN(c.views), c.views, p.views)}
-${kpi("Часы просмотра", fmtN(c.hours), c.hours, p.hours)}
-${kpi("Средний просмотр", fmtDur(c.avg), c.avg || 0, p.avg || 0)}
-${kpi("Подписчики (+/−)", `${c.subs >= 0 ? "+" : ""}${fmtN(c.subs)}`, c.subs, p.subs)}
-${kpi("Лайки", fmtN(c.likes), c.likes, p.likes)}
-${kpi("Репосты", fmtN(c.shares), c.shares, p.shares)}
-</div>
-<div class="card"><h2>Просмотры по дням, ${daily.length} дн.</h2>${svgBars(daily, "views", "#2563eb")}<h2 style="margin-top:14px">Часы просмотра</h2>${svgBars(daily.map((r) => ({ ...r, hours: (+r.estimatedMinutesWatched || 0) / 60 })), "hours", "#7c3aed")}</div>
-<div class="cols">
-<div class="card"><h2>Откуда приходят зрители</h2>${shareTable(a.traffic, (r) => YT_TRAFFIC[r.insightTrafficSourceType] || r.insightTrafficSourceType)}</div>
-<div class="card"><h2>Shorts и видео</h2>${shareTable(a.content_types, (r) => YT_CONTENT[r.creatorContentType] || r.creatorContentType)}
-<h2 style="margin-top:14px">Подписчики и нет</h2>${shareTable(a.subscribed, (r) => YT_SUBSCRIBED[r.subscribedStatus] || r.subscribedStatus)}</div>
-<div class="card"><h2>Устройства</h2>${shareTable(a.devices, (r) => YT_DEVICES[r.deviceType] || r.deviceType)}</div>
-<div class="card"><h2>Страны</h2>${shareTable(a.countries, (r) => countryName(r.country))}</div>
-<div class="card"><h2>Возраст и пол зрителей, %</h2>${demo}</div>
-</div>
-<div class="card"><h2>Удержание: какая доля зрителей смотрит каждый момент</h2><p class="muted">Пунктир — 100%. Выше линии — пересматривают.</p><div class="ret">${retention || '<p class="muted">нет данных</p>'}</div></div>
-<div class="card scroll"><h2>Последние публикации (статистика за всё время)</h2><table>${VIDEO_HEAD}${videoRows(recent, a, impressions)}</table></div>
-<div class="card scroll"><h2>Топ по просмотрам за всё время</h2><table>${VIDEO_HEAD}${videoRows(top, a, impressions)}</table>
-<p class="muted">¹ Показы обложки и CTR — за последние 28 дней, если YouTube отдаёт их через API.</p></div>
-${errors.length ? `<div class="card"><h2>Не удалось получить</h2>${errors.map(([key, msg]) => `<p class="err"><b>${esc(key)}</b>: ${esc(msg)}</p>`).join("")}</div>` : ""}
-`);
-}
 
 // ---------- расписание ----------
 // У каждого запуска по расписанию свой лимит внешних запросов, поэтому сети разнесены по трём запускам;
@@ -854,7 +674,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const [, head, tail] = url.pathname.split("/");
-    // Кнопка «Обновить» на дашборде и на странице /admin/ сайта: синхронизировать сеть (или все) и пересобрать сайт
+    // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
     if (head === "refresh") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const gate = await dashGate(env, request);
@@ -882,9 +702,7 @@ export default {
         const deployed = results.some((r) => r.includes("ок (")) ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`) : false;
         message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
       }
-      // Обратно туда, откуда нажали: на /admin/ сайта (поле return=admin) или на дашборд
-      const back = form?.get("return") === "admin" ? `${siteUrl(env)}/admin/` : "/dashboard";
-      return new Response(null, { status: 303, headers: { Location: `${back}?msg=${encodeURIComponent(message)}`, "Cache-Control": "no-store" } });
+      return json({ ok: true, message });
     }
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${siteUrl(env)}/`, 302);
@@ -895,13 +713,12 @@ export default {
       return json(out);
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
-    if (head === "dashboard" || (head === "youtube" && tail === "analytics.json")) {
+    // Аналитика YouTube — для раздела «YouTube» админки сайта (пароль DASHBOARD_PASSWORD)
+    if (head === "youtube" && tail === "analytics.json") {
       const gate = await dashGate(env, request);
       if (gate) return gate;
       const analytics = await kvGet(env, "youtube:analytics");
-      if (head === "youtube") return analytics ? json(analytics) : json({ error: "not connected" }, 404);
-      const statuses = Object.fromEntries(await Promise.all(PLATFORMS.map(async (p) => [p, await kvGet(env, `${p}:status`)])));
-      return ytDashboardPage(analytics, statuses.youtube, statuses, url.searchParams.get("msg") || "");
+      return analytics ? json(analytics) : json({ error: "not connected" }, 404);
     }
     if (head === "login" && PLATFORMS.includes(tail)) return handleLogin(env, request, tail);
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
