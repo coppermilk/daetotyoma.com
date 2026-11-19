@@ -2,9 +2,9 @@
 //   /admin/            Обзор: состояние лент (живое), кнопки «Обновить», сводка последней сборки
 //   /admin/videos/     Видео: все ролики по сетям, графики, фильтры — статическая страница сборки (src/pages/admin/videos.astro)
 //   /admin/links.json  снимок всех коротких ссылок со сборки — резервная копия для POST /api/import сокращателя
-//   /admin/links       Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
-//   /admin/youtube     YouTube: аналитика канала из воркера social
-//   /admin/traffic     Трафик: посещаемость сайта из архива воркера go (сеть Cloudflare 100 % + Web Analytics, по дням, навсегда)
+//   /admin/links/      Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
+//   /admin/youtube/    YouTube: аналитика канала из воркера social
+//   /admin/traffic/    Трафик: посещаемость сайта из архива воркера go (сеть Cloudflare 100 % + Web Analytics, по дням, навсегда)
 // Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
 // После 10 неверных паролей с одного IP — 429 на час (KV ADMIN_KV, если привязано к проекту, иначе кэш дата-центра).
 // Статические файлы под /admin/ (videos/, videos.csv, videos.json, data.json) отдаются после проверки пароля через ASSETS.
@@ -48,29 +48,29 @@ export async function onRequest({ request, env }) {
     }
     if (sub === "/links") {
       const r = await call(env, `${go}/api/links`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: form?.get("url"), slug: form?.get("slug") || undefined, note: form?.get("note") || undefined }) });
-      if (!r.ok && (!r.data || !r.data.error || r.status === 401 || r.status === 429 || r.status === 503)) return back("/admin/links", workerProblem(r, GO_NAME));
-      if (!r.data) return back("/admin/links", workerProblem(r, GO_NAME));
-      if (r.data.error) return back("/admin/links", r.data.error);
-      if (r.data.existing) return back("/admin/links", `На этот адрес ссылка уже есть: ${host}/${r.data.slug} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
-      return back("/admin/links", `${r.data.updated ? "Обновлена" : "Создана"} ссылка ${host}/${r.data.slug}${r.data.canonical ? ` (основная на этот ролик — ${host}/${r.data.canonical})` : ""}`);
+      if (!r.ok && (!r.data || !r.data.error || r.status === 401 || r.status === 429 || r.status === 503)) return back("/admin/links/", workerProblem(r, GO_NAME));
+      if (!r.data) return back("/admin/links/", workerProblem(r, GO_NAME));
+      if (r.data.error) return back("/admin/links/", r.data.error);
+      if (r.data.existing) return back("/admin/links/", `На этот адрес ссылка уже есть: ${host}/${r.data.slug} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
+      return back("/admin/links/", `${r.data.updated ? "Обновлена" : "Создана"} ссылка ${host}/${r.data.slug}${r.data.canonical ? ` (основная на этот ролик — ${host}/${r.data.canonical})` : ""}`);
     }
     if (sub === "/links/sync") {
       const r = await call(env, `${go}/api/sync`, { method: "POST" });
-      if (!r.ok || !r.data) return back("/admin/links", workerProblem(r, GO_NAME));
+      if (!r.ok || !r.data) return back("/admin/links/", workerProblem(r, GO_NAME));
       const dead = Object.entries(r.data.feeds || {}).filter(([, ok]) => !ok).map(([p]) => p);
-      return back("/admin/links", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
+      return back("/admin/links/", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
     }
     if (sub === "/traffic/sync") {
       const r = await call(env, `${go}/api/traffic/sync`, { method: "POST" });
-      if (!r.ok && r.status !== 200 && (!r.data?.at)) return back("/admin/traffic", r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 ? r.data.error : workerProblem(r, GO_NAME));
-      if (!r.data) return back("/admin/traffic", workerProblem(r, GO_NAME));
-      if (r.data.error && !r.data.at) return back("/admin/traffic", r.data.error);
-      return back("/admin/traffic", r.data.ok ? `Собрано: сеть — ${r.data.zone ?? 0} дн., Web Analytics — ${r.data.rum ?? 0} дн., записано дней: ${r.data.days}` : `Собрано с ошибкой: ${r.data.error || "неизвестно"}; записано дней: ${r.data.days}`);
+      if (!r.ok && r.status !== 200 && (!r.data?.at)) return back("/admin/traffic/", r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 ? r.data.error : workerProblem(r, GO_NAME));
+      if (!r.data) return back("/admin/traffic/", workerProblem(r, GO_NAME));
+      if (r.data.error && !r.data.at) return back("/admin/traffic/", r.data.error);
+      return back("/admin/traffic/", r.data.ok ? `Собрано: сеть — ${r.data.zone ?? 0} дн., Web Analytics — ${r.data.rum ?? 0} дн., записано дней: ${r.data.days}` : `Собрано с ошибкой: ${r.data.error || "неизвестно"}; записано дней: ${r.data.days}`);
     }
     const del = sub.match(/^\/links\/([a-z0-9-]+)\/delete$/);
     if (del) {
       const r = await call(env, `${go}/api/links/${del[1]}`, { method: "DELETE" });
-      return back("/admin/links", r.ok ? `Удалена ссылка ${host}/${del[1]} вместе с её статистикой` : `Не удалилась: ${workerProblem(r, GO_NAME)}`);
+      return back("/admin/links/", r.ok ? `Удалена ссылка ${host}/${del[1]} вместе с её статистикой` : `Не удалилась: ${workerProblem(r, GO_NAME)}`);
     }
     return text("not found", 404);
   }
@@ -85,7 +85,7 @@ export async function onRequest({ request, env }) {
   }
   if (sub === "/links") {
     const r = await call(env, `${go}/api/links`);
-    if (!r.data?.links) return page("Ссылки", `<h1>Короткие ссылки</h1><p class="msg">${esc(workerProblem(r, GO_NAME))}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/links", msg });
+    if (!r.data?.links) return page("Ссылки", `<h1>Короткие ссылки</h1><p class="msg">${esc(workerProblem(r, GO_NAME))}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/links/", msg });
     return linksList({ rows: r.data.links, q: url.searchParams.get("q") || "", host, goUrl: go, msg });
   }
   if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
@@ -94,7 +94,7 @@ export async function onRequest({ request, env }) {
   const one = sub.match(/^\/links\/([a-z0-9-]+)$/);
   if (one) {
     const r = await call(env, `${go}/api/links/${one[1]}`);
-    if (!r.data || r.data.error) return page("Ссылки", `<h1>Такой ссылки нет</h1><p><a href="/admin/links">Ко всем ссылкам</a></p>`, { current: "/admin/links" });
+    if (!r.data || r.data.error) return page("Ссылки", `<h1>Такой ссылки нет</h1><p><a href="/admin/links/">Ко всем ссылкам</a></p>`, { current: "/admin/links/" });
     return linkDetail({ d: r.data, host });
   }
   if (sub === "/youtube") {

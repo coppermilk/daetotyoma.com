@@ -51,8 +51,8 @@ const SETUP = `<div class="card"><h2 class="first">Как включить ар�
 
 /** Страница раздела. t — ответ /api/traffic (или null, если воркер не ответил). */
 export function trafficPage({ t, days, msg, error }) {
-  const current = "/admin/traffic";
-  const periods = `<p class="periods">${PERIODS.map(([n, name]) => `<a href="${current}?days=${n}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}<a href="${current}.csv">выгрузка CSV (весь архив)</a><a href="${current}.json?days=${days}">JSON</a></p>`;
+  const base = "/admin/traffic", current = `${base}/`;
+  const periods = `<p class="periods">${PERIODS.map(([n, name]) => `<a href="${current}?days=${n}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}<a href="${base}.csv">выгрузка CSV (весь архив)</a><a href="${base}.json?days=${days}">JSON</a></p>`;
   const intro = `<h1>Трафик сайта</h1>
 <p class="muted">Два источника, оба хранятся у нас по дням и никогда не удаляются. <b>Сеть</b> — всё, что пришло на daetotyoma.com через Cloudflare: 100&nbsp;% запросов без сэмплирования, блокировщики на цифру не влияют, но в ней есть и роботы (поисковики, превью ссылок в мессенджерах). <b>Люди</b> — Cloudflare Web Analytics по маячку на страницах: живые посетители, их страницы, источники и устройства; маячок режут блокировщики, поэтому это оценка снизу. Правду про людей смотрите между этими двумя цифрами.</p>`;
   if (!t) return page("Трафик", `${intro}<p class="msg">${esc(error || "Сокращатель не ответил.")}</p><p class="muted">Архив трафика живёт в базе сокращателя, поэтому без него раздел пуст.</p>${SETUP}`, { current, msg });
@@ -62,7 +62,7 @@ export function trafficPage({ t, days, msg, error }) {
     ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}.`
     : "Сбор ещё не запускался.";
   const archive = t.archive?.days ? ` В архиве ${fmtN(t.archive.days)} дней, с ${esc(dm(t.archive.first))}.${esc(t.archive.first.slice(0, 4))}.` : " Архив пуст.";
-  const control = `<div class="card"><form method="post" action="${current}/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Собрать сейчас</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой.</span></form></div>`;
+  const control = `<div class="card"><form method="post" action="${base}/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Собрать сейчас</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой.</span></form></div>`;
   if (!t.configured) return page("Трафик", `${intro}${SETUP}${control}`, { current, msg });
 
   const T = t.totals || {};
@@ -94,7 +94,7 @@ ${kpi(fmtN(T.threats), "угроз отбито", "заблокировано Cl
 <div class="card">${shareTable(top.zoneBrowsers, "Браузер · сеть", "Просмотров")}</div>
 </div>`;
   const dayRows = [...list].reverse().map((d) => `<tr><td>${esc(d.date)}</td><td class="num">${d.rum ? fmtN(d.rum.visits) : '<span class="muted">—</span>'}</td><td class="num">${d.rum ? fmtN(d.rum.pageviews) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.pageViews) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.uniques) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.requests) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.threats) : '<span class="muted">—</span>'}</td><td class="num muted">${d.zone ? fmtBytes(d.zone.bytes) : "—"}</td></tr>`).join("");
-  const table = `<h2>По дням</h2><div class="card"><details${list.length <= 31 ? " open" : ""}><summary>Таблица за период (${fmtN(list.length)} дн.) — полный архив в <a href="${current}.csv">CSV</a></summary><div class="scroll"><table><tr><th>Дата</th><th class="num">Визиты · люди</th><th class="num">Просмотры · люди</th><th class="num">Просмотры · сеть</th><th class="num">Уник. адреса</th><th class="num">Запросы</th><th class="num">Угрозы</th><th class="num">Трафик</th></tr>${dayRows}</table></div></details></div>`;
+  const table = `<h2>По дням</h2><div class="card"><details${list.length <= 31 ? " open" : ""}><summary>Таблица за период (${fmtN(list.length)} дн.) — полный архив в <a href="${base}.csv">CSV</a></summary><div class="scroll"><table><tr><th>Дата</th><th class="num">Визиты · люди</th><th class="num">Просмотры · люди</th><th class="num">Просмотры · сеть</th><th class="num">Уник. адреса</th><th class="num">Запросы</th><th class="num">Угрозы</th><th class="num">Трафик</th></tr>${dayRows}</table></div></details></div>`;
   return page("Трафик", `${intro}${periods}${kpis}${control}${charts}${tables}${table}`, { current, msg });
 }
 

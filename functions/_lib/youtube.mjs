@@ -68,7 +68,7 @@ function videoRows(list, a, impressions) {
 
 export function youtubePage(a, { socialUrl, error }) {
   if (!a) {
-    return page("YouTube", `<h1>YouTube ещё не подключён</h1><p>Откройте <a href="${esc(socialUrl)}/login/youtube">${esc(socialUrl)}/login/youtube</a> и войдите аккаунтом канала; аналитика появится после первой синхронизации.</p>${error ? `<p class="err">${esc(error)}</p>` : ""}`, { current: "/admin/youtube" });
+    return page("YouTube", `<h1>YouTube ещё не подключён</h1><p>Откройте <a href="${esc(socialUrl)}/login/youtube">${esc(socialUrl)}/login/youtube</a> и войдите аккаунтом канала; аналитика появится после первой синхронизации.</p>${error ? `<p class="err">${esc(error)}</p>` : ""}`, { current: "/admin/youtube/" });
   }
   const ch = a.channel || {};
   const daily = a.daily || [];
@@ -116,5 +116,5 @@ ${kpi("Репосты", fmtN(c.shares), c.shares, p.shares)}
 <div class="card scroll"><h2>Последние публикации (статистика за всё время)</h2><table>${VIDEO_HEAD}${videoRows(recent, a, impressions)}</table></div>
 <div class="card scroll"><h2>Топ по просмотрам за всё время</h2><table>${VIDEO_HEAD}${videoRows(top, a, impressions)}</table>
 <p class="muted">¹ Показы обложки и CTR — за последние 28 дней, если YouTube отдаёт их через API.</p></div>
-${errors.length ? `<div class="card"><h2>Не удалось получить</h2>${errors.map(([key, m]) => `<p class="err"><b>${esc(key)}</b>: ${esc(m)}</p>`).join("")}</div>` : ""}`, { current: "/admin/youtube" });
+${errors.length ? `<div class="card"><h2>Не удалось получить</h2>${errors.map(([key, m]) => `<p class="err"><b>${esc(key)}</b>: ${esc(m)}</p>`).join("")}</div>` : ""}`, { current: "/admin/youtube/" });
 }

@@ -1,5 +1,5 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import { CSS, header } from '../../functions/_lib/html.mjs'; // общие шапка и стили админки: страница — раздел «Разработчикам»
 
 /**
  * Для разработчиков (/developers/): как устроены короткие ссылки go.daetotyoma.com и их API — написано как книга, по главам,
@@ -23,7 +23,17 @@ const chapters = [
   ['other', 'Приложение. Другие сервисы сайта'],
 ];
 ---
-<BaseLayout title="Для разработчиков" description="Как устроены короткие ссылки go.daetotyoma.com, их статистика и API для ботов." noindex>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Разработчикам — админка daetotyoma.com</title>
+    <Fragment set:html={`<style>${CSS}</style>`} />
+  </head>
+  <body>
+    <Fragment set:html={header('/developers/')} />
+    <main>
   <article class="doc">
     <header class="head">
       <p class="kicker">Для разработчиков</p>
@@ -327,37 +337,32 @@ print(r.json()["short"])</code></pre>
       </p>
     </section>
   </article>
-</BaseLayout>
+    </main>
+  </body>
+</html>
 
 <style>
-  .doc { max-width: 860px; min-width: 0; margin: 0 auto; padding: 48px 0 80px; display: flex; flex-direction: column; gap: 40px; color: var(--body); font-size: 17px; line-height: 1.65; overflow-wrap: anywhere; }
-  .kicker { font-family: var(--font-display); font-weight: 800; font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
-  h1 { font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.15; color: var(--ink); margin-top: 10px; }
-  .lead { margin-top: 18px; font-size: 19px; }
-  h2 { font-family: var(--font-display); font-weight: 800; font-size: 24px; line-height: 1.3; color: var(--ink); margin-bottom: 14px; scroll-margin-top: 24px; }
-  h3 { font-family: var(--font-text); font-weight: 800; font-size: 18px; color: var(--ink); margin: 22px 0 8px; }
-  section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  /* Общий вид админки — из functions/_lib/html.mjs; здесь только раскладка «книги»: колонка, оглавление, главы. */
+  .doc { max-width: 860px; min-width: 0; margin: 0 auto; padding: 8px 0 40px; display: flex; flex-direction: column; gap: 34px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+  .kicker { margin: 0; font-weight: 800; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
+  h1 { margin: 6px 0 0; }
+  .lead { margin-top: 12px; font-size: 16px; }
+  h2 { font-size: 20px; margin: 0 0 4px; scroll-margin-top: 24px; }
+  h3 { font-size: 16px; color: var(--ink); margin: 16px 0 4px; }
+  section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   section > * { min-width: 0; max-width: 100%; }
-  section > h2 { margin-bottom: 2px; }
   p { margin: 0; }
-  ul, ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; }
+  ul, ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
   .steps li { padding-left: 4px; }
-  .toc { margin-top: 24px; padding: 18px 22px; border: 2px solid var(--ink); background: var(--white); }
-  .toc ol { gap: 4px; font-size: 16px; }
+  .toc { margin-top: 18px; padding: 14px 18px; border: 2px solid var(--ink); background: var(--white); }
+  .toc ol { gap: 3px; font-size: 14px; }
   .toc a { color: var(--ink); text-decoration: none; }
   .toc a:hover { color: var(--red); text-decoration: underline; }
-  a { color: var(--red); }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; background: var(--slot); padding: 1px 6px; border-radius: 3px; }
-  pre { margin: 4px 0; padding: 16px 18px; background: var(--ink); color: var(--cream); overflow-x: auto; max-width: 100%; font-size: 14px; line-height: 1.5; }
-  pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
-  table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
-  th, td { padding: 9px 10px; border-bottom: 1px solid var(--slot); text-align: left; vertical-align: top; }
-  th { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .doc pre { margin: 2px 0; padding: 12px 14px; word-break: normal; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+  .doc pre code { background: transparent; padding: 0; font-size: inherit; }
+  .doc table { font-size: 14px; }
   @media (max-width: 700px) {
-    .doc { padding: 32px 0 56px; gap: 32px; font-size: 16px; }
-    h1 { font-size: 30px; }
-    .lead { font-size: 17px; }
-    h2 { font-size: 21px; }
-    table { display: block; overflow-x: auto; }
+    .doc { gap: 28px; }
+    .doc table { display: block; overflow-x: auto; }
   }
 </style>
