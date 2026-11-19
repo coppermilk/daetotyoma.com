@@ -9,10 +9,14 @@
 - Воркер `social.daetotyoma.com`: `/login/<сеть>`, `/<сеть>/feed.json`, `/status` для `tiktok`, `instagram`, `pinterest`
   (лента TikTok — в сыром формате Display API, её читает `scripts/fetch-tiktok.mjs`).
   Каждое утро в 03:00 UTC продлевает токены, обновляет ленты и, если задан `DEPLOY_HOOK_URL`, пересобирает сайт.
-- Шаг сборки `scripts/fetch-social.mjs` (в цепочке `prebuild`, после TikTok) пишет `src/data/instagram.json` и
-  `src/data/pinterest.json`, картинки пинов скачивает в `public/images/pinterest/<id>.webp` (до 1200px; у Pinterest
-  ссылки временные). Всё это в `.gitignore`. Без воркера остаются прошлые данные, сборка не падает. Адрес воркера
-  можно подменить переменной `SOCIAL_FEED_URL`.
+- Шаг сборки `scripts/fetch-social.mjs` (в цепочке `prebuild`, после TikTok) пишет `src/data/instagram.json`,
+  `src/data/pinterest.json` и `src/data/youtube.json` (лента YouTube: все видео канала с просмотрами и длительностью,
+  подписчики — её читает `src/lib/youtube.ts` раньше API и RSS), картинки пинов скачивает в `public/images/pinterest/<id>.webp`
+  (до 1200px; у Pinterest ссылки временные). Всё это в `.gitignore`. Без воркера остаются прошлые данные, сборка не падает.
+  Адрес воркера можно подменить переменной `SOCIAL_FEED_URL`.
+- Обновить данные вручную: страница сайта `https://daetotyoma.com/admin/` (кнопки по сетям и «Обновить всё», пароль —
+  секрет воркера `DASHBOARD_PASSWORD`) или дашборд воркера `/dashboard`. Воркер синхронизирует сеть и запускает
+  пересборку через `DEPLOY_HOOK_URL`.
 - На страницах: `src/lib/social.ts` — `loadInstagram()`, `loadPinterest()`, `reelsTop(n)`, `reelsByTags(теги, n)`,
   `board('Название доски')`, `igEmbedUrl(item)` (плеер Instagram в iframe). Рилсы Instagram уже участвуют в общем топе
   «Коротких видео» на «Контенте» (`src/lib/shorts.ts`, веса в `data/platforms.json`) и в охватах на главной и

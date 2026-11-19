@@ -820,12 +820,15 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const [, head, tail] = url.pathname.split("/");
-    // Кнопка «Обновить» на дашборде: синхронизировать сеть (или все) и пересобрать сайт
+    // Кнопка «Обновить» на дашборде и на странице /admin/ сайта: синхронизировать сеть (или все) и пересобрать сайт
     if (head === "refresh") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       if (!dashAuthorized(env, request)) return dashDenied(env);
+      // Формы только с дашборда (same-origin) и с сайта (same-site: daetotyoma.com → social.daetotyoma.com); чужим сайтам — нет
       const site = request.headers.get("sec-fetch-site");
-      if (site && site !== "same-origin" && site !== "none") return json({ error: "cross-site" }, 403);
+      if (site && !["same-origin", "same-site", "none"].includes(site)) return json({ error: "cross-site" }, 403);
+      const origin = request.headers.get("origin");
+      if (origin && origin !== url.origin && origin !== selfUrl(env, request) && origin !== siteUrl(env)) return json({ error: "origin" }, 403);
       const form = await request.formData().catch(() => null);
       const which = form?.get("platform") || "all";
       const targets = which === "all" ? PLATFORMS : PLATFORMS.includes(which) ? [which] : [];
@@ -844,7 +847,9 @@ export default {
         const deployed = results.some((r) => r.includes("ок (")) ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`) : false;
         message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
       }
-      return new Response(null, { status: 303, headers: { Location: `/dashboard?msg=${encodeURIComponent(message)}`, "Cache-Control": "no-store" } });
+      // Обратно туда, откуда нажали: на /admin/ сайта (поле return=admin) или на дашборд
+      const back = form?.get("return") === "admin" ? `${siteUrl(env)}/admin/` : "/dashboard";
+      return new Response(null, { status: 303, headers: { Location: `${back}?msg=${encodeURIComponent(message)}`, "Cache-Control": "no-store" } });
     }
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${siteUrl(env)}/`, 302);

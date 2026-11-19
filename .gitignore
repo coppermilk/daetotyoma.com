@@ -12,6 +12,7 @@ src/data/tiktok.json
 public/images/tiktok/
 src/data/instagram.json
 src/data/pinterest.json
+src/data/youtube.json
 public/images/pinterest/
 workers/social/node_modules/
 public/images/instagram/

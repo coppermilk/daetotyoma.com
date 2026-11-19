@@ -3,11 +3,13 @@ import path from 'node:path';
 import { links } from './data';
 
 /**
- * Самые популярные длинные видео с канала YouTube для страницы «Контент» (/content/).
- * Два источника, при сборке:
- *  - YouTube Data API v3, если задан ключ `YOUTUBE_API_KEY` (переменная сборки на хостинге): все длинные видео канала
- *    (плейлист UULF…, без Shorts) с просмотрами и статистика канала (подписчики, просмотры, число видео);
- *  - иначе RSS плейлиста UULF… (15 последних видео с просмотрами), запасной вариант — лента всех загрузок.
+ * Видео с канала YouTube для «Контента» (/content/): длинные — три самых популярных, Shorts — в общий топ коротких видео
+ * (src/lib/shorts.ts); всё вместе — в охваты (src/lib/reach.ts). Источники, при сборке, по порядку:
+ *  - лента воркера social.daetotyoma.com (`src/data/youtube.json`, пишет scripts/fetch-social.mjs в prebuild): все видео
+ *    канала с просмотрами и длительностью, подписчики канала — ключ API не нужен;
+ *  - YouTube Data API v3, если задан ключ `YOUTUBE_API_KEY` (переменная сборки на хостинге): все видео канала
+ *    (плейлисты UULF… и UUSH…) с просмотрами и статистика канала (подписчики, просмотры, число видео);
+ *  - иначе RSS плейлиста (15 последних видео с просмотрами), запасной вариант — лента всех загрузок.
  * Id канала — из data/links.json, из кэша или со страницы канала по хендлу. Удачный ответ кэшируется в data/youtube.json;
  * без сети берётся кэш; без канала и кэша блок на странице не показывается. Ключ в репозиторий не попадает.
  */
@@ -18,14 +20,23 @@ export interface YtVideo {
   views: number | null;
   url: string;
   thumbnail: string;
+  seconds?: number | null; // длительность, когда источник её отдаёт (воркер, API) — нужна для склейки копий в src/lib/shorts.ts
 }
 
 export interface YtChannel { subscribers: number | null; views: number | null; videos: number | null }
-interface Cache { fetched?: string; channelId?: string; source?: 'api' | 'rss'; channel?: YtChannel; videos?: YtVideo[]; shorts?: YtVideo[] }
+interface Cache { fetched?: string; channelId?: string; source?: 'worker' | 'api' | 'rss'; channel?: YtChannel; videos?: YtVideo[]; shorts?: YtVideo[] }
+
+/** Лента YouTube от воркера social.daetotyoma.com: src/data/youtube.json (в .gitignore), пишет scripts/fetch-social.mjs. */
+export interface WorkerYouTube {
+  fetched_at: string | null;
+  channel: { id?: string; title?: string; handle?: string; subscribers?: number | null; views?: number | null; videos?: number | null } | null;
+  items: { id: string; title?: string; published_at?: string; seconds?: number | null; short?: boolean; thumbnail?: string; url?: string; views?: number | null; likes?: number | null; comments?: number | null }[];
+}
 type Kind = 'long' | 'shorts'; // длинные видео (плейлист UULF…) или Shorts (UUSH…)
 
 // Сборка запускается из корня проекта, поэтому кэш ищем от process.cwd(): import.meta.url у собранного файла указывает в dist/
 const CACHE = path.join(process.cwd(), 'data', 'youtube.json');
+const WORKER_FEED = path.join(process.cwd(), 'src', 'data', 'youtube.json');
 const TIMEOUT = 10_000;
 const API_KEY = (process.env.YOUTUBE_API_KEY || '').trim();
 const API_BASE = (process.env.YOUTUBE_API_BASE || 'https://www.googleapis.com/youtube/v3').replace(/\/$/, '');
@@ -112,13 +123,24 @@ export async function fetchViaApi(channel: string, kind: Kind = 'long'): Promise
         views: num(v.statistics?.viewCount),
         url: `https://www.youtube.com/watch?v=${v.id}`,
         thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
+        seconds: isoSeconds(v.contentDetails?.duration) || null,
       });
     }
   }
   return { channel: stats, videos };
 }
 
-/** Статистика канала из кэша (пишется, когда сборка шла через API). */
+/** Лента воркера, если шаг сборки её положил и она не пустая (для /admin/ и loadKind). */
+export function workerFeed(): WorkerYouTube | null {
+  try {
+    const feed = JSON.parse(fs.readFileSync(WORKER_FEED, 'utf8')) as WorkerYouTube;
+    return Array.isArray(feed.items) && feed.items.length ? feed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Статистика канала из кэша (пишется, когда сборка шла через воркер или API). */
 export function channelStats(): YtChannel | null {
   return readCache().channel ?? null;
 }
@@ -180,10 +202,33 @@ const memo: Partial<Record<Kind, Promise<YtVideo[]>>> = {};
 export const topByViews = (videos: YtVideo[], limit: number) =>
   [...videos].sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, limit);
 
-/** Все видео одного вида: API (если есть ключ), иначе RSS (15 последних), иначе кэш. Результат кэшируется в data/youtube.json. */
+/** Все видео одного вида: лента воркера, иначе API (если есть ключ), иначе RSS (15 последних), иначе кэш. Результат кэшируется в data/youtube.json. */
 function loadKind(kind: Kind): Promise<YtVideo[]> {
   memo[kind] ??= (async () => {
     const key = kind === 'long' ? 'videos' : 'shorts';
+    const feed = workerFeed();
+    if (feed) {
+      const videos: YtVideo[] = feed.items
+        .filter((i) => /^[\w-]{11}$/.test(i.id) && (kind === 'shorts') === !!i.short)
+        .map((i) => ({
+          id: i.id,
+          title: i.title ?? '',
+          published: i.published_at ?? '',
+          views: num(i.views),
+          url: i.url || (i.short ? `https://www.youtube.com/shorts/${i.id}` : `https://www.youtube.com/watch?v=${i.id}`),
+          thumbnail: i.thumbnail || `https://i.ytimg.com/vi/${i.id}/hqdefault.jpg`,
+          seconds: num(i.seconds),
+        }));
+      const ch = feed.channel;
+      writeCache({
+        ...(ch?.id ? { channelId: ch.id } : {}),
+        source: 'worker',
+        ...(ch ? { channel: { subscribers: num(ch.subscribers), views: num(ch.views), videos: num(ch.videos) } } : {}),
+        [key]: videos,
+      });
+      console.log(`[youtube] лента воркера: ${videos.length} видео (${kind}), подписчиков ${ch?.subscribers ?? '?'}, данные от ${feed.fetched_at}`);
+      return videos;
+    }
     const channel = await resolveChannelId();
     const fallback = () => {
       const cached = readCache()[key] ?? [];
