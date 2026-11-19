@@ -12,11 +12,11 @@ crons = ["0 3 * * *"]   # 03:00 UTC — как у воркера TikTok
 [vars]
 SITE_URL = "https://daetotyoma.com"
 SELF_URL = "https://social.daetotyoma.com"
-INSTAGRAM_APP_ID = "впишите Instagram App ID"
-PINTEREST_APP_ID = "впишите Pinterest App ID"
 
 [[kv_namespaces]]
 binding = "SOCIAL"
-id = "впишите id из wrangler kv namespace create SOCIAL"
+id = "впишите id пространства KV SOCIAL"
 
-# Секреты (не в этом файле): wrangler secret put INSTAGRAM_APP_SECRET / PINTEREST_APP_SECRET / DEPLOY_HOOK_URL
+# Ключи приложений и deploy hook — только секреты воркера (переживают переустановку, в файл не попадают):
+# INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, PINTEREST_APP_ID, PINTEREST_APP_SECRET, DEPLOY_HOOK_URL
+# (wrangler secret put <ИМЯ> или Cloudflare → воркер → Settings → Variables and Secrets).
