@@ -12,6 +12,7 @@ npm run preview      # посмотреть собранный dist/
 npm run check        # проверка типов и разметки (astro check)
 npm run shots        # снимки сайта и эталона на 1440/390 + проверки (нужен Playwright)
 npm run todo         # собрать docs/TODO.md: что осталось заполнить
+npm test             # склейка роликов в скетчи на снимке лент: ожидаемые группы (правило — docs/ANNOUNCE.md)
 npm run og           # пересобрать public/og.jpg из логотипа
 npm run audit        # доступность (axe-core) и валидность HTML (html-validate) по dist/
 npm run icons        # favicon.ico, apple-touch-icon, PNG для Android и site.webmanifest из маски логотипа
