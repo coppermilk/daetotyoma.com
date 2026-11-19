@@ -148,9 +148,10 @@ MediaRow (ряд из одного-двух плееров по центру), C
   токены, обновляет ленту каждое утро и отдаёт `/feed.json` (вход — `/login`, итог синхронизации — `/status`). Шаг `prebuild`
   (`scripts/fetch-tiktok.mjs` + `scripts/lib/tiktok-feed.mjs`) собирает из ленты `src/data/tiktok.json` и обложки
   `public/images/tiktok/` (оба в .gitignore) по правилам `tiktok-rules.json` (сейчас одна подборка `top`: самые популярные).
-  `src/lib/tiktok.ts` читает файл на «Контенте» и «Событиях»; без него — ручной список. Адрес ленты можно подменить
-  переменной `TIKTOK_FEED_URL`. `public/_headers` и `public/_redirects` без комментариев внутри (Cloudflare их не ждёт).
-- Instagram и Pinterest (`docs/SOCIAL.md`): воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
+  `src/lib/tiktok.ts` читает файл на «Контенте» и «Событиях»; без него — ручной список. Сборка сначала берёт ленту у общего
+  воркера `social.daetotyoma.com/tiktok/feed.json` (тот же TikTok реализован в `workers/social/`), а пока там не подключено —
+  у `tiktok.daetotyoma.com`; адрес можно подменить переменной `TIKTOK_FEED_URL`. `public/_headers` и `public/_redirects` без комментариев внутри (Cloudflare их не ждёт).
+- Instagram и Pinterest (`docs/SOCIAL.md`), а также TikTok: воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
   `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
   `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
   и картинки пинов в `public/images/pinterest/` (всё в .gitignore). Доступ со страниц — `src/lib/social.ts`;

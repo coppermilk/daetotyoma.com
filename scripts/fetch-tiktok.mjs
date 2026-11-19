@@ -9,7 +9,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { buildData } from "./lib/tiktok-feed.mjs";
 
-const FEED_URL = process.env.TIKTOK_FEED_URL || "https://tiktok.daetotyoma.com/feed.json";
+// Лента: общий воркер social.daetotyoma.com; пока TikTok там не подключён — прежний воркер tiktok.daetotyoma.com
+const FEED_URLS = process.env.TIKTOK_FEED_URL ? [process.env.TIKTOK_FEED_URL] : ["https://social.daetotyoma.com/tiktok/feed.json", "https://tiktok.daetotyoma.com/feed.json"];
 const DATA_OUT = path.resolve("src/data/tiktok.json");
 const COVERS_DIR = path.resolve("public/images/tiktok");
 const COVERS_URL = "/images/tiktok";
@@ -28,12 +29,26 @@ async function keepOld(reason) {
   }
 }
 
+async function fetchFeed() {
+  const errors = [];
+  for (const url of FEED_URLS) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(`ответил ${res.status}`);
+      const feed = await res.json();
+      if (!Array.isArray(feed.videos)) throw new Error("в ответе нет videos");
+      log(`лента: ${url}`);
+      return feed;
+    } catch (err) {
+      errors.push(`${new URL(url).host}: ${err.message}`);
+    }
+  }
+  throw new Error(errors.join("; "));
+}
+
 try {
-  const res = await fetch(FEED_URL, { signal: AbortSignal.timeout(20000) });
-  if (!res.ok) {
-    await keepOld(`воркер ответил ${res.status}`);
-  } else {
-    const feed = await res.json();
+  const feed = await fetchFeed();
+  {
     const rules = JSON.parse(await fs.readFile(RULES, "utf8"));
     const data = await buildData(feed, rules, { coversDir: COVERS_DIR, coversUrl: COVERS_URL, width: 760, quality: 75, log, warn });
     await fs.mkdir(path.dirname(DATA_OUT), { recursive: true });

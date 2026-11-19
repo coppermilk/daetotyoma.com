@@ -4,6 +4,13 @@
 доступ и забирает свежие ролики, сборка сайта берёт у него ленту и выбирает самые популярные. Локальных скриптов и
 копирования токенов нет.
 
+**Общий воркер.** Тот же TikTok теперь умеет и воркер из репозитория `workers/social/` (`/login/tiktok`,
+`/tiktok/feed.json`, `/status`): код виден и правится здесь, токены в KV, ленты всех сетей в одном месте.
+Сборка сначала спрашивает `https://social.daetotyoma.com/tiktok/feed.json`, а пока TikTok там не подключён — прежний
+`https://tiktok.daetotyoma.com/feed.json`. Подключение — шаг 5 в `docs/SOCIAL-AGENT.md` (redirect
+`https://social.daetotyoma.com/callback/tiktok` в приложении TikTok, секреты `TIKTOK_CLIENT_KEY` и `TIKTOK_CLIENT_SECRET`,
+затем `/login/tiktok`). После этого старый воркер можно выключить.
+
 ## Как устроено
 
 - **Воркер `tiktok.daetotyoma.com`** (Cloudflare Workers, код живёт в аккаунте Cloudflare Тёмы, не в этом репозитории):

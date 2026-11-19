@@ -10,6 +10,7 @@
 | --- | --- |
 | Репозиторий | `coppermilk/daetotyoma.com`, ветка `main`, папка воркера `workers/social` |
 | Адрес воркера | `https://social.daetotyoma.com` |
+| Redirect для TikTok | `https://social.daetotyoma.com/callback/tiktok` |
 | Redirect для Instagram | `https://social.daetotyoma.com/callback/instagram` |
 | Redirect для Pinterest | `https://social.daetotyoma.com/callback/pinterest` |
 | Политика конфиденциальности | `https://daetotyoma.com/privacy/` |
@@ -72,13 +73,14 @@
    Build command — пусто, **Deploy command** `npx wrangler deploy`. Create and deploy. Дождаться зелёного статуса.
    Домен `social.daetotyoma.com` воркер создаст сам (routes в `wrangler.toml`); если сборка ругается на домен —
    показать текст ошибки человеку.
-4. В воркере `daetotyoma-social` → Settings → **Variables and Secrets** → Add, тип **Secret**, пять штук:
+4. В воркере `daetotyoma-social` → Settings → **Variables and Secrets** → Add, тип **Secret**, семь штук:
    `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (из шага 1.4), `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` (из шага 2.3),
-   `DEPLOY_HOOK_URL` (из шага 3.5). После добавления нажать Deploy, если Cloudflare предлагает.
+   `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (из шага 5.1), `DEPLOY_HOOK_URL` (из шага 3.5). После добавления нажать
+   Deploy, если Cloudflare предлагает.
 5. Deploy hook: Workers & Pages → проект Pages `daetotyoma.com` (сайт) → Settings → Builds & deployments →
    **Deploy hooks** → Add → имя `social-refresh`, ветка `main` → скопировать URL в секрет `DEPLOY_HOOK_URL` (шаг 3.4).
    Этот же hook можно вписать и в воркер TikTok, если у него его ещё нет.
-6. Проверка: открыть `https://social.daetotyoma.com/status` — должен быть JSON с `instagram` и `pinterest`
+6. Проверка: открыть `https://social.daetotyoma.com/status` — должен быть JSON с `tiktok`, `instagram` и `pinterest`
    (пока «Не подключено»). Если 404/ошибка — показать человеку.
 
 ## 4. Подключить аккаунты
@@ -91,7 +93,17 @@
 4. Сайт пересоберётся сам (deploy hook). Через 2–3 минуты в Cloudflare → Pages → Deployments → последний деплой →
    Build log должны быть строки `[social] instagram: N элементов` и `[social] pinterest: N элементов`.
 
+## 5. TikTok на том же воркере
+
+1. https://developers.tiktok.com → приложение **Tyoma Website** → окружение Sandbox `site-build` → Login Kit →
+   Redirect URI → добавить `https://social.daetotyoma.com/callback/tiktok` (старый адрес не удалять) → Save.
+   На странице Credentials того же окружения — **Client key** и **Client secret** → в секреты воркера `TIKTOK_CLIENT_KEY`
+   и `TIKTOK_CLIENT_SECRET` (шаг 3.4). Оба значения должны быть из одного окружения.
+2. Открыть `https://social.daetotyoma.com/login/tiktok` → Разрешить → «Готово ✅ … элементов в ленте: N» (сейчас около 178).
+3. `/status` → `tiktok.ok: true`; `https://social.daetotyoma.com/tiktok/feed.json` отдаёт JSON с `videos`.
+   Сборка сайта сама предпочтёт этот адрес старому воркеру `tiktok.daetotyoma.com`; старый можно выключить позже.
+
 ## Отчёт в конце
 
-Написать: статусы из `/status`, число элементов в обеих лентах, строки `[social] …` из лога сборки, и список того,
+Написать: статусы из `/status`, число элементов в лентах, строки `[social] …` из лога сборки, и список того,
 что не получилось, с текстом ошибок. Ключи и адреса hook в отчёт не включать.
