@@ -14,5 +14,7 @@ src/data/instagram.json
 src/data/pinterest.json
 src/data/youtube.json
 public/images/pinterest/
-workers/social/node_modules/
+workers/*/node_modules/
+workers/*/.wrangler/
+workers/*/.dev.vars
 public/images/instagram/
