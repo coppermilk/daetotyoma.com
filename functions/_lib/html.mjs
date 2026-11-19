@@ -131,6 +131,17 @@ export const goUrl = (env) => (env.GO_URL || "https://go.daetotyoma.com").replac
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
 
+/** Почему воркер не ответил как надо — человеческим языком, для сообщений админки. r — результат call(). */
+export function workerProblem(r, worker) {
+  if (r.status === 401) return `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`;
+  if (r.status === 429) return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
+  if (r.status === 503) return `${worker}: ${r.data?.error || "не настроен"}`;
+  if (r.status === 404) return `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`;
+  return `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`;
+}
+export const GO_NAME = "Сокращатель go.daetotyoma.com (воркер daetotyoma-go)";
+export const SOCIAL_NAME = "Воркер лент social.daetotyoma.com (daetotyoma-social)";
+
 /** Запрос к воркеру под паролем админки; { ok, status, data } — data разобранный JSON или null. */
 export async function call(env, url, init = {}) {
   try {
