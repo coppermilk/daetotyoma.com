@@ -13,6 +13,8 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 4. Заголовки безопасности и кэша — `public/_headers`, редирект старого `/sketches/` → `/content/` — `public/_redirects`:
    Pages читает их сами.
 5. Пересобрать вручную: Deployments → Retry deployment, или deploy hook (Settings → Builds & deployments → Deploy hooks).
+6. Переменные сборки (Settings → Environment variables), все необязательные: `YOUTUBE_API_KEY` — ключ YouTube Data API v3
+   (все видео канала вместо 15 последних из RSS), `TIKTOK_FEED_URL` — другой адрес ленты TikTok.
 
 ## Запасные варианты
 
