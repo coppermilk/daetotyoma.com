@@ -42,7 +42,7 @@ ${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">
 <div class="card">${table}</div>
 <div class="card"><form method="post" action="/admin/links/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Завести ссылки на все видео</button>
 <span class="muted">По желанию: заводит ссылку на каждый ролик из лент TikTok, YouTube, Instagram и Pinterest, у которого её ещё нет. Обычно не нужно — ссылка создаётся сама, когда её впервые спрашивают. Сейчас ссылок на ролики: ${fmtN(auto)} из ${fmtN(rows.length)}.</span></form></div>
-<p class="muted">Выгрузки: <a href="/admin/links.csv">все переходы CSV</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстанавливается запросом <code>POST /api/import</code>). Переходы хранятся бессрочно. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются. Для ботов есть API: <a href="/developers/#api">как создавать ссылки запросом</a> (адрес сервиса ${esc(goUrl)}).</p>`, { current: "/admin/links", msg });
+<p class="muted">Выгрузки: <a href="/admin/links.csv">все переходы CSV</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстанавливается запросом <code>POST /api/import</code>). Переходы хранятся бессрочно. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются. Для ботов есть API: <a href="/developers/#api">как создавать ссылки запросом</a> (адрес сервиса ${esc(goUrl)}).</p>`, { current: "/admin/links/", msg });
 }
 
 export function linkDetail({ d, host }) {
@@ -51,7 +51,7 @@ export function linkDetail({ d, host }) {
   const n = d.clicks || 0;
   const recent = d.recent || [];
   return page(`${host}/${d.slug}`, `<h1>${esc(host)}/${esc(d.slug)}</h1>
-<p>Ведёт на <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a>${d.note ? ` · ${esc(d.note)}` : ""} · создана ${when(d.created_at)} · <a href="/admin/links/${esc(d.slug)}.csv">переходы CSV</a> · <a href="/admin/links">ко всем ссылкам</a></p>
+<p>Ведёт на <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a>${d.note ? ` · ${esc(d.note)}` : ""} · создана ${when(d.created_at)} · <a href="/admin/links/${esc(d.slug)}.csv">переходы CSV</a> · <a href="/admin/links/">ко всем ссылкам</a></p>
 <div class="grid">
 <div class="card kpi"><span>Переходов людей</span><b>${fmtN(d.clicks)}</b></div>
 <div class="card kpi"><span>Превью-ботов</span><b>${fmtN(d.bots)}</b></div>
@@ -69,5 +69,5 @@ export function linkDetail({ d, host }) {
 <div class="card"><h2>Языки браузера</h2>${topTable(d.by_lang, (k) => k, n, "Язык")}</div>
 </div>
 <h2>Последние переходы</h2><div class="card scroll">${recent.length ? `<table><tr><th>Когда (Вена)</th><th>Откуда</th><th>Где</th><th>Устройство</th><th>Язык</th></tr>${recent.map((r) => `<tr${r.bot ? ' class="muted"' : ""}><td>${when(r.ts, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td><td>${r.bot ? "бот · " : ""}${esc(APP_NAMES[r.app] || r.app)}${r.referrer ? ` · ${esc(r.referrer)}` : ""}</td><td>${esc([r.city, r.region, countryName(r.country)].filter(Boolean).join(", "))}</td><td>${esc(DEVICE_NAMES[r.device] || r.device)} · ${esc(r.os)}</td><td>${esc(r.lang || "")}</td></tr>`).join("")}</table>` : '<p class="muted">переходов пока не было</p>'}</div>
-<p class="muted">Таблицы считаются по последним ${fmtN(d.sample)} переходам, итоги сверху — по всем. Город и регион определяет Cloudflare по адресу сети, точность — примерно до города; IP не сохраняется.</p>`, { current: "/admin/links" });
+<p class="muted">Таблицы считаются по последним ${fmtN(d.sample)} переходам, итоги сверху — по всем. Город и регион определяет Cloudflare по адресу сети, точность — примерно до города; IP не сохраняется.</p>`, { current: "/admin/links/" });
 }

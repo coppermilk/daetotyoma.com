@@ -22,27 +22,35 @@ export const countryName = (code) => {
   try { return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code; } catch { return code; }
 };
 
+// Разделы админки. Шапка (header) и стили (CSS) одни на всё: функции рисуют их при запросе, страницы сборки
+// (src/pages/admin/videos.astro, src/pages/developers.astro) импортируют их отсюда — поэтому меню и вид везде одинаковые.
 export const SECTIONS = [
   ["/admin/", "Обзор"],
   ["/admin/videos/", "Видео"],
-  ["/admin/links", "Ссылки"],
-  ["/admin/youtube", "YouTube"],
-  ["/admin/traffic", "Трафик"],
+  ["/admin/links/", "Ссылки"],
+  ["/admin/youtube/", "YouTube"],
+  ["/admin/traffic/", "Трафик"],
   ["/developers/", "Разработчикам"],
 ];
+const norm = (p) => String(p || "").replace(/\/+$/, "") || "/";
+/** Шапка админки: логотип-ссылка, разделы (текущий подчёркнут), ссылка на сайт. */
+export function header(current = "/admin/") {
+  const nav = SECTIONS.map(([href, name]) => `<a href="${href}"${norm(href) === norm(current) ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("");
+  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ↗</a></header>`;
+}
 
 export const CSS = `
 :root{--cream:#F6F1E9;--ink:#1C1517;--red:#C8202A;--muted:#5E524D;--body:#2B2325;--slot:#EAE2D5;--white:#fff;--good:#2E7D4F}
 *{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--body);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:14px 16px;border-bottom:2px solid var(--ink);background:var(--white)}
-header.top .brand{font-weight:800;color:var(--ink);text-decoration:none;margin-right:10px}header.top nav{display:flex;flex-wrap:wrap;gap:4px 14px}
+header.top .brand{font-weight:800;color:var(--ink);text-decoration:none;margin-right:10px}header.top nav{display:flex;flex-wrap:wrap;gap:4px 14px}header.top .site{margin-left:auto}
 header.top nav a{color:var(--body);text-decoration:none;font-weight:700;padding:4px 0;border-bottom:2px solid transparent}header.top nav a.cur{color:var(--red);border-color:var(--red)}header.top nav a:hover{color:var(--red)}
 main{max-width:1180px;margin:0 auto;padding:24px 16px 60px}h1{font-size:28px;margin:0 0 6px;color:var(--ink)}h2{font-size:18px;margin:26px 0 10px;color:var(--ink)}h2.first,.card h2:first-child{margin-top:0}
 a{color:var(--red)}.muted{color:var(--muted);font-size:13px}.card{background:var(--white);border:1px solid var(--slot);padding:16px 18px;margin:14px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--slot);text-align:left;vertical-align:top}
 th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 form.row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr auto;align-items:end}form.row label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
-input{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);min-width:0;width:100%}
+input,select{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);color:var(--ink);min-width:0;width:100%}
 button{font:inherit;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:13px;padding:10px 16px;border:0;background:var(--ink);color:#fff;cursor:pointer}button:hover{background:var(--red)}
 button.light{background:transparent;color:var(--red);padding:2px 0;letter-spacing:0;text-transform:none;font-weight:700}
 code{background:var(--slot);padding:1px 6px;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;background:var(--slot);padding:10px 12px;font-size:12px;margin:8px 0}
@@ -62,12 +70,14 @@ ol.top{padding-left:1.4em;margin:0}ol.top li{margin:4px 0}
 
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };
 
-/** Страница админки: шапка с разделами, сообщение (?msg=…), тело. */
-export function page(title, body, { current = "/admin/", msg = "" } = {}) {
-  const nav = SECTIONS.map(([href, name]) => `<a href="${href}"${href === current ? ' class="cur"' : ""}>${name}</a>`).join("");
-  return new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — админка daetotyoma.com</title><style>${CSS}</style></head>
-<body><header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav>${nav}</nav><a href="/" style="margin-left:auto">на сайт ↗</a></header>
-<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`, { headers: HEADERS });
+/** Целый документ админки (строка): заголовок, тело main, текущий раздел, сообщение (?msg=…). */
+export function shell({ title, body, current = "/admin/", msg = "" }) {
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — админка daetotyoma.com</title><style>${CSS}</style></head>
+<body>${header(current)}<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`;
+}
+/** Страница админки как ответ функции. */
+export function page(title, body, opts = {}) {
+  return new Response(shell({ title, body, ...opts }), { headers: HEADERS });
 }
 export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
 export const back = (section, msg) => redirect(`${section}?msg=${encodeURIComponent(msg)}`);

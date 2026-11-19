@@ -159,7 +159,11 @@ MediaRow (ряд из одного-двух плееров по центру), C
   Analytics по маячку, оценка снизу из-за блокировщиков); KPI за период, столбики по дням, страницы, источники, страны, устройства,
   браузеры, коды ответов, таблица по дням. Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей
   проверены валидатором skills/dataviz (TikTok `#0A8F9C`, YouTube `#C8202A`, Instagram `#8E3B9E`). Отдельных дашбордов у воркеров
-  больше нет (решение Тёмы «одна админка»). `noindex`, не в меню и не в карте сайта. Локально: `npx wrangler pages dev dist` с
+  больше нет (решение Тёмы «одна админка»). `noindex`, не в меню и не в карте сайта. **Шапка, меню и стили админки одни на все
+  разделы** (замечание Тёмы «админка неоднородная по меню»): `SECTIONS`, `header()`, `CSS`, `shell()` в `functions/_lib/html.mjs`;
+  функции рисуют их при запросе, а страницы сборки `src/pages/admin/videos.astro` и `src/pages/developers.astro` импортируют их
+  оттуда и не используют `BaseLayout` (шрифт системный, h1 28px, карточки `.card`, KPI `.card.kpi`, адреса разделов со слешем:
+  `/admin/links/`, `/admin/youtube/`, `/admin/traffic/`). Новый раздел = строка в `SECTIONS` + страница через `page()`. Локально: `npx wrangler pages dev dist` с
   `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL`).
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
@@ -231,7 +235,8 @@ MediaRow (ряд из одного-двух плееров по центру), C
   переменные `CF_ACCOUNT_ID`, `CF_ZONE_ID` (задаются в панели воркера; `keep_vars = true` в `wrangler.toml`, чтобы деплой их не стирал)
   и `CF_SITE_TAG` (в `wrangler.toml`; site tag Web Analytics = токен маячка). `GET /api/traffic?days=N`
   отдаёт дни, итоги и сводные разбивки за окно; для тестов адрес API подменяется `CF_API_BASE`.
-- Страница для разработчиков `/developers/` (`src/pages/developers.astro`; в меню нет, `noindex`, не в карте сайта): сокращатель
+- Страница для разработчиков `/developers/` (`src/pages/developers.astro`; в меню сайта нет, `noindex`, не в карте сайта, без пароля;
+  свёрстана в общей оболочке админки как её раздел «Разработчикам»): сокращатель
   описан как книга по главам — зачем, путь перехода, поля записи, админка, API с таблицей запросов, примеры curl/Node/Python,
   имена ссылок, лимиты, приватность, развёртывание, приложение про ленты и выгрузки сайта. Ссылка на неё — раздел
   «Разработчикам» в админке. При изменении API править и её.
