@@ -8,6 +8,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const BASE = (process.env.SOCIAL_FEED_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
+// Если ленты воркера закрыты секретом FEED_TOKEN, тот же токен лежит в переменной сборки SOCIAL_FEED_TOKEN
+const FEED_HEADERS = process.env.SOCIAL_FEED_TOKEN ? { Authorization: `Bearer ${process.env.SOCIAL_FEED_TOKEN}` } : {};
 const DATA_DIR = path.resolve("src/data");
 const PIN_DIR = path.resolve("public/images/pinterest");
 const PIN_URL = "/images/pinterest";
@@ -39,7 +41,7 @@ async function keepOld(platform, reason) {
 }
 
 async function fetchFeed(platform) {
-  const res = await fetch(`${BASE}/${platform}/feed.json`, { signal: AbortSignal.timeout(20000) });
+  const res = await fetch(`${BASE}/${platform}/feed.json`, { headers: FEED_HEADERS, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
   return res.json();
 }

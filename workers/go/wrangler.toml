@@ -6,6 +6,9 @@ workers_dev = false
 
 routes = [{ pattern = "go.daetotyoma.com", custom_domain = true }]
 
+[triggers]
+crons = ["0 2 * * *"]   # раз в сутки удалять записи о переходах старше 400 дней
+
 [vars]
 SITE_URL = "https://daetotyoma.com"
 
@@ -16,4 +19,5 @@ binding = "DB"
 database_name = "daetotyoma-go"
 database_id = "00000000-0000-0000-0000-000000000000"
 
-# Пароль админки — только секрет воркера: DASHBOARD_PASSWORD (тот же, что у social.daetotyoma.com).
+# Секреты воркера (Settings → Variables and Secrets): DASHBOARD_PASSWORD — пароль админки (тот же, что у social.daetotyoma.com),
+# API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка).

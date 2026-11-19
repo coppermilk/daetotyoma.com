@@ -10,7 +10,9 @@ import path from "node:path";
 import { buildData } from "./lib/tiktok-feed.mjs";
 
 // Лента: общий воркер social.daetotyoma.com; пока TikTok там не подключён — прежний воркер tiktok.daetotyoma.com
-const FEED_URLS = process.env.TIKTOK_FEED_URL ? [process.env.TIKTOK_FEED_URL] : ["https://social.daetotyoma.com/tiktok/feed.json", "https://tiktok.daetotyoma.com/feed.json"];
+const FEED_URLS = process.env.TIKTOK_FEED_URL ? [process.env.TIKTOK_FEED_URL] : ["https://social.daetotyoma.com/tiktok/feed.json"];
+// Если ленты воркера закрыты секретом FEED_TOKEN, тот же токен лежит в переменной сборки SOCIAL_FEED_TOKEN
+const FEED_HEADERS = process.env.SOCIAL_FEED_TOKEN ? { Authorization: `Bearer ${process.env.SOCIAL_FEED_TOKEN}` } : {};
 const DATA_OUT = path.resolve("src/data/tiktok.json");
 const COVERS_DIR = path.resolve("public/images/tiktok");
 const COVERS_URL = "/images/tiktok";
@@ -33,7 +35,7 @@ async function fetchFeed() {
   const errors = [];
   for (const url of FEED_URLS) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const res = await fetch(url, { headers: FEED_HEADERS, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`ответил ${res.status}`);
       const feed = await res.json();
       if (!Array.isArray(feed.videos)) throw new Error("в ответе нет videos");
