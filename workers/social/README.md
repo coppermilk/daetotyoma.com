@@ -54,12 +54,15 @@ GitHub, секреты задаются в Settings → Variables and Secrets в
   добавить `https://social.daetotyoma.com/callback/tiktok` (старый `https://tiktok.daetotyoma.com/callback` можно оставить).
   Client key и Client secret — из того же окружения (Sandbox `site-build`).
 
-- **Instagram** (аккаунт должен быть профессиональным — Creator или Business): developers.facebook.com → Create app →
-  добавить продукт **Instagram** → «API setup with Instagram login» → App ID и App secret приложения Instagram.
-  В настройках бизнес-логина вписать OAuth redirect URI `https://social.daetotyoma.com/callback/instagram`.
-  Пока приложение в режиме разработки, войти может только аккаунт из App roles → Instagram testers (принять
-  приглашение в Instagram → Settings → Apps and websites → Tester invites). Права: `instagram_business_basic`,
-  `instagram_business_manage_insights`.
+- **Instagram** (аккаунт должен быть профессиональным — Creator или Business, и входить в бизнес-портфолио Meta):
+  developers.facebook.com → Create app → use case «Manage messaging & content on Instagram» → подключить бизнес-портфолио →
+  Use cases → Customize → **API setup with Unified login** (с конца октября 2026 новым приложениям «Instagram login» не дают).
+  Facebook Login for Business → Configurations → Create configuration: System-user access token, срок Never, актив
+  Instagram accounts (обязательный), права `instagram_basic`, `instagram_manage_insights`, `business_management`
+  (их сначала добавить в use case → Permissions and features). Configuration ID — в `wrangler.toml` (`INSTAGRAM_CONFIG_ID`,
+  не секрет). Redirect URL `https://social.daetotyoma.com/callback/instagram` — в той же странице Unified login.
+  Секреты `INSTAGRAM_APP_ID` и `INSTAGRAM_APP_SECRET` — App ID и App secret самого приложения Meta (App settings → Basic).
+  Пока приложение в режиме разработки, войти может только человек с ролью в приложении (App roles).
 - **Pinterest** (бизнес-аккаунт): developers.pinterest.com → My apps → Create app → trial access → App id и App secret;
   Redirect URIs: `https://social.daetotyoma.com/callback/pinterest`. Права: `user_accounts:read`, `boards:read`, `pins:read`.
 
@@ -69,7 +72,7 @@ GitHub, секреты задаются в Settings → Variables and Secrets в
 
 - TikTok: access-токен на сутки, refresh-токен на год, при каждом продлении TikTok выдаёт новый refresh-токен и отзывает
   старый, воркер сохраняет его сразу. Если протух — снова `/login/tiktok`.
-- Instagram: длинный токен на 60 дней, воркер продлевает его, когда осталось меньше 30 дней (продление возможно
-  только у токена старше суток). Если токен всё же истёк — снова `/login/instagram`.
+- Instagram: системный токен Unified login без срока действия, продлевать не нужно. Если Meta его отзовёт (смена
+  пароля, удаление приложения из портфолио) — снова `/login/instagram`.
 - Pinterest: access-токен на 30 дней (продлевается, когда осталось меньше 7), refresh-токен на год — потом снова `/login/pinterest`.
 - Сменить аккаунт: удалить ключ `<platform>:owner` в KV (Cloudflare → Workers & Pages → KV → SOCIAL).
