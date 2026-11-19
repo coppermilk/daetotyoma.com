@@ -29,23 +29,27 @@ const TRAFFIC_CRON = "30 2 * * *"; // ночной архив посещаемо
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
 const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
-const DAYS = 30;            // график по дням
+const DAYS = 60;            // график по дням на странице ссылки
 const TZ = "Europe/Vienna";
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS links (slug TEXT PRIMARY KEY, url TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT)",
-  "CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, slug TEXT NOT NULL, country TEXT, region TEXT, city TEXT, referrer TEXT, app TEXT, device TEXT, os TEXT, lang TEXT, bot INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, slug TEXT NOT NULL, country TEXT, region TEXT, city TEXT, referrer TEXT, app TEXT, device TEXT, os TEXT, lang TEXT, bot INTEGER NOT NULL DEFAULT 0, visitor TEXT, browser TEXT, os_version TEXT, model TEXT, isp TEXT, asn INTEGER, tz TEXT, continent TEXT, ref_path TEXT, campaign TEXT, langs TEXT)",
   "CREATE INDEX IF NOT EXISTS clicks_slug_ts ON clicks (slug, ts)",
   "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
   ...TRAFFIC_SCHEMA,
 ];
+const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
+const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
 let schemaReady = null;
 const ensureSchema = (env) => (schemaReady ??= (async () => {
   await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
   // база, созданная до появления колонки source: добавить её (в новых базах колонка уже есть, ALTER тогда падает — это нормально)
   await env.DB.prepare("ALTER TABLE links ADD COLUMN source TEXT").run().catch(() => {});
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)").run();
+  // база, созданная до расширенной записи о переходе: добавить колонки (в новых базах они уже есть, ALTER тогда падает — это нормально)
+  for (const col of CLICK_EXTRA) await env.DB.prepare(`ALTER TABLE clicks ADD COLUMN ${col}`).run().catch(() => {});
 })().catch((err) => { schemaReady = null; throw err; }));
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
@@ -53,6 +57,8 @@ const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").
 const fmtN = (n) => new Intl.NumberFormat("ru-RU").format(n ?? 0);
 const when = (iso, opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) =>
   iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—";
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdayIn = (iso) => Math.max(0, WEEKDAYS.indexOf(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: TZ }).format(new Date(iso))));
 const hourIn = (iso) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: TZ }).format(new Date(iso)));
 const dayIn = (iso) => { const p = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TZ }).formatToParts(new Date(iso)); const g = (t) => p.find((x) => x.type === t).value; return `${g("year")}-${g("month")}-${g("day")}`; };
 let regionNames = null;
@@ -107,16 +113,79 @@ function sourceApp(ua, refHost) {
   return refHost ? "web" : "direct";
 }
 
+/** Браузер по User-Agent: «Chrome 130», «Safari 17», «TikTok (встроенный)». Порядок проверок важен: все притворяются Chrome и Safari. */
+function browserOf(ua) {
+  const m = (re) => ua.match(re)?.[1];
+  if (/musical_ly|bytedancewebview|tiktok/i.test(ua)) return "TikTok (встроенный)";
+  if (/instagram/i.test(ua)) return "Instagram (встроенный)";
+  if (/fban|fbav|fb_iab/i.test(ua)) return "Facebook (встроенный)";
+  if (/telegram/i.test(ua)) return "Telegram (встроенный)";
+  const v = (name, re) => { const x = m(re); return x ? `${name} ${x.split(".")[0]}` : name; };
+  if (/edg(e|a|ios)?\//i.test(ua)) return v("Edge", /edg(?:e|a|ios)?\/(\d+)/i);
+  if (/opr\/|opera/i.test(ua)) return v("Opera", /(?:opr|opera)\/(\d+)/i);
+  if (/samsungbrowser/i.test(ua)) return v("Samsung", /samsungbrowser\/(\d+)/i);
+  if (/yabrowser/i.test(ua)) return v("Яндекс", /yabrowser\/(\d+)/i);
+  if (/firefox|fxios/i.test(ua)) return v("Firefox", /(?:firefox|fxios)\/(\d+)/i);
+  if (/crios/i.test(ua)) return v("Chrome", /crios\/(\d+)/i);
+  if (/chrome|chromium/i.test(ua) && !/wv\)/i.test(ua)) return v("Chrome", /chrom(?:e|ium)\/(\d+)/i);
+  if (/wv\)/i.test(ua) || /; wv/i.test(ua)) return "WebView (встроенный)";
+  if (/safari/i.test(ua)) return v("Safari", /version\/(\d+)/i);
+  return ua ? "другой" : "неизвестно";
+}
+/** Версия ОС: «iOS 17.5», «Android 14», «Windows 10/11», «macOS 10.15». */
+function osVersionOf(ua) {
+  let m;
+  if ((m = ua.match(/(?:iphone|ipad|ipod).*? os (\d+)[._](\d+)/i))) return `iOS ${m[1]}.${m[2]}`;
+  if ((m = ua.match(/android (\d+(?:\.\d+)?)/i))) return `Android ${m[1]}`;
+  if ((m = ua.match(/windows nt (\d+\.\d+)/i))) return m[1] === "10.0" ? "Windows 10/11" : `Windows NT ${m[1]}`;
+  if ((m = ua.match(/mac os x (\d+)[._](\d+)/i))) return `macOS ${m[1]}.${m[2]}`;
+  if (/cros/i.test(ua)) return "ChromeOS";
+  if (/linux/i.test(ua)) return "Linux";
+  return null;
+}
+/** Модель устройства, насколько её выдаёт User-Agent: у Android — код модели (SM-G991B, Pixel 8), у Apple — только iPhone/iPad. */
+function modelOf(ua) {
+  if (/ipad/i.test(ua)) return "iPad";
+  if (/iphone/i.test(ua)) return "iPhone";
+  const m = ua.match(/android [^;)]*;\s*([^;)]+?)(?:\s+build\/|\)|;)/i);
+  if (m) { const model = m[1].trim().replace(/^[a-z]{2}-[a-z]{2}$/i, ""); if (model && !/^(k|wv|mobile)$/i.test(model)) return model.slice(0, 40); }
+  return null;
+}
+/** Метки размещения из параметров короткой ссылки: utm_* или короткие s/src/from/c/p — где именно стояла ссылка. */
+function campaignOf(url) {
+  const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "s", "src", "from", "c", "p"];
+  const parts = [];
+  for (const k of keys) { const v = url.searchParams.get(k); if (v) parts.push(`${k.replace(/^utm_/, "")}=${v.slice(0, 40)}`); }
+  return parts.join(" ").slice(0, 120) || null;
+}
+/** Псевдоним посетителя на сутки: хеш от соли, дня, IP и User-Agent. IP не сохраняется; назавтра тот же человек — уже другой код. */
+async function visitorOf(env, request, ua) {
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  const day = new Date().toISOString().slice(0, 10);
+  const salt = env.VISITOR_SALT || env.DASHBOARD_PASSWORD || "go";
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${day}|${ip}|${ua}`)));
+  return Array.from(bytes.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function logClick(env, request, slug) {
   const ua = request.headers.get("user-agent") || "";
-  let refHost = "";
-  try { const ref = request.headers.get("referer"); if (ref) refHost = new URL(ref).hostname.replace(/^www\./, ""); } catch { refHost = ""; }
+  const url = new URL(request.url);
+  let refHost = "", refPath = null;
+  try {
+    const ref = request.headers.get("referer");
+    if (ref) { const r = new URL(ref); refHost = r.hostname.replace(/^www\./, ""); refPath = `${r.hostname}${r.pathname}`.replace(/\/$/, "").slice(0, 200); }
+  } catch { refHost = ""; }
   const cf = request.cf || {};
   const device = /ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop";
   const os = /iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое";
-  const lang = (request.headers.get("accept-language") || "").split(",")[0].trim().slice(0, 12) || null;
-  await env.DB.prepare("INSERT INTO clicks (ts, slug, country, region, city, referrer, app, device, os, lang, bot) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, BOT_RE.test(ua) ? 1 : 0)
+  const accept = (request.headers.get("accept-language") || "").split(",").map((x) => x.split(";")[0].trim()).filter(Boolean);
+  const lang = accept[0]?.slice(0, 12) || null;
+  const langs = accept.slice(0, 3).join(",").slice(0, 40) || null;
+  const bot = BOT_RE.test(ua) ? 1 : 0;
+  const visitor = bot ? null : await visitorOf(env, request, ua);
+  await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
+    .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, bot,
+      visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaignOf(url), langs)
     .run();
 }
 
@@ -406,6 +475,7 @@ const LINK_ROWS_SQL = `SELECT l.slug, l.url, l.note, l.created_at, l.source,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS clicks,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0 AND c.ts >= ?1) AS week,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 1) AS bots,
+      (SELECT COUNT(DISTINCT c.visitor) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS uniques,
       (SELECT MAX(ts) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS last
     FROM links l ORDER BY l.created_at DESC`;
 async function linkRows(env) {
@@ -419,13 +489,15 @@ async function linkRows(env) {
   return rows.map((r) => ({ ...r, today: byToday[r.slug] || 0 }));
 }
 
-/** Сводка по ссылке для API и админки сайта: итоги по всем переходам, таблицы — по последним SAMPLE. */
+/** Сводка по ссылке для API и админки сайта: итоги по всем переходам, срезы — по последним SAMPLE. */
 const count = (list, key) => Object.entries(list.reduce((m, r) => { const k = key(r) ?? "—"; m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ key, n }));
+const top = (list, key, limit = 12) => count(list, key).slice(0, limit);
+const LIFETIME_HOURS = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720]; // сколько переходов пришло в первый час, три часа… месяц после создания
 async function linkSummary(env, slug) {
   const link = await env.DB.prepare("SELECT * FROM links WHERE slug = ?").bind(slug).first();
   if (!link) return null;
-  const totals = await env.DB.prepare("SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?").bind(slug).first();
-  const sample = (await env.DB.prepare("SELECT ts, country, region, city, referrer, app, device, os, lang, bot FROM clicks WHERE slug = ? ORDER BY ts DESC LIMIT ?").bind(slug, SAMPLE).all()).results;
+  const totals = await env.DB.prepare("SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END) AS uniques, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?").bind(slug).first();
+  const sample = (await env.DB.prepare(`SELECT ${CLICK_COLS.join(", ")} FROM clicks WHERE slug = ? ORDER BY ts DESC LIMIT ?`).bind(slug, SAMPLE).all()).results;
   const humans = sample.filter((r) => !r.bot);
   const byDay = {};
   for (const r of humans) { const d = dayIn(r.ts); byDay[d] = (byDay[d] || 0) + 1; }
@@ -433,19 +505,81 @@ async function linkSummary(env, slug) {
   for (let i = DAYS - 1; i >= 0; i--) { const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString()); by_day_vienna.push({ d, n: byDay[d] || 0 }); }
   const by_hour = Array.from({ length: 24 }, (_, h) => ({ h, n: 0 }));
   for (const r of humans) by_hour[hourIn(r.ts)].n++;
+  const by_weekday_hour = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const r of humans) by_weekday_hour[weekdayIn(r.ts)][hourIn(r.ts)]++;
   const by_day = Object.entries(humans.reduce((m, r) => { const d = r.ts.slice(0, 10); m[d] = (m[d] || 0) + 1; return m; }, {})).sort().map(([day, n]) => ({ day, n }));
+  // жизнь ссылки: через сколько часов после создания пришли переходы
+  const created = Date.parse(link.created_at) || 0;
+  const lifetime = [...LIFETIME_HOURS.map((h) => ({ h, n: 0 })), { h: null, n: 0 }];
+  for (const r of humans) { const hrs = (Date.parse(r.ts) - created) / 3_600_000; (lifetime.find((x) => x.h == null || hrs <= x.h)).n++; }
+  // повторные нажатия: один и тот же человек (код на сутки) нажал не один раз
+  const seen = new Map();
+  for (const r of humans) if (r.visitor) seen.set(r.visitor, (seen.get(r.visitor) || 0) + 1);
+  const repeat_clicks = [...seen.values()].reduce((sum, n) => sum + (n - 1), 0);
   return {
     ...link,
-    clicks: totals.clicks || 0, bots: totals.bots || 0, first: totals.first, last: totals.last, sample: humans.length,
-    by_day, by_day_vienna, by_hour,
+    clicks: totals.clicks || 0, bots: totals.bots || 0, uniques: totals.uniques || 0, first: totals.first, last: totals.last, sample: humans.length,
+    by_day, by_day_vienna, by_hour, by_weekday_hour, lifetime, repeat_clicks,
     by_app: count(humans, (r) => r.app),
-    by_country: count(humans, (r) => r.country).slice(0, 12),
-    by_city: count(humans, (r) => (r.city ? `${r.city}${r.country ? ", " + r.country : ""}` : null)).slice(0, 12),
+    by_country: top(humans, (r) => r.country),
+    by_city: top(humans, (r) => (r.city ? `${r.city}${r.country ? ", " + r.country : ""}` : null)),
     by_device: count(humans, (r) => r.device),
-    by_device_os: count(humans, (r) => `${DEVICE_NAMES[r.device] || r.device} · ${r.os}`),
-    by_referrer: count(humans.filter((r) => r.referrer), (r) => r.referrer).slice(0, 12),
-    by_lang: count(humans, (r) => r.lang).slice(0, 10),
+    by_device_os: top(humans, (r) => `${DEVICE_NAMES[r.device] || r.device} · ${r.os_version || r.os}`),
+    by_model: top(humans.filter((r) => r.model), (r) => r.model),
+    by_browser: top(humans, (r) => r.browser),
+    by_referrer: top(humans.filter((r) => r.referrer), (r) => r.referrer),
+    by_ref_path: top(humans.filter((r) => r.ref_path), (r) => r.ref_path),
+    by_campaign: top(humans.filter((r) => r.campaign), (r) => r.campaign),
+    by_isp: top(humans.filter((r) => r.isp), (r) => r.isp),
+    by_tz: top(humans.filter((r) => r.tz), (r) => r.tz),
+    by_lang: top(humans, (r) => r.langs || r.lang),
     recent: sample.slice(0, RECENT),
+  };
+}
+
+/** Переходы по всем ссылкам, новые первыми: GET /api/clicks?limit=200&before=<ts>&since=<ts>&slug=&app=&country=&platform=&visitor=&bots=1 */
+async function clicksList(env, url) {
+  const q = (k) => (url.searchParams.get(k) || "").trim();
+  const limit = Math.min(Math.max(Number(q("limit")) || 200, 1), 1000);
+  const where = [], args = [];
+  if (!/^(1|true)$/.test(q("bots"))) where.push("bot = 0");
+  if (q("before")) { where.push("ts < ?"); args.push(q("before")); }
+  if (q("since")) { where.push("ts >= ?"); args.push(q("since")); }
+  if (q("slug")) { where.push("slug = ?"); args.push(slugOf(q("slug"))); }
+  if (q("app")) { where.push("app = ?"); args.push(q("app").toLowerCase()); }
+  if (q("country")) { where.push("country = ?"); args.push(q("country").toUpperCase().slice(0, 2)); }
+  if (q("platform")) { where.push("slug LIKE ?"); args.push(`${q("platform").toLowerCase()}/%`); }
+  if (q("visitor")) { where.push("visitor = ?"); args.push(q("visitor")); }
+  const sql = `SELECT ${CLICK_COLS.join(", ")} FROM clicks${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY ts DESC LIMIT ?`;
+  const rows = (await env.DB.prepare(sql).bind(...args, limit).all()).results;
+  return { clicks: rows, next: rows.length === limit ? rows[rows.length - 1].ts : null };
+}
+
+/** Сводка по всем ссылкам за период: GET /api/stats?days=30 — итоги, по дням (Вена), по часам, срезы и самые кликаемые ссылки. */
+async function stats(env, days) {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const H = "FROM clicks WHERE bot = 0 AND ts >= ?";
+  const totals = await env.DB.prepare(`SELECT COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS uniques, COUNT(DISTINCT slug) AS links ${H}`).bind(since).first();
+  const bots = (await env.DB.prepare("SELECT COUNT(*) AS n FROM clicks WHERE bot = 1 AND ts >= ?").bind(since).first())?.n || 0;
+  const group = async (expr, limit = 12, extra = "") => (await env.DB.prepare(`SELECT ${expr} AS key, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u ${H} ${extra} GROUP BY key ORDER BY n DESC LIMIT ${limit}`).bind(since).all()).results;
+  const times = (await env.DB.prepare(`SELECT ts, visitor ${H} ORDER BY ts DESC LIMIT 50000`).bind(since).all()).results;
+  const byDay = {}, uniqDay = {};
+  for (const r of times) { const d = dayIn(r.ts); byDay[d] = (byDay[d] || 0) + 1; (uniqDay[d] ??= new Set()).add(r.visitor); }
+  const by_day = [];
+  for (let i = Math.min(days, 365) - 1; i >= 0; i--) { const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString()); by_day.push({ d, n: byDay[d] || 0, u: uniqDay[d]?.size || 0 }); }
+  const by_hour = Array.from({ length: 24 }, (_, h) => ({ h, n: 0 }));
+  for (const r of times) by_hour[hourIn(r.ts)].n++;
+  const by_weekday_hour = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const r of times) by_weekday_hour[weekdayIn(r.ts)][hourIn(r.ts)]++;
+  const links = (await env.DB.prepare(`SELECT c.slug AS key, COUNT(*) AS n, COUNT(DISTINCT c.visitor) AS u, l.url, l.note FROM clicks c LEFT JOIN links l ON l.slug = c.slug WHERE c.bot = 0 AND c.ts >= ? GROUP BY c.slug ORDER BY n DESC LIMIT 20`).bind(since).all()).results;
+  return {
+    days, since, totals: { clicks: totals.clicks || 0, uniques: totals.uniques || 0, links: totals.links || 0, bots },
+    by_day, by_hour, by_weekday_hour,
+    by_platform: await group("CASE WHEN instr(slug, '/') > 0 THEN substr(slug, 1, instr(slug, '/') - 1) ELSE 'other' END"),
+    by_app: await group("app"), by_country: await group("country"), by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
+    by_device: await group("device"), by_os: await group("COALESCE(os_version, os)"), by_browser: await group("browser"), by_isp: await group("isp"),
+    by_lang: await group("COALESCE(langs, lang)"), by_campaign: await group("campaign", 12, "AND campaign IS NOT NULL"), by_referrer: await group("referrer", 12, "AND referrer IS NOT NULL"),
+    top_links: links,
   };
 }
 
@@ -471,6 +605,9 @@ async function api(request, env, url) {
     return json({ error: "not found" }, 404);
   }
   if (parts[1] === "export.csv" && parts.length === 2) return exportCsv(env, null);
+  // Аналитика по всем ссылкам для раздела «Ссылки» админки: последние переходы с фильтрами и сводка за период
+  if (parts[1] === "clicks" && parts.length === 2 && request.method === "GET") return json(await clicksList(env, url));
+  if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") return json(await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660)));
   if (parts[1] === "import" && parts.length === 2) {
     // Восстановление из снимка (например, /admin/links.json со сборки сайта): добавляются только отсутствующие имена
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -531,7 +668,7 @@ const csvCell = (v) => { const s = v == null ? "" : String(v); return /[";\n,]/.
 async function exportCsv(env, slug) {
   const q = slug ? env.DB.prepare("SELECT * FROM clicks WHERE slug = ? ORDER BY ts").bind(slug) : env.DB.prepare("SELECT * FROM clicks ORDER BY ts");
   const rows = (await q.all()).results;
-  const cols = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot"];
+  const cols = CLICK_COLS;
   const body = [cols.join(";"), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(";"))].join("\r\n");
   return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug : ""}.csv"`, "Cache-Control": "no-store" } });
 }

@@ -3,7 +3,7 @@
 //   /admin/videos/     Видео: все ролики по сетям, графики, фильтры — статическая страница сборки (src/pages/admin/videos.astro)
 //   /admin/posts/      Посты: лента готовых постов для Telegram (src/pages/admin/posts.astro), сама лента — /admin/posts.json
 //   /admin/links.json  снимок всех коротких ссылок со сборки — резервная копия для POST /api/import сокращателя
-//   /admin/links/      Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
+//   /admin/links/      Ссылки: сократить, аналитика переходов за период, все ссылки, лента переходов с фильтрами (API воркера go)
 //   /admin/youtube/    YouTube: аналитика канала из воркера social
 //   /admin/traffic/    Трафик: посещаемость сайта из архива воркера go (сеть Cloudflare 100 % + Web Analytics, по дням, навсегда)
 // Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
@@ -85,9 +85,13 @@ export async function onRequest({ request, env }) {
     return overviewPage({ statuses: st, data: built, msg, socialUrl: social });
   }
   if (sub === "/links") {
-    const r = await call(env, `${go}/api/links`);
+    const days = [7, 30, 90, 365].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 30;
+    const filters = {};
+    for (const k of ["platform", "app", "country", "slug", "visitor", "bots", "before"]) { const v = (url.searchParams.get(k) || "").trim().slice(0, 60); if (v) filters[k] = v; }
+    const qs = new URLSearchParams({ limit: "100", ...filters }).toString();
+    const [r, st, cl] = await Promise.all([call(env, `${go}/api/links`), call(env, `${go}/api/stats?days=${days}`), call(env, `${go}/api/clicks?${qs}`)]);
     // Форма «Сократить ссылку» видна всегда, даже когда воркер не ответил: тогда под ней объяснение, что не так
-    return linksList({ rows: r.data?.links || null, q: url.searchParams.get("q") || "", host, goUrl: go, msg, error: r.data?.links ? "" : workerProblem(r, GO_NAME) });
+    return linksList({ rows: r.data?.links || null, stats: st.ok ? st.data : null, clicks: cl.ok ? cl.data : null, filters, days, q: url.searchParams.get("q") || "", host, goUrl: go, msg, error: r.data?.links ? "" : workerProblem(r, GO_NAME) });
   }
   if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
   const csv = sub.match(/^\/links\/([a-z0-9-]+(?:\/[a-z0-9]+)?)\.csv$/);
