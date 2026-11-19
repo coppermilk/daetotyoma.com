@@ -75,8 +75,6 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: пока
   /* Длинные видео: одно под другим, не шире 560px, как Long-form videos у Микаэлы */
   .long { display: flex; flex-direction: column; align-items: center; gap: 36px; }
   .long > :global(*) { width: 100%; max-width: 560px; }
-  .long :global(.title),
-  .long :global(.date) { text-align: center; }
   /* Короткие видео: два плеера в ряд, каждый до 367px (размер встроенного плеера TikTok у Микаэлы) */
   .shorts {
     display: grid;
