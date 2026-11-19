@@ -1,57 +1,26 @@
 ---
-import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
-import Player, { type Poster } from '../components/Player.astro';
+import Player from '../components/Player.astro';
 import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
 import { links, videos } from '../lib/data';
-import { resolveAsset } from '../lib/images';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts, listPlatforms } from '../lib/shorts';
 
 // Раскладка и плееры как у magicbymikaila.com/content: сначала длинные видео (YouTube, одно в ряд, 560px), потом
-// короткие — 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Плееры грузятся по нажатию на кадр.
+// короткие — 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Только оригинальные плееры (решение Тёмы).
 const LONG = 3;
 
-// Кадр с YouTube: у Shorts вертикальный oar2.jpg, у длинных maxresdefault; запасной — hqdefault. Скачивается при сборке.
-async function ytPoster(id: string, kind: 'long' | 'short'): Promise<Poster | null> {
-  const names = kind === 'short' ? ['oar2.jpg', 'hqdefault.jpg'] : ['maxresdefault.jpg', 'hqdefault.jpg'];
-  for (const name of names) {
-    try {
-      const img = await getImage({ src: `https://i.ytimg.com/vi/${id}/${name}`, inferSize: true, width: kind === 'short' ? 760 : 1120, format: 'webp' });
-      return { src: img.src, width: Number(img.attributes.width) || null, height: Number(img.attributes.height) || null };
-    } catch (e) {
-      console.warn(`[youtube] кадр ${id}/${name} не скачался: ${(e as Error).message}`);
-    }
-  }
-  return null;
-}
-// Кадр из assets/ (ручной список)
-async function assetPoster(path: string | null): Promise<Poster | null> {
-  if (!path) return null;
-  const img = await getImage({ src: resolveAsset(path), width: 760, format: 'webp' });
-  return { src: img.src, width: Number(img.attributes.width) || null, height: Number(img.attributes.height) || null };
-}
-
-const youtube = await Promise.all((await fetchLongVideos(LONG)).map(async (v) => ({ ...v, poster: await ytPoster(v.id, 'long') })));
+const youtube = await fetchLongVideos(LONG);
 
 // Короткие: общий топ TikTok + YouTube Shorts + Instagram по весам из data/platforms.json (src/lib/shorts.ts);
 // пока лент нет (локально) — самые популярные из ручного списка data/videos.json.
 const ranked = await rankShorts();
 const shorts = ranked.items.length
-  ? await Promise.all(ranked.items.map(async (s) => (s.platform === 'youtube' && !s.poster ? { ...s, poster: await ytPoster(s.id, 'short') } : s)))
-  : await Promise.all(
-      [...videos].sort((a, b) => b.views - a.views).slice(0, 10).map(async (v) => ({
-        platform: 'tiktok' as const,
-        id: v.tiktok_id,
-        title: v.title,
-        url: v.url,
-        embed: `${v.embed}?autoplay=1&rel=0`,
-        poster: await assetPoster(v.cover),
-      })),
-    );
+  ? ranked.items
+  : [...videos].sort((a, b) => b.views - a.views).slice(0, 10).map((v) => ({ platform: 'tiktok' as const, id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
 const shortsKicker = ranked.items.length
   ? `самые популярные из ${ranked.total} видео в ${listPlatforms(ranked.platforms)}`
   : 'самые популярные скетчи в TikTok';
@@ -71,7 +40,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
         <SectionLabel title="Длинные видео" kicker="самые популярные выпуски на YouTube" />
         <div class="long">
           {youtube.map((v) => (
-            <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0`} href={v.url} title={`YouTube: ${v.title}`} ratio="16/9" poster={v.poster} />
+            <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`} title={`YouTube: ${v.title}`} ratio="16/9" />
           ))}
         </div>
         <div class="all">
@@ -86,7 +55,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     <SectionLabel title="Короткие видео" kicker={shortsKicker} />
     <div class="shorts">
       {shorts.map((s) => (
-        <Player src={s.embed} href={s.url} title={`${s.platform === 'tiktok' ? 'TikTok' : s.platform === 'youtube' ? 'YouTube' : 'Instagram'}: ${s.title}`} width={367} poster={s.poster} />
+        <Player src={s.embed} title={`${s.platform === 'tiktok' ? 'TikTok' : s.platform === 'youtube' ? 'YouTube' : 'Instagram'}: ${s.title}`} width={367} />
       ))}
     </div>
   </section>

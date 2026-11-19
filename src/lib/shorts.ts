@@ -19,8 +19,8 @@ export interface Short {
   likes: number | null;
   published: string | null;
   url: string;           // страница ролика в соцсети
-  embed: string;         // адрес плеера (с автозапуском: грузится по нажатию)
-  poster: Poster | null; // кадр-обложка на сайте; у YouTube подставляет страница
+  embed: string;         // адрес плеера
+  poster: Poster | null; // кадр-обложка на сайте (сейчас на страницах не используется: только оригинальные плееры)
   score: number;
 }
 export interface ShortsResult { items: Short[]; counts: Partial<Record<Platform, number>>; platforms: Platform[]; total: number }
@@ -65,7 +65,7 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
         likes: v.likes,
         published: v.created_at,
         url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
-        embed: `https://www.tiktok.com/player/v1/${v.id}?autoplay=1&rel=0`,
+        embed: `https://www.tiktok.com/player/v1/${v.id}?rel=0`,
         poster: v.cover ? { src: v.cover, width: v.cover_width, height: v.cover_height } : null,
         score: 0,
       });
@@ -85,7 +85,7 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
         likes: null,
         published: v.published,
         url: `https://www.youtube.com/shorts/${v.id}`,
-        embed: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0`,
+        embed: `https://www.youtube-nocookie.com/embed/${v.id}?rel=0`,
         poster: null,
         score: 0,
       });
