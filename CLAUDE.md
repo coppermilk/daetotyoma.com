@@ -143,17 +143,20 @@ MediaRow (ряд из одного-двух плееров по центру), C
   остаются из `audience.json` (в API их нет).
   Цифры пересчитываются при каждой сборке (лог `[reach] …` в выводе сборки), на главной под строкой стоит
   «по данным соцсетей на <дата ленты>».
-- Дашборд `/admin/` (`src/pages/admin.astro`; в меню нет, `noindex`, не в карте сайта, `X-Robots-Tag` в `_headers`), данные на момент
-  сборки: состояние лент и кнопки «Обновить» — обычные формы на воркер `social.daetotyoma.com/refresh` (`form-action` в CSP это
-  разрешает) с полем `return=admin`; воркер спрашивает пароль `DASHBOARD_PASSWORD`, синхронизирует сеть, дёргает `DEPLOY_HOOK_URL`
-  и возвращает на `/admin/?msg=…`. Дальше — аналитика по решению Тёмы «показывать не данные, а смысл»: KPI, график «свежие
-  ролики против медианы» (серое до цели, зелёное сверх, красное недобор), «просмотры по месяцу выхода» с причинами (зона без
-  данных Instagram, подпись у пика), «сезоны год к году»; таблица всех видео — один скетч = одна строка, копии по сетям
-  вместе (`src/lib/admin.ts` поверх `allSketches()` из `src/lib/shorts.ts`), гантель разброса по сетям, цифры по каждой сети
-  и суммарно, фильтры (поиск, где выложен, хештег, рубрика = повторяющееся название, год, формат) и сортировка скриптом
-  страницы по data-атрибутам; выгрузки `/admin/videos.csv` (BOM, «;») и `/admin/videos.json` (`src/pages/admin/*.ts`).
-  Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей проверены валидатором skills/dataviz
-  (TikTok `#0A8F9C`, YouTube `#C8202A`, Instagram `#8E3B9E`). Дашборд воркера `/dashboard` (аналитика YouTube) остаётся.
+- Админка `/admin/` — одна на всё, по разделам, под паролем `DASHBOARD_PASSWORD` (секрет проекта Pages). Динамическая часть —
+  Cloudflare Pages Functions (`functions/admin/[[path]].js` + `functions/_lib/*.mjs`), статическая — сборка Astro:
+  «Обзор» (`/admin/`): состояние лент живое из `social.daetotyoma.com/status`, кнопки «Обновить» (функция сама ходит в `POST /refresh`
+  воркера под тем же паролем), сводка последней сборки из `/admin/data.json` (`src/pages/admin/data.json.ts`: ленты, топ «Контента»,
+  раскладка цифр главной); «Видео» (`/admin/videos/`, `src/pages/admin/videos.astro`, статика, отдаётся функцией после пароля через
+  `ASSETS`): аналитика по решению Тёмы «показывать не данные, а смысл» — KPI, график «свежие ролики против медианы» (серое до цели,
+  зелёное сверх, красное недобор), «просмотры по месяцу выхода» с причинами, «сезоны год к году», таблица всех видео (один скетч =
+  одна строка, копии по сетям вместе — `src/lib/admin.ts` поверх `allSketches()`), гантель разброса, короткие ссылки с переходами,
+  фильтры и сортировка скриптом по data-атрибутам, выгрузки `/admin/videos.csv` (BOM, «;») и `/admin/videos.json`; «Ссылки»
+  (`/admin/links`, `/admin/links/<имя>`, `/admin/links.csv`): через API воркера go; «YouTube» (`/admin/youtube`): аналитика канала из
+  `social.daetotyoma.com/youtube/analytics.json`. Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей
+  проверены валидатором skills/dataviz (TikTok `#0A8F9C`, YouTube `#C8202A`, Instagram `#8E3B9E`). Отдельных дашбордов у воркеров
+  больше нет (решение Тёмы «одна админка»). `noindex`, не в меню и не в карте сайта. Локально: `npx wrangler pages dev dist` с
+  `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL`).
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
@@ -193,13 +196,14 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
   и картинки пинов в `public/images/pinterest/`, обложки рилсов в `public/images/instagram/` (всё в .gitignore). Доступ со
   страниц — `src/lib/social.ts`; рилсы Instagram участвуют в топе «Контента» и в охватах, доски Pinterest пока нигде не
-  показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`. У воркера есть закрытый
-  дашборд `/dashboard` (пароль `DASHBOARD_PASSWORD`, аналитика YouTube от другого агента) с блоком «Данные сайта»: состояние
-  лент и кнопки «Обновить» по сети или все сразу (`POST /refresh`: синхронизация и пересборка сайта через `DEPLOY_HOOK_URL`).
+  показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`. Воркер отдаёт аналитику YouTube
+  (`/youtube/analytics.json`, пароль `DASHBOARD_PASSWORD`) и принимает `POST /refresh` (синхронизация сети или всех и пересборка
+  сайта через `DEPLOY_HOOK_URL`, ответ JSON) — оба нужны разделам админки сайта; своего дашборда у воркера нет.
 - Короткие ссылки со статистикой переходов: воркер `workers/go/` (`go.daetotyoma.com`, Cloudflare Workers + D1, README рядом):
   `GET /<имя>` → 302 сразу, запись о переходе после ответа (время, страна/регион/город от Cloudflare, приложение-источник по UA и
-  referrer, устройство, ОС, язык, пометка «бот»; IP и UA целиком не хранятся). Админка `/_admin` под тем же `DASHBOARD_PASSWORD`:
-  создание ссылок, переходы по дням и часам (Вена), источники, страны, города, устройства, CSV и `stats.json`. Таблицы D1 создаёт
+  referrer, устройство, ОС, язык, пометка «бот»; IP и UA целиком не хранятся). Своей админки нет: раздел «Ссылки» админки сайта
+  ходит в API под паролем `DASHBOARD_PASSWORD` (`GET /api/links` с `today`, `GET /api/links/<имя>` — полная сводка для страницы
+  ссылки, `/api/export.csv`, `/api/links/<имя>/clicks.csv`). Таблицы D1 создаёт
   сам; деплой — отдельный Workers-проект с root `workers/go`, id базы в `wrangler.toml`. API для ботов: `POST /api/links`
   с `Authorization: Bearer <API_TOKEN>` (JSON `{url, slug?, note?, reuse?}` → `{short, …}`; без slug и при той же ссылке вернёт
   существующую), `GET /api/links`, `GET /api/links?url=…` (только найти), `GET /api/links/<имя>`, `DELETE /api/links/<имя>`,
@@ -212,8 +216,8 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `/privacy/`, инструкция — `/developers/`.
 - Страница для разработчиков `/developers/` (`src/pages/developers.astro`; в меню нет, `noindex`, не в карте сайта): сокращатель
   описан как книга по главам — зачем, путь перехода, поля записи, админка, API с таблицей запросов, примеры curl/Node/Python,
-  имена ссылок, лимиты, приватность, развёртывание, приложение про ленты и выгрузки сайта. Ссылки на неё — с `/admin/` и из
-  админки воркера go. При изменении API править и её.
+  имена ссылок, лимиты, приватность, развёртывание, приложение про ленты и выгрузки сайта. Ссылка на неё — раздел
+  «Разработчикам» в админке. При изменении API править и её.
 - Безопасность, аудит 19.11.2026 — `docs/SECURITY-AUDIT.md` (что исправлено, что нужно от Тёмы: Cloudflare Access на админки,
   rate limiting, секрет `FEED_TOKEN` + переменная сборки `SOCIAL_FEED_TOKEN`, снос старого воркера tiktok.daetotyoma.com).
   Ленты воркера social и `/status` при заданном `FEED_TOKEN` требуют `Authorization: Bearer` (шлют `scripts/fetch-*.mjs`) или пароль

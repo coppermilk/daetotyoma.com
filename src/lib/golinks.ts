@@ -1,12 +1,14 @@
 /**
  * Короткие ссылки go.daetotyoma.com для дашборда /admin/: воркер go заводит ссылку на каждый ролик из лент (поле source —
- * «сеть:id»). При сборке, если задана переменная GO_API_TOKEN (тот же секрет API_TOKEN воркера), берём список со статистикой
- * и показываем у каждого видео его короткие ссылки с переходами. Без переменной или без сети — ничего не показываем.
+ * «сеть:id»). При сборке, если задан GO_API_TOKEN (секрет API_TOKEN воркера) или DASHBOARD_PASSWORD (пароль админки, воркер его
+ * тоже принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
  */
 export interface GoLink { slug: string; short: string; url: string; note: string; source: string | null; clicks: number; week: number; bots: number; last: string | null; created_at: string }
 
 const BASE = (process.env.GO_URL || 'https://go.daetotyoma.com').replace(/\/$/, '');
 const TOKEN = (process.env.GO_API_TOKEN || '').trim();
+const PASSWORD = (process.env.DASHBOARD_PASSWORD || '').trim(); // тот же пароль, что у админки — воркер go его тоже принимает
+const AUTH = TOKEN ? `Bearer ${TOKEN}` : PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';
 
 let memo: Promise<Map<string, GoLink>> | null = null;
 
@@ -14,9 +16,9 @@ let memo: Promise<Map<string, GoLink>> | null = null;
 export function shortLinks(): Promise<Map<string, GoLink>> {
   memo ??= (async () => {
     const map = new Map<string, GoLink>();
-    if (!TOKEN) return map;
+    if (!AUTH) return map;
     try {
-      const res = await fetch(`${BASE}/api/links`, { headers: { Authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(`${BASE}/api/links`, { headers: { Authorization: AUTH }, signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { links: GoLink[] };
       for (const l of data.links) if (l.source) map.set(l.source, l);

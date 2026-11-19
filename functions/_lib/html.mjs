@@ -1,0 +1,112 @@
+// Общие кусочки админки daetotyoma.com/admin (Cloudflare Pages Functions, см. functions/admin/[[path]].js):
+// оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
+
+export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
+export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
+export const fmtDur = (s) => {
+  if (s == null || Number.isNaN(+s)) return "—";
+  const t = Math.round(+s);
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+};
+export const TZ = "Europe/Vienna";
+export const when = (iso, opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) =>
+  iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—";
+export const plural = (k, one, few, many) => {
+  const m10 = k % 10, m100 = k % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+};
+export const countryName = (code) => {
+  if (!code) return "неизвестно";
+  try { return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code; } catch { return code; }
+};
+
+export const SECTIONS = [
+  ["/admin/", "Обзор"],
+  ["/admin/videos/", "Видео"],
+  ["/admin/links", "Ссылки"],
+  ["/admin/youtube", "YouTube"],
+  ["/developers/", "Разработчикам"],
+];
+
+export const CSS = `
+:root{--cream:#F6F1E9;--ink:#1C1517;--red:#C8202A;--muted:#5E524D;--body:#2B2325;--slot:#EAE2D5;--white:#fff;--good:#2E7D4F}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--body);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:14px 16px;border-bottom:2px solid var(--ink);background:var(--white)}
+header.top .brand{font-weight:800;color:var(--ink);text-decoration:none;margin-right:10px}header.top nav{display:flex;flex-wrap:wrap;gap:4px 14px}
+header.top nav a{color:var(--body);text-decoration:none;font-weight:700;padding:4px 0;border-bottom:2px solid transparent}header.top nav a.cur{color:var(--red);border-color:var(--red)}header.top nav a:hover{color:var(--red)}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 60px}h1{font-size:28px;margin:0 0 6px;color:var(--ink)}h2{font-size:18px;margin:26px 0 10px;color:var(--ink)}h2.first,.card h2:first-child{margin-top:0}
+a{color:var(--red)}.muted{color:var(--muted);font-size:13px}.card{background:var(--white);border:1px solid var(--slot);padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--slot);text-align:left;vertical-align:top}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+form.row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr auto;align-items:end}form.row label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+input{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);min-width:0;width:100%}
+button{font:inherit;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:13px;padding:10px 16px;border:0;background:var(--ink);color:#fff;cursor:pointer}button:hover{background:var(--red)}
+button.light{background:transparent;color:var(--red);padding:2px 0;letter-spacing:0;text-transform:none;font-weight:700}
+code{background:var(--slot);padding:1px 6px;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;background:var(--slot);padding:10px 12px;font-size:12px;margin:8px 0}
+.short{font-weight:700;color:var(--ink);white-space:nowrap}.msg{border:2px solid var(--red);padding:10px 14px;font-weight:700;margin:12px 0;color:var(--ink);background:var(--white)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.kpi b{display:block;font-size:28px;color:var(--ink);line-height:1.1}.kpi span{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpi small{color:var(--muted)}.up{color:var(--good)}.down{color:var(--red)}
+.chart{width:100%;height:auto;display:block}.bar{fill:var(--red)}.tick{font-size:11px;fill:var(--muted)}.val{font-size:11px;fill:var(--ink);font-weight:700}
+.bars{width:100%;height:140px;display:block}.spark{width:100%;height:90px;display:block}.spark path{fill:none;stroke:var(--red);stroke-width:2}.spark .ref{stroke:var(--slot)}
+.share td:first-child{min-width:150px}.share .fill{width:32%}.share .fill span{display:block;height:8px;border-radius:4px;background:var(--red);margin-top:7px}
+.thumb img{width:96px;height:54px;object-fit:cover;display:block}.tag{font-size:11px;border:1px solid var(--slot);padding:0 5px}.scroll{overflow-x:auto}
+.ret{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.ret p{margin:0 0 6px;font-size:13px}.err{font-size:13px;color:var(--muted)}
+.nets{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.net h3{margin:0 0 4px;font-size:18px;color:var(--ink)}.net .actions{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
+ol.top{padding-left:1.4em;margin:0}ol.top li{margin:4px 0}
+@media(max-width:760px){form.row{grid-template-columns:1fr}}`;
+
+const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };
+
+/** Страница админки: шапка с разделами, сообщение (?msg=…), тело. */
+export function page(title, body, { current = "/admin/", msg = "" } = {}) {
+  const nav = SECTIONS.map(([href, name]) => `<a href="${href}"${href === current ? ' class="cur"' : ""}>${name}</a>`).join("");
+  return new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — админка daetotyoma.com</title><style>${CSS}</style></head>
+<body><header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav>${nav}</nav><a href="/" style="margin-left:auto">на сайт ↗</a></header>
+<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`, { headers: HEADERS });
+}
+export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
+export const back = (section, msg) => redirect(`${section}?msg=${encodeURIComponent(msg)}`);
+export const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
+
+// ---------- пароль ----------
+
+const safeEqual = (a, b) => {
+  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+};
+export function authorized(env, request) {
+  if (!env.DASHBOARD_PASSWORD) return false;
+  const m = (request.headers.get("authorization") || "").match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
+  if (!m) return false;
+  try {
+    const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
+    const given = new TextDecoder().decode(raw.slice(raw.indexOf(58) + 1)); // всё после первого «:» — пароль, имя любое
+    return safeEqual(given, env.DASHBOARD_PASSWORD);
+  } catch { return false; }
+}
+export const denied = (env) => env.DASHBOARD_PASSWORD
+  ? text("Нужен пароль админки (имя пользователя любое)", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' })
+  : text("Задайте секрет DASHBOARD_PASSWORD в переменных проекта Pages (Settings → Variables and Secrets)", 503);
+
+// ---------- воркеры ----------
+
+export const socialUrl = (env) => (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
+export const goUrl = (env) => (env.GO_URL || "https://go.daetotyoma.com").replace(/\/$/, "");
+const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
+
+/** Запрос к воркеру под паролем админки; { ok, status, data } — data разобранный JSON или null. */
+export async function call(env, url, init = {}) {
+  try {
+    const res = await fetch(url, { ...init, headers: { Authorization: basicAuth(env), ...(init.headers || {}) }, signal: AbortSignal.timeout(25_000) });
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return { ok: false, status: 0, data: null, error: err.message };
+  }
+}

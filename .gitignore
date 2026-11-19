@@ -18,3 +18,5 @@ workers/*/node_modules/
 workers/*/.wrangler/
 workers/*/.dev.vars
 public/images/instagram/
+.dev.vars
+.wrangler/

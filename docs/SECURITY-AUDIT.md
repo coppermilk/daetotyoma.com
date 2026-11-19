@@ -36,25 +36,24 @@
 `SOCIAL_FEED_TOKEN`) или пароль дашборда. **Решение Тёмы (19.11.2026): пока оставить ленты открытыми.** Когда захочется закрыть:
 задать `FEED_TOKEN` в секретах воркера daetotyoma-social и ту же строку в переменных сборки проекта Pages как `SOCIAL_FEED_TOKEN`.
 
-### 3. Админки под Basic-паролем без ограничения попыток — ограничение добавлено, Access нужно от Тёмы
+### 3. Админки под Basic-паролем — ограничение попыток добавлено, админка одна и под паролем; Access нужно от Тёмы
 
-`/dashboard` и `/refresh` на social.daetotyoma.com, `/_admin` и `/api/links` на go.daetotyoma.com защищены паролем, но раньше
-воркеры не считали неудачные попытки. **Теперь считают:** после 10 неверных паролей или токенов с одного IP воркер отвечает
-`429` на час (счётчик в KV у social, в таблице `auth_fail` у go; первый ответ 401 браузеру без заголовка Authorization попыткой
-не считается). Переходы по коротким ссылкам и ленты это не затрагивает. Проверено локально в обоих воркерах.
-Также `daetotyoma.com/admin/` открыта всем, кто знает адрес (в индекс не попадает, но это не защита), и показывает ссылки
-на эти админки. Что сделать дополнительно:
+Было: три разных входа (дашборд воркера social, `/_admin` сокращателя, открытая страница `daetotyoma.com/admin/`), и воркеры не
+считали неудачные попытки. Стало (решение Тёмы «одна админка»): единственная админка `daetotyoma.com/admin/` по разделам, вся под
+паролем `DASHBOARD_PASSWORD` — её рисует Cloudflare Pages Function, которая сама ходит в воркеры тем же паролем; у воркеров
+остались только API (`/refresh`, `/youtube/analytics.json`, `/api/*`), и после 10 неверных паролей или токенов с одного IP они
+отвечают `429` на час (KV у social, таблица `auth_fail` у go). Переходы по коротким ссылкам и ленты это не затрагивает.
+Что сделать дополнительно:
 
-- **Cloudflare Access** (Zero Trust, бесплатно до 50 пользователей): приложения для `daetotyoma.com/admin*`,
-  `social.daetotyoma.com/dashboard*`, `go.daetotyoma.com/_admin*` с входом по одноразовому коду на почту Тёмы. Тогда до
-  Basic-пароля вообще никто чужой не дойдёт. Промпт для браузерного агента — в конце файла.
+- **Cloudflare Access** (Zero Trust, бесплатно до 50 пользователей): приложение для `daetotyoma.com/admin*` с входом по
+  одноразовому коду на почту Тёмы — тогда до пароля чужой вообще не дойдёт. Промпт для браузерного агента — в конце файла.
 - **WAF Rate limiting** (одно правило есть на бесплатном плане): больше 10 ответов 401 с одного IP за минуту — блок на час;
-  это дублирует встроенный счётчик на уровне сети, до воркера запросы тогда не доходят.
+  это дублирует встроенный счётчик на уровне сети.
 - Пароль админки должен быть длинным (20+ знаков) и не совпадать ни с одним другим; если он когда-то пересылался в чатах —
   сменить.
 
-Сделано сейчас: с `/admin/` убрано имя секрета, добавлены `Cache-Control: no-store` для `/admin/*` и `Disallow: /admin/`
-в robots.txt (к `noindex`); ответы воркеров получили `X-Content-Type-Options: nosniff`.
+Сделано сейчас: `Cache-Control: no-store` и `X-Robots-Tag: noindex` на всём `/admin/*`, `Disallow: /admin/` в robots.txt,
+`X-Content-Type-Options: nosniff` на ответах воркеров и функции.
 
 ### 4. Старый воркер tiktok.daetotyoma.com — нужно от Тёмы
 
@@ -83,8 +82,8 @@ Id KV-пространства, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`, id �
 - Адреса почты открыты в тексте (футер, «Контакты», «Актёрство»): это нужно брендам, но ждите спам; адреса на своём
   домене легко заменить, личная почта нигде не публикуется.
 - Имена представителей на «Актёрстве» — псевдонимы по решению Тёмы; письма приходят ему же.
-- `/admin/`, `/admin/videos.csv`, `/admin/videos.json` — только публичная статистика роликов, без личных данных; при включении
-  Access закрываются вместе со страницей.
+- `/admin/` со всеми разделами и выгрузками — под паролем; данных там только публичная статистика роликов и переходы по
+  коротким ссылкам без личных данных.
 - JSON-LD, Telegram, TikTok, YouTube — публичные ссылки и имя, как на самих платформах. Телефонов, адресов, паспортных данных
   на сайте нет. Куки сайт не ставит; аналитика Cloudflare без куки.
 
@@ -101,15 +100,12 @@ Id KV-пространства, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`, id �
 ```text
 Cloudflare → аккаунт Тёмы → Zero Trust (если спросит — выбери бесплатный план, Free).
 1. Settings → Authentication → Login methods: убедись, что есть One-time PIN.
-2. Access → Applications → Add an application → Self-hosted, три раза:
-   а) имя «Site admin», домен daetotyoma.com, путь admin;
-   б) имя «Social dashboard», домен social.daetotyoma.com, путь dashboard;
-   в) имя «Links admin», домен go.daetotyoma.com, путь _admin.
-   В каждом: Session duration 24 hours; политика Allow → Include → Emails → itsmetyoma@gmail.com.
+2. Access → Applications → Add an application → Self-hosted: имя «Site admin», домен daetotyoma.com, путь admin;
+   Session duration 24 hours; политика Allow → Include → Emails → itsmetyoma@gmail.com.
 3. Security → WAF → Rate limiting rules → Create: имя «admin 401», выражение
    (http.host in {"social.daetotyoma.com" "go.daetotyoma.com"}) and (http.response.code eq 401),
    10 запросов за 1 минуту с одного IP → Block на 1 час. Если поле кода ответа недоступно на плане — ограничь по пути:
-   (http.request.uri.path contains "/_admin") or (http.request.uri.path contains "/dashboard") or (http.request.uri.path eq "/refresh"), 30 запросов в минуту.
+   (http.request.uri.path contains "/api/") or (http.request.uri.path eq "/refresh") or (http.request.uri.path contains "/youtube/analytics"), 30 запросов в минуту.
 4. Проверь: открой daetotyoma.com/admin/ в приватном окне — должна появиться страница входа Cloudflare Access с кодом на почту;
    после входа страница открывается. Обычные страницы сайта и короткие ссылки go.daetotyoma.com/что-угодно должны открываться без входа.
 Сообщи по каждому пункту, что получилось.

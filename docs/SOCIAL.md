@@ -14,9 +14,10 @@
   подписчики — её читает `src/lib/youtube.ts` раньше API и RSS), картинки пинов скачивает в `public/images/pinterest/<id>.webp`
   (до 1200px; у Pinterest ссылки временные). Всё это в `.gitignore`. Без воркера остаются прошлые данные, сборка не падает.
   Адрес воркера можно подменить переменной `SOCIAL_FEED_URL`.
-- Обновить данные вручную: страница сайта `https://daetotyoma.com/admin/` (кнопки по сетям и «Обновить всё», пароль —
-  секрет воркера `DASHBOARD_PASSWORD`) или дашборд воркера `/dashboard`. Воркер синхронизирует сеть и запускает
-  пересборку через `DEPLOY_HOOK_URL`.
+- Обновить данные вручную: админка сайта `https://daetotyoma.com/admin/`, раздел «Обзор» (кнопки по сетям и «Обновить всё»,
+  пароль `DASHBOARD_PASSWORD`). Функция админки вызывает `POST /refresh` воркера, тот синхронизирует сеть и запускает
+  пересборку через `DEPLOY_HOOK_URL`. Аналитика YouTube — раздел «YouTube» той же админки (воркер отдаёт
+  `/youtube/analytics.json`).
 - На страницах: `src/lib/social.ts` — `loadInstagram()`, `loadPinterest()`, `reelsTop(n)`, `reelsByTags(теги, n)`,
   `board('Название доски')`, `igEmbedUrl(item)` (плеер Instagram в iframe). Рилсы Instagram уже участвуют в общем топе
   «Коротких видео» на «Контенте» (`src/lib/shorts.ts`, веса в `data/platforms.json`) и в охватах на главной и
