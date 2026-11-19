@@ -168,10 +168,14 @@ async function igDiscoverAccount(env, token) {
       tried.push(`${label}: ${err.message}`);
     }
   };
+  let diag = "";
   if (env.INSTAGRAM_USER_ID) ids.push(String(env.INSTAGRAM_USER_ID));
+  await attempt("me/assigned_instagram_accounts", async () => ((await fetchJson(igUrl("me/assigned_instagram_accounts", { fields: "id", ...auth }))).data || []).map((a) => a.id));
   await attempt("debug_token", async () => {
-    const d = await fetchJson(igUrl("debug_token", { input_token: token, access_token: `${env.INSTAGRAM_APP_ID}|${env.INSTAGRAM_APP_SECRET}` }));
-    return (d.data?.granular_scopes || []).filter((g) => String(g.scope).startsWith("instagram_")).flatMap((g) => g.target_ids || []);
+    const d = (await fetchJson(igUrl("debug_token", { input_token: token, access_token: `${env.INSTAGRAM_APP_ID}|${env.INSTAGRAM_APP_SECRET}` }))).data || {};
+    const granular = d.granular_scopes || [];
+    diag = `токен ${d.type || "?"}, права: ${(d.scopes || []).join(",") || "нет"}, активы: ${granular.map((g) => `${g.scope}×${(g.target_ids || []).length}`).join(",") || "нет"}`;
+    return granular.filter((g) => String(g.scope).startsWith("instagram_")).flatMap((g) => g.target_ids || []);
   });
   if (!ids.length) {
     await attempt("me/accounts", async () => ((await fetchJson(igUrl("me/accounts", { fields: "instagram_business_account{id}", ...auth }))).data || []).map((p) => p.instagram_business_account?.id));
@@ -200,7 +204,7 @@ async function igDiscoverAccount(env, token) {
       tried.push(`${id}: ${err.message}`);
     }
   }
-  throw new Error(`Не нашёл аккаунт Instagram в выданном доступе (${tried.join("; ") || "аккаунт не выбран"}). Войдите ещё раз и отметьте аккаунт Instagram; он должен быть в бизнес-портфолио приложения`);
+  throw new Error(`Не нашёл аккаунт Instagram в выданном доступе (${[diag, ...tried].filter(Boolean).join("; ") || "аккаунт не выбран"}). Войдите ещё раз и отметьте аккаунт Instagram; он должен быть в бизнес-портфолио приложения`);
 }
 
 async function igExchange(env, request, code) {
