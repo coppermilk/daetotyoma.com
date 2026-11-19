@@ -12,6 +12,7 @@ export interface Reach {
   asOf: string | null;                 // дата ленты TikTok
   platforms: string[];                 // откуда есть данные: tiktok, youtube, instagram, pinterest
   year: { views: number; likes: number; shares: number; comments: number };
+  allTimeViews: number;                // просмотры всех известных роликов по всем сетям
   followers: { total: number; by: Record<string, number> };
   tiktokAllTimeLikes: number | null;
   breakdown: Record<string, { videos: number; views: number; likes: number }>; // по сетям, для лога сборки
@@ -24,7 +25,7 @@ let memo: Promise<Reach | null> | null = null;
 /** Считается один раз за сборку (главная и «Коллаборации» получают одно и то же); в лог сборки пишется раскладка по сетям. */
 export function computeReach(): Promise<Reach | null> {
   memo ??= compute().then((r) => {
-    if (r) console.log(`[reach] за 365 дней: ${JSON.stringify(r.breakdown)}; итого просмотров ${r.year.views}, лайков ${r.year.likes}; подписчики ${JSON.stringify(r.followers.by)}; лента TikTok от ${r.asOf}`);
+    if (r) console.log(`[reach] за 365 дней: ${JSON.stringify(r.breakdown)}; итого просмотров за год ${r.year.views}, за всё время ${r.allTimeViews}; подписчики ${JSON.stringify(r.followers.by)}; лента TikTok от ${r.asOf}`);
     else console.log('[reach] ленты TikTok нет — цифры из data/audience.json');
     return r;
   });
@@ -42,8 +43,10 @@ async function compute(): Promise<Reach | null> {
   const by: Record<string, number> = {};
   const platforms: string[] = ['tiktok'];
   const breakdown: Reach['breakdown'] = { tiktok: { videos: 0, views: 0, likes: 0 } };
+  let allTimeViews = 0;
 
   for (const v of tt.videos) {
+    allTimeViews += v.views ?? 0;
     if (!recent(v.created_at)) continue;
     year.views += v.views ?? 0;
     year.likes += v.likes ?? 0;
@@ -61,6 +64,7 @@ async function compute(): Promise<Reach | null> {
     platforms.push('youtube');
     breakdown.youtube = { videos: 0, views: 0, likes: 0 };
     for (const v of ytVideos) {
+      allTimeViews += v.views ?? 0;
       if (!recent(v.published)) continue;
       year.views += v.views ?? 0;
       breakdown.youtube.videos++;
@@ -74,6 +78,7 @@ async function compute(): Promise<Reach | null> {
     platforms.push('instagram');
     breakdown.instagram = { videos: 0, views: 0, likes: 0 };
     for (const i of ig.items) {
+      allTimeViews += i.views ?? 0;
       if (!recent(i.timestamp)) continue;
       year.views += i.views ?? 0;
       year.likes += i.likes ?? 0;
@@ -96,6 +101,7 @@ async function compute(): Promise<Reach | null> {
     asOf: tt.fetched_at,
     platforms,
     year,
+    allTimeViews,
     followers: { total: Object.values(by).reduce((s, n) => s + n, 0), by },
     tiktokAllTimeLikes: tt.user?.likes ?? null,
     breakdown,

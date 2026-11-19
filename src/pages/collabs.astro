@@ -7,7 +7,7 @@ import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
 import Cta from '../components/Cta.astro';
 import { audience, playlistSizes, videoById } from '../lib/data';
-import { roundStat, roundThousands, statsMonth, formatDate } from '../lib/format';
+import { roundThousands, statsMonth, formatDate } from '../lib/format';
 import { computeReach, fmtStat } from '../lib/reach';
 import { listPlatforms, PLATFORM_NAMES } from '../lib/shorts';
 
@@ -21,21 +21,17 @@ const hunger = videoById('7634568393722498326');
 
 // Охваты из лент соцсетей (src/lib/reach.ts), когда они есть при сборке; иначе снимок TikTok Studio
 const reach = await computeReach();
+const followersLabel = (r: NonNullable<typeof reach>) =>
+  `подписчиков: ${Object.entries(r.followers.by).map(([p, n]) => `${PLATFORM_NAMES[p] ?? p} ${fmtStat(n)}`).join(' · ')}`;
 const stats4 = reach
   ? [
       { value: fmtStat(reach.year.views), label: `просмотров за год в ${listPlatforms(reach.platforms.filter((p) => p !== 'pinterest'))}` },
-      { value: fmtStat(reach.year.likes), label: 'лайков за год' },
-      { value: fmtStat(reach.year.shares), label: 'репостов за год' },
-      {
-        value: fmtStat(reach.followers.total),
-        label: `подписчиков: ${Object.entries(reach.followers.by).map(([p, n]) => `${PLATFORM_NAMES[p] ?? p} ${fmtStat(n)}`).join(' · ')}${reach.tiktokAllTimeLikes ? ` · ${fmtStat(reach.tiktokAllTimeLikes)} лайков за всё время в TikTok` : ''}`,
-      },
+      { value: fmtStat(reach.allTimeViews), label: 'просмотров за всё время' },
+      { value: fmtStat(reach.followers.total), label: followersLabel(reach) },
     ]
   : [
-      { value: year.video_views, label: 'просмотров за год' },
-      { value: roundStat(year.likes), label: 'лайков за год' },
-      { value: roundStat(year.shares), label: 'репостов за год' },
-      { value: allTime.followers, label: `подписчиков, ${allTime.likes} лайков за всё время` },
+      { value: year.video_views, label: 'просмотров за год в TikTok' },
+      { value: allTime.followers, label: 'подписчиков в TikTok' },
     ];
 const statsKicker = reach
   ? `по данным ${listPlatforms(reach.platforms)} на ${formatDate(reach.asOf ?? '')}`
@@ -64,7 +60,7 @@ const caseText = '[Одно-два тёплых предложения: что �
 
   <section class="block">
     <SectionLabel title="Кто смотрит" kicker={statsKicker} />
-    <div class="stats stats-4">
+    <div class="stats stats-main" style={`--n: ${stats4.length}`}>
       {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
     <div class="stats stats-3">
@@ -100,13 +96,13 @@ const caseText = '[Одно-два тёплых предложения: что �
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
   .cases { gap: 48px; }
   .stats { display: grid; gap: 28px 24px; }
-  .stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
 
   @media (max-width: 900px) {
-    .stats-4, .stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-main, .stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 700px) {
     .features { grid-template-columns: minmax(0, 1fr); }
@@ -114,6 +110,6 @@ const caseText = '[Одно-два тёплых предложения: что �
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 16px 0 48px; }
     .cases { gap: 40px; }
-    .stats-4, .stats-3 { gap: 20px 16px; }
+    .stats-main, .stats-3 { gap: 20px 16px; }
   }
 </style>
