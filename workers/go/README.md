@@ -35,6 +35,11 @@ curl -X POST https://go.daetotyoma.com/api/links \
 Ещё: `GET /api/links` — все ссылки с переходами, `GET /api/links/<имя>` — сводка (итоги, по дням, источники, страны,
 устройства), `DELETE /api/links/<имя>`. Вместо токена подходит и пароль админки (Basic).
 
+## Перебор пароля и токена
+
+После 10 неверных паролей или токенов с одного IP админка и API отвечают `429` на час (таблица `auth_fail` в D1, чистится
+cron'ом). Переходы по ссылкам это не затрагивает.
+
 ## Деплой
 
 1. Cloudflare → Storage & Databases → **D1** → Create database → имя `daetotyoma-go`. Скопировать **Database ID** в `wrangler.toml`

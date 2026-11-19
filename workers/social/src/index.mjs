@@ -28,7 +28,7 @@ const selfUrl = (env, request) => (env.SELF_URL || new URL(request.url).origin).
 const redirectUri = (env, request, platform) => `${selfUrl(env, request)}/callback/${platform}`;
 
 const json = (data, status = 200, headers = {}) =>
-  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers } });
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const page = (status, title, text, env) =>
   new Response(
@@ -551,7 +551,24 @@ function feedAuthorized(env, request) {
 }
 const feedDenied = () => json({ error: "unauthorized" }, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
 
-const DASH_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY" };
+const DASH_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" };
+
+// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (счётчик в KV, живёт столько же).
+// Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является.
+const FAIL_LIMIT = 10, LOCK_SECONDS = 3600;
+const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
+async function dashGate(env, request) {
+  const key = `auth:${clientIp(request)}`;
+  const rec = (await kvGet(env, key)) || { n: 0, until: 0 };
+  if (rec.until > Date.now()) return json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
+  if (dashAuthorized(env, request)) return null;
+  if (request.headers.get("authorization")) {
+    rec.n += 1;
+    if (rec.n >= FAIL_LIMIT) { rec.until = Date.now() + LOCK_SECONDS * 1000; rec.n = 0; }
+    await env.SOCIAL.put(key, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS });
+  }
+  return dashDenied(env);
+}
 
 const dashDenied = (env) =>
   env.DASHBOARD_PASSWORD
@@ -840,7 +857,8 @@ export default {
     // Кнопка «Обновить» на дашборде и на странице /admin/ сайта: синхронизировать сеть (или все) и пересобрать сайт
     if (head === "refresh") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
-      if (!dashAuthorized(env, request)) return dashDenied(env);
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
       // Формы только с дашборда (same-origin) и с сайта (same-site: daetotyoma.com → social.daetotyoma.com); чужим сайтам — нет
       const site = request.headers.get("sec-fetch-site");
       if (site && !["same-origin", "same-site", "none"].includes(site)) return json({ error: "cross-site" }, 403);
@@ -878,7 +896,8 @@ export default {
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
     if (head === "dashboard" || (head === "youtube" && tail === "analytics.json")) {
-      if (!dashAuthorized(env, request)) return dashDenied(env);
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
       const analytics = await kvGet(env, "youtube:analytics");
       if (head === "youtube") return analytics ? json(analytics) : json({ error: "not connected" }, 404);
       const statuses = Object.fromEntries(await Promise.all(PLATFORMS.map(async (p) => [p, await kvGet(env, `${p}:status`)])));

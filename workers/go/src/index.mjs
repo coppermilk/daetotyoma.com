@@ -21,6 +21,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, slug TEXT NOT NULL, country TEXT, region TEXT, city TEXT, referrer TEXT, app TEXT, device TEXT, os TEXT, lang TEXT, bot INTEGER NOT NULL DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS clicks_slug_ts ON clicks (slug, ts)",
   "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
+  "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
 ];
 let schemaReady = null;
 const ensureSchema = (env) => (schemaReady ??= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((err) => { schemaReady = null; throw err; }));
@@ -39,8 +40,26 @@ const APP_NAMES = { tiktok: "TikTok", instagram: "Instagram", facebook: "Faceboo
 const DEVICE_NAMES = { phone: "телефон", tablet: "планшет", desktop: "компьютер" };
 
 const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
-const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-const PAGE_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'" };
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
+const PAGE_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'" };
+
+// Перебор пароля и токена: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (счётчик в D1).
+// Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является.
+const FAIL_LIMIT = 10, LOCK_SECONDS = 3600;
+const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
+async function gate(env, request, check) {
+  const ip = clientIp(request), now = Date.now();
+  const rec = (await env.DB.prepare("SELECT n, until FROM auth_fail WHERE ip = ?").bind(ip).first()) || { n: 0, until: 0 };
+  if (rec.until > now) return { locked: true };
+  if (check(env, request)) return { ok: true };
+  if (request.headers.get("authorization")) {
+    let n = rec.n + 1, until = 0;
+    if (n >= FAIL_LIMIT) { until = now + LOCK_SECONDS * 1000; n = 0; }
+    await env.DB.prepare("INSERT INTO auth_fail (ip, n, until, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(ip) DO UPDATE SET n = ?2, until = ?3, at = ?4").bind(ip, n, until, now).run();
+  }
+  return { ok: false };
+}
+const tooMany = () => json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
 
 // ---------- переходы ----------
 
@@ -200,8 +219,10 @@ async function linkSummary(env, slug) {
 }
 
 async function api(request, env, url) {
-  if (!apiAuthorized(env, request)) return json({ error: "unauthorized" }, 401);
   await ensureSchema(env);
+  const g = await gate(env, request, apiAuthorized);
+  if (g.locked) return tooMany();
+  if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const slug = parts[2] ? slugOf(parts[2]) : null;
@@ -326,8 +347,10 @@ async function exportCsv(env, slug) {
 const statsJson = async (env) => json({ generated_at: new Date().toISOString(), links: await linkRows(env) });
 
 async function admin(request, env, url) {
-  if (!authorized(env, request)) return denied(env);
   await ensureSchema(env);
+  const g = await gate(env, request, authorized);
+  if (g.locked) return tooMany();
+  if (!g.ok) return denied(env);
   const parts = url.pathname.split("/").filter(Boolean); // ["_admin", ...]
   if (request.method === "POST") {
     const site = request.headers.get("sec-fetch-site");
@@ -374,6 +397,9 @@ export default {
 
   // Раз в сутки: записи о переходах старше RETENTION_DAYS удаляются
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(ensureSchema(env).then(() => env.DB.prepare("DELETE FROM clicks WHERE ts < ?").bind(new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString()).run()));
+    ctx.waitUntil(ensureSchema(env).then(() => env.DB.batch([
+      env.DB.prepare("DELETE FROM clicks WHERE ts < ?").bind(new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString()),
+      env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000),
+    ])));
   },
 };
