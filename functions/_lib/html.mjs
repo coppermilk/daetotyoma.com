@@ -88,6 +88,35 @@ export function authorized(env, request) {
     return safeEqual(given, env.DASHBOARD_PASSWORD);
   } catch { return false; }
 }
+// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — 429 на LOCK_SECONDS. Счётчик — в KV, если к проекту Pages
+// привязано пространство ADMIN_KV (глобально), иначе в кэше Cloudflare этого дата-центра (без настройки, но счётчик свой у
+// каждого дата-центра). Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру попыткой не является.
+const FAIL_LIMIT = 10, LOCK_SECONDS = 3600;
+const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
+const cacheKey = (ip) => new Request(`https://admin-throttle.invalid/${encodeURIComponent(ip)}`);
+async function readFails(env, ip) {
+  if (env.ADMIN_KV) return (await env.ADMIN_KV.get(`auth:${ip}`, "json")) || { n: 0, until: 0 };
+  const hit = await caches.default.match(cacheKey(ip)).catch(() => null);
+  return hit ? await hit.json().catch(() => ({ n: 0, until: 0 })) : { n: 0, until: 0 };
+}
+async function writeFails(env, ip, rec) {
+  if (env.ADMIN_KV) return env.ADMIN_KV.put(`auth:${ip}`, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS });
+  await caches.default.put(cacheKey(ip), new Response(JSON.stringify(rec), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` } })).catch(() => {});
+}
+/** null — можно работать; иначе готовый ответ (401 или 429). */
+export async function gate(env, request) {
+  const ip = clientIp(request);
+  const rec = await readFails(env, ip);
+  if (rec.until > Date.now()) return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
+  if (authorized(env, request)) return null;
+  if (request.headers.get("authorization")) {
+    rec.n += 1;
+    if (rec.n >= FAIL_LIMIT) { rec.until = Date.now() + LOCK_SECONDS * 1000; rec.n = 0; }
+    await writeFails(env, ip, rec);
+  }
+  return denied(env);
+}
+
 export const denied = (env) => env.DASHBOARD_PASSWORD
   ? text("Нужен пароль админки (имя пользователя любое)", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' })
   : text("Задайте секрет DASHBOARD_PASSWORD в переменных проекта Pages (Settings → Variables and Secrets)", 503);

@@ -4,8 +4,9 @@
 //   /admin/links       Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
 //   /admin/youtube     YouTube: аналитика канала из воркера social
 // Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
+// После 10 неверных паролей с одного IP — 429 на час (KV ADMIN_KV, если привязано к проекту, иначе кэш дата-центра).
 // Статические файлы под /admin/ (videos/, videos.csv, videos.json, data.json) отдаются после проверки пароля через ASSETS.
-import { authorized, denied, page, back, text, call, socialUrl, goUrl, basicAuth, esc } from "../_lib/html.mjs";
+import { gate, page, back, text, call, socialUrl, goUrl, basicAuth, esc } from "../_lib/html.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { youtubePage } from "../_lib/youtube.mjs";
@@ -15,7 +16,8 @@ const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json)(\/.*)?$/;
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (!authorized(env, request)) return denied(env);
+  const blocked = await gate(env, request);
+  if (blocked) return blocked;
   const sub = path.slice("/admin".length) || "/";
   const social = socialUrl(env), go = goUrl(env);
   const host = go.replace(/^https?:\/\//, "");
@@ -30,8 +32,11 @@ export async function onRequest({ request, env }) {
   }
 
   if (request.method === "POST") {
+    // Формы только со своих страниц: чужой сайт не сможет нажать «Обновить» или удалить ссылку паролем из кэша браузера
     const site = request.headers.get("sec-fetch-site");
     if (site && site !== "same-origin" && site !== "none") return text("cross-site", 403);
+    const origin = request.headers.get("origin");
+    if (origin && origin !== url.origin) return text("origin", 403);
     const form = await request.formData().catch(() => null);
     if (sub === "/refresh") {
       const platform = String(form?.get("platform") || "all");
