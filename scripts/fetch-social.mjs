@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Шаг сборки (prebuild): ленты Instagram и Pinterest от воркера social.daetotyoma.com → src/data/instagram.json
-// и src/data/pinterest.json; картинки пинов скачиваются в public/images/pinterest/<id>.webp (у Pinterest ссылки
-// на картинки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
+// Шаг сборки (prebuild): ленты Instagram, Pinterest и YouTube от воркера social.daetotyoma.com → src/data/instagram.json,
+// src/data/pinterest.json и src/data/youtube.json; картинки пинов скачиваются в public/images/pinterest/<id>.webp (у Pinterest
+// ссылки на картинки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
 // Адрес воркера можно подменить переменной SOCIAL_FEED_URL. Что с этими данными делать на страницах — см. docs/SOCIAL.md.
 
 import fs from "node:fs/promises";
@@ -21,7 +21,11 @@ const IG_MAX_DOWNLOADS = 0;   // обложки рилсов на страниц
 
 const log = (...a) => console.log("[social]", ...a);
 const warn = (...a) => console.warn("[social] ⚠️", ...a);
-const empty = { instagram: { fetched_at: null, user: null, items: [] }, pinterest: { fetched_at: null, user: null, boards: [] } };
+const empty = {
+  instagram: { fetched_at: null, user: null, items: [] },
+  pinterest: { fetched_at: null, user: null, boards: [] },
+  youtube: { fetched_at: null, channel: null, items: [] },
+};
 
 async function keepOld(platform, reason) {
   warn(`${platform}: ${reason} — оставляю прошлые данные`);
@@ -96,14 +100,14 @@ const saveIgThumbs = (feed) =>
     apply: (i, r) => { i.thumbnail_src = r?.src ?? null; i.thumbnail_width = r?.width ?? null; i.thumbnail_height = r?.height ?? null; },
   });
 
-for (const platform of ["instagram", "pinterest"]) {
+for (const platform of ["instagram", "pinterest", "youtube"]) {
   try {
     const feed = await fetchFeed(platform);
     if (platform === "pinterest") await savePinImages(feed);
     if (platform === "instagram") await saveIgThumbs(feed);
     await fs.mkdir(DATA_DIR, { recursive: true });
     await fs.writeFile(path.join(DATA_DIR, `${platform}.json`), JSON.stringify(feed, null, 2));
-    const count = platform === "instagram" ? feed.items.length : feed.boards.reduce((s, b) => s + b.pins.length, 0);
+    const count = platform === "pinterest" ? feed.boards.reduce((s, b) => s + b.pins.length, 0) : feed.items.length;
     log(`${platform}: ${count} элементов, данные от ${feed.fetched_at}`);
   } catch (err) {
     await keepOld(platform, err.message);

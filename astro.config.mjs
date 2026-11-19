@@ -5,7 +5,7 @@ import sitemap from '@astrojs/sitemap';
 // Домен по имени репозитория; если он другой — поменять только эту строку.
 export default defineConfig({
   site: 'https://daetotyoma.com',
-  integrations: [sitemap()],
+  integrations: [sitemap({ filter: (page) => !page.includes('/admin/') })], // служебная /admin/ в карту сайта не попадает
   // Обложки YouTube скачиваются при сборке и отдаются с нашего домена (без запросов к Google со страницы)
   image: { remotePatterns: [{ protocol: 'https', hostname: 'i.ytimg.com' }] },
   // Скрипты всегда внешними файлами, а не инлайном: так работает строгая Content-Security-Policy (script-src 'self')

@@ -5,29 +5,47 @@ import { fetchShorts } from './youtube';
 
 /**
  * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels.
- * Места в топе делятся между сетями по весам из data/platforms.json (минимум одно место сети, где есть ролики),
- * внутри сети — самые популярные по просмотрам; одинаковые названия (один скетч в нескольких сетях) схлопываются:
- * ролик остаётся у сети с большим весом. Сети на странице чередуются по весу.
+ * По решению Тёмы — просто самые популярные по просмотрам среди всех сетей, без квот и «минимум одного места на сеть»:
+ * если у сети нет сильных роликов, её в топе не будет. Один скетч, выложенный в несколько сетей, показывается один раз —
+ * копией с наибольшими просмотрами (остальные копии подклеиваются к ней и на страницу не попадают).
+ *
+ * Копии ищутся по названию без хештегов, но у рубрик название повторяется («Если бы я учился в Хогвартсе» — больше
+ * десяти разных выпусков), поэтому копия должна ещё:
+ *  - выйти в пределах `dedupe_days` дней (все сети Тёма обычно заполняет в один день);
+ *  - совпасть по длительности с точностью до 2 с, если она известна у обоих (TikTok и YouTube её отдают) — так разные
+ *    выпуски рубрики не склеиваются;
+ *  - у Instagram длительности нет — сравниваются хештеги (у копий они совпадают один в один, у разных выпусков разные),
+ *    а если хештегов нет, хватает названия и даты. Из нескольких кандидатов берётся ближайший по дате, по одному на сеть.
+ * Веса из data/platforms.json — множители просмотров (1 = как есть), на случай если какую-то сеть надо приподнять.
  */
 export type Platform = 'tiktok' | 'youtube' | 'instagram';
-export interface Poster { src: string; width?: number | null; height?: number | null }
 export interface Short {
   platform: Platform;
   id: string;
   title: string;
-  key: string;           // ключ названия для склейки дублей
+  key: string;             // название без хештегов, упоминаний и знаков — по нему ищутся копии
+  tags: string[];          // хештеги без «#», в нижнем регистре, ё = е, по алфавиту
   views: number;
   likes: number | null;
   published: string | null;
-  url: string;           // страница ролика в соцсети
-  embed: string;         // адрес плеера
-  poster: Poster | null; // кадр-обложка на сайте (сейчас на страницах не используется: только оригинальные плееры)
-  score: number;
+  duration: number | null; // секунды, если сеть их отдаёт (TikTok, YouTube)
+  url: string;             // страница ролика в соцсети
+  embed: string;           // адрес плеера
+  score: number;           // просмотры × вес сети
+  also: Platform[];        // где ещё выложен этот скетч (копии с меньшими просмотрами)
 }
-export interface ShortsResult { items: Short[]; counts: Partial<Record<Platform, number>>; platforms: Platform[]; total: number }
+export interface ShortsResult {
+  items: Short[];                            // топ, самые популярные первыми
+  counts: Partial<Record<Platform, number>>; // сколько роликов было в каждой сети (вместе с копиями)
+  platforms: Platform[];                     // сети, из которых были ролики
+  total: number;                             // разных скетчей после склейки копий
+}
 
 const cfg = platformsJson.shorts;
 export const PLATFORM_NAMES: Record<string, string> = platformsJson.names;
+const DAY = 86_400_000;
+const DURATION_TOLERANCE = 2; // секунд
+const MIN_KEY = 4;            // слишком короткое название («ха») копией не считаем
 
 /** «TikTok», «TikTok и YouTube», «TikTok, YouTube и Instagram». */
 export function listPlatforms(platforms: string[]): string {
@@ -48,8 +66,35 @@ export function titleKey(title: string): string {
     .replace(/\s+/g, ' ');
 }
 
-export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {
-  const weights = cfg.weights as Record<Platform, number>;
+const normTag = (t: string) => t.replace(/^#/, '').toLowerCase().replace(/ё/g, 'е');
+
+/** Хештеги ролика: из готового списка сети или из текста; без «#», в нижнем регистре, без повторов, по алфавиту. */
+export function hashtags(text: string, given?: string[] | null): string[] {
+  const list = given?.length ? given.map(normTag) : [...(text || '').matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => normTag(m[1]));
+  return [...new Set(list)].sort();
+}
+
+const time = (s: Short) => (s.published ? Date.parse(s.published) || 0 : 0);
+
+/** Тот же скетч в другой сети (или явный повтор в той же)? Правила — в шапке файла. */
+export function sameSketch(a: Short, b: Short, days: number = cfg.dedupe_days ?? 14): boolean {
+  if (a.key !== b.key || a.key.length < MIN_KEY) return false;
+  const ta = time(a), tb = time(b);
+  if (ta && tb && Math.abs(ta - tb) > days * DAY) return false;
+  if (a.duration != null && b.duration != null) return Math.abs(a.duration - b.duration) <= DURATION_TOLERANCE;
+  if (a.platform === b.platform) return false; // внутри одной сети без длительности повтор не отличить от нового выпуска
+  if (a.tags.length && b.tags.length) return a.tags.join(' ') === b.tags.join(' ');
+  return true;
+}
+
+/** Чем меньше, тем вероятнее копия: разница в днях, при равенстве — в секундах. */
+const distance = (a: Short, b: Short) =>
+  (Math.abs(time(a) - time(b)) / DAY) * 1000 + (a.duration != null && b.duration != null ? Math.abs(a.duration - b.duration) : 0);
+
+/** Собрать все короткие ролики из лент в одном формате. */
+async function collect(): Promise<{ items: Short[]; counts: Partial<Record<Platform, number>> }> {
+  const weights = cfg.weights as Partial<Record<Platform, number>>;
+  const weight = (p: Platform) => weights[p] ?? 1;
   const items: Short[] = [];
   const counts: Partial<Record<Platform, number>> = {};
 
@@ -62,13 +107,15 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
         id: v.id,
         title: v.title,
         key: titleKey(v.title || v.description),
+        tags: hashtags(v.title || v.description, v.hashtags),
         views: v.views ?? 0,
-        likes: v.likes,
-        published: v.created_at,
+        likes: v.likes ?? null,
+        published: v.created_at || null,
+        duration: v.duration ?? null,
         url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
         embed: `https://www.tiktok.com/player/v1/${v.id}?rel=0`,
-        poster: v.cover ? { src: v.cover, width: v.cover_width, height: v.cover_height } : null,
-        score: 0,
+        score: (v.views ?? 0) * weight('tiktok'),
+        also: [],
       });
     }
   }
@@ -82,13 +129,15 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
         id: v.id,
         title: v.title,
         key: titleKey(v.title),
+        tags: hashtags(v.title),
         views: v.views ?? 0,
         likes: null,
-        published: v.published,
+        published: v.published || null,
+        duration: v.seconds ?? null,
         url: `https://www.youtube.com/shorts/${v.id}`,
         embed: `https://www.youtube-nocookie.com/embed/${v.id}?rel=0`,
-        poster: null,
-        score: 0,
+        score: (v.views ?? 0) * weight('youtube'),
+        also: [],
       });
     }
   }
@@ -103,77 +152,52 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
         id: i.id,
         title: i.title,
         key: titleKey(i.title || i.caption),
-        views: i.views ?? 0, // без insights просмотров нет — такой ролик в топ не попадёт
+        tags: hashtags(i.caption, i.hashtags),
+        views: i.views ?? 0, // без insights просмотров нет — такой ролик в топ не попадёт, но копией учтётся
         likes: i.likes,
         published: i.timestamp,
+        duration: null,
         url: i.permalink ?? `https://www.instagram.com/reel/${i.shortcode}/`,
         embed: igEmbedUrl(i)!,
-        poster: i.thumbnail_src ? { src: i.thumbnail_src, width: i.thumbnail_width, height: i.thumbnail_height } : null,
-        score: 0,
+        score: (i.views ?? 0) * weight('instagram'),
+        also: [],
       });
     }
   }
+  return { items, counts };
+}
 
-  // Сети по убыванию веса (при равных — порядок в platforms.json); внутри сети — по просмотрам, без просмотров — по лайкам
-  const order = (Object.keys(weights) as Platform[]).filter((p) => counts[p]).sort((a, b) => (weights[b] ?? 1) - (weights[a] ?? 1));
-  const byPlatform = new Map<Platform, Short[]>();
-  for (const p of order) {
-    byPlatform.set(p, items.filter((i) => i.platform === p && (i.views > 0 || (i.likes ?? 0) > 0)).sort((a, b) => b.views - a.views || (b.likes ?? 0) - (a.likes ?? 0)));
-  }
+export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {
+  const { items, counts } = await collect();
 
-  // Квоты: доля по весу, минимум одно место, остаток — по наибольшим дробным частям, не больше, чем есть роликов
-  const totalW = order.reduce((s, p) => s + (weights[p] ?? 1), 0);
-  const quota = new Map<Platform, number>();
-  const exact = new Map<Platform, number>();
-  for (const p of order) {
-    const available = byPlatform.get(p)!.length;
-    exact.set(p, (limit * (weights[p] ?? 1)) / totalW);
-    quota.set(p, Math.min(available, Math.max(1, Math.floor(exact.get(p)!))));
-  }
-  let rest = limit - [...quota.values()].reduce((s, n) => s + n, 0);
-  while (rest > 0) {
-    const next = order.filter((p) => quota.get(p)! < byPlatform.get(p)!.length).sort((a, b) => (exact.get(b)! - quota.get(b)!) - (exact.get(a)! - quota.get(a)!))[0];
-    if (!next) break;
-    quota.set(next, quota.get(next)! + 1);
-    rest--;
-  }
-  while (rest < 0) { // лимит меньше числа сетей: убираем места у самых лёгких
-    const last = [...order].reverse().find((p) => quota.get(p)! > 0);
-    if (!last) break;
-    quota.set(last, quota.get(last)! - 1);
-    rest++;
+  // Самые популярные первыми: они и будут «оригиналами», к которым подклеиваются копии послабее
+  items.sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a));
+  const byKey = new Map<string, Short[]>();
+  for (const it of items) {
+    if (it.key.length < MIN_KEY) continue;
+    const list = byKey.get(it.key) ?? [];
+    list.push(it);
+    byKey.set(it.key, list);
   }
 
-  // Набор: сеть за сетью по весу, одинаковые названия пропускаем; недобор отдаём следующим сетям
-  const seen = new Set<string>();
-  const picked = new Map<Platform, Short[]>();
-  const take = (p: Platform, n: number) => {
-    const out = picked.get(p) ?? [];
-    for (const it of byPlatform.get(p)!) {
-      if (out.length >= n) break;
-      if (out.includes(it)) continue;
-      if (cfg.dedupe_titles && it.key.length >= 4) {
-        if (seen.has(it.key)) continue;
-        seen.add(it.key);
+  const claimed = new Set<Short>();
+  const unique: Short[] = [];
+  for (const a of items) {
+    if (claimed.has(a)) continue;
+    claimed.add(a);
+    if (cfg.dedupe_titles) {
+      const taken = new Set<Platform>(); // по одной копии на сеть — ближайшей по дате
+      const copies = (byKey.get(a.key) ?? []).filter((b) => !claimed.has(b) && sameSketch(a, b)).sort((x, y) => distance(a, x) - distance(a, y));
+      for (const b of copies) {
+        if (taken.has(b.platform)) continue;
+        taken.add(b.platform);
+        claimed.add(b);
+        if (b.platform !== a.platform && !a.also.includes(b.platform)) a.also.push(b.platform);
       }
-      out.push(it);
     }
-    picked.set(p, out);
-  };
-  for (const p of order) take(p, quota.get(p)!);
-  let short = limit - [...picked.values()].reduce((s, a) => s + a.length, 0);
-  for (const p of order) {
-    if (short <= 0) break;
-    const before = picked.get(p)!.length;
-    take(p, before + short);
-    short -= picked.get(p)!.length - before;
+    unique.push(a);
   }
 
-  // Порядок на странице: чередование по долям (у каждой сети свои ролики по убыванию популярности)
-  const list = order
-    .flatMap((p) => picked.get(p)!.map((it, i, arr) => ({ it, pos: (i + 1) / arr.length, w: weights[p] ?? 1 })))
-    .sort((a, b) => a.pos - b.pos || b.w - a.w)
-    .map((x) => ({ ...x.it, score: x.it.views }));
   const platforms = Object.keys(counts) as Platform[];
-  return { items: list.slice(0, limit), counts, platforms, total: Object.values(counts).reduce((s, n) => s + (n ?? 0), 0) };
+  return { items: unique.filter((s) => s.views > 0).slice(0, limit), counts, platforms, total: unique.length };
 }

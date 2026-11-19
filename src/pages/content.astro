@@ -15,8 +15,8 @@ const LONG = 3;
 
 const youtube = await fetchLongVideos(LONG);
 
-// Короткие: общий топ TikTok + YouTube Shorts + Instagram по весам из data/platforms.json (src/lib/shorts.ts);
-// пока лент нет (локально) — самые популярные из ручного списка data/videos.json.
+// Короткие: общий топ TikTok + YouTube Shorts + Instagram — самые популярные по просмотрам среди всех сетей, один скетч
+// один раз (src/lib/shorts.ts, настройки в data/platforms.json); пока лент нет (локально) — ручной список data/videos.json.
 const ranked = await rankShorts();
 const shorts = ranked.items.length
   ? ranked.items
@@ -24,7 +24,7 @@ const shorts = ranked.items.length
 const shortsKicker = ranked.items.length
   ? `самые популярные из ${ranked.total} видео в ${listPlatforms(ranked.platforms)}`
   : 'самые популярные скетчи в TikTok';
-if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views}`).join(' ')} из ${JSON.stringify(ranked.counts)}`);
+if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
 ---
 <BaseLayout
   title="Контент"
