@@ -10,25 +10,31 @@ const TOKEN = (process.env.GO_API_TOKEN || '').trim();
 const PASSWORD = (process.env.DASHBOARD_PASSWORD || '').trim(); // тот же пароль, что у админки — воркер go его тоже принимает
 const AUTH = TOKEN ? `Bearer ${TOKEN}` : PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';
 
-let memo: Promise<Map<string, GoLink>> | null = null;
+let listMemo: Promise<GoLink[]> | null = null;
 
-/** Ссылки по источнику («tiktok:7689…», «youtube:abc», «instagram:1813…», «pinterest:1010…»). */
-export function shortLinks(): Promise<Map<string, GoLink>> {
-  memo ??= (async () => {
-    const map = new Map<string, GoLink>();
-    if (!AUTH) return map;
+/** Все короткие ссылки (один запрос за сборку): для снимка /admin/links.json и для карты по источникам. */
+export function allShortLinks(): Promise<GoLink[]> {
+  listMemo ??= (async () => {
+    if (!AUTH) return [];
     try {
       const res = await fetch(`${BASE}/api/links`, { headers: { Authorization: AUTH }, signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { links: GoLink[] };
-      for (const l of data.links) if (l.source) map.set(l.source, l);
-      console.log(`[go] коротких ссылок: ${data.links.length}, на ролики: ${map.size}`);
+      console.log(`[go] коротких ссылок: ${data.links.length}`);
+      return data.links;
     } catch (e) {
       console.warn(`[go] ссылки не получены: ${(e as Error).message}`);
+      return [];
     }
-    return map;
   })();
-  return memo;
+  return listMemo;
+}
+
+/** Ссылки по источнику («tiktok:7689…», «youtube:abc», «instagram:Df7f…», «pinterest:1010…»). */
+export async function shortLinks(): Promise<Map<string, GoLink>> {
+  const map = new Map<string, GoLink>();
+  for (const l of await allShortLinks()) if (l.source) map.set(l.source, l);
+  return map;
 }
 
 export const GO_HOST = BASE.replace(/^https?:\/\//, '');

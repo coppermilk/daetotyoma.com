@@ -7,7 +7,7 @@ workers_dev = false
 routes = [{ pattern = "go.daetotyoma.com", custom_domain = true }]
 
 [triggers]
-crons = ["0 2 * * *"]   # раз в сутки удалять записи о переходах старше 400 дней
+crons = ["0 2 * * *"]   # раз в сутки чистить старые записи о попытках входа; переходы по ссылкам не удаляются никогда
 
 [vars]
 SITE_URL = "https://daetotyoma.com"

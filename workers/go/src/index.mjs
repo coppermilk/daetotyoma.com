@@ -6,13 +6,15 @@
 // пометку «бот» для превью-ботов мессенджеров и поисковиков. IP-адрес, User-Agent целиком и куки не сохраняем.
 // Своей админки у воркера нет: раздел «Ссылки» в админке сайта daetotyoma.com/admin/links ходит в API (/api/links,
 // /api/links/<имя>, /api/sync, /api/export.csv) под паролем DASHBOARD_PASSWORD; боты — с токеном API_TOKEN.
+// Восстановление: имена детерминированы (при занятости — хвост от ключа ролика, а не порядковый номер), есть адреса по id
+// (/t/<id>, /y/<id>, /i/<код>, /p/<id>), которые работают без базы, и POST /api/import для снимка /admin/links.json.
 // Ссылка на видео «в две стороны»: POST /api/links с адресом ролика сначала ищет уже существующую ссылку на этот ролик
 // (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу, с именем из названия (tt-…, yt-…).
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
-const RETENTION_DAYS = 400; // записи о переходах старше удаляются (cron в wrangler.toml); так и написано в /privacy/ сайта
+// Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
 const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
@@ -141,7 +143,21 @@ const denied = (env) => env.DASHBOARD_PASSWORD
   : text("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", 503);
 
 const slugOf = (s) => String(s || "").trim().toLowerCase().replace(/^\/+|\/+$/g, "");
-const randomSlug = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+const randomSlug = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => ALPHABET[b % 31]).join("");
+/** Короткий детерминированный хвост из строки (SHA-256 → 4 знака): имена восстанавливаются заново одинаково. */
+async function shortHash(str, len = 4) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)));
+  return Array.from(bytes.slice(0, len), (b) => ALPHABET[b % 31]).join("");
+}
+/** Свободное имя: само имя, при занятости — с детерминированным хвостом от ключа ролика (не «-2», который зависит от порядка). */
+async function freeSlug(base, key, isTaken) {
+  if (!RESERVED.has(base) && !(await isTaken(base))) return base;
+  const tail = await shortHash(key);
+  let slug = `${base.slice(0, 40 - tail.length - 1)}-${tail}`;
+  for (let n = 2; RESERVED.has(slug) || (await isTaken(slug)); n++) slug = `${base.slice(0, 40 - tail.length - 3)}-${tail}${n}`;
+  return slug;
+}
 const safeEqual = (a, b) => {
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let diff = x.length ^ y.length;
@@ -177,10 +193,7 @@ async function createLink(env, input) {
   const main = await env.DB.prepare("SELECT slug, url, note, created_at FROM links WHERE source = ?").bind(t.source).first();
   if (!slug && input.reuse !== false && main) return { slug: main.slug, url: main.url, note: main.note, created_at: main.created_at, source: t.source, existing: true };
   const note = String(input.note || "").trim().slice(0, 120) || (t.platform ? `${SOURCE_NAMES[t.platform]} · ${await feedTitle(env, t.source).catch(() => null) || t.id}`.slice(0, 120) : "");
-  if (!slug) {
-    slug = await suggestSlug(env, t);
-    for (let n = 2; RESERVED.has(slug) || (await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first()); n++) slug = `${slug.replace(/-\d+$/, "")}-${n}`;
-  }
+  if (!slug) slug = await freeSlug(await suggestSlug(env, t), t.source, async (x) => !!(await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(x).first()));
   const exists = await env.DB.prepare("SELECT created_at, source FROM links WHERE slug = ?").bind(slug).first();
   const created_at = exists?.created_at || new Date().toISOString();
   const isMain = !main || main.slug === slug; // основная ссылка ролика — одна; остальные (своё имя, reuse:false) без source
@@ -334,8 +347,7 @@ async function syncFromFeeds(env) {
       if (old.url !== it.url || old.note !== note) updates.push(env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(it.url, note, old.slug));
       continue;
     }
-    let slug = slugFromTitle(SOURCES[platform], it.title, it.source.split(":")[1]);
-    for (let n = 2; taken.has(slug) || RESERVED.has(slug); n++) slug = `${slug.replace(/-\d+$/, "")}-${n}`;
+    const slug = await freeSlug(slugFromTitle(SOURCES[platform], it.title, it.source.split(":")[1]), it.source, async (x) => taken.has(x));
     taken.add(slug);
     inserts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, it.url, note, it.published || new Date().toISOString(), it.source));
   }
@@ -404,6 +416,29 @@ async function api(request, env, url) {
     return json(await syncFromFeeds(env));
   }
   if (parts[1] === "export.csv" && parts.length === 2) return exportCsv(env, null);
+  if (parts[1] === "import" && parts.length === 2) {
+    // Восстановление из снимка (например, /admin/links.json со сборки сайта): добавляются только отсутствующие имена
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const body = await request.json().catch(() => null);
+    const list = Array.isArray(body?.links) ? body.links : null;
+    if (!list) return json({ error: "Нужен JSON {\"links\": [{slug, url, note?, source?, created_at?}]}" }, 400);
+    const existing = new Set((await env.DB.prepare("SELECT slug FROM links").all()).results.map((r) => r.slug));
+    const sources = new Set((await env.DB.prepare("SELECT source FROM links WHERE source IS NOT NULL").all()).results.map((r) => r.source));
+    const stmts = [];
+    let skipped = 0;
+    for (const l of list) {
+      const slug = slugOf(l.slug);
+      let ok = SLUG_RE.test(slug) && !RESERVED.has(slug) && !existing.has(slug) && /^https?:\/\//.test(String(l.url || ""));
+      if (!ok) { skipped++; continue; }
+      const source = l.source && !sources.has(l.source) ? String(l.source) : null;
+      if (source) sources.add(source);
+      existing.add(slug);
+      stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, String(l.url), String(l.note || "").slice(0, 120), l.created_at || new Date().toISOString(), source));
+    }
+    for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+    linkCache.clear();
+    return json({ imported: stmts.length, skipped });
+  }
   if (parts[1] === "links" && parts[3] === "clicks.csv") return exportCsv(env, slugOf(parts[2]));
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const slug = parts[2] ? slugOf(parts[2]) : null;
@@ -453,16 +488,23 @@ export default {
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
     if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
+    // Детерминированные адреса по id ролика (их можно восстановить без базы): /t/<id TikTok>, /y/<id YouTube>,
+    // /i/<код Instagram>, /p/<id Pinterest>. Ссылка на ролик находится или заводится, переход считается у неё.
+    const alias = path.match(/^\/(t|y|i|p)\/([\w-]{1,40})$/);
+    if (alias) {
+      const target = { t: `https://www.tiktok.com/@da_eto_tyoma/video/${alias[2]}`, y: `https://www.youtube.com/watch?v=${alias[2]}`, i: `https://www.instagram.com/reel/${alias[2]}/`, p: `https://www.pinterest.com/pin/${alias[2]}/` }[alias[1]];
+      await ensureSchema(env);
+      const r = await createLink(env, { url: target }).catch(() => null);
+      if (!r || r.error) return notFound(env);
+      return redirect(request, env, ctx, r.slug);
+    }
     const slug = path.slice(1).toLowerCase();
     if (!SLUG_RE.test(slug)) return notFound(env);
     return redirect(request, env, ctx, slug);
   },
 
-  // Раз в сутки: чистка переходов старше RETENTION_DAYS и старых записей о попытках входа
+  // Раз в сутки: только старые записи о попытках входа. Переходы по ссылкам не удаляются никогда.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(ensureSchema(env).then(() => env.DB.batch([
-      env.DB.prepare("DELETE FROM clicks WHERE ts < ?").bind(new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString()),
-      env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000),
-    ])));
+    ctx.waitUntil(ensureSchema(env).then(() => env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run()));
   },
 };
