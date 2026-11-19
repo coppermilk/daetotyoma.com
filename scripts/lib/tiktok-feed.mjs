@@ -1,4 +1,5 @@
-// Чистая логика плагина: нормализация роликов, подборки по правилам, обложки в webp.
+// Лента TikTok → данные для страниц: нормализация роликов, подборки по правилам (tiktok-rules.json), обложки в webp.
+// Используется шагом сборки scripts/fetch-tiktok.mjs (раньше — плагином Netlify).
 import fs from "node:fs/promises";
 import path from "node:path";
 

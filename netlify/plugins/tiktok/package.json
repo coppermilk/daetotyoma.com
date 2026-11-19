@@ -1,6 +1,0 @@
-{
-  "name": "netlify-plugin-tiktok-feed",
-  "private": true,
-  "type": "module",
-  "main": "index.js"
-}

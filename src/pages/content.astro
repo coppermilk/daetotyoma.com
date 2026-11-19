@@ -17,7 +17,7 @@ const SHORT = 10; // самые популярные короткие видео
 
 const youtube = await fetchLongVideos(LONG); // без канала блок скрыт
 
-// Короткие: подборка top из src/data/tiktok.json (её пишет плагин Netlify из ленты TikTok, правила в tiktok-rules.json);
+// Короткие: подборка top из src/data/tiktok.json (её пишет шаг сборки scripts/fetch-tiktok.mjs из ленты воркера, правила в tiktok-rules.json);
 // пока TikTok не подключён и локально — самые популярные из ручного списка data/videos.json.
 const tiktok = loadTikTok();
 const top = tiktok?.collections.find((c) => c.id === 'top');

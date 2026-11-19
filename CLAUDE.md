@@ -119,14 +119,14 @@ MediaRow (ряд из одного-двух плееров по центру), C
   «Длинные видео» — три самых популярных с YouTube одно под другим (до 560px), «Короткие видео» — 10 самых популярных
   из TikTok по два плеера в ряд (до 367px, на телефоне в одну колонку), подписи разделов капсом красным по центру
   (`SectionLabel`), под плеерами ничего нет, как у Микаэлы (название и счётчик показывает сам плеер). Короткие берутся из `src/data/tiktok.json` (подборка `top`,
-  пишет плагин Netlify, см. ниже), а без него — самые популярные из `data/videos.json`. Обложки на этой странице не нужны:
+  пишет шаг сборки `scripts/fetch-tiktok.mjs`, см. ниже), а без него — самые популярные из `data/videos.json`. Обложки на этой странице не нужны:
   плеер показывает свой кадр.
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
-- Заголовки хостинга: `public/_headers` (Netlify, Cloudflare Pages) и `vercel.json`; редиректы старых адресов — `public/_redirects` и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
+- Заголовки хостинга: `public/_headers` (Cloudflare Pages; формат тот же у Netlify) и `vercel.json`; редиректы старых адресов — `public/_redirects` и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
 - Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.
-- Деплой: `netlify.toml` с настройками сборки, `docs/DEPLOY-AGENT.md` — инструкция для браузерного агента по Netlify (доступ, импорт, проверки, домен только по подтверждению).
+- Хостинг: Cloudflare Pages (сборка `npm run build`, папка `dist`, Node из `.nvmrc`), подробности и альтернативы в `docs/DEPLOY.md`.
 - Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
 - Остальные страницы тоже свёрстаны по раскладкам magicbymikaila.com (по просьбе Тёмы; эталоны `design/preview` для них — только
   тексты): «За кадром», «Премьеры» и «События» — блок за блоком: кадры (`PhotoGrid`), под ними ролики (`MediaRow` + `Player`),
@@ -141,15 +141,12 @@ MediaRow (ряд из одного-двух плееров по центру), C
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
 - Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
   никаких `<script is:inline>` и обработчиков в атрибутах; JSON-LD экранирует `<`; локальный сервер проверок применяет `dist/_headers`.
-  Плееры TikTok и YouTube — iframe только с хостов из `frame-src`. Секреты только в `.immich.env`, переменных окружения
-  хостинга и Netlify Blobs, в репозиторий не попадают.
+  Плееры TikTok и YouTube — iframe только с хостов из `frame-src`. Секреты только в `.immich.env` и в воркере Cloudflare,
+  в репозиторий не попадают.
 - Юридические страницы `/privacy/` и `/terms/` (нужны для приложения TikTok): ссылки в футере, почта из `data/links.json`, раздел про Display API и выжимка на английском.
-- TikTok автоматически (`docs/TIKTOK.md`): функции Netlify `netlify/functions/tiktok-{login,callback,daily}.mjs` (OAuth, токены
-  в Netlify Blobs, ежедневная пересборка по build hook), плагин `netlify/plugins/tiktok` пишет `src/data/tiktok.json` и обложки
-  в `public/images/tiktok/` (оба в .gitignore); правила подборок `tiktok-rules.json` (сейчас одна, `top`: самые популярные).
-  `src/lib/tiktok.ts` читает файл на «Скетчах»; без него — ручной список. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`,
-  `BUILD_HOOK_URL` только в переменных Netlify.
-- Cloudflare Pages (переезд, `docs/TIKTOK.md` → «Переезд на Cloudflare Pages»): ролики TikTok берёт шаг `prebuild`
-  (`scripts/fetch-tiktok.mjs`) у воркера `tiktok.daetotyoma.com` (`/login` — вход через TikTok, `/feed.json` — лента);
-  без воркера сборка идёт на прошлых данных. `public/_headers` и `public/_redirects` общие для Netlify и Cloudflare,
-  без комментариев внутри (Cloudflare их не ждёт).
+- TikTok автоматически (`docs/TIKTOK.md`): воркер `tiktok.daetotyoma.com` (Cloudflare Workers, код вне репозитория) хранит
+  токены, обновляет ленту каждое утро и отдаёт `/feed.json` (вход — `/login`, итог синхронизации — `/status`). Шаг `prebuild`
+  (`scripts/fetch-tiktok.mjs` + `scripts/lib/tiktok-feed.mjs`) собирает из ленты `src/data/tiktok.json` и обложки
+  `public/images/tiktok/` (оба в .gitignore) по правилам `tiktok-rules.json` (сейчас одна подборка `top`: самые популярные).
+  `src/lib/tiktok.ts` читает файл на «Контенте» и «Событиях»; без него — ручной список. Адрес ленты можно подменить
+  переменной `TIKTOK_FEED_URL`. `public/_headers` и `public/_redirects` без комментариев внутри (Cloudflare их не ждёт).

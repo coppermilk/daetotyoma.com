@@ -4,9 +4,9 @@ import type { Video } from './data';
 import { formatDate } from './format';
 
 /**
- * Данные TikTok для «Скетчей»: src/data/tiktok.json пишет плагин сборки Netlify (netlify/plugins/tiktok)
- * из ленты, которую функции tiktok-callback и tiktok-daily кладут в Netlify Blobs (см. docs/TIKTOK.md).
- * Локально и до подключения TikTok файла нет — страница берёт ручной список из data/videos.json.
+ * Данные TikTok для «Контента» и «Событий»: src/data/tiktok.json пишет шаг сборки scripts/fetch-tiktok.mjs
+ * из ленты воркера tiktok.daetotyoma.com (см. docs/TIKTOK.md).
+ * Без сети до воркера файла нет — страница берёт ручной список из data/videos.json.
  */
 export interface TikTokVideo {
   id: string;
