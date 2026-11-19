@@ -255,7 +255,7 @@ ${msg ? `<p class="msg">${esc(msg)}</p>` : ""}
 <p class="muted">Выгрузки: <a href="/_admin/export.csv">все переходы CSV</a> · <a href="/_admin/stats.json">итоги JSON</a>. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются.</p>
 <div class="card"><h2 style="margin-top:0">API для ботов</h2><p class="muted">Создать ссылку одним запросом (токен — секрет воркера API_TOKEN):</p>
 <pre>curl -X POST ${esc(url.origin)}/api/links -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@da_eto_tyoma/video/…","slug":"snape-tt","note":"TikTok, Снейп"}'</pre>
-<p class="muted">Ответ — JSON с полем <code>short</code>. Без <code>slug</code> имя придумается само; если ссылка на этот адрес уже есть, вернётся она (<code>"reuse": false</code> — завести новую). Ещё: <code>GET /api/links</code> — все ссылки с переходами, <code>GET /api/links/имя</code> — сводка, <code>DELETE /api/links/имя</code>.</p></div>`, env);
+<p class="muted">Ответ — JSON с полем <code>short</code>. Без <code>slug</code> имя придумается само; если ссылка на этот адрес уже есть, вернётся она (<code>"reuse": false</code> — завести новую). Ещё: <code>GET /api/links</code> — все ссылки с переходами, <code>GET /api/links/имя</code> — сводка, <code>DELETE /api/links/имя</code>. Подробно, по главам: <a href="${esc(siteUrl(env))}/developers/">страница для разработчиков</a>.</p></div>`, env);
 }
 
 function bars(items, labelOf, width = 760, maxBars = 31) {

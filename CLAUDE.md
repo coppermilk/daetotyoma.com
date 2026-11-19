@@ -204,6 +204,10 @@ MediaRow (ряд из одного-двух плееров по центру), C
   с `Authorization: Bearer <API_TOKEN>` (JSON `{url, slug?, note?, reuse?}` → `{short, …}`; без slug и при той же ссылке вернёт
   существующую), `GET /api/links`, `GET /api/links/<имя>`, `DELETE /api/links/<имя>`. Записи о переходах старше 400 дней удаляет
   cron. Раздел про ссылки есть в `/privacy/`.
+- Страница для разработчиков `/developers/` (`src/pages/developers.astro`; в меню нет, `noindex`, не в карте сайта): сокращатель
+  описан как книга по главам — зачем, путь перехода, поля записи, админка, API с таблицей запросов, примеры curl/Node/Python,
+  имена ссылок, лимиты, приватность, развёртывание, приложение про ленты и выгрузки сайта. Ссылки на неё — с `/admin/` и из
+  админки воркера go. При изменении API править и её.
 - Безопасность, аудит 19.11.2026 — `docs/SECURITY-AUDIT.md` (что исправлено, что нужно от Тёмы: Cloudflare Access на админки,
   rate limiting, секрет `FEED_TOKEN` + переменная сборки `SOCIAL_FEED_TOKEN`, снос старого воркера tiktok.daetotyoma.com).
   Ленты воркера social и `/status` при заданном `FEED_TOKEN` требуют `Authorization: Bearer` (шлют `scripts/fetch-*.mjs`) или пароль

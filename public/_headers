@@ -20,6 +20,10 @@
 /admin/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
+/developers
+  X-Robots-Tag: noindex, nofollow
+/developers/*
+  X-Robots-Tag: noindex, nofollow
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
