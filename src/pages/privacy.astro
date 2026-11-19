@@ -30,7 +30,7 @@ const updated = '18 ноября 2026';
     <ul>
       <li>Приложение не получает данных посетителей сайта и других пользователей TikTok.</li>
       <li>Получаемые сведения (названия видео, обложки, число просмотров и лайков) и так публичны; они публикуются на этом сайте и нигде больше не хранятся, кроме технической копии для сборки сайта.</li>
-      <li>Ключи доступа хранятся в закрытом хранилище небольшого сервиса на Cloudflare Workers (tiktok.daetotyoma.com), в открытый код не попадают. При подключении аккаунта владельцу ставится одна техническая куки для защиты входа; посетителям сайта куки не ставятся.</li>
+      <li>Ключи доступа хранятся в закрытом хранилище небольшого сервиса на Cloudflare Workers (tiktok.daetotyoma.com и social.daetotyoma.com), в открытый код не попадают. При подключении аккаунта владельцу ставится одна техническая куки для защиты входа; посетителям сайта куки не ставятся.</li>
       <li>Доступ можно отозвать в любой момент в настройках TikTok (раздел управления разрешениями приложений); после этого сайт перестанет получать обновления.</li>
     </ul>
 
@@ -45,7 +45,7 @@ const updated = '18 ноября 2026';
     <h2 lang="en">Summary in English</h2>
     <div lang="en">
       <p>daetotyoma.com is the personal website of the comedy creator Tyoma (Artem Herych), Vienna, Austria. The site itself collects no personal data: no forms, accounts or cookies. Visits are counted with Cloudflare Web Analytics, which uses no cookies and no fingerprinting and keeps only aggregated numbers (page views, country, device, referrer). It is hosted on Cloudflare Pages, which keeps standard server logs. The “Content” page embeds TikTok and YouTube players that load as you scroll to them; from then on those services process viewing data under their own policies.</p>
-      <p>The “Да это Тёма” apps for TikTok, Instagram and Pinterest use the platforms’ official APIs solely to display the owner’s own public videos, posts and photo boards on this website. It accesses only the owner’s account (basic profile info, public profile stats and video list), never visitors’ or other users’ data. Access tokens are kept in the private storage of a small Cloudflare Workers service (tiktok.daetotyoma.com); access can be revoked at any time in TikTok settings. Questions and data requests: <a href={email.href}>{email.display}</a>.</p>
+      <p>The “Да это Тёма” apps for TikTok, Instagram and Pinterest use the platforms’ official APIs solely to display the owner’s own public videos, posts and photo boards on this website. It accesses only the owner’s account (basic profile info, public profile stats and video list), never visitors’ or other users’ data. Access tokens are kept in the private storage of small Cloudflare Workers services (tiktok.daetotyoma.com, social.daetotyoma.com); access can be revoked at any time in the platforms’ settings. Questions and data requests: <a href={email.href}>{email.display}</a>.</p>
     </div>
   </article>
 </BaseLayout>

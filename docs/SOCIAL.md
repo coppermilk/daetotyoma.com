@@ -6,7 +6,8 @@
 
 ## Сбор данных
 
-- Воркер `social.daetotyoma.com`: `/login/instagram`, `/login/pinterest`, `/instagram/feed.json`, `/pinterest/feed.json`, `/status`.
+- Воркер `social.daetotyoma.com`: `/login/<сеть>`, `/<сеть>/feed.json`, `/status` для `tiktok`, `instagram`, `pinterest`
+  (лента TikTok — в сыром формате Display API, её читает `scripts/fetch-tiktok.mjs`).
   Каждое утро в 03:00 UTC продлевает токены, обновляет ленты и, если задан `DEPLOY_HOOK_URL`, пересобирает сайт.
 - Шаг сборки `scripts/fetch-social.mjs` (в цепочке `prebuild`, после TikTok) пишет `src/data/instagram.json` и
   `src/data/pinterest.json`, картинки пинов скачивает в `public/images/pinterest/<id>.webp` (до 1200px; у Pinterest

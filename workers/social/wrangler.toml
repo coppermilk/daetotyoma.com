@@ -1,4 +1,4 @@
-# Воркер social.daetotyoma.com: Instagram + Pinterest для сайта (см. README.md рядом).
+# Воркер social.daetotyoma.com: TikTok + Instagram + Pinterest для сайта (см. README.md рядом).
 name = "daetotyoma-social"
 main = "src/index.mjs"
 compatibility_date = "2025-09-01"
@@ -18,5 +18,5 @@ binding = "SOCIAL"
 id = "2aacd97f6b8741228cab762e58f89be9"
 
 # Ключи приложений и deploy hook — только секреты воркера (переживают переустановку, в файл не попадают):
-# INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, PINTEREST_APP_ID, PINTEREST_APP_SECRET, DEPLOY_HOOK_URL
+# TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, PINTEREST_APP_ID, PINTEREST_APP_SECRET, DEPLOY_HOOK_URL
 # (wrangler secret put <ИМЯ> или Cloudflare → воркер → Settings → Variables and Secrets).

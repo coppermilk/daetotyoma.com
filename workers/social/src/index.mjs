@@ -1,10 +1,16 @@
-// Воркер social.daetotyoma.com: вход через Instagram и Pinterest, хранение токенов в KV, ежедневное продление
-// и свежие ленты для сборки сайта. Устроен как воркер TikTok: /login/<platform>, /callback/<platform>,
-// /<platform>/feed.json, /status. Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
+// Воркер social.daetotyoma.com: вход через TikTok, Instagram и Pinterest, хранение токенов в KV, ежедневное
+// продление и свежие ленты для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
+// Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
 import { normalizeInstagram, normalizePinterest } from "./lib.mjs";
 
-const PLATFORMS = ["instagram", "pinterest"];
+const PLATFORMS = ["tiktok", "instagram", "pinterest"];
+const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
+const TT_API = "https://open.tiktokapis.com/v2";
+const TT_SCOPES = ["user.info.basic", "user.info.stats", "video.list"];
+const TT_VIDEO_FIELDS = "id,title,video_description,create_time,cover_image_url,share_url,embed_link,duration,width,height,view_count,like_count,comment_count,share_count";
+const TT_USER_FIELDS = "open_id,display_name,avatar_url,follower_count,likes_count,video_count";
+const TT_MAX_PAGES = 50; // по 20 роликов, до 1000
 const IG_GRAPH = "https://graph.instagram.com";
 const IG_VERSION = "v22.0";
 const IG_SCOPES = ["instagram_business_basic", "instagram_business_manage_insights"];
@@ -44,6 +50,74 @@ async function fetchJson(url, init = {}) {
     throw new Error(`${new URL(url).pathname}: ${msg}`);
   }
   return data;
+}
+
+// ---------- TikTok (Login Kit + Display API v2) ----------
+
+function ttAuthorizeUrl(env, request, state) {
+  const url = new URL("https://www.tiktok.com/v2/auth/authorize/");
+  url.search = new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, scope: TT_SCOPES.join(","), response_type: "code", redirect_uri: redirectUri(env, request, "tiktok"), state }).toString();
+  return url.toString();
+}
+
+async function ttToken(env, params) {
+  const res = await fetch(TT_TOKEN, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-Control": "no-cache" },
+    body: new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, ...params }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error || !data.access_token) {
+    const hint = data.error === "invalid_client" ? " Проверьте, что TIKTOK_CLIENT_KEY и TIKTOK_CLIENT_SECRET из одного окружения приложения TikTok (Sandbox или Production)." : "";
+    throw new Error(`TikTok token: ${data.error || res.status} ${data.error_description || ""}`.trim() + hint);
+  }
+  const now = Date.now();
+  return {
+    access_token: data.access_token,
+    expires_at: now + (data.expires_in || 86400) * 1000,
+    refresh_token: data.refresh_token,
+    refresh_expires_at: now + (data.refresh_expires_in || 365 * 86400) * 1000,
+    open_id: data.open_id,
+    scope: data.scope || "",
+    updated_at: new Date(now).toISOString(),
+  };
+}
+
+const ttExchange = (env, request, code) => ttToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri(env, request, "tiktok") });
+
+// Access-токен живёт сутки; refresh-токен (год) TikTok меняет при каждом продлении и старый сразу отзывает — сохраняем сразу.
+async function ttRefreshIfNeeded(env, tokens) {
+  const now = Date.now();
+  if (tokens.expires_at - now > 3_600_000) return tokens;
+  if (!tokens.refresh_token || (tokens.refresh_expires_at && tokens.refresh_expires_at <= now)) throw new Error("Токен TikTok истёк: откройте /login/tiktok ещё раз");
+  const fresh = await ttToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token });
+  await kvPut(env, "tiktok:tokens", fresh);
+  return fresh;
+}
+
+async function ttApi(url, token, body) {
+  const res = await fetch(url, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || (data.error?.code && data.error.code !== "ok")) throw new Error(`TikTok API ${new URL(url).pathname}: ${res.status} ${data.error?.code || ""} ${data.error?.message || ""}`.trim());
+  return data.data || {};
+}
+
+// Лента в «сыром» виде Display API — в этом формате её ждёт сборка сайта (scripts/fetch-tiktok.mjs → buildData)
+async function ttFeed(token) {
+  const videos = [];
+  let cursor;
+  for (let page = 0; page < TT_MAX_PAGES; page++) {
+    const data = await ttApi(`${TT_API}/video/list/?fields=${TT_VIDEO_FIELDS}`, token, { max_count: 20, ...(cursor ? { cursor } : {}) });
+    videos.push(...(data.videos || []));
+    if (!data.has_more || !data.cursor) break;
+    cursor = data.cursor;
+  }
+  const { user } = await ttApi(`${TT_API}/user/info/?fields=${TT_USER_FIELDS}`, token);
+  return { fetched_at: new Date().toISOString(), user: user || null, videos };
 }
 
 // ---------- Instagram (Instagram API with Instagram Login) ----------
@@ -152,9 +226,12 @@ async function pinFeed(token) {
 // ---------- общее ----------
 
 const adapters = {
+  tiktok: { authorizeUrl: ttAuthorizeUrl, exchange: ttExchange, refresh: ttRefreshIfNeeded, feed: (t) => ttFeed(t.access_token), owner: (t) => t.open_id, scopeOk: (t) => t.scope.includes("video.list") },
   instagram: { authorizeUrl: igAuthorizeUrl, exchange: igExchange, refresh: igRefreshIfNeeded, feed: (t) => igFeed(t.access_token), owner: (t) => t.user_id, scopeOk: () => true },
   pinterest: { authorizeUrl: pinAuthorizeUrl, exchange: pinExchange, refresh: pinRefreshIfNeeded, feed: (t) => pinFeed(t.access_token), owner: async (t) => (await pinFeed(t.access_token)).user?.username || "pinterest", scopeOk: () => true },
 };
+const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
+const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" };
 
 async function syncPlatform(env, platform, source) {
   const adapter = adapters[platform];
@@ -164,8 +241,7 @@ async function syncPlatform(env, platform, source) {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens);
     await kvPut(env, `${platform}:feed`, feed);
-    const count = platform === "instagram" ? feed.items.length : feed.boards.reduce((s, b) => s + b.pins.length, 0);
-    const status = { ok: true, source, items: count };
+    const status = { ok: true, source, items: feedCount(feed) };
     await setStatus(env, platform, status);
     return status;
   } catch (err) {
@@ -221,6 +297,9 @@ async function handleCallback(env, request, platform, ctx) {
   } catch (err) {
     return page(500, "Не получилось", esc(err.message), env);
   }
+  if (!adapter.scopeOk(tokens)) {
+    return page(400, "Не хватает разрешения", `Сервис не выдал доступ к списку публикаций. <a href="/login/${platform}">Войдите ещё раз</a> и оставьте все галочки.`, env);
+  }
   const owner = await kvGet(env, `${platform}:owner`);
   if (owner && owner.id !== ownerId) {
     return page(403, "Это другой аккаунт", `Сайт уже подключён к аккаунту Тёмы. Чтобы сменить аккаунт, удалите ключ ${platform}:owner в KV воркера.`, env);
@@ -230,7 +309,7 @@ async function handleCallback(env, request, platform, ctx) {
   const status = await syncPlatform(env, platform, "login");
   if (!status.ok) return page(500, "Подключено, но лента не получена", `${esc(status.error)}. Токен сохранён, попробуем снова ночью.`, env);
   ctx.waitUntil(triggerDeploy(env, `${platform} connected`));
-  return page(200, "Готово ✅", `${platform === "instagram" ? "Instagram" : "Pinterest"} подключён, элементов в ленте: ${status.items}. Сайт пересоберётся сам, если настроен deploy hook; дальше лента обновляется каждое утро.`, env);
+  return page(200, "Готово ✅", `${PLATFORM_NAME[platform]} подключён, элементов в ленте: ${status.items}. Сайт пересоберётся сам, если настроен deploy hook; дальше лента обновляется каждое утро.`, env);
 }
 
 export default {

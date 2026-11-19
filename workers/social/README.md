@@ -1,15 +1,16 @@
 # Воркер social.daetotyoma.com
 
-Cloudflare Worker, который подключает аккаунты Тёмы в Instagram и Pinterest, хранит токены в KV, каждое утро
-продлевает их и обновляет ленты. Сайт при сборке забирает ленты шагом `scripts/fetch-social.mjs`.
-Устроен как воркер TikTok (`tiktok.daetotyoma.com`), только код лежит здесь, в репозитории.
+Cloudflare Worker, который подключает аккаунты Тёмы в TikTok, Instagram и Pinterest, хранит токены в KV, каждое утро
+продлевает их и обновляет ленты. Сайт при сборке забирает ленты шагами `scripts/fetch-tiktok.mjs` и
+`scripts/fetch-social.mjs`. Код лежит здесь, в репозитории; прежний воркер `tiktok.daetotyoma.com` (код вне репозитория)
+остаётся запасным, пока TikTok не подключён здесь.
 
 | Адрес | Что делает |
 | --- | --- |
-| `/login/instagram`, `/login/pinterest` | вход через соцсеть (один раз, нажать «Разрешить») |
-| `/callback/instagram`, `/callback/pinterest` | возврат от соцсети, эти адреса регистрируются в приложениях |
-| `/instagram/feed.json`, `/pinterest/feed.json` | ленты для сборки сайта (без токенов: «not connected») |
-| `/status` | итог последней синхронизации по обеим сетям |
+| `/login/tiktok`, `/login/instagram`, `/login/pinterest` | вход через соцсеть (один раз, нажать «Разрешить») |
+| `/callback/<сеть>` | возврат от соцсети, эти адреса регистрируются в приложениях |
+| `/tiktok/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json` | ленты для сборки сайта (без токенов: «not connected») |
+| `/status` | итог последней синхронизации по всем сетям |
 
 Первый вошедший аккаунт становится владельцем (ключ `<platform>:owner` в KV), чужой вход отклоняется.
 Расписание: 03:00 UTC (`crons` в `wrangler.toml`). После синхронизации воркер дёргает deploy hook Cloudflare Pages,
@@ -28,6 +29,8 @@ wrangler kv namespace create SOCIAL
 переустановку воркера и в файлы не попадают):
 
 ```bash
+wrangler secret put TIKTOK_CLIENT_KEY
+wrangler secret put TIKTOK_CLIENT_SECRET
 wrangler secret put INSTAGRAM_APP_ID
 wrangler secret put INSTAGRAM_APP_SECRET
 wrangler secret put PINTEREST_APP_ID
@@ -47,6 +50,10 @@ GitHub, секреты задаются в Settings → Variables and Secrets в
 
 ## Что завести в соцсетях
 
+- **TikTok** (приложение уже есть, см. `docs/TIKTOK.md`): в TikTok for Developers → приложение → Login Kit → Redirect URI
+  добавить `https://social.daetotyoma.com/callback/tiktok` (старый `https://tiktok.daetotyoma.com/callback` можно оставить).
+  Client key и Client secret — из того же окружения (Sandbox `site-build`).
+
 - **Instagram** (аккаунт должен быть профессиональным — Creator или Business): developers.facebook.com → Create app →
   добавить продукт **Instagram** → «API setup with Instagram login» → App ID и App secret приложения Instagram.
   В настройках бизнес-логина вписать OAuth redirect URI `https://social.daetotyoma.com/callback/instagram`.
@@ -60,6 +67,8 @@ GitHub, секреты задаются в Settings → Variables and Secrets в
 
 ## Токены
 
+- TikTok: access-токен на сутки, refresh-токен на год, при каждом продлении TikTok выдаёт новый refresh-токен и отзывает
+  старый, воркер сохраняет его сразу. Если протух — снова `/login/tiktok`.
 - Instagram: длинный токен на 60 дней, воркер продлевает его, когда осталось меньше 30 дней (продление возможно
   только у токена старше суток). Если токен всё же истёк — снова `/login/instagram`.
 - Pinterest: access-токен на 30 дней (продлевается, когда осталось меньше 7), refresh-токен на год — потом снова `/login/pinterest`.
