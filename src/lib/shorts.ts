@@ -5,8 +5,9 @@ import { fetchShorts } from './youtube';
 
 /**
  * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels.
- * Оценка = просмотры × вес платформы (data/platforms.json), одинаковые названия схлопываются
- * (один скетч, выложенный в несколько сетей, показывается один раз — версией с большей оценкой).
+ * Места в топе делятся между сетями по весам из data/platforms.json (минимум одно место сети, где есть ролики),
+ * внутри сети — самые популярные по просмотрам; одинаковые названия (один скетч в нескольких сетях) схлопываются:
+ * ролик остаётся у сети с большим весом. Сети на странице чередуются по весу.
  */
 export type Platform = 'tiktok' | 'youtube' | 'instagram';
 export interface Poster { src: string; width?: number | null; height?: number | null }
@@ -113,17 +114,66 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
     }
   }
 
-  for (const it of items) it.score = it.views * (weights[it.platform] ?? 1);
-  let list = items.filter((i) => i.score > 0).sort((a, b) => b.score - a.score);
-  if (cfg.dedupe_titles) {
-    const seen = new Set<string>();
-    list = list.filter((i) => {
-      if (i.key.length < 4) return true;
-      if (seen.has(i.key)) return false;
-      seen.add(i.key);
-      return true;
-    });
+  // Сети по убыванию веса (при равных — порядок в platforms.json); внутри сети — по просмотрам, без просмотров — по лайкам
+  const order = (Object.keys(weights) as Platform[]).filter((p) => counts[p]).sort((a, b) => (weights[b] ?? 1) - (weights[a] ?? 1));
+  const byPlatform = new Map<Platform, Short[]>();
+  for (const p of order) {
+    byPlatform.set(p, items.filter((i) => i.platform === p && (i.views > 0 || (i.likes ?? 0) > 0)).sort((a, b) => b.views - a.views || (b.likes ?? 0) - (a.likes ?? 0)));
   }
+
+  // Квоты: доля по весу, минимум одно место, остаток — по наибольшим дробным частям, не больше, чем есть роликов
+  const totalW = order.reduce((s, p) => s + (weights[p] ?? 1), 0);
+  const quota = new Map<Platform, number>();
+  const exact = new Map<Platform, number>();
+  for (const p of order) {
+    const available = byPlatform.get(p)!.length;
+    exact.set(p, (limit * (weights[p] ?? 1)) / totalW);
+    quota.set(p, Math.min(available, Math.max(1, Math.floor(exact.get(p)!))));
+  }
+  let rest = limit - [...quota.values()].reduce((s, n) => s + n, 0);
+  while (rest > 0) {
+    const next = order.filter((p) => quota.get(p)! < byPlatform.get(p)!.length).sort((a, b) => (exact.get(b)! - quota.get(b)!) - (exact.get(a)! - quota.get(a)!))[0];
+    if (!next) break;
+    quota.set(next, quota.get(next)! + 1);
+    rest--;
+  }
+  while (rest < 0) { // лимит меньше числа сетей: убираем места у самых лёгких
+    const last = [...order].reverse().find((p) => quota.get(p)! > 0);
+    if (!last) break;
+    quota.set(last, quota.get(last)! - 1);
+    rest++;
+  }
+
+  // Набор: сеть за сетью по весу, одинаковые названия пропускаем; недобор отдаём следующим сетям
+  const seen = new Set<string>();
+  const picked = new Map<Platform, Short[]>();
+  const take = (p: Platform, n: number) => {
+    const out = picked.get(p) ?? [];
+    for (const it of byPlatform.get(p)!) {
+      if (out.length >= n) break;
+      if (out.includes(it)) continue;
+      if (cfg.dedupe_titles && it.key.length >= 4) {
+        if (seen.has(it.key)) continue;
+        seen.add(it.key);
+      }
+      out.push(it);
+    }
+    picked.set(p, out);
+  };
+  for (const p of order) take(p, quota.get(p)!);
+  let short = limit - [...picked.values()].reduce((s, a) => s + a.length, 0);
+  for (const p of order) {
+    if (short <= 0) break;
+    const before = picked.get(p)!.length;
+    take(p, before + short);
+    short -= picked.get(p)!.length - before;
+  }
+
+  // Порядок на странице: чередование по долям (у каждой сети свои ролики по убыванию популярности)
+  const list = order
+    .flatMap((p) => picked.get(p)!.map((it, i, arr) => ({ it, pos: (i + 1) / arr.length, w: weights[p] ?? 1 })))
+    .sort((a, b) => a.pos - b.pos || b.w - a.w)
+    .map((x) => ({ ...x.it, score: x.it.views }));
   const platforms = Object.keys(counts) as Platform[];
   return { items: list.slice(0, limit), counts, platforms, total: Object.values(counts).reduce((s, n) => s + (n ?? 0), 0) };
 }

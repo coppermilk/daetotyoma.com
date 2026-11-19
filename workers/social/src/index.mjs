@@ -645,8 +645,24 @@ table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1p
 .ret p{margin:0 0 6px;font-size:13px}.err{font-size:13px;color:var(--muted)}
 `;
 
-function ytDashboardPage(a, status) {
-  const shell = (body) => new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>YouTube — аналитика</title><style>${DASH_CSS}</style><body><main>${body}</main></body></html>`, { headers: DASH_HEADERS });
+// Блок «Данные сайта»: состояние лент по сетям и кнопки «Обновить» (POST /refresh, тот же пароль)
+function dataBlock(statuses, message) {
+  const rows = PLATFORMS.map((p) => {
+    const st = statuses[p];
+    const when = st?.at ? esc(st.at.replace("T", " ").slice(0, 16)) + " UTC" : "—";
+    const state = !st ? "не подключено" : st.ok ? `ок, элементов: ${fmtN(st.items)}` : `ошибка: ${esc(st.error || "")}`;
+    return `<tr><td>${PLATFORM_NAME[p]}</td><td>${state}</td><td class="num">${when}</td><td><form method="post" action="/refresh"><button name="platform" value="${p}">Обновить</button></form></td></tr>`;
+  }).join("");
+  return `<div class="card"><h2>Данные сайта</h2>${message ? `<p class="msg">${esc(message)}</p>` : ""}
+<table><tr><th>Сеть</th><th>Последняя синхронизация</th><th class="num">Когда</th><th></th></tr>${rows}</table>
+<form method="post" action="/refresh" class="all"><button name="platform" value="all">Обновить все данные и пересобрать сайт</button>
+<span class="muted">Забирает свежие ленты у всех подключённых сетей и запускает сборку сайта (deploy hook). Обычно 1–3 минуты.</span></form></div>`;
+}
+
+function ytDashboardPage(a, status, statuses = {}, message = "") {
+  const shell = (body) => new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Дашборд — daetotyoma.com</title><style>${DASH_CSS}
+button{font:inherit;padding:6px 12px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:#fff;cursor:pointer}button:hover{opacity:.9}.all{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}.msg{padding:8px 10px;border-radius:6px;background:#eef2ff}
+</style><body><main>${dataBlock(statuses, message)}${body}</main></body></html>`, { headers: DASH_HEADERS });
   if (!a) return shell(`<h1>YouTube ещё не подключён</h1><p>Откройте <a href="/login/youtube">/login/youtube</a> и войдите аккаунтом канала.</p>${status?.error ? `<p class="err">${esc(status.error)}</p>` : ""}`);
   const ch = a.channel || {};
   const daily = a.daily || [];
@@ -804,6 +820,32 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const [, head, tail] = url.pathname.split("/");
+    // Кнопка «Обновить» на дашборде: синхронизировать сеть (или все) и пересобрать сайт
+    if (head === "refresh") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      if (!dashAuthorized(env, request)) return dashDenied(env);
+      const site = request.headers.get("sec-fetch-site");
+      if (site && site !== "same-origin" && site !== "none") return json({ error: "cross-site" }, 403);
+      const form = await request.formData().catch(() => null);
+      const which = form?.get("platform") || "all";
+      const targets = which === "all" ? PLATFORMS : PLATFORMS.includes(which) ? [which] : [];
+      if (!targets.length) return json({ error: "platform" }, 400);
+      const last = await kvGet(env, "refresh:last");
+      let message;
+      if (last && Date.now() - Date.parse(last.at) < 60_000) {
+        message = "Обновление уже запускали меньше минуты назад — подождите.";
+      } else {
+        await kvPut(env, "refresh:last", { at: new Date().toISOString(), targets });
+        const results = [];
+        for (const p of targets) {
+          const st = await syncPlatform(env, p, "manual");
+          results.push(`${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})` : st.error}`);
+        }
+        const deployed = results.some((r) => r.includes("ок (")) ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`) : false;
+        message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
+      }
+      return new Response(null, { status: 303, headers: { Location: `/dashboard?msg=${encodeURIComponent(message)}`, "Cache-Control": "no-store" } });
+    }
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${siteUrl(env)}/`, 302);
     if (head === "status") {
@@ -816,7 +858,8 @@ export default {
       if (!dashAuthorized(env, request)) return dashDenied(env);
       const analytics = await kvGet(env, "youtube:analytics");
       if (head === "youtube") return analytics ? json(analytics) : json({ error: "not connected" }, 404);
-      return ytDashboardPage(analytics, await kvGet(env, "youtube:status"));
+      const statuses = Object.fromEntries(await Promise.all(PLATFORMS.map(async (p) => [p, await kvGet(env, `${p}:status`)])));
+      return ytDashboardPage(analytics, statuses.youtube, statuses, url.searchParams.get("msg") || "");
     }
     if (head === "login" && PLATFORMS.includes(tail)) return handleLogin(env, request, tail);
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
