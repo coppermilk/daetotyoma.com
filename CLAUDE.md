@@ -155,3 +155,6 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
   и картинки пинов в `public/images/pinterest/` (всё в .gitignore). Доступ со страниц — `src/lib/social.ts`;
   пока данные нигде не показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`.
+- Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
+  или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
+  CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.

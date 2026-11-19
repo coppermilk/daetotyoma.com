@@ -54,3 +54,9 @@ export const manager: Contact = links.manager;
 
 /** Ссылка на почту представителя: пока вместо адреса плейсхолдер — ведёт на «Контакты», как в эталоне. */
 export const mailHref = (addr: string) => (isPlaceholder(addr) ? '/contact/' : `mailto:${addr}`);
+
+/**
+ * Cloudflare Web Analytics (без куки): токен из data/links.json → analytics.cloudflare_web_analytics_token.
+ * Пустой — маячок не вставляется (например, если включён автоматический вариант в настройках Cloudflare Pages).
+ */
+export const analyticsToken = (links.analytics?.cloudflare_web_analytics_token || '').trim();
