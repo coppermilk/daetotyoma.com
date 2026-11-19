@@ -92,11 +92,20 @@ const chapters = [
           <tr><td><code>os</code></td><td>iOS, Android, Windows, macOS, Linux, другое</td><td>User-Agent</td></tr>
           <tr><td><code>lang</code></td><td>первый язык браузера, например <code>ru-RU</code></td><td>заголовок Accept-Language</td></tr>
           <tr><td><code>bot</code></td><td>1, если это робот предпросмотра (Telegram, WhatsApp, Facebook, поисковики, curl и т. п.)</td><td>User-Agent</td></tr>
+          <tr><td><code>visitor</code></td><td>код человека на сутки: одинаковый у одного человека с одного устройства в этот день, назавтра другой; по нему считаются «разные люди» и повторные нажатия</td><td>хеш от соли, дня, IP и User-Agent; сам IP не сохраняется</td></tr>
+          <tr><td><code>browser</code></td><td>браузер и мажорная версия: <code>Chrome 130</code>, <code>Safari 17</code>, <code>TikTok (встроенный)</code></td><td>User-Agent</td></tr>
+          <tr><td><code>os_version</code>, <code>model</code></td><td>версия ОС (<code>iOS 17.5</code>, <code>Android 14</code>) и модель, если её выдаёт браузер (у Android код модели, у Apple только iPhone/iPad)</td><td>User-Agent</td></tr>
+          <tr><td><code>isp</code>, <code>asn</code></td><td>оператор связи или провайдер и номер его сети</td><td>Cloudflare по адресу сети</td></tr>
+          <tr><td><code>tz</code>, <code>continent</code></td><td>часовой пояс и континент</td><td>Cloudflare по адресу сети</td></tr>
+          <tr><td><code>ref_path</code></td><td>страница, с которой перешли: хост и путь без параметров</td><td>заголовок Referer</td></tr>
+          <tr><td><code>campaign</code></td><td>метка размещения из адреса короткой ссылки: <code>?s=story</code>, <code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>, <code>utm_content</code>, <code>src</code>, <code>from</code>, <code>c</code>, <code>p</code></td><td>параметры запроса</td></tr>
+          <tr><td><code>langs</code></td><td>до трёх языков браузера по порядку</td><td>заголовок Accept-Language</td></tr>
         </tbody>
       </table>
       <p>
-        <strong>Что не записывается:</strong> IP-адрес, полная строка User-Agent, куки, какие-либо идентификаторы человека. По этим
-        данным нельзя узнать, кто именно перешёл, зато видно, откуда и когда переходят.
+        <strong>Что не записывается:</strong> IP-адрес, полная строка User-Agent, куки, имена и аккаунты. По этим данным нельзя узнать,
+        кто именно перешёл, зато видно, откуда, когда, с чего и сколько раз один и тот же человек нажимал в один день. Чтобы узнать
+        «кто», ссылку надо дать конкретному человеку с его меткой: <code>?s=anna</code> — тогда метка и есть ответ.
       </p>
       <p>
         <strong>Про Telegram.</strong> Его приложение открывает ссылки без заголовка Referer, поэтому такие переходы попадают в
@@ -136,6 +145,8 @@ const chapters = [
           <tr><td><code>GET /api/links?url=…</code></td><td>найти ссылку на этот ролик, не создавая</td><td>ссылка с <code>existing: true</code> или <code>404</code></td></tr>
           <tr><td><code>GET /api/links/имя</code></td><td>сводка по одной ссылке</td><td>ссылка плюс <code>clicks, bots, first, last, by_day, by_app, by_country, by_device</code></td></tr>
           <tr><td><code>DELETE /api/links/имя</code></td><td>удалить ссылку и её статистику</td><td><code>{'{'}"deleted": "имя"{'}'}</code></td></tr>
+          <tr><td><code>GET /api/clicks</code></td><td>последние переходы по всем ссылкам со всеми полями главы 3, новые первыми; фильтры <code>?slug=</code>, <code>?platform=tiktok</code>, <code>?app=telegram</code>, <code>?country=AT</code>, <code>?visitor=</code>, <code>?since=</code>, <code>?before=</code> (страница дальше: в ответе <code>next</code>), <code>?bots=1</code>, <code>?limit=</code> до 1000</td><td><code>&#123;"clicks": [...], "next": "…"&#125;</code></td></tr>
+          <tr><td><code>GET /api/stats?days=30</code></td><td>сводка по всем ссылкам за период: итоги (переходы, разные люди, ссылки, роботы), по дням и часам по Вене, день недели × час, срезы по сетям, источникам, странам, городам, устройствам, ОС, браузерам, операторам, языкам, меткам и сайтам, самые кликаемые ссылки</td><td>JSON</td></tr>
         </tbody>
       </table>
       <h3>Поля запроса на создание</h3>

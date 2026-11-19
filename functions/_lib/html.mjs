@@ -66,7 +66,12 @@ code{background:var(--slot);padding:1px 6px;font-size:13px}pre{white-space:pre-w
 .nets{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.net h3{margin:0 0 4px;font-size:18px;color:var(--ink)}.net .actions{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
 ol.top{padding-left:1.4em;margin:0}ol.top li{margin:4px 0}
 .periods{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}.periods a{font-weight:700;text-decoration:none;padding:4px 10px;border:2px solid var(--ink);color:var(--ink);font-size:13px}.periods a.cur{background:var(--ink);color:#fff}.periods a:hover{border-color:var(--red);color:var(--red)}.periods a.cur:hover{background:var(--red);color:#fff}
-.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.cols .card{margin:0}.bar.none{fill:var(--slot)}summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.cols .card{margin:0}
+.heat{table-layout:fixed;font-size:11px}.heat th{padding:2px;font-size:10px;letter-spacing:0;text-transform:none;text-align:center}.heat th:first-child{width:2.2em;text-align:left}.heat td{height:16px;padding:0;border:1px solid var(--white);background:transparent}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+form.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}form.bar label{display:grid;gap:4px;font-size:13px;color:var(--muted)}form.bar input,form.bar select{width:auto}form.bar input[type=checkbox]{width:auto;display:inline}
+table.clicks{font-size:13px}table.clicks td{line-height:1.4}
+h1,.wrap{overflow-wrap:anywhere}@media(max-width:520px){.share td:first-child{min-width:90px}.share .fill{width:18%}}.bar.none{fill:var(--slot)}summary{cursor:pointer;font-weight:700;color:var(--ink)}
 @media(max-width:760px){form.row{grid-template-columns:1fr}}`;
 
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };

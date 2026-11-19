@@ -3,6 +3,7 @@ import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие ш
 import announceJson from '../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../lib/announce';
 import { PLATFORM_NAMES } from '../../lib/shorts';
+import { allShortLinks } from '../../lib/golinks';
 
 /**
  * Раздел «Посты» админки (/admin/posts/): лента готовых постов о роликах для Telegram глазами — бекфил по всем роликам из лент,
@@ -11,6 +12,7 @@ import { PLATFORM_NAMES } from '../../lib/shorts';
  */
 const posts = await announcePosts();
 const report = await announceReport();
+const clicksOf = new Map((await allShortLinks()).map((l) => [l.short, l.clicks])); // переходы по ссылке, если при сборке есть пароль go
 const nets = announceJson.platforms as Net[];
 const ready = posts.filter((p) => p.ready);
 const n = (v: number) => new Intl.NumberFormat('ru-RU').format(v);
@@ -80,7 +82,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
                     </div>
                   </td>
                   <td class="link">
-                    {nets.map((net) => p.links[net] ? <a href={p.links[net]} target="_blank" rel="noopener">{bare(p.links[net]!)}</a> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
+                    {nets.map((net) => p.links[net] ? <a href={p.links[net]} target="_blank" rel="noopener">{bare(p.links[net]!)}{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>}</a> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
                   </td>
                   <td class="muted">{p.ready ? 'да' : `ждём: ${p.missing.map((m) => PLATFORM_NAMES[m]).join(', ')}`}</td>
                 </tr>
