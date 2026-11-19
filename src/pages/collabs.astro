@@ -7,7 +7,9 @@ import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
 import Cta from '../components/Cta.astro';
 import { audience, playlistSizes, videoById } from '../lib/data';
-import { roundStat, roundThousands, statsMonth } from '../lib/format';
+import { roundStat, roundThousands, statsMonth, formatDate } from '../lib/format';
+import { computeReach, fmtStat } from '../lib/reach';
+import { listPlatforms, PLATFORM_NAMES } from '../lib/shorts';
 
 // Раскладка как у magicbymikaila.com/collaborations: интро, кейсы в две колонки (подпись между двойными линиями слева,
 // вертикальный ролик справа). Цифры аудитории и форматы — наше, оформлены в том же духе: по центру, без рамок.
@@ -17,12 +19,27 @@ const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
 const hunger = videoById('7634568393722498326');
 
-const stats4 = [
-  { value: year.video_views, label: 'просмотров за год' },
-  { value: roundStat(year.likes), label: 'лайков за год' },
-  { value: roundStat(year.shares), label: 'репостов за год' },
-  { value: allTime.followers, label: `подписчиков, ${allTime.likes} лайков за всё время` },
-];
+// Охваты из лент соцсетей (src/lib/reach.ts), когда они есть при сборке; иначе снимок TikTok Studio
+const reach = await computeReach();
+const stats4 = reach
+  ? [
+      { value: fmtStat(reach.year.views), label: `просмотров за год в ${listPlatforms(reach.platforms.filter((p) => p !== 'pinterest'))}` },
+      { value: fmtStat(reach.year.likes), label: 'лайков за год' },
+      { value: fmtStat(reach.year.shares), label: 'репостов за год' },
+      {
+        value: fmtStat(reach.followers.total),
+        label: `подписчиков: ${Object.entries(reach.followers.by).map(([p, n]) => `${PLATFORM_NAMES[p] ?? p} ${fmtStat(n)}`).join(' · ')}${reach.tiktokAllTimeLikes ? ` · ${fmtStat(reach.tiktokAllTimeLikes)} лайков за всё время в TikTok` : ''}`,
+      },
+    ]
+  : [
+      { value: year.video_views, label: 'просмотров за год' },
+      { value: roundStat(year.likes), label: 'лайков за год' },
+      { value: roundStat(year.shares), label: 'репостов за год' },
+      { value: allTime.followers, label: `подписчиков, ${allTime.likes} лайков за всё время` },
+    ];
+const statsKicker = reach
+  ? `по данным ${listPlatforms(reach.platforms)} на ${formatDate(reach.asOf ?? '')}`
+  : `TikTok Studio, последние 365 дней · ${statsMonth(audience.source)}`;
 const stats3 = [
   { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' },
   { value: viewers.female, label: 'зрителей — девушки' },
@@ -46,13 +63,14 @@ const caseText = '[Одно-два тёплых предложения: что �
   </section>
 
   <section class="block">
-    <SectionLabel title="Кто смотрит" kicker={`TikTok Studio, последние 365 дней · ${statsMonth(audience.source)}`} />
+    <SectionLabel title="Кто смотрит" kicker={statsKicker} />
     <div class="stats stats-4">
       {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
     <div class="stats stats-3">
       {stats3.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
+    {reach && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
   </section>
 
   <section class="block">
@@ -85,6 +103,7 @@ const caseText = '[Одно-два тёплых предложения: что �
   .stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
+  .note { text-align: center; font-size: 14px; color: var(--muted); }
 
   @media (max-width: 900px) {
     .stats-4, .stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -14,9 +14,10 @@
   ссылки временные). Всё это в `.gitignore`. Без воркера остаются прошлые данные, сборка не падает. Адрес воркера
   можно подменить переменной `SOCIAL_FEED_URL`.
 - На страницах: `src/lib/social.ts` — `loadInstagram()`, `loadPinterest()`, `reelsTop(n)`, `reelsByTags(теги, n)`,
-  `board('Название доски')`, `igEmbedUrl(item)` (плеер Instagram в iframe). **Страницы пока ничего из этого не показывают** —
-  что и где выводить, решает Тёма. Для плеера Instagram в CSP (`public/_headers`, `vercel.json`) нужно будет добавить
-  `https://www.instagram.com` в `frame-src`.
+  `board('Название доски')`, `igEmbedUrl(item)` (плеер Instagram в iframe). Рилсы Instagram уже участвуют в общем топе
+  «Коротких видео» на «Контенте» (`src/lib/shorts.ts`, веса в `data/platforms.json`) и в охватах на главной и
+  «Коллаборациях» (`src/lib/reach.ts`); доски Pinterest пока не показываются — что и где выводить, решает Тёма.
+  `https://www.instagram.com` уже в `frame-src` CSP.
 
 ## Формат данных
 

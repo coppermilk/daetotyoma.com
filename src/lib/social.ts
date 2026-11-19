@@ -15,6 +15,9 @@ export interface IgItem {
   hashtags: string[];
   permalink: string | null;
   thumbnail: string | null;   // временная ссылка CDN Instagram, на сайт не кладётся
+  thumbnail_src?: string | null;   // адрес webp на сайте (качает scripts/fetch-social.mjs)
+  thumbnail_width?: number | null;
+  thumbnail_height?: number | null;
   timestamp: string | null;
   likes: number | null;
   comments: number | null;

@@ -21,7 +21,8 @@ export interface YtVideo {
 }
 
 export interface YtChannel { subscribers: number | null; views: number | null; videos: number | null }
-interface Cache { fetched?: string; channelId?: string; source?: 'api' | 'rss'; channel?: YtChannel; videos?: YtVideo[] }
+interface Cache { fetched?: string; channelId?: string; source?: 'api' | 'rss'; channel?: YtChannel; videos?: YtVideo[]; shorts?: YtVideo[] }
+type Kind = 'long' | 'shorts'; // длинные видео (плейлист UULF…) или Shorts (UUSH…)
 
 // Сборка запускается из корня проекта, поэтому кэш ищем от process.cwd(): import.meta.url у собранного файла указывает в dist/
 const CACHE = path.join(process.cwd(), 'data', 'youtube.json');
@@ -64,7 +65,7 @@ export function isoSeconds(d: string | undefined): number {
  * YouTube Data API v3: статистика канала и все длинные видео с просмотрами. Плейлист UULF… (длинные загрузки) API
  * обычно принимает; если нет — берём все загрузки UU… и отсеиваем ролики до 3 минут (Shorts).
  */
-export async function fetchViaApi(channel: string): Promise<{ channel: YtChannel; videos: YtVideo[] }> {
+export async function fetchViaApi(channel: string, kind: Kind = 'long'): Promise<{ channel: YtChannel; videos: YtVideo[] }> {
   const api = async (resource: string, params: Record<string, string>) => {
     const res = await fetch(`${API_BASE}/${resource}?${new URLSearchParams({ ...params, key: API_KEY })}`, { signal: AbortSignal.timeout(TIMEOUT) });
     if (!res.ok) throw new Error(`${resource}: HTTP ${res.status}`);
@@ -86,12 +87,13 @@ export async function fetchViaApi(channel: string): Promise<{ channel: YtChannel
       pageToken = page.nextPageToken ?? '';
     } while (pageToken && ids.length < MAX_VIDEOS);
   };
-  let longFormPlaylist = true;
+  const prefix = kind === 'long' ? 'UULF' : 'UUSH';
+  let exactPlaylist = true;
   try {
-    await listPlaylist('UULF' + channel.slice(2));
+    await listPlaylist(prefix + channel.slice(2));
   } catch (e) {
-    console.warn(`[youtube] плейлист UULF недоступен (${(e as Error).message}), беру все загрузки и отсеиваю Shorts`);
-    longFormPlaylist = false;
+    console.warn(`[youtube] плейлист ${prefix} недоступен (${(e as Error).message}), беру все загрузки и делю по длительности`);
+    exactPlaylist = false;
     await listPlaylist('UU' + channel.slice(2));
   }
 
@@ -99,7 +101,10 @@ export async function fetchViaApi(channel: string): Promise<{ channel: YtChannel
   for (let i = 0; i < ids.length; i += 50) {
     const page = await api('videos', { part: 'snippet,statistics,contentDetails', id: ids.slice(i, i + 50).join(',') });
     for (const v of page.items ?? []) {
-      if (!longFormPlaylist && isoSeconds(v.contentDetails?.duration) <= 180) continue;
+      if (!exactPlaylist) {
+        const short = isoSeconds(v.contentDetails?.duration) <= 180; // без точного плейлиста: Shorts — до 3 минут
+        if (kind === 'long' ? short : !short) continue;
+      }
       videos.push({
         id: v.id,
         title: v.snippet?.title ?? '',
@@ -113,9 +118,15 @@ export async function fetchViaApi(channel: string): Promise<{ channel: YtChannel
   return { channel: stats, videos };
 }
 
-/** Статистика канала из кэша (пишется, когда сборка шла через API); пока на страницах не используется. */
+/** Статистика канала из кэша (пишется, когда сборка шла через API). */
 export function channelStats(): YtChannel | null {
   return readCache().channel ?? null;
+}
+
+/** Всё, что известно о канале из кэша data/youtube.json (для подсчёта охватов в src/lib/reach.ts). */
+export function cachedYouTube(): { channel: YtChannel | null; videos: YtVideo[]; shorts: YtVideo[]; fetched: string | null } {
+  const c = readCache();
+  return { channel: c.channel ?? null, videos: c.videos ?? [], shorts: c.shorts ?? [], fetched: c.fetched ?? null };
 }
 
 /** Id канала из HTML его страницы (youtube.com/@хендл). */
@@ -129,7 +140,7 @@ function readCache(): Cache {
 
 function writeCache(data: Cache) {
   try {
-    fs.writeFileSync(CACHE, JSON.stringify({ fetched: new Date().toISOString(), ...data }, null, 1) + '\n');
+    fs.writeFileSync(CACHE, JSON.stringify({ ...readCache(), fetched: new Date().toISOString(), ...data }, null, 1) + '\n');
   } catch (e) {
     console.warn(`[youtube] кэш не записан: ${(e as Error).message}`);
   }
@@ -163,39 +174,42 @@ async function resolveChannelId(): Promise<string> {
   return '';
 }
 
-let memo: Promise<YtVideo[]> | null = null;
+const memo: Partial<Record<Kind, Promise<YtVideo[]>>> = {};
 
 /** Самые просматриваемые сверху; без цифр просмотров — в конце, в порядке ленты (новые первыми). */
 export const topByViews = (videos: YtVideo[], limit: number) =>
   [...videos].sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, limit);
 
-export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
-  memo ??= (async () => {
+/** Все видео одного вида: API (если есть ключ), иначе RSS (15 последних), иначе кэш. Результат кэшируется в data/youtube.json. */
+function loadKind(kind: Kind): Promise<YtVideo[]> {
+  memo[kind] ??= (async () => {
+    const key = kind === 'long' ? 'videos' : 'shorts';
     const channel = await resolveChannelId();
     const fallback = () => {
-      const cached = topByViews(readCache().videos ?? [], limit);
-      if (cached.length) console.warn('[youtube] лента недоступна, взят кэш data/youtube.json');
+      const cached = readCache()[key] ?? [];
+      if (cached.length) console.warn(`[youtube] лента ${kind} недоступна, взят кэш data/youtube.json`);
       return cached;
     };
     if (!channel) return fallback();
     if (API_KEY) {
       try {
-        const { channel: stats, videos } = await fetchViaApi(channel);
+        const { channel: stats, videos } = await fetchViaApi(channel, kind);
         if (videos.length) {
-          writeCache({ channelId: channel, source: 'api', channel: stats, videos });
-          console.log(`[youtube] API: ${videos.length} длинных видео, подписчиков ${stats.subscribers ?? '?'}`);
-          return topByViews(videos, limit);
+          writeCache({ channelId: channel, source: 'api', channel: stats, [key]: videos });
+          console.log(`[youtube] API: ${videos.length} видео (${kind}), подписчиков ${stats.subscribers ?? '?'}`);
+          return videos;
         }
-        console.warn('[youtube] API не вернул видео, пробую RSS');
+        console.warn(`[youtube] API не вернул видео (${kind}), пробую RSS`);
       } catch (e) {
         console.warn(`[youtube] API недоступен: ${(e as Error).message} — пробую RSS`);
       }
     }
-    const feeds = process.env.YOUTUBE_FEED
+    const prefix = kind === 'long' ? 'UULF' : 'UUSH';
+    const feeds = kind === 'long' && process.env.YOUTUBE_FEED
       ? [process.env.YOUTUBE_FEED]
       : [
-          `https://www.youtube.com/feeds/videos.xml?playlist_id=UULF${channel.replace(/^UC/, '')}`,
-          `https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`,
+          `https://www.youtube.com/feeds/videos.xml?playlist_id=${prefix}${channel.replace(/^UC/, '')}`,
+          ...(kind === 'long' ? [`https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`] : []),
         ];
     for (const url of feeds) {
       try {
@@ -203,8 +217,8 @@ export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
         if (!res.ok) continue;
         const videos = parseFeed(await res.text());
         if (videos.length) {
-          writeCache({ channelId: channel, source: 'rss', videos });
-          return topByViews(videos, limit);
+          writeCache({ channelId: channel, source: 'rss', [key]: videos });
+          return videos;
         }
       } catch (e) {
         console.warn(`[youtube] не удалось прочитать ${url}: ${(e as Error).message}`);
@@ -212,5 +226,20 @@ export function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
     }
     return fallback();
   })();
-  return memo;
+  return memo[kind]!;
+}
+
+/** Самые популярные длинные видео для блока «Длинные видео». */
+export async function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
+  return topByViews(await loadKind('long'), limit);
+}
+
+/** Все известные длинные видео (для подсчёта охватов). */
+export function fetchLongAll(): Promise<YtVideo[]> {
+  return loadKind('long');
+}
+
+/** Все известные Shorts (для общего топа коротких видео, см. src/lib/shorts.ts). Без канала — пусто. */
+export function fetchShorts(): Promise<YtVideo[]> {
+  return loadKind('shorts');
 }
