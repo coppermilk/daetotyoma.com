@@ -34,9 +34,10 @@
 ## Стек
 
 - Astro, статический сайт, без клиентского JS, где он не нужен. Стили — обычный CSS с переменными.
-- Видео на «Скетчах» — настоящие плееры, как у magicbymikaila.com/content: TikTok через
-  `https://www.tiktok.com/player/v1/<id>` (поле `embed` в `data/videos.json`), YouTube через `youtube-nocookie.com`,
-  оба как `<iframe loading="lazy">` — грузятся, когда кадр долистали до экрана. Клиентского JS на сайте нет (кроме 404).
+- Видео — настоящие плееры, как у magicbymikaila.com/content: TikTok через `https://www.tiktok.com/player/v1/<id>`,
+  YouTube через `youtube-nocookie.com`, Instagram через `instagram.com/reel/<код>/embed/`. Показывается кадр-обложка
+  ролика (постер), а iframe плеера вставляется по нажатию (`Player.astro`, единственный клиентский скрипт кроме 404):
+  так нет массовой загрузки плееров и «Unable to load player», а до нажатия к соцсетям запросов нет.
 - Картинки — через оптимизацию Astro (webp, размеры под экран).
 - Шрифты Google Fonts: Unbounded (заголовки), Manrope (текст), Caveat (рукописные приписки), Cormorant SC (конверт).
 
@@ -60,7 +61,8 @@ Header (логотип «да это Тёма» + меню), Footer (припи�
 «Наверх»), Button, PhotoStrip (полоса фото + кнопка), PhotoSlot, PhotoGrid, VideoCard, HandNote (рукописная строка),
 StatCard, конверт и записка на «Контактах» (теперь картинка Тёмы, см. ниже), Divider. Логотип и маска уже нарисованы в эталоне (SVG + текст) —
 перенести как есть. Для раскладки «как у Микаэлы» (см. ниже): SectionLabel (подпись раздела капсом красным по центру),
-Caption (подпись блока между двойными линиями, как её «════»), Player (настоящий плеер TikTok/YouTube в кадре 9:16 или 16:9),
+Caption (подпись блока между двойными линиями, как её «════»), Player (плеер TikTok/YouTube/Instagram в кадре 9:16 или 16:9:
+с постером `poster` показывает кадр ролика и кнопку «играть», настоящий плеер грузится по нажатию; без постера — iframe сразу),
 MediaRow (ряд из одного-двух плееров по центру), CaseRow (кейс: подпись слева, вертикальный ролик справа).
 
 ## Правила
@@ -115,12 +117,17 @@ MediaRow (ряд из одного-двух плееров по центру), C
 - `<title>` страниц: «da_eto_tyoma - Название», как у magicbymikaila.com; префикс добавляет `BaseLayout`, страницы передают только название.
 - Шапка как у magicbymikaila.com: маленький логотип слева (`<Logo size={64} />`), меню в два ряда справа (`navRows` в `src/lib/nav.ts`), группа по центру.
 - Длинные видео с YouTube на «Контенте»: три самых популярных по просмотрам (`src/lib/youtube.ts`, канал в `data/links.json` → `youtube`, кэш `data/youtube.json`). С ключом `YOUTUBE_API_KEY` (переменная сборки) — все длинные видео канала через YouTube Data API v3 плюс статистика канала в кэше (`channelStats()`, пока не показывается); без ключа — RSS, 15 последних. Без канала блок скрыт. Для тестов API можно подменить `YOUTUBE_API_BASE`.
-- «Скетчи» свёрстаны как magicbymikaila.com/content (по просьбе Тёмы, эталон Sketches.html здесь уже не действует): интро,
-  «Длинные видео» — три самых популярных с YouTube одно под другим (до 560px), «Короткие видео» — 10 самых популярных
-  из TikTok по два плеера в ряд (до 367px, на телефоне в одну колонку), подписи разделов капсом красным по центру
-  (`SectionLabel`), под плеерами ничего нет, как у Микаэлы (название и счётчик показывает сам плеер). Короткие берутся из `src/data/tiktok.json` (подборка `top`,
-  пишет шаг сборки `scripts/fetch-tiktok.mjs`, см. ниже), а без него — самые популярные из `data/videos.json`. Обложки на этой странице не нужны:
-  плеер показывает свой кадр.
+- «Контент» свёрстан как magicbymikaila.com/content (эталон Sketches.html здесь уже не действует): интро, «Длинные видео» —
+  три самых популярных с YouTube одно под другим (до 560px, постер maxresdefault), «Короткие видео» — общий топ
+  TikTok + YouTube Shorts + Instagram Reels по два плеера в ряд (до 367px, на телефоне в одну колонку), подписи разделов
+  капсом красным по центру (`SectionLabel`), под плеерами ничего нет. Топ считает `src/lib/shorts.ts`: оценка = просмотры ×
+  вес платформы из `data/platforms.json`, одинаковые названия (один скетч в нескольких сетях) схлопываются в один ролик,
+  лимит там же (10). Постеры: TikTok — обложки из ленты (`public/images/tiktok/`, качаются для подборок `tiktok-rules.json`:
+  `top` на 20 и `events-*`), YouTube — `oar2.jpg`/`maxresdefault` через `getImage`, Instagram — `public/images/instagram/`
+  (качает `scripts/fetch-social.mjs`). Без лент (локально) — самые популярные из `data/videos.json` с обложками из assets.
+- Охваты (`src/lib/reach.ts`): главная и «Коллаборации» показывают цифры из лент, когда они есть при сборке: просмотры,
+  лайки, репосты роликов за последние 365 дней по TikTok + YouTube + Instagram, подписчики по сетям, лайки TikTok за всё
+  время; без ленты TikTok — снимок `data/audience.json`. Возраст, пол и география остаются из `audience.json` (в API их нет).
 - `npm run audit` — axe-core и html-validate по `dist/`; итоги и Lighthouse в `docs/AUDIT.md`. Правило «Label in Name»: у ссылок с aria-label видимый текст должен входить в имя, поэтому у обложек видео имя задаётся скрытым `<span class="sr-only">`, а не aria-label.
 - JSON-LD: `src/lib/seo.ts` (WebSite и Person на всех страницах через `BaseLayout`, Movie на «Актёрстве» через проп `jsonLd`). Только факты из `data/*.json`.
 - 404 (`src/pages/404.astro`): в духе artlebedev.com/euo, фраза с «ломающимся» словом, логотип и три ссылки; без шапки и футера, с `noindex`.
@@ -148,14 +155,16 @@ MediaRow (ряд из одного-двух плееров по центру), C
   токены, обновляет ленту каждое утро и отдаёт `/feed.json` (вход — `/login`, итог синхронизации — `/status`). Шаг `prebuild`
   (`scripts/fetch-tiktok.mjs` + `scripts/lib/tiktok-feed.mjs`) собирает из ленты `src/data/tiktok.json` и обложки
   `public/images/tiktok/` (оба в .gitignore) по правилам `tiktok-rules.json` (сейчас одна подборка `top`: самые популярные).
-  `src/lib/tiktok.ts` читает файл на «Контенте» и «Событиях»; без него — ручной список. Сборка сначала берёт ленту у общего
+  `src/lib/tiktok.ts` читает файл на «Контенте» и «Событиях» (ролики «Событий» по хештегам, их обложки качаются
+  подборками `events-*` в `tiktok-rules.json`); без него — ручной список. Сборка сначала берёт ленту у общего
   воркера `social.daetotyoma.com/tiktok/feed.json` (тот же TikTok реализован в `workers/social/`), а пока там не подключено —
   у `tiktok.daetotyoma.com`; адрес можно подменить переменной `TIKTOK_FEED_URL`. `public/_headers` и `public/_redirects` без комментариев внутри (Cloudflare их не ждёт).
 - Instagram и Pinterest (`docs/SOCIAL.md`), а также TikTok: воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
   `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
   `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
-  и картинки пинов в `public/images/pinterest/` (всё в .gitignore). Доступ со страниц — `src/lib/social.ts`;
-  пока данные нигде не показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`.
+  и картинки пинов в `public/images/pinterest/`, обложки рилсов в `public/images/instagram/` (всё в .gitignore). Доступ со
+  страниц — `src/lib/social.ts`; рилсы Instagram участвуют в топе «Контента» и в охватах, доски Pinterest пока нигде не
+  показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`.
 - Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
   или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
   CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.

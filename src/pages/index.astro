@@ -7,6 +7,8 @@ import PhotoSlot from '../components/PhotoSlot.astro';
 import Cta from '../components/Cta.astro';
 import { audience } from '../lib/data';
 import { roundStat } from '../lib/format';
+import { computeReach, fmtStat } from '../lib/reach';
+import { listPlatforms } from '../lib/shorts';
 import { resolveAsset, hasAsset } from '../lib/images';
 
 // Портрет на главной: настоящее фото assets/photos/portrait.jpg, а пока его нет — нарисованный аватар
@@ -15,6 +17,12 @@ const portrait = resolveAsset(hasPortrait ? 'assets/photos/portrait.jpg' : 'asse
 const portraitAlt = hasPortrait ? 'Тёма' : 'Тёма — портрет в маске';
 const year = audience.last_365_days;
 const allTime = audience.all_time;
+// Цифры: из лент соцсетей (src/lib/reach.ts), когда они есть при сборке; иначе снимок TikTok Studio из data/audience.json
+const reach = await computeReach();
+const numbers = reach
+  ? `${fmtStat(reach.year.views)} просмотров и ${fmtStat(reach.year.likes)} лайков за последний год в ${listPlatforms(reach.platforms.filter((p) => p !== 'pinterest'))}` +
+    (reach.tiktokAllTimeLikes ? ` · ${fmtStat(reach.tiktokAllTimeLikes)} лайков за всё время в TikTok` : '')
+  : `${year.video_views} просмотров и ${roundStat(year.likes)} лайков за последний год в TikTok · ${allTime.likes} лайков за всё время`;
 const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z';
 ---
 <BaseLayout
@@ -28,7 +36,7 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
       <p class="lead">Я из Вены — и, кажется, вся моя жизнь так или иначе про перевоплощения. Я обожаю придумывать, смешить людей и загораться всем, что будит воображение. Здесь всего понемногу: скетчи по любимым вселенным — от Хогвартса до «Сумерек», Воланда с Бегемотом и Миранды Пристли, — краткие пересказы фильмов, закулисье и наш короткий метр «Yeah, It’s Inosuke», где я сыграл главную роль.</p>
       <p class="lead">Каждый скетч я сам пишу, снимаю, играю и монтирую. А больше всего на свете люблю делиться тем, что меня вдохновляет, — и делать то, от чего вы улыбаетесь. Спасибо, что вы здесь!</p>
       <a class="explore" href="/content/">Смотреть скетчи <span aria-hidden="true">↗</span></a>
-      <p class="numbers">{year.video_views} просмотров и {roundStat(year.likes)} лайков за последний год в TikTok · {allTime.likes} лайков за всё время</p>
+      <p class="numbers">{numbers}</p>
     </div>
     <div class="hero-photo">
       <div class="portrait">

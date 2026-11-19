@@ -1,0 +1,18 @@
+{
+ "_help": "Короткие видео на «Контенте»: общая лента TikTok + YouTube Shorts + Instagram Reels. Оценка ролика = просмотры × вес платформы, потом топ-limit; одинаковые названия (один скетч, выложенный в несколько сетей) схлопываются в один ролик — остаётся версия с большей оценкой. Вес 1 у всех — чисто по просмотрам; чтобы Instagram или YouTube пробивались в топ при меньших просмотрах, поднимите им вес (например 3).",
+ "shorts": {
+  "limit": 10,
+  "weights": {
+   "tiktok": 1,
+   "youtube": 1,
+   "instagram": 1
+  },
+  "dedupe_titles": true
+ },
+ "names": {
+  "tiktok": "TikTok",
+  "youtube": "YouTube",
+  "instagram": "Instagram",
+  "pinterest": "Pinterest"
+ }
+}

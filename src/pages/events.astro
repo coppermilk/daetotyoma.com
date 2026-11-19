@@ -29,7 +29,7 @@ const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#hallow
       <PhotoSlot loading="eager" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} />
       <PhotoSlot loading="eager" ratio="4/3" label="Тёма отвечает на вопросы зрителей" immich={5} />
     </PhotoGrid>
-    {premiere.length > 0 && <MediaRow>{premiere.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    {premiere.length > 0 && <MediaRow>{premiere.map((v) => <Player src={`${v.embed}?autoplay=1&rel=0`} href={v.url} title={`TikTok: ${v.title}`} poster={v.cover ? { src: v.cover, width: v.cover_width, height: v.cover_height } : null} />)}</MediaRow>}
     <Caption title="Премьера «Yeah, It’s Inosuke» — Вена, 19 декабря 2025">
       Зимний вечер в Funkhaus: премьера документального фильма обо мне, а после показа — вечеринка на два этажа. Когда кусочки твоих роликов крутят в кинотеатре перед сотней людей и ты видишь их лица в реальном времени — это совсем не то же самое, что запостить ролик. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему. После показа люди подходили, говорили что-то. Странное чувство: будто прожил ещё одну жизнь за полчаса.
     </Caption>
@@ -41,7 +41,7 @@ const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#hallow
       <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма с подписчиками" immich={10} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
     </PhotoGrid>
-    {comicCon.length > 0 && <MediaRow>{comicCon.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    {comicCon.length > 0 && <MediaRow>{comicCon.map((v) => <Player src={`${v.embed}?autoplay=1&rel=0`} href={v.url} title={`TikTok: ${v.title}`} poster={v.cover ? { src: v.cover, width: v.cover_width, height: v.cover_height } : null} />)}</MediaRow>}
     <Caption title="Vienna Comic Con — Вена, 22–23 ноября 2025">
       Тысячи людей, все такие красивые. Особенная радость: читатели моего Telegram-канала тоже были там, и некоторые из них теперь в моих кадрах. Из тысяч снимков я отобрал топ-100 самых ярких, стильных и душевных моментов. Если не были на таких ивентах — очень советую. А годом раньше я пришёл на Comic Con в образе Иноске и снял, как он пристаёт к незнакомцам.
     </Caption>
@@ -53,7 +53,7 @@ const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#hallow
       <PhotoSlot ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
     </PhotoGrid>
-    {halloween.length > 0 && <MediaRow>{halloween.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    {halloween.length > 0 && <MediaRow>{halloween.map((v) => <Player src={`${v.embed}?autoplay=1&rel=0`} href={v.url} title={`TikTok: ${v.title}`} poster={v.cover ? { src: v.cover, width: v.cover_width, height: v.cover_height } : null} />)}</MediaRow>}
     <Caption title="Хеллоуин">
       Праздничный спецвыпуск в образе — «приходите почаще». Каждый октябрь выходит хеллоуинский скетч: в 2024-м Северус добавил тайну в Хэллоуин, в 2025-м у Гарри оказалось много подарков.
     </Caption>

@@ -1,17 +1,43 @@
 ---
 /**
- * Настоящий плеер TikTok (player/v1) или YouTube (youtube-nocookie) в кадре нужной пропорции, как встроенные плееры
- * у magicbymikaila.com: вертикальный до 325px, широкий до 560px. Грузится лениво, когда кадр долистали до экрана.
+ * Плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px или 16:9
+ * до 560px, как встроенные плееры у magicbymikaila.com. С постером (`poster`) показывается кадр ролика и кнопка
+ * «играть», а настоящий плеер грузится по нажатию — по одному, без «Unable to load player» при массовой загрузке
+ * и без запросов к соцсетям, пока зритель не нажал. Без JS постер — ссылка на ролик (`href`). Без постера — iframe сразу.
  */
-interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string }
-const { src, title, ratio = '9/16', width = ratio === '9/16' ? 325 : 560, class: className } = Astro.props;
+export interface Poster { src: string; width?: number | null; height?: number | null }
+interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string; poster?: Poster | null; href?: string }
+const { src, title, ratio = '9/16', width = ratio === '9/16' ? 325 : 560, class: className, poster = null, href } = Astro.props;
 const allow = src.includes('youtube')
   ? 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
   : 'autoplay; fullscreen; encrypted-media; picture-in-picture';
 ---
 <div class:list={['player', className]} style={`--w: ${width}px; --ratio: ${ratio}`}>
-  <iframe src={src} title={title} loading="lazy" allow={allow} allowfullscreen></iframe>
+  {poster ? (
+    <a class="facade" href={href ?? src} target="_blank" rel="noopener" data-src={src} data-title={title} data-allow={allow}>
+      <img src={poster.src} alt="" width={poster.width ?? undefined} height={poster.height ?? undefined} loading="lazy" decoding="async" />
+      <span class="sr-only">Смотреть: {title}</span>
+      <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
+    </a>
+  ) : (
+    <iframe src={src} title={title} loading="lazy" allow={allow} allowfullscreen></iframe>
+  )}
 </div>
+
+<script>
+  // Нажатие на постер: вместо него тот же плеер, что был бы в iframe, с автозапуском
+  document.addEventListener('click', (event) => {
+    const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a.facade[data-src]');
+    if (!link) return;
+    event.preventDefault();
+    const iframe = document.createElement('iframe');
+    iframe.src = link.dataset.src ?? '';
+    iframe.title = link.dataset.title ?? 'Видео';
+    iframe.allow = link.dataset.allow ?? 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+    iframe.setAttribute('allowfullscreen', '');
+    link.replaceWith(iframe);
+  });
+</script>
 
 <style>
   .player {
@@ -23,5 +49,24 @@ const allow = src.includes('youtube')
     overflow: hidden;
     background: var(--ink);
   }
-  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .player > :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .facade { position: absolute; inset: 0; display: block; color: var(--white); }
+  .facade img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .play {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 72px;
+    height: 72px;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(20, 16, 16, 0.72);
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+  .play svg { margin-left: 4px; }
+  .facade:hover .play,
+  .facade:focus-visible .play { background: var(--red); transform: translate(-50%, -50%) scale(1.06); }
 </style>

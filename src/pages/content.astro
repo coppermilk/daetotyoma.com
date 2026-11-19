@@ -1,34 +1,61 @@
 ---
+import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
-import VideoCard from '../components/VideoCard.astro';
-import YouTubeCard from '../components/YouTubeCard.astro';
+import Player, { type Poster } from '../components/Player.astro';
 import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
-import { links, videos, type Video } from '../lib/data';
+import { links, videos } from '../lib/data';
+import { resolveAsset } from '../lib/images';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
-import { loadTikTok, toVideo } from '../lib/tiktok';
+import { rankShorts, listPlatforms } from '../lib/shorts';
 
-// Раскладка и плееры как у magicbymikaila.com/content: сначала длинные видео (настоящий плеер YouTube, одно в ряд,
-// 560px), потом короткие — настоящие плееры TikTok 9:16 по два в ряд (до 367px), подписи разделов капсом по центру.
-const LONG = 3;   // самые популярные длинные видео с YouTube
-const SHORT = 10; // самые популярные короткие видео из TikTok
+// Раскладка и плееры как у magicbymikaila.com/content: сначала длинные видео (YouTube, одно в ряд, 560px), потом
+// короткие — 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Плееры грузятся по нажатию на кадр.
+const LONG = 3;
 
-const youtube = await fetchLongVideos(LONG); // без канала блок скрыт
+// Кадр с YouTube: у Shorts вертикальный oar2.jpg, у длинных maxresdefault; запасной — hqdefault. Скачивается при сборке.
+async function ytPoster(id: string, kind: 'long' | 'short'): Promise<Poster | null> {
+  const names = kind === 'short' ? ['oar2.jpg', 'hqdefault.jpg'] : ['maxresdefault.jpg', 'hqdefault.jpg'];
+  for (const name of names) {
+    try {
+      const img = await getImage({ src: `https://i.ytimg.com/vi/${id}/${name}`, inferSize: true, width: kind === 'short' ? 760 : 1120, format: 'webp' });
+      return { src: img.src, width: Number(img.attributes.width) || null, height: Number(img.attributes.height) || null };
+    } catch (e) {
+      console.warn(`[youtube] кадр ${id}/${name} не скачался: ${(e as Error).message}`);
+    }
+  }
+  return null;
+}
+// Кадр из assets/ (ручной список)
+async function assetPoster(path: string | null): Promise<Poster | null> {
+  if (!path) return null;
+  const img = await getImage({ src: resolveAsset(path), width: 760, format: 'webp' });
+  return { src: img.src, width: Number(img.attributes.width) || null, height: Number(img.attributes.height) || null };
+}
 
-// Короткие: подборка top из src/data/tiktok.json (её пишет шаг сборки scripts/fetch-tiktok.mjs из ленты воркера, правила в tiktok-rules.json);
-// пока TikTok не подключён и локально — самые популярные из ручного списка data/videos.json.
-const tiktok = loadTikTok();
-const top = tiktok?.collections.find((c) => c.id === 'top');
-const live = !!(top && top.videos.length);
-const shorts: Video[] = live
-  ? top!.videos.slice(0, SHORT).map((v) => toVideo(v, 'Короткие видео'))
-  : [...videos].sort((a, b) => b.views - a.views).slice(0, SHORT);
-const shortsKicker = live
-  ? `самые популярные из ${top!.total ?? tiktok!.videos.length} видео в TikTok`
+const youtube = await Promise.all((await fetchLongVideos(LONG)).map(async (v) => ({ ...v, poster: await ytPoster(v.id, 'long') })));
+
+// Короткие: общий топ TikTok + YouTube Shorts + Instagram по весам из data/platforms.json (src/lib/shorts.ts);
+// пока лент нет (локально) — самые популярные из ручного списка data/videos.json.
+const ranked = await rankShorts();
+const shorts = ranked.items.length
+  ? await Promise.all(ranked.items.map(async (s) => (s.platform === 'youtube' && !s.poster ? { ...s, poster: await ytPoster(s.id, 'short') } : s)))
+  : await Promise.all(
+      [...videos].sort((a, b) => b.views - a.views).slice(0, 10).map(async (v) => ({
+        platform: 'tiktok' as const,
+        id: v.tiktok_id,
+        title: v.title,
+        url: v.url,
+        embed: `${v.embed}?autoplay=1&rel=0`,
+        poster: await assetPoster(v.cover),
+      })),
+    );
+const shortsKicker = ranked.items.length
+  ? `самые популярные из ${ranked.total} видео в ${listPlatforms(ranked.platforms)}`
   : 'самые популярные скетчи в TikTok';
-if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: показываем ${shorts.length} из ${top?.total ?? 0}`);
+if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views}`).join(' ')} из ${JSON.stringify(ranked.counts)}`);
 ---
 <BaseLayout
   title="Контент"
@@ -43,7 +70,9 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: пока
       <section class="block">
         <SectionLabel title="Длинные видео" kicker="самые популярные выпуски на YouTube" />
         <div class="long">
-          {youtube.map((video) => <YouTubeCard video={video} />)}
+          {youtube.map((v) => (
+            <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0`} href={v.url} title={`YouTube: ${v.title}`} ratio="16/9" poster={v.poster} />
+          ))}
         </div>
         <div class="all">
           <Button href={youtubeUrl} external>Канал на YouTube</Button>
@@ -56,7 +85,9 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: пока
   <section class="block">
     <SectionLabel title="Короткие видео" kicker={shortsKicker} />
     <div class="shorts">
-      {shorts.map((video) => <VideoCard video={video} />)}
+      {shorts.map((s) => (
+        <Player src={s.embed} href={s.url} title={`${s.platform === 'tiktok' ? 'TikTok' : s.platform === 'youtube' ? 'YouTube' : 'Instagram'}: ${s.title}`} width={367} poster={s.poster} />
+      ))}
     </div>
   </section>
 
@@ -82,6 +113,7 @@ if (tiktok) console.log(`[tiktok] лента от ${tiktok.fetched_at}: пока
     justify-content: center;
     gap: 36px 40px;
   }
+  .shorts > :global(*) { max-width: 100%; }
   .all { display: flex; justify-content: center; }
   .all-end { margin: 0 0 72px; }
 
