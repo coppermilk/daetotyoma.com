@@ -7,10 +7,11 @@ import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
 import { links, videos } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
-import { rankShorts, listPlatforms } from '../lib/shorts';
+import { rankShorts } from '../lib/shorts';
 
 // Раскладка и плееры как у magicbymikaila.com/content: сначала длинные видео (YouTube, одно в ряд, 560px), потом
-// короткие — 9:16 по два в ряд (до 367px), подписи разделов капсом по центру. Только оригинальные плееры (решение Тёмы).
+// короткие — 9:16 по два в ряд (до 367px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
+// подзаголовков (как Long-form videos / Short-form videos у Микаэлы). Только оригинальные плееры (решение Тёмы).
 const LONG = 3;
 
 const youtube = await fetchLongVideos(LONG);
@@ -21,9 +22,6 @@ const ranked = await rankShorts();
 const shorts = ranked.items.length
   ? ranked.items
   : [...videos].sort((a, b) => b.views - a.views).slice(0, 10).map((v) => ({ platform: 'tiktok' as const, id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
-const shortsKicker = ranked.items.length
-  ? `самые популярные из ${ranked.total} видео в ${listPlatforms(ranked.platforms)}`
-  : 'самые популярные скетчи в TikTok';
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
 ---
 <BaseLayout
@@ -37,7 +35,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   {youtube.length > 0 && (
     <>
       <section class="block">
-        <SectionLabel title="Длинные видео" kicker="самые популярные выпуски на YouTube" />
+        <SectionLabel title="Длинный формат" />
         <div class="long">
           {youtube.map((v) => (
             <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`} title={`YouTube: ${v.title}`} ratio="16/9" />
@@ -52,7 +50,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   )}
 
   <section class="block">
-    <SectionLabel title="Короткие видео" kicker={shortsKicker} />
+    <SectionLabel title="Короткий формат" />
     <div class="shorts">
       {shorts.map((s) => (
         <Player src={s.embed} title={`${s.platform === 'tiktok' ? 'TikTok' : s.platform === 'youtube' ? 'YouTube' : 'Instagram'}: ${s.title}`} width={367} />
