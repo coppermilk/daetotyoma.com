@@ -95,7 +95,7 @@ Id канала: YouTube Studio → Настройки → Канал → Рас
 а в админке `go.daetotyoma.com/_admin` (пароль `DASHBOARD_PASSWORD`) видно, когда, из какой страны и из какого приложения
 переходили. Для каждого поста и сети — своя ссылка. Бот может создавать ссылки сам: `POST https://go.daetotyoma.com/api/links`
 с заголовком `Authorization: Bearer <API_TOKEN>` и JSON `{"url": "…", "slug": "snape-tt", "note": "TikTok, Снейп"}` — в ответ
-`short`. Аудит безопасности и что ещё настроить в Cloudflare — `docs/SECURITY-AUDIT.md`.
+`short`. Подробная инструкция по главам — страница сайта `/developers/`. Аудит безопасности и что ещё настроить в Cloudflare — `docs/SECURITY-AUDIT.md`.
 
 ## Аналитика
 
