@@ -7,6 +7,6 @@ dist/
 .immich.env
 .immich/
 .telegram/
-# Пишет плагин сборки Netlify из данных TikTok (docs/TIKTOK.md)
+# Пишет шаг сборки scripts/fetch-tiktok.mjs из ленты TikTok (docs/TIKTOK.md)
 src/data/tiktok.json
 public/images/tiktok/

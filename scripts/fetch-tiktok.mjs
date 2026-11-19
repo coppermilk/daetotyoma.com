@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Шаг сборки на Cloudflare Pages (запускается сам как "prebuild" перед `astro build`).
+// Шаг сборки (запускается сам как "prebuild" перед `astro build`, на Cloudflare Pages и локально).
 // Берёт ролики у воркера https://tiktok.daetotyoma.com/feed.json, собирает подборки по
 // tiktok-rules.json, кладёт webp-обложки в public/images/tiktok/ и данные в src/data/tiktok.json.
-// Формат данных тот же, что делал плагин Netlify, — страницы менять не нужно.
+// Страницы читают результат через src/lib/tiktok.ts.
 // Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { buildData } from "../netlify/plugins/tiktok/lib.js";
+import { buildData } from "./lib/tiktok-feed.mjs";
 
 const FEED_URL = process.env.TIKTOK_FEED_URL || "https://tiktok.daetotyoma.com/feed.json";
 const DATA_OUT = path.resolve("src/data/tiktok.json");
