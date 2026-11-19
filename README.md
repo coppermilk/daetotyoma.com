@@ -83,3 +83,7 @@ Id канала: YouTube Studio → Настройки → Канал → Рас
 Сбор данных настроен так же, как для TikTok: воркер `workers/social/` (код в репозитории, деплой в Cloudflare Тёмы)
 подключает аккаунты и держит свежие ленты, шаг сборки `scripts/fetch-social.mjs` кладёт их в `src/data/instagram.json`
 и `src/data/pinterest.json`. Подробности и регистрация приложений — `docs/SOCIAL.md` и `workers/social/README.md`.
+
+## Аналитика
+
+Cloudflare Web Analytics, без куки: как включить и что показывает — `docs/ANALYTICS.md`.

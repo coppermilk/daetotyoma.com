@@ -15,5 +15,8 @@
  "youtube": {
   "url": "https://www.youtube.com/@da_eto_tyoma",
   "channel_id": ""
+ },
+ "analytics": {
+  "cloudflare_web_analytics_token": ""
  }
 }
