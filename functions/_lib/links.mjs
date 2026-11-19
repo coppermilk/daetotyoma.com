@@ -7,7 +7,8 @@ const APP_NAMES = { tiktok: "TikTok", instagram: "Instagram", facebook: "Faceboo
 const DEVICE_NAMES = { phone: "телефон", tablet: "планшет", desktop: "компьютер" };
 const PLATFORM_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", other: "другие адреса" };
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-const PERIODS = [[7, "7 дней"], [30, "30 дней"], [90, "90 дней"], [365, "год"]];
+const PERIODS = [[7, "7 дней"], [30, "30 дней"], [90, "90 дней"], [365, "год"], [3660, "всё время"]];
+const pct = (x) => (x == null ? "" : `${Math.round(x * 100)}%`);
 
 function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null) {
   const list = items.slice(-maxBars);
@@ -41,7 +42,7 @@ function heat(grid) {
 const where = (r) => [r.country ? countryName(r.country) : null, r.region, r.city].filter(Boolean).join(" · ") || "—";
 const deviceOf = (r) => [DEVICE_NAMES[r.device] || r.device, r.os_version || r.os, r.model].filter(Boolean).join(" · ");
 const fromOf = (r) => `${APP_NAMES[r.app] || r.app || "—"}${r.ref_path ? `<br><span class="muted">${esc(r.ref_path)}</span>` : r.referrer ? `<br><span class="muted">${esc(r.referrer)}</span>` : ""}`;
-const visitorOf = (r) => (r.visitor ? `<a href="/admin/links/?visitor=${esc(r.visitor)}#clicks" title="все переходы этого человека за день">${esc(r.visitor.slice(0, 6))}</a>` : '<span class="muted">—</span>');
+const visitorOf = (r) => (r.visitor ? `<span title="код человека на сутки">${esc(r.visitor.slice(0, 6))}</span>` : '<span class="muted">—</span>');
 
 /** Таблица переходов: одна строка — один переход со всем, что о нём известно. */
 function clickTable(list, host, withSlug = true) {
@@ -63,7 +64,7 @@ const slices = (st, total) => `<div class="cols">
 <div class="card">${topTable(st.by_referrer, (k) => k, total, "Сайт-источник")}</div>
 </div>`;
 
-export function linksList({ rows, stats, clicks, filters = {}, days = 30, q, host, goUrl, msg, error = "" }) {
+export function linksList({ rows, stats, days = 30, q, host, goUrl, msg, error = "" }) {
   const list = rows || [];
   const shown = q ? list.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : list;
   const auto = list.filter((r) => r.source).length;
@@ -79,7 +80,7 @@ export function linksList({ rows, stats, clicks, filters = {}, days = 30, q, hos
   const st = stats || {};
   const T = st.totals || {};
   const periods = `<p class="periods">${PERIODS.map(([n, name]) => `<a href="/admin/links/?days=${n}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}</p>`;
-  const overview = st.totals ? `<h2>Переходы за ${days === 365 ? "год" : `${days} дней`}</h2>${periods}
+  const overview = st.totals ? `<h2>Переходы ${days >= 3660 ? "за всё время" : days === 365 ? "за год" : `за ${days} дней`}</h2>${periods}
 <div class="grid">
 <div class="card kpi"><b>${fmtN(T.clicks)}</b><span>переходов людей</span><small>без роботов предпросмотра</small></div>
 <div class="card kpi"><b>${fmtN(T.uniques)}</b><span>разных людей</span><small>сумма по дням: код человека живёт сутки</small></div>
@@ -93,36 +94,17 @@ ${slices(st, T.clicks)}
 <h2>Самые кликаемые ссылки</h2><div class="card">${st.top_links?.length ? `<div class="scroll"><table><tr><th>Ссылка</th><th>Куда ведёт</th><th class="num">Переходов</th><th class="num">Людей</th></tr>${st.top_links.map((l) => `<tr><td><a class="short" href="/admin/links/${esc(l.key)}">${esc(host)}/${esc(l.key)}</a></td><td>${esc(l.note || (l.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</td><td class="num"><b>${fmtN(l.n)}</b></td><td class="num muted">${fmtN(l.u)}</td></tr>`).join("")}</table></div>` : '<p class="muted">нет переходов за период</p>'}</div>` : "";
 
   const table = shown.length
-    ? `<div class="scroll"><table><tr><th>Короткая ссылка</th><th>Куда ведёт</th><th>Заметка</th><th class="num">Сегодня</th><th class="num">7 дней</th><th class="num">Всего</th><th class="num">Людей</th><th class="num">Боты</th><th>Последний переход</th><th></th></tr>
-${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a>${r.source ? '<br><span class="muted">на ролик</span>' : ""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 60))}</a></td><td>${esc(r.note)}</td><td class="num">${fmtN(r.today || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.uniques)}</td><td class="num muted">${fmtN(r.bots)}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table></div>`
+    ? `<div class="scroll"><table><tr><th>Короткая ссылка</th><th>Куда ведёт</th><th class="num">Сегодня</th><th class="num">7 дней</th><th class="num">Всего</th><th class="num">Людей</th><th>Откуда чаще</th><th>Страна чаще</th><th class="num">Телефон</th><th>Последний переход</th><th></th></tr>
+${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a>${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : r.source ? '<br><span class="muted">на ролик</span>' : ""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 50))}</a></td><td class="num">${fmtN(r.today || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.uniques)}</td><td>${r.top_app ? `${esc(APP_NAMES[r.top_app] || r.top_app)} <span class="muted">${pct(r.top_app_share)}</span>` : '<span class="muted">—</span>'}</td><td>${r.top_country ? `${esc(countryName(r.top_country))} <span class="muted">${pct(r.top_country_share)}</span>` : '<span class="muted">—</span>'}</td><td class="num muted">${pct(r.phone_share) || "—"}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table></div>`
     : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше."}</p>`;
 
-  const f = filters;
-  const sel = (name, options, cur) => `<select name="${name}"><option value="">${options[0]}</option>${Object.entries(options[1]).map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
-  const qs = (extra) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries({ days, ...f, ...extra })) if (v) p.set(k, v); return p.toString(); };
-  const feed = clicks?.clicks || [];
-  const recent = `<h2 id="clicks">Последние переходы</h2>
-<div class="card"><form method="get" action="/admin/links/#clicks" class="bar">
-<input type="hidden" name="days" value="${days}">
-<label>Куда ведут ${sel("platform", ["все сети", PLATFORM_NAMES], f.platform || "")}</label>
-<label>Откуда ${sel("app", ["отовсюду", APP_NAMES], f.app || "")}</label>
-<label>Страна <input name="country" value="${esc(f.country || "")}" placeholder="AT" size="4" maxlength="2"></label>
-<label>Ссылка <input name="slug" value="${esc(f.slug || "")}" placeholder="tiktok/n23x885" size="18"></label>
-<label>Человек <input name="visitor" value="${esc(f.visitor || "")}" placeholder="код" size="10"></label>
-<label><input type="checkbox" name="bots" value="1"${f.bots ? " checked" : ""}> с роботами</label>
-<button type="submit">Показать</button>${Object.values(f).some(Boolean) ? ` <a href="/admin/links/?days=${days}#clicks">сбросить</a>` : ""}</form>
-<p class="muted">Что известно о переходе: время, ссылка, приложение-источник и страница, с которой перешли, страна, регион, город и часовой пояс, тип устройства, версия ОС и модель, браузер, оператор связи или провайдер, языки браузера, метка размещения из адреса ссылки и код человека на сутки (один код — одни и те же человек и устройство в этот день). IP, полная строка браузера и имена не сохраняются: кто именно нажал, по этим данным не узнать, только откуда, когда и с чего. Telegram открывает ссылки без referrer, поэтому его переходы видны как «напрямую» — для Telegram заводите отдельные имена или метку ?s=tg.</p>
-${clickTable(feed, host, true)}
-${clicks?.next ? `<p><a href="/admin/links/?${qs({ before: clicks.next })}#clicks">ещё раньше →</a></p>` : ""}</div>`;
-
   return page("Ссылки", `<h1>Короткие ссылки</h1>
-<p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. На один ролик — одна ссылка, какой бы формой адреса ни пришли; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя или добавьте метку ?s=… — она посчитается отдельно.</p>
+<p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. На один ролик — одна ссылка, какой бы формой адреса ни пришли; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя или добавьте метку ?s=… — она посчитается отдельно. Здесь только накопленные цифры: по дням и часам, по сетям, источникам, странам, устройствам и остальным срезам; отдельные переходы — в CSV, в API и свёрнутым списком на странице ссылки.</p>
 ${form}
 ${overview}
 <h2>Все ссылки</h2>
 <div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, заметке или адресу<input name="q" value="${esc(q)}" placeholder="снейп"></label><button type="submit">Найти</button></form>
-<p class="muted">Ссылок: ${fmtN(list.length)}, из них на ролики: ${fmtN(auto)}. «Людей» — разных людей по коду на сутки.</p>${table}</div>
-${recent}
+<p class="muted">Ссылок: ${fmtN(list.length)}, из них на ролики: ${fmtN(auto)}. Цифры накоплены за всё время: «Людей» — разных людей по коду на сутки, «Откуда чаще» и «Страна чаще» — главный источник и страна с долей, «Телефон» — доля переходов с телефона. Подробный портрет каждой ссылки — по клику на имя.</p>${table}</div>
 <div class="card"><form method="post" action="/admin/links/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Завести ссылки на все видео</button>
 <span class="muted">Бекфил: хешевое имя каждому ролику из лент TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена остаются работать.</span></form>
 <p class="muted">Выгрузки: <a href="/admin/links.csv">все переходы CSV</a> (все поля) · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстановление — POST /api/import, см. <a href="/developers/">/developers/</a>).</p></div>`, { current: "/admin/links/", msg });
@@ -138,7 +120,7 @@ export function linkDetail({ d, host }) {
   const lifetime = (d.lifetime || []).map((x) => { acc += x.n; return { ...x, acc }; });
   const sampleN = d.sample || 0;
   return page(`${host}/${d.slug}`, `<h1>${esc(host)}/${esc(d.slug)}</h1>
-<p class="wrap">Ведёт на <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a>${d.note ? ` · ${esc(d.note)}` : ""} · создана ${when(d.created_at)} · <a href="/admin/links/${esc(d.slug)}.csv">переходы CSV</a> · <a href="/admin/links/?slug=${esc(d.slug)}#clicks">все переходы с фильтрами</a> · <a href="/admin/links/">ко всем ссылкам</a></p>
+<p class="wrap">Ведёт на <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a>${d.note ? ` · ${esc(d.note)}` : ""} · создана ${when(d.created_at)} · <a href="/admin/links/${esc(d.slug)}.csv">переходы CSV</a> · <a href="/admin/links/">ко всем ссылкам</a></p>
 <div class="grid">
 <div class="card kpi"><b>${fmtN(d.clicks)}</b><span>переходов людей</span></div>
 <div class="card kpi"><b>${fmtN(d.uniques)}</b><span>разных людей</span><small>повторных нажатий: ${fmtN(d.repeat_clicks)}</small></div>
@@ -164,6 +146,6 @@ ${sampleN ? `<table class="share"><tr><th>В первые</th><th class="num">П
 <div class="card"><h2 class="first">Языки браузера</h2>${topTable(d.by_lang, (k) => k, n, "Языки")}</div>
 <div class="card"><h2 class="first">Сайты-источники</h2>${topTable(d.by_referrer, (k) => k, n, "Хост")}</div>
 </div>
-<h2>Последние переходы</h2><div class="card">${clickTable(recent, host, false)}
+<div class="card"><details><summary>Последние ${fmtN(recent.length)} переходов по одному</summary>${clickTable(recent, host, false)}</details>
 <p class="muted">Срезы считаются по последним ${fmtN(sampleN)} переходам, итоги сверху — по всем. Город, регион, часовой пояс и оператора определяет Cloudflare по адресу сети, точность — до города. Код человека живёт сутки: по нему видно повторные нажатия в один день, но не человека.</p></div>`, { current: "/admin/links/" });
 }

@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Arrow from '../components/Arrow.astro';
 import { Image } from 'astro:assets';
 import HandNote from '../components/HandNote.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
@@ -35,7 +36,7 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
       <p class="tagline">Автор скетчей, актёр, косплеер<br />и давний фанат хороших историй.</p>
       <p class="lead">Я из Вены — и, кажется, вся моя жизнь так или иначе про перевоплощения. Я обожаю придумывать, смешить людей и загораться всем, что будит воображение. Здесь всего понемногу: скетчи по любимым вселенным — от Хогвартса до «Сумерек», Воланда с Бегемотом и Миранды Пристли, — краткие пересказы фильмов, закулисье и наш короткий метр «Yeah, It’s Inosuke», где я сыграл главную роль.</p>
       <p class="lead">Каждый скетч я сам пишу, снимаю, играю и монтирую. А больше всего на свете люблю делиться тем, что меня вдохновляет, — и делать то, от чего вы улыбаетесь. Спасибо, что вы здесь!</p>
-      <a class="explore" href="/content/">Смотреть скетчи <span aria-hidden="true">↗</span></a>
+      <a class="explore" href="/content/">Смотреть скетчи <Arrow /></a>
       <p class="numbers">{numbers}</p>
       {reach?.asOf && <p class="numbers-date">по данным соцсетей на {formatDate(reach.asOf)}</p>}
     </div>
