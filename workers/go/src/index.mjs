@@ -6,6 +6,9 @@
 // пометку «бот» для превью-ботов мессенджеров и поисковиков. IP-адрес, User-Agent целиком и куки не сохраняем.
 // Админка /_admin — под паролем DASHBOARD_PASSWORD (тот же, что у social.daetotyoma.com): создать ссылку, посмотреть
 // переходы по дням, странам, источникам, устройствам и часам, выгрузить CSV. API для ботов — /api/links с токеном API_TOKEN.
+// Ссылка на видео «в две стороны»: POST /api/links с адресом ролика сначала ищет уже существующую ссылку на этот ролик
+// (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу, с именем из названия (tt-…, yt-…).
+// Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
@@ -17,14 +20,19 @@ const DAYS = 30;            // график по дням
 const TZ = "Europe/Vienna";
 
 const SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS links (slug TEXT PRIMARY KEY, url TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS links (slug TEXT PRIMARY KEY, url TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT)",
   "CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, slug TEXT NOT NULL, country TEXT, region TEXT, city TEXT, referrer TEXT, app TEXT, device TEXT, os TEXT, lang TEXT, bot INTEGER NOT NULL DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS clicks_slug_ts ON clicks (slug, ts)",
   "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
 ];
 let schemaReady = null;
-const ensureSchema = (env) => (schemaReady ??= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((err) => { schemaReady = null; throw err; }));
+const ensureSchema = (env) => (schemaReady ??= (async () => {
+  await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+  // база, созданная до появления колонки source: добавить её (в новых базах колонка уже есть, ALTER тогда падает — это нормально)
+  await env.DB.prepare("ALTER TABLE links ADD COLUMN source TEXT").run().catch(() => {});
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)").run();
+})().catch((err) => { schemaReady = null; throw err; }));
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -167,35 +175,196 @@ function apiAuthorized(env, request) {
   return authorized(env, request);
 }
 
-/** Создать или обновить ссылку. Без имени: если на этот адрес ссылка уже есть, вернётся она (reuse: false — завести новую). */
+/**
+ * Найти или создать ссылку — «в две стороны». Адрес разбирается до ролика (сеть + id): если на этот ролик ссылка уже есть,
+ * возвращается она (existing: true), какой бы формой адреса ни пришли. Если нет — создаётся сразу: имя из названия ролика
+ * (лента social или oEmbed сети, иначе из id), адрес — канонический. Чужие адреса (сайт, канал, QR на афише) тоже
+ * можно: ключ — сам адрес без трекинга. Своё имя (slug) или reuse: false — отдельная ссылка на то же место (source не
+ * дублируется, в ответе canonical — имя основной).
+ */
 async function createLink(env, input) {
-  let target;
+  let t;
   try {
-    target = new URL(String(input.url || "").trim());
-    if (!/^https?:$/.test(target.protocol)) throw new Error("protocol");
+    const raw = String(input.url || "").trim();
+    if (!/^https?:\/\//i.test(raw)) throw new Error("protocol");
+    t = parseTarget(await expandShort(raw));
   } catch {
     return { error: "Нужен адрес вида https://…" };
   }
   let slug = slugOf(input.slug);
   if (slug && (!SLUG_RE.test(slug) || RESERVED.has(slug))) return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
-  const note = String(input.note || "").trim().slice(0, 120);
-  if (!slug && input.reuse !== false) {
-    const same = await env.DB.prepare("SELECT slug, note, created_at FROM links WHERE url = ? ORDER BY created_at DESC LIMIT 1").bind(target.href).first();
-    if (same) return { slug: same.slug, url: target.href, note: same.note, created_at: same.created_at, existing: true };
-  }
+  const main = await env.DB.prepare("SELECT slug, url, note, created_at FROM links WHERE source = ?").bind(t.source).first();
+  if (!slug && input.reuse !== false && main) return { slug: main.slug, url: main.url, note: main.note, created_at: main.created_at, source: t.source, existing: true };
+  const note = String(input.note || "").trim().slice(0, 120) || (t.platform ? `${SOURCE_NAMES[t.platform]} · ${await feedTitle(env, t.source).catch(() => null) || t.id}`.slice(0, 120) : "");
   if (!slug) {
-    do slug = randomSlug();
-    while (await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first());
+    slug = await suggestSlug(env, t);
+    for (let n = 2; RESERVED.has(slug) || (await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first()); n++) slug = `${slug.replace(/-\d+$/, "")}-${n}`;
   }
-  const exists = await env.DB.prepare("SELECT created_at FROM links WHERE slug = ?").bind(slug).first();
+  const exists = await env.DB.prepare("SELECT created_at, source FROM links WHERE slug = ?").bind(slug).first();
   const created_at = exists?.created_at || new Date().toISOString();
-  if (exists) await env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(target.href, note, slug).run();
-  else await env.DB.prepare("INSERT INTO links (slug, url, note, created_at) VALUES (?,?,?,?)").bind(slug, target.href, note, created_at).run();
+  const isMain = !main || main.slug === slug; // основная ссылка ролика — одна; остальные (своё имя, reuse:false) без source
+  if (exists) await env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(t.canonical, note, isMain ? t.source : null, slug).run();
+  else await env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, t.canonical, note, created_at, isMain ? t.source : null).run();
   linkCache.delete(slug);
-  return { slug, url: target.href, note, created_at, updated: !!exists };
+  return { slug, url: t.canonical, note, created_at, source: isMain ? t.source : null, updated: !!exists, ...(main && !isMain ? { canonical: main.slug } : {}) };
 }
 
-const LINK_ROWS_SQL = `SELECT l.slug, l.url, l.note, l.created_at,
+/** Есть ли уже ссылка на этот адрес (без создания). */
+async function findLink(env, raw) {
+  const t = parseTarget(await expandShort(raw));
+  const row = await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE source = ?").bind(t.source).first();
+  return { source: t.source, link: row || null };
+}
+
+// ---------- адрес ролика: какая сеть, какой id, канонический вид ----------
+// Одна короткая ссылка на одно видео, какой бы формой адреса ни пришли: с utm и без, youtu.be и youtube.com/watch,
+// instagram.com/reels/ и /reel/, at.pinterest.com и pinterest.com. Ключ уникальности — source «сеть:id».
+
+const TRACKING = /^(utm_|fbclid$|gclid$|igsh|igshid|si$|feature$|_r$|t$)/i;
+const SHORT_HOSTS = /^(vm|vt)\.tiktok\.com$|^pin\.it$|^youtu\.be$/;
+
+/** Разобрать адрес: { platform, id, canonical, source }. Для чужих адресов platform = null, source = «url:…» без трекинга. */
+function parseTarget(raw) {
+  const u = new URL(raw);
+  const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, "");
+  const path = u.pathname;
+  let m;
+  if (/(^|\.)tiktok\.com$/.test(host) && (m = path.match(/\/video\/(\d{6,})/))) {
+    const user = (path.match(/\/@([\w.-]+)\//) || [])[1] || "da_eto_tyoma";
+    return { platform: "tiktok", id: m[1], canonical: `https://www.tiktok.com/@${user}/video/${m[1]}`, source: `tiktok:${m[1]}` };
+  }
+  if (host === "youtu.be" && (m = path.match(/^\/([\w-]{11})/))) return { platform: "youtube", id: m[1], canonical: `https://www.youtube.com/watch?v=${m[1]}`, source: `youtube:${m[1]}` };
+  if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
+    const id = (path.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/) || [])[1] || (/^\/watch/.test(path) && /^[\w-]{11}$/.test(u.searchParams.get("v") || "") ? u.searchParams.get("v") : null);
+    if (id) return { platform: "youtube", id, canonical: path.startsWith("/shorts/") ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`, source: `youtube:${id}` };
+  }
+  if (/(^|\.)instagram\.com$/.test(host) && (m = path.match(/^\/(reels?|p|tv)\/([\w-]+)/))) {
+    const kind = m[1] === "p" ? "p" : "reel";
+    return { platform: "instagram", id: m[2], canonical: `https://www.instagram.com/${kind}/${m[2]}/`, source: `instagram:${m[2]}` };
+  }
+  if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && (m = path.match(/^\/pin\/(\d{6,})/))) return { platform: "pinterest", id: m[1], canonical: `https://www.pinterest.com/pin/${m[1]}/`, source: `pinterest:${m[1]}` };
+  // чужой адрес (сайт, канал, страница): ключ — адрес без трекинговых параметров и завершающего слэша
+  const clean = new URL(u.href);
+  for (const k of [...clean.searchParams.keys()]) if (TRACKING.test(k)) clean.searchParams.delete(k);
+  clean.hash = "";
+  const key = `${clean.protocol}//${host}${clean.pathname.replace(/\/+$/, "")}${clean.search}`.toLowerCase();
+  return { platform: null, id: null, canonical: u.href, source: `url:${key}` };
+}
+
+/** Короткие адреса-посредники (vm.tiktok.com, pin.it, youtu.be — последний разбирается и так): узнать, куда ведут. */
+async function expandShort(raw) {
+  try {
+    const u = new URL(raw);
+    if (!SHORT_HOSTS.test(u.hostname) || u.hostname === "youtu.be") return raw;
+    const res = await fetch(raw, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(4000) });
+    const loc = res.headers.get("location");
+    return loc && /^https?:/.test(loc) ? loc : raw;
+  } catch { return raw; }
+}
+
+// ---------- название ролика для имени ссылки: лента social (кэш 10 минут), затем oEmbed сети ----------
+
+let feedCache = { at: 0, titles: new Map() };
+async function feedTitle(env, source) {
+  if (Date.now() - feedCache.at > 600_000) {
+    const { items } = await feedItems(env).catch(() => ({ items: [] }));
+    feedCache = { at: Date.now(), titles: new Map(items.map((it) => [it.source, it.title])) };
+  }
+  return feedCache.titles.get(source) || null;
+}
+async function oembedTitle(t) {
+  const api = t.platform === "tiktok" ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(t.canonical)}`
+    : t.platform === "youtube" ? `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(t.canonical)}`
+    : t.platform === "pinterest" ? `https://www.pinterest.com/oembed.json?url=${encodeURIComponent(t.canonical)}` : null;
+  if (!api) return null;
+  try {
+    const res = await fetch(api, { signal: AbortSignal.timeout(3000), headers: { "User-Agent": "daetotyoma-go/1.0" } });
+    if (!res.ok) return null;
+    return (await res.json())?.title || null;
+  } catch { return null; }
+}
+async function suggestSlug(env, t) {
+  if (t.platform) {
+    const title = (await feedTitle(env, t.source)) || (await oembedTitle(t));
+    return slugFromTitle(SOURCES[t.platform], title, t.id);
+  }
+  const u = new URL(t.canonical);
+  const words = `${u.hostname.replace(/^www\./, "").split(".").slice(0, -1).join(" ")} ${u.pathname.split("/").filter(Boolean).slice(0, 2).join(" ")}`;
+  const base = slugFromTitle("go", words, "").replace(/^go-/, "");
+  return base.length >= 3 ? base : `go-${randomSlug()}`;
+}
+
+// ---------- ссылка на каждое видео: синхронизация с лентами воркера social (кнопка и POST /api/sync) ----------
+
+const SOURCES = { tiktok: "tt", youtube: "yt", instagram: "ig", pinterest: "pin" };
+const SOURCE_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
+const TRANSLIT = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya", і: "i", ї: "yi", є: "ye", ґ: "g" };
+const TITLE_MAX = 24;
+
+/** Имя ссылки из названия ролика: tt-sneyp-hotel-poprobovat — латиница, до 24 знаков после префикса, обрезка по слову. */
+function slugFromTitle(prefix, title, fallback) {
+  const base = String(title || "").toLowerCase().replace(/#[^\s#]+/g, " ").replace(/@[\w.]+/g, " ")
+    .split("").map((c) => (c in TRANSLIT ? TRANSLIT[c] : c)).join("")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  let part = base.slice(0, TITLE_MAX);
+  if (base.length > TITLE_MAX && part.includes("-")) part = part.slice(0, part.lastIndexOf("-"));
+  part = part.replace(/-+$/g, "");
+  if (part.length < 3) part = String(fallback || "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(-8) || randomSlug();
+  return `${prefix}-${part}`;
+}
+
+/** Ролики из лент social.daetotyoma.com в одном формате: { source, url, title, published }. */
+async function feedItems(env) {
+  const base = (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
+  const headers = env.FEED_TOKEN ? { Authorization: `Bearer ${env.FEED_TOKEN}` } : {};
+  const get = async (p) => {
+    try {
+      const res = await fetch(`${base}/${p}/feed.json`, { headers, signal: AbortSignal.timeout(15_000) });
+      return res.ok ? await res.json() : null;
+    } catch { return null; }
+  };
+  const [tt, yt, ig, pin] = await Promise.all(["tiktok", "youtube", "instagram", "pinterest"].map(get));
+  const items = [];
+  const seen = new Set();
+  const push = (it) => { if (it.url && it.source && !seen.has(it.source)) { seen.add(it.source); items.push(it); } };
+  const add = (raw, title, published) => {
+    try { const t = parseTarget(raw); if (t.platform) push({ source: t.source, url: t.canonical, title, published }); } catch { /* кривой адрес в ленте — пропускаем */ }
+  };
+  for (const v of tt?.videos || []) add(v.share_url || `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`, v.title || v.video_description || "", v.create_time ? new Date(v.create_time * 1000).toISOString() : null);
+  for (const v of yt?.items || []) add(v.url || `https://www.youtube.com/watch?v=${v.id}`, v.title || "", v.published_at || null);
+  for (const i of ig?.items || []) if (i.permalink && (i.type === "REELS" || i.type === "VIDEO")) add(i.permalink, i.title || i.caption || "", i.timestamp || null);
+  for (const b of pin?.boards || []) for (const x of b.pins || []) add(x.url || `https://www.pinterest.com/pin/${x.id}/`, x.title || x.description || b.name || "", x.created_at || null);
+  return { items, feeds: { tiktok: !!tt, youtube: !!yt, instagram: !!ig, pinterest: !!pin } };
+}
+
+/** Завести ссылку на каждый ролик из лент, у уже заведённых обновить адрес и заметку. Имя ссылки после создания не меняется. */
+async function syncFromFeeds(env) {
+  await ensureSchema(env);
+  const { items, feeds } = await feedItems(env);
+  const existing = (await env.DB.prepare("SELECT slug, url, note, source FROM links").all()).results;
+  const bySource = new Map(existing.filter((l) => l.source).map((l) => [l.source, l]));
+  const taken = new Set(existing.map((l) => l.slug));
+  const inserts = [], updates = [];
+  for (const it of items) {
+    const platform = it.source.split(":")[0];
+    const note = `${SOURCE_NAMES[platform]} · ${it.title.replace(/\s+/g, " ").trim()}`.slice(0, 120);
+    const old = bySource.get(it.source);
+    if (old) {
+      if (old.url !== it.url || old.note !== note) updates.push(env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(it.url, note, old.slug));
+      continue;
+    }
+    let slug = slugFromTitle(SOURCES[platform], it.title, it.source.split(":")[1]);
+    for (let n = 2; taken.has(slug) || RESERVED.has(slug); n++) slug = `${slug.replace(/-\d+$/, "")}-${n}`;
+    taken.add(slug);
+    inserts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, it.url, note, it.published || new Date().toISOString(), it.source));
+  }
+  for (let i = 0; i < inserts.length; i += 100) await env.DB.batch(inserts.slice(i, i + 100));
+  for (let i = 0; i < updates.length; i += 100) await env.DB.batch(updates.slice(i, i + 100));
+  linkCache.clear();
+  return { feeds, videos: items.length, created: inserts.length, updated: updates.length, at: new Date().toISOString() };
+}
+
+const LINK_ROWS_SQL = `SELECT l.slug, l.url, l.note, l.created_at, l.source,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS clicks,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0 AND c.ts >= ?1) AS week,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 1) AS bots,
@@ -224,15 +393,25 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
+  const short = (s) => `${url.origin}/${s}`;
+  if (parts[1] === "sync" && parts.length === 2) {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    return json(await syncFromFeeds(env));
+  }
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const slug = parts[2] ? slugOf(parts[2]) : null;
-  const short = (s) => `${url.origin}/${s}`;
   if (request.method === "POST" && !slug) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
     const r = await createLink(env, body);
     if (r.error) return json({ error: r.error }, 400);
     return json({ short: short(r.slug), ...r }, r.existing || r.updated ? 200 : 201);
+  }
+  if (request.method === "GET" && !slug && url.searchParams.get("url")) {
+    try {
+      const { source, link } = await findLink(env, url.searchParams.get("url"));
+      return link ? json({ short: short(link.slug), ...link, existing: true }) : json({ error: "not found", source }, 404);
+    } catch { return json({ error: "Нужен адрес вида https://…" }, 400); }
   }
   if (request.method === "GET" && !slug) return json({ generated_at: new Date().toISOString(), links: (await linkRows(env)).map((r) => ({ short: short(r.slug), ...r })) });
   if (request.method === "GET" && slug) {
@@ -259,24 +438,30 @@ async function listPage(env, request, url) {
   const todayBy = {};
   for (const r of todayRows) if (dayIn(r.ts) === today) todayBy[r.slug] = (todayBy[r.slug] || 0) + 1;
   const msg = url.searchParams.get("msg");
-  const table = rows.length
+  const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+  const shown = q ? rows.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q)) : rows;
+  const auto = rows.filter((r) => r.source).length;
+  const table = shown.length
     ? `<table><tr><th>Короткая ссылка</th><th>Куда ведёт</th><th>Заметка</th><th class="num">Сегодня</th><th class="num">7 дней</th><th class="num">Всего</th><th class="num">Боты</th><th>Последний переход</th><th></th></tr>
-${rows.map((r) => `<tr><td><a class="short" href="/_admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a></td><td>${esc(r.note)}</td><td class="num">${fmtN(todayBy[r.slug] || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.bots)}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/_admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table>`
-    : '<p class="muted">Пока ни одной ссылки — создайте первую выше.</p>';
+${shown.map((r) => `<tr><td><a class="short" href="/_admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a>${r.source ? '<br><span class="muted">авто</span>' : ""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 60))}</a></td><td>${esc(r.note)}</td><td class="num">${fmtN(todayBy[r.slug] || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.bots)}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/_admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table>`
+    : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше или нажмите «Завести ссылки на все видео»."}</p>`;
   return shell("Ссылки", `<h1>Короткие ссылки</h1>
 <p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. Для каждого поста и каждой сети — своя ссылка: так видно, откуда идут люди (из Telegram referrer обычно не приходит, поэтому помогает отдельная ссылка).</p>
 ${msg ? `<p class="msg">${esc(msg)}</p>` : ""}
 <div class="card"><form class="new" method="post" action="/_admin/links">
-<label>Куда ведёт (адрес)<input name="url" type="url" required placeholder="https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
-<label>Короткое имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="snape-tg"></label>
+<label>Адрес ролика или страницы<input name="url" type="url" required placeholder="https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
+<label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="snape-tg"></label>
 <label>Заметка<input name="note" maxlength="120" placeholder="Telegram, скетч про Снейпа, 20.11"></label>
-<button type="submit">Создать</button></form>
-<p class="muted">Имя — латиница, цифры и дефис; без имени придумается случайное. Параметры ?utm_… у короткой ссылки передаются дальше.</p></div>
+<button type="submit">Найти или создать</button></form>
+<p class="muted">Если на этот ролик ссылка уже есть, покажется она (адрес узнаётся в любой форме: с utm, youtu.be, reels/reel). Если нет — создастся сразу, имя из названия ролика: tt-…, yt-…, ig-…, pin-…; для чужих адресов (сайт, QR на афише) — из адреса. Своё имя — отдельная ссылка на то же место, когда надо считать размещения по отдельности. Параметры ?utm_… у короткой ссылки передаются дальше.</p></div>
+<div class="card"><form method="post" action="/_admin/sync" class="new" style="grid-template-columns:auto 1fr;align-items:center"><button type="submit">Завести ссылки на все видео</button>
+<span class="muted">По желанию: берёт ленты TikTok, YouTube, Instagram и Pinterest и заводит короткую ссылку на каждый ролик, у которого её ещё нет (имя из названия: tt-…, yt-…, ig-…, pin-…); существующие не меняются. Обычно это не нужно: ссылка создаётся сама, когда её впервые спрашивают. Сейчас ссылок на ролики: ${fmtN(auto)} из ${fmtN(rows.length)}.</span></form></div>
+<form method="get" class="new" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, заметке или адресу<input name="q" value="${esc(q)}" placeholder="снейп"></label><button type="submit">Найти</button></form>
 <div class="card">${table}</div>
 <p class="muted">Выгрузки: <a href="/_admin/export.csv">все переходы CSV</a> · <a href="/_admin/stats.json">итоги JSON</a>. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются.</p>
 <div class="card"><h2 style="margin-top:0">API для ботов</h2><p class="muted">Создать ссылку одним запросом (токен — секрет воркера API_TOKEN):</p>
-<pre>curl -X POST ${esc(url.origin)}/api/links -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@da_eto_tyoma/video/…","slug":"snape-tt","note":"TikTok, Снейп"}'</pre>
-<p class="muted">Ответ — JSON с полем <code>short</code>. Без <code>slug</code> имя придумается само; если ссылка на этот адрес уже есть, вернётся она (<code>"reuse": false</code> — завести новую). Ещё: <code>GET /api/links</code> — все ссылки с переходами, <code>GET /api/links/имя</code> — сводка, <code>DELETE /api/links/имя</code>. Подробно, по главам: <a href="${esc(siteUrl(env))}/developers/">страница для разработчиков</a>.</p></div>`, env);
+<pre>curl -X POST ${esc(url.origin)}/api/links -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@da_eto_tyoma/video/…"}'</pre>
+<p class="muted">Ответ — JSON с полем <code>short</code>: если ссылка на этот ролик уже есть — она (<code>existing: true</code>), если нет — создаётся сразу. <code>GET /api/links?url=…</code> — только найти. Ещё: <code>GET /api/links</code> — все ссылки с переходами, <code>GET /api/links/имя</code> — сводка, <code>DELETE /api/links/имя</code>, <code>POST /api/sync</code> — ссылки на все ролики из лент. Подробно, по главам: <a href="${esc(siteUrl(env))}/developers/">страница для разработчиков</a>.</p></div>`, env);
 }
 
 function bars(items, labelOf, width = 760, maxBars = 31) {
@@ -358,9 +543,15 @@ async function admin(request, env, url) {
     const form = await request.formData().catch(() => null);
     const back = (msg) => new Response(null, { status: 303, headers: { Location: `/_admin?msg=${encodeURIComponent(msg)}`, "Cache-Control": "no-store" } });
     if (parts[1] === "links" && parts.length === 2) {
-      const r = await createLink(env, { url: form?.get("url"), slug: form?.get("slug"), note: form?.get("note"), reuse: false });
+      const r = await createLink(env, { url: form?.get("url"), slug: form?.get("slug"), note: form?.get("note") });
       if (r.error) return back(r.error);
-      return back(`${r.updated ? "Обновлена" : "Создана"} ссылка ${url.host}/${r.slug}`);
+      if (r.existing) return back(`На этот адрес ссылка уже есть: ${url.host}/${r.slug} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
+      return back(`${r.updated ? "Обновлена" : "Создана"} ссылка ${url.host}/${r.slug}${r.canonical ? ` (основная на этот ролик — ${url.host}/${r.canonical})` : ""}`);
+    }
+    if (parts[1] === "sync" && parts.length === 2) {
+      const r = await syncFromFeeds(env);
+      const dead = Object.entries(r.feeds).filter(([, ok]) => !ok).map(([p]) => SOURCE_NAMES[p]);
+      return back(`Роликов в лентах: ${r.videos}; создано ссылок: ${r.created}, обновлено: ${r.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
     }
     if (parts[1] === "links" && parts[3] === "delete") {
       const slug = slugOf(parts[2]);
@@ -395,7 +586,7 @@ export default {
     return redirect(request, env, ctx, slug);
   },
 
-  // Раз в сутки: записи о переходах старше RETENTION_DAYS удаляются
+  // Раз в сутки: чистка переходов старше RETENTION_DAYS и старых записей о попытках входа
   async scheduled(event, env, ctx) {
     ctx.waitUntil(ensureSchema(env).then(() => env.DB.batch([
       env.DB.prepare("DELETE FROM clicks WHERE ts < ?").bind(new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString()),

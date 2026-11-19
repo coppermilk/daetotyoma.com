@@ -1,0 +1,41 @@
+/**
+ * Короткие ссылки go.daetotyoma.com для дашборда /admin/: воркер go заводит ссылку на каждый ролик из лент (поле source —
+ * «сеть:id»). При сборке, если задана переменная GO_API_TOKEN (тот же секрет API_TOKEN воркера), берём список со статистикой
+ * и показываем у каждого видео его короткие ссылки с переходами. Без переменной или без сети — ничего не показываем.
+ */
+export interface GoLink { slug: string; short: string; url: string; note: string; source: string | null; clicks: number; week: number; bots: number; last: string | null; created_at: string }
+
+const BASE = (process.env.GO_URL || 'https://go.daetotyoma.com').replace(/\/$/, '');
+const TOKEN = (process.env.GO_API_TOKEN || '').trim();
+
+let memo: Promise<Map<string, GoLink>> | null = null;
+
+/** Ссылки по источнику («tiktok:7689…», «youtube:abc», «instagram:1813…», «pinterest:1010…»). */
+export function shortLinks(): Promise<Map<string, GoLink>> {
+  memo ??= (async () => {
+    const map = new Map<string, GoLink>();
+    if (!TOKEN) return map;
+    try {
+      const res = await fetch(`${BASE}/api/links`, { headers: { Authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { links: GoLink[] };
+      for (const l of data.links) if (l.source) map.set(l.source, l);
+      console.log(`[go] коротких ссылок: ${data.links.length}, на ролики: ${map.size}`);
+    } catch (e) {
+      console.warn(`[go] ссылки не получены: ${(e as Error).message}`);
+    }
+    return map;
+  })();
+  return memo;
+}
+
+export const GO_HOST = BASE.replace(/^https?:\/\//, '');
+
+/** Ключ источника, как его считает воркер go: «сеть:id»; у Instagram id — код из адреса (reel/<код>/), а не числовой id медиа. */
+export function sourceKey(platform: string, id: string, url: string): string {
+  if (platform === 'instagram') {
+    const code = url.match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1];
+    return `instagram:${code ?? id}`;
+  }
+  return `${platform}:${id}`;
+}

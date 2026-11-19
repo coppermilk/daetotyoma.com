@@ -8,6 +8,7 @@ import { computeReach, fmtStat } from '../lib/reach';
 import { formatDate, formatViews } from '../lib/format';
 import { sketchRows, PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../lib/admin';
 import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMonth, median } from '../lib/admin-charts';
+import { shortLinks, sourceKey, GO_HOST } from '../lib/golinks';
 
 /**
  * Дашборд Тёмы (/admin/): в меню его нет, для поисковиков закрыт (noindex, не в карте сайта). Данные — на момент
@@ -31,6 +32,8 @@ const yt = cachedYouTube();
 const ranked = await rankShorts();
 const reach = await computeReach();
 const rows = (await sketchRows()).slice().sort((a, b) => b.views - a.views);
+const go = await shortLinks(); // короткие ссылки на ролики, если при сборке задан GO_API_TOKEN
+const goOf = (p: Platform, id: string, url: string) => go.get(sourceKey(p, id, url));
 
 const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
 const when = (iso: string | null | undefined) =>
@@ -266,6 +269,11 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
                     <a href={r.by[r.best]!.url} target="_blank" rel="noopener">{r.title}</a>
                     <span class="sub">{day(r.published)}{r.duration != null && ` · ${r.duration} с`}{r.kind === 'long' && ' · длинное'}{r.series && ` · ${r.series}`}</span>
                     {r.tags.length > 0 && <span class="tags">{r.tags.map((t) => <button type="button" class="tag" data-tag={t}>#{t}</button>)}</span>}
+                    {go.size > 0 && (
+                      <span class="shorts">
+                        {r.platforms.map((p) => { const l = goOf(p, r.by[p]!.id, r.by[p]!.url); return l ? <span class="short"><a href={l.short} target="_blank" rel="noopener">{GO_HOST}/{l.slug}</a> · {count(l.clicks, 'переход', 'перехода', 'переходов')}</span> : null; })}
+                      </span>
+                    )}
                     <details>
                       <summary>по сетям</summary>
                       <ul>
@@ -346,6 +354,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
       <li><a href={`${WORKER}/status`} target="_blank" rel="noopener">Состояние лент воркера, JSON ↗</a></li>
       <li><a href="https://go.daetotyoma.com/_admin" target="_blank" rel="noopener">Короткие ссылки и переходы по ним: go.daetotyoma.com, тот же пароль ↗</a></li>
       <li><a href="/developers/">Для разработчиков: как устроены короткие ссылки и их API, по главам</a></li>
+      {go.size === 0 && <li class="hint">Короткие ссылки на ролики в таблице появятся, когда в переменных сборки сайта задан GO_API_TOKEN (тот же секрет, что API_TOKEN у воркера go).</li>}
       <li><a href="/admin/videos.csv">Выгрузка всех видео в CSV</a> · <a href="/admin/videos.json">в JSON</a></li>
     </ul>
   </section>
@@ -507,6 +516,9 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
   .videos .video > a:hover { color: var(--red); }
   .videos .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
   .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .shorts { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .shorts a { color: var(--red); text-decoration: none; font-weight: 700; }
+  .shorts a:hover { text-decoration: underline; }
   .tag { padding: 1px 7px; border: 1px solid var(--slot); border-radius: 10px; background: transparent; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
   .tag:hover { border-color: var(--red); color: var(--red); }
   .videos details { margin-top: 6px; font-size: 13px; }
