@@ -153,7 +153,11 @@ MediaRow (ряд из одного-двух плееров по центру), C
   одна строка, копии по сетям вместе — `src/lib/admin.ts` поверх `allSketches()`), гантель разброса, короткие ссылки с переходами,
   фильтры и сортировка скриптом по data-атрибутам, выгрузки `/admin/videos.csv` (BOM, «;») и `/admin/videos.json`; «Ссылки»
   (`/admin/links`, `/admin/links/<имя>`, `/admin/links.csv`): через API воркера go; «YouTube» (`/admin/youtube`): аналитика канала из
-  `social.daetotyoma.com/youtube/analytics.json`. Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей
+  `social.daetotyoma.com/youtube/analytics.json`; «Трафик» (`/admin/traffic?days=7|30|90|365|3660`, `/admin/traffic.csv` — весь архив,
+  `/admin/traffic.json`, кнопка «Собрать сейчас» → `POST /admin/traffic/sync`, рисует `functions/_lib/traffic.mjs`): посещаемость сайта
+  из архива воркера go (см. ниже), два источника рядом — «сеть» (все запросы через Cloudflare, 100 %, с роботами) и «люди» (Web
+  Analytics по маячку, оценка снизу из-за блокировщиков); KPI за период, столбики по дням, страницы, источники, страны, устройства,
+  браузеры, коды ответов, таблица по дням. Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей
   проверены валидатором skills/dataviz (TikTok `#0A8F9C`, YouTube `#C8202A`, Instagram `#8E3B9E`). Отдельных дашбордов у воркеров
   больше нет (решение Тёмы «одна админка»). `noindex`, не в меню и не в карте сайта. Локально: `npx wrangler pages dev dist` с
   `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL`).
@@ -217,6 +221,16 @@ MediaRow (ряд из одного-двух плееров по центру), C
   (`/t/<id>`, `/y/<id>`, `/i/<код>`, `/p/<id>` → найти или завести ссылку и перейти), снимок всех ссылок в каждой сборке
   (`/admin/links.json`, `src/pages/admin/links.json.ts`) и `POST /api/import`. **Переходы не удаляются никогда** (решение Тёмы),
   cron чистит только `auth_fail`. Раздел про ссылки есть в `/privacy/`, инструкция — `/developers/`.
+  Тот же воркер хранит **архив посещаемости сайта** (`workers/go/src/traffic.mjs`, решение Тёмы «никакие данные не потерять, сто
+  процентов»): cron `30 2 * * *` и `POST /api/traffic/sync` забирают у Cloudflare GraphQL Analytics `httpRequests1dGroups` зоны
+  (запросы, просмотры страниц, уникальные адреса, байты, угрозы, страны, коды ответов, браузеры — 100 % без сэмплирования) и
+  `rumPageloadEventsAdaptiveGroups` Web Analytics (визиты и просмотры людей, страницы, referrer-хосты, страны, устройства, браузеры)
+  и пишут по дням в таблицу D1 `traffic_days` (JSON на день, upsert с COALESCE — старое не затирается пустым, удаления нет; статус
+  последнего сбора в `meta`). При пустом архиве — всё, что отдаёт Cloudflare (сеть до 365 дней, Web Analytics до 30; при отказе
+  окно сужается), дальше каждую ночь последние 3 дня. Нужны секрет `CF_API_TOKEN` (Account Analytics Read + Zone Analytics Read) и
+  переменные `CF_ACCOUNT_ID`, `CF_ZONE_ID` (задаются в панели воркера; `keep_vars = true` в `wrangler.toml`, чтобы деплой их не стирал)
+  и `CF_SITE_TAG` (в `wrangler.toml`; site tag Web Analytics = токен маячка). `GET /api/traffic?days=N`
+  отдаёт дни, итоги и сводные разбивки за окно; для тестов адрес API подменяется `CF_API_BASE`.
 - Страница для разработчиков `/developers/` (`src/pages/developers.astro`; в меню нет, `noindex`, не в карте сайта): сокращатель
   описан как книга по главам — зачем, путь перехода, поля записи, админка, API с таблицей запросов, примеры curl/Node/Python,
   имена ссылок, лимиты, приватность, развёртывание, приложение про ленты и выгрузки сайта. Ссылка на неё — раздел
@@ -230,3 +244,4 @@ MediaRow (ряд из одного-двух плееров по центру), C
 - Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
   или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
   CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.
+  Смотреть посещаемость — раздел «Трафик» админки (архив по дням навсегда, см. выше); в самом Cloudflare данные живут ограниченный срок.

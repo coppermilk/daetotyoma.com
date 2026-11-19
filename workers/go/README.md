@@ -56,6 +56,29 @@ curl -X POST https://go.daetotyoma.com/api/links \
 - Снимок всех ссылок лежит в каждой сборке сайта (`daetotyoma.com/admin/links.json`, под паролем); восстановить —
   `POST /api/import` с этим JSON (добавляются только отсутствующие имена). У D1 есть и встроенный откат на 30 дней.
 
+## Архив посещаемости сайта
+
+Тот же воркер хранит статистику посещаемости daetotyoma.com — раздел «Трафик» админки сайта. Каждую ночь в 02:30 (и по кнопке
+«Собрать сейчас» или `POST /api/traffic/sync`) он забирает у Cloudflare GraphQL Analytics два набора и складывает по дням в таблицу
+`traffic_days` **навсегда** (у самого Cloudflare они хранятся ограниченный срок, на бесплатном плане Web Analytics — около месяца):
+
+- **сеть** (`httpRequests1dGroups` зоны): все запросы к сайту на уровне сети Cloudflare, 100 % без сэмплирования, блокировщики не
+  влияют, но внутри и роботы — запросы, просмотры страниц, уникальные адреса, байты, отбитые угрозы, страны, коды ответов, браузеры;
+- **люди** (`rumPageloadEventsAdaptiveGroups` Web Analytics): визиты и просмотры живых людей по маячку, страницы, откуда пришли,
+  страны, устройства, браузеры (маячок режут блокировщики, при большом потоке Cloudflare сэмплирует адаптивно).
+
+Первый сбор на пустом архиве забирает всё, что Cloudflare отдаёт назад (сеть до 365 дней, Web Analytics до 30; если окно велико для
+плана — пробует короче), дальше каждую ночь перечитываются последние 3 дня (Cloudflare дописывает статистику с задержкой). Запись
+за день обновляется только непустыми частями, удаления нет. `GET /api/traffic?days=30` — дни, итоги и сводные разбивки за окно
+(пароль админки или `API_TOKEN`); в админке — выгрузка всего архива `daetotyoma.com/admin/traffic.csv`.
+
+Настройка (Settings → Variables and Secrets воркера): секрет `CF_API_TOKEN` — API-токен Cloudflare (My Profile → API Tokens →
+Create Token → Custom token) с правами **Account · Account Analytics · Read** и **Zone · Analytics · Read** для зоны daetotyoma.com и
+больше ничего; переменные `CF_ACCOUNT_ID` и `CF_ZONE_ID` (страница домена → Overview → справа «API»; задаются там же, в панели воркера — `keep_vars`
+в `wrangler.toml` не даёт деплою их стереть); `CF_SITE_TAG` — Site tag из
+Web Analytics (Analytics & Logs → Web Analytics → сайт → Manage site), он же токен маячка, уже стоит в `wrangler.toml`. Без них
+раздел показывает инструкцию, всё остальное у воркера работает как прежде.
+
 ## Перебор пароля и токена
 
 После 10 неверных паролей или токенов с одного IP админка и API отвечают `429` на час (таблица `auth_fail` в D1, чистится
@@ -69,7 +92,8 @@ cron'ом). Переходы по ссылкам это не затрагива�
    Workers & Pages → Create → Import a repository → этот репозиторий, **Root directory** `workers/go`, build command пустая,
    deploy command `npx wrangler deploy`. Домен `go.daetotyoma.com` воркер подключит сам из `wrangler.toml` (`custom_domain`).
 3. Секреты (Settings → Variables and Secrets → Add → Secret): `DASHBOARD_PASSWORD` — тот же пароль, что у `social.daetotyoma.com`;
-   `API_TOKEN` — для ботов (см. выше). Cron из `wrangler.toml` (раз в сутки чистить записи о попытках входа) включится сам.
+   `API_TOKEN` — для ботов (см. выше); `CF_API_TOKEN` и переменные `CF_ACCOUNT_ID`, `CF_ZONE_ID` — для архива посещаемости (см. выше).
+   Cron из `wrangler.toml` (02:00 чистка записей о попытках входа, 02:30 архив посещаемости) включится сам.
 4. Открыть `https://daetotyoma.com/admin/links`, создать первую ссылку, перейти по ней и убедиться, что переход появился.
 
 Локально: `cd workers/go && npx wrangler dev` (пароль берётся из `.dev.vars`, файл в .gitignore, база — локальная в `.wrangler/`).

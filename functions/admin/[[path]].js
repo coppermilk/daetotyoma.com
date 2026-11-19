@@ -4,6 +4,7 @@
 //   /admin/links.json  снимок всех коротких ссылок со сборки — резервная копия для POST /api/import сокращателя
 //   /admin/links       Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
 //   /admin/youtube     YouTube: аналитика канала из воркера social
+//   /admin/traffic     Трафик: посещаемость сайта из архива воркера go (сеть Cloudflare 100 % + Web Analytics, по дням, навсегда)
 // Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
 // После 10 неверных паролей с одного IP — 429 на час (KV ADMIN_KV, если привязано к проекту, иначе кэш дата-центра).
 // Статические файлы под /admin/ (videos/, videos.csv, videos.json, data.json) отдаются после проверки пароля через ASSETS.
@@ -11,6 +12,7 @@ import { gate, page, back, text, call, socialUrl, goUrl, basicAuth, esc } from "
 import { overviewPage } from "../_lib/overview.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { youtubePage } from "../_lib/youtube.mjs";
+import { trafficPage, trafficCsv, PERIODS } from "../_lib/traffic.mjs";
 
 const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json)(\/.*)?$/;
 
@@ -57,6 +59,12 @@ export async function onRequest({ request, env }) {
       const dead = Object.entries(r.data.feeds || {}).filter(([, ok]) => !ok).map(([p]) => p);
       return back("/admin/links", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
     }
+    if (sub === "/traffic/sync") {
+      const r = await call(env, `${go}/api/traffic/sync`, { method: "POST" });
+      if (!r.data) return back("/admin/traffic", `Сокращатель не ответил (${r.status || r.error || "нет связи"})`);
+      if (r.data.error && !r.data.at) return back("/admin/traffic", r.data.error);
+      return back("/admin/traffic", r.data.ok ? `Собрано: сеть — ${r.data.zone ?? 0} дн., Web Analytics — ${r.data.rum ?? 0} дн., записано дней: ${r.data.days}` : `Собрано с ошибкой: ${r.data.error || "неизвестно"}; записано дней: ${r.data.days}`);
+    }
     const del = sub.match(/^\/links\/([a-z0-9-]+)\/delete$/);
     if (del) {
       const r = await call(env, `${go}/api/links/${del[1]}`, { method: "DELETE" });
@@ -94,6 +102,18 @@ export async function onRequest({ request, env }) {
   if (sub === "/youtube.json") {
     const r = await call(env, `${social}/youtube/analytics.json`);
     return new Response(JSON.stringify(r.data, null, 1), { status: r.ok ? 200 : 404, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (sub === "/traffic" || sub === "/traffic.json") {
+    const asked = Number(url.searchParams.get("days")) || 30;
+    const days = PERIODS.some(([n]) => n === asked) ? asked : Math.min(Math.max(asked, 1), 3660);
+    const r = await call(env, `${go}/api/traffic?days=${days}`);
+    if (sub === "/traffic.json") return new Response(JSON.stringify(r.data, null, 1), { status: r.ok ? 200 : 502, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    return trafficPage({ t: r.ok ? r.data : null, days, msg, error: r.ok ? "" : String(r.status || r.error || "нет связи") });
+  }
+  if (sub === "/traffic.csv") {
+    const r = await call(env, `${go}/api/traffic?days=3660`);
+    if (!r.ok) return text("не удалось получить архив", 502);
+    return new Response(trafficCsv(r.data), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="traffic.csv"', "Cache-Control": "no-store" } });
   }
   return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">К обзору</a></p>`);
 }
