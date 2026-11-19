@@ -106,7 +106,10 @@ MediaRow (ряд из одного-двух плееров по центру), C
   (`formatViews`, `roundStat` воспроизводит округление эталона, `statsMonth`).
 - Фото: положить файл в `assets/photos/`, у нужного `<PhotoSlot>` указать `src="assets/photos/файл.jpg"`.
   Обложка видео — поле `cover` в `data/videos.json`. Пути резолвит `src/lib/images.ts` через `import.meta.glob`.
-- Почта: `data/links.json` → `email`; пока там плейсхолдер, сайт показывает «[почта для сотрудничества]» и пустой `mailto:`.
+- Почта: `data/links.json` → `email` (hello@daetotyoma.com), `agent` и `manager` (casting@, pr@; имена — псевдонимы по решению Тёмы).
+  Все адреса на сайте — `mailto:` с готовыми темой и телом письма из `data/links.json` → `mail` (`collab`, `sketch`, `casting`,
+  `manager`; хелперы `mailto()` и `mailHref()` в `src/lib/data.ts`): человек открывает почту, а там уже вопросы, на которые нужно
+  ответить. Пересылка адресов домена на личную почту — Cloudflare Email Routing (настраивает Тёма).
 - Стили: токены в `src/styles/tokens.css`, база в `global.css`, остальное scoped в компонентах. Размеры из эталона
   один в один; в эталоне `box-sizing: content-box`, поэтому контейнер 1200px + поля, а круглые иконки 52px.
 - Мобильная раскладка (≤900, ≤700, ≤600, ≤520px) добавлена сверх эталона: логотип уменьшается переменной `--u`,
@@ -197,7 +200,14 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `GET /<имя>` → 302 сразу, запись о переходе после ответа (время, страна/регион/город от Cloudflare, приложение-источник по UA и
   referrer, устройство, ОС, язык, пометка «бот»; IP и UA целиком не хранятся). Админка `/_admin` под тем же `DASHBOARD_PASSWORD`:
   создание ссылок, переходы по дням и часам (Вена), источники, страны, города, устройства, CSV и `stats.json`. Таблицы D1 создаёт
-  сам; деплой — отдельный Workers-проект с root `workers/go`, id базы в `wrangler.toml`. Раздел про ссылки есть в `/privacy/`.
+  сам; деплой — отдельный Workers-проект с root `workers/go`, id базы в `wrangler.toml`. API для ботов: `POST /api/links`
+  с `Authorization: Bearer <API_TOKEN>` (JSON `{url, slug?, note?, reuse?}` → `{short, …}`; без slug и при той же ссылке вернёт
+  существующую), `GET /api/links`, `GET /api/links/<имя>`, `DELETE /api/links/<имя>`. Записи о переходах старше 400 дней удаляет
+  cron. Раздел про ссылки есть в `/privacy/`.
+- Безопасность, аудит 19.11.2026 — `docs/SECURITY-AUDIT.md` (что исправлено, что нужно от Тёмы: Cloudflare Access на админки,
+  rate limiting, секрет `FEED_TOKEN` + переменная сборки `SOCIAL_FEED_TOKEN`, снос старого воркера tiktok.daetotyoma.com).
+  Ленты воркера social и `/status` при заданном `FEED_TOKEN` требуют `Authorization: Bearer` (шлют `scripts/fetch-*.mjs`) или пароль
+  дашборда. На публичных страницах не называть адреса сервисов, хранилища и имена секретов.
 - Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
   или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
   CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.

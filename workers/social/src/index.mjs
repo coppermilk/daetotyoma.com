@@ -534,6 +534,23 @@ function dashAuthorized(env, request) {
   return diff === 0;
 }
 
+const safeEqual = (a, b) => {
+  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+};
+
+// Ленты и /status: если задан секрет FEED_TOKEN, нужен заголовок Authorization: Bearer <FEED_TOKEN> (его шлёт сборка сайта,
+// переменная SOCIAL_FEED_TOKEN на Pages) или пароль дашборда. Без секрета — открыто, как раньше.
+function feedAuthorized(env, request) {
+  if (!env.FEED_TOKEN) return true;
+  const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
+  if (m && safeEqual(m[1].trim(), env.FEED_TOKEN)) return true;
+  return dashAuthorized(env, request);
+}
+const feedDenied = () => json({ error: "unauthorized" }, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
+
 const DASH_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY" };
 
 const dashDenied = (env) =>
@@ -854,6 +871,7 @@ export default {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${siteUrl(env)}/`, 302);
     if (head === "status") {
+      if (!feedAuthorized(env, request)) return feedDenied();
       const out = {};
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
       return json(out);
@@ -869,6 +887,7 @@ export default {
     if (head === "login" && PLATFORMS.includes(tail)) return handleLogin(env, request, tail);
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
     if (PLATFORMS.includes(head) && tail === "feed.json") {
+      if (!feedAuthorized(env, request)) return feedDenied();
       const feed = await kvGet(env, `${head}:feed`);
       return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);
     }

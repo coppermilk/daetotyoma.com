@@ -5,10 +5,12 @@
 // откуда пришли (хост referrer и приложение: TikTok, Instagram, Telegram, YouTube…), тип устройства и ОС, язык браузера,
 // пометку «бот» для превью-ботов мессенджеров и поисковиков. IP-адрес, User-Agent целиком и куки не сохраняем.
 // Админка /_admin — под паролем DASHBOARD_PASSWORD (тот же, что у social.daetotyoma.com): создать ссылку, посмотреть
-// переходы по дням, странам, источникам, устройствам и часам, выгрузить CSV.
+// переходы по дням, странам, источникам, устройствам и часам, выгрузить CSV. API для ботов — /api/links с токеном API_TOKEN.
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
+const RETENTION_DAYS = 400; // записи о переходах старше удаляются (cron в wrangler.toml); так и написано в /privacy/ сайта
+const RESERVED = new Set(["api", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
 const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
 const DAYS = 30;            // график по дням
@@ -122,7 +124,7 @@ form.new{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr auto;align-it
 input{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);min-width:0;width:100%}
 button{font:inherit;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:13px;padding:10px 16px;border:0;background:var(--ink);color:#fff;cursor:pointer}button:hover{background:var(--red)}
 button.light{background:transparent;color:var(--red);padding:2px 0;letter-spacing:0;text-transform:none;font-weight:700}
-code{background:var(--slot);padding:1px 6px;font-size:13px}.short{font-weight:700;color:var(--ink);white-space:nowrap}.msg{border:2px solid var(--red);padding:10px 14px;font-weight:700;margin:12px 0;color:var(--ink)}
+code{background:var(--slot);padding:1px 6px;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;background:var(--slot);padding:10px 12px;font-size:12px;margin:8px 0}.short{font-weight:700;color:var(--ink);white-space:nowrap}.msg{border:2px solid var(--red);padding:10px 14px;font-weight:700;margin:12px 0;color:var(--ink)}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.kpi b{display:block;font-size:30px;color:var(--ink);line-height:1.1}.kpi span{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .chart{width:100%;height:auto;display:block}.bar{fill:var(--red)}.tick{font-size:11px;fill:var(--muted)}.val{font-size:11px;fill:var(--ink);font-weight:700}
 @media(max-width:760px){form.new{grid-template-columns:1fr}}`;
@@ -130,21 +132,107 @@ code{background:var(--slot);padding:1px 6px;font-size:13px}.short{font-weight:70
 const shell = (title, body, env) => new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — ссылки daetotyoma.com</title><style>${CSS}</style>
 <body><main><p class="muted"><a href="/_admin">Все ссылки</a> · <a href="${esc(siteUrl(env))}/admin/">Дашборд сайта</a></p>${body}</main></body></html>`, { headers: PAGE_HEADERS });
 
-const slugOf = (s) => (s || "").trim().toLowerCase().replace(/^\/+|\/+$/g, "");
+const slugOf = (s) => String(s || "").trim().toLowerCase().replace(/^\/+|\/+$/g, "");
 const randomSlug = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+const safeEqual = (a, b) => {
+  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+};
+
+// API для ботов (/api/links): заголовок Authorization: Bearer <API_TOKEN> — отдельный секрет, не пароль админки; пароль тоже подходит
+function apiAuthorized(env, request) {
+  const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
+  if (m && env.API_TOKEN && safeEqual(m[1].trim(), env.API_TOKEN)) return true;
+  return authorized(env, request);
+}
+
+/** Создать или обновить ссылку. Без имени: если на этот адрес ссылка уже есть, вернётся она (reuse: false — завести новую). */
+async function createLink(env, input) {
+  let target;
+  try {
+    target = new URL(String(input.url || "").trim());
+    if (!/^https?:$/.test(target.protocol)) throw new Error("protocol");
+  } catch {
+    return { error: "Нужен адрес вида https://…" };
+  }
+  let slug = slugOf(input.slug);
+  if (slug && (!SLUG_RE.test(slug) || RESERVED.has(slug))) return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
+  const note = String(input.note || "").trim().slice(0, 120);
+  if (!slug && input.reuse !== false) {
+    const same = await env.DB.prepare("SELECT slug, note, created_at FROM links WHERE url = ? ORDER BY created_at DESC LIMIT 1").bind(target.href).first();
+    if (same) return { slug: same.slug, url: target.href, note: same.note, created_at: same.created_at, existing: true };
+  }
+  if (!slug) {
+    do slug = randomSlug();
+    while (await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first());
+  }
+  const exists = await env.DB.prepare("SELECT created_at FROM links WHERE slug = ?").bind(slug).first();
+  const created_at = exists?.created_at || new Date().toISOString();
+  if (exists) await env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(target.href, note, slug).run();
+  else await env.DB.prepare("INSERT INTO links (slug, url, note, created_at) VALUES (?,?,?,?)").bind(slug, target.href, note, created_at).run();
+  linkCache.delete(slug);
+  return { slug, url: target.href, note, created_at, updated: !!exists };
+}
+
+const LINK_ROWS_SQL = `SELECT l.slug, l.url, l.note, l.created_at,
+      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS clicks,
+      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0 AND c.ts >= ?1) AS week,
+      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 1) AS bots,
+      (SELECT MAX(ts) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS last
+    FROM links l ORDER BY l.created_at DESC`;
+const linkRows = async (env) => (await env.DB.prepare(LINK_ROWS_SQL).bind(new Date(Date.now() - 7 * 86_400_000).toISOString()).all()).results;
+
+/** Сводка по ссылке для API: итоги, по дням (UTC, 30 дней), источники, страны, устройства. */
+async function linkSummary(env, slug) {
+  const link = await env.DB.prepare("SELECT * FROM links WHERE slug = ?").bind(slug).first();
+  if (!link) return null;
+  const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
+  const [totals, byDay, byApp, byCountry, byDevice] = await Promise.all([
+    env.DB.prepare("SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?").bind(slug).first(),
+    env.DB.prepare("SELECT substr(ts, 1, 10) AS day, COUNT(*) AS n FROM clicks WHERE slug = ? AND bot = 0 AND ts >= ? GROUP BY day ORDER BY day").bind(slug, since).all(),
+    env.DB.prepare("SELECT app, COUNT(*) AS n FROM clicks WHERE slug = ? AND bot = 0 GROUP BY app ORDER BY n DESC").bind(slug).all(),
+    env.DB.prepare("SELECT country, COUNT(*) AS n FROM clicks WHERE slug = ? AND bot = 0 GROUP BY country ORDER BY n DESC LIMIT 10").bind(slug).all(),
+    env.DB.prepare("SELECT device, COUNT(*) AS n FROM clicks WHERE slug = ? AND bot = 0 GROUP BY device ORDER BY n DESC").bind(slug).all(),
+  ]);
+  return { ...link, clicks: totals.clicks || 0, bots: totals.bots || 0, first: totals.first, last: totals.last, by_day: byDay.results, by_app: byApp.results, by_country: byCountry.results, by_device: byDevice.results };
+}
+
+async function api(request, env, url) {
+  if (!apiAuthorized(env, request)) return json({ error: "unauthorized" }, 401);
+  await ensureSchema(env);
+  const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
+  if (parts[1] !== "links") return json({ error: "not found" }, 404);
+  const slug = parts[2] ? slugOf(parts[2]) : null;
+  const short = (s) => `${url.origin}/${s}`;
+  if (request.method === "POST" && !slug) {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
+    const r = await createLink(env, body);
+    if (r.error) return json({ error: r.error }, 400);
+    return json({ short: short(r.slug), ...r }, r.existing || r.updated ? 200 : 201);
+  }
+  if (request.method === "GET" && !slug) return json({ generated_at: new Date().toISOString(), links: (await linkRows(env)).map((r) => ({ short: short(r.slug), ...r })) });
+  if (request.method === "GET" && slug) {
+    const summary = await linkSummary(env, slug);
+    return summary ? json({ short: short(slug), ...summary }) : json({ error: "not found" }, 404);
+  }
+  if (request.method === "DELETE" && slug) {
+    const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
+    if (!existed) return json({ error: "not found" }, 404);
+    await env.DB.batch([env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug), env.DB.prepare("DELETE FROM clicks WHERE slug = ?").bind(slug)]);
+    linkCache.delete(slug);
+    return json({ deleted: slug });
+  }
+  return json({ error: "method" }, 405);
+}
 
 async function listPage(env, request, url) {
   const host = url.host;
   const now = Date.now();
-  const since7 = new Date(now - 7 * 86_400_000).toISOString();
   const today = dayIn(new Date(now).toISOString());
-  const rows = (await env.DB.prepare(`
-    SELECT l.slug, l.url, l.note, l.created_at,
-      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS total,
-      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0 AND c.ts >= ?1) AS week,
-      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 1) AS bots,
-      (SELECT MAX(ts) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS last
-    FROM links l ORDER BY l.created_at DESC`).bind(since7).all()).results;
+  const rows = await linkRows(env);
   // «сегодня» по Вене считаем отдельно: граница суток не совпадает с UTC
   const todayRows = (await env.DB.prepare("SELECT slug, ts FROM clicks WHERE bot = 0 AND ts >= ?").bind(new Date(now - 2 * 86_400_000).toISOString()).all()).results;
   const todayBy = {};
@@ -152,7 +240,7 @@ async function listPage(env, request, url) {
   const msg = url.searchParams.get("msg");
   const table = rows.length
     ? `<table><tr><th>Короткая ссылка</th><th>Куда ведёт</th><th>Заметка</th><th class="num">Сегодня</th><th class="num">7 дней</th><th class="num">Всего</th><th class="num">Боты</th><th>Последний переход</th><th></th></tr>
-${rows.map((r) => `<tr><td><a class="short" href="/_admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a></td><td>${esc(r.note)}</td><td class="num">${fmtN(todayBy[r.slug] || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.total)}</b></td><td class="num muted">${fmtN(r.bots)}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/_admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table>`
+${rows.map((r) => `<tr><td><a class="short" href="/_admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a></td><td>${esc(r.note)}</td><td class="num">${fmtN(todayBy[r.slug] || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.bots)}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/_admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table>`
     : '<p class="muted">Пока ни одной ссылки — создайте первую выше.</p>';
   return shell("Ссылки", `<h1>Короткие ссылки</h1>
 <p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. Для каждого поста и каждой сети — своя ссылка: так видно, откуда идут люди (из Telegram referrer обычно не приходит, поэтому помогает отдельная ссылка).</p>
@@ -164,7 +252,10 @@ ${msg ? `<p class="msg">${esc(msg)}</p>` : ""}
 <button type="submit">Создать</button></form>
 <p class="muted">Имя — латиница, цифры и дефис; без имени придумается случайное. Параметры ?utm_… у короткой ссылки передаются дальше.</p></div>
 <div class="card">${table}</div>
-<p class="muted">Выгрузки: <a href="/_admin/export.csv">все переходы CSV</a> · <a href="/_admin/stats.json">итоги JSON</a>. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются.</p>`, env);
+<p class="muted">Выгрузки: <a href="/_admin/export.csv">все переходы CSV</a> · <a href="/_admin/stats.json">итоги JSON</a>. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются.</p>
+<div class="card"><h2 style="margin-top:0">API для ботов</h2><p class="muted">Создать ссылку одним запросом (токен — секрет воркера API_TOKEN):</p>
+<pre>curl -X POST ${esc(url.origin)}/api/links -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@da_eto_tyoma/video/…","slug":"snape-tt","note":"TikTok, Снейп"}'</pre>
+<p class="muted">Ответ — JSON с полем <code>short</code>. Без <code>slug</code> имя придумается само; если ссылка на этот адрес уже есть, вернётся она (<code>"reuse": false</code> — завести новую). Ещё: <code>GET /api/links</code> — все ссылки с переходами, <code>GET /api/links/имя</code> — сводка, <code>DELETE /api/links/имя</code>.</p></div>`, env);
 }
 
 function bars(items, labelOf, width = 760, maxBars = 31) {
@@ -232,14 +323,7 @@ async function exportCsv(env, slug) {
   return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug : ""}.csv"`, "Cache-Control": "no-store" } });
 }
 
-async function statsJson(env) {
-  const rows = (await env.DB.prepare(`SELECT l.slug, l.url, l.note, l.created_at,
-      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS clicks,
-      (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 1) AS bots,
-      (SELECT MAX(ts) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS last
-    FROM links l ORDER BY l.created_at DESC`).all()).results;
-  return json({ generated_at: new Date().toISOString(), links: rows });
-}
+const statsJson = async (env) => json({ generated_at: new Date().toISOString(), links: await linkRows(env) });
 
 async function admin(request, env, url) {
   if (!authorized(env, request)) return denied(env);
@@ -251,18 +335,9 @@ async function admin(request, env, url) {
     const form = await request.formData().catch(() => null);
     const back = (msg) => new Response(null, { status: 303, headers: { Location: `/_admin?msg=${encodeURIComponent(msg)}`, "Cache-Control": "no-store" } });
     if (parts[1] === "links" && parts.length === 2) {
-      let target;
-      try { target = new URL(String(form?.get("url") || "").trim()); if (!/^https?:$/.test(target.protocol)) throw new Error(); } catch { return back("Нужен адрес вида https://…"); }
-      let slug = slugOf(form?.get("slug"));
-      if (slug && !SLUG_RE.test(slug)) return back("Имя — латиница, цифры и дефис, до 40 знаков");
-      if (slug && slug.startsWith("_")) return back("Имя не может начинаться с подчёркивания");
-      if (!slug) { do slug = randomSlug(); while (await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first()); }
-      const note = String(form?.get("note") || "").trim().slice(0, 120);
-      const exists = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
-      if (exists) await env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(target.href, note, slug).run();
-      else await env.DB.prepare("INSERT INTO links (slug, url, note, created_at) VALUES (?,?,?,?)").bind(slug, target.href, note, new Date().toISOString()).run();
-      linkCache.delete(slug);
-      return back(`${exists ? "Обновлена" : "Создана"} ссылка ${url.host}/${slug}`);
+      const r = await createLink(env, { url: form?.get("url"), slug: form?.get("slug"), note: form?.get("note"), reuse: false });
+      if (r.error) return back(r.error);
+      return back(`${r.updated ? "Обновлена" : "Создана"} ссылка ${url.host}/${r.slug}`);
     }
     if (parts[1] === "links" && parts[3] === "delete") {
       const slug = slugOf(parts[2]);
@@ -290,9 +365,15 @@ export default {
     if (path === "/robots.txt") return text("User-agent: *\nDisallow: /_admin\n");
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
     if (path === "/_admin" || path.startsWith("/_admin/")) return admin(request, env, url);
+    if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
     const slug = path.slice(1).toLowerCase();
     if (!SLUG_RE.test(slug)) return notFound(env);
     return redirect(request, env, ctx, slug);
+  },
+
+  // Раз в сутки: записи о переходах старше RETENTION_DAYS удаляются
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(ensureSchema(env).then(() => env.DB.prepare("DELETE FROM clicks WHERE ts < ?").bind(new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString()).run()));
   },
 };
