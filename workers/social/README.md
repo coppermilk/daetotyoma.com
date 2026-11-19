@@ -24,11 +24,13 @@ wrangler login
 wrangler kv namespace create SOCIAL
 ```
 
-Полученный `id` вписать в `wrangler.toml` (`[[kv_namespaces]]`), туда же `INSTAGRAM_APP_ID` и `PINTEREST_APP_ID`
-(они не секретные). Секреты:
+Полученный `id` вписать в `wrangler.toml` (`[[kv_namespaces]]`). Все ключи — секретами (они переживают
+переустановку воркера и в файлы не попадают):
 
 ```bash
+wrangler secret put INSTAGRAM_APP_ID
 wrangler secret put INSTAGRAM_APP_SECRET
+wrangler secret put PINTEREST_APP_ID
 wrangler secret put PINTEREST_APP_SECRET
 wrangler secret put DEPLOY_HOOK_URL     # Pages → Settings → Builds & deployments → Deploy hooks
 wrangler deploy
@@ -37,6 +39,11 @@ wrangler deploy
 `routes` с `custom_domain = true` сам создаст запись `social.daetotyoma.com` в DNS Cloudflare.
 Проверка: `https://social.daetotyoma.com/status`. Локальная проверка без деплоя: `npm run check` в этой папке
 (`wrangler deploy --dry-run`).
+
+**Без командной строки** (через браузер, для агента — `docs/SOCIAL-AGENT.md`): Cloudflare умеет собирать воркер прямо из
+GitHub — Workers & Pages → Create → Workers → Import a repository, корневая папка `workers/social`, команда деплоя
+`npx wrangler deploy`; пространство KV создаётся в разделе KV, его id вписывается в `wrangler.toml` через редактор
+GitHub, секреты задаются в Settings → Variables and Secrets воркера.
 
 ## Что завести в соцсетях
 

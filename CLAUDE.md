@@ -154,4 +154,4 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
   `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
   и картинки пинов в `public/images/pinterest/` (всё в .gitignore). Доступ со страниц — `src/lib/social.ts`;
-  пока данные нигде не показываются, что выводить — решает Тёма.
+  пока данные нигде не показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`.

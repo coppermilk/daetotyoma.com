@@ -39,7 +39,7 @@
 
 ## Запуск
 
-1. Зарегистрировать приложения и задеплоить воркер по `workers/social/README.md`.
+1. Зарегистрировать приложения и задеплоить воркер по `workers/social/README.md` (или отдать браузерному агенту `docs/SOCIAL-AGENT.md`).
 2. Открыть `https://social.daetotyoma.com/login/instagram` и `/login/pinterest`, нажать «Разрешить».
 3. Проверить `/status` и обе ленты, затем пересобрать сайт (deploy hook или пуш). В логе сборки будут строки
    `[social] instagram: N элементов`, `[social] pinterest: N элементов`.
