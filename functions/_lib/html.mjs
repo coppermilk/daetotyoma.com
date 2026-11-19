@@ -119,7 +119,7 @@ export async function gate(env, request) {
 
 export const denied = (env) => env.DASHBOARD_PASSWORD
   ? text("Нужен пароль админки (имя пользователя любое)", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' })
-  : text("Задайте секрет DASHBOARD_PASSWORD в переменных проекта Pages (Settings → Variables and Secrets)", 503);
+  : text("Пароль админки не задан. Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production: переменная DASHBOARD_PASSWORD (тот же пароль, что у воркеров). Pages применяет переменные только к новому деплою: после добавления нажмите Deployments → последний деплой → Retry deployment (или дождитесь следующей сборки).", 503);
 
 // ---------- воркеры ----------
 
