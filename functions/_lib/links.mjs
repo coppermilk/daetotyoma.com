@@ -42,7 +42,7 @@ ${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">
 <div class="card">${table}</div>
 <div class="card"><form method="post" action="/admin/links/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Завести ссылки на все видео</button>
 <span class="muted">По желанию: заводит ссылку на каждый ролик из лент TikTok, YouTube, Instagram и Pinterest, у которого её ещё нет. Обычно не нужно — ссылка создаётся сама, когда её впервые спрашивают. Сейчас ссылок на ролики: ${fmtN(auto)} из ${fmtN(rows.length)}.</span></form></div>
-<p class="muted">Выгрузки: <a href="/admin/links.csv">все переходы CSV</a>. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются. Для ботов есть API: <a href="/developers/#api">как создавать ссылки запросом</a> (адрес сервиса ${esc(goUrl)}).</p>`, { current: "/admin/links", msg });
+<p class="muted">Выгрузки: <a href="/admin/links.csv">все переходы CSV</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстанавливается запросом <code>POST /api/import</code>). Переходы хранятся бессрочно. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются. Для ботов есть API: <a href="/developers/#api">как создавать ссылки запросом</a> (адрес сервиса ${esc(goUrl)}).</p>`, { current: "/admin/links", msg });
 }
 
 export function linkDetail({ d, host }) {

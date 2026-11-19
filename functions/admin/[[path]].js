@@ -1,6 +1,7 @@
 // Админка daetotyoma.com/admin — одна на всё, по разделам (Cloudflare Pages Functions, работает вместе со статическим сайтом):
 //   /admin/            Обзор: состояние лент (живое), кнопки «Обновить», сводка последней сборки
 //   /admin/videos/     Видео: все ролики по сетям, графики, фильтры — статическая страница сборки (src/pages/admin/videos.astro)
+//   /admin/links.json  снимок всех коротких ссылок со сборки — резервная копия для POST /api/import сокращателя
 //   /admin/links       Ссылки: короткие ссылки go.daetotyoma.com и переходы по ним (живые, через API воркера go)
 //   /admin/youtube     YouTube: аналитика канала из воркера social
 // Всё под одним паролем DASHBOARD_PASSWORD (секрет проекта Pages); тем же паролем функция ходит в воркеры.
@@ -11,7 +12,7 @@ import { overviewPage } from "../_lib/overview.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { youtubePage } from "../_lib/youtube.mjs";
 
-const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json)(\/.*)?$/;
+const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json)(\/.*)?$/;
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
