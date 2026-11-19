@@ -6,7 +6,7 @@ import PhotoStrip from '../components/PhotoStrip.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
 import Cta from '../components/Cta.astro';
 import { audience } from '../lib/data';
-import { roundStat } from '../lib/format';
+import { roundStat, formatDate } from '../lib/format';
 import { computeReach, fmtStat } from '../lib/reach';
 import { listPlatforms } from '../lib/shorts';
 import { resolveAsset, hasAsset } from '../lib/images';
@@ -37,6 +37,7 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
       <p class="lead">Каждый скетч я сам пишу, снимаю, играю и монтирую. А больше всего на свете люблю делиться тем, что меня вдохновляет, — и делать то, от чего вы улыбаетесь. Спасибо, что вы здесь!</p>
       <a class="explore" href="/content/">Смотреть скетчи <span aria-hidden="true">↗</span></a>
       <p class="numbers">{numbers}</p>
+      {reach?.asOf && <p class="numbers-date">по данным соцсетей на {formatDate(reach.asOf)}, считается при каждой сборке</p>}
     </div>
     <div class="hero-photo">
       <div class="portrait">
@@ -129,6 +130,7 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
   .explore:hover,
   .explore:focus-visible { color: var(--red); }
   .numbers { font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .numbers-date { margin-top: -10px; font-size: 13px; color: var(--muted); }
 
   .hero-photo {
     flex: 91 1 360px;
