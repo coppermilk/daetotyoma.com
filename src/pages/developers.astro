@@ -18,6 +18,7 @@ const chapters = [
   ['limits', 'Глава 8. Ограничения и цифры'],
   ['privacy', 'Глава 9. Приватность и безопасность'],
   ['ops', 'Глава 10. Развёртывание и обслуживание'],
+  ['auto', 'Глава 11. Одна ссылка на одно видео: найти или создать'],
   ['other', 'Приложение. Другие сервисы сайта'],
 ];
 ---
@@ -120,7 +121,8 @@ const chapters = [
         <thead><tr><th>Запрос</th><th>Что делает</th><th>Ответ</th></tr></thead>
         <tbody>
           <tr><td><code>POST /api/links</code></td><td>создать ссылку; тело JSON <code>{'{'}"url", "slug"?, "note"?, "reuse"?{'}'}</code></td><td><code>201</code> создана, <code>200</code> уже была или обновлена; объект ссылки с полем <code>short</code></td></tr>
-          <tr><td><code>GET /api/links</code></td><td>все ссылки с переходами</td><td><code>{'{'}generated_at, links: [{'{'}short, slug, url, note, created_at, clicks, week, bots, last{'}'}]{'}'}</code></td></tr>
+          <tr><td><code>GET /api/links</code></td><td>все ссылки с переходами</td><td><code>{'{'}generated_at, links: [{'{'}short, slug, url, note, source, created_at, clicks, week, bots, last{'}'}]{'}'}</code></td></tr>
+          <tr><td><code>GET /api/links?url=…</code></td><td>найти ссылку на этот ролик, не создавая</td><td>ссылка с <code>existing: true</code> или <code>404</code></td></tr>
           <tr><td><code>GET /api/links/имя</code></td><td>сводка по одной ссылке</td><td>ссылка плюс <code>clicks, bots, first, last, by_day, by_app, by_country, by_device</code></td></tr>
           <tr><td><code>DELETE /api/links/имя</code></td><td>удалить ссылку и её статистику</td><td><code>{'{'}"deleted": "имя"{'}'}</code></td></tr>
         </tbody>
@@ -130,7 +132,7 @@ const chapters = [
         <li><code>url</code> — обязательно, адрес назначения, только <code>http</code> или <code>https</code>.</li>
         <li><code>slug</code> — имя ссылки; те же правила, что в админке. Имена <code>api</code> и <code>_admin</code> заняты.</li>
         <li><code>note</code> — заметка, до 120 знаков.</li>
-        <li><code>reuse</code> — по умолчанию <code>true</code>: если имя не задано и на этот адрес ссылка уже есть, вернётся она (с полем <code>"existing": true</code>), чтобы один ролик не плодил ссылки при повторных запусках бота. <code>false</code> — всегда создавать новую.</li>
+        <li><code>reuse</code> — по умолчанию <code>true</code>: если имя не задано и на этот ролик ссылка уже есть (в любой форме адреса, см. главу 11), вернётся она с полем <code>"existing": true</code>, чтобы один ролик не плодил ссылки при повторных запусках бота. <code>false</code> — создать отдельную ссылку на то же место.</li>
       </ul>
       <h3>Ошибки</h3>
       <p>
@@ -229,6 +231,51 @@ print(r.json()["short"])</code></pre>
         <li>Раз в сутки по расписанию воркер удаляет переходы старше 400 дней.</li>
         <li>Локально сервис запускается командой <code>npx wrangler dev</code> в папке <code>workers/go</code>; пароль и токен для разработки лежат в файле <code>.dev.vars</code>, который не попадает в репозиторий.</li>
       </ol>
+    </section>
+
+    <section id="auto">
+      <h2>Глава 11. Одна ссылка на одно видео: найти или создать</h2>
+      <p>
+        Сервис работает в две стороны. Если на ролик уже есть короткая ссылка, он отдаёт её — так в постах, сторис и на афишах
+        всегда один и тот же знакомый адрес, и людям не страшно по нему нажимать. Если ссылки ещё нет, он создаёт её сразу,
+        за один запрос, без ожидания: это нужно, когда ролик только вышел или когда ссылка нужна под QR-код прямо сейчас.
+      </p>
+      <h3>Как сервис понимает, что это одно и то же видео</h3>
+      <p>
+        Адрес разбирается до «сеть + идентификатор ролика», и этот ключ (<code>source</code>) уникален в базе. Поэтому все
+        варианты адреса одного ролика ведут к одной ссылке:
+      </p>
+      <table>
+        <thead><tr><th>Как пришёл адрес</th><th>Ключ</th><th>Куда ведёт ссылка</th></tr></thead>
+        <tbody>
+          <tr><td><code>tiktok.com/@da_eto_tyoma/video/7709914477419924758?utm_campaign=…</code>, <code>vm.tiktok.com/…</code></td><td><code>tiktok:7709914477419924758</code></td><td><code>https://www.tiktok.com/@da_eto_tyoma/video/7709914477419924758</code>, без utm</td></tr>
+          <tr><td><code>youtube.com/watch?v=9eZ2CS-4Q84</code>, <code>youtu.be/9eZ2CS-4Q84?si=…</code>, <code>youtube.com/shorts/…</code></td><td><code>youtube:9eZ2CS-4Q84</code></td><td><code>youtube.com/watch?v=…</code> (для shorts — <code>youtube.com/shorts/…</code>)</td></tr>
+          <tr><td><code>instagram.com/reels/Df7fziwE-_k/</code>, <code>instagram.com/reel/Df7fziwE-_k/?igsh=…</code></td><td><code>instagram:Df7fziwE-_k</code></td><td><code>https://www.instagram.com/reel/Df7fziwE-_k/</code></td></tr>
+          <tr><td><code>at.pinterest.com/pin/1010354497683207975/</code>, <code>pin.it/…</code></td><td><code>pinterest:1010354497683207975</code></td><td><code>https://www.pinterest.com/pin/1010354497683207975/</code></td></tr>
+          <tr><td>любой другой адрес: страница сайта, канал, ссылка для QR-кода</td><td><code>url:</code> + адрес без трекинговых параметров</td><td>адрес как есть</td></tr>
+        </tbody>
+      </table>
+      <h3>Имя новой ссылки</h3>
+      <p>
+        Для ролика имя складывается из кода сети и названия ролика латиницей: <code>tt-sneyp-hotel-poprobovat</code>,
+        <code>yt-ya-pobedil-sestru</code>, <code>ig-bezopasnost-hogvartsa</code>, <code>pin-…</code>. Название берётся из ленты сети, а если
+        ролик совсем свежий и в ленту ещё не попал — у самой сети (oEmbed); если и там нет, из идентификатора: <code>tt-19924758</code>.
+        Название обрезается до 24 знаков по границе слова; занятое имя получает номер <code>-2</code>, <code>-3</code>. Для чужих адресов имя
+        собирается из адреса: <code>daetotyoma-links</code>. Своё имя всегда можно задать в запросе — тогда создаётся отдельная ссылка на
+        то же место (например <code>sneyp-qr</code> для афиши), а в ответе поле <code>canonical</code> подскажет имя основной.
+      </p>
+      <h3>В запросах</h3>
+      <ul>
+        <li><code>POST /api/links</code> с одним полем <code>url</code> — найти или создать: в ответе <code>"existing": true</code>, если ссылка уже была.</li>
+        <li><code>GET /api/links?url=…</code> — только найти, без создания: <code>200</code> со ссылкой или <code>404</code>.</li>
+        <li>Форма в админке делает то же самое: кнопка «Найти или создать».</li>
+        <li><code>POST /api/sync</code> и кнопка «Завести ссылки на все видео» — по желанию завести ссылки на все ролики из лент разом; по умолчанию этого не происходит, ссылки появляются по мере надобности.</li>
+      </ul>
+      <p>
+        В дашборде сайта (<code>daetotyoma.com/admin/</code>) у каждого видео показываются его короткие ссылки по сетям и число переходов,
+        а в выгрузках <code>videos.csv</code> и <code>videos.json</code> есть колонки с короткой ссылкой и переходами. Для этого в переменных
+        сборки сайта задаётся <code>GO_API_TOKEN</code>, тот же секрет, что <code>API_TOKEN</code> у воркера.
+      </p>
     </section>
 
     <section id="other">

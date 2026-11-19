@@ -11,6 +11,7 @@ crons = ["0 2 * * *"]   # раз в сутки удалять записи о п
 
 [vars]
 SITE_URL = "https://daetotyoma.com"
+SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: названия для имён ссылок и кнопка «Завести ссылки на все видео»
 
 # База переходов: Cloudflare → Storage & Databases → D1 → Create → имя daetotyoma-go; id базы вписать сюда.
 # Таблицы воркер создаёт сам при первом запросе.
@@ -20,4 +21,5 @@ database_name = "daetotyoma-go"
 database_id = "00000000-0000-0000-0000-000000000000"
 
 # Секреты воркера (Settings → Variables and Secrets): DASHBOARD_PASSWORD — пароль админки (тот же, что у social.daetotyoma.com),
-# API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка).
+# API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка);
+# FEED_TOKEN — только если ленты social закрыты таким же секретом (пока нет).

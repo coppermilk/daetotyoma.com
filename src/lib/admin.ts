@@ -1,4 +1,5 @@
 import { allSketches, PLATFORM_NAMES, type Platform, type Short } from './shorts';
+import { shortLinks, sourceKey } from './golinks';
 
 /**
  * Данные для дашборда /admin/ и выгрузок /admin/videos.csv и /admin/videos.json: один скетч = одна строка, копии
@@ -18,6 +19,8 @@ export interface PlatformStat {
   saved: number | null;
   published: string | null;
   duration: number | null;
+  short?: string | null;        // короткая ссылка go.daetotyoma.com на этот ролик, если воркер go её завёл
+  short_clicks?: number | null; // переходов по ней
 }
 export interface SketchRow {
   key: string;
@@ -51,7 +54,7 @@ function mode(values: string[]): string {
 let memo: Promise<SketchRow[]> | null = null;
 
 export function sketchRows(): Promise<SketchRow[]> {
-  memo ??= allSketches().then(({ sketches }) => {
+  memo ??= Promise.all([allSketches(), shortLinks()]).then(([{ sketches }, go]) => {
     const byKey = new Map<string, Short[]>();
     for (const s of sketches) if (s.key.length >= 4) byKey.set(s.key, [...(byKey.get(s.key) ?? []), s]);
     const series = new Map<string, string>();
@@ -73,6 +76,10 @@ export function sketchRows(): Promise<SketchRow[]> {
         }
       }
       const platforms = PLATFORM_ORDER.filter((p) => by[p]);
+      for (const p of platforms) {
+        const l = go.get(sourceKey(p, by[p]!.id, by[p]!.url));
+        if (l) { by[p]!.short = l.short; by[p]!.short_clicks = l.clicks; }
+      }
       const views = all.reduce((n, c) => n + c.views, 0);
       const likes = all.reduce((n, c) => n + (c.likes ?? 0), 0);
       const comments = all.reduce((n, c) => n + (c.comments ?? 0), 0);
@@ -107,7 +114,7 @@ export function rowsCsv(rows: SketchRow[]): string {
   const cols = ['название', 'рубрика', 'тип', 'дата', 'длительность_с', 'хештеги', 'сети', 'просмотры_всего', 'лайки_всего', 'комментарии_всего', 'репосты_всего', 'вовлечённость'];
   for (const p of PLATFORM_ORDER) {
     const n = PLATFORM_NAMES[p];
-    cols.push(`${n}_просмотры`, `${n}_лайки`, `${n}_комментарии`, `${n}_репосты`, `${n}_сохранения`, `${n}_дата`, `${n}_ссылка`);
+    cols.push(`${n}_просмотры`, `${n}_лайки`, `${n}_комментарии`, `${n}_репосты`, `${n}_сохранения`, `${n}_дата`, `${n}_ссылка`, `${n}_короткая_ссылка`, `${n}_переходы`);
   }
   const cell = (v: unknown) => {
     if (v == null) return '';
@@ -120,7 +127,7 @@ export function rowsCsv(rows: SketchRow[]): string {
       r.platforms.map((p) => PLATFORM_NAMES[p]).join(' '), r.views, r.likes, r.comments, r.shares, r.er == null ? '' : (r.er * 100).toFixed(2).replace('.', ',')];
     for (const p of PLATFORM_ORDER) {
       const b = r.by[p];
-      vals.push(b?.views, b?.likes, b?.comments, b?.shares, b?.saved, b?.published?.slice(0, 10), b?.url);
+      vals.push(b?.views, b?.likes, b?.comments, b?.shares, b?.saved, b?.published?.slice(0, 10), b?.url, b?.short, b?.short_clicks);
     }
     lines.push(vals.map(cell).join(';'));
   }
