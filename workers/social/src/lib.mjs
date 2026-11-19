@@ -83,3 +83,40 @@ export function normalizePinterest(user, boards, pinsByBoard = {}) {
     })),
   };
 }
+
+// ---------- окна публикаций (опрос «свежих» роликов по расписанию, см. freshCheck в index.mjs) ----------
+
+const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const minutesOf = (hhmm) => { const [h, m] = String(hhmm).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+
+/** "mon,thu 17:00-18:00; sat 12:00-13:00" → [{ days: [1, 4], from: 1020, to: 1080 }] (минуты от полуночи, дни 0 = вс). */
+export function parseSlots(text) {
+  const slots = [];
+  for (const part of String(text || "").split(";")) {
+    const m = part.trim().match(/^([a-z,]+)\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/i);
+    if (!m) continue;
+    const days = m[1].toLowerCase().split(",").map((d) => DAY_NAMES.indexOf(d.trim().slice(0, 3))).filter((d) => d >= 0);
+    if (days.length) slots.push({ days, from: minutesOf(m[2]), to: minutesOf(m[3]) });
+  }
+  return slots;
+}
+
+/** День недели (0 = вс) и минуты от полуночи в зоне tz. */
+export function localClock(now, tz) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(now);
+  const get = (type) => parts.find((x) => x.type === type)?.value || "";
+  return { day: DAY_NAMES.indexOf(get("weekday").toLowerCase().slice(0, 3)), minutes: (Number(get("hour")) % 24) * 60 + Number(get("minute")) };
+}
+
+/** Сейчас окно публикаций или его хвост (watchHours после конца окна), с переходом через полночь. */
+export function inSlot(slots, now, tz, watchHours = 0) {
+  const { day, minutes } = localClock(now, tz);
+  for (const s of slots) {
+    const end = s.to + watchHours * 60;
+    for (const d of s.days) {
+      if (d === day && minutes >= s.from && minutes < end) return true;
+      if (end > 1440 && (d + 1) % 7 === day && minutes < end - 1440) return true;
+    }
+  }
+  return false;
+}

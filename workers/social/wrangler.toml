@@ -7,9 +7,15 @@ workers_dev = false
 routes = [{ pattern = "social.daetotyoma.com", custom_domain = true }]
 
 [triggers]
-crons = ["0 3 * * *", "10 3 * * *", "20 3 * * *"]   # 03:00 TikTok и Instagram, 03:10 Pinterest, 03:20 YouTube и пересборка сайта (у каждого запуска свой лимит запросов)
+# 03:00 TikTok и Instagram, 03:10 Pinterest, 03:20 YouTube и пересборка сайта (у каждого запуска свой лимит запросов);
+# */5 15-20 пн/чт — свежие ролики в окне публикаций (по Вене 17:00–18:00 + 3 часа, UTC с запасом на смену времени); 0 * — раз в час
+crons = ["0 3 * * *", "10 3 * * *", "20 3 * * *", "*/5 15-20 * * 1,4", "0 * * * *"]
 
 [vars]
+# Окна публикаций Тёмы для опроса свежих роликов (freshCheck): дни и время по FRESH_TZ, после окна ещё FRESH_WATCH_HOURS часов
+FRESH_SLOTS = "mon,thu 17:00-18:00"
+FRESH_TZ = "Europe/Vienna"
+FRESH_WATCH_HOURS = "3"
 SITE_URL = "https://daetotyoma.com"
 SELF_URL = "https://social.daetotyoma.com"
 # Конфигурация Facebook Login for Business (Unified login) в приложении Meta «Да это Тёма»: id, не секрет

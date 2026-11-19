@@ -151,8 +151,11 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `ASSETS`): аналитика по решению Тёмы «показывать не данные, а смысл» — KPI, график «свежие ролики против медианы» (серое до цели,
   зелёное сверх, красное недобор), «просмотры по месяцу выхода» с причинами, «сезоны год к году», таблица всех видео (один скетч =
   одна строка, копии по сетям вместе — `src/lib/admin.ts` поверх `allSketches()`), гантель разброса, короткие ссылки с переходами,
-  фильтры и сортировка скриптом по data-атрибутам, выгрузки `/admin/videos.csv` (BOM, «;») и `/admin/videos.json`; «Ссылки»
-  (`/admin/links`, `/admin/links/<имя>`, `/admin/links.csv`): через API воркера go; «YouTube» (`/admin/youtube`): аналитика канала из
+  фильтры и сортировка скриптом по data-атрибутам, выгрузки `/admin/videos.csv` (BOM, «;») и `/admin/videos.json`; «Посты»
+  (`/admin/posts/`, `src/pages/admin/posts.astro`, статика): лента готовых постов о роликах для Telegram глазами — бекфил по всем
+  роликам (дата, название, обложка, имя ссылки в каждой сети, чего ждём), сама лента `/admin/posts.json` (`src/pages/admin/posts.json.ts`,
+  `src/lib/announce.ts`, конфиг `data/announce.json`, всё в `docs/ANNOUNCE.md`); «Ссылки»
+  (`/admin/links/`, `/admin/links/<имя>`, `/admin/links.csv`): через API воркера go; «YouTube» (`/admin/youtube/`): аналитика канала из
   `social.daetotyoma.com/youtube/analytics.json`; «Трафик» (`/admin/traffic?days=7|30|90|365|3660`, `/admin/traffic.csv` — весь архив,
   `/admin/traffic.json`, кнопка «Собрать сейчас» → `POST /admin/traffic/sync`, рисует `functions/_lib/traffic.mjs`): посещаемость сайта
   из архива воркера go (см. ниже), два источника рядом — «сеть» (все запросы через Cloudflare, 100 %, с роботами) и «люди» (Web
@@ -199,6 +202,16 @@ MediaRow (ряд из одного-двух плееров по центру), C
   подборками `events-*` в `tiktok-rules.json`); без него — ручной список. Сборка сначала берёт ленту у общего
   воркера `social.daetotyoma.com/tiktok/feed.json` (тот же TikTok реализован в `workers/social/`), а пока там не подключено —
   у `tiktok.daetotyoma.com`; адрес можно подменить переменной `TIKTOK_FEED_URL`. `public/_headers` и `public/_redirects` без комментариев внутри (Cloudflare их не ждёт).
+- Лента постов о новых роликах (`docs/ANNOUNCE.md`, решения Тёмы: «готовый пост как лента без знания об оформлении», «знание о склейке
+  берётся из того, как уже агрегируются посты», «по id видео, только поприятнее», «ролики выходят в понедельник и четверг с 17 до 18»):
+  `/admin/posts.json` под паролем — один элемент на скетч из `allSketches()` плюс пин Pinterest по названию и дате
+  (`src/lib/announce.ts`), только готовые (все сети из `data/announce.json` или прошло `wait_hours`), новые сверху, поля `id`
+  (имя самой ранней сети без папки), `title`, `cover` (YouTube `hqdefault`, иначе обложка с сайта), `links` по сетям с хешевыми
+  именами на домене сайта. Постер (userbot Тёмы в репозитории minion2) читает ленту раз в минуту и публикует новые `id`, при первом
+  запуске считает бекфил опубликованным; набросок модуля — в `docs/ANNOUNCE.md`. Свежие ролики узнаёт воркер social по расписанию
+  (`FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` в `wrangler.toml`, `parseSlots`/`inSlot` в `src/lib.mjs`, cron `*/5 15-20 * * 1,4` и
+  `0 * * * *`): первая страница каждой сети, только id, новый id → синхронизация сети и пересборка сайта; последняя проверка — `fresh`
+  в `/status` и строка в «Обзоре».
 - Instagram и Pinterest (`docs/SOCIAL.md`), а также TikTok: воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
   `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
   `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
@@ -216,12 +229,19 @@ MediaRow (ряд из одного-двух плееров по центру), C
   с `Authorization: Bearer <API_TOKEN>` (JSON `{url, slug?, note?, reuse?}` → `{short, …}`; без slug и при той же ссылке вернёт
   существующую), `GET /api/links`, `GET /api/links?url=…` (только найти), `GET /api/links/<имя>`, `DELETE /api/links/<имя>`,
   `POST /api/sync`. Решение Тёмы «в две стороны»: адрес ролика разбирается до `source` = «сеть:id» (`parseTarget`: utm, youtu.be,
-  reels/reel, vm.tiktok.com, pin.it — одно видео), существующая ссылка возвращается, иначе создаётся мгновенно с именем из
-  названия (лента `SOCIAL_URL` → oEmbed → id): `tt-…`, `yt-…`, `ig-<код>`, `pin-…`; чужие адреса (QR, страницы) — ключ `url:`.
-  Своё имя — отдельная ссылка на то же место. Массово на все ролики — только кнопкой/`/api/sync`, ночного cron нет. Раздел «Видео»
+  reels/reel, vm.tiktok.com, pin.it — одно видео), существующая ссылка возвращается, иначе создаётся мгновенно. **Имя ролика —
+  чистая функция от сети и id** (решение Тёмы «по id, только поприятнее»): папка сети и 7 знаков SHA-256 от `source` алфавитом без
+  0/1/i/l/o — `tiktok/n23x885`, `youtube/jt5ukdv`, `instagram/zdfv3tc`, `pinterest/…` (`videoSlug` в воркере и `hashName` в
+  `src/lib/golinks.ts`, одна формула; при совпадении хеша с другим роликом — на знак длиннее). Имена живут и на домене сайта:
+  `public/_redirects` шлёт `/tiktok/*`, `/youtube/*`, `/instagram/*`, `/pinterest/*` на go (можно маршрутом зоны, см.
+  `workers/go/wrangler.toml`). Неизвестное имя такого вида воркер сам находит среди роликов лент (`resolveVideoSlug`) и заводит.
+  Старые имена из названий (`tt-…`, `yt-…`) остаются работать, но основной ссылкой ролика (`source`) при создании и при `/api/sync`
+  становится хешевая (`replaces`/`renamed`); «Видео» показывает у ролика все его ссылки (`linksByVideo`). Чужие адреса (QR,
+  страницы) — ключ `url:` и имя из адреса. Своё имя — отдельная ссылка на то же место. Массово на все ролики — только
+  кнопкой/`/api/sync` (бекфил), ночного cron нет. Раздел «Видео»
   админки и выгрузки показывают ссылки с переходами, если при сборке есть `DASHBOARD_PASSWORD` или `GO_API_TOKEN`
   (`src/lib/golinks.ts`, ключ Instagram — код из адреса). Восстановление (решение Тёмы «ссылки должны восстанавливаться»): имена
-  детерминированы (занятое имя → хвост 4 знака от ключа ролика через `freeSlug`, не порядковый номер), адреса по id без базы
+  детерминированы (хеш от сети и id; у чужих адресов занятое имя → хвост 4 знака через `freeSlug`, не порядковый номер), адреса по id без базы
   (`/t/<id>`, `/y/<id>`, `/i/<код>`, `/p/<id>` → найти или завести ссылку и перейти), снимок всех ссылок в каждой сборке
   (`/admin/links.json`, `src/pages/admin/links.json.ts`) и `POST /api/import`. **Переходы не удаляются никогда** (решение Тёмы),
   cron чистит только `auth_fail`. Раздел про ссылки есть в `/privacy/`, инструкция — `/developers/`.

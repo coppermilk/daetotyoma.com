@@ -27,6 +27,7 @@ export const countryName = (code) => {
 export const SECTIONS = [
   ["/admin/", "Обзор"],
   ["/admin/videos/", "Видео"],
+  ["/admin/posts/", "Посты"],
   ["/admin/links/", "Ссылки"],
   ["/admin/youtube/", "YouTube"],
   ["/admin/traffic/", "Трафик"],
