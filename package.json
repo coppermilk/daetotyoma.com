@@ -19,7 +19,8 @@
     "audit": "node scripts/audit.mjs",
     "icons": "node scripts/icons.mjs",
     "telegram": "node scripts/telegram.mjs",
-    "contact-art": "node scripts/contact-art.mjs"
+    "contact-art": "node scripts/contact-art.mjs",
+    "showreel": "node scripts/showreel.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.5",
