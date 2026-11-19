@@ -7,7 +7,7 @@ workers_dev = false
 routes = [{ pattern = "social.daetotyoma.com", custom_domain = true }]
 
 [triggers]
-crons = ["0 3 * * *"]   # 03:00 UTC — как у воркера TikTok
+crons = ["0 3 * * *", "10 3 * * *", "20 3 * * *"]   # 03:00 TikTok и Instagram, 03:10 Pinterest, 03:20 YouTube и пересборка сайта (у каждого запуска свой лимит запросов)
 
 [vars]
 SITE_URL = "https://daetotyoma.com"
@@ -22,5 +22,5 @@ binding = "SOCIAL"
 id = "2aacd97f6b8741228cab762e58f89be9"
 
 # Ключи приложений и deploy hook — только секреты воркера (переживают переустановку, в файл не попадают):
-# TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, PINTEREST_APP_ID, PINTEREST_APP_SECRET, DEPLOY_HOOK_URL
+# TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, PINTEREST_APP_ID, PINTEREST_APP_SECRET, DEPLOY_HOOK_URL, YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, DASHBOARD_PASSWORD
 # (wrangler secret put <ИМЯ> или Cloudflare → воркер → Settings → Variables and Secrets).
