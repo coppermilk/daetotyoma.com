@@ -19,6 +19,10 @@ import { fetchShorts } from './youtube';
  * Чтобы в топе были видны и другие сети, но только сильными роликами (`prefer_other_networks`): если копия скетча в другой
  * сети не слабее `copy_min_share` (половины) просмотров лучшей копии, а её сеть в топе пока представлена меньше, показывается
  * она — так «безопасность хогвартса» идёт плеером Instagram (398 тыс.), а не TikTok (489 тыс.).
+ * И общее правило «минимум одно место сети, но только сильным роликом» (`min_one_per_network`): если какой-то сети в топе
+ * нет, а её лучший ещё не показанный ролик не слабее `min_one_share` (четверти) просмотров последнего места, он вытесняет
+ * последний ролик той сети, у которой мест больше одного. Так в топ попадает YouTube с «угомоните эту сироту» (96 тыс.),
+ * а ролики с парой сотен лайков — нет.
  * Веса из data/platforms.json — множители просмотров (1 = как есть), на случай если какую-то сеть надо приподнять.
  */
 export type Platform = 'tiktok' | 'youtube' | 'instagram';
@@ -206,27 +210,58 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
     unique.push(a);
   }
 
+  const platforms = Object.keys(counts) as Platform[];
+
   // Топ: по одному скетчу, самые популярные первыми. Если у скетча есть почти такая же сильная копия в сети, которой
   // в топе пока меньше, показываем её — так другие сети видны, но слабые ролики не проходят
+  type Choice = { anchor: Short; pick: Short }; // anchor — лучшая копия скетча (по ней место в топе), pick — что показываем
+  const choices: Choice[] = [];
   const shown: Partial<Record<Platform, number>> = {};
-  const items_out: Short[] = [];
+  const count = (p: Platform) => shown[p] ?? 0;
+  const asPick = (anchor: Short, copy: Short): Short => {
+    if (copy === anchor) return anchor;
+    const rest = [anchor, ...anchor.copies.filter((c) => c !== copy)];
+    return { ...copy, score: anchor.score, copies: rest, also: [...new Set(rest.map((c) => c.platform).filter((p) => p !== copy.platform))] };
+  };
   for (const a of unique) {
     if (a.views <= 0) continue;
-    if (items_out.length >= limit) break;
+    if (choices.length >= limit) break;
     let pick = a;
     if (cfg.prefer_other_networks) {
       const alt = a.copies
-        .filter((c) => c.views >= (cfg.copy_min_share ?? 0.5) * a.views && (shown[c.platform] ?? 0) < (shown[a.platform] ?? 0))
+        .filter((c) => c.views >= (cfg.copy_min_share ?? 0.5) * a.views && count(c.platform) < count(a.platform))
         .sort((x, y) => y.views - x.views)[0];
-      if (alt) {
-        const rest = [a, ...a.copies.filter((c) => c !== alt)];
-        pick = { ...alt, score: a.score, copies: rest, also: [...new Set(rest.map((c) => c.platform).filter((p) => p !== alt.platform))] };
-      }
+      if (alt) pick = asPick(a, alt);
     }
-    shown[pick.platform] = (shown[pick.platform] ?? 0) + 1;
-    items_out.push(pick);
+    shown[pick.platform] = count(pick.platform) + 1;
+    choices.push({ anchor: a, pick });
   }
 
-  const platforms = Object.keys(counts) as Platform[];
-  return { items: items_out, counts, platforms, total: unique.length };
+  // Минимум одно место каждой сети, но только сильным роликом: если сети в топе нет, а её лучший ещё не показанный ролик
+  // не слабее min_one_share от последнего места, он вытесняет с конца ролик сети, у которой мест больше одного
+  if (cfg.min_one_per_network && limit > 0 && choices.length >= limit) {
+    const floor = (cfg.min_one_share ?? 0.25) * choices[choices.length - 1].anchor.views;
+    const taken = new Set(choices.map((c) => c.anchor));
+    for (const p of platforms) {
+      if (count(p)) continue;
+      const best = unique
+        .filter((c) => !taken.has(c))
+        .flatMap((c) => [c, ...c.copies].filter((x) => x.platform === p && x.views > 0).map((x) => ({ anchor: c, pick: asPick(c, x) })))
+        .sort((x, y) => y.pick.views - x.pick.views)[0];
+      if (!best || best.pick.views < floor) continue;
+      let drop = -1;
+      for (let i = choices.length - 1; i >= 0; i--) {
+        if (count(choices[i].pick.platform) > 1) { drop = i; break; }
+      }
+      if (drop < 0) break;
+      shown[choices[drop].pick.platform] = count(choices[drop].pick.platform) - 1;
+      choices.splice(drop, 1);
+      shown[p] = 1;
+      taken.add(best.anchor);
+      choices.push(best);
+    }
+    choices.sort((x, y) => y.anchor.score - x.anchor.score || y.anchor.views - x.anchor.views);
+  }
+
+  return { items: choices.map((c) => c.pick), counts, platforms, total: unique.length };
 }
