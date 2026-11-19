@@ -1,7 +1,7 @@
 ---
 import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки
 import announceJson from '../../../data/announce.json';
-import { announcePosts, type Net } from '../../lib/announce';
+import { announcePosts, announceReport, type Net } from '../../lib/announce';
 import { PLATFORM_NAMES } from '../../lib/shorts';
 
 /**
@@ -10,6 +10,7 @@ import { PLATFORM_NAMES } from '../../lib/shorts';
  * Страница статическая, данные на момент сборки; отдаётся через функцию админки (пароль).
  */
 const posts = await announcePosts();
+const report = await announceReport();
 const nets = announceJson.platforms as Net[];
 const ready = posts.filter((p) => p.ready);
 const n = (v: number) => new Intl.NumberFormat('ru-RU').format(v);
@@ -48,6 +49,19 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
           склеивается по дате и длительности (data/platforms.json, same_video_hours).
         </p>
       </div>
+      <h2>Отчёт склейки</h2>
+      <div class="card">
+        <p class="muted">Что общий модуль склейки (src/lib/cluster.ts) решил не решать сам. Правится вручную в data/merge_overrides.json: имена — как в колонке «Пост», списки merge и split.</p>
+        <p><b>Дубли в канале</b> — постер уже опубликовал больше одного участника группы, лишние посты удалить руками:</p>
+        {report.duplicates.length ? <ul>{report.duplicates.map((p) => <li>{p.title} <span class="muted">· {p.published_ids.join(', ')}</span></li>)}</ul> : <p class="muted">нет</p>}
+        <p><b>Два кандидата на одно место</b> — не склеено, выберите сами:</p>
+        {report.cluster.ambiguous.length ? <ul>{report.cluster.ambiguous.map((r) => <li>{r.title} <span class="muted">· {PLATFORM_NAMES[r.net] ?? r.net}: {r.ids.join(', ')}</span></li>)}</ul> : <p class="muted">нет</p>}
+        <p><b>Другая нарезка</b> — та же подпись в той же сети, но длительность другая; осталось отдельным постом:</p>
+        {report.cluster.cuts.length ? <ul>{report.cluster.cuts.map((r) => <li>{r.title} <span class="muted">· {r.ids.join(' и ')}</span></li>)}</ul> : <p class="muted">нет</p>}
+        <p><b>Склеено не по тексту</b> — длинное окно, слабая склейка по хештегам или ручная правка; проверьте глазами:</p>
+        {report.cluster.merged.length ? <ul>{report.cluster.merged.map((r) => <li>{r.title} <span class="muted">· {r.ids.join(' + ')} · {r.how}</span></li>)}</ul> : <p class="muted">нет</p>}
+      </div>
+      <h2>Все посты</h2>
       <div class="card">
         <div class="scroll">
           <table>
@@ -62,7 +76,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
                     <div class="post">
                       {p.cover ? <img src={p.cover} alt="" loading="lazy" width="64" height="36" /> : <span class="nocover"></span>}
                       <b>{p.title}</b>
-                      <span class="muted">{p.id}{p.duration != null && ` · ${p.duration} с`}</span>
+                      <span class="muted">{p.ids.join(' · ')}{p.duration != null && ` · ${p.duration} с`}</span>
                     </div>
                   </td>
                   <td class="link">
