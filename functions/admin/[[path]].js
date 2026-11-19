@@ -86,8 +86,8 @@ export async function onRequest({ request, env }) {
   }
   if (sub === "/links") {
     const r = await call(env, `${go}/api/links`);
-    if (!r.data?.links) return page("Ссылки", `<h1>Короткие ссылки</h1><p class="msg">${esc(workerProblem(r, GO_NAME))}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/links/", msg });
-    return linksList({ rows: r.data.links, q: url.searchParams.get("q") || "", host, goUrl: go, msg });
+    // Форма «Сократить ссылку» видна всегда, даже когда воркер не ответил: тогда под ней объяснение, что не так
+    return linksList({ rows: r.data?.links || null, q: url.searchParams.get("q") || "", host, goUrl: go, msg, error: r.data?.links ? "" : workerProblem(r, GO_NAME) });
   }
   if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
   const csv = sub.match(/^\/links\/([a-z0-9-]+(?:\/[a-z0-9]+)?)\.csv$/);

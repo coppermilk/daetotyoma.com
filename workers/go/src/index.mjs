@@ -294,12 +294,17 @@ async function feedTitle(env, source) {
   }
   return feedCache.titles.get(source) || null;
 }
-/** Имя для чужого адреса (сайт, канал, QR): из хоста и пути. Ролики именуются хешем (videoSlug), см. шапку файла. */
+/**
+ * Имя для чужого адреса (магазин, канал, страница, QR): бренд из хоста и 4 знака хеша от адреса — amazon-k7mq, ozon-x2pw,
+ * t-me-h9kr. Детерминировано и не зависит от порядка создания; что внутри адреса, не угадать, поэтому путь в имя не идёт —
+ * понятное имя (mikrofon, afisha) задаётся полем «Своё имя». Ролики именуются хешем с папкой сети (videoSlug), см. шапку файла.
+ */
 async function suggestSlug(env, t) {
-  const u = new URL(t.canonical);
-  const words = `${u.hostname.replace(/^www\./, "").split(".").slice(0, -1).join(" ")} ${u.pathname.split("/").filter(Boolean).slice(0, 2).join(" ")}`;
-  const base = slugFromTitle("go", words, "").replace(/^go-/, "");
-  return base.length >= 3 ? base : `go-${randomSlug()}`;
+  const host = new URL(t.canonical).hostname.toLowerCase().replace(/^www\./, "");
+  const labels = host.split(".");
+  let brand = (labels.length > 1 ? labels.slice(0, -1) : labels).join("-").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (brand.length < 2) brand = host.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "link";
+  return `${brand.slice(0, 24)}-${await shortHash(t.source)}`;
 }
 
 // ---------- ссылка на каждое видео: синхронизация с лентами воркера social (кнопка и POST /api/sync) ----------
@@ -451,7 +456,7 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
-  const short = (s) => (VIDEO_SLUG_RE.test(s) ? `${siteUrl(env)}/${s}` : `${url.origin}/${s}`); // имена роликов живут и на сайте
+  const short = (s) => `${url.origin}/${s}`; // go.daetotyoma.com/…; имена роликов работают и на домене сайта (public/_redirects)
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));

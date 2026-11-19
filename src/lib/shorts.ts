@@ -231,7 +231,48 @@ function cluster(items: Short[]): Short[] {
     }
     unique.push(a);
   }
-  return unique;
+  return mergeByTime(unique);
+}
+
+/** Длительность скетча: у лучшей копии или у любой копии, где она известна. */
+const durationOf = (s: Short) => [s, ...s.copies].map((c) => c.duration).find((d) => d != null) ?? null;
+const earliest = (s: Short) => Math.min(...[s, ...s.copies].map(time).filter((t) => t > 0));
+const platformsOf = (s: Short) => new Set<Platform>([s, ...s.copies].map((c) => c.platform));
+
+/**
+ * Второй проход: тот же ролик с разными подписями в разных сетях (решение Тёмы «это одно и то же видео»: «Дедушка тоже начинал
+ * с плана» на YouTube и Instagram и «лопату, кстати, так и не нашли» в TikTok). Склеиваем два скетча, если их сети не пересекаются,
+ * оба вышли в пределах same_video_hours, а длительность известна у обоих и совпадает с точностью до 2 с. Без длительности
+ * (только Instagram) не склеиваем — слишком легко ошибиться. Длинные видео не трогаем.
+ */
+function mergeByTime(unique: Short[]): Short[] {
+  const hours = cfg.same_video_hours ?? 0;
+  if (!(hours > 0)) return unique;
+  const merged = new Set<Short>();
+  const log: string[] = [];
+  for (let i = 0; i < unique.length; i++) {
+    const a = unique[i]!;
+    if (merged.has(a) || a.kind !== 'short') continue;
+    for (let j = i + 1; j < unique.length; j++) {
+      const b = unique[j]!;
+      if (merged.has(b) || b.kind !== 'short') continue;
+      const da = durationOf(a), db = durationOf(b);
+      if (da == null || db == null || Math.abs(da - db) > DURATION_TOLERANCE) continue;
+      const ta = earliest(a), tb = earliest(b);
+      if (!Number.isFinite(ta) || !Number.isFinite(tb) || Math.abs(ta - tb) > hours * 3_600_000) continue;
+      const pa = platformsOf(a);
+      if ([...platformsOf(b)].some((p) => pa.has(p))) continue;
+      merged.add(b);
+      for (const c of [b, ...b.copies]) {
+        c.copies = [];
+        a.copies.push(c);
+        if (c.platform !== a.platform && !a.also.includes(c.platform)) a.also.push(c.platform);
+      }
+      log.push(`«${a.title.trim().slice(0, 40)}» + «${b.title.trim().slice(0, 40)}» (${da} с, ${listPlatforms([...platformsOf(a)])})`);
+    }
+  }
+  if (log.length) console.log(`[shorts] склеено по дате и длительности: ${log.join('; ')}`);
+  return unique.filter((s) => !merged.has(s));
 }
 
 export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {

@@ -43,6 +43,9 @@ export function sourceOfUrl(raw: string): string | null {
 }
 
 const BASE = (process.env.GO_URL || 'https://go.daetotyoma.com').replace(/\/$/, '');
+
+/** Адрес ссылки на ролик: go.daetotyoma.com/tiktok/n23x885 (по папке сразу видно, куда ведёт; то же имя работает и на домене сайта). */
+export const videoLink = (source: string) => `${BASE}/${hashName(source)}`;
 const TOKEN = (process.env.GO_API_TOKEN || '').trim();
 const PASSWORD = (process.env.DASHBOARD_PASSWORD || '').trim(); // тот же пароль, что у админки — воркер go его тоже принимает
 const AUTH = TOKEN ? `Bearer ${TOKEN}` : PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';

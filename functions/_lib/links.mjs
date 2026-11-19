@@ -23,25 +23,26 @@ const topTable = (rows, nameOf, total, label) => rows?.length
   ? `<table><tr><th>${esc(label)}</th><th class="num">Переходов</th><th class="num">Доля</th></tr>${rows.map((r) => `<tr><td>${esc(nameOf(r.key))}</td><td class="num">${fmtN(r.n)}</td><td class="num muted">${total ? Math.round((100 * r.n) / total) : 0}%</td></tr>`).join("")}</table>`
   : '<p class="muted">нет данных</p>';
 
-export function linksList({ rows, q, host, goUrl, msg }) {
-  const shown = q ? rows.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : rows;
-  const auto = rows.filter((r) => r.source).length;
-  const table = shown.length
+export function linksList({ rows, q, host, goUrl, msg, error = "" }) {
+  const list = rows || [];
+  const shown = q ? list.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : list;
+  const auto = list.filter((r) => r.source).length;
+  const table = error ? `<p class="msg">${esc(error)}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>` : shown.length
     ? `<div class="scroll"><table><tr><th>Короткая ссылка</th><th>Куда ведёт</th><th>Заметка</th><th class="num">Сегодня</th><th class="num">7 дней</th><th class="num">Всего</th><th class="num">Боты</th><th>Последний переход</th><th></th></tr>
 ${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a>${r.source ? '<br><span class="muted">на ролик</span>' : ""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 60))}</a></td><td>${esc(r.note)}</td><td class="num">${fmtN(r.today || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.bots)}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table></div>`
     : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше."}</p>`;
   return page("Ссылки", `<h1>Короткие ссылки</h1>
 <p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. На один ролик — одна ссылка, какой бы формой адреса ни пришли; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя — она посчитается отдельно. Из Telegram referrer не приходит: такие переходы видны как «напрямую», и именно поэтому стоит заводить для Telegram свою ссылку.</p>
-<div class="card"><form class="row" method="post" action="/admin/links">
-<label>Адрес ролика или страницы<input name="url" type="url" required placeholder="https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
-<label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="snape-tg"></label>
-<label>Заметка<input name="note" maxlength="120" placeholder="Telegram, скетч про Снейпа, 20.11"></label>
+<div class="card"><h2 class="first">Сократить ссылку</h2><form class="row" method="post" action="/admin/links">
+<label>Адрес: ролик, товар, страница, что угодно<input name="url" type="url" required placeholder="https://www.amazon.de/dp/… или https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
+<label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="mikrofon"></label>
+<label>Заметка<input name="note" maxlength="120" placeholder="Микрофон из ролика про Снейпа"></label>
 <button type="submit">Найти или создать</button></form>
-<p class="muted">Если на этот ролик ссылка уже есть, покажется она. Если нет — создастся сразу, имя из названия ролика: tt-…, yt-…, ig-…, pin-…; для чужих адресов (сайт, QR на афише) — из адреса. Параметры ?utm_… у короткой ссылки передаются дальше.</p></div>
+<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: ${esc(host)}/tiktok/n23x885. Чужой адрес — бренд и четыре знака: ${esc(host)}/amazon-k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Параметры ?utm_… у короткой ссылки передаются дальше.</p></div>
 <form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, заметке или адресу<input name="q" value="${esc(q)}" placeholder="снейп"></label><button type="submit">Найти</button></form>
 <div class="card">${table}</div>
 <div class="card"><form method="post" action="/admin/links/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Завести ссылки на все видео</button>
-<span class="muted">По желанию: заводит ссылку на каждый ролик из лент TikTok, YouTube, Instagram и Pinterest, у которого её ещё нет. Обычно не нужно — ссылка создаётся сама, когда её впервые спрашивают. Сейчас ссылок на ролики: ${fmtN(auto)} из ${fmtN(rows.length)}.</span></form></div>
+<span class="muted">По желанию: заводит ссылку на каждый ролик из лент TikTok, YouTube, Instagram и Pinterest, у которого её ещё нет. Обычно не нужно — ссылка создаётся сама, когда её впервые спрашивают. Сейчас ссылок на ролики: ${fmtN(auto)} из ${fmtN(list.length)}.</span></form></div>
 <p class="muted">Выгрузки: <a href="/admin/links.csv">все переходы CSV</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстанавливается запросом <code>POST /api/import</code>). Переходы хранятся бессрочно. Боты — превью-роботы мессенджеров и поисковиков, в переходы не считаются. Для ботов есть API: <a href="/developers/#api">как создавать ссылки запросом</a> (адрес сервиса ${esc(goUrl)}).</p>`, { current: "/admin/links/", msg });
 }
 

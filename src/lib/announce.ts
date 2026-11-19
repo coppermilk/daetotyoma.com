@@ -4,7 +4,7 @@ import { allSketches, titleKey, type Short } from './shorts';
 import { loadInstagram, loadPinterest, type Pin } from './social';
 import { loadTikTok } from './tiktok';
 import { cleanTitle } from './admin';
-import { hashName, sourceKey, SITE_URL } from './golinks';
+import { hashName, sourceKey, videoLink, SITE_URL } from './golinks';
 
 /**
  * Лента готовых постов о новых роликах — для Telegram и любого другого «рта» (docs/ANNOUNCE.md).
@@ -18,7 +18,7 @@ export interface Post {
   id: string;                        // имя самой ранней копии без папки: k7mqz4x — стабильный ключ для дедупа у постера
   title: string;                     // без хештегов
   cover: string | null;              // обложка: YouTube (стабильный адрес), иначе обложка с сайта, иначе нет
-  links: Partial<Record<Net, string>>; // https://daetotyoma.com/<сеть>/<хеш> — только где ролик вышел
+  links: Partial<Record<Net, string>>; // https://go.daetotyoma.com/<сеть>/<хеш> — только где ролик вышел
   published: string | null;          // самая ранняя публикация среди сетей
   nets: Net[];
   missing: Net[];                    // сети из конфига, где ролика (пока) нет
@@ -79,14 +79,16 @@ async function build(): Promise<Post[]> {
     const links: Partial<Record<Net, string>> = {};
     for (const net of cfg.platforms) {
       const part = parts.find((p) => p.net === net);
-      if (part) links[net] = `${SITE_URL}/${hashName(part.source)}`;
+      if (part) links[net] = videoLink(part.source);
     }
+    // Подпись поста — из первой сети по порядку конфига (обычно TikTok), а не из копии с наибольшими просмотрами
+    const primary = cfg.platforms.map((net) => copies.find((c) => c.platform === net)).find((c): c is Short => !!c) ?? s;
     const nets = cfg.platforms.filter((n) => n in links);
     const missing = cfg.platforms.filter((n) => !(n in links));
     const ready = missing.length === 0 || (published != null && Date.now() - Date.parse(published) >= cfg.wait_hours * 3_600_000);
     posts.push({
       id: hashName(parts[0]!.source).split('/')[1]!,
-      title: cleanTitle(s.title),
+      title: cleanTitle(primary.title),
       cover: coverOf(parts, ttCover, igCover),
       links,
       published,
