@@ -14,9 +14,8 @@ const nets = announceJson.platforms as Net[];
 const ready = posts.filter((p) => p.ready);
 const n = (v: number) => new Intl.NumberFormat('ru-RU').format(v);
 const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Vienna' }).format(new Date(iso)) : '—');
-const tail = (link: string) => link.split('/').pop() ?? link;
+const bare = (link: string) => link.replace(/^https?:\/\//, '');
 const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).length;
-const sample = ready.find((p) => p.links.tiktok)?.links.tiktok ?? ready[0]?.links[ready[0].nets[0]!] ?? '';
 ---
 <html lang="ru">
   <head>
@@ -32,8 +31,8 @@ const sample = ready.find((p) => p.links.tiktok)?.links.tiktok ?? ready[0]?.link
       <h1>Посты</h1>
       <p class="muted">
         Лента готовых постов о роликах для Telegram: один скетч — один пост, склейка по сетям та же, что у «Контента» и «Видео».
-        Имя ссылки — папка сети и семь знаков хеша от id ролика; оно не зависит ни от названия, ни от базы и при любой пересборке
-        выходит тем же. Ссылки ведут через сокращатель, переходы считаются в разделе «Ссылки». Постер читает{' '}
+        Имя ссылки — папка сети и семь знаков хеша от id ролика, по папке сразу видно, куда ведёт; имя не зависит ни от названия,
+        ни от базы и при любой пересборке выходит тем же. Переходы считаются в разделе «Ссылки». Постер читает{' '}
         <a href="/admin/posts.json">posts.json</a> (только готовые посты, без служебных полей) и публикует те id, которых ещё не постил.
         Как это устроено — docs/ANNOUNCE.md.
       </p>
@@ -45,15 +44,15 @@ const sample = ready.find((p) => p.links.tiktok)?.links.tiktok ?? ready[0]?.link
         <p class="muted">
           Правила из data/announce.json: сети {nets.map((x) => PLATFORM_NAMES[x]).join(', ')}; остальные сети ждём {announceJson.wait_hours} ч с первой публикации;{' '}
           {announceJson.shorts_only ? 'только короткие' : 'короткие и длинные'} до {announceJson.max_duration_sec} с; обложка по порядку:{' '}
-          {announceJson.cover_from.map((x) => PLATFORM_NAMES[x]).join(', ')}.
-          {sample && <> Пример адреса: <a href={sample} target="_blank" rel="noopener">{sample.replace(/^https?:\/\//, '')}</a>.</>}
+          {announceJson.cover_from.map((x) => PLATFORM_NAMES[x]).join(', ')}. Тот же ролик с разными подписями в разных сетях
+          склеивается по дате и длительности (data/platforms.json, same_video_hours).
         </p>
       </div>
       <div class="card">
         <div class="scroll">
           <table>
             <thead>
-              <tr><th>Дата</th><th>Пост</th>{nets.map((net) => <th>{PLATFORM_NAMES[net]}</th>)}<th>Готов</th></tr>
+              <tr><th>Дата</th><th>Пост</th><th>Ссылки</th><th>Готов</th></tr>
             </thead>
             <tbody>
               {posts.map((p) => (
@@ -66,9 +65,9 @@ const sample = ready.find((p) => p.links.tiktok)?.links.tiktok ?? ready[0]?.link
                       <span class="muted">{p.id}{p.duration != null && ` · ${p.duration} с`}</span>
                     </div>
                   </td>
-                  {nets.map((net) => (
-                    <td class="link">{p.links[net] ? <a href={p.links[net]} target="_blank" rel="noopener" title={p.links[net]}>{tail(p.links[net]!)}</a> : <span class="muted">—</span>}</td>
-                  ))}
+                  <td class="link">
+                    {nets.map((net) => p.links[net] ? <a href={p.links[net]} target="_blank" rel="noopener">{bare(p.links[net]!)}</a> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
+                  </td>
                   <td class="muted">{p.ready ? 'да' : `ждём: ${p.missing.map((m) => PLATFORM_NAMES[m]).join(', ')}`}</td>
                 </tr>
               ))}
@@ -86,7 +85,8 @@ const sample = ready.find((p) => p.links.tiktok)?.links.tiktok ?? ready[0]?.link
   .post img, .post .nocover { grid-row: 1 / 3; width: 64px; height: 36px; object-fit: cover; background: var(--slot); display: block; }
   .post b { color: var(--ink); }
   .post span { font-size: 12px; }
-  td.link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+  td.link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; font-size: 13px; line-height: 1.6; }
+  td.link a, td.link span { display: block; }
   td.link a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--red); text-underline-offset: 3px; }
   td.link a:hover { color: var(--red); }
   tr.wait td { opacity: 0.65; }
