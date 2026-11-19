@@ -168,6 +168,9 @@ MediaRow (ряд из одного-двух плееров по центру), C
   одна картинка-ссылка на почту на широком экране, на телефоне конверт (ссылка) и записка друг под другом. Исходник
   `assets/photos/contact-art-source.webp`, `npm run contact-art` убирает белый фон и режет на `contact-art.webp`,
   `contact-envelope.webp`, `contact-note.webp` (прозрачный фон, лежат в `assets/photos/`).
+- Шоурил на «Актёрстве» — свой файл `public/video/showreel.mp4` с постером `showreel.jpg` (`VideoFile.astro`: обычный `<video controls>`
+  без автозапуска, `preload="metadata"`). Заменить: `npm run showreel путь/к/файлу.mov [секунда постера]` — ffmpeg перекодирует
+  в H.264 до 1280px и ~1,7 Мбит/с (Cloudflare Pages не берёт файлы больше 25 МБ). Субтитров пока нет; VTT можно передать пропом `captions`.
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
 - Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
   никаких `<script is:inline>` и обработчиков в атрибутах; JSON-LD экранирует `<`; локальный сервер проверок применяет `dist/_headers`.

@@ -84,6 +84,11 @@ Id канала: YouTube Studio → Настройки → Канал → Рас
 подключает аккаунты и держит свежие ленты, шаг сборки `scripts/fetch-social.mjs` кладёт их в `src/data/instagram.json`
 и `src/data/pinterest.json`. Подробности и регистрация приложений — `docs/SOCIAL.md` и `workers/social/README.md`.
 
+## Шоурил
+
+Видео на «Актёрстве» лежит в `public/video/showreel.mp4`. Чтобы заменить: `npm run showreel путь/к/новому.mov` (при желании
+вторым аргументом секунда для постера) — ffmpeg сожмёт файл для веба и вырежет постер `showreel.jpg`.
+
 ## Аналитика
 
 Cloudflare Web Analytics, без куки: как включить и что показывает — `docs/ANALYTICS.md`.

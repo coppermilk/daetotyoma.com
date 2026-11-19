@@ -1,0 +1,29 @@
+---
+/**
+ * Свой видеофайл (шоурил на «Актёрстве») в таком же кадре, как Player: 16:9 до 980px или 9:16 до 325px, фон --ink,
+ * стандартные элементы управления браузера, без автозапуска. Файл лежит в public/video/ и отдаётся с нашего домена
+ * (CSP default-src 'self'). preload="metadata": до нажатия качается только заголовок файла, постер — отдельная картинка.
+ * Субтитры: положить VTT рядом и передать captions="/video/showreel.vtt".
+ */
+interface Props { src: string; poster?: string; title: string; ratio?: '16/9' | '9/16'; width?: number; class?: string; captions?: string }
+const { src, poster, title, ratio = '16/9', width = ratio === '16/9' ? 980 : 325, class: className, captions } = Astro.props;
+---
+<div class:list={['video', className]} style={`--w: ${width}px; --ratio: ${ratio}`}>
+  <video controls playsinline preload="metadata" poster={poster} aria-label={title}>
+    <source src={src} type="video/mp4" />
+    {captions && <track kind="captions" src={captions} srclang="ru" label="Русский" />}
+    <a href={src}>Скачать видео: {title}</a>
+  </video>
+</div>
+
+<style>
+  .video {
+    position: relative;
+    width: 100%;
+    max-width: var(--w);
+    aspect-ratio: var(--ratio);
+    margin: 0 auto;
+    background: var(--ink);
+  }
+  video { display: block; width: 100%; height: 100%; object-fit: contain; }
+</style>
