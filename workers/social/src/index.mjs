@@ -11,12 +11,12 @@ const TT_SCOPES = ["user.info.basic", "user.info.stats", "video.list"];
 const TT_VIDEO_FIELDS = "id,title,video_description,create_time,cover_image_url,share_url,embed_link,duration,width,height,view_count,like_count,comment_count,share_count";
 const TT_USER_FIELDS = "open_id,display_name,avatar_url,follower_count,likes_count,video_count";
 const TT_MAX_PAGES = 50; // по 20 роликов, до 1000
-const IG_GRAPH = "https://graph.instagram.com";
-const IG_VERSION = "v22.0";
-const IG_SCOPES = ["instagram_business_basic", "instagram_business_manage_insights"];
+const IG_GRAPH = "https://graph.facebook.com";
+const IG_VERSION = "v27.0";
+const IG_SCOPES = ["instagram_basic", "instagram_manage_insights"]; // права в конфигурации Unified login (нужен и business_management)
 const IG_MEDIA_FIELDS = "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count";
 const IG_MAX_MEDIA = 200;      // сколько постов забирать
-const IG_MAX_INSIGHTS = 60;    // у скольких свежих роликов спрашивать просмотры (по запросу на ролик)
+const IG_MAX_INSIGHTS = 100; // у скольких свежих роликов спрашивать просмотры (пакетами по 50, один запрос на пакет)
 const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
 const PIN_MAX_BOARDS = 25;
@@ -120,57 +120,162 @@ async function ttFeed(token) {
   return { fetched_at: new Date().toISOString(), user: user || null, videos };
 }
 
-// ---------- Instagram (Instagram API with Instagram Login) ----------
+// ---------- Instagram (Instagram API with Unified login) ----------
+// С конца октября 2026 новые приложения Meta получают только Unified login: вход через диалог Facebook Login for
+// Business с конфигурацией (config_id), можно войти и логином Instagram. Конфигурация выдаёт системный токен
+// (business integration system user) без срока действия; запросы идут на graph.facebook.com с явным id аккаунта.
+
+const IG_METRICS = "views,likes,comments,shares,saved";
+
+const igUrl = (path, params) => `${IG_GRAPH}/${IG_VERSION}/${path}?${new URLSearchParams(params)}`;
+
+// appsecret_proof: HMAC-SHA256 токена ключом App secret — Meta принимает его всегда и требует, если в приложении
+// включено «Require app secret».
+async function igProof(env, token) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.INSTAGRAM_APP_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(token));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const igAuth = async (env, token) => ({ access_token: token, appsecret_proof: await igProof(env, token) });
 
 function igAuthorizeUrl(env, request, state) {
-  const url = new URL("https://www.instagram.com/oauth/authorize");
-  url.search = new URLSearchParams({ client_id: env.INSTAGRAM_APP_ID, redirect_uri: redirectUri(env, request, "instagram"), response_type: "code", scope: IG_SCOPES.join(","), state }).toString();
+  const url = new URL("https://www.facebook.com/dialog/oauth");
+  const params = { client_id: env.INSTAGRAM_APP_ID, redirect_uri: redirectUri(env, request, "instagram"), response_type: "code", state, prompt: "login" };
+  // config_id задаёт права и активы (аккаунт Instagram); без него — обычный вход Facebook со списком прав
+  if (env.INSTAGRAM_CONFIG_ID) Object.assign(params, { config_id: env.INSTAGRAM_CONFIG_ID, override_default_response_type: "true" });
+  else params.scope = IG_SCOPES.join(",");
+  url.search = new URLSearchParams(params).toString();
   return url.toString();
 }
 
-async function igExchange(env, request, code) {
-  const short = await fetchJson("https://api.instagram.com/oauth/access_token", {
-    method: "POST",
-    body: new URLSearchParams({ client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, grant_type: "authorization_code", redirect_uri: redirectUri(env, request, "instagram"), code }),
-  });
-  // короткий токен (час) сразу меняем на длинный (60 дней)
-  const long = await fetchJson(`${IG_GRAPH}/access_token?${new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: env.INSTAGRAM_APP_SECRET, access_token: short.access_token })}`);
-  const now = Date.now();
-  return { access_token: long.access_token, expires_at: now + (long.expires_in || 60 * 86400) * 1000, obtained_at: now, user_id: String(short.user_id), updated_at: new Date(now).toISOString() };
+// Токен пользователя (если конфигурация выдаёт его вместо системного) меняем на длинный, 60 дней
+async function igLongLived(env, token) {
+  const r = await fetchJson(igUrl("oauth/access_token", { grant_type: "fb_exchange_token", client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, fb_exchange_token: token }));
+  return { access_token: r.access_token, expires_at: r.expires_in ? Date.now() + r.expires_in * 1000 : null };
 }
 
-// Длинный токен продлевается, если ему больше суток и он ещё не истёк; продлеваем, когда до конца меньше 30 дней.
+// Какой аккаунт Instagram выдан токену: сначала права с привязкой к активам (debug_token → granular_scopes),
+// потом связанные с бизнес-портфолио и со страницами аккаунты. Первый, что отвечает на запрос профиля, — наш.
+async function igDiscoverAccount(env, token) {
+  const auth = await igAuth(env, token);
+  const ids = [];
+  const tried = [];
+  const attempt = async (label, fn) => {
+    try {
+      ids.push(...(await fn()).filter(Boolean).map(String));
+    } catch (err) {
+      tried.push(`${label}: ${err.message}`);
+    }
+  };
+  if (env.INSTAGRAM_USER_ID) ids.push(String(env.INSTAGRAM_USER_ID));
+  await attempt("debug_token", async () => {
+    const d = await fetchJson(igUrl("debug_token", { input_token: token, access_token: `${env.INSTAGRAM_APP_ID}|${env.INSTAGRAM_APP_SECRET}` }));
+    return (d.data?.granular_scopes || []).filter((g) => String(g.scope).startsWith("instagram_")).flatMap((g) => g.target_ids || []);
+  });
+  if (!ids.length) {
+    await attempt("me/accounts", async () => ((await fetchJson(igUrl("me/accounts", { fields: "instagram_business_account{id}", ...auth }))).data || []).map((p) => p.instagram_business_account?.id));
+  }
+  if (!ids.length) {
+    await attempt("business", async () => {
+      const me = await fetchJson(igUrl("me", { fields: "client_business_id", ...auth }));
+      if (!me.client_business_id) return [];
+      const found = [];
+      for (const edge of ["owned_instagram_accounts", "instagram_accounts"]) {
+        try {
+          found.push(...((await fetchJson(igUrl(`${me.client_business_id}/${edge}`, { fields: "id", ...auth }))).data || []).map((a) => a.id));
+        } catch (err) {
+          tried.push(`${edge}: ${err.message}`);
+        }
+        if (found.length) break;
+      }
+      return found;
+    });
+  }
+  for (const id of [...new Set(ids)]) {
+    try {
+      const user = await fetchJson(igUrl(id, { fields: "id,username", ...auth }));
+      if (user.id) return String(user.id);
+    } catch (err) {
+      tried.push(`${id}: ${err.message}`);
+    }
+  }
+  throw new Error(`Не нашёл аккаунт Instagram в выданном доступе (${tried.join("; ") || "аккаунт не выбран"}). Войдите ещё раз и отметьте аккаунт Instagram; он должен быть в бизнес-портфолио приложения`);
+}
+
+async function igExchange(env, request, code) {
+  const r = await fetchJson(igUrl("oauth/access_token", { client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, redirect_uri: redirectUri(env, request, "instagram"), code }));
+  const now = Date.now();
+  let token = { access_token: r.access_token, expires_at: r.expires_in ? now + r.expires_in * 1000 : null };
+  if (token.expires_at && token.expires_at - now < 7 * DAY) {
+    try {
+      token = await igLongLived(env, token.access_token);
+    } catch (err) {
+      // остаётся короткий токен: ночная синхронизация попросит войти снова, когда он истечёт
+    }
+  }
+  const user_id = await igDiscoverAccount(env, token.access_token);
+  return { ...token, obtained_at: now, user_id, login: "unified", updated_at: new Date(now).toISOString() };
+}
+
+// Системный токен Unified login не истекает (expires_at: null). Токен пользователя продлеваем, когда до конца меньше 30 дней.
 async function igRefreshIfNeeded(env, tokens) {
   const now = Date.now();
-  if (now - tokens.obtained_at < DAY || tokens.expires_at - now > 30 * DAY) return tokens;
+  if (!tokens.expires_at || tokens.expires_at - now > 30 * DAY) return tokens;
   if (tokens.expires_at <= now) throw new Error("Токен Instagram истёк: откройте /login/instagram ещё раз");
-  const r = await fetchJson(`${IG_GRAPH}/refresh_access_token?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: tokens.access_token })}`);
-  const fresh = { ...tokens, access_token: r.access_token, expires_at: now + (r.expires_in || 60 * 86400) * 1000, obtained_at: now, updated_at: new Date(now).toISOString() };
-  await kvPut(env, "instagram:tokens", fresh);
-  return fresh;
+  try {
+    const fresh = { ...tokens, ...(await igLongLived(env, tokens.access_token)), obtained_at: now, updated_at: new Date(now).toISOString() };
+    await kvPut(env, "instagram:tokens", fresh);
+    return fresh;
+  } catch (err) {
+    return tokens;
+  }
 }
 
-async function igFeed(token) {
-  const get = (path, params) => fetchJson(`${IG_GRAPH}/${IG_VERSION}/${path}?${new URLSearchParams({ ...params, access_token: token })}`);
-  const user = await get("me", { fields: "id,username,name,followers_count,media_count" });
+// Просмотры есть только в insights: спрашиваем пакетным запросом Graph API (до 50 роликов в одном запросе)
+async function igInsights(auth, videos) {
+  const out = {};
+  for (let i = 0; i < videos.length; i += 50) {
+    const chunk = videos.slice(i, i + 50);
+    let res = [];
+    try {
+      res = await fetchJson(`${IG_GRAPH}/${IG_VERSION}/`, {
+        method: "POST",
+        body: new URLSearchParams({ ...auth, include_headers: "false", batch: JSON.stringify(chunk.map((m) => ({ method: "GET", relative_url: `${m.id}/insights?metric=${IG_METRICS}` }))) }),
+      });
+    } catch (err) {
+      res = [];
+    }
+    chunk.forEach((m, k) => {
+      let data = [];
+      try {
+        if (res[k]?.code === 200) data = JSON.parse(res[k].body).data || [];
+      } catch (err) {
+        data = [];
+      }
+      out[m.id] = Object.fromEntries(data.map((d) => [d.name, d.values?.[0]?.value ?? d.total_value?.value ?? null]));
+    });
+  }
+  return out;
+}
+
+async function igFeed(env, tokens) {
+  const auth = await igAuth(env, tokens.access_token);
+  const id = tokens.user_id;
+  const user = await fetchJson(igUrl(id, { fields: "id,username,name,followers_count,media_count", ...auth }));
   const media = [];
-  let next = `${IG_GRAPH}/${IG_VERSION}/me/media?${new URLSearchParams({ fields: IG_MEDIA_FIELDS, limit: "50", access_token: token })}`;
+  let next = igUrl(`${id}/media`, { fields: IG_MEDIA_FIELDS, limit: "50", ...auth });
   while (next && media.length < IG_MAX_MEDIA) {
     const pageData = await fetchJson(next);
     media.push(...(pageData.data || []));
     next = pageData.paging?.next || null;
-  }
-  // просмотры есть только в insights, по запросу на ролик — спрашиваем у свежих видео
-  const insights = {};
-  const videos = media.filter((m) => m.media_type === "VIDEO").slice(0, IG_MAX_INSIGHTS);
-  for (const m of videos) {
-    try {
-      const r = await get(`${m.id}/insights`, { metric: "views,likes,comments,shares,saved" });
-      insights[m.id] = Object.fromEntries((r.data || []).map((d) => [d.name, d.values?.[0]?.value ?? d.total_value?.value ?? null]));
-    } catch (err) {
-      insights[m.id] = {};
+    if (next) {
+      const u = new URL(next);
+      for (const [k, v] of Object.entries(auth)) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
+      next = u.toString();
     }
   }
+  const insights = await igInsights(auth, media.filter((m) => m.media_type === "VIDEO").slice(0, IG_MAX_INSIGHTS));
   return normalizeInstagram(user, media, insights);
 }
 
@@ -227,7 +332,7 @@ async function pinFeed(token) {
 
 const adapters = {
   tiktok: { authorizeUrl: ttAuthorizeUrl, exchange: ttExchange, refresh: ttRefreshIfNeeded, feed: (t) => ttFeed(t.access_token), owner: (t) => t.open_id, scopeOk: (t) => t.scope.includes("video.list") },
-  instagram: { authorizeUrl: igAuthorizeUrl, exchange: igExchange, refresh: igRefreshIfNeeded, feed: (t) => igFeed(t.access_token), owner: (t) => t.user_id, scopeOk: () => true },
+  instagram: { authorizeUrl: igAuthorizeUrl, exchange: igExchange, refresh: igRefreshIfNeeded, feed: (t, env) => igFeed(env, t), owner: (t) => t.user_id, scopeOk: () => true },
   pinterest: { authorizeUrl: pinAuthorizeUrl, exchange: pinExchange, refresh: pinRefreshIfNeeded, feed: (t) => pinFeed(t.access_token), owner: async (t) => (await pinFeed(t.access_token)).user?.username || "pinterest", scopeOk: () => true },
 };
 const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
@@ -239,7 +344,7 @@ async function syncPlatform(env, platform, source) {
   if (!tokens) return { ok: false, source, error: `Не подключено: откройте /login/${platform}` };
   try {
     tokens = await adapter.refresh(env, tokens);
-    const feed = await adapter.feed(tokens);
+    const feed = await adapter.feed(tokens, env);
     await kvPut(env, `${platform}:feed`, feed);
     const status = { ok: true, source, items: feedCount(feed) };
     await setStatus(env, platform, status);
