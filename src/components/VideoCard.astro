@@ -1,11 +1,9 @@
 ---
-import Icon from './Icon.astro';
 import type { Video } from '../lib/data';
-import { formatViews } from '../lib/format';
 /**
  * Короткое видео: настоящий плеер TikTok (https://www.tiktok.com/player/v1/<id>) в кадре 9:16 до 367px,
- * как встроенные плееры у magicbymikaila.com/content. Грузится лениво — когда кадр долистали до экрана.
- * Под кадром заголовок (ссылка на видео в TikTok) и просмотры.
+ * как встроенные плееры у magicbymikaila.com/content — без подписей под кадром, название и счётчик показывает сам плеер.
+ * Грузится лениво, когда кадр долистали до экрана.
  */
 interface Props { video: Video }
 const { video } = Astro.props;
@@ -21,14 +19,10 @@ const src = `${video.embed}?rel=0`; // rel=0 — без чужих ролико�
       allowfullscreen
     ></iframe>
   </div>
-  <p class="caption">
-    <a class="title" href={video.url} target="_blank" rel="noopener">{video.title}</a>
-    <span class="views"><Icon name="play" size={12} />{formatViews(video.views)}</span>
-  </p>
 </article>
 
 <style>
-  .card { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+  .card { display: flex; flex-direction: column; align-items: center; width: 100%; }
   .frame {
     position: relative;
     width: 100%;
@@ -37,30 +31,4 @@ const src = `${video.embed}?rel=0`; // rel=0 — без чужих ролико�
     background: var(--ink); /* пока плеер не загрузился */
   }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .caption {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    text-align: center;
-  }
-  .title {
-    font-family: var(--font-text);
-    font-weight: 800;
-    font-size: 17px;
-    line-height: 1.35;
-    color: var(--ink);
-    text-decoration: none;
-  }
-  .title:hover,
-  .title:focus-visible { color: var(--red); }
-  .views {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-family: var(--font-text);
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--muted);
-  }
 </style>
