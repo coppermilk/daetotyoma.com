@@ -23,7 +23,7 @@ CF_SITE_TAG = "56b537981d0347da889948471fb90d42"
 [[d1_databases]]
 binding = "DB"
 database_name = "daetotyoma-go"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
 
 # Секреты воркера (Settings → Variables and Secrets): DASHBOARD_PASSWORD — пароль админки (тот же, что у social.daetotyoma.com),
 # API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка);
