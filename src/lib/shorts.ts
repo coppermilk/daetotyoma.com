@@ -1,4 +1,7 @@
 import platformsJson from '../../data/platforms.json';
+import overridesJson from '../../data/merge_overrides.json';
+import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from './cluster';
+import { hashName, sourceKey } from './golinks';
 import { loadTikTok } from './tiktok';
 import { loadInstagram, igEmbedUrl } from './social';
 import { fetchLongAll, fetchShorts } from './youtube';
@@ -9,13 +12,9 @@ import { fetchLongAll, fetchShorts } from './youtube';
  * если у сети нет сильных роликов, её в топе не будет. Один скетч, выложенный в несколько сетей, показывается один раз —
  * копией с наибольшими просмотрами (остальные копии подклеиваются к ней и на страницу не попадают).
  *
- * Копии ищутся по названию без хештегов, но у рубрик название повторяется («Если бы я учился в Хогвартсе» — больше
- * десяти разных выпусков), поэтому копия должна ещё:
- *  - выйти в пределах `dedupe_days` дней (все сети Тёма обычно заполняет в один день);
- *  - совпасть по длительности с точностью до 2 с, если она известна у обоих (TikTok и YouTube её отдают) — так разные
- *    выпуски рубрики не склеиваются;
- *  - у Instagram длительности нет — сравниваются хештеги (у копий они совпадают один в один, у разных выпусков разные),
- *    а если хештегов нет, хватает названия и даты. Из нескольких кандидатов берётся ближайший по дате, по одному на сеть.
+ * Копии ищутся общим модулем склейки src/lib/cluster.ts (правило в docs/ANNOUNCE.md): по подписи после нормализации,
+ * дате и длительности, с длинным окном для одинаковых подписей, слабой склейкой по хештегам и повторами в одной сети;
+ * ручные правки — data/merge_overrides.json. Один и тот же результат у «Постов», «Контента» и «Видео».
  * Чтобы в топе были видны и другие сети, но только сильными роликами (`prefer_other_networks`): если копия скетча в другой
  * сети не слабее `copy_min_share` (половины) просмотров лучшей копии, а её сеть в топе пока представлена меньше, показывается
  * она — так «безопасность хогвартса» идёт плеером Instagram (398 тыс.), а не TikTok (489 тыс.).
@@ -31,7 +30,8 @@ export interface Short {
   kind: 'short' | 'long';  // короткий ролик или длинное видео YouTube (длинные участвуют только в дашборде /admin/)
   id: string;
   title: string;
-  key: string;             // название без хештегов, упоминаний и знаков — по нему ищутся копии
+  caption: string;         // подпись целиком, как в сети: с хештегами, никами, ссылками — по ней склеиваются копии (cluster.ts)
+  key: string;             // название без хештегов, упоминаний и знаков — ключ рубрики
   tags: string[];          // хештеги без «#», в нижнем регистре, ё = е, по алфавиту
   views: number;
   likes: number | null;
@@ -55,13 +55,12 @@ export interface ShortsResult {
 export interface SketchesResult {
   sketches: Short[];   // все скетчи и длинные видео: лучшая копия + остальные в copies, по убыванию просмотров
   items: Short[];      // все ролики всех сетей до склейки
+  report: ClusterReport; // спорные места склейки: два кандидата на одно место, другая нарезка, что склеилось не по тексту
 }
 
 const cfg = platformsJson.shorts;
+const mergeCfg = platformsJson.merge;
 export const PLATFORM_NAMES: Record<string, string> = platformsJson.names;
-const DAY = 86_400_000;
-const DURATION_TOLERANCE = 2; // секунд
-const MIN_KEY = 4;            // слишком короткое название («ха») копией не считаем
 
 /** «TikTok», «TikTok и YouTube», «TikTok, YouTube и Instagram». */
 export function listPlatforms(platforms: string[]): string {
@@ -92,21 +91,6 @@ export function hashtags(text: string, given?: string[] | null): string[] {
 
 const time = (s: Short) => (s.published ? Date.parse(s.published) || 0 : 0);
 
-/** Тот же скетч в другой сети (или явный повтор в той же)? Правила — в шапке файла. */
-export function sameSketch(a: Short, b: Short, days: number = cfg.dedupe_days ?? 14): boolean {
-  if (a.key !== b.key || a.key.length < MIN_KEY) return false;
-  const ta = time(a), tb = time(b);
-  if (ta && tb && Math.abs(ta - tb) > days * DAY) return false;
-  if (a.duration != null && b.duration != null) return Math.abs(a.duration - b.duration) <= DURATION_TOLERANCE;
-  if (a.platform === b.platform) return false; // внутри одной сети без длительности повтор не отличить от нового выпуска
-  if (a.tags.length && b.tags.length) return a.tags.join(' ') === b.tags.join(' ');
-  return true;
-}
-
-/** Чем меньше, тем вероятнее копия: разница в днях, при равенстве — в секундах. */
-const distance = (a: Short, b: Short) =>
-  (Math.abs(time(a) - time(b)) / DAY) * 1000 + (a.duration != null && b.duration != null ? Math.abs(a.duration - b.duration) : 0);
-
 /** Собрать все ролики из лент в одном формате: короткие всех сетей и длинные видео YouTube. */
 async function collect(): Promise<Short[]> {
   const weights = cfg.weights as Partial<Record<Platform, number>>;
@@ -121,6 +105,7 @@ async function collect(): Promise<Short[]> {
         kind: 'short',
         id: v.id,
         title: v.title,
+        caption: v.description || v.title,
         key: titleKey(v.title || v.description),
         tags: hashtags(v.title || v.description, v.hashtags),
         views: v.views ?? 0,
@@ -147,6 +132,7 @@ async function collect(): Promise<Short[]> {
         kind,
         id: v.id,
         title: v.title,
+        caption: v.title,
         key: titleKey(v.title),
         tags: hashtags(v.title),
         views: v.views ?? 0,
@@ -174,6 +160,7 @@ async function collect(): Promise<Short[]> {
         kind: 'short',
         id: i.id,
         title: i.title,
+        caption: i.caption || i.title,
         key: titleKey(i.title || i.caption),
         tags: hashtags(i.caption, i.hashtags),
         views: i.views ?? 0, // без insights просмотров нет — такой ролик в топ не попадёт, но копией учтётся
@@ -198,81 +185,47 @@ let sketchesMemo: Promise<SketchesResult> | null = null;
 
 /** Все ролики всех сетей, склеенные в скетчи (лучшая копия + copies). Считается один раз за сборку: «Контент», /admin/, выгрузки. */
 export function allSketches(): Promise<SketchesResult> {
-  sketchesMemo ??= collect().then((items) => ({ sketches: cluster(items), items }));
+  sketchesMemo ??= collect().then((items) => {
+    const { sketches, report } = cluster(items);
+    for (const r of report.ambiguous) console.log(`[sketches] два кандидата на место ${PLATFORM_NAMES[r.net] ?? r.net} у «${r.title}»: ${r.ids.join(', ')} — не склеено`);
+    for (const r of report.cuts) console.log(`[sketches] другая нарезка «${r.title}»: ${r.ids.join(' и ')} — не склеено`);
+    if (report.merged.length) console.log(`[sketches] склеено не по тексту: ${report.merged.map((m) => `${m.ids.join('+')} (${m.how})`).join('; ')}`);
+    return { sketches, items, report };
+  });
   return sketchesMemo;
 }
 
-/** Склейка копий: самые популярные первыми, они и будут «оригиналами», к которым подклеиваются копии послабее. */
-function cluster(items: Short[]): Short[] {
-  items.sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a));
-  const byKey = new Map<string, Short[]>();
-  for (const it of items) {
-    if (it.key.length < MIN_KEY) continue;
-    const list = byKey.get(it.key) ?? [];
-    list.push(it);
-    byKey.set(it.key, list);
-  }
-
-  const claimed = new Set<Short>();
-  const unique: Short[] = [];
-  for (const a of items) {
-    if (claimed.has(a)) continue;
-    claimed.add(a);
-    if (cfg.dedupe_titles) {
-      const taken = new Set<Platform>(); // по одной копии на сеть — ближайшей по дате
-      const copies = (byKey.get(a.key) ?? []).filter((b) => !claimed.has(b) && sameSketch(a, b)).sort((x, y) => distance(a, x) - distance(a, y));
-      for (const b of copies) {
-        if (taken.has(b.platform)) continue;
-        taken.add(b.platform);
-        claimed.add(b);
-        a.copies.push(b);
-        if (b.platform !== a.platform && !a.also.includes(b.platform)) a.also.push(b.platform);
-      }
-    }
-    unique.push(a);
-  }
-  return mergeByTime(unique);
-}
-
-/** Длительность скетча: у лучшей копии или у любой копии, где она известна. */
-const durationOf = (s: Short) => [s, ...s.copies].map((c) => c.duration).find((d) => d != null) ?? null;
-const earliest = (s: Short) => Math.min(...[s, ...s.copies].map(time).filter((t) => t > 0));
-const platformsOf = (s: Short) => new Set<Platform>([s, ...s.copies].map((c) => c.platform));
+/** Имя короткой ссылки ролика без папки (n7su53s): так ролик называется в правках, отчётах и в «Постах». */
+export const shortName = (s: Short) => hashName(sourceKey(s.platform, s.id, s.url)).split('/')[1]!;
 
 /**
- * Второй проход: тот же ролик с разными подписями в разных сетях (решение Тёмы «это одно и то же видео»: «Дедушка тоже начинал
- * с плана» на YouTube и Instagram и «лопату, кстати, так и не нашли» в TikTok). Склеиваем два скетча, если их сети не пересекаются,
- * оба вышли в пределах same_video_hours, а длительность известна у обоих и совпадает с точностью до 2 с. Без длительности
- * (только Instagram) не склеиваем — слишком легко ошибиться. Длинные видео не трогаем.
+ * Склейка копий — общий модуль src/lib/cluster.ts (правило в docs/ANNOUNCE.md), конфиг data/platforms.json → merge,
+ * ручные правки data/merge_overrides.json. Длинные видео YouTube в склейке не участвуют. Представитель скетча — копия с
+ * наибольшими просмотрами (она и будет «оригиналом» в топе «Контента»); остальные в copies: сначала по одной на сеть,
+ * потом повторы в той же сети (перезаливы).
  */
-function mergeByTime(unique: Short[]): Short[] {
-  const hours = cfg.same_video_hours ?? 0;
-  if (!(hours > 0)) return unique;
-  const merged = new Set<Short>();
-  const log: string[] = [];
-  for (let i = 0; i < unique.length; i++) {
-    const a = unique[i]!;
-    if (merged.has(a) || a.kind !== 'short') continue;
-    for (let j = i + 1; j < unique.length; j++) {
-      const b = unique[j]!;
-      if (merged.has(b) || b.kind !== 'short') continue;
-      const da = durationOf(a), db = durationOf(b);
-      if (da == null || db == null || Math.abs(da - db) > DURATION_TOLERANCE) continue;
-      const ta = earliest(a), tb = earliest(b);
-      if (!Number.isFinite(ta) || !Number.isFinite(tb) || Math.abs(ta - tb) > hours * 3_600_000) continue;
-      const pa = platformsOf(a);
-      if ([...platformsOf(b)].some((p) => pa.has(p))) continue;
-      merged.add(b);
-      for (const c of [b, ...b.copies]) {
-        c.copies = [];
-        a.copies.push(c);
-        if (c.platform !== a.platform && !a.also.includes(c.platform)) a.also.push(c.platform);
-      }
-      log.push(`«${a.title.trim().slice(0, 40)}» + «${b.title.trim().slice(0, 40)}» (${da} с, ${listPlatforms([...platformsOf(a)])})`);
-    }
+function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
+  const shorts = items.filter((s) => s.kind === 'short');
+  const byId = new Map<string, Short>();
+  const input: ClusterItem[] = shorts.map((s) => {
+    const id = shortName(s);
+    byId.set(id, s);
+    return { id, net: s.platform, text: s.caption, tags: s.tags, published: s.published, duration: s.duration };
+  });
+  const { groups, report } = clusterItems(input, mergeCfg, overridesJson as Overrides);
+  const sketches: Short[] = [];
+  for (const g of groups) {
+    const members = g.ids.map((id) => byId.get(id)!).filter(Boolean);
+    const repeats = new Set(g.repeats);
+    const main = members.filter((m) => !repeats.has(shortName(m)));
+    const best = [...main].sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a))[0] ?? members[0]!;
+    best.copies = [...main.filter((m) => m !== best), ...members.filter((m) => repeats.has(shortName(m)))];
+    best.also = [...new Set(best.copies.map((c) => c.platform).filter((p) => p !== best.platform))];
+    sketches.push(best);
   }
-  if (log.length) console.log(`[shorts] склеено по дате и длительности: ${log.join('; ')}`);
-  return unique.filter((s) => !merged.has(s));
+  for (const l of items) if (l.kind === 'long') sketches.push(l);
+  sketches.sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a));
+  return { sketches, report };
 }
 
 export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {
