@@ -667,11 +667,11 @@ async function api(request, env, url) {
     const asked = Number(url.searchParams.get("days")) || 30;
     return json(await behaviorStats(env, Math.min(Math.max(asked, 1), 3660)));
   }
-  // Архив посещаемости сайта (раздел «Трафик» админки): GET /api/traffic?days=30, POST /api/traffic/sync
+  // Архив посещаемости сайта («Аналитика → Сайт» админки): GET /api/traffic?days=30, POST /api/traffic/sync[?backfill=1]
   if (parts[1] === "traffic") {
     if (parts[2] === "sync") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
-      return json(await syncTraffic(env));
+      return json(await syncTraffic(env, { backfill: url.searchParams.get("backfill") === "1" }));
     }
     if (parts.length === 2 && request.method === "GET") return json(await readTraffic(env, Number(url.searchParams.get("days")) || 30));
     return json({ error: "not found" }, 404);

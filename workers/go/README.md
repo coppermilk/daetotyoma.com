@@ -96,9 +96,13 @@ curl -X POST https://go.daetotyoma.com/api/links \
   найдено», — поле `notFound` дня и `top.notFound` в сводке `GET /api/traffic`.
 
 Первый сбор на пустом архиве забирает всё, что Cloudflare отдаёт назад (сеть до 365 дней, Web Analytics до 30; если окно велико для
-плана — пробует короче), дальше каждую ночь перечитываются последние 3 дня (Cloudflare дописывает статистику с задержкой). Запись
-за день обновляется только непустыми частями, удаления нет. `GET /api/traffic?days=30` — дни, итоги и сводные разбивки за окно
-(пароль админки или `API_TOKEN`); в админке — выгрузка всего архива `daetotyoma.com/admin/analytics/site.csv`.
+плана — пробует короче), дальше каждую ночь перечитываются последние 3 дня (Cloudflare дописывает статистику с задержкой).
+`POST /api/traffic/sync?backfill=1` (кнопка «Перечитать 30 дней» в админке, команда `traffic_sync` с `backfill`) перечитывает всё окно
+заново — например, после смены `CF_SITE_TAG`. Запись за день обновляется только непустыми частями, удаления нет. Статус последнего
+сбора (`status` в `GET /api/traffic`, `meta.traffic:last`) честный: `warning`, если Web Analytics не отдал ни одного дня при живой
+сети (почти всегда — не тот site tag) или если `CF_SITE_TAG` не задан; `totals.rumMissing` — дни окна без Web Analytics.
+`GET /api/traffic?days=30` — дни, итоги и сводные разбивки за окно (пароль админки или `API_TOKEN`); в админке — выгрузка всего
+архива `daetotyoma.com/admin/analytics/site.csv`.
 
 Настройка (Settings → Variables and Secrets воркера): секрет `CF_API_TOKEN` — API-токен Cloudflare (My Profile → API Tokens →
 Create Token → Custom token) с правами **Account · Account Analytics · Read** и **Zone · Analytics · Read** для зоны daetotyoma.com и

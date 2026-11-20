@@ -34,7 +34,7 @@ const FORMS = [
   { path: "/refresh", name: "refresh", back: "/admin/feeds/", input: (f) => ({ platform: f?.get("platform") || "all" }) },
   { path: "/analytics/links", name: "create_link", back: "/admin/analytics/links/", input: (f) => ({ url: f?.get("url"), slug: f?.get("slug"), note: f?.get("note") }) },
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
-  { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: () => ({}) },
+  { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
 
 export async function onRequest({ request, env }) {

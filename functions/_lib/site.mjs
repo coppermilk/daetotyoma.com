@@ -36,9 +36,9 @@ const SETUP = `<p>Архив Cloudflare не настроен. Воркеру к
 function cloudflareGroup(t, error) {
   if (!t) return `<div class="card"><details><summary>Сеть (Cloudflare): архив не ответил</summary><p class="msg">${esc(error || "Сокращатель не ответил.")}</p><p class="muted">Архив трафика живёт в базе сокращателя.</p></details></div>`;
   const st = t.status;
-  const status = st ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}.` : "Сбор ещё не запускался.";
+  const status = st ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning)}</span>` : ""}.` : "Сбор ещё не запускался.";
   const archive = t.archive?.days ? ` В архиве ${fmtN(t.archive.days)} дней, с ${esc(dm(t.archive.first))}.${esc(String(t.archive.first).slice(0, 4))}.` : " Архив пуст.";
-  const control = `<form method="post" action="${BASE}/sync" class="act"><button type="submit">Собрать сейчас</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой. Выгрузка всего архива — <a href="${BASE}.csv">CSV</a>.</span></form>`;
+  const control = `<form method="post" action="${BASE}/sync" class="act"><button type="submit">Собрать сейчас</button><button type="submit" name="backfill" value="1" class="light">Перечитать 30 дней</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой. «Перечитать 30 дней» — всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года); непустые дни архива не затираются. Выгрузка всего архива — <a href="${BASE}.csv">CSV</a>.</span></form>`;
   if (!t.configured) return `<div class="card"><details open><summary>Сеть (Cloudflare): архив не настроен</summary>${SETUP}${control}</details></div>`;
   const T = t.totals || {}, list = t.days || [], top = t.top || {};
   const rumShare = T.pageViews ? Math.round((100 * T.pageviews) / T.pageViews) : null;
@@ -47,7 +47,7 @@ function cloudflareGroup(t, error) {
 <p class="muted">Две независимые цифры про тот же сайт. <b>Сеть</b> — всё, что пришло на daetotyoma.com через Cloudflare: 100 % запросов без сэмплирования, блокировщики не влияют, но внутри и роботы (поисковики, превью ссылок в мессенджерах). <b>Web Analytics</b> — маячок Cloudflare: живые люди, но его режут блокировщики, поэтому это оценка снизу. Правда про людей — между этой группой и маячком сайта выше.</p>
 ${control}
 <div class="grid">
-${kpi(fmtN(T.visits), "визитов · Web Analytics", `за ${fmtN(T.rumDays)} дн.`)}
+${kpi(fmtN(T.visits), "визитов · Web Analytics", `за ${fmtN(T.rumDays)} дн.${T.rumMissing ? `, нет данных за ${fmtN(T.rumMissing)} дн.` : ""}`)}
 ${kpi(fmtN(T.pageviews), "просмотров · Web Analytics", rumShare != null ? `${rumShare}% от просмотров по сети` : "")}
 ${kpi(fmtN(T.pageViews), "просмотров страниц · сеть", `HTML-ответы за ${fmtN(T.zoneDays)} дн., с роботами`)}
 ${kpi(fmtN(T.uniques), "уникальных адресов · сеть", "сумма по дням")}

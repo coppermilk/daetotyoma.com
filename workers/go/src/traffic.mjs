@@ -99,17 +99,19 @@ async function fetchNotFound(env, from, to) {
   return out;
 }
 
-/** Забрать свежие дни (и всё, что можно, если архив пуст) и сохранить; ничего не удаляется. */
-export async function syncTraffic(env) {
+/** Забрать свежие дни (и всё, что можно, если архив пуст или просят backfill) и сохранить; ничего не удаляется. */
+export async function syncTraffic(env, { backfill = false } = {}) {
   if (!configured(env)) return { ok: false, error: "Не настроено: нужны CF_API_TOKEN, CF_ACCOUNT_ID, CF_ZONE_ID (и CF_SITE_TAG для Web Analytics)" };
   const now = Date.now();
   const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM traffic_days").first())?.n || 0;
   const to = ymd(now);
   const from = (span) => ymd(now - (span - 1) * 86_400_000);
-  // При пустом архиве берём как можно больше назад; если Cloudflare не отдаёт такое окно (лимит плана) — пробуем короче.
-  const spansZone = count ? [RECENT_DAYS] : [BACKFILL_ZONE, 180, 90, 30, RECENT_DAYS];
-  const spansRum = count ? [RECENT_DAYS] : [BACKFILL_RUM, 7, RECENT_DAYS];
-  const status = { at: new Date(now).toISOString(), ok: true, zone: null, rum: null, days: 0 };
+  // При пустом архиве (или по просьбе backfill — например, после смены CF_SITE_TAG) берём как можно больше назад; если Cloudflare
+  // не отдаёт такое окно (лимит плана) — пробуем короче. Непустые дни архива при этом не затираются (COALESCE ниже).
+  const full = backfill || !count;
+  const spansZone = full ? [BACKFILL_ZONE, 180, 90, 30, RECENT_DAYS] : [RECENT_DAYS];
+  const spansRum = full ? [BACKFILL_RUM, 7, RECENT_DAYS] : [RECENT_DAYS];
+  const status = { at: new Date(now).toISOString(), ok: true, backfill: full, zone: null, rum: null, days: 0 };
   const attempt = async (name, spans, fetcher) => {
     let lastErr = null;
     for (const span of spans) {
@@ -123,6 +125,9 @@ export async function syncTraffic(env) {
   status.zone = Object.keys(zone).length;
   const rum = await attempt("Web Analytics", spansRum, fetchRum);
   status.rum = Object.keys(rum).length;
+  // Пустой ответ Web Analytics — не ошибка API, но и не ноль визитов: чаще всего это не тот CF_SITE_TAG. Говорим прямо.
+  if (!env.CF_SITE_TAG) status.warning = "Web Analytics пропущен: у воркера нет CF_SITE_TAG";
+  else if (status.ok && status.rum === 0 && status.zone > 0) status.warning = "Web Analytics не отдал ни одного дня при живой сети: проверьте CF_SITE_TAG (site tag сайта, не токен маячка) и право Account Analytics Read у CF_API_TOKEN";
   // 404 по путям — только к дням, у которых есть сетевая статистика (иначе затёрли бы полный день пустым)
   const nf = await fetchNotFound(env, from(RECENT_DAYS), to).catch(() => ({}));
   for (const d of Object.keys(nf)) if (zone[d]) zone[d].notFound = nf[d];
@@ -148,10 +153,12 @@ export async function readTraffic(env, days = 30) {
     for (const d of list) for (const it of d[part]?.[key] || []) m[it.k] = (m[it.k] || 0) + it.n;
     return top(m);
   };
-  const totals = { requests: 0, pageViews: 0, uniques: 0, bytes: 0, threats: 0, visits: 0, pageviews: 0, zoneDays: 0, rumDays: 0 };
+  // rumMissing — дни окна, где сеть есть, а Web Analytics нет: отличает «0 визитов» от «данных не было»
+  const totals = { requests: 0, pageViews: 0, uniques: 0, bytes: 0, threats: 0, visits: 0, pageviews: 0, zoneDays: 0, rumDays: 0, rumMissing: 0 };
   for (const d of list) {
     if (d.zone) { totals.zoneDays++; totals.requests += d.zone.requests; totals.pageViews += d.zone.pageViews; totals.uniques += d.zone.uniques; totals.bytes += d.zone.bytes; totals.threats += d.zone.threats; }
     if (d.rum) { totals.rumDays++; totals.visits += d.rum.visits; totals.pageviews += d.rum.pageviews; }
+    else if (d.zone) totals.rumMissing++;
   }
   return {
     configured: configured(env),

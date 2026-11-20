@@ -318,14 +318,14 @@ export const COMMANDS = [
   },
   {
     name: "traffic_sync", title: "Собрать архив посещаемости сейчас", scope: "write",
-    description: "Забрать у Cloudflare статистику сайта за последние дни в архив (сеть и Web Analytics), не дожидаясь ночного сбора.",
-    input: { type: "object", properties: {} },
-    run: async (ctx) => {
-      const r = await ctx.callGo("/api/traffic/sync", { method: "POST" });
+    description: "Забрать у Cloudflare статистику сайта в архив (сеть и Web Analytics), не дожидаясь ночного сбора: обычно последние 3 дня; backfill — перечитать всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года), например после смены CF_SITE_TAG. Ответ содержит warning, если Web Analytics не отдал ни одного дня.",
+    input: { type: "object", properties: { backfill: { type: "boolean", default: false, description: "Перечитать всё окно, которое хранит Cloudflare: Web Analytics до 30 дней, сеть до года" } } },
+    run: async (ctx, input = {}) => {
+      const r = await ctx.callGo(`/api/traffic/sync${input.backfill ? "?backfill=1" : ""}`, { method: "POST" });
       if (r.data?.at) return ok(r.data); // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
       return fromGo(r);
     },
-    summary: (d) => (d.ok ? `Собрано: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`),
+    summary: (d) => `${d.ok ? `Собрано${d.backfill ? " за всё окно" : ""}: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`}${d.warning ? ` — внимание: ${d.warning}` : ""}`,
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",
