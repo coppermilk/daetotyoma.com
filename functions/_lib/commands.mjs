@@ -114,13 +114,15 @@ export const COMMANDS = [
   },
   {
     name: "site", title: "Сайт", scope: "read",
-    description: "Всё о сайте за период одним вызовом: поведение людей по своему маячку (визиты, цели, страницы, кнопки, ролики, срезы, люди) и архив Cloudflare (сеть и Web Analytics). То же, что behavior и traffic вместе; ошибка одной части не роняет другую.",
+    description: "Всё о сайте за период одним вызовом: поведение людей по своему маячку (визиты, цели, страницы, кнопки, ролики, срезы, люди), архив Cloudflare (сеть и Web Analytics) и клики по ссылке в био Instagram для воронки. То же, что behavior и traffic вместе; ошибка одной части не роняет другую.",
     input: { type: "object", properties: { ...DAYS } },
     run: async (ctx, input = {}) => {
       const days = clampDays(input.days);
-      const [b, t] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo)]);
+      const [b, t, ig] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo), ctx.callSocial("/instagram/feed.json")]);
       if (!b.ok && !t.ok) return fail(b.error);
-      return ok({ days, behavior: b.ok ? b.data : null, behavior_error: b.ok ? null : b.error, traffic: t.ok ? t.data : null, traffic_error: t.ok ? null : t.error });
+      const acc = ig.ok ? ig.data?.account : null; // клики по ссылке в био Instagram — верх воронки «площадки → сайт»
+      return ok({ days, behavior: b.ok ? b.data : null, behavior_error: b.ok ? null : b.error, traffic: t.ok ? t.data : null, traffic_error: t.ok ? null : t.error,
+        instagram: acc ? { since: acc.since, until: acc.until, website_clicks: acc.totals?.website_clicks ?? null, profile_views: acc.totals?.profile_views ?? null } : null });
     },
   },
   // ---------- чтение ----------

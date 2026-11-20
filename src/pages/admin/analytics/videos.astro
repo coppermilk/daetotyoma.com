@@ -1,15 +1,15 @@
 ---
-import { CSS, header, ARROW } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
-import { loadInstagram } from '../../lib/feeds';
-import { PLATFORM_NAMES, type Platform } from '../../lib/shorts';
-import { fmtStat } from '../../lib/reach';
-import { formatViews } from '../../lib/format';
-import { sketchRows, PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../lib/admin';
-import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMonth, median } from '../../lib/admin-charts';
-import { linksByVideo, sourceKey } from '../../lib/golinks';
+import { CSS, header, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { loadInstagram } from '../../../lib/feeds';
+import { PLATFORM_NAMES, type Platform } from '../../../lib/shorts';
+import { fmtStat } from '../../../lib/reach';
+import { formatViews } from '../../../lib/format';
+import { sketchRows, PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../../lib/admin';
+import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMonth, median } from '../../../lib/admin-charts';
+import { linksByVideo, sourceKey } from '../../../lib/golinks';
 
 /**
- * Раздел «Видео» админки (/admin/videos/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
+ * Подраздел «Аналитика → Ролики» админки (/admin/analytics/videos/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
  * копии по сетям собраны вместе (склейка в src/lib/shorts.ts), цифры по каждой сети и суммарно, гантель разброса, короткие
  * ссылки с переходами (если при сборке есть пароль админки), графики, фильтры и сортировка (скрипт внизу), выгрузки videos.csv
  * и videos.json. Страница статическая, данные на момент сборки; отдаётся только через функцию админки (пароль) —
@@ -79,7 +79,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
     <Fragment set:html={`<style>${CSS}</style>`} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/videos/')} />
+    <Fragment set:html={header('/admin/analytics/videos/')} />
     <main>
     <h1>Видео</h1>
     <p class="muted">
@@ -212,7 +212,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
                     {r.tags.length > 0 && <span class="tags">{r.tags.map((t) => <button type="button" class="tag" data-tag={t}>#{t}</button>)}</span>}
                     {byVideo.size > 0 && (
                       <span class="shorts">
-                        {r.platforms.flatMap((p) => goOf(p, r.by[p]!.id, r.by[p]!.url).map((l) => <span class="golink"><a href={`/admin/links/${l.slug}`} title="накопленная статистика ссылки">{l.short.replace(/^https?:\/\//, '')}</a> · {count(l.clicks, 'переход', 'перехода', 'переходов')}</span>))}
+                        {r.platforms.flatMap((p) => goOf(p, r.by[p]!.id, r.by[p]!.url).map((l) => <span class="golink"><a href={`/admin/analytics/links/${l.slug}`} title="накопленная статистика ссылки">{l.short.replace(/^https?:\/\//, '')}</a> · {count(l.clicks, 'переход', 'перехода', 'переходов')}</span>))}
                       </span>
                     )}
                     <details>

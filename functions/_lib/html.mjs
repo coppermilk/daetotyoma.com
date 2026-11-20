@@ -22,26 +22,31 @@ export const countryName = (code) => {
   try { return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code; } catch { return code; }
 };
 
-// Разделы админки. Шапка (header) и стили (CSS) одни на всё: функции рисуют их при запросе, страницы сборки
-// (src/pages/admin/videos.astro, src/pages/developers.astro) импортируют их отсюда — поэтому меню и вид везде одинаковые.
+// Разделы админки в два уровня: раздел → подразделы. Шапка (header) и стили (CSS) одни на всё: функции рисуют их при запросе,
+// страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
-  ["/admin/", "Обзор"],
-  ["/admin/videos/", "Видео"],
-  ["/admin/posts/", "Посты"],
-  ["/admin/links/", "Ссылки"],
-  ["/admin/youtube/", "YouTube"],
-  ["/admin/traffic/", "Трафик"],
-  ["/admin/behavior/", "Поведение"],
-  ["/developers/", "Разработчикам"],
+  { href: "/admin/", name: "Обзор" },
+  { href: "/admin/feeds/", name: "Ленты", sub: [["/admin/feeds/", "Все ленты"], ["/admin/feeds/posts/", "Посты"]] },
+  { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
+  { href: "/developers/", name: "Документация" },
 ];
-const norm = (p) => String(p || "").replace(/\/+$/, "") || "/";
+const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
+/** Раздел и подраздел по адресу: раздел — по префиксу (кроме «Обзора», у него только корень), подраздел — самый длинный подходящий префикс. */
+export function sectionOf(current) {
+  const cur = norm(current);
+  const section = SECTIONS.find((s) => s.href !== "/admin/" && cur.startsWith(s.href)) || SECTIONS[0];
+  const sub = (section.sub || []).filter(([href]) => cur.startsWith(href)).sort((a, b) => b[0].length - a[0].length)[0] || null;
+  return { section, sub };
+}
 /** Стрелка «наружу» инлайновым SVG, а не символом ↗ (телефоны рисуют символ эмодзи-картинкой; решение Тёмы «без эмодзи»). */
 export const ARROW = '<svg class="arrow" width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
-/** Шапка админки: логотип-ссылка, разделы (текущий подчёркнут), ссылка на сайт. На телефоне «на сайт» остаётся в строке логотипа,
- *  разделы переносятся ниже в две строки с высотой под палец (44px). */
+/** Шапка админки: логотип-ссылка, разделы (текущий подчёркнут), ссылка на сайт, второй строкой — подразделы текущего раздела.
+ *  На телефоне «на сайт» остаётся в строке логотипа, обе строки меню переносятся ниже с высотой под палец (44px). */
 export function header(current = "/admin/") {
-  const nav = SECTIONS.map(([href, name]) => `<a href="${href}"${norm(href) === norm(current) ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("");
-  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a></header>`;
+  const { section, sub } = sectionOf(current);
+  const nav = SECTIONS.map((s) => `<a href="${s.href}"${s === section ? ' class="cur" aria-current="page"' : ""}>${s.name}</a>`).join("");
+  const subNav = section.sub ? `<nav class="sub" aria-label="Подразделы">${section.sub.map(([href, name]) => `<a href="${href}"${sub && href === sub[0] ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>` : "";
+  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
 }
 
 export const CSS = `
@@ -50,6 +55,7 @@ export const CSS = `
 header.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:14px 16px;border-bottom:2px solid var(--ink);background:var(--white)}
 header.top .brand{font-weight:800;color:var(--ink);text-decoration:none;margin-right:10px}header.top nav{display:flex;flex-wrap:wrap;gap:4px 14px}header.top .site{margin-left:auto}
 header.top nav a{color:var(--body);text-decoration:none;font-weight:700;padding:4px 0;border-bottom:2px solid transparent}header.top nav a.cur{color:var(--red);border-color:var(--red)}header.top nav a:hover{color:var(--red)}
+header.top nav.sub{flex-basis:100%;order:3;gap:4px 14px;margin-top:2px;padding-top:6px;border-top:1px solid var(--slot)}header.top nav.sub a{font-weight:600;font-size:14px;color:var(--muted)}header.top nav.sub a.cur{color:var(--red)}
 main{max-width:1180px;margin:0 auto;padding:24px 16px 60px}h1{font-size:28px;margin:0 0 6px;color:var(--ink)}h2{font-size:18px;margin:26px 0 10px;color:var(--ink)}h2.first,.card h2:first-child{margin-top:0}
 a{color:var(--red)}.muted{color:var(--muted);font-size:13px}.card{background:var(--white);border:1px solid var(--slot);padding:16px 18px;margin:14px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--slot);text-align:left;vertical-align:top}
@@ -60,9 +66,9 @@ button{font:inherit;font-weight:800;letter-spacing:.06em;text-transform:uppercas
 button.light{background:transparent;color:var(--red);padding:2px 0;letter-spacing:0;text-transform:none;font-weight:700}
 code{background:var(--slot);padding:1px 6px;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;background:var(--slot);padding:10px 12px;font-size:12px;margin:8px 0}
 .short{font-weight:700;color:var(--ink);white-space:nowrap}.msg{border:2px solid var(--red);padding:10px 14px;font-weight:700;margin:12px 0;color:var(--ink);background:var(--white)}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.kpi b{display:block;font-size:28px;color:var(--ink);line-height:1.1}.kpi span{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.kpi b{display:block;font-size:28px;color:var(--ink);line-height:1.1}.kpi>span{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .kpi small{color:var(--muted)}.up{color:var(--good)}.down{color:var(--red)}
-.chart{width:100%;height:auto;display:block}.bar{fill:var(--red)}.tick{font-size:11px;fill:var(--muted)}.val{font-size:11px;fill:var(--ink);font-weight:700}
+.chart{width:100%;height:auto;display:block}.chart.line path{fill:none;stroke:var(--red);stroke-width:2}.chart.line circle{fill:var(--red)}.bar{fill:var(--red)}.tick{font-size:11px;fill:var(--muted)}.val{font-size:11px;fill:var(--ink);font-weight:700}
 .bars{width:100%;height:140px;display:block}.spark{width:100%;height:90px;display:block}.spark path{fill:none;stroke:var(--red);stroke-width:2}.spark .ref{stroke:var(--slot)}
 .share td:first-child{min-width:150px}.share .fill{width:32%}.share .fill span{display:block;height:8px;border-radius:4px;background:var(--red);margin-top:7px}
 .thumb img{width:96px;height:54px;object-fit:cover;display:block}.tag{font-size:11px;border:1px solid var(--slot);padding:0 5px}.scroll{overflow-x:auto}
@@ -73,7 +79,6 @@ ol.top{padding-left:1.4em;margin:0}ol.top li{margin:4px 0}
 .cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.cols .card{margin:0}
 .heat{table-layout:fixed;font-size:11px}.heat th{padding:2px;font-size:10px;letter-spacing:0;text-transform:none;text-align:center}.heat th:first-child{width:2.2em;text-align:left}.heat td{height:16px;padding:0;border:1px solid var(--white);background:transparent}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-form.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}form.bar label{display:grid;gap:4px;font-size:13px;color:var(--muted)}form.bar input,form.bar select{width:auto}form.bar input[type=checkbox]{width:auto;display:inline}
 table.clicks{font-size:13px}table.clicks td{line-height:1.4}
 h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}@media(max-width:520px){.share td:first-child{min-width:90px}.share .fill{width:18%}}.bar.none{fill:var(--slot)}summary{cursor:pointer;font-weight:700;color:var(--ink)}
 .arrow{display:inline-block;vertical-align:-0.02em}
@@ -83,9 +88,9 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}@med
 @media(max-width:760px){form.row{grid-template-columns:1fr}}
 @media(max-width:600px){
 header.top{gap:2px 12px;padding:6px 16px}header.top .brand{margin-right:0;padding:8px 0}header.top .site{order:1;padding:8px 0}
-header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}
+header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}header.top nav.sub{order:3;margin-top:0;padding-top:0;border-top:0}
 main{padding:18px 16px 48px}h1{font-size:26px}.card{padding:14px}
-.grid:has(>.kpi){grid-template-columns:1fr 1fr;gap:10px}.kpi b{font-size:24px}.kpi span{font-size:11px;letter-spacing:.04em}.kpi small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
+.grid:has(>.kpi){grid-template-columns:1fr 1fr;gap:10px}.kpi b{font-size:24px}.kpi>span{font-size:11px;letter-spacing:.04em}.kpi small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
 input,select{font-size:16px}button{padding:12px 16px}button.light{padding:8px 0;min-height:36px}.periods a{padding:9px 12px}
 form.act button,form.row button{width:100%}form.act span{flex-basis:100%}
 th,td{padding:7px 6px}th.num{white-space:normal}.m-hide{display:none}.m-only{display:block}.scroll.wide td.wrap{min-width:200px}
@@ -95,6 +100,9 @@ th,td{padding:7px 6px}th.num{white-space:normal}.m-hide{display:none}.m-only{dis
 }`;
 
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };
+/** CSP для статических страниц админки из сборки (их отдаёт роутер через ASSETS): скрипт фильтров внешним файлом, картинки
+ *  с любых https (обложки роликов живут на CDN сетей), стили инлайном из shell(). */
+export const STATIC_ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /** Целый документ админки (строка): заголовок, тело main, текущий раздел, сообщение (?msg=…). */
 export function shell({ title, body, current = "/admin/", msg = "" }) {
@@ -103,7 +111,7 @@ export function shell({ title, body, current = "/admin/", msg = "" }) {
 }
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
-  return new Response(shell({ title, body, ...opts }), { headers: HEADERS });
+  return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: HEADERS });
 }
 export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
 export const back = (section, msg) => redirect(`${section}?msg=${encodeURIComponent(msg)}`);
