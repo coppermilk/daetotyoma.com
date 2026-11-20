@@ -53,6 +53,10 @@ wrangler сам создаёт DNS-записи. Если какой-то из �
 
 **Любое слово впереди** (`amazon.daetotyoma.com/e3cs`, `podcast.daetotyoma.com/n23x885`, кириллица через punycode) — wildcard-маршрут
 `*.daetotyoma.com/*` уже объявлен в `wrangler.toml`, ему нужна одна DNS-запись, которую wrangler не создаёт: Cloudflare → DNS → Add record
-→ тип **A**, имя **`*`**, адрес **`192.0.2.1`**, Proxy **включён**. Явные поддомены (`go.`, `link.`, `social.`, `www.`, почта) под
-wildcard не попадают, а `link.` и `www.` воркер на всякий случай пропускает на сайт как есть (`PASS_HOSTS`). Сертификат Universal SSL
-покрывает `*.daetotyoma.com`. Чужие ссылки в этой форме: `amazon.daetotyoma.com/e3cs` = `go.daetotyoma.com/amazon-e3cs`.
+→ тип **A**, имя **`*`**, адрес **`192.0.2.1`**, Proxy **включён**. **Важно:** маршрут `*.daetotyoma.com/*` ловит все поддомены
+зоны, включая явные с собственными записями: `link.` и `www.` (сайт на Pages) и `social.` (воркер лент) — их воркер go пропускает как
+есть по списку `PASS_HOSTS` в `wrangler.toml` (`link,www,social`; тот же список зашит в код как страховка). Появился новый поддомен
+другого сервиса — сразу добавить его в `PASS_HOSTS` и передеплоить go, иначе вместо сервиса будет отвечать страница сокращателя
+«Такой короткой ссылки нет» (так 20.11.2026 пропал `social.daetotyoma.com`, и сайт собрался без лент TikTok и Instagram — на
+«Контенте» остались одни YouTube; лечится передеплоем go и пересборкой сайта). Сертификат Universal SSL покрывает `*.daetotyoma.com`.
+Чужие ссылки в этой форме: `amazon.daetotyoma.com/e3cs` = `go.daetotyoma.com/amazon-e3cs`.
