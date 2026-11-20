@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { track } from '../lib/track';
+import { track, REFERRER } from '../lib/track';
 import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
 import Player from '../components/Player.astro';
@@ -43,7 +43,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
           ))}
         </div>
         <div class="all">
-          <Button href={track(youtubeUrl, 'content')} external>Канал на YouTube</Button>
+          <Button href={track(youtubeUrl)} referrerpolicy={REFERRER} external>Канал на YouTube</Button>
         </div>
       </section>
       <Divider />
@@ -60,7 +60,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   </section>
 
   <div class="all all-end">
-    <Button href={track(links.tiktok, 'content')} external>Все видео в TikTok</Button>
+    <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>Все видео в TikTok</Button>
   </div>
 </BaseLayout>
 

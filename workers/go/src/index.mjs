@@ -171,8 +171,18 @@ function modelOf(ua) {
 function campaignOf(url) {
   const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "s", "src", "from", "c", "p"];
   const parts = [];
-  for (const k of keys) { const v = url.searchParams.get(k); if (v) parts.push(`${k.replace(/^utm_/, "")}=${v.slice(0, 40)}`); }
+  for (const k of keys) { const v = url.searchParams.get(k); if (v) parts.push(k === "s" ? v.slice(0, 40) : `${k.replace(/^utm_/, "")}=${v.slice(0, 40)}`); }
   return parts.join(" ").slice(0, 120) || null;
+}
+/** Метка размещения без хвоста в адресе (решение Тёмы «сокращённая ссылка — без ?s=»): страница сайта, с которой нажали,
+ *  по referrer. link.daetotyoma.com → links, daetotyoma.com/contact/ → contact, главная → home; чужие сайты — без метки. */
+function placementOf(env, ref) {
+  if (!ref) return null;
+  const domain = linkDomain(env), host = ref.hostname.toLowerCase();
+  if (host === `link.${domain}`) return "links";
+  if (host !== domain && host !== `www.${domain}`) return null;
+  const p = ref.pathname.replace(/^\/+|\/+$/g, "");
+  return p ? p.replace(/\//g, "-").slice(0, 40) : "home";
 }
 /** Псевдоним посетителя на сутки: хеш от соли, дня, IP и User-Agent. IP не сохраняется; назавтра тот же человек — уже другой код. */
 async function visitorOf(env, request, ua) {
@@ -186,10 +196,10 @@ async function visitorOf(env, request, ua) {
 async function logClick(env, request, slug) {
   const ua = request.headers.get("user-agent") || "";
   const url = new URL(request.url);
-  let refHost = "", refPath = null;
+  let refHost = "", refPath = null, refUrl = null;
   try {
     const ref = request.headers.get("referer");
-    if (ref) { const r = new URL(ref); refHost = r.hostname.replace(/^www\./, ""); refPath = `${r.hostname}${r.pathname}`.replace(/\/$/, "").slice(0, 200); }
+    if (ref) { const r = new URL(ref); refUrl = r; refHost = r.hostname.replace(/^www\./, ""); refPath = `${r.hostname}${r.pathname}`.replace(/\/$/, "").slice(0, 200); }
   } catch { refHost = ""; }
   const cf = request.cf || {};
   const device = /ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop";
@@ -201,7 +211,7 @@ async function logClick(env, request, slug) {
   const visitor = bot ? null : await visitorOf(env, request, ua);
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
     .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, bot,
-      visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaignOf(url), langs)
+      visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaignOf(url) || placementOf(env, refUrl), langs)
     .run();
 }
 

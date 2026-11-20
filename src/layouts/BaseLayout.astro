@@ -22,12 +22,13 @@ interface Props {
   ogImage?: string;
   noindex?: boolean;                       // для 404
   jsonLd?: Record<string, unknown>[];      // дополнительные узлы JSON-LD со страницы (например, Movie на «Актёрстве»)
+  canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
 }
-const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [] } = Astro.props;
+const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp } = Astro.props;
 const fullTitle = `${TITLE_PREFIX} - ${title}`;
 const site = Astro.site ?? new URL('https://daetotyoma.com');
 const path = Astro.url.pathname;
-const canonical = new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
+const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
 const structured = JSON.stringify(graph([websiteNode(site), personNode(site), ...jsonLd])).replace(/</g, '\\u003c');
 ---

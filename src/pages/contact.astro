@@ -1,6 +1,6 @@
 ---
 import { getImage } from 'astro:assets';
-import { track } from '../lib/track';
+import { track, REFERRER } from '../lib/track';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
 import Icon from '../components/Icon.astro';
@@ -27,7 +27,7 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
       <HandNote size={36} weight={700}>Давайте работать вместе!</HandNote>
       <p class="lead">Для рекламных интеграций, спонсорства, запросов прессы и других профессиональных предложений.</p>
       <a class="address" href={email.href}><Icon name="mail" />{email.display}</a>
-      <Button href={track(links.telegram, 'contact')} external>Или напишите в Telegram</Button>
+      <Button href={track(links.telegram)} referrerpolicy={REFERRER} external>Или напишите в Telegram</Button>
     </div>
 
     <div class="mail">

@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { track } from '../lib/track';
+import { track, REFERRER } from '../lib/track';
 import { Image, getImage } from 'astro:assets';
 import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
@@ -43,7 +43,7 @@ const site = Astro.site ?? new URL('https://daetotyoma.com');
 
   <section class="block film">
     <div class="poster">
-      <a href={track(film.letterboxd, 'acting')} target="_blank" rel="noopener" aria-label="Страница фильма на Letterboxd">
+      <a href={track(film.letterboxd)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="Страница фильма на Letterboxd">
         <Image src={poster} alt={`Постер фильма «${film.title}»: Artem Herych in a film by ${film.director}`} widths={[320, 480, 600]} sizes="(max-width: 760px) 100vw, 360px" loading="lazy" />
       </a>
     </div>
@@ -52,7 +52,7 @@ const site = Astro.site ?? new URL('https://daetotyoma.com');
       <h2>«{film.title}»</h2>
       <p class="synopsis">Короткий метр о косплеере и тиктокере из Киева, который начинает жизнь заново в Вене — и которому помогает умение превращаться в самых разных персонажей. Сыграть историю, настолько близкую к моей собственной, было и страшно, и очень здорово.</p>
       <p class="credits">Режиссёр — {film.director} · Оператор — {film.cinematography} · Звук — {film.sound}<br />Filmakademie Wien · {film.runtime_min} минут · на русском языке<br />Ограниченный прокат в Австрии с 21 января 2026</p>
-      <div class="actions"><Button href={track(film.letterboxd, 'acting')} external>Фильм на Letterboxd</Button></div>
+      <div class="actions"><Button href={track(film.letterboxd)} referrerpolicy={REFERRER} external>Фильм на Letterboxd</Button></div>
     </div>
   </section>
 

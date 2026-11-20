@@ -1,3 +1,6 @@
+/** Адрес страницы «Ссылки»: отдельный поддомен для профиля TikTok (решение Тёмы: одна версия страницы, на сайте только переход туда). */
+export const LINKS_URL = 'https://link.daetotyoma.com/';
+
 /** Меню сайта: 9 страниц в порядке эталона. Адреса с завершающим слэшем — так работает любой статический хостинг без редиректов. */
 export const nav = [
   { href: '/', label: 'Главная' },
@@ -6,7 +9,7 @@ export const nav = [
   { href: '/collabs/', label: 'Коллаборации' },
   { href: '/premieres/', label: 'Премьеры и пересказы' },
   { href: '/events/', label: 'События' },
-  { href: '/links/', label: 'Ссылки' },
+  { href: LINKS_URL, label: 'Ссылки' },
   { href: '/acting/', label: 'Актёрство' },
   { href: '/contact/', label: 'Контакты' },
 ] as const;
