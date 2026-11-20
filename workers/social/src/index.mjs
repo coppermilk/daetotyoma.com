@@ -291,12 +291,20 @@ async function igFeed(env, tokens) {
 async function igAccount(auth, id) {
   const until = Math.floor(Date.now() / 1000), since = until - 30 * 86400;
   const out = { since: new Date(since * 1000).toISOString().slice(0, 10), until: new Date(until * 1000).toISOString().slice(0, 10), daily: {}, totals: {}, demographics: {}, errors: {} };
-  for (const metric of ["reach", "profile_views", "website_clicks", "follower_count"]) {
+  // reach и follower_count Meta отдаёт по дням (values); profile_views и website_clicks — только итогом за период (metric_type=total_value)
+  for (const metric of ["reach", "follower_count"]) {
     try {
       const d = await fetchJson(igUrl(`${id}/insights`, { metric, period: "day", since: String(since), until: String(until), ...auth }));
       const values = (d.data?.[0]?.values || []).map((v) => ({ d: String(v.end_time || "").slice(0, 10), n: v.value ?? null }));
       out.daily[metric] = values;
-      out.totals[metric] = metric === "follower_count" ? values[values.length - 1]?.n ?? null : values.reduce((s, v) => s + (v.n || 0), 0);
+      out.totals[metric] = values.reduce((s, v) => s + (v.n || 0), 0); // follower_count по дням — прирост за день, итог — прирост за период
+    } catch (err) { out.errors[metric] = err.message; }
+  }
+  for (const metric of ["profile_views", "website_clicks"]) {
+    try {
+      const d = await fetchJson(igUrl(`${id}/insights`, { metric, period: "day", metric_type: "total_value", since: String(since), until: String(until), ...auth }));
+      out.daily[metric] = [];
+      out.totals[metric] = d.data?.[0]?.total_value?.value ?? null;
     } catch (err) { out.errors[metric] = err.message; }
   }
   for (const breakdown of ["age", "gender", "country", "city"]) {
@@ -650,7 +658,8 @@ async function tgFeed(env) {
 }
 
 // Подписчики по дням: после каждой удачной синхронизации — точка на сегодня (до двух лет), чтобы видеть рост в админке сайта
-const followersOf = (platform, feed) => (platform === "youtube" ? feed.channel?.subscribers : platform === "telegram" ? feed.subscribers : feed.user?.followers) ?? null;
+// Подписчики из ленты: у TikTok лента сырая (Display API, follower_count), у остальных — уже нормализованная
+const followersOf = (platform, feed) => (platform === "youtube" ? feed.channel?.subscribers : platform === "telegram" ? feed.subscribers : platform === "tiktok" ? feed.user?.follower_count : feed.user?.followers) ?? null;
 // Суммарные просмотры сети на момент синхронизации — второе число точки истории (темп просмотров без лишних запросов к API):
 // TikTok — сумма по роликам ленты, YouTube — просмотры канала, Instagram — сумма по рилсам; у Pinterest и Telegram такого числа нет.
 const sum = (list, pick) => (list || []).reduce((s, x) => s + (Number(pick(x)) || 0), 0);
