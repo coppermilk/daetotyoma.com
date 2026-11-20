@@ -12,7 +12,7 @@ import { SITE_NAME, TITLE_PREFIX, analyticsToken } from '../lib/data';
 import { GO_URL } from '../lib/golinks';
 import { websiteNode, personNode, graph } from '../lib/seo';
 import { computeReach } from '../lib/reach';
-import { loadInstagram, loadTelegram } from '../lib/feeds';
+import { loadInstagram } from '../lib/feeds';
 
 /**
  * Общий каркас страницы: head с SEO и OG, шапка и футер.
@@ -33,11 +33,11 @@ const site = Astro.site ?? new URL('https://daetotyoma.com');
 const path = Astro.url.pathname;
 const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
-// Подписчики по сетям и профиль Instagram — из лент при сборке (те же цифры, что на главной); без лент — только профили из data/links.json
+// Подписчики по сетям роликов и профиль Instagram — из лент при сборке (те же цифры, что на главной); без лент — только профили из
+// data/links.json. Telegram остаётся в sameAs, но без счётчика: в агентских материалах показываем сильные цифры (решение Тёмы)
 const reach = await computeReach();
 const igUser = loadInstagram()?.user?.username;
-const tgSubs = loadTelegram()?.subscribers;
-const followers: Record<string, number> = { ...(reach?.followers.by ?? {}), ...(tgSubs != null ? { telegram: tgSubs } : {}) };
+const followers: Record<string, number> = { ...(reach?.followers.by ?? {}) };
 const profiles: Record<string, { name: string; url: string }> = igUser ? { instagram: { name: 'Instagram', url: `https://www.instagram.com/${igUser}/` } } : {};
 const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { profiles, followers }), ...jsonLd])).replace(/</g, '\\u003c');
 ---
