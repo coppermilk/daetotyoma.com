@@ -22,15 +22,20 @@ const deltaTag = (cur, prev) => {
   return ` <span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "+" : ""}${p}%</span>`;
 };
 
-function svgBars(rows, key) {
+function svgBarsOne(rows, key, w) {
   const vals = rows.map((r) => +r[key] || 0);
   const max = Math.max(1, ...vals);
-  const w = 900, h = 140, bw = w / Math.max(1, vals.length);
+  const h = 140, bw = w / Math.max(1, vals.length);
   const b = vals.map((v, i) => {
     const bh = (v / max) * h;
     return `<rect x="${(i * bw).toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${Math.max(1, bw - 1.5).toFixed(1)}" height="${bh.toFixed(1)}" fill="#C8202A"><title>${esc(rows[i].day || "")}: ${fmtN(v)}</title></rect>`;
   }).join("");
   return `<svg class="bars" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img">${b}</svg>`;
+}
+/** Столбики по дням: все дни для экрана, последние 30 для телефона (переключает CSS .chart-d / .chart-m). */
+function svgBars(rows, key) {
+  const short = rows.slice(-30);
+  return `<div class="chart-d">${svgBarsOne(rows, key, 900)}</div><div class="chart-m">${svgBarsOne(short, key, 360)}${short.length < rows.length ? `<p class="muted">последние ${short.length} из ${rows.length} дней</p>` : ""}</div>`;
 }
 function svgRetention(rows) {
   const pts = rows.map((r) => [+r.elapsedVideoTimeRatio || 0, +r.audienceWatchRatio || 0]).sort((a, b) => a[0] - b[0]);
@@ -48,7 +53,8 @@ function shareTable(rows, nameOf, key = "views") {
     return `<tr><td>${esc(nameOf(r))}</td><td class="fill"><span style="width:${((v / total) * 100).toFixed(1)}%"></span></td><td class="num">${fmtN(v)}</td><td class="num muted">${fmtPct((v / total) * 100)}</td></tr>`;
   }).join("")}</table>`;
 }
-const VIDEO_HEAD = "<tr><th></th><th>Публикация</th><th>Просмотры</th><th>Часы</th><th>Ср. просмотр</th><th>Досмотр</th><th>Лайки</th><th>Комм.</th><th>Репосты</th><th>+Подп.</th><th>Показы¹</th><th>CTR¹</th></tr>";
+// На телефоне (класс m-hide) остаются публикация, просмотры, средний просмотр, досмотр, лайки и комментарии
+const VIDEO_HEAD = '<tr><th class="m-hide"></th><th>Публикация</th><th>Просмотры</th><th class="m-hide">Часы</th><th>Ср. просмотр</th><th>Досмотр</th><th>Лайки</th><th>Комм.</th><th class="m-hide">Репосты</th><th class="m-hide">+Подп.</th><th class="m-hide">Показы¹</th><th class="m-hide">CTR¹</th></tr>';
 function videoRows(list, a, impressions) {
   return list.map(({ id, stats }) => {
     const it = a.items?.[id] || {};
@@ -56,12 +62,12 @@ function videoRows(list, a, impressions) {
     const badge = it.short ? '<span class="tag">Shorts</span>' : "";
     const priv = it.privacy && it.privacy !== "public" ? ` <span class="tag muted">${esc(it.privacy)}</span>` : "";
     return `<tr>
-<td class="thumb">${it.thumbnail ? `<img src="${esc(it.thumbnail)}" alt="" loading="lazy">` : ""}</td>
-<td><a href="${esc(it.url || `https://www.youtube.com/watch?v=${id}`)}" target="_blank" rel="noopener">${esc(it.title || id)}</a> ${badge}${priv}<div class="muted">${esc((it.published_at || "").slice(0, 10))} · ${fmtDur(it.seconds)}</div></td>
-<td class="num">${fmtN(stats.views ?? it.views)}</td><td class="num">${fmtN(stats.estimatedMinutesWatched != null ? stats.estimatedMinutesWatched / 60 : null)}</td>
+<td class="thumb m-hide">${it.thumbnail ? `<img src="${esc(it.thumbnail)}" alt="" loading="lazy">` : ""}</td>
+<td class="wrap"><a href="${esc(it.url || `https://www.youtube.com/watch?v=${id}`)}" target="_blank" rel="noopener">${esc(it.title || id)}</a> ${badge}${priv}<div class="muted">${esc((it.published_at || "").slice(0, 10))} · ${fmtDur(it.seconds)}</div></td>
+<td class="num">${fmtN(stats.views ?? it.views)}</td><td class="num m-hide">${fmtN(stats.estimatedMinutesWatched != null ? stats.estimatedMinutesWatched / 60 : null)}</td>
 <td class="num">${fmtDur(stats.averageViewDuration)}</td><td class="num">${fmtPct(stats.averageViewPercentage)}</td>
-<td class="num">${fmtN(stats.likes ?? it.likes)}</td><td class="num">${fmtN(stats.comments ?? it.comments)}</td><td class="num">${fmtN(stats.shares)}</td>
-<td class="num">${fmtN(stats.subscribersGained)}</td><td class="num">${fmtN(imp.videoThumbnailImpressions)}</td><td class="num">${fmtPct(imp.videoThumbnailImpressionsClickRate)}</td>
+<td class="num">${fmtN(stats.likes ?? it.likes)}</td><td class="num">${fmtN(stats.comments ?? it.comments)}</td><td class="num m-hide">${fmtN(stats.shares)}</td>
+<td class="num m-hide">${fmtN(stats.subscribersGained)}</td><td class="num m-hide">${fmtN(imp.videoThumbnailImpressions)}</td><td class="num m-hide">${fmtPct(imp.videoThumbnailImpressionsClickRate)}</td>
 </tr>`;
   }).join("");
 }
@@ -113,8 +119,8 @@ ${kpi("Репосты", fmtN(c.shares), c.shares, p.shares)}
 <div class="card"><h2>Возраст и пол зрителей, %</h2>${demo}</div>
 </div>
 <div class="card"><h2>Удержание: какая доля зрителей смотрит каждый момент</h2><p class="muted">Линия — 100%. Выше неё — пересматривают.</p><div class="ret">${retention || '<p class="muted">нет данных</p>'}</div></div>
-<div class="card scroll"><h2>Последние публикации (статистика за всё время)</h2><table>${VIDEO_HEAD}${videoRows(recent, a, impressions)}</table></div>
-<div class="card scroll"><h2>Топ по просмотрам за всё время</h2><table>${VIDEO_HEAD}${videoRows(top, a, impressions)}</table>
+<div class="card scroll wide"><h2>Последние публикации (статистика за всё время)</h2><table>${VIDEO_HEAD}${videoRows(recent, a, impressions)}</table></div>
+<div class="card scroll wide"><h2>Топ по просмотрам за всё время</h2><table>${VIDEO_HEAD}${videoRows(top, a, impressions)}</table>
 <p class="muted">¹ Показы обложки и CTR — за последние 28 дней, если YouTube отдаёт их через API.</p></div>
 ${errors.length ? `<div class="card"><h2>Не удалось получить</h2>${errors.map(([key, m]) => `<p class="err"><b>${esc(key)}</b>: ${esc(m)}</p>`).join("")}</div>` : ""}`, { current: "/admin/youtube/" });
 }
