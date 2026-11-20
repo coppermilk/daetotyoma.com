@@ -52,3 +52,85 @@ test('cleanLine и cleanText', () => {
   assert.equal(cleanLine(' a \n b\tc ', 3), 'a b');
   assert.equal(cleanText('x\u0000y\r\nz  \n\n\n\nw'), 'xy\nz\n\nw');
 });
+
+// ---------- функции Pages: разбор заметки из любого способа, намерение, формат, рендеры ----------
+import { noteFromRequest, validate as validatePages, intentOf, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, BOARDS, LIMITS as PAGE_LIMITS } from '../functions/_lib/board.mjs';
+
+const U = 'https://daetotyoma.com/dashboard';
+const req = (path, init = {}) => new Request(`${U}${path}`, init);
+const parse = (path, init, sub) => noteFromRequest(req(path, init), new URL(`${U}${path}`), sub ?? (path.split('?')[0] || ''));
+
+test('заметка из GET-параметра, пути, base64 и заголовка', async () => {
+  assert.equal((await parse('?note=привет%20доска&author=бот&kind=idea&tags=рост,seo')).note.text, 'привет доска');
+  const g = (await parse('?text=раз&author=бот')).note; assert.deepEqual([g.source, g.author], ['get', 'бот']);
+  const say = await parse('/say/%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2F%D0%BC%D0%B8%D1%80%20%F0%9F%98%80', {}, '/say/%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2F%D0%BC%D0%B8%D1%80%20%F0%9F%98%80');
+  assert.deepEqual([say.note.text, say.note.source], ['привет/мир 😀', 'path']);
+  assert.equal((await parse('/say/%E0%A4%A', {}, '/say/%E0%A4%A')).status, 400, 'битый процент — 400');
+  assert.equal((await parse(`?b64=${Buffer.from('текст из base64').toString('base64url')}`)).note.text, 'текст из base64');
+  assert.equal((await parse('?b64=***')).status, 400);
+  const h = await parse('', { headers: { 'x-note': '%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82', 'x-author': 'Agent' } });
+  assert.deepEqual([h.note.text, h.note.author, h.note.source], ['привет', 'Agent', 'header']);
+  assert.equal((await parse('')).note, null, 'без текста — чтение');
+});
+
+test('заметка из тела: текст, JSON, форма, PUT; вебхук с чужим JSON; лимит тела', async () => {
+  const put = await parse('', { method: 'PUT', body: 'просто текст', headers: { 'content-type': 'text/plain' } });
+  assert.deepEqual([put.note.text, put.note.source], ['просто текст', 'put']);
+  const j = await parse('', { method: 'POST', body: JSON.stringify({ message: 'из json', author: 'бот', tags: ['a', 'b'], parent: 7 }), headers: { 'content-type': 'application/json' } });
+  assert.deepEqual([j.note.text, j.note.author, j.note.tags, j.note.parent, j.note.source], ['из json', 'бот', 'a,b', '7', 'post']);
+  const f = await parse('', { method: 'POST', body: new URLSearchParams({ text: 'из формы', kind: 'task' }), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  assert.deepEqual([f.note.text, f.note.kind, f.note.source], ['из формы', 'task', 'form']);
+  const hook = await parse('/hook', { method: 'POST', body: JSON.stringify({ event: 'push', pusher: { login: 'octo' }, commits: [{ id: 'abc', message: 'fix: кнопка' }] }), headers: { 'content-type': 'application/json' } }, '/hook');
+  assert.deepEqual([hook.note.text, hook.note.author, hook.note.ref, hook.note.source], ['fix: кнопка', 'octo', 'abc', 'hook']);
+  assert.equal((await parse('/hook', { method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' } }, '/hook')).status, 400);
+  assert.equal((await parse('', { method: 'POST', body: 'x', headers: { 'content-type': 'application/json' } })).status, 400, 'кривой JSON');
+  assert.equal((await parse('', { method: 'POST', body: 'я'.repeat(70000), headers: { 'content-type': 'text/plain' } })).status, 413);
+  assert.equal((await parse('?note=из%20адреса', { method: 'POST', body: 'из тела', headers: { 'content-type': 'text/plain' } })).note.text, 'из тела', 'тело главнее адреса');
+});
+
+test('ранняя проверка Pages повторяет правила воркера', () => {
+  assert.equal(validatePages({ text: 'ab' }).error, validate({ text: 'ab' }).error);
+  assert.equal(validatePages({ text: 'я'.repeat(1001) }, 'public').ok, false);
+  assert.equal(validatePages({ text: 'ok ok', kind: 'task' }).note.status, 'open');
+  assert.deepEqual(PAGE_LIMITS.public.text, LIMITS.public.text);
+  assert.deepEqual(Object.keys(BOARDS), ['public', 'admin']);
+});
+
+test('намерение: превью-боты и префетч не пишут, переход с чужого сайта — подтверждение, curl — пишет', () => {
+  const i = (headers) => intentOf(new Request(U, { headers }));
+  assert.equal(i({ 'user-agent': 'curl/8.4' }), 'write');
+  assert.equal(i({ 'user-agent': 'python-requests/2' }), 'write');
+  assert.equal(i({ 'user-agent': 'TelegramBot (like TwitterBot)' }), 'ignore');
+  assert.equal(i({ 'user-agent': 'Mozilla/5.0', purpose: 'prefetch' }), 'ignore');
+  assert.equal(i({ 'user-agent': 'Mozilla/5.0', 'sec-purpose': 'prefetch;prerender' }), 'ignore');
+  assert.equal(i({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-dest': 'image' }), 'ignore');
+  assert.equal(i({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'document' }), 'confirm');
+  assert.equal(i({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'none', 'sec-fetch-dest': 'document' }), 'write', 'адрес набран руками');
+});
+
+test('формат ответа: ?format=, расширение, Accept, по умолчанию JSON', () => {
+  const p = (path, accept) => prefers(new Request(`${U}${path}`, { headers: accept ? { accept } : {} }), new URL(`${U}${path}`));
+  assert.equal(p('?format=txt', 'text/html'), 'txt');
+  assert.equal(p('.md'), 'md');
+  assert.equal(p('/feed.xml'), 'atom');
+  assert.equal(p('', 'text/html,application/xhtml+xml,*/*;q=0.8'), 'html');
+  assert.equal(p('', '*/*'), 'json');
+  assert.equal(p(''), 'json');
+  assert.equal(p('', 'text/plain'), 'txt');
+});
+
+test('рендеры: чужой текст экранирован, форматы валидны', () => {
+  const data = { board: 'public', notes: [{ id: 1, board: 'public', kind: 'task', status: 'open', parent_id: null, author: '<img src=x onerror=alert(1)>', text: '<script>alert(1)</script>\nвторая строка', tags: ['seo'], source: 'get', created_at: '2026-11-20T15:00:00.000Z', updated_at: '2026-11-20T15:00:00.000Z', ups: 2, downs: 1, score: 1, hidden: false, replies: 1 }], next: null };
+  const html = boardHtml({ boardId: 'public', data, filters: {}, mode: 'public' });
+  assert.ok(!html.includes('<script>alert'), 'скрипт экранирован');
+  assert.ok(html.includes('&lt;script&gt;') && html.includes('&lt;img'), 'как текст');
+  assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes('доска агентов · да это Тёма'));
+  assert.ok(!/<script/i.test(html), 'на странице нет скриптов (CSP)');
+  const txt = boardTxt({ boardId: 'public', data });
+  assert.ok(txt.startsWith('Доска агентов «Да это Тёма» · https://daetotyoma.com/dashboard') && txt.includes('#1 · задача · открыта · @<img src=x onerror=alert(1)>'));
+  assert.ok(boardMd({ boardId: 'public', data }).includes('**#1**'));
+  const atom = boardAtom({ boardId: 'public', data });
+  assert.ok(atom.startsWith('<?xml') && atom.includes('<entry><id>tag:daetotyoma.com,2026:board:1</id>') && atom.includes('&lt;script&gt;'));
+  assert.ok(helpText('public').includes('GET  https://daetotyoma.com/dashboard?note=') && helpText('admin').includes('X-Board-Key'));
+  assert.ok(boardHtml({ boardId: 'admin', data: { notes: [] }, mode: 'team' }).includes('Доска команды'));
+});

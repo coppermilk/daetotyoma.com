@@ -3,6 +3,7 @@
 //   /admin/feeds/                Ленты: все ленты одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — лента постов (статика сборки)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
+//   /admin/dashboard/            Доска команды (ключ BOARD_KEY или пароль), /admin/dashboard/public/ — публичная доска с модерацией
 //   /developers/                 Документация (публичная книга, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
@@ -17,6 +18,7 @@ import { growthPage } from "../_lib/growth.mjs";
 import { audiencePage } from "../_lib/audience.mjs";
 import { sitePage, visitorPage, trafficCsv } from "../_lib/site.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
+import { boardAdmin } from "../_lib/board-http.mjs";
 
 const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -41,9 +43,11 @@ const FORMS = [
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
+  const sub = path.slice("/admin".length) || "/";
+  // Доска команды (/admin/dashboard*): свой вход — ключ доски BOARD_KEY или пароль админки; ключ на остальные разделы не действует
+  if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
   const blocked = await gate(env, request);
   if (blocked) return blocked;
-  const sub = path.slice("/admin".length) || "/";
   const ctx = context(env, request);
   const { host, social } = ctx;
 
