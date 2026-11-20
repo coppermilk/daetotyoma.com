@@ -237,23 +237,6 @@ async function siteNotFoundPage(env) {
 const NOT_FOUND_HEADERS = (env) => ({ ...PAGE_HEADERS, "Content-Security-Policy": `default-src 'none'; style-src ${siteUrl(env)} 'unsafe-inline'; script-src ${siteUrl(env)}; img-src ${siteUrl(env)} data:; font-src ${siteUrl(env)}; base-uri ${siteUrl(env)}; form-action 'none'; frame-ancestors 'none'` });
 const notFound = async (env) => new Response((await siteNotFoundPage(env)) || FALLBACK_404(env), { status: 404, headers: NOT_FOUND_HEADERS(env) });
 
-// link.daetotyoma.com — адрес для профиля TikTok (решение Тёмы «у нас должен быть link.daetotyoma.com»): воркер отдаёт страницу
-// «Ссылки» сайта как есть (корень → /links/ со статусом 200, стили и логотип с сайта через <base>), остальные пути — на сайт.
-// Поддомен приходит сюда по wildcard-маршруту и DNS-записи «*», отдельно подключать его к Pages не нужно.
-async function siteProxy(env, request, url, rootPath) {
-  if (url.pathname !== "/") return Response.redirect(`${siteUrl(env)}${url.pathname}${url.search}`, 302);
-  try {
-    const res = await fetch(`${siteUrl(env)}${rootPath}`, { headers: { Accept: "text/html", "Accept-Language": request.headers.get("accept-language") || "" }, cf: { cacheTtl: 300, cacheEverything: true }, signal: AbortSignal.timeout(5000) });
-    const html = await res.text();
-    if (!res.ok || !/<html/i.test(html)) return Response.redirect(`${siteUrl(env)}${rootPath}`, 302);
-    return new Response(html.replace(/<head([^>]*)>/i, `<head$1><base href="${esc(siteUrl(env))}/">`), { status: 200, headers: {
-      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "DENY",
-      "Content-Security-Policy": `default-src 'none'; style-src ${siteUrl(env)} 'unsafe-inline'; script-src ${siteUrl(env)} https://static.cloudflareinsights.com; img-src ${siteUrl(env)} data:; font-src ${siteUrl(env)}; connect-src https://cloudflareinsights.com; manifest-src ${siteUrl(env)}; base-uri ${siteUrl(env)}; form-action 'none'; frame-ancestors 'none'`,
-    } });
-  } catch { return Response.redirect(`${siteUrl(env)}${rootPath}`, 302); }
-}
-
 // ---------- админка ----------
 
 function authorized(env, request) {
@@ -765,13 +748,11 @@ export default {
     // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
     const host = url.hostname.toLowerCase();
     const word = host.endsWith(`.${linkDomain(env)}`) ? host.slice(0, -linkDomain(env).length - 1) : "";
-    // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (www.) и воркер лент (social.).
+    // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер лент (social.).
     // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
     // другого сервиса — сразу в PASS_HOSTS, иначе вместо него отвечает сокращатель (так 20.11.2026 пропал social.daetotyoma.com
     // и сайт собрался без лент TikTok и Instagram). Список в коде — страховка на случай, если переменная не задана.
-    // link. — страница «Ссылки» сайта силами воркера (siteProxy): у поддомена нет своего origin, он живёт на записи «*».
-    if (word === "link") return siteProxy(env, request, url, "/links/");
-    const pass = new Set(["www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
+    const pass = new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
     if (word && pass.has(word)) return fetch(request);
     if (path === "/") {
       if (word && word !== "go" && profileUrl(env, word)) {
