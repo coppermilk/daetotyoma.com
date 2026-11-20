@@ -31,6 +31,7 @@ export const SECTIONS = [
   ["/admin/links/", "Ссылки"],
   ["/admin/youtube/", "YouTube"],
   ["/admin/traffic/", "Трафик"],
+  ["/admin/behavior/", "Поведение"],
   ["/developers/", "Разработчикам"],
 ];
 const norm = (p) => String(p || "").replace(/\/+$/, "") || "/";

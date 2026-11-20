@@ -17,6 +17,7 @@
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
+import { BEHAVIOR_SCHEMA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -55,6 +56,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
   ...TRAFFIC_SCHEMA,
+  ...BEHAVIOR_SCHEMA,
 ];
 const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
@@ -185,6 +187,10 @@ function placementOf(env, ref) {
   return p ? p.replace(/\//g, "-").slice(0, 40) : "home";
 }
 /** Псевдоним посетителя на сутки: хеш от соли, дня, IP и User-Agent. IP не сохраняется; назавтра тот же человек — уже другой код. */
+const deviceOf = (ua) => (/ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop");
+const osOf = (ua) => (/iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое");
+// Помощники для событий маячка (behavior.mjs): тот же код человека, те же определения устройства и браузера, что у переходов
+const EVENT_HELPERS = { isBot: (ua) => BOT_RE.test(ua), visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua) };
 async function visitorOf(env, request, ua) {
   const ip = request.headers.get("cf-connecting-ip") || "";
   const day = new Date().toISOString().slice(0, 10);
@@ -202,8 +208,7 @@ async function logClick(env, request, slug) {
     if (ref) { const r = new URL(ref); refUrl = r; refHost = r.hostname.replace(/^www\./, ""); refPath = `${r.hostname}${r.pathname}`.replace(/\/$/, "").slice(0, 200); }
   } catch { refHost = ""; }
   const cf = request.cf || {};
-  const device = /ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop";
-  const os = /iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое";
+  const device = deviceOf(ua), os = osOf(ua);
   const accept = (request.headers.get("accept-language") || "").split(",").map((x) => x.split(";")[0].trim()).filter(Boolean);
   const lang = accept[0]?.slice(0, 12) || null;
   const langs = accept.slice(0, 3).join(",").slice(0, 40) || null;
@@ -666,6 +671,12 @@ async function api(request, env, url) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
   }
+  // Поведение на сайте (раздел «Поведение» админки): GET /api/behavior?days=30, GET /api/behavior/visitor/<код>
+  if (parts[1] === "behavior") {
+    if (parts[2] === "visitor") return /^[a-f0-9]{8,16}$/.test(parts[3] || "") ? json(await visitorEvents(env, parts[3])) : json({ error: "not found" }, 404);
+    const asked = Number(url.searchParams.get("days")) || 30;
+    return json(await behaviorStats(env, Math.min(Math.max(asked, 1), 3660)));
+  }
   // Архив посещаемости сайта (раздел «Трафик» админки): GET /api/traffic?days=30, POST /api/traffic/sync
   if (parts[1] === "traffic") {
     if (parts[2] === "sync") {
@@ -772,6 +783,7 @@ export default {
     }
     if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
+    if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
     if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
     // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из

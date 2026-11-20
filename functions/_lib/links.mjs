@@ -32,15 +32,15 @@ function barsSvg(items, labelOf, width, maxBars, titleOf) {
 }
 /** Столбики: широкая версия для экрана и узкая (360) для телефона, какую показать — решает CSS (.chart-d / .chart-m).
  *  На телефоне не больше 31 столбика, иначе подписи нечитаемы. */
-function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null) {
+export function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null) {
   const wide = barsSvg(items, labelOf, width, maxBars, titleOf);
   if (!wide) return '<p class="muted">нет данных</p>';
   return `<div class="chart-d">${wide}</div><div class="chart-m">${barsSvg(items, labelOf, 360, Math.min(maxBars, 31), titleOf)}</div>`;
 }
 
 /** Таблица долей: строка = { key, n, u? }; u — уникальных людей, если есть. */
-const topTable = (rows, nameOf, total, label, limit = 12) => rows?.length
-  ? `<table class="share"><tr><th>${esc(label)}</th><th class="num">Переходов</th>${rows[0].u != null ? '<th class="num">Людей</th>' : ""}<th class="fill"></th></tr>${rows.slice(0, limit).map((r) => `<tr><td>${esc(nameOf(r.key))}</td><td class="num">${fmtN(r.n)} <span class="muted">${total ? Math.round((100 * r.n) / total) : 0}%</span></td>${r.u != null ? `<td class="num muted">${fmtN(r.u)}</td>` : ""}<td class="fill"><span style="width:${Math.max(2, Math.round((100 * r.n) / rows[0].n))}%"></span></td></tr>`).join("")}</table>`
+export const topTable = (rows, nameOf, total, label, limit = 12, unit = "Переходов") => rows?.length
+  ? `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th>${rows[0].u != null ? '<th class="num">Людей</th>' : ""}<th class="fill"></th></tr>${rows.slice(0, limit).map((r) => `<tr><td>${esc(nameOf(r.key))}</td><td class="num">${fmtN(r.n)} <span class="muted">${total ? Math.round((100 * r.n) / total) : 0}%</span></td>${r.u != null ? `<td class="num muted">${fmtN(r.u)}</td>` : ""}<td class="fill"><span style="width:${Math.max(2, Math.round((100 * r.n) / rows[0].n))}%"></span></td></tr>`).join("")}</table>`
   : '<p class="muted">нет данных</p>';
 
 /** Тепловая карта «день недели × час» (Вена): чем темнее, тем больше переходов. */
