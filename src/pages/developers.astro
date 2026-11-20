@@ -444,6 +444,9 @@ print(r.json()["short"])</code></pre>
   p { margin: 0; }
   ul, ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
   .steps li { padding-left: 4px; }
+  /* Таблица инструментов MCP листается вбок (.scroll.wide), поэтому имена команд не ломаем по буквам общим overflow-wrap */
+  #mcp table td:first-child, #mcp table code { white-space: nowrap; }
+  #mcp table td { min-width: 0; }
   .toc { margin-top: 18px; padding: 14px 18px; border: 2px solid var(--ink); background: var(--white); }
   .toc ol { gap: 3px; font-size: 14px; }
   .toc a { color: var(--ink); text-decoration: none; }
