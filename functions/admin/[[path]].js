@@ -19,7 +19,7 @@ import { youtubePage } from "../_lib/youtube.mjs";
 import { trafficPage, trafficCsv } from "../_lib/traffic.mjs";
 import { behaviorPage, visitorPage } from "../_lib/behavior.mjs";
 
-const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json|posts|posts\.json|audience\.json)(\/.*)?$/;
+const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json|posts|posts\.json|audience\.json|docs\.json)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 // Формы записи: маршрут → команда реестра, откуда брать вход и куда вернуться

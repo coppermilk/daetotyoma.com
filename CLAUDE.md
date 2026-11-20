@@ -330,6 +330,17 @@ MediaRow (ряд из одного-двух плееров по центру), C
   описан как книга по главам — зачем, путь перехода, поля записи, админка, API с таблицей запросов, примеры curl/Node/Python,
   имена ссылок, лимиты, приватность, развёртывание, приложение про ленты и выгрузки сайта. Ссылка на неё — раздел
   «Разработчикам» в админке. При изменении API править и её.
+- MCP для ИИ-маркетологов (`docs/MCP.md`; решения Тёмы «все инструменты должны быть доступны как MCP», «и MCP, и админка стучатся в
+  один реестр»): `functions/mcp.js` на `/mcp` — Streamable HTTP, JSON-RPC 2.0 в POST, обычный JSON в ответ, без SSE и сессий (GET → 405,
+  уведомления → 202). Инструменты = `COMMANDS` реестра (`toTool`: `input` → `inputSchema`, `scope` → `readOnlyHint`): чтение — всем,
+  запись — только токену с правом `write`, `delete_link` (scope `admin`) — никому; результат `tools/call` — резюме + JSON в `content` и тот
+  же JSON в `structuredContent`, ошибка команды — `isError`. Ресурсы `RESOURCES` (`docs://analytics`, `docs://analytics-audit`,
+  `docs://announce`, `docs://mcp` — тексты из сборки `/admin/docs.json`, `src/pages/admin/docs.json.ts`), промпты `PROMPTS`
+  (`weekly_report(days)`, `video_review(video)`); команда `video` отдаёт `links` — имена коротких ссылок по сетям. Доступ — секрет
+  проекта Pages `MCP_TOKENS` («токен:read;токен:write»), без него 503; перебор — общий `throttle()` в `html.mjs` (тот же счётчик на IP,
+  что у пароля). Глава 13 на `/developers/` строит таблицу инструментов, ресурсов и промптов из реестра при сборке; таблицы в
+  `docs/MCP.md` между метками `registry:start`/`registry:end` пересобирает `npm run mcp-doc` (`scripts/mcp-doc.mjs`). Подключение: `claude mcp add --transport http
+  daetotyoma https://daetotyoma.com/mcp --header "Authorization: Bearer …"`; локально `MCP_TOKENS` в `.dev.vars`.
 - Уборка и проверка аккаунта Cloudflare (воркеры, DNS, Pages, секреты, админка) — `docs/CLOUDFLARE-AGENT.md`, инструкция для
   браузерного агента; там же список того, что трогать нельзя (D1 `daetotyoma-go`, KV `daetotyoma-social`, Email Routing).
 - Безопасность, аудит 19.11.2026 — `docs/SECURITY-AUDIT.md` (что исправлено, что нужно от Тёмы: Cloudflare Access на админки,

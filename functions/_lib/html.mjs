@@ -111,7 +111,7 @@ export const text = (body, status = 200, headers = {}) => new Response(body, { s
 
 // ---------- пароль ----------
 
-const safeEqual = (a, b) => {
+export const safeEqual = (a, b) => {
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let diff = x.length ^ y.length;
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
@@ -142,19 +142,22 @@ async function writeFails(env, ip, rec) {
   if (env.ADMIN_KV) return env.ADMIN_KV.put(`auth:${ip}`, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS });
   await caches.default.put(cacheKey(ip), new Response(JSON.stringify(rec), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` } })).catch(() => {});
 }
-/** null — можно работать; иначе готовый ответ (401 или 429). */
-export async function gate(env, request) {
+/** Общий ограничитель перебора для любой схемы входа (пароль админки, токены MCP в functions/mcp.js): check() → есть ли доступ,
+ *  deny() → ответ при отказе. null — можно работать; иначе готовый ответ (отказ или 429). Счётчик неверных попыток один на IP. */
+export async function throttle(env, request, check, deny) {
   const ip = clientIp(request);
   const rec = await readFails(env, ip);
   if (rec.until > Date.now()) return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
-  if (authorized(env, request)) return null;
+  if (await check()) return null;
   if (request.headers.get("authorization")) {
     rec.n += 1;
     if (rec.n >= FAIL_LIMIT) { rec.until = Date.now() + LOCK_SECONDS * 1000; rec.n = 0; }
     await writeFails(env, ip, rec);
   }
-  return denied(env);
+  return deny();
 }
+/** Пароль админки: null — можно работать; иначе готовый ответ (401 или 429). */
+export const gate = (env, request) => throttle(env, request, () => authorized(env, request), () => denied(env));
 
 export const denied = (env) => env.DASHBOARD_PASSWORD
   ? text("Нужен пароль админки (имя пользователя любое)", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' })
