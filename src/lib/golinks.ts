@@ -43,18 +43,17 @@ export function sourceOfUrl(raw: string): string | null {
   return null;
 }
 
-const SHORT = (linksJson as { short_links?: { go?: string; domain?: string; style?: string } }).short_links ?? {};
+const SHORT = (linksJson as { short_links?: { go?: string; domain?: string } }).short_links ?? {};
 const BASE = (process.env.GO_URL || SHORT.go || 'https://go.daetotyoma.com').replace(/\/$/, '');
 const LINK_DOMAIN = (process.env.LINK_DOMAIN || SHORT.domain || 'daetotyoma.com').toLowerCase();
-const LINK_STYLE = process.env.LINK_STYLE || SHORT.style || 'folder';
 
 /**
- * Публичный адрес ссылки на ролик: tiktok.daetotyoma.com/n23x885 (style "subdomain") или go.daetotyoma.com/tiktok/n23x885 ("folder").
- * Важен только код: сокращатель принимает любое слово впереди и любой поддомен (решение Тёмы), слово лишь говорит, куда ведёт.
+ * Публичный адрес ссылки на ролик: tiktok.daetotyoma.com/n23x885. Важен только код: сокращатель принимает любое слово впереди
+ * и любой поддомен (решение Тёмы), слово лишь говорит, куда ведёт.
  */
 export function videoLink(source: string): string {
   const [net, code] = hashName(source).split('/');
-  return LINK_STYLE === 'subdomain' ? `https://${net}.${LINK_DOMAIN}/${code}` : `${BASE}/${net}/${code}`;
+  return `https://${net}.${LINK_DOMAIN}/${code}`;
 }
 
 /** Имя ссылки в базе сокращателя (tiktok/n23x885) по любому публичному виду адреса; null — не похоже на нашу ссылку. */

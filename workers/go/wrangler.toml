@@ -19,9 +19,6 @@ routes = [
   # Поддомены сайта (link., www.) маршрут тоже ловит, воркер отдаёт их origin'у как есть (PASS_HOSTS).
   { pattern = "*.daetotyoma.com/*", zone_name = "daetotyoma.com" },
 ]
-# Имена роликов (tiktok/<хеш> и т. д.) живут и на домене сайта: сейчас public/_redirects у Pages отправляет их сюда (302, один
-# лишний прыжок). Чтобы прыжка не было, можно добавить маршруты зоны — Workers маршруты имеют приоритет над Pages:
-#   { pattern = "daetotyoma.com/tiktok/*", zone_name = "daetotyoma.com" }, и так же для youtube, instagram, pinterest.
 
 [triggers]
 crons = ["0 2 * * *", "30 2 * * *"]   # 02:00 чистка записей о попытках входа (переходы не удаляются никогда); 02:30 архив посещаемости сайта
@@ -29,11 +26,10 @@ crons = ["0 2 * * *", "30 2 * * *"]   # 02:00 чистка записей о п�
 [vars]
 SITE_URL = "https://daetotyoma.com"
 SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: названия для имён ссылок и кнопка «Завести ссылки на все видео»
-# Публичный вид имени ролика: "subdomain" → https://tiktok.daetotyoma.com/n23x885 (нужны домены выше), "folder" →
-# https://go.daetotyoma.com/tiktok/n23x885. Принимаются всегда оба вида и любое слово впереди кода. То же — data/links.json → short_links.
+# Публичный вид имени ролика: https://tiktok.daetotyoma.com/n23x885 (домены выше). Принимается любое слово впереди кода и голый код.
+# Домен — то же, что в data/links.json → short_links.
 LINK_DOMAIN = "daetotyoma.com"
 PASS_HOSTS = "link,www"   # поддомены, которые wildcard-маршрут должен пропускать на сайт (Pages), а не обрабатывать
-LINK_STYLE = "subdomain"
 # Архив посещаемости сайта (src/traffic.mjs): site tag Web Analytics (Analytics & Logs → Web Analytics → сайт → Manage site; это же
 # значение стоит в маячке на страницах сайта). Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в
 # настройках воркера вместе с секретом CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.

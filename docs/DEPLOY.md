@@ -48,8 +48,8 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 
 Ссылки на ролики выглядят как `tiktok.daetotyoma.com/n23x885`: слово впереди говорит, куда ведёт, важен только код. Поддомены
 `tiktok.`, `youtube.`, `instagram.`, `pinterest.` объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера
-wrangler сам создаёт DNS-записи. Если деплой с ними не пройдёт, вид адреса можно временно вернуть на `go.daetotyoma.com/tiktok/…`:
-`LINK_STYLE = "folder"` у воркера и `"style": "folder"` в `data/links.json` → `short_links`. Старые адреса работают при любом виде.
+wrangler сам создаёт DNS-записи. Если какой-то из них не создался, ссылки этой сети не откроются: проверить Custom domains воркера
+в Cloudflare.
 
 **Любое слово впереди** (`amazon.daetotyoma.com/e3cs`, `podcast.daetotyoma.com/n23x885`, кириллица через punycode) — wildcard-маршрут
 `*.daetotyoma.com/*` уже объявлен в `wrangler.toml`, ему нужна одна DNS-запись, которую wrangler не создаёт: Cloudflare → DNS → Add record

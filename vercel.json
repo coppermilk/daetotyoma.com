@@ -84,26 +84,6 @@
       "source": "/sketches/:path*",
       "destination": "/content/:path*",
       "permanent": true
-    },
-    {
-      "source": "/tiktok/:slug",
-      "destination": "https://go.daetotyoma.com/tiktok/:slug",
-      "permanent": false
-    },
-    {
-      "source": "/youtube/:slug",
-      "destination": "https://go.daetotyoma.com/youtube/:slug",
-      "permanent": false
-    },
-    {
-      "source": "/instagram/:slug",
-      "destination": "https://go.daetotyoma.com/instagram/:slug",
-      "permanent": false
-    },
-    {
-      "source": "/pinterest/:slug",
-      "destination": "https://go.daetotyoma.com/pinterest/:slug",
-      "permanent": false
     }
   ]
 }
