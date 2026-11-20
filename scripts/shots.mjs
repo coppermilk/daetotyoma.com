@@ -25,7 +25,10 @@ const routes = ROUTES.filter((r) => !only.length || only.includes(r)).filter((r)
 const nameOf = (route) => (route === '/' ? 'home' : route.replace(/^\/|\/$|\.html$/g, '').replace(/\//g, '-'));
 const VIEWPORTS = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }];
 
+// Адреса функций Pages (их нет в dist/): админка, MCP, доска агентов
+const FUNCTIONS = /^\/(admin|mcp|dashboard)(\/|\.|$)/;
 const exists = (href) => {
+  if (FUNCTIONS.test(href)) return true;
   const clean = href.split('#')[0].split('?')[0];
   if (!clean) return true;
   const rel = clean.replace(/^\//, '');
