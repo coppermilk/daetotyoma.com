@@ -4,6 +4,7 @@
  * тоже принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
  */
 import { createHash } from 'node:crypto';
+import linksJson from '../../data/links.json';
 
 export interface GoLink { slug: string; short: string; url: string; note: string; source: string | null; clicks: number; week: number; bots: number; last: string | null; created_at: string }
 
@@ -42,10 +43,33 @@ export function sourceOfUrl(raw: string): string | null {
   return null;
 }
 
-const BASE = (process.env.GO_URL || 'https://go.daetotyoma.com').replace(/\/$/, '');
+const SHORT = (linksJson as { short_links?: { go?: string; domain?: string; style?: string } }).short_links ?? {};
+const BASE = (process.env.GO_URL || SHORT.go || 'https://go.daetotyoma.com').replace(/\/$/, '');
+const LINK_DOMAIN = (process.env.LINK_DOMAIN || SHORT.domain || 'daetotyoma.com').toLowerCase();
+const LINK_STYLE = process.env.LINK_STYLE || SHORT.style || 'folder';
 
-/** Адрес ссылки на ролик: go.daetotyoma.com/tiktok/n23x885 (по папке сразу видно, куда ведёт; то же имя работает и на домене сайта). */
-export const videoLink = (source: string) => `${BASE}/${hashName(source)}`;
+/**
+ * Публичный адрес ссылки на ролик: tiktok.daetotyoma.com/n23x885 (style "subdomain") или go.daetotyoma.com/tiktok/n23x885 ("folder").
+ * Важен только код: сокращатель принимает любое слово впереди и любой поддомен (решение Тёмы), слово лишь говорит, куда ведёт.
+ */
+export function videoLink(source: string): string {
+  const [net, code] = hashName(source).split('/');
+  return LINK_STYLE === 'subdomain' ? `https://${net}.${LINK_DOMAIN}/${code}` : `${BASE}/${net}/${code}`;
+}
+
+/** Имя ссылки в базе сокращателя (tiktok/n23x885) по любому публичному виду адреса; null — не похоже на нашу ссылку. */
+export function slugOfShort(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.replace(/^\/+|\/+$/g, '');
+    const sub = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : '';
+    if (/^[a-z]+\/[a-z0-9]{6,12}$/.test(path)) return path;
+    if (sub && sub !== 'go' && /^[a-z0-9]{6,12}$/.test(path)) return `${sub}/${path}`;
+    if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(path)) return path;
+  } catch { /* не адрес */ }
+  return null;
+}
 const TOKEN = (process.env.GO_API_TOKEN || '').trim();
 const PASSWORD = (process.env.DASHBOARD_PASSWORD || '').trim(); // тот же пароль, что у админки — воркер go его тоже принимает
 const AUTH = TOKEN ? `Bearer ${TOKEN}` : PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';

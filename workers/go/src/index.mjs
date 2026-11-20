@@ -20,8 +20,18 @@
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
-const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика: папка сети и хеш от id
+const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
+const CODE_RE = /^[a-z0-9]{6,12}$/;                                             // сам код ролика; он уникален по всей базе
+const WORD_RE = /^[a-z]{2,24}$/;                                                // слово-подсказка впереди кода: любое
 const isSlug = (s) => SLUG_RE.test(s) || VIDEO_SLUG_RE.test(s);
+// Публичный вид имени ролика (решение Тёмы «tiktok.daetotyoma.com/134bd5: важен только код, слово впереди опционально»):
+// LINK_STYLE = "subdomain" → https://tiktok.daetotyoma.com/n23x885, "folder" → https://go.daetotyoma.com/tiktok/n23x885.
+// Принимаются оба вида и любое слово или поддомен впереди: go.daetotyoma.com/n23x885, youtube.daetotyoma.com/n23x885 — всё один код.
+const linkDomain = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
+const publicUrl = (env, slug, origin) => {
+  const m = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
+  return m && env.LINK_STYLE === "subdomain" ? `https://${m[1]}.${linkDomain(env)}/${m[2]}` : `${origin}/${slug}`;
+};
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 // Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
@@ -244,11 +254,13 @@ const hashName = async (source, len = HASH_LEN) => `${source.split(":")[0]}/${aw
 async function videoSlug(env, source) {
   for (let len = HASH_LEN; len <= 12; len++) {
     const slug = await hashName(source, len);
-    const row = await env.DB.prepare("SELECT source FROM links WHERE slug = ?").bind(slug).first();
+    const row = await env.DB.prepare("SELECT slug, source FROM links WHERE slug = ?1 OR slug LIKE ?2").bind(slug, `%/${slug.split("/")[1]}`).first();
     if (!row || row.source === source) return slug;
   }
   throw new Error("hash collision");
 }
+/** Ссылка ролика по одному коду, в какой бы папке она ни лежала (слово впереди — подсказка, не ключ). */
+const findByCode = (env, code) => env.DB.prepare("SELECT slug FROM links WHERE slug LIKE ?").bind(`%/${code}`).first().then((r) => r?.slug || null);
 const safeEqual = (a, b) => {
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let diff = x.length ^ y.length;
@@ -428,6 +440,7 @@ async function syncFromFeeds(env) {
   const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links").all()).results;
   const bySource = new Map(existing.filter((l) => l.source).map((l) => [l.source, l]));
   const bySlug = new Map(existing.map((l) => [l.slug, l]));
+  const byCode = new Map(existing.filter((l) => VIDEO_SLUG_RE.test(l.slug)).map((l) => [l.slug.split("/")[1], l]));
   const stmts = [];
   let created = 0, updated = 0, renamed = 0;
   for (const it of items) {
@@ -441,7 +454,7 @@ async function syncFromFeeds(env) {
     let slug = null;
     for (let len = HASH_LEN; len <= 12 && !slug; len++) {
       const candidate = await hashName(it.source, len);
-      const row = bySlug.get(candidate);
+      const row = bySlug.get(candidate) || byCode.get(candidate.split("/")[1]);
       if (!row || row.source === it.source) slug = candidate;
     }
     if (!slug) continue;
@@ -449,6 +462,7 @@ async function syncFromFeeds(env) {
     if (bySlug.has(slug)) stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(it.url, note, it.source, slug));
     else { created++; stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, it.url, note, old?.created_at || it.published || new Date().toISOString(), it.source)); }
     bySlug.set(slug, { slug, url: it.url, note, source: it.source });
+    byCode.set(slug.split("/")[1], { slug, source: it.source });
   }
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
   linkCache.clear();
@@ -476,15 +490,14 @@ async function resolveProfile(env, slug) {
 
 /** Неизвестное имя хешевого вида: найти ролик среди лент по его хешу и завести ссылку (имена восстанавливаются без базы). */
 let hashCache = { at: 0, map: new Map() };
-async function resolveVideoSlug(env, slug) {
-  const [platform, hash] = slug.split("/");
+async function resolveVideoSlug(env, code) {
   if (Date.now() - hashCache.at > 600_000) {
     const { items } = await feedItems(env).catch(() => ({ items: [] }));
     const map = new Map();
-    for (const it of items) for (let len = HASH_LEN; len <= 12; len++) map.set(await hashName(it.source, len), it);
+    for (const it of items) for (let len = HASH_LEN; len <= 12; len++) map.set((await hashName(it.source, len)).split("/")[1], it);
     hashCache = { at: Date.now(), map };
   }
-  const it = hashCache.map.get(`${platform}/${hash}`);
+  const it = hashCache.map.get(code);
   if (!it) return null;
   const r = await createLink(env, { url: it.url });
   return r.error ? null : r.slug;
@@ -624,7 +637,7 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
-  const short = (s) => `${url.origin}/${s}`; // go.daetotyoma.com/…; имена роликов работают и на домене сайта (public/_redirects)
+  const short = (s) => publicUrl(env, s, url.origin); // ролики — по LINK_STYLE (tiktok.daetotyoma.com/n23x885), остальное — go.daetotyoma.com/<имя>
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
@@ -641,7 +654,11 @@ async function api(request, env, url) {
   if (parts[1] === "export.csv" && parts.length === 2) return exportCsv(env, null);
   // Аналитика по всем ссылкам для раздела «Ссылки» админки: последние переходы с фильтрами и сводка за период
   if (parts[1] === "clicks" && parts.length === 2 && request.method === "GET") return json(await clicksList(env, url));
-  if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") return json(await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660)));
+  if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
+    const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
+    st.top_links = st.top_links.map((l) => ({ ...l, short: short(l.key) })); // публичный вид имени для админки
+    return json(st);
+  }
   if (parts[1] === "import" && parts.length === 2) {
     // Восстановление из снимка (например, /admin/links.json со сборки сайта): добавляются только отсутствующие имена
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -711,7 +728,17 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
-    if (path === "/") return Response.redirect(`${siteUrl(env)}/`, 302);
+    // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
+    // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
+    const host = url.hostname.toLowerCase();
+    const word = host.endsWith(`.${linkDomain(env)}`) ? host.slice(0, -linkDomain(env).length - 1) : "";
+    if (path === "/") {
+      if (word && word !== "go" && profileUrl(env, word)) {
+        await ensureSchema(env);
+        if ((await getLink(env, word)) || (await resolveProfile(env, word).catch(() => null))) return redirect(request, env, ctx, word);
+      }
+      return Response.redirect(`${siteUrl(env)}/`, 302);
+    }
     if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
     if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
@@ -726,14 +753,17 @@ export default {
       if (!r || r.error) return notFound(env);
       return redirect(request, env, ctx, r.slug);
     }
-    const slug = path.slice(1).toLowerCase();
-    if (!isSlug(slug)) return notFound(env);
-    if (VIDEO_SLUG_RE.test(slug)) {
-      await ensureSchema(env);
-      if (!(await getLink(env, slug)) && !(await resolveVideoSlug(env, slug).catch(() => null))) return notFound(env);
-    } else if (profileUrl(env, slug)) {
-      await ensureSchema(env);
-      if (!(await getLink(env, slug)) && !(await resolveProfile(env, slug).catch(() => null))) return notFound(env);
+    // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
+    // PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
+    let slug = path.slice(1).toLowerCase();
+    const parts = slug.split("/");
+    const code = parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1]) ? parts[1] : parts.length === 1 && CODE_RE.test(parts[0]) ? parts[0] : null;
+    if (!isSlug(slug) && !code) return notFound(env);
+    await ensureSchema(env);
+    if (!(isSlug(slug) && (await getLink(env, slug)))) {
+      if (isSlug(slug) && profileUrl(env, slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
+      else if (code) slug = (await findByCode(env, code)) || (await resolveVideoSlug(env, code).catch(() => null)) || slug;
+      if (!isSlug(slug) || !(await getLink(env, slug))) return notFound(env);
     }
     return redirect(request, env, ctx, slug);
   },

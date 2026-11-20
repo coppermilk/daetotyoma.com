@@ -1,13 +1,13 @@
 import linksJson from '../../data/links.json';
 import filmJson from '../../data/film.json';
-import { hashName, sourceOfUrl } from './golinks';
+import { sourceOfUrl, videoLink } from './golinks';
 import { loadTikTok } from './tiktok';
 import { loadInstagram } from './social';
 import { workerFeed } from './youtube';
 
 /**
  * Трекинг исходящих ссылок сайта (решение Тёмы «в самом сайте трекинг по ссылкам»): ссылка на соцсеть или на ролик ведёт
- * через сокращатель с меткой страницы, откуда нажали, — go.daetotyoma.com/tiktok?s=links, go.daetotyoma.com/youtube/jt5ukdv?s=premieres.
+ * через сокращатель с меткой страницы, откуда нажали, — go.daetotyoma.com/tiktok?s=links, youtube.daetotyoma.com/jt5ukdv?s=premieres.
  * Переход мгновенный, а в разделе «Ссылки» админки видно, с какой страницы сайта куда уходят (срез «Метка размещения»).
  * Профили: имена из PROFILES воркера go (wrangler.toml; те же адреса, что здесь, в data/links.json) — заводятся сами при первом
  * переходе. Ролики: хешевое имя из id, если ролик есть в лентах сборки (иначе сокращатель его не узнает — тогда адрес как есть).
@@ -42,6 +42,6 @@ export function track(url: string | null | undefined, placement: string): string
   const profile = profileByUrl.get(norm(url));
   if (profile) return `${GO}/${profile}${tag}`;
   const source = sourceOfUrl(url);
-  if (source && knownSources().has(source)) return `${GO}/${hashName(source)}${tag}`;
+  if (source && knownSources().has(source)) return `${videoLink(source)}${tag}`;
   return url;
 }

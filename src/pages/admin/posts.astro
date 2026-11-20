@@ -3,7 +3,7 @@ import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие ш
 import announceJson from '../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../lib/announce';
 import { PLATFORM_NAMES } from '../../lib/shorts';
-import { allShortLinks } from '../../lib/golinks';
+import { allShortLinks, slugOfShort } from '../../lib/golinks';
 
 /**
  * Раздел «Посты» админки (/admin/posts/): лента готовых постов о роликах для Telegram глазами — бекфил по всем роликам из лент,
@@ -34,8 +34,9 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
       <h1>Посты</h1>
       <p class="muted">
         Лента готовых постов о роликах для Telegram: один скетч — один пост, склейка по сетям та же, что у «Контента» и «Видео».
-        Имя ссылки — папка сети и семь знаков хеша от id ролика, по папке сразу видно, куда ведёт; имя не зависит ни от названия,
-        ни от базы и при любой пересборке выходит тем же. Переходы считаются в разделе «Ссылки». Постер читает{' '}
+        Имя ссылки — слово сети и семь знаков кода от id ролика: по слову сразу видно, куда ведёт, а важен только код, он не зависит
+        ни от названия, ни от базы и при любой пересборке выходит тем же. Клик по имени открывает накопленную статистику ссылки,
+        стрелка рядом — сам переход. Постер читает{' '}
         <a href="/admin/posts.json">posts.json</a> (только готовые посты, без служебных полей) и публикует те id, которых ещё не постил.
         Как это устроено — docs/ANNOUNCE.md.
       </p>
@@ -82,7 +83,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
                     </div>
                   </td>
                   <td class="link">
-                    {nets.map((net) => p.links[net] ? <a href={p.links[net]} target="_blank" rel="noopener">{bare(p.links[net]!)}{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>}</a> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
+                    {nets.map((net) => p.links[net] ? <span class="one"><a href={`/admin/links/${slugOfShort(p.links[net]!) ?? ''}`} title="накопленная статистика ссылки">{bare(p.links[net]!)}</a>{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>} <a class="go" href={p.links[net]} target="_blank" rel="noopener" title="перейти по ссылке"><svg width="0.75em" height="0.75em" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" /></svg><span class="sr-only">перейти</span></a></span> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
                   </td>
                   <td class="muted">{p.ready ? 'да' : `ждём: ${p.missing.map((m) => PLATFORM_NAMES[m]).join(', ')}`}</td>
                 </tr>
@@ -102,7 +103,9 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
   .post b { color: var(--ink); }
   .post span { font-size: 12px; }
   td.link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; font-size: 13px; line-height: 1.6; }
-  td.link a, td.link span { display: block; }
+  td.link > span, td.link > span.muted { display: block; }
+  td.link .one a.go { display: inline; color: var(--muted); text-decoration: none; margin-left: 2px; }
+  td.link .one a.go:hover { color: var(--red); }
   td.link a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--red); text-underline-offset: 3px; }
   td.link a:hover { color: var(--red); }
   tr.wait td { opacity: 0.65; }
