@@ -487,6 +487,8 @@ print(r.json()["short"])</code></pre>
         <code>links</code> — ссылки текста, превью и кнопок с пометкой <code>short</code>, ведёт ли ссылка на daetotyoma.com), и отдаёт их сборке
         сайта как <code>/tiktok/feed.json</code>, <code>/youtube/feed.json</code>, <code>/instagram/feed.json</code>, <code>/pinterest/feed.json</code>,
         <code>/telegram/feed.json</code>; у каждой ленты есть <code>history</code> — подписчики по дням; состояние — <code>/status</code>.
+        Закрытая аналитика — <code>/youtube/analytics.json</code> и <code>/instagram/account.json</code> — только под паролем админки; вход в сети
+        (<code>/login/…</code>) тоже начинается с пароля.
         Когда задан секрет <code>FEED_TOKEN</code>, эти адреса требуют заголовок <code>Authorization: Bearer</code>. Кнопка «Обновить» на
         админке сайта делает <code>POST /refresh</code>: синхронизация и пересборка сайта.
       </p>
