@@ -62,7 +62,7 @@ export async function onRequest({ request, env }) {
       const r = await call(env, `${go}/api/sync`, { method: "POST" });
       if (!r.ok || !r.data) return back("/admin/links/", workerProblem(r, GO_NAME));
       const dead = Object.entries(r.data.feeds || {}).filter(([, ok]) => !ok).map(([p]) => p);
-      return back("/admin/links/", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
+      return back("/admin/links/", `Роликов в лентах: ${r.data.videos}; создано ссылок: ${r.data.created}, обновлено: ${r.data.updated}${r.data.renamed ? `, старых имён заменено: ${r.data.renamed}` : ""}${r.data.removed ? `, старых имён без переходов удалено: ${r.data.removed}` : ""}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`);
     }
     if (sub === "/traffic/sync") {
       const r = await call(env, `${go}/api/traffic/sync`, { method: "POST" });

@@ -10,9 +10,8 @@
 // SHA-256 от «сеть:id» алфавитом без похожих знаков — tiktok/k7mqz4x, youtube/f3nwp8q, instagram/zb5tx2m, pinterest/h9krd6e.
 // Переименование ролика, удаление соседей и потеря базы ни на что не влияют: имена выводятся заново точь-в-точь, а неизвестное
 // имя такого вида воркер сам находит среди роликов лент (resolveVideoSlug) и заводит. Эти адреса работают и на самом сайте:
-// daetotyoma.com/tiktok/<хеш> (редирект Pages на go, см. public/_redirects; можно и маршрутом зоны — wrangler.toml).
-// Старые имена из названий (tt-…, yt-…) остаются работать, но основной ссылкой ролика (source) становится хешевая.
-// Восстановление: есть ещё адреса по id (/t/<id>, /y/<id>, /i/<код>, /p/<id>) и POST /api/import для снимка /admin/links.json.
+// Старые имена из названий (tt-…, yt-…) при синхронизации получают хешевую основную ссылку; имена без переходов удаляются,
+// с переходами остаются ради истории. Восстановление: имена выводятся из id заново, плюс POST /api/import для снимка /admin/links.json.
 // Ссылка на видео «в две стороны»: POST /api/links с адресом ролика сначала ищет уже существующую ссылку на этот ролик
 // (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу.
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
@@ -25,15 +24,14 @@ const CODE_RE = /^[a-z0-9]{6,12}$/;                                             
 const WORD_RE = /^[a-z]{2,24}$/;                                                // слово-подсказка впереди кода: любое
 const isSlug = (s) => SLUG_RE.test(s) || VIDEO_SLUG_RE.test(s);
 // Публичный вид имени ролика (решение Тёмы «tiktok.daetotyoma.com/134bd5: важен только код, слово впереди опционально»):
-// LINK_STYLE = "subdomain" → https://tiktok.daetotyoma.com/n23x885, "folder" → https://go.daetotyoma.com/tiktok/n23x885.
-// Принимаются оба вида и любое слово или поддомен впереди: go.daetotyoma.com/n23x885, youtube.daetotyoma.com/n23x885 — всё один код.
+// https://tiktok.daetotyoma.com/n23x885. Принимается любое слово или поддомен впереди и голый код: go.daetotyoma.com/n23x885,
+// go.daetotyoma.com/youtube/n23x885 — всё один код. Старых форм (имена из названий tt-…, адреса /t/<id>) больше нет.
 const linkDomain = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
 // Чужие адреса (source «url:…», имя бренд-хеш amazon-e3cs) в той же форме: https://amazon.daetotyoma.com/e3cs — любое слово
 // впереди доходит до воркера через wildcard-маршрут *.daetotyoma.com/* (DNS-запись «*», см. wrangler.toml и docs/DEPLOY.md).
 const FOREIGN_RE = /^([a-z0-9-]+)-([abcdefghjkmnpqrstuvwxyz23456789]{4})$/;
 const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
 const publicUrl = (env, slug, origin, source = null) => {
-  if (env.LINK_STYLE !== "subdomain") return `${origin}/${slug}`;
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${linkDomain(env)}/${v[2]}`;
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
@@ -399,21 +397,6 @@ async function suggestSlug(env, t) {
 // ---------- ссылка на каждое видео: синхронизация с лентами воркера social (кнопка и POST /api/sync) ----------
 
 const SOURCE_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
-const TRANSLIT = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya", і: "i", ї: "yi", є: "ye", ґ: "g" };
-const TITLE_MAX = 24;
-
-/** Имя из слов (для чужих адресов): go-sneyp-hotel-poprobovat → без префикса; латиница, до 24 знаков, обрезка по слову. */
-function slugFromTitle(prefix, title, fallback) {
-  const base = String(title || "").toLowerCase().replace(/#[^\s#]+/g, " ").replace(/@[\w.]+/g, " ")
-    .split("").map((c) => (c in TRANSLIT ? TRANSLIT[c] : c)).join("")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  let part = base.slice(0, TITLE_MAX);
-  if (base.length > TITLE_MAX && part.includes("-")) part = part.slice(0, part.lastIndexOf("-"));
-  part = part.replace(/-+$/g, "");
-  if (part.length < 3) part = String(fallback || "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(-8) || randomSlug();
-  return `${prefix}-${part}`;
-}
-
 /** Ролики из лент social.daetotyoma.com в одном формате: { source, url, title, published }. */
 async function feedItems(env) {
   const base = (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
@@ -440,7 +423,7 @@ async function feedItems(env) {
 
 /**
  * Завести хешевую ссылку на каждый ролик из лент (бекфил), у уже заведённых обновить адрес и заметку. Ролик со старым именем
- * (tt-…) получает хешевую основную ссылку, старое имя остаётся работать без source. Имена после создания не меняются.
+ * (tt-…) получает хешевую основную ссылку; старое имя без переходов удаляется, с переходами остаётся без source. Имена после создания не меняются.
  */
 async function syncFromFeeds(env) {
   await ensureSchema(env);
@@ -473,8 +456,14 @@ async function syncFromFeeds(env) {
     byCode.set(slug.split("/")[1], { slug, source: it.source });
   }
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+  // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из лент, у которых не было ни одного перехода, больше не нужны
+  // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы не удаляются никогда.
+  const sources = new Set(items.map((it) => it.source));
+  const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
+    .filter((r) => { try { return sources.has(parseTarget(r.url)?.source); } catch { return false; } }).map((r) => r.slug);
+  for (let i = 0; i < stale.length; i += 100) await env.DB.batch(stale.slice(i, i + 100).map((slug) => env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug)));
   linkCache.clear();
-  return { feeds, videos: items.length, created, renamed, updated, at: new Date().toISOString() };
+  return { feeds, videos: items.length, created, renamed, updated, removed: stale.length, at: new Date().toISOString() };
 }
 
 /**
@@ -645,7 +634,7 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
-  const short = (s, source = null) => publicUrl(env, s, url.origin, source); // ролики и чужие адреса — по LINK_STYLE, своё имя — go.daetotyoma.com/<имя>
+  const short = (s, source = null) => publicUrl(env, s, url.origin, source); // ролики и чужие адреса — на поддомене, своё имя — go.daetotyoma.com/<имя>
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
@@ -754,16 +743,6 @@ export default {
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
     if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
-    // Детерминированные адреса по id ролика (их можно восстановить без базы): /t/<id TikTok>, /y/<id YouTube>,
-    // /i/<код Instagram>, /p/<id Pinterest>. Ссылка на ролик находится или заводится, переход считается у неё.
-    const alias = path.match(/^\/(t|y|i|p)\/([\w-]{1,40})$/);
-    if (alias) {
-      const target = { t: `https://www.tiktok.com/@da_eto_tyoma/video/${alias[2]}`, y: `https://www.youtube.com/watch?v=${alias[2]}`, i: `https://www.instagram.com/reel/${alias[2]}/`, p: `https://www.pinterest.com/pin/${alias[2]}/` }[alias[1]];
-      await ensureSchema(env);
-      const r = await createLink(env, { url: target }).catch(() => null);
-      if (!r || r.error) return notFound(env);
-      return redirect(request, env, ctx, r.slug);
-    }
     // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
     // PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
     let slug = path.slice(1).toLowerCase();

@@ -39,9 +39,8 @@
   }
  },
  "short_links": {
-  "_help": "Короткие ссылки сайта. go — адрес сокращателя; domain и style задают публичный вид имени ролика: style \"subdomain\" → https://tiktok.daetotyoma.com/n23x885, \"folder\" → https://go.daetotyoma.com/tiktok/n23x885. Сокращатель принимает оба вида и любое слово впереди кода; то же значение стоит в workers/go/wrangler.toml → LINK_STYLE.",
+  "_help": "Короткие ссылки сайта: go — адрес сокращателя (свои имена и профили: go.daetotyoma.com/mikrofon), domain — домен, на поддоменах которого живут ссылки на ролики и чужие адреса: tiktok.daetotyoma.com/n23x885, amazon.daetotyoma.com/e3cs. Важен только код, слово впереди — подсказка.",
   "go": "https://go.daetotyoma.com",
-  "domain": "daetotyoma.com",
-  "style": "subdomain"
+  "domain": "daetotyoma.com"
  }
 }
