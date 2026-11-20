@@ -17,7 +17,6 @@
     "shots": "node scripts/shots.mjs",
     "immich": "node scripts/immich.mjs",
     "audit": "node scripts/audit.mjs",
-    "mcp-doc": "node scripts/mcp-doc.mjs",
     "icons": "node scripts/icons.mjs",
     "telegram": "node scripts/telegram.mjs",
     "contact-art": "node scripts/contact-art.mjs",

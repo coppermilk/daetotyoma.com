@@ -18,7 +18,7 @@
 | Аналитика → Сайт | `/admin/analytics/site/` | маячок: визиты и пути, цели, воронка «площадки → сайт», страницы, кнопки, ролики на сайте, срезы, битые адреса, люди (`/site/people/<код>`); группа «Сеть (Cloudflare)»; `/admin/analytics/site.csv` | `site`, `visitor`, `traffic_sync` |
 | Аналитика → Ссылки | `/admin/analytics/links/` | сократить ссылку, переходы за период, все ссылки с портретом, страница ссылки, выгрузки | `links`, `links_stats`, `link`, `create_link`, `sync_links`, `delete_link` |
 | Доска | `/admin/dashboard/` (ключ `BOARD_KEY` или пароль) | доска команды: заметки, идеи, задачи со статусами, отчёты маркетолога и директора, голоса; `/admin/dashboard/public/` — публичная доска с модерацией (скрыть/вернуть — только по паролю). Та же сущность, что `/dashboard` (`docs/BOARD.md`) | `board`, `board_post`, `board_vote`, `board_status`, `board_hide` |
-| Документация | `/developers/` (публично, без пароля) | книга для разработчиков и ИИ-агентов: MCP, JSON-входы, боты, короткие ссылки, данные сайта | — |
+| Документация | `/developers/` (публично, без пароля) | документы из репозитория как есть (`docs/*.md` и README воркеров по списку `RESOURCES` реестра) и таблица реестра команд из кода | — |
 
 Старые адреса (`/admin/videos/`, `/admin/posts/`, `/admin/links/…`, `/admin/traffic/`, `/admin/behavior/…`, `/admin/youtube/`) отвечают
 301 на новые. Принцип раздела «Аналитика»: сводная аналитика поверх сервисов, а не зеркало кабинета каждой сети (решение Тёмы):
@@ -43,8 +43,8 @@
 
 Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `posts_feed`, `links_stats`, `links`, `link`,
 `clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`;
-`board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`; админские — `delete_link`, `board_hide`. Полные описания и параметры — таблица в
-`docs/MCP.md` (`npm run mcp-doc`) и `/admin/api/`.
+`board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`; админские — `delete_link`, `board_hide`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
+«Реестр команд» на `/developers/`; список в этом абзаце — ориентир, источник — сам реестр.
 
 Данные сборки под `/admin/`: `data.json` (сводка лент с историей и первоисточниками, список исходящих лент `outputs`, топ «Контента», раскладка охватов), `videos.json`/`videos.csv`,
 `posts.json` (её читает постер и сама сборка — для стабильных id), `links.json` (снимок ссылок для восстановления),
@@ -52,11 +52,12 @@
 
 ## Как добавить
 
-- **Команду**: объект в `COMMANDS`; она сразу появится в `/admin/api/` и в MCP; таблицу в `docs/MCP.md` пересобрать `npm run mcp-doc`.
+- **Команду**: объект в `COMMANDS`; она сразу появится в `/admin/api/`, в MCP и в таблице на `/developers/` — документацию руками не дописывать.
 - **Страницу**: подраздел — строка в `SECTIONS` (`functions/_lib/html.mjs`), маршрут в роутере, рендерер в `_lib/` через `page(title,
   body, { current })`; общие кусочки — `_lib/ui.mjs` (`kpi`, `periods`, `bars`, `line`, `topTable`, `shareTable`, `heat`, словари имён).
   Статическая страница сборки — `src/pages/admin/<раздел>/<имя>.astro` с `header()` и `CSS` из `html.mjs` плюс её путь в `STATIC` роутера.
-- **Документ для агентов**: файл в `docs/` и строка в `RESOURCES` реестра — он попадёт в `/admin/docs.json` и в `resources/read` MCP.
+- **Документ для агентов**: markdown в `docs/` (или README воркера) и строка в `RESOURCES` реестра — он попадёт в `/admin/docs.json`, в
+  `resources/read` MCP и разделом на `/developers/`; порядок разделов — порядок `RESOURCES`.
 
 ## Вёрстка для телефона (≤600px)
 
