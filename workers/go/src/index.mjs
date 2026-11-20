@@ -730,8 +730,12 @@ export default {
     // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
     const host = url.hostname.toLowerCase();
     const word = host.endsWith(`.${linkDomain(env)}`) ? host.slice(0, -linkDomain(env).length - 1) : "";
-    // Wildcard-маршрут *.daetotyoma.com/* ловит и поддомены сайта (link., www.): их отдаём origin'у как есть
-    if (word && (env.PASS_HOSTS || "link,www").split(",").map((x) => x.trim()).includes(word)) return fetch(request);
+    // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер лент (social.).
+    // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
+    // другого сервиса — сразу в PASS_HOSTS, иначе вместо него отвечает сокращатель (так 20.11.2026 пропал social.daetotyoma.com
+    // и сайт собрался без лент TikTok и Instagram). Список в коде — страховка на случай, если переменная не задана.
+    const pass = new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
+    if (word && pass.has(word)) return fetch(request);
     if (path === "/") {
       if (word && word !== "go" && profileUrl(env, word)) {
         await ensureSchema(env);
