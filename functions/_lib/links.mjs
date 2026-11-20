@@ -1,6 +1,6 @@
 // Подраздел «Аналитика → Ссылки»: сократить ссылку, аналитика переходов по всем ссылкам за период, список ссылок и страница
 // одной ссылки. Данные — команды links, links_stats, link реестра (API воркера go); общие графики и таблицы — ui.mjs.
-// Что известно о каждом переходе — /developers/, глава 3.
+// Что известно о каждом переходе — workers/go/README.md, «Что записывается о переходе» (то же на /developers/).
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
 

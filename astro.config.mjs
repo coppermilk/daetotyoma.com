@@ -9,4 +9,6 @@ export default defineConfig({
   integrations: [sitemap({ filter: (page) => !page.includes('/admin/') && !page.includes('/developers/') && !/\/links\/?$/.test(page) })],
   // Скрипты всегда внешними файлами, а не инлайном: так работает строгая Content-Security-Policy (script-src 'self')
   vite: { build: { assetsInlineLimit: 0 } },
+  // /developers/ рендерит docs/*.md и README воркеров как есть; подсветка кода дала бы инлайновые стили — обходимся моноширинным
+  markdown: { syntaxHighlight: false },
 });
