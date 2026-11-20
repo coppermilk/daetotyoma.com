@@ -14,6 +14,7 @@ import { overviewPage } from "../_lib/overview.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { youtubePage } from "../_lib/youtube.mjs";
 import { trafficPage, trafficCsv, PERIODS } from "../_lib/traffic.mjs";
+import { behaviorPage, visitorPage } from "../_lib/behavior.mjs";
 
 const STATIC = /^\/(videos|videos\.csv|videos\.json|data\.json|links\.json|posts|posts\.json)(\/.*)?$/;
 
@@ -117,6 +118,19 @@ export async function onRequest({ request, env }) {
     const r = await call(env, `${go}/api/traffic?days=${days}`);
     if (sub === "/traffic.json") return new Response(JSON.stringify(r.data, null, 1), { status: r.ok ? 200 : 502, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     return trafficPage({ t: r.ok ? r.data : null, days, msg, error: r.ok ? "" : workerProblem(r, GO_NAME) });
+  }
+  if (sub === "/behavior" || sub === "/behavior.json") {
+    const asked = Number(url.searchParams.get("days")) || 30;
+    const days = PERIODS.some(([n]) => n === asked) ? asked : Math.min(Math.max(asked, 1), 3660);
+    const r = await call(env, `${go}/api/behavior?days=${days}`);
+    if (sub === "/behavior.json") return new Response(JSON.stringify(r.data, null, 1), { status: r.ok ? 200 : 502, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    return behaviorPage({ b: r.ok ? r.data : null, days, msg, error: r.ok ? "" : workerProblem(r, GO_NAME) });
+  }
+  const who = sub.match(/^\/behavior\/([a-f0-9]{8,16})$/);
+  if (who) {
+    const r = await call(env, `${go}/api/behavior/visitor/${who[1]}`);
+    if (!r.ok || !r.data || r.data.error) return page("Поведение", `<h1>Нет такого человека</h1><p><a href="/admin/behavior/">К поведению</a></p>`, { current: "/admin/behavior/" });
+    return visitorPage({ v: r.data });
   }
   if (sub === "/traffic.csv") {
     const r = await call(env, `${go}/api/traffic?days=3660`);

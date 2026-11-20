@@ -45,6 +45,8 @@ export function sourceOfUrl(raw: string): string | null {
 
 const SHORT = (linksJson as { short_links?: { go?: string; domain?: string } }).short_links ?? {};
 const BASE = (process.env.GO_URL || SHORT.go || 'https://go.daetotyoma.com').replace(/\/$/, '');
+/** Адрес сокращателя (go.daetotyoma.com): туда же маячок сайта шлёт события поведения (BaseLayout, public/t.js). */
+export const GO_URL = BASE;
 export const LINK_DOMAIN = (process.env.LINK_DOMAIN || SHORT.domain || 'daetotyoma.com').toLowerCase();
 
 /** Адрес профиля по той же конвенции: слово и есть адрес — telegram.daetotyoma.com/ (корень поддомена ведёт на профиль). */
