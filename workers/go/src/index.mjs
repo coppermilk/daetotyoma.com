@@ -33,10 +33,15 @@ const linkDomain = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
 // впереди доходит до воркера через wildcard-маршрут *.daetotyoma.com/* (DNS-запись «*», см. wrangler.toml и docs/DEPLOY.md).
 const FOREIGN_RE = /^([a-z0-9-]+)-([abcdefghjkmnpqrstuvwxyz23456789]{4})$/;
 const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
-const publicUrl = (env, slug, origin, source = null) => {
+// Поддомены других сервисов (сайт link./www., воркер фидов social.) — не имена ссылок: wildcard-маршрут пропускает их на origin.
+const passHosts = (env) => new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
+// Своя страница под именем-словом (решение Тёмы 20.11.2026 «для ссылок явно на меня — просто revolut.daetotyoma.com»):
+// имя из одних букв у чужого адреса (source «url:…») или профиль из PROFILES — публично корень поддомена, как telegram.daetotyoma.com.
+const isRootName = (env, slug, source = null) => WORD_RE.test(slug) && slug !== "go" && !passHosts(env).has(slug) && (Boolean(profileUrl(env, slug)) || Boolean(source && source.startsWith("url:")));
+export const publicUrl = (env, slug, origin, source = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${linkDomain(env)}/${v[2]}`;
-  if (profileUrl(env, slug)) return `https://${slug}.${linkDomain(env)}/`; // профиль: telegram.daetotyoma.com — слово и есть адрес
+  if (isRootName(env, slug, source)) return `https://${slug}.${linkDomain(env)}/`; // профиль или своя страница: слово и есть адрес
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
   if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${linkDomain(env)}/${f[2]}`;
   return `${origin}/${slug}`;
@@ -658,7 +663,7 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
-  const short = (s, source = null) => publicUrl(env, s, url.origin, source); // ролики и чужие адреса — на поддомене, своё имя — go.daetotyoma.com/<имя>
+  const short = (s, source = null) => publicUrl(env, s, url.origin, source); // ролики, чужие адреса и имена-слова — на поддомене, остальные свои имена — go.daetotyoma.com/<имя>
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
@@ -773,12 +778,13 @@ export default {
     // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
     // другого сервиса — сразу в PASS_HOSTS, иначе вместо него отвечает сокращатель (так 20.11.2026 пропал social.daetotyoma.com
     // и сайт собрался без фидов TikTok и Instagram). Список в коде — страховка на случай, если переменная не задана.
-    const pass = new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
-    if (word && pass.has(word)) return fetch(request);
+    if (word && passHosts(env).has(word)) return fetch(request);
     if (path === "/") {
-      if (word && word !== "go" && profileUrl(env, word)) {
+      // Корень поддомена-слова: имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который
+      // заводится при первом переходе; иначе — главная сайта.
+      if (word && word !== "go" && WORD_RE.test(word)) {
         await ensureSchema(env);
-        if ((await getLink(env, word)) || (await resolveProfile(env, word).catch(() => null))) return redirect(request, env, ctx, word);
+        if ((await getLink(env, word)) || (profileUrl(env, word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
       }
       return Response.redirect(`${siteUrl(env)}/`, 302);
     }
