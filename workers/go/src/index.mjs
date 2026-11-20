@@ -34,6 +34,7 @@ const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
 const publicUrl = (env, slug, origin, source = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${linkDomain(env)}/${v[2]}`;
+  if (profileUrl(env, slug)) return `https://${slug}.${linkDomain(env)}/`; // профиль: telegram.daetotyoma.com — слово и есть адрес
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
   if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${linkDomain(env)}/${f[2]}`;
   return `${origin}/${slug}`;
@@ -215,9 +216,26 @@ async function redirect(request, env, ctx, slug) {
   return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex" } });
 }
 
-const notFound = (env) => new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ссылки нет</title>
+// Неизвестная ссылка — обычная 404 сайта (решение Тёмы «лучше просто 404»): страница берётся у сайта раз в час, стили, шрифты
+// и логотип подтягиваются с самого сайта через <base>. Если сайт не ответил — короткая запасная страница.
+const FALLBACK_404 = (env) => `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ссылки нет</title>
 <style>body{font-family:system-ui,sans-serif;background:#F6F1E9;color:#1C1517;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#C8202A}</style>
-<body><div><p>Такой короткой ссылки нет.</p><p><a href="${esc(siteUrl(env))}/">На сайт «Да это Тёма»</a></p></div></body></html>`, { status: 404, headers: PAGE_HEADERS });
+<body><div><p>Такой короткой ссылки нет.</p><p><a href="${esc(siteUrl(env))}/">На сайт «Да это Тёма»</a></p></div></body></html>`;
+let site404 = { at: 0, html: "" };
+async function siteNotFoundPage(env) {
+  if (Date.now() - site404.at < 3_600_000 && site404.html) return site404.html;
+  try {
+    const res = await fetch(`${siteUrl(env)}/-/short-link-not-found`, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(4000) });
+    const html = await res.text();
+    if ((res.status === 404 || res.ok) && /<html/i.test(html) && html.length < 400_000) {
+      site404 = { at: Date.now(), html: html.replace(/<head([^>]*)>/i, `<head$1><base href="${esc(siteUrl(env))}/">`) };
+      return site404.html;
+    }
+  } catch { /* сайт не ответил — запасная страница ниже */ }
+  return "";
+}
+const NOT_FOUND_HEADERS = (env) => ({ ...PAGE_HEADERS, "Content-Security-Policy": `default-src 'none'; style-src ${siteUrl(env)} 'unsafe-inline'; script-src ${siteUrl(env)}; img-src ${siteUrl(env)} data:; font-src ${siteUrl(env)}; base-uri ${siteUrl(env)}; form-action 'none'; frame-ancestors 'none'` });
+const notFound = async (env) => new Response((await siteNotFoundPage(env)) || FALLBACK_404(env), { status: 404, headers: NOT_FOUND_HEADERS(env) });
 
 // ---------- админка ----------
 

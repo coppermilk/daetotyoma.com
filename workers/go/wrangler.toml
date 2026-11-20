@@ -14,6 +14,10 @@ routes = [
   { pattern = "youtube.daetotyoma.com", custom_domain = true },
   { pattern = "instagram.daetotyoma.com", custom_domain = true },
   { pattern = "pinterest.daetotyoma.com", custom_domain = true },
+  # Профили из PROFILES: корень поддомена ведёт на профиль (telegram.daetotyoma.com → канал), так сайт ссылается на соцсети
+  # с меткой ?s=страница. tiktok. и youtube. уже выше; остальные имена профилей — здесь, чтобы не зависеть от DNS-записи «*».
+  { pattern = "telegram.daetotyoma.com", custom_domain = true },
+  { pattern = "letterboxd.daetotyoma.com", custom_domain = true },
   # Любое слово впереди кода (amazon.daetotyoma.com/e3cs, podcast.daetotyoma.com/n23x885, кириллица через punycode): wildcard-маршрут.
   # Ему нужна DNS-запись «*» (A 192.0.2.1, Proxied) — её заводит Тёма в Cloudflare, wrangler для маршрутов DNS не создаёт.
   # Маршрут ловит ВСЕ поддомены зоны, и явные тоже: сайт (link., www.) и воркер лент (social.) воркер отдаёт их origin'у как есть

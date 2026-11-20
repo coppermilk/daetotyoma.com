@@ -46,9 +46,10 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 
 ## tiktok.daetotyoma.com и другие поддомены сетей
 
-Ссылки на ролики выглядят как `tiktok.daetotyoma.com/n23x885`: слово впереди говорит, куда ведёт, важен только код. Поддомены
-`tiktok.`, `youtube.`, `instagram.`, `pinterest.` объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера
-wrangler сам создаёт DNS-записи. Если какой-то из них не создался, ссылки этой сети не откроются: проверить Custom domains воркера
+Ссылки на ролики выглядят как `tiktok.daetotyoma.com/n23x885`: слово впереди говорит, куда ведёт, важен только код. Профили по
+той же конвенции — корень поддомена: `telegram.daetotyoma.com` ведёт в канал, `tiktok.daetotyoma.com` в профиль TikTok (так сайт
+ссылается на соцсети, с меткой `?s=страница`). Поддомены `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.`
+объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера wrangler сам создаёт DNS-записи. Если какой-то из них не создался, ссылки этой сети не откроются: проверить Custom domains воркера
 в Cloudflare.
 
 **Любое слово впереди** (`amazon.daetotyoma.com/e3cs`, `podcast.daetotyoma.com/n23x885`, кириллица через punycode) — wildcard-маршрут

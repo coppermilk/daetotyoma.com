@@ -55,8 +55,9 @@ export async function onRequest({ request, env }) {
       if (!r.ok && (!r.data || !r.data.error || r.status === 401 || r.status === 429 || r.status === 503)) return back("/admin/links/", workerProblem(r, GO_NAME));
       if (!r.data) return back("/admin/links/", workerProblem(r, GO_NAME));
       if (r.data.error) return back("/admin/links/", r.data.error);
-      if (r.data.existing) return back("/admin/links/", `На этот адрес ссылка уже есть: ${host}/${r.data.slug} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
-      return back("/admin/links/", `${r.data.updated ? "Обновлена" : "Создана"} ссылка ${host}/${r.data.slug}${r.data.canonical ? ` (основная на этот ролик — ${host}/${r.data.canonical})` : ""}`);
+      const shown = r.data.short ? r.data.short.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${host}/${r.data.slug}`; // публичный вид: tiktok.daetotyoma.com/n23x885
+      if (r.data.existing) return back("/admin/links/", `На этот адрес ссылка уже есть: ${shown} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`);
+      return back("/admin/links/", `${r.data.updated ? "Обновлена" : "Создана"} ссылка ${shown}${r.data.canonical ? ` (основная на этот ролик — ${host}/${r.data.canonical})` : ""}`);
     }
     if (sub === "/links/sync") {
       const r = await call(env, `${go}/api/sync`, { method: "POST" });

@@ -11,7 +11,7 @@ const PLATFORM_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Insta
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const PERIODS = [[7, "7 дней"], [30, "30 дней"], [90, "90 дней"], [365, "год"], [3660, "всё время"]];
 const pct = (x) => (x == null ? "" : `${Math.round(x * 100)}%`);
-const bare = (u) => String(u || "").replace(/^https?:\/\//, ""); // публичный вид ссылки без схемы: tiktok.daetotyoma.com/n23x885
+const bare = (u) => String(u || "").replace(/^https?:\/\//, "").replace(/\/$/, ""); // публичный вид без схемы: tiktok.daetotyoma.com/n23x885, telegram.daetotyoma.com
 
 function barsSvg(items, labelOf, width, maxBars, titleOf) {
   const list = items.slice(-maxBars);
@@ -81,6 +81,7 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, goUrl, 
   const list = rows || [];
   const shown = q ? list.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : list;
   const auto = list.filter((r) => r.source).length;
+  const dom = host.replace(/^go\./, ""); // домен ссылок: go.daetotyoma.com → daetotyoma.com
   // Постранично по PAGE: списку в полтысячи строк на телефоне не место на одной странице
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pg = Math.min(Math.max(1, Math.floor(+pageNo) || 1), pages);
@@ -92,7 +93,7 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, goUrl, 
 <label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="mikrofon"></label>
 <label>Заметка<input name="note" maxlength="120" placeholder="Микрофон из ролика про Снейпа"></label>
 <button type="submit">Найти или создать</button></form>
-<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: ${esc(host)}/tiktok/n23x885. Чужой адрес — бренд и четыре знака: ${esc(host)}/amazon-k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Параметры ?utm_… у короткой ссылки передаются дальше, а ?s=… (или utm_source) ещё и запоминается как метка размещения: ${esc(host)}/tiktok/n23x885?s=story.</p></div>`;
+<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: tiktok.${esc(dom)}/n23x885 — слово впереди говорит, куда ведёт, важен только код. Чужой адрес — бренд и четыре знака: amazon.${esc(dom)}/k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Профили соцсетей — просто слово: telegram.${esc(dom)}. Параметры ?utm_… у короткой ссылки передаются дальше, а ?s=… (или utm_source) ещё и запоминается как метка размещения: tiktok.${esc(dom)}/n23x885?s=story.</p></div>`;
   if (error) {
     return page("Ссылки", `<h1>Короткие ссылки</h1>${form}<p class="msg">${esc(error)}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/links/", msg });
   }

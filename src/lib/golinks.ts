@@ -45,7 +45,10 @@ export function sourceOfUrl(raw: string): string | null {
 
 const SHORT = (linksJson as { short_links?: { go?: string; domain?: string } }).short_links ?? {};
 const BASE = (process.env.GO_URL || SHORT.go || 'https://go.daetotyoma.com').replace(/\/$/, '');
-const LINK_DOMAIN = (process.env.LINK_DOMAIN || SHORT.domain || 'daetotyoma.com').toLowerCase();
+export const LINK_DOMAIN = (process.env.LINK_DOMAIN || SHORT.domain || 'daetotyoma.com').toLowerCase();
+
+/** Адрес профиля по той же конвенции: слово и есть адрес — telegram.daetotyoma.com/ (корень поддомена ведёт на профиль). */
+export const profileLink = (name: string): string => `https://${name}.${LINK_DOMAIN}/`;
 
 /**
  * Публичный адрес ссылки на ролик: tiktok.daetotyoma.com/n23x885. Важен только код: сокращатель принимает любое слово впереди
@@ -64,6 +67,7 @@ export function slugOfShort(url: string): string | null {
     const path = u.pathname.replace(/^\/+|\/+$/g, '');
     const sub = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : '';
     if (/^[a-z]+\/[a-z0-9]{6,12}$/.test(path)) return path;
+    if (sub && sub !== 'go' && path === '') return sub; // профиль: telegram.daetotyoma.com/ → имя telegram
     if (sub && sub !== 'go' && /^[a-z0-9]{6,12}$/.test(path)) return `${sub}/${path}`;
     if (sub && sub !== 'go' && /^[a-z0-9]{4}$/.test(path)) return `${sub}-${path}`; // чужой адрес: amazon.daetotyoma.com/e3cs → amazon-e3cs
     if (/^[a-z]+\/[a-z0-9]{4}$/.test(path)) return path.replace('/', '-');
