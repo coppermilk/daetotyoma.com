@@ -1,8 +1,8 @@
-// Раздел «Ленты» админки: все ленты системы с адресами и цепочками «откуда берётся» (просьба Тёмы: чтобы сразу было понятно,
+// Раздел «Фиды» админки: все фиды системы с адресами и цепочками «откуда берётся» (просьба Тёмы: чтобы сразу было понятно,
 // что откуда). Три блока: сети (живое состояние из воркера social, первоисточник, что лежит в сборке, приросты, кнопки),
 // что идёт по расписанию (свежие ролики, ночная синхронизация, архив посещаемости Cloudflare) и что сборка отдаёт наружу
 // (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…). Данные — команда feeds реестра
-// (functions/_lib/commands.mjs); подраздел «Посты» — статическая страница сборки с деталями ленты постов.
+// (functions/_lib/commands.mjs); подраздел «Посты» — статическая страница сборки с деталями фида постов.
 import { esc, fmtN, when, page, ARROW } from "./html.mjs";
 import { delta } from "./ui.mjs";
 
@@ -25,7 +25,7 @@ function networkRows(f) {
 <td class="num">${x.followers != null ? `<b>${fmtN(x.followers)}</b><div class="muted">${delta(x.growth7, "за 7 дней")} · ${delta(x.growth30, "за 30 дней")}</div>` : '<span class="muted">—</span>'}</td>
 <td class="num m-hide">${x.views_total != null ? `${fmtN(x.views_total)}<div class="muted">${delta(x.views_growth7, "за 7 дней")} · ${delta(x.views_growth30, "за 30 дней")}</div>` : '<span class="muted">—</span>'}</td>
 <td class="m-hide muted">${x.history_points ? `${fmtN(x.history_points)} дн. с ${esc(x.history_since)}` : "ещё нет"}</td>
-<td><form method="post" action="/admin/refresh" class="act"><button name="platform" value="${esc(x.id)}">Обновить</button></form><div class="muted"><a href="${esc(x.feed_url)}" target="_blank" rel="noopener">лента JSON ${ARROW}</a></div></td></tr>`;
+<td><form method="post" action="/admin/refresh" class="act"><button name="platform" value="${esc(x.id)}">Обновить</button></form><div class="muted"><a href="${esc(x.feed_url)}" target="_blank" rel="noopener">фид JSON ${ARROW}</a></div></td></tr>`;
   }).join("");
 }
 
@@ -53,7 +53,7 @@ function sourceRows(f) {
   }).join("");
 }
 
-/** Что отдаём: исходящие ленты сборки — адрес, из чего, для кого, сколько в ней, когда собрана, доступ. */
+/** Что отдаём: исходящие фиды сборки — адрес, из чего, для кого, сколько в нём, когда собран, доступ. */
 function outputRows(f) {
   return (f.outputs || []).map((o) => {
     const name = o.page ? `<a href="${esc(o.page)}"><b>${esc(o.name)}</b></a>` : `<b>${esc(o.name)}</b>`;
@@ -72,16 +72,16 @@ function outputRows(f) {
 
 export function feedsPage({ f, msg, socialUrl, error = "" }) {
   const current = "/admin/feeds/";
-  const intro = `<h1>Ленты</h1>
-<p class="muted">Все ленты системы и откуда они берутся: сети, которые читает воркер лент; что идёт по расписанию; что сборка отдаёт наружу. У каждой строки — адреса ссылками и цепочка «первоисточник → воркер → файл сборки → сайт». Состояние сетей — живое, из воркера лент; цифры «в сборке» — из последней сборки сайта${f?.built_at ? ` от ${when(f.built_at)} (Вена)` : ""}. Кнопка «Обновить» забирает свежую ленту и запускает пересборку: через 1–3 минуты обновятся и сайт, и цифры здесь. JSON — <a href="/admin/api/feeds">/admin/api/feeds</a>.</p>`;
-  if (!f) return page("Ленты", `${intro}<p class="msg">${esc(error || "Не удалось получить ленты.")}</p>`, { current, msg });
-  return page("Ленты", `${intro}
+  const intro = `<h1>Фиды</h1>
+<p class="muted">Все фиды системы и откуда они берутся: сети, которые читает воркер фидов; что идёт по расписанию; что сборка отдаёт наружу. У каждой строки — адреса ссылками и цепочка «первоисточник → воркер → файл сборки → сайт». Состояние сетей — живое, из воркера фидов; цифры «в сборке» — из последней сборки сайта${f?.built_at ? ` от ${when(f.built_at)} (Вена)` : ""}. Кнопка «Обновить» забирает свежий фид и запускает пересборку: через 1–3 минуты обновятся и сайт, и цифры здесь. JSON — <a href="/admin/api/feeds">/admin/api/feeds</a>.</p>`;
+  if (!f) return page("Фиды", `${intro}<p class="msg">${esc(error || "Не удалось получить фиды.")}</p>`, { current, msg });
+  return page("Фиды", `${intro}
 <h2>Сети</h2>
 <div class="card"><div class="scroll wide"><table><tr><th>Сеть · состояние</th><th class="m-hide">Откуда</th><th class="m-hide">В сборке</th><th class="num">Подписчики · +7 д · +30 д</th><th class="num m-hide">Просмотров всего · +7 д · +30 д</th><th class="m-hide">История</th><th></th></tr>${networkRows(f)}</table></div>
-<form method="post" action="/admin/refresh" class="act"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка. Воркер лент: <code>${esc(socialUrl)}</code>; Telegram читается без входа (публичный канал), Pinterest остаётся в спящем виде, пока не понадобится.</span></form></div>
+<form method="post" action="/admin/refresh" class="act"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка. Воркер фидов: <code>${esc(socialUrl)}</code>; Telegram читается без входа (публичный канал), Pinterest остаётся в спящем виде, пока не понадобится.</span></form></div>
 <h2>По расписанию</h2>
 <div class="card"><div class="scroll wide"><table><tr><th>Источник</th><th class="m-hide">Расписание</th><th>Последний запуск</th><th class="m-hide">Откуда → куда</th><th></th></tr>${sourceRows(f)}</table></div></div>
 <h2>Что отдаём</h2>
-<div class="card"><div class="scroll wide"><table><tr><th>Лента</th><th class="m-hide">Адрес</th><th class="m-hide">Из чего</th><th class="m-hide">Для кого</th><th class="num m-hide">В ней</th><th class="m-hide">Собрано</th><th>Доступ</th></tr>${outputRows(f)}</table></div>
-<p class="muted">Лента постов для постера подробно — в подразделе <a href="/admin/feeds/posts/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>; архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
+<div class="card"><div class="scroll wide"><table><tr><th>Фид</th><th class="m-hide">Адрес</th><th class="m-hide">Из чего</th><th class="m-hide">Для кого</th><th class="num m-hide">В нём</th><th class="m-hide">Собрано</th><th>Доступ</th></tr>${outputRows(f)}</table></div>
+<p class="muted">Фид постов для постера подробно — в подразделе <a href="/admin/feeds/posts/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>; архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
 }

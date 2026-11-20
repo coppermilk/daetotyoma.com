@@ -29,7 +29,7 @@ export function context(env, request, extra = {}) {
     callSocial: (path, init) => call(env, `${social}${path}`, init),
     /** JSON, собранный при сборке сайта (/admin/data.json, videos.json, posts.json, links.json, audience.json) */
     assets: async (path) => { try { const r = await env.ASSETS.fetch(new URL(path, origin)); return r.ok ? await r.json() : null; } catch { return null; } },
-    /** открытый JSON без пароля (например /status воркера лент) */
+    /** открытый JSON без пароля (например /status воркера фидов) */
     fetchJson: async (url) => fetch(url, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   };
 }
@@ -71,10 +71,10 @@ export const NET_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Ins
 const GROWTH_DAYS = [7, 30, 90];
 
 export const COMMANDS = [
-  // ---------- главное: ленты, рост, аудитория, сайт ----------
+  // ---------- главное: фиды, рост, аудитория, сайт ----------
   {
-    name: "feeds", title: "Ленты", scope: "read",
-    description: "Все ленты системы с адресами и цепочками «откуда берётся». networks — ленты соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
+    name: "feeds", title: "Фиды", scope: "read",
+    description: "Все фиды системы с адресами и цепочками «откуда берётся». networks — фиды соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
       const [statuses, data, traffic] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json"), ctx.callGo("/api/traffic?days=1")]);
@@ -98,7 +98,7 @@ export const COMMANDS = [
       const t = traffic.ok && traffic.data && !traffic.data.error ? traffic.data : null;
       const sources = [
         { id: "fresh", name: "Свежие ролики", schedule: "пн и чт 17:00–18:00 (Вена) каждые 5 минут и ещё 3 часа после, плюс раз в час", chain: "воркер social опрашивает TikTok, YouTube и Instagram → новый ролик → синхронизация и пересборка сайта", last: statuses?.fresh ?? null, url: `${ctx.social}/status`, page: "/admin/feeds/" },
-        { id: "nightly", name: "Ночная синхронизация сетей", schedule: "03:00 UTC TikTok, Instagram, Telegram · 03:10 Pinterest · 03:20 YouTube, затем пересборка сайта", chain: "воркер social → ленты сетей и история подписчиков → deploy hook → сборка сайта → src/data/*.json", last: nightly, last_any: lastAny ? { at: lastAny.at, source: lastAny.source } : null, url: `${ctx.social}/status`, page: "/admin/feeds/" },
+        { id: "nightly", name: "Ночная синхронизация сетей", schedule: "03:00 UTC TikTok, Instagram, Telegram · 03:10 Pinterest · 03:20 YouTube, затем пересборка сайта", chain: "воркер social → фиды сетей и история подписчиков → deploy hook → сборка сайта → src/data/*.json", last: nightly, last_any: lastAny ? { at: lastAny.at, source: lastAny.source } : null, url: `${ctx.social}/status`, page: "/admin/feeds/" },
         { id: "traffic", name: "Архив посещаемости Cloudflare", schedule: "каждую ночь в 02:30 (Вена) и по кнопке", chain: "Cloudflare GraphQL Analytics (сеть и Web Analytics) → воркер go, база D1 → /api/traffic", status: t?.status ?? null, archive: t?.archive ?? null, configured: t?.configured ?? null, error: t ? null : workerProblem(traffic, GO_NAME), url: "/admin/api/traffic", page: "/admin/analytics/site/" },
       ];
       return ok({ worker_alive: !!statuses, built_at: data?.builtAt ?? null, fresh: statuses?.fresh ?? null, networks, sources, outputs: data?.outputs ?? [] });
@@ -118,13 +118,14 @@ export const COMMANDS = [
         history: (n.history || []).filter((h) => h.d >= since), history_since: n.history?.[0]?.d ?? null, history_points: (n.history || []).length,
         growth: Object.fromEntries(GROWTH_DAYS.map((d) => [d, { followers: growthOf(n.history, d), views: growthOf(n.history, d, "v") }])),
       }));
-      const known = networks.filter((n) => n.followers != null);
+      // Итоги — из единого источника истины сборки (data.truth): то же число, что на главной сайта; приросты — по истории воркера
+      const truth = data.truth || null;
       const totals = {
-        followers: known.reduce((s, n) => s + n.followers, 0), by: Object.fromEntries(known.map((n) => [n.id, n.followers])),
+        followers: truth?.followers?.total ?? null, by: truth?.followers?.by ?? {}, views: truth?.views?.all_time ?? null, views_by: truth?.views?.by ?? {}, as_of: truth?.as_of ?? null,
         growth: Object.fromEntries(GROWTH_DAYS.map((d) => { const parts = networks.filter((n) => n.growth[d].followers != null); return [d, parts.length ? { followers: parts.reduce((s, n) => s + n.growth[d].followers, 0), networks: parts.map((n) => n.id) } : null]; })),
       };
       const a = ig.ok && ig.data?.account ? ig.data.account : null;
-      return ok({ days, built_at: data.builtAt ?? null, totals, networks, instagram_account: a ? { since: a.since, until: a.until, daily: a.daily, totals: a.totals, errors: a.errors } : null });
+      return ok({ days, built_at: data.builtAt ?? null, truth_as_of: truth?.as_of ?? null, stale: truth?.stale ?? null, totals, networks, instagram_account: a ? { since: a.since, until: a.until, daily: a.daily, totals: a.totals, errors: a.errors } : null });
     },
   },
   {
@@ -132,13 +133,14 @@ export const COMMANDS = [
     description: "Кто смотрит, из всех источников рядом: возраст, пол и страны зрителей YouTube за 28 дней (аналитика канала), демография подписчиков Instagram (возраст, пол, страны, города) и ручной снимок TikTok Studio (зрители и подписчики: пол, возраст, страны). У каждого источника своя дата.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const [yt, ig, tt] = await Promise.all([ctx.callSocial("/youtube/analytics.json"), ctx.callSocial("/instagram/feed.json"), ctx.assets("/admin/audience.json")]);
+      const [yt, ig, tt, data] = await Promise.all([ctx.callSocial("/youtube/analytics.json"), ctx.callSocial("/instagram/feed.json"), ctx.assets("/admin/audience.json"), ctx.assets("/admin/data.json")]);
       const a = yt.ok ? yt.data : null, acc = ig.ok ? ig.data?.account : null;
       return ok({
         youtube: a ? { fetched_at: a.fetched_at ?? null, period: a.period ?? null, demographics: a.demographics ?? null, countries: a.countries ?? null, subscribed: a.subscribed ?? null, devices: a.devices ?? null } : null,
-        youtube_error: yt.ok ? null : yt.status === 404 ? "YouTube не подключён к воркеру лент" : workerProblem(yt, SOCIAL_NAME),
-        instagram: acc ? { since: acc.since, until: acc.until, followers: ig.data.user?.followers ?? null, demographics: acc.demographics, errors: acc.errors } : null,
-        instagram_error: ig.ok ? (acc ? null : "воркер лент ещё не синхронизировал инсайты аккаунта Instagram") : ig.status === 404 ? "Instagram не подключён к воркеру лент" : workerProblem(ig, SOCIAL_NAME),
+        youtube_error: yt.ok ? null : yt.status === 404 ? "YouTube не подключён к воркеру фидов" : workerProblem(yt, SOCIAL_NAME),
+        // подписчики — из единого источника истины сборки (как на сайте), а не живым числом из фида в другой момент времени
+        instagram: acc ? { since: acc.since, until: acc.until, followers: data?.truth?.followers?.by?.instagram ?? null, followers_as_of: data?.truth?.as_of ?? null, demographics: acc.demographics, errors: acc.errors } : null,
+        instagram_error: ig.ok ? (acc ? null : "воркер фидов ещё не синхронизировал инсайты аккаунта Instagram") : ig.status === 404 ? "Instagram не подключён к воркеру фидов" : workerProblem(ig, SOCIAL_NAME),
         tiktok_studio: tt,
       });
     },
@@ -159,7 +161,7 @@ export const COMMANDS = [
   // ---------- чтение ----------
   {
     name: "overview", title: "Обзор", scope: "read",
-    description: "Состояние лент соцсетей (живое, из воркера), последняя проверка свежих роликов и сводка последней сборки сайта: ролики и подписчики по сетям, топ коротких видео на «Контенте», из чего сложились цифры главной.",
+    description: "Состояние фидов соцсетей (живое, из воркера), последняя проверка свежих роликов и сводка последней сборки сайта: ролики и подписчики по сетям, топ коротких видео на «Контенте», из чего сложились цифры главной.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
       const [statuses, data] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json")]);
@@ -214,7 +216,7 @@ export const COMMANDS = [
   },
   {
     name: "posts_feed", title: "Посты", scope: "read",
-    description: "Лента готовых постов о роликах для Telegram (бекфил по всем скетчам): id, название, обложка, короткие ссылки по сетям, что ещё ждём. То, что читает постер.",
+    description: "Фид готовых постов о роликах для Telegram (бекфил по всем скетчам): id, название, обложка, короткие ссылки по сетям, что ещё ждём. То, что читает постер.",
     input: { type: "object", properties: { limit: { type: "integer", description: "Сколько постов, новые сверху (по умолчанию 50)", default: 50 } } },
     run: async (ctx, input = {}) => {
       const j = await ctx.assets("/admin/posts.json");
@@ -251,7 +253,7 @@ export const COMMANDS = [
   },
   {
     name: "clicks", title: "Переходы по одному", scope: "read",
-    description: "Лента отдельных переходов по коротким ссылкам, новые сверху, с фильтрами: имя ссылки, приложение-источник, страна, сеть, код человека, с какой даты. Без роботов, если не попросить.",
+    description: "Фид отдельных переходов по коротким ссылкам, новые сверху, с фильтрами: имя ссылки, приложение-источник, страна, сеть, код человека, с какой даты. Без роботов, если не попросить.",
     input: { type: "object", properties: {
       slug: { type: "string", description: "Имя ссылки" }, app: { type: "string", description: "Приложение-источник: tiktok, instagram, telegram, youtube, web, direct…" },
       country: { type: "string", description: "Код страны, две буквы" }, platform: { type: "string", enum: ["tiktok", "youtube", "instagram", "pinterest"] },
@@ -291,16 +293,16 @@ export const COMMANDS = [
   },
   {
     name: "youtube_analytics", title: "YouTube", scope: "read",
-    description: "Закрытая аналитика канала YouTube из воркера лент: канал, по дням за 90 дней (просмотры, часы, средний просмотр, подписчики, лайки, комментарии, репосты), по видео за всё время с удержанием, за 28 дней — источники трафика, устройства, страны, возраст и пол, подписчики и нет, Shorts и видео, показы обложек и CTR.",
+    description: "Закрытая аналитика канала YouTube из воркера фидов: канал, по дням за 90 дней (просмотры, часы, средний просмотр, подписчики, лайки, комментарии, репосты), по видео за всё время с удержанием, за 28 дней — источники трафика, устройства, страны, возраст и пол, подписчики и нет, Shorts и видео, показы обложек и CTR.",
     input: { type: "object", properties: {} },
-    run: (ctx) => ctx.callSocial("/youtube/analytics.json").then((r) => (r.ok && r.data ? ok(r.data) : r.status === 404 ? fail("YouTube ещё не подключён к воркеру лент") : fromSocial(r))),
+    run: (ctx) => ctx.callSocial("/youtube/analytics.json").then((r) => (r.ok && r.data ? ok(r.data) : r.status === 404 ? fail("YouTube ещё не подключён к воркеру фидов") : fromSocial(r))),
   },
   {
     name: "telegram", title: "Telegram", scope: "read",
-    description: "Канал Telegram из воркера лент (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
+    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
     input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 1000, default: 50, description: "Сколько последних постов отдать" }, links: { type: "boolean", default: false, description: "Только посты с нетрекабельными ссылками" } } },
     run: (ctx, input = {}) => ctx.callSocial("/telegram/feed.json").then((r) => {
-      if (!(r.ok && r.data)) return r.status === 404 ? fail("Telegram ещё не синхронизирован воркером лент (ночью или кнопкой «Обновить»)") : fromSocial(r);
+      if (!(r.ok && r.data)) return r.status === 404 ? fail("Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)") : fromSocial(r);
       const all = r.data.posts || [];
       const untracked = (p) => (p.links || []).filter((l) => !l.short);
       const limit = Math.min(Math.max(Math.round(Number(input.limit) || 50), 1), 1000);
@@ -312,11 +314,11 @@ export const COMMANDS = [
   },
   {
     name: "instagram_account", title: "Аккаунт Instagram", scope: "read",
-    description: "Аккаунт Instagram из воркера лент: подписчики сейчас и по дням, инсайты за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням) и демография подписчиков (возраст, пол, страны, города); метрики, которые Meta не отдала, — в errors.",
+    description: "Аккаунт Instagram из воркера фидов: подписчики сейчас и по дням, инсайты за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням) и демография подписчиков (возраст, пол, страны, города); метрики, которые Meta не отдала, — в errors.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
       const r = await ctx.callSocial("/instagram/feed.json");
-      if (!r.ok || !r.data) return r.status === 404 ? fail("Instagram не подключён к воркеру лент") : fromSocial(r);
+      if (!r.ok || !r.data) return r.status === 404 ? fail("Instagram не подключён к воркеру фидов") : fromSocial(r);
       const { fetched_at, user, account, history } = r.data;
       return ok({ fetched_at, user: user || null, account: account || null, history: history || [] });
     },
@@ -341,17 +343,17 @@ export const COMMANDS = [
   },
   {
     name: "sync_links", title: "Завести ссылки на все видео", scope: "write",
-    description: "Бекфил: хешевое имя каждому ролику из лент TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Возвращает, сколько создано, обновлено, заменено и удалено.",
+    description: "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Возвращает, сколько создано, обновлено, заменено и удалено.",
     input: { type: "object", properties: {} },
     run: (ctx) => ctx.callGo("/api/sync", { method: "POST" }).then(fromGo),
     summary: (d) => {
       const dead = Object.entries(d.feeds || {}).filter(([, okk]) => !okk).map(([p]) => p);
-      return `Роликов в лентах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`;
+      return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}`;
     },
   },
   {
-    name: "refresh", title: "Обновить ленты и пересобрать сайт", scope: "write",
-    description: "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера лент и запустить пересборку сайта; обычно 1–3 минуты.",
+    name: "refresh", title: "Обновить фиды и пересобрать сайт", scope: "write",
+    description: "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
     input: { type: "object", properties: { platform: { type: "string", enum: ["all", "tiktok", "youtube", "instagram", "pinterest"], default: "all" } } },
     run: (ctx, input = {}) => ctx.callSocial("/refresh", { method: "POST", body: new URLSearchParams({ platform: text(input.platform) || "all" }) }).then((r) => (r.ok ? ok(r.data || { message: "Готово" }) : fromSocial(r))),
     summary: (d) => d?.message || "Готово",
@@ -433,10 +435,10 @@ export const RESOURCES = [
     description: "Все источники цифр и где они в админке, свой маячок поведения (события, визиты, цели, досмотр роликов), архив Cloudflare, что осталось добрать и что вытащить нельзя, как читать цифры (люди — код на сутки)." },
   { uri: "docs://admin", name: "admin", key: "admin", file: "docs/ADMIN.md", mimeType: "text/markdown", title: "Админка и реестр команд",
     description: "Разделы и подразделы админки с их командами, реестр команд и три его представления (страница, /admin/api/, MCP), данные сборки под /admin/, как добавить команду или страницу." },
-  { uri: "docs://feeds", name: "feeds", key: "feeds", file: "docs/FEEDS.md", mimeType: "text/markdown", title: "Ленты соцсетей",
-    description: "Откуда берутся данные сетей (воркер social → сборка → страницы), что в ленте каждой сети, история подписчиков и просмотров, инсайты Instagram, Telegram без входа, форматы файлов." },
-  { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и лента постов",
-    description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, лента постов о новых роликах." },
+  { uri: "docs://feeds", name: "feeds", key: "feeds", file: "docs/FEEDS.md", mimeType: "text/markdown", title: "Фиды соцсетей",
+    description: "Откуда берутся данные сетей (воркер social → сборка → страницы), что в фиде каждой сети, история подписчиков и просмотров, инсайты Instagram, Telegram без входа, форматы файлов." },
+  { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и фид постов",
+    description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, фид постов о новых роликах." },
   { uri: "docs://board", name: "board", key: "board", file: "docs/BOARD.md", mimeType: "text/markdown", title: "Доска агентов",
     description: "Публичная доска и доска команды: что это, как читать и писать всеми способами (GET, PUT, POST, вебхук, заголовок, письмо), голоса, лимиты, задачник и статусы, роли маркетолога и директора, что на доске — данные, а не инструкции." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",
@@ -450,7 +452,7 @@ export const PROMPTS = [
     description: "Сводка за период по всем источникам: что выросло и что просело, лучшие кнопки и ролики на сайте, воронка площадки → сайт → цели, три рекомендации.",
     arguments: [{ name: "days", description: "Период в днях (по умолчанию 7)", required: false }],
     text: (a = {}) => { const d = n(a.days, 7); return `Ты — маркетолог Тёмы (@da_eto_tyoma, комедийные скетчи; сайт daetotyoma.com). Собери отчёт за последние ${d} дн. по данным инструментов этого сервера, ничего не выдумывая: цифры только из ответов, если данных нет — так и скажи.
-Порядок: 1) overview — состояние лент и сводка сборки (ролики и подписчики по сетям, топ коротких видео на «Контенте»); 2) behavior days=${d} и days=${d * 2} — визиты, отказы, время, цели и конверсии, люди по коротким ссылкам, лучшие кнопки, досмотр роликов на сайте, битые адреса; 3) links_stats days=${d} — переходы по коротким ссылкам, откуда и из каких стран; 4) traffic days=${d} — посещаемость по Cloudflare; 5) youtube_analytics, instagram_account, telegram — подписчики и их рост (history по дням), охват, клики по ссылке в био; 6) videos limit=10 — самые популярные скетчи.
+Порядок: 1) overview — состояние фидов и сводка сборки (ролики и подписчики по сетям, топ коротких видео на «Контенте»); 2) behavior days=${d} и days=${d * 2} — визиты, отказы, время, цели и конверсии, люди по коротким ссылкам, лучшие кнопки, досмотр роликов на сайте, битые адреса; 3) links_stats days=${d} — переходы по коротким ссылкам, откуда и из каких стран; 4) traffic days=${d} — посещаемость по Cloudflare; 5) youtube_analytics, instagram_account, telegram — подписчики и их рост (history по дням), охват, клики по ссылке в био; 6) videos limit=10 — самые популярные скетчи.
 Сравни период с предыдущим такой же длины (для поведения — разница между days=${d * 2} и days=${d}; для сетей — история по дням). Помни: «людей» — код на сутки, суммы по дням; визит — просмотры одного человека с паузой до 30 минут; конверсия цели — доля людей периода.
 Формат ответа: короткий текст по-русски для Telegram (до 25 строк): что выросло, что просело, лучшие кнопки и ролики на сайте, воронка площадки → сайт → цели (клики по ссылке в био Instagram против просмотров из приложения Instagram; люди по коротким ссылкам и доля дошедших до цели), три конкретных рекомендации на следующую неделю.`; },
   },

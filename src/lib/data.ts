@@ -1,13 +1,15 @@
 /**
  * Единственная точка входа к данным из data/*.json.
- * Правило проекта: цифры и факты на сайте — только отсюда.
+ * Правило проекта: факты — отсюда, а все цифры аудитории — только из единого источника истины src/lib/truth.ts (data/audience.json
+ * даёт лишь демографию с датой снимка).
  */
 import videosJson from '../../data/videos.json';
 import audienceJson from '../../data/audience.json';
 import filmJson from '../../data/film.json';
 import linksJson from '../../data/links.json';
 
-export interface Video { playlist: string; title: string; views: number; tiktok_id: string; url: string; embed: string }
+/** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
+export interface Video { playlist: string; title: string; tiktok_id: string; url: string; embed: string }
 
 export const videos: Video[] = videosJson.videos;
 export const playlistSizes: Record<string, number> = videosJson.playlists_size;

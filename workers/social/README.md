@@ -1,15 +1,15 @@
 # Воркер social.daetotyoma.com
 
 Cloudflare Worker, который подключает аккаунты Тёмы в TikTok, YouTube, Instagram и Pinterest, хранит токены в KV, каждую ночь
-продлевает их и обновляет ленты, а публичный канал Telegram читает без входа. Сайт при сборке забирает ленты шагом
+продлевает их и обновляет фиды, а публичный канал Telegram читает без входа. Сайт при сборке забирает фиды шагом
 `scripts/fetch-feeds.mjs` (`docs/FEEDS.md`). Код — `src/index.mjs` и `src/lib.mjs`, без зависимостей.
 
 | Адрес | Что делает |
 | --- | --- |
 | `/login/tiktok`, `/login/youtube`, `/login/instagram`, `/login/pinterest` | вход через сеть (один раз, нажать «Разрешить») |
 | `/callback/<сеть>` | возврат от сети; эти адреса регистрируются в приложениях |
-| `/tiktok/feed.json`, `/youtube/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json`, `/telegram/feed.json` | ленты для сборки (без токенов — «not connected»; Telegram без входа) |
-| `/status` | итог последней синхронизации по всем сетям и последняя проверка свежих роликов (`fresh`) |
+| `/tiktok/feed.json`, `/youtube/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json`, `/telegram/feed.json` | фиды для сборки (без токенов — «not connected»; Telegram без входа) |
+| `/status` | итог последней синхронизации по всем сетям, последняя проверка свежих роликов (`fresh`) и `metrics` — подписчики `n` и просмотры `v` каждого фида по формулам `shared/metrics.mjs` (те же, что на сайте) |
 | `POST /refresh` (пароль) | синхронизировать сеть (`platform`) или все и запустить пересборку сайта через `DEPLOY_HOOK_URL`; ответ JSON |
 | `/youtube/analytics.json` (пароль) | закрытая аналитика канала YouTube (для команд `audience`, `youtube_analytics`) |
 
@@ -19,7 +19,7 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 
 Ночью одним выражением `0,10,20 3 * * *`: 03:00 UTC — TikTok, Instagram, Telegram; 03:10 — Pinterest; 03:20 — YouTube (сети разнесены
 из-за лимитов API, группу выбирает минута). После синхронизации — точка истории подписчиков и просмотров (`<platform>:history`, до 730
-точек, в ленте `history`) и deploy hook сайта. Свежие ролики: Тёма выкладывает по понедельникам и четвергам с 17 до 18 по Вене
+точек, в фиде `history`) и deploy hook сайта. Свежие ролики: Тёма выкладывает по понедельникам и четвергам с 17 до 18 по Вене
 (`FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`), поэтому cron `*/5 15-20 * * 1,4` в окне и три часа после спрашивает у каждой сети
 первую страницу (только id), cron `0 * * * *` — раз в час; новый id → синхронизация сети → пересборка сайта. Бесплатный план —
 5 кронов на аккаунт вместе с воркером go.
@@ -66,7 +66,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
 - Instagram: системный токен Unified login без срока; если Meta его отозвала — снова `/login/instagram`.
 - Pinterest: access на 30 дней (продлевается), refresh на год.
 - Сменить аккаунт: удалить ключ `<platform>:owner` в KV.
-- **Инсайты аккаунта Instagram** (`account` в ленте): охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней,
+- **Инсайты аккаунта Instagram** (`account` в фиде): охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней,
   демография подписчиков (возраст, пол, страна, город). Каждая метрика — отдельным запросом; сбой одной — в `errors`, остальное живёт
   (Meta снимает метрики без предупреждения).
 - **Telegram без входа**: `tgFeed` читает `TELEGRAM_PAGES` страниц `t.me/s/<канал>` (по умолчанию 10 ≈ 200 постов; подписчики, посты с
@@ -75,10 +75,10 @@ Import a repository, корневая папка `workers/social`, deploy comman
   (без тегов), `html` (только `a[href] b i u s code pre blockquote br`, никаких onclick/style — в страницы вставлять лишь
   экранированным) и `links`: `{ href, text, kind: text | preview | button, short }`, где `short` — ссылка ведёт на `LINK_DOMAIN`
   (`daetotyoma.com`) или его поддомен, то есть уже трекабельная. Упоминания `@имя` и хештеги в `links` не попадают.
-- **История**: после каждой удачной синхронизации — `{ d, n, v }` (день, подписчики, суммарные просмотры сети) в `<platform>:history`.
+- **История**: после каждой удачной синхронизации — `{ d, n, v }` (день, подписчики, сумма просмотров роликов фида) в `<platform>:history`; оба числа — `historyPoint` из `shared/metrics.mjs` в корне репозитория (единый источник истины: те же формулы у сайта и админки, `docs/ANALYTICS.md`).
 
 ## Защита
 
-После 10 неверных паролей с одного IP `/refresh` и `/youtube/analytics.json` отвечают 429 на час (`auth:<ip>` в KV). Ленты и `/status`
+После 10 неверных паролей с одного IP `/refresh` и `/youtube/analytics.json` отвечают 429 на час (`auth:<ip>` в KV). Фиды и `/status`
 открыты по решению Тёмы; закрыть — секрет `FEED_TOKEN` (тогда нужен `Authorization: Bearer` или пароль; сборка шлёт его из
 `SOCIAL_FEED_TOKEN`). Формы `/refresh` принимаются только от функции сайта и same-origin.

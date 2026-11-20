@@ -11,8 +11,7 @@ import Footer from '../components/Footer.astro';
 import { SITE_NAME, TITLE_PREFIX, HOME_TITLE, analyticsToken, verification } from '../lib/data';
 import { GO_URL } from '../lib/golinks';
 import { websiteNode, personNode, profilePageNode, graph } from '../lib/seo';
-import { computeReach } from '../lib/reach';
-import { loadInstagram } from '../lib/feeds';
+import { computeTruth } from '../lib/truth';
 
 /**
  * Общий каркас страницы: head с SEO и OG, шапка и футер.
@@ -34,12 +33,11 @@ const path = Astro.url.pathname;
 const fullTitle = path === '/' ? HOME_TITLE : `${TITLE_PREFIX} - ${title}`;
 const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
-// Подписчики по сетям роликов и профиль Instagram — из лент при сборке (те же цифры, что на главной); без лент — только профили из
-// data/links.json. Telegram остаётся в sameAs, но без счётчика: в агентских материалах показываем сильные цифры (решение Тёмы)
-const reach = await computeReach();
-const igUser = loadInstagram()?.user?.username;
-const followers: Record<string, number> = { ...(reach?.followers.by ?? {}) };
-const profiles: Record<string, { name: string; url: string }> = igUser ? { instagram: { name: 'Instagram', url: `https://www.instagram.com/${igUser}/` } } : {};
+// Подписчики по сетям и профиль Instagram — из единого источника истины (src/lib/truth.ts): те же цифры, что на главной, в llms.txt
+// и медиаките; Telegram учитывается наравне с остальными (решение Тёмы 20.11.2026)
+const truth = await computeTruth();
+const followers: Record<string, number> = { ...truth.followers.by };
+const profiles: Record<string, { name: string; url: string }> = truth.profiles.instagram ? { instagram: { name: 'Instagram', url: truth.profiles.instagram } } : {};
 const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { profiles, followers }), ...(path === '/' ? [profilePageNode(site)] : []), ...jsonLd])).replace(/</g, '\\u003c');
 ---
 <!doctype html>

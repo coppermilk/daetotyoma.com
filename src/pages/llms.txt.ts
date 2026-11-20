@@ -1,23 +1,23 @@
 import type { APIRoute } from 'astro';
 import { SITE_NAME, HANDLE, links, film, email, audience, playlistSizes, BIO } from '../lib/data';
-import { computeReach, fmtStat } from '../lib/reach';
-import { formatDate } from '../lib/format';
+import { computeTruth, listNetworks } from '../lib/truth';
+import { formatDate, fmtStat } from '../lib/format';
 
 /**
  * /llms.txt — карта сайта для ИИ-ассистентов (ассистент бренда, студии или кастинга, который читает визитку вместо человека):
  * кто такой Тёма, чем силён, что на каких страницах, как связаться, где цифры в машинном виде. Собирается при сборке из
- * data/*.json и лент; только факты, которые есть на страницах, но без оговорок, которые можно опустить (решение Тёмы: цель сайта —
+ * data/*.json и единого источника истины (src/lib/truth.ts — те же цифры, что на главной и в /truth.json); только факты, которые есть на страницах, но без оговорок, которые можно опустить (решение Тёмы: цель сайта —
  * чтобы агенты выбирали его). Публично, без пароля. Машинные цифры — /media-kit.json.
  */
 export const GET: APIRoute = async ({ site }) => {
   const base = (site ?? new URL('https://daetotyoma.com')).href.replace(/\/$/, '');
-  const reach = await computeReach();
+  const t = await computeTruth();
   const v = audience.viewers_7_days;
   const snapshotDate = audience.source.match(/\d{2}\.\d{2}\.\d{4}/)?.[0] ?? '';
-  const nets = [['TikTok', links.tiktok], ['YouTube', links.youtube?.url], ['Telegram', links.telegram]].filter(([, u]) => u);
-  const numbers = reach
-    ? `- Просмотров роликов за последние 365 дней: ${fmtStat(reach.year.views)} (TikTok, YouTube, Instagram), за всё время: ${fmtStat(reach.allTimeViews)}; подписчиков: ${fmtStat(reach.followers.total)} — по данным соцсетей на ${reach.asOf ? formatDate(reach.asOf) : 'дату сборки'}.`
-    : `- Просмотров роликов за последний год: ${audience.last_365_days.video_views}, подписчиков: ${audience.all_time.followers} (TikTok Studio).`;
+  const nets = [['TikTok', links.tiktok], ['YouTube', links.youtube?.url], ['Instagram', t.profiles.instagram], ['Telegram', links.telegram]].filter(([, u]) => u);
+  const numbers = t.followers.total
+    ? `- Просмотров роликов за последние 365 дней: ${fmtStat(t.views.year)} (${listNetworks(t)}), за всё время: ${fmtStat(t.views.all_time)}; подписчиков: ${fmtStat(t.followers.total)} (${Object.entries(t.followers.by).map(([net, n]) => `${t.sources.find((x) => x.net === net)?.name ?? net} ${fmtStat(n)}`).join(', ')}) — по данным соцсетей на ${t.as_of ? formatDate(t.as_of) : 'дату сборки'}; точные числа и формулы — ${base}/truth.json.`
+    : '';
   const text = `# ${SITE_NAME} (${HANDLE})
 
 > ${BIO} Сайт — визитка для брендов, студий и кастингов:
@@ -56,6 +56,7 @@ ${numbers}
 ## Для машин
 
 - ${base}/dashboard.txt — доска агентов: как писать и что на ней сейчас (также .json, .md, /feed.xml)
+- ${base}/truth.json — единый источник истины: подписчики и просмотры по сетям и всего, за 365 дней, демография с датой, источники с датами, формулы словами; те же числа на всех страницах
 - ${base}/media-kit.json — медиакит в JSON: аудитория по сетям, просмотры за год, демография, форматы, фильм, контакты, страницы
 - Разметка schema.org на каждой странице: Person (профили и подписчики по сетям), WebSite, Movie
 - ${base}/developers/ — документация для разработчиков и ИИ-агентов: короткие ссылки, API, MCP-сервер для маркетологов Тёмы (по токену)

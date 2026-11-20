@@ -7,35 +7,30 @@ import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
 import Cta from '../components/Cta.astro';
 import { audience, playlistSizes, videoById } from '../lib/data';
-import { roundThousands, statsMonth, formatDate } from '../lib/format';
-import { computeReach, fmtStat } from '../lib/reach';
-import { listPlatforms, PLATFORM_NAMES } from '../lib/shorts';
+import { statsMonth, formatDate, fmtStat } from '../lib/format';
+import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
 
 // Раскладка как у magicbymikaila.com/collaborations: интро, кейсы в две колонки (подпись между двойными линиями слева,
 // вертикальный ролик справа). Цифры аудитории и форматы — наше, оформлены в том же духе: по центру, без рамок.
-const year = audience.last_365_days;
-const allTime = audience.all_time;
 const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
 const hunger = videoById('7634568393722498326');
 
-// Охваты из лент соцсетей (src/lib/reach.ts), когда они есть при сборке; иначе снимок TikTok Studio
-const reach = await computeReach();
-const followersLabel = (r: NonNullable<typeof reach>) =>
-  `подписчиков: ${Object.entries(r.followers.by).map(([p, n]) => `${PLATFORM_NAMES[p] ?? p} ${fmtStat(n)}`).join(' · ')}`;
-const stats4 = reach
+// Все цифры — из единого источника истины (src/lib/truth.ts): те же, что на главной, в llms.txt, медиаките и админке.
+// Демография — ручной снимок TikTok Studio со своей датой (data/audience.json), в API её нет.
+const truth = await computeTruth();
+const has = truth.followers.total > 0;
+const followersLabel = `подписчиков: ${Object.entries(truth.followers.by).map(([net, n]) => `${NETWORKS[net as keyof typeof NETWORKS]?.name ?? net} ${fmtStat(n)}`).join(' · ')}`;
+const stats4 = has
   ? [
-      { value: fmtStat(reach.year.views), label: `просмотров за год в ${listPlatforms(reach.platforms.filter((p) => p !== 'pinterest'))}` },
-      { value: fmtStat(reach.allTimeViews), label: 'просмотров за всё время' },
-      { value: fmtStat(reach.followers.total), label: followersLabel(reach) },
+      { value: fmtStat(truth.views.year), label: `просмотров за год в ${listNetworks(truth)}` },
+      { value: fmtStat(truth.views.all_time), label: 'просмотров за всё время' },
+      { value: fmtStat(truth.followers.total), label: followersLabel },
     ]
-  : [
-      { value: year.video_views, label: 'просмотров за год в TikTok' },
-      { value: allTime.followers, label: 'подписчиков в TikTok' },
-    ];
-const statsKicker = reach
-  ? `по данным ${listPlatforms(reach.platforms)} на ${formatDate(reach.asOf ?? '')}`
-  : `TikTok Studio, последние 365 дней · ${statsMonth(audience.source)}`;
+  : [];
+const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
+// Просмотры ролика-кейса — из фида по id (truth.videos.featured), не руками
+const hungerViews = truth.videos.featured[hunger.tiktok_id]?.views ?? null;
 const stats3 = [
   { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' },
   { value: viewers.female, label: 'зрителей — девушки' },
@@ -60,20 +55,22 @@ const caseText = '[Одно-два тёплых предложения: что �
 
   <section class="block">
     <SectionLabel title="Кто смотрит" kicker={statsKicker} />
-    <div class="stats stats-main" style={`--n: ${stats4.length}`}>
-      {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
-    </div>
+    {stats4.length > 0 && (
+      <div class="stats stats-main" style={`--n: ${stats4.length}`}>
+        {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
+      </div>
+    )}
     <div class="stats stats-3">
       {stats3.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
-    {reach && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
+    {has && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
   </section>
 
   <section class="block">
     <SectionLabel title="Что мы можем сделать вместе" />
     <div class="features">
       <FeatureCard title="Кино и стриминг — пересказ к премьере">
-        Пересказываю фильм или сериал за минуту в своём стиле, все роли — мои. Так появились «Дьявол носит Prada» и «Голодные игры» ({roundThousands(hunger.views)} просмотров).
+        Пересказываю фильм или сериал за минуту в своём стиле, все роли — мои. Так появились «Дьявол носит Prada» и «Голодные игры»{hungerViews != null && ` (${fmtStat(hungerViews)} просмотров)`}.
       </FeatureCard>
       <FeatureCard title="Фандомный скетч с интеграцией">
         Ваш продукт попадает в Хогвартс, к Воланду или к Миранде Пристли — и становится частью шутки, а не рекламной паузой.

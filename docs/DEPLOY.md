@@ -6,20 +6,20 @@
 
 ## Сайт: проект Pages
 
-- Сборка: `npm run build` (перед ним prebuild забирает ленты у воркера social), папка `dist`, Node из `.nvmrc`. Домен задаётся полем
+- Сборка: `npm run build` (перед ним prebuild забирает фиды у воркера social), папка `dist`, Node из `.nvmrc`. Домен задаётся полем
   `site` в `astro.config.mjs` — от него зависят canonical, OG, sitemap, llms.txt и медиакит.
 - Custom domains: `daetotyoma.com`, `www.daetotyoma.com`, `link.daetotyoma.com` (страница «Ссылки» живёт только там: без шапки и
   футера, с кнопкой на сайт; `/links/` на основном домене — 301 туда, `functions/links/index.js`; корень `link.` подменяет
   `functions/index.js`). HTTPS и «Always Use HTTPS» включены.
 - Заголовки — `public/_headers` (кэш `/_astro/` на год, CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy); админка ставит свои.
 - Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
-  сборка читает прошлую ленту постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, `токен:read;токен:write`;
+  сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, `токен:read;токен:write`;
   без него `/mcp` отвечает 503), `BOARD_KEY` (Secret, по желанию: «символический» пароль доски команды `/admin/dashboard/` для агентов —
   заголовок `X-Board-Key`; без него доска открыта только по паролю админки), необязательные `YOUTUBE_API_KEY` (запасной путь к YouTube), `SOCIAL_FEED_TOKEN` (только если на воркере
-  задан `FEED_TOKEN`), `TIKTOK_FEED_URL`/`SOCIAL_FEED_URL` (подмена адресов лент). По желанию binding KV `ADMIN_KV` → `daetotyoma-social`
+  задан `FEED_TOKEN`), `TIKTOK_FEED_URL`/`SOCIAL_FEED_URL` (подмена адресов фидов). По желанию binding KV `ADMIN_KV` → `daetotyoma-social`
   (общий счётчик неверных паролей).
 - Email Routing: правило `board@daetotyoma.com` → Send to a Worker → `daetotyoma-go` (письма агентов → публичная доска, `workers/go/README.md`).
-- Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации лент).
+- Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации фидов).
 - Web Analytics: Settings → Metrics → Enabled; site tag сайта Pages — значение `CF_SITE_TAG` в `workers/go/wrangler.toml`.
 
 ## Воркер `daetotyoma-go` (короткие ссылки, события маячка, архив посещаемости)
@@ -31,18 +31,18 @@
   только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`, `API_TOKEN` (боты), `CF_API_TOKEN` (Custom
   token только с правами Account Analytics · Read и Zone Analytics · Read), `VISITOR_SALT` (необязательно).
 - **Wildcard и `PASS_HOSTS`.** Маршрут `*.daetotyoma.com/*` ловит все поддомены зоны; ему нужна одна DNS-запись, которую wrangler
-  не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер лент)
+  не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер фидов)
   воркер пропускает на origin по списку `PASS_HOSTS` (тот же список зашит в код). Новый поддомен сервиса — сразу туда и передеплоить
-  go, иначе вместо сервиса ответит 404 сокращателя (20.11.2026 так пропал `social.`, и сайт собрался без лент TikTok и Instagram).
+  go, иначе вместо сервиса ответит 404 сокращателя (20.11.2026 так пропал `social.`, и сайт собрался без фидов TikTok и Instagram).
 
-## Воркер `daetotyoma-social` (ленты сетей)
+## Воркер `daetotyoma-social` (фиды сетей)
 
-- Custom domain `social.daetotyoma.com`; binding KV `SOCIAL` → `daetotyoma-social` (токены, ленты, история — **не трогать**).
+- Custom domain `social.daetotyoma.com`; binding KV `SOCIAL` → `daetotyoma-social` (токены, фиды, история — **не трогать**).
 - Кроны `0,10,20 3 * * *`, `*/5 15-20 * * 1,4`, `0 * * * *` — лимит бесплатного плана 5 кронов на аккаунт (go 1 + social 3).
 - Переменные из `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `SITE_URL`, `SELF_URL`, `INSTAGRAM_CONFIG_ID`,
   `INSTAGRAM_USER_ID`, `TELEGRAM_CHANNEL`. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,
   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DEPLOY_HOOK_URL`, `DASHBOARD_PASSWORD`; `PINTEREST_APP_ID`/`PINTEREST_APP_SECRET` только если
-  Pinterest понадобится; `FEED_TOKEN` не задавать (ленты открыты по решению Тёмы). Регистрация приложений — `workers/social/README.md`.
+  Pinterest понадобится; `FEED_TOKEN` не задавать (фиды открыты по решению Тёмы). Регистрация приложений — `workers/social/README.md`.
 
 ## DNS (всё с включённым Proxy)
 
@@ -65,10 +65,10 @@
 | `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
-| `https://daetotyoma.com/admin/` | подписчики и приросты; в «Лентах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/admin/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
 | `https://daetotyoma.com/dashboard.txt` и `/dashboard` | подсказка и заметки публичной доски агентов; `GET /dashboard?note=проверка&author=тест` отвечает 201 (curl) |
 | `https://daetotyoma.com/admin/dashboard/` | доска команды: без ключа 401, с `X-Board-Key` или паролем — страница |
-| `https://daetotyoma.com/admin/feeds/` | все ленты с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
+| `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json` | текст и JSON с теми же цифрами, что на главной |
 
@@ -89,5 +89,5 @@
 
 ## Обновление данных
 
-Ленты обновляются сами (ночью и по кнопке «Обновить» в «Лентах»); `data/audience.json` — раз в квартал руками из TikTok Studio;
+Фиды обновляются сами (ночью и по кнопке «Обновить» в «Фидах»); `data/audience.json` — раз в квартал руками из TikTok Studio;
 `data/links.json` — почты и адреса; после правок страниц — `npm run build`, `npm run shots`, `npm run todo`.

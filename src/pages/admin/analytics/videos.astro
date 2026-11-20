@@ -2,8 +2,8 @@
 import { CSS, header, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
 import { loadInstagram } from '../../../lib/feeds';
 import { PLATFORM_NAMES, type Platform } from '../../../lib/shorts';
-import { fmtStat } from '../../../lib/reach';
-import { formatViews } from '../../../lib/format';
+import { fmtStat, formatViews } from '../../../lib/format';
+import { computeTruth } from '../../../lib/truth';
 import { sketchRows, PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../../lib/admin';
 import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMonth, median } from '../../../lib/admin-charts';
 import { linksByVideo, sourceKey } from '../../../lib/golinks';
@@ -56,7 +56,8 @@ const seriesOptions = [...seriesCounts.entries()].sort((a, b) => b[1] - a[1] || 
 const years = [...new Set(rows.map((r) => r.year).filter(Boolean))].sort().reverse();
 const inAll = rows.filter((r) => r.platforms.length === PLATFORM_ORDER.length).length;
 const missing = (p: Platform) => rows.filter((r) => r.kind === 'short' && !r.platforms.includes(p)).length;
-const totalViews = rows.reduce((s, r) => s + r.views, 0);
+const truth = await computeTruth(); // итог просмотров — из единого источника истины, не своя сумма
+const totalViews = truth.views.all_time;
 
 const statLine = (p: Platform, b: PlatformStat) => {
   const parts = [`${n(b.views)} просмотров`];

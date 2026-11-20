@@ -1,0 +1,116 @@
+// Единый источник истины (shared/metrics.mjs): одни формулы для воркера фидов (сырой TikTok), сборки сайта и админки.
+// Фикстура tests/fixtures/feeds.json — по три ролика на сеть из фидов 20.11.2026. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { followersOf, viewsAllTime, yearOf, itemsOf, historyPoint, summarize, fmtStat, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
+
+const F = JSON.parse(fs.readFileSync(new URL('./fixtures/feeds.json', import.meta.url), 'utf8'));
+const NOW = Date.parse('2026-11-20T12:00:00Z');
+
+test('подписчики: одна формула для сырого и нормализованного фида', () => {
+  assert.equal(followersOf('tiktok', F.tiktok), 18910);
+  assert.equal(followersOf('tiktok', F.tiktok_raw), 18910, 'сырой фид воркера: follower_count');
+  assert.equal(followersOf('youtube', F.youtube), 10900);
+  assert.equal(followersOf('instagram', F.instagram), 940);
+  assert.equal(followersOf('telegram', F.telegram), 287);
+  assert.equal(followersOf('pinterest', F.pinterest), null, 'не подключён — null, не ноль');
+  assert.equal(followersOf('tiktok', null), null);
+});
+
+test('просмотры за всё время — сумма роликов фида, а не счётчик канала', () => {
+  assert.equal(viewsAllTime('tiktok', F.tiktok), 9286 + 2694 + 40941);
+  assert.equal(viewsAllTime('tiktok', F.tiktok_raw), 9286 + 2694 + 40941, 'сырой фид: view_count');
+  assert.equal(viewsAllTime('youtube', F.youtube), 3294 + 1447 + 6253);
+  assert.notEqual(viewsAllTime('youtube', F.youtube), F.youtube.channel.views, 'channel.views не используется');
+  assert.equal(viewsAllTime('instagram', F.instagram), 4818 + 1808 + 11016);
+  assert.equal(viewsAllTime('telegram', F.telegram), null, 'посты канала — не ролики');
+  assert.equal(viewsAllTime('pinterest', F.pinterest), null);
+});
+
+test('за 365 дней — ролики по дате выхода; сырые даты TikTok в секундах', () => {
+  const y = yearOf('tiktok', F.tiktok, NOW);
+  assert.deepEqual(y, { videos: 3, views: 9286 + 2694 + 40941, likes: y.likes, shares: y.shares, comments: y.comments });
+  assert.ok(y.likes > 0 && y.comments >= 0);
+  assert.deepEqual(yearOf('tiktok', F.tiktok_raw, NOW), y, 'сырой и нормализованный фид дают одно и то же');
+  assert.equal(yearOf('tiktok', F.tiktok, Date.parse('2028-01-01T00:00:00Z')).videos, 0, 'через год роликов за 365 дней нет');
+  assert.equal(yearOf('telegram', F.telegram, NOW), null);
+  assert.equal(itemsOf('tiktok', F.tiktok_raw)[0].at, itemsOf('tiktok', F.tiktok)[0].at, 'create_time (секунды) → та же ISO-дата');
+});
+
+test('точка истории воркера и сводка по всем фидам', () => {
+  assert.deepEqual(historyPoint('tiktok', F.tiktok_raw), { n: 18910, v: 9286 + 2694 + 40941 });
+  assert.deepEqual(historyPoint('telegram', F.telegram), { n: 287, v: null });
+  const s = summarize({ tiktok: F.tiktok, youtube: F.youtube, instagram: F.instagram, pinterest: F.pinterest, telegram: F.telegram }, NOW);
+  assert.equal(s.followers.total, 18910 + 10900 + 940 + 287, 'Telegram учитывается (решение Тёмы)');
+  assert.deepEqual(Object.keys(s.followers.by), ['tiktok', 'youtube', 'instagram', 'telegram'], 'пустой Pinterest не входит');
+  assert.equal(s.views.all_time, 52921 + 10994 + 17642);
+  assert.deepEqual(s.views.year_by, { tiktok: 52921, youtube: 10994, instagram: 17642 });
+  assert.equal(s.views.year, s.views.all_time, 'в фикстуре все ролики моложе года');
+  assert.deepEqual(s.videos, { total: 9, by: { tiktok: 3, youtube: 3, instagram: 3 } });
+  assert.equal(s.as_of, [F.tiktok, F.youtube, F.instagram, F.telegram].map((f) => f.fetched_at).sort()[0], 'дата — самый старый фид');
+  assert.deepEqual(s.sources.map((x) => x.net), ['tiktok', 'youtube', 'instagram', 'telegram']);
+  assert.equal(s.engagement_year.videos, 9);
+});
+
+test('форматирование: честное округление, одно на всех', () => {
+  assert.equal(fmtStat(30750), '31 тыс.');
+  assert.equal(fmtStat(18910), '19 тыс.');
+  assert.equal(fmtStat(10900), '11 тыс.');
+  assert.equal(fmtStat(940), '940');
+  assert.equal(fmtStat(6580465), '6,6 млн');
+  assert.equal(fmtStat(11292635), '11,3 млн');
+  assert.equal(fmtStat(394400), '394 тыс.');
+  assert.equal(fmtStat(null), '—');
+  assert.equal(fmtViews(537600), '537,6 тыс.');
+  assert.equal(fmtViews(66000), '66 тыс.');
+  assert.equal(fmtViews(1200000), '1,2 млн');
+  assert.ok(Object.keys(NETWORKS).length === 5 && DEFINITIONS.followers.includes('Telegram'));
+});
+
+// ---------- структура: цифры читаются только из truth, формулы живут только в shared/metrics.mjs ----------
+import path from 'node:path';
+const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
+const walk = (dir, re, out = []) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, re, out); else if (re.test(e.name)) out.push(p);
+  }
+  return out;
+};
+const SRC = ['src', 'functions', 'scripts'].flatMap((d) => walk(path.join(ROOT, d), /\.(ts|astro|mjs|js)$/));
+const rel = (p) => path.relative(ROOT, p);
+const offenders = (re, allow = []) => SRC.filter((p) => !allow.some((a) => rel(p) === a) && re.test(fs.readFileSync(p, 'utf8'))).map(rel);
+
+test('структура: охваты и старые форматеры (reach.ts, roundThousands, roundStat) исчезли', () => {
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src/lib/reach.ts')), 'src/lib/reach.ts должен быть удалён — его заменяет truth.ts');
+  assert.deepEqual(offenders(/computeReach|lib\/reach'|roundThousands|roundStat\b/), []);
+});
+
+test('структура: поля подписчиков фидов читает только shared/metrics.mjs', () => {
+  // channel.subscribers, user.followers, follower_count сырого TikTok — показ или сумма подписчиков мимо truth запрещены
+  // (truth.ts лишь собирает запасной фид YouTube в форме фида; youtube.ts и feeds.ts — загрузчики и типы;
+  // follower_count в growth.mjs — метрика инсайтов Instagram «новые подписчики по дням», не подписчики сети)
+  assert.deepEqual(offenders(/\.subscribers\b|user\??\.followers\b/, ['src/lib/youtube.ts', 'src/lib/feeds.ts', 'src/lib/truth.ts', 'scripts/fetch-feeds.mjs']), []);
+  assert.deepEqual(offenders(/follower_count/, ['src/lib/feeds.ts', 'functions/_lib/growth.mjs', 'scripts/fetch-feeds.mjs']), []);
+  // channel.views YouTube — другая величина (просмотры канала), на сайте и в админке не используется
+  assert.deepEqual(offenders(/channel\??\.views\b/, ['src/lib/youtube.ts']), []);
+  // вторая реализация форматера — тоже вторая истина
+  assert.deepEqual(offenders(/function (fmtStat|fmtViews|formatViews)\b/), []);
+});
+
+test('структура: ручные данные без чисел аудитории', () => {
+  const audience = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/audience.json'), 'utf8'));
+  assert.ok(!('last_365_days' in audience) && !('all_time' in audience), 'data/audience.json — только демография с датой');
+  const videos = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/videos.json'), 'utf8'));
+  assert.ok(videos.videos.every((v) => !('views' in v)), 'data/videos.json без просмотров — их даёт фид (truth.videos.featured)');
+  // data/audience.json импортируют только фабрика фактов и JSON админки (упоминания в комментариях и подсказках не в счёт)
+  assert.deepEqual(offenders(/import [^;]*data\/audience\.json/, ['src/lib/data.ts', 'src/pages/admin/audience.json.ts']), []);
+});
+
+test('структура: postbuild сверяет выходы с truth.json', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.scripts.postbuild, 'node scripts/truth-check.mjs');
+  assert.ok(fs.existsSync(path.join(ROOT, 'src/pages/truth.json.ts')));
+});

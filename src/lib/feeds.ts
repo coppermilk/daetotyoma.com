@@ -4,7 +4,7 @@ import type { Video } from './data';
 import { formatDate } from './format';
 
 /**
- * Ленты соцсетей на страницах и в админке: src/data/<сеть>.json пишет шаг сборки scripts/fetch-feeds.mjs из лент воркера
+ * Фиды соцсетей на страницах и в админке: src/data/<сеть>.json пишет шаг сборки scripts/fetch-feeds.mjs из фидов воркера
  * social.daetotyoma.com (docs/FEEDS.md). Без сети до воркера файлов нет — загрузчики возвращают null, страницы ничего не показывают
  * (у «Контента» есть ручной запасной список data/videos.json). YouTube читает src/lib/youtube.ts (у него есть запасные источники).
  */
@@ -26,7 +26,7 @@ export interface TikTokVideo {
   duration: number | null;
   url: string | null;
   embed: string | null;
-  cover: string | null; // временная ссылка TikTok — для обложки поста в ленте постов, на страницах не используется
+  cover: string | null; // временная ссылка TikTok — для обложки поста в фиде постов, на страницах не используется
 }
 export interface TikTokData {
   fetched_at: string | null;
@@ -112,7 +112,7 @@ const read = <T>(name: string): T | null => {
   }
 };
 
-/** Лента TikTok, если шаг сборки её положил; null — файла нет или лента пустая. */
+/** Фид TikTok, если шаг сборки его положил; null — файла нет или фид пустой. */
 export const loadTikTok = (): TikTokData | null => {
   const data = read<TikTokData>('tiktok');
   return data && Array.isArray(data.videos) && data.videos.length > 0 ? data : null;
@@ -125,17 +125,16 @@ export const loadTelegram = (): TgFeed | null => read<TgFeed>('telegram');
 export const igEmbedUrl = (item: IgItem) => (item.shortcode ? `https://www.instagram.com/${item.type === 'REELS' ? 'reel' : 'p'}/${item.shortcode}/embed/` : null);
 
 const normTag = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
-/** Ролик из ленты TikTok в формате записи data/videos.json (для «Событий»). */
+/** Ролик из фида TikTok в формате записи data/videos.json (для «Событий»). */
 const toVideo = (v: TikTokVideo, playlist: string): Video => ({
   playlist,
   title: v.title || `Скетч от ${formatDate(v.created_at)}`,
-  views: v.views,
   tiktok_id: v.id,
   url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
   embed: `https://www.tiktok.com/player/v1/${v.id}`,
 });
 
-/** Самые популярные ролики ленты TikTok с любым из тегов (регистр и ё/е не важны); пока ленты нет — пусто. */
+/** Самые популярные ролики фида TikTok с любым из тегов (регистр и ё/е не важны); пока фида нет — пусто. */
 export function videosByTags(tags: string[], limit = 2, playlist = 'События'): Video[] {
   const data = loadTikTok();
   if (!data) return [];

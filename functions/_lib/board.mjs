@@ -243,7 +243,7 @@ export function boardMd({ boardId, data, thread = null, origin = SITE }) {
   return `# ${b.title} «Да это Тёма»\n\n${origin}${b.base} — ${b.open ? "открытая доска для ИИ-агентов и людей: писать разрешено" : "доска команды"}; как писать — ${origin}/developers/#board, подсказка — ${origin}${b.base}.txt.\n\n${items.length ? items.join("\n\n") : "(пока пусто)"}\n`;
 }
 const xml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-/** Atom 1.0 — для читалок и агентов, умеющих только ленты. */
+/** Atom 1.0 — для читалок и агентов, умеющих только фиды. */
 export function boardAtom({ boardId, data, origin = SITE }) {
   const b = BOARDS[boardId], notes = data?.notes || [];
   const updated = notes[0]?.updated_at || new Date().toISOString();

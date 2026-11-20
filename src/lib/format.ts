@@ -1,24 +1,6 @@
-/** 537600 → «537,6 тыс.», 66000 → «66 тыс.», 1200000 → «1,2 млн» — как подписаны просмотры в эталоне. */
-export function formatViews(n: number): string {
-  if (n >= 1_000_000) return `${oneDecimal(n / 1_000_000)} млн`;
-  if (n >= 1_000) return `${oneDecimal(n / 1_000)} тыс.`;
-  return String(n);
-}
-
-function oneDecimal(x: number): string {
-  const s = (Math.round(x * 10) / 10).toFixed(1);
-  return s.endsWith('.0') ? s.slice(0, -2) : s.replace('.', ',');
-}
-
-/** Цифры из audience.json в эталоне округлены до тысяч: «781,2 тыс.» → «781 тыс.», «81,4 тыс.» → «81 тыс.»; «6,4 млн» не трогаем. */
-export function roundStat(s: string): string {
-  return s.replace(/^(\d+),\d+ тыс\.$/, '$1 тыс.');
-}
-
-/** 394400 → «394 тыс.» — как в тексте «Коллабораций», без десятых. */
-export function roundThousands(n: number): string {
-  return `${Math.round(n / 1000)} тыс.`;
-}
+/** Форматы чисел — из единого источника истины (shared/metrics.mjs): fmtStat — «6,6 млн», «31 тыс.» (честное округление) для цифр
+ *  аудитории; formatViews — «537,6 тыс.» с одной десятой для подписей просмотров у роликов. */
+export { fmtStat, fmtViews as formatViews } from '../../shared/metrics.mjs';
 
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 

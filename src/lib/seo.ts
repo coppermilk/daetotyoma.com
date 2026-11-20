@@ -29,7 +29,7 @@ export const PROFILES: Record<string, { name: string; url: string } | undefined>
 };
 
 /** Person с профилями (sameAs) и числом подписчиков по сетям (InteractionCounter) — это читают поисковики и ИИ-агенты.
- *  extra.profiles — профили, которых нет в data/links.json (Instagram приходит из ленты), extra.followers — подписчики по сетям. */
+ *  extra.profiles — профили, которых нет в data/links.json (Instagram приходит из фида), extra.followers — подписчики по сетям. */
 export function personNode(site: URL, extra: { profiles?: Record<string, { name: string; url: string }>; followers?: Record<string, number> } = {}): Node {
   const profiles: Record<string, { name: string; url: string }> = {};
   for (const [net, p] of Object.entries({ ...PROFILES, ...(extra.profiles ?? {}) })) if (p) profiles[net] = p;

@@ -1,4 +1,4 @@
-// Склейка роликов в скетчи (src/lib/cluster.ts) на снимке лент: ожидаемые группы — реальные случаи из лент Тёмы
+// Склейка роликов в скетчи (src/lib/cluster.ts) на снимке фидов: ожидаемые группы — реальные случаи из фидов Тёмы
 // (docs/ANNOUNCE.md, «Как ролики склеиваются в один скетч»). Запуск: npm test (node --experimental-strip-types --test tests/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

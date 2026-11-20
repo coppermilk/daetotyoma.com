@@ -1,5 +1,5 @@
 {
-  "source": "TikTok @da_eto_tyoma, просмотры на 17.11.2026",
+  "source": "Ролики-кейсы для страниц: id, название, адреса. Просмотры не хранятся — их считает сборка из фида TikTok (src/lib/truth.ts, videos.featured).",
   "playlists_size": {
     "Снейп": 28,
     "Если бы я учился в Хогвартсе": 28
@@ -8,7 +8,6 @@
     {
       "playlist": "Пересказы фильмов",
       "title": "«Я победил сестру» — «Голодные игры»",
-      "views": 394400,
       "tiktok_id": "7634568393722498326",
       "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
       "embed": "https://www.tiktok.com/player/v1/7634568393722498326"
@@ -16,7 +15,6 @@
     {
       "playlist": "Пересказы фильмов",
       "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
-      "views": 383800,
       "tiktok_id": "7631970817374440726",
       "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
       "embed": "https://www.tiktok.com/player/v1/7631970817374440726"
@@ -24,7 +22,6 @@
     {
       "playlist": "Пересказы фильмов",
       "title": "«А почему мне до сих пор не принесли сумку?»",
-      "views": 158900,
       "tiktok_id": "7580035271505349910",
       "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
       "embed": "https://www.tiktok.com/player/v1/7580035271505349910"
@@ -32,7 +29,6 @@
     {
       "playlist": "Пересказы фильмов",
       "title": "«Это всё.» — «Дьявол носит Prada»",
-      "views": 104800,
       "tiktok_id": "7620482691514879254",
       "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
       "embed": "https://www.tiktok.com/player/v1/7620482691514879254"

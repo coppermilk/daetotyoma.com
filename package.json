@@ -10,6 +10,8 @@
     "dev": "astro dev",
     "prebuild": "node scripts/fetch-feeds.mjs",
     "build": "astro build",
+    "postbuild": "node scripts/truth-check.mjs",
+    "truth": "node scripts/truth-check.mjs",
     "preview": "astro preview",
     "check": "astro check",
     "todo": "node scripts/todo.mjs",
