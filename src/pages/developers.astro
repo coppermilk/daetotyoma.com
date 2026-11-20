@@ -1,37 +1,36 @@
 ---
-import { CSS, header } from '../../functions/_lib/html.mjs'; // общие шапка и стили админки: страница — раздел «Разработчикам»
-import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // реестр команд: таблица инструментов MCP строится из него при сборке
+import { CSS, header } from '../../functions/_lib/html.mjs'; // общие шапка и стили админки: страница — раздел «Документация»
+import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // реестр команд: таблица строится из него при сборке
 
 /**
- * Для разработчиков (/developers/): как устроены короткие ссылки go.daetotyoma.com и их API — написано как книга, по главам,
- * чтобы бот (или человек) мог подключиться без чтения кода. В меню страницы нет, для поисковиков закрыта; ссылка — раздел «Разработчикам» админки.
- * Код сервиса — workers/go/src/index.mjs, короткая справка — workers/go/README.md.
+ * Документация для разработчиков и ИИ-агентов (/developers/): зеркало markdown из репозитория, а не отдельный текст (решение Тёмы:
+ * один источник истины). Разделы — файлы из RESOURCES реестра в том же порядке, что получают агенты MCP (`resources/read`), плюс
+ * таблица реестра команд из кода. Руками здесь ничего не пишется: меняется документ — меняется страница. В меню сайта страницы нет,
+ * для поисковиков закрыта; ссылка — раздел «Документация» админки.
  */
-const GO = 'https://go.daetotyoma.com';
-const groups: [string, [string, string][]][] = [
-  ['Для ИИ-агентов и ботов', [
-    ['mcp', 'MCP для ИИ-маркетологов'],
-    ['agents', 'JSON, llms.txt и медиакит: входы для агентов без MCP'],
-    ['bots', 'Боты: лента постов, обновление лент, API ссылок'],
-  ]],
-  ['Короткие ссылки: книга по главам', [
-    ['why', 'Глава 1. Зачем нужны короткие ссылки'],
-    ['flow', 'Глава 2. Что происходит при переходе'],
-    ['data', 'Глава 3. Что записывается о переходе'],
-    ['admin', 'Глава 4. Админка'],
-    ['api', 'Глава 5. API для ботов'],
-    ['examples', 'Глава 6. Примеры: curl, Node.js, Python'],
-    ['naming', 'Глава 7. Как называть ссылки'],
-    ['limits', 'Глава 8. Ограничения и цифры'],
-    ['privacy', 'Глава 9. Приватность и безопасность'],
-    ['ops', 'Глава 10. Развёртывание и обслуживание'],
-    ['auto', 'Глава 11. Одна ссылка на одно видео: найти или создать'],
-    ['restore', 'Глава 12. Восстановление: имена, адреса по id и снимки'],
-  ]],
-  ['Данные и сервисы сайта', [
-    ['other', 'Приложение. Ленты, посещаемость, поведение, посты'],
-  ]],
-];
+const files = import.meta.glob<{ compiledContent: () => Promise<string>; getHeadings: () => { depth: number; slug: string; text: string }[] }>(
+  ['../../docs/*.md', '../../workers/*/README.md'],
+);
+const docs = await Promise.all(
+  (RESOURCES as { uri: string; key: string; file: string; title: string; description: string }[]).map(async (r) => {
+    const mod = files[`../../${r.file}`];
+    if (!mod) throw new Error(`/developers/: документа ${r.file} из RESOURCES нет в репозитории`);
+    const m = await mod();
+    const headings = m.getHeadings();
+    const h1 = headings.find((h) => h.depth === 1);
+    // Заголовки документа на уровень ниже заголовка страницы; id с префиксом ключа, чтобы «Деплой» двух README не совпали
+    const html = (await m.compiledContent())
+      .replace(/<h([1-5])([^>]*)\sid="([^"]*)"/g, (_, d, attrs, id) => `<h${Number(d) + 1}${attrs} id="${r.key}-${id}"`)
+      .replace(/<h([1-5])>/g, (_, d) => `<h${Number(d) + 1}>`)
+      .replace(/<\/h([1-5])>/g, (_, d) => `</h${Number(d) + 1}>`)
+      .replace(/<table>/g, '<div class="scroll wide" tabindex="0"><table>')
+      .replace(/<\/table>/g, '</table></div>')
+      .replace(/<pre>/g, '<pre tabindex="0">'); // код и таблицы листаются вбок — доступны с клавиатуры
+    return { ...r, html, title: h1?.text || r.title, toc: headings.filter((h) => h.depth === 2).map((h) => ({ ...h, slug: `${r.key}-${h.slug}` })) };
+  }),
+);
+const scopeName = (s: string) => (s === 'read' ? 'чтение' : s === 'write' ? 'запись' : 'только админка');
+const params = (c: { input?: { properties?: Record<string, unknown> } }) => Object.keys(c.input?.properties || {});
 ---
 <html lang="ru">
   <head>
@@ -49,462 +48,94 @@ const groups: [string, [string, string][]][] = [
       <p class="kicker">Документация · для разработчиков и ИИ-агентов</p>
       <h1>Как устроен сайт для машин</h1>
       <p class="lead">
-        Три входа: MCP-сервер и JSON-команды для ИИ-маркетологов, публичные <code>llms.txt</code> и медиакит для ассистентов брендов,
-        сервис коротких ссылок <code>go.daetotyoma.com</code> с API для ботов — описан как книга, от идеи до запросов. Код всего этого
-        лежит в репозитории сайта (<code>functions/</code>, <code>workers/go</code>, <code>workers/social</code>); всё, что описано ниже,
-        соответствует ему.
+        Эти разделы — документы из репозитория сайта как есть: те же файлы читают ИИ-агенты через ресурсы MCP, таблица команд
+        строится из реестра при сборке. Три входа: MCP-сервер и JSON-команды для ИИ-маркетологов, публичные <code>llms.txt</code>
+        и медиакит для ассистентов брендов, сервис коротких ссылок с API для ботов.
       </p>
       <nav class="toc" aria-label="Оглавление">
-        {groups.map(([group, items]) => <><p class="kicker">{group}</p><ol>{items.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ol></>)}
+        <ol>
+          {docs.map((d) => (
+            <li>
+              <a href={`#${d.key}`}>{d.title}</a>
+              {d.toc.length > 0 && <ol>{d.toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ol>}
+              {d.key === 'mcp' && <ol><li><a href="#registry">Реестр команд: инструменты, ресурсы, промпты</a></li></ol>}
+            </li>
+          ))}
+        </ol>
       </nav>
     </header>
 
-    <section id="mcp">
-      <h2>MCP для ИИ-маркетологов</h2>
-      <p>
-        Всё, что показывает админка, доступно ИИ-агенту (Claude, Claude Code, Cursor и любой другой клиент MCP) как сервер
-        <strong>Model Context Protocol</strong> по адресу <code>https://daetotyoma.com/mcp</code>. Это не вторая реализация: инструменты MCP —
-        те же команды реестра, что разделы админки и адреса <code>/admin/api/&lt;команда&gt;</code>; добавили команду — она появилась везде.
-        Транспорт — Streamable HTTP: JSON-RPC 2.0 в <code>POST</code>, ответ обычным JSON, без сессий и потока событий.
-      </p>
-      <h3>Подключение</h3>
-      <p>
-        Токен выдаёт Тёма (секрет <code>MCP_TOKENS</code> проекта сайта: несколько токенов через <code>;</code>, у каждого право
-        <code>read</code> или <code>write</code>). Claude Code:
-      </p>
-      <pre><code>claude mcp add --transport http daetotyoma https://daetotyoma.com/mcp --header "Authorization: Bearer ТОКЕН"</code></pre>
-      <p>Cursor и другие клиенты с файлом настроек:</p>
-      <pre><code>&#123; "mcpServers": &#123; "daetotyoma": &#123; "url": "https://daetotyoma.com/mcp", "headers": &#123; "Authorization": "Bearer ТОКЕН" &#125; &#125; &#125; &#125;</code></pre>
-      <p>Проверить без клиента — одним запросом:</p>
-      <pre><code>curl -X POST https://daetotyoma.com/mcp -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" \
-  -d '&#123;"jsonrpc":"2.0","id":1,"method":"tools/call","params":&#123;"name":"behavior","arguments":&#123;"days":7&#125;&#125;&#125;'</code></pre>
-      <h3>Инструменты</h3>
-      <p>
-        Список — из реестра на момент сборки сайта. Право <code>read</code> видит только чтение, <code>write</code> — ещё и запись; удаление
-        ссылок агентам недоступно. Ответ инструмента — резюме и JSON (тот же, что у <code>/admin/api/&lt;команда&gt;</code>), ошибка
-        команды приходит как результат с <code>isError</code>.
-      </p>
-      <div class="scroll wide"><table>
-        <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
-        <tbody>
-        {COMMANDS.filter((c) => c.scope !== 'admin').map((c) => (
-          <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{Object.keys(c.input?.properties || {}).join(', ') || '—'}</td><td>{c.scope === 'read' ? 'чтение' : 'запись'}</td></tr>
-        ))}
-        </tbody>
-      </table></div>
-      <h3>Ресурсы и промпты</h3>
-      <p>Ресурсы — документы из репозитория сайта, чтобы агент понимал поля ответов; промпты — готовые задания.</p>
-      <ul>
-        {RESOURCES.map((r) => <li><code>{r.uri}</code> — {r.title}: {r.description}</li>)}
-      </ul>
-      <ul>
-        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name).join(', ')}.` : ''}</li>)}
-      </ul>
-      <h3>Что спросить у агента</h3>
-      <ul>
-        <li>«Что изменилось на сайте за неделю и какие кнопки работают?» — <code>behavior</code>, <code>links_stats</code>, <code>traffic</code>.</li>
-        <li>«Разбери ролик n23x885» — <code>video</code>, <code>link</code> по его ссылкам, досмотр из <code>behavior</code>.</li>
-        <li>«Сравни рост подписчиков по сетям за месяц» — <code>youtube_analytics</code>, <code>instagram_account</code>, <code>telegram</code>, <code>overview</code>.</li>
-        <li>«Заведи короткую ссылку на этот товар с именем …» — <code>create_link</code> (нужно право <code>write</code>).</li>
-      </ul>
-      <p>
-        Ограничения: большие периоды дают большие ответы (у <code>traffic</code> и <code>behavior</code> берите <code>days</code> по задаче);
-        сервисы отвечают до 25 секунд; после 10 неверных токенов с одного адреса — час ожидания. Личных данных в ответах нет: человек
-        везде — код на сутки. Подробно — <code>docs/MCP.md</code> в репозитории сайта.
-      </p>
-    </section>
-
-    <section id="agents">
-      <h2>JSON, llms.txt и медиакит: входы для агентов без MCP</h2>
-      <p>
-        <strong>Под паролем админки (HTTP Basic, имя любое):</strong> <code>GET /admin/api/</code> — оглавление команд чтения со
-        схемами входа, ресурсами и промптами в JSON; <code>GET /admin/api/&lt;команда&gt;?параметры</code> — любая из них с тем же ответом,
-        что у инструмента MCP. Это один реестр: страница админки, адрес <code>/admin/api/…</code> и инструмент MCP — три представления
-        одной команды. Запись (сократить ссылку, завести ссылки на все видео, обновить ленты, собрать архив) — только через MCP с
-        правом <code>write</code> или формы админки.
-      </p>
-      <p>
-        <strong>Публично, без пароля:</strong> <code>/llms.txt</code> — кто такой Тёма, что на каких страницах, как связаться и где цифры,
-        на языке, который читают ИИ-ассистенты; <code>/media-kit.json</code> — медиакит для машин: аудитория по сетям, просмотры за год,
-        демография из TikTok Studio, фильм, контакты, страницы (собирается при сборке из тех же данных, что главная и «Коллаборации»,
-        у каждой цифры есть источник и дата); разметка schema.org на каждой странице — Person с профилями (<code>sameAs</code>) и
-        числом подписчиков по сетям (<code>InteractionCounter</code>), WebSite, Movie на «Актёрстве».
-      </p>
-    </section>
-
-    <section id="bots">
-      <h2>Боты: лента постов, обновление лент, API ссылок</h2>
-      <ul>
-        <li><strong>Постер новых роликов</strong> читает <code>daetotyoma.com/admin/posts.json</code> (пароль админки) раз в минуту и публикует новые
-        <code>id</code>: один элемент на скетч, новые сверху, только готовые — <code>id</code>, <code>title</code>, <code>cover</code> и <code>links</code> по сетям.
-        Об оформлении поста лента ничего не знает — это знание того, кто отправляет. Бекфил глазами — подраздел «Ленты → Посты» админки.</li>
-        <li><strong>Обновить ленты и пересобрать сайт</strong>: <code>POST /refresh</code> воркера лент (пароль админки, поле <code>platform</code>: сеть или
-        <code>all</code>), ответ JSON; то же делает кнопка «Обновить» в «Лентах» и инструмент MCP <code>refresh</code>.</li>
-        <li><strong>Короткие ссылки</strong>: <code>POST /api/links</code> с токеном бота (глава 5) — найти или создать ссылку на ролик или любой адрес;
-        <code>POST /api/sync</code> — ссылки всем роликам из лент; снимок всех ссылок со сборки — <code>daetotyoma.com/admin/links.json</code> (глава 12).</li>
-        <li><strong>События сайта</strong>: <code>POST /api/events</code> сервиса ссылок принимает только маячок сайта (хосты сайта, без пароля); читать
-        сводку — <code>GET /api/behavior?days=</code> под паролем или команда <code>site</code>.</li>
-      </ul>
-    </section>
-
-    <section id="why">
-      <h2>Глава 1. Зачем нужны короткие ссылки</h2>
-      <p>
-        Тёма выкладывает один и тот же скетч в TikTok, YouTube, Instagram и Telegram, а в описаниях и постах ставит ссылки:
-        на сайт, на другой ролик, на страницу коллаборации. Обычная ссылка ничего не рассказывает: непонятно, нажимал ли её
-        вообще кто-нибудь, из какой сети пришли люди, из каких стран и в какое время.
-      </p>
-      <p>
-        Короткая ссылка решает это одним приёмом. Вместо длинного адреса в пост ставится адрес вида
-        <code>go.daetotyoma.com/snape-tg</code>. Человек нажимает, мгновенно попадает туда, куда нужно, и не замечает ничего, а
-        сервис записывает: когда перешли, откуда, из какой страны и города, с телефона или с компьютера. Главное правило:
-        <strong>у каждого поста в каждой сети своя ссылка</strong>. Тогда сравнение «TikTok против Telegram» или «сторис против
-        описания» становится просто двумя строками в таблице.
-      </p>
-    </section>
-
-    <section id="flow">
-      <h2>Глава 2. Что происходит при переходе</h2>
-      <p>Проследим путь одного нажатия на <code>go.daetotyoma.com/snape-tg</code>.</p>
-      <ol class="steps">
-        <li><strong>Запрос приходит на Cloudflare.</strong> Домен <code>go.daetotyoma.com</code> обслуживает маленькая программа (Cloudflare Worker), которая запускается в ближайшем к человеку дата-центре, поэтому отвечает за десятки миллисекунд.</li>
-        <li><strong>Имя ищется в базе.</strong> Часть адреса после слэша — имя ссылки, <code>snape-tg</code>. Регистр не важен, завершающий слэш отбрасывается. Воркер берёт адрес назначения из базы D1; на минуту он кэшируется, чтобы не ходить в базу на каждый переход.</li>
-        <li><strong>Ответ 302.</strong> Если имя найдено, воркер сразу отвечает перенаправлением на адрес назначения. Если у короткой ссылки были параметры (<code>?utm_source=bio</code>), они добавляются к адресу назначения. Ответ помечен как некэшируемый, поэтому каждый переход доходит до сервиса и попадает в статистику.</li>
-        <li><strong>Запись о переходе пишется после ответа.</strong> Человек уже уходит на TikTok, а воркер в фоне (через <code>waitUntil</code>) сохраняет строку в базу. Ошибка записи на переход не влияет.</li>
-        <li><strong>Неизвестное имя</strong> даёт страницу 404 со ссылкой на сайт. Корень <code>go.daetotyoma.com/</code> отправляет на главную daetotyoma.com.</li>
-      </ol>
-    </section>
-
-    <section id="data">
-      <h2>Глава 3. Что записывается о переходе</h2>
-      <p>Одна строка в таблице <code>clicks</code> на каждое нажатие. Все поля ниже видны в админке, в CSV и в API.</p>
-      <table>
-        <thead><tr><th>Поле</th><th>Что это</th><th>Откуда берётся</th></tr></thead>
-        <tbody>
-          <tr><td><code>ts</code></td><td>время перехода, UTC, ISO 8601</td><td>часы воркера</td></tr>
-          <tr><td><code>slug</code></td><td>имя ссылки</td><td>адрес</td></tr>
-          <tr><td><code>country</code>, <code>region</code>, <code>city</code></td><td>страна (код ISO, например <code>AT</code>), регион и город</td><td>Cloudflare определяет по адресу сети; точность примерно до города</td></tr>
-          <tr><td><code>referrer</code></td><td>хост сайта, с которого перешли (<code>t.me</code>, <code>www.tiktok.com</code>), без пути</td><td>заголовок Referer, если браузер его прислал</td></tr>
-          <tr><td><code>app</code></td><td>приложение-источник: <code>tiktok</code>, <code>instagram</code>, <code>facebook</code>, <code>telegram</code>, <code>youtube</code>, <code>pinterest</code>, <code>x</code>, <code>vk</code>, <code>web</code> (другой сайт), <code>direct</code> (referrer не пришёл)</td><td>по приметам встроенного браузера в User-Agent и по referrer</td></tr>
-          <tr><td><code>device</code></td><td><code>phone</code>, <code>tablet</code>, <code>desktop</code></td><td>User-Agent</td></tr>
-          <tr><td><code>os</code></td><td>iOS, Android, Windows, macOS, Linux, другое</td><td>User-Agent</td></tr>
-          <tr><td><code>lang</code></td><td>первый язык браузера, например <code>ru-RU</code></td><td>заголовок Accept-Language</td></tr>
-          <tr><td><code>bot</code></td><td>1, если это робот предпросмотра (Telegram, WhatsApp, Facebook, поисковики, curl и т. п.)</td><td>User-Agent</td></tr>
-          <tr><td><code>visitor</code></td><td>код человека на сутки: одинаковый у одного человека с одного устройства в этот день, назавтра другой; по нему считаются «разные люди» и повторные нажатия</td><td>хеш от соли, дня, IP и User-Agent; сам IP не сохраняется</td></tr>
-          <tr><td><code>browser</code></td><td>браузер и мажорная версия: <code>Chrome 130</code>, <code>Safari 17</code>, <code>TikTok (встроенный)</code></td><td>User-Agent</td></tr>
-          <tr><td><code>os_version</code>, <code>model</code></td><td>версия ОС (<code>iOS 17.5</code>, <code>Android 14</code>) и модель, если её выдаёт браузер (у Android код модели, у Apple только iPhone/iPad)</td><td>User-Agent</td></tr>
-          <tr><td><code>isp</code>, <code>asn</code></td><td>оператор связи или провайдер и номер его сети</td><td>Cloudflare по адресу сети</td></tr>
-          <tr><td><code>tz</code>, <code>continent</code></td><td>часовой пояс и континент</td><td>Cloudflare по адресу сети</td></tr>
-          <tr><td><code>ref_path</code></td><td>страница, с которой перешли: хост и путь без параметров</td><td>заголовок Referer</td></tr>
-          <tr><td><code>campaign</code></td><td>метка размещения: со страниц сайта — сама страница по referrer (<code>links</code>, <code>home</code>, <code>contact</code>…), иначе из адреса короткой ссылки: <code>?s=story</code>, <code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>, <code>utm_content</code>, <code>src</code>, <code>from</code>, <code>c</code>, <code>p</code></td><td>параметры запроса</td></tr>
-          <tr><td><code>langs</code></td><td>до трёх языков браузера по порядку</td><td>заголовок Accept-Language</td></tr>
-        </tbody>
-      </table>
-      <p>
-        <strong>Что не записывается:</strong> IP-адрес, полная строка User-Agent, куки, имена и аккаунты. По этим данным нельзя узнать,
-        кто именно перешёл, зато видно, откуда, когда, с чего и сколько раз один и тот же человек нажимал в один день. Чтобы узнать
-        «кто», ссылку надо дать конкретному человеку с его меткой: <code>?s=anna</code> — тогда метка и есть ответ.
-      </p>
-      <p>
-        <strong>Про Telegram.</strong> Его приложение открывает ссылки без заголовка Referer, поэтому такие переходы попадают в
-        <code>direct</code>. Это не ошибка, а причина правила из первой главы: ссылка для Telegram должна быть отдельной, тогда
-        источник понятен по самому имени ссылки. Роботы предпросмотра Telegram и других мессенджеров отмечаются как <code>bot</code>
-        и в переходы людей не считаются.
-      </p>
-    </section>
-
-    <section id="admin">
-      <h2>Глава 4. Админка</h2>
-      <p>
-        Подраздел «Аналитика → Ссылки» общей админки сайта: <code>daetotyoma.com/admin/analytics/links/</code>. Браузер спросит имя и
-        пароль: имя любое, пароль — пароль админки. Что на странице:
-      </p>
-      <ul>
-        <li><strong>Форма «Найти или создать»:</strong> адрес назначения (только <code>http</code> или <code>https</code>), своё имя (необязательно: латиница, цифры, дефис),
-        заметка. Ролик получает хешевое имя, одно на ролик (глава 11); чужой адрес — бренд и четыре знака, понятнее — своё имя.</li>
-        <li><strong>Переходы за период:</strong> 7, 30, 90, 365 дней и всё время — итоги, по дням и часам суток, день недели × час (Вена), срезы по сетям,
-        приложениям-источникам, странам, городам, устройствам, ОС, браузерам, операторам, языкам, меткам и сайтам-источникам, самые кликаемые ссылки.</li>
-        <li><strong>Все ссылки:</strong> по 100 на странице, с накопленным портретом каждой (разные люди, главный источник и страна с долей, доля телефонов,
-        последний переход), поиск по имени, заметке и адресу, удаление. Переходы при удалении остаются в архиве.</li>
-        <li><strong>Страница ссылки:</strong> те же срезы по одной ссылке, «сколько ссылка живёт» (через сколько после создания приходят переходы),
-        последние переходы по одному — свёрнутым списком.</li>
-        <li><strong>Выгрузки и JSON:</strong> <code>/admin/analytics/links.csv</code> — все переходы, <code>/admin/analytics/links/имя.csv</code> — переходы одной ссылки,
-        <code>/admin/links.json</code> — снимок всех ссылок со сборки сайта (глава 12); <code>/admin/api/links</code>, <code>/admin/api/links_stats?days=30</code>,
-        <code>/admin/api/link?name=имя</code>, <code>/admin/api/clicks?slug=имя</code>.</li>
-      </ul>
-    </section>
-
-    <section id="api">
-      <h2>Глава 5. API для ботов</h2>
-      <p>
-        Сценарий: вышло новое видео, бот публикует посты и хочет в каждый вставить свою короткую ссылку. Для этого есть четыре запроса.
-        Все они живут под <code>{GO}/api/links</code>, отвечают JSON и требуют заголовок
-        <code>Authorization: Bearer ТОКЕН</code>, где токен — секрет воркера <code>API_TOKEN</code>. Пароль админки тоже подходит
-        (обычная Basic-авторизация), но для ботов лучше отдельный токен: его можно сменить, не трогая пароль.
-      </p>
-      <table>
-        <thead><tr><th>Запрос</th><th>Что делает</th><th>Ответ</th></tr></thead>
-        <tbody>
-          <tr><td><code>POST /api/links</code></td><td>создать ссылку; тело JSON <code>{'{'}"url", "slug"?, "note"?, "reuse"?{'}'}</code></td><td><code>201</code> создана, <code>200</code> уже была или обновлена; объект ссылки с полем <code>short</code></td></tr>
-          <tr><td><code>GET /api/links</code></td><td>все ссылки с переходами</td><td><code>{'{'}generated_at, links: [{'{'}short, slug, url, note, source, created_at, clicks, week, bots, last{'}'}]{'}'}</code></td></tr>
-          <tr><td><code>GET /api/links?url=…</code></td><td>найти ссылку на этот ролик, не создавая</td><td>ссылка с <code>existing: true</code> или <code>404</code></td></tr>
-          <tr><td><code>GET /api/links/имя</code></td><td>сводка по одной ссылке</td><td>ссылка плюс <code>clicks, bots, first, last, by_day, by_app, by_country, by_device</code></td></tr>
-          <tr><td><code>DELETE /api/links/имя</code></td><td>удалить ссылку и её статистику</td><td><code>{'{'}"deleted": "имя"{'}'}</code></td></tr>
-          <tr><td><code>GET /api/clicks</code></td><td>последние переходы по всем ссылкам со всеми полями главы 3, новые первыми; фильтры <code>?slug=</code>, <code>?platform=tiktok</code>, <code>?app=telegram</code>, <code>?country=AT</code>, <code>?visitor=</code>, <code>?since=</code>, <code>?before=</code> (страница дальше: в ответе <code>next</code>), <code>?bots=1</code>, <code>?limit=</code> до 1000</td><td><code>&#123;"clicks": [...], "next": "…"&#125;</code></td></tr>
-          <tr><td><code>GET /api/stats?days=30</code></td><td>сводка по всем ссылкам за период: итоги (переходы, разные люди, ссылки, роботы), по дням и часам по Вене, день недели × час, срезы по сетям, источникам, странам, городам, устройствам, ОС, браузерам, операторам, языкам, меткам и сайтам, самые кликаемые ссылки</td><td>JSON</td></tr>
-        </tbody>
-      </table>
-      <h3>Поля запроса на создание</h3>
-      <ul>
-        <li><code>url</code> — обязательно, адрес назначения, только <code>http</code> или <code>https</code>.</li>
-        <li><code>slug</code> — имя ссылки; те же правила, что в админке. Имена <code>api</code> и <code>_admin</code> заняты.</li>
-        <li><code>note</code> — заметка, до 120 знаков.</li>
-        <li><code>reuse</code> — по умолчанию <code>true</code>: если имя не задано и на этот ролик ссылка уже есть (в любой форме адреса, см. главу 11), вернётся она с полем <code>"existing": true</code>, чтобы один ролик не плодил ссылки при повторных запусках бота. <code>false</code> — создать отдельную ссылку на то же место.</li>
-      </ul>
-      <h3>Ошибки</h3>
-      <p>
-        <code>400</code> с полем <code>error</code> — плохой адрес или имя; <code>401</code> — нет или неверный токен; <code>404</code> — нет такой
-        ссылки; <code>405</code> — неподходящий метод. Тексты ошибок на русском, их можно показывать в логе бота как есть.
-      </p>
-    </section>
-
-    <section id="examples">
-      <h2>Глава 6. Примеры: curl, Node.js, Python</h2>
-      <p>Создать ссылку для поста в Telegram:</p>
-      <pre><code>curl -X POST {GO}/api/links \
-  -H "Authorization: Bearer $API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '&#123;"url":"https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502","slug":"snape-tg","note":"Telegram, Снейп, 20.11"&#125;'</code></pre>
-      <p>Ответ:</p>
-      <pre><code>&#123;
- "short": "{GO}/snape-tg",
- "slug": "snape-tg",
- "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
- "note": "Telegram, Снейп, 20.11",
- "created_at": "2026-11-20T09:15:03.000Z",
- "updated": false
-&#125;</code></pre>
-      <p>То же на Node.js (18 и новее, без библиотек):</p>
-      <pre><code>const res = await fetch('{GO}/api/links', &#123;
-  method: 'POST',
-  headers: &#123; Authorization: `Bearer $&#123;process.env.API_TOKEN&#125;`, 'Content-Type': 'application/json' &#125;,
-  body: JSON.stringify(&#123; url: videoUrl, slug: `$&#123;topic&#125;-tg`, note: `Telegram, $&#123;topic&#125;` &#125;),
-&#125;);
-const link = await res.json();
-if (!res.ok) throw new Error(link.error);
-console.log(link.short); // вставить в пост</code></pre>
-      <p>И на Python:</p>
-      <pre><code>import os, requests
-
-r = requests.post(
-    "{GO}/api/links",
-    headers=&#123;"Authorization": f"Bearer &#123;os.environ['API_TOKEN']&#125;"&#125;,
-    json=&#123;"url": video_url, "slug": f"&#123;topic&#125;-ig", "note": f"Instagram, &#123;topic&#125;"&#125;,
-    timeout=10,
-)
-r.raise_for_status()
-print(r.json()["short"])</code></pre>
-      <p>Проверить, как дела у ссылки:</p>
-      <pre><code>curl -H "Authorization: Bearer $API_TOKEN" {GO}/api/links/snape-tg</code></pre>
-      <p>
-        В ответе <code>by_day</code> — переходы по дням за последние 30 дней (даты в UTC), <code>by_app</code> — по источникам,
-        <code>by_country</code> — десять стран с наибольшим числом переходов, <code>by_device</code> — телефоны, планшеты и компьютеры.
-      </p>
-    </section>
-
-    <section id="naming">
-      <h2>Глава 7. Как называть ссылки</h2>
-      <p>
-        Имя ссылки — единственное, что видит человек, поэтому оно должно быть коротким и не стыдным, а для статистики — говорящим.
-        Удобная схема: <code>тема-сеть</code>, где тема — слово из названия скетча, а сеть — двухбуквенный код:
-        <code>tt</code> TikTok, <code>ig</code> Instagram, <code>yt</code> YouTube, <code>tg</code> Telegram, <code>bio</code> ссылка в профиле.
-        Например <code>snape-tt</code>, <code>snape-ig</code>, <code>snape-tg</code>. Дату и подробности лучше писать в заметку, а не в имя.
-      </p>
-      <p>
-        Если бот создаёт ссылки сам, пусть делает это один раз на публикацию и с заданным именем: повторный запрос с тем же именем
-        просто обновит адрес, а запрос без имени на тот же адрес вернёт уже существующую ссылку.
-      </p>
-    </section>
-
-    <section id="limits">
-      <h2>Глава 8. Ограничения и цифры</h2>
-      <ul>
-        <li>Имя ссылки — до 40 знаков, только латиница, цифры и дефис; заметка — до 120 знаков.</li>
-        <li>Адрес назначения кэшируется на минуту в каждом дата-центре Cloudflare: после изменения адреса старый может отдаваться ещё до минуты.</li>
-        <li>На странице ссылки таблицы считаются по последним 5 000 переходам; итоги и выгрузки — по всем.</li>
-        <li>Записи о переходах хранятся бессрочно: личных данных в них нет, а история нужна для аналитики.</li>
-        <li>Бесплатного плана Cloudflare хватает с большим запасом: сотни тысяч переходов в день и миллионы чтений базы.</li>
-        <li>Ссылки нигде не кэшируются как редиректы (ответ 302 с запретом кэширования), поэтому каждый переход попадает в статистику.</li>
-      </ul>
-    </section>
-
-    <section id="privacy">
-      <h2>Глава 9. Приватность и безопасность</h2>
-      <p>
-        Сервис создан так, чтобы ничего лишнего не знать: ни IP, ни полного отпечатка браузера, ни куки. Страна и город берутся у
-        Cloudflare и хранятся как есть, без адреса сети. Об этом сказано в политике конфиденциальности сайта. Админка и API закрыты
-        паролем и токеном, которые хранятся только в секретах воркера; соединение только по HTTPS. Адрес назначения может быть лишь
-        <code>http</code> или <code>https</code>, поэтому через сервис нельзя открыть что-то кроме обычной веб-ссылки. Все запросы к базе
-        параметризованы, всё, что выводится на страницы, экранируется.
-      </p>
-    </section>
-
-    <section id="ops">
-      <h2>Глава 10. Развёртывание и обслуживание</h2>
-      <ol class="steps">
-        <li>В Cloudflare создаётся база D1 с именем <code>daetotyoma-go</code>; её идентификатор вписывается в <code>workers/go/wrangler.toml</code>. Таблицы воркер создаёт сам при первом запросе.</li>
-        <li>Воркер разворачивается из репозитория: проект Workers с корневой папкой <code>workers/go</code> и командой <code>npx wrangler deploy</code>, либо вручную той же командой. Домен <code>go.daetotyoma.com</code> подключается из настроек воркера автоматически.</li>
-        <li>Секреты воркера: <code>DASHBOARD_PASSWORD</code> для админки и <code>API_TOKEN</code> для ботов. Оба — длинные случайные строки.</li>
-        <li>Раз в сутки по расписанию воркер чистит только старые записи о неверных попытках входа; переходы не удаляются.</li>
-        <li>Локально сервис запускается командой <code>npx wrangler dev</code> в папке <code>workers/go</code>; пароль и токен для разработки лежат в файле <code>.dev.vars</code>, который не попадает в репозиторий.</li>
-      </ol>
-    </section>
-
-    <section id="auto">
-      <h2>Глава 11. Одна ссылка на одно видео: найти или создать</h2>
-      <p>
-        Сервис работает в две стороны. Если на ролик уже есть короткая ссылка, он отдаёт её — так в постах, сторис и на афишах
-        всегда один и тот же знакомый адрес, и людям не страшно по нему нажимать. Если ссылки ещё нет, он создаёт её сразу,
-        за один запрос, без ожидания: это нужно, когда ролик только вышел или когда ссылка нужна под QR-код прямо сейчас.
-      </p>
-      <h3>Как сервис понимает, что это одно и то же видео</h3>
-      <p>
-        Адрес разбирается до «сеть + идентификатор ролика», и этот ключ (<code>source</code>) уникален в базе. Поэтому все
-        варианты адреса одного ролика ведут к одной ссылке:
-      </p>
-      <table>
-        <thead><tr><th>Как пришёл адрес</th><th>Ключ</th><th>Куда ведёт ссылка</th></tr></thead>
-        <tbody>
-          <tr><td><code>tiktok.com/@da_eto_tyoma/video/7709914477419924758?utm_campaign=…</code>, <code>vm.tiktok.com/…</code></td><td><code>tiktok:7709914477419924758</code></td><td><code>https://www.tiktok.com/@da_eto_tyoma/video/7709914477419924758</code>, без utm</td></tr>
-          <tr><td><code>youtube.com/watch?v=9eZ2CS-4Q84</code>, <code>youtu.be/9eZ2CS-4Q84?si=…</code>, <code>youtube.com/shorts/…</code></td><td><code>youtube:9eZ2CS-4Q84</code></td><td><code>youtube.com/watch?v=…</code> (для shorts — <code>youtube.com/shorts/…</code>)</td></tr>
-          <tr><td><code>instagram.com/reels/Df7fziwE-_k/</code>, <code>instagram.com/reel/Df7fziwE-_k/?igsh=…</code></td><td><code>instagram:Df7fziwE-_k</code></td><td><code>https://www.instagram.com/reel/Df7fziwE-_k/</code></td></tr>
-          <tr><td><code>at.pinterest.com/pin/1010354497683207975/</code>, <code>pin.it/…</code></td><td><code>pinterest:1010354497683207975</code></td><td><code>https://www.pinterest.com/pin/1010354497683207975/</code></td></tr>
-          <tr><td>любой другой адрес: страница сайта, канал, ссылка для QR-кода</td><td><code>url:</code> + адрес без трекинговых параметров</td><td>адрес как есть</td></tr>
-        </tbody>
-      </table>
-      <h3>Имя новой ссылки</h3>
-      <p>
-        Для ролика имя — чистая функция от сети и идентификатора, без названия, даты и истории: папка сети и первые семь знаков
-        SHA-256 от строки <code>сеть:id</code> алфавитом без похожих знаков (0, 1, i, l, o): <code>tiktok/n23x885</code>,
-        <code>youtube/jt5ukdv</code>, <code>instagram/zdfv3tc</code>, <code>pinterest/h9krd6e</code>; публично — только <code>tiktok.daetotyoma.com/n23x885</code>:
-        важен только код, он уникален по всей базе, а слово впереди лишь говорит, куда ведёт, и необязательно (<code>go.daetotyoma.com/n23x885</code>,
-        любой поддомен и любое слово перед кодом принимаются). Переименуйте ролик, удалите соседние,
-        потеряйте базу — имя выйдет тем же; поэтому его можно опубликовать раньше, чем ссылка заведена: неизвестное имя такого вида сервис сам
-        находит среди роликов лент и заводит. Совпадение двух хешей возможно только внутри одной сети и крайне маловероятно; тогда имя на знак
-        длиннее. По слову впереди сразу видно, куда ведёт ссылка.
-        Чужой адрес (магазин, канал, страница, QR) получает имя из бренда и четырёх знаков хеша от адреса: <code>amazon-k7mq</code>; что внутри
-        адреса, не угадать, поэтому понятное имя лучше задать самому. Своё имя всегда можно задать в запросе —
-        тогда создаётся отдельная ссылка на то же место (например <code>sneyp-qr</code> для афиши), а в ответе поле <code>canonical</code>
-        подскажет имя основной. Старые имена из названий (<code>tt-…</code>) при синхронизации заменяются хешевыми: без переходов удаляются, с переходами остаются ради истории.
-      </p>
-      <h3>В запросах</h3>
-      <ul>
-        <li><code>POST /api/links</code> с одним полем <code>url</code> — найти или создать: в ответе <code>"existing": true</code>, если ссылка уже была.</li>
-        <li><code>GET /api/links?url=…</code> — только найти, без создания: <code>200</code> со ссылкой или <code>404</code>.</li>
-        <li>Форма в админке делает то же самое: кнопка «Найти или создать».</li>
-        <li><code>POST /api/sync</code> и кнопка «Завести ссылки на все видео» — бекфил: хешевое имя каждому ролику из лент; ролик со старым именем получает хешевую основную ссылку, старое имя без переходов удаляется, с переходами остаётся. В ответе <code>created</code>, <code>renamed</code>, <code>updated</code>, <code>removed</code>.</li>
-      </ul>
-      <p>
-        В подразделе «Ролики» админки (<code>daetotyoma.com/admin/analytics/videos/</code>) у каждого видео показываются его короткие ссылки по сетям и
-        число переходов, а в выгрузках <code>videos.csv</code> и <code>videos.json</code> есть колонки с короткой ссылкой и переходами.
-      </p>
-    </section>
-
-    <section id="restore">
-      <h2>Глава 12. Восстановление: имена, адреса по id и снимки</h2>
-      <p>
-        Короткая ссылка, разосланная по постам, должна жить вечно, даже если база сервиса пропадёт. Для этого три слоя защиты.
-      </p>
-      <ol class="steps">
-        <li><strong>Имена детерминированы.</strong> Имя ролика считается из сети и идентификатора (глава 7), поэтому сервис, запущенный с
-          пустой базой, при кнопке «Завести ссылки на все видео» выдаст ровно те же имена, а неизвестное имя находит среди роликов лент сам.
-          Имена чужих адресов считаются из бренда и хеша адреса, без порядковых номеров.</li>
-        <li><strong>Снимок в каждой сборке сайта.</strong> При сборке сайт сохраняет полный список ссылок (имя, адрес, заметка, ключ ролика,
-          дата) в <code>daetotyoma.com/admin/links.json</code>; у Cloudflare Pages хранится история деплоев, так что копия есть за любой
-          день. Восстановить базу — один запрос: <code>POST /api/import</code> с этим JSON, добавятся только отсутствующие имена,
-          существующие не тронутся. Плюс у базы D1 есть встроенный откат на любую минуту за последние 30 дней.</li>
-      </ol>
-      <pre><code>curl -X POST {GO}/api/import -H "Authorization: Bearer $API_TOKEN" \
-  -H "Content-Type: application/json" --data-binary @links.json</code></pre>
-      <p>
-        Переходы при этом тоже на месте: сервис никогда их не удаляет, а выгрузка <code>/admin/analytics/links.csv</code> даёт полную историю
-        для своих таблиц.
-      </p>
-    </section>
-
-    <section id="other">
-      <h2>Приложение. Ленты, посещаемость, поведение, посты</h2>
-      <p>
-        <strong>Ленты соцсетей.</strong> Воркер <code>social.daetotyoma.com</code> раз в сутки забирает у TikTok, YouTube, Instagram и
-        Pinterest список публикаций со статистикой (у Instagram — ещё инсайты аккаунта: охват, просмотры профиля, клики по ссылке в био и
-        подписчики по дням), а у публичного канала Telegram — подписчиков и посты с просмотрами (без входа; у поста полный текст, html и
-        <code>links</code> — ссылки текста, превью и кнопок с пометкой <code>short</code>, ведёт ли ссылка на daetotyoma.com), и отдаёт их сборке
-        сайта как <code>/tiktok/feed.json</code>, <code>/youtube/feed.json</code>, <code>/instagram/feed.json</code>, <code>/pinterest/feed.json</code>,
-        <code>/telegram/feed.json</code>; у каждой ленты есть <code>history</code> — подписчики по дням; состояние — <code>/status</code>.
-        Когда задан секрет <code>FEED_TOKEN</code>, эти адреса требуют заголовок <code>Authorization: Bearer</code>. Кнопка «Обновить» на
-        админке сайта делает <code>POST /refresh</code>: синхронизация и пересборка сайта.
-      </p>
-      <p>
-        <strong>Данные сайта.</strong> Админка <code>daetotyoma.com/admin/</code> (Обзор; Ленты — все ленты системы с адресами и цепочками «откуда берётся», подраздел «Посты»; Аналитика: Рост, Аудитория, Ролики, Сайт, Ссылки; Документация) показывает все видео по сетям; те же данные отдаются как
-        <code>/admin/videos.json</code> и <code>/admin/videos.csv</code>: один скетч — одна запись, копии по сетям собраны вместе, с просмотрами,
-        лайками, комментариями и хештегами. Обновляются при каждой сборке сайта. Все разделы берут данные из одного реестра команд, и любая
-        команда чтения отдаётся как JSON под паролем админки: <code>GET /admin/api/&lt;команда&gt;?параметры</code> — <code>feeds</code>, <code>growth</code>, <code>audience</code>, <code>site</code>, <code>overview</code>,
-        <code>videos</code> (фильтры <code>q</code>, <code>platform</code>, <code>year</code>, <code>kind</code>, <code>limit</code>), <code>video</code> (по названию, id,
-        адресу или коду короткой ссылки), <code>posts_feed</code>, <code>links_stats</code>, <code>links</code>, <code>link</code>, <code>clicks</code>,
-        <code>links_backup</code>, <code>traffic</code>, <code>behavior</code>, <code>visitor</code>, <code>youtube_analytics</code>, <code>telegram</code>,
-        <code>instagram_account</code>, <code>audience_snapshot</code>; где есть период — параметр <code>days</code>.
-      </p>
-      <p>
-        <strong>Посещаемость сайта.</strong> Сервис коротких ссылок хранит и архив трафика daetotyoma.com: каждую ночь он забирает у
-        Cloudflare статистику за последние дни и складывает её по дням навсегда — серверные запросы (все, 100 %) и Web Analytics
-        (живые люди по маячку), а также адреса, по которым сайт отвечал «не найдено». <code>GET /api/traffic?days=30</code> отдаёт дни, итоги и сводки за окно, <code>POST /api/traffic/sync</code>
-        запускает сбор; в админке — подраздел «Сайт» (<code>/admin/analytics/site/</code>) с выгрузкой всего архива <code>/admin/analytics/site.csv</code>. Авторизация та же, что у API ссылок.
-      </p>
-      <p>
-        <strong>Поведение на сайте.</strong> На страницах сайта стоит свой маячок: он шлёт в тот же сервис события «страница открыта»
-        (с меткой источника из адреса и размером экрана), «нажали на ссылку или кнопку», «ушли со страницы» (активное время и глубина
-        прокрутки) и «ролик в плеере» (запуск и рубежи досмотра 25/50/75/100 % для TikTok и YouTube) — <code>POST /api/events</code> без
-        пароля, только с хостов сайта. Сервис дописывает страну, регион, город, часовой пояс, язык, приложение-источник, устройство и
-        браузер. Сводка — <code>GET /api/behavior?days=30</code>: итоги, визиты (отказы, страниц за визит, входные и выходные страницы,
-        пути), страницы, кнопки, цели и конверсии, люди по коротким ссылкам, битые адреса, досмотр роликов, срезы и люди;
-        <code>GET /api/behavior/visitor/код</code> — все события одного человека за его сутки; оба под паролем, в админке это подраздел
-        «Сайт». Человек здесь — тот же код на сутки, что и у переходов.</p>
-      <p>
-        <strong>Лента постов о новых роликах.</strong> <code>daetotyoma.com/admin/posts.json</code> (пароль админки): один элемент на скетч,
-        новые сверху, только готовые — <code>id</code>, <code>title</code>, <code>cover</code> и <code>links</code> по сетям с именами из главы 7.
-        Ничего об оформлении поста в ленте нет: это знание того, кто отправляет. Бекфил по всем роликам — подраздел «Ленты → Посты» админки.
-      </p>
-    </section>
+    {docs.map((d) => (
+      <>
+        <section id={d.key} class="md">
+          <p class="kicker"><code>{d.file}</code> · ресурс MCP <code>{d.uri}</code></p>
+          <Fragment set:html={d.html} />
+        </section>
+        {d.key === 'mcp' && (
+          <section id="registry">
+            <h2>Реестр команд: инструменты, ресурсы, промпты</h2>
+            <p>
+              Из <code>functions/_lib/commands.mjs</code> на момент сборки сайта. Одна команда — три представления: страница админки,
+              <code>GET /admin/api/&lt;команда&gt;</code> под паролем и инструмент MCP. Право <code>read</code> видит только чтение,
+              <code>write</code> — ещё и запись; <code>delete_link</code> агентам недоступна.
+            </p>
+            <div class="scroll wide" tabindex="0"><table>
+              <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
+              <tbody>
+                {COMMANDS.map((c) => (
+                  <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{params(c).join(', ') || '—'}</td><td>{scopeName(c.scope)}</td></tr>
+                ))}
+              </tbody>
+            </table></div>
+            <h3>Ресурсы</h3>
+            <ul>
+              {RESOURCES.map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
+            </ul>
+            <h3>Промпты</h3>
+            <ul>
+              {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
+            </ul>
+          </section>
+        )}
+      </>
+    ))}
   </article>
     </main>
   </body>
 </html>
 
-<style>
-  /* Общий вид админки — из functions/_lib/html.mjs; здесь только раскладка «книги»: колонка, оглавление, главы. */
-  .doc { max-width: 860px; min-width: 0; margin: 0 auto; padding: 8px 0 40px; display: flex; flex-direction: column; gap: 34px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
-  .kicker { margin: 0; font-weight: 800; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
+<style is:global>
+  .doc { display: flex; flex-direction: column; gap: 40px; max-width: 920px; min-width: 0; }
+  .head .kicker { margin: 0; }
   h1 { margin: 6px 0 0; }
   .lead { margin-top: 12px; font-size: 16px; }
   h2 { font-size: 20px; margin: 0 0 4px; scroll-margin-top: 24px; }
-  h3 { font-size: 16px; color: var(--ink); margin: 16px 0 4px; }
+  h3 { font-size: 16px; color: var(--ink); margin: 16px 0 4px; scroll-margin-top: 24px; }
+  h4 { font-size: 15px; color: var(--ink); margin: 12px 0 2px; }
   section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   section > * { min-width: 0; max-width: 100%; }
+  section.md .kicker { margin: 0 0 -4px; }
   p { margin: 0; }
   ul, ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
-  .steps li { padding-left: 4px; }
-  /* Таблица инструментов MCP листается вбок (.scroll.wide), поэтому имена команд не ломаем по буквам общим overflow-wrap */
-  #mcp table td:first-child, #mcp table code { white-space: nowrap; }
-  #mcp table td { min-width: 0; }
+  li > p { display: inline; }
+  li > pre { margin-top: 6px; }
+  /* Имена команд и адреса в таблицах не ломаем по буквам: таблицы листаются вбок (.scroll.wide) */
+  .doc table td:first-child code, #registry table td:first-child { white-space: nowrap; }
+  .doc table td { min-width: 0; }
+  /* длинные адреса и имена в тексте переносятся где угодно, иначе на 390px появляется горизонтальная прокрутка */
+  .md p code, .md li code { overflow-wrap: anywhere; }
   .toc { margin-top: 18px; padding: 14px 18px; border: 2px solid var(--ink); background: var(--white); }
   .toc ol { gap: 3px; font-size: 14px; }
+  .toc ol ol { margin: 3px 0 6px; padding-left: 1.2em; font-size: 13px; }
   .toc a { color: var(--ink); text-decoration: none; }
   .toc a:hover { color: var(--red); text-decoration: underline; }
   .doc pre { margin: 2px 0; padding: 12px 14px; word-break: normal; overflow-x: auto; font-size: 13px; line-height: 1.5; }
-  .doc pre code { background: transparent; padding: 0; font-size: inherit; }
+  .doc pre code { background: transparent; padding: 0; font-size: inherit; white-space: pre; }
   .doc table { font-size: 14px; }
+  .doc blockquote { margin: 0; padding: 0 0 0 14px; border-left: 3px solid var(--slot); color: var(--muted); }
   @media (max-width: 700px) {
     .doc { gap: 28px; }
-    .doc table { display: block; overflow-x: auto; }
+    /* широким таблицам документов — место для колонок, иначе строки вытягиваются в столбик; листаются вбок */
+    .md .scroll.wide table { min-width: 680px; }
   }
 </style>

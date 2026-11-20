@@ -357,7 +357,8 @@ export const COMMANDS = [
   },
 ];
 
-// ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts) ----------
+// ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts)
+// и в этом же порядке рендерятся на /developers/ (src/pages/developers.astro): markdown — единственный источник, страница — зеркало ----------
 export const RESOURCES = [
   { uri: "docs://analytics", name: "analytics", key: "analytics", file: "docs/ANALYTICS.md", mimeType: "text/markdown", title: "Аналитика: что меряем, где смотреть, что ещё можно вытащить",
     description: "Все источники цифр и где они в админке, свой маячок поведения (события, визиты, цели, досмотр роликов), архив Cloudflare, что осталось добрать и что вытащить нельзя, как читать цифры (люди — код на сутки)." },
@@ -368,7 +369,11 @@ export const RESOURCES = [
   { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и лента постов",
     description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, лента постов о новых роликах." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",
-    description: "Как подключиться, права токенов, список инструментов, ресурсов и промптов, ограничения и приватность." },
+    description: "Как подключиться, права токенов, где список инструментов, ресурсов и промптов, что спросить у агента, ограничения и приватность." },
+  { uri: "docs://golinks", name: "golinks", key: "golinks", file: "workers/go/README.md", mimeType: "text/markdown", title: "Короткие ссылки go.daetotyoma.com",
+    description: "Сервис коротких ссылок: что происходит при переходе и что о нём записывается, одна ссылка на одно видео и имена ссылок, API для ботов с примерами, архив посещаемости и события маячка (так считают links, link, clicks, traffic, behavior)." },
+  { uri: "docs://social", name: "social", key: "social", file: "workers/social/README.md", mimeType: "text/markdown", title: "Воркер лент social.daetotyoma.com",
+    description: "Как подключены сети и откуда ленты: адреса воркера, расписание синхронизаций и проверки свежих роликов, что отдаёт каждая сеть, история подписчиков, Telegram без входа." },
 ];
 
 const n = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.round(x) : d; };

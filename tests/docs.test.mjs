@@ -1,0 +1,67 @@
+// Документация — один источник (docs/DECISIONS.md, 20.11.2026): markdown в репозитории, /developers/ и ресурсы MCP — его зеркала.
+// Проверяет, что каждый документ из RESOURCES реестра существует, начинается с заголовка и не содержит генерируемых блоков,
+// а в developers.astro нет собственного текста о сервисах — только рендер файлов и таблица реестра. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { RESOURCES, COMMANDS, PROMPTS } from '../functions/_lib/commands.mjs';
+
+const root = new URL('../', import.meta.url);
+const read = (p) => fs.readFileSync(new URL(p, root), 'utf8');
+
+test('каждый ресурс MCP — существующий markdown с заголовком первого уровня и описанием', () => {
+  assert.ok(RESOURCES.length >= 5);
+  for (const r of RESOURCES) {
+    assert.ok(fs.existsSync(new URL(r.file, root)), `${r.file} нет в репозитории`);
+    const text = read(r.file);
+    assert.match(text, /^# \S/, `${r.file} должен начинаться с «# Заголовок»`);
+    assert.ok(/^## /m.test(text), `${r.file}: нет ни одного раздела «## …» для оглавления`);
+    assert.match(r.uri, /^docs:\/\/[a-z]+$/);
+    assert.equal(r.key, r.uri.slice('docs://'.length));
+    assert.ok(r.title && r.description.length > 40, `${r.uri}: нужны title и описание для агента`);
+  }
+  assert.equal(new Set(RESOURCES.map((r) => r.key)).size, RESOURCES.length, 'ключи ресурсов уникальны');
+});
+
+test('README воркеров — ресурсы MCP: книга о ссылках слита в workers/go/README.md', () => {
+  const files = RESOURCES.map((r) => r.file);
+  assert.ok(files.includes('workers/go/README.md'));
+  assert.ok(files.includes('workers/social/README.md'));
+  const go = read('workers/go/README.md');
+  for (const h of ['Что происходит при переходе', 'Что записывается о переходе', 'API', 'Примеры: curl, Node.js, Python', 'Восстановление и хранение', 'Деплой']) {
+    assert.ok(go.includes(`## ${h}`), `workers/go/README.md: нет раздела «${h}»`);
+  }
+});
+
+test('в документах нет генерируемых блоков и ссылок на упразднённый npm run mcp-doc', () => {
+  for (const f of [...RESOURCES.map((r) => r.file), 'AGENTS.md', 'README.md', 'docs/ADMIN.md', 'docs/DEPLOY.md']) {
+    const text = read(f);
+    assert.ok(!text.includes('registry:start'), `${f}: сгенерированный блок реестра — таблица строится на /developers/ из кода`);
+    assert.ok(!text.includes('mcp-doc'), `${f}: упоминает npm run mcp-doc`);
+  }
+  assert.ok(!fs.existsSync(new URL('scripts/mcp-doc.mjs', root)));
+  assert.ok(!JSON.parse(read('package.json')).scripts['mcp-doc']);
+});
+
+test('developers.astro — рендерер markdown и реестра, без собственного текста о сервисах', () => {
+  const src = read('src/pages/developers.astro');
+  assert.ok(src.includes("import.meta.glob"), 'страница собирает документы import.meta.glob');
+  assert.ok(src.includes('RESOURCES') && src.includes('COMMANDS') && src.includes('PROMPTS'));
+  assert.ok(src.includes('compiledContent'));
+  // В шаблоне не должно быть глав и описаний API руками: только разметка страницы, оглавление и таблица из реестра
+  const template = src.slice(src.indexOf('---', 3) + 3, src.indexOf('<style'));
+  for (const marker of ['Глава ', '/api/links', 'waitUntil', 'FEED_TOKEN', 'posts.json']) {
+    assert.ok(!template.includes(marker), `developers.astro описывает сервисы сам («${marker}») — это место markdown`);
+  }
+});
+
+test('реестр: у каждой команды название, описание, право и схема входа', () => {
+  for (const c of COMMANDS) {
+    assert.match(c.name, /^[a-z_]+$/);
+    assert.ok(c.title && c.description.length > 30, `${c.name}: нужны title и description`);
+    assert.ok(['read', 'write', 'admin'].includes(c.scope), `${c.name}: scope`);
+    assert.equal(typeof c.run, 'function');
+  }
+  assert.equal(new Set(COMMANDS.map((c) => c.name)).size, COMMANDS.length);
+  for (const p of PROMPTS) assert.equal(typeof p.text, 'function', `${p.name}: text()`);
+});
