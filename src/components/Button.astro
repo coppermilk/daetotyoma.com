@@ -1,7 +1,7 @@
 ---
 /** Кнопка эталона: квадратная, фон --ink, белый текст капсом, стрелка наружу (SVG, не символ: символ ↗ телефоны рисуют эмодзи), при наведении --red. Высота не меньше 48px. */
 import Arrow from './Arrow.astro';
-interface Props { href: string; external?: boolean; arrow?: boolean; class?: string }
+interface Props { href: string; external?: boolean; arrow?: boolean; class?: string; referrerpolicy?: astroHTML.JSX.AnchorHTMLAttributes['referrerpolicy'] }
 const { href, external = false, arrow = true, class: className, ...rest } = Astro.props;
 ---
 <a

@@ -27,6 +27,7 @@ const empty = {
   instagram: { fetched_at: null, user: null, items: [] },
   pinterest: { fetched_at: null, user: null, boards: [] },
   youtube: { fetched_at: null, channel: null, items: [] },
+  telegram: { fetched_at: null, channel: null, subscribers: null, posts: [] },
 };
 
 async function keepOld(platform, reason) {
@@ -102,14 +103,14 @@ const saveIgThumbs = (feed) =>
     apply: (i, r) => { i.thumbnail_src = r?.src ?? null; i.thumbnail_width = r?.width ?? null; i.thumbnail_height = r?.height ?? null; },
   });
 
-for (const platform of ["instagram", "pinterest", "youtube"]) {
+for (const platform of ["instagram", "pinterest", "youtube", "telegram"]) {
   try {
     const feed = await fetchFeed(platform);
     if (platform === "pinterest") await savePinImages(feed);
     if (platform === "instagram") await saveIgThumbs(feed);
     await fs.mkdir(DATA_DIR, { recursive: true });
     await fs.writeFile(path.join(DATA_DIR, `${platform}.json`), JSON.stringify(feed, null, 2));
-    const count = platform === "pinterest" ? feed.boards.reduce((s, b) => s + b.pins.length, 0) : feed.items.length;
+    const count = platform === "pinterest" ? feed.boards.reduce((s, b) => s + b.pins.length, 0) : platform === "telegram" ? (feed.posts || []).length : feed.items.length;
     log(`${platform}: ${count} элементов, данные от ${feed.fetched_at}`);
   } catch (err) {
     await keepOld(platform, err.message);

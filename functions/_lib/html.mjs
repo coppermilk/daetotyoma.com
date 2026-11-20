@@ -75,7 +75,7 @@ ol.top{padding-left:1.4em;margin:0}ol.top li{margin:4px 0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 form.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}form.bar label{display:grid;gap:4px;font-size:13px;color:var(--muted)}form.bar input,form.bar select{width:auto}form.bar input[type=checkbox]{width:auto;display:inline}
 table.clicks{font-size:13px}table.clicks td{line-height:1.4}
-h1,.wrap{overflow-wrap:anywhere}@media(max-width:520px){.share td:first-child{min-width:90px}.share .fill{width:18%}}.bar.none{fill:var(--slot)}summary{cursor:pointer;font-weight:700;color:var(--ink)}
+h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}@media(max-width:520px){.share td:first-child{min-width:90px}.share .fill{width:18%}}.bar.none{fill:var(--slot)}summary{cursor:pointer;font-weight:700;color:var(--ink)}
 .arrow{display:inline-block;vertical-align:-0.02em}
 .scroll{position:relative}form.act{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .chart-m{display:none}.m-only{display:none}

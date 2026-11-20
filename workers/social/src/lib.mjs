@@ -120,3 +120,38 @@ export function inSlot(slots, now, tz, watchHours = 0) {
   }
   return false;
 }
+
+// ---------- Telegram: публичная веб-версия канала t.me/s/<канал> (без ключей и входа) ----------
+
+const tgDecode = (s) => s.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").trim();
+/** Счётчик Telegram «1.2K», «3 129», «12.5M» → число; пусто или не число → null. */
+export const tgNumber = (s) => {
+  const t = String(s || "").replace(/[\s ]/g, "").toUpperCase();
+  const m = t.match(/^([\d.]+)([KM])?$/);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  return Number.isFinite(n) ? Math.round(m[2] === "K" ? n * 1000 : m[2] === "M" ? n * 1_000_000 : n) : null;
+};
+/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, текст, фото, видео, просмотры как на странице) и ссылка «ещё».
+ *  Та же логика у scripts/telegram.mjs сайта (он импортирует эту функцию). */
+export function parseTelegramPage(html, channel) {
+  const subscribers = tgNumber(html.match(/<span class="counter_value">([^<]+)<\/span>\s*<span class="counter_type">subscribers?/i)?.[1] ?? html.match(/tgme_page_extra">([^<]*?)\s*(?:subscribers?|подписчик)/i)?.[1]);
+  const posts = [];
+  for (const m of html.matchAll(/<div class="tgme_widget_message_wrap[\s\S]*?(?=<div class="tgme_widget_message_wrap|<\/section>|$)/g)) {
+    const block = m[0];
+    const id = Number(block.match(/data-post="[^"/]+\/(\d+)"/)?.[1]);
+    if (!id) continue;
+    // Только основной текст (js-message_text): у цитируемого поста класс js-message_reply_text, его пропускаем
+    const main = block.replace(/<a class="tgme_widget_message_reply[\s\S]*?<\/a>/g, "");
+    const text = tgDecode(main.match(/<div class="tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="tgme_widget_message_|<a class="tgme_widget_message_|<\/div>)/)?.[1] ?? "")
+      .replace(/Please open Telegram to view this post|VIEW IN TELEGRAM|This media is not supported in your browser|Media is too big/g, "").trim();
+    const date = block.match(/<time[^>]*datetime="([^"]+)"/)?.[1] ?? "";
+    const photos = [...block.matchAll(/tgme_widget_message_photo_wrap[^>]*style="[^"]*background-image:url\('([^']+)'\)/g)].map((p) => p[1]);
+    const video = /tgme_widget_message_video/.test(block);
+    const views = block.match(/<span class="tgme_widget_message_views">([^<]+)<\/span>/)?.[1] ?? "";
+    posts.push({ id, date, text, photos, video, views, url: `https://t.me/${channel}/${id}` });
+  }
+  const more = html.match(/<a class="tme_messages_more[^"]*"[^>]*href="([^"]+)"/)?.[1];
+  return { subscribers, posts, more: more ? more.replace(/&amp;/g, "&") : null };
+}

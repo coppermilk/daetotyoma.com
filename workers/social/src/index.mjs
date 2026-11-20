@@ -2,7 +2,7 @@
 // продление и свежие ленты для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, parseSlots, inSlot } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, parseSlots, inSlot, parseTelegramPage, tgNumber } from "./lib.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -280,7 +280,33 @@ async function igFeed(env, tokens) {
     }
   }
   const insights = await igInsights(auth, media.filter((m) => m.media_type === "VIDEO").slice(0, IG_MAX_INSIGHTS));
-  return normalizeInstagram(user, media, insights);
+  const feed = normalizeInstagram(user, media, insights);
+  feed.account = await igAccount(auth, id); // инсайты аккаунта — для «Обзора» и воронки в «Поведении» админки сайта
+  return feed;
+}
+
+// Инсайты аккаунта: охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней, демография подписчиков.
+// Каждая метрика — отдельным запросом: Meta снимает метрики без предупреждения, сбой одной не должен ронять остальные
+// (ошибки — в errors, как у аналитики YouTube). Право instagram_manage_insights уже в IG_SCOPES.
+async function igAccount(auth, id) {
+  const until = Math.floor(Date.now() / 1000), since = until - 30 * 86400;
+  const out = { since: new Date(since * 1000).toISOString().slice(0, 10), until: new Date(until * 1000).toISOString().slice(0, 10), daily: {}, totals: {}, demographics: {}, errors: {} };
+  for (const metric of ["reach", "profile_views", "website_clicks", "follower_count"]) {
+    try {
+      const d = await fetchJson(igUrl(`${id}/insights`, { metric, period: "day", since: String(since), until: String(until), ...auth }));
+      const values = (d.data?.[0]?.values || []).map((v) => ({ d: String(v.end_time || "").slice(0, 10), n: v.value ?? null }));
+      out.daily[metric] = values;
+      out.totals[metric] = metric === "follower_count" ? values[values.length - 1]?.n ?? null : values.reduce((s, v) => s + (v.n || 0), 0);
+    } catch (err) { out.errors[metric] = err.message; }
+  }
+  for (const breakdown of ["age", "gender", "country", "city"]) {
+    try {
+      const d = await fetchJson(igUrl(`${id}/insights`, { metric: "follower_demographics", period: "lifetime", metric_type: "total_value", breakdown, ...auth }));
+      const results = d.data?.[0]?.total_value?.breakdowns?.[0]?.results || [];
+      out.demographics[breakdown] = results.map((r) => ({ key: (r.dimension_values || []).join(", "), n: r.value })).sort((a, b) => b.n - a.n).slice(0, 15);
+    } catch (err) { out.errors[`demographics_${breakdown}`] = err.message; }
+  }
+  return out;
 }
 
 // ---------- Pinterest (API v5) ----------
@@ -580,7 +606,7 @@ const dashDenied = (env) =>
 // плане Workers не больше 5 кронов на аккаунт (вместе с воркером go), а список минут считается за один. Группу выбирает минута
 // запуска (event.scheduledTime).
 const NIGHTLY_CRON = "0,10,20 3 * * *";
-const NIGHTLY_GROUPS = { 0: ["tiktok", "instagram"], 10: ["pinterest"], 20: ["youtube"] };
+const NIGHTLY_GROUPS = { 0: ["tiktok", "instagram", "telegram"], 10: ["pinterest"], 20: ["youtube"] };
 const NIGHTLY_LAST = 20;
 // Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
 // каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
@@ -597,15 +623,65 @@ const adapters = {
   youtube: { authorizeUrl: ytAuthorizeUrl, exchange: ytExchange, refresh: ytRefreshIfNeeded, feed: (t, env) => ytFeed(env, t), owner: (t) => t.channel_id, scopeOk: (t) => YT_SCOPES.every((s) => t.scope.includes(s)) },
 };
 const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
-const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest", youtube: "YouTube" };
+const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest", youtube: "YouTube", telegram: "Telegram" };
+const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — без входа: публичная веб-версия канала
+
+// ---------- Telegram: публичный канал, без ключей и входа (t.me/s/<канал>, переменная TELEGRAM_CHANNEL) ----------
+const TG_PAGES = 3; // по ~20 постов назад: свежие посты с просмотрами для сводки, не вся история
+async function tgFeed(env) {
+  const channel = String(env.TELEGRAM_CHANNEL || "").replace(/^@/, "").trim();
+  if (!channel) throw new Error("Не задана переменная TELEGRAM_CHANNEL");
+  const base = (env.TELEGRAM_BASE || "https://t.me").replace(/\/$/, "");
+  const all = new Map();
+  let subscribers = null, url = `${base}/s/${channel}`;
+  for (let i = 0; i < TG_PAGES && url; i++) {
+    const res = await fetch(url, { headers: { "accept-language": "ru,en;q=0.8", "user-agent": "Mozilla/5.0 (compatible; daetotyoma-social/1.0)" }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`t.me ответил ${res.status}`);
+    const { subscribers: subs, posts, more } = parseTelegramPage(await res.text(), channel);
+    if (subs != null && subscribers == null) subscribers = subs;
+    let added = 0;
+    for (const p of posts) if (!all.has(p.id)) { all.set(p.id, p); added++; }
+    if (!added || !posts.length) break;
+    const oldest = Math.min(...posts.map((p) => p.id));
+    url = more ? (more.startsWith("http") ? more : base + more) : `${base}/s/${channel}?before=${oldest}`;
+  }
+  const posts = [...all.values()].sort((a, b) => b.id - a.id).map((p) => ({ id: p.id, date: p.date, text: p.text.slice(0, 200), video: p.video, photos: p.photos.length, views: tgNumber(p.views), url: p.url }));
+  return { fetched_at: new Date().toISOString(), channel, url: `https://t.me/${channel}`, subscribers, posts };
+}
+
+// Подписчики по дням: после каждой удачной синхронизации — точка на сегодня (до двух лет), чтобы видеть рост в админке сайта
+const followersOf = (platform, feed) => (platform === "youtube" ? feed.channel?.subscribers : platform === "telegram" ? feed.subscribers : feed.user?.followers) ?? null;
+async function appendHistory(env, platform, n) {
+  const hist = ((await kvGet(env, `${platform}:history`)) || []);
+  if (n == null) return hist;
+  const d = new Date().toISOString().slice(0, 10);
+  const out = [...hist.filter((h) => h.d !== d), { d, n }].sort((a, b) => a.d.localeCompare(b.d)).slice(-730);
+  await kvPut(env, `${platform}:history`, out);
+  return out;
+}
 
 async function syncPlatform(env, platform, source) {
+  if (platform === "telegram") {
+    try {
+      const feed = await tgFeed(env);
+      feed.history = await appendHistory(env, platform, feed.subscribers);
+      await kvPut(env, "telegram:feed", feed);
+      const status = { ok: true, source, items: feed.posts.length };
+      await setStatus(env, platform, status);
+      return status;
+    } catch (err) {
+      const status = { ok: false, source, error: err.message };
+      await setStatus(env, platform, status);
+      return status;
+    }
+  }
   const adapter = adapters[platform];
   let tokens = await kvGet(env, `${platform}:tokens`);
   if (!tokens) return { ok: false, source, error: `Не подключено: откройте /login/${platform}` };
   try {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
+    feed.history = await appendHistory(env, platform, followersOf(platform, feed));
     await kvPut(env, `${platform}:feed`, feed);
     const status = { ok: true, source, items: feedCount(feed) };
     await setStatus(env, platform, status);
@@ -748,7 +824,7 @@ export default {
       if (origin && origin !== url.origin && origin !== selfUrl(env, request) && origin !== siteUrl(env)) return json({ error: "origin" }, 403);
       const form = await request.formData().catch(() => null);
       const which = form?.get("platform") || "all";
-      const targets = which === "all" ? PLATFORMS : PLATFORMS.includes(which) ? [which] : [];
+      const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
       if (!targets.length) return json({ error: "platform" }, 400);
       const last = await kvGet(env, "refresh:last");
       let message;
@@ -772,6 +848,7 @@ export default {
       if (!feedAuthorized(env, request)) return feedDenied();
       const out = {};
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
+      out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)" };
       out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
       return json(out);
     }
@@ -785,7 +862,7 @@ export default {
     }
     if (head === "login" && PLATFORMS.includes(tail)) return handleLogin(env, request, tail);
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
-    if (PLATFORMS.includes(head) && tail === "feed.json") {
+    if (ALL_FEEDS.includes(head) && tail === "feed.json") {
       if (!feedAuthorized(env, request)) return feedDenied();
       const feed = await kvGet(env, `${head}:feed`);
       return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);

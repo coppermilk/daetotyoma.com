@@ -150,7 +150,13 @@ MediaRow (ряд из одного-двух плееров по центру), C
   остаются из `audience.json` (в API их нет).
   Цифры пересчитываются при каждой сборке (лог `[reach] …` в выводе сборки), на главной под строкой стоит
   «по данным соцсетей на <дата ленты>».
-- Админка `/admin/` — одна на всё, по разделам, под паролем `DASHBOARD_PASSWORD` (секрет проекта Pages). Динамическая часть —
+- Админка `/admin/` — одна на всё, по разделам, под паролем `DASHBOARD_PASSWORD` (секрет проекта Pages). **Все данные — через реестр
+  команд `functions/_lib/commands.mjs`** (решение Тёмы «и MCP, и админка стучатся в один реестр, чтобы не делать две параллельные
+  реализации»): команда = `name`, `title`, `description`, `scope` (`read` | `write` | `admin`), `input` (JSON Schema), `run(ctx, input)` →
+  `{ ok, data, error, summary }`; `context(env, request)` даёт `callGo`/`callSocial` под паролем и `assets()` для JSON сборки; роутер
+  `functions/admin/[[path]].js` только превращает маршрут в команду и отдаёт отрисовщику (`FORMS` — формы записи), любая команда
+  чтения — JSON `GET /admin/api/<команда>?параметры`. Новая возможность = новая команда; страница админки и инструмент MCP — два
+  представления одной команды. Динамическая часть —
   Cloudflare Pages Functions (`functions/admin/[[path]].js` + `functions/_lib/*.mjs`), статическая — сборка Astro:
   «Обзор» (`/admin/`): состояние лент живое из `social.daetotyoma.com/status`, кнопки «Обновить» (функция сама ходит в `POST /refresh`
   воркера под тем же паролем), сводка последней сборки из `/admin/data.json` (`src/pages/admin/data.json.ts`: ленты, топ «Контента»,
@@ -167,7 +173,7 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `/admin/traffic.json`, кнопка «Собрать сейчас» → `POST /admin/traffic/sync`, рисует `functions/_lib/traffic.mjs`): посещаемость сайта
   из архива воркера go (см. ниже), два источника рядом — «сеть» (все запросы через Cloudflare, 100 %, с роботами) и «люди» (Web
   Analytics по маячку, оценка снизу из-за блокировщиков); KPI за период, столбики по дням, страницы, источники, страны, устройства,
-  браузеры, коды ответов, таблица по дням. Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей
+  браузеры, коды ответов, таблица по дням; «Поведение» (`/admin/behavior/`, отдельный пункт ниже). Графики — SVG при сборке (`src/lib/admin-charts.ts`), без библиотек; цвета сетей
   проверены валидатором skills/dataviz (TikTok `#0A8F9C`, YouTube `#C8202A`, Instagram `#8E3B9E`). Отдельных дашбордов у воркеров
   больше нет (решение Тёмы «одна админка»). `noindex`, не в меню и не в карте сайта. **Шапка, меню и стили админки одни на все
   разделы** (замечание Тёмы «админка неоднородная по меню»): `SECTIONS`, `header()`, `CSS`, `shell()` в `functions/_lib/html.mjs`;
@@ -188,7 +194,11 @@ MediaRow (ряд из одного-двух плееров по центру), C
 - Заголовки хостинга: `public/_headers` (Cloudflare Pages; формат тот же у Netlify) и `vercel.json`; редиректы старых адресов — `public/_redirects` и `vercel.json`: кэш `/_astro/` на год, nosniff, Referrer-Policy, Permissions-Policy.
 - Иконки: `npm run icons` рисует favicon.ico, apple-touch-icon, `public/icons/*.png` и `site.webmanifest` из маски логотипа; теги в `BaseLayout`.
 - Хостинг: Cloudflare Pages (сборка `npm run build`, папка `dist`, Node из `.nvmrc`), подробности и альтернативы в `docs/DEPLOY.md`.
-- Telegram: `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) → `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
+- Telegram: подписчики и последние посты с просмотрами приходят из воркера social (`/telegram/feed.json`, без входа, канал в переменной
+  `TELEGRAM_CHANNEL`; разбор страницы `t.me/s/<канал>` — `parseTelegramPage` в `workers/social/src/lib.mjs`, его же использует
+  `scripts/telegram.mjs`) → `src/data/telegram.json` (`loadTelegram()` в `src/lib/social.ts`), карточка в «Обзоре» и команда `telegram`;
+  в публичные охваты подписчики Telegram не входят. Полная выгрузка постов — `npm run telegram` (в облаке с `NODE_USE_ENV_PROXY=1`) →
+  `data/telegram.json`, сводка `docs/TELEGRAM.md`. Тексты «Событий» собраны из постов канала словами Тёмы; новые события брать оттуда же.
 - Остальные страницы тоже свёрстаны по раскладкам magicbymikaila.com (по просьбе Тёмы; эталоны `design/preview` для них — только
   тексты): «За кадром», «Премьеры» и «События» — блок за блоком: кадры (`PhotoGrid`), под ними ролики (`MediaRow` + `Player`),
   под ними `Caption` с заголовком и текстом; на «Событиях» ролики подбираются из ленты TikTok по хештегам
@@ -248,13 +258,18 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `0 * * * *`; ночные синхронизации 03:00/03:10/03:20 — одно выражение `0,10,20 3 * * *`, группу сетей выбирает минута запуска): первая страница каждой сети, только id, новый id → синхронизация сети и пересборка сайта; последняя проверка — `fresh`
   в `/status` и строка в «Обзоре».
 - Instagram и Pinterest (`docs/SOCIAL.md`), а также TikTok: воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
-  `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
-  `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`
+  `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`, `/telegram/feed.json` (Telegram
+  без входа, см. выше; список лент `ALL_FEEDS`); шаг сборки
+  `scripts/fetch-social.mjs` (в `prebuild` после TikTok) пишет `src/data/instagram.json`, `src/data/pinterest.json`, `src/data/telegram.json`
   и картинки пинов в `public/images/pinterest/`, обложки рилсов в `public/images/instagram/` (всё в .gitignore). Доступ со
   страниц — `src/lib/social.ts`; рилсы Instagram участвуют в топе «Контента» и в охватах, доски Pinterest пока нигде не
   показываются, что выводить — решает Тёма. Настройка через браузер — `docs/SOCIAL-AGENT.md`. Воркер отдаёт аналитику YouTube
   (`/youtube/analytics.json`, пароль `DASHBOARD_PASSWORD`) и принимает `POST /refresh` (синхронизация сети или всех и пересборка
-  сайта через `DEPLOY_HOOK_URL`, ответ JSON) — оба нужны разделам админки сайта; своего дашборда у воркера нет.
+  сайта через `DEPLOY_HOOK_URL`, ответ JSON) — оба нужны разделам админки сайта; своего дашборда у воркера нет. Лента Instagram несёт
+  `account` — инсайты аккаунта за 30 дней (`igAccount`: `reach`, `profile_views`, `website_clicks`, `follower_count` по дням и итогами,
+  `follower_demographics` по возрасту, полу, стране, городу; каждая метрика отдельным запросом, сбой — в `errors`, Meta снимает метрики
+  без предупреждения), у всех сетей — `history`, подписчики по дням (KV `<сеть>:history`, до 730 точек, `appendHistory`; `growth()` в
+  `social.ts` → рост за 7 дней в «Обзоре»). Клики по ссылке в био Instagram — верх воронки «Площадки → сайт» в «Поведении».
 - Короткие ссылки со статистикой переходов: воркер `workers/go/` (`go.daetotyoma.com`, Cloudflare Workers + D1, README рядом):
   `GET /<имя>` → 302 сразу, запись о переходе после ответа (решение Тёмы «не только сколько, а кто, когда, с какой платформы»:
   время, страна/регион/город/часовой пояс/оператор от Cloudflare `cf`, приложение-источник по UA и referrer, страница-источник
@@ -323,14 +338,25 @@ MediaRow (ряд из одного-двух плееров по центру), C
   дашборда — по решению Тёмы пока не включено, ленты открыты. После 10 неверных паролей или токенов с одного IP оба воркера
   отвечают 429 на час (`dashGate` в social через KV, `gate` в go через таблицу `auth_fail`). На публичных страницах не называть
   адреса сервисов, хранилища и имена секретов.
-- Поведение на сайте (`docs/ANALYTICS.md`, решение Тёмы «сколько раз каждый пользователь нажимал на каждую кнопку, сколько времени
-  был на страницах»): свой маячок `public/t.js` (подключает `BaseLayout`, адрес `GO_URL/api/events` в `data-endpoint`; без куки,
-  уважает Do Not Track) шлёт `view`, `click` (подпись и адрес ссылки/кнопки) и `leave` (активное время и глубина прокрутки) в воркер
-  go (`workers/go/src/behavior.mjs`, таблица `events`, `POST /api/events` без пароля с CORS для хостов сайта, `GET /api/behavior?days=`
-  и `/api/behavior/visitor/<код>` под паролем). Человек — тот же код на сутки, что у переходов. Раздел «Поведение» админки
-  (`/admin/behavior/`, `functions/_lib/behavior.mjs`): KPI, по дням, страницы, кнопки, откуда и на чём, люди и страница человека
-  с загрузками, временем и нажатиями. CSP: `connect-src https://go.daetotyoma.com`. Это единственный клиентский скрипт на
-  страницах сайта кроме 404.
+- Поведение на сайте (`docs/ANALYTICS.md`; аудит «что ещё можно вытащить» и решения — `docs/ANALYTICS-AUDIT.md`; решение Тёмы
+  «сколько раз каждый пользователь нажимал на каждую кнопку, сколько времени был на страницах»): свой маячок `public/t.js` (подключает
+  `BaseLayout`, адрес `GO_URL/api/events` в `data-endpoint`; без куки, уважает Do Not Track) шлёт `view` (с хвостом адреса `q` — метка
+  `?s=`/`utm_*` — и экраном `sc`), `click` (подпись и адрес ссылки/кнопки), `leave` (активное время и глубина прокрутки; на
+  `beforeunload`, `pagehide` и скрытии вкладки) и `play` (ролик TikTok/YouTube в плеере: «сеть:id» и рубеж 0/25/50/75/100 — плееры
+  шлют `postMessage`, TikTok player/v1 сам, YouTube после `enablejsapi=1` и `listening`; `Player.astro` ставит `data-video`; у Instagram
+  такого нет) в воркер go (`workers/go/src/behavior.mjs`, таблица `events` + колонки `BEHAVIOR_EXTRA`: `campaign`, `app` — та же
+  `sourceApp`, что у переходов, — `city`, `region`, `tz`, `lang`, `screen`; `POST /api/events` без пароля с CORS для хостов сайта, тело
+  читается до ответа; `GET /api/behavior?days=` и `/api/behavior/visitor/<код>` под паролем). Человек — тот же код на сутки, что у
+  переходов; визит — просмотры одного человека с паузой ≤ 30 мин (`VISIT_GAP`). Сводка: `totals`, `visits` (отказы, страниц за визит,
+  время, входные и выходные, пути), `pages`, `buttons`, `goals` (`goalsOf`: почта, Telegram, TikTok, YouTube, Letterboxd, ролик по
+  короткой ссылке, со «Ссылок» на сайт; конверсия — доля всех людей периода), `via_links` (пришедшие по короткой ссылке на сайт —
+  склейка с `clicks` по коду человека в тот же день), `not_found` (просмотры путей не из `sitemap-0.xml`, кэш на час), `videos`
+  (досмотр), срезы `by_*`, `people`. Раздел «Поведение» админки (`/admin/behavior/`, `functions/_lib/behavior.mjs`): KPI, по дням,
+  «Визиты и пути», «Цели», «Площадки → сайт» (клики по био Instagram из команды `instagram_account` против просмотров из приложения
+  Instagram; TikTok — руками из TikTok Studio), «Страницы», «Кнопки и ссылки», «Ролики на сайте» (названия из команды `videos`),
+  «Откуда и на чём», «Битые адреса», «Люди» и страница человека. CSP: `connect-src https://go.daetotyoma.com`. Это единственный
+  клиентский скрипт на страницах сайта кроме 404. Без куки и баннера согласия (решение Тёмы 20.11.2026): код на сутки остаётся,
+  возвраты между днями не считаем. Архив трафика хранит и 404 по путям (`fetchNotFound` в `traffic.mjs`, `top.notFound`).
 - Аналитика (`docs/ANALYTICS.md`): Cloudflare Web Analytics без куки. Включается переключателем в проекте Pages (ничего в коде)
   или токеном в `data/links.json` → `analytics.cloudflare_web_analytics_token` (тогда `BaseLayout` вставляет маячок).
   CSP пропускает `static.cloudflareinsights.com` и `cloudflareinsights.com`; раздел «Статистика посещений» в `/privacy/`.

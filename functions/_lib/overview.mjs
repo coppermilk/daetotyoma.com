@@ -2,7 +2,7 @@
 // (/admin/data.json: сколько роликов и подписчиков, что в топе «Контента», из чего сложились цифры главной).
 import { esc, fmtN, when, plural, page, ARROW } from "./html.mjs";
 
-const NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
+const NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
 const count = (k, one, few, many) => `${fmtN(k)} ${plural(k, one, few, many)}`;
 
 export function overviewPage({ statuses, data, msg, socialUrl }) {
@@ -13,10 +13,13 @@ export function overviewPage({ statuses, data, msg, socialUrl }) {
       : st.ok ? `синхронизация ок, элементов ${fmtN(st.items)} · ${when(st.at)}`
       : `<span class="down">${esc(st.error || "ошибка")}</span>`;
     const connected = !!st?.ok;
+    const growth = n.growth7 != null ? ` <span class="${n.growth7 >= 0 ? "up" : "down"}" title="изменение за 7 дней по истории синхронизаций">${n.growth7 >= 0 ? "+" : ""}${fmtN(n.growth7)} за неделю</span>` : "";
+    const ins = n.insights ? `<p class="muted">За 30 дней по данным Instagram: охват ${fmtN(n.insights.reach)}, просмотров профиля ${fmtN(n.insights.profile_views)}, <b>кликов по ссылке в био ${fmtN(n.insights.website_clicks)}</b>${n.insights.errors ? ` · часть метрик Meta не отдала (${n.insights.errors})` : ""}</p>` : "";
+    const login = n.id === "telegram" ? "" : connected ? "" : `<a href="${esc(socialUrl)}/login/${esc(n.id)}">Подключить ${ARROW}</a>`; // Telegram без входа: публичный канал
     return `<div class="card net"><h3>${esc(n.name)}</h3>
 <p class="muted">${live}</p>
-<p>${esc(n.summary || "в сборке сайта данных нет")}${n.followers != null ? ` · ${count(n.followers, "подписчик", "подписчика", "подписчиков")}` : ""}</p>
-<div class="actions"><form method="post" action="/admin/refresh"><button name="platform" value="${esc(n.id)}">Обновить</button></form>${connected ? "" : `<a href="${esc(socialUrl)}/login/${esc(n.id)}">Подключить ${ARROW}</a>`}</div></div>`;
+<p>${esc(n.summary || "в сборке сайта данных нет")}${n.followers != null ? ` · ${count(n.followers, "подписчик", "подписчика", "подписчиков")}${growth}` : ""}</p>${ins}
+<div class="actions"><form method="post" action="/admin/refresh"><button name="platform" value="${esc(n.id)}">Обновить</button></form>${login}</div></div>`;
   }).join("");
   const top = (data?.top || []).length
     ? `<ol class="top">${data.top.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a> <span class="muted">${esc(NAMES[s.platform] || s.platform)} · ${fmtN(s.views)}${s.copies?.length ? ` · ещё ${s.copies.map((c) => `${NAMES[c.platform] || c.platform} ${fmtN(c.views)}`).join(", ")}` : ""}</span></li>`).join("")}</ol>`

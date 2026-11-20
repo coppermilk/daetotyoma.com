@@ -7,7 +7,7 @@ interface Props {
   title: string;
   dark?: boolean;
   external?: boolean;
-  referrerpolicy?: string;
+  referrerpolicy?: astroHTML.JSX.AnchorHTMLAttributes['referrerpolicy'];
 }
 const { href, icon, title, dark = false, external = false, ...rest } = Astro.props;
 ---

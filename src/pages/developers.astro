@@ -331,29 +331,38 @@ print(r.json()["short"])</code></pre>
       <h2>Приложение. Другие сервисы сайта</h2>
       <p>
         <strong>Ленты соцсетей.</strong> Воркер <code>social.daetotyoma.com</code> раз в сутки забирает у TikTok, YouTube, Instagram и
-        Pinterest список публикаций со статистикой и отдаёт их сборке сайта как <code>/tiktok/feed.json</code>,
-        <code>/youtube/feed.json</code>, <code>/instagram/feed.json</code>, <code>/pinterest/feed.json</code>; состояние — <code>/status</code>.
+        Pinterest список публикаций со статистикой (у Instagram — ещё инсайты аккаунта: охват, просмотры профиля, клики по ссылке в био и
+        подписчики по дням), а у публичного канала Telegram — подписчиков и последние посты с просмотрами (без входа), и отдаёт их сборке
+        сайта как <code>/tiktok/feed.json</code>, <code>/youtube/feed.json</code>, <code>/instagram/feed.json</code>, <code>/pinterest/feed.json</code>,
+        <code>/telegram/feed.json</code>; у каждой ленты есть <code>history</code> — подписчики по дням; состояние — <code>/status</code>.
         Когда задан секрет <code>FEED_TOKEN</code>, эти адреса требуют заголовок <code>Authorization: Bearer</code>. Кнопка «Обновить» на
         дашборде сайта и в админке воркера делает <code>POST /refresh</code>: синхронизация и пересборка сайта.
       </p>
       <p>
-        <strong>Данные сайта.</strong> Админка <code>daetotyoma.com/admin/</code> (разделы «Обзор», «Видео», «Ссылки», «YouTube», «Трафик») показывает все видео по сетям; те же данные отдаются как
+        <strong>Данные сайта.</strong> Админка <code>daetotyoma.com/admin/</code> (разделы «Обзор», «Видео», «Посты», «Ссылки», «YouTube», «Трафик», «Поведение») показывает все видео по сетям; те же данные отдаются как
         <code>/admin/videos.json</code> и <code>/admin/videos.csv</code>: один скетч — одна запись, копии по сетям собраны вместе, с просмотрами,
-        лайками, комментариями и хештегами. Обновляются при каждой сборке сайта.
+        лайками, комментариями и хештегами. Обновляются при каждой сборке сайта. Все разделы берут данные из одного реестра команд, и любая
+        команда чтения отдаётся как JSON под паролем админки: <code>GET /admin/api/&lt;команда&gt;?параметры</code> — <code>overview</code>,
+        <code>videos</code> (фильтры <code>q</code>, <code>platform</code>, <code>year</code>, <code>kind</code>, <code>limit</code>), <code>video</code> (по названию, id,
+        адресу или коду короткой ссылки), <code>posts_feed</code>, <code>links_stats</code>, <code>links</code>, <code>link</code>, <code>clicks</code>,
+        <code>links_backup</code>, <code>traffic</code>, <code>behavior</code>, <code>visitor</code>, <code>youtube_analytics</code>, <code>telegram</code>,
+        <code>instagram_account</code>, <code>audience_snapshot</code>; где есть период — параметр <code>days</code>.
       </p>
       <p>
         <strong>Посещаемость сайта.</strong> Сервис коротких ссылок хранит и архив трафика daetotyoma.com: каждую ночь он забирает у
         Cloudflare статистику за последние дни и складывает её по дням навсегда — серверные запросы (все, 100 %) и Web Analytics
-        (живые люди по маячку). <code>GET /api/traffic?days=30</code> отдаёт дни, итоги и сводки за окно, <code>POST /api/traffic/sync</code>
+        (живые люди по маячку), а также адреса, по которым сайт отвечал «не найдено». <code>GET /api/traffic?days=30</code> отдаёт дни, итоги и сводки за окно, <code>POST /api/traffic/sync</code>
         запускает сбор; в админке — раздел «Трафик» с выгрузкой всего архива <code>/admin/traffic.csv</code>. Авторизация та же, что у API ссылок.
       </p>
       <p>
-        <strong>Поведение на сайте.</strong> На страницах сайта стоит свой маячок: он шлёт в тот же сервис события «страница открыта»,
-        «нажали на ссылку или кнопку» и «ушли со страницы» (активное время и глубина прокрутки) — <code>POST /api/events</code> без пароля,
-        только с хостов сайта. Сводка — <code>GET /api/behavior?days=30</code> (страницы, кнопки, люди) и
-        <code>GET /api/behavior/visitor/код</code> (все события одного человека за его сутки), оба под паролем; в админке это раздел
-        «Поведение». Человек здесь — тот же код на сутки, что и у переходов.
-      </p>
+        <strong>Поведение на сайте.</strong> На страницах сайта стоит свой маячок: он шлёт в тот же сервис события «страница открыта»
+        (с меткой источника из адреса и размером экрана), «нажали на ссылку или кнопку», «ушли со страницы» (активное время и глубина
+        прокрутки) и «ролик в плеере» (запуск и рубежи досмотра 25/50/75/100 % для TikTok и YouTube) — <code>POST /api/events</code> без
+        пароля, только с хостов сайта. Сервис дописывает страну, регион, город, часовой пояс, язык, приложение-источник, устройство и
+        браузер. Сводка — <code>GET /api/behavior?days=30</code>: итоги, визиты (отказы, страниц за визит, входные и выходные страницы,
+        пути), страницы, кнопки, цели и конверсии, люди по коротким ссылкам, битые адреса, досмотр роликов, срезы и люди;
+        <code>GET /api/behavior/visitor/код</code> — все события одного человека за его сутки; оба под паролем, в админке это раздел
+        «Поведение». Человек здесь — тот же код на сутки, что и у переходов.</p>
       <p>
         <strong>Лента постов о новых роликах.</strong> <code>daetotyoma.com/admin/posts.json</code> (пароль админки): один элемент на скетч,
         новые сверху, только готовые — <code>id</code>, <code>title</code>, <code>cover</code> и <code>links</code> по сетям с именами из главы 7.
