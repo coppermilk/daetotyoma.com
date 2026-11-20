@@ -1,5 +1,5 @@
 ---
-import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { CSS, header, ARROW } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
 import { loadInstagram } from '../../lib/social';
 import { PLATFORM_NAMES, type Platform } from '../../lib/shorts';
 import { fmtStat } from '../../lib/reach';
@@ -40,9 +40,11 @@ const yearMedian = median(yearRows.map((r) => r.views));
 const recent = shortsRows.filter((r) => r.published).sort((a, b) => b.published!.localeCompare(a.published!)).slice(0, 16);
 const months = byMonth(rows);
 const igSince = ig?.items.filter((i) => i.views != null && i.timestamp).map((i) => i.timestamp!).sort()[0] ?? null;
-const chartPoint = pointChart(recent, yearMedian);
-const chartTimeline = timelineChart(months, igSince);
-const chartSeasons = seasonsChart(months);
+// Каждый график в двух версиях: широкая для экрана и узкая для телефона; какую показать — решает CSS (.chart-d / .chart-m)
+const dual = (wide: string, narrow: string) => (wide ? `<div class="chart-d">${wide}</div><div class="chart-m">${narrow}</div>` : '');
+const chartPoint = dual(pointChart(recent, yearMedian), pointChart(recent, yearMedian, true));
+const chartTimeline = dual(timelineChart(months, igSince), timelineChart(months, igSince, true));
+const chartSeasons = dual(seasonsChart(months), seasonsChart(months, true));
 
 // --- таблица: варианты фильтров
 const tagCounts = new Map<string, number>();
@@ -177,13 +179,13 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
               <tr>
                 <th class="n">№</th>
                 <th>Видео</th>
-                <th>По сетям</th>
-                <th class="num">TikTok</th>
-                <th class="num">YouTube</th>
-                <th class="num">Instagram</th>
+                <th class="m-hide">По сетям</th>
+                <th class="num m-hide">TikTok</th>
+                <th class="num m-hide">YouTube</th>
+                <th class="num m-hide">Instagram</th>
                 <th class="num">Всего</th>
-                <th class="num">Лайки</th>
-                <th class="num" title="лайки / просмотры">Вовл.</th>
+                <th class="num m-hide">Лайки</th>
+                <th class="num m-hide" title="лайки / просмотры">Вовл.</th>
               </tr>
             </thead>
             <tbody>
@@ -217,18 +219,18 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
                       <summary>по сетям</summary>
                       <ul>
                         {r.platforms.map((p) => (
-                          <li><b>{PLATFORM_NAMES[p]}</b> · {statLine(p, r.by[p]!)} · <a href={r.by[p]!.url} target="_blank" rel="noopener">открыть ↗</a></li>
+                          <li><b>{PLATFORM_NAMES[p]}</b> · {statLine(p, r.by[p]!)} · <a href={r.by[p]!.url} target="_blank" rel="noopener">открыть <Fragment set:html={ARROW} /></a></li>
                         ))}
                       </ul>
                     </details>
                   </td>
-                  <td class="span-cell"><Fragment set:html={spanSvg(r)} /></td>
+                  <td class="span-cell m-hide"><Fragment set:html={spanSvg(r)} /></td>
                   {PLATFORM_ORDER.map((p) => (
-                    <td class="num">{r.by[p] ? <a href={r.by[p]!.url} target="_blank" rel="noopener" title={cellTitle(r.by[p]!)}>{r.by[p]!.views > 0 ? n(r.by[p]!.views) : 'нет данных'}</a> : '—'}</td>
+                    <td class="num m-hide">{r.by[p] ? <a href={r.by[p]!.url} target="_blank" rel="noopener" title={cellTitle(r.by[p]!)}>{r.by[p]!.views > 0 ? n(r.by[p]!.views) : 'нет данных'}</a> : '—'}</td>
                   ))}
                   <td class="num total">{n(r.views)}</td>
-                  <td class="num">{n(r.likes)}</td>
-                  <td class="num">{pct(r.er)}</td>
+                  <td class="num m-hide">{n(r.likes)}</td>
+                  <td class="num m-hide">{pct(r.er)}</td>
                 </tr>
               ))}
             </tbody>
@@ -307,6 +309,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
   .fig figcaption { max-width: 820px; font-size: 13px; line-height: 1.5; color: var(--muted); margin-bottom: 10px; }
   .chart-wrap { overflow-x: auto; }
   .chart-wrap :global(svg.chart) { display: block; min-width: 640px; max-width: 100%; height: auto; }
+  .chart-wrap :global(.chart-m svg.chart) { min-width: 0; }
   .chart-wrap :global(.tick) { font-size: 12px; fill: var(--muted); }
   .chart-wrap :global(.tick.strong), .chart-wrap :global(.note.strong) { fill: var(--ink); font-weight: 700; }
   .chart-wrap :global(.name) { font-size: 12px; font-weight: 700; fill: var(--ink); }
@@ -349,5 +352,13 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
 
   @media (max-width: 700px) {
     .filters input, .filters select { flex: 1 1 100%; }
+  }
+  @media (max-width: 600px) {
+    /* На телефоне в таблице остаются номер, видео и «Всего» (классы m-hide из общих стилей); цифры по сетям — в «по сетям» */
+    .videos th, .videos td { padding: 8px 6px; }
+    .videos .video { min-width: 0; }
+    .videos .n { width: 2em; }
+    button.tag { padding: 4px 9px; }
+    .fig figcaption { font-size: 13px; }
   }
 </style>

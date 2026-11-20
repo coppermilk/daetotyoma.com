@@ -34,10 +34,13 @@ export const SECTIONS = [
   ["/developers/", "Разработчикам"],
 ];
 const norm = (p) => String(p || "").replace(/\/+$/, "") || "/";
-/** Шапка админки: логотип-ссылка, разделы (текущий подчёркнут), ссылка на сайт. */
+/** Стрелка «наружу» инлайновым SVG, а не символом ↗ (телефоны рисуют символ эмодзи-картинкой; решение Тёмы «без эмодзи»). */
+export const ARROW = '<svg class="arrow" width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
+/** Шапка админки: логотип-ссылка, разделы (текущий подчёркнут), ссылка на сайт. На телефоне «на сайт» остаётся в строке логотипа,
+ *  разделы переносятся ниже в две строки с высотой под палец (44px). */
 export function header(current = "/admin/") {
   const nav = SECTIONS.map(([href, name]) => `<a href="${href}"${norm(href) === norm(current) ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("");
-  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт <svg width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-0.02em"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a></header>`;
+  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a></header>`;
 }
 
 export const CSS = `
@@ -72,7 +75,23 @@ ol.top{padding-left:1.4em;margin:0}ol.top li{margin:4px 0}
 form.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}form.bar label{display:grid;gap:4px;font-size:13px;color:var(--muted)}form.bar input,form.bar select{width:auto}form.bar input[type=checkbox]{width:auto;display:inline}
 table.clicks{font-size:13px}table.clicks td{line-height:1.4}
 h1,.wrap{overflow-wrap:anywhere}@media(max-width:520px){.share td:first-child{min-width:90px}.share .fill{width:18%}}.bar.none{fill:var(--slot)}summary{cursor:pointer;font-weight:700;color:var(--ink)}
-@media(max-width:760px){form.row{grid-template-columns:1fr}}`;
+.arrow{display:inline-block;vertical-align:-0.02em}
+.scroll{position:relative}form.act{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.chart-m{display:none}.m-only{display:none}
+.pager{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:12px 0 0;font-size:13px;color:var(--muted)}.pager a{font-weight:700;text-decoration:none;padding:6px 10px;border:2px solid var(--ink);color:var(--ink);font-size:13px}.pager a:hover{border-color:var(--red);color:var(--red)}.pager b{color:var(--ink)}
+@media(max-width:760px){form.row{grid-template-columns:1fr}}
+@media(max-width:600px){
+header.top{gap:2px 12px;padding:6px 16px}header.top .brand{margin-right:0;padding:8px 0}header.top .site{order:1;padding:8px 0}
+header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}
+main{padding:18px 16px 48px}h1{font-size:26px}.card{padding:14px}
+.grid:has(>.kpi){grid-template-columns:1fr 1fr;gap:10px}.kpi b{font-size:24px}.kpi span{font-size:11px;letter-spacing:.04em}.kpi small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
+input,select{font-size:16px}button{padding:12px 16px}button.light{padding:8px 0;min-height:36px}.periods a{padding:9px 12px}
+form.act button,form.row button{width:100%}form.act span{flex-basis:100%}
+th,td{padding:7px 6px}th.num{white-space:normal}.m-hide{display:none}.m-only{display:block}.scroll.wide td.wrap{min-width:200px}
+.chart-d{display:none}.chart-m{display:block}
+.scroll.wide::before{content:"таблица листается вбок →";display:block;font-size:12px;color:var(--muted);margin:0 0 6px}
+.nets .actions a{padding:10px 0}.thumb img{width:64px;height:36px}
+}`;
 
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };
 

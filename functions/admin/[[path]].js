@@ -91,7 +91,7 @@ export async function onRequest({ request, env }) {
     const days = [7, 30, 90, 365, 3660].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 30;
     const [r, st] = await Promise.all([call(env, `${go}/api/links`), call(env, `${go}/api/stats?days=${days}`)]);
     // Форма «Сократить ссылку» видна всегда, даже когда воркер не ответил: тогда под ней объяснение, что не так
-    return linksList({ rows: r.data?.links || null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", host, goUrl: go, msg, error: r.data?.links ? "" : workerProblem(r, GO_NAME) });
+    return linksList({ rows: r.data?.links || null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, host, goUrl: go, msg, error: r.data?.links ? "" : workerProblem(r, GO_NAME) });
   }
   if (sub === "/links.csv") return proxy(env, `${go}/api/export.csv`, "clicks.csv");
   const csv = sub.match(/^\/links\/([a-z0-9-]+(?:\/[a-z0-9]+)?)\.csv$/);

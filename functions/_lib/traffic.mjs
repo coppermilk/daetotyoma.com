@@ -18,20 +18,26 @@ const fmtBytes = (b) => {
 };
 
 /** Столбики по дням: pick(day) → число; подписи дат через равные шаги, значения над столбиками, когда их немного. */
-function dayBars(days, pick, label, width = 1100) {
-  const list = days.map((d) => ({ date: d.date, n: pick(d) ?? 0, has: pick(d) != null }));
-  if (!list.length || !list.some((d) => d.has)) return '<p class="muted">нет данных за этот период</p>';
+function dayBarsSvg(list, label, width) {
+  const narrow = width < 500;
   const max = Math.max(1, ...list.map((d) => d.n));
-  const left = 8, bottom = 22, top = 16, h = 170, plotH = h - top - bottom, bw = (width - left) / list.length;
-  const showVals = list.length <= 45;
+  const left = 8, bottom = 22, top = 16, h = narrow ? 150 : 170, plotH = h - top - bottom, bw = (width - left) / list.length;
+  const showVals = bw >= 30; // число над столбиком только когда помещается
   const bar = (d, i) => {
     const bh = Math.round((plotH * d.n) / max);
     const x = left + i * bw + (bw > 6 ? 1.5 : 0.5), w = Math.max(1, bw - (bw > 6 ? 3 : 1)), y = top + plotH - bh;
     return `<rect class="bar${d.has ? "" : " none"}" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${bh}"><title>${esc(dm(d.date))}: ${d.has ? fmtN(d.n) : "нет данных"}</title></rect>${showVals && d.n ? `<text class="val" x="${(x + w / 2).toFixed(1)}" y="${y - 4}" text-anchor="middle">${fmtN(d.n)}</text>` : ""}`;
   };
-  const step = Math.max(1, Math.ceil(list.length / 10));
+  const step = Math.max(1, Math.ceil(list.length / (narrow ? 5 : 10)));
   const ticks = list.map((d, i) => (i % step === 0 || i === list.length - 1 ? `<text class="tick" x="${(left + i * bw + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle">${dm(d.date)}</text>` : "")).join("");
   return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(label)} по дням"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" stroke="#E6DED2"/>${list.map(bar).join("")}${ticks}</svg>`;
+}
+/** Столбики по дням в двух версиях: широкая для экрана и узкая (360, последние 31 день) для телефона — переключает CSS. */
+function dayBars(days, pick, label, width = 1100) {
+  const list = days.map((d) => ({ date: d.date, n: pick(d) ?? 0, has: pick(d) != null }));
+  if (!list.length || !list.some((d) => d.has)) return '<p class="muted">нет данных за этот период</p>';
+  const short = list.slice(-31);
+  return `<div class="chart-d">${dayBarsSvg(list, label, width)}</div><div class="chart-m">${dayBarsSvg(short, label, 360)}${short.length < list.length ? `<p class="muted">последние ${short.length} из ${list.length} дней</p>` : ""}</div>`;
 }
 
 const shareTable = (rows, label, unit, nameOf = (k) => k, limit = 15) => {
@@ -62,7 +68,7 @@ export function trafficPage({ t, days, msg, error }) {
     ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}.`
     : "Сбор ещё не запускался.";
   const archive = t.archive?.days ? ` В архиве ${fmtN(t.archive.days)} дней, с ${esc(dm(t.archive.first))}.${esc(t.archive.first.slice(0, 4))}.` : " Архив пуст.";
-  const control = `<div class="card"><form method="post" action="${base}/sync" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button type="submit">Собрать сейчас</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой.</span></form></div>`;
+  const control = `<div class="card"><form method="post" action="${base}/sync" class="act"><button type="submit">Собрать сейчас</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой.</span></form></div>`;
   if (!t.configured) return page("Трафик", `${intro}${SETUP}${control}`, { current, msg });
 
   const T = t.totals || {};
@@ -94,7 +100,7 @@ ${kpi(fmtN(T.threats), "угроз отбито", "заблокировано Cl
 <div class="card">${shareTable(top.zoneBrowsers, "Браузер · сеть", "Просмотров")}</div>
 </div>`;
   const dayRows = [...list].reverse().map((d) => `<tr><td>${esc(d.date)}</td><td class="num">${d.rum ? fmtN(d.rum.visits) : '<span class="muted">—</span>'}</td><td class="num">${d.rum ? fmtN(d.rum.pageviews) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.pageViews) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.uniques) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.requests) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.threats) : '<span class="muted">—</span>'}</td><td class="num muted">${d.zone ? fmtBytes(d.zone.bytes) : "—"}</td></tr>`).join("");
-  const table = `<h2>По дням</h2><div class="card"><details${list.length <= 31 ? " open" : ""}><summary>Таблица за период (${fmtN(list.length)} дн.) — полный архив в <a href="${base}.csv">CSV</a></summary><div class="scroll"><table><tr><th>Дата</th><th class="num">Визиты · люди</th><th class="num">Просмотры · люди</th><th class="num">Просмотры · сеть</th><th class="num">Уник. адреса</th><th class="num">Запросы</th><th class="num">Угрозы</th><th class="num">Трафик</th></tr>${dayRows}</table></div></details></div>`;
+  const table = `<h2>По дням</h2><div class="card"><details${list.length <= 31 ? " open" : ""}><summary>Таблица за период (${fmtN(list.length)} дн.) — полный архив в <a href="${base}.csv">CSV</a></summary><div class="scroll wide"><table><tr><th>Дата</th><th class="num">Визиты · люди</th><th class="num">Просмотры · люди</th><th class="num">Просмотры · сеть</th><th class="num">Уник. адреса</th><th class="num">Запросы</th><th class="num">Угрозы</th><th class="num">Трафик</th></tr>${dayRows}</table></div></details></div>`;
   return page("Трафик", `${intro}${periods}${kpis}${control}${charts}${tables}${table}`, { current, msg });
 }
 
