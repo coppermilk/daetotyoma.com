@@ -14,7 +14,6 @@ npm test             # склейка роликов в скетчи на сни
 npm run audit        # доступность (axe-core) и валидность HTML (html-validate) по dist/
 npm run shots        # снимки страниц на 1440 и 390 + проверки (прокрутка, alt, ссылки, meta, скобки)
 npm run todo         # собрать docs/TODO.md: что осталось заполнить
-npm run mcp-doc      # пересобрать таблицы инструментов в docs/MCP.md из реестра команд
 npm run og           # public/og.jpg из логотипа        npm run icons      # фавиконы и иконки из логотипа
 npm run contact-art  # картинка «Контактов» из исходника  npm run showreel   # перекодировать шоурил (ffmpeg)
 npm run immich       # поиск фото Тёмы в Immich           npm run telegram   # выгрузить посты канала (не в git)

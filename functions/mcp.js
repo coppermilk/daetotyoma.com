@@ -5,7 +5,7 @@
 // JSON-RPC 2.0 в POST /mcp, ответ обычным JSON, без сессий и потока SSE (так работают Claude Code, Cursor, Inspector; GET → 405).
 // Доступ — Authorization: Bearer <токен>; секрет проекта Pages MCP_TOKENS: «токен:read;токен:write» (голый токен = read). Право read
 // видит и вызывает только команды чтения, write — ещё и запись; delete_link (scope admin) агентам недоступна. Перебор токенов — тот же
-// счётчик на IP, что у пароля админки (10 неверных → 429 на час). Подробно — docs/MCP.md, глава на /developers/.
+// счётчик на IP, что у пароля админки (10 неверных → 429 на час). Подробно — docs/MCP.md (его же показывает /developers/).
 import { text, throttle, safeEqual } from "./_lib/html.mjs";
 import { context, COMMANDS, command, run, RESOURCES, PROMPTS } from "./_lib/commands.mjs";
 
