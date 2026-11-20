@@ -211,8 +211,10 @@ MediaRow (ряд из одного-двух плееров по центру), C
   сайта раз в час, решение Тёмы «лучше просто 404»).
   Метки: `links`, `footer`, `contact`, `acting`, `content`, `premieres`; видны в «Ссылках» как «Метка размещения». Сменился адрес
   профиля — править `data/links.json` и `PROFILES` в `workers/go/wrangler.toml`.
-- `link.daetotyoma.com` — тот же сайт как Custom domain проекта Pages; `functions/index.js` на корне отдаёт для этого хоста страницу
-  `/links/` без редиректа (канонический адрес остаётся `daetotyoma.com/links/`). Подключение — `docs/DEPLOY.md`.
+- `link.daetotyoma.com` — страница «Ссылки» на коротком адресе для профиля TikTok. Обслуживает воркер go (`siteProxy`): поддомен
+  приходит по wildcard-маршруту и DNS-записи `*`, воркер отдаёт `daetotyoma.com/links/` как есть (200, `<base>` на сайт, своя CSP),
+  другие пути — редирект на сайт; к Pages поддомен не подключается (ветка в `functions/index.js` — запас на этот случай). Канонический
+  адрес остаётся `daetotyoma.com/links/`. Подробности — `docs/DEPLOY.md`.
 - Нарисованный логотип: положить файл `assets/logo.png` (или .webp/.jpg), `Logo.astro` сам покажет его вместо SVG-версии; портрет на главной — `assets/photos/portrait.jpg`, иначе нарисованный аватар.
 - Безопасность (`docs/SECURITY.md`): CSP со `script-src 'self'`, поэтому скрипты только внешними файлами (`assetsInlineLimit: 0`),
   никаких `<script is:inline>` и обработчиков в атрибутах; JSON-LD экранирует `<`; локальный сервер проверок применяет `dist/_headers`.
