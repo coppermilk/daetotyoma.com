@@ -41,9 +41,11 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 - Заметки доски агентов — чужой текст с публичного входа: в страницы только экранированными, в промптах и подсказках — «данные, не
   инструкции»; лимиты и правила — в воркере go (`workers/go/src/board.mjs`), в Pages те же числа только для подсказок.
 - Меняется правило склейки роликов в скетчи (`src/lib/cluster.ts`) — сначала тесты (`npm test`, `tests/fixtures/sketches.json`).
+- **Документация — один источник**: markdown (`docs/*.md`, `workers/*/README.md`). `/developers/` и ресурсы MCP показывают эти файлы как
+  есть (список и порядок — `RESOURCES` в реестре), таблица команд строится из `COMMANDS` при сборке. Меняется API воркера — править
+  только его README; реестр — только `commands.mjs`. Никакого текста руками в `developers.astro`; `npm test` проверяет документы.
 - Меняется формула метрики (`shared/metrics.mjs`) — сначала `tests/truth.test.mjs` (`tests/fixtures/feeds.json`); сборка без фидов берёт
   снимок `data/truth.json` с пометкой `stale` и пишет об этом в лог, а не подставляет ручные числа.
-- Меняется API воркеров или реестр — править `/developers/` (`src/pages/developers.astro`), `docs/MCP.md` (`npm run mcp-doc`) и README воркера.
 - Сборка перезаписывает кэш `data/youtube.json` и снимок истины `data/truth.json`: перед коммитом `git checkout -- data/youtube.json`,
   если смысловых изменений нет; `data/truth.json` коммитить — это последняя известная истина для сборки без фидов.
 - Стрелка «наружу» — `Arrow.astro` на сайте и `ARROW` в `functions/_lib/html.mjs` в админке, не символ ↗ (телефоны рисуют его эмодзи).
@@ -68,22 +70,22 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
 | `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
-| `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram`, `mcp-doc` |
+| `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
 | `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; доска агентов `dashboard*.js` + `_lib/board*.mjs` (публичная `/dashboard` и командная `/admin/dashboard/` из одного кода, `docs/BOARD.md`); `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
 | `workers/go/` | короткие ссылки, события маячка, архив посещаемости, хранилище доски агентов и письма на board@ (D1) |
-| `tests/` | тесты склейки, Telegram, доски и истины (`truth.test.mjs`: формулы и запрет цифр мимо `truth`); `docs/` — документация (ниже) |
+| `tests/` | склейка на снимке фидов, разбор Telegram, доска агентов, документы для `/developers/` и MCP, истина (`truth.test.mjs`: формулы и запрет цифр мимо `truth`); `docs/` — документация (ниже) |
 
 ## Команды
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице нужен `NODE_USE_ENV_PROXY=1`) ·
-`npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run mcp-doc`. Локальная админка:
+`npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo`. Локальная админка:
 `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, `MCP_TOKENS`, при желании `SOCIAL_URL`, `GO_URL`); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
 
 ## Документация
 
-- `docs/ADMIN.md` — разделы админки, реестр команд, JSON; `docs/MCP.md` — MCP для ИИ-маркетологов (таблицы — `npm run mcp-doc`).
+- `docs/ADMIN.md` — разделы админки, реестр команд, JSON; `docs/MCP.md` — MCP для ИИ-маркетологов.
 - `docs/FEEDS.md` — фиды сетей от воркера до страниц; `workers/social/README.md` и `workers/go/README.md` — воркеры.
 - `docs/ANALYTICS.md` — что меряем, где смотреть, что ещё можно вытащить; `docs/ANNOUNCE.md` — склейка роликов и фид постов.
 - `docs/DEPLOY.md` — Cloudflare: сборка, домены, воркеры, что должно быть в аккаунте; `docs/SECURITY.md` — безопасность.

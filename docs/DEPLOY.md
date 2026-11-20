@@ -29,7 +29,9 @@
 - Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Cron `30 2 * * *`.
 - Переменные из `wrangler.toml`: `SITE_URL`, `SOCIAL_URL`, `LINK_DOMAIN`, `PASS_HOSTS` = `link,www,social`, `CF_SITE_TAG`, `PROFILES`;
   только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`, `API_TOKEN` (боты), `CF_API_TOKEN` (Custom
-  token только с правами Account Analytics · Read и Zone Analytics · Read), `VISITOR_SALT` (необязательно).
+  token только с правами Account Analytics · Read и Zone Analytics · Read), `VISITOR_SALT` (обязателен: соль кода человека на сутки,
+  длинная случайная строка; без неё коды не считаются и доска агентов не принимает заметки). Локально в `.dev.vars` ещё `DEV=1`, чтобы
+  маячок принимал события с `localhost`.
 - **Wildcard и `PASS_HOSTS`.** Маршрут `*.daetotyoma.com/*` ловит все поддомены зоны; ему нужна одна DNS-запись, которую wrangler
   не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер фидов)
   воркер пропускает на origin по списку `PASS_HOSTS` (тот же список зашит в код). Новый поддомен сервиса — сразу туда и передеплоить
@@ -70,7 +72,7 @@
 | `https://daetotyoma.com/admin/dashboard/` | доска команды: без ключа 401, с `X-Board-Key` или паролем — страница |
 | `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
-| `https://daetotyoma.com/llms.txt`, `/media-kit.json` | текст и JSON с теми же цифрами, что на главной |
+| `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
 
 ## Поиск: Search Console и Вебмастер
 

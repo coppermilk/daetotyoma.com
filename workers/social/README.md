@@ -6,14 +6,16 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 
 | Адрес | Что делает |
 | --- | --- |
-| `/login/tiktok`, `/login/youtube`, `/login/instagram`, `/login/pinterest` | вход через сеть (один раз, нажать «Разрешить») |
+| `/login/tiktok`, `/login/youtube`, `/login/instagram`, `/login/pinterest` (пароль) | вход через сеть (один раз, нажать «Разрешить»); без пароля админки вход не начинается |
 | `/callback/<сеть>` | возврат от сети; эти адреса регистрируются в приложениях |
 | `/tiktok/feed.json`, `/youtube/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json`, `/telegram/feed.json` | фиды для сборки (без токенов — «not connected»; Telegram без входа) |
 | `/status` | итог последней синхронизации по всем сетям, последняя проверка свежих роликов (`fresh`) и `metrics` — подписчики `n` и просмотры `v` каждого фида по формулам `shared/metrics.mjs` (те же, что на сайте) |
 | `POST /refresh` (пароль) | синхронизировать сеть (`platform`) или все и запустить пересборку сайта через `DEPLOY_HOOK_URL`; ответ JSON |
 | `/youtube/analytics.json` (пароль) | закрытая аналитика канала YouTube (для команд `audience`, `youtube_analytics`) |
+| `/instagram/account.json` (пароль) | закрытые инсайты аккаунта Instagram: демография подписчиков, охват, клики по ссылке в био (для команд `growth`, `audience`, `site`, `instagram_account`) |
 
-Первый вошедший аккаунт становится владельцем (ключ `<platform>:owner` в KV), чужой вход отклоняется.
+Вход начинается только с паролем админки; возврат от сети (`/callback/<сеть>`) принимается по одноразовой куке состояния, которую
+выдаёт этот вход. Первый вошедший аккаунт становится владельцем (ключ `<platform>:owner` в KV), чужой вход отклоняется.
 
 ## Расписание
 
@@ -66,7 +68,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
 - Instagram: системный токен Unified login без срока; если Meta его отозвала — снова `/login/instagram`.
 - Pinterest: access на 30 дней (продлевается), refresh на год.
 - Сменить аккаунт: удалить ключ `<platform>:owner` в KV.
-- **Инсайты аккаунта Instagram** (`account` в фиде): охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней,
+- **Инсайты аккаунта Instagram** (ключ `instagram:account`, наружу только `/instagram/account.json` под паролем; в открытой фиде их нет): охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней,
   демография подписчиков (возраст, пол, страна, город). Каждая метрика — отдельным запросом; сбой одной — в `errors`, остальное живёт
   (Meta снимает метрики без предупреждения).
 - **Telegram без входа**: `tgFeed` читает `TELEGRAM_PAGES` страниц `t.me/s/<канал>` (по умолчанию 10 ≈ 200 постов; подписчики, посты с
@@ -79,6 +81,9 @@ Import a repository, корневая папка `workers/social`, deploy comman
 
 ## Защита
 
-После 10 неверных паролей с одного IP `/refresh` и `/youtube/analytics.json` отвечают 429 на час (`auth:<ip>` в KV). Фиды и `/status`
-открыты по решению Тёмы; закрыть — секрет `FEED_TOKEN` (тогда нужен `Authorization: Bearer` или пароль; сборка шлёт его из
-`SOCIAL_FEED_TOKEN`). Формы `/refresh` принимаются только от функции сайта и same-origin.
+После 10 неверных паролей с одного IP `/login/*`, `/refresh`, `/youtube/analytics.json` и `/instagram/account.json` отвечают 429 на час.
+Счётчик — в кэше Cloudflare дата-центра, а не в KV: перебор с пула адресов не тратит суточную квоту записей KV, от которой зависят
+фиды и токены (сетевой лимит на 401 — правило WAF Rate limiting, `docs/SECURITY.md`). Фиды и `/status` открыты по решению Тёмы;
+закрыть — секрет `FEED_TOKEN` (тогда нужен `Authorization: Bearer` или пароль, ответ с `Cache-Control: private`; сборка шлёт токен из
+`SOCIAL_FEED_TOKEN`). Формы `/refresh` принимаются только от функции сайта (сервер-сервер) и same-origin; same-site (любой поддомен
+зоны) не пускается. Страницы воркера — без скриптов (CSP `default-src 'none'`), `noindex`, `X-Frame-Options: DENY`.
