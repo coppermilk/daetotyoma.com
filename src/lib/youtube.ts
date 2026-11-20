@@ -200,6 +200,10 @@ async function resolveChannelId(): Promise<string> {
 }
 
 const memo: Partial<Record<Kind, Promise<YtVideo[]>>> = {};
+/** Какой путь дал видео в этой сборке: лента воркера, Data API по ключу, RSS или кэш data/youtube.json (раздел «Ленты» админки). */
+export type YtSource = 'worker' | 'api' | 'rss' | 'cache';
+let usedSource: YtSource | null = null;
+export const youtubeSource = (): YtSource | null => usedSource;
 
 /** Самые просматриваемые сверху; без цифр просмотров — в конце, в порядке ленты (новые первыми). */
 const topByViews = (videos: YtVideo[], limit: number) =>
@@ -232,12 +236,13 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
         [key]: videos,
       });
       console.log(`[youtube] лента воркера: ${videos.length} видео (${kind}), подписчиков ${ch?.subscribers ?? '?'}, данные от ${feed.fetched_at}`);
+      usedSource = 'worker';
       return videos;
     }
     const channel = await resolveChannelId();
     const fallback = () => {
       const cached = readCache()[key] ?? [];
-      if (cached.length) console.warn(`[youtube] лента ${kind} недоступна, взят кэш data/youtube.json`);
+      if (cached.length) { console.warn(`[youtube] лента ${kind} недоступна, взят кэш data/youtube.json`); usedSource = 'cache'; }
       return cached;
     };
     if (!channel) return fallback();
@@ -247,6 +252,7 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
         if (videos.length) {
           writeCache({ channelId: channel, source: 'api', channel: stats, [key]: videos });
           console.log(`[youtube] API: ${videos.length} видео (${kind}), подписчиков ${stats.subscribers ?? '?'}`);
+          usedSource = 'api';
           return videos;
         }
         console.warn(`[youtube] API не вернул видео (${kind}), пробую RSS`);
@@ -268,6 +274,7 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
         const videos = parseFeed(await res.text());
         if (videos.length) {
           writeCache({ channelId: channel, source: 'rss', [key]: videos });
+          usedSource = 'rss';
           return videos;
         }
       } catch (e) {

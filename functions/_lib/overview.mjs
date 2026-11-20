@@ -17,7 +17,7 @@ ${kpi(fmtN(T.followers ?? 0), "подписчиков всего", `${delta(gt(7
 ${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(sumGrowth("views", 7))} за 7 дней · ${delta(sumGrowth("views", 30))} за 30 дней`)}
 </div>
 <div class="grid">${nets.map((n) => `<div class="card kpi"><b>${fmtN(n.followers)}</b><span>${esc(n.name)}</span><small>${delta(n.growth[7].followers)} за 7 дней · ${delta(n.growth[30].followers)} за 30${n.views_total != null ? `<br>просмотров ${fmtN(n.views_total)} · ${delta(n.growth[7].views)} за 7 дней` : ""}</small>${spark(n)}</div>`).join("")}</div>`;
-  const feeds = f?.feeds || [];
+  const feeds = f?.networks || []; // ленты сетей из команды feeds
   const bad = feeds.filter((x) => !x.connected);
   const okCount = feeds.length - bad.length;
   const feedsLine = !f ? "ленты: воркер не ответил"

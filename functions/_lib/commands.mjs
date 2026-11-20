@@ -55,22 +55,34 @@ export const COMMANDS = [
   // ---------- главное: ленты, рост, аудитория, сайт ----------
   {
     name: "feeds", title: "Ленты", scope: "read",
-    description: "Все ленты соцсетей одной таблицей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), сколько элементов, подписчиков и просмотров в последней сборке сайта, прирост подписчиков и просмотров за 7 и 30 дней по истории синхронизаций, адреса ленты и входа; последняя проверка свежих роликов.",
+    description: "Все ленты системы с адресами и цепочками «откуда берётся». networks — ленты соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const [statuses, data] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json")]);
+      const [statuses, data, traffic] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json"), ctx.callGo("/api/traffic?days=1")]);
       const nets = data?.nets?.length ? data.nets : Object.keys(NET_NAMES).map((id) => ({ id, name: NET_NAMES[id] }));
-      const feeds = nets.map((n) => {
+      const networks = nets.map((n) => {
         const st = statuses?.[n.id] || null;
         return {
-          id: n.id, name: n.name, connected: !!st?.ok, status: st, built_from: n.at ?? null, summary: n.summary ?? null,
+          id: n.id, name: n.name, connected: !!st?.ok, status: st,
+          origin: n.origin ?? null, feed_url: `${ctx.social}/${n.id}/feed.json`, built_file: `src/data/${n.id}.json`,
+          login_url: n.id === "telegram" ? null : `${ctx.social}/login/${n.id}`, // Telegram без входа
+          built_from: n.at ?? null, summary: n.summary ?? null, links: n.links ?? null,
           followers: n.followers ?? null, growth7: growthOf(n.history, 7), growth30: growthOf(n.history, 30),
           views_total: n.views_total ?? null, views_growth7: growthOf(n.history, 7, "v"), views_growth30: growthOf(n.history, 30, "v"),
           history_points: (n.history || []).length, history_since: n.history?.[0]?.d ?? null,
-          feed_url: `${ctx.social}/${n.id}/feed.json`, login_url: n.id === "telegram" ? null : `${ctx.social}/login/${n.id}`, // Telegram без входа
         };
       });
-      return ok({ worker_alive: !!statuses, fresh: statuses?.fresh ?? null, built_at: data?.builtAt ?? null, feeds });
+      // Последний ночной прогон — самая свежая отметка синхронизации по крону среди сетей
+      const nightly = Object.values(statuses || {}).map((s) => (s && s.source === "daily" && s.at ? s.at : null)).filter(Boolean).sort().pop() ?? null;
+      // Статус сети хранит только последнюю синхронизацию: если после ночного прогона жали «Обновить», ночной отметки уже нет
+      const lastAny = Object.values(statuses || {}).filter((s) => s && s.at && s.source).sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
+      const t = traffic.ok && traffic.data && !traffic.data.error ? traffic.data : null;
+      const sources = [
+        { id: "fresh", name: "Свежие ролики", schedule: "пн и чт 17:00–18:00 (Вена) каждые 5 минут и ещё 3 часа после, плюс раз в час", chain: "воркер social опрашивает TikTok, YouTube и Instagram → новый ролик → синхронизация и пересборка сайта", last: statuses?.fresh ?? null, url: `${ctx.social}/status`, page: "/admin/feeds/" },
+        { id: "nightly", name: "Ночная синхронизация сетей", schedule: "03:00 UTC TikTok, Instagram, Telegram · 03:10 Pinterest · 03:20 YouTube, затем пересборка сайта", chain: "воркер social → ленты сетей и история подписчиков → deploy hook → сборка сайта → src/data/*.json", last: nightly, last_any: lastAny ? { at: lastAny.at, source: lastAny.source } : null, url: `${ctx.social}/status`, page: "/admin/feeds/" },
+        { id: "traffic", name: "Архив посещаемости Cloudflare", schedule: "каждую ночь в 02:30 (Вена) и по кнопке", chain: "Cloudflare GraphQL Analytics (сеть и Web Analytics) → воркер go, база D1 → /api/traffic", status: t?.status ?? null, archive: t?.archive ?? null, configured: t?.configured ?? null, error: t ? null : workerProblem(traffic, GO_NAME), url: "/admin/api/traffic", page: "/admin/analytics/site/" },
+      ];
+      return ok({ worker_alive: !!statuses, built_at: data?.builtAt ?? null, fresh: statuses?.fresh ?? null, networks, sources, outputs: data?.outputs ?? [] });
     },
   },
   {
