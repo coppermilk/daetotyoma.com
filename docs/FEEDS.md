@@ -64,3 +64,16 @@ thumbnail, url, views, likes, comments }], history }`.
 
 `pinterest.json`: `{ fetched_at, user: { username, followers, monthly_views, pins, boards }, boards: [{ id, name, description, pin_count, url,
 pins: [{ id, title, description, link, url, created_at, image: { url, src, width, height } }] }] }`.
+
+## «Ленты» в админке: все ленты системы
+
+Раздел `/admin/feeds/` (команда `feeds`) перечисляет не только сети. У каждой строки — адреса ссылками и цепочка «откуда берётся»:
+
+- **сети** — первоисточник (`origin`: TikTok Display API, YouTube Data API через воркер или запасной путь этой сборки — ключ API,
+  RSS, кэш `data/youtube.json`; Instagram Graph API; публичная страница `t.me/s/<канал>`) → `social.daetotyoma.com/<сеть>/feed.json`
+  → `src/data/<сеть>.json` → сайт; у Telegram — сколько ссылок в постах и сколько из них не на daetotyoma.com;
+- **по расписанию** — проверка свежих роликов, ночная синхронизация (статус сети хранит только последнюю синхронизацию, поэтому
+  после «Обновить» ночной отметки нет), архив посещаемости Cloudflare (статус, предупреждение про Web Analytics, «Собрать архив»);
+- **что отдаём** — исходящие ленты сборки из `outputs` в `/admin/data.json`: посты для постера, бэкап ссылок, ролики, данные
+  сборки, снимок TikTok Studio, документы для MCP, оглавление команд, медиакит, `llms.txt`, карта сайта — адрес, из чего собрана,
+  для кого, сколько в ней, когда собрана, доступ (пароль админки или открыто).
