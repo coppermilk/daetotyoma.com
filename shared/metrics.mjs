@@ -1,0 +1,127 @@
+// Единый источник истины для цифр (решение Тёмы 20.11.2026): ОДНА формула каждой метрики — здесь, и только здесь. Этот модуль без
+// зависимостей импортируют воркер фидов (точки истории и /status), сборка сайта (src/lib/truth.ts → страницы, llms.txt, медиакит,
+// JSON-LD, /truth.json, /admin/data.json), функции админки и тесты. Формулы работают и над сырым фидом воркера (TikTok Display API:
+// follower_count, view_count, create_time), и над нормализованным src/data/<сеть>.json (followers, views, created_at).
+//
+// Определения:
+//  - подписчики сети — поле подписчиков её фида; «всего» — сумма по всем сетям, где они есть (TikTok, YouTube, Instagram,
+//    Telegram, Pinterest — решение Тёмы «телеграм учитывай»);
+//  - просмотры «за всё время» — сумма просмотров всех роликов фида (channel.views YouTube не используется: это другая величина);
+//    у Telegram просмотры постов в сумму не идут (это не ролики);
+//  - «за 365 дней» — ролики, вышедшие за последние 365 дней от момента расчёта: их просмотры, лайки, репосты, комментарии и число;
+//  - форматирование для людей — fmtStat: 6 580 465 → «6,6 млн», 30 750 → «31 тыс.» (округление, а не отбрасывание дроби).
+
+export const NETWORKS = {
+  tiktok: { name: "TikTok", kind: "video" },
+  youtube: { name: "YouTube", kind: "video" },
+  instagram: { name: "Instagram", kind: "video" },
+  pinterest: { name: "Pinterest", kind: "video" },
+  telegram: { name: "Telegram", kind: "channel" },
+};
+export const NETWORK_IDS = Object.keys(NETWORKS);
+export const YEAR_MS = 365 * 86_400_000;
+
+const num = (v) => (v == null || v === "" || Number.isNaN(+v) ? null : +v);
+const sum = (list, f) => list.reduce((s, x) => s + (num(f(x)) ?? 0), 0);
+const isoOf = (v) => {
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v).toISOString(); // TikTok create_time — секунды
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+};
+
+/** Ролики (у Telegram — посты) фида в единой форме: { id, views, likes, comments, shares, at }. */
+export function itemsOf(net, feed) {
+  if (!feed) return [];
+  if (net === "tiktok") return (feed.videos || []).map((v) => ({ id: String(v.id), views: num(v.views ?? v.view_count), likes: num(v.likes ?? v.like_count), comments: num(v.comments ?? v.comment_count), shares: num(v.shares ?? v.share_count), at: isoOf(v.created_at ?? v.create_time), title: v.title ?? "", url: v.url ?? v.share_url ?? null }));
+  if (net === "youtube") return (feed.items || []).map((i) => ({ id: String(i.id), views: num(i.views), likes: num(i.likes), comments: num(i.comments), shares: null, at: isoOf(i.published_at ?? i.published), title: i.title ?? "", url: i.url ?? null }));
+  if (net === "instagram") return (feed.items || []).map((i) => ({ id: String(i.id), views: num(i.views), likes: num(i.likes), comments: num(i.comments), shares: num(i.shares), at: isoOf(i.timestamp), title: i.title ?? "", url: i.permalink ?? null }));
+  if (net === "pinterest") return (feed.boards || []).flatMap((b) => b.pins || []).map((p) => ({ id: String(p.id), views: null, likes: null, comments: null, shares: null, at: isoOf(p.created_at), title: p.title ?? "", url: p.url ?? null }));
+  if (net === "telegram") return (feed.posts || []).map((p) => ({ id: String(p.id), views: num(p.views), likes: null, comments: null, shares: null, at: isoOf(p.date), title: "", url: p.url ?? null }));
+  return [];
+}
+
+/** Подписчики сети из её фида (null — в фиде нет). */
+export function followersOf(net, feed) {
+  if (!feed) return null;
+  if (net === "youtube") return num(feed.channel?.subscribers);
+  if (net === "telegram") return num(feed.subscribers);
+  return num(feed.user?.followers ?? feed.user?.follower_count);
+}
+
+/** Просмотры за всё время — сумма просмотров роликов фида; у сети без роликов или без просмотров — null. */
+export function viewsAllTime(net, feed) {
+  if (!feed || NETWORKS[net]?.kind !== "video") return null;
+  const items = itemsOf(net, feed);
+  return items.some((i) => i.views != null) ? sum(items, (i) => i.views) : null;
+}
+
+/** За 365 дней: ролики, вышедшие не раньше now − 365 дней — число, просмотры, лайки, репосты, комментарии. */
+export function yearOf(net, feed, now = Date.now()) {
+  if (!feed || NETWORKS[net]?.kind !== "video") return null;
+  const since = now - YEAR_MS;
+  const items = itemsOf(net, feed).filter((i) => i.at && Date.parse(i.at) >= since);
+  return { videos: items.length, views: sum(items, (i) => i.views), likes: sum(items, (i) => i.likes), shares: sum(items, (i) => i.shares), comments: sum(items, (i) => i.comments) };
+}
+
+/** Точка истории воркера на день: n — подписчики, v — просмотры за всё время (те же формулы, что на сайте). */
+export const historyPoint = (net, feed) => ({ n: followersOf(net, feed), v: viewsAllTime(net, feed) });
+
+/**
+ * Сводка по всем фидам: feeds — { tiktok, youtube, instagram, pinterest, telegram } (null, если фида нет).
+ * followers.by и views.by — только сети с данными; as_of — самый старый fetched_at среди учтённых фидов.
+ */
+export function summarize(feeds, now = Date.now()) {
+  const followersBy = {}, viewsBy = {}, yearBy = {}, videosBy = {}, sources = [];
+  const year = { videos: 0, views: 0, likes: 0, shares: 0, comments: 0 };
+  for (const net of NETWORK_IDS) {
+    const feed = feeds?.[net];
+    if (!feed) continue;
+    const f = followersOf(net, feed), v = viewsAllTime(net, feed), y = yearOf(net, feed, now);
+    const items = itemsOf(net, feed);
+    if (f == null && v == null && !items.length) continue; // пустой фид (сеть не подключена)
+    sources.push({ net, name: NETWORKS[net].name, kind: NETWORKS[net].kind, fetched_at: feed.fetched_at ?? null, items: items.length });
+    if (f != null) followersBy[net] = f;
+    if (v != null) viewsBy[net] = v;
+    if (NETWORKS[net].kind === "video") videosBy[net] = items.length;
+    if (y) { yearBy[net] = y; for (const k of Object.keys(year)) year[k] += y[k]; }
+  }
+  const dates = sources.map((s) => s.fetched_at).filter(Boolean).sort();
+  return {
+    as_of: dates[0] ?? null,
+    sources,
+    followers: { total: Object.values(followersBy).reduce((s, n) => s + n, 0), by: followersBy },
+    views: { all_time: Object.values(viewsBy).reduce((s, n) => s + n, 0), by: viewsBy, year: year.views, year_by: Object.fromEntries(Object.entries(yearBy).map(([k, y]) => [k, y.views])) },
+    engagement_year: { likes: year.likes, shares: year.shares, comments: year.comments, videos: year.videos },
+    videos: { total: Object.values(videosBy).reduce((s, n) => s + n, 0), by: videosBy },
+  };
+}
+
+/** Словами — как считается каждая цифра (для truth.json, llms.txt и медиакита). */
+export const DEFINITIONS = {
+  followers: "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
+  views_all_time: "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида",
+  views_year: "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
+  engagement_year: "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
+  demographics: "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров",
+};
+
+// ---------- форматирование для людей (одно на сайт, документы и проверку) ----------
+
+const oneDecimal = (x) => { const s = (Math.round(x * 10) / 10).toFixed(1); return s.endsWith(".0") ? s.slice(0, -2) : s.replace(".", ","); };
+/** 6 580 465 → «6,6 млн», 30 750 → «31 тыс.», 940 → «940»: честное округление (не отбрасывание дроби). */
+export function fmtStat(n) {
+  if (n == null || Number.isNaN(+n)) return "—";
+  const x = +n;
+  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000)} млн`;
+  if (x >= 1_000) return `${Math.round(x / 1000)} тыс.`;
+  return String(Math.round(x));
+}
+/** 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — подписи просмотров у роликов (одна десятая). */
+export function fmtViews(n) {
+  if (n == null || Number.isNaN(+n)) return "—";
+  const x = +n;
+  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000)} млн`;
+  if (x >= 1_000) return `${oneDecimal(x / 1_000)} тыс.`;
+  return String(Math.round(x));
+}

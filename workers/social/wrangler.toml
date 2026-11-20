@@ -21,7 +21,7 @@ FRESH_WATCH_HOURS = "3"
 SITE_URL = "https://daetotyoma.com"
 SELF_URL = "https://social.daetotyoma.com"
 # Канал Telegram (тот же, что в data/links.json сайта): воркер читает публичную веб-версию t.me/s/<канал> без входа и ключей —
-# подписчики и просмотры постов по ночам и по кнопке «Обновить», лента /telegram/feed.json
+# подписчики и просмотры постов по ночам и по кнопке «Обновить», фид /telegram/feed.json
 TELEGRAM_CHANNEL = "da_eto_tyoma"
 # Сколько страниц канала (по ~20 постов) читать назад: маркетологу нужны все живые ссылки постов, не только свежие
 TELEGRAM_PAGES = "10"

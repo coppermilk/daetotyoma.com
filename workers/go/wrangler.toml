@@ -20,7 +20,7 @@ routes = [
   { pattern = "letterboxd.daetotyoma.com", custom_domain = true },
   # Любое слово впереди кода (amazon.daetotyoma.com/e3cs, podcast.daetotyoma.com/n23x885, кириллица через punycode): wildcard-маршрут.
   # Ему нужна DNS-запись «*» (A 192.0.2.1, Proxied) — её заводит Тёма в Cloudflare, wrangler для маршрутов DNS не создаёт.
-  # Маршрут ловит ВСЕ поддомены зоны, и явные тоже: сайт (link., www.) и воркер лент (social.) воркер отдаёт их origin'у как есть
+  # Маршрут ловит ВСЕ поддомены зоны, и явные тоже: сайт (link., www.) и воркер фидов (social.) воркер отдаёт их origin'у как есть
   # (PASS_HOSTS). Новый поддомен другого сервиса — обязательно туда, иначе вместо него будет отвечать сокращатель.
   { pattern = "*.daetotyoma.com/*", zone_name = "daetotyoma.com" },
 ]
@@ -32,7 +32,7 @@ crons = ["30 2 * * *"]
 
 [vars]
 SITE_URL = "https://daetotyoma.com"
-SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: названия для имён ссылок и кнопка «Завести ссылки на все видео»
+SOCIAL_URL = "https://social.daetotyoma.com"   # фиды роликов: названия для имён ссылок и кнопка «Завести ссылки на все видео»
 # Публичный вид имени ролика: https://tiktok.daetotyoma.com/n23x885 (домены выше). Принимается любое слово впереди кода и голый код.
 # Домен — то же, что в data/links.json → short_links.
 LINK_DOMAIN = "daetotyoma.com"
@@ -58,4 +58,4 @@ database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
 # Секреты воркера (Settings → Variables and Secrets): DASHBOARD_PASSWORD — пароль админки (тот же, что у social.daetotyoma.com),
 # API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка);
 # CF_API_TOKEN — API-токен Cloudflare с правами Account Analytics: Read и Zone Analytics: Read (зона daetotyoma.com) для архива
-# посещаемости; FEED_TOKEN — только если ленты social закрыты таким же секретом (пока нет).
+# посещаемости; FEED_TOKEN — только если фиды social закрыты таким же секретом (пока нет).

@@ -9,12 +9,12 @@
 // Имя ссылки на ролик — чистая функция от сети и id (решение Тёмы «по id, только поприятнее»): папка сети и семь знаков хеша
 // SHA-256 от «сеть:id» алфавитом без похожих знаков — tiktok/k7mqz4x, youtube/f3nwp8q, instagram/zb5tx2m, pinterest/h9krd6e.
 // Переименование ролика, удаление соседей и потеря базы ни на что не влияют: имена выводятся заново точь-в-точь, а неизвестное
-// имя такого вида воркер сам находит среди роликов лент (resolveVideoSlug) и заводит. Эти адреса работают и на самом сайте:
+// имя такого вида воркер сам находит среди роликов фидов (resolveVideoSlug) и заводит. Эти адреса работают и на самом сайте:
 // Старые имена из названий (tt-…, yt-…) при синхронизации получают хешевую основную ссылку; имена без переходов удаляются,
 // с переходами остаются ради истории. Восстановление: имена выводятся из id заново, плюс POST /api/import для снимка /admin/links.json.
 // Ссылка на видео «в две стороны»: POST /api/links с адресом ролика сначала ищет уже существующую ссылку на этот ролик
 // (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу.
-// Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
+// Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из фидов social.daetotyoma.com.
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
@@ -303,7 +303,7 @@ function apiAuthorized(env, request) {
 /**
  * Найти или создать ссылку — «в две стороны». Адрес разбирается до ролика (сеть + id): если на этот ролик ссылка уже есть,
  * возвращается она (existing: true), какой бы формой адреса ни пришли. Если нет — создаётся сразу: имя из названия ролика
- * (лента social или oEmbed сети, иначе из id), адрес — канонический. Чужие адреса (сайт, канал, QR на афише) тоже
+ * (фид social или oEmbed сети, иначе из id), адрес — канонический. Чужие адреса (сайт, канал, QR на афише) тоже
  * можно: ключ — сам адрес без трекинга. Своё имя (slug) или reuse: false — отдельная ссылка на то же место (source не
  * дублируется, в ответе canonical — имя основной).
  */
@@ -390,7 +390,7 @@ async function expandShort(raw) {
   } catch { return raw; }
 }
 
-// ---------- название ролика для заметки ссылки: лента social (кэш 10 минут) ----------
+// ---------- название ролика для заметки ссылки: фид social (кэш 10 минут) ----------
 
 let feedCache = { at: 0, titles: new Map() };
 async function feedTitle(env, source) {
@@ -413,10 +413,10 @@ async function suggestSlug(env, t) {
   return `${brand.slice(0, 24)}-${await shortHash(t.source)}`;
 }
 
-// ---------- ссылка на каждое видео: синхронизация с лентами воркера social (кнопка и POST /api/sync) ----------
+// ---------- ссылка на каждое видео: синхронизация с фидами воркера social (кнопка и POST /api/sync) ----------
 
 const SOURCE_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
-/** Ролики из лент social.daetotyoma.com в одном формате: { source, url, title, published }. */
+/** Ролики из фидов social.daetotyoma.com в одном формате: { source, url, title, published }. */
 async function feedItems(env) {
   const base = (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
   const headers = env.FEED_TOKEN ? { Authorization: `Bearer ${env.FEED_TOKEN}` } : {};
@@ -431,7 +431,7 @@ async function feedItems(env) {
   const seen = new Set();
   const push = (it) => { if (it.url && it.source && !seen.has(it.source)) { seen.add(it.source); items.push(it); } };
   const add = (raw, title, published) => {
-    try { const t = parseTarget(raw); if (t.platform) push({ source: t.source, url: t.canonical, title, published }); } catch { /* кривой адрес в ленте — пропускаем */ }
+    try { const t = parseTarget(raw); if (t.platform) push({ source: t.source, url: t.canonical, title, published }); } catch { /* кривой адрес в фиде — пропускаем */ }
   };
   for (const v of tt?.videos || []) add(v.share_url || `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`, v.title || v.video_description || "", v.create_time ? new Date(v.create_time * 1000).toISOString() : null);
   for (const v of yt?.items || []) add(v.url || `https://www.youtube.com/watch?v=${v.id}`, v.title || "", v.published_at || null);
@@ -441,7 +441,7 @@ async function feedItems(env) {
 }
 
 /**
- * Завести хешевую ссылку на каждый ролик из лент (бекфил), у уже заведённых обновить адрес и заметку. Ролик со старым именем
+ * Завести хешевую ссылку на каждый ролик из фидов (бекфил), у уже заведённых обновить адрес и заметку. Ролик со старым именем
  * (tt-…) получает хешевую основную ссылку; старое имя без переходов удаляется, с переходами остаётся без source. Имена после создания не меняются.
  */
 async function syncFromFeeds(env) {
@@ -475,7 +475,7 @@ async function syncFromFeeds(env) {
     byCode.set(slug.split("/")[1], { slug, source: it.source });
   }
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
-  // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из лент, у которых не было ни одного перехода, больше не нужны
+  // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из фидов, у которых не было ни одного перехода, больше не нужны
   // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы не удаляются никогда.
   const sources = new Set(items.map((it) => it.source));
   const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
@@ -504,7 +504,7 @@ async function resolveProfile(env, slug) {
   return r.error ? null : r.slug;
 }
 
-/** Неизвестное имя хешевого вида: найти ролик среди лент по его хешу и завести ссылку (имена восстанавливаются без базы). */
+/** Неизвестное имя хешевого вида: найти ролик среди фидов по его хешу и завести ссылку (имена восстанавливаются без базы). */
 let hashCache = { at: 0, map: new Map() };
 async function resolveVideoSlug(env, code) {
   if (Date.now() - hashCache.at > 600_000) {
@@ -757,10 +757,10 @@ export default {
     // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
     const host = url.hostname.toLowerCase();
     const word = host.endsWith(`.${linkDomain(env)}`) ? host.slice(0, -linkDomain(env).length - 1) : "";
-    // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер лент (social.).
+    // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер фидов (social.).
     // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
     // другого сервиса — сразу в PASS_HOSTS, иначе вместо него отвечает сокращатель (так 20.11.2026 пропал social.daetotyoma.com
-    // и сайт собрался без лент TikTok и Instagram). Список в коде — страховка на случай, если переменная не задана.
+    // и сайт собрался без фидов TikTok и Instagram). Список в коде — страховка на случай, если переменная не задана.
     const pass = new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
     if (word && pass.has(word)) return fetch(request);
     if (path === "/") {

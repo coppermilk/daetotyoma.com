@@ -8,17 +8,17 @@ import { hashName, sourceKey, videoLink, SITE_URL } from './golinks';
 import fs from 'node:fs';
 
 /**
- * Лента готовых постов о новых роликах — для Telegram и любого другого «рта» (docs/ANNOUNCE.md).
+ * Фид готовых постов о новых роликах — для Telegram и любого другого «рта» (docs/ANNOUNCE.md).
  * Знание о том, что такое «один ролик в нескольких сетях», берётся из allSketches() — то же, что у «Контента» и «Видео»;
  * здесь к скетчу только подклеивается пин Pinterest (по названию и дате), считаются имена ссылок и готовность.
  * Пост готов, когда собраны все сети из data/announce.json или с самой ранней публикации прошло wait_hours.
- * Имя ссылки — чистая функция от сети и id (hashName), поэтому лента одинакова при любой пересборке и без базы сокращателя.
+ * Имя ссылки — чистая функция от сети и id (hashName), поэтому фид одинаков при любой пересборке и без базы сокращателя.
  */
 export type Net = 'tiktok' | 'youtube' | 'instagram' | 'pinterest';
 export interface Post {
   id: string;                        // имя участника без папки (n23x885): стабильный ключ для дедупа у постера — тот, что уже публиковался, иначе самый ранний
   title: string;                     // без хештегов
-  cover: string | null;              // обложка: YouTube (стабильный адрес), иначе временная ссылка обложки из ленты TikTok/Instagram, иначе нет
+  cover: string | null;              // обложка: YouTube (стабильный адрес), иначе временная ссылка обложки из фида TikTok/Instagram, иначе нет
   links: Partial<Record<Net, string>>; // https://go.daetotyoma.com/<сеть>/<хеш> — только где ролик вышел
   published: string | null;          // самая ранняя публикация среди сетей
   nets: Net[];
@@ -27,7 +27,7 @@ export interface Post {
   kind: 'short' | 'long';
   duration: number | null;
   ids: string[];                     // все участники (с повторами) — имена без папки
-  published_ids: string[];           // участники, которые уже были в опубликованной ленте (их больше одного = дубль в канале)
+  published_ids: string[];           // участники, которые уже были в опубликованном фиде (их больше одного = дубль в канале)
 }
 
 const cfg = announceJson as { platforms: Net[]; wait_hours: number; shorts_only: boolean; max_duration_sec: number; cover_from: Net[] };
@@ -65,7 +65,7 @@ export function announcePosts(): Promise<Post[]> {
 }
 
 /**
- * Какие id постер уже видел: лента предыдущего деплоя (ANNOUNCE_PREVIOUS — путь к файлу или адрес; иначе
+ * Какие id постер уже видел: фид предыдущего деплоя (ANNOUNCE_PREVIOUS — путь к файлу или адрес; иначе
  * SITE_URL/admin/posts.json под паролем сборки). Нужно для стабильности: старому скетчу не даём новый id, иначе постер
  * выложит его повторно. Без доступа — пустое множество, и id считается по самому раннему участнику.
  */
@@ -85,10 +85,10 @@ export function previousIds(): Promise<Set<string>> {
       }
       if (!text) return new Set();
       const ids = new Set<string>((JSON.parse(text).posts ?? []).map((p: { id: string }) => String(p.id)));
-      console.log(`[announce] в предыдущей ленте ${ids.size} постов`);
+      console.log(`[announce] в предыдущем фиде ${ids.size} постов`);
       return ids;
     } catch (e) {
-      console.warn(`[announce] предыдущая лента не прочитана: ${(e as Error).message}`);
+      console.warn(`[announce] предыдущий фид не прочитан: ${(e as Error).message}`);
       return new Set();
     }
   })();
@@ -158,7 +158,7 @@ function coverOf(parts: { net: Net; id: string }[], tt: Map<string, string | nul
   return null;
 }
 
-/** Лента для постера: только готовые посты и только нужные поля (docs/ANNOUNCE.md). */
+/** Фид для постера: только готовые посты и только нужные поля (docs/ANNOUNCE.md). */
 export async function announceFeed(): Promise<{ generated_at: string; posts: Pick<Post, 'id' | 'title' | 'cover' | 'links'>[] }> {
   const posts = (await announcePosts()).filter((p) => p.ready).map(({ id, title, cover, links }) => ({ id, title, cover, links }));
   return { generated_at: new Date().toISOString(), posts };

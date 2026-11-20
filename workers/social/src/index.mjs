@@ -1,8 +1,10 @@
 // Воркер social.daetotyoma.com: вход через TikTok, Instagram, Pinterest и YouTube, хранение токенов в KV, ежедневное
-// продление и свежие ленты для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
+// продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
 import { normalizeInstagram, normalizePinterest, parseSlots, inSlot, parseTelegramPage, tgNumber } from "./lib.mjs";
+// Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
+import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -106,7 +108,7 @@ async function ttApi(url, token, body) {
   return data.data || {};
 }
 
-// Лента в «сыром» виде Display API — в этом формате её ждёт сборка сайта (scripts/fetch-feeds.mjs)
+// Фид в «сыром» виде Display API — в этом формате его ждёт сборка сайта (scripts/fetch-feeds.mjs)
 async function ttFeed(token) {
   const videos = [];
   let cursor;
@@ -575,7 +577,7 @@ const safeEqual = (a, b) => {
   return diff === 0;
 };
 
-// Ленты и /status: если задан секрет FEED_TOKEN, нужен заголовок Authorization: Bearer <FEED_TOKEN> (его шлёт сборка сайта,
+// Фиды и /status: если задан секрет FEED_TOKEN, нужен заголовок Authorization: Bearer <FEED_TOKEN> (его шлёт сборка сайта,
 // переменная SOCIAL_FEED_TOKEN на Pages) или пароль дашборда. Без секрета — открыто, как раньше.
 function feedAuthorized(env, request) {
   if (!env.FEED_TOKEN) return true;
@@ -618,7 +620,7 @@ const NIGHTLY_GROUPS = { 0: ["tiktok", "instagram", "telegram"], 10: ["pinterest
 const NIGHTLY_LAST = 20;
 // Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
 // каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
-// сети и пересборка сайта, чтобы лента постов и «Контент» обновились через несколько минут после выхода ролика.
+// сети и пересборка сайта, чтобы фид постов и «Контент» обновились через несколько минут после выхода ролика.
 const FRESH_CRON = "*/5 15-20 * * 1,4"; // UTC с запасом на зимнее и летнее время; точное окно по Вене проверяет inSlot
 const HOURLY_CRON = "0 * * * *";
 
@@ -660,16 +662,11 @@ async function tgFeed(env) {
   return { fetched_at: new Date().toISOString(), channel, url: `https://t.me/${channel}`, subscribers, posts };
 }
 
-// Подписчики по дням: после каждой удачной синхронизации — точка на сегодня (до двух лет), чтобы видеть рост в админке сайта
-// Подписчики из ленты: у TikTok лента сырая (Display API, follower_count), у остальных — уже нормализованная
-const followersOf = (platform, feed) => (platform === "youtube" ? feed.channel?.subscribers : platform === "telegram" ? feed.subscribers : platform === "tiktok" ? feed.user?.follower_count : feed.user?.followers) ?? null;
-// Суммарные просмотры сети на момент синхронизации — второе число точки истории (темп просмотров без лишних запросов к API):
-// TikTok — сумма по роликам ленты, YouTube — просмотры канала, Instagram — сумма по рилсам; у Pinterest и Telegram такого числа нет.
-const sum = (list, pick) => (list || []).reduce((s, x) => s + (Number(pick(x)) || 0), 0);
-const viewsOf = (platform, feed) => (platform === "tiktok" ? sum(feed.videos, (v) => v.view_count)
-  : platform === "youtube" ? (feed.channel?.views ?? sum(feed.items, (i) => i.views))
-  : platform === "instagram" ? sum(feed.items, (i) => i.views) : null);
-/** Точка истории на сегодня: n — подписчики, v — суммарные просмотры (если есть); до 730 точек, в ленте — поле history. */
+// Подписчики по дням: после каждой удачной синхронизации — точка на сегодня (до двух лет), чтобы видеть рост в админке сайта.
+// Оба числа точки — по формулам единого источника истины (shared/metrics.mjs → historyPoint): подписчики из фида (у TikTok
+// фид сырой, follower_count) и сумма просмотров роликов фида; у Pinterest и Telegram просмотров нет. Так приросты в «Росте»
+// считаются от тех же величин, что показывает сайт (channel.views YouTube больше не используется — это другая величина).
+/** Точка истории на сегодня: n — подписчики, v — суммарные просмотры (если есть); до 730 точек, в фиде — поле history. */
 async function appendHistory(env, platform, n, v = null) {
   const hist = ((await kvGet(env, `${platform}:history`)) || []);
   if (n == null) return hist;
@@ -683,7 +680,7 @@ async function syncPlatform(env, platform, source) {
   if (platform === "telegram") {
     try {
       const feed = await tgFeed(env);
-      feed.history = await appendHistory(env, platform, feed.subscribers);
+      feed.history = await appendHistory(env, platform, historyPoint(platform, feed).n);
       await kvPut(env, "telegram:feed", feed);
       const status = { ok: true, source, items: feed.posts.length };
       await setStatus(env, platform, status);
@@ -700,7 +697,8 @@ async function syncPlatform(env, platform, source) {
   try {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
-    feed.history = await appendHistory(env, platform, followersOf(platform, feed), viewsOf(platform, feed));
+    const point = historyPoint(platform, feed);
+    feed.history = await appendHistory(env, platform, point.n, point.v);
     await kvPut(env, `${platform}:feed`, feed);
     const status = { ok: true, source, items: feedCount(feed) };
     await setStatus(env, platform, status);
@@ -716,7 +714,7 @@ const feedIds = (platform, feed) => (platform === "tiktok" ? (feed?.videos || []
   : platform === "pinterest" ? (feed?.boards || []).flatMap((b) => (b.pins || []).map((x) => String(x.id)))
   : (feed?.items || []).map((i) => String(i.id)));
 
-/** Первая страница ленты сети — только id: дёшево, чтобы спрашивать часто. */
+/** Первая страница фида сети — только id: дёшево, чтобы спрашивать часто. */
 async function firstPageIds(env, platform, tokens) {
   if (platform === "tiktok") {
     const d = await ttApi(`${TT_API}/video/list/?fields=id`, tokens.access_token, { max_count: 20 });
@@ -742,7 +740,7 @@ async function firstPageIds(env, platform, tokens) {
   return [];
 }
 
-/** Есть ли новые ролики: сравнить первую страницу каждой сети с лентой в KV; новые → синхронизация сети и пересборка сайта. */
+/** Есть ли новые ролики: сравнить первую страницу каждой сети с фидом в KV; новые → синхронизация сети и пересборка сайта. */
 async function freshCheck(env, reason) {
   const found = [], errors = [];
   for (const p of PLATFORMS) {
@@ -822,9 +820,9 @@ async function handleCallback(env, request, platform, ctx) {
   if (!owner) await kvPut(env, `${platform}:owner`, { id: ownerId, at: new Date().toISOString() });
   await kvPut(env, `${platform}:tokens`, tokens);
   const status = await syncPlatform(env, platform, "login");
-  if (!status.ok) return page(500, "Подключено, но лента не получена", `${esc(status.error)}. Токен сохранён, попробуем снова ночью.`, env);
+  if (!status.ok) return page(500, "Подключено, но фид не получена", `${esc(status.error)}. Токен сохранён, попробуем снова ночью.`, env);
   ctx.waitUntil(triggerDeploy(env, `${platform} connected`));
-  return page(200, "Готово ✅", `${PLATFORM_NAME[platform]} подключён, элементов в ленте: ${status.items}. Сайт пересоберётся сам, если настроен deploy hook; дальше лента обновляется каждое утро.`, env);
+  return page(200, "Готово ✅", `${PLATFORM_NAME[platform]} подключён, элементов в фиде: ${status.items}. Сайт пересоберётся сам, если настроен deploy hook; дальше фид обновляется каждое утро.`, env);
 }
 
 export default {
@@ -869,6 +867,12 @@ export default {
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
       out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)" };
       out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
+      // Цифры по тем же формулам, что на сайте (shared/metrics.mjs): подписчики и просмотры каждого фида на момент его синхронизации
+      out.metrics = {};
+      for (const p of NETWORK_IDS) {
+        const feed = await kvGet(env, `${p}:feed`);
+        if (feed) out.metrics[p] = { ...historyPoint(p, feed), fetched_at: feed.fetched_at ?? null };
+      }
       return json(out);
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
@@ -888,7 +892,7 @@ export default {
     return json({ error: "not found" }, 404);
   },
 
-  // Каждое утро: продлить токены, забрать свежие ленты, попросить сайт пересобраться
+  // Каждое утро: продлить токены, забрать свежие фиды, попросить сайт пересобраться
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       if (event.cron === FRESH_CRON) {

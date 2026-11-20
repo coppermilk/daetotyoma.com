@@ -9,22 +9,22 @@ const WINDOWS = [[30, "30 дней"], [90, "90 дней"], [365, "год"], [730
 export function growthPage({ g, days, msg, error = "" }) {
   const base = "/admin/analytics/", current = base;
   const intro = `<h1>Рост</h1>
-<p class="muted">Подписчики и просмотры по всем сетям вместе и по каждой отдельно. Точка истории пишется раз в день после синхронизации ленты (подписчики и суммарные просмотры сети), поэтому приросты честные: разница между днями, а не оценка площадки. Сборка от ${g?.built_at ? when(g.built_at) : "—"} (Вена).</p>`;
+<p class="muted">Подписчики и просмотры по всем сетям вместе и по каждой отдельно. Точка истории пишется раз в день после синхронизации фида (подписчики и суммарные просмотры сети), поэтому приросты честные: разница между днями, а не оценка площадки. Сборка от ${g?.built_at ? when(g.built_at) : "—"} (Вена).</p>`;
   if (!g) return page("Рост", `${intro}<p class="msg">${esc(error || "Нет данных сборки.")}</p>`, { current, msg });
   const T = g.totals || {};
   const nets = (g.networks || []).filter((n) => n.followers != null || n.history?.length);
-  const viewsTotal = nets.reduce((s, n) => s + (n.views_total || 0), 0);
+  const viewsTotal = T.views ?? null; // единый источник истины сборки (то же число, что на сайте)
   const viewsGrowth = (d) => { const parts = nets.map((n) => n.growth?.[d]?.views).filter((x) => x != null); return parts.length ? parts.reduce((s, x) => s + x, 0) : null; };
   const gt = (d) => T.growth?.[d]?.followers ?? null;
   const kpis = `<div class="grid">
 ${kpi(fmtN(T.followers), "подписчиков всего", `${delta(gt(7), "за 7 дней")} за 7 дней · ${delta(gt(30), "за 30 дней")} за 30 · ${delta(gt(90), "за 90 дней")} за 90`)}
-${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(viewsGrowth(7))} за 7 дней · ${delta(viewsGrowth(30))} за 30 · TikTok, YouTube, Instagram`)}
+${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(viewsGrowth(7))} за 7 дней · ${delta(viewsGrowth(30))} за 30 · ${Object.keys(T.views_by || {}).map((id) => nets.find((n) => n.id === id)?.name || id).join(", ") || "сети с роликами"}`)}
 ${nets.filter((n) => n.followers != null).map((n) => kpi(fmtN(n.followers), `${n.name}: подписчики`, `${delta(n.growth[7].followers)} за 7 дней · ${delta(n.growth[30].followers)} за 30`)).join("")}
 </div>`;
   const table = `<div class="card"><div class="scroll wide"><table><tr><th>Сеть</th><th class="num">Подписчиков</th><th class="num">+7 д</th><th class="num">+30 д</th><th class="num">+90 д</th><th class="num m-hide">Просмотров</th><th class="num m-hide">+7 д</th><th class="num m-hide">+30 д</th><th class="m-hide">История</th></tr>
 ${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followers != null ? fmtN(n.followers) : "—"}</td><td class="num">${delta(n.growth[7].followers)}</td><td class="num">${delta(n.growth[30].followers)}</td><td class="num">${delta(n.growth[90].followers)}</td><td class="num m-hide">${n.views_total != null ? fmtN(n.views_total) : "—"}</td><td class="num m-hide">${delta(n.growth[7].views)}</td><td class="num m-hide">${delta(n.growth[30].views)}</td><td class="muted m-hide">${n.history_points ? `${fmtN(n.history_points)} дн. с ${esc(n.history_since)}` : "ещё нет"}</td></tr>`).join("")}
 <tr><td><b>Всего</b></td><td class="num"><b>${fmtN(T.followers)}</b></td><td class="num">${delta(gt(7))}</td><td class="num">${delta(gt(30))}</td><td class="num">${delta(gt(90))}</td><td class="num m-hide">${fmtN(viewsTotal)}</td><td class="num m-hide">${delta(viewsGrowth(7))}</td><td class="num m-hide">${delta(viewsGrowth(30))}</td><td class="m-hide"></td></tr></table></div>
-<p class="muted">«—» в приросте — истории ещё мало: нужны точки на обоих концах окна. История начала копиться, когда воркер лент получил эту возможность; дальше каждая ночная синхронизация добавляет день.</p></div>`;
+<p class="muted">«—» в приросте — истории ещё мало: нужны точки на обоих концах окна. История начала копиться, когда воркер фидов получил эту возможность; дальше каждая ночная синхронизация добавляет день.</p></div>`;
   const charts = nets.map((n) => {
     const pts = n.history || [];
     const followers = line(pts.map((h) => ({ d: h.d, v: h.n })), `${n.name}: подписчики`, { width: 1100, height: 140 });
@@ -47,5 +47,5 @@ ${kpi(delta(a.totals?.follower_count ?? null), "новых подписчико�
 </div>${Object.keys(a.errors || {}).length ? `<p class="muted">Meta не отдала: ${esc(Object.keys(a.errors).join(", "))}.</p>` : ""}` : "";
   const pick = periods(base, days, `<a href="/admin/api/growth?days=${days}">JSON</a>`, WINDOWS);
   return page("Рост", `${intro}${kpis}<h2>По сетям</h2>${table}<h2>История</h2>${pick}${charts || '<p class="muted">сетей с историей пока нет</p>'}${ig}
-<p class="muted">Откуда цифры: подписчики и просмотры — из лент воркера (TikTok Display API, YouTube Data API, Instagram Graph API, публичная страница канала Telegram); инсайты аккаунта Instagram — Graph API за 30 дней. Кто эти люди — в <a href="/admin/analytics/audience/">Аудитории</a>; как ведут себя на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`, { current, msg });
+<p class="muted">Откуда цифры: подписчики и просмотры — из фидов воркера (TikTok Display API, YouTube Data API, Instagram Graph API, публичная страница канала Telegram); инсайты аккаунта Instagram — Graph API за 30 дней. Кто эти люди — в <a href="/admin/analytics/audience/">Аудитории</a>; как ведут себя на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`, { current, msg });
 }

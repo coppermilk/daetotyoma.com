@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Шаг сборки (prebuild, на Cloudflare Pages и локально): ленты всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
+// Шаг сборки (prebuild, на Cloudflare Pages и локально): фиды всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
 // TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
 // Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
 // (у Pinterest ссылки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
-// Адрес воркера — SOCIAL_FEED_URL, ленту TikTok можно подменить TIKTOK_FEED_URL; если ленты закрыты секретом FEED_TOKEN,
+// Адрес воркера — SOCIAL_FEED_URL, фид TikTok можно подменить TIKTOK_FEED_URL; если фиды закрыты секретом FEED_TOKEN,
 // тот же токен — в переменной сборки SOCIAL_FEED_TOKEN. Что с данными делают страницы — src/lib/feeds.ts и docs/FEEDS.md.
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -42,7 +42,7 @@ const tiktokVideo = (v) => {
     duration: v.duration ?? null,
     url: v.share_url || null,
     embed: v.embed_link || null,
-    cover: v.cover_image_url || null, // временная ссылка TikTok: обложка поста в ленте постов, на страницах не используется
+    cover: v.cover_image_url || null, // временная ссылка TikTok: обложка поста в фиде постов, на страницах не используется
   };
 };
 const tiktokData = (feed) => {
@@ -83,7 +83,7 @@ async function savePinImages(feed) {
   log(`пины: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего ${pins.length}`);
 }
 
-// ---------- все ленты ----------
+// ---------- все фиды ----------
 const feedUrl = (p) => (p === "tiktok" && process.env.TIKTOK_FEED_URL) || `${BASE}/${p}/feed.json`;
 const count = (p, d) => (p === "tiktok" ? d.videos.length : p === "pinterest" ? d.boards.reduce((s, b) => s + b.pins.length, 0) : p === "telegram" ? (d.posts || []).length : (d.items || []).length);
 await fs.mkdir(DATA_DIR, { recursive: true });

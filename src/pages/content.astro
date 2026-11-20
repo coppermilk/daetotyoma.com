@@ -18,11 +18,11 @@ const LONG = 3;
 const youtube = await fetchLongVideos(LONG);
 
 // Короткие: общий топ TikTok + YouTube Shorts + Instagram — самые популярные по просмотрам среди всех сетей, один скетч
-// один раз (src/lib/shorts.ts, настройки в data/platforms.json); пока лент нет (локально) — ручной список data/videos.json.
+// один раз (src/lib/shorts.ts, настройки в data/platforms.json); пока фидов нет (локально) — ручной список data/videos.json.
 const ranked = await rankShorts();
 const shorts = ranked.items.length
   ? ranked.items
-  : [...videos].sort((a, b) => b.views - a.views).slice(0, 10).map((v) => ({ platform: 'tiktok' as const, id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
+  : videos.slice(0, 10).map((v) => ({ platform: 'tiktok' as const, id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
 ---
 <BaseLayout

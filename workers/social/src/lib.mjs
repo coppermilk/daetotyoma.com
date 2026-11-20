@@ -1,4 +1,4 @@
-// Чистая логика воркера social: разбор подписей, нормализация лент Instagram и Pinterest.
+// Чистая логика воркера social: разбор подписей, нормализация фидов Instagram и Pinterest.
 // Без зависимостей и без доступа к сети, поэтому проверяется обычным node.
 
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
@@ -11,7 +11,7 @@ const hashtags = (text) => [...new Set((String(text || "").match(TAG_RE) || []).
 const shortcode = (permalink) => (String(permalink || "").match(/instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/) || [])[1] || null;
 
 /**
- * Лента Instagram для сайта.
+ * Фид Instagram для сайта.
  * user — ответ /me, media — элементы /me/media, insights — { [mediaId]: { views, likes, comments, shares, saved } }.
  */
 export function normalizeInstagram(user, media, insights = {}) {
@@ -54,7 +54,7 @@ function pinImage(media) {
 }
 
 /**
- * Лента Pinterest для сайта.
+ * Фид Pinterest для сайта.
  * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins }.
  */
 export function normalizePinterest(user, boards, pinsByBoard = {}) {

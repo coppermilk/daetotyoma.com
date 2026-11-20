@@ -1,0 +1,136 @@
+{
+ "as_of": "2026-11-20T12:07:20.978Z",
+ "stale": false,
+ "followers": {
+  "total": 31043,
+  "by": {
+   "tiktok": 18916,
+   "youtube": 10900,
+   "instagram": 940,
+   "telegram": 287
+  }
+ },
+ "views": {
+  "all_time": 11296233,
+  "by": {
+   "tiktok": 9387067,
+   "youtube": 1092224,
+   "instagram": 816942
+  },
+  "year": 6583941,
+  "year_by": {
+   "tiktok": 5209278,
+   "youtube": 566644,
+   "instagram": 808019
+  }
+ },
+ "engagement_year": {
+  "likes": 740251,
+  "shares": 90146,
+  "comments": 4746,
+  "videos": 233
+ },
+ "videos": {
+  "total": 520,
+  "by": {
+   "tiktok": 179,
+   "youtube": 181,
+   "instagram": 160
+  },
+  "featured": {
+   "7634568393722498326": {
+    "net": "tiktok",
+    "title": "«Я победил сестру» — «Голодные игры»",
+    "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
+    "views": 395487
+   },
+   "7631970817374440726": {
+    "net": "tiktok",
+    "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
+    "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
+    "views": 383907
+   },
+   "7580035271505349910": {
+    "net": "tiktok",
+    "title": "«А почему мне до сих пор не принесли сумку?»",
+    "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
+    "views": 158900
+   },
+   "7620482691514879254": {
+    "net": "tiktok",
+    "title": "«Это всё.» — «Дьявол носит Prada»",
+    "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
+    "views": 104825
+   }
+  }
+ },
+ "demographics": {
+  "source": "TikTok Studio @da_eto_tyoma, снято 17.11.2026",
+  "as_of": "2026-11-17",
+  "viewers_7_days": {
+   "female": "57%",
+   "male": "41%",
+   "age_18_34": "85%",
+   "countries": {
+    "Россия": "41%",
+    "Казахстан": "20%",
+    "Украина": "17%",
+    "Беларусь": "9%"
+   }
+  },
+  "followers": {
+   "female": "62%",
+   "age_18_34": "85%"
+  },
+  "traffic": {
+   "Рекомендации": "81,1%",
+   "Профиль": "11,8%",
+   "Поиск": "6,7%",
+   "Подписки": "0,5%"
+  },
+  "posting": "понедельник и четверг"
+ },
+ "profiles": {
+  "tiktok": "https://www.tiktok.com/@da_eto_tyoma",
+  "youtube": "https://www.youtube.com/@da_eto_tyoma",
+  "instagram": "https://www.instagram.com/da_eto_tyoma/",
+  "telegram": "https://t.me/da_eto_tyoma"
+ },
+ "sources": [
+  {
+   "net": "tiktok",
+   "name": "TikTok",
+   "kind": "video",
+   "fetched_at": "2026-11-20T20:30:34.401Z",
+   "items": 179
+  },
+  {
+   "net": "youtube",
+   "name": "YouTube",
+   "kind": "video",
+   "fetched_at": "2026-11-20T12:07:20.978Z",
+   "items": 181
+  },
+  {
+   "net": "instagram",
+   "name": "Instagram",
+   "kind": "video",
+   "fetched_at": "2026-11-20T12:20:41.156Z",
+   "items": 160
+  },
+  {
+   "net": "telegram",
+   "name": "Telegram",
+   "kind": "channel",
+   "fetched_at": "2026-11-20T14:38:20.756Z",
+   "items": 162
+  }
+ ],
+ "definitions": {
+  "followers": "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
+  "views_all_time": "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида",
+  "views_year": "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
+  "engagement_year": "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
+  "demographics": "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров"
+ }
+}

@@ -11,7 +11,7 @@ import { workerFeed } from './youtube';
  * Переход мгновенный, а в разделе «Ссылки» админки видно, с какой страницы сайта куда уходят (срез «Метка размещения»):
  * страницу сокращатель узнаёт по referrer (link.daetotyoma.com → links, /contact/ → contact, главная → home).
  * Профили: имена из PROFILES воркера go (wrangler.toml; те же адреса, что здесь, в data/links.json) — заводятся сами при первом
- * переходе. Ролики: хешевое имя из id, если ролик есть в лентах сборки (иначе сокращатель его не узнает — тогда адрес как есть).
+ * переходе. Ролики: хешевое имя из id, если ролик есть в фидах сборки (иначе сокращатель его не узнает — тогда адрес как есть).
  * Клиентского JS для этого не нужно; почта (mailto:) не трекается.
  */
 const norm = (u: string) => u.trim().toLowerCase().replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
@@ -25,7 +25,7 @@ const PROFILES: Record<string, string> = {
 const profileByUrl = new Map(Object.entries(PROFILES).filter(([, u]) => u).map(([slug, u]) => [norm(u), slug]));
 
 let known: Set<string> | null = null;
-/** Ролики, которые есть в лентах сборки: только для них хешевое имя точно разрешится у сокращателя. */
+/** Ролики, которые есть в фидах сборки: только для них хешевое имя точно разрешится у сокращателя. */
 function knownSources(): Set<string> {
   if (known) return known;
   known = new Set<string>();

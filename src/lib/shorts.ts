@@ -90,7 +90,7 @@ export function hashtags(text: string, given?: string[] | null): string[] {
 
 const time = (s: Short) => (s.published ? Date.parse(s.published) || 0 : 0);
 
-/** Собрать все ролики из лент в одном формате: короткие всех сетей и длинные видео YouTube. */
+/** Собрать все ролики из фидов в одном формате: короткие всех сетей и длинные видео YouTube. */
 async function collect(): Promise<Short[]> {
   const weights = cfg.weights as Partial<Record<Platform, number>>;
   const weight = (p: Platform) => weights[p] ?? 1;

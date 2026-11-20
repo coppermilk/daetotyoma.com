@@ -1,0 +1,97 @@
+// Одна проверка единого источника истины (решение Тёмы 20.11.2026): после каждой сборки (postbuild — и на Cloudflare Pages тоже,
+// так расходящиеся цифры просто не деплоятся) сверяет каждый выход с dist/truth.json: главную (строка цифр и JSON-LD),
+// «Коллаборации» (все карточки и число ролика-кейса), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
+// data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
+import fs from "node:fs";
+import path from "node:path";
+import { fmtStat, NETWORKS } from "../shared/metrics.mjs";
+
+const DIST = path.resolve("dist");
+const problems = [];
+const must = (cond, where, what) => { if (!cond) problems.push(`${where}: ${what}`); };
+const read = (p) => { try { return fs.readFileSync(path.join(DIST, p), "utf8"); } catch { problems.push(`${p}: файла в сборке нет`); return null; } };
+const parse = (p) => { const s = read(p); if (s == null) return null; try { return JSON.parse(s); } catch { problems.push(`${p}: не JSON`); return null; } };
+const has = (html, needle, where) => must(html != null && html.includes(needle), where, `нет «${needle}»`);
+// Глубокое равенство без учёта порядка ключей (снимок и сборка могут собирать объект в разном порядке)
+const stable = (x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, k) => ((o[k] = stable(x[k])), o), {}) : Array.isArray(x) ? x.map(stable) : x);
+const same = (a, b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+const noGen = (t) => { if (!t) return t; const { generated_at: _g, ...rest } = t; return rest; };
+
+const truth = parse("truth.json");
+if (!truth) { console.error(problems.join("\n")); process.exit(1); }
+const F = truth.followers, V = truth.views;
+const nameOf = (net) => NETWORKS[net]?.name ?? net;
+if (truth.stale) console.warn(`[truth-check] ВНИМАНИЕ: сборка без фидов — цифры из снимка data/truth.json на ${truth.as_of} (stale)`);
+
+const home = read("index.html");
+const collabs = read("collabs/index.html");
+const llms = read("llms.txt");
+const kit = parse("media-kit.json");
+const data = parse("admin/data.json");
+const videosPage = read("admin/analytics/videos/index.html");
+
+if (!F.total) {
+  // Цифр нет (ни фидов, ни снимка): страницы не должны показывать ничего числового про аудиторию
+  console.warn("[truth-check] цифр аудитории в сборке нет — проверяю, что страницы их и не показывают");
+  must(home && !home.includes('class="numbers"'), "index.html", "строка цифр при пустой истине");
+  must(kit && kit.audience === null, "media-kit.json", "audience должен быть null при пустой истине");
+} else {
+  // Главная: строка цифр и JSON-LD (InteractionCounter по сетям)
+  has(home, `${fmtStat(V.year)} просмотров за последний год`, "index.html");
+  has(home, `${fmtStat(F.total)} подписчиков`, "index.html");
+  const ld = [...(home ?? "").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => { try { return JSON.parse(m[1].replace(/\\u003c/g, "<")); } catch { return null; } }).filter(Boolean);
+  const nodes = ld.flatMap((x) => x["@graph"] ?? [x]);
+  const person = nodes.find((n) => n["@type"] === "Person");
+  must(!!person, "index.html", "в JSON-LD нет Person");
+  const counters = Object.fromEntries((person?.interactionStatistic ?? []).map((c) => [c.interactionService?.name, c.userInteractionCount]));
+  for (const [net, n] of Object.entries(F.by)) if (truth.profiles?.[net]) must(counters[nameOf(net)] === n, "index.html JSON-LD", `${nameOf(net)}: ${counters[nameOf(net)] ?? "нет счётчика"} ≠ ${n}`);
+  must(Object.keys(counters).length === Object.keys(F.by).filter((net) => truth.profiles?.[net]).length, "index.html JSON-LD", "лишний или недостающий InteractionCounter");
+
+  // Коллаборации: три карточки, подпись по сетям, ролик-кейс
+  has(collabs, `${fmtStat(V.year)}</`, "collabs");
+  has(collabs, `${fmtStat(V.all_time)}</`, "collabs");
+  has(collabs, `${fmtStat(F.total)}</`, "collabs");
+  for (const [net, n] of Object.entries(F.by)) has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
+  const hunger = truth.videos.featured?.["7634568393722498326"];
+  if (hunger?.views != null) { has(collabs, `(${fmtStat(hunger.views)} просмотров)`, "collabs (ролик-кейс)"); must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }
+
+  // llms.txt
+  has(llms, `${fmtStat(V.year)} (`, "llms.txt");
+  has(llms, `за всё время: ${fmtStat(V.all_time)}`, "llms.txt");
+  has(llms, `подписчиков: ${fmtStat(F.total)}`, "llms.txt");
+  has(llms, "/truth.json", "llms.txt");
+
+  // Медиакит: числа равны до единицы
+  if (kit) {
+    const a = kit.audience ?? {};
+    must(a.followers?.total === F.total && same(a.followers?.by_network, F.by), "media-kit.json", "followers ≠ truth");
+    must(a.views_last_365_days?.total === V.year && same(a.views_last_365_days?.by_network, V.year_by), "media-kit.json", "views_last_365_days ≠ truth");
+    must(a.views_all_time === V.all_time, "media-kit.json", "views_all_time ≠ truth");
+    must(a.likes_last_365_days === truth.engagement_year.likes, "media-kit.json", "likes ≠ truth");
+    must(a.as_of === truth.as_of, "media-kit.json", "as_of ≠ truth");
+    must(kit.highlights?.[0]?.startsWith(`${fmtStat(V.year)} просмотров`) && kit.highlights?.[1]?.startsWith(`${fmtStat(F.total)} подписчиков`), "media-kit.json highlights", "цифры не совпадают");
+    must(same(kit.profiles, truth.profiles), "media-kit.json", "profiles ≠ truth");
+  }
+
+  // Админка: сборочный JSON несёт ту же истину, сети берут подписчиков и просмотры из неё
+  if (data) {
+    must(same(noGen(data.truth), noGen(truth)), "admin/data.json", "truth внутри ≠ dist/truth.json");
+    for (const n of data.nets ?? []) {
+      must((n.followers ?? null) === (F.by[n.id] ?? null), "admin/data.json nets", `${n.id}: followers ${n.followers} ≠ ${F.by[n.id] ?? null}`);
+      must((n.views_total ?? null) === (V.by[n.id] ?? null), "admin/data.json nets", `${n.id}: views_total ${n.views_total} ≠ ${V.by[n.id] ?? null}`);
+    }
+  }
+  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/analytics/videos"); // KPI «Просмотров всего» (у тега атрибуты Astro)
+}
+
+// Снимок в репозитории — последняя известная истина (без generated_at; при stale снимок и есть источник)
+try {
+  const snap = JSON.parse(fs.readFileSync(path.resolve("data", "truth.json"), "utf8"));
+  must(same(noGen(snap), { ...noGen(truth), stale: false }), "data/truth.json", "снимок отличается от dist/truth.json (сборка должна была его перезаписать)");
+} catch (e) { must(false, "data/truth.json", `снимок не прочитан: ${e.message}`); }
+
+if (problems.length) {
+  console.error(`[truth-check] расхождения с единым источником истины (${problems.length}):\n- ${problems.join("\n- ")}`);
+  process.exit(1);
+}
+console.log(`[truth-check] ок: подписчиков ${F.total} (${Object.entries(F.by).map(([k, v]) => `${k} ${v}`).join(", ")}), просмотров всего ${V.all_time}, за 365 дней ${V.year}; главная, «Коллаборации», llms.txt, медиакит, JSON-LD, /admin/data.json, «Ролики» и data/truth.json показывают одно и то же${truth.stale ? " (stale)" : ""}`);

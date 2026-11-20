@@ -26,7 +26,7 @@ export const countryName = (code) => {
 // страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
   { href: "/admin/", name: "Обзор" },
-  { href: "/admin/feeds/", name: "Ленты", sub: [["/admin/feeds/", "Все ленты"], ["/admin/feeds/posts/", "Посты"]] },
+  { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
   { href: "/admin/dashboard/", name: "Доска", sub: [["/admin/dashboard/", "Команда"], ["/admin/dashboard/public/", "Публичная"]] },
   { href: "/developers/", name: "Документация" },
@@ -200,7 +200,7 @@ export function workerProblem(r, worker) {
   return `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`;
 }
 export const GO_NAME = "Сокращатель go.daetotyoma.com (воркер daetotyoma-go)";
-export const SOCIAL_NAME = "Воркер лент social.daetotyoma.com (daetotyoma-social)";
+export const SOCIAL_NAME = "Воркер фидов social.daetotyoma.com (daetotyoma-social)";
 
 /** Запрос к воркеру под паролем админки; { ok, status, data } — data разобранный JSON или null. */
 export async function call(env, url, init = {}) {
