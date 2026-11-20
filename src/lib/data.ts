@@ -19,6 +19,12 @@ export const SITE_NAME = 'Да это Тёма';
 export const HANDLE = '@da_eto_tyoma';
 /** Префикс <title> всех страниц, как у magicbymikaila.com: «da_eto_tyoma - Главная». */
 export const TITLE_PREFIX = 'da_eto_tyoma';
+/** <title> главной: имя сайта и хендл в заголовке главного результата поиска (брендовые запросы «Да это Тёма», «da_eto_tyoma», «daetotyoma»). */
+export const HOME_TITLE = 'Да это Тёма (da_eto_tyoma) — автор скетчей, актёр, косплеер';
+/** Одна фраза о Тёме для машин (llms.txt, JSON-LD): только то, что есть на сайте. */
+export const BIO = 'Тёма — автор комедийных скетчей, актёр и косплеер из Вены: короткие видео про Гарри Поттера, Снейпа, Воланда и бытовые ситуации с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.';
+/** Коды подтверждения владения сайтом для Search Console и Вебмастера (data/links.json → verification); пусто — метатег не ставится. */
+export const verification = { google: (links.verification?.google || '').trim(), yandex: (links.verification?.yandex || '').trim() };
 
 /** Текст в [квадратных скобках] — то, что заполнит Тёма. */
 const isPlaceholder = (s: string) => s.trim().startsWith('[');

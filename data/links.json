@@ -19,6 +19,11 @@
  "analytics": {
   "cloudflare_web_analytics_token": ""
  },
+ "verification": {
+  "_help": "Подтверждение владения сайтом для Google Search Console и Яндекс.Вебмастера: код из метатега (google-site-verification / yandex-verification). Пусто — метатег не ставится; альтернатива — TXT-запись в DNS Cloudflare.",
+  "google": "",
+  "yandex": ""
+ },
  "mail": {
   "_help": "Тема и тело письма, которые подставляются в почту, когда нажимают адрес на сайте: человеку остаётся ответить на вопросы. collab — почта для сотрудничества (футер, «Контакты»), sketch — «Сценарии и скетчи на заказ» на «Актёрстве», casting — агент, manager — менеджер.",
   "collab": {

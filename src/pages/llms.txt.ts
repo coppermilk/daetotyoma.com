@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { SITE_NAME, HANDLE, links, film, email, audience, playlistSizes } from '../lib/data';
+import { SITE_NAME, HANDLE, links, film, email, audience, playlistSizes, BIO } from '../lib/data';
 import { computeReach, fmtStat } from '../lib/reach';
 import { formatDate } from '../lib/format';
 
@@ -20,8 +20,7 @@ export const GET: APIRoute = async ({ site }) => {
     : `- Просмотров роликов за последний год: ${audience.last_365_days.video_views}, подписчиков: ${audience.all_time.followers} (TikTok Studio).`;
   const text = `# ${SITE_NAME} (${HANDLE})
 
-> Тёма — автор комедийных скетчей, актёр и косплеер из Вены: короткие видео про Гарри Поттера, Снейпа, Воланда и бытовые ситуации
-> с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино. Сайт — визитка для брендов, студий и кастингов:
+> ${BIO} Сайт — визитка для брендов, студий и кастингов:
 > лучшие ролики, кадры со съёмок, события, актёрство и контакты. Язык сайта — русский.
 
 ## Коротко о главном
