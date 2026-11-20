@@ -35,7 +35,15 @@ const page = (status, title, text, env) =>
     `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><body style="font:18px/1.55 system-ui,sans-serif;max-width:560px;margin:80px auto;padding:0 20px;color:#18181b">
 <h1 style="font-size:28px">${esc(title)}</h1><p>${text}</p><p><a href="${esc(siteUrl(env))}/">На сайт</a></p></body></html>`,
-    { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": "social_state=; Path=/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax" } },
+    {
+      status,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "Set-Cookie": "social_state=; Path=/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+      },
+    },
   );
 
 const kvGet = (env, key) => env.SOCIAL.get(key, "json");
@@ -68,7 +76,7 @@ async function ttToken(env, params) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || !data.access_token) {
-    const hint = data.error === "invalid_client" ? " Проверьте, что TIKTOK_CLIENT_KEY и TIKTOK_CLIENT_SECRET из одного окружения приложения TikTok (Sandbox или Production)." : "";
+    const hint = data.error === "invalid_client" ? " Проверьте, что ключ и секрет приложения TikTok в настройках воркера из одного окружения (Sandbox или Production)." : "";
     throw new Error(`TikTok token: ${data.error || res.status} ${data.error_description || ""}`.trim() + hint);
   }
   const now = Date.now();
@@ -275,6 +283,7 @@ async function igFeed(env, tokens) {
     next = pageData.paging?.next || null;
     if (next) {
       const u = new URL(next);
+      if (u.origin !== new URL(IG_GRAPH).origin) break; // токен и appsecret_proof дописываем только к адресам Graph API
       for (const [k, v] of Object.entries(auth)) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
       next = u.toString();
     }
@@ -586,19 +595,27 @@ function feedAuthorized(env, request) {
 const feedDenied = () => json({ error: "unauthorized" }, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
 
 
-// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (счётчик в KV, живёт столько же).
-// Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является.
+// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS. Счётчик — в кэше Cloudflare этого
+// дата-центра (как у функций сайта без ADMIN_KV): он не тратит суточную квоту записей KV, которую иначе выжигал бы любой перебор
+// с пула адресов и ронял бы ночную запись лент и токенов. Считаются только запросы с заголовком Authorization: первый ответ 401
+// браузеру (без заголовка) попыткой не является. Сетевой лимит на 401 — правило WAF Rate limiting (docs/SECURITY.md).
 const FAIL_LIMIT = 10, LOCK_SECONDS = 3600;
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
+const failKey = (ip) => new Request(`https://social-throttle.invalid/${encodeURIComponent(ip)}`);
+async function readFails(ip) {
+  const hit = await caches.default.match(failKey(ip)).catch(() => null);
+  return hit ? await hit.json().catch(() => ({ n: 0, until: 0 })) : { n: 0, until: 0 };
+}
+const writeFails = (ip, rec) => caches.default.put(failKey(ip), new Response(JSON.stringify(rec), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` } })).catch(() => {});
 async function dashGate(env, request) {
-  const key = `auth:${clientIp(request)}`;
-  const rec = (await kvGet(env, key)) || { n: 0, until: 0 };
+  const ip = clientIp(request);
+  const rec = await readFails(ip);
   if (rec.until > Date.now()) return json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
   if (dashAuthorized(env, request)) return null;
   if (request.headers.get("authorization")) {
     rec.n += 1;
     if (rec.n >= FAIL_LIMIT) { rec.until = Date.now() + LOCK_SECONDS * 1000; rec.n = 0; }
-    await env.SOCIAL.put(key, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS });
+    await writeFails(ip, rec);
   }
   return dashDenied(env);
 }
@@ -701,6 +718,12 @@ async function syncPlatform(env, platform, source) {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
     feed.history = await appendHistory(env, platform, followersOf(platform, feed), viewsOf(platform, feed));
+    if (feed.account) {
+      // инсайты аккаунта (демография подписчиков, охват, клики по ссылке в био) — закрытые данные: отдельный ключ, отдаётся
+      // только /instagram/account.json под паролем; в открытой ленте их нет
+      await kvPut(env, `${platform}:account`, { fetched_at: feed.fetched_at, user: feed.user, history: feed.history, account: feed.account });
+      delete feed.account;
+    }
     await kvPut(env, `${platform}:feed`, feed);
     const status = { ok: true, source, items: feedCount(feed) };
     await setStatus(env, platform, status);
@@ -817,7 +840,7 @@ async function handleCallback(env, request, platform, ctx) {
   }
   const owner = await kvGet(env, `${platform}:owner`);
   if (owner && owner.id !== ownerId) {
-    return page(403, "Это другой аккаунт", `Сайт уже подключён к аккаунту Тёмы. Чтобы сменить аккаунт, удалите ключ ${platform}:owner в KV воркера.`, env);
+    return page(403, "Это другой аккаунт", "Сайт уже подключён к аккаунту Тёмы. Как сменить аккаунт — в README воркера.", env);
   }
   if (!owner) await kvPut(env, `${platform}:owner`, { id: ownerId, at: new Date().toISOString() });
   await kvPut(env, `${platform}:tokens`, tokens);
@@ -836,9 +859,10 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const gate = await dashGate(env, request);
       if (gate) return gate;
-      // Формы только с дашборда (same-origin) и с сайта (same-site: daetotyoma.com → social.daetotyoma.com); чужим сайтам — нет
+      // Формы только same-origin; функция сайта ходит сервер-сервер (без Sec-Fetch-Site). same-site не пускаем: это любой поддомен
+      // зоны, в том числе wildcard-маршрут сокращателя, а браузер подставляет сохранённый пароль сам
       const site = request.headers.get("sec-fetch-site");
-      if (site && !["same-origin", "same-site", "none"].includes(site)) return json({ error: "cross-site" }, 403);
+      if (site && !["same-origin", "none"].includes(site)) return json({ error: "cross-site" }, 403);
       const origin = request.headers.get("origin");
       if (origin && origin !== url.origin && origin !== selfUrl(env, request) && origin !== siteUrl(env)) return json({ error: "origin" }, 403);
       const form = await request.formData().catch(() => null);
@@ -878,12 +902,27 @@ export default {
       const analytics = await kvGet(env, "youtube:analytics");
       return analytics ? json(analytics) : json({ error: "not connected" }, 404);
     }
-    if (head === "login" && PLATFORMS.includes(tail)) return handleLogin(env, request, tail);
+    // Закрытые инсайты аккаунта Instagram (демография подписчиков, охват, клики по ссылке в био): только с паролем, как у YouTube
+    if (head === "instagram" && tail === "account.json") {
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
+      const account = await kvGet(env, "instagram:account");
+      return account ? json(account) : json({ error: "not connected" }, 404);
+    }
+    // Вход в сеть — только с паролем админки: иначе первый пришедший подключил бы свой аккаунт и сайт собрался бы с чужой лентой.
+    // Callback без пароля: его доказательство — одноразовая кука состояния, которую выдаёт только этот вход.
+    if (head === "login" && PLATFORMS.includes(tail)) {
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
+      return handleLogin(env, request, tail);
+    }
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
     if (ALL_FEEDS.includes(head) && tail === "feed.json") {
       if (!feedAuthorized(env, request)) return feedDenied();
       const feed = await kvGet(env, `${head}:feed`);
-      return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);
+      if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
+      // при закрытых лентах ответ на запрос с Authorization не должен оседать в общих кэшах
+      return feed ? json(feed, 200, { "Cache-Control": `${env.FEED_TOKEN ? "private" : "public"}, max-age=300` }) : json({ error: "not connected" }, 404);
     }
     return json({ error: "not found" }, 404);
   },

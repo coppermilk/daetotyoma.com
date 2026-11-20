@@ -83,6 +83,18 @@ async function savePinImages(feed) {
   log(`пины: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего ${pins.length}`);
 }
 
+// ---------- инсайты аккаунта Instagram: закрытый адрес воркера под паролем админки (его же сборка использует для постов и ссылок) ----------
+async function igAccount() {
+  if (!process.env.DASHBOARD_PASSWORD) { log("instagram: без DASHBOARD_PASSWORD инсайты аккаунта не читаются"); return null; }
+  try {
+    const auth = `Basic ${Buffer.from(`admin:${process.env.DASHBOARD_PASSWORD}`).toString("base64")}`;
+    const res = await fetch(`${BASE}/instagram/account.json`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(20000) });
+    if (res.status === 404) return null; // ещё не синхронизированы
+    if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
+    return (await res.json()).account ?? null;
+  } catch (err) { warn(`instagram: инсайты аккаунта не прочитаны (${err.message})`); return null; }
+}
+
 // ---------- все ленты ----------
 const feedUrl = (p) => (p === "tiktok" && process.env.TIKTOK_FEED_URL) || `${BASE}/${p}/feed.json`;
 const count = (p, d) => (p === "tiktok" ? d.videos.length : p === "pinterest" ? d.boards.reduce((s, b) => s + b.pins.length, 0) : p === "telegram" ? (d.posts || []).length : (d.items || []).length);
@@ -94,6 +106,7 @@ for (const platform of FEEDS) {
     if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
     let data = await res.json();
     if (platform === "tiktok") data = tiktokData(data);
+    if (platform === "instagram") data.account = await igAccount(); // закрытые инсайты аккаунта — по паролю, только для /admin/data.json
     if (platform === "pinterest") await savePinImages(data);
     await fs.writeFile(file, JSON.stringify(data, null, 2));
     log(`${platform}: ${count(platform, data)} элементов, данные от ${data.fetched_at}`);

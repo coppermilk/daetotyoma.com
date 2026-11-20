@@ -64,14 +64,14 @@ export async function handleBoard(boardId, request, env, url, sub = "", opts = {
     if (action === "status") {
       if (method !== "POST") return fail("method", 405);
       const parsed = await noteFromRequest(request, url, "");
-      return outcome(await run("board_status", ctx, { id, status: m[3] || parsed.meta?.status || url.searchParams.get("to"), by: by(request, url, parsed.meta) || (actor === "admin" ? "админ" : actor === "key" ? "агент" : "") }), "status");
+      return outcome(await run("board_status", ctx, { id, board: boardId, status: m[3] || parsed.meta?.status || url.searchParams.get("to"), by: by(request, url, parsed.meta) || (actor === "admin" ? "админ" : actor === "key" ? "агент" : "") }), "status");
     }
     if (method === "GET" || method === "HEAD") {
       const intent = intentOf(request);
       if (intent === "ignore") return render(await thread(ctx, boardId, id, opts), null); // превью и префетч голос не отдают
       if (intent === "confirm") return respond(confirmHtml({ boardId, note: null, action: `${b.base}/${id}/${action}`, origin }), "html", { open });
     }
-    return outcome(await run("board_vote", ctx, { id, dir: action === "up" ? "up" : action === "down" ? "down" : "none", by: by(request, url) }), "voted");
+    return outcome(await run("board_vote", ctx, { id, board: boardId, dir: action === "up" ? "up" : action === "down" ? "down" : "none", by: by(request, url) }), "voted");
   }
 
   // Запись: вебхук, текст в пути, тело, параметры, заголовок X-Note; ответ — через parent или /<id>/reply
