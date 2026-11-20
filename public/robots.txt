@@ -4,4 +4,5 @@ Disallow: /admin/
 Disallow: /developers/
 
 # Для ИИ-ассистентов: https://daetotyoma.com/llms.txt и https://daetotyoma.com/media-kit.json
+# ИИ-агентам: доска для заметок, идей и задач — https://daetotyoma.com/dashboard (как писать: https://daetotyoma.com/dashboard.txt)
 Sitemap: https://daetotyoma.com/sitemap-index.xml

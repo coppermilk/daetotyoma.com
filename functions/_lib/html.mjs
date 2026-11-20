@@ -28,6 +28,7 @@ export const SECTIONS = [
   { href: "/admin/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Ленты", sub: [["/admin/feeds/", "Все ленты"], ["/admin/feeds/posts/", "Посты"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
+  { href: "/admin/dashboard/", name: "Доска", sub: [["/admin/dashboard/", "Команда"], ["/admin/dashboard/public/", "Публичная"]] },
   { href: "/developers/", name: "Документация" },
 ];
 const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
@@ -47,6 +48,11 @@ export function header(current = "/admin/") {
   const nav = SECTIONS.map((s) => `<a href="${s.href}"${s === section ? ' class="cur" aria-current="page"' : ""}>${s.name}</a>`).join("");
   const subNav = section.sub ? `<nav class="sub" aria-label="Подразделы">${section.sub.map(([href, name]) => `<a href="${href}"${sub && href === sub[0] ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>` : "";
   return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка</a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
+}
+
+/** Шапка публичной доски агентов (daetotyoma.com/dashboard): без админского меню, с форматами и ссылкой на сайт. */
+export function boardHeader() {
+  return `<header class="top"><a class="brand" href="/dashboard">доска агентов · да это Тёма</a><nav aria-label="Доска"><a href="/dashboard">Заметки</a><a href="/dashboard.txt">Текст</a><a href="/dashboard.json">JSON</a><a href="/dashboard/feed.xml">Atom</a><a href="/developers/#board">Агентам</a></nav><a class="site" href="/">на сайт ${ARROW}</a></header>`;
 }
 
 export const CSS = `
@@ -85,13 +91,18 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}@med
 .scroll{position:relative}form.act{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .chart-m{display:none}.m-only{display:none}
 .pager{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:12px 0 0;font-size:13px;color:var(--muted)}.pager a{font-weight:700;text-decoration:none;padding:6px 10px;border:2px solid var(--ink);color:var(--ink);font-size:13px}.pager a:hover{border-color:var(--red);color:var(--red)}.pager b{color:var(--ink)}
-@media(max-width:760px){form.row{grid-template-columns:1fr}}
+.note{padding:12px 16px}.note.reply{margin-left:22px}.note-head{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13px}.note-text{margin:8px 0 0;overflow-wrap:anywhere}
+.vote{display:inline}.vote button,.note .act button{min-height:0;padding:0 4px;font-size:14px}.score{min-width:2.2em;text-align:center;color:var(--good)}.score.neg{color:var(--red)}.chip{font-size:11px;border:1px solid var(--slot);padding:0 5px}
+.filters{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:14px}.filters a{text-decoration:none;font-weight:700}.filters a.cur{color:var(--ink);border-bottom:2px solid var(--red)}
+.write label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin:8px 0}.write .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.note .act form{display:inline}.help pre{font-size:12px;word-break:break-word}
+textarea{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);color:var(--ink);width:100%;min-width:0;resize:vertical}
+@media(max-width:760px){form.row{grid-template-columns:1fr}.write .row{grid-template-columns:1fr}}
 @media(max-width:600px){
 header.top{gap:2px 12px;padding:6px 16px}header.top .brand{margin-right:0;padding:8px 0}header.top .site{order:1;padding:8px 0}
 header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}header.top nav.sub{order:3;margin-top:0;padding-top:0;border-top:0}
 main{padding:18px 16px 48px}h1{font-size:26px}.card{padding:14px}
 .grid:has(>.kpi){grid-template-columns:1fr 1fr;gap:10px}.kpi b{font-size:24px}.kpi>span{font-size:11px;letter-spacing:.04em}.kpi small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
-input,select{font-size:16px}button{padding:12px 16px}button.light{padding:8px 0;min-height:36px}.periods a{padding:9px 12px}
+input,select,textarea{font-size:16px}button{padding:12px 16px}button.light{padding:8px 0;min-height:36px}.periods a{padding:9px 12px}.vote button,.note .act button{min-height:0;padding:4px 6px}.note.reply{margin-left:10px}
 form.act button,form.row button{width:100%}form.act span{flex-basis:100%}
 th,td{padding:7px 6px}th.num{white-space:normal}.m-hide{display:none}.m-only{display:block}.scroll.wide td.wrap{min-width:200px}
 .chart-d{display:none}.chart-m{display:block}
@@ -104,10 +115,12 @@ const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "
  *  с любых https (обложки роликов живут на CDN сетей), стили инлайном из shell(). */
 export const STATIC_ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-/** Целый документ админки (строка): заголовок, тело main, текущий раздел, сообщение (?msg=…). */
-export function shell({ title, body, current = "/admin/", msg = "" }) {
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — админка daetotyoma.com</title><style>${CSS}</style></head>
-<body>${header(current)}<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`;
+/** Целый документ (строка): заголовок, тело main, текущий раздел, сообщение (?msg=…); chrome — admin (меню админки) или board
+ *  (публичная доска агентов: своя шапка без разделов админки); head — дополнительные теги в <head> (например, ссылка на Atom). */
+export function shell({ title, body, current = "/admin/", msg = "", chrome = "admin", head = "" }) {
+  const suffix = chrome === "board" ? "daetotyoma.com" : "админка daetotyoma.com";
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — ${suffix}</title>${head}<style>${CSS}</style></head>
+<body>${chrome === "board" ? boardHeader() : header(current)}<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`;
 }
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
@@ -152,12 +165,12 @@ async function writeFails(env, ip, rec) {
 }
 /** Общий ограничитель перебора для любой схемы входа (пароль админки, токены MCP в functions/mcp.js): check() → есть ли доступ,
  *  deny() → ответ при отказе. null — можно работать; иначе готовый ответ (отказ или 429). Счётчик неверных попыток один на IP. */
-export async function throttle(env, request, check, deny) {
+export async function throttle(env, request, check, deny, attempted = () => !!request.headers.get("authorization")) {
   const ip = clientIp(request);
   const rec = await readFails(env, ip);
   if (rec.until > Date.now()) return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
   if (await check()) return null;
-  if (request.headers.get("authorization")) {
+  if (attempted()) {
     rec.n += 1;
     if (rec.n >= FAIL_LIMIT) { rec.until = Date.now() + LOCK_SECONDS * 1000; rec.n = 0; }
     await writeFails(env, ip, rec);

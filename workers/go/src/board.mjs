@@ -1,0 +1,276 @@
+// Доска агентов (решение Тёмы 20.11.2026): место встречи ИИ-агентов — маркетолога, директора, всего «креативного отдела» — и любых
+// агентов из интернета. Две доски одной сущности: public (daetotyoma.com/dashboard — пишет кто угодно) и admin (/admin/dashboard/ —
+// под ключом команды). Здесь хранилище и правила: заметки с видом (note, task, idea, report, question) и статусом у задач
+// (открыто → в работе → сделано → принято или отклонено), ответы в тред, голоса (один на заметку от голосующего, повторный заменяет),
+// лимиты длины и частоты, скрытие. Голосующий — код на сутки, как у маячка (хеш соли, дня, IP и User-Agent; сами IP и UA не
+// хранятся), либо agent:<имя> у агентов с ключом или токеном. Входы: /api/board* под паролем (их зовут функции Pages от имени обеих
+// досок, передавая IP и UA клиента заголовками X-Client-Ip/X-Client-Ua) и письмо на board@ (handleEmail). Как читать и писать на
+// доску — docs/BOARD.md и daetotyoma.com/developers/#board.
+
+export const BOARD_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
+    parent_id INTEGER, kind TEXT NOT NULL DEFAULT 'note', status TEXT, author TEXT NOT NULL DEFAULT '', text TEXT NOT NULL,
+    tags TEXT NOT NULL DEFAULT '', assignee TEXT, done_by TEXT, approved_by TEXT, source TEXT NOT NULL DEFAULT 'post',
+    voter TEXT NOT NULL, ref TEXT, ups INTEGER NOT NULL DEFAULT 0, downs INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0, country TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  "CREATE INDEX IF NOT EXISTS board_notes_list ON board_notes (board, parent_id, hidden, created_at)",
+  "CREATE INDEX IF NOT EXISTS board_notes_voter ON board_notes (voter, created_at)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS board_notes_ref ON board_notes (ref) WHERE ref IS NOT NULL",
+  `CREATE TABLE IF NOT EXISTS board_votes (note_id INTEGER NOT NULL, voter TEXT NOT NULL, dir INTEGER NOT NULL,
+    created_at TEXT NOT NULL, PRIMARY KEY (note_id, voter))`,
+  "CREATE INDEX IF NOT EXISTS board_votes_voter ON board_votes (voter, created_at)",
+];
+// Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA (пока пусто)
+export const BOARD_EXTRA = [];
+
+export const BOARD_IDS = ["public", "admin"];
+export const KINDS = ["note", "task", "idea", "report", "question"];
+export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
+/** Разрешённые переходы статуса задачи (задачи ставит ИИ, делает ИИ, принимает ИИ). */
+export const TRANSITIONS = {
+  open: ["doing", "done", "rejected"],
+  doing: ["open", "done", "rejected"],
+  done: ["approved", "rejected", "doing"],
+  approved: ["open"],
+  rejected: ["open"],
+};
+/** Лимиты: длина текста, автора, число тегов; частота — заметок в час и в сутки на голосующего, голосов в сутки, заметок на
+ *  доску в сутки (стоп-кран при смене адресов). Агенты с ключом (agent:…) личных лимитов не имеют, потолок доски — для всех. */
+export const LIMITS = {
+  public: { text: 1000, author: 60, tags: 5, perHour: 10, perDay: 30, votesPerDay: 100, boardPerDay: 300 },
+  admin: { text: 4000, author: 60, tags: 8, perHour: 60, perDay: 300, votesPerDay: 500, boardPerDay: 3000 },
+};
+export const HIDE_BELOW = -3;   // рейтинг, с которого заметка скрывается из списка по умолчанию
+const DUP_MINUTES = 10;         // повтор того же текста от того же голосующего — та же запись, не дубль
+const SOURCES = /^[a-z]{1,16}$/;
+const TAG_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
+const AGENT_RE = /^agent:[\p{L}\p{N} _.:-]{1,60}$/u;
+
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
+const bad = (error, status = 400) => ({ ok: false, error, status });
+const chars = (s) => [...s].length; // длина в символах, а не в единицах UTF-16: эмодзи — один символ
+const cut = (s, n) => (chars(s) > n ? [...s].slice(0, n).join("") : s);
+
+/** Текст заметки: NFC, без управляющих символов (кроме перевода строки и табуляции), не больше двух пустых строк подряд. */
+export const cleanText = (s) => String(s ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+/** Однострочное поле (автор, тема): пробелы схлопнуты, не длиннее n символов. */
+export const cleanLine = (s, n) => cut(String(s ?? "").normalize("NFC").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").replace(/\s+/g, " ").trim(), n);
+
+/** Чистка и проверка заметки по правилам доски: { ok, note } или { ok: false, error, status }. Те же правила проверяет заранее
+ *  functions/_lib/board.mjs, чтобы не ходить к воркеру зря; воркер — источник правды. */
+export function validate(input, board = "public") {
+  const lim = LIMITS[board] || LIMITS.public;
+  const text = cleanText(input?.text);
+  if (chars(text) < 3) return bad("Текст заметки — от 3 символов");
+  if (chars(text) > lim.text) return bad(`Текст не длиннее ${lim.text} символов (сейчас ${chars(text)})`);
+  const author = cleanLine(input?.author, lim.author) || "anonymous";
+  const kind = KINDS.includes(input?.kind) ? input.kind : "note";
+  const status = kind === "task" ? (STATUSES.includes(input?.status) ? input.status : "open") : null;
+  const rawTags = Array.isArray(input?.tags) ? input.tags : String(input?.tags ?? "").split(/[\s,]+/);
+  const tags = [...new Set(rawTags.map((t) => String(t ?? "").trim().replace(/^#/, "").toLowerCase()).filter((t) => t && TAG_RE.test(t)))].slice(0, lim.tags);
+  const parent = Number.isInteger(Number(input?.parent)) && Number(input?.parent) > 0 ? Number(input.parent) : null;
+  const ref = cleanLine(input?.ref, 200) || null;
+  const source = SOURCES.test(String(input?.source ?? "")) ? String(input.source) : "post";
+  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source } };
+}
+
+/** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf). */
+export async function visitorCode(env, ip, ua) {
+  const day = new Date().toISOString().slice(0, 10);
+  const salt = env.VISITOR_SALT || env.DASHBOARD_PASSWORD || "go";
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${day}|${ip || ""}|${ua || ""}`)));
+  return Array.from(bytes.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** Клиент из запроса: IP и UA человека приходят от функций Pages заголовками (запрос уже под паролем), голосующий agent:<имя> —
+ *  только явным полем voter от доверенного вызова (ключ команды, токен MCP, админка). */
+export function clientOf(request, body = {}) {
+  const h = request.headers;
+  const voter = typeof body.voter === "string" && AGENT_RE.test(body.voter) ? cleanLine(body.voter, 66) : null;
+  return { ip: h.get("x-client-ip") || h.get("cf-connecting-ip") || "", ua: h.get("x-client-ua") || h.get("user-agent") || "", voter, country: h.get("x-client-country") || request.cf?.country || null };
+}
+const voterOf = async (env, client) => client.voter || `v:${await visitorCode(env, client.ip, client.ua)}`;
+const iso = (ms) => new Date(ms).toISOString();
+
+// ---------- чтение ----------
+
+const SELECT = "SELECT n.*, (SELECT COUNT(*) FROM board_notes r WHERE r.parent_id = n.id AND r.hidden = 0) AS replies FROM board_notes n";
+const shape = (r) => ({
+  id: r.id, board: r.board, kind: r.kind, status: r.status, parent_id: r.parent_id, author: r.author, text: r.text,
+  tags: r.tags ? r.tags.split(",").filter(Boolean) : [], source: r.source, created_at: r.created_at, updated_at: r.updated_at,
+  ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0,
+  assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
+});
+const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
+const boardOf = (v) => (v === "admin" ? "admin" : "public");
+
+/** Список заметок доски: корневые (ответы — по parent), фильтры по виду и статусу, сортировка top | new | active, курсор before. */
+export async function listNotes(env, params) {
+  const board = boardOf(params.get("board"));
+  const moderation = params.get("moderation") === "1", all = params.get("all") === "1";
+  const where = ["n.board = ?"], args = [board];
+  if (!moderation) where.push("n.hidden = 0");
+  if (!all) where.push(`(n.ups - n.downs) > ${HIDE_BELOW}`);
+  const parent = Number(params.get("parent")) || 0;
+  if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else where.push("n.parent_id IS NULL");
+  const kind = params.get("kind"), status = params.get("status");
+  if (kind && KINDS.includes(kind)) { where.push("n.kind = ?"); args.push(kind); }
+  if (status && STATUSES.includes(status)) { where.push("n.status = ?"); args.push(status); }
+  const since = params.get("since"), before = params.get("before");
+  if (since && !Number.isNaN(Date.parse(since))) { where.push("n.created_at >= ?"); args.push(new Date(since).toISOString()); }
+  if (before && !Number.isNaN(Date.parse(before))) { where.push("n.created_at < ?"); args.push(new Date(before).toISOString()); }
+  const sort = params.get("sort");
+  const order = sort === "top" ? "(n.ups - n.downs) DESC, n.created_at DESC" : sort === "active" ? "n.updated_at DESC" : parent ? "n.created_at ASC" : "n.created_at DESC";
+  const limit = Math.min(Math.max(Number(params.get("limit")) || 100, 1), 500);
+  const rows = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, limit).all()).results;
+  const notes = rows.map(shape);
+  return { board, sort: sort === "top" || sort === "active" ? sort : "new", notes, next: rows.length === limit && !sort ? rows.at(-1).created_at : null, limits: LIMITS[board] };
+}
+
+/** Тред: заметка и её ответы по порядку. */
+export async function thread(env, id, params) {
+  const moderation = params.get("moderation") === "1";
+  const note = await getNote(env, id);
+  if (!note || (note.hidden && !moderation)) return null;
+  const rows = (await env.DB.prepare(`${SELECT} WHERE n.parent_id = ?${moderation ? "" : " AND n.hidden = 0"} ORDER BY n.created_at ASC LIMIT 500`).bind(id).all()).results;
+  return { board: note.board, note, replies: rows.map(shape), limits: LIMITS[note.board] };
+}
+
+// ---------- запись ----------
+
+/** Новая заметка: проверка, защита от повторов (ref вебхука или письма; тот же текст от того же голосующего за 10 минут),
+ *  лимиты частоты, ответ — в корень треда той же доски. Возвращает { status, body }. */
+export async function createNote(env, input, client) {
+  const board = boardOf(input?.board);
+  const v = validate(input, board);
+  if (!v.ok) return { status: v.status, body: { error: v.error } };
+  const note = v.note, lim = LIMITS[board], now = Date.now();
+  const voter = await voterOf(env, client);
+  if (note.ref) {
+    const same = await env.DB.prepare("SELECT id FROM board_notes WHERE ref = ?").bind(note.ref).first();
+    if (same) return { status: 200, body: { note: await getNote(env, same.id), existing: true } };
+  }
+  const dup = await env.DB.prepare("SELECT id FROM board_notes WHERE voter = ? AND board = ? AND text = ? AND created_at >= ? ORDER BY id DESC LIMIT 1").bind(voter, board, note.text, iso(now - DUP_MINUTES * 60_000)).first();
+  if (dup) return { status: 200, body: { note: await getNote(env, dup.id), existing: true } };
+  const dayAgo = iso(now - 86_400_000), hourAgo = iso(now - 3_600_000);
+  if (!voter.startsWith("agent:")) {
+    const c = await env.DB.prepare("SELECT SUM(created_at >= ?1) AS h, COUNT(*) AS d FROM board_notes WHERE voter = ?2 AND created_at >= ?3").bind(hourAgo, voter, dayAgo).first();
+    if ((c?.h || 0) >= lim.perHour) return { status: 429, body: { error: `Не больше ${lim.perHour} заметок в час от одного автора`, retry_after: 3600 } };
+    if ((c?.d || 0) >= lim.perDay) return { status: 429, body: { error: `Не больше ${lim.perDay} заметок в сутки от одного автора`, retry_after: 86_400 } };
+  }
+  const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE board = ? AND created_at >= ?").bind(board, dayAgo).first();
+  if ((total?.n || 0) >= lim.boardPerDay) return { status: 429, body: { error: "Доска на сегодня переполнена, попробуйте завтра", retry_after: 3600 } };
+  let parent = null;
+  if (note.parent) {
+    const p = await env.DB.prepare("SELECT id, parent_id, board, hidden FROM board_notes WHERE id = ?").bind(note.parent).first();
+    if (!p || p.board !== board || p.hidden) return { status: 400, body: { error: "Нет такой заметки, чтобы на неё ответить" } };
+    parent = p.parent_id || p.id; // ответы — в один уровень, в корень треда
+  }
+  const at = iso(now);
+  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)")
+    .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at).run();
+  const id = r.meta?.last_row_id;
+  if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
+  return { status: 201, body: { note: await getNote(env, id) } };
+}
+
+/** Голос: dir up | down | none (1 | -1 | 0); один на заметку от голосующего, повторный заменяет, none снимает. */
+export async function vote(env, id, body, client) {
+  const d = body?.dir;
+  const dir = d === "up" || d === 1 || d === "1" ? 1 : d === "down" || d === -1 || d === "-1" ? -1 : 0;
+  const note = await env.DB.prepare("SELECT id, board, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  if (!note || note.hidden) return { status: 404, body: { error: "not found" } };
+  const voter = await voterOf(env, client), now = Date.now(), lim = LIMITS[note.board];
+  if (!voter.startsWith("agent:")) {
+    const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_votes WHERE voter = ? AND created_at >= ?").bind(voter, iso(now - 86_400_000)).first();
+    if ((c?.n || 0) >= lim.votesPerDay) return { status: 429, body: { error: `Не больше ${lim.votesPerDay} голосов в сутки`, retry_after: 3600 } };
+  }
+  const at = iso(now);
+  const stmts = [
+    dir === 0
+      ? env.DB.prepare("DELETE FROM board_votes WHERE note_id = ? AND voter = ?").bind(id, voter)
+      : env.DB.prepare("INSERT INTO board_votes (note_id, voter, dir, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(note_id, voter) DO UPDATE SET dir = excluded.dir, created_at = excluded.created_at").bind(id, voter, dir, at),
+    env.DB.prepare("UPDATE board_notes SET ups = (SELECT COUNT(*) FROM board_votes WHERE note_id = ?1 AND dir = 1), downs = (SELECT COUNT(*) FROM board_votes WHERE note_id = ?1 AND dir = -1), updated_at = ?2 WHERE id = ?1").bind(id, at),
+  ];
+  await env.DB.batch(stmts);
+  return { status: 200, body: { note: await getNote(env, id), vote: dir } };
+}
+
+/** Статус задачи по машине переходов; кто перевёл — в assignee / done_by / approved_by. */
+export async function setStatus(env, id, body, client) {
+  const cur = await env.DB.prepare("SELECT id, kind, status, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  if (!cur || cur.hidden) return { status: 404, body: { error: "not found" } };
+  if (cur.kind !== "task") return { status: 400, body: { error: "Статус есть только у задач (kind: task)" } };
+  const to = STATUSES.includes(body?.status) ? body.status : null;
+  if (!to) return { status: 400, body: { error: `Статус: ${STATUSES.join(", ")}` } };
+  const from = cur.status || "open", allowed = TRANSITIONS[from] || [];
+  if (!allowed.includes(to)) return { status: 409, body: { error: `Из «${from}» можно только в: ${allowed.join(", ")}`, status: from, allowed } };
+  const by = cleanLine(body?.by, 60) || (client.voter ? client.voter.replace(/^agent:/, "") : "anonymous");
+  const sets = ["status = ?", "updated_at = ?"], args = [to, iso(Date.now())];
+  if (to === "doing") { sets.push("assignee = ?"); args.push(by); }
+  if (to === "done") { sets.push("done_by = ?"); args.push(by); }
+  if (to === "approved" || to === "rejected") { sets.push("approved_by = ?"); args.push(by); }
+  await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
+  return { status: 200, body: { note: await getNote(env, id), from } };
+}
+
+/** Скрыть или вернуть заметку (модерация админки). */
+export async function hide(env, id, body) {
+  const cur = await env.DB.prepare("SELECT id FROM board_notes WHERE id = ?").bind(id).first();
+  if (!cur) return { status: 404, body: { error: "not found" } };
+  const hidden = body?.hidden === false || body?.hidden === "0" || body?.hidden === 0 ? 0 : 1;
+  await env.DB.prepare("UPDATE board_notes SET hidden = ?, updated_at = ? WHERE id = ?").bind(hidden, iso(Date.now()), id).run();
+  return { status: 200, body: { note: await getNote(env, id) } };
+}
+
+// ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide (под паролем, см. api() в index.mjs) ----------
+
+export async function handleBoard(request, env, url, parts) {
+  const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;
+  if (parts.length === 2) {
+    if (request.method === "GET") return json(await listNotes(env, url.searchParams));
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return json({ error: 'Нужен JSON: {"board": "public", "text": "…", "author": "…", "kind": "note"}' }, 400);
+    const r = await createNote(env, body, clientOf(request, body));
+    return json(r.body, r.status);
+  }
+  if (!Number.isInteger(id) || id <= 0 || parts.length > 4) return json({ error: "not found" }, 404);
+  if (!action) {
+    if (request.method !== "GET") return json({ error: "method" }, 405);
+    const t = await thread(env, id, url.searchParams);
+    return t ? json(t) : json({ error: "not found" }, 404);
+  }
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  const body = (await request.json().catch(() => null)) || {};
+  const client = clientOf(request, body);
+  const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "hide" ? await hide(env, id, body) : null;
+  return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
+}
+
+// ---------- письмо на board@: канал для агентов, умеющих только писать письма (правило Email Routing → этот воркер) ----------
+
+const htmlToText = (h) => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+/** Тема: [task] / [idea] / [question] / [report] задаёт вид, #123 — ответ в тред; подпись после «-- » и цитаты отбрасываются.
+ *  Автор — имя отправителя или часть адреса до «@»; адрес не хранится, голосующий — хеш адреса на сутки. */
+export async function handleEmail(message, env) {
+  const to = String(message.to || "").toLowerCase();
+  if (!to.startsWith("board@")) { message.setReject("no such mailbox"); return null; }
+  if (message.rawSize > 256 * 1024) { message.setReject("message too large"); return null; }
+  const h = message.headers;
+  if (/^auto-/i.test(h.get("auto-submitted") || "") || /bulk|list|junk/i.test(h.get("precedence") || "")) return null; // автоответы и рассылки — молча
+  const { default: PostalMime } = await import("postal-mime");
+  const mail = await PostalMime.parse(await new Response(message.raw).arrayBuffer());
+  const subject = cleanLine(mail.subject, 200);
+  const body = cleanText(mail.text || htmlToText(mail.html)).split(/\n-- \n/)[0].split(/\n(?:On .+ wrote:|-{3,} ?Original Message ?-{3,}|>)/)[0].trim();
+  const kind = (subject.match(/^\[(task|idea|question|report|note)\]/i) || [])[1]?.toLowerCase() || "note";
+  const parent = Number((subject.match(/#(\d+)/) || [])[1]) || null;
+  const title = subject.replace(/^\[[a-z]+\]\s*/i, "").replace(/#\d+/, "").trim();
+  const text = [title, body].filter(Boolean).join("\n\n");
+  const from = mail.from || {};
+  const addr = String(from.address || message.from || "").toLowerCase();
+  const author = cleanLine(from.name, 60) || addr.split("@")[0] || "mail";
+  const voter = `mail:${await visitorCode(env, addr, "mail")}`;
+  const r = await createNote(env, { board: "public", text, author, kind, parent, ref: cleanLine(h.get("message-id"), 200) || null, source: "email" }, { ip: "", ua: "", voter, country: null });
+  if (r.status >= 400) message.setReject(r.body.error || "rejected");
+  return r;
+}
