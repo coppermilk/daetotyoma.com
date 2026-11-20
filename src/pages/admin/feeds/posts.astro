@@ -1,12 +1,12 @@
 ---
-import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки
-import announceJson from '../../../data/announce.json';
-import { announcePosts, announceReport, type Net } from '../../lib/announce';
-import { PLATFORM_NAMES } from '../../lib/shorts';
-import { allShortLinks, slugOfShort } from '../../lib/golinks';
+import { CSS, header } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки
+import announceJson from '../../../../data/announce.json';
+import { announcePosts, announceReport, type Net } from '../../../lib/announce';
+import { PLATFORM_NAMES } from '../../../lib/shorts';
+import { allShortLinks, slugOfShort } from '../../../lib/golinks';
 
 /**
- * Раздел «Посты» админки (/admin/posts/): лента готовых постов о роликах для Telegram глазами — бекфил по всем роликам из лент,
+ * Подраздел «Ленты → Посты» админки (/admin/feeds/posts/): лента готовых постов о роликах для Telegram глазами — бекфил по всем роликам из лент,
  * чтобы видеть, как выглядят имена ссылок и что в какой сети вышло. Сама лента для постера — /admin/posts.json (docs/ANNOUNCE.md).
  * Страница статическая, данные на момент сборки; отдаётся через функцию админки (пароль).
  */
@@ -29,7 +29,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     <Fragment set:html={`<style>${CSS}</style>`} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/posts/')} />
+    <Fragment set:html={header('/admin/feeds/posts/')} />
     <main>
       <h1>Посты</h1>
       <p class="muted">
@@ -83,7 +83,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
                     </div>
                   </td>
                   <td class="link">
-                    {nets.map((net) => p.links[net] ? <span class="one"><a href={`/admin/links/${slugOfShort(p.links[net]!) ?? ''}`} title="накопленная статистика ссылки">{bare(p.links[net]!)}</a>{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>} <a class="go" href={p.links[net]} target="_blank" rel="noopener" title="перейти по ссылке"><svg width="0.75em" height="0.75em" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" /></svg><span class="sr-only">перейти</span></a></span> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
+                    {nets.map((net) => p.links[net] ? <span class="one"><a href={`/admin/analytics/links/${slugOfShort(p.links[net]!) ?? ''}`} title="накопленная статистика ссылки">{bare(p.links[net]!)}</a>{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>} <a class="go" href={p.links[net]} target="_blank" rel="noopener" title="перейти по ссылке"><svg width="0.75em" height="0.75em" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" /></svg><span class="sr-only">перейти</span></a></span> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
                   </td>
                   <td class="muted ready">{p.ready ? 'да' : `ждём: ${p.missing.map((m) => PLATFORM_NAMES[m]).join(', ')}`}</td>
                 </tr>

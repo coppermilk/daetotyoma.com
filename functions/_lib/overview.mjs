@@ -1,39 +1,32 @@
-// Раздел «Обзор» админки: состояние лент (живое, из воркера social), кнопки «Обновить», сводка последней сборки сайта
-// (/admin/data.json: сколько роликов и подписчиков, что в топе «Контента», из чего сложились цифры главной).
-import { esc, fmtN, when, plural, page, ARROW } from "./html.mjs";
+// Раздел «Обзор» админки — только главное (решение Тёмы: «сначала количество подписчиков и темпы прироста, остальное детали»):
+// подписчики по сетям и всего с приростами, просмотры и их темп, одна строка состояния лент, одна строка про сборку.
+// Данные — команды feeds и growth реестра (functions/_lib/commands.mjs); подробности — в «Лентах» и «Аналитике».
+import { esc, fmtN, when, page } from "./html.mjs";
+import { delta, kpi, line } from "./ui.mjs";
 
-const NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
-const count = (k, one, few, many) => `${fmtN(k)} ${plural(k, one, few, many)}`;
-
-export function overviewPage({ statuses, data, msg, socialUrl }) {
-  const nets = (data?.nets || []).length ? data.nets : Object.keys(NAMES).map((id) => ({ id, name: NAMES[id] }));
-  const cards = nets.map((n) => {
-    const st = statuses?.[n.id];
-    const live = !st ? '<span class="muted">воркер не ответил</span>'
-      : st.ok ? `синхронизация ок, элементов ${fmtN(st.items)} · ${when(st.at)}`
-      : `<span class="down">${esc(st.error || "ошибка")}</span>`;
-    const connected = !!st?.ok;
-    const growth = n.growth7 != null ? ` <span class="${n.growth7 >= 0 ? "up" : "down"}" title="изменение за 7 дней по истории синхронизаций">${n.growth7 >= 0 ? "+" : ""}${fmtN(n.growth7)} за неделю</span>` : "";
-    const ins = n.insights ? `<p class="muted">За 30 дней по данным Instagram: охват ${fmtN(n.insights.reach)}, просмотров профиля ${fmtN(n.insights.profile_views)}, <b>кликов по ссылке в био ${fmtN(n.insights.website_clicks)}</b>${n.insights.errors ? ` · часть метрик Meta не отдала (${n.insights.errors})` : ""}</p>` : "";
-    const login = n.id === "telegram" ? "" : connected ? "" : `<a href="${esc(socialUrl)}/login/${esc(n.id)}">Подключить ${ARROW}</a>`; // Telegram без входа: публичный канал
-    return `<div class="card net"><h3>${esc(n.name)}</h3>
-<p class="muted">${live}</p>
-<p>${esc(n.summary || "в сборке сайта данных нет")}${n.followers != null ? ` · ${count(n.followers, "подписчик", "подписчика", "подписчиков")}${growth}` : ""}</p>${ins}
-<div class="actions"><form method="post" action="/admin/refresh"><button name="platform" value="${esc(n.id)}">Обновить</button></form>${login}</div></div>`;
-  }).join("");
-  const top = (data?.top || []).length
-    ? `<ol class="top">${data.top.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a> <span class="muted">${esc(NAMES[s.platform] || s.platform)} · ${fmtN(s.views)}${s.copies?.length ? ` · ещё ${s.copies.map((c) => `${NAMES[c.platform] || c.platform} ${fmtN(c.views)}`).join(", ")}` : ""}</span></li>`).join("")}</ol>`
-    : '<p class="muted">лент не было при сборке</p>';
-  const r = data?.reach;
-  const reach = r
-    ? `<div class="scroll"><table><tr><th>Сеть</th><th class="num">Роликов за год</th><th class="num">Просмотров за год</th><th class="num">Подписчиков</th></tr>${Object.entries(r.breakdown || {}).map(([p, b]) => `<tr><td>${esc(NAMES[p] || p)}</td><td class="num">${fmtN(b.videos)}</td><td class="num">${fmtN(b.views)}</td><td class="num">${fmtN(r.followers?.by?.[p])}</td></tr>`).join("")}<tr><th>Итого</th><th class="num">${fmtN(Object.values(r.breakdown || {}).reduce((s, b) => s + b.videos, 0))}</th><th class="num">${fmtN(r.year?.views)}</th><th class="num">${fmtN(r.followers?.total)}</th></tr></table></div>
-<p class="muted">«За год» — ролики, вышедшие за последние 365 дней, со всеми их просмотрами. Просмотров за всё время: ${fmtN(r.allTimeViews)}. На главной стоит «по данным соцсетей на ${esc(r.asOfText || "")}».</p>`
-    : '<p class="muted">ленты TikTok не было при сборке — на главной цифры из data/audience.json</p>';
+export function overviewPage({ f, g, msg }) {
+  const current = "/admin/";
+  const T = g?.totals || {};
+  const nets = (g?.networks || []).filter((n) => n.followers != null);
+  const viewsTotal = nets.reduce((s, n) => s + (n.views_total || 0), 0);
+  const sumGrowth = (field, d) => { const parts = nets.map((n) => n.growth?.[d]?.[field]).filter((x) => x != null); return parts.length ? parts.reduce((s, x) => s + x, 0) : null; };
+  const gt = (d) => T.growth?.[d]?.followers ?? null;
+  const spark = (n) => line((n.history || []).slice(-90).map((h) => ({ d: h.d, v: h.n })), `${n.name}: подписчики за 90 дней`, { width: 360, height: 70 }).replace(/<p class="muted">[^<]*<\/p>/, "");
+  const main = `<div class="grid">
+${kpi(fmtN(T.followers ?? 0), "подписчиков всего", `${delta(gt(7), "за 7 дней")} за 7 дней · ${delta(gt(30), "за 30 дней")} за 30 дней`)}
+${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(sumGrowth("views", 7))} за 7 дней · ${delta(sumGrowth("views", 30))} за 30 дней`)}
+</div>
+<div class="grid">${nets.map((n) => `<div class="card kpi"><b>${fmtN(n.followers)}</b><span>${esc(n.name)}</span><small>${delta(n.growth[7].followers)} за 7 дней · ${delta(n.growth[30].followers)} за 30${n.views_total != null ? `<br>просмотров ${fmtN(n.views_total)} · ${delta(n.growth[7].views)} за 7 дней` : ""}</small>${spark(n)}</div>`).join("")}</div>`;
+  const feeds = f?.feeds || [];
+  const bad = feeds.filter((x) => !x.connected);
+  const okCount = feeds.length - bad.length;
+  const feedsLine = !f ? "ленты: воркер не ответил"
+    : `ленты: ${okCount} из ${feeds.length} в порядке${bad.length ? `, ${bad.map((x) => `${esc(x.name)} — ${esc(x.status?.error || (f.worker_alive ? "нет статуса" : "воркер не ответил"))}`).join("; ")}` : ""}`;
+  const buildLine = `сборка сайта от ${g?.built_at ? when(g.built_at) : "—"} (Вена)${f?.fresh ? `; свежие ролики проверялись ${when(f.fresh.at)}` : ""}`;
+  const empty = !nets.length ? '<p class="msg">В сборке нет данных лент: откройте «Ленты», нажмите «Обновить всё» и подождите пересборку.</p>' : "";
   return page("Обзор", `<h1>Обзор</h1>
-<p class="muted">Состояние лент — живое, из воркера. Цифры и топ — из последней сборки сайта${data?.builtAt ? ` от ${when(data.builtAt)} (Вена)` : ""}. Кнопка «Обновить» забирает свежую ленту и запускает пересборку сайта: через 1–3 минуты обновятся и сайт, и раздел «Видео».</p>
-<div class="nets">${cards}</div>
-${statuses?.fresh ? `<p class="muted">Свежие ролики: последняя проверка ${when(statuses.fresh.at)} (${statuses.fresh.reason === "slot" ? "окно публикаций" : "ежечасная"})${statuses.fresh.found?.length ? `, найдено: ${esc(statuses.fresh.found.join(", "))}${statuses.fresh.deployed ? ", сайт пересобран" : ""}` : ", новых нет"}${statuses.fresh.errors?.length ? ` · <span class="down">${esc(statuses.fresh.errors.join("; "))}</span>` : ""}. В окне публикаций (пн и чт 17:00–18:00 по Вене и три часа после) проверка каждые пять минут, иначе раз в час.</p>` : ""}
-<div class="card"><form method="post" action="/admin/refresh" class="act"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом сборка; обычно 1–3 минуты</span></form></div>
-<h2>Короткие видео на «Контенте» сейчас</h2><div class="card">${top}${data?.total ? `<p class="muted">Самые популярные среди всех сетей, один скетч один раз; разных скетчей во всех лентах: ${fmtN(data.total)}. Подробно — раздел «Видео».</p>` : ""}</div>
-<h2>Цифры на главной и в «Коллаборациях»</h2><div class="card">${reach}</div>`, { current: "/admin/", msg });
+<p class="muted">Подписчики и темпы по всем сетям. Приросты — по истории синхронизаций (точка в день); пока история короче окна, вместо прироста стоит «—». Детали: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>, <a href="/admin/analytics/site/">Сайт</a>; состояние и кнопки — <a href="/admin/feeds/">Ленты</a>.</p>
+${empty}${main}
+<p class="muted">${feedsLine} · <a href="/admin/feeds/">Ленты</a></p>
+<p class="muted">${buildLine} · <a href="/admin/analytics/videos/">Ролики</a></p>`, { current, msg });
 }
