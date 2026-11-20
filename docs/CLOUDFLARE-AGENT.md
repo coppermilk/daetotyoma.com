@@ -11,7 +11,7 @@ wildcard-маршрут): убрать мусор, добавить недост
 | --- | --- |
 | Аккаунт | Cloudflare Тёмы, зона `daetotyoma.com` |
 | Сайт | проект **Pages** сайта `daetotyoma.com`, репозиторий `coppermilk/daetotyoma.com`, ветка `main`, сборка `npm run build`, папка `dist` |
-| Воркер коротких ссылок | `daetotyoma-go` (папка `workers/go`); домены `go.`, `tiktok.`, `youtube.`, `instagram.`, `pinterest.daetotyoma.com`; маршрут `*.daetotyoma.com/*` |
+| Воркер коротких ссылок | `daetotyoma-go` (папка `workers/go`); домены `go.`, `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.daetotyoma.com`; маршрут `*.daetotyoma.com/*` |
 | Воркер лент | `daetotyoma-social` (папка `workers/social`); домен `social.daetotyoma.com` |
 | Домены сайта | `daetotyoma.com`, `www.daetotyoma.com`, `link.daetotyoma.com` |
 | База D1 | `daetotyoma-go` — переходы по ссылкам и архив посещаемости. **Не трогать** |
@@ -57,10 +57,11 @@ Workers & Pages → Overview.
 ### 1.1. Воркер `daetotyoma-go`
 
 - Settings → Domains & Routes. Должно быть: Custom domains `go.daetotyoma.com`, `tiktok.daetotyoma.com`, `youtube.daetotyoma.com`,
-  `instagram.daetotyoma.com`, `pinterest.daetotyoma.com` и Route `*.daetotyoma.com/*` (зона `daetotyoma.com`). `workers.dev` и
+  `instagram.daetotyoma.com`, `pinterest.daetotyoma.com`, `telegram.daetotyoma.com`, `letterboxd.daetotyoma.com` и Route
+  `*.daetotyoma.com/*` (зона `daetotyoma.com`). `workers.dev` и
   Preview URLs — выключены. Мусор: любые другие маршруты, например `daetotyoma.com/tiktok/*`, `go.daetotyoma.com/*` как Route
   (не Custom domain), `*.workers.dev` включённый — удалить/выключить.
-  Если какого-то из пяти доменов нет — не создавать руками: Deployments → повторить последний деплой (или человек запускает
+  Если какого-то из семи доменов нет — не создавать руками: Deployments → повторить последний деплой (или человек запускает
   `cd workers/go && npx wrangler deploy`), wrangler создаёт домены и DNS сам.
 - Deployments: последний деплой должен быть из `main` не старше коммита «Сокращатель: пропускать social.daetotyoma.com мимо
   wildcard-маршрута» (20.11.2026). Если воркер подключён к репозиторию (Settings → Builds: root `workers/go`, deploy command
@@ -101,7 +102,7 @@ Workers & Pages → Overview.
 **Должно быть:**
 
 - `daetotyoma.com` и `www` → проект Pages (CNAME на `….pages.dev`), `link` → тот же проект (появляется в разделе 3.2).
-- `go`, `tiktok`, `youtube`, `instagram`, `pinterest`, `social` — записи, которые создали воркеры для своих Custom domains
+- `go`, `tiktok`, `youtube`, `instagram`, `pinterest`, `telegram`, `letterboxd`, `social` — записи, которые создали воркеры для своих Custom domains
   (Cloudflare подписывает их как Worker). Если какой-то нет — не создавать руками, а задеплоить воркер (раздел 1).
 - `*` → тип `A`, адрес `192.0.2.1`, Proxy включён. Если записи нет — Add record. Если есть, но Proxy выключен — включить.
   Без неё `amazon.daetotyoma.com/…` и любые другие слова перед кодом не работают.
@@ -177,6 +178,8 @@ Web Analytics → сайт `daetotyoma.com` → Manage site: site tag долже
 | `https://social.daetotyoma.com/status` | JSON со статусами сетей |
 | `https://go.daetotyoma.com/` | редирект на сайт |
 | `https://tiktok.daetotyoma.com/` | редирект на профиль TikTok |
+| `https://telegram.daetotyoma.com/` | редирект в канал Telegram (так ссылаются страницы сайта) |
+| `https://go.daetotyoma.com/net-takoy` | обычная страница 404 сайта («Этот адрес неверный»), а не отдельная страница сокращателя |
 | `https://tiktok.daetotyoma.com/<код>` (код любой ссылки из раздела «Посты») | редирект на ролик |
 | `https://podcast.daetotyoma.com/<тот же код>` | тот же ролик (работает wildcard); ошибка DNS — нет записи `*` |
 | `https://link.daetotyoma.com/` | страница «Ссылки» без редиректа |
