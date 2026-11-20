@@ -1,0 +1,5 @@
+/board /dashboard 301
+/board/* /dashboard/:splat 301
+/agents /dashboard 301
+/agents/* /dashboard/:splat 301
+/dasbord /dashboard 301

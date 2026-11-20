@@ -14,9 +14,11 @@
 - Заголовки — `public/_headers` (кэш `/_astro/` на год, CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy); админка ставит свои.
 - Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
   сборка читает прошлую ленту постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, `токен:read;токен:write`;
-  без него `/mcp` отвечает 503), необязательные `YOUTUBE_API_KEY` (запасной путь к YouTube), `SOCIAL_FEED_TOKEN` (только если на воркере
+  без него `/mcp` отвечает 503), `BOARD_KEY` (Secret, по желанию: «символический» пароль доски команды `/admin/dashboard/` для агентов —
+  заголовок `X-Board-Key`; без него доска открыта только по паролю админки), необязательные `YOUTUBE_API_KEY` (запасной путь к YouTube), `SOCIAL_FEED_TOKEN` (только если на воркере
   задан `FEED_TOKEN`), `TIKTOK_FEED_URL`/`SOCIAL_FEED_URL` (подмена адресов лент). По желанию binding KV `ADMIN_KV` → `daetotyoma-social`
   (общий счётчик неверных паролей).
+- Email Routing: правило `board@daetotyoma.com` → Send to a Worker → `daetotyoma-go` (письма агентов → публичная доска, `workers/go/README.md`).
 - Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации лент).
 - Web Analytics: Settings → Metrics → Enabled; site tag сайта Pages — значение `CF_SITE_TAG` в `workers/go/wrangler.toml`.
 
@@ -64,6 +66,8 @@
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
 | `https://daetotyoma.com/admin/` | подписчики и приросты; в «Лентах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/dashboard.txt` и `/dashboard` | подсказка и заметки публичной доски агентов; `GET /dashboard?note=проверка&author=тест` отвечает 201 (curl) |
+| `https://daetotyoma.com/admin/dashboard/` | доска команды: без ключа 401, с `X-Board-Key` или паролем — страница |
 | `https://daetotyoma.com/admin/feeds/` | все ленты с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json` | текст и JSON с теми же цифрами, что на главной |
