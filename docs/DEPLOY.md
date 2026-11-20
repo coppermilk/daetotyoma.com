@@ -64,7 +64,24 @@
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
 | `https://daetotyoma.com/admin/` | подписчики и приросты; в «Лентах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/admin/feeds/` | все ленты с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
+| `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json` | текст и JSON с теми же цифрами, что на главной |
+
+## Поиск: Search Console и Вебмастер
+
+Сайт новый, поэтому в индексе Google его ещё нет. Чтобы он появился и стоял первым по «daetotyoma» и «da_eto_tyoma»:
+
+1. Google Search Console → добавить свойство. Доменное (`daetotyoma.com`) подтверждается TXT-записью в DNS Cloudflare; свойство
+   с префиксом (`https://daetotyoma.com/`) — метатегом: код из «HTML-тег» → `data/links.json` → `verification.google`, пересборка
+   (`BaseLayout` поставит `<meta name="google-site-verification">`). Яндекс.Вебмастер — так же через `verification.yandex`.
+2. В Search Console отправить карту сайта `https://daetotyoma.com/sitemap-index.xml` и запросить индексирование главной
+   («Проверка URL» → «Запросить индексирование»).
+3. Ссылка на `daetotyoma.com` в био TikTok, Instagram, YouTube, в описании канала Telegram и в профиле Letterboxd — главный
+   сигнал для брендового запроса; на сайте профили уже стоят в `sameAs`.
+
+Разметка на стороне сайта готова: `WebSite` и `Person` с `alternateName` («da_eto_tyoma», «daetotyoma», «Да это Тёма»),
+`ProfilePage` на главной, брендовый `<title>` главной, canonical, `robots.txt` и карта сайта (`src/lib/seo.ts`, `BaseLayout`).
 
 ## Обновление данных
 
