@@ -33,11 +33,17 @@ ${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followe
   }).join("");
   const a = g.instagram_account;
   const daily = (metric) => (a?.daily?.[metric] || []).map((x) => ({ d: x.d, n: x.n ?? 0, has: x.n != null, tick: dm(x.d) }));
-  const ig = a ? `<h2>Instagram по дням (инсайты аккаунта, ${esc(a.since)} — ${esc(a.until)})</h2><div class="cols">
-<div class="card"><h2 class="first">Подписчики по дням</h2>${line((a.daily?.follower_count || []).filter((x) => x.n != null).map((x) => ({ d: x.d, v: x.n })), "Instagram: подписчики по дням", { width: 760, height: 120 })}<p class="muted">Instagram отдаёт прирост за день; воркер складывает его с текущим числом подписчиков.</p></div>
-<div class="card"><h2 class="first">Охват по дням</h2>${bars(daily("reach"), (x) => dm(x.d), 760, 31, null, "охват")}</div>
-<div class="card"><h2 class="first">Просмотры профиля</h2>${bars(daily("profile_views"), (x) => dm(x.d), 760, 31, null, "просмотры профиля")}</div>
-<div class="card"><h2 class="first">Клики по ссылке в био</h2>${bars(daily("website_clicks"), (x) => dm(x.d), 760, 31, null, "клики по ссылке в био")}</div>
+  // reach и новые подписчики Meta отдаёт по дням, просмотры профиля и клики по ссылке в био — только итогом за 30 дней
+  const ig = a ? `<h2>Instagram за 30 дней (инсайты аккаунта, ${esc(a.since)} — ${esc(a.until)})</h2>
+<div class="grid">
+${kpi(fmtN(a.totals?.reach), "охват за 30 дней", "разных аккаунтов, видевших публикации")}
+${kpi(fmtN(a.totals?.profile_views), "просмотров профиля", "итог за 30 дней")}
+${kpi(fmtN(a.totals?.website_clicks), "кликов по ссылке в био", "итог за 30 дней — верх воронки на сайт")}
+${kpi(delta(a.totals?.follower_count ?? null), "новых подписчиков", "сумма по дням за 30 дней")}
+</div>
+<div class="cols">
+<div class="card"><h2 class="first">Охват по дням</h2>${bars(daily("reach"), (x) => dm(x.d), 760, 31, null, "охват по дням")}</div>
+<div class="card"><h2 class="first">Новые подписчики по дням</h2>${bars(daily("follower_count"), (x) => dm(x.d), 760, 31, null, "новые подписчики по дням")}</div>
 </div>${Object.keys(a.errors || {}).length ? `<p class="muted">Meta не отдала: ${esc(Object.keys(a.errors).join(", "))}.</p>` : ""}` : "";
   const pick = periods(base, days, `<a href="/admin/api/growth?days=${days}">JSON</a>`, WINDOWS);
   return page("Рост", `${intro}${kpis}<h2>По сетям</h2>${table}<h2>История</h2>${pick}${charts || '<p class="muted">сетей с историей пока нет</p>'}${ig}
