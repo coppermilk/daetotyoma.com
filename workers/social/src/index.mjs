@@ -635,17 +635,20 @@ const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pi
 const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — без входа: публичная веб-версия канала
 
 // ---------- Telegram: публичный канал, без ключей и входа (t.me/s/<канал>, переменная TELEGRAM_CHANNEL) ----------
-const TG_PAGES = 3; // по ~20 постов назад: свежие посты с просмотрами для сводки, не вся история
+// Страниц по ~20 постов назад — TELEGRAM_PAGES (по умолчанию 10 ≈ 200 постов: маркетологу нужны все живые ссылки канала, не только
+// свежие); LINK_DOMAIN — домен коротких ссылок, по нему у ссылок постов ставится флаг short (трекабельная)
 async function tgFeed(env) {
   const channel = String(env.TELEGRAM_CHANNEL || "").replace(/^@/, "").trim();
   if (!channel) throw new Error("Не задана переменная TELEGRAM_CHANNEL");
   const base = (env.TELEGRAM_BASE || "https://t.me").replace(/\/$/, "");
+  const pages = Math.min(Math.max(Number(env.TELEGRAM_PAGES) || 10, 1), 30);
+  const opts = { linkDomain: env.LINK_DOMAIN || "daetotyoma.com" };
   const all = new Map();
   let subscribers = null, url = `${base}/s/${channel}`;
-  for (let i = 0; i < TG_PAGES && url; i++) {
+  for (let i = 0; i < pages && url; i++) {
     const res = await fetch(url, { headers: { "accept-language": "ru,en;q=0.8", "user-agent": "Mozilla/5.0 (compatible; daetotyoma-social/1.0)" }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`t.me ответил ${res.status}`);
-    const { subscribers: subs, posts, more } = parseTelegramPage(await res.text(), channel);
+    const { subscribers: subs, posts, more } = parseTelegramPage(await res.text(), channel, opts);
     if (subs != null && subscribers == null) subscribers = subs;
     let added = 0;
     for (const p of posts) if (!all.has(p.id)) { all.set(p.id, p); added++; }
@@ -653,7 +656,7 @@ async function tgFeed(env) {
     const oldest = Math.min(...posts.map((p) => p.id));
     url = more ? (more.startsWith("http") ? more : base + more) : `${base}/s/${channel}?before=${oldest}`;
   }
-  const posts = [...all.values()].sort((a, b) => b.id - a.id).map((p) => ({ id: p.id, date: p.date, text: p.text.slice(0, 200), video: p.video, photos: p.photos.length, views: tgNumber(p.views), url: p.url }));
+  const posts = [...all.values()].sort((a, b) => b.id - a.id).map((p) => ({ id: p.id, date: p.date, text: p.text, html: p.html, links: p.links, video: p.video, photos: p.photos.length, views: tgNumber(p.views), url: p.url }));
   return { fetched_at: new Date().toISOString(), channel, url: `https://t.me/${channel}`, subscribers, posts };
 }
 
