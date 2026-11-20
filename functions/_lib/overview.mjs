@@ -25,7 +25,7 @@ ${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(sumGrowth("v
   const buildLine = `сборка сайта от ${g?.built_at ? when(g.built_at) : "—"} (Вена)${f?.fresh ? `; свежие ролики проверялись ${when(f.fresh.at)}` : ""}`;
   const empty = !nets.length ? '<p class="msg">В сборке нет данных лент: откройте «Ленты», нажмите «Обновить всё» и подождите пересборку.</p>' : "";
   return page("Обзор", `<h1>Обзор</h1>
-<p class="muted">Подписчики и темпы по всем сетям. Приросты — по истории синхронизаций (точка в день); пока история короче окна, вместо прироста стоит «—». Детали: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>, <a href="/admin/analytics/site/">Сайт</a>; состояние и кнопки — <a href="/admin/feeds/">Ленты</a>.</p>
+<p class="muted">Подписчики и темпы по всем сетям. Приросты — по истории синхронизаций (точка в день); пока история короче окна, вместо прироста стоит «—». Детали: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>, <a href="/admin/analytics/site/">Сайт</a>; состояние и кнопки — <a href="/admin/feeds/">Ленты</a>; JSON — <a href="/admin/api/growth">/admin/api/growth</a>, оглавление команд — <a href="/admin/api/">/admin/api/</a>.</p>
 ${empty}${main}
 <p class="muted">${feedsLine} · <a href="/admin/feeds/">Ленты</a></p>
 <p class="muted">${buildLine} · <a href="/admin/analytics/videos/">Ролики</a></p>`, { current, msg });

@@ -8,21 +8,29 @@ import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'
  * Код сервиса — workers/go/src/index.mjs, короткая справка — workers/go/README.md.
  */
 const GO = 'https://go.daetotyoma.com';
-const chapters = [
-  ['why', 'Глава 1. Зачем нужны короткие ссылки'],
-  ['flow', 'Глава 2. Что происходит при переходе'],
-  ['data', 'Глава 3. Что записывается о переходе'],
-  ['admin', 'Глава 4. Админка'],
-  ['api', 'Глава 5. API для ботов'],
-  ['examples', 'Глава 6. Примеры: curl, Node.js, Python'],
-  ['naming', 'Глава 7. Как называть ссылки'],
-  ['limits', 'Глава 8. Ограничения и цифры'],
-  ['privacy', 'Глава 9. Приватность и безопасность'],
-  ['ops', 'Глава 10. Развёртывание и обслуживание'],
-  ['auto', 'Глава 11. Одна ссылка на одно видео: найти или создать'],
-  ['restore', 'Глава 12. Восстановление: имена, адреса по id и снимки'],
-  ['mcp', 'Глава 13. MCP для ИИ-маркетологов'],
-  ['other', 'Приложение. Другие сервисы сайта'],
+const groups: [string, [string, string][]][] = [
+  ['Для ИИ-агентов и ботов', [
+    ['mcp', 'MCP для ИИ-маркетологов'],
+    ['agents', 'JSON, llms.txt и медиакит: входы для агентов без MCP'],
+    ['bots', 'Боты: лента постов, обновление лент, API ссылок'],
+  ]],
+  ['Короткие ссылки: книга по главам', [
+    ['why', 'Глава 1. Зачем нужны короткие ссылки'],
+    ['flow', 'Глава 2. Что происходит при переходе'],
+    ['data', 'Глава 3. Что записывается о переходе'],
+    ['admin', 'Глава 4. Админка'],
+    ['api', 'Глава 5. API для ботов'],
+    ['examples', 'Глава 6. Примеры: curl, Node.js, Python'],
+    ['naming', 'Глава 7. Как называть ссылки'],
+    ['limits', 'Глава 8. Ограничения и цифры'],
+    ['privacy', 'Глава 9. Приватность и безопасность'],
+    ['ops', 'Глава 10. Развёртывание и обслуживание'],
+    ['auto', 'Глава 11. Одна ссылка на одно видео: найти или создать'],
+    ['restore', 'Глава 12. Восстановление: имена, адреса по id и снимки'],
+  ]],
+  ['Данные и сервисы сайта', [
+    ['other', 'Приложение. Ленты, посещаемость, поведение, посты'],
+  ]],
 ];
 ---
 <html lang="ru">
@@ -30,7 +38,7 @@ const chapters = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Разработчикам — админка daetotyoma.com</title>
+    <title>Документация — админка daetotyoma.com</title>
     <Fragment set:html={`<style>${CSS}</style>`} />
   </head>
   <body>
@@ -38,18 +46,106 @@ const chapters = [
     <main>
   <article class="doc">
     <header class="head">
-      <p class="kicker">Для разработчиков</p>
-      <h1>Короткие ссылки</h1>
+      <p class="kicker">Документация · для разработчиков и ИИ-агентов</p>
+      <h1>Как устроен сайт для машин</h1>
       <p class="lead">
-        Сервис <code>go.daetotyoma.com</code>: эта страница — инструкция в формате книги, от идеи до запросов к API. Её можно
-        читать подряд или открыть нужную главу.
-        Код сервиса лежит в репозитории сайта в папке <code>workers/go</code>, один файл без зависимостей; всё, что описано ниже,
+        Три входа: MCP-сервер и JSON-команды для ИИ-маркетологов, публичные <code>llms.txt</code> и медиакит для ассистентов брендов,
+        сервис коротких ссылок <code>go.daetotyoma.com</code> с API для ботов — описан как книга, от идеи до запросов. Код всего этого
+        лежит в репозитории сайта (<code>functions/</code>, <code>workers/go</code>, <code>workers/social</code>); всё, что описано ниже,
         соответствует ему.
       </p>
       <nav class="toc" aria-label="Оглавление">
-        <ol>{chapters.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ol>
+        {groups.map(([group, items]) => <><p class="kicker">{group}</p><ol>{items.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ol></>)}
       </nav>
     </header>
+
+    <section id="mcp">
+      <h2>MCP для ИИ-маркетологов</h2>
+      <p>
+        Всё, что показывает админка, доступно ИИ-агенту (Claude, Claude Code, Cursor и любой другой клиент MCP) как сервер
+        <strong>Model Context Protocol</strong> по адресу <code>https://daetotyoma.com/mcp</code>. Это не вторая реализация: инструменты MCP —
+        те же команды реестра, что разделы админки и адреса <code>/admin/api/&lt;команда&gt;</code>; добавили команду — она появилась везде.
+        Транспорт — Streamable HTTP: JSON-RPC 2.0 в <code>POST</code>, ответ обычным JSON, без сессий и потока событий.
+      </p>
+      <h3>Подключение</h3>
+      <p>
+        Токен выдаёт Тёма (секрет <code>MCP_TOKENS</code> проекта сайта: несколько токенов через <code>;</code>, у каждого право
+        <code>read</code> или <code>write</code>). Claude Code:
+      </p>
+      <pre><code>claude mcp add --transport http daetotyoma https://daetotyoma.com/mcp --header "Authorization: Bearer ТОКЕН"</code></pre>
+      <p>Cursor и другие клиенты с файлом настроек:</p>
+      <pre><code>&#123; "mcpServers": &#123; "daetotyoma": &#123; "url": "https://daetotyoma.com/mcp", "headers": &#123; "Authorization": "Bearer ТОКЕН" &#125; &#125; &#125; &#125;</code></pre>
+      <p>Проверить без клиента — одним запросом:</p>
+      <pre><code>curl -X POST https://daetotyoma.com/mcp -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" \
+  -d '&#123;"jsonrpc":"2.0","id":1,"method":"tools/call","params":&#123;"name":"behavior","arguments":&#123;"days":7&#125;&#125;&#125;'</code></pre>
+      <h3>Инструменты</h3>
+      <p>
+        Список — из реестра на момент сборки сайта. Право <code>read</code> видит только чтение, <code>write</code> — ещё и запись; удаление
+        ссылок агентам недоступно. Ответ инструмента — резюме и JSON (тот же, что у <code>/admin/api/&lt;команда&gt;</code>), ошибка
+        команды приходит как результат с <code>isError</code>.
+      </p>
+      <div class="scroll wide"><table>
+        <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
+        <tbody>
+        {COMMANDS.filter((c) => c.scope !== 'admin').map((c) => (
+          <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{Object.keys(c.input?.properties || {}).join(', ') || '—'}</td><td>{c.scope === 'read' ? 'чтение' : 'запись'}</td></tr>
+        ))}
+        </tbody>
+      </table></div>
+      <h3>Ресурсы и промпты</h3>
+      <p>Ресурсы — документы из репозитория сайта, чтобы агент понимал поля ответов; промпты — готовые задания.</p>
+      <ul>
+        {RESOURCES.map((r) => <li><code>{r.uri}</code> — {r.title}: {r.description}</li>)}
+      </ul>
+      <ul>
+        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name).join(', ')}.` : ''}</li>)}
+      </ul>
+      <h3>Что спросить у агента</h3>
+      <ul>
+        <li>«Что изменилось на сайте за неделю и какие кнопки работают?» — <code>behavior</code>, <code>links_stats</code>, <code>traffic</code>.</li>
+        <li>«Разбери ролик n23x885» — <code>video</code>, <code>link</code> по его ссылкам, досмотр из <code>behavior</code>.</li>
+        <li>«Сравни рост подписчиков по сетям за месяц» — <code>youtube_analytics</code>, <code>instagram_account</code>, <code>telegram</code>, <code>overview</code>.</li>
+        <li>«Заведи короткую ссылку на этот товар с именем …» — <code>create_link</code> (нужно право <code>write</code>).</li>
+      </ul>
+      <p>
+        Ограничения: большие периоды дают большие ответы (у <code>traffic</code> и <code>behavior</code> берите <code>days</code> по задаче);
+        сервисы отвечают до 25 секунд; после 10 неверных токенов с одного адреса — час ожидания. Личных данных в ответах нет: человек
+        везде — код на сутки. Подробно — <code>docs/MCP.md</code> в репозитории сайта.
+      </p>
+    </section>
+
+    <section id="agents">
+      <h2>JSON, llms.txt и медиакит: входы для агентов без MCP</h2>
+      <p>
+        <strong>Под паролем админки (HTTP Basic, имя любое):</strong> <code>GET /admin/api/</code> — оглавление команд чтения со
+        схемами входа, ресурсами и промптами в JSON; <code>GET /admin/api/&lt;команда&gt;?параметры</code> — любая из них с тем же ответом,
+        что у инструмента MCP. Это один реестр: страница админки, адрес <code>/admin/api/…</code> и инструмент MCP — три представления
+        одной команды. Запись (сократить ссылку, завести ссылки на все видео, обновить ленты, собрать архив) — только через MCP с
+        правом <code>write</code> или формы админки.
+      </p>
+      <p>
+        <strong>Публично, без пароля:</strong> <code>/llms.txt</code> — кто такой Тёма, что на каких страницах, как связаться и где цифры,
+        на языке, который читают ИИ-ассистенты; <code>/media-kit.json</code> — медиакит для машин: аудитория по сетям, просмотры за год,
+        демография из TikTok Studio, фильм, контакты, страницы (собирается при сборке из тех же данных, что главная и «Коллаборации»,
+        у каждой цифры есть источник и дата); разметка schema.org на каждой странице — Person с профилями (<code>sameAs</code>) и
+        числом подписчиков по сетям (<code>InteractionCounter</code>), WebSite, Movie на «Актёрстве».
+      </p>
+    </section>
+
+    <section id="bots">
+      <h2>Боты: лента постов, обновление лент, API ссылок</h2>
+      <ul>
+        <li><strong>Постер новых роликов</strong> читает <code>daetotyoma.com/admin/posts.json</code> (пароль админки) раз в минуту и публикует новые
+        <code>id</code>: один элемент на скетч, новые сверху, только готовые — <code>id</code>, <code>title</code>, <code>cover</code> и <code>links</code> по сетям.
+        Об оформлении поста лента ничего не знает — это знание того, кто отправляет. Бекфил глазами — подраздел «Ленты → Посты» админки.</li>
+        <li><strong>Обновить ленты и пересобрать сайт</strong>: <code>POST /refresh</code> воркера лент (пароль админки, поле <code>platform</code>: сеть или
+        <code>all</code>), ответ JSON; то же делает кнопка «Обновить» в «Лентах» и инструмент MCP <code>refresh</code>.</li>
+        <li><strong>Короткие ссылки</strong>: <code>POST /api/links</code> с токеном бота (глава 5) — найти или создать ссылку на ролик или любой адрес;
+        <code>POST /api/sync</code> — ссылки всем роликам из лент; снимок всех ссылок со сборки — <code>daetotyoma.com/admin/links.json</code> (глава 12).</li>
+        <li><strong>События сайта</strong>: <code>POST /api/events</code> сервиса ссылок принимает только маячок сайта (хосты сайта, без пароля); читать
+        сводку — <code>GET /api/behavior?days=</code> под паролем или команда <code>site</code>.</li>
+      </ul>
+    </section>
 
     <section id="why">
       <h2>Глава 1. Зачем нужны короткие ссылки</h2>
@@ -120,14 +216,21 @@ const chapters = [
     <section id="admin">
       <h2>Глава 4. Админка</h2>
       <p>
-        Раздел «Ссылки» общей админки сайта: <code>daetotyoma.com/admin/analytics/links/</code>. Браузер спросит имя и пароль: имя любое,
-        пароль — пароль админки. Что на странице:
+        Подраздел «Аналитика → Ссылки» общей админки сайта: <code>daetotyoma.com/admin/analytics/links/</code>. Браузер спросит имя и
+        пароль: имя любое, пароль — пароль админки. Что на странице:
       </p>
       <ul>
-        <li><strong>Форма «Создать»:</strong> адрес назначения (обязательно, только <code>http</code> или <code>https</code>), короткое имя (необязательно: латиница, цифры и дефис, до 40 знаков; без имени придумается случайное из пяти знаков), заметка до 120 знаков — где и когда выложена ссылка. Если ввести имя существующей ссылки, она обновится.</li>
-        <li><strong>Таблица ссылок:</strong> переходы за сегодня и за 7 дней (по времени Вены), всего, число роботов, последний переход, удаление. Удаление стирает и статистику ссылки.</li>
-        <li><strong>Страница ссылки</strong> (нажмите на короткий адрес): переходы по дням за 30 дней и по часам суток, источники, страны, города, устройства и ОС, сайты-источники, языки, последние 50 переходов. Таблицы считаются по последним 5 000 переходам, итоги сверху — по всем.</li>
-        <li><strong>Выгрузки:</strong> <code>/admin/analytics/links.csv</code> — все переходы, <code>/admin/analytics/links/имя.csv</code> — переходы одной ссылки, <code>/admin/links.json</code> — снимок всех ссылок (глава 12). CSV с разделителем «;» и BOM, открывается в Excel и Google Таблицах без настройки. Итоги по ссылкам в JSON — <code>GET /api/links</code> у сервиса.</li>
+        <li><strong>Форма «Найти или создать»:</strong> адрес назначения (только <code>http</code> или <code>https</code>), своё имя (необязательно: латиница, цифры, дефис),
+        заметка. Ролик получает хешевое имя, одно на ролик (глава 11); чужой адрес — бренд и четыре знака, понятнее — своё имя.</li>
+        <li><strong>Переходы за период:</strong> 7, 30, 90, 365 дней и всё время — итоги, по дням и часам суток, день недели × час (Вена), срезы по сетям,
+        приложениям-источникам, странам, городам, устройствам, ОС, браузерам, операторам, языкам, меткам и сайтам-источникам, самые кликаемые ссылки.</li>
+        <li><strong>Все ссылки:</strong> по 100 на странице, с накопленным портретом каждой (разные люди, главный источник и страна с долей, доля телефонов,
+        последний переход), поиск по имени, заметке и адресу, удаление. Переходы при удалении остаются в архиве.</li>
+        <li><strong>Страница ссылки:</strong> те же срезы по одной ссылке, «сколько ссылка живёт» (через сколько после создания приходят переходы),
+        последние переходы по одному — свёрнутым списком.</li>
+        <li><strong>Выгрузки и JSON:</strong> <code>/admin/analytics/links.csv</code> — все переходы, <code>/admin/analytics/links/имя.csv</code> — переходы одной ссылки,
+        <code>/admin/links.json</code> — снимок всех ссылок со сборки сайта (глава 12); <code>/admin/api/links</code>, <code>/admin/api/links_stats?days=30</code>,
+        <code>/admin/api/link?name=имя</code>, <code>/admin/api/clicks?slug=имя</code>.</li>
       </ul>
     </section>
 
@@ -329,63 +432,8 @@ print(r.json()["short"])</code></pre>
       </p>
     </section>
 
-    <section id="mcp">
-      <h2>Глава 13. MCP для ИИ-маркетологов</h2>
-      <p>
-        Всё, что показывает админка, доступно ИИ-агенту (Claude, Claude Code, Cursor и любой другой клиент MCP) как сервер
-        <strong>Model Context Protocol</strong> по адресу <code>https://daetotyoma.com/mcp</code>. Это не вторая реализация: инструменты MCP —
-        те же команды реестра, что разделы админки и адреса <code>/admin/api/&lt;команда&gt;</code>; добавили команду — она появилась везде.
-        Транспорт — Streamable HTTP: JSON-RPC 2.0 в <code>POST</code>, ответ обычным JSON, без сессий и потока событий.
-      </p>
-      <h3>Подключение</h3>
-      <p>
-        Токен выдаёт Тёма (секрет <code>MCP_TOKENS</code> проекта сайта: несколько токенов через <code>;</code>, у каждого право
-        <code>read</code> или <code>write</code>). Claude Code:
-      </p>
-      <pre><code>claude mcp add --transport http daetotyoma https://daetotyoma.com/mcp --header "Authorization: Bearer ТОКЕН"</code></pre>
-      <p>Cursor и другие клиенты с файлом настроек:</p>
-      <pre><code>&#123; "mcpServers": &#123; "daetotyoma": &#123; "url": "https://daetotyoma.com/mcp", "headers": &#123; "Authorization": "Bearer ТОКЕН" &#125; &#125; &#125; &#125;</code></pre>
-      <p>Проверить без клиента — одним запросом:</p>
-      <pre><code>curl -X POST https://daetotyoma.com/mcp -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" \
-  -d '&#123;"jsonrpc":"2.0","id":1,"method":"tools/call","params":&#123;"name":"behavior","arguments":&#123;"days":7&#125;&#125;&#125;'</code></pre>
-      <h3>Инструменты</h3>
-      <p>
-        Список — из реестра на момент сборки сайта. Право <code>read</code> видит только чтение, <code>write</code> — ещё и запись; удаление
-        ссылок агентам недоступно. Ответ инструмента — резюме и JSON (тот же, что у <code>/admin/api/&lt;команда&gt;</code>), ошибка
-        команды приходит как результат с <code>isError</code>.
-      </p>
-      <div class="scroll wide"><table>
-        <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
-        <tbody>
-        {COMMANDS.filter((c) => c.scope !== 'admin').map((c) => (
-          <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{Object.keys(c.input?.properties || {}).join(', ') || '—'}</td><td>{c.scope === 'read' ? 'чтение' : 'запись'}</td></tr>
-        ))}
-        </tbody>
-      </table></div>
-      <h3>Ресурсы и промпты</h3>
-      <p>Ресурсы — документы из репозитория сайта, чтобы агент понимал поля ответов; промпты — готовые задания.</p>
-      <ul>
-        {RESOURCES.map((r) => <li><code>{r.uri}</code> — {r.title}: {r.description}</li>)}
-      </ul>
-      <ul>
-        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name).join(', ')}.` : ''}</li>)}
-      </ul>
-      <h3>Что спросить у агента</h3>
-      <ul>
-        <li>«Что изменилось на сайте за неделю и какие кнопки работают?» — <code>behavior</code>, <code>links_stats</code>, <code>traffic</code>.</li>
-        <li>«Разбери ролик n23x885» — <code>video</code>, <code>link</code> по его ссылкам, досмотр из <code>behavior</code>.</li>
-        <li>«Сравни рост подписчиков по сетям за месяц» — <code>youtube_analytics</code>, <code>instagram_account</code>, <code>telegram</code>, <code>overview</code>.</li>
-        <li>«Заведи короткую ссылку на этот товар с именем …» — <code>create_link</code> (нужно право <code>write</code>).</li>
-      </ul>
-      <p>
-        Ограничения: большие периоды дают большие ответы (у <code>traffic</code> и <code>behavior</code> берите <code>days</code> по задаче);
-        сервисы отвечают до 25 секунд; после 10 неверных токенов с одного адреса — час ожидания. Личных данных в ответах нет: человек
-        везде — код на сутки. Подробно — <code>docs/MCP.md</code> в репозитории сайта.
-      </p>
-    </section>
-
     <section id="other">
-      <h2>Приложение. Другие сервисы сайта</h2>
+      <h2>Приложение. Ленты, посещаемость, поведение, посты</h2>
       <p>
         <strong>Ленты соцсетей.</strong> Воркер <code>social.daetotyoma.com</code> раз в сутки забирает у TikTok, YouTube, Instagram и
         Pinterest список публикаций со статистикой (у Instagram — ещё инсайты аккаунта: охват, просмотры профиля, клики по ссылке в био и
@@ -396,10 +444,10 @@ print(r.json()["short"])</code></pre>
         админке сайта делает <code>POST /refresh</code>: синхронизация и пересборка сайта.
       </p>
       <p>
-        <strong>Данные сайта.</strong> Админка <code>daetotyoma.com/admin/</code> (разделы «Обзор», «Видео», «Посты», «Ссылки», «YouTube», «Трафик», «Поведение») показывает все видео по сетям; те же данные отдаются как
+        <strong>Данные сайта.</strong> Админка <code>daetotyoma.com/admin/</code> (Обзор; Ленты с подразделом «Посты»; Аналитика: Рост, Аудитория, Ролики, Сайт, Ссылки; Документация) показывает все видео по сетям; те же данные отдаются как
         <code>/admin/videos.json</code> и <code>/admin/videos.csv</code>: один скетч — одна запись, копии по сетям собраны вместе, с просмотрами,
         лайками, комментариями и хештегами. Обновляются при каждой сборке сайта. Все разделы берут данные из одного реестра команд, и любая
-        команда чтения отдаётся как JSON под паролем админки: <code>GET /admin/api/&lt;команда&gt;?параметры</code> — <code>overview</code>,
+        команда чтения отдаётся как JSON под паролем админки: <code>GET /admin/api/&lt;команда&gt;?параметры</code> — <code>feeds</code>, <code>growth</code>, <code>audience</code>, <code>site</code>, <code>overview</code>,
         <code>videos</code> (фильтры <code>q</code>, <code>platform</code>, <code>year</code>, <code>kind</code>, <code>limit</code>), <code>video</code> (по названию, id,
         адресу или коду короткой ссылки), <code>posts_feed</code>, <code>links_stats</code>, <code>links</code>, <code>link</code>, <code>clicks</code>,
         <code>links_backup</code>, <code>traffic</code>, <code>behavior</code>, <code>visitor</code>, <code>youtube_analytics</code>, <code>telegram</code>,
@@ -418,12 +466,12 @@ print(r.json()["short"])</code></pre>
         пароля, только с хостов сайта. Сервис дописывает страну, регион, город, часовой пояс, язык, приложение-источник, устройство и
         браузер. Сводка — <code>GET /api/behavior?days=30</code>: итоги, визиты (отказы, страниц за визит, входные и выходные страницы,
         пути), страницы, кнопки, цели и конверсии, люди по коротким ссылкам, битые адреса, досмотр роликов, срезы и люди;
-        <code>GET /api/behavior/visitor/код</code> — все события одного человека за его сутки; оба под паролем, в админке это раздел
-        «Поведение». Человек здесь — тот же код на сутки, что и у переходов.</p>
+        <code>GET /api/behavior/visitor/код</code> — все события одного человека за его сутки; оба под паролем, в админке это подраздел
+        «Сайт». Человек здесь — тот же код на сутки, что и у переходов.</p>
       <p>
         <strong>Лента постов о новых роликах.</strong> <code>daetotyoma.com/admin/posts.json</code> (пароль админки): один элемент на скетч,
         новые сверху, только готовые — <code>id</code>, <code>title</code>, <code>cover</code> и <code>links</code> по сетям с именами из главы 7.
-        Ничего об оформлении поста в ленте нет: это знание того, кто отправляет. Бекфил по всем роликам — раздел «Посты» админки.
+        Ничего об оформлении поста в ленте нет: это знание того, кто отправляет. Бекфил по всем роликам — подраздел «Ленты → Посты» админки.
       </p>
     </section>
   </article>

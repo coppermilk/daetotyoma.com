@@ -4,13 +4,13 @@
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /developers/                 Документация (публичная книга, без пароля)
-//   /admin/api/<команда>         любая команда реестра как JSON (параметры — в адресе), для скриптов и агентов без MCP
+//   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { gate, page, back, text, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP } from "../_lib/html.mjs";
-import { context, command, run, clampDays } from "../_lib/commands.mjs";
+import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { feedsPage } from "../_lib/feeds.mjs";
 import { growthPage } from "../_lib/growth.mjs";
@@ -77,6 +77,11 @@ export async function onRequest({ request, env }) {
 
   const msg = url.searchParams.get("msg") || "";
   const days = clampDays(url.searchParams.get("days"));
+  // Оглавление для агентов без MCP: все команды чтения со схемами входа, ресурсы и промпты — одним запросом
+  if (sub === "/api") {
+    const list = COMMANDS.filter((c) => c.scope === "read").map((c) => ({ name: c.name, title: c.title, description: c.description, input: c.input, url: `${url.origin}/admin/api/${c.name}` }));
+    return new Response(JSON.stringify({ about: "Команды чтения админки daetotyoma.com: GET /admin/api/<команда>?параметр=значение под паролем админки. Те же команды — инструменты MCP на /mcp (токен), запись только там и в формах админки.", commands: list, resources: RESOURCES.map(({ uri, title, description }) => ({ uri, title, description })), prompts: PROMPTS.map(({ name, title, description }) => ({ name, title, description })), mcp: `${url.origin}/mcp`, docs: `${url.origin}/developers/` }, null, 1), { headers: JSON_HEADERS });
+  }
   // Любая команда чтения как JSON: /admin/api/<команда>?параметр=значение
   const api = sub.match(/^\/api\/([a-z_]+)$/);
   if (api) {

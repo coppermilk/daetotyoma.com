@@ -80,7 +80,7 @@ ${overview}
 <p class="muted">Ссылок: ${fmtN(list.length)}, из них на ролики: ${fmtN(auto)}. Цифры накоплены за всё время: «Людей» — разных людей по коду на сутки, «Откуда чаще» и «Страна чаще» — главный источник и страна с долей, «Телефон» — доля переходов с телефона. Подробный портрет каждой ссылки — по клику на имя${shown.length > PAGE ? `; по ${PAGE} ссылок на странице` : ""}.</p>${table}</div>
 <div class="card"><form method="post" action="/admin/analytics/links/sync" class="act"><button type="submit">Завести ссылки на все видео</button>
 <span class="muted">Бекфил: хешевое имя каждому ролику из лент TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются, с переходами остаются.</span></form>
-<p class="muted">Выгрузки: <a href="/admin/analytics/links.csv">все переходы CSV</a> (все поля) · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстановление — POST /api/import, см. <a href="/developers/">/developers/</a>).</p></div>`, { current: "/admin/analytics/links/", msg });
+<p class="muted">Выгрузки: <a href="/admin/analytics/links.csv">все переходы CSV</a> (все поля) · <a href="/admin/api/links">ссылки JSON</a> · <a href="/admin/api/links_stats?days=30">переходы JSON</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстановление — POST /api/import, см. <a href="/developers/">/developers/</a>).</p></div>`, { current: "/admin/analytics/links/", msg });
 }
 
 export function linkDetail({ d, host }) {

@@ -39,7 +39,7 @@ ${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followe
 <div class="card"><h2 class="first">Просмотры профиля</h2>${bars(daily("profile_views"), (x) => dm(x.d), 760, 31, null, "просмотры профиля")}</div>
 <div class="card"><h2 class="first">Клики по ссылке в био</h2>${bars(daily("website_clicks"), (x) => dm(x.d), 760, 31, null, "клики по ссылке в био")}</div>
 </div>${Object.keys(a.errors || {}).length ? `<p class="muted">Meta не отдала: ${esc(Object.keys(a.errors).join(", "))}.</p>` : ""}` : "";
-  const pick = periods(base, days, "", WINDOWS);
+  const pick = periods(base, days, `<a href="/admin/api/growth?days=${days}">JSON</a>`, WINDOWS);
   return page("Рост", `${intro}${kpis}<h2>По сетям</h2>${table}<h2>История</h2>${pick}${charts || '<p class="muted">сетей с историей пока нет</p>'}${ig}
 <p class="muted">Откуда цифры: подписчики и просмотры — из лент воркера (TikTok Display API, YouTube Data API, Instagram Graph API, публичная страница канала Telegram); инсайты аккаунта Instagram — Graph API за 30 дней. Кто эти люди — в <a href="/admin/analytics/audience/">Аудитории</a>; как ведут себя на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`, { current, msg });
 }
