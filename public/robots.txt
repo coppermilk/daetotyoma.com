@@ -3,4 +3,5 @@ Allow: /
 Disallow: /admin/
 Disallow: /developers/
 
+# Для ИИ-ассистентов: https://daetotyoma.com/llms.txt и https://daetotyoma.com/media-kit.json
 Sitemap: https://daetotyoma.com/sitemap-index.xml

@@ -13,7 +13,21 @@ export function websiteNode(site: URL): Node {
   return { '@type': 'WebSite', '@id': new URL('#website', site).href, url: site.href, name: SITE_NAME, inLanguage: 'ru' };
 }
 
-export function personNode(site: URL): Node {
+/** Профили в соцсетях: адрес и название сервиса — для sameAs и счётчиков подписчиков. */
+export const PROFILES: Record<string, { name: string; url: string } | undefined> = {
+  tiktok: links.tiktok ? { name: 'TikTok', url: links.tiktok } : undefined,
+  youtube: links.youtube?.url ? { name: 'YouTube', url: links.youtube.url } : undefined,
+  telegram: links.telegram ? { name: 'Telegram', url: links.telegram } : undefined,
+};
+
+/** Person с профилями (sameAs) и числом подписчиков по сетям (InteractionCounter) — это читают поисковики и ИИ-агенты.
+ *  extra.profiles — профили, которых нет в data/links.json (Instagram приходит из ленты), extra.followers — подписчики по сетям. */
+export function personNode(site: URL, extra: { profiles?: Record<string, { name: string; url: string }>; followers?: Record<string, number> } = {}): Node {
+  const profiles: Record<string, { name: string; url: string }> = {};
+  for (const [net, p] of Object.entries({ ...PROFILES, ...(extra.profiles ?? {}) })) if (p) profiles[net] = p;
+  const counters = Object.entries(extra.followers ?? {})
+    .filter(([net, n]) => n != null && net in profiles)
+    .map(([net, n]) => ({ '@type': 'InteractionCounter', interactionType: 'https://schema.org/FollowAction', userInteractionCount: n, interactionService: { '@type': 'WebSite', name: profiles[net].name, url: profiles[net].url } }));
   return {
     '@type': 'Person',
     '@id': new URL('#person', site).href,
@@ -23,7 +37,8 @@ export function personNode(site: URL): Node {
     image: new URL('og.jpg', site).href,
     jobTitle: 'Автор скетчей, актёр, косплеер',
     homeLocation: { '@type': 'Place', name: 'Вена' },
-    sameAs: [links.tiktok, links.telegram, links.youtube?.url].filter(Boolean),
+    sameAs: Object.values(profiles).map((p) => p.url),
+    ...(counters.length ? { interactionStatistic: counters } : {}),
   };
 }
 
