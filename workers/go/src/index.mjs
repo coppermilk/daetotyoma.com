@@ -42,7 +42,6 @@ const publicUrl = (env, slug, origin, source = null) => {
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 // Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
-const TRAFFIC_CRON = "30 2 * * *"; // ночной архив посещаемости сайта (traffic.mjs)
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
 const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
@@ -787,10 +786,14 @@ export default {
     return redirect(request, env, ctx, slug);
   },
 
-  // По расписанию: 02:00 — старые записи о попытках входа (переходы по ссылкам не удаляются никогда);
-  // 02:30 — архив посещаемости сайта за последние дни (traffic.mjs).
+  // По расписанию, один cron в 02:30 (бесплатный план Workers: не больше 5 кронов на аккаунт вместе с воркером social):
+  // сначала старые записи о попытках входа (переходы по ссылкам не удаляются никогда), затем архив посещаемости сайта
+  // за последние дни (traffic.mjs). Сбой одного шага не мешает другому.
   async scheduled(event, env, ctx) {
-    if (event.cron === TRAFFIC_CRON) { ctx.waitUntil(ensureSchema(env).then(() => syncTraffic(env)).catch(() => {})); return; }
-    ctx.waitUntil(ensureSchema(env).then(() => env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run()));
+    ctx.waitUntil((async () => {
+      await ensureSchema(env);
+      await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(() => {});
+      await syncTraffic(env).catch(() => {});
+    })().catch(() => {}));
   },
 };
