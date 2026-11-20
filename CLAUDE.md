@@ -264,8 +264,10 @@ MediaRow (ряд из одного-двух плееров по центру), C
   **Публично — `tiktok.daetotyoma.com/n23x885`** (решение Тёмы «важен только код, первое слово говорит, куда перейдёшь, и
   необязательно»): `LINK_STYLE`/`LINK_DOMAIN` воркера и `data/links.json` → `short_links` (`subdomain` | `folder`); воркер принимает
   любой поддомен и любое слово перед кодом или голый код (`CODE_RE`, `findByCode`, `resolveVideoSlug` по коду), корень поддомена-профиля
-  ведёт на профиль; поддомены сетей — custom domains воркера в `wrangler.toml`. `slugOfShort()` в `golinks.ts` разбирает любой вид
-  обратно в имя базы. На домене сайта `public/_redirects` шлёт `/tiktok/*`, `/youtube/*`, `/instagram/*`, `/pinterest/*` на go. Неизвестное имя такого вида воркер сам находит среди роликов лент (`resolveVideoSlug`) и заводит.
+  ведёт на профиль; поддомены сетей — custom domains воркера в `wrangler.toml`, любое другое слово — wildcard-маршрут `*.daetotyoma.com/*`
+  (нужна DNS-запись `*`, `docs/DEPLOY.md`), поддомены сайта из `PASS_HOSTS` (`link,www`) воркер отдаёт origin'у как есть. Чужие
+  адреса в той же форме: `amazon.daetotyoma.com/e3cs` = `amazon-e3cs` (`FOREIGN_RE`, только при `source` «url:»). `slugOfShort()` в
+  `golinks.ts` разбирает любой вид обратно в имя базы. На домене сайта `public/_redirects` шлёт `/tiktok/*`, `/youtube/*`, `/instagram/*`, `/pinterest/*` на go. Неизвестное имя такого вида воркер сам находит среди роликов лент (`resolveVideoSlug`) и заводит.
   Старые имена из названий (`tt-…`, `yt-…`) остаются работать, но основной ссылкой ролика (`source`) при создании и при `/api/sync`
   становится хешевая (`replaces`/`renamed`); «Видео» показывает у ролика все его ссылки (`linksByVideo`). Чужие адреса (магазин,
   QR, страницы) — ключ `url:`, имя из бренда и 4 знаков хеша (`amazon-k7mq`), понятное имя — полем «Своё имя» в форме

@@ -116,7 +116,8 @@ tiktok:7708801898266004758 → tiktok/n23x885
   (`public/_redirects` сайта). Поддомены `tiktok.`, `youtube.`, `instagram.`, `pinterest.` — домены воркера go из `wrangler.toml`,
   DNS заводит wrangler при деплое; корень такого поддомена (`tiktok.daetotyoma.com/`) ведёт на сам профиль. Вид адреса переключается
   в двух местах: `LINK_STYLE` воркера и `data/links.json` → `short_links.style` (`subdomain` | `folder`). Любое другое слово
-  (`anything.daetotyoma.com`) потребовало бы wildcard-записи `*` и маршрута — по желанию.
+  (`anything.daetotyoma.com/n23x885`) — wildcard-маршрут `*.daetotyoma.com/*` плюс DNS-запись `*` (`docs/DEPLOY.md`); чужие ссылки в той
+  же форме: `amazon.daetotyoma.com/e3cs`.
 - Чужие адреса (магазин, канал, страница, QR) получают имя из бренда и четырёх знаков хеша от адреса: `amazon-k7mq`, `ozon-x2pw`.
   Что внутри адреса, не угадать, поэтому понятное имя (`mikrofon`, `afisha`) задаётся полем «Своё имя» в форме «Сократить ссылку».
 - Неизвестное имя такого вида сокращатель **сам находит среди роликов лент** по хешу и заводит ссылку (`resolveVideoSlug`), так что

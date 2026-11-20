@@ -50,3 +50,9 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 `tiktok.`, `youtube.`, `instagram.`, `pinterest.` объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера
 wrangler сам создаёт DNS-записи. Если деплой с ними не пройдёт, вид адреса можно временно вернуть на `go.daetotyoma.com/tiktok/…`:
 `LINK_STYLE = "folder"` у воркера и `"style": "folder"` в `data/links.json` → `short_links`. Старые адреса работают при любом виде.
+
+**Любое слово впереди** (`amazon.daetotyoma.com/e3cs`, `podcast.daetotyoma.com/n23x885`, кириллица через punycode) — wildcard-маршрут
+`*.daetotyoma.com/*` уже объявлен в `wrangler.toml`, ему нужна одна DNS-запись, которую wrangler не создаёт: Cloudflare → DNS → Add record
+→ тип **A**, имя **`*`**, адрес **`192.0.2.1`**, Proxy **включён**. Явные поддомены (`go.`, `link.`, `social.`, `www.`, почта) под
+wildcard не попадают, а `link.` и `www.` воркер на всякий случай пропускает на сайт как есть (`PASS_HOSTS`). Сертификат Universal SSL
+покрывает `*.daetotyoma.com`. Чужие ссылки в этой форме: `amazon.daetotyoma.com/e3cs` = `go.daetotyoma.com/amazon-e3cs`.
