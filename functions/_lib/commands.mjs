@@ -73,18 +73,24 @@ export const COMMANDS = [
   },
   {
     name: "video", title: "Один скетч", scope: "read",
-    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети или точному названию: цифры по сетям, копии, ссылки.",
+    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link).",
     input: { type: "object", properties: { id: { type: "string", description: "Код ссылки, id ролика или название" } }, required: ["id"] },
     run: async (ctx, { id } = {}) => {
       const j = await ctx.assets("/admin/videos.json");
       if (!j) return fail("В сборке сайта нет /admin/videos.json");
       const key = lower(id);
+      // имена коротких ссылок ролика по сетям — чистая функция от сети и id, базы не нужно (как videoSlug в воркере go)
+      const withLinks = async (r, extra = {}) => {
+        const links = {};
+        for (const [platform, b] of Object.entries(r.by || {})) if (b) links[platform] = `${platform}/${await linkCode(sourceOf(platform, b))}`;
+        return ok({ ...r, links, ...extra });
+      };
       for (const r of j.videos || []) {
-        if (lower(r.title) === key) return ok(r);
+        if (lower(r.title) === key) return withLinks(r);
         for (const [platform, b] of Object.entries(r.by || {})) {
           if (!b) continue;
-          if (lower(b.id) === key || (key.length > 6 && lower(b.url).includes(key))) return ok(r);
-          if (/^[a-z0-9]{6,12}$/.test(key) && (await linkCode(sourceOf(platform, b))) === key) return ok({ ...r, link_code: key, link_platform: platform });
+          if (lower(b.id) === key || (key.length > 6 && lower(b.url).includes(key))) return withLinks(r);
+          if (/^[a-z0-9]{6,12}$/.test(key) && (await linkCode(sourceOf(platform, b))) === key) return withLinks(r, { link_code: key, link_platform: platform });
         }
       }
       return fail(`Скетч «${text(id)}» не найден`);
@@ -242,6 +248,39 @@ export const COMMANDS = [
     input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
     run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
     summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted} вместе с её статистикой`,
+  },
+];
+
+// ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts) ----------
+export const RESOURCES = [
+  { uri: "docs://analytics", name: "analytics", key: "analytics", file: "docs/ANALYTICS.md", mimeType: "text/markdown", title: "Как устроена аналитика сайта",
+    description: "Web Analytics и архив трафика, свой маячок поведения (события, визиты, цели, досмотр роликов), реестр команд: что означают поля ответов traffic, behavior и visitor." },
+  { uri: "docs://analytics-audit", name: "analytics-audit", key: "analytics-audit", file: "docs/ANALYTICS-AUDIT.md", mimeType: "text/markdown", title: "Аудит аналитики и решения Тёмы",
+    description: "Что собираем и где смотреть, что осталось добрать, что вытащить нельзя и почему, памятка маркетологу: как читать цифры." },
+  { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и лента постов",
+    description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, лента постов о новых роликах." },
+  { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",
+    description: "Как подключиться, права токенов, список инструментов, ресурсов и промптов, ограничения и приватность." },
+];
+
+const n = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.round(x) : d; };
+export const PROMPTS = [
+  {
+    name: "weekly_report", title: "Недельный отчёт маркетолога",
+    description: "Сводка за период по всем источникам: что выросло и что просело, лучшие кнопки и ролики на сайте, воронка площадки → сайт → цели, три рекомендации.",
+    arguments: [{ name: "days", description: "Период в днях (по умолчанию 7)", required: false }],
+    text: (a = {}) => { const d = n(a.days, 7); return `Ты — маркетолог Тёмы (@da_eto_tyoma, комедийные скетчи; сайт daetotyoma.com). Собери отчёт за последние ${d} дн. по данным инструментов этого сервера, ничего не выдумывая: цифры только из ответов, если данных нет — так и скажи.
+Порядок: 1) overview — состояние лент и сводка сборки (ролики и подписчики по сетям, топ коротких видео на «Контенте»); 2) behavior days=${d} и days=${d * 2} — визиты, отказы, время, цели и конверсии, люди по коротким ссылкам, лучшие кнопки, досмотр роликов на сайте, битые адреса; 3) links_stats days=${d} — переходы по коротким ссылкам, откуда и из каких стран; 4) traffic days=${d} — посещаемость по Cloudflare; 5) youtube_analytics, instagram_account, telegram — подписчики и их рост (history по дням), охват, клики по ссылке в био; 6) videos limit=10 — самые популярные скетчи.
+Сравни период с предыдущим такой же длины (для поведения — разница между days=${d * 2} и days=${d}; для сетей — история по дням). Помни: «людей» — код на сутки, суммы по дням; визит — просмотры одного человека с паузой до 30 минут; конверсия цели — доля людей периода.
+Формат ответа: короткий текст по-русски для Telegram (до 25 строк): что выросло, что просело, лучшие кнопки и ролики на сайте, воронка площадки → сайт → цели (клики по ссылке в био Instagram против просмотров из приложения Instagram; люди по коротким ссылкам и доля дошедших до цели), три конкретных рекомендации на следующую неделю.`; },
+  },
+  {
+    name: "video_review", title: "Разбор ролика",
+    description: "Один скетч по всем сетям: цифры и копии, переходы по его коротким ссылкам, досмотр на сайте, сравнение с похожими.",
+    arguments: [{ name: "video", description: "Код короткой ссылки (n23x885), id ролика или точное название", required: true }],
+    text: (a = {}) => { const v = String(a.video || "").trim() || "…"; return `Разбери скетч «${v}» по данным инструментов этого сервера, ничего не выдумывая.
+Порядок: 1) video id="${v}" — цифры по сетям (просмотры, лайки, комментарии, репосты, ER), копии, хештеги, даты и имена коротких ссылок (поле links); 2) link name=<каждое имя из links> — переходы, откуда и из каких стран, «жизнь» ссылки по часам; 3) behavior days=90 — в блоке videos найди ключ «сеть:id» этого ролика: запуски и досмотр на сайте; 4) videos q=<главный хештег ролика> limit=20 — похожие скетчи, чтобы сравнить с медианой.
+Ответ по-русски: где ролик сильнее и где слабее по сетям, как его досматривают, откуда приходят, что повторить в следующих скетчах и что не сработало.`; },
   },
 ];
 

@@ -98,7 +98,7 @@ CSP сайта пускает `connect-src https://go.daetotyoma.com`. Нажа�
 `clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`);
 команды записи (`create_link`, `sync_links`, `refresh`, `traffic_sync`) — формы админки, `delete_link` — только её кнопка. Новая
 возможность = новая команда; страница админки и инструмент MCP — два представления одной команды. MCP-сервер для ИИ-маркетологов из
-того же реестра — отдельный пункт (решение Тёмы), см. `docs/MCP.md`, когда появится.
+того же реестра — `functions/mcp.js` на `/mcp`, подробно `docs/MCP.md` и глава 13 на `/developers/`.
 
 ## Политика конфиденциальности
 

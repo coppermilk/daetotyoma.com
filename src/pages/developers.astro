@@ -1,5 +1,6 @@
 ---
 import { CSS, header } from '../../functions/_lib/html.mjs'; // общие шапка и стили админки: страница — раздел «Разработчикам»
+import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // реестр команд: таблица инструментов MCP строится из него при сборке
 
 /**
  * Для разработчиков (/developers/): как устроены короткие ссылки go.daetotyoma.com и их API — написано как книга, по главам,
@@ -20,6 +21,7 @@ const chapters = [
   ['ops', 'Глава 10. Развёртывание и обслуживание'],
   ['auto', 'Глава 11. Одна ссылка на одно видео: найти или создать'],
   ['restore', 'Глава 12. Восстановление: имена, адреса по id и снимки'],
+  ['mcp', 'Глава 13. MCP для ИИ-маркетологов'],
   ['other', 'Приложение. Другие сервисы сайта'],
 ];
 ---
@@ -324,6 +326,61 @@ print(r.json()["short"])</code></pre>
       <p>
         Переходы при этом тоже на месте: сервис никогда их не удаляет, а выгрузка <code>/admin/links.csv</code> даёт полную историю
         для своих таблиц.
+      </p>
+    </section>
+
+    <section id="mcp">
+      <h2>Глава 13. MCP для ИИ-маркетологов</h2>
+      <p>
+        Всё, что показывает админка, доступно ИИ-агенту (Claude, Claude Code, Cursor и любой другой клиент MCP) как сервер
+        <strong>Model Context Protocol</strong> по адресу <code>https://daetotyoma.com/mcp</code>. Это не вторая реализация: инструменты MCP —
+        те же команды реестра, что разделы админки и адреса <code>/admin/api/&lt;команда&gt;</code>; добавили команду — она появилась везде.
+        Транспорт — Streamable HTTP: JSON-RPC 2.0 в <code>POST</code>, ответ обычным JSON, без сессий и потока событий.
+      </p>
+      <h3>Подключение</h3>
+      <p>
+        Токен выдаёт Тёма (секрет <code>MCP_TOKENS</code> проекта сайта: несколько токенов через <code>;</code>, у каждого право
+        <code>read</code> или <code>write</code>). Claude Code:
+      </p>
+      <pre><code>claude mcp add --transport http daetotyoma https://daetotyoma.com/mcp --header "Authorization: Bearer ТОКЕН"</code></pre>
+      <p>Cursor и другие клиенты с файлом настроек:</p>
+      <pre><code>&#123; "mcpServers": &#123; "daetotyoma": &#123; "url": "https://daetotyoma.com/mcp", "headers": &#123; "Authorization": "Bearer ТОКЕН" &#125; &#125; &#125; &#125;</code></pre>
+      <p>Проверить без клиента — одним запросом:</p>
+      <pre><code>curl -X POST https://daetotyoma.com/mcp -H "Authorization: Bearer ТОКЕН" -H "Content-Type: application/json" \
+  -d '&#123;"jsonrpc":"2.0","id":1,"method":"tools/call","params":&#123;"name":"behavior","arguments":&#123;"days":7&#125;&#125;&#125;'</code></pre>
+      <h3>Инструменты</h3>
+      <p>
+        Список — из реестра на момент сборки сайта. Право <code>read</code> видит только чтение, <code>write</code> — ещё и запись; удаление
+        ссылок агентам недоступно. Ответ инструмента — резюме и JSON (тот же, что у <code>/admin/api/&lt;команда&gt;</code>), ошибка
+        команды приходит как результат с <code>isError</code>.
+      </p>
+      <div class="scroll wide"><table>
+        <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
+        <tbody>
+        {COMMANDS.filter((c) => c.scope !== 'admin').map((c) => (
+          <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{Object.keys(c.input?.properties || {}).join(', ') || '—'}</td><td>{c.scope === 'read' ? 'чтение' : 'запись'}</td></tr>
+        ))}
+        </tbody>
+      </table></div>
+      <h3>Ресурсы и промпты</h3>
+      <p>Ресурсы — документы из репозитория сайта, чтобы агент понимал поля ответов; промпты — готовые задания.</p>
+      <ul>
+        {RESOURCES.map((r) => <li><code>{r.uri}</code> — {r.title}: {r.description}</li>)}
+      </ul>
+      <ul>
+        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name).join(', ')}.` : ''}</li>)}
+      </ul>
+      <h3>Что спросить у агента</h3>
+      <ul>
+        <li>«Что изменилось на сайте за неделю и какие кнопки работают?» — <code>behavior</code>, <code>links_stats</code>, <code>traffic</code>.</li>
+        <li>«Разбери ролик n23x885» — <code>video</code>, <code>link</code> по его ссылкам, досмотр из <code>behavior</code>.</li>
+        <li>«Сравни рост подписчиков по сетям за месяц» — <code>youtube_analytics</code>, <code>instagram_account</code>, <code>telegram</code>, <code>overview</code>.</li>
+        <li>«Заведи короткую ссылку на этот товар с именем …» — <code>create_link</code> (нужно право <code>write</code>).</li>
+      </ul>
+      <p>
+        Ограничения: большие периоды дают большие ответы (у <code>traffic</code> и <code>behavior</code> берите <code>days</code> по задаче);
+        сервисы отвечают до 25 секунд; после 10 неверных токенов с одного адреса — час ожидания. Личных данных в ответах нет: человек
+        везде — код на сутки. Подробно — <code>docs/MCP.md</code> в репозитории сайта.
       </p>
     </section>
 
