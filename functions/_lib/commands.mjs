@@ -266,9 +266,18 @@ export const COMMANDS = [
   },
   {
     name: "telegram", title: "Telegram", scope: "read",
-    description: "Канал Telegram из воркера лент (публичная веб-версия, без входа): подписчики сейчас и по дням, последние посты с датой, текстом и просмотрами.",
-    input: { type: "object", properties: {} },
-    run: (ctx) => ctx.callSocial("/telegram/feed.json").then((r) => (r.ok && r.data ? ok(r.data) : r.status === 404 ? fail("Telegram ещё не синхронизирован воркером лент (ночью или кнопкой «Обновить»)") : fromSocial(r))),
+    description: "Канал Telegram из воркера лент (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
+    input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 1000, default: 50, description: "Сколько последних постов отдать" }, links: { type: "boolean", default: false, description: "Только посты с нетрекабельными ссылками" } } },
+    run: (ctx, input = {}) => ctx.callSocial("/telegram/feed.json").then((r) => {
+      if (!(r.ok && r.data)) return r.status === 404 ? fail("Telegram ещё не синхронизирован воркером лент (ночью или кнопкой «Обновить»)") : fromSocial(r);
+      const all = r.data.posts || [];
+      const untracked = (p) => (p.links || []).filter((l) => !l.short);
+      const limit = Math.min(Math.max(Math.round(Number(input.limit) || 50), 1), 1000);
+      const posts = (input.links ? all.filter((p) => untracked(p).length) : all).slice(0, limit);
+      const totals = { posts: all.length, returned: posts.length, links: all.reduce((n, p) => n + (p.links || []).length, 0), untracked: new Set(all.flatMap((p) => untracked(p).map((l) => l.href))).size };
+      return ok({ ...r.data, posts, totals });
+    }),
+    summary: (d) => `Постов ${d.totals.posts}, ссылок ${d.totals.links}, из них не на daetotyoma.com — ${d.totals.untracked}`,
   },
   {
     name: "instagram_account", title: "Аккаунт Instagram", scope: "read",
@@ -368,6 +377,14 @@ export const PROMPTS = [
     text: (a = {}) => { const v = String(a.video || "").trim() || "…"; return `Разбери скетч «${v}» по данным инструментов этого сервера, ничего не выдумывая.
 Порядок: 1) video id="${v}" — цифры по сетям (просмотры, лайки, комментарии, репосты, ER), копии, хештеги, даты и имена коротких ссылок (поле links); 2) link name=<каждое имя из links> — переходы, откуда и из каких стран, «жизнь» ссылки по часам; 3) behavior days=90 — в блоке videos найди ключ «сеть:id» этого ролика: запуски и досмотр на сайте; 4) videos q=<главный хештег ролика> limit=20 — похожие скетчи, чтобы сравнить с медианой.
 Ответ по-русски: где ролик сильнее и где слабее по сетям, как его досматривают, откуда приходят, что повторить в следующих скетчах и что не сработало.`; },
+  },
+  {
+    name: "telegram_relink", title: "Трекабельные ссылки в Telegram",
+    description: "Найти в постах канала ссылки не на daetotyoma.com, завести на каждую короткую ссылку и собрать для Тёмы таблицу замен и тексты постов с новыми адресами.",
+    arguments: [{ name: "limit", description: "Сколько последних постов проверить (по умолчанию 200)", required: false }],
+    text: (a = {}) => { const l = n(a.limit, 200); return `Ты — маркетолог Тёмы (@da_eto_tyoma, сайт daetotyoma.com; короткие ссылки живут на поддоменах daetotyoma.com и считают переходы). Задача: все ссылки в постах канала Telegram должны стать трекабельными.
+Порядок: 1) telegram links=true limit=${l} — посты, где есть ссылки не на daetotyoma.com (у каждой ссылки href, подпись, kind: text/preview/button, short). 2) На каждый уникальный href со short=false заведи короткую ссылку: create_link url=<href> note="Telegram, пост <id>" — одна на адрес, повторно вызывать не нужно (существующая возвращается). Упоминания @имя и адреса t.me не трогай. 3) Собери таблицу: пост (url) · где ссылка (подпись, кнопка или превью) · старый адрес · короткий адрес. 4) Для каждого поста дай готовый текст с заменёнными ссылками; форматирование — по полю html поста.
+Редактировать посты в Telegram ты не можешь: таблицу и тексты Тёма вставит руками. Ничего не выдумывай; если create_link вернул ошибку — покажи её как есть.`; },
   },
 ];
 

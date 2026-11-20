@@ -437,7 +437,8 @@ print(r.json()["short"])</code></pre>
       <p>
         <strong>Ленты соцсетей.</strong> Воркер <code>social.daetotyoma.com</code> раз в сутки забирает у TikTok, YouTube, Instagram и
         Pinterest список публикаций со статистикой (у Instagram — ещё инсайты аккаунта: охват, просмотры профиля, клики по ссылке в био и
-        подписчики по дням), а у публичного канала Telegram — подписчиков и последние посты с просмотрами (без входа), и отдаёт их сборке
+        подписчики по дням), а у публичного канала Telegram — подписчиков и посты с просмотрами (без входа; у поста полный текст, html и
+        <code>links</code> — ссылки текста, превью и кнопок с пометкой <code>short</code>, ведёт ли ссылка на daetotyoma.com), и отдаёт их сборке
         сайта как <code>/tiktok/feed.json</code>, <code>/youtube/feed.json</code>, <code>/instagram/feed.json</code>, <code>/pinterest/feed.json</code>,
         <code>/telegram/feed.json</code>; у каждой ленты есть <code>history</code> — подписчики по дням; состояние — <code>/status</code>.
         Когда задан секрет <code>FEED_TOKEN</code>, эти адреса требуют заголовок <code>Authorization: Bearer</code>. Кнопка «Обновить» на

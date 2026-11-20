@@ -23,6 +23,10 @@ SELF_URL = "https://social.daetotyoma.com"
 # Канал Telegram (тот же, что в data/links.json сайта): воркер читает публичную веб-версию t.me/s/<канал> без входа и ключей —
 # подписчики и просмотры постов по ночам и по кнопке «Обновить», лента /telegram/feed.json
 TELEGRAM_CHANNEL = "da_eto_tyoma"
+# Сколько страниц канала (по ~20 постов) читать назад: маркетологу нужны все живые ссылки постов, не только свежие
+TELEGRAM_PAGES = "10"
+# Домен коротких ссылок сайта: ссылки постов на него и его поддомены помечаются трекабельными (short: true)
+LINK_DOMAIN = "daetotyoma.com"
 # Конфигурация Facebook Login for Business (Unified login) в приложении Meta «Да это Тёма»: id, не секрет
 INSTAGRAM_CONFIG_ID = "1823255662066989"
 # id аккаунта @da_eto_tyoma (Business Settings → Instagram accounts): запасной путь, если Meta не отдаёт список аккаунтов

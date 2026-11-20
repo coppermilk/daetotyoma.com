@@ -13,7 +13,7 @@
 | TikTok | Display API через воркер (`/tiktok/feed.json`, сырой формат, нормализует `fetch-feeds.mjs`) | `/login/tiktok` | ролики: id, заголовок без хештегов, хештеги, просмотры, лайки, комментарии, репосты, дата, длительность, адрес, embed, временная обложка; `user` (подписчики, лайки, число видео); `history` |
 | YouTube | Data API через воркер (`/youtube/feed.json`); запасные пути в `src/lib/youtube.ts`: Data API по `YOUTUBE_API_KEY`, RSS, кэш `data/youtube.json` (перезаписывается сборкой) | `/login/youtube` | все видео канала с просмотрами и длительностью (Shorts и длинные), `channel` (подписчики, просмотры), `history` |
 | Instagram | Graph API через воркер (`/instagram/feed.json`) | `/login/instagram` (Unified login) | публикации и рилсы с просмотрами, лайками, комментариями, репостами, сохранениями; `user`; `account` — инсайты аккаунта за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням, демография подписчиков по возрасту, полу, стране, городу; метрики, которые Meta не отдала, — в `errors`); `history` |
-| Telegram | публичная веб-версия канала `t.me/s/<канал>` (`TELEGRAM_CHANNEL` в `wrangler.toml`), без входа | не нужен | подписчики, последние посты с датой, текстом и просмотрами; `history` |
+| Telegram | публичная веб-версия канала `t.me/s/<канал>` (`TELEGRAM_CHANNEL` в `wrangler.toml`), без входа | не нужен | подписчики, посты (до ~200) с датой, полным текстом, html, ссылками и просмотрами; `history` |
 | Pinterest | API v5 через воркер (`/pinterest/feed.json`), не подключён — спит по решению Тёмы | `/login/pinterest` | доски и пины (картинки скачиваются в `public/images/pinterest/`) |
 
 `history` — точки `{ d, n, v }` по дням: подписчики `n` и суммарные просмотры сети `v` на момент синхронизации (до 730 точек,
@@ -60,7 +60,7 @@ permalink, thumbnail, timestamp, likes, comments, views, shares, saved }], accou
 `youtube.json`: `{ fetched_at, channel: { id, title, handle, subscribers, views, videos }, items: [{ id, title, published_at, seconds, short,
 thumbnail, url, views, likes, comments }], history }`.
 
-`telegram.json`: `{ fetched_at, channel, url, subscribers, posts: [{ id, date, text, video, photos, views, url }], history }`.
+`telegram.json`: `{ fetched_at, channel, url, subscribers, posts: [{ id, date, text, html, links: [{ href, text, kind, short }], video, photos, views, url }], history }` — `text` без тегов и без обрезки, `html` только из белого списка тегов (в страницы не вставлять), `links` — ссылки текста, превью и инлайн-кнопок (`kind`: `text` | `preview` | `button`), `short` — ведёт на daetotyoma.com (трекабельная).
 
 `pinterest.json`: `{ fetched_at, user: { username, followers, monthly_views, pins, boards }, boards: [{ id, name, description, pin_count, url,
 pins: [{ id, title, description, link, url, created_at, image: { url, src, width, height } }] }] }`.

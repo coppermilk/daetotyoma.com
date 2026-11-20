@@ -123,19 +123,72 @@ export function inSlot(slots, now, tz, watchHours = 0) {
 
 // ---------- Telegram: публичная веб-версия канала t.me/s/<канал> (без ключей и входа) ----------
 
-const tgDecode = (s) => s.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").trim();
+const ENTITIES = { quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", amp: "&" };
+/** Сущности HTML → символы, ровно один раз: именованные из разметки t.me и числовые (&#33;, &#x1F600;). */
+export const decodeEntities = (s) => String(s ?? "").replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+  if (e[0] === "#") {
+    const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  }
+  return ENTITIES[e.toLowerCase()] ?? m;
+});
+const attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const stripTags = (s) => String(s).replace(/<[^>]+>/g, "");
+const label = (s) => decodeEntities(stripTags(s)).replace(/\s+/g, " ").trim();
+// Белый список тегов в html поста: остальные убираются, их текст остаётся
+const KEEP = { b: "b", strong: "b", i: "i", em: "i", u: "u", s: "s", del: "s", strike: "s", code: "code", pre: "pre", blockquote: "blockquote", br: "br" };
+const NOISE = /Please open Telegram to view this post|VIEW IN TELEGRAM|This media is not supported in your browser|Media is too big/g;
+/** Трекабельная ли ссылка: хост — домен коротких ссылок или его поддомен. */
+export const isShortLink = (href, domain = "daetotyoma.com") => {
+  try { const h = new URL(href).hostname.toLowerCase(); return h === domain || h.endsWith(`.${domain}`); } catch { return false; }
+};
 /** Счётчик Telegram «1.2K», «3 129», «12.5M» → число; пусто или не число → null. */
 export const tgNumber = (s) => {
-  const t = String(s || "").replace(/[\s ]/g, "").toUpperCase();
+  const t = String(s || "").replace(/[\s ]/g, "").toUpperCase();
   const m = t.match(/^([\d.]+)([KM])?$/);
   if (!m) return null;
   const n = parseFloat(m[1]);
   return Number.isFinite(n) ? Math.round(m[2] === "K" ? n * 1000 : m[2] === "M" ? n * 1_000_000 : n) : null;
 };
-/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, текст, фото, видео, просмотры как на странице) и ссылка «ещё».
- *  Та же логика у scripts/telegram.mjs сайта (он импортирует эту функцию). */
-export function parseTelegramPage(html, channel) {
+
+/**
+ * HTML текста поста t.me → { text, html, links }. text — без тегов, с переносами строк; html — только белый список тегов
+ * (a b i u s code pre blockquote br) и у ссылок только href: никаких onclick, style и class (админка всё равно вставляет лишь
+ * экранированный текст); links — абсолютные http(s)-ссылки текста с подписью и флагом short (ведёт на домен коротких ссылок).
+ * Упоминания @имя на t.me и хештеги (?q=…) — просто текст. Порядок проходов важен: эмодзи раньше белого списка, иначе их
+ * обёртки <i><b> остались бы форматированием.
+ */
+export function tgRich(fragment, { linkDomain = "daetotyoma.com" } = {}) {
+  const links = [];
+  const h = String(fragment ?? "")
+    .replace(/<tg-emoji\b[^>]*>([\s\S]*?)<\/tg-emoji>/gi, (m, inner) => stripTags(inner)) // кастомные эмодзи → символ-заменитель
+    .replace(/<i class="emoji"[^>]*>([\s\S]*?)<\/i>/gi, (m, inner) => stripTags(inner))   // обычные эмодзи: <i class="emoji"><b>😀</b></i>
+    .replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (m, attrs, inner) => {
+      const href = decodeEntities(attrs.match(/\bhref="([^"]*)"/i)?.[1] ?? "");
+      if (!/^https?:\/\//i.test(href)) return inner; // хештеги (?q=…) и относительные адреса — текстом
+      const text = label(inner);
+      const mention = text.startsWith("@") && /^https?:\/\/t\.me\/\w+\/?$/i.test(href);
+      if (!mention) links.push({ href, text, kind: "text", short: isShortLink(href, linkDomain) });
+      return `<a href="${attr(href)}">${inner}</a>`;
+    })
+    .replace(/<\/?([a-z][\w-]*)\b[^>]*>/gi, (m, name) => {
+      const n = name.toLowerCase();
+      if (n === "a") return m; // уже пересобрана выше: только href
+      const keep = KEEP[n];
+      if (!keep) return "";
+      return keep === "br" ? "<br>" : m[1] === "/" ? `</${keep}>` : `<${keep}>`;
+    })
+    .replace(NOISE, "");
+  const html = h.replace(/^(?:\s|<br>)+|(?:\s|<br>)+$/g, "");
+  const text = decodeEntities(h.replace(/<br>/g, "\n").replace(/<\/(?:blockquote|pre)>/g, "\n").replace(/<[^>]+>/g, ""))
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { text, html, links };
+}
+
+/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, text/html/links, фото, видео, просмотры как на странице) и адрес
+ *  страницы «ещё» (постарее). Та же логика у scripts/telegram.mjs сайта (он импортирует эту функцию). opts.linkDomain — домен
+ *  коротких ссылок для флага short. */
+export function parseTelegramPage(html, channel, opts = {}) {
   const subscribers = tgNumber(html.match(/<span class="counter_value">([^<]+)<\/span>\s*<span class="counter_type">subscribers?/i)?.[1] ?? html.match(/tgme_page_extra">([^<]*?)\s*(?:subscribers?|подписчик)/i)?.[1]);
   const posts = [];
   for (const m of html.matchAll(/<div class="tgme_widget_message_wrap[\s\S]*?(?=<div class="tgme_widget_message_wrap|<\/section>|$)/g)) {
@@ -144,14 +197,26 @@ export function parseTelegramPage(html, channel) {
     if (!id) continue;
     // Только основной текст (js-message_text): у цитируемого поста класс js-message_reply_text, его пропускаем
     const main = block.replace(/<a class="tgme_widget_message_reply[\s\S]*?<\/a>/g, "");
-    const text = tgDecode(main.match(/<div class="tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="tgme_widget_message_|<a class="tgme_widget_message_|<\/div>)/)?.[1] ?? "")
-      .replace(/Please open Telegram to view this post|VIEW IN TELEGRAM|This media is not supported in your browser|Media is too big/g, "").trim();
+    const raw = main.match(/<div class="tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="tgme_widget_message_|<a class="tgme_widget_message_|<\/div>)/)?.[1] ?? "";
+    const { text, html: rich, links } = tgRich(raw, opts);
+    // Ссылки вне текста: превью (карточка под постом) и инлайн-кнопки; дубли по адресу не плодим
+    const seen = new Set(links.map((l) => l.href));
+    const add = (rawHref, rawLabel, kind) => {
+      const href = decodeEntities(rawHref);
+      if (!href || seen.has(href)) return;
+      seen.add(href);
+      links.push({ href, text: label(rawLabel), kind, short: isShortLink(href, opts.linkDomain) });
+    };
+    const preview = block.match(/<a class="tgme_widget_message_link_preview"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+    if (preview) add(preview[1], preview[2].match(/link_preview_title"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? preview[2].match(/link_preview_site_name[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "", "preview");
+    for (const b of block.matchAll(/<a class="tgme_widget_message_inline_button[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) add(b[1], b[2].match(/inline_button_text"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? b[2], "button");
     const date = block.match(/<time[^>]*datetime="([^"]+)"/)?.[1] ?? "";
     const photos = [...block.matchAll(/tgme_widget_message_photo_wrap[^>]*style="[^"]*background-image:url\('([^']+)'\)/g)].map((p) => p[1]);
     const video = /tgme_widget_message_video/.test(block);
     const views = block.match(/<span class="tgme_widget_message_views">([^<]+)<\/span>/)?.[1] ?? "";
-    posts.push({ id, date, text, photos, video, views, url: `https://t.me/${channel}/${id}` });
+    posts.push({ id, date, text, html: rich, links, photos, video, views, url: `https://t.me/${channel}/${id}` });
   }
-  const more = html.match(/<a class="tme_messages_more[^"]*"[^>]*href="([^"]+)"/)?.[1];
-  return { subscribers, posts, more: more ? more.replace(/&amp;/g, "&") : null };
+  // «Ещё» (постарее): на странице t.me надёжен только data-before — href у этой ссылки бывает и до class, и после, и без него
+  const before = html.match(/tme_messages_more[^>]*data-before="(\d+)"/)?.[1] ?? html.match(/data-before="(\d+)"[^>]*tme_messages_more/)?.[1];
+  return { subscribers, posts, more: before ? `/s/${channel}?before=${before}` : null };
 }

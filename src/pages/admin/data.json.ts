@@ -32,6 +32,7 @@ export const GET: APIRoute = async () => {
   const ytKnown = !!ytFeed || yt.shorts.length > 0 || yt.videos.length > 0;
   const pins = pin?.boards.reduce((s, b) => s + b.pins.length, 0) ?? 0;
   const tgViews = (tg?.posts ?? []).slice(0, 30).reduce((s, p) => s + (p.views ?? 0), 0);
+  const tgLinks = (tg?.posts ?? []).flatMap((p) => p.links ?? []); // ссылки постов канала: сколько всего и сколько не трекабельных
   const acc = ig?.account ?? null; // инсайты аккаунта Instagram за 30 дней (охват, просмотры профиля, клики по ссылке в био)
 
   const nets = [
@@ -45,7 +46,8 @@ export const GET: APIRoute = async () => {
     { id: 'pinterest', name: 'Pinterest', at: pin?.fetched_at ?? null, summary: pin?.boards.length ? `${n(pin.boards.length, 'доска', 'доски', 'досок')}, ${n(pins, 'пин', 'пина', 'пинов')}` : null,
       followers: pin?.user?.followers ?? null, views_total: null, history: hist(pin) },
     { id: 'telegram', name: 'Telegram', at: tg?.fetched_at ?? null, summary: tg?.posts?.length ? `${n(tg.posts.length, 'последний пост', 'последних поста', 'последних постов')} в ленте, просмотров у последних 30: ${new Intl.NumberFormat('ru-RU').format(tgViews)}` : null,
-      followers: tg?.subscribers ?? null, views_total: null, history: hist(tg) },
+      followers: tg?.subscribers ?? null, views_total: null, history: hist(tg),
+      links: tg ? { total: tgLinks.length, untracked: new Set(tgLinks.filter((l) => !l.short).map((l) => l.href)).size } : null },
   ];
   const data = {
     builtAt: new Date().toISOString(),

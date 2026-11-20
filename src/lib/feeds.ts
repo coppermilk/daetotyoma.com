@@ -70,7 +70,10 @@ export interface IgFeed {
 }
 
 // ---------- Telegram (публичная веб-версия канала, без входа) ----------
-export interface TgPost { id: number; date: string; text: string; video: boolean; photos: number; views: number | null; url: string }
+/** Ссылка из поста канала: из текста, превью под постом или инлайн-кнопки; short — ведёт на домен коротких ссылок (трекабельная). */
+export interface TgLink { href: string; text: string; kind: 'text' | 'preview' | 'button'; short: boolean }
+/** Пост канала: text — без тегов, html — только a[href] b i u s code pre blockquote br (в страницы не вставлять, только экранированным). */
+export interface TgPost { id: number; date: string; text: string; html: string; links: TgLink[]; video: boolean; photos: number; views: number | null; url: string }
 export interface TgFeed {
   fetched_at: string | null;
   channel: string | null;

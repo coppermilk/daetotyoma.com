@@ -1,0 +1,67 @@
+// Разбор публичной страницы канала Telegram (workers/social/src/lib.mjs) на снимке t.me/s/da_eto_tyoma от 20.11.2026:
+// пять постов — без текста, с превью, с цитатой-ответом, с инлайн-кнопкой, со ссылками и кастомными эмодзи. Проверяет, что в ленте
+// остаются ссылки (href, подпись, откуда, трекабельная ли), текст без тегов и html только из белого списка. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseTelegramPage, tgRich, decodeEntities, isShortLink, tgNumber } from '../workers/social/src/lib.mjs';
+
+const html = fs.readFileSync(new URL('./fixtures/telegram.html', import.meta.url), 'utf8');
+const page = parseTelegramPage(html, 'da_eto_tyoma');
+const post = (id) => page.posts.find((p) => p.id === id);
+const ALLOWED = ['a', 'b', 'i', 'u', 's', 'code', 'pre', 'blockquote', 'br'];
+
+test('подписчики, посты и ссылка «ещё» из data-before', () => {
+  assert.equal(page.subscribers, 287);
+  assert.deepEqual(page.posts.map((p) => p.id), [1147, 1153, 1156, 1160, 1169]);
+  assert.equal(page.more, '/s/da_eto_tyoma?before=1145');
+  assert.equal(post(1169).url, 'https://t.me/da_eto_tyoma/1169');
+  assert.equal(post(1169).date, '2026-11-19T16:30:44+00:00');
+  assert.equal(tgNumber(post(1147).views), 144);
+});
+
+test('ссылки из текста: адрес, подпись, трекабельность; упоминание канала — не ссылка', () => {
+  const p = post(1169);
+  assert.deepEqual(p.links.map((l) => [l.kind, l.text, l.short]), [['text', 'Посмотреть', false], ['text', 'Посмотреть', false], ['text', 'Посмотреть', false], ['text', 'Посмотреть', false]]);
+  assert.deepEqual(p.links.map((l) => new URL(l.href).hostname), ['www.tiktok.com', 'www.youtube.com', 'www.instagram.com', 'www.pinterest.com']);
+  assert.ok(p.links[0].href.includes('?utm_campaign=tt4d_open_api&amp;utm_source='), 'сущности декодируются ровно один раз');
+  assert.ok(!p.links.some((l) => l.href === 'https://t.me/da_eto_tyoma'), 'упоминание @da_eto_tyoma — текст, не ссылка');
+  assert.ok(p.text.startsWith('@da_eto_tyoma 🤭\n\n👁‍🗨 Драко всё ещё ходит на кружок ⬇️\n\n🤩 Посмотреть'), p.text);
+  assert.ok(p.html.includes('<a href="https://www.youtube.com/watch?v=9eZ2CS-4Q84"><u>Посмотреть</u></a>'), p.html);
+});
+
+test('превью под постом и инлайн-кнопка попадают в links, дубли по адресу не плодятся', () => {
+  const preview = post(1153);
+  assert.equal(preview.links.length, 1);
+  assert.equal(preview.links[0].href, 'https://t.me/questianonbot?start=2016417411');
+  assert.equal(preview.links[0].kind, 'text', 'тот же адрес уже есть в тексте — превью не дублирует его');
+  const button = post(1160);
+  assert.deepEqual(button.links, [{ href: 'https://t.me/bestrandom?start=lot_join_nc9977952pe74cf07b14460186b0e010547bd610d1_csd9hjra', text: 'Участвую! (17)', kind: 'button', short: false }]);
+  assert.equal(button.text, 'Конкурс🤩\nСтикербук от Тёмы 💗');
+});
+
+test('текст без тегов, с переносами и без цитаты-ответа; пост без текста — пустой', () => {
+  const p = post(1156);
+  assert.ok(p.text.startsWith('кароче. я случайно удалил бота'), p.text);
+  assert.ok(!p.text.includes('Как твои дела'), 'цитируемый пост (reply) не попадает в текст');
+  assert.ok(!/<|&[a-z#]+;/.test(p.text), 'в тексте нет тегов и сущностей');
+  assert.ok(p.text.includes('\n\n'), 'переносы строк сохраняются');
+  assert.deepEqual([post(1147).text, post(1147).html, post(1147).links], ['', '', []]);
+});
+
+test('html — только белый список тегов и href без onclick/style/class', () => {
+  for (const p of page.posts) {
+    for (const [, tag] of p.html.matchAll(/<\/?([a-z][\w-]*)/g)) assert.ok(ALLOWED.includes(tag), `${p.id}: тег <${tag}>`);
+    assert.doesNotMatch(p.html, /onclick|style=|class=|target=|tg-emoji|<span|<div/, String(p.id));
+    for (const [, attrs] of p.html.matchAll(/<a\b([^>]*)>/g)) assert.match(attrs, /^ href="https?:[^"]*"$/, `${p.id}: у ссылки только href`);
+  }
+});
+
+test('tgRich: эмодзи, хештеги, спойлер, цитата, числовые сущности, короткая ссылка', () => {
+  const r = tgRich('<b>Жирный</b> <i class="emoji"><b>😀</b></i> <a href="?q=%23tag">#tag</a> <a href="https://tiktok.daetotyoma.com/n23x885" onclick="x()"><u>Смотреть</u></a> &#33;<br/><span class="tg-spoiler">секрет</span><blockquote>цитата</blockquote>после');
+  assert.equal(r.text, 'Жирный 😀 #tag Смотреть !\nсекретцитата\nпосле');
+  assert.equal(r.html, '<b>Жирный</b> 😀 #tag <a href="https://tiktok.daetotyoma.com/n23x885"><u>Смотреть</u></a> &#33;<br>секрет<blockquote>цитата</blockquote>после');
+  assert.deepEqual(r.links, [{ href: 'https://tiktok.daetotyoma.com/n23x885', text: 'Смотреть', kind: 'text', short: true }]);
+  assert.equal(decodeEntities('a &amp;amp; b &#33; &#x1F600; &quot;x&quot; &unknown;'), 'a &amp; b ! 😀 "x" &unknown;');
+  assert.deepEqual([isShortLink('https://go.daetotyoma.com/x'), isShortLink('https://daetotyoma.com/'), isShortLink('https://www.tiktok.com/@x'), isShortLink('not a url')], [true, true, false, false]);
+});
