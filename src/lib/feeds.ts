@@ -118,16 +118,6 @@ export const loadInstagram = (): IgFeed | null => read<IgFeed>('instagram');
 export const loadPinterest = (): PinFeed | null => read<PinFeed>('pinterest');
 export const loadTelegram = (): TgFeed | null => read<TgFeed>('telegram');
 
-/** Рост за N дней по истории: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
-export function growth(history: HistoryPoint[] | undefined | null, days = 7, field: 'n' | 'v' = 'n'): number | null {
-  const pts = (history ?? []).filter((h) => h[field] != null);
-  if (pts.length < 2) return null;
-  const last = pts[pts.length - 1];
-  const cutoff = new Date(Date.parse(last.d) - days * 86_400_000).toISOString().slice(0, 10);
-  const base = [...pts].reverse().find((h) => h.d <= cutoff);
-  return base ? (last[field] as number) - (base[field] as number) : null;
-}
-
 /** Адрес встраивания рилса/поста Instagram (плеер Instagram в iframe). */
 export const igEmbedUrl = (item: IgItem) => (item.shortcode ? `https://www.instagram.com/${item.type === 'REELS' ? 'reel' : 'p'}/${item.shortcode}/embed/` : null);
 

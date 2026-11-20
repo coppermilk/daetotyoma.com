@@ -651,11 +651,18 @@ async function tgFeed(env) {
 
 // Подписчики по дням: после каждой удачной синхронизации — точка на сегодня (до двух лет), чтобы видеть рост в админке сайта
 const followersOf = (platform, feed) => (platform === "youtube" ? feed.channel?.subscribers : platform === "telegram" ? feed.subscribers : feed.user?.followers) ?? null;
-async function appendHistory(env, platform, n) {
+// Суммарные просмотры сети на момент синхронизации — второе число точки истории (темп просмотров без лишних запросов к API):
+// TikTok — сумма по роликам ленты, YouTube — просмотры канала, Instagram — сумма по рилсам; у Pinterest и Telegram такого числа нет.
+const sum = (list, pick) => (list || []).reduce((s, x) => s + (Number(pick(x)) || 0), 0);
+const viewsOf = (platform, feed) => (platform === "tiktok" ? sum(feed.videos, (v) => v.view_count)
+  : platform === "youtube" ? (feed.channel?.views ?? sum(feed.items, (i) => i.views))
+  : platform === "instagram" ? sum(feed.items, (i) => i.views) : null);
+/** Точка истории на сегодня: n — подписчики, v — суммарные просмотры (если есть); до 730 точек, в ленте — поле history. */
+async function appendHistory(env, platform, n, v = null) {
   const hist = ((await kvGet(env, `${platform}:history`)) || []);
   if (n == null) return hist;
   const d = new Date().toISOString().slice(0, 10);
-  const out = [...hist.filter((h) => h.d !== d), { d, n }].sort((a, b) => a.d.localeCompare(b.d)).slice(-730);
+  const out = [...hist.filter((h) => h.d !== d), { d, n, ...(v != null ? { v } : {}) }].sort((a, b) => a.d.localeCompare(b.d)).slice(-730);
   await kvPut(env, `${platform}:history`, out);
   return out;
 }
@@ -681,7 +688,7 @@ async function syncPlatform(env, platform, source) {
   try {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
-    feed.history = await appendHistory(env, platform, followersOf(platform, feed));
+    feed.history = await appendHistory(env, platform, followersOf(platform, feed), viewsOf(platform, feed));
     await kvPut(env, `${platform}:feed`, feed);
     const status = { ok: true, source, items: feedCount(feed) };
     await setStatus(env, platform, status);

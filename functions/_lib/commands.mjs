@@ -39,7 +39,90 @@ async function linkCode(source) {
 }
 const sourceOf = (platform, b) => (platform === "instagram" ? `instagram:${String(b?.url || "").match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1] ?? b?.id}` : `${platform}:${b?.id}`);
 
+/** Рост за N дней по истории точек { d, n, v }: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
+export function growthOf(history, days = 7, field = "n") {
+  const pts = (history || []).filter((h) => h && h[field] != null);
+  if (pts.length < 2) return null;
+  const last = pts[pts.length - 1];
+  const cutoff = new Date(Date.parse(last.d) - days * 86_400_000).toISOString().slice(0, 10);
+  const base = [...pts].reverse().find((h) => h.d <= cutoff);
+  return base ? last[field] - base[field] : null;
+}
+export const NET_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
+const GROWTH_DAYS = [7, 30, 90];
+
 export const COMMANDS = [
+  // ---------- главное: ленты, рост, аудитория, сайт ----------
+  {
+    name: "feeds", title: "Ленты", scope: "read",
+    description: "Все ленты соцсетей одной таблицей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), сколько элементов, подписчиков и просмотров в последней сборке сайта, прирост подписчиков и просмотров за 7 и 30 дней по истории синхронизаций, адреса ленты и входа; последняя проверка свежих роликов.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const [statuses, data] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json")]);
+      const nets = data?.nets?.length ? data.nets : Object.keys(NET_NAMES).map((id) => ({ id, name: NET_NAMES[id] }));
+      const feeds = nets.map((n) => {
+        const st = statuses?.[n.id] || null;
+        return {
+          id: n.id, name: n.name, connected: !!st?.ok, status: st, built_from: n.at ?? null, summary: n.summary ?? null,
+          followers: n.followers ?? null, growth7: growthOf(n.history, 7), growth30: growthOf(n.history, 30),
+          views_total: n.views_total ?? null, views_growth7: growthOf(n.history, 7, "v"), views_growth30: growthOf(n.history, 30, "v"),
+          history_points: (n.history || []).length, history_since: n.history?.[0]?.d ?? null,
+          feed_url: `${ctx.social}/${n.id}/feed.json`, login_url: n.id === "telegram" ? null : `${ctx.social}/login/${n.id}`, // Telegram без входа
+        };
+      });
+      return ok({ worker_alive: !!statuses, fresh: statuses?.fresh ?? null, built_at: data?.builtAt ?? null, feeds });
+    },
+  },
+  {
+    name: "growth", title: "Рост", scope: "read",
+    description: "Подписчики и суммарные просмотры по сетям во времени: точки по дням из синхронизаций воркера (до двух лет), приросты за 7, 30 и 90 дней по каждой сети и всего, плюс подписчики, охват и клики по ссылке в био Instagram по дням из инсайтов аккаунта. Главные цифры для отчёта о росте.",
+    input: { type: "object", properties: { days: { type: "integer", description: "Сколько последних дней истории отдать (по умолчанию 90, до 730)", default: 90 } } },
+    run: async (ctx, input = {}) => {
+      const days = Math.min(Math.max(Number(input.days) || 90, 1), 730);
+      const [data, ig] = await Promise.all([ctx.assets("/admin/data.json"), ctx.callSocial("/instagram/feed.json")]);
+      if (!data) return fail("В сборке сайта нет /admin/data.json");
+      const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      const networks = (data.nets || []).map((n) => ({
+        id: n.id, name: n.name, followers: n.followers ?? null, views_total: n.views_total ?? null,
+        history: (n.history || []).filter((h) => h.d >= since), history_since: n.history?.[0]?.d ?? null, history_points: (n.history || []).length,
+        growth: Object.fromEntries(GROWTH_DAYS.map((d) => [d, { followers: growthOf(n.history, d), views: growthOf(n.history, d, "v") }])),
+      }));
+      const known = networks.filter((n) => n.followers != null);
+      const totals = {
+        followers: known.reduce((s, n) => s + n.followers, 0), by: Object.fromEntries(known.map((n) => [n.id, n.followers])),
+        growth: Object.fromEntries(GROWTH_DAYS.map((d) => { const parts = networks.filter((n) => n.growth[d].followers != null); return [d, parts.length ? { followers: parts.reduce((s, n) => s + n.growth[d].followers, 0), networks: parts.map((n) => n.id) } : null]; })),
+      };
+      const a = ig.ok && ig.data?.account ? ig.data.account : null;
+      return ok({ days, built_at: data.builtAt ?? null, totals, networks, instagram_account: a ? { since: a.since, until: a.until, daily: a.daily, totals: a.totals, errors: a.errors } : null });
+    },
+  },
+  {
+    name: "audience", title: "Аудитория", scope: "read",
+    description: "Кто смотрит, из всех источников рядом: возраст, пол и страны зрителей YouTube за 28 дней (аналитика канала), демография подписчиков Instagram (возраст, пол, страны, города) и ручной снимок TikTok Studio (зрители и подписчики: пол, возраст, страны). У каждого источника своя дата.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const [yt, ig, tt] = await Promise.all([ctx.callSocial("/youtube/analytics.json"), ctx.callSocial("/instagram/feed.json"), ctx.assets("/admin/audience.json")]);
+      const a = yt.ok ? yt.data : null, acc = ig.ok ? ig.data?.account : null;
+      return ok({
+        youtube: a ? { fetched_at: a.fetched_at ?? null, period: a.period ?? null, demographics: a.demographics ?? null, countries: a.countries ?? null, subscribed: a.subscribed ?? null, devices: a.devices ?? null } : null,
+        youtube_error: yt.ok ? null : yt.status === 404 ? "YouTube не подключён к воркеру лент" : workerProblem(yt, SOCIAL_NAME),
+        instagram: acc ? { since: acc.since, until: acc.until, followers: ig.data.user?.followers ?? null, demographics: acc.demographics, errors: acc.errors } : null,
+        instagram_error: ig.ok ? (acc ? null : "воркер лент ещё не синхронизировал инсайты аккаунта Instagram") : ig.status === 404 ? "Instagram не подключён к воркеру лент" : workerProblem(ig, SOCIAL_NAME),
+        tiktok_studio: tt,
+      });
+    },
+  },
+  {
+    name: "site", title: "Сайт", scope: "read",
+    description: "Всё о сайте за период одним вызовом: поведение людей по своему маячку (визиты, цели, страницы, кнопки, ролики, срезы, люди) и архив Cloudflare (сеть и Web Analytics). То же, что behavior и traffic вместе; ошибка одной части не роняет другую.",
+    input: { type: "object", properties: { ...DAYS } },
+    run: async (ctx, input = {}) => {
+      const days = clampDays(input.days);
+      const [b, t] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo)]);
+      if (!b.ok && !t.ok) return fail(b.error);
+      return ok({ days, behavior: b.ok ? b.data : null, behavior_error: b.ok ? null : b.error, traffic: t.ok ? t.data : null, traffic_error: t.ok ? null : t.error });
+    },
+  },
   // ---------- чтение ----------
   {
     name: "overview", title: "Обзор", scope: "read",
