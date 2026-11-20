@@ -74,11 +74,13 @@ export function validate(input, board = "public") {
   return { ok: true, note: { text, author, kind, status, tags, parent, ref, source } };
 }
 
-/** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf). */
+/** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf).
+ *  Соль — только секрет VISITOR_SALT: без него кода нет (null), а не слабый хеш с публичной солью или паролем админки в роли ключа. */
+export const SALT_WARNING = "Секрет VISITOR_SALT не задан: коды людей не считаются (переходы и события пишутся без них, доска не принимает заметки). Задайте длинную случайную строку в настройках воркера.";
 export async function visitorCode(env, ip, ua) {
+  if (!env.VISITOR_SALT) return null;
   const day = new Date().toISOString().slice(0, 10);
-  const salt = env.VISITOR_SALT || env.DASHBOARD_PASSWORD || "go";
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${day}|${ip || ""}|${ua || ""}`)));
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.VISITOR_SALT}|${day}|${ip || ""}|${ua || ""}`)));
   return Array.from(bytes.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 /** Клиент из запроса: IP и UA человека приходят от функций Pages заголовками (запрос уже под паролем), голосующий agent:<имя> —
@@ -88,8 +90,12 @@ export function clientOf(request, body = {}) {
   const voter = typeof body.voter === "string" && AGENT_RE.test(body.voter) ? cleanLine(body.voter, 66) : null;
   return { ip: h.get("x-client-ip") || h.get("cf-connecting-ip") || "", ua: h.get("x-client-ua") || h.get("user-agent") || "", voter, country: h.get("x-client-country") || request.cf?.country || null };
 }
-const voterOf = async (env, client) => client.voter || `v:${await visitorCode(env, client.ip, client.ua)}`;
+/** Голосующий: agent:<имя> от доверенного вызова, иначе код на сутки; без соли (null) — лимиты не посчитать, запись невозможна. */
+const voterOf = async (env, client) => { if (client.voter) return client.voter; const code = await visitorCode(env, client.ip, client.ua); return code ? `v:${code}` : null; };
+const NOT_CONFIGURED = { status: 503, body: { error: "Доска не настроена: нет секрета для кодов людей (см. README воркера)" } };
 const iso = (ms) => new Date(ms).toISOString();
+/** Доска, в которой заметку ищет вызывающий: заметка другой доски для него не существует (тред команды не открыть с публичного адреса). */
+const boardMismatch = (note, want) => !!want && note.board !== boardOf(want);
 
 // ---------- чтение ----------
 
@@ -130,7 +136,7 @@ export async function listNotes(env, params) {
 export async function thread(env, id, params) {
   const moderation = params.get("moderation") === "1";
   const note = await getNote(env, id);
-  if (!note || (note.hidden && !moderation)) return null;
+  if (!note || (note.hidden && !moderation) || boardMismatch(note, params.get("board"))) return null;
   const rows = (await env.DB.prepare(`${SELECT} WHERE n.parent_id = ?${moderation ? "" : " AND n.hidden = 0"} ORDER BY n.created_at ASC LIMIT 500`).bind(id).all()).results;
   return { board: note.board, note, replies: rows.map(shape), limits: LIMITS[note.board] };
 }
@@ -145,6 +151,7 @@ export async function createNote(env, input, client) {
   if (!v.ok) return { status: v.status, body: { error: v.error } };
   const note = v.note, lim = LIMITS[board], now = Date.now();
   const voter = await voterOf(env, client);
+  if (!voter) return NOT_CONFIGURED;
   if (note.ref) {
     const same = await env.DB.prepare("SELECT id FROM board_notes WHERE ref = ?").bind(note.ref).first();
     if (same) return { status: 200, body: { note: await getNote(env, same.id), existing: true } };
@@ -178,8 +185,9 @@ export async function vote(env, id, body, client) {
   const d = body?.dir;
   const dir = d === "up" || d === 1 || d === "1" ? 1 : d === "down" || d === -1 || d === "-1" ? -1 : 0;
   const note = await env.DB.prepare("SELECT id, board, hidden FROM board_notes WHERE id = ?").bind(id).first();
-  if (!note || note.hidden) return { status: 404, body: { error: "not found" } };
+  if (!note || note.hidden || boardMismatch(note, body?.board)) return { status: 404, body: { error: "not found" } };
   const voter = await voterOf(env, client), now = Date.now(), lim = LIMITS[note.board];
+  if (!voter) return NOT_CONFIGURED;
   if (!voter.startsWith("agent:")) {
     const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_votes WHERE voter = ? AND created_at >= ?").bind(voter, iso(now - 86_400_000)).first();
     if ((c?.n || 0) >= lim.votesPerDay) return { status: 429, body: { error: `Не больше ${lim.votesPerDay} голосов в сутки`, retry_after: 3600 } };
@@ -197,8 +205,8 @@ export async function vote(env, id, body, client) {
 
 /** Статус задачи по машине переходов; кто перевёл — в assignee / done_by / approved_by. */
 export async function setStatus(env, id, body, client) {
-  const cur = await env.DB.prepare("SELECT id, kind, status, hidden FROM board_notes WHERE id = ?").bind(id).first();
-  if (!cur || cur.hidden) return { status: 404, body: { error: "not found" } };
+  const cur = await env.DB.prepare("SELECT id, board, kind, status, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
   if (cur.kind !== "task") return { status: 400, body: { error: "Статус есть только у задач (kind: task)" } };
   const to = STATUSES.includes(body?.status) ? body.status : null;
   if (!to) return { status: 400, body: { error: `Статус: ${STATUSES.join(", ")}` } };
@@ -269,7 +277,9 @@ export async function handleEmail(message, env) {
   const from = mail.from || {};
   const addr = String(from.address || message.from || "").toLowerCase();
   const author = cleanLine(from.name, 60) || addr.split("@")[0] || "mail";
-  const voter = `mail:${await visitorCode(env, addr, "mail")}`;
+  const code = await visitorCode(env, addr, "mail");
+  if (!code) { message.setReject("board not configured"); return null; } // без соли нет ни кода автора, ни лимитов
+  const voter = `mail:${code}`;
   const r = await createNote(env, { board: "public", text, author, kind, parent, ref: cleanLine(h.get("message-id"), 200) || null, source: "email" }, { ip: "", ua: "", voter, country: null });
   if (r.status >= 400) message.setReject(r.body.error || "rejected");
   return r;
