@@ -13,13 +13,13 @@ wildcard-маршрут): убрать мусор, добавить недост
 | Сайт | проект **Pages** сайта `daetotyoma.com`, репозиторий `coppermilk/daetotyoma.com`, ветка `main`, сборка `npm run build`, папка `dist` |
 | Воркер коротких ссылок | `daetotyoma-go` (папка `workers/go`); домены `go.`, `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.daetotyoma.com`; маршрут `*.daetotyoma.com/*` |
 | Воркер лент | `daetotyoma-social` (папка `workers/social`); домен `social.daetotyoma.com` |
-| Домены сайта | `daetotyoma.com`, `www.daetotyoma.com`, `link.daetotyoma.com` |
+| Домены сайта | `daetotyoma.com`, `www.daetotyoma.com`; `link.daetotyoma.com` обслуживает воркер go (через запись `*`), к Pages его не подключать |
 | База D1 | `daetotyoma-go` — переходы по ссылкам и архив посещаемости. **Не трогать** |
 | KV | `daetotyoma-social` (id `2aacd97f6b8741228cab762e58f89be9`) — токены сетей. **Не трогать** |
 | Wildcard DNS | запись `A`, имя `*`, адрес `192.0.2.1`, Proxy включён |
 | Web Analytics | site tag `56b537981d0347da889948471fb90d42` (должен совпадать с тем, что в Analytics & Logs → Web Analytics) |
 | Почта домена | `hello@`, `casting@`, `pr@daetotyoma.com` через Email Routing (записи MX и TXT) |
-| Переменная PASS_HOSTS воркера go | `link,www,social` — поддомены, которые wildcard-маршрут пропускает мимо себя |
+| Переменная PASS_HOSTS воркера go | `www,social` — поддомены, которые wildcard-маршрут пропускает мимо себя |
 | Админка | `https://daetotyoma.com/admin/`, пароль `DASHBOARD_PASSWORD` (имя пользователя любое) |
 
 ## Правила
@@ -67,7 +67,7 @@ Workers & Pages → Overview.
   wildcard-маршрута» (20.11.2026). Если воркер подключён к репозиторию (Settings → Builds: root `workers/go`, deploy command
   `npx wrangler deploy`), деплой идёт сам при пуше; иначе попросить человека задеплоить.
 - Settings → Variables and Secrets. Переменные из `wrangler.toml` (их ставит деплой): `SITE_URL`, `SOCIAL_URL`, `LINK_DOMAIN`,
-  `PASS_HOSTS` = `link,www,social`, `CF_SITE_TAG`, `PROFILES`. Если `PASS_HOSTS` без `social` — деплой старый, см. выше.
+  `PASS_HOSTS` = `www,social`, `CF_SITE_TAG`, `PROFILES`. Если `PASS_HOSTS` без `social` — деплой старый, см. выше.
   Переменные, которые задаются только здесь: `CF_ACCOUNT_ID` и `CF_ZONE_ID` — оба значения на странице домена
   `daetotyoma.com` → Overview, колонка справа, раздел API (Account ID, Zone ID). Если их нет — добавить как Variable (не Secret).
   Секреты (тип Secret):
@@ -101,7 +101,8 @@ Workers & Pages → Overview.
 
 **Должно быть:**
 
-- `daetotyoma.com` и `www` → проект Pages (CNAME на `….pages.dev`), `link` → тот же проект (появляется в разделе 3.2).
+- `daetotyoma.com` и `www` → проект Pages (CNAME на `….pages.dev`). Отдельной записи `link` быть не должно: поддомен живёт на
+  записи `*` и его отдаёт воркер go (если запись `link` есть и ведёт на Pages — это мусор, после «да» удалить).
 - `go`, `tiktok`, `youtube`, `instagram`, `pinterest`, `telegram`, `letterboxd`, `social` — записи, которые создали воркеры для своих Custom domains
   (Cloudflare подписывает их как Worker). Если какой-то нет — не создавать руками, а задеплоить воркер (раздел 1).
 - `*` → тип `A`, адрес `192.0.2.1`, Proxy включён. Если записи нет — Add record. Если есть, но Proxy выключен — включить.
@@ -132,8 +133,8 @@ Workers & Pages → Overview.
 
 ### 3.2. Домены сайта
 
-Custom domains: `daetotyoma.com`, `www.daetotyoma.com`, `link.daetotyoma.com`. Если `link.daetotyoma.com` нет — Set up a custom
-domain → ввести `link.daetotyoma.com` → Cloudflare сам создаст DNS-запись и выпустит сертификат (несколько минут).
+Custom domains: только `daetotyoma.com` и `www.daetotyoma.com`. `link.daetotyoma.com` к Pages **не добавлять**: его обслуживает
+воркер go через запись `*`; если он уже добавлен — сообщить в отчёте, удалять только после «да».
 
 ### 3.3. Web Analytics
 
@@ -182,7 +183,7 @@ Web Analytics → сайт `daetotyoma.com` → Manage site: site tag долже
 | `https://go.daetotyoma.com/net-takoy` | обычная страница 404 сайта («Этот адрес неверный»), а не отдельная страница сокращателя |
 | `https://tiktok.daetotyoma.com/<код>` (код любой ссылки из раздела «Посты») | редирект на ролик |
 | `https://podcast.daetotyoma.com/<тот же код>` | тот же ролик (работает wildcard); ошибка DNS — нет записи `*` |
-| `https://link.daetotyoma.com/` | страница «Ссылки» без редиректа |
+| `https://link.daetotyoma.com/` | страница «Ссылки» без редиректа (отдаёт воркер go; ошибка 522 — у воркера старый код) |
 | `https://daetotyoma.com/content/` | короткие видео из TikTok, Instagram и YouTube |
 | `https://daetotyoma.com/admin/links/` | таблица ссылок, без сообщения про 401 |
 | `https://daetotyoma.com/admin/traffic/` | цифры за период, а не «как включить архив» |
