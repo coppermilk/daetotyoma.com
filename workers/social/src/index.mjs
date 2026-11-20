@@ -575,10 +575,13 @@ const dashDenied = (env) =>
     : new Response("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
 // ---------- расписание ----------
-// У каждого запуска по расписанию свой лимит внешних запросов, поэтому сети разнесены по трём запускам;
-// последний просит сайт пересобраться, если хоть одна сеть обновилась за сутки.
-const CRON_GROUPS = { "0 3 * * *": ["tiktok", "instagram"], "10 3 * * *": ["pinterest"], "20 3 * * *": ["youtube"] };
-const CRON_LAST = "20 3 * * *";
+// У каждого запуска по расписанию свой лимит внешних запросов, поэтому сети разнесены по трём запускам (03:00, 03:10, 03:20 UTC);
+// последний просит сайт пересобраться, если хоть одна сеть обновилась за сутки. Три запуска — одно выражение cron: на бесплатном
+// плане Workers не больше 5 кронов на аккаунт (вместе с воркером go), а список минут считается за один. Группу выбирает минута
+// запуска (event.scheduledTime).
+const NIGHTLY_CRON = "0,10,20 3 * * *";
+const NIGHTLY_GROUPS = { 0: ["tiktok", "instagram"], 10: ["pinterest"], 20: ["youtube"] };
+const NIGHTLY_LAST = 20;
 // Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
 // каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
 // сети и пересборка сайта, чтобы лента постов и «Контент» обновились через несколько минут после выхода ролика.
@@ -799,9 +802,11 @@ export default {
         return;
       }
       if (event.cron === HOURLY_CRON) { await freshCheck(env, "hourly"); return; }
-      const group = CRON_GROUPS[event.cron] || PLATFORMS;
+      // ночной запуск: сети по минуте; любой другой cron (например, ручной тест) — все сети и пересборка
+      const minute = new Date(event.scheduledTime).getUTCMinutes();
+      const group = (event.cron === NIGHTLY_CRON && NIGHTLY_GROUPS[minute]) || PLATFORMS;
       for (const p of group) await syncPlatform(env, p, "daily");
-      if (event.cron === CRON_LAST || !CRON_GROUPS[event.cron]) {
+      if (group === PLATFORMS || minute === NIGHTLY_LAST) {
         const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
         if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
       }

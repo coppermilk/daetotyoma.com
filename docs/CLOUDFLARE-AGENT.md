@@ -17,7 +17,7 @@ wildcard-маршрут): убрать мусор, добавить недост
 | База D1 | `daetotyoma-go` — переходы по ссылкам и архив посещаемости. **Не трогать** |
 | KV | `daetotyoma-social` (id `2aacd97f6b8741228cab762e58f89be9`) — токены сетей. **Не трогать** |
 | Wildcard DNS | запись `A`, имя `*`, адрес `192.0.2.1`, Proxy включён |
-| Web Analytics | site tag `56b537981d0347da889948471fb90d42` (должен совпадать с тем, что в Analytics & Logs → Web Analytics) |
+| Web Analytics | site tag `6d29808ecdb24557acfb0841c27219ef` — сайт Pages `daetotyoma-com.pages.dev +1` (не токен маячка `56b5…`) |
 | Почта домена | `hello@`, `casting@`, `pr@daetotyoma.com` через Email Routing (записи MX и TXT) |
 | Переменная PASS_HOSTS воркера go | `link,www,social` — поддомены, которые wildcard-маршрут пропускает мимо себя |
 | Админка | `https://daetotyoma.com/admin/`, пароль `DASHBOARD_PASSWORD` (имя пользователя любое) |
@@ -81,7 +81,8 @@ Workers & Pages → Overview.
   - `VISITOR_SALT` — необязательно: случайная строка 32+ знаков (код посетителя на сутки); без неё берётся пароль.
   - `FEED_TOKEN` — **не задавать** (ленты открыты по решению Тёмы).
 - Settings → Bindings: D1 `DB` → `daetotyoma-go`. Данные базы не трогать.
-- Settings → Triggers (Cron): `0 2 * * *` и `30 2 * * *`. Если нет — их тоже ставит деплой.
+- Settings → Triggers (Cron): один `30 2 * * *`. Если нет — его ставит деплой. Лимит бесплатного плана — 5 кронов на аккаунт
+  (go 1 + social 3); ошибка сборки «reached the Workers Free limit of 5 cron triggers» значит, что кронов больше.
 
 ### 1.2. Воркер `daetotyoma-social`
 
@@ -91,7 +92,7 @@ Workers & Pages → Overview.
 - Secrets, которые должны быть заданы: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,
   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DEPLOY_HOOK_URL`, `DASHBOARD_PASSWORD`; `PINTEREST_APP_ID` и `PINTEREST_APP_SECRET` —
   только если Тёма хочет Pinterest (сейчас не подключён, это нормально). Чего не хватает — по `docs/SOCIAL-AGENT.md`.
-- Triggers (Cron): `0 3 * * *`, `10 3 * * *`, `20 3 * * *`, `*/5 15-20 * * 1,4`, `0 * * * *`.
+- Triggers (Cron): `0,10,20 3 * * *`, `*/5 15-20 * * 1,4`, `0 * * * *`.
 - Проверка: открыть `https://social.daetotyoma.com/status` — должен быть JSON, где у `tiktok`, `youtube`, `instagram` стоит
   `"ok": true`. Если вместо JSON страница «Такой короткой ссылки нет» — это отвечает воркер go: его деплой старый (см. 1.1).
 
@@ -138,7 +139,8 @@ domain → ввести `link.daetotyoma.com` → Cloudflare сам создас
 ### 3.3. Web Analytics
 
 Settings → Metrics (Web Analytics) → должно быть Enabled (маячок вставляет Cloudflare). Проверить в Analytics & Logs →
-Web Analytics → сайт `daetotyoma.com` → Manage site: site tag должен быть `56b537981d0347da889948471fb90d42`. Если другой —
+Web Analytics → сайт `daetotyoma-com.pages.dev +1` (его создал Pages) → Manage site: site tag — последняя часть адреса страницы,
+должен быть `6d29808ecdb24557acfb0841c27219ef`. Второй сайт `daetotyoma.com` с автоустановкой не нужен для архива. Если другой —
 ничего не менять, сообщить в отчёте: это значение `CF_SITE_TAG` в `workers/go/wrangler.toml`, править в коде.
 
 ## 4. Безопасность — только спросив Тёму
