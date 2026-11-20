@@ -338,10 +338,12 @@ export const COMMANDS = [
 
 // ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts) ----------
 export const RESOURCES = [
-  { uri: "docs://analytics", name: "analytics", key: "analytics", file: "docs/ANALYTICS.md", mimeType: "text/markdown", title: "Как устроена аналитика сайта",
-    description: "Web Analytics и архив трафика, свой маячок поведения (события, визиты, цели, досмотр роликов), реестр команд: что означают поля ответов traffic, behavior и visitor." },
-  { uri: "docs://analytics-audit", name: "analytics-audit", key: "analytics-audit", file: "docs/ANALYTICS-AUDIT.md", mimeType: "text/markdown", title: "Аудит аналитики и решения Тёмы",
-    description: "Что собираем и где смотреть, что осталось добрать, что вытащить нельзя и почему, памятка маркетологу: как читать цифры." },
+  { uri: "docs://analytics", name: "analytics", key: "analytics", file: "docs/ANALYTICS.md", mimeType: "text/markdown", title: "Аналитика: что меряем, где смотреть, что ещё можно вытащить",
+    description: "Все источники цифр и где они в админке, свой маячок поведения (события, визиты, цели, досмотр роликов), архив Cloudflare, что осталось добрать и что вытащить нельзя, как читать цифры (люди — код на сутки)." },
+  { uri: "docs://admin", name: "admin", key: "admin", file: "docs/ADMIN.md", mimeType: "text/markdown", title: "Админка и реестр команд",
+    description: "Разделы и подразделы админки с их командами, реестр команд и три его представления (страница, /admin/api/, MCP), данные сборки под /admin/, как добавить команду или страницу." },
+  { uri: "docs://feeds", name: "feeds", key: "feeds", file: "docs/FEEDS.md", mimeType: "text/markdown", title: "Ленты соцсетей",
+    description: "Откуда берутся данные сетей (воркер social → сборка → страницы), что в ленте каждой сети, история подписчиков и просмотров, инсайты Instagram, Telegram без входа, форматы файлов." },
   { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и лента постов",
     description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, лента постов о новых роликах." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",

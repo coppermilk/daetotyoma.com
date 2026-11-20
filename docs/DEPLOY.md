@@ -1,63 +1,72 @@
-# Как выложен сайт
+# Cloudflare: как выложен сайт и что должно быть в аккаунте
 
-Сайт живёт на **Cloudflare Pages**: репозиторий GitHub подключён к проекту Pages, каждый пуш в `main` пересобирает сайт.
-Сайт статический: `npm run build` собирает папку `dist/` (перед этим сам запускается `prebuild`, который забирает ролики
-TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 или новее, версия записана в `.nvmrc`.
+Всё живёт в одном аккаунте Cloudflare Тёмы, зона `daetotyoma.com`. Три проекта: сайт (Pages), воркер `daetotyoma-go` (`workers/go`),
+воркер `daetotyoma-social` (`workers/social`). Деплой — из ветки `main` репозитория `coppermilk/daetotyoma.com`. Другие хостинги не
+поддерживаются: админка, MCP, `link.daetotyoma.com` и редирект `/links/` — Pages Functions.
 
-## Cloudflare Pages
+## Сайт: проект Pages
 
-1. dash.cloudflare.com → Workers & Pages → Create → Pages → Connect to Git → репозиторий, ветка `main`.
-2. Framework preset: Astro. Build command `npm run build`, Build output directory `dist`. Node берётся из `.nvmrc`.
-3. Custom domains → `daetotyoma.com` и `www.daetotyoma.com` (www уходит на основной домен). HTTPS включается сам;
-   в SSL/TLS → Edge Certificates стоит держать включённым «Always Use HTTPS».
-4. Заголовки безопасности и кэша — `public/_headers`, редирект старого `/sketches/` → `/content/` — `public/_redirects`:
-   Pages читает их сами.
-5. Пересобрать вручную: Deployments → Retry deployment, или deploy hook (Settings → Builds & deployments → Deploy hooks).
-6. Переменные сборки (Settings → Environment variables), все необязательные: `YOUTUBE_API_KEY` — ключ YouTube Data API v3
-   (все видео канала вместо 15 последних из RSS), `TIKTOK_FEED_URL` — другой адрес ленты TikTok.
+- Сборка: `npm run build` (перед ним prebuild забирает ленты у воркера social), папка `dist`, Node из `.nvmrc`. Домен задаётся полем
+  `site` в `astro.config.mjs` — от него зависят canonical, OG, sitemap, llms.txt и медиакит.
+- Custom domains: `daetotyoma.com`, `www.daetotyoma.com`, `link.daetotyoma.com` (страница «Ссылки» живёт только там: без шапки и
+  футера, с кнопкой на сайт; `/links/` на основном домене — 301 туда, `functions/links/index.js`; корень `link.` подменяет
+  `functions/index.js`). HTTPS и «Always Use HTTPS» включены.
+- Заголовки — `public/_headers` (кэш `/_astro/` на год, CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy); админка ставит свои.
+- Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
+  сборка читает прошлую ленту постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, `токен:read;токен:write`;
+  без него `/mcp` отвечает 503), необязательные `YOUTUBE_API_KEY` (запасной путь к YouTube), `SOCIAL_FEED_TOKEN` (только если на воркере
+  задан `FEED_TOKEN`), `TIKTOK_FEED_URL`/`SOCIAL_FEED_URL` (подмена адресов лент). По желанию binding KV `ADMIN_KV` → `daetotyoma-social`
+  (общий счётчик неверных паролей).
+- Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации лент).
+- Web Analytics: Settings → Metrics → Enabled; site tag сайта Pages — значение `CF_SITE_TAG` в `workers/go/wrangler.toml`.
 
-## Запасные варианты
+## Воркер `daetotyoma-go` (короткие ссылки, события маячка, архив посещаемости)
 
-- **Vercel:** Add New → Project → Import; preset Astro, `npm run build`, `dist`, Node 22.x; заголовки и редиректы для него в `vercel.json`.
-- **Netlify:** Import an existing project; `npm run build`, `dist`, Node из `.nvmrc`; `_headers` и `_redirects` подходят без правок.
-  Прежние функции Netlify для TikTok удалены: лента теперь у воркера, который не зависит от хостинга.
+- Custom domains: `go.`, `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.daetotyoma.com`; Route
+  `*.daetotyoma.com/*`. wrangler создаёт домены и DNS сам при деплое; `workers.dev` выключен.
+- Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Cron `30 2 * * *`.
+- Переменные из `wrangler.toml`: `SITE_URL`, `SOCIAL_URL`, `LINK_DOMAIN`, `PASS_HOSTS` = `link,www,social`, `CF_SITE_TAG`, `PROFILES`;
+  только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`, `API_TOKEN` (боты), `CF_API_TOKEN` (Custom
+  token только с правами Account Analytics · Read и Zone Analytics · Read), `VISITOR_SALT` (необязательно).
+- **Wildcard и `PASS_HOSTS`.** Маршрут `*.daetotyoma.com/*` ловит все поддомены зоны; ему нужна одна DNS-запись, которую wrangler
+  не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер лент)
+  воркер пропускает на origin по списку `PASS_HOSTS` (тот же список зашит в код). Новый поддомен сервиса — сразу туда и передеплоить
+  go, иначе вместо сервиса ответит 404 сокращателя (20.11.2026 так пропал `social.`, и сайт собрался без лент TikTok и Instagram).
 
-## После деплоя
+## Воркер `daetotyoma-social` (ленты сетей)
 
-- Если домен другой, поменять `site` в `astro.config.mjs` и пересобрать: от него зависят canonical, OG-теги и sitemap.
-- Проверить превью ссылки: отправить адрес сайта себе в Telegram и посмотреть карточку (картинка `public/og.jpg`).
-- Поставить ссылку `https://daetotyoma.com/links/` в профиль TikTok и в описание Telegram-канала.
-- Открыть «Контент» на телефоне: плееры TikTok и YouTube должны загрузиться при прокрутке и играть по нажатию.
+- Custom domain `social.daetotyoma.com`; binding KV `SOCIAL` → `daetotyoma-social` (токены, ленты, история — **не трогать**).
+- Кроны `0,10,20 3 * * *`, `*/5 15-20 * * 1,4`, `0 * * * *` — лимит бесплатного плана 5 кронов на аккаунт (go 1 + social 3).
+- Переменные из `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `SITE_URL`, `SELF_URL`, `INSTAGRAM_CONFIG_ID`,
+  `INSTAGRAM_USER_ID`, `TELEGRAM_CHANNEL`. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,
+  `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DEPLOY_HOOK_URL`, `DASHBOARD_PASSWORD`; `PINTEREST_APP_ID`/`PINTEREST_APP_SECRET` только если
+  Pinterest понадобится; `FEED_TOKEN` не задавать (ленты открыты по решению Тёмы). Регистрация приложений — `workers/social/README.md`.
+
+## DNS (всё с включённым Proxy)
+
+`daetotyoma.com`, `www`, `link` → проект Pages; `go`, `tiktok`, `youtube`, `instagram`, `pinterest`, `telegram`, `letterboxd`, `social` —
+записи воркеров (создают деплои); `*` → A `192.0.2.1`; почта — MX `route1/2/3.mx.cloudflare.net`, TXT SPF, DKIM/DMARC (Email Routing:
+`hello@`, `casting@`, `pr@` → личная почта Тёмы). Записи на прежние хостинги и тестовые имена — мусор.
+
+## Что никогда не трогать
+
+База D1 `daetotyoma-go` (переходы не удаляются никогда — решение Тёмы), KV `daetotyoma-social`, записи Email Routing, записи DNS
+сайта и воркеров, тарифы и платежи. Секреты — только в панели Cloudflare, в чат и файлы не копировать.
+
+## Проверка после деплоя
+
+| Адрес | Что должно быть |
+| --- | --- |
+| `https://daetotyoma.com/content/` | короткие видео из TikTok, Instagram и YouTube |
+| `https://link.daetotyoma.com/` | страница «Ссылки» без редиректа |
+| `https://social.daetotyoma.com/status` | JSON со статусами сетей (не страница 404 сокращателя) |
+| `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
+| `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
+| `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
+| `https://daetotyoma.com/admin/` | подписчики и приросты; в «Лентах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/llms.txt`, `/media-kit.json` | текст и JSON с теми же цифрами, что на главной |
 
 ## Обновление данных
 
-- Короткие видео TikTok — сами (воркер + `prebuild`), на сайт попадают при очередной сборке.
-- Длинные видео с YouTube читаются при сборке из RSS, новые выпуски появятся после пересборки.
-- `data/audience.json` — цифры аудитории (главная, «Коллаборации»), раз в квартал из TikTok Studio.
-- `data/videos.json` — ручной список роликов (запасной, когда лента недоступна). `data/links.json` — почта, агент, менеджер.
-- После любых правок: `npm run build`, затем `npm run shots` (снимки и проверки) и `npm run todo` (список того, что осталось заполнить, в `docs/TODO.md`).
-
-## link.daetotyoma.com — адрес для профиля TikTok
-
-Страница «Ссылки» живёт только на `link.daetotyoma.com`: без шапки и меню сайта, с кнопкой «Сайт» на `daetotyoma.com`; на основном
-домене `/links/` отвечает 301 сюда (`functions/links/index.js`), в меню сайта «Ссылки» ведут сюда же, канонический адрес —
-`link.daetotyoma.com/`. `functions/index.js` на корне подменяет `/` на `/links/` для этого хоста. Поддомен подключён к проекту Pages как
-Custom domain (Workers & Pages → проект сайта → Custom domains; DNS-запись Cloudflare создаёт сам). В профилях ставить `link.daetotyoma.com`.
-
-## tiktok.daetotyoma.com и другие поддомены сетей
-
-Ссылки на ролики выглядят как `tiktok.daetotyoma.com/n23x885`: слово впереди говорит, куда ведёт, важен только код. Профили по
-той же конвенции — корень поддомена: `telegram.daetotyoma.com` ведёт в канал, `tiktok.daetotyoma.com` в профиль TikTok (так сайт
-ссылается на соцсети; откуда нажали, воркер узнаёт по referrer). Поддомены `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.`
-объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера wrangler сам создаёт DNS-записи. Если какой-то из них не создался, ссылки этой сети не откроются: проверить Custom domains воркера
-в Cloudflare.
-
-**Любое слово впереди** (`amazon.daetotyoma.com/e3cs`, `podcast.daetotyoma.com/n23x885`, кириллица через punycode) — wildcard-маршрут
-`*.daetotyoma.com/*` уже объявлен в `wrangler.toml`, ему нужна одна DNS-запись, которую wrangler не создаёт: Cloudflare → DNS → Add record
-→ тип **A**, имя **`*`**, адрес **`192.0.2.1`**, Proxy **включён**. **Важно:** маршрут `*.daetotyoma.com/*` ловит все поддомены
-зоны, включая явные с собственными записями: `link.` и `www.` (сайт на Pages) и `social.` (воркер лент) — их воркер go пропускает как
-есть по списку `PASS_HOSTS` в `wrangler.toml` (`link,www,social`; тот же список зашит в код как страховка). Появился новый поддомен
-другого сервиса — сразу добавить его в `PASS_HOSTS` и передеплоить go, иначе вместо сервиса будет отвечать страница сокращателя
-«Такой короткой ссылки нет» (так 20.11.2026 пропал `social.daetotyoma.com`, и сайт собрался без лент TikTok и Instagram — на
-«Контенте» остались одни YouTube; лечится передеплоем go и пересборкой сайта). Сертификат Universal SSL покрывает `*.daetotyoma.com`.
-Чужие ссылки в этой форме: `amazon.daetotyoma.com/e3cs` = `go.daetotyoma.com/amazon-e3cs`.
+Ленты обновляются сами (ночью и по кнопке «Обновить» в «Лентах»); `data/audience.json` — раз в квартал руками из TikTok Studio;
+`data/links.json` — почты и адреса; после правок страниц — `npm run build`, `npm run shots`, `npm run todo`.

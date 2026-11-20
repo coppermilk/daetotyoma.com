@@ -112,9 +112,9 @@ tiktok:7708801898266004758 → tiktok/n23x885
   вероятность порядка 1e-5; сокращатель проверяет и в этом случае берёт восемь знаков (до двенадцати).
 - Адрес — `tiktok.daetotyoma.com/n23x885` (решение Тёмы «первое слово говорит, куда перейдёшь, важен только код»): сам код
   уникален по всей базе, а слово впереди — только подсказка и необязательно. Сокращатель принимает `go.daetotyoma.com/n23x885`,
-  `go.daetotyoma.com/tiktok/n23x885`, `youtube.daetotyoma.com/n23x885` (слово не то — всё равно тот ролик). Поддомены `tiktok.`,
-  `youtube.`, `instagram.`, `pinterest.` — домены воркера go из `wrangler.toml`, DNS заводит wrangler при деплое; корень такого
-  поддомена (`tiktok.daetotyoma.com/`) ведёт на сам профиль. Любое другое слово (`anything.daetotyoma.com/n23x885`) — wildcard-маршрут
+  `go.daetotyoma.com/tiktok/n23x885`, `youtube.daetotyoma.com/n23x885` (слово не то — всё равно тот ролик). Поддомены сетей `tiktok.`,
+  `youtube.`, `instagram.`, `pinterest.` и профилей `telegram.`, `letterboxd.` — домены воркера go из `wrangler.toml`, DNS заводит wrangler
+  при деплое; корень такого поддомена (`tiktok.daetotyoma.com/`, `telegram.daetotyoma.com/`) ведёт на сам профиль. Любое другое слово (`anything.daetotyoma.com/n23x885`) — wildcard-маршрут
   `*.daetotyoma.com/*` плюс DNS-запись `*` (`docs/DEPLOY.md`); чужие ссылки в той же форме: `amazon.daetotyoma.com/e3cs`. Старых форм
   (папочный вид как публичный, редиректы на домене сайта, адреса по id `/t/<id>`) больше нет.
 - Чужие адреса (магазин, канал, страница, QR) получают имя из бренда и четырёх знаков хеша от адреса: `amazon-k7mq`, `ozon-x2pw`.
@@ -151,82 +151,12 @@ KV; cron `0 * * * *` делает то же раз в час в остально
 
 Воркер social: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` (см. выше). Воркер go: ничего нового.
 
-## Постер (userbot Тёмы)
+## Постер
 
-В `minions/userbot` остаётся всё, что требует живого аккаунта (реакции, сторис, приветствия, шкаф), а из агрегатора уходят
-разбор JSON из чата, группировка по похожести, таймеры, бэкфил по сообщениям и защита от повторов. Вместо `on_message` —
-опрос ленты. Набросок `glue/feed.py` (не проверялся против репозитория, имена типов — из `core/models.py` и `core/poststate.py`):
-
-```python
-"""Лента готовых постов с сайта (docs/ANNOUNCE.md) вместо JSON в чате."""
-from __future__ import annotations
-
-import asyncio, base64, json, logging, urllib.request
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-from minions.userbot.core.models import Group, Item
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-log = logging.getLogger('userbot')
-
-
-@dataclass(frozen=True)
-class FeedDeps:
-    url: str                                  # https://daetotyoma.com/admin/posts.json
-    password: str                             # пароль админки сайта
-    poll_sec: float                           # 60
-    posted: set[str]                          # id уже опубликованных (хранить в store, как posted)
-    publish: Callable[[Group], Awaitable[bool]]  # compose + send; True, если пост ушёл
-    save: Callable[[], None]
-
-
-class FeedWatch:
-    """Раз в poll_sec читает ленту и публикует посты с ещё не виденными id."""
-
-    def __init__(self, deps: FeedDeps) -> None:
-        self.deps = deps
-
-    async def run(self, stop: asyncio.Event) -> None:
-        while not stop.is_set():
-            try:
-                await self.tick()
-            except Exception:
-                log.exception('feed_tick')
-            await asyncio.sleep(self.deps.poll_sec)
-
-    async def tick(self) -> None:
-        posts = (await asyncio.to_thread(self._fetch)).get('posts', [])
-        if not self.deps.posted:  # первый запуск: бекфил считаем опубликованным
-            self.deps.posted.update(str(p['id']) for p in posts)
-            self.deps.save()
-            return
-        for post in reversed(posts):  # старые раньше новых
-            pid = str(post.get('id') or '')
-            if not pid or pid in self.deps.posted:
-                continue
-            group = Group(title=post['title'], username='')
-            for platform, url in (post.get('links') or {}).items():
-                group.items[platform] = Item(key=platform, platform=platform, title=post['title'], url=url,
-                                             thumbnail=post.get('cover') or '', duration='', msg_id=0, username='')
-            if await self.deps.publish(group):
-                self.deps.posted.add(pid)
-                self.deps.save()
-
-    def _fetch(self) -> dict:
-        auth = base64.b64encode(f'admin:{self.deps.password}'.encode()).decode()
-        req = urllib.request.Request(self.deps.url, headers={'Authorization': f'Basic {auth}', 'User-Agent': 'tyoma-userbot'})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)
-```
-
-`publish` — это нынешние `compose(group, platforms, consts, variety)` + `_deliver_post`; `youtube_thumb` возьмёт `cover` из
-элемента YouTube. Пароль — переменная `SITE_ADMIN_PASSWORD` в `.env`. Премиум-эмодзи остаются там же, где были.
-
-Если захочется убрать домашнюю часть совсем: Bot API отправляет кастомные эмодзи только ботам с именем, купленным на Fragment;
-с таким ботом тот же пост отправляет сам воркер одним `sendPhoto`, и лента становится внутренней.
+Постер живёт в репозитории Тёмы `minion2` (userbot Telegram): читает `/admin/posts.json` под паролем админки раз в минуту, публикует
+новые `id` (обложка — `cover`, ссылки — `links` по сетям), при первом запуске считает бекфил опубликованным. Лента ничего не знает об
+оформлении поста — это знание постера. Если когда-нибудь захочется убрать юзербота, тот же пост может отправлять воркер одним
+`sendPhoto` через Bot API (кастомные эмодзи Bot API отдаёт только ботам с купленным именем).
 
 ## Проверить локально
 
