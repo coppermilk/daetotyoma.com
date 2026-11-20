@@ -14,7 +14,7 @@ const SERVER = { name: "daetotyoma", title: "Да это Тёма: аналит�
 const INSTRUCTIONS = "Аналитика сайта daetotyoma.com и соцсетей Тёмы (@da_eto_tyoma: TikTok, YouTube, Instagram, Telegram): скетчи с просмотрами по сетям, "
   + "короткие ссылки и переходы, посещаемость, поведение людей на сайте, аналитика каналов. Цифры брать только из инструментов. «Людей» в поведении и "
   + "переходах — код на сутки, суммы по дням. Периоды days: 7, 30, 90, 365, 3660 (всё время). Начинайте с overview; поля ответов описаны в ресурсах "
-  + "docs://analytics и docs://analytics-audit, правило «ролики разных сетей — один скетч» — docs://announce.";
+  + "docs://analytics (там же — что ещё можно вытащить и как читать цифры), устройство админки — docs://admin, ленты сетей — docs://feeds, правило «ролики разных сетей — один скетч» — docs://announce.";
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
   "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS",

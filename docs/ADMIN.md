@@ -1,0 +1,72 @@
+# Админка и реестр команд
+
+`daetotyoma.com/admin/` — одна админка на всё, под паролем `DASHBOARD_PASSWORD` (секрет проекта Pages; имя пользователя любое).
+Рисует Cloudflare Pages Function (`functions/admin/[[path]].js` + `functions/_lib/*.mjs`); две страницы и выгрузки — статика сборки
+(`src/pages/admin/**`), её функция отдаёт после пароля через `ASSETS`. Главное на первом экране — подписчики и темпы прироста
+(решение Тёмы), остальное по разделам.
+
+## Разделы
+
+| Раздел | Адрес | Что внутри | Команда реестра |
+| --- | --- | --- | --- |
+| Обзор | `/admin/` | подписчики по сетям и всего с приростами за 7 и 30 дней и спарклайнами, просмотры и их темп, строка про ленты, строка про сборку | `feeds`, `growth` |
+| Ленты | `/admin/feeds/` | все ленты одной таблицей: живое состояние, что в сборке, подписчики и просмотры с приростами, история, кнопки «Обновить»/«Подключить», «Обновить всё», проверка свежих роликов | `feeds`, `refresh` |
+| Ленты → Посты | `/admin/feeds/posts/` (статика) | лента готовых постов для постера глазами, отчёт склейки; сама лента — `/admin/posts.json` | `posts_feed` |
+| Аналитика → Рост | `/admin/analytics/` | история подписчиков и просмотров по сетям, приросты 7/30/90, Instagram по дням | `growth` |
+| Аналитика → Аудитория | `/admin/analytics/audience/` | возраст, пол, страны, устройства из YouTube, Instagram и снимка TikTok Studio рядом | `audience` |
+| Аналитика → Ролики | `/admin/analytics/videos/` (статика) | все скетчи по сетям: KPI, графики, таблица с фильтрами, короткие ссылки; `/admin/videos.csv`, `/admin/videos.json` | `videos`, `video` |
+| Аналитика → Сайт | `/admin/analytics/site/` | маячок: визиты и пути, цели, воронка «площадки → сайт», страницы, кнопки, ролики на сайте, срезы, битые адреса, люди (`/site/people/<код>`); группа «Сеть (Cloudflare)»; `/admin/analytics/site.csv` | `site`, `visitor`, `traffic_sync` |
+| Аналитика → Ссылки | `/admin/analytics/links/` | сократить ссылку, переходы за период, все ссылки с портретом, страница ссылки, выгрузки | `links`, `links_stats`, `link`, `create_link`, `sync_links`, `delete_link` |
+| Документация | `/developers/` (публично, без пароля) | книга для разработчиков и ИИ-агентов: MCP, JSON-входы, боты, короткие ссылки, данные сайта | — |
+
+Старые адреса (`/admin/videos/`, `/admin/posts/`, `/admin/links/…`, `/admin/traffic/`, `/admin/behavior/…`, `/admin/youtube/`) отвечают
+301 на новые. Принцип раздела «Аналитика»: сводная аналитика поверх сервисов, а не зеркало кабинета каждой сети (решение Тёмы):
+отдельной вкладки YouTube нет, её сводные срезы — в «Росте» и «Аудитории», всё остальное — в самом YouTube Studio или через команду
+`youtube_analytics`.
+
+## Реестр команд
+
+`functions/_lib/commands.mjs` — единственное место, где описано, что умеет система. Команда = `name`, `title`, `description` (для
+человека и модели), `scope` (`read` | `write` | `admin`), `input` (JSON Schema), `run(ctx, input)` → `{ ok, data, error }`, при желании
+`summary`. `context(env, request)` даёт `callGo`/`callSocial` (запросы к воркерам под паролем), `assets(path)` (JSON сборки под
+`/admin/`), `fetchJson`. `run(name, ctx, input)` всегда возвращает `{ ok, data, error, summary }`.
+
+Три представления одной команды:
+
+- **страница админки** — роутер превращает адрес в команду и отдаёт данные рендереру (`_lib/overview.mjs`, `feeds.mjs`, `growth.mjs`,
+  `audience.mjs`, `site.mjs`, `links.mjs`); формы записи — таблица `FORMS` в роутере;
+- **JSON** — `GET /admin/api/` (оглавление команд чтения со схемами, ресурсами и промптами) и `GET /admin/api/<команда>?параметры`
+  под паролем админки; на страницах есть кнопки «JSON»;
+- **MCP** — `functions/mcp.js` на `/mcp` отдаёт тот же список как инструменты (`docs/MCP.md`); чтение — всем токенам, запись — праву
+  `write`, `delete_link` (scope `admin`) — только кнопке админки.
+
+Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `posts_feed`, `links_stats`, `links`, `link`,
+`clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`;
+запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`; админская — `delete_link`. Полные описания и параметры — таблица в
+`docs/MCP.md` (`npm run mcp-doc`) и `/admin/api/`.
+
+Данные сборки под `/admin/`: `data.json` (сводка лент с историей, топ «Контента», раскладка охватов), `videos.json`/`videos.csv`,
+`posts.json` (её читает постер и сама сборка — для стабильных id), `links.json` (снимок ссылок для восстановления),
+`audience.json` (снимок TikTok Studio), `docs.json` (документы для ресурсов MCP).
+
+## Как добавить
+
+- **Команду**: объект в `COMMANDS`; она сразу появится в `/admin/api/` и в MCP; таблицу в `docs/MCP.md` пересобрать `npm run mcp-doc`.
+- **Страницу**: подраздел — строка в `SECTIONS` (`functions/_lib/html.mjs`), маршрут в роутере, рендерер в `_lib/` через `page(title,
+  body, { current })`; общие кусочки — `_lib/ui.mjs` (`kpi`, `periods`, `bars`, `line`, `topTable`, `shareTable`, `heat`, словари имён).
+  Статическая страница сборки — `src/pages/admin/<раздел>/<имя>.astro` с `header()` и `CSS` из `html.mjs` плюс её путь в `STATIC` роутера.
+- **Документ для агентов**: файл в `docs/` и строка в `RESOURCES` реестра — он попадёт в `/admin/docs.json` и в `resources/read` MCP.
+
+## Вёрстка для телефона (≤600px)
+
+Меню в две строки (разделы и подразделы) с высотой пунктов 44px; KPI-сетка в две колонки; `input` 16px (иначе iOS зумит); второстепенные
+колонки таблиц — класс `m-hide`, только для телефона — `m-only`; широкие таблицы — `<div class="scroll wide">` (подсказка «листается
+вбок»); формы с кнопкой — `form.act`; каждый график рендерится дважды — широкий в `.chart-d` и узкий 360px в `.chart-m`, какой показать,
+решает CSS; списки постранично по 100. Проверка — снимки на 390 и 1440 без горизонтальной прокрутки.
+
+## Локально
+
+`npm run build`, затем `npx wrangler pages dev dist` (порт по умолчанию 8788) с `.dev.vars`: `DASHBOARD_PASSWORD`, `MCP_TOKENS`
+(`токен:read;токен:write`), при желании `SOCIAL_URL` и `GO_URL` на локальные воркеры (`npx wrangler dev` в `workers/go` и
+`workers/social`). Статические страницы админки получают свою CSP (`STATIC_ADMIN_CSP`), функции — свою (`HEADERS` в `html.mjs`).
+Перебор пароля и токенов MCP — общий `throttle()`: после 10 неверных с одного IP — 429 на час.
