@@ -1,5 +1,5 @@
 /**
- * Короткие ссылки go.daetotyoma.com для дашборда /admin/: воркер go заводит ссылку на каждый ролик из лент (поле source —
+ * Короткие ссылки go.daetotyoma.com для админки: воркер go заводит ссылку на каждый ролик из лент (поле source —
  * «сеть:id»). При сборке, если задан GO_API_TOKEN (секрет API_TOKEN воркера) или DASHBOARD_PASSWORD (пароль админки, воркер его
  * тоже принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
  */
@@ -108,7 +108,7 @@ export async function shortLinks(): Promise<Map<string, GoLink>> {
   return map;
 }
 
-/** Все ссылки на каждый ролик — основная хешевая, старые tt-…, свои имена — по адресу, куда ведут; основная первой. */
+/** Все ссылки на каждый ролик — основная хешевая и свои имена — по адресу, куда ведут; основная первой. */
 export async function linksByVideo(): Promise<Map<string, GoLink[]>> {
   const map = new Map<string, GoLink[]>();
   for (const l of await allShortLinks()) {
@@ -120,7 +120,6 @@ export async function linksByVideo(): Promise<Map<string, GoLink[]>> {
   return map;
 }
 
-export const GO_HOST = BASE.replace(/^https?:\/\//, '');
 
 /** Ключ источника, как его считает воркер go: «сеть:id»; у Instagram id — код из адреса (reel/<код>/), а не числовой id медиа. */
 export function sourceKey(platform: string, id: string, url: string): string {

@@ -7,10 +7,10 @@ import MediaRow from '../components/MediaRow.astro';
 import Player from '../components/Player.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import { videosByTags } from '../lib/tiktok';
+import { videosByTags } from '../lib/feeds';
 
 // Раскладка как у magicbymikaila.com/events: кадры с события, под ними ролики, под ними подпись между двойными линиями.
-// Ролики берутся из ленты TikTok по хештегам (src/data/tiktok.json, пишет шаг сборки scripts/fetch-tiktok.mjs); пока ленты нет — только кадры.
+// Ролики берутся из ленты TikTok по хештегам (src/data/tiktok.json, пишет шаг сборки scripts/fetch-feeds.mjs); пока ленты нет — только кадры.
 const premiere = videosByTags(['#inosuke', '#иноске', '#иноскэ', '#yeahitsinosuke']);
 const comicCon = videosByTags(['#comiccon', '#viennacomiccon', '#комиккон', '#vieco']);
 const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#halloween']);

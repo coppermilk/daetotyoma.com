@@ -2,7 +2,7 @@ import { allSketches, PLATFORM_NAMES, type Platform, type Short } from './shorts
 import { shortLinks, sourceKey } from './golinks';
 
 /**
- * Данные для дашборда /admin/ и выгрузок /admin/videos.csv и /admin/videos.json: один скетч = одна строка, копии
+ * Данные для раздела «Видео» админки и выгрузок /admin/videos.csv и /admin/videos.json: один скетч = одна строка, копии
  * в сетях собраны вместе (склейка — src/lib/shorts.ts), цифры по каждой сети и суммарно, хештеги, рубрика
  * (название, которое повторяется у нескольких выпусков, например «Если бы я учился в Хогвартсе»).
  */

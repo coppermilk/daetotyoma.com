@@ -9,7 +9,7 @@ const types = {
   '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
 };
 
-/** Правила из dist/_headers (формат Netlify): путь, под ним заголовки с отступом; «*» в конце пути — любой хвост. */
+/** Правила из dist/_headers (формат Cloudflare Pages): путь, под ним заголовки с отступом; «*» в конце пути — любой хвост. */
 function loadHeaderRules(dist) {
   const file = path.join(dist, '_headers');
   if (!fs.existsSync(file)) return [];

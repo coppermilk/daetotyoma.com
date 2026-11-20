@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Картинка для «Контактов» (конверт «Нажмите здесь…» и записка на скотче, нарисована Тёмой):
- *   assets/photos/contact-art-source.webp (или .jpg/.png) → assets/photos/contact-art.webp      (вся композиция)
+ *   scripts/lib/contact-art-source.webp (или .jpg/.png) → assets/photos/contact-art.webp      (вся композиция)
  *                                                           assets/photos/contact-envelope.webp (только конверт — ссылка на почту)
  *                                                           assets/photos/contact-note.webp     (только записка)
  * Прозрачный исходник берётся как есть; у исходника на белом фоне фон убирается заливкой от краёв (светлая бумага
@@ -11,8 +11,8 @@
 import fs from 'node:fs';
 import sharp from 'sharp';
 
-const SRC = ['webp', 'jpg', 'jpeg', 'png'].map((e) => `assets/photos/contact-art-source.${e}`).find((f) => fs.existsSync(f));
-if (!SRC) throw new Error('Нет исходника assets/photos/contact-art-source.{webp,jpg,png}');
+const SRC = ['webp', 'jpg', 'jpeg', 'png'].map((e) => `scripts/lib/contact-art-source.${e}`).find((f) => fs.existsSync(f));
+if (!SRC) throw new Error('Нет исходника scripts/lib/contact-art-source.{webp,jpg,png}');
 const OUT = 'assets/photos';
 const WHITE = 240;    // светлее по всем каналам — кандидат в фон (для исходника на белом)
 const TAPE_MIN = 200; // в зоне наложения: скотч светлее этого, конверт темнее

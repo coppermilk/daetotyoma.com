@@ -4,7 +4,7 @@
  * или 16:9 до 560px, как встроенные плееры у magicbymikaila.com. По решению Тёмы — только настоящие плееры, без
  * постеров и кнопок поверх: iframe грузится лениво, когда кадр долистали до экрана.
  */
-interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string; href?: string }
+interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string }
 const { src, title, ratio = '9/16', width = ratio === '9/16' ? 325 : 560, class: className } = Astro.props;
 const allow = src.includes('youtube')
   ? 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'

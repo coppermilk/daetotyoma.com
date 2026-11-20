@@ -5,10 +5,10 @@ const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 const norm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е");
 
 /** Хештеги из текста, в нижнем регистре, ё→е, без повторов. */
-export const hashtags = (text) => [...new Set((String(text || "").match(TAG_RE) || []).map(norm))];
+const hashtags = (text) => [...new Set((String(text || "").match(TAG_RE) || []).map(norm))];
 
 /** Короткий код рилса/поста из permalink: https://www.instagram.com/reel/ABC123/ → ABC123 */
-export const shortcode = (permalink) => (String(permalink || "").match(/instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/) || [])[1] || null;
+const shortcode = (permalink) => (String(permalink || "").match(/instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/) || [])[1] || null;
 
 /**
  * Лента Instagram для сайта.
@@ -47,7 +47,7 @@ export function normalizeInstagram(user, media, insights = {}) {
 }
 
 /** Самая крупная картинка пина из media.images Pinterest. */
-export function pinImage(media) {
+function pinImage(media) {
   const images = (media && media.images) || {};
   const pick = images.originals || images["1200x"] || images["600x"] || images["400x300"] || null;
   return pick ? { url: pick.url, width: pick.width ?? null, height: pick.height ?? null } : null;
@@ -102,7 +102,7 @@ export function parseSlots(text) {
 }
 
 /** День недели (0 = вс) и минуты от полуночи в зоне tz. */
-export function localClock(now, tz) {
+function localClock(now, tz) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(now);
   const get = (type) => parts.find((x) => x.type === type)?.value || "";
   return { day: DAY_NAMES.indexOf(get("weekday").toLowerCase().slice(0, 3)), minutes: (Number(get("hour")) % 24) * 60 + Number(get("minute")) };

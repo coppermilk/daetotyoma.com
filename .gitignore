@@ -7,9 +7,11 @@ dist/
 .immich.env
 .immich/
 .telegram/
-# Пишет шаг сборки scripts/fetch-tiktok.mjs из ленты TikTok (docs/TIKTOK.md)
+# Выгрузки канала Telegram (npm run telegram) — генерируются локально, в git не нужны
+data/telegram.json
+docs/TELEGRAM.md
+# Ленты сетей пишет шаг сборки scripts/fetch-feeds.mjs (docs/FEEDS.md)
 src/data/tiktok.json
-public/images/tiktok/
 src/data/instagram.json
 src/data/pinterest.json
 src/data/youtube.json
@@ -18,6 +20,5 @@ public/images/pinterest/
 workers/*/node_modules/
 workers/*/.wrangler/
 workers/*/.dev.vars
-public/images/instagram/
 .dev.vars
 .wrangler/

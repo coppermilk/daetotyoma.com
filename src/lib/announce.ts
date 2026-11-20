@@ -2,8 +2,7 @@ import announceJson from '../../data/announce.json';
 import platformsJson from '../../data/platforms.json';
 import { allSketches, shortName, titleKey, type Short } from './shorts';
 import type { ClusterReport } from './cluster';
-import { loadInstagram, loadPinterest, type Pin } from './social';
-import { loadTikTok } from './tiktok';
+import { loadInstagram, loadPinterest, loadTikTok, type Pin } from './feeds';
 import { cleanTitle } from './admin';
 import { hashName, sourceKey, videoLink, SITE_URL } from './golinks';
 import fs from 'node:fs';
@@ -19,7 +18,7 @@ export type Net = 'tiktok' | 'youtube' | 'instagram' | 'pinterest';
 export interface Post {
   id: string;                        // имя участника без папки (n23x885): стабильный ключ для дедупа у постера — тот, что уже публиковался, иначе самый ранний
   title: string;                     // без хештегов
-  cover: string | null;              // обложка: YouTube (стабильный адрес), иначе обложка с сайта, иначе нет
+  cover: string | null;              // обложка: YouTube (стабильный адрес), иначе временная ссылка обложки из ленты TikTok/Instagram, иначе нет
   links: Partial<Record<Net, string>>; // https://go.daetotyoma.com/<сеть>/<хеш> — только где ролик вышел
   published: string | null;          // самая ранняя публикация среди сетей
   nets: Net[];
@@ -106,7 +105,7 @@ async function build(): Promise<Post[]> {
   const [{ sketches }, previous] = await Promise.all([allSketches(), previousIds()]);
   const findPin = pinIndex();
   const ttCover = new Map((loadTikTok()?.videos ?? []).map((v) => [v.id, v.cover] as const));
-  const igCover = new Map((loadInstagram()?.items ?? []).map((i) => [i.id, i.thumbnail_src ?? null] as const));
+  const igCover = new Map((loadInstagram()?.items ?? []).map((i) => [i.id, i.thumbnail ?? null] as const));
   const posts: Post[] = [];
   for (const s of sketches) {
     if (cfg.shorts_only && s.kind !== 'short') continue;
