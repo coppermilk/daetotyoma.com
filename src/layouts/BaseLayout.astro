@@ -8,9 +8,9 @@ import '../styles/tokens.css';
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import { SITE_NAME, TITLE_PREFIX, analyticsToken } from '../lib/data';
+import { SITE_NAME, TITLE_PREFIX, HOME_TITLE, analyticsToken, verification } from '../lib/data';
 import { GO_URL } from '../lib/golinks';
-import { websiteNode, personNode, graph } from '../lib/seo';
+import { websiteNode, personNode, profilePageNode, graph } from '../lib/seo';
 import { computeReach } from '../lib/reach';
 import { loadInstagram } from '../lib/feeds';
 
@@ -28,9 +28,10 @@ interface Props {
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
 }
 const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp } = Astro.props;
-const fullTitle = `${TITLE_PREFIX} - ${title}`;
 const site = Astro.site ?? new URL('https://daetotyoma.com');
 const path = Astro.url.pathname;
+// Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «da_eto_tyoma - Страница», как в эталоне
+const fullTitle = path === '/' ? HOME_TITLE : `${TITLE_PREFIX} - ${title}`;
 const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
 // Подписчики по сетям роликов и профиль Instagram — из лент при сборке (те же цифры, что на главной); без лент — только профили из
@@ -39,7 +40,7 @@ const reach = await computeReach();
 const igUser = loadInstagram()?.user?.username;
 const followers: Record<string, number> = { ...(reach?.followers.by ?? {}) };
 const profiles: Record<string, { name: string; url: string }> = igUser ? { instagram: { name: 'Instagram', url: `https://www.instagram.com/${igUser}/` } } : {};
-const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { profiles, followers }), ...jsonLd])).replace(/</g, '\\u003c');
+const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { profiles, followers }), ...(path === '/' ? [profilePageNode(site)] : []), ...jsonLd])).replace(/</g, '\\u003c');
 ---
 <!doctype html>
 <html lang="ru">
@@ -50,6 +51,8 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical.href} />
     {noindex && <meta name="robots" content="noindex" />}
+    {verification.google && <meta name="google-site-verification" content={verification.google} />}
+    {verification.yandex && <meta name="yandex-verification" content={verification.yandex} />}
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

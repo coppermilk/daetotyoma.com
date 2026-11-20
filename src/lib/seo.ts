@@ -1,4 +1,4 @@
-import { SITE_NAME, links, film } from './data';
+import { SITE_NAME, HANDLE, BIO, links, film } from './data';
 
 /** Структурированные данные (JSON-LD) из data/*.json. Ничего сверх того, что есть на сайте. */
 type Node = Record<string, unknown>;
@@ -9,8 +9,16 @@ const releaseDate = (() => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
 })();
 
+/** Имена, по которым сайт ищут (брендовые запросы): хендл без «@» и домен без зоны — «da_eto_tyoma», «daetotyoma». */
+const brandNames = (site: URL) => [HANDLE.replace(/^@/, ''), site.hostname.replace(/^www\./, '').split('.')[0]];
+
 export function websiteNode(site: URL): Node {
-  return { '@type': 'WebSite', '@id': new URL('#website', site).href, url: site.href, name: SITE_NAME, inLanguage: 'ru' };
+  return { '@type': 'WebSite', '@id': new URL('#website', site).href, url: site.href, name: SITE_NAME, alternateName: brandNames(site), description: BIO, inLanguage: 'ru', publisher: { '@id': new URL('#person', site).href } };
+}
+
+/** Главная как страница-профиль создателя (schema.org ProfilePage): главное на ней — Person. */
+export function profilePageNode(site: URL): Node {
+  return { '@type': 'ProfilePage', '@id': new URL('#profile', site).href, url: site.href, name: SITE_NAME, inLanguage: 'ru', isPartOf: { '@id': new URL('#website', site).href }, mainEntity: { '@id': new URL('#person', site).href } };
 }
 
 /** Профили в соцсетях: адрес и название сервиса — для sameAs и счётчиков подписчиков. */
@@ -32,7 +40,8 @@ export function personNode(site: URL, extra: { profiles?: Record<string, { name:
     '@type': 'Person',
     '@id': new URL('#person', site).href,
     name: 'Тёма',
-    ...(actorName ? { alternateName: actorName } : {}),
+    alternateName: [SITE_NAME, ...brandNames(site), ...(actorName ? [actorName] : [])],
+    description: BIO,
     url: site.href,
     image: new URL('og.jpg', site).href,
     jobTitle: 'Автор скетчей, актёр, косплеер',
