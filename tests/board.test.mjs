@@ -32,12 +32,14 @@ test('виды, статусы и переходы задач', () => {
 });
 
 test('код голосующего: тот же день, IP и UA — тот же код; IP и UA не видны', async () => {
-  const env = { DASHBOARD_PASSWORD: 'secret' };
+  const env = { VISITOR_SALT: 'secret' };
   const a = await visitorCode(env, '203.0.113.5', 'curl/8'), b = await visitorCode(env, '203.0.113.5', 'curl/8'), c = await visitorCode(env, '203.0.113.6', 'curl/8');
   assert.match(a, /^[0-9a-f]{12}$/);
   assert.equal(a, b);
   assert.notEqual(a, c);
   assert.notEqual(await visitorCode({ VISITOR_SALT: 'other' }, '203.0.113.5', 'curl/8'), a, 'соль меняет код');
+  assert.equal(await visitorCode({ DASHBOARD_PASSWORD: 'secret' }, '203.0.113.5', 'curl/8'), null, 'без VISITOR_SALT кода нет: пароль админки солью не служит');
+  assert.equal(await visitorCode({}, '203.0.113.5', 'curl/8'), null, 'и публичной соли по умолчанию тоже нет');
 });
 
 test('clientOf: IP и UA клиента из заголовков Pages, agent:<имя> только явным полем', () => {

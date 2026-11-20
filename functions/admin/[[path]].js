@@ -10,7 +10,7 @@
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, *.json, *.csv) отдаются после пароля через ASSETS.
-import { gate, page, back, text, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP } from "../_lib/html.mjs";
+import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { feedsPage } from "../_lib/feeds.mjs";
@@ -128,7 +128,7 @@ export async function onRequest({ request, env }) {
   const who = sub.match(/^\/analytics\/site\/people\/([a-f0-9]{8,16})$/);
   if (who) {
     const r = await run("visitor", ctx, { code: who[1] });
-    if (!r.ok) return page("Сайт", `<h1>Нет такого человека</h1><p class="muted">${r.error}</p><p><a href="/admin/analytics/site/">К сайту</a></p>`, { current: "/admin/analytics/site/", status: 404 });
+    if (!r.ok) return page("Сайт", `<h1>Нет такого человека</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/site/">К сайту</a></p>`, { current: "/admin/analytics/site/", status: 404 });
     return visitorPage({ v: r.data });
   }
   if (sub === "/analytics/links") {
@@ -142,7 +142,7 @@ export async function onRequest({ request, env }) {
   const one = sub.match(new RegExp(`^/analytics/links/${NAME}$`));
   if (one) {
     const r = await run("link", ctx, { name: one[1] });
-    if (!r.ok) return page("Ссылки", `<h1>Такой ссылки нет</h1><p class="muted">${r.error}</p><p><a href="/admin/analytics/links/">Ко всем ссылкам</a></p>`, { current: "/admin/analytics/links/", status: 404 });
+    if (!r.ok) return page("Ссылки", `<h1>Такой ссылки нет</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/links/">Ко всем ссылкам</a></p>`, { current: "/admin/analytics/links/", status: 404 });
     return linkDetail({ d: r.data, host });
   }
   return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">К обзору</a></p>`, { status: 404 });

@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | TikTok | Display API через воркер (`/tiktok/feed.json`, сырой формат, нормализует `fetch-feeds.mjs`) | `/login/tiktok` | ролики: id, заголовок без хештегов, хештеги, просмотры, лайки, комментарии, репосты, дата, длительность, адрес, embed, временная обложка; `user` (подписчики, лайки, число видео); `history` |
 | YouTube | Data API через воркер (`/youtube/feed.json`); запасные пути в `src/lib/youtube.ts`: Data API по `YOUTUBE_API_KEY`, RSS, кэш `data/youtube.json` (перезаписывается сборкой) | `/login/youtube` | все видео канала с просмотрами и длительностью (Shorts и длинные), `channel` (подписчики, просмотры), `history` |
-| Instagram | Graph API через воркер (`/instagram/feed.json`) | `/login/instagram` (Unified login) | публикации и рилсы с просмотрами, лайками, комментариями, репостами, сохранениями; `user`; `account` — инсайты аккаунта за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням, демография подписчиков по возрасту, полу, стране, городу; метрики, которые Meta не отдала, — в `errors`); `history` |
+| Instagram | Graph API через воркер (`/instagram/feed.json`) | `/login/instagram` (Unified login) | публикации и рилсы с просмотрами, лайками, комментариями, репостами, сохранениями; `user`; `history`. Инсайты аккаунта за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням, демография подписчиков по возрасту, полу, стране, городу; метрики, которые Meta не отдала, — в `errors`) — закрытые: ключ `instagram:account`, только `/instagram/account.json` под паролем админки (сборка читает их по `DASHBOARD_PASSWORD` в `account` для `/admin/data.json`) |
 | Telegram | публичная веб-версия канала `t.me/s/<канал>` (`TELEGRAM_CHANNEL` в `wrangler.toml`), без входа | не нужен | подписчики, посты (до ~200) с датой, полным текстом, html, ссылками и просмотрами; `history` |
 | Pinterest | API v5 через воркер (`/pinterest/feed.json`), не подключён — спит по решению Тёмы | `/login/pinterest` | доски и пины (картинки скачиваются в `public/images/pinterest/`) |
 
@@ -55,7 +55,8 @@ KV `<сеть>:history`). Из них админка считает прирос
 comments, shares, created_at, duration, url, embed, cover }] }` — `cover` временный (для обложки поста, на страницах не используется).
 
 `instagram.json`: `{ fetched_at, user: { id, username, name, followers, media_count }, items: [{ id, type, shortcode, caption, title, hashtags,
-permalink, thumbnail, timestamp, likes, comments, views, shares, saved }], account: { since, until, daily, totals, demographics, errors }, history }`.
+permalink, thumbnail, timestamp, likes, comments, views, shares, saved }], history }`; `account: { since, until, daily, totals, demographics, errors }` —
+  из закрытого `/instagram/account.json` (только при сборке с паролем).
 
 `youtube.json`: `{ fetched_at, channel: { id, title, handle, subscribers, views, videos }, items: [{ id, title, published_at, seconds, short,
 thumbnail, url, views, likes, comments }], history }`.

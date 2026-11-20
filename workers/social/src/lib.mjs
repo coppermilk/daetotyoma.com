@@ -173,7 +173,13 @@ export function tgRich(fragment, { linkDomain = "daetotyoma.com" } = {}) {
     })
     .replace(/<\/?([a-z][\w-]*)\b[^>]*>/gi, (m, name) => {
       const n = name.toLowerCase();
-      if (n === "a") return m; // уже пересобрана выше: только href
+      if (n === "a") {
+        // Парные <a>…</a> уже пересобраны выше и несут только href. Сюда доходят незакрытые и вложенные <a> из ломаной разметки:
+        // пересобираем их так же, а не пропускаем как есть — иначе уцелели бы onclick и javascript:
+        if (m[1] === "/") return "</a>";
+        const href = decodeEntities(m.match(/\bhref="([^"]*)"/i)?.[1] ?? "");
+        return /^https?:\/\//i.test(href) ? `<a href="${attr(href)}">` : "";
+      }
       const keep = KEEP[n];
       if (!keep) return "";
       return keep === "br" ? "<br>" : m[1] === "/" ? `</${keep}>` : `<${keep}>`;
@@ -203,7 +209,7 @@ export function parseTelegramPage(html, channel, opts = {}) {
     const seen = new Set(links.map((l) => l.href));
     const add = (rawHref, rawLabel, kind) => {
       const href = decodeEntities(rawHref);
-      if (!href || seen.has(href)) return;
+      if (!/^https?:\/\//i.test(href) || seen.has(href)) return; // в links только http(s): никаких javascript:, tg:// и относительных адресов
       seen.add(href);
       links.push({ href, text: label(rawLabel), kind, short: isShortLink(href, opts.linkDomain) });
     };
