@@ -73,7 +73,7 @@ const slices = (st, total) => `<div class="cols">
 <div class="card">${topTable(st.by_browser, (k) => k, total, "Браузер")}</div>
 <div class="card">${topTable(st.by_isp, (k) => k, total, "Оператор, провайдер")}</div>
 <div class="card">${topTable(st.by_lang, (k) => k, total, "Языки браузера")}</div>
-<div class="card">${topTable(st.by_campaign, (k) => k, total, "Метка размещения (?s=…)")}</div>
+<div class="card">${topTable(st.by_campaign, (k) => k, total, "Метка размещения")}</div>
 <div class="card">${topTable(st.by_referrer, (k) => k, total, "Сайт-источник")}</div>
 </div>`;
 
@@ -93,7 +93,7 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, goUrl, 
 <label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="mikrofon"></label>
 <label>Заметка<input name="note" maxlength="120" placeholder="Микрофон из ролика про Снейпа"></label>
 <button type="submit">Найти или создать</button></form>
-<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: tiktok.${esc(dom)}/n23x885 — слово впереди говорит, куда ведёт, важен только код. Чужой адрес — бренд и четыре знака: amazon.${esc(dom)}/k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Профили соцсетей — просто слово: telegram.${esc(dom)}. Параметры ?utm_… у короткой ссылки передаются дальше, а ?s=… (или utm_source) ещё и запоминается как метка размещения: tiktok.${esc(dom)}/n23x885?s=story.</p></div>`;
+<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: tiktok.${esc(dom)}/n23x885 — слово впереди говорит, куда ведёт, важен только код. Чужой адрес — бренд и четыре знака: amazon.${esc(dom)}/k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Профили соцсетей — просто слово: telegram.${esc(dom)}. Откуда нажали на сайте, видно само (метка размещения по странице: links, home, contact…); для ссылки в чужом месте метку можно задать хвостом ?s=story (или utm_source), он же передаётся дальше.</p></div>`;
   if (error) {
     return page("Ссылки", `<h1>Короткие ссылки</h1>${form}<p class="msg">${esc(error)}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/links/", msg });
   }
@@ -119,7 +119,7 @@ ${slice.map((r) => { const target = esc(r.url.replace(/^https?:\/\/(www\.)?/, ""
     : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше."}</p>`;
 
   return page("Ссылки", `<h1>Короткие ссылки</h1>
-<p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. На один ролик — одна ссылка, какой бы формой адреса ни пришли; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя или добавьте метку ?s=… — она посчитается отдельно. Здесь только накопленные цифры: по дням и часам, по сетям, источникам, странам, устройствам и остальным срезам; отдельные переходы — в CSV, в API и свёрнутым списком на странице ссылки.</p>
+<p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. На один ролик — одна ссылка, какой бы формой адреса ни пришли; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя или добавьте метку ?s=… — она посчитается отдельно; переходы со страниц сайта получают метку сами (links, home, contact…). Здесь только накопленные цифры: по дням и часам, по сетям, источникам, странам, устройствам и остальным срезам; отдельные переходы — в CSV, в API и свёрнутым списком на странице ссылки.</p>
 ${form}
 ${overview}
 <h2>Все ссылки</h2>
@@ -156,7 +156,7 @@ ${sampleN ? `<table class="share"><tr><th>В первые</th><th class="num">П
 <div class="cols">
 <div class="card"><h2 class="first">Откуда пришли</h2>${topTable(d.by_app, (k) => APP_NAMES[k] || k, n, "Источник")}</div>
 <div class="card"><h2 class="first">Страницы-источники</h2>${topTable(d.by_ref_path, (k) => k, n, "Страница")}</div>
-<div class="card"><h2 class="first">Метки размещения</h2>${topTable(d.by_campaign, (k) => k, n, "Метка (?s=…)")}</div>
+<div class="card"><h2 class="first">Метки размещения</h2>${topTable(d.by_campaign, (k) => k, n, "Метка")}</div>
 <div class="card"><h2 class="first">Страны</h2>${topTable(d.by_country, countryName, n, "Страна")}</div>
 <div class="card"><h2 class="first">Города</h2>${topTable(d.by_city, (k) => k, n, "Город")}</div>
 <div class="card"><h2 class="first">Часовые пояса</h2>${topTable(d.by_tz, (k) => k, n, "Пояс")}</div>

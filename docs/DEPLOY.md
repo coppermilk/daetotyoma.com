@@ -39,16 +39,16 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 
 ## link.daetotyoma.com — адрес для профиля TikTok
 
-Страница «Ссылки» (`/links/`) живёт и на отдельном домене `link.daetotyoma.com`, без редиректа: в профиле стоит короткий понятный
-адрес, человек получает ту же страницу (`functions/index.js` на корне подменяет `/` на `/links/` для этого хоста; канонический адрес
-остаётся `daetotyoma.com/links/`). Подключить: Cloudflare → Workers & Pages → проект сайта → Custom domains → Set up a custom domain →
-`link.daetotyoma.com` (DNS-запись Cloudflare создаст сам, зона уже у него). После этого в профилях ставить `link.daetotyoma.com`.
+Страница «Ссылки» живёт только на `link.daetotyoma.com`: без шапки и меню сайта, с кнопкой «Сайт» на `daetotyoma.com`; на основном
+домене `/links/` отвечает 301 сюда (`functions/links/index.js`), в меню сайта «Ссылки» ведут сюда же, канонический адрес —
+`link.daetotyoma.com/`. `functions/index.js` на корне подменяет `/` на `/links/` для этого хоста. Поддомен подключён к проекту Pages как
+Custom domain (Workers & Pages → проект сайта → Custom domains; DNS-запись Cloudflare создаёт сам). В профилях ставить `link.daetotyoma.com`.
 
 ## tiktok.daetotyoma.com и другие поддомены сетей
 
 Ссылки на ролики выглядят как `tiktok.daetotyoma.com/n23x885`: слово впереди говорит, куда ведёт, важен только код. Профили по
 той же конвенции — корень поддомена: `telegram.daetotyoma.com` ведёт в канал, `tiktok.daetotyoma.com` в профиль TikTok (так сайт
-ссылается на соцсети, с меткой `?s=страница`). Поддомены `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.`
+ссылается на соцсети; откуда нажали, воркер узнаёт по referrer). Поддомены `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.`
 объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера wrangler сам создаёт DNS-записи. Если какой-то из них не создался, ссылки этой сети не откроются: проверить Custom domains воркера
 в Cloudflare.
 

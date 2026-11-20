@@ -7,10 +7,11 @@ interface Props {
   title: string;
   dark?: boolean;
   external?: boolean;
+  referrerpolicy?: string;
 }
-const { href, icon, title, dark = false, external = false } = Astro.props;
+const { href, icon, title, dark = false, external = false, ...rest } = Astro.props;
 ---
-<a href={href} class:list={['link', { dark }]} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined}>
+<a href={href} class:list={['link', { dark }]} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined} {...rest}>
   <Icon name={icon} />
   <span class="text">
     <span class="title">{title}</span>

@@ -2,13 +2,13 @@
 import Icon from './Icon.astro';
 import HandNote from './HandNote.astro';
 import { links, email, HANDLE } from '../lib/data';
-import { track } from '../lib/track';
+import { track, REFERRER } from '../lib/track';
 ---
 <footer class="footer">
   <HandNote size={36} rotate={-2}>спасибо, что заглянули - заходите ещё ~тёма</HandNote>
   <div class="social">
-    <a href={track(links.tiktok, 'footer')} target="_blank" rel="noopener" aria-label="TikTok @da_eto_tyoma"><Icon name="tiktok" /></a>
-    <a href={track(links.telegram, 'footer')} target="_blank" rel="noopener" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
+    <a href={track(links.tiktok)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="TikTok @da_eto_tyoma"><Icon name="tiktok" /></a>
+    <a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
     <a href="/contact/" aria-label="Написать мне письмо"><Icon name="mail" /></a>
   </div>
   <p class="meta">{HANDLE} · {email.filled ? <a href={email.href}>{email.display}</a> : email.display}</p>
