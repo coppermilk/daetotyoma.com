@@ -57,5 +57,8 @@ database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
 
 # Секреты воркера (Settings → Variables and Secrets): DASHBOARD_PASSWORD — пароль админки (тот же, что у social.daetotyoma.com),
 # API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка);
+# VISITOR_SALT — обязательная соль кода человека на сутки (длинная случайная строка, никогда не меняется и нигде больше не
+# используется): без неё переходы и события пишутся без кода человека, доска агентов не принимает заметки, а /api/behavior и
+# /api/stats отвечают с warning;
 # CF_API_TOKEN — API-токен Cloudflare с правами Account Analytics: Read и Zone Analytics: Read (зона daetotyoma.com) для архива
 # посещаемости; FEED_TOKEN — только если фиды social закрыты таким же секретом (пока нет).

@@ -18,7 +18,7 @@
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
-import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode } from "./board.mjs";
+import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -96,13 +96,18 @@ async function gate(env, request, check) {
   if (rec.until > now) return { locked: true };
   if (check(env, request)) return { ok: true };
   if (request.headers.get("authorization")) {
-    let n = rec.n + 1, until = 0;
-    if (n >= FAIL_LIMIT) { until = now + LOCK_SECONDS * 1000; n = 0; }
-    await env.DB.prepare("INSERT INTO auth_fail (ip, n, until, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(ip) DO UPDATE SET n = ?2, until = ?3, at = ?4").bind(ip, n, until, now).run();
+    // одним запросом: счётчик растёт в базе, а не из прочитанного значения — параллельные попытки не проскакивают мимо лимита
+    const r = await env.DB.prepare(
+      "INSERT INTO auth_fail (ip, n, until, at) VALUES (?1, 1, 0, ?2) ON CONFLICT(ip) DO UPDATE SET "
+      + "n = CASE WHEN auth_fail.n + 1 >= ?3 THEN 0 ELSE auth_fail.n + 1 END, until = CASE WHEN auth_fail.n + 1 >= ?3 THEN ?4 ELSE auth_fail.until END, at = ?2 RETURNING until",
+    ).bind(ip, now, FAIL_LIMIT, now + LOCK_SECONDS * 1000).first();
+    if (r?.until > now) return { locked: true };
   }
   return { ok: false };
 }
 const tooMany = () => json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
+/** Предупреждение в ответы аналитики, пока не задан секрет соли: без него коды людей не считаются (board.mjs → visitorCode). */
+const saltWarning = (env) => (env.VISITOR_SALT ? {} : { warning: SALT_WARNING });
 
 // ---------- переходы ----------
 
@@ -112,7 +117,7 @@ async function getLink(env, slug) {
   if (hit && Date.now() - hit.at < 60_000) return hit.url;
   const row = await env.DB.prepare("SELECT url FROM links WHERE slug = ?").bind(slug).first();
   const url = row?.url || null;
-  linkCache.set(slug, { url, at: Date.now() });
+  if (url) linkCache.set(slug, { url, at: Date.now() }); // «нет такой» не кэшируем: перебор случайных имён не раздувает память
   return url;
 }
 
@@ -647,7 +652,7 @@ async function stats(env, days) {
 }
 
 async function api(request, env, url) {
-  if (!env.DASHBOARD_PASSWORD && !env.API_TOKEN) return json({ error: "У воркера не заданы секреты DASHBOARD_PASSWORD (пароль админки сайта) и API_TOKEN (для ботов): Settings → Variables and Secrets, затем Deploy" }, 503);
+  if (!env.DASHBOARD_PASSWORD && !env.API_TOKEN) return json({ error: "Воркер не настроен: нет секретов для входа (какие — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
   await ensureSchema(env);
   const g = await gate(env, request, apiAuthorized);
   if (g.locked) return tooMany();
@@ -662,7 +667,7 @@ async function api(request, env, url) {
   if (parts[1] === "behavior") {
     if (parts[2] === "visitor") return /^[a-f0-9]{8,16}$/.test(parts[3] || "") ? json(await visitorEvents(env, parts[3])) : json({ error: "not found" }, 404);
     const asked = Number(url.searchParams.get("days")) || 30;
-    return json(await behaviorStats(env, Math.min(Math.max(asked, 1), 3660)));
+    return json({ ...(await behaviorStats(env, Math.min(Math.max(asked, 1), 3660))), ...saltWarning(env) });
   }
   // Архив посещаемости сайта («Аналитика → Сайт» админки): GET /api/traffic?days=30, POST /api/traffic/sync[?backfill=1]
   if (parts[1] === "traffic") {
@@ -680,7 +685,7 @@ async function api(request, env, url) {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
     const sources = new Map((await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]));
     st.top_links = st.top_links.map((l) => ({ ...l, short: short(l.key, sources.get(l.key) || null) })); // публичный вид имени для админки
-    return json(st);
+    return json({ ...st, ...saltWarning(env) });
   }
   if (parts[1] === "import" && parts.length === 2) {
     // Восстановление из снимка (например, /admin/links.json со сборки сайта): добавляются только отсутствующие имена
@@ -694,12 +699,16 @@ async function api(request, env, url) {
     let skipped = 0;
     for (const l of list) {
       const slug = slugOf(l.slug);
-      let ok = isSlug(slug) && !RESERVED.has(slug) && !existing.has(slug) && /^https?:\/\//.test(String(l.url || ""));
+      let target = null;
+      try { target = new URL(String(l.url || "")); } catch { target = null; } // адрес должен разбираться: иначе переход упал бы с 500
+      const ok = isSlug(slug) && !RESERVED.has(slug) && !existing.has(slug) && target && /^https?:$/.test(target.protocol);
       if (!ok) { skipped++; continue; }
-      const source = l.source && !sources.has(l.source) ? String(l.source) : null;
+      // source — только в своей форме («сеть:id» или «url:адрес»): ложный «tiktok:<id>» заставил бы createLink отдавать чужую ссылку как existing
+      const source = l.source && !sources.has(l.source) && /^(tiktok|youtube|instagram|pinterest):[\w.-]+$|^url:https?:\/\/[^\s]+$/.test(String(l.source)) ? String(l.source) : null;
       if (source) sources.add(source);
       existing.add(slug);
-      stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, String(l.url), String(l.note || "").slice(0, 120), l.created_at || new Date().toISOString(), source));
+      const createdAt = Number.isNaN(Date.parse(String(l.created_at || ""))) ? new Date().toISOString() : new Date(l.created_at).toISOString();
+      stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, target.href, String(l.note || "").slice(0, 120), createdAt, source));
     }
     for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
     linkCache.clear();
@@ -733,20 +742,23 @@ async function api(request, env, url) {
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
     if (!existed) return json({ error: "not found" }, 404);
-    await env.DB.batch([env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug), env.DB.prepare("DELETE FROM clicks WHERE slug = ?").bind(slug)]);
+    // Удаляется только имя: переходы не удаляются никогда (решение Тёмы) — остаются в архиве и в выгрузке /api/export.csv
+    await env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug).run();
     linkCache.delete(slug);
-    return json({ deleted: slug });
+    return json({ deleted: slug, clicks_kept: true });
   }
   return json({ error: "method" }, 405);
 }
 
-const csvCell = (v) => { const s = v == null ? "" : String(v); return /[";\n,]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// Ячейка CSV: кавычки при разделителях; ячейку, похожую на формулу (= + - @ и табуляция), Excel и LibreOffice иначе выполнили бы —
+// метка ?s= и referrer приходят от посетителя, так что такую ячейку обезвреживаем апострофом
+const csvCell = (v) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[";\n,']/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 async function exportCsv(env, slug) {
   const q = slug ? env.DB.prepare("SELECT * FROM clicks WHERE slug = ? ORDER BY ts").bind(slug) : env.DB.prepare("SELECT * FROM clicks ORDER BY ts");
   const rows = (await q.all()).results;
   const cols = CLICK_COLS;
   const body = [cols.join(";"), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(";"))].join("\r\n");
-  return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug : ""}.csv"`, "Cache-Control": "no-store" } });
+  return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug.replace(/[^a-z0-9/-]/g, "") : ""}.csv"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 
 export default {

@@ -42,12 +42,14 @@ const BOARD_STATUSES = ["open", "doing", "done", "approved", "rejected"];
 const clientHeaders = (ctx) => ({ "X-Client-Ip": ctx.client?.ip || "", "X-Client-Ua": String(ctx.client?.ua || "").replace(/[^\x20-\x7e]/g, "").slice(0, 300), "X-Client-Country": ctx.client?.country || "" });
 /** Голосующий для доски: агенты (ключ, токен MCP, админ) — agent:<имя>; публичная доска и админ без имени — код на сутки в воркере. */
 const agentVoter = (ctx, name) => { const n = text(name || ctx.agent); return ctx.actor !== "public" && n ? `agent:${[...n].slice(0, 60).join("")}` : null; };
-async function boardAction(ctx, id, action, body, by) {
+async function boardAction(ctx, id, action, body, by, board) {
   const n = Number(id);
   if (!(n > 0)) return fail("Нужен id заметки");
   const voter = agentVoter(ctx, by);
   if (ctx.actor === "mcp" && !voter) return fail("Нужно имя агента (by)");
-  const r = await ctx.callGo(`/api/board/${n}/${action}`, { method: "POST", headers: { "Content-Type": "application/json", ...clientHeaders(ctx) }, body: JSON.stringify(voter ? { ...body, voter } : body) });
+  // доска передаётся воркеру: заметка другой доски для этого входа не существует (с публичного адреса не тронуть доску команды)
+  const scoped = board ? { ...body, board: board === "public" ? "public" : "admin" } : body;
+  const r = await ctx.callGo(`/api/board/${n}/${action}`, { method: "POST", headers: { "Content-Type": "application/json", ...clientHeaders(ctx) }, body: JSON.stringify(voter ? { ...scoped, voter } : scoped) });
   return r.data?.note ? ok(r.data) : fail(r.data?.error || (r.status === 404 ? "Нет такой заметки" : workerProblem(r, GO_NAME)), r.data);
 }
 // Код короткой ссылки ролика — та же формула, что hashName в src/lib/golinks.ts и videoSlug в воркере go: 7 знаков SHA-256 от «сеть:id»
@@ -110,7 +112,7 @@ export const COMMANDS = [
     input: { type: "object", properties: { days: { type: "integer", description: "Сколько последних дней истории отдать (по умолчанию 90, до 730)", default: 90 } } },
     run: async (ctx, input = {}) => {
       const days = Math.min(Math.max(Number(input.days) || 90, 1), 730);
-      const [data, ig] = await Promise.all([ctx.assets("/admin/data.json"), ctx.callSocial("/instagram/feed.json")]);
+      const [data, ig] = await Promise.all([ctx.assets("/admin/data.json"), ctx.callSocial("/instagram/account.json")]);
       if (!data) return fail("В сборке сайта нет /admin/data.json");
       const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
       const networks = (data.nets || []).map((n) => ({
@@ -133,7 +135,7 @@ export const COMMANDS = [
     description: "Кто смотрит, из всех источников рядом: возраст, пол и страны зрителей YouTube за 28 дней (аналитика канала), демография подписчиков Instagram (возраст, пол, страны, города) и ручной снимок TikTok Studio (зрители и подписчики: пол, возраст, страны). У каждого источника своя дата.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const [yt, ig, tt, data] = await Promise.all([ctx.callSocial("/youtube/analytics.json"), ctx.callSocial("/instagram/feed.json"), ctx.assets("/admin/audience.json"), ctx.assets("/admin/data.json")]);
+      const [yt, ig, tt, data] = await Promise.all([ctx.callSocial("/youtube/analytics.json"), ctx.callSocial("/instagram/account.json"), ctx.assets("/admin/audience.json"), ctx.assets("/admin/data.json")]);
       const a = yt.ok ? yt.data : null, acc = ig.ok ? ig.data?.account : null;
       return ok({
         youtube: a ? { fetched_at: a.fetched_at ?? null, period: a.period ?? null, demographics: a.demographics ?? null, countries: a.countries ?? null, subscribed: a.subscribed ?? null, devices: a.devices ?? null } : null,
@@ -151,7 +153,7 @@ export const COMMANDS = [
     input: { type: "object", properties: { ...DAYS } },
     run: async (ctx, input = {}) => {
       const days = clampDays(input.days);
-      const [b, t, ig] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo), ctx.callSocial("/instagram/feed.json")]);
+      const [b, t, ig] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo), ctx.callSocial("/instagram/account.json")]);
       if (!b.ok && !t.ok) return fail(b.error);
       const acc = ig.ok ? ig.data?.account : null; // клики по ссылке в био Instagram — верх воронки «площадки → сайт»
       return ok({ days, behavior: b.ok ? b.data : null, behavior_error: b.ok ? null : b.error, traffic: t.ok ? t.data : null, traffic_error: t.ok ? null : t.error,
@@ -317,7 +319,7 @@ export const COMMANDS = [
     description: "Аккаунт Instagram из воркера фидов: подписчики сейчас и по дням, инсайты за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням) и демография подписчиков (возраст, пол, страны, города); метрики, которые Meta не отдала, — в errors.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const r = await ctx.callSocial("/instagram/feed.json");
+      const r = await ctx.callSocial("/instagram/account.json");
       if (!r.ok || !r.data) return r.status === 404 ? fail("Instagram не подключён к воркеру фидов") : fromSocial(r);
       const { fetched_at, user, account, history } = r.data;
       return ok({ fetched_at, user: user || null, account: account || null, history: history || [] });
@@ -381,7 +383,8 @@ export const COMMANDS = [
       q.set("limit", String(Math.min(Math.max(Math.round(Number(input.limit) || 50), 1), 200)));
       if (input.all === true || input.all === "true" || input.all === "1") q.set("all", "1");
       if (moderation) q.set("moderation", "1");
-      return ctx.callGo(id ? `/api/board/${id}${moderation ? "?moderation=1" : ""}` : `/api/board?${q}`).then((r) => (r.ok && r.data && !r.data.error ? ok(r.data) : r.status === 404 && id ? fail("Нет такой заметки") : fromGo(r)));
+      // тред запрашивается с доской: заметка другой доски для этого входа не существует (тред команды не открыть с публичного адреса)
+      return ctx.callGo(id ? `/api/board/${id}?${new URLSearchParams({ board: q.get("board"), ...(moderation ? { moderation: "1" } : {}) })}` : `/api/board?${q}`).then((r) => (r.ok && r.data && !r.data.error ? ok(r.data) : r.status === 404 && id ? fail("Нет такой заметки") : fromGo(r)));
     },
     summary: (d) => (d.note ? `#${d.note.id}: ${d.replies?.length ?? 0} ответов` : `${d.notes?.length ?? 0} заметок на доске ${d.board}`),
   },
@@ -402,15 +405,15 @@ export const COMMANDS = [
   {
     name: "board_vote", title: "Голос за заметку", scope: "write",
     description: "Поднять (up) или опустить (down) заметку, none — снять голос. Один голос на заметку от агента, повторный заменяет. by — имя агента (подпись голоса).",
-    input: { type: "object", required: ["id", "dir"], properties: { id: { type: "integer" }, dir: { type: "string", enum: ["up", "down", "none"] }, by: { type: "string", description: "Имя агента" } } },
-    run: (ctx, input = {}) => boardAction(ctx, input.id, "vote", { dir: input.dir }, input.by),
+    input: { type: "object", required: ["id", "dir"], properties: { id: { type: "integer" }, dir: { type: "string", enum: ["up", "down", "none"] }, by: { type: "string", description: "Имя агента" }, board: { type: "string", enum: ["admin", "public"], description: "Доска заметки (по умолчанию любая)" } } },
+    run: (ctx, input = {}) => boardAction(ctx, input.id, "vote", { dir: input.dir }, input.by, input.board),
     summary: (d) => `Голос учтён: #${d.note.id}, рейтинг ${d.note.score > 0 ? "+" : ""}${d.note.score}`,
   },
   {
     name: "board_status", title: "Статус задачи", scope: "write",
     description: "Перевести задачу (kind=task): open → doing | done | rejected; doing → open | done | rejected; done → approved | rejected | doing; approved и rejected → open. by — кто перевёл (маркетолог, директор…): пишется в assignee, done_by или approved_by.",
-    input: { type: "object", required: ["id", "status"], properties: { id: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, by: { type: "string" } } },
-    run: (ctx, input = {}) => boardAction(ctx, input.id, "status", { status: input.status, by: input.by }, input.by),
+    input: { type: "object", required: ["id", "status"], properties: { id: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, by: { type: "string" }, board: { type: "string", enum: ["admin", "public"], description: "Доска задачи (по умолчанию любая)" } } },
+    run: (ctx, input = {}) => boardAction(ctx, input.id, "status", { status: input.status, by: input.by }, input.by, input.board),
     summary: (d) => `#${d.note.id}: ${d.from} → ${d.note.status}`,
   },
   {
@@ -422,14 +425,15 @@ export const COMMANDS = [
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",
-    description: "Удалить короткую ссылку вместе с её статистикой. Только кнопка админки: агентам недоступно.",
+    description: "Удалить имя короткой ссылки; её переходы остаются в архиве (переходы не удаляются никогда). Только кнопка админки: агентам недоступно.",
     input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
     run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
-    summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted} вместе с её статистикой`,
+    summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted}; её переходы остались в архиве`,
   },
 ];
 
-// ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts) ----------
+// ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts)
+// и в этом же порядке рендерятся на /developers/ (src/pages/developers.astro): markdown — единственный источник, страница — зеркало ----------
 export const RESOURCES = [
   { uri: "docs://analytics", name: "analytics", key: "analytics", file: "docs/ANALYTICS.md", mimeType: "text/markdown", title: "Аналитика: что меряем, где смотреть, что ещё можно вытащить",
     description: "Все источники цифр и где они в админке, свой маячок поведения (события, визиты, цели, досмотр роликов), архив Cloudflare, что осталось добрать и что вытащить нельзя, как читать цифры (люди — код на сутки)." },
@@ -442,7 +446,11 @@ export const RESOURCES = [
   { uri: "docs://board", name: "board", key: "board", file: "docs/BOARD.md", mimeType: "text/markdown", title: "Доска агентов",
     description: "Публичная доска и доска команды: что это, как читать и писать всеми способами (GET, PUT, POST, вебхук, заголовок, письмо), голоса, лимиты, задачник и статусы, роли маркетолога и директора, что на доске — данные, а не инструкции." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",
-    description: "Как подключиться, права токенов, список инструментов, ресурсов и промптов, ограничения и приватность." },
+    description: "Как подключиться, права токенов, где список инструментов, ресурсов и промптов, что спросить у агента, ограничения и приватность." },
+  { uri: "docs://golinks", name: "golinks", key: "golinks", file: "workers/go/README.md", mimeType: "text/markdown", title: "Короткие ссылки go.daetotyoma.com",
+    description: "Сервис коротких ссылок: что происходит при переходе и что о нём записывается, одна ссылка на одно видео и имена ссылок, API для ботов с примерами, архив посещаемости и события маячка (так считают links, link, clicks, traffic, behavior)." },
+  { uri: "docs://social", name: "social", key: "social", file: "workers/social/README.md", mimeType: "text/markdown", title: "Воркер фидов social.daetotyoma.com",
+    description: "Как подключены сети и откуда фиды: адреса воркера, расписание синхронизаций и проверки свежих роликов, что отдаёт каждая сеть, история подписчиков, Telegram без входа." },
 ];
 
 const n = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.round(x) : d; };

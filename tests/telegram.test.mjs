@@ -65,3 +65,25 @@ test('tgRich: эмодзи, хештеги, спойлер, цитата, чис
   assert.equal(decodeEntities('a &amp;amp; b &#33; &#x1F600; &quot;x&quot; &unknown;'), 'a &amp; b ! 😀 "x" &unknown;');
   assert.deepEqual([isShortLink('https://go.daetotyoma.com/x'), isShortLink('https://daetotyoma.com/'), isShortLink('https://www.tiktok.com/@x'), isShortLink('not a url')], [true, true, false, false]);
 });
+
+test('tgRich: ломаная разметка — незакрытый и вложенный <a> не проносят onclick и javascript:', () => {
+  // незакрытый <a> с javascript: и onclick — тег исчезает, текст остаётся
+  assert.equal(tgRich('<a href="javascript:alert(1)" onclick="alert(2)">click').html, 'click');
+  // вложенный <a> с onmouseover — пересобирается только с href, закрывающие теги становятся голыми </a>
+  const nested = tgRich('<a href="https://z.com"><a href="https://y.com" onmouseover="alert(1)">z</a>');
+  assert.doesNotMatch(nested.html, /onmouseover|javascript:/);
+  for (const [, attrs] of nested.html.matchAll(/<a\b([^>]*)>/g)) assert.match(attrs, /^ href="https?:[^"]*"$/);
+  // одинокий закрывающий тег с атрибутами — просто </a>
+  assert.equal(tgRich('x</a onclick="1">').html, 'x</a>');
+  // незакрытый <a> с нормальным адресом остаётся ссылкой, но только с href
+  assert.equal(tgRich('<a href="https://ok.example/p" class="x">text').html, '<a href="https://ok.example/p">text');
+});
+
+test('ссылки превью и кнопок — только http(s): javascript: и tg:// в links не попадают', () => {
+  const block = (href) => `<div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="c/5"><div class="tgme_widget_message_text js-message_text">текст</div>
+<a class="tgme_widget_message_link_preview" href="${href}"><div class="link_preview_title">Заголовок</div></a>
+<div class="tgme_widget_message_inline_keyboard"><a class="tgme_widget_message_inline_button url_button" href="tg://resolve?domain=x"><span class="tgme_widget_message_inline_button_text">Кнопка</span></a></div>
+<time datetime="2026-11-20T00:00:00+00:00"></time></div></div>`;
+  assert.deepEqual(parseTelegramPage(block('javascript:alert(1)'), 'c').posts[0].links, []);
+  assert.deepEqual(parseTelegramPage(block('https://example.com/p'), 'c').posts[0].links.map((l) => [l.href, l.kind]), [['https://example.com/p', 'preview']]);
+});

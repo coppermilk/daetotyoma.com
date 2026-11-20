@@ -22,11 +22,42 @@ const refHostOf = (r) => { try { return r ? new URL(String(r)).hostname.replace(
 const domainOf = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
 const siteOf = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
 
-/** Хосты, события с которых принимаем: сайт, www и link на домене ссылок; локально — адреса разработки. */
+/** Хосты, события с которых принимаем: сайт, www и link на домене ссылок; адреса разработки — только при DEV=1 (.dev.vars). */
 function hostAllowed(env, host) {
   const domain = domainOf(env);
   const site = siteOf(env).replace(/^https?:\/\//, "").replace(/[/:].*$/, "").toLowerCase();
-  return host === domain || host === site || host === `www.${domain}` || host === `link.${domain}` || host === "localhost" || host === "127.0.0.1";
+  if (host === domain || host === site || host === `www.${domain}` || host === `link.${domain}`) return true;
+  return String(env.DEV || "") === "1" && (host === "localhost" || host === "127.0.0.1");
+}
+const originAllowed = (env, request) => { try { return hostAllowed(env, new URL(request.headers.get("origin") || "").hostname.toLowerCase()); } catch { return false; } };
+// Частота с одного адреса: счётчик за минуту в кэше Cloudflare дата-центра (без базы и без квот). Выше лимита — молча 204.
+const RATE_PER_MINUTE = 60;
+const rateKey = (ip, minute) => new Request(`https://events-rate.invalid/${encodeURIComponent(ip)}/${minute}`);
+async function overRate(request) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown", minute = Math.floor(Date.now() / 60_000), key = rateKey(ip, minute);
+  const hit = await caches.default.match(key).catch(() => null);
+  const n = (hit ? Number(await hit.text().catch(() => 0)) : 0) + 1;
+  await caches.default.put(key, new Response(String(n), { headers: { "Cache-Control": "public, max-age=120" } })).catch(() => {});
+  return n > RATE_PER_MINUTE;
+}
+/** Тело не больше max байт: по Content-Length до чтения, а поток — по счётчику, чтобы не буферизовать мегабайты. */
+async function readLimited(request, max) {
+  if (Number(request.headers.get("content-length") || 0) > max) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) { all.set(c, offset); offset += c.byteLength; }
+  return new TextDecoder().decode(all);
 }
 function corsHeaders(env, request) {
   const origin = request.headers.get("origin") || "";
@@ -40,16 +71,20 @@ function corsHeaders(env, request) {
  * { h: хост, p: путь, r: referrer, s: код загрузки страницы, q: хвост адреса (?s=…, utm_…), sc: экран «390x844@3»,
  *   e: [{ t: "view"|"click"|"leave"|"play", g: подпись, u: адрес, v: число }] }.
  * Ответ 204 сразу, запись — после ответа (ctx.waitUntil). Роботы, чужие хосты и мусор — молча мимо.
+ * Защита без пароля: Origin — только страницы сайта (sendBeacon и fetch его шлют всегда), тело не больше 8 КБ ещё до чтения,
+ * не больше 60 запросов в минуту с адреса (иначе скрипт за минуты выжег бы суточную квоту записей D1, и переходы по ссылкам
+ * перестали бы писаться). Отказ всегда выглядит как 204: подбирать нечего.
  */
 export async function handleEvents(request, env, ctx, helpers) {
   const headers = corsHeaders(env, request);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return new Response("method", { status: 405, headers });
   const ua = request.headers.get("user-agent") || "";
-  if (!ua || helpers.isBot(ua)) return new Response(null, { status: 204, headers });
+  if (!ua || helpers.isBot(ua) || !originAllowed(env, request)) return new Response(null, { status: 204, headers });
+  if (await overRate(request)) return new Response(null, { status: 204, headers });
   // тело читаем до ответа (после ответа поток запроса закрывается), запись в базу — уже после ответа
-  const txt = await request.text().catch(() => "");
-  ctx.waitUntil(recordEvents(txt, request, env, helpers, ua).catch(() => {}));
+  const txt = await readLimited(request, MAX_BODY).catch(() => null);
+  if (txt) ctx.waitUntil(recordEvents(txt, request, env, helpers, ua).catch((err) => console.warn("events: не записаны:", err?.message || err)));
   return new Response(null, { status: 204, headers });
 }
 
