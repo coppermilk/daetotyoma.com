@@ -9,6 +9,7 @@ const PLATFORM_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Insta
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const PERIODS = [[7, "7 дней"], [30, "30 дней"], [90, "90 дней"], [365, "год"], [3660, "всё время"]];
 const pct = (x) => (x == null ? "" : `${Math.round(x * 100)}%`);
+const bare = (u) => String(u || "").replace(/^https?:\/\//, ""); // публичный вид ссылки без схемы: tiktok.daetotyoma.com/n23x885
 
 function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null) {
   const list = items.slice(-maxBars);
@@ -91,11 +92,11 @@ export function linksList({ rows, stats, days = 30, q, host, goUrl, msg, error =
 <div class="cols"><div class="card"><h2 class="first">По часам суток</h2>${bars((st.by_hour || []).map((x) => ({ ...x, tick: String(x.h) })), (x) => `${x.h}:00`, 760, 24)}</div>
 <div class="card"><h2 class="first">День недели × час</h2>${heat(st.by_weekday_hour)}</div></div>
 ${slices(st, T.clicks)}
-<h2>Самые кликаемые ссылки</h2><div class="card">${st.top_links?.length ? `<div class="scroll"><table><tr><th>Ссылка</th><th>Куда ведёт</th><th class="num">Переходов</th><th class="num">Людей</th></tr>${st.top_links.map((l) => `<tr><td><a class="short" href="/admin/links/${esc(l.key)}">${esc(host)}/${esc(l.key)}</a></td><td>${esc(l.note || (l.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</td><td class="num"><b>${fmtN(l.n)}</b></td><td class="num muted">${fmtN(l.u)}</td></tr>`).join("")}</table></div>` : '<p class="muted">нет переходов за период</p>'}</div>` : "";
+<h2>Самые кликаемые ссылки</h2><div class="card">${st.top_links?.length ? `<div class="scroll"><table><tr><th>Ссылка</th><th>Куда ведёт</th><th class="num">Переходов</th><th class="num">Людей</th></tr>${st.top_links.map((l) => `<tr><td><a class="short" href="/admin/links/${esc(l.key)}">${esc(l.short ? bare(l.short) : `${host}/${l.key}`)}</a></td><td>${esc(l.note || (l.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</td><td class="num"><b>${fmtN(l.n)}</b></td><td class="num muted">${fmtN(l.u)}</td></tr>`).join("")}</table></div>` : '<p class="muted">нет переходов за период</p>'}</div>` : "";
 
   const table = shown.length
     ? `<div class="scroll"><table><tr><th>Короткая ссылка</th><th>Куда ведёт</th><th class="num">Сегодня</th><th class="num">7 дней</th><th class="num">Всего</th><th class="num">Людей</th><th>Откуда чаще</th><th>Страна чаще</th><th class="num">Телефон</th><th>Последний переход</th><th></th></tr>
-${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">${esc(host)}/${esc(r.slug)}</a>${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : r.source ? '<br><span class="muted">на ролик</span>' : ""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 50))}</a></td><td class="num">${fmtN(r.today || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.uniques)}</td><td>${r.top_app ? `${esc(APP_NAMES[r.top_app] || r.top_app)} <span class="muted">${pct(r.top_app_share)}</span>` : '<span class="muted">—</span>'}</td><td>${r.top_country ? `${esc(countryName(r.top_country))} <span class="muted">${pct(r.top_country_share)}</span>` : '<span class="muted">—</span>'}</td><td class="num muted">${pct(r.phone_share) || "—"}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table></div>`
+${shown.map((r) => `<tr><td><a class="short" href="/admin/links/${esc(r.slug)}">${esc(r.short ? bare(r.short) : `${host}/${r.slug}`)}</a>${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : r.source ? '<br><span class="muted">на ролик</span>' : ""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 50))}</a></td><td class="num">${fmtN(r.today || 0)}</td><td class="num">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted">${fmtN(r.uniques)}</td><td>${r.top_app ? `${esc(APP_NAMES[r.top_app] || r.top_app)} <span class="muted">${pct(r.top_app_share)}</span>` : '<span class="muted">—</span>'}</td><td>${r.top_country ? `${esc(countryName(r.top_country))} <span class="muted">${pct(r.top_country_share)}</span>` : '<span class="muted">—</span>'}</td><td class="num muted">${pct(r.phone_share) || "—"}</td><td class="muted">${when(r.last)}</td><td><form method="post" action="/admin/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`).join("\n")}</table></div>`
     : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше."}</p>`;
 
   return page("Ссылки", `<h1>Короткие ссылки</h1>
@@ -119,7 +120,8 @@ export function linkDetail({ d, host }) {
   let acc = 0;
   const lifetime = (d.lifetime || []).map((x) => { acc += x.n; return { ...x, acc }; });
   const sampleN = d.sample || 0;
-  return page(`${host}/${d.slug}`, `<h1>${esc(host)}/${esc(d.slug)}</h1>
+  const name = d.short ? bare(d.short) : `${host}/${d.slug}`;
+  return page(name, `<h1>${esc(name)}</h1>
 <p class="wrap">Ведёт на <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a>${d.note ? ` · ${esc(d.note)}` : ""} · создана ${when(d.created_at)} · <a href="/admin/links/${esc(d.slug)}.csv">переходы CSV</a> · <a href="/admin/links/">ко всем ссылкам</a></p>
 <div class="grid">
 <div class="card kpi"><b>${fmtN(d.clicks)}</b><span>переходов людей</span></div>

@@ -19,9 +19,9 @@ userbot склеивает и постит». Решения Тёмы: лент�
       "title": "Маньяк всё ещё ждёт вторую галочку",
       "cover": "https://i.ytimg.com/vi/DTt3RasPP5w/hqdefault.jpg",
       "links": {
-        "tiktok":    "https://go.daetotyoma.com/tiktok/n23x885",
-        "youtube":   "https://go.daetotyoma.com/youtube/jt5ukdv",
-        "instagram": "https://go.daetotyoma.com/instagram/zdfv3tc"
+        "tiktok":    "https://tiktok.daetotyoma.com/n23x885",
+        "youtube":   "https://youtube.daetotyoma.com/jt5ukdv",
+        "instagram": "https://instagram.daetotyoma.com/zdfv3tc"
       }
     }
   ]
@@ -110,9 +110,13 @@ tiktok:7708801898266004758 → tiktok/n23x885
   на всех роликах лент).
 - Алфавит без 0, 1, i, l, o, строчные буквы. Папки разные, поэтому совпадение возможно только внутри сети: при тысяче роликов
   вероятность порядка 1e-5; сокращатель проверяет и в этом случае берёт восемь знаков (до двенадцати).
-- Адрес — `go.daetotyoma.com/tiktok/n23x885`: по папке сразу видно, куда ведёт (решение Тёмы). То же имя работает и на домене
-  сайта, `daetotyoma.com/tiktok/n23x885`: `public/_redirects` отправляет папки сетей на go (один лишний прыжок в 302, переход
-  считается там); без прыжка — маршрутом зоны на воркер go, по желанию, в `workers/go/wrangler.toml`.
+- Адрес — `tiktok.daetotyoma.com/n23x885` (решение Тёмы «первое слово говорит, куда перейдёшь, важен только код»): сам код
+  уникален по всей базе, а слово впереди — только подсказка и необязательно. Сокращатель принимает всё: `go.daetotyoma.com/n23x885`,
+  `go.daetotyoma.com/tiktok/n23x885`, `youtube.daetotyoma.com/n23x885` (слово не то — всё равно тот ролик), `daetotyoma.com/tiktok/n23x885`
+  (`public/_redirects` сайта). Поддомены `tiktok.`, `youtube.`, `instagram.`, `pinterest.` — домены воркера go из `wrangler.toml`,
+  DNS заводит wrangler при деплое; корень такого поддомена (`tiktok.daetotyoma.com/`) ведёт на сам профиль. Вид адреса переключается
+  в двух местах: `LINK_STYLE` воркера и `data/links.json` → `short_links.style` (`subdomain` | `folder`). Любое другое слово
+  (`anything.daetotyoma.com`) потребовало бы wildcard-записи `*` и маршрута — по желанию.
 - Чужие адреса (магазин, канал, страница, QR) получают имя из бренда и четырёх знаков хеша от адреса: `amazon-k7mq`, `ozon-x2pw`.
   Что внутри адреса, не угадать, поэтому понятное имя (`mikrofon`, `afisha`) задаётся полем «Своё имя» в форме «Сократить ссылку».
 - Неизвестное имя такого вида сокращатель **сам находит среди роликов лент** по хешу и заводит ссылку (`resolveVideoSlug`), так что

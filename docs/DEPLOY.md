@@ -43,3 +43,10 @@ TikTok у воркера, см. `docs/TIKTOK.md`). Нужен Node 22.23.4 ил�
 адрес, человек получает ту же страницу (`functions/index.js` на корне подменяет `/` на `/links/` для этого хоста; канонический адрес
 остаётся `daetotyoma.com/links/`). Подключить: Cloudflare → Workers & Pages → проект сайта → Custom domains → Set up a custom domain →
 `link.daetotyoma.com` (DNS-запись Cloudflare создаст сам, зона уже у него). После этого в профилях ставить `link.daetotyoma.com`.
+
+## tiktok.daetotyoma.com и другие поддомены сетей
+
+Ссылки на ролики выглядят как `tiktok.daetotyoma.com/n23x885`: слово впереди говорит, куда ведёт, важен только код. Поддомены
+`tiktok.`, `youtube.`, `instagram.`, `pinterest.` объявлены доменами воркера go в `workers/go/wrangler.toml`; при деплое воркера
+wrangler сам создаёт DNS-записи. Если деплой с ними не пройдёт, вид адреса можно временно вернуть на `go.daetotyoma.com/tiktok/…`:
+`LINK_STYLE = "folder"` у воркера и `"style": "folder"` в `data/links.json` → `short_links`. Старые адреса работают при любом виде.

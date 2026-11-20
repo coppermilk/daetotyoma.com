@@ -259,10 +259,13 @@ MediaRow (ряд из одного-двух плееров по центру), C
   `POST /api/sync`. Решение Тёмы «в две стороны»: адрес ролика разбирается до `source` = «сеть:id» (`parseTarget`: utm, youtu.be,
   reels/reel, vm.tiktok.com, pin.it — одно видео), существующая ссылка возвращается, иначе создаётся мгновенно. **Имя ролика —
   чистая функция от сети и id** (решение Тёмы «по id, только поприятнее»): папка сети и 7 знаков SHA-256 от `source` алфавитом без
-  0/1/i/l/o — `go.daetotyoma.com/tiktok/n23x885`, `youtube/jt5ukdv`, `instagram/zdfv3tc`, `pinterest/…` (`videoSlug` в воркере
-  и `hashName`/`videoLink` в `src/lib/golinks.ts`, одна формула; при совпадении хеша с другим роликом — на знак длиннее; по папке
-  сразу видно, куда ведёт — решение Тёмы). Те же имена работают и на домене сайта: `public/_redirects` шлёт `/tiktok/*`,
-  `/youtube/*`, `/instagram/*`, `/pinterest/*` на go (можно маршрутом зоны, см. `workers/go/wrangler.toml`). Неизвестное имя такого вида воркер сам находит среди роликов лент (`resolveVideoSlug`) и заводит.
+  0/1/i/l/o — в базе `tiktok/n23x885`, `youtube/jt5ukdv`, `instagram/zdfv3tc`, `pinterest/…` (`videoSlug` в воркере и
+  `hashName`/`videoLink` в `src/lib/golinks.ts`, одна формула; код уникален по всей базе, при совпадении — на знак длиннее).
+  **Публично — `tiktok.daetotyoma.com/n23x885`** (решение Тёмы «важен только код, первое слово говорит, куда перейдёшь, и
+  необязательно»): `LINK_STYLE`/`LINK_DOMAIN` воркера и `data/links.json` → `short_links` (`subdomain` | `folder`); воркер принимает
+  любой поддомен и любое слово перед кодом или голый код (`CODE_RE`, `findByCode`, `resolveVideoSlug` по коду), корень поддомена-профиля
+  ведёт на профиль; поддомены сетей — custom domains воркера в `wrangler.toml`. `slugOfShort()` в `golinks.ts` разбирает любой вид
+  обратно в имя базы. На домене сайта `public/_redirects` шлёт `/tiktok/*`, `/youtube/*`, `/instagram/*`, `/pinterest/*` на go. Неизвестное имя такого вида воркер сам находит среди роликов лент (`resolveVideoSlug`) и заводит.
   Старые имена из названий (`tt-…`, `yt-…`) остаются работать, но основной ссылкой ролика (`source`) при создании и при `/api/sync`
   становится хешевая (`replaces`/`renamed`); «Видео» показывает у ролика все его ссылки (`linksByVideo`). Чужие адреса (магазин,
   QR, страницы) — ключ `url:`, имя из бренда и 4 знаков хеша (`amazon-k7mq`), понятное имя — полем «Своё имя» в форме

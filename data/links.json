@@ -37,5 +37,11 @@
    "subject": "Предложение для @da_eto_tyoma",
    "body": "Здравствуйте!\n\nКомпания или проект: \nЧто предлагаем (реклама, интеграция, совместный проект): \nСроки: \nБюджет: \nКак с нами связаться: \n"
   }
+ },
+ "short_links": {
+  "_help": "Короткие ссылки сайта. go — адрес сокращателя; domain и style задают публичный вид имени ролика: style \"subdomain\" → https://tiktok.daetotyoma.com/n23x885, \"folder\" → https://go.daetotyoma.com/tiktok/n23x885. Сокращатель принимает оба вида и любое слово впереди кода; то же значение стоит в workers/go/wrangler.toml → LINK_STYLE.",
+  "go": "https://go.daetotyoma.com",
+  "domain": "daetotyoma.com",
+  "style": "subdomain"
  }
 }

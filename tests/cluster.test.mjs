@@ -90,6 +90,11 @@ test('ручные правки главнее эвристик', () => {
   assert.ok(!rob.ids.includes('xcdzzzk'), 'split: YouTube отделён');
 });
 
+test('коды ссылок уникальны по всей базе: слово впереди кода не нужно для различения', () => {
+  const codes = fixture.items.map((x) => x.id);
+  assert.equal(new Set(codes).size, codes.length);
+});
+
 test('нормализация подписи и похожесть', () => {
   assert.equal(normText('тгк: @da_eto_tyoma #смешноеВидео #скетч #комедия'), 'тгк');
   assert.equal(normText('https://www.youtube.com/watch?v=VSPdvjasm20 #юмор #люблюкниги'), '');

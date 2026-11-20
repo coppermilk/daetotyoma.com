@@ -5,7 +5,16 @@ compatibility_date = "2025-09-01"
 workers_dev = false
 keep_vars = true   # переменные, заданные в панели Cloudflare (CF_ACCOUNT_ID, CF_ZONE_ID), деплой не стирает
 
-routes = [{ pattern = "go.daetotyoma.com", custom_domain = true }]
+# Домены воркера: go.daetotyoma.com — общий; tiktok./youtube./instagram./pinterest. — слово-подсказка перед кодом ролика
+# (tiktok.daetotyoma.com/n23x885, решение Тёмы «важен только код, первое слово говорит, куда перейдёшь»). Wrangler заводит
+# DNS-записи сам. Любое другое слово (anything.daetotyoma.com) потребовало бы wildcard-записи «*» и маршрута *.daetotyoma.com/*.
+routes = [
+  { pattern = "go.daetotyoma.com", custom_domain = true },
+  { pattern = "tiktok.daetotyoma.com", custom_domain = true },
+  { pattern = "youtube.daetotyoma.com", custom_domain = true },
+  { pattern = "instagram.daetotyoma.com", custom_domain = true },
+  { pattern = "pinterest.daetotyoma.com", custom_domain = true },
+]
 # Имена роликов (tiktok/<хеш> и т. д.) живут и на домене сайта: сейчас public/_redirects у Pages отправляет их сюда (302, один
 # лишний прыжок). Чтобы прыжка не было, можно добавить маршруты зоны — Workers маршруты имеют приоритет над Pages:
 #   { pattern = "daetotyoma.com/tiktok/*", zone_name = "daetotyoma.com" }, и так же для youtube, instagram, pinterest.
@@ -16,6 +25,10 @@ crons = ["0 2 * * *", "30 2 * * *"]   # 02:00 чистка записей о п�
 [vars]
 SITE_URL = "https://daetotyoma.com"
 SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: названия для имён ссылок и кнопка «Завести ссылки на все видео»
+# Публичный вид имени ролика: "subdomain" → https://tiktok.daetotyoma.com/n23x885 (нужны домены выше), "folder" →
+# https://go.daetotyoma.com/tiktok/n23x885. Принимаются всегда оба вида и любое слово впереди кода. То же — data/links.json → short_links.
+LINK_DOMAIN = "daetotyoma.com"
+LINK_STYLE = "subdomain"
 # Архив посещаемости сайта (src/traffic.mjs): site tag Web Analytics (Analytics & Logs → Web Analytics → сайт → Manage site; это же
 # значение стоит в маячке на страницах сайта). Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в
 # настройках воркера вместе с секретом CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.
