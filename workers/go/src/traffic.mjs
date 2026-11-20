@@ -86,6 +86,19 @@ async function fetchRum(env, from, to) {
   return out;
 }
 
+/** Адреса, на которые приходят, а там пусто: запросы сети с ответом 404 по путям (сэмплированная выборка, счёт взвешен). */
+async function fetchNotFound(env, from, to) {
+  const data = await graphql(env, `{ viewer { zones(filter: { zoneTag: ${q(env.CF_ZONE_ID)} }) { nf: httpRequestsAdaptiveGroups(limit: 2000, filter: { date_geq: ${q(from)}, date_leq: ${q(to)}, edgeResponseStatus: 404, requestSource: "eyeball" }, orderBy: [count_DESC]) { count avg { sampleInterval } dimensions { date clientRequestPath } } } } }`);
+  const out = {};
+  for (const g of data?.viewer?.zones?.[0]?.nf || []) {
+    const d = g.dimensions.date, p = (g.dimensions.clientRequestPath || "/").slice(0, 120);
+    if (/^\/(_astro|images|icons|cdn-cgi)\//.test(p)) continue; // мусор ботов и старые ассеты не интересны
+    (out[d] ??= {})[p] = (out[d][p] || 0) + Math.round((g.count || 0) * (g.avg?.sampleInterval || 1));
+  }
+  for (const d of Object.keys(out)) out[d] = top(out[d], 30);
+  return out;
+}
+
 /** Забрать свежие дни (и всё, что можно, если архив пуст) и сохранить; ничего не удаляется. */
 export async function syncTraffic(env) {
   if (!configured(env)) return { ok: false, error: "Не настроено: нужны CF_API_TOKEN, CF_ACCOUNT_ID, CF_ZONE_ID (и CF_SITE_TAG для Web Analytics)" };
@@ -110,6 +123,9 @@ export async function syncTraffic(env) {
   status.zone = Object.keys(zone).length;
   const rum = await attempt("Web Analytics", spansRum, fetchRum);
   status.rum = Object.keys(rum).length;
+  // 404 по путям — только к дням, у которых есть сетевая статистика (иначе затёрли бы полный день пустым)
+  const nf = await fetchNotFound(env, from(RECENT_DAYS), to).catch(() => ({}));
+  for (const d of Object.keys(nf)) if (zone[d]) zone[d].notFound = nf[d];
   const dates = [...new Set([...Object.keys(zone), ...Object.keys(rum)])].sort();
   const stmts = dates.map((d) => env.DB.prepare(
     "INSERT INTO traffic_days (date, zone, rum, fetched_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(date) DO UPDATE SET zone = COALESCE(excluded.zone, traffic_days.zone), rum = COALESCE(excluded.rum, traffic_days.rum), fetched_at = excluded.fetched_at",
@@ -145,7 +161,7 @@ export async function readTraffic(env, days = 30) {
     totals,
     top: {
       paths: sum("paths", "rum"), refs: sum("refs", "rum"), countries: sum("countries", "rum"), devices: sum("devices", "rum"), browsers: sum("browsers", "rum"),
-      zoneCountries: sum("countries", "zone"), statuses: sum("statuses", "zone"), zoneBrowsers: sum("browsers", "zone"),
+      zoneCountries: sum("countries", "zone"), statuses: sum("statuses", "zone"), zoneBrowsers: sum("browsers", "zone"), notFound: sum("notFound", "zone"),
     },
   };
 }

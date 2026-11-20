@@ -1,7 +1,7 @@
 # Воркер social.daetotyoma.com
 
-Cloudflare Worker, который подключает аккаунты Тёмы в TikTok, Instagram и Pinterest, хранит токены в KV, каждое утро
-продлевает их и обновляет ленты. Сайт при сборке забирает ленты шагами `scripts/fetch-tiktok.mjs` и
+Cloudflare Worker, который подключает аккаунты Тёмы в TikTok, YouTube, Instagram и Pinterest, хранит токены в KV, каждое утро
+продлевает их и обновляет ленты, а публичный канал Telegram читает без входа. Сайт при сборке забирает ленты шагами `scripts/fetch-tiktok.mjs` и
 `scripts/fetch-social.mjs`. Код лежит здесь, в репозитории; прежний воркер `tiktok.daetotyoma.com` (код вне репозитория)
 остаётся запасным, пока TikTok не подключён здесь.
 
@@ -9,12 +9,12 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 | --- | --- |
 | `/login/tiktok`, `/login/instagram`, `/login/pinterest` | вход через соцсеть (один раз, нажать «Разрешить») |
 | `/callback/<сеть>` | возврат от соцсети, эти адреса регистрируются в приложениях |
-| `/tiktok/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json` | ленты для сборки сайта (без токенов: «not connected») |
+| `/tiktok/feed.json`, `/youtube/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json`, `/telegram/feed.json` | ленты для сборки сайта (без токенов: «not connected»; Telegram — без входа) |
 | `/status` | итог последней синхронизации по всем сетям |
 
 Первый вошедший аккаунт становится владельцем (ключ `<platform>:owner` в KV), чужой вход отклоняется.
 Расписание: 03:00, 03:10 и 03:20 UTC одним выражением `0,10,20 3 * * *` (`crons` в `wrangler.toml`; сети разнесены по запускам
-из-за лимита запросов, группу выбирает минута). На бесплатном плане Workers не больше 5 кронов на аккаунт вместе с воркером go. После синхронизации воркер дёргает deploy hook Cloudflare Pages,
+из-за лимита запросов, группу выбирает минута: 03:00 — TikTok, Instagram и Telegram, 03:10 — Pinterest, 03:20 — YouTube). На бесплатном плане Workers не больше 5 кронов на аккаунт вместе с воркером go. После синхронизации воркер дёргает deploy hook Cloudflare Pages,
 если задан секрет `DEPLOY_HOOK_URL`, и сайт пересобирается сам.
 
 ## Деплой (один раз, с компьютера)
@@ -77,6 +77,19 @@ GitHub, секреты задаются в Settings → Variables and Secrets в
   пароля, удаление приложения из портфолио) — снова `/login/instagram`.
 - Pinterest: access-токен на 30 дней (продлевается, когда осталось меньше 7), refresh-токен на год — потом снова `/login/pinterest`.
 - Сменить аккаунт: удалить ключ `<platform>:owner` в KV (Cloudflare → Workers & Pages → KV → SOCIAL).
+
+## Telegram без входа, история подписчиков, инсайты аккаунта Instagram
+
+- **Telegram.** Публичный канал читается с веб-версии `t.me/s/<канал>` (переменная `TELEGRAM_CHANNEL` в `wrangler.toml`, без ключей
+  и входа): подписчики и три страницы последних постов с просмотрами → KV `telegram:feed`, наружу `/telegram/feed.json`, в `/status`
+  строка `telegram`, в `/refresh` — `platform=telegram`. Разбор страницы — `parseTelegramPage` в `src/lib.mjs`, тот же, что у
+  `scripts/telegram.mjs` сайта. Для тестов адрес t.me подменяется переменной `TELEGRAM_BASE`.
+- **История подписчиков.** После каждой удачной синхронизации любой сети — точка «подписчики на сегодня» в KV `<сеть>:history`
+  (до 730 точек), в ленте поле `history: [{ d, n }]`; админка сайта показывает рост за 7 дней.
+- **Аккаунт Instagram.** В ленту Instagram добавляется `account`: охват, просмотры профиля, клики по ссылке в био и подписчики по
+  дням за 30 дней (`daily`, `totals`) и демография подписчиков (`demographics` по возрасту, полу, стране и городу). Каждая метрика —
+  отдельным запросом, сбой одной попадает в `errors`, остальное живёт: Meta снимает метрики без предупреждения. Нужно право
+  `instagram_manage_insights` (уже в списке прав приложения).
 
 ## Кнопка «Обновить» и аналитика YouTube
 

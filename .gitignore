@@ -13,6 +13,7 @@ public/images/tiktok/
 src/data/instagram.json
 src/data/pinterest.json
 src/data/youtube.json
+src/data/telegram.json
 public/images/pinterest/
 workers/*/node_modules/
 workers/*/.wrangler/

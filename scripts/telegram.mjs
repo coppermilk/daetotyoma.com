@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseTelegramPage } from '../workers/social/src/lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const links = JSON.parse(fs.readFileSync(path.join(root, 'data', 'links.json'), 'utf8'));
@@ -24,29 +25,10 @@ const wantPhotos = args.includes('--photos');
 const limit = Number(args[args.indexOf('--limit') + 1]) || Infinity;
 const BASE = process.env.TELEGRAM_BASE || 'https://t.me';
 
-const decode = (s) =>
-  s.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+\n/g, '\n').trim();
-
-/** Разбор страницы t.me/s/<канал>: посты, даты, текст, фото, просмотры и ссылка «ещё». */
+// Разбор страницы — общий с воркером social (workers/social/src/lib.mjs), чтобы правило жило в одном месте
 export function parsePage(html) {
-  const posts = [];
-  for (const m of html.matchAll(/<div class="tgme_widget_message_wrap[\s\S]*?(?=<div class="tgme_widget_message_wrap|<\/section>|$)/g)) {
-    const block = m[0];
-    const id = Number(block.match(/data-post="[^"/]+\/(\d+)"/)?.[1]);
-    if (!id) continue;
-    // Только основной текст (js-message_text): у цитируемого поста класс js-message_reply_text, его пропускаем
-    const main = block.replace(/<a class="tgme_widget_message_reply[\s\S]*?<\/a>/g, '');
-    const text = decode(main.match(/<div class="tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="tgme_widget_message_|<a class="tgme_widget_message_|<\/div>)/)?.[1] ?? '')
-      .replace(/Please open Telegram to view this post|VIEW IN TELEGRAM|This media is not supported in your browser|Media is too big/g, '').trim();
-    const date = block.match(/<time[^>]*datetime="([^"]+)"/)?.[1] ?? '';
-    const photos = [...block.matchAll(/tgme_widget_message_photo_wrap[^>]*style="[^"]*background-image:url\('([^']+)'\)/g)].map((p) => p[1]);
-    const video = /tgme_widget_message_video/.test(block);
-    const views = block.match(/<span class="tgme_widget_message_views">([^<]+)<\/span>/)?.[1] ?? '';
-    posts.push({ id, date, text, photos, video, views, url: `https://t.me/${channel}/${id}` });
-  }
-  const more = html.match(/<a class="tme_messages_more[^"]*"[^>]*href="([^"]+)"/)?.[1];
-  return { posts, more: more ? more.replace(/&amp;/g, '&') : null };
+  const { posts, more } = parseTelegramPage(html, channel);
+  return { posts, more };
 }
 
 async function fetchPage(url) {

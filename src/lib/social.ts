@@ -25,10 +25,33 @@ export interface IgItem {
   shares: number | null;
   saved: number | null;
 }
+/** Точка истории подписчиков (воркер social пишет по одной в день после синхронизации). */
+export interface FollowersPoint { d: string; n: number }
+/** Инсайты аккаунта Instagram за 30 дней (Graph API): по дням, итоги, демография подписчиков; errors — метрики, которые Meta не отдала. */
+export interface IgAccount {
+  since: string;
+  until: string;
+  daily: Record<string, { d: string; n: number | null }[]>;
+  totals: Record<string, number | null>;
+  demographics: Record<string, { key: string; n: number }[]>;
+  errors: Record<string, string>;
+}
 export interface IgFeed {
   fetched_at: string | null;
   user: { id: string; username: string | null; name: string | null; followers: number | null; media_count: number | null } | null;
   items: IgItem[];
+  account?: IgAccount | null;
+  history?: FollowersPoint[];
+}
+export interface TgPost { id: number; date: string; text: string; video: boolean; photos: number; views: number | null; url: string }
+/** Канал Telegram из публичной веб-версии (воркер social, без входа): подписчики и последние посты с просмотрами. */
+export interface TgFeed {
+  fetched_at: string | null;
+  channel: string | null;
+  url?: string | null;
+  subscribers: number | null;
+  posts: TgPost[];
+  history?: FollowersPoint[];
 }
 export interface Pin {
   id: string;
@@ -59,6 +82,16 @@ const read = <T>(name: string): T | null => {
 
 export const loadInstagram = (): IgFeed | null => read<IgFeed>('instagram');
 export const loadPinterest = (): PinFeed | null => read<PinFeed>('pinterest');
+export const loadTelegram = (): TgFeed | null => read<TgFeed>('telegram');
+
+/** Рост за N дней по истории подписчиков: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
+export function growth(history: FollowersPoint[] | undefined | null, days = 7): number | null {
+  if (!history || history.length < 2) return null;
+  const last = history[history.length - 1];
+  const cutoff = new Date(Date.parse(last.d) - days * 86_400_000).toISOString().slice(0, 10);
+  const base = [...history].reverse().find((h) => h.d <= cutoff);
+  return base ? last.n - base.n : null;
+}
 
 const normTag = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
 

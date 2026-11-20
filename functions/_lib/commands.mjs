@@ -1,0 +1,260 @@
+// Реестр команд админки — единственное место, где описано, что умеет система (архитектурное решение Тёмы: админка и MCP для
+// ИИ-маркетологов стучатся в один реестр, никаких двух параллельных реализаций). Команда = имя, заголовок, описание, схема входа
+// (JSON Schema), право (read | write | admin) и исполнитель run(ctx, input) → { ok, data, error }. HTML-страница админки и
+// MCP-инструмент — два представления одной команды: роутер functions/admin/[[path]].js превращает маршрут в команду и отдаёт
+// результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
+// тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
+import { call, socialUrl, goUrl, workerProblem, GO_NAME, SOCIAL_NAME } from "./html.mjs";
+
+export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
+const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
+export const clampDays = (d) => { const n = Number(d) || 30; return PERIOD_DAYS.includes(n) ? n : Math.min(Math.max(Math.round(n), 1), 3660); };
+const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
+const ok = (data) => ({ ok: true, data });
+const fail = (error, data = null) => ({ ok: false, error, data });
+const fromGo = (r) => (r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 ? r.data.error : workerProblem(r, GO_NAME), r.data));
+const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : fail(workerProblem(r, SOCIAL_NAME), r.data));
+
+/** Контекст исполнения команды: запросы к воркерам под паролем админки, JSON сборки сайта, окружение. */
+export function context(env, request) {
+  const go = goUrl(env), social = socialUrl(env), origin = new URL(request.url).origin;
+  return {
+    env, go, social, host: go.replace(/^https?:\/\//, ""),
+    callGo: (path, init) => call(env, `${go}${path}`, init),
+    callSocial: (path, init) => call(env, `${social}${path}`, init),
+    /** JSON, собранный при сборке сайта (/admin/data.json, videos.json, posts.json, links.json, audience.json) */
+    assets: async (path) => { try { const r = await env.ASSETS.fetch(new URL(path, origin)); return r.ok ? await r.json() : null; } catch { return null; } },
+    /** открытый JSON без пароля (например /status воркера лент) */
+    fetchJson: async (url) => fetch(url, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  };
+}
+
+const text = (s) => String(s ?? "").trim();
+const lower = (s) => text(s).toLowerCase();
+// Код короткой ссылки ролика — та же формула, что hashName в src/lib/golinks.ts и videoSlug в воркере go: 7 знаков SHA-256 от «сеть:id»
+const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+async function linkCode(source) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)));
+  return Array.from(bytes.slice(0, 7), (b) => ALPHABET[b % 31]).join("");
+}
+const sourceOf = (platform, b) => (platform === "instagram" ? `instagram:${String(b?.url || "").match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1] ?? b?.id}` : `${platform}:${b?.id}`);
+
+export const COMMANDS = [
+  // ---------- чтение ----------
+  {
+    name: "overview", title: "Обзор", scope: "read",
+    description: "Состояние лент соцсетей (живое, из воркера), последняя проверка свежих роликов и сводка последней сборки сайта: ролики и подписчики по сетям, топ коротких видео на «Контенте», из чего сложились цифры главной.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const [statuses, data] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json")]);
+      return ok({ statuses, data, worker_alive: !!statuses });
+    },
+  },
+  {
+    name: "videos", title: "Видео", scope: "read",
+    description: "Все скетчи из TikTok, YouTube и Instagram на момент сборки сайта: один скетч — одна строка, копии по сетям вместе, просмотры и лайки по каждой сети и суммарно, хештеги, рубрика, год, длительность, короткие ссылки. Фильтры по подстроке, сети, году, виду; сортировка по просмотрам.",
+    input: { type: "object", properties: {
+      q: { type: "string", description: "Подстрока названия или хештега" },
+      platform: { type: "string", enum: ["tiktok", "youtube", "instagram"], description: "Только скетчи, которые есть в этой сети" },
+      year: { type: "integer", description: "Год выхода" },
+      kind: { type: "string", enum: ["short", "long"], description: "Короткие или длинные" },
+      limit: { type: "integer", description: "Сколько строк отдать (по умолчанию 50, самые популярные первыми)", default: 50 },
+    } },
+    run: async (ctx, input = {}) => {
+      const j = await ctx.assets("/admin/videos.json");
+      if (!j) return fail("В сборке сайта нет /admin/videos.json");
+      const q = lower(input.q);
+      let rows = (j.videos || []).filter((r) => (!q || lower(r.title).includes(q) || (r.tags || []).some((t) => lower(t).includes(q)))
+        && (!input.platform || (r.platforms || []).includes(input.platform)) && (!input.year || r.year === Number(input.year)) && (!input.kind || r.kind === input.kind));
+      rows = rows.slice().sort((a, b) => (b.views || 0) - (a.views || 0));
+      const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 1000);
+      return ok({ generated_at: j.generated_at, total: j.count, matched: rows.length, videos: rows.slice(0, limit) });
+    },
+  },
+  {
+    name: "video", title: "Один скетч", scope: "read",
+    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети или точному названию: цифры по сетям, копии, ссылки.",
+    input: { type: "object", properties: { id: { type: "string", description: "Код ссылки, id ролика или название" } }, required: ["id"] },
+    run: async (ctx, { id } = {}) => {
+      const j = await ctx.assets("/admin/videos.json");
+      if (!j) return fail("В сборке сайта нет /admin/videos.json");
+      const key = lower(id);
+      for (const r of j.videos || []) {
+        if (lower(r.title) === key) return ok(r);
+        for (const [platform, b] of Object.entries(r.by || {})) {
+          if (!b) continue;
+          if (lower(b.id) === key || (key.length > 6 && lower(b.url).includes(key))) return ok(r);
+          if (/^[a-z0-9]{6,12}$/.test(key) && (await linkCode(sourceOf(platform, b))) === key) return ok({ ...r, link_code: key, link_platform: platform });
+        }
+      }
+      return fail(`Скетч «${text(id)}» не найден`);
+    },
+  },
+  {
+    name: "posts_feed", title: "Посты", scope: "read",
+    description: "Лента готовых постов о роликах для Telegram (бекфил по всем скетчам): id, название, обложка, короткие ссылки по сетям, что ещё ждём. То, что читает постер.",
+    input: { type: "object", properties: { limit: { type: "integer", description: "Сколько постов, новые сверху (по умолчанию 50)", default: 50 } } },
+    run: async (ctx, input = {}) => {
+      const j = await ctx.assets("/admin/posts.json");
+      if (!j) return fail("В сборке сайта нет /admin/posts.json");
+      const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 1000);
+      return ok({ generated_at: j.generated_at, total: (j.posts || []).length, posts: (j.posts || []).slice(0, limit) });
+    },
+  },
+  {
+    name: "links_stats", title: "Переходы по коротким ссылкам", scope: "read",
+    description: "Аналитика переходов по всем коротким ссылкам за период: итоги (переходы людей, разные люди, роботы), по дням, по часам, день недели × час (Вена), срезы по сетям, приложениям-источникам, странам, городам, устройствам, ОС, браузерам, операторам, языкам, меткам размещения, сайтам-источникам, самые кликаемые ссылки.",
+    input: { type: "object", properties: { ...DAYS } },
+    run: (ctx, input = {}) => ctx.callGo(`/api/stats?days=${clampDays(input.days)}`).then(fromGo),
+  },
+  {
+    name: "links", title: "Короткие ссылки", scope: "read",
+    description: "Все короткие ссылки с накопленным портретом каждой: куда ведёт, заметка, переходы сегодня, за 7 дней и всего, разных людей, главный источник и страна с долями, доля телефонов, последний переход. Поиск по подстроке имени, заметки или адреса.",
+    input: { type: "object", properties: { q: { type: "string", description: "Подстрока имени, заметки или адреса" }, limit: { type: "integer", description: "Сколько ссылок отдать (по умолчанию все)" } } },
+    run: async (ctx, input = {}) => {
+      const r = await ctx.callGo("/api/links");
+      if (!r.ok || !r.data?.links) return fail(workerProblem(r, GO_NAME), r.data);
+      const q = lower(input.q);
+      let links = q ? r.data.links.filter((l) => `${l.slug} ${l.note} ${l.url}`.toLowerCase().includes(q)) : r.data.links;
+      const total = links.length;
+      if (input.limit) links = links.slice(0, Math.max(1, Number(input.limit)));
+      return ok({ generated_at: r.data.generated_at, total, links });
+    },
+  },
+  {
+    name: "link", title: "Одна ссылка", scope: "read",
+    description: "Полная сводка одной короткой ссылки по имени (например tiktok/n23x885, telegram или amazon-k7mq): переходы, люди, роботы, первый и последний переход, по дням и часам, «жизнь» ссылки по часам после создания, срезы по источникам, страницам сайта, меткам, странам, городам, поясам, устройствам, моделям, браузерам, операторам, языкам, последние переходы по одному.",
+    input: { type: "object", properties: { name: { type: "string", description: "Имя ссылки в базе: папка/код для ролика или своё имя" } }, required: ["name"] },
+    run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
+  },
+  {
+    name: "clicks", title: "Переходы по одному", scope: "read",
+    description: "Лента отдельных переходов по коротким ссылкам, новые сверху, с фильтрами: имя ссылки, приложение-источник, страна, сеть, код человека, с какой даты. Без роботов, если не попросить.",
+    input: { type: "object", properties: {
+      slug: { type: "string", description: "Имя ссылки" }, app: { type: "string", description: "Приложение-источник: tiktok, instagram, telegram, youtube, web, direct…" },
+      country: { type: "string", description: "Код страны, две буквы" }, platform: { type: "string", enum: ["tiktok", "youtube", "instagram", "pinterest"] },
+      visitor: { type: "string", description: "Код человека на сутки" }, since: { type: "string", description: "ISO-дата, с которой показывать" },
+      bots: { type: "boolean", description: "Включить роботов предпросмотра", default: false }, limit: { type: "integer", description: "До 1000, по умолчанию 200", default: 200 },
+    } },
+    run: (ctx, input = {}) => {
+      const p = new URLSearchParams();
+      for (const k of ["slug", "app", "country", "platform", "visitor", "since", "limit"]) if (input[k] != null && input[k] !== "") p.set(k, String(input[k]));
+      if (input.bots) p.set("bots", "1");
+      return ctx.callGo(`/api/clicks?${p}`).then(fromGo);
+    },
+  },
+  {
+    name: "links_backup", title: "Снимок ссылок", scope: "read",
+    description: "Снимок всех коротких ссылок на момент сборки сайта (имя, адрес, заметка, источник, дата) — резервная копия для POST /api/import сокращателя.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => { const j = await ctx.assets("/admin/links.json"); return j ? ok(j) : fail("В сборке сайта нет /admin/links.json"); },
+  },
+  {
+    name: "traffic", title: "Трафик", scope: "read",
+    description: "Посещаемость сайта по дням из архива Cloudflare за период: сеть (все запросы, 100 %, с роботами: запросы, просмотры страниц, уникальные адреса, байты, угрозы, страны, коды ответов, браузеры) и люди (Web Analytics: визиты, просмотры, страницы, откуда пришли, страны, устройства, браузеры), итоги и сводки.",
+    input: { type: "object", properties: { ...DAYS } },
+    run: (ctx, input = {}) => ctx.callGo(`/api/traffic?days=${clampDays(input.days)}`).then(fromGo),
+  },
+  {
+    name: "behavior", title: "Поведение на сайте", scope: "read",
+    description: "Что люди делают на страницах сайта за период (свой маячок без куки): просмотры, загрузки, люди (код на сутки), среднее и медианное время на странице, доля долиставших до половины, нажатия; по дням; страницы; кнопки и ссылки (нажатий, людей, на человека, доля зрителей страницы); откуда пришли, страны, устройства, браузеры; последние люди.",
+    input: { type: "object", properties: { ...DAYS } },
+    run: (ctx, input = {}) => ctx.callGo(`/api/behavior?days=${clampDays(input.days)}`).then(fromGo),
+  },
+  {
+    name: "visitor", title: "Один человек", scope: "read",
+    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл.",
+    input: { type: "object", properties: { code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" } }, required: ["code"] },
+    run: (ctx, { code } = {}) => (/^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : Promise.resolve(fail("Код человека — от 8 до 16 шестнадцатеричных знаков"))),
+  },
+  {
+    name: "youtube_analytics", title: "YouTube", scope: "read",
+    description: "Закрытая аналитика канала YouTube из воркера лент: канал, по дням за 90 дней (просмотры, часы, средний просмотр, подписчики, лайки, комментарии, репосты), по видео за всё время с удержанием, за 28 дней — источники трафика, устройства, страны, возраст и пол, подписчики и нет, Shorts и видео, показы обложек и CTR.",
+    input: { type: "object", properties: {} },
+    run: (ctx) => ctx.callSocial("/youtube/analytics.json").then((r) => (r.ok && r.data ? ok(r.data) : r.status === 404 ? fail("YouTube ещё не подключён к воркеру лент") : fromSocial(r))),
+  },
+  {
+    name: "telegram", title: "Telegram", scope: "read",
+    description: "Канал Telegram из воркера лент (публичная веб-версия, без входа): подписчики сейчас и по дням, последние посты с датой, текстом и просмотрами.",
+    input: { type: "object", properties: {} },
+    run: (ctx) => ctx.callSocial("/telegram/feed.json").then((r) => (r.ok && r.data ? ok(r.data) : r.status === 404 ? fail("Telegram ещё не синхронизирован воркером лент (ночью или кнопкой «Обновить»)") : fromSocial(r))),
+  },
+  {
+    name: "instagram_account", title: "Аккаунт Instagram", scope: "read",
+    description: "Аккаунт Instagram из воркера лент: подписчики сейчас и по дням, инсайты за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням) и демография подписчиков (возраст, пол, страны, города); метрики, которые Meta не отдала, — в errors.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const r = await ctx.callSocial("/instagram/feed.json");
+      if (!r.ok || !r.data) return r.status === 404 ? fail("Instagram не подключён к воркеру лент") : fromSocial(r);
+      const { fetched_at, user, account, history } = r.data;
+      return ok({ fetched_at, user: user || null, account: account || null, history: history || [] });
+    },
+  },
+  {
+    name: "audience_snapshot", title: "Снимок TikTok Studio", scope: "read",
+    description: "Ручной снимок аналитики TikTok Studio (у TikTok нет API для неё): просмотры, лайки, репосты, комментарии и просмотры профиля за 365 дней, пол, возраст и страны зрителей и подписчиков, источники трафика, дни публикаций. Дата снимка в поле source.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => { const j = await ctx.assets("/admin/audience.json"); return j ? ok(j) : fail("В сборке сайта нет /admin/audience.json"); },
+  },
+  // ---------- запись ----------
+  {
+    name: "create_link", title: "Сократить ссылку", scope: "write",
+    description: "Найти или создать короткую ссылку на адрес: ролику — имя из сети и id (одно на ролик, существующая возвращается), чужому адресу — бренд и четыре знака или своё имя. Возвращает публичный адрес (short).",
+    input: { type: "object", properties: { url: { type: "string", description: "Адрес ролика, товара, страницы" }, slug: { type: "string", description: "Своё имя (латиница, цифры, дефис), необязательно" }, note: { type: "string", description: "Заметка до 120 знаков" } }, required: ["url"] },
+    run: (ctx, input = {}) => ctx.callGo("/api/links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: text(input.url), slug: text(input.slug) || undefined, note: text(input.note) || undefined }) }).then(fromGo),
+    summary: (d, ctx) => {
+      const shown = d.short ? d.short.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${ctx.host}/${d.slug}`;
+      if (d.existing) return `На этот адрес ссылка уже есть: ${shown} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`;
+      return `${d.updated ? "Обновлена" : "Создана"} ссылка ${shown}${d.canonical ? ` (основная на этот ролик — ${ctx.host}/${d.canonical})` : ""}`;
+    },
+  },
+  {
+    name: "sync_links", title: "Завести ссылки на все видео", scope: "write",
+    description: "Бекфил: хешевое имя каждому ролику из лент TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Возвращает, сколько создано, обновлено, заменено и удалено.",
+    input: { type: "object", properties: {} },
+    run: (ctx) => ctx.callGo("/api/sync", { method: "POST" }).then(fromGo),
+    summary: (d) => {
+      const dead = Object.entries(d.feeds || {}).filter(([, okk]) => !okk).map(([p]) => p);
+      return `Роликов в лентах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет ленты: ${dead.join(", ")}` : ""}`;
+    },
+  },
+  {
+    name: "refresh", title: "Обновить ленты и пересобрать сайт", scope: "write",
+    description: "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера лент и запустить пересборку сайта; обычно 1–3 минуты.",
+    input: { type: "object", properties: { platform: { type: "string", enum: ["all", "tiktok", "youtube", "instagram", "pinterest"], default: "all" } } },
+    run: (ctx, input = {}) => ctx.callSocial("/refresh", { method: "POST", body: new URLSearchParams({ platform: text(input.platform) || "all" }) }).then((r) => (r.ok ? ok(r.data || { message: "Готово" }) : fromSocial(r))),
+    summary: (d) => d?.message || "Готово",
+  },
+  {
+    name: "traffic_sync", title: "Собрать архив посещаемости сейчас", scope: "write",
+    description: "Забрать у Cloudflare статистику сайта за последние дни в архив (сеть и Web Analytics), не дожидаясь ночного сбора.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const r = await ctx.callGo("/api/traffic/sync", { method: "POST" });
+      if (r.data?.at) return ok(r.data); // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
+      return fromGo(r);
+    },
+    summary: (d) => (d.ok ? `Собрано: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`),
+  },
+  {
+    name: "delete_link", title: "Удалить ссылку", scope: "admin",
+    description: "Удалить короткую ссылку вместе с её статистикой. Только кнопка админки: агентам недоступно.",
+    input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+    run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
+    summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted} вместе с её статистикой`,
+  },
+];
+
+export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
+
+/** Выполнить команду: всегда { ok, data, error, summary }, исключения — тоже в error. */
+export async function run(name, ctx, input = {}) {
+  const c = command(name);
+  if (!c) return { ok: false, error: `Нет команды ${name}`, data: null };
+  try {
+    const r = await c.run(ctx, input || {});
+    return { ...r, summary: r.ok && c.summary ? c.summary(r.data, ctx) : r.error || "" };
+  } catch (err) {
+    return { ok: false, error: `${c.title}: ${err?.message || err}`, data: null, summary: "" };
+  }
+}

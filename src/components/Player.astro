@@ -9,9 +9,16 @@ const { src, title, ratio = '9/16', width = ratio === '9/16' ? 325 : 560, class:
 const allow = src.includes('youtube')
   ? 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
   : 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+// Досмотр роликов на сайте (docs/ANALYTICS.md): маячок public/t.js слушает postMessage плееров TikTok и YouTube и пишет рубежи
+// 0/25/50/75/100 % под ключом data-video «сеть:id»; YouTube шлёт события только с enablejsapi=1. У Instagram такого API нет.
+const tt = src.match(/tiktok\.com\/player\/v1\/(\d+)/);
+const yt = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/);
+const ig = src.match(/instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/);
+const video = tt ? `tiktok:${tt[1]}` : yt ? `youtube:${yt[1]}` : ig ? `instagram:${ig[1]}` : undefined;
+const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}enablejsapi=1` : src;
 ---
 <div class:list={['player', className]} style={`--w: ${width}px; --ratio: ${ratio}`}>
-  <iframe src={src} title={title} loading="lazy" allow={allow} allowfullscreen></iframe>
+  <iframe src={frameSrc} title={title} loading="lazy" allow={allow} allowfullscreen data-video={video}></iframe>
 </div>
 
 <style>

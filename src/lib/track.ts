@@ -49,4 +49,4 @@ export function track(url: string | null | undefined): string {
 
 /** Политика referrer для ссылок через сокращатель: полный адрес страницы уходит только на наш же воркер (та же зона daetotyoma.com);
  *  общая политика сайта strict-origin-when-cross-origin оставила бы ему один домен, и метка размещения потерялась бы. */
-export const REFERRER = 'no-referrer-when-downgrade';
+export const REFERRER = 'no-referrer-when-downgrade' as const;

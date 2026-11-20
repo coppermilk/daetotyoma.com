@@ -17,7 +17,7 @@
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из лент social.daetotyoma.com.
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
-import { BEHAVIOR_SCHEMA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
+import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -68,6 +68,7 @@ const ensureSchema = (env) => (schemaReady ??= (async () => {
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)").run();
   // база, созданная до расширенной записи о переходе: добавить колонки (в новых базах они уже есть, ALTER тогда падает — это нормально)
   for (const col of CLICK_EXTRA) await env.DB.prepare(`ALTER TABLE clicks ADD COLUMN ${col}`).run().catch(() => {});
+  for (const col of BEHAVIOR_EXTRA) await env.DB.prepare(`ALTER TABLE events ADD COLUMN ${col}`).run().catch(() => {});
 })().catch((err) => { schemaReady = null; throw err; }));
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
@@ -190,7 +191,7 @@ function placementOf(env, ref) {
 const deviceOf = (ua) => (/ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop");
 const osOf = (ua) => (/iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое");
 // Помощники для событий маячка (behavior.mjs): тот же код человека, те же определения устройства и браузера, что у переходов
-const EVENT_HELPERS = { isBot: (ua) => BOT_RE.test(ua), visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua) };
+const EVENT_HELPERS = { isBot: (ua) => BOT_RE.test(ua), visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua), sourceApp: (ua, refHost) => sourceApp(ua, refHost), campaignOf: (url) => campaignOf(url) };
 async function visitorOf(env, request, ua) {
   const ip = request.headers.get("cf-connecting-ip") || "";
   const day = new Date().toISOString().slice(0, 10);
