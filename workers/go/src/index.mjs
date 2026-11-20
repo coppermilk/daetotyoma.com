@@ -19,6 +19,7 @@
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
+import { botOf, acceptLanguages } from "./bots.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -42,7 +43,6 @@ const publicUrl = (env, slug, origin, source = null) => {
   return `${origin}/${slug}`;
 };
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
-const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 // Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
@@ -192,7 +192,7 @@ function placementOf(env, ref) {
 const deviceOf = (ua) => (/ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop");
 const osOf = (ua) => (/iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое");
 // Помощники для событий маячка (behavior.mjs): тот же код человека, те же определения устройства и браузера, что у переходов
-const EVENT_HELPERS = { isBot: (ua) => BOT_RE.test(ua), visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua), sourceApp: (ua, refHost) => sourceApp(ua, refHost), campaignOf: (url) => campaignOf(url) };
+const EVENT_HELPERS = { isBot: (ua, acceptLanguage) => botOf(ua, acceptLanguage) === 1, visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua), sourceApp: (ua, refHost) => sourceApp(ua, refHost), campaignOf: (url) => campaignOf(url) };
 const visitorOf = (env, request, ua) => visitorCode(env, request.headers.get("cf-connecting-ip") || "", ua); // формула — в board.mjs, общая с доской
 
 async function logClick(env, request, slug) {
@@ -205,10 +205,10 @@ async function logClick(env, request, slug) {
   } catch { refHost = ""; }
   const cf = request.cf || {};
   const device = deviceOf(ua), os = osOf(ua);
-  const accept = (request.headers.get("accept-language") || "").split(",").map((x) => x.split(";")[0].trim()).filter(Boolean);
+  const accept = acceptLanguages(request.headers.get("accept-language"));
   const lang = accept[0]?.slice(0, 12) || null;
   const langs = accept.slice(0, 3).join(",").slice(0, 40) || null;
-  const bot = BOT_RE.test(ua) ? 1 : 0;
+  const bot = botOf(ua, request.headers.get("accept-language"));                                   // правило — bots.mjs
   const visitor = bot ? null : await visitorOf(env, request, ua);
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
     .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, bot,
