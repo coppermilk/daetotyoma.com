@@ -393,7 +393,7 @@ print(r.json()["short"])</code></pre>
         сайта как <code>/tiktok/feed.json</code>, <code>/youtube/feed.json</code>, <code>/instagram/feed.json</code>, <code>/pinterest/feed.json</code>,
         <code>/telegram/feed.json</code>; у каждой ленты есть <code>history</code> — подписчики по дням; состояние — <code>/status</code>.
         Когда задан секрет <code>FEED_TOKEN</code>, эти адреса требуют заголовок <code>Authorization: Bearer</code>. Кнопка «Обновить» на
-        дашборде сайта и в админке воркера делает <code>POST /refresh</code>: синхронизация и пересборка сайта.
+        админке сайта делает <code>POST /refresh</code>: синхронизация и пересборка сайта.
       </p>
       <p>
         <strong>Данные сайта.</strong> Админка <code>daetotyoma.com/admin/</code> (разделы «Обзор», «Видео», «Посты», «Ссылки», «YouTube», «Трафик», «Поведение») показывает все видео по сетям; те же данные отдаются как

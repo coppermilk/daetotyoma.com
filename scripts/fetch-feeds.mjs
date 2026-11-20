@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// Шаг сборки (prebuild, на Cloudflare Pages и локально): ленты всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
+// TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
+// Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
+// (у Pinterest ссылки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
+// Адрес воркера — SOCIAL_FEED_URL, ленту TikTok можно подменить TIKTOK_FEED_URL; если ленты закрыты секретом FEED_TOKEN,
+// тот же токен — в переменной сборки SOCIAL_FEED_TOKEN. Что с данными делают страницы — src/lib/feeds.ts и docs/FEEDS.md.
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const BASE = (process.env.SOCIAL_FEED_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
+const HEADERS = process.env.SOCIAL_FEED_TOKEN ? { Authorization: `Bearer ${process.env.SOCIAL_FEED_TOKEN}` } : {};
+const DATA_DIR = path.resolve("src/data");
+const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300 };
+const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
+
+const log = (...a) => console.log("[feeds]", ...a);
+const warn = (...a) => console.warn("[feeds] ⚠️", ...a);
+const EMPTY = {
+  tiktok: { fetched_at: null, user: null, history: [], videos: [] },
+  instagram: { fetched_at: null, user: null, items: [] },
+  pinterest: { fetched_at: null, user: null, boards: [] },
+  youtube: { fetched_at: null, channel: null, items: [] },
+  telegram: { fetched_at: null, channel: null, subscribers: null, posts: [] },
+};
+
+// ---------- TikTok: сырой формат Display API → ролики для страниц ----------
+const norm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е");
+const TAG_RE = /#[\p{L}\p{N}_]+/gu;
+const hashtags = (text) => [...new Set((String(text || "").match(TAG_RE) || []).map(norm))];
+const stripTags = (s) => String(s || "").replace(TAG_RE, "").replace(/[ \t]{2,}/g, " ").trim(); // в TikTok title — вся подпись вместе с #тегами
+const firstLine = (s) => s.split("\n").map((l) => l.trim()).find(Boolean) || "";
+const tiktokVideo = (v) => {
+  const description = v.video_description || "";
+  return {
+    id: String(v.id),
+    title: firstLine(stripTags(v.title)) || firstLine(stripTags(description)),
+    description,
+    hashtags: hashtags(`${v.title || ""} ${description}`),
+    views: v.view_count ?? 0, likes: v.like_count ?? 0, comments: v.comment_count ?? 0, shares: v.share_count ?? 0,
+    created_at: new Date((v.create_time || 0) * 1000).toISOString(),
+    duration: v.duration ?? null,
+    url: v.share_url || null,
+    embed: v.embed_link || null,
+    cover: v.cover_image_url || null, // временная ссылка TikTok: обложка поста в ленте постов, на страницах не используется
+  };
+};
+const tiktokData = (feed) => {
+  if (!Array.isArray(feed.videos)) throw new Error("в ответе нет videos");
+  const u = feed.user;
+  return {
+    fetched_at: feed.fetched_at || null,
+    user: u ? { name: u.display_name ?? null, followers: u.follower_count ?? null, likes: u.likes_count ?? null, videos: u.video_count ?? null } : null,
+    history: Array.isArray(feed.history) ? feed.history : [],
+    videos: feed.videos.map(tiktokVideo).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+  };
+};
+
+// ---------- Pinterest: картинки пинов скачать, сжать в webp, подставить адрес на сайте; уже скачанные — кэш сборки ----------
+async function savePinImages(feed) {
+  const pins = (feed.boards || []).flatMap((b) => (b.pins || []).filter((p) => p.image?.url));
+  if (!pins.length) return;
+  let sharp;
+  try { sharp = (await import("sharp")).default; } catch { warn("пакет sharp не установлен — пины не скачаны"); return; }
+  await fs.mkdir(PIN.dir, { recursive: true });
+  let fetched = 0, cached = 0, failed = 0, budget = PIN.budget;
+  const queue = [...pins];
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      const file = path.join(PIN.dir, `${p.id}.webp`);
+      const done = async () => { const m = await sharp(file).metadata(); p.image = { ...p.image, src: `${PIN.url}/${p.id}.webp`, width: m.width ?? p.image.width, height: m.height ?? p.image.height }; };
+      if (await fs.stat(file).then(() => true, () => false)) { await done(); cached++; continue; }
+      if (budget-- <= 0) { p.image.src = null; continue; }
+      try {
+        const res = await fetch(p.image.url, { signal: AbortSignal.timeout(20000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize({ width: PIN.width, withoutEnlargement: true }).webp({ quality: PIN.quality }).toFile(file);
+        await done(); fetched++;
+      } catch (err) { failed++; p.image.src = null; warn(`пин ${p.id}: ${err.message}`); }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  log(`пины: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего ${pins.length}`);
+}
+
+// ---------- все ленты ----------
+const feedUrl = (p) => (p === "tiktok" && process.env.TIKTOK_FEED_URL) || `${BASE}/${p}/feed.json`;
+const count = (p, d) => (p === "tiktok" ? d.videos.length : p === "pinterest" ? d.boards.reduce((s, b) => s + b.pins.length, 0) : p === "telegram" ? (d.posts || []).length : (d.items || []).length);
+await fs.mkdir(DATA_DIR, { recursive: true });
+for (const platform of FEEDS) {
+  const file = path.join(DATA_DIR, `${platform}.json`);
+  try {
+    const res = await fetch(feedUrl(platform), { headers: HEADERS, signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
+    let data = await res.json();
+    if (platform === "tiktok") data = tiktokData(data);
+    if (platform === "pinterest") await savePinImages(data);
+    await fs.writeFile(file, JSON.stringify(data, null, 2));
+    log(`${platform}: ${count(platform, data)} элементов, данные от ${data.fetched_at}`);
+  } catch (err) {
+    warn(`${platform}: ${err.message} — оставляю прошлые данные`);
+    try { await fs.access(file); } catch { await fs.writeFile(file, JSON.stringify(EMPTY[platform], null, 2)); }
+  }
+}

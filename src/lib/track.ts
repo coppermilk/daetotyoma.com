@@ -1,8 +1,7 @@
 import linksJson from '../../data/links.json';
 import filmJson from '../../data/film.json';
 import { sourceOfUrl, videoLink, profileLink } from './golinks';
-import { loadTikTok } from './tiktok';
-import { loadInstagram } from './social';
+import { loadTikTok, loadInstagram } from './feeds';
 import { workerFeed } from './youtube';
 
 /**

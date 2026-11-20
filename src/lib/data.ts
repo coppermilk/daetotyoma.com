@@ -7,18 +7,7 @@ import audienceJson from '../../data/audience.json';
 import filmJson from '../../data/film.json';
 import linksJson from '../../data/links.json';
 
-export interface Video {
-  playlist: string;
-  title: string;
-  views: number;
-  tiktok_id: string;
-  url: string;
-  embed: string;
-  cover: string | null;             // путь в assets/ («assets/covers/….jpg») или адрес на сайте («/images/tiktok/….webp»)
-  cover_width?: number | null;      // размеры обложки с сайта (из src/data/tiktok.json)
-  cover_height?: number | null;
-  photo_slot_immich_query: number | null;
-}
+export interface Video { playlist: string; title: string; views: number; tiktok_id: string; url: string; embed: string }
 
 export const videos: Video[] = videosJson.videos;
 export const playlistSizes: Record<string, number> = videosJson.playlists_size;
@@ -32,17 +21,17 @@ export const HANDLE = '@da_eto_tyoma';
 export const TITLE_PREFIX = 'da_eto_tyoma';
 
 /** Текст в [квадратных скобках] — то, что заполнит Тёма. */
-export const isPlaceholder = (s: string) => s.trim().startsWith('[');
+const isPlaceholder = (s: string) => s.trim().startsWith('[');
 
 /** Подпись-плейсхолдер почты, дословно как в эталоне. */
-export const EMAIL_PLACEHOLDER = '[почта для сотрудничества]';
+const EMAIL_PLACEHOLDER = '[почта для сотрудничества]';
 
 /** Почта для сотрудничества: пока не заполнена в data/links.json — показываем плейсхолдер и пустой mailto:, как в эталоне. */
 /**
  * Адрес mailto: с готовыми темой и телом письма (data/links.json → mail): почта открывается уже с вопросами, на которые
  * нужно ответить, — брендам проще написать, а Тёме проще ответить. Пробелы кодируем как %20 («+» почтовые клиенты не понимают).
  */
-export type MailKind = 'collab' | 'sketch' | 'casting' | 'manager';
+type MailKind = 'collab' | 'sketch' | 'casting' | 'manager';
 export const mailto = (addr: string, kind: MailKind = 'collab') => {
   const preset = links.mail?.[kind];
   const params = new URLSearchParams();

@@ -9,9 +9,7 @@ import MediaRow from '../components/MediaRow.astro';
 import Player from '../components/Player.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import { getImage } from 'astro:assets';
 import { film, videoById } from '../lib/data';
-import { resolveAsset } from '../lib/images';
 
 // Раскладка как у magicbymikaila.com/premieres: кадры с события, под ними ролики (настоящие плееры TikTok),
 // под ними подпись между двойными линиями.
@@ -19,12 +17,9 @@ const prada = videoById('7620482691514879254');
 const pradaBag = videoById('7580035271505349910');
 const hunger = videoById('7634568393722498326');
 const master = videoById('7631970817374440726');
-// Плеер с кадром-обложкой из assets/ (ручной список data/videos.json); сам плеер грузится по нажатию
-const tt = async (v: typeof prada) => {
-  const poster = v.cover ? await getImage({ src: resolveAsset(v.cover), width: 760, format: 'webp' }) : null;
-  return { src: `${v.embed}?autoplay=1&rel=0`, href: track(v.url), title: `TikTok: ${v.title}`, poster: poster ? { src: poster.src, width: Number(poster.attributes.width) || null, height: Number(poster.attributes.height) || null } : null };
-};
-const [pradaP, pradaBagP, hungerP, masterP] = await Promise.all([tt(prada), tt(pradaBag), tt(hunger), tt(master)]);
+// Плееры TikTok (ручной список data/videos.json)
+const tt = (v: typeof prada) => ({ src: `${v.embed}?rel=0`, title: `TikTok: ${v.title}` });
+const [pradaP, pradaBagP, hungerP, masterP] = [prada, pradaBag, hunger, master].map(tt);
 ---
 <BaseLayout
   title="Премьеры и пересказы"

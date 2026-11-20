@@ -106,7 +106,7 @@ async function ttApi(url, token, body) {
   return data.data || {};
 }
 
-// Лента в «сыром» виде Display API — в этом формате её ждёт сборка сайта (scripts/fetch-tiktok.mjs → buildData)
+// Лента в «сыром» виде Display API — в этом формате её ждёт сборка сайта (scripts/fetch-feeds.mjs)
 async function ttFeed(token) {
   const videos = [];
   let cursor;
@@ -853,7 +853,6 @@ export default {
       return json(out);
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
-    // Аналитика YouTube — для раздела «YouTube» админки сайта (пароль DASHBOARD_PASSWORD)
     if (head === "youtube" && tail === "analytics.json") {
       const gate = await dashGate(env, request);
       if (gate) return gate;

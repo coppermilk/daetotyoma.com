@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Поиск фото Тёмы в Immich по запросам №1–№12 из docs/PLAN.md (умный поиск + фильтр «Люди: Тёма»).
+ * Поиск фото Тёмы в Immich по запросам №1–№12 (список ниже в файле; номера те же, что immich у фото-слотов на страницах) (умный поиск + фильтр «Люди: Тёма»).
  *
  *   node scripts/immich.mjs people              кто есть в «Людях» Immich (проверить, что лицо названо «Тёма»)
  *   node scripts/immich.mjs search              все 12 запросов → .immich/NN-…/sheet.jpg (лист с номерами) + index.md
@@ -70,7 +70,7 @@ async function firstOk(paths, opts) {
   throw last;
 }
 
-// ---------- запросы из docs/PLAN.md ----------
+// ---------- запросы (номер = проп immich у PhotoSlot на страницах) ----------
 const QUERIES = [
   { n: 1, slug: 'portrait', title: 'Круглые портреты: главная и «Ссылки»', queries: ['close-up portrait of a young man smiling at the camera'], person: true, type: 'IMAGE' },
   { n: 2, slug: 'mask', title: 'Фото-версия аватара', queries: ['man holding a black masquerade mask in front of his face'], person: true },

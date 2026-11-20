@@ -1,5 +1,4 @@
-import { loadTikTok } from './tiktok';
-import { loadInstagram, loadPinterest } from './social';
+import { loadTikTok, loadInstagram, loadPinterest } from './feeds';
 import { cachedYouTube, fetchLongAll, fetchShorts } from './youtube';
 import { formatViews, roundStat } from './format';
 

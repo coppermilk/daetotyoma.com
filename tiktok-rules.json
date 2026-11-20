@@ -1,9 +1,0 @@
-{
-  "_help": "Подборки из ленты TikTok (см. docs/TIKTOK.md). Ролик попадает в подборку, если в его описании есть хотя бы один тег из any, все теги из all и ни одного из none; регистр и ё/е не важны. Подборка без any и all — все ролики минус none. sort: views | likes | date. limit — сколько роликов. Для роликов всех подборок при сборке скачиваются кадры-обложки (постеры плееров). top — запас для общего топа «Контента» (сам топ считает src/lib/shorts.ts с весами из data/platforms.json); events-* — ролики «Событий» по хештегам (теги те же, что в src/pages/events.astro).",
-  "collections": [
-    { "id": "top", "title": "Короткие видео", "sort": "views", "limit": 20 },
-    { "id": "events-premiere", "title": "Премьера «Yeah, It’s Inosuke»", "any": ["#inosuke", "#иноске", "#иноскэ", "#yeahitsinosuke"], "sort": "views", "limit": 2 },
-    { "id": "events-comiccon", "title": "Vienna Comic Con", "any": ["#comiccon", "#viennacomiccon", "#комиккон", "#vieco"], "sort": "views", "limit": 2 },
-    { "id": "events-halloween", "title": "Хеллоуин", "any": ["#хеллуин", "#хэллоуин", "#halloween"], "sort": "views", "limit": 2 }
-  ]
-}

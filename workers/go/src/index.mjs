@@ -73,17 +73,10 @@ const ensureSchema = (env) => (schemaReady ??= (async () => {
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const fmtN = (n) => new Intl.NumberFormat("ru-RU").format(n ?? 0);
-const when = (iso, opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) =>
-  iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const weekdayIn = (iso) => Math.max(0, WEEKDAYS.indexOf(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: TZ }).format(new Date(iso))));
 const hourIn = (iso) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: TZ }).format(new Date(iso)));
 const dayIn = (iso) => { const p = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TZ }).formatToParts(new Date(iso)); const g = (t) => p.find((x) => x.type === t).value; return `${g("year")}-${g("month")}-${g("day")}`; };
-let regionNames = null;
-try { regionNames = new Intl.DisplayNames(["ru"], { type: "region" }); } catch { regionNames = null; }
-const countryName = (code) => { if (!code) return "неизвестно"; try { return regionNames?.of(code) || code; } catch { return code; } };
-const APP_NAMES = { tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", telegram: "Telegram", youtube: "YouTube", pinterest: "Pinterest", x: "X (Twitter)", vk: "VK", web: "другие сайты", direct: "напрямую (без referrer)" };
 const DEVICE_NAMES = { phone: "телефон", tablet: "планшет", desktop: "компьютер" };
 
 const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
@@ -268,13 +261,9 @@ function authorized(env, request) {
   for (let i = 0; i < Math.max(given.length, want.length); i++) diff |= (given[i] || 0) ^ (want[i] || 0);
   return diff === 0;
 }
-const denied = (env) => env.DASHBOARD_PASSWORD
-  ? text("Нужен пароль", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' })
-  : text("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", 503);
 
 const slugOf = (s) => String(s || "").trim().toLowerCase().replace(/^\/+|\/+$/g, "");
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
-const randomSlug = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => ALPHABET[b % 31]).join("");
 /** Короткий детерминированный хвост из строки (SHA-256 → 4 знака): имена восстанавливаются заново одинаково. */
 async function shortHash(str, len = 4) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)));

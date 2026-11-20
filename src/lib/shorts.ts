@@ -2,8 +2,7 @@ import platformsJson from '../../data/platforms.json';
 import overridesJson from '../../data/merge_overrides.json';
 import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from './cluster';
 import { hashName, sourceKey } from './golinks';
-import { loadTikTok } from './tiktok';
-import { loadInstagram, igEmbedUrl } from './social';
+import { loadTikTok, loadInstagram, igEmbedUrl } from './feeds';
 import { fetchLongAll, fetchShorts } from './youtube';
 
 /**
