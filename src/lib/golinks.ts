@@ -66,6 +66,8 @@ export function slugOfShort(url: string): string | null {
     const sub = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : '';
     if (/^[a-z]+\/[a-z0-9]{6,12}$/.test(path)) return path;
     if (sub && sub !== 'go' && /^[a-z0-9]{6,12}$/.test(path)) return `${sub}/${path}`;
+    if (sub && sub !== 'go' && /^[a-z0-9]{4}$/.test(path)) return `${sub}-${path}`; // чужой адрес: amazon.daetotyoma.com/e3cs → amazon-e3cs
+    if (/^[a-z]+\/[a-z0-9]{4}$/.test(path)) return path.replace('/', '-');
     if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(path)) return path;
   } catch { /* не адрес */ }
   return null;

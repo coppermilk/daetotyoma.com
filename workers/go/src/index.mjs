@@ -28,9 +28,17 @@ const isSlug = (s) => SLUG_RE.test(s) || VIDEO_SLUG_RE.test(s);
 // LINK_STYLE = "subdomain" → https://tiktok.daetotyoma.com/n23x885, "folder" → https://go.daetotyoma.com/tiktok/n23x885.
 // Принимаются оба вида и любое слово или поддомен впереди: go.daetotyoma.com/n23x885, youtube.daetotyoma.com/n23x885 — всё один код.
 const linkDomain = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
-const publicUrl = (env, slug, origin) => {
-  const m = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
-  return m && env.LINK_STYLE === "subdomain" ? `https://${m[1]}.${linkDomain(env)}/${m[2]}` : `${origin}/${slug}`;
+// Чужие адреса (source «url:…», имя бренд-хеш amazon-e3cs) в той же форме: https://amazon.daetotyoma.com/e3cs — любое слово
+// впереди доходит до воркера через wildcard-маршрут *.daetotyoma.com/* (DNS-запись «*», см. wrangler.toml и docs/DEPLOY.md).
+const FOREIGN_RE = /^([a-z0-9-]+)-([abcdefghjkmnpqrstuvwxyz23456789]{4})$/;
+const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
+const publicUrl = (env, slug, origin, source = null) => {
+  if (env.LINK_STYLE !== "subdomain") return `${origin}/${slug}`;
+  const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
+  if (v) return `https://${v[1]}.${linkDomain(env)}/${v[2]}`;
+  const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
+  if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${linkDomain(env)}/${f[2]}`;
+  return `${origin}/${slug}`;
 };
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
 const BOT_RE = /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
@@ -637,7 +645,7 @@ async function api(request, env, url) {
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
-  const short = (s) => publicUrl(env, s, url.origin); // ролики — по LINK_STYLE (tiktok.daetotyoma.com/n23x885), остальное — go.daetotyoma.com/<имя>
+  const short = (s, source = null) => publicUrl(env, s, url.origin, source); // ролики и чужие адреса — по LINK_STYLE, своё имя — go.daetotyoma.com/<имя>
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
@@ -656,7 +664,8 @@ async function api(request, env, url) {
   if (parts[1] === "clicks" && parts.length === 2 && request.method === "GET") return json(await clicksList(env, url));
   if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
-    st.top_links = st.top_links.map((l) => ({ ...l, short: short(l.key) })); // публичный вид имени для админки
+    const sources = new Map((await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]));
+    st.top_links = st.top_links.map((l) => ({ ...l, short: short(l.key, sources.get(l.key) || null) })); // публичный вид имени для админки
     return json(st);
   }
   if (parts[1] === "import" && parts.length === 2) {
@@ -692,18 +701,18 @@ async function api(request, env, url) {
     if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
     const r = await createLink(env, body);
     if (r.error) return json({ error: r.error }, 400);
-    return json({ short: short(r.slug), ...r }, r.existing || r.updated ? 200 : 201);
+    return json({ short: short(r.slug, r.source), ...r }, r.existing || r.updated ? 200 : 201);
   }
   if (request.method === "GET" && !slug && url.searchParams.get("url")) {
     try {
       const { source, link } = await findLink(env, url.searchParams.get("url"));
-      return link ? json({ short: short(link.slug), ...link, existing: true }) : json({ error: "not found", source }, 404);
+      return link ? json({ short: short(link.slug, link.source), ...link, existing: true }) : json({ error: "not found", source }, 404);
     } catch { return json({ error: "Нужен адрес вида https://…" }, 400); }
   }
-  if (request.method === "GET" && !slug) return json({ generated_at: new Date().toISOString(), links: (await linkRows(env)).map((r) => ({ short: short(r.slug), ...r })) });
+  if (request.method === "GET" && !slug) return json({ generated_at: new Date().toISOString(), links: (await linkRows(env)).map((r) => ({ short: short(r.slug, r.source), ...r })) });
   if (request.method === "GET" && slug) {
     const summary = await linkSummary(env, slug);
-    return summary ? json({ short: short(slug), ...summary }) : json({ error: "not found" }, 404);
+    return summary ? json({ short: short(slug, summary.source), ...summary }) : json({ error: "not found" }, 404);
   }
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
@@ -732,6 +741,8 @@ export default {
     // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
     const host = url.hostname.toLowerCase();
     const word = host.endsWith(`.${linkDomain(env)}`) ? host.slice(0, -linkDomain(env).length - 1) : "";
+    // Wildcard-маршрут *.daetotyoma.com/* ловит и поддомены сайта (link., www.): их отдаём origin'у как есть
+    if (word && (env.PASS_HOSTS || "link,www").split(",").map((x) => x.trim()).includes(word)) return fetch(request);
     if (path === "/") {
       if (word && word !== "go" && profileUrl(env, word)) {
         await ensureSchema(env);
@@ -758,11 +769,18 @@ export default {
     let slug = path.slice(1).toLowerCase();
     const parts = slug.split("/");
     const code = parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1]) ? parts[1] : parts.length === 1 && CODE_RE.test(parts[0]) ? parts[0] : null;
-    if (!isSlug(slug) && !code) return notFound(env);
+    // чужой адрес в поддоменной форме: amazon.daetotyoma.com/e3cs или go.daetotyoma.com/amazon/e3cs → имя amazon-e3cs (слово — подсказка)
+    const foreign = parts.length === 2 && WORD_RE.test(parts[0]) && FOREIGN_CODE_RE.test(parts[1]) ? { word: parts[0], code: parts[1] }
+      : parts.length === 1 && word && WORD_RE.test(word) && FOREIGN_CODE_RE.test(parts[0]) ? { word, code: parts[0] } : null;
+    if (!isSlug(slug) && !code && !foreign) return notFound(env);
     await ensureSchema(env);
     if (!(isSlug(slug) && (await getLink(env, slug)))) {
       if (isSlug(slug) && profileUrl(env, slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
       else if (code) slug = (await findByCode(env, code)) || (await resolveVideoSlug(env, code).catch(() => null)) || slug;
+      if (foreign && (!isSlug(slug) || !(await getLink(env, slug)))) {
+        const exact = `${foreign.word}-${foreign.code}`;
+        slug = (await getLink(env, exact)) ? exact : (await env.DB.prepare("SELECT slug FROM links WHERE slug LIKE ?").bind(`%-${foreign.code}`).first())?.slug || slug;
+      }
       if (!isSlug(slug) || !(await getLink(env, slug))) return notFound(env);
     }
     return redirect(request, env, ctx, slug);

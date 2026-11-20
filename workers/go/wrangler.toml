@@ -14,6 +14,10 @@ routes = [
   { pattern = "youtube.daetotyoma.com", custom_domain = true },
   { pattern = "instagram.daetotyoma.com", custom_domain = true },
   { pattern = "pinterest.daetotyoma.com", custom_domain = true },
+  # Любое слово впереди кода (amazon.daetotyoma.com/e3cs, podcast.daetotyoma.com/n23x885, кириллица через punycode): wildcard-маршрут.
+  # Ему нужна DNS-запись «*» (A 192.0.2.1, Proxied) — её заводит Тёма в Cloudflare, wrangler для маршрутов DNS не создаёт.
+  # Поддомены сайта (link., www.) маршрут тоже ловит, воркер отдаёт их origin'у как есть (PASS_HOSTS).
+  { pattern = "*.daetotyoma.com/*", zone_name = "daetotyoma.com" },
 ]
 # Имена роликов (tiktok/<хеш> и т. д.) живут и на домене сайта: сейчас public/_redirects у Pages отправляет их сюда (302, один
 # лишний прыжок). Чтобы прыжка не было, можно добавить маршруты зоны — Workers маршруты имеют приоритет над Pages:
@@ -28,6 +32,7 @@ SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: на
 # Публичный вид имени ролика: "subdomain" → https://tiktok.daetotyoma.com/n23x885 (нужны домены выше), "folder" →
 # https://go.daetotyoma.com/tiktok/n23x885. Принимаются всегда оба вида и любое слово впереди кода. То же — data/links.json → short_links.
 LINK_DOMAIN = "daetotyoma.com"
+PASS_HOSTS = "link,www"   # поддомены, которые wildcard-маршрут должен пропускать на сайт (Pages), а не обрабатывать
 LINK_STYLE = "subdomain"
 # Архив посещаемости сайта (src/traffic.mjs): site tag Web Analytics (Analytics & Logs → Web Analytics → сайт → Manage site; это же
 # значение стоит в маячке на страницах сайта). Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в
