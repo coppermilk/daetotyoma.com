@@ -26,7 +26,9 @@ routes = [
 ]
 
 [triggers]
-crons = ["0 2 * * *", "30 2 * * *"]   # 02:00 чистка записей о попытках входа (переходы не удаляются никогда); 02:30 архив посещаемости сайта
+# 02:30 — чистка записей о попытках входа (переходы не удаляются никогда), затем архив посещаемости сайта. Один cron на всё:
+# бесплатный план Workers — не больше 5 кронов на аккаунт вместе с воркером social (у него три).
+crons = ["30 2 * * *"]
 
 [vars]
 SITE_URL = "https://daetotyoma.com"
@@ -35,10 +37,12 @@ SOCIAL_URL = "https://social.daetotyoma.com"   # ленты роликов: на
 # Домен — то же, что в data/links.json → short_links.
 LINK_DOMAIN = "daetotyoma.com"
 PASS_HOSTS = "link,www,social"   # поддомены других сервисов (Pages, воркер social): wildcard-маршрут пропускает их как есть, а не обрабатывает
-# Архив посещаемости сайта (src/traffic.mjs): site tag Web Analytics (Analytics & Logs → Web Analytics → сайт → Manage site; это же
-# значение стоит в маячке на страницах сайта). Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в
-# настройках воркера вместе с секретом CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.
-CF_SITE_TAG = "56b537981d0347da889948471fb90d42"
+# Архив посещаемости сайта (src/traffic.mjs): site tag Web Analytics сайта Pages (daetotyoma-com.pages.dev + daetotyoma.com).
+# Это НЕ токен маячка со страниц (56b5…): по токену GraphQL отдаёт пусто. Site tag — последняя часть адреса страницы
+# Web Analytics → сайт → Manage site (…/web-analytics/edit/<site tag>) или поле site_tag в API rum/site_info.
+# Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в настройках воркера вместе с секретом
+# CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.
+CF_SITE_TAG = "6d29808ecdb24557acfb0841c27219ef"
 # Постоянные имена для соцсетей и профилей (те же адреса, что в data/links.json сайта): go.daetotyoma.com/tiktok, /telegram,
 # /youtube, /letterboxd — сайт ведёт на соцсети через них с меткой ?s=страница, и переходы с сайта видны в разделе «Ссылки».
 # Имя из списка заводится само при первом переходе. Сменился адрес профиля — поправить здесь и в data/links.json.

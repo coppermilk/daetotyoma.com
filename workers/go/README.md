@@ -101,7 +101,8 @@ curl -X POST https://go.daetotyoma.com/api/links \
 Create Token → Custom token) с правами **Account · Account Analytics · Read** и **Zone · Analytics · Read** для зоны daetotyoma.com и
 больше ничего; переменные `CF_ACCOUNT_ID` и `CF_ZONE_ID` (страница домена → Overview → справа «API»; задаются там же, в панели воркера — `keep_vars`
 в `wrangler.toml` не даёт деплою их стереть); `CF_SITE_TAG` — Site tag из
-Web Analytics (Analytics & Logs → Web Analytics → сайт → Manage site), он же токен маячка, уже стоит в `wrangler.toml`. Без них
+Web Analytics сайта Pages (последняя часть адреса Analytics & Logs → Web Analytics → сайт → Manage site), уже стоит в `wrangler.toml`;
+это не токен маячка со страниц — по токену данных нет. Без них
 раздел показывает инструкцию, всё остальное у воркера работает как прежде.
 
 ## Постоянные имена для соцсетей (PROFILES)
@@ -127,7 +128,7 @@ cron'ом). Переходы по ссылкам это не затрагива�
    deploy command `npx wrangler deploy`. Домен `go.daetotyoma.com` воркер подключит сам из `wrangler.toml` (`custom_domain`).
 3. Секреты (Settings → Variables and Secrets → Add → Secret): `DASHBOARD_PASSWORD` — тот же пароль, что у `social.daetotyoma.com`;
    `API_TOKEN` — для ботов (см. выше); `CF_API_TOKEN` и переменные `CF_ACCOUNT_ID`, `CF_ZONE_ID` — для архива посещаемости (см. выше).
-   Cron из `wrangler.toml` (02:00 чистка записей о попытках входа, 02:30 архив посещаемости) включится сам.
+   Cron из `wrangler.toml` (02:30: чистка записей о попытках входа, затем архив посещаемости) включится сам.
 4. Открыть `https://daetotyoma.com/admin/links`, создать первую ссылку, перейти по ней и убедиться, что переход появился.
 
 Локально: `cd workers/go && npx wrangler dev` (пароль берётся из `.dev.vars`, файл в .gitignore, база — локальная в `.wrangler/`).

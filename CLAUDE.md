@@ -238,7 +238,7 @@ MediaRow (ряд из одного-двух плееров по центру), C
   склеено не по тексту. Постер (userbot Тёмы в репозитории minion2) читает ленту раз в минуту и публикует новые `id`, при первом
   запуске считает бекфил опубликованным; набросок модуля — в `docs/ANNOUNCE.md`. Свежие ролики узнаёт воркер social по расписанию
   (`FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` в `wrangler.toml`, `parseSlots`/`inSlot` в `src/lib.mjs`, cron `*/5 15-20 * * 1,4` и
-  `0 * * * *`): первая страница каждой сети, только id, новый id → синхронизация сети и пересборка сайта; последняя проверка — `fresh`
+  `0 * * * *`; ночные синхронизации 03:00/03:10/03:20 — одно выражение `0,10,20 3 * * *`, группу сетей выбирает минута запуска): первая страница каждой сети, только id, новый id → синхронизация сети и пересборка сайта; последняя проверка — `fresh`
   в `/status` и строка в «Обзоре».
 - Instagram и Pinterest (`docs/SOCIAL.md`), а также TikTok: воркер `workers/social/` (деплой wrangler'ом в Cloudflare Тёмы, адрес
   `social.daetotyoma.com`) хранит токены в KV и отдаёт `/instagram/feed.json`, `/pinterest/feed.json`; шаг сборки
@@ -292,14 +292,15 @@ MediaRow (ряд из одного-двух плееров по центру), C
   (`/admin/links.json`, `src/pages/admin/links.json.ts`) и `POST /api/import`. **Переходы не удаляются никогда** (решение Тёмы),
   cron чистит только `auth_fail`. Раздел про ссылки есть в `/privacy/`, инструкция — `/developers/`.
   Тот же воркер хранит **архив посещаемости сайта** (`workers/go/src/traffic.mjs`, решение Тёмы «никакие данные не потерять, сто
-  процентов»): cron `30 2 * * *` и `POST /api/traffic/sync` забирают у Cloudflare GraphQL Analytics `httpRequests1dGroups` зоны
+  процентов»): cron `30 2 * * *` (он же чистит `auth_fail`; у go один cron, у social три — лимит бесплатного плана 5 кронов на
+  аккаунт, новый cron только с этой оглядкой) и `POST /api/traffic/sync` забирают у Cloudflare GraphQL Analytics `httpRequests1dGroups` зоны
   (запросы, просмотры страниц, уникальные адреса, байты, угрозы, страны, коды ответов, браузеры — 100 % без сэмплирования) и
   `rumPageloadEventsAdaptiveGroups` Web Analytics (визиты и просмотры людей, страницы, referrer-хосты, страны, устройства, браузеры)
   и пишут по дням в таблицу D1 `traffic_days` (JSON на день, upsert с COALESCE — старое не затирается пустым, удаления нет; статус
   последнего сбора в `meta`). При пустом архиве — всё, что отдаёт Cloudflare (сеть до 365 дней, Web Analytics до 30; при отказе
   окно сужается), дальше каждую ночь последние 3 дня. Нужны секрет `CF_API_TOKEN` (Account Analytics Read + Zone Analytics Read) и
   переменные `CF_ACCOUNT_ID`, `CF_ZONE_ID` (задаются в панели воркера; `keep_vars = true` в `wrangler.toml`, чтобы деплой их не стирал)
-  и `CF_SITE_TAG` (в `wrangler.toml`; site tag Web Analytics = токен маячка). `GET /api/traffic?days=N`
+  и `CF_SITE_TAG` (в `wrangler.toml`; site tag Web Analytics сайта Pages, **не** токен маячка — по токену GraphQL отдаёт пусто). `GET /api/traffic?days=N`
   отдаёт дни, итоги и сводные разбивки за окно; для тестов адрес API подменяется `CF_API_BASE`.
 - Страница для разработчиков `/developers/` (`src/pages/developers.astro`; в меню сайта нет, `noindex`, не в карте сайта, без пароля;
   свёрстана в общей оболочке админки как её раздел «Разработчикам»): сокращатель
