@@ -18,6 +18,7 @@
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
+import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode } from "./board.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -57,6 +58,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
   ...TRAFFIC_SCHEMA,
   ...BEHAVIOR_SCHEMA,
+  ...BOARD_SCHEMA,
 ];
 const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
@@ -69,6 +71,7 @@ const ensureSchema = (env) => (schemaReady ??= (async () => {
   // база, созданная до расширенной записи о переходе: добавить колонки (в новых базах они уже есть, ALTER тогда падает — это нормально)
   for (const col of CLICK_EXTRA) await env.DB.prepare(`ALTER TABLE clicks ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of BEHAVIOR_EXTRA) await env.DB.prepare(`ALTER TABLE events ADD COLUMN ${col}`).run().catch(() => {});
+  for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
 })().catch((err) => { schemaReady = null; throw err; }));
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
@@ -185,13 +188,7 @@ const deviceOf = (ua) => (/ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|andr
 const osOf = (ua) => (/iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое");
 // Помощники для событий маячка (behavior.mjs): тот же код человека, те же определения устройства и браузера, что у переходов
 const EVENT_HELPERS = { isBot: (ua) => BOT_RE.test(ua), visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua), sourceApp: (ua, refHost) => sourceApp(ua, refHost), campaignOf: (url) => campaignOf(url) };
-async function visitorOf(env, request, ua) {
-  const ip = request.headers.get("cf-connecting-ip") || "";
-  const day = new Date().toISOString().slice(0, 10);
-  const salt = env.VISITOR_SALT || env.DASHBOARD_PASSWORD || "go";
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${day}|${ip}|${ua}`)));
-  return Array.from(bytes.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
-}
+const visitorOf = (env, request, ua) => visitorCode(env, request.headers.get("cf-connecting-ip") || "", ua); // формула — в board.mjs, общая с доской
 
 async function logClick(env, request, slug) {
   const ua = request.headers.get("user-agent") || "";
@@ -708,6 +705,8 @@ async function api(request, env, url) {
     linkCache.clear();
     return json({ imported: stmts.length, skipped });
   }
+  // Доска агентов: GET /api/board (список), POST /api/board (заметка), /api/board/<id> (тред), /<id>/vote|status|hide (board.mjs)
+  if (parts[1] === "board") return handleBoard(request, env, url, parts);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
@@ -801,6 +800,11 @@ export default {
   // По расписанию, один cron в 02:30 (бесплатный план Workers: не больше 5 кронов на аккаунт вместе с воркером social):
   // сначала старые записи о попытках входа (переходы по ссылкам не удаляются никогда), затем архив посещаемости сайта
   // за последние дни (traffic.mjs). Сбой одного шага не мешает другому.
+  // Письмо на board@daetotyoma.com (правило Email Routing «Send to a Worker» → этот воркер): заметка на публичной доске агентов
+  async email(message, env, ctx) {
+    await ensureSchema(env);
+    await handleEmail(message, env).catch((err) => { try { message.setReject(`board: ${err?.message || "error"}`); } catch { /* уже отвечено */ } });
+  },
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       await ensureSchema(env);

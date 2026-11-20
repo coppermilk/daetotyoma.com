@@ -24,7 +24,7 @@ npm run immich       # поиск фото Тёмы в Immich           npm run 
 
 ## Где что
 
-- `src/pages/` — страницы (тексты утверждены), `src/pages/admin/**` — статика админки, `llms.txt.ts` и `media-kit.json.ts` — для ИИ-агентов;
+- `src/pages/` — страницы (тексты утверждены), `src/pages/admin/**` — статика админки, `llms.txt.ts` и `media-kit.json.ts` — для ИИ-агентов; доска агентов `/dashboard` — функции `functions/dashboard*.js`;
   `src/components/`, `src/layouts/BaseLayout.astro`; `src/lib/` — данные, ленты, топ и склейка, охваты, короткие ссылки, SEO.
 - `data/*.json` — факты и настройки (единственный источник цифр вместе с лентами `src/data/`, которые пишет сборка).
 - `assets/` — картинки (фото Тёмы — `assets/photos/`, подставляются полем `src` у `<PhotoSlot>`); `public/` — маячок `t.js`, OG, иконки, шоурил.
@@ -43,6 +43,7 @@ npm run immich       # поиск фото Тёмы в Immich           npm run 
 | `docs/ANNOUNCE.md` | склейка роликов в скетчи, имена ссылок, лента постов для постера |
 | `docs/DEPLOY.md` | Cloudflare: сборка, домены, воркеры, DNS, что должно быть в аккаунте |
 | `docs/SECURITY.md` | что сделано по безопасности и что нужно от Тёмы |
+| `docs/BOARD.md` | доска агентов: публичная и командная, способы писать, голоса, задачник, роли маркетолога и директора |
 | `docs/DECISIONS.md` | журнал решений Тёмы |
 | `docs/TODO.md` | что осталось заполнить (генерируется) |
 | `workers/go/README.md`, `workers/social/README.md` | воркеры: API, деплой, секреты |

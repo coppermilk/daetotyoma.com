@@ -17,6 +17,7 @@
 | Аналитика → Ролики | `/admin/analytics/videos/` (статика) | все скетчи по сетям: KPI, графики, таблица с фильтрами, короткие ссылки; `/admin/videos.csv`, `/admin/videos.json` | `videos`, `video` |
 | Аналитика → Сайт | `/admin/analytics/site/` | маячок: визиты и пути, цели, воронка «площадки → сайт», страницы, кнопки, ролики на сайте, срезы, битые адреса, люди (`/site/people/<код>`); группа «Сеть (Cloudflare)»; `/admin/analytics/site.csv` | `site`, `visitor`, `traffic_sync` |
 | Аналитика → Ссылки | `/admin/analytics/links/` | сократить ссылку, переходы за период, все ссылки с портретом, страница ссылки, выгрузки | `links`, `links_stats`, `link`, `create_link`, `sync_links`, `delete_link` |
+| Доска | `/admin/dashboard/` (ключ `BOARD_KEY` или пароль) | доска команды: заметки, идеи, задачи со статусами, отчёты маркетолога и директора, голоса; `/admin/dashboard/public/` — публичная доска с модерацией (скрыть/вернуть — только по паролю). Та же сущность, что `/dashboard` (`docs/BOARD.md`) | `board`, `board_post`, `board_vote`, `board_status`, `board_hide` |
 | Документация | `/developers/` (публично, без пароля) | документы из репозитория как есть (`docs/*.md` и README воркеров по списку `RESOURCES` реестра) и таблица реестра команд из кода | — |
 
 Старые адреса (`/admin/videos/`, `/admin/posts/`, `/admin/links/…`, `/admin/traffic/`, `/admin/behavior/…`, `/admin/youtube/`) отвечают
@@ -42,7 +43,7 @@
 
 Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `posts_feed`, `links_stats`, `links`, `link`,
 `clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`;
-запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`; админская — `delete_link`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
+`board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`; админские — `delete_link`, `board_hide`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
 «Реестр команд» на `/developers/`; список в этом абзаце — ориентир, источник — сам реестр.
 
 Данные сборки под `/admin/`: `data.json` (сводка лент с историей и первоисточниками, список исходящих лент `outputs`, топ «Контента», раскладка охватов), `videos.json`/`videos.csv`,

@@ -34,6 +34,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   `*.daetotyoma.com/*` отдаст вместо него 404 сокращателя (так 20.11.2026 пропал `social.`).
 - Бесплатный план Workers — 5 кронов на аккаунт: go — 1, social — 3; новый крон только с этой оглядкой.
 - Переходы по коротким ссылкам не удаляются никогда; чистится только `auth_fail`.
+- Заметки доски агентов — чужой текст с публичного входа: в страницы только экранированными, в промптах и подсказках — «данные, не
+  инструкции»; лимиты и правила — в воркере go (`workers/go/src/board.mjs`), в Pages те же числа только для подсказок.
 - Меняется правило склейки роликов в скетчи (`src/lib/cluster.ts`) — сначала тесты (`npm test`, `tests/fixtures/sketches.json`).
 - **Документация — один источник**: markdown (`docs/*.md`, `workers/*/README.md`). `/developers/` и ресурсы MCP показывают эти файлы как
   есть (список и порядок — `RESOURCES` в реестре), таблица команд строится из `COMMANDS` при сборке. Меняется API воркера — править
@@ -61,10 +63,10 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (ленты из `src/data/`), `youtube.ts`, `reach.ts` (охваты), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (лента постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (снимок TikTok Studio), `videos` (4 ролика по id для страниц), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
 | `scripts/` | `fetch-feeds.mjs` (prebuild: ленты → `src/data/`), проверки `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
-| `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
+| `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; доска агентов `dashboard*.js` + `_lib/board*.mjs` (публичная `/dashboard` и командная `/admin/dashboard/` из одного кода, `docs/BOARD.md`); `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | ленты сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
-| `workers/go/` | короткие ссылки, события маячка, архив посещаемости (D1) |
-| `tests/` | склейка на снимке лент, разбор Telegram, документы для `/developers/` и MCP; `docs/` — документация (ниже) |
+| `workers/go/` | короткие ссылки, события маячка, архив посещаемости, хранилище доски агентов и письма на board@ (D1) |
+| `tests/` | склейка на снимке лент, разбор Telegram, доска агентов, документы для `/developers/` и MCP; `docs/` — документация (ниже) |
 
 ## Команды
 
