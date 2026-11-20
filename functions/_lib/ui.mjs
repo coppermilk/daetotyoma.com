@@ -79,9 +79,9 @@ export function line(points, label, { width = 760, height = 120 } = {}) {
 
 // ---------- таблицы ----------
 const keyOf = (r) => (r.key !== undefined ? r.key : r.k);
-/** Таблица долей: строки { key | k, n, u? } (u — разных людей), total — знаменатель долей, limit строк. */
+/** Таблица долей: строки { key | k, n, u? } (u — разных людей), total — знаменатель долей, limit строк; полоса — от самой большой строки (порядок строк любой). */
 export const topTable = (rows, nameOf, total, label, limit = 12, unit = "Переходов") => rows?.length
-  ? `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th>${rows[0].u != null ? '<th class="num">Людей</th>' : ""}<th class="fill"></th></tr>${rows.slice(0, limit).map((r) => `<tr><td>${esc(nameOf(keyOf(r)))}</td><td class="num">${fmtN(r.n)} <span class="muted">${total ? Math.round((100 * r.n) / total) : 0}%</span></td>${r.u != null ? `<td class="num muted">${fmtN(r.u)}</td>` : ""}<td class="fill"><span style="width:${Math.max(2, Math.round((100 * r.n) / rows[0].n))}%"></span></td></tr>`).join("")}</table>`
+  ? ((max) => `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th>${rows[0].u != null ? '<th class="num">Людей</th>' : ""}<th class="fill"></th></tr>${rows.slice(0, limit).map((r) => `<tr><td>${esc(nameOf(keyOf(r)))}</td><td class="num">${fmtN(r.n)} <span class="muted">${total ? Math.round((100 * r.n) / total) : 0}%</span></td>${r.u != null ? `<td class="num muted">${fmtN(r.u)}</td>` : ""}<td class="fill"><span style="width:${Math.max(2, Math.round((100 * r.n) / max))}%"></span></td></tr>`).join("")}</table>`)(Math.max(...rows.map((r) => r.n || 0)) || 1)
   : '<p class="muted">нет данных</p>';
 /** Таблица долей, где знаменатель — сумма строк (срезы архива Cloudflare и аудитории). */
 export const shareTable = (rows, label, unit, nameOf = (k) => k, limit = 15) => topTable(rows, nameOf, (rows || []).reduce((s, r) => s + (r.n || 0), 0), label, limit, unit);
