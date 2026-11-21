@@ -1,33 +1,33 @@
 {
- "as_of": "2026-11-20T12:07:20.978Z",
+ "as_of": "2026-11-21T03:00:48.884Z",
  "stale": false,
  "followers": {
-  "total": 31043,
+  "total": 31047,
   "by": {
    "tiktok": 18916,
    "youtube": 10900,
-   "instagram": 940,
+   "instagram": 944,
    "telegram": 287
   }
  },
  "views": {
-  "all_time": 11296233,
+  "all_time": 11306874,
   "by": {
-   "tiktok": 9387067,
-   "youtube": 1092224,
-   "instagram": 816942
+   "tiktok": 9388119,
+   "youtube": 1099090,
+   "instagram": 819665
   },
-  "year": 6583941,
+  "year": 6594004,
   "year_by": {
-   "tiktok": 5209278,
-   "youtube": 566644,
-   "instagram": 808019
+   "tiktok": 5210247,
+   "youtube": 573063,
+   "instagram": 810694
   }
  },
  "engagement_year": {
-  "likes": 740251,
-  "shares": 90146,
-  "comments": 4746,
+  "likes": 740988,
+  "shares": 90213,
+  "comments": 4750,
   "videos": 233
  },
  "videos": {
@@ -42,19 +42,19 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 395487
+    "views": 395507
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 383907
+    "views": 383909
    },
    "7580035271505349910": {
     "net": "tiktok",
     "title": "«А почему мне до сих пор не принесли сумку?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
-    "views": 158900
+    "views": 158902
    },
    "7620482691514879254": {
     "net": "tiktok",
@@ -101,28 +101,28 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-11-20T20:30:34.401Z",
+   "fetched_at": "2026-11-21T03:00:48.884Z",
    "items": 179
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-11-20T12:07:20.978Z",
+   "fetched_at": "2026-11-21T03:21:08.049Z",
    "items": 181
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-11-20T12:20:41.156Z",
+   "fetched_at": "2026-11-21T03:01:14.296Z",
    "items": 160
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-11-20T14:38:20.756Z",
+   "fetched_at": "2026-11-21T03:01:23.065Z",
    "items": 162
   }
  ],

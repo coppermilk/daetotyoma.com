@@ -13,8 +13,8 @@
   `functions/index.js`). HTTPS и «Always Use HTTPS» включены.
 - Заголовки — `public/_headers` (кэш `/_astro/` на год, CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy); админка ставит свои.
 - Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
-  сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, `токен:read;токен:write`;
-  без него `/mcp` отвечает 503), `BOARD_KEY` (Secret, по желанию: «символический» пароль доски команды `/admin/dashboard/` для агентов —
+  сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, по записи на агента
+  `имя=токен:право` через `;`, например `маркетолог=…:write; директор=…:write` — `docs/MCP.md`; без него `/mcp` отвечает 503), `BOARD_KEY` (Secret, по желанию: «символический» пароль доски команды `/admin/dashboard/` для агентов —
   заголовок `X-Board-Key`; без него доска открыта только по паролю админки), необязательные `YOUTUBE_API_KEY` (запасной путь к YouTube), `SOCIAL_FEED_TOKEN` (только если на воркере
   задан `FEED_TOKEN`), `TIKTOK_FEED_URL`/`SOCIAL_FEED_URL` (подмена адресов фидов). По желанию binding KV `ADMIN_KV` → `daetotyoma-social`
   (общий счётчик неверных паролей).
