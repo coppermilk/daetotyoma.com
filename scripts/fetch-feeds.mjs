@@ -115,3 +115,27 @@ for (const platform of FEEDS) {
     try { await fs.access(file); } catch { await fs.writeFile(file, JSON.stringify(EMPTY[platform], null, 2)); }
   }
 }
+
+// ---------- субтитры YouTube: запасной источник текста роликов (docs/SUBTITLES.md) ----------
+// Воркер раз в ночь скачивает субтитры публичных роликов (/youtube/captions.json); здесь они режутся на реплики по тем же правилам,
+// что текст с NAS (scripts/subtitles.mjs), и кладутся в src/data/youtube-captions.json. Сайт берёт их только для роликов, у которых
+// нет текста в data/subtitles/. Воркер недоступен — остаются прошлые.
+{
+  const file = path.join(DATA_DIR, "youtube-captions.json");
+  try {
+    const { youtubeCaptionEntry } = await import("./subtitles.mjs");
+    const res = await fetch(`${BASE}/youtube/captions.json`, { headers: HEADERS, signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
+    const raw = await res.json();
+    let seconds = {};
+    try { seconds = Object.fromEntries((JSON.parse(await fs.readFile(path.join(DATA_DIR, "youtube.json"), "utf8")).items || []).map((v) => [v.id, v.seconds ?? null])); } catch { /* нет фида — без длительности */ }
+    const items = {};
+    for (const [id, it] of Object.entries(raw.items || {})) if (it?.vtt) items[id] = youtubeCaptionEntry(it, seconds[id] ?? null);
+    await fs.writeFile(file, JSON.stringify({ fetched_at: raw.fetched_at ?? null, status: raw.status ?? null, items }));
+    const withText = Object.values(items).filter((x) => x.cues.length).length;
+    log(`youtube-captions: ${withText} роликов с текстом${raw.status?.ok === false ? ` (воркер: ${raw.status.error})` : ""}`);
+  } catch (err) {
+    warn(`youtube-captions: ${err.message} — оставляю прошлые данные`);
+    try { await fs.access(file); } catch { await fs.writeFile(file, JSON.stringify({ fetched_at: null, status: null, items: {} })); }
+  }
+}

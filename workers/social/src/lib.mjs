@@ -226,3 +226,36 @@ export function parseTelegramPage(html, channel, opts = {}) {
   const before = html.match(/tme_messages_more[^>]*data-before="(\d+)"/)?.[1] ?? html.match(/data-before="(\d+)"[^>]*tme_messages_more/)?.[1];
   return { subscribers, posts, more: before ? `/s/${channel}?before=${before}` : null };
 }
+
+// ---------- субтитры YouTube (воркер: ytCaptionsSync; сайт: scripts/fetch-feeds.mjs → docs/SUBTITLES.md) ----------
+const CAPTION_KIND_RANK = { standard: 0, forced: 1, asr: 2 };
+/**
+ * Лучшая дорожка субтитров ролика из ответа captions.list: свои субтитры (standard) главнее автоматических (asr), русские главнее
+ * прочих, черновики и неготовые (status ≠ serving) не берём. null — брать нечего.
+ */
+export function pickCaptionTrack(items, lang = "ru") {
+  const ok = (items || []).filter((t) => t?.id && t.snippet && !t.snippet.isDraft && (t.snippet.status || "serving") === "serving");
+  const score = (t) => (String(t.snippet.language || "").toLowerCase().startsWith(lang) ? 0 : 10) + (CAPTION_KIND_RANK[String(t.snippet.trackKind || "").toLowerCase()] ?? 5);
+  return ok.sort((a, b) => score(a) - score(b))[0] || null;
+}
+
+/**
+ * Какие ролики проверить в этот запуск (по limit): сначала ни разу не проверенные (новые первыми), затем свежие (до recentDays)
+ * без субтитров — автоматические появляются через часы после публикации — и свежие с автоматическими, проверенные давно (Тёма
+ * может загрузить свои). Остальные уже готовые не трогаем: каждая проверка стоит 50 единиц квоты, скачивание — 200.
+ */
+export function captionQueue(videos, state, now = Date.now(), { limit = 15, recentDays = 21, recheckHours = 24 } = {}) {
+  const DAY = 86_400_000;
+  const items = state?.items || {};
+  const fresh = (v) => now - Date.parse(v.published_at || 0) < recentDays * DAY;
+  const stale = (s) => now - Date.parse(s?.checked_at || 0) > recheckHours * 3_600_000;
+  const byNew = (a, b) => String(b.published_at || "").localeCompare(String(a.published_at || ""));
+  const never = videos.filter((v) => !items[v.id]).sort(byNew);
+  const retry = videos.filter((v) => {
+    const s = items[v.id];
+    if (!s || !fresh(v) || !stale(s)) return false;
+    return s.status !== "ok" || s.kind === "asr";
+  }).sort(byNew);
+  const failed = videos.filter((v) => items[v.id]?.status === "error" && !fresh(v) && stale(items[v.id])).sort(byNew);
+  return [...never, ...retry, ...failed].slice(0, limit);
+}

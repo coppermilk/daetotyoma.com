@@ -16,6 +16,7 @@ src/data/instagram.json
 src/data/pinterest.json
 src/data/youtube.json
 src/data/telegram.json
+src/data/youtube-captions.json
 public/images/pinterest/
 workers/*/node_modules/
 workers/*/.wrangler/

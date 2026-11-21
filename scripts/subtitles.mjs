@@ -187,6 +187,90 @@ export function srtText(cues) {
   return '﻿' + parts.join('\r\n');
 }
 
+// ---------- субтитры YouTube → реплики (запасной источник, когда текста с NAS нет; docs/SUBTITLES.md) ----------
+const decodeEntities = (t) => t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const TS_TAG = /<(\d\d:\d\d:\d\d\.\d{3}|\d\d:\d\d\.\d{3})>/;
+
+/**
+ * Блоки WebVTT: { start, end, lines[] } (сырые строки, теги не сняты). Блок начинается со строки времени, а не с пустой строки:
+ * YouTube ставит под временем строку из одного пробела, и деление по пустым строкам отрывало бы текст от времени.
+ */
+function vttBlocks(raw) {
+  const out = [];
+  const lines = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  const ts = (x) => parseTs(x.length <= 9 ? `00:${x}` : x);
+  let cur = null;
+  lines.forEach((line, i) => {
+    const m = line.match(/^\s*(\d[\d:.]*)\s*-->\s*(\d[\d:.]*)/);
+    if (m) { cur = { start: ts(m[1]), end: ts(m[2]), lines: [] }; out.push(cur); return; }
+    if (!cur || line.trim() === '') return;
+    if (/^\d+$/.test(line.trim()) && /-->/.test(lines[i + 1] || '')) return; // номер следующего блока
+    cur.lines.push(line);
+  });
+  return out;
+}
+
+/**
+ * Субтитры YouTube (ответ captions.download, tfmt=vtt) → реплики по правилам сайта.
+ * Автоматические (asr) приходят «бегущей строкой»: в каждом блоке прошлая строка без тегов и новая с таймкодом каждого слова
+ * (<00:00:01.230><c> слово</c>). Берём только строки с таймкодами — так нет повторов, — получаем слова с временем и режем их
+ * тем же buildCues/finalizeTiming, что и Whisper. Свои субтитры Тёмы (standard) и файлы без пословных таймкодов берём как есть
+ * (повтор прошлой строки в начале блока отбрасывается).
+ */
+export function cuesFromYoutubeVtt(raw) {
+  const blocks = vttBlocks(String(raw || ''));
+  const timed = blocks.some((b) => b.lines.some((l) => TS_TAG.test(l)));
+  if (timed) {
+    const words = [];
+    for (const b of blocks) {
+      for (const line of b.lines) {
+        if (!TS_TAG.test(line)) continue;
+        // «слово<ts><c> слово</c><ts><c> слово</c>»: первое слово — с начала блока, каждое следующее — со своего таймкода
+        const parts = line.split(/<(\d\d:\d\d:\d\d\.\d{3}|\d\d:\d\d\.\d{3})>/);
+        let t = b.start;
+        const seq = [];
+        for (let i = 0; i < parts.length; i++) {
+          if (i % 2 === 1) { t = parseTs(parts[i].length <= 9 ? `00:${parts[i]}` : parts[i]); continue; }
+          const text = decodeEntities(parts[i].replace(/<[^>]+>/g, '')).trim();
+          for (const w of text.split(/\s+/).filter(Boolean)) seq.push([t, w]);
+        }
+        seq.forEach(([start, w], i) => words.push([start, i + 1 < seq.length ? seq[i + 1][0] : b.end, w, words.length, words.length === 0]));
+      }
+    }
+    // конец слова — не позже начала следующего (бегущая строка тянет конец блока на следующее слово)
+    for (let i = 0; i + 1 < words.length; i++) if (words[i][1] > words[i + 1][0]) words[i][1] = words[i + 1][0];
+    return finalizeTiming(buildCues(words));
+  }
+  const cues = [];
+  let last = '';
+  for (const b of blocks) {
+    let lines = b.lines.map((l) => decodeEntities(l.replace(/<[^>]+>/g, '')).trim()).filter(Boolean);
+    if (lines.length && lines[0] === last) lines = lines.slice(1);
+    if (!lines.length || b.end - b.start < 0.05) continue;
+    last = lines[lines.length - 1];
+    cues.push({ start: b.start, end: b.end, text: lines.join(' ') });
+  }
+  return finalizeTiming(cues);
+}
+
+/** Запись субтитров YouTube для сборки: реплики, слова, качество, флаги и готовые тексты .vtt/.srt. */
+export function youtubeCaptionEntry(item, seconds = null) {
+  const cues = cuesFromYoutubeVtt(item.vtt);
+  const words = wordCount(cues);
+  const flags = [];
+  if (cues.length && seconds && words / seconds < MIN_WORDS_PER_SEC) flags.push('sparse');
+  const sens = sensitiveWords(cues);
+  if (sens.length) flags.push('sensitive:' + sens.join(','));
+  if (!cues.length) flags.push('empty');
+  return {
+    source: item.kind === 'asr' ? 'youtube-asr' : 'youtube',
+    language: item.language || null, updated: item.updated || null,
+    quality: !cues.length ? 'empty' : flags.includes('sparse') ? 'review' : 'ok', flags,
+    cues: cues.map((c) => ({ start: Math.round(c.start * 1000) / 1000, end: Math.round(c.end * 1000) / 1000, text: c.text })),
+    words, vtt: vttText(cues), srt: srtText(cues),
+  };
+}
+
 export const sensitiveWords = (cues) => [...new Set(cues.flatMap((c) => [...c.text.matchAll(SENSITIVE_RE)].map((m) => m[0].toLowerCase())))].sort();
 export const wordCount = (cues) => cues.reduce((n, c) => n + c.text.split(/\s+/).filter(Boolean).length, 0);
 
