@@ -1,0 +1,61 @@
+// Фото в репозитории — без GPS, данных камеры, XMP и IPTC (docs/SECURITY.md): репозиторий можно открыть, не выдав, где снято.
+// Почистить: npm run photos:clean. Модуль разбора — scripts/lib/image-meta.mjs. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { imageMeta, hasPrivateMeta, stripJpeg } from '../scripts/lib/image-meta.mjs';
+import { repoImages } from '../scripts/photos-clean.mjs';
+
+/** Крошечный JPEG: SOI, APP0, APP1 Exif (поворот, Make, ссылка на GPS IFD с одной записью), XMP, COM, DQT-заглушка, SOS, EOI. */
+function fixture(orientation = 6) {
+  const seg = (marker, body) => { const h = Buffer.from([0xff, marker, 0, 0]); h.writeUInt16BE(body.length + 2, 2); return Buffer.concat([h, body]); };
+  const t = Buffer.alloc(8 + 2 + 3 * 12 + 4 + 2 + 12 + 4 + 8);
+  t.write('MM', 0, 'latin1'); t.writeUInt16BE(42, 2); t.writeUInt32BE(8, 4);
+  t.writeUInt16BE(3, 8);
+  let e = 10;
+  const entry = (tag, type, count, value) => { t.writeUInt16BE(tag, e); t.writeUInt16BE(type, e + 2); t.writeUInt32BE(count, e + 4); t.writeUInt32BE(value, e + 8); e += 12; };
+  entry(0x010f, 2, 4, 0x41424300); // Make "ABC"
+  entry(0x0112, 3, 1, orientation << 16);
+  const gps = 10 + 3 * 12 + 4;
+  entry(0x8825, 4, 1, gps);
+  t.writeUInt32BE(0, e);
+  t.writeUInt16BE(1, gps); t.writeUInt16BE(0x0002, gps + 2); t.writeUInt16BE(5, gps + 4); t.writeUInt32BE(3, gps + 6); t.writeUInt32BE(gps + 18, gps + 10);
+  const scan = Buffer.from([0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    seg(0xe0, Buffer.from('JFIF\0\x01\x01\0\0\x01\0\x01\0\0', 'latin1')),
+    seg(0xe1, Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), t])),
+    seg(0xe1, Buffer.from('http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>', 'latin1')),
+    seg(0xfe, Buffer.from('comment', 'latin1')),
+    seg(0xdb, Buffer.alloc(65)),
+    scan,
+  ]);
+}
+
+test('imageMeta: находит GPS, камеру, XMP и комментарий в JPEG', () => {
+  const m = imageMeta(fixture());
+  assert.equal(m.format, 'jpeg');
+  assert.equal(m.gps, true);
+  assert.deepEqual(m.camera, ['Make']);
+  assert.equal(m.xmp, true);
+  assert.equal(m.comment, true);
+  assert.equal(m.orientation, 6);
+  assert.equal(hasPrivateMeta(m), true);
+});
+
+test('stripJpeg: убирает метаданные, оставляет поворот и сжатые данные как есть', () => {
+  const src = fixture(6);
+  const out = stripJpeg(src);
+  const m = imageMeta(out);
+  assert.equal(hasPrivateMeta(m), false);
+  assert.equal(m.orientation, 6, 'поворот 6 сохранён — иначе фото на сайте развернётся');
+  const tail = (b) => b.subarray(b.indexOf(Buffer.from([0xff, 0xdb])));
+  assert.deepEqual(tail(out), tail(src), 'DQT и скан байт в байт');
+  assert.equal(imageMeta(stripJpeg(fixture(1))).orientation, null, 'поворот 1 (как есть) не нужен');
+});
+
+test('в assets/ и public/ нет картинок с GPS, данными камеры, XMP и IPTC (npm run photos:clean)', () => {
+  const bad = repoImages().map((f) => [f, imageMeta(fs.readFileSync(f))]).filter(([, m]) => hasPrivateMeta(m))
+    .map(([f, m]) => `${f}: ${[m.gps && 'GPS', ...m.camera, m.xmp && 'XMP', m.iptc && 'IPTC', m.comment && 'COM'].filter(Boolean).join(', ')}`);
+  assert.deepEqual(bad, []);
+});

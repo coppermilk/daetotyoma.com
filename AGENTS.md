@@ -19,7 +19,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
    фильма на «Актёрстве»); причины переезда, войну и призыв — никогда.
 4. Всё в `[квадратных скобках]` — заполнит Тёма; список собирает `npm run todo` → `docs/TODO.md`.
 5. **Тёма в каждом кадре**: фото-слот — `<PhotoSlot src="assets/photos/файл.jpg">`; без `src` — серый слот с подписью и номером
-   запроса Immich (`scripts/immich.mjs`).
+   запроса Immich (`scripts/immich.mjs`). Новое фото — без GPS и данных камеры: `npm run photos:clean`
+   (проверяет `npm test`).
 6. Сначала телефон: каждая страница сайта и каждый раздел админки — без горизонтальной прокрутки на 390px.
 7. Доступность и SEO: `alt` у всех картинок, настоящие `<a>` и `<button>`, у каждой страницы свой `title` и описание, OG 1200×630.
 8. Не деплоить, не создавать аккаунты, не покупать домены и не менять настройки Cloudflare без явной команды Тёмы.
@@ -79,7 +80,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 ## Команды
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице нужен `NODE_USE_ENV_PROXY=1`) ·
-`npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo`. Локальная админка:
+`npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
 `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, `MCP_TOKENS`, при желании `SOCIAL_URL`, `GO_URL`); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
 
