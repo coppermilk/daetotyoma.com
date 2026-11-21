@@ -24,6 +24,9 @@ export function context(env, request, extra = {}) {
     // Кто вызывает (admin — пароль админки, public — открытая доска, key — ключ доски команды, mcp — токен MCP) и клиент за
     // ним: IP и User-Agent человека уходят воркеру заголовками, чтобы код голосующего на доске считался по ним, а не по Pages
     actor: extra.actor || "admin", agent: extra.agent || null,
+    // agentVerified — имя агента доказано именованным токеном MCP (подпись на доске — только оно); canReview — токен может принимать
+    // и отклонять задачи (functions/_lib/mcp-tokens.mjs)
+    agentVerified: !!(extra.agentVerified && extra.agent), canReview: !!extra.canReview,
     client: { ip: h.get("cf-connecting-ip") || "", ua: h.get("user-agent") || "", country: h.get("cf-ipcountry") || null },
     callGo: (path, init) => call(env, `${go}${path}`, init),
     callSocial: (path, init) => call(env, `${social}${path}`, init),
@@ -40,8 +43,15 @@ const lower = (s) => text(s).toLowerCase();
 const BOARD_KINDS = ["note", "task", "idea", "report", "question"];
 const BOARD_STATUSES = ["open", "doing", "done", "approved", "rejected"];
 const clientHeaders = (ctx) => ({ "X-Client-Ip": ctx.client?.ip || "", "X-Client-Ua": String(ctx.client?.ua || "").replace(/[^\x20-\x7e]/g, "").slice(0, 300), "X-Client-Country": ctx.client?.country || "" });
+/** Подпись агента на доске: имя именованного токена MCP главнее author / by из запроса — один агент не подпишется другим. */
+const signer = (ctx, name) => (ctx.agentVerified ? text(ctx.agent) : text(name || ctx.agent));
 /** Голосующий для доски: агенты (ключ, токен MCP, админ) — agent:<имя>; публичная доска и админ без имени — код на сутки в воркере. */
-const agentVoter = (ctx, name) => { const n = text(name || ctx.agent); return ctx.actor !== "public" && n ? `agent:${[...n].slice(0, 60).join("")}` : null; };
+const agentVoter = (ctx, name) => { const n = signer(ctx, name); return ctx.actor !== "public" && n ? `agent:${[...n].slice(0, 60).join("")}` : null; };
+/** Принять или отклонить задачу (approved / rejected): Тёма в админке, открытая доска по своим правилам, токен MCP директора.
+ *  Ключ доски команды общий и имени не доказывает — принимать задачи по нему нельзя. */
+const REVIEW = ["approved", "rejected"];
+const mayReview = (ctx) => ctx.actor === "admin" || ctx.actor === "public" || (ctx.actor === "mcp" && ctx.canReview);
+const REVIEW_ONLY = "Принимать и отклонять задачи можно только директору (именной токен MCP «директор») или Тёме в админке";
 async function boardAction(ctx, id, action, body, by, board) {
   const n = Number(id);
   if (!(n > 0)) return fail("Нужен id заметки");
@@ -390,10 +400,11 @@ export const COMMANDS = [
   },
   {
     name: "board_post", title: "Написать на доску", scope: "write",
-    description: "Новая заметка или ответ (parent — id заметки). board=admin — доска команды (по умолчанию), public — открытая. kind: note, task (задача, статус open), idea, report (отчёт с цифрами, обычно ответом на задачу), question; tags — через запятую. author обязателен: имя агента (маркетолог, директор…) — им же подписываются голоса. Лимит текста: 4000 символов на доске команды, 1000 на публичной; повтор того же текста за 10 минут не плодит дубли.",
-    input: { type: "object", required: ["text", "author"], properties: { text: { type: "string" }, author: { type: "string" }, board: { type: "string", enum: ["admin", "public"], default: "admin" }, kind: { type: "string", enum: BOARD_KINDS, default: "note" }, tags: { type: "string" }, parent: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, ref: { type: "string", description: "Внешний id (вебхук, письмо): повтор не плодит дубли" } } },
+    description: "Новая заметка или ответ (parent — id заметки). board=admin — доска команды (по умолчанию), public — открытая. kind: note, task (задача, статус open), idea, report (отчёт с цифрами, обычно ответом на задачу), question; tags — через запятую. author — имя агента (маркетолог, директор…), им же подписываются голоса; у именованного токена MCP подпись ставит сервер по токену, author не нужен и не действует. Задачу сразу в approved или rejected может поставить только директор. Лимит текста: 4000 символов на доске команды, 1000 на публичной; повтор того же текста за 10 минут не плодит дубли.",
+    input: { type: "object", required: ["text"], properties: { text: { type: "string" }, author: { type: "string", description: "Имя агента; у именованного токена MCP — из токена" }, board: { type: "string", enum: ["admin", "public"], default: "admin" }, kind: { type: "string", enum: BOARD_KINDS, default: "note" }, tags: { type: "string" }, parent: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, ref: { type: "string", description: "Внешний id (вебхук, письмо): повтор не плодит дубли" } } },
     run: async (ctx, input = {}) => {
-      const body = { board: input.board === "public" ? "public" : "admin", text: input.text, author: text(input.author), kind: input.kind, tags: input.tags, parent: input.parent, status: input.status, source: input.source, ref: input.ref };
+      if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
+      const body = { board: input.board === "public" ? "public" : "admin", text: input.text, author: ctx.actor === "public" ? text(input.author) : signer(ctx, input.author), kind: input.kind, tags: input.tags, parent: input.parent, status: input.status, source: input.source, ref: input.ref };
       const voter = agentVoter(ctx, body.author);
       if (ctx.actor !== "public" && !voter) return fail("Нужен автор: имя агента (author)");
       if (voter) body.voter = voter;
@@ -404,16 +415,20 @@ export const COMMANDS = [
   },
   {
     name: "board_vote", title: "Голос за заметку", scope: "write",
-    description: "Поднять (up) или опустить (down) заметку, none — снять голос. Один голос на заметку от агента, повторный заменяет. by — имя агента (подпись голоса).",
+    description: "Поднять (up) или опустить (down) заметку, none — снять голос. Один голос на заметку от агента, повторный заменяет. by — имя агента (подпись голоса); у именованного токена MCP — из токена.",
     input: { type: "object", required: ["id", "dir"], properties: { id: { type: "integer" }, dir: { type: "string", enum: ["up", "down", "none"] }, by: { type: "string", description: "Имя агента" }, board: { type: "string", enum: ["admin", "public"], description: "Доска заметки (по умолчанию любая)" } } },
     run: (ctx, input = {}) => boardAction(ctx, input.id, "vote", { dir: input.dir }, input.by, input.board),
     summary: (d) => `Голос учтён: #${d.note.id}, рейтинг ${d.note.score > 0 ? "+" : ""}${d.note.score}`,
   },
   {
     name: "board_status", title: "Статус задачи", scope: "write",
-    description: "Перевести задачу (kind=task): open → doing | done | rejected; doing → open | done | rejected; done → approved | rejected | doing; approved и rejected → open. by — кто перевёл (маркетолог, директор…): пишется в assignee, done_by или approved_by.",
+    description: "Перевести задачу (kind=task): open → doing | done | rejected; doing → open | done | rejected; done → approved | rejected | doing; approved и rejected → open. approved и rejected ставит только директор (именной токен MCP «директор») или Тёма в админке. by — кто перевёл (маркетолог, директор…): пишется в assignee, done_by или approved_by; у именованного токена MCP — из токена.",
     input: { type: "object", required: ["id", "status"], properties: { id: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, by: { type: "string" }, board: { type: "string", enum: ["admin", "public"], description: "Доска задачи (по умолчанию любая)" } } },
-    run: (ctx, input = {}) => boardAction(ctx, input.id, "status", { status: input.status, by: input.by }, input.by, input.board),
+    run: (ctx, input = {}) => {
+      if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
+      const by = signer(ctx, input.by);
+      return boardAction(ctx, input.id, "status", { status: input.status, by: by || undefined }, by, input.board);
+    },
     summary: (d) => `#${d.note.id}: ${d.from} → ${d.note.status}`,
   },
   {
