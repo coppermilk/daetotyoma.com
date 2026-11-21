@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { sketchRows } from '../../lib/admin';
-import { cuesOf, subtitleEntries, subtitleUrls, transcriptText } from '../../lib/subtitles';
+import { cuesOf, subtitleEntries, subtitleUrls, transcriptText, youtubeCaptionsStatus } from '../../lib/subtitles';
 
 /**
  * Текст всех публичных роликов для аналитики (команды subtitles и video, ноутбуки): одна запись на ролик — что за ролик, к какому
@@ -35,6 +35,8 @@ export const GET: APIRoute = async () => {
   const body = {
     generated_at: new Date().toISOString(),
     language: 'ru',
+    youtube_captions: youtubeCaptionsStatus, // последний сбор субтитров YouTube воркером: когда и что ответил (нет права — повторный вход)
+    by_source: entries.reduce<Record<string, number>>((m, e) => { const k = e.source ?? 'none'; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
     count: entries.length,
     with_text: entries.filter((e) => e.cues.length).length,
     words: entries.reduce((n, e) => n + e.words, 0),

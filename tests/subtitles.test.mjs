@@ -74,3 +74,102 @@ test('привязка к фидам: подпись из имени .mp4 нах
   assert.equal(normTitle('Через год Гарри пришeл заранее'), 'через год гарри пришел заранее', 'латинская e внутри русского слова');
   assert.equal(normTitle('feat. ГАНС'), 'feat ганс', 'латинские слова не трогаем');
 });
+
+// ---------- запасной источник: субтитры YouTube ----------
+import { cuesFromYoutubeVtt, youtubeCaptionEntry } from '../scripts/subtitles.mjs';
+import { mergeYoutubeCaptions } from '../src/lib/subtitles-merge.ts';
+import { pickCaptionTrack, captionQueue } from '../workers/social/src/lib.mjs';
+
+// так captions.download отдаёт автоматические субтитры: бегущая строка, у новой строки — таймкод каждого слова
+const ASR = `WEBVTT
+Kind: captions
+Language: ru
+
+00:00:00.160 --> 00:00:02.270 align:start position:0%
+ 
+Тёма<00:00:00.640><c> что</c><00:00:00.880><c> у</c><00:00:01.000><c> тебя</c><00:00:01.300><c> на</c><00:00:01.500><c> руке</c>
+
+00:00:02.270 --> 00:00:02.280 align:start position:0%
+Тёма что у тебя на руке
+ 
+
+00:00:02.280 --> 00:00:05.110 align:start position:0%
+Тёма что у тебя на руке
+я<00:00:02.600><c> записался</c><00:00:03.100><c> в</c><00:00:03.200><c> кулинарный</c><00:00:03.900><c> кружок</c>
+
+00:00:06.400 --> 00:00:08.000 align:start position:0%
+я записался в кулинарный кружок
+пожирателей<00:00:07.100><c> смерти</c>
+`;
+const STANDARD = `WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+Тёма, что у тебя на руке?
+
+00:00:02.000 --> 00:00:04.500
+Я записался в кулинарный
+кружок Пожирателей смерти
+`;
+
+test('YouTube asr: бегущая строка без повторов, слова с таймкодами режутся правилами сайта', () => {
+  const cues = cuesFromYoutubeVtt(ASR);
+  const text = cues.map((c) => c.text).join(' ');
+  assert.equal(text, 'Тёма что у тебя на руке я записался в кулинарный кружок пожирателей смерти', 'каждое слово ровно один раз');
+  assert.ok(cues.length >= 2, 'пауза больше 0,9 с перед «пожирателей» начинает новую реплику');
+  assert.equal(cues[0].start, 0.16);
+  for (let i = 1; i < cues.length; i++) assert.ok(cues[i].start >= cues[i - 1].end, 'реплики не пересекаются');
+  for (const c of cues) assert.ok([...c.text].length <= 56);
+  const e = youtubeCaptionEntry({ kind: 'asr', language: 'ru', updated: '2026-11-20T00:00:00Z', vtt: ASR }, 8);
+  assert.equal(e.source, 'youtube-asr');
+  assert.equal(e.quality, 'ok');
+  assert.equal(e.words, 13);
+  assert.ok(e.vtt.startsWith('WEBVTT\nKind: subtitles\nLanguage: ru') && e.srt.startsWith('﻿1\r\n'));
+});
+
+test('YouTube standard: свои субтитры Тёмы берутся как есть', () => {
+  const cues = cuesFromYoutubeVtt(STANDARD);
+  assert.deepEqual(cues.map((c) => c.text), ['Тёма, что у тебя на руке?', 'Я записался в кулинарный кружок Пожирателей смерти']);
+  assert.equal(youtubeCaptionEntry({ kind: 'standard', vtt: STANDARD }).source, 'youtube');
+  assert.equal(youtubeCaptionEntry({ kind: 'asr', vtt: 'WEBVTT\n\n' }).quality, 'empty');
+});
+
+test('слияние: текст с NAS главнее, YouTube дополняет записи без текста и добавляет ролики, которых на NAS нет', () => {
+  const cap = (t) => ({ source: 'youtube-asr', language: 'ru', updated: null, quality: 'ok', flags: [], cues: [{ start: 0, end: 1, text: t }], words: t.split(' ').length, vtt: `WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\n${t}\n`, srt: t });
+  const nas = (id, yt, withText) => ({ id, folder: id, title: id, signature: id, hashtags: [], date: '2026-11-01', tiktok_id: id, tiktok_url: null, youtube_id: yt, youtube_url: null,
+    public: true, youtube_access: 'public', duration_s: 60, note: null, subtitles: withText ? { ru: { vtt: `${id}.ru.vtt`, srt: `${id}.ru.srt` } } : null, cues: withText ? 5 : 0, words: withText ? 20 : 0,
+    source: withText ? 'whisper' : null, source_sha1: null, model: null, quality: withText ? 'ok' : 'none', flags: withText ? [] : ['no-transcript'], manual: false });
+  const r = mergeYoutubeCaptions([nas('111', 'AAAAAAAAAAA', true), nas('222', 'BBBBBBBBBBB', false)],
+    { AAAAAAAAAAA: cap('не должно попасть'), BBBBBBBBBBB: cap('текст с ютуба'), CCCCCCCCCCC: cap('новый ролик'), DDDDDDDDDDD: cap('нет в фиде') },
+    [{ id: 'CCCCCCCCCCC', title: 'Новый ролик #скетч', published_at: '2026-11-20T16:00:00Z', seconds: 60 }]);
+  const by = Object.fromEntries(r.entries.map((e) => [e.id, e]));
+  assert.equal(by['111'].source, 'whisper', 'Whisper не перезаписан');
+  assert.equal(by['222'].source, 'youtube-asr');
+  assert.equal(r.inline.get('222').vtt.includes('текст с ютуба'), true);
+  assert.equal(by['yt-CCCCCCCCCCC'].title, 'Новый ролик');
+  assert.deepEqual(by['yt-CCCCCCCCCCC'].hashtags, ['#скетч']);
+  assert.equal(by['yt-DDDDDDDDDDD'], undefined, 'ролика нет в публичном фиде — не показываем');
+  assert.equal(r.filled, 1);
+  assert.equal(r.added, 1);
+});
+
+test('воркер: своя дорожка главнее автоматической, русская главнее прочих, черновики мимо', () => {
+  const t = (id, kind, language, extra = {}) => ({ id, snippet: { trackKind: kind, language, status: 'serving', isDraft: false, ...extra } });
+  assert.equal(pickCaptionTrack([t('a', 'asr', 'ru'), t('s', 'standard', 'ru')]).id, 's');
+  assert.equal(pickCaptionTrack([t('en', 'standard', 'en'), t('a', 'asr', 'ru')]).id, 'a');
+  assert.equal(pickCaptionTrack([t('d', 'standard', 'ru', { isDraft: true }), t('a', 'asr', 'ru')]).id, 'a');
+  assert.equal(pickCaptionTrack([]), null);
+});
+
+test('воркер: очередь — сначала новые непроверенные, потом свежие без текста; готовые старые не трогаем', () => {
+  const now = Date.parse('2026-11-21T03:10:00Z');
+  const v = (id, days) => ({ id, published_at: new Date(now - days * 86_400_000).toISOString() });
+  const videos = [v('old-ok', 200), v('new', 1), v('fresh-none', 3), v('fresh-asr', 5), v('older-new', 100), v('fresh-checked-now', 2)];
+  const state = { items: {
+    'old-ok': { status: 'ok', kind: 'asr', checked_at: '2026-10-01T00:00:00Z' },
+    'fresh-none': { status: 'none', checked_at: '2026-11-19T00:00:00Z' },
+    'fresh-asr': { status: 'ok', kind: 'asr', checked_at: '2026-11-18T00:00:00Z' },
+    'fresh-checked-now': { status: 'none', checked_at: '2026-11-21T02:00:00Z' },
+  } };
+  assert.deepEqual(captionQueue(videos, state, now).map((x) => x.id), ['new', 'older-new', 'fresh-none', 'fresh-asr']);
+  assert.deepEqual(captionQueue(videos, state, now, { limit: 1 }).map((x) => x.id), ['new']);
+});

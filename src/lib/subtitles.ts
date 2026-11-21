@@ -5,11 +5,15 @@
  * компьютере Тёмы; сборка их только читает. `id` записи — id ролика TikTok, а без него `yt-<id YouTube>`; к скетчу сборки запись
  * привязывается по id ролика в сети (TikTok или YouTube), поэтому склейка копий (src/lib/shorts.ts) остаётся единственным правилом
  * «что считать одним скетчем», а субтитры лишь подшиваются к ней. Цифр аудитории здесь нет и быть не должно (правило truth).
+ *
+ * Когда текста с NAS у ролика нет, берётся текст YouTube: воркер social скачивает субтитры канала, шаг сборки scripts/fetch-feeds.mjs
+ * режет их на реплики в src/data/youtube-captions.json, а src/lib/subtitles-merge.ts подмешивает их сюда (NAS всегда главнее).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { subtitlesIndex } from './data';
 import { parseVtt, type Cue } from './vtt';
+import { mergeYoutubeCaptions, type CaptionItem, type FeedVideo } from './subtitles-merge';
 
 export { parseVtt, parseTimestamp, transcriptText, type Cue } from './vtt';
 
@@ -32,7 +36,7 @@ export interface SubtitleEntry {
   subtitles: { ru: { vtt: string; srt: string } } | null;
   cues: number;
   words: number;
-  source: 'whisper' | 'editor-srt' | null;
+  source: 'whisper' | 'editor-srt' | 'youtube' | 'youtube-asr' | null; // youtube* — субтитры YouTube, когда текста с NAS нет
   source_sha1: string | null;
   model: string | null;
   quality: 'ok' | 'review' | 'empty' | 'none';
@@ -57,7 +61,19 @@ export const SUBTITLES_DIR = path.resolve('data/subtitles');
 /** Адреса файлов в сборке (под паролем админки, как и остальные выгрузки). */
 export const SUBTITLES_URL = '/admin/subtitles';
 
-export const subtitleEntries: SubtitleEntry[] = (subtitlesIndex.entries as SubtitleEntry[]).filter((e) => e.public);
+function readJson<T>(file: string, fallback: T): T {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')) as T; } catch { return fallback; }
+}
+const captionsFeed = readJson<{ fetched_at: string | null; status: unknown; items: Record<string, CaptionItem> }>(path.resolve('src/data/youtube-captions.json'), { fetched_at: null, status: null, items: {} });
+const youtubeVideos = readJson<{ items?: FeedVideo[] }>(path.resolve('src/data/youtube.json'), {}).items ?? [];
+const merged = mergeYoutubeCaptions((subtitlesIndex.entries as SubtitleEntry[]).filter((e) => e.public), captionsFeed.items, youtubeVideos);
+if (merged.filled || merged.added) console.log(`[subtitles] текст YouTube: дополнено ${merged.filled}, новых роликов ${merged.added}`);
+/** Тексты .vtt/.srt записей с текстом YouTube (в data/subtitles/ их нет): id записи → файлы. */
+const inlineFiles = merged.inline;
+
+export const subtitleEntries: SubtitleEntry[] = merged.entries;
+/** Когда воркер последний раз собирал субтитры YouTube и что сказал (для /admin/subtitles.json). */
+export const youtubeCaptionsStatus = { fetched_at: captionsFeed.fetched_at, status: captionsFeed.status };
 
 const byTiktok = new Map<string, SubtitleEntry>();
 const byYoutube = new Map<string, SubtitleEntry>();
@@ -99,7 +115,7 @@ export function cuesOf(e: SubtitleEntry): Cue[] {
   if (hit) return hit;
   let cues: Cue[] = [];
   try {
-    cues = parseVtt(fs.readFileSync(path.join(SUBTITLES_DIR, e.subtitles.ru.vtt), 'utf8'));
+    cues = parseVtt(inlineFiles.get(e.id)?.vtt ?? fs.readFileSync(path.join(SUBTITLES_DIR, e.subtitles.ru.vtt), 'utf8'));
   } catch (err) {
     console.warn(`[subtitles] ${e.subtitles.ru.vtt} не прочитан: ${(err as Error).message}`);
   }
@@ -107,3 +123,11 @@ export function cuesOf(e: SubtitleEntry): Cue[] {
   return cues;
 }
 
+
+/** Содержимое файла субтитров записи по имени (<id>.ru.vtt или .srt): текст YouTube из памяти сборки, остальное — из data/subtitles/. */
+export function subtitleFile(name: string): string | Buffer {
+  const m = name.match(/^(.+)\.ru\.(vtt|srt)$/);
+  const inline = m ? inlineFiles.get(m[1]!) : undefined;
+  if (inline) return m![2] === 'vtt' ? inline.vtt : inline.srt;
+  return fs.readFileSync(path.join(SUBTITLES_DIR, path.basename(name)));
+}

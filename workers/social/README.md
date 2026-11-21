@@ -13,6 +13,7 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 | `/log.json?days=7&platform=instagram&limit=100` | журнал синхронизаций (KV `sync:log`, кольцо на 300 событий): каждая синхронизация сети с итогом, временем, числом элементов, ошибкой или предупреждением; проверки свежих роликов, когда что-то нашлось или сломалось (`fresh`); пересборки сайта (`deploy`). Новые сверху; `days` до 90, `limit` до 300. Тот же доступ, что у `/status`; в админке сайта — «Фиды → Журнал» и команда `feeds_log` |
 | `POST /refresh` (пароль) | синхронизировать сеть (`platform`) или все и запустить пересборку сайта через `DEPLOY_HOOK_URL`; ответ JSON |
 | `/youtube/analytics.json` (пароль) | закрытая аналитика канала YouTube (для команд `audience`, `youtube_analytics`) |
+| `/youtube/captions.json` | субтитры публичных роликов YouTube для сайта (`docs/SUBTITLES.md`): `{ fetched_at, status, items: { <id>: { track_id, kind: standard \| asr, language, updated, checked_at, vtt } } }`; доступ как у фидов |
 | `/instagram/account.json` (пароль) | закрытые инсайты аккаунта Instagram: демография подписчиков, охват, клики по ссылке в био (для команд `growth`, `audience`, `site`, `instagram_account`) |
 | `/autocomment.json?log=1` (пароль) | автокомментарий канала (#111): банк, флаги `enabled`, есть ли у токена право на комментарий, память сети и пробное решение по последнему ролику — какой вопрос был бы выбран и куда; `log=1` пишет это решение в журнал (`platform: autocomment`). Никогда не публикует |
 
@@ -22,7 +23,7 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 ## Расписание
 
 Ночью одним выражением `0,10,20 3 * * *`: 03:00 UTC — TikTok, Instagram, Telegram; 03:10 — Pinterest; 03:20 — YouTube (сети разнесены
-из-за лимитов API, группу выбирает минута). После синхронизации — точка истории подписчиков и просмотров (`<platform>:history`, до 730
+из-за лимитов API, группу выбирает минута). В запуске 03:10 ещё и субтитры YouTube (`ytCaptionsSync`, ниже). После синхронизации — точка истории подписчиков и просмотров (`<platform>:history`, до 730
 точек, в фиде `history`) и deploy hook сайта. Свежие ролики: Тёма выкладывает по понедельникам и четвергам с 17 до 18 по Вене
 (`FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`), поэтому cron `*/5 15-20 * * 1,4` в окне и три часа после спрашивает у каждой сети
 первую страницу (только id), cron `0 * * * *` — раз в час; новый id → синхронизация сети → пересборка сайта. Бесплатный план —
@@ -78,7 +79,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
 | Сеть | Где | Redirect URI | Права |
 | --- | --- | --- | --- |
 | TikTok | developers.tiktok.com → приложение → Login Kit | `https://social.daetotyoma.com/callback/tiktok` | `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list` |
-| YouTube | console.cloud.google.com → OAuth client (Web) | `https://social.daetotyoma.com/callback/youtube` | YouTube Data API v3 (readonly), YouTube Analytics API |
+| YouTube | console.cloud.google.com → OAuth client (Web) | `https://social.daetotyoma.com/callback/youtube` | YouTube Data API v3 (readonly), YouTube Analytics API; для субтитров — `youtube.force-ssl` (необязательное: без него фиды и аналитика работают, субтитров нет) |
 | Instagram | developers.facebook.com → app → Use cases → «Manage messaging & content on Instagram» → **API setup with Unified login** (аккаунт профессиональный, в бизнес-портфолио Meta) → Facebook Login for Business → Configurations: System-user token, срок Never, актив Instagram accounts; Configuration ID → `INSTAGRAM_CONFIG_ID` | `https://social.daetotyoma.com/callback/instagram` | `instagram_basic`, `instagram_manage_insights`, `business_management` |
 | Pinterest | developers.pinterest.com → My apps (бизнес-аккаунт, trial access) | `https://social.daetotyoma.com/callback/pinterest` | `user_accounts:read`, `boards:read`, `pins:read` |
 | Telegram | ничего: публичная страница `t.me/s/<канал>` | — | — |
@@ -106,6 +107,14 @@ Import a repository, корневая папка `workers/social`, deploy comman
   (без тегов), `html` (только `a[href] b i u s code pre blockquote br`, никаких onclick/style — в страницы вставлять лишь
   экранированным) и `links`: `{ href, text, kind: text | preview | button, short }`, где `short` — ссылка ведёт на домен ссылок
   (`LINK_DOMAIN` в `shared/site.mjs`, `daetotyoma.com`) или его поддомен, то есть уже трекабельная. Упоминания `@имя` и хештеги в `links` не попадают.
+- **Субтитры YouTube** (`ytCaptionsSync`, ключ `youtube:captions`): текст роликов для сайта, когда его нет с NAS (`docs/SUBTITLES.md`).
+  Раз в ночь (03:10) берёт из `youtube:feed` до `CAPTIONS_PER_RUN` роликов (по умолчанию 15, не больше 22 — два запроса на ролик в
+  лимите подзапросов запуска): сначала ни разу не проверенные, новые первыми, потом свежие (до 21 дня) без субтитров или с
+  автоматическими — раз в сутки (`captionQueue` в `src/lib.mjs`). На ролик — `captions.list` (50 единиц квоты) и, если дорожка новая
+  или изменилась, `captions.download?tfmt=vtt` (200 единиц): свои субтитры (`standard`) главнее автоматических (`asr`), русские —
+  прочих, черновики мимо (`pickCaptionTrack`). Бекфил канала идёт сам за пару недель. Право `youtube.force-ssl` — то же, что у автокомментария: его даёт вход
+  `/login/youtube?comments=1`; без него фиды и аналитика работают, а в `/status` (поле `captions`) — «нет права на субтитры». Ролики, пропавшие из публичного фида, удаляются из ключа. Ответ 403 на скачивание — дорожка закрыта
+  для скачивания (пишется в `error` ролика, наружу не отдаётся).
 - **История**: после каждой удачной синхронизации — `{ d, n, v }` (день, подписчики, сумма просмотров роликов фида) в `<platform>:history`; оба числа — `historyPoint` из `shared/metrics.mjs` в корне репозитория (единый источник истины: те же формулы у сайта и админки, `docs/ANALYTICS.md`).
 - **Просмотры Instagram** приходят только из insights (`igInsights`: пакеты по 25 роликов, у 100 свежих, один повтор при сбое пакета). Итог — в фиде `insights: { asked, got, errors }`. Если просмотров нет ни у одного ролика, а в прошлом фиде они были, синхронизация считается неудачной: прошлый фид и история остаются, статус сети — `ok: false, error: "insights: …"` с ответом Graph API, запись в журнале; при части роликов без просмотров или ошибках инсайтов аккаунта — `warning`. Первая синхронизация без просмотров сохраняется с предупреждением.
 - **Журнал** (`sync:log`, `/log.json`): пишется в `setStatus` при каждой синхронизации, в `freshCheck` (только когда нашлись ролики или была ошибка) и в `triggerDeploy`; старые записи вытесняются после 300. Пустые ежечасные проверки журнал не засоряют.
