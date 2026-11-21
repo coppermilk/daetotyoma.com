@@ -1,0 +1,4 @@
+{
+  "_": "Ручные правки для scripts/subtitles.mjs, главнее meta.json и фидов. Ключ — папка проекта FilmCraft (как в index.json, поле folder). Поля: tiktok_id (id ролика TikTok — его автоматически не найти), youtube_id, public (true/false, принудительно), hide (true — ролик не публиковать вообще). Пример: \"2026\\\\q4\\\\1114 - Драко всё ещё ходит на кружок\": { \"tiktok_id\": \"7574…\" }",
+  "folders": {}
+}

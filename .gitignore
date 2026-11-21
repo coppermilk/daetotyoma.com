@@ -22,3 +22,7 @@ workers/*/.wrangler/
 workers/*/.dev.vars
 .dev.vars
 .wrangler/
+
+# Субтитры закрытых и неопубликованных роликов (scripts/subtitles.mjs): на сайт и в git не попадают
+data/subtitles/_private/
+.nas.env

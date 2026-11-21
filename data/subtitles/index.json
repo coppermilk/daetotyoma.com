@@ -1,0 +1,6384 @@
+{
+ "generated": "2026-11-21T09:38:51",
+ "language": "ru",
+ "source": "Субтитры роликов: папки FilmCraft на NAS → scripts/subtitles.mjs (docs/SUBTITLES.md). Цифры аудитории здесь не хранятся — они только в src/lib/truth.ts.",
+ "count": 187,
+ "entries": [
+  {
+   "id": "7410305433245601056",
+   "folder": "2024\\q3\\0903 - Я не знаю, как делать новости",
+   "title": "Я не знаю, как делать новости",
+   "signature": "Я не знаю, как делать новости #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-09-03",
+   "tiktok_id": "7410305433245601056",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7410305433245601056",
+   "youtube_id": "MZq4PKbD5S8",
+   "youtube_url": "https://www.youtube.com/watch?v=MZq4PKbD5S8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 60,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7410305433245601056.ru.vtt",
+     "srt": "7410305433245601056.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 151,
+   "source": "whisper",
+   "source_sha1": "b33c7a5588e465cf673250313323ba12f7df0bc7",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7411041913513446688",
+   "folder": "2024\\q3\\0905 - Все еще не знаю, как приготовить кофе",
+   "title": "Все еще не знаю, как приготовить кофе",
+   "signature": "Все еще не знаю, как приготовить кофе 😏#скетч #комедия #кофе",
+   "hashtags": [
+    "#скетч",
+    "#комедия",
+    "#кофе"
+   ],
+   "date": "2024-09-05",
+   "tiktok_id": "7411041913513446688",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7411041913513446688",
+   "youtube_id": "dA-EpXjqrOU",
+   "youtube_url": "https://www.youtube.com/watch?v=dA-EpXjqrOU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 39,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7411041913513446688.ru.vtt",
+     "srt": "7411041913513446688.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 94,
+   "source": "whisper",
+   "source_sha1": "70aeb4c0fa24061218dce5ed121a9872ce7f36a3",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7412550040058678561",
+   "folder": "2024\\q3\\0909 - «Не продлится долго»- вот что они сказали",
+   "title": "«Не продлится долго»- вот что они сказали",
+   "signature": "«Не продлится долго»- вот что они сказали #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-09-09",
+   "tiktok_id": "7412550040058678561",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7412550040058678561",
+   "youtube_id": "Fl227McKRM8",
+   "youtube_url": "https://www.youtube.com/watch?v=Fl227McKRM8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 58,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7412550040058678561.ru.vtt",
+     "srt": "7412550040058678561.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 120,
+   "source": "whisper",
+   "source_sha1": "08d556e532e921deb5b3f6e2ac34e1b28e420363",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7414010112492277024",
+   "folder": "2024\\q3\\0913 - Пиццалет, будь на высоте",
+   "title": "Пиццалет, будь на высоте",
+   "signature": "Пиццалет, будь на высоте... #Италия #скетч #ГарриПоттер #комедия",
+   "hashtags": [
+    "#Италия",
+    "#скетч",
+    "#ГарриПоттер",
+    "#комедия"
+   ],
+   "date": "2024-09-13",
+   "tiktok_id": "7414010112492277024",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7414010112492277024",
+   "youtube_id": "PNkRZ9CaXq8",
+   "youtube_url": "https://www.youtube.com/watch?v=PNkRZ9CaXq8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7414010112492277024.ru.vtt",
+     "srt": "7414010112492277024.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 116,
+   "source": "whisper",
+   "source_sha1": "12769b4ba01d4a2d389ebe0a13c2055d85b15607",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7415556204274928929",
+   "folder": "2024\\q3\\0917 - Все еще боюсь Сноу",
+   "title": "Все еще боюсь Сноу",
+   "signature": "Все еще боюсь Сноу... #голодныеигры #скетч #комедия",
+   "hashtags": [
+    "#голодныеигры",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-09-17",
+   "tiktok_id": "7415556204274928929",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7415556204274928929",
+   "youtube_id": "6GrStheui3s",
+   "youtube_url": "https://www.youtube.com/watch?v=6GrStheui3s",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 54,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7415556204274928929.ru.vtt",
+     "srt": "7415556204274928929.ru.srt"
+    }
+   },
+   "cues": 32,
+   "words": 154,
+   "source": "whisper",
+   "source_sha1": "b3f4ca80cf8352bb7ab68aaa6036d664dd77919c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7416247046060952864",
+   "folder": "2024\\q3\\0919 - Все еще не знаю, как резать пиццу",
+   "title": "Все еще не знаю, как резать пиццу",
+   "signature": "Все еще не знаю, как резать пиццу #Италия #ГарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#Италия",
+    "#ГарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-09-19",
+   "tiktok_id": "7416247046060952864",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7416247046060952864",
+   "youtube_id": "E24ywwGplJM",
+   "youtube_url": "https://www.youtube.com/watch?v=E24ywwGplJM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 52,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7416247046060952864.ru.vtt",
+     "srt": "7416247046060952864.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 124,
+   "source": "whisper",
+   "source_sha1": "fee029175960d37623e129d05f0e722dd134bbc2",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7417351663968668961",
+   "folder": "2024\\q3\\0922 - Ганс плачет",
+   "title": "Ганс плачет",
+   "signature": "Ганс плачет #иноске #аниме #скетч #комедия",
+   "hashtags": [
+    "#иноске",
+    "#аниме",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-09-22",
+   "tiktok_id": "7417351663968668961",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7417351663968668961",
+   "youtube_id": "PN2H4M3_IoA",
+   "youtube_url": "https://www.youtube.com/watch?v=PN2H4M3_IoA",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 47,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7417351663968668961.ru.vtt",
+     "srt": "7417351663968668961.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 171,
+   "source": "whisper",
+   "source_sha1": "660a25cdaf1dda187823e05fff19f5a1baa53c0c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7419215414292499744",
+   "folder": "2024\\q3\\0927 - Не понимаю, как Снейп уломал меня на это",
+   "title": "Не понимаю, как Снейп уломал меня на это",
+   "signature": "Не понимаю, как Снейп уломал меня на это... #ГарриПоттер #комедия #скетч  #снейп",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#комедия",
+    "#скетч",
+    "#снейп"
+   ],
+   "date": "2024-09-27",
+   "tiktok_id": "7419215414292499744",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7419215414292499744",
+   "youtube_id": "48c1-2W0Sro",
+   "youtube_url": "https://www.youtube.com/watch?v=48c1-2W0Sro",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 45,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7419215414292499744.ru.vtt",
+     "srt": "7419215414292499744.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 141,
+   "source": "whisper",
+   "source_sha1": "d42d314c5842693d49b6a6923086e658f80dea4a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7421805504135023905",
+   "folder": "2024\\q4\\1004 - ПОХОРОННЫЕ РАЗВЛЕЧЕНИЯ! Веселые похороны для каждого!",
+   "title": "ПОХОРОННЫЕ РАЗВЛЕЧЕНИЯ! Веселые похороны для каждого!",
+   "signature": "ПОХОРОННЫЕ РАЗВЛЕЧЕНИЯ!  Веселые похороны для каждого! #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-10-04",
+   "tiktok_id": "7421805504135023905",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7421805504135023905",
+   "youtube_id": "TDMwPsT_K10",
+   "youtube_url": "https://www.youtube.com/watch?v=TDMwPsT_K10",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 43,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7421805504135023905.ru.vtt",
+     "srt": "7421805504135023905.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 100,
+   "source": "whisper",
+   "source_sha1": "71e749c16645c79548afc2c3bcb9357d2892b170",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7424026919454215456",
+   "folder": "2024\\q4\\1010 - Не понимаю, ведь у юнлингов был вкусный обед",
+   "title": "Не понимаю, ведь у юнлингов был вкусный обед",
+   "signature": "Не понимаю, ведь у юнлингов был вкусный обед... #ЗвездныеВойны #Италия #комедия #скетч",
+   "hashtags": [
+    "#ЗвездныеВойны",
+    "#Италия",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2024-10-10",
+   "tiktok_id": "7424026919454215456",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7424026919454215456",
+   "youtube_id": "k_Py-BFvVlo",
+   "youtube_url": "https://www.youtube.com/watch?v=k_Py-BFvVlo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 52,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7424026919454215456.ru.vtt",
+     "srt": "7424026919454215456.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 141,
+   "source": "whisper",
+   "source_sha1": "991101b84238ed9a68bf022a9a970c2d0321d9bf",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7425143128299965728",
+   "folder": "2024\\q4\\1013 - Не понимаю, какой гендер у зумеров",
+   "title": "Не понимаю, какой гендер у зумеров",
+   "signature": "Не понимаю, какой гендер у зумеров :) #зумеры #скетч #комедия",
+   "hashtags": [
+    "#зумеры",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-10-13",
+   "tiktok_id": "7425143128299965728",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7425143128299965728",
+   "youtube_id": "3Hrga4PSgtU",
+   "youtube_url": "https://www.youtube.com/watch?v=3Hrga4PSgtU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7425143128299965728.ru.vtt",
+     "srt": "7425143128299965728.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 149,
+   "source": "whisper",
+   "source_sha1": "29dcb8b469742529b1e024314b6b1504e8e08d4e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7426623117730090272",
+   "folder": "2024\\q4\\1017 - Надеюсь, это тебя не слишком возбудило",
+   "title": "Надеюсь, это тебя не слишком возбудило",
+   "signature": "Надеюсь, это тебя не слишком возбудило #старбакс #кофе #комедия #скетч",
+   "hashtags": [
+    "#старбакс",
+    "#кофе",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2024-10-17",
+   "tiktok_id": "7426623117730090272",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7426623117730090272",
+   "youtube_id": "utyV_8tA6o0",
+   "youtube_url": "https://www.youtube.com/watch?v=utyV_8tA6o0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7426623117730090272.ru.vtt",
+     "srt": "7426623117730090272.ru.srt"
+    }
+   },
+   "cues": 16,
+   "words": 101,
+   "source": "whisper",
+   "source_sha1": "4a0b99cf965fbf1795c222255ace40203ace3787",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7427747567208811808",
+   "folder": "2024\\q4\\1020 - Может быть, проблема во мне",
+   "title": "Может быть, проблема во мне",
+   "signature": "Может быть, проблема во мне  #друг #скетч #комедия",
+   "hashtags": [
+    "#друг",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-10-20",
+   "tiktok_id": "7427747567208811808",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7427747567208811808",
+   "youtube_id": "bdYll62lAUc",
+   "youtube_url": "https://www.youtube.com/watch?v=bdYll62lAUc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 60,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7427747567208811808.ru.vtt",
+     "srt": "7427747567208811808.ru.srt"
+    }
+   },
+   "cues": 35,
+   "words": 201,
+   "source": "whisper",
+   "source_sha1": "f2e704a93f49dbd53627ec8e3a0de3688820a5f7",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7430733719788326177",
+   "folder": "2024\\q4\\1028 - Снейп любил это кофе…",
+   "title": "Снейп любил это кофе…",
+   "signature": "Снейп любил это кофе… #ГарриПоттер #Снейп #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#Снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-10-28",
+   "tiktok_id": "7430733719788326177",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7430733719788326177",
+   "youtube_id": "QKlkQI43850",
+   "youtube_url": "https://www.youtube.com/watch?v=QKlkQI43850",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7430733719788326177.ru.vtt",
+     "srt": "7430733719788326177.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 113,
+   "source": "whisper",
+   "source_sha1": "1c97fd463eb75c152c876ed5cefa32345eff3c72",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7431475877743054112",
+   "folder": "2024\\q4\\1030 - Ничего такого, чего я раньше не видел",
+   "title": "Ничего такого, чего я раньше не видел",
+   "signature": "Ничего такого, чего я раньше не видел ;) #Снейп #Хэллоуин #ГарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#Снейп",
+    "#Хэллоуин",
+    "#ГарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-10-30",
+   "tiktok_id": "7431475877743054112",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7431475877743054112",
+   "youtube_id": "YaWCON8owvk",
+   "youtube_url": "https://www.youtube.com/watch?v=YaWCON8owvk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7431475877743054112.ru.vtt",
+     "srt": "7431475877743054112.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 111,
+   "source": "whisper",
+   "source_sha1": "05a8746c11bdd3f187104dba8c8104c7c5de300a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7432222597720411425",
+   "folder": "2024\\q4\\1101 - Вы не поверите, зачем я до сих пор ношу с собой перец…",
+   "title": "Вы не поверите, зачем я до сих пор ношу с собой перец…",
+   "signature": "Вы не поверите, зачем я до сих пор ношу с собой перец… #официант #комедия #скетч",
+   "hashtags": [
+    "#официант",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2024-11-01",
+   "tiktok_id": "7432222597720411425",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7432222597720411425",
+   "youtube_id": "ecRZ-0iz9fU",
+   "youtube_url": "https://www.youtube.com/watch?v=ecRZ-0iz9fU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 40,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7432222597720411425.ru.vtt",
+     "srt": "7432222597720411425.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 109,
+   "source": "whisper",
+   "source_sha1": "4b7979b134b0ded3edad738fde96ffdd7b8c4d13",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7433332776444677408",
+   "folder": "2024\\q4\\1104 - Немецкий навигатор",
+   "title": "Немецкий навигатор",
+   "signature": "Немецкий навигатор #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-04",
+   "tiktok_id": "7433332776444677408",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7433332776444677408",
+   "youtube_id": "Z8aFJPBC6fk",
+   "youtube_url": "https://www.youtube.com/watch?v=Z8aFJPBC6fk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7433332776444677408.ru.vtt",
+     "srt": "7433332776444677408.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 141,
+   "source": "whisper",
+   "source_sha1": "83e2f36bd258c49686859a80d2582f4ccc6aa8f9",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7434215944777452833",
+   "folder": "2024\\q4\\1106 - Я ничему не научился",
+   "title": "Я ничему не научился",
+   "signature": "Я ничему не научился #рождество #скетч  #комедия",
+   "hashtags": [
+    "#рождество",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-06",
+   "tiktok_id": "7434215944777452833",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7434215944777452833",
+   "youtube_id": "KBE7Qw2SrjU",
+   "youtube_url": "https://www.youtube.com/watch?v=KBE7Qw2SrjU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 53,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7434215944777452833.ru.vtt",
+     "srt": "7434215944777452833.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 157,
+   "source": "whisper",
+   "source_sha1": "95f0313871afa54f4a39e2762d0458d897104592",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7436066328315776289",
+   "folder": "2024\\q4\\1111 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #Хагрид #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#Хагрид",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-11",
+   "tiktok_id": "7436066328315776289",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7436066328315776289",
+   "youtube_id": "VvpduyyzKMI",
+   "youtube_url": "https://www.youtube.com/watch?v=VvpduyyzKMI",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7436066328315776289.ru.vtt",
+     "srt": "7436066328315776289.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 147,
+   "source": "whisper",
+   "source_sha1": "cc158f0ad3fd6985623ce448235028d0e42d71a1",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7436797725858876704",
+   "folder": "2024\\q4\\1113 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #Экзамены #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#Экзамены",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-13",
+   "tiktok_id": "7436797725858876704",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7436797725858876704",
+   "youtube_id": "vMJbcj-oa8U",
+   "youtube_url": "https://www.youtube.com/watch?v=vMJbcj-oa8U",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 54,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7436797725858876704.ru.vtt",
+     "srt": "7436797725858876704.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 132,
+   "source": "whisper",
+   "source_sha1": "5d50d70ef895583c7c6c9eba50cd5171de3b7e53",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7437536683073015073",
+   "folder": "2024\\q4\\1115 - Хочешь увидеть мою крысу",
+   "title": "Хочешь увидеть мою крысу",
+   "signature": "Хочешь увидеть мою крысу? ;) #pov  #свидание #вена #скетч #комедия",
+   "hashtags": [
+    "#pov",
+    "#свидание",
+    "#вена",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-15",
+   "tiktok_id": "7437536683073015073",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7437536683073015073",
+   "youtube_id": "KpRAaZyz1uU",
+   "youtube_url": "https://www.youtube.com/watch?v=KpRAaZyz1uU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 45,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7437536683073015073.ru.vtt",
+     "srt": "7437536683073015073.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 83,
+   "source": "whisper",
+   "source_sha1": "c00c1271379ad55260c123adaf1df3b8ab593f6d",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7438664278845951264",
+   "folder": "2024\\q4\\1118 - Я не люблю Зеницу",
+   "title": "Я не люблю Зеницу",
+   "signature": "Я не люблю Зеницу #иноске #манга #италия #скетч #комедия",
+   "hashtags": [
+    "#иноске",
+    "#манга",
+    "#италия",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-18",
+   "tiktok_id": "7438664278845951264",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7438664278845951264",
+   "youtube_id": "68O557HxuwE",
+   "youtube_url": "https://www.youtube.com/watch?v=68O557HxuwE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 38,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7438664278845951264.ru.vtt",
+     "srt": "7438664278845951264.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 102,
+   "source": "whisper",
+   "source_sha1": "8e1de8503a55c9883b5ed988dcf0ba7240141169",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7440142419087068449",
+   "folder": "2024\\q4\\1122 - Воплощаю мечты людей",
+   "title": "Воплощаю мечты людей",
+   "signature": "Воплощаю мечты людей  #XФактор #шоу #скетч #комедия",
+   "hashtags": [
+    "#XФактор",
+    "#шоу",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-11-22",
+   "tiktok_id": "7440142419087068449",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7440142419087068449",
+   "youtube_id": "oznbRKS2BLk",
+   "youtube_url": "https://www.youtube.com/watch?v=oznbRKS2BLk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 43,
+   "note": "в экспорте TikTok есть, через API не нашёлся (данных нет)",
+   "subtitles": {
+    "ru": {
+     "vtt": "7440142419087068449.ru.vtt",
+     "srt": "7440142419087068449.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 107,
+   "source": "whisper",
+   "source_sha1": "dd4eb0511a4f13f1358452ec607340b79e257254",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7444964138150858006",
+   "folder": "2024\\q4\\1205 - Не понимаю, что Снейп от меня хочет",
+   "title": "Не понимаю, что Снейп от меня хочет",
+   "signature": "Не понимаю, что Снейп от меня хочет... #ГарриПоттер #комедия #скетч #снейп",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#комедия",
+    "#скетч",
+    "#снейп"
+   ],
+   "date": "2024-12-05",
+   "tiktok_id": "7444964138150858006",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7444964138150858006",
+   "youtube_id": "P1fbbrrqDvA",
+   "youtube_url": "https://www.youtube.com/watch?v=P1fbbrrqDvA",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 40,
+   "note": "два ролика с одинаковым названием",
+   "subtitles": {
+    "ru": {
+     "vtt": "7444964138150858006.ru.vtt",
+     "srt": "7444964138150858006.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 119,
+   "source": "whisper",
+   "source_sha1": "0cb2bb01973e329d2f583f19d690f7f8b9ce4e62",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7446817418661367062",
+   "folder": "2024\\q4\\1210 - Эдвард не понимает, кто мы",
+   "title": "Эдвард не понимает, кто мы",
+   "signature": "Эдвард не понимает, кто мы #сумерки #скетч #комедия",
+   "hashtags": [
+    "#сумерки",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-12-10",
+   "tiktok_id": "7446817418661367062",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7446817418661367062",
+   "youtube_id": "jk_uvD7iYjI",
+   "youtube_url": "https://www.youtube.com/watch?v=jk_uvD7iYjI",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 33,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7446817418661367062.ru.vtt",
+     "srt": "7446817418661367062.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 91,
+   "source": "whisper",
+   "source_sha1": "dd74818fbf309f53f8b9bc6bfed2b3c4197f133c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7449420905014398230",
+   "folder": "2024\\q4\\1217 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #Дамблдор #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#Дамблдор",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-12-17",
+   "tiktok_id": "7449420905014398230",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7449420905014398230",
+   "youtube_id": "n7tNqI7jqDk",
+   "youtube_url": "https://www.youtube.com/watch?v=n7tNqI7jqDk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 57,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7449420905014398230.ru.vtt",
+     "srt": "7449420905014398230.ru.srt"
+    }
+   },
+   "cues": 34,
+   "words": 172,
+   "source": "whisper",
+   "source_sha1": "410681a73d6dc6eed409c774ff19a7c05502d041",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7450896690967530774",
+   "folder": "2024\\q4\\1221 - Не приходите на работу без авокадо",
+   "title": "Не приходите на работу без авокадо",
+   "signature": "Не приходите на работу без авокадо #служебныйроман #людмилапрокофьевна #скетч #комедия",
+   "hashtags": [
+    "#служебныйроман",
+    "#людмилапрокофьевна",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-12-21",
+   "tiktok_id": "7450896690967530774",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7450896690967530774",
+   "youtube_id": "Q0sszYiF0F8",
+   "youtube_url": "https://www.youtube.com/watch?v=Q0sszYiF0F8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7450896690967530774.ru.vtt",
+     "srt": "7450896690967530774.ru.srt"
+    }
+   },
+   "cues": 15,
+   "words": 88,
+   "source": "whisper",
+   "source_sha1": "2f032632675b22ccecda94a16f25e3fc65fa600b",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7452381544087424278",
+   "folder": "2024\\q4\\1225 - Не понимаю, как он это сделал…",
+   "title": "Не понимаю, как он это сделал…",
+   "signature": "Не понимаю, как он это сделал… #пилот #самолет #скетч #комедия",
+   "hashtags": [
+    "#пилот",
+    "#самолет",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-12-25",
+   "tiktok_id": "7452381544087424278",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7452381544087424278",
+   "youtube_id": "1-cpg9tgNu8",
+   "youtube_url": "https://www.youtube.com/watch?v=1-cpg9tgNu8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 58,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7452381544087424278.ru.vtt",
+     "srt": "7452381544087424278.ru.srt"
+    }
+   },
+   "cues": 31,
+   "words": 163,
+   "source": "whisper",
+   "source_sha1": "d858e94ea95063215f6f8d626e1f8fa1ccfb3b7e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7453865417476410646",
+   "folder": "2024\\q4\\1229 - Не понимаю, что хочет показать Снейп",
+   "title": "Не понимаю, что хочет показать Снейп",
+   "signature": "Не понимаю, что хочет показать Снейп#гарриПоттер #хогвартс #снейп #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хогвартс",
+    "#снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2024-12-29",
+   "tiktok_id": "7453865417476410646",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7453865417476410646",
+   "youtube_id": "IFgZo9ZDxN8",
+   "youtube_url": "https://www.youtube.com/watch?v=IFgZo9ZDxN8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7453865417476410646.ru.vtt",
+     "srt": "7453865417476410646.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 156,
+   "source": "whisper",
+   "source_sha1": "ae6c2fcd46599425f9b4da56c33c85e6ba93561e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7455351184048622870",
+   "folder": "2025\\q1\\0102 - Я тебя люблю",
+   "title": "Я тебя люблю",
+   "signature": "Я тебя люблю :) #pov #скетч #комедия",
+   "hashtags": [
+    "#pov",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-01-02",
+   "tiktok_id": "7455351184048622870",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7455351184048622870",
+   "youtube_id": "7qjCbLbHHs4",
+   "youtube_url": "https://www.youtube.com/watch?v=7qjCbLbHHs4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7455351184048622870.ru.vtt",
+     "srt": "7455351184048622870.ru.srt"
+    }
+   },
+   "cues": 16,
+   "words": 85,
+   "source": "whisper",
+   "source_sha1": "35f4b81861302f9a3e630f8a02be75a0f428b0af",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7456834732903370006",
+   "folder": "2025\\q1\\0106 - Как мои друзья думают о Франции",
+   "title": "Как мои друзья думают о Франции",
+   "signature": "Как мои друзья думают о Франции #франция #скетч #комедия",
+   "hashtags": [
+    "#франция",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-01-06",
+   "tiktok_id": "7456834732903370006",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7456834732903370006",
+   "youtube_id": "wNQ1BmgNtpE",
+   "youtube_url": "https://www.youtube.com/watch?v=wNQ1BmgNtpE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 32,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7456834732903370006.ru.vtt",
+     "srt": "7456834732903370006.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 84,
+   "source": "whisper",
+   "source_sha1": "24bc484b75945c64f77da6d33bf831c77a058c3a",
+   "model": "large-v3-turbo",
+   "quality": "ok",
+   "flags": [
+    "repetition"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7457949736008551702",
+   "folder": "2025\\q1\\0109 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #гиппогриф #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#гиппогриф",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-01-09",
+   "tiktok_id": "7457949736008551702",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7457949736008551702",
+   "youtube_id": "NfjUrderT3A",
+   "youtube_url": "https://www.youtube.com/watch?v=NfjUrderT3A",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7457949736008551702.ru.vtt",
+     "srt": "7457949736008551702.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 140,
+   "source": "whisper",
+   "source_sha1": "a8863b157fa651a29b45d1d11995874c5f74a63b",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7462031252866993430",
+   "folder": "2025\\q1\\0120 - Гарри Поттер (но другой)",
+   "title": "Гарри Поттер (но другой)",
+   "signature": "Гарри Поттер (но другой) #хогвартс  #снейп #скетч #комедия",
+   "hashtags": [
+    "#хогвартс",
+    "#снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-01-20",
+   "tiktok_id": "7462031252866993430",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7462031252866993430",
+   "youtube_id": "zIONR1ZyYvc",
+   "youtube_url": "https://www.youtube.com/watch?v=zIONR1ZyYvc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 42,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7462031252866993430.ru.vtt",
+     "srt": "7462031252866993430.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 101,
+   "source": "whisper",
+   "source_sha1": "045bbda801f1b780476bba1b36fd087704f4191f",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7464625772058283266",
+   "folder": "2025\\q1\\0127 - Если бы мы с @MiaEnif учились в Хогвартсе (1 часть)",
+   "title": "Если бы мы с @MiaEnif учились в Хогвартсе (1 часть)",
+   "signature": "Если бы мы с @MiaEnif учились в Хогвартсе (1 часть) #ГарриПоттер #снейп #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-01-27",
+   "tiktok_id": "7464625772058283266",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7464625772058283266",
+   "youtube_id": "4g98kkNMYVc",
+   "youtube_url": "https://www.youtube.com/watch?v=4g98kkNMYVc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7464625772058283266.ru.vtt",
+     "srt": "7464625772058283266.ru.srt"
+    }
+   },
+   "cues": 25,
+   "words": 130,
+   "source": "whisper",
+   "source_sha1": "6909554c8575680cd4438a077d66c7bf716e53d6",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7465742715456720150",
+   "folder": "2025\\q1\\0130 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #макгонагалл #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#макгонагалл",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-01-30",
+   "tiktok_id": "7465742715456720150",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7465742715456720150",
+   "youtube_id": "Uu-bXlp_-jE",
+   "youtube_url": "https://www.youtube.com/watch?v=Uu-bXlp_-jE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 44,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7465742715456720150.ru.vtt",
+     "srt": "7465742715456720150.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 83,
+   "source": "whisper",
+   "source_sha1": "38f8e5f661974c423d4fe2836bd7e6b193e3e18e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7467223714199915798",
+   "folder": "2025\\q1\\0203 - Я не люблю Тони",
+   "title": "Я не люблю Тони",
+   "signature": "Я не люблю Тони :) #пробежка #скетч #комедия",
+   "hashtags": [
+    "#пробежка",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-02-03",
+   "tiktok_id": "7467223714199915798",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7467223714199915798",
+   "youtube_id": "Msq2QXZBgv4",
+   "youtube_url": "https://www.youtube.com/watch?v=Msq2QXZBgv4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7467223714199915798.ru.vtt",
+     "srt": "7467223714199915798.ru.srt"
+    }
+   },
+   "cues": 14,
+   "words": 92,
+   "source": "whisper",
+   "source_sha1": "9089ba977a709184e96c1753ff7a3824778ba3d3",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7468339561043741974",
+   "folder": "2025\\q1\\0206 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #дементор #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#дементор",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-02-06",
+   "tiktok_id": "7468339561043741974",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7468339561043741974",
+   "youtube_id": "ott3soJ3ovA",
+   "youtube_url": "https://www.youtube.com/watch?v=ott3soJ3ovA",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 52,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7468339561043741974.ru.vtt",
+     "srt": "7468339561043741974.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 91,
+   "source": "whisper",
+   "source_sha1": "f56ed4fd1b5eb9a80eef3aea2bc69bab4e6375a8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7470193212506819862",
+   "folder": "2025\\q1\\0211 - Снейп поливает Лили",
+   "title": "Снейп поливает Лили",
+   "signature": "Снейп поливает Лили #гарриПоттер #хогвартс #снейп #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хогвартс",
+    "#снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-02-11",
+   "tiktok_id": "7470193212506819862",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7470193212506819862",
+   "youtube_id": "GHQy8w--AEE",
+   "youtube_url": "https://www.youtube.com/watch?v=GHQy8w--AEE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7470193212506819862.ru.vtt",
+     "srt": "7470193212506819862.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 132,
+   "source": "whisper",
+   "source_sha1": "30da9b2f460f52215ff07909626ebca623bc7cdb",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7472418858083699990",
+   "folder": "2025\\q1\\0217 - Если бы мы с @MiaEnif учились в Хогвартсе (2 часть)",
+   "title": "Если бы мы с @MiaEnif учились в Хогвартсе (2 часть)",
+   "signature": "Если бы мы с @MiaEnif учились в Хогвартсе (2 часть) #ГарриПоттер #люциус #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#люциус",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-02-17",
+   "tiktok_id": "7472418858083699990",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7472418858083699990",
+   "youtube_id": "0WyB9so19l8",
+   "youtube_url": "https://www.youtube.com/watch?v=0WyB9so19l8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 43,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7472418858083699990.ru.vtt",
+     "srt": "7472418858083699990.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 101,
+   "source": "whisper",
+   "source_sha1": "ae51b62c65b8b541e6873df561ba9833bdf2c5da",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7473531923801935126",
+   "folder": "2025\\q1\\0220 - Лучше бы дали клубнику",
+   "title": "Лучше бы дали клубнику",
+   "signature": "Лучше бы дали клубнику #титаник #скетч #комедия",
+   "hashtags": [
+    "#титаник",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-02-20",
+   "tiktok_id": "7473531923801935126",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7473531923801935126",
+   "youtube_id": "QCPSm_5zBzc",
+   "youtube_url": "https://www.youtube.com/watch?v=QCPSm_5zBzc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7473531923801935126.ru.vtt",
+     "srt": "7473531923801935126.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 110,
+   "source": "whisper",
+   "source_sha1": "8fb0e91d38f0008e142904f2c99225e57f376c38",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7475017369593695510",
+   "folder": "2025\\q1\\0224 - Снейп на свадьбе Лили",
+   "title": "Снейп на свадьбе Лили",
+   "signature": "Снейп на свадьбе Лили :) #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-02-24",
+   "tiktok_id": "7475017369593695510",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7475017369593695510",
+   "youtube_id": "SOlysTVyOFg",
+   "youtube_url": "https://www.youtube.com/watch?v=SOlysTVyOFg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7475017369593695510.ru.vtt",
+     "srt": "7475017369593695510.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 77,
+   "source": "whisper",
+   "source_sha1": "da2354b78d11248bc382313f6825d3b110caf6b6",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7477614410362801430",
+   "folder": "2025\\q1\\0303 - Первая часть была с опечатками, но я сохранил оригинал",
+   "title": "Первая часть была с опечатками, но я сохранил оригинал",
+   "signature": "Первая часть была с опечатками, но я сохранил оригинал #ГарриПоттер #комедия #скетч",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2025-03-03",
+   "tiktok_id": "7477614410362801430",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7477614410362801430",
+   "youtube_id": "JTSwoJNWygM",
+   "youtube_url": "https://www.youtube.com/watch?v=JTSwoJNWygM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 47,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7477614410362801430.ru.vtt",
+     "srt": "7477614410362801430.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 125,
+   "source": "whisper",
+   "source_sha1": "9b8e33669c0e4a5abb758725cbd64a6026f1be56",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-NzH2y5eQPoE",
+   "folder": "2025\\q1\\0306 - забыли кошелёк Я уже решил этот вопрос",
+   "title": "забыли кошелёк Я уже решил этот вопрос",
+   "signature": "забыли кошелёк? Я уже решил этот вопрос",
+   "hashtags": [],
+   "date": "2025-03-06",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "NzH2y5eQPoE",
+   "youtube_url": "https://www.youtube.com/watch?v=NzH2y5eQPoE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 40,
+   "note": "в экспорте TikTok есть, через API не нашёлся (данных нет)",
+   "subtitles": {
+    "ru": {
+     "vtt": "yt-NzH2y5eQPoE.ru.vtt",
+     "srt": "yt-NzH2y5eQPoE.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 108,
+   "source": "whisper",
+   "source_sha1": "82a49eba194d43b0c9fd7598b6bc644a1e81d915",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7485412258714045718",
+   "folder": "2025\\q1\\0324 - Если бы я снимал звездные войны",
+   "title": "Если бы я снимал звездные войны",
+   "signature": "Если бы я снимал звездные войны #звездныеВойны #дартвейдер #империя #скетч #комедия",
+   "hashtags": [
+    "#звездныеВойны",
+    "#дартвейдер",
+    "#империя",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-03-24",
+   "tiktok_id": "7485412258714045718",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7485412258714045718",
+   "youtube_id": "Wbfcno0HAL8",
+   "youtube_url": "https://www.youtube.com/watch?v=Wbfcno0HAL8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 43,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7485412258714045718.ru.vtt",
+     "srt": "7485412258714045718.ru.srt"
+    }
+   },
+   "cues": 18,
+   "words": 86,
+   "source": "whisper",
+   "source_sha1": "139e513ab96a0c7995d8e68b20f2670b5bb50893",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7485822436781362455",
+   "folder": "2025\\q1\\0327 - Снейп моет волосы",
+   "title": "Снейп моет волосы",
+   "signature": "Снейп моет волосы #гарриПоттер #хогвартс #снейп #скетч #комедия #юмор #гаррипоттерпрохождение",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хогвартс",
+    "#снейп",
+    "#скетч",
+    "#комедия",
+    "#юмор",
+    "#гаррипоттерпрохождение"
+   ],
+   "date": "2025-03-27",
+   "tiktok_id": "7485822436781362455",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7485822436781362455",
+   "youtube_id": "Zz7GC0WQR1s",
+   "youtube_url": "https://www.youtube.com/watch?v=Zz7GC0WQR1s",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 43,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7485822436781362455.ru.vtt",
+     "srt": "7485822436781362455.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 117,
+   "source": "whisper",
+   "source_sha1": "de3af302b6f7fa27ff3cb786c0c14fb18d8b74c1",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7487227000898243862",
+   "folder": "2025\\q1\\0331 - Спокойной ночи каждому, спите хорошо",
+   "title": "Спокойной ночи каждому, спите хорошо",
+   "signature": "Спокойной ночи каждому, спите хорошо #букток #сказка #книга #скетч #комедия",
+   "hashtags": [
+    "#букток",
+    "#сказка",
+    "#книга",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-03-31",
+   "tiktok_id": "7487227000898243862",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7487227000898243862",
+   "youtube_id": "qgCTzci2xeQ",
+   "youtube_url": "https://www.youtube.com/watch?v=qgCTzci2xeQ",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 51,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7487227000898243862.ru.vtt",
+     "srt": "7487227000898243862.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 135,
+   "source": "whisper",
+   "source_sha1": "7ab9f7bf48d7dc27f5437bcaaa8f52b631b6ae62",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7488759951922384150",
+   "folder": "2025\\q2\\0403 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #амбридж #скетч #комедия #школа #юмор",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#амбридж",
+    "#скетч",
+    "#комедия",
+    "#школа",
+    "#юмор"
+   ],
+   "date": "2025-04-03",
+   "tiktok_id": "7488759951922384150",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7488759951922384150",
+   "youtube_id": "Lvbn_bC_Q8c",
+   "youtube_url": "https://www.youtube.com/watch?v=Lvbn_bC_Q8c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7488759951922384150.ru.vtt",
+     "srt": "7488759951922384150.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 113,
+   "source": "whisper",
+   "source_sha1": "03d743d5251e1f8b16d9727ec07857d0af8853dc",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7490463499764731158",
+   "folder": "2025\\q2\\0407 - Мой первый день агента из Людей в черном",
+   "title": "Мой первый день агента из Людей в черном",
+   "signature": "Мой первый день агента из Людей в черном :) #людивчерном #скетч #комедия #юмор #нашикомедии #бизнес",
+   "hashtags": [
+    "#людивчерном",
+    "#скетч",
+    "#комедия",
+    "#юмор",
+    "#нашикомедии",
+    "#бизнес"
+   ],
+   "date": "2025-04-07",
+   "tiktok_id": "7490463499764731158",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7490463499764731158",
+   "youtube_id": "ZEuU_XGpGTE",
+   "youtube_url": "https://www.youtube.com/watch?v=ZEuU_XGpGTE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 29,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7490463499764731158.ru.vtt",
+     "srt": "7490463499764731158.ru.srt"
+    }
+   },
+   "cues": 11,
+   "words": 73,
+   "source": "whisper",
+   "source_sha1": "680fdff3efb714befc4e9a6fd0c7f7a2cbb08391",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7491319072374754582",
+   "folder": "2025\\q2\\0410 - Не понимаю, что Снейп от меня хочет",
+   "title": "Не понимаю, что Снейп от меня хочет",
+   "signature": "Не понимаю, что Снейп от меня хочет... #ГарриПоттер #комедия #скетч #снейп",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#комедия",
+    "#скетч",
+    "#снейп"
+   ],
+   "date": "2025-04-10",
+   "tiktok_id": "7491319072374754582",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7491319072374754582",
+   "youtube_id": "hd2nUhj48U8",
+   "youtube_url": "https://www.youtube.com/watch?v=hd2nUhj48U8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 52,
+   "note": "два ролика с одинаковым названием",
+   "subtitles": {
+    "ru": {
+     "vtt": "7491319072374754582.ru.vtt",
+     "srt": "7491319072374754582.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 107,
+   "source": "whisper",
+   "source_sha1": "ee1752915c07714165e641d069bbfbd2ba332307",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7493054050800241942",
+   "folder": "2025\\q2\\0414 - У кого еще взять интервью",
+   "title": "У кого еще взять интервью",
+   "signature": "У кого еще взять интервью? :) #гарриПоттер #хогвартс #дамблдор #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хогвартс",
+    "#дамблдор",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-04-14",
+   "tiktok_id": "7493054050800241942",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7493054050800241942",
+   "youtube_id": "UFL2kxLF8Qk",
+   "youtube_url": "https://www.youtube.com/watch?v=UFL2kxLF8Qk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 65,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7493054050800241942.ru.vtt",
+     "srt": "7493054050800241942.ru.srt"
+    }
+   },
+   "cues": 33,
+   "words": 149,
+   "source": "whisper",
+   "source_sha1": "5f8af76b4b69c1e8042077b0d814a82a2ae59018",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-xDXXYBwJUmM",
+   "folder": "2025\\q2\\0417 - @slytherin_enigma Если бы мы учились в Хогвартсе (коллаба)",
+   "title": "@slytherin_enigma Если бы мы учились в Хогвартсе (коллаба)",
+   "signature": "@slytherin_enigma Если бы мы учились в Хогвартсе (коллаба) #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-04-17",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "xDXXYBwJUmM",
+   "youtube_url": "https://www.youtube.com/watch?v=xDXXYBwJUmM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 60,
+   "note": "в экспорте TikTok есть, через API не нашёлся (данных нет)",
+   "subtitles": {
+    "ru": {
+     "vtt": "yt-xDXXYBwJUmM.ru.vtt",
+     "srt": "yt-xDXXYBwJUmM.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 147,
+   "source": "whisper",
+   "source_sha1": "ce7377515c377474b46a79efa5716fbe849e439f",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7495655087243529494",
+   "folder": "2025\\q2\\0421 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #доширак #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#доширак",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-04-21",
+   "tiktok_id": "7495655087243529494",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7495655087243529494",
+   "youtube_id": "KZcuS0c0JFE",
+   "youtube_url": "https://www.youtube.com/watch?v=KZcuS0c0JFE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7495655087243529494.ru.vtt",
+     "srt": "7495655087243529494.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 118,
+   "source": "whisper",
+   "source_sha1": "b101de30fbf98afa16c5adcc78fcc91fdccbb8aa",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7496581133631491350",
+   "folder": "2025\\q2\\0424 - На это видео меня вдохновил пользователь спасибо ему",
+   "title": "На это видео меня вдохновил пользователь спасибо ему",
+   "signature": "На это видео меня вдохновил пользователь спасибо ему :) #Шерлок #скетч #комедия",
+   "hashtags": [
+    "#Шерлок",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-04-24",
+   "tiktok_id": "7496581133631491350",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7496581133631491350",
+   "youtube_id": "8a00NKXG1GY",
+   "youtube_url": "https://www.youtube.com/watch?v=8a00NKXG1GY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 40,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7496581133631491350.ru.vtt",
+     "srt": "7496581133631491350.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 92,
+   "source": "whisper",
+   "source_sha1": "e02bb59d9babb0b870924cc069c42ff4d2ce4a7d",
+   "model": "large-v3-turbo",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7498370092057627926",
+   "folder": "2025\\q2\\0428 - Снейп готовит яйца",
+   "title": "Снейп готовит яйца",
+   "signature": "Снейп готовит яйца :)))) #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-04-28",
+   "tiktok_id": "7498370092057627926",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7498370092057627926",
+   "youtube_id": "_H54EjWi4j8",
+   "youtube_url": "https://www.youtube.com/watch?v=_H54EjWi4j8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 44,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7498370092057627926.ru.vtt",
+     "srt": "7498370092057627926.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 107,
+   "source": "whisper",
+   "source_sha1": "571fea78a390798e02b6be58cc0837431aae3e53",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7500907896381738262",
+   "folder": "2025\\q2\\0505 - Я не люблю Билли",
+   "title": "Я не люблю Билли",
+   "signature": "Я не люблю Билли :) #новости #скетч #комедия",
+   "hashtags": [
+    "#новости",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-05-05",
+   "tiktok_id": "7500907896381738262",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7500907896381738262",
+   "youtube_id": "NSXmLr87-Yw",
+   "youtube_url": "https://www.youtube.com/watch?v=NSXmLr87-Yw",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 43,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7500907896381738262.ru.vtt",
+     "srt": "7500907896381738262.ru.srt"
+    }
+   },
+   "cues": 25,
+   "words": 125,
+   "source": "whisper",
+   "source_sha1": "fae9d7c697e4b71d32556c0a123f91417eb4e9b8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7501945491807014166",
+   "folder": "2025\\q2\\0508 - Если бы я учился в Хогвартсе @ailaughatmyownjokes - creds",
+   "title": "Если бы я учился в Хогвартсе @ailaughatmyownjokes - creds",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #невилл #скетч #комедия @ailaughatmyownjokes - creds",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#невилл",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-05-08",
+   "tiktok_id": "7501945491807014166",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7501945491807014166",
+   "youtube_id": "-7Vg2I-Vttk",
+   "youtube_url": "https://www.youtube.com/watch?v=-7Vg2I-Vttk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 55,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7501945491807014166.ru.vtt",
+     "srt": "7501945491807014166.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 140,
+   "source": "whisper",
+   "source_sha1": "3448ed0fcdff68444c207c962ebf22c3120a47fc",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7503205828539845910",
+   "folder": "2025\\q2\\0512 - (нет файла)",
+   "title": "(нет файла)",
+   "signature": "Если бы я был Эдвардом Калленом #сумерки #скетч #комедия",
+   "hashtags": [],
+   "date": "2025-05-12",
+   "tiktok_id": "7503205828539845910",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7503205828539845910",
+   "youtube_id": null,
+   "youtube_url": null,
+   "public": true,
+   "youtube_access": null,
+   "duration_s": 51,
+   "note": "есть только в TikTok, видеофайла нет",
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": null,
+   "source_sha1": null,
+   "model": null,
+   "quality": "none",
+   "flags": [
+    "no-transcript"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7504336684339776790",
+   "folder": "2025\\q2\\0515 - POV ты пытался позвонить мне по телефону)))))",
+   "title": "POV ты пытался позвонить мне по телефону)))))",
+   "signature": "POV: ты пытался позвонить мне по телефону))))) #звонок #скетч #комедия",
+   "hashtags": [
+    "#звонок",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-05-15",
+   "tiktok_id": "7504336684339776790",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7504336684339776790",
+   "youtube_id": "zokStymK2-o",
+   "youtube_url": "https://www.youtube.com/watch?v=zokStymK2-o",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 37,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7504336684339776790.ru.vtt",
+     "srt": "7504336684339776790.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 100,
+   "source": "whisper",
+   "source_sha1": "b6d7627910aea0c7132e1eb5c326813f7bd9b416",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [
+    "dropped:hallucination"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7506100734794976534",
+   "folder": "2025\\q2\\0519 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #ГарриПоттер #турнир #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#турнир",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-05-19",
+   "tiktok_id": "7506100734794976534",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7506100734794976534",
+   "youtube_id": "YljFCLv_pPU",
+   "youtube_url": "https://www.youtube.com/watch?v=YljFCLv_pPU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 42,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7506100734794976534.ru.vtt",
+     "srt": "7506100734794976534.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 133,
+   "source": "whisper",
+   "source_sha1": "da2b186bf66aeb2cd0e1a2a3b84a0648d2602b03",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7507257138331323670",
+   "folder": "2025\\q2\\0522 - Приглашаю всех на вечеринку creds a me, Silvia",
+   "title": "Приглашаю всех на вечеринку creds a me, Silvia",
+   "signature": "Приглашаю всех на вечеринку #скетч #комедия creds a me, Silvia :)",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-05-22",
+   "tiktok_id": "7507257138331323670",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7507257138331323670",
+   "youtube_id": "2OSFVSHMEt0",
+   "youtube_url": "https://www.youtube.com/watch?v=2OSFVSHMEt0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 63,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7507257138331323670.ru.vtt",
+     "srt": "7507257138331323670.ru.srt"
+    }
+   },
+   "cues": 33,
+   "words": 178,
+   "source": "whisper",
+   "source_sha1": "0d588b1e853d34af158dc18e06a10c1001234783",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7508697775672954134",
+   "folder": "2025\\q2\\0526 - Да пребудет с тобой Сила",
+   "title": "Да пребудет с тобой Сила",
+   "signature": "Да пребудет с тобой Сила #звездныеВойны #джедай #скетч #комедия",
+   "hashtags": [
+    "#звездныеВойны",
+    "#джедай",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-05-26",
+   "tiktok_id": "7508697775672954134",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7508697775672954134",
+   "youtube_id": "kfoH-n1EPIM",
+   "youtube_url": "https://www.youtube.com/watch?v=kfoH-n1EPIM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7508697775672954134.ru.vtt",
+     "srt": "7508697775672954134.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 99,
+   "source": "whisper",
+   "source_sha1": "0d6ae19a4ebe8763970e542a165630a7a0b89231",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7511015218755964182",
+   "folder": "2025\\q2\\0602 - Вы уже расслабились",
+   "title": "Вы уже расслабились",
+   "signature": "Вы уже расслабились? #асмр #иноске #аниме #скетч #комедия",
+   "hashtags": [
+    "#асмр",
+    "#иноске",
+    "#аниме",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-06-02",
+   "tiktok_id": "7511015218755964182",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7511015218755964182",
+   "youtube_id": "KwPowQhrFn8",
+   "youtube_url": "https://www.youtube.com/watch?v=KwPowQhrFn8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7511015218755964182.ru.vtt",
+     "srt": "7511015218755964182.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 67,
+   "source": "whisper",
+   "source_sha1": "33ca77a20d4309e117983a65e6dfb69f6ed22d13",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7511025462995455254",
+   "folder": "2025\\q2\\0605 - Проявил эмоции… через огонь",
+   "title": "Проявил эмоции… через огонь",
+   "signature": "Проявил эмоции… через огонь #ГарриПоттер #Хогвартс #скетч #комедия",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#Хогвартс",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-06-05",
+   "tiktok_id": "7511025462995455254",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7511025462995455254",
+   "youtube_id": "CbRFhXEntYc",
+   "youtube_url": "https://www.youtube.com/watch?v=CbRFhXEntYc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7511025462995455254.ru.vtt",
+     "srt": "7511025462995455254.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 146,
+   "source": "whisper",
+   "source_sha1": "0d8299bc81563b52e7b0c9b11b91d3858cc95f79",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7513826166176845078",
+   "folder": "2025\\q2\\0609 - Кто следующий creds a me, Silvia",
+   "title": "Кто следующий creds a me, Silvia",
+   "signature": "Кто следующий? #свидание #скетч #комедия creds: a me, Silvia :)",
+   "hashtags": [
+    "#свидание",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-06-09",
+   "tiktok_id": "7513826166176845078",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7513826166176845078",
+   "youtube_id": "x_74sfuj7UY",
+   "youtube_url": "https://www.youtube.com/watch?v=x_74sfuj7UY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 44,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7513826166176845078.ru.vtt",
+     "srt": "7513826166176845078.ru.srt"
+    }
+   },
+   "cues": 14,
+   "words": 76,
+   "source": "whisper",
+   "source_sha1": "066ba3be76512f03872143baec8c811a07d826a4",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7516085287907364118",
+   "folder": "2025\\q2\\0616 - В основном то же самое",
+   "title": "В основном то же самое",
+   "signature": "В основном то же самое #снейп #гарриПотер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПотер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-06-16",
+   "tiktok_id": "7516085287907364118",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7516085287907364118",
+   "youtube_id": "7Og-1uwnzq0",
+   "youtube_url": "https://www.youtube.com/watch?v=7Og-1uwnzq0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 36,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7516085287907364118.ru.vtt",
+     "srt": "7516085287907364118.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 102,
+   "source": "whisper",
+   "source_sha1": "6a09d02207db9b062f64e1bb80bddcdab3ac4ae7",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7516089718216363286",
+   "folder": "2025\\q2\\0619 - a me, Silvia снимает самые крутые видео",
+   "title": "a me, Silvia снимает самые крутые видео",
+   "signature": "a me, Silvia :) снимает самые крутые видео",
+   "hashtags": [],
+   "date": "2025-06-19",
+   "tiktok_id": "7516089718216363286",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7516089718216363286",
+   "youtube_id": "P3IDO45sAu0",
+   "youtube_url": "https://www.youtube.com/watch?v=P3IDO45sAu0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 70,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7516089718216363286.ru.vtt",
+     "srt": "7516089718216363286.ru.srt"
+    }
+   },
+   "cues": 31,
+   "words": 202,
+   "source": "whisper",
+   "source_sha1": "fffa5324551077451459b148a98c25d3606c3ab2",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7518824519163710742",
+   "folder": "2025\\q2\\0623 - Только лучшие подарки",
+   "title": "Только лучшие подарки",
+   "signature": "Только лучшие подарки #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-06-23",
+   "tiktok_id": "7518824519163710742",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7518824519163710742",
+   "youtube_id": "s6rhfOjn09Y",
+   "youtube_url": "https://www.youtube.com/watch?v=s6rhfOjn09Y",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 39,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7518824519163710742.ru.vtt",
+     "srt": "7518824519163710742.ru.srt"
+    }
+   },
+   "cues": 18,
+   "words": 72,
+   "source": "whisper",
+   "source_sha1": "9220035e22e07cd0d260839240e3d12ddfd29dbe",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-LNhjJXDS314",
+   "folder": "2025\\q2\\0626 - Ганс все придумал! Забирай подарок в тгк!",
+   "title": "Ганс все придумал! Забирай подарок в тгк!",
+   "signature": "Ганс все придумал! Забирай подарок в тгк! #подарок #скетч #комедия",
+   "hashtags": [
+    "#подарок",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-06-26",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "LNhjJXDS314",
+   "youtube_url": "https://www.youtube.com/watch?v=LNhjJXDS314",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 20,
+   "note": "в экспорте TikTok есть, через API не нашёлся (данных нет)",
+   "subtitles": {
+    "ru": {
+     "vtt": "yt-LNhjJXDS314.ru.vtt",
+     "srt": "yt-LNhjJXDS314.ru.srt"
+    }
+   },
+   "cues": 10,
+   "words": 58,
+   "source": "whisper",
+   "source_sha1": "6aa7a0c689d8fa9c46140444eaee15ca9a83ac19",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7521631001223646486",
+   "folder": "2025\\q2\\0630 - @DiagonAlleyPrisoner Сначала он украл наши сердца, потом — кошельки",
+   "title": "@DiagonAlleyPrisoner Сначала он украл наши сердца, потом — кошельки",
+   "signature": "@DiagonAlleyPrisoner  Сначала он украл наши сердца, потом — кошельки #ГарриПоттер #снейп #скетч",
+   "hashtags": [
+    "#ГарриПоттер",
+    "#снейп",
+    "#скетч"
+   ],
+   "date": "2025-06-30",
+   "tiktok_id": "7521631001223646486",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7521631001223646486",
+   "youtube_id": "IVRO64qMhDE",
+   "youtube_url": "https://www.youtube.com/watch?v=IVRO64qMhDE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 39,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7521631001223646486.ru.vtt",
+     "srt": "7521631001223646486.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 72,
+   "source": "whisper",
+   "source_sha1": "31952e2fad51dd79d436aeb71651cacde2f4b813",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7526647340866768150",
+   "folder": "2025\\q3\\0714 - НЕ МОГУ ОСТАНОВИТЬСЯ помогите",
+   "title": "НЕ МОГУ ОСТАНОВИТЬСЯ помогите",
+   "signature": "НЕ МОГУ ОСТАНОВИТЬСЯ помогите💀 #помощь #шоу #скетч #комедия",
+   "hashtags": [
+    "#помощь",
+    "#шоу",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-07-14",
+   "tiktok_id": "7526647340866768150",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7526647340866768150",
+   "youtube_id": "TFlfcUgP66Q",
+   "youtube_url": "https://www.youtube.com/watch?v=TFlfcUgP66Q",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7526647340866768150.ru.vtt",
+     "srt": "7526647340866768150.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 109,
+   "source": "whisper",
+   "source_sha1": "9ba7589156abc7aa440a6374f5a47fcfe50a67c5",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7526624468429589782",
+   "folder": "2025\\q3\\0717 - Картинки считаются!",
+   "title": "Картинки считаются!",
+   "signature": "Картинки считаются! #хогвартс #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#хогвартс",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-07-17",
+   "tiktok_id": "7526624468429589782",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7526624468429589782",
+   "youtube_id": "JCaoab06cq8",
+   "youtube_url": "https://www.youtube.com/watch?v=JCaoab06cq8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 38,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7526624468429589782.ru.vtt",
+     "srt": "7526624468429589782.ru.srt"
+    }
+   },
+   "cues": 15,
+   "words": 72,
+   "source": "whisper",
+   "source_sha1": "3dbf6437317f2f858da00b5a49bbf17cdd8a4d32",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7529161453224398102",
+   "folder": "2025\\q3\\0721 - Не знаю, что говорить",
+   "title": "Не знаю, что говорить",
+   "signature": "Не знаю, что говорить #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-07-21",
+   "tiktok_id": "7529161453224398102",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7529161453224398102",
+   "youtube_id": "P8-qZBRpmHg",
+   "youtube_url": "https://www.youtube.com/watch?v=P8-qZBRpmHg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 32,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7529161453224398102.ru.vtt",
+     "srt": "7529161453224398102.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 79,
+   "source": "whisper",
+   "source_sha1": "f9b33f320f25607abb3187c31c2280fc0033728e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7530587172307488022",
+   "folder": "2025\\q3\\0724 - Билли покинул класс",
+   "title": "Билли покинул класс",
+   "signature": "Билли покинул класс🎉 #универ #скетч #комедия",
+   "hashtags": [
+    "#универ",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-07-24",
+   "tiktok_id": "7530587172307488022",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7530587172307488022",
+   "youtube_id": "pMomBfbQXfU",
+   "youtube_url": "https://www.youtube.com/watch?v=pMomBfbQXfU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 78,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7530587172307488022.ru.vtt",
+     "srt": "7530587172307488022.ru.srt"
+    }
+   },
+   "cues": 35,
+   "words": 166,
+   "source": "whisper",
+   "source_sha1": "87e1bc6c60a141470534c22e9222bb7593aec38f",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7531996559248985366",
+   "folder": "2025\\q3\\0728 - Не понимаю, что делал Снейп",
+   "title": "Не понимаю, что делал Снейп",
+   "signature": "Не понимаю, что делал Снейп? #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-07-28",
+   "tiktok_id": "7531996559248985366",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7531996559248985366",
+   "youtube_id": "4i_dVV0QFpY",
+   "youtube_url": "https://www.youtube.com/watch?v=4i_dVV0QFpY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 56,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7531996559248985366.ru.vtt",
+     "srt": "7531996559248985366.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 140,
+   "source": "whisper",
+   "source_sha1": "c720e87234304e38a450de248e69396af7c21397",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7532942186258697494",
+   "folder": "2025\\q3\\0731 - Надеюсь это поможет",
+   "title": "Надеюсь это поможет",
+   "signature": "Надеюсь это поможет 👍🏻 #лайфхак #любовь #скетч #комедия",
+   "hashtags": [
+    "#лайфхак",
+    "#любовь",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-07-31",
+   "tiktok_id": "7532942186258697494",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7532942186258697494",
+   "youtube_id": "RFsGf5M68xY",
+   "youtube_url": "https://www.youtube.com/watch?v=RFsGf5M68xY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 45,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7532942186258697494.ru.vtt",
+     "srt": "7532942186258697494.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 118,
+   "source": "whisper",
+   "source_sha1": "ac10e9be7c8be9b2acd792702629513c3237489e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7539803121225043222",
+   "folder": "2025\\q3\\0818 - Агент Тёма получил смертельное задание",
+   "title": "Агент Тёма получил смертельное задание",
+   "signature": "Агент Тёма получил смертельное задание",
+   "hashtags": [],
+   "date": "2025-08-18",
+   "tiktok_id": "7539803121225043222",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7539803121225043222",
+   "youtube_id": "KEX8iC-rWDs",
+   "youtube_url": "https://www.youtube.com/watch?v=KEX8iC-rWDs",
+   "public": true,
+   "youtube_access": "private",
+   "duration_s": 61,
+   "note": null,
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": "whisper",
+   "source_sha1": "74336c9a833b2898a18eab1ff820ada3aa6daf4a",
+   "model": "large-v3",
+   "quality": "empty",
+   "flags": [
+    "dropped:credit",
+    "empty"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7541047676293434646",
+   "folder": "2025\\q3\\0821 - Бедный дракончик",
+   "title": "Бедный дракончик",
+   "signature": "Бедный дракончик #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-08-21",
+   "tiktok_id": "7541047676293434646",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7541047676293434646",
+   "youtube_id": "g1uZuHOQ1W4",
+   "youtube_url": "https://www.youtube.com/watch?v=g1uZuHOQ1W4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 96,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7541047676293434646.ru.vtt",
+     "srt": "7541047676293434646.ru.srt"
+    }
+   },
+   "cues": 58,
+   "words": 249,
+   "source": "whisper",
+   "source_sha1": "c3f19b042f617c814956e46a7805c7fbde2dc16b",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7542237876851838230",
+   "folder": "2025\\q3\\0825 - Родители все увидят creds a me, Silvia",
+   "title": "Родители все увидят creds a me, Silvia",
+   "signature": "Родители все увидят 👀 #голодныеИгры #скетч #комедия creds: a me, Silvia :)",
+   "hashtags": [
+    "#голодныеИгры",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-08-25",
+   "tiktok_id": "7542237876851838230",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7542237876851838230",
+   "youtube_id": "RMZsWqA4bBQ",
+   "youtube_url": "https://www.youtube.com/watch?v=RMZsWqA4bBQ",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 69,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7542237876851838230.ru.vtt",
+     "srt": "7542237876851838230.ru.srt"
+    }
+   },
+   "cues": 37,
+   "words": 186,
+   "source": "whisper",
+   "source_sha1": "c1ec9969afcfc523b6283b6ba6d55689eca8a197",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7543569799373262102",
+   "folder": "2025\\q3\\0828 - Снейпа больше не впускайте",
+   "title": "Снейпа больше не впускайте",
+   "signature": "Снейпа больше не впускайте #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-08-28",
+   "tiktok_id": "7543569799373262102",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7543569799373262102",
+   "youtube_id": "KORxe5Yc1yU",
+   "youtube_url": "https://www.youtube.com/watch?v=KORxe5Yc1yU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7543569799373262102.ru.vtt",
+     "srt": "7543569799373262102.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 92,
+   "source": "whisper",
+   "source_sha1": "c3c74dfb1d6640a91ba9197176cbfa637e83cfea",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7545003408181202198",
+   "folder": "2025\\q3\\0901 - На этот ролик меня вдохновил пользователь a me, Silvia спасибо ему",
+   "title": "На этот ролик меня вдохновил пользователь a me, Silvia спасибо ему",
+   "signature": "На этот ролик меня вдохновил пользователь a me, Silvia :) спасибо ему #ходячиеМертвецы #зомби #скетч",
+   "hashtags": [
+    "#ходячиеМертвецы",
+    "#зомби",
+    "#скетч"
+   ],
+   "date": "2025-09-01",
+   "tiktok_id": "7545003408181202198",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7545003408181202198",
+   "youtube_id": "a4bgwxKoreU",
+   "youtube_url": "https://www.youtube.com/watch?v=a4bgwxKoreU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7545003408181202198.ru.vtt",
+     "srt": "7545003408181202198.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 137,
+   "source": "whisper",
+   "source_sha1": "c5dfe929544d58230d7ce88ee2ced3882370e259",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7545543925977582850",
+   "folder": "2025\\q3\\0904 - Если бы я учился в Хогвартсе",
+   "title": "Если бы я учился в Хогвартсе",
+   "signature": "Если бы я учился в Хогвартсе #гарриПоттер #хогвартс #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хогвартс",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-04",
+   "tiktok_id": "7545543925977582850",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7545543925977582850",
+   "youtube_id": "XVQBst6L1wo",
+   "youtube_url": "https://www.youtube.com/watch?v=XVQBst6L1wo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 66,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7545543925977582850.ru.vtt",
+     "srt": "7545543925977582850.ru.srt"
+    }
+   },
+   "cues": 30,
+   "words": 154,
+   "source": "whisper",
+   "source_sha1": "c9eecac04ae55351a0eea0b42a9b2dbe985de7f3",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7547609329684303126",
+   "folder": "2025\\q3\\0908 - Поняли Поддерживайте партнера",
+   "title": "Поняли Поддерживайте партнера",
+   "signature": "Поняли? Поддерживайте партнера 👍🏻 #лайфхак #любовь #скетч #комедия",
+   "hashtags": [
+    "#лайфхак",
+    "#любовь",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-08",
+   "tiktok_id": "7547609329684303126",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7547609329684303126",
+   "youtube_id": "kpciADp6Tl4",
+   "youtube_url": "https://www.youtube.com/watch?v=kpciADp6Tl4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7547609329684303126.ru.vtt",
+     "srt": "7547609329684303126.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 114,
+   "source": "whisper",
+   "source_sha1": "9b1d9f4ee10993e8b61f2f7ac2ea2fbc4d7b4982",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7548014151147195670",
+   "folder": "2025\\q3\\0911 - Рад, что Хагрид вернулся",
+   "title": "Рад, что Хагрид вернулся",
+   "signature": "Рад, что Хагрид вернулся #гарриПоттер #хагрид #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хагрид",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-11",
+   "tiktok_id": "7548014151147195670",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7548014151147195670",
+   "youtube_id": "_TGtxhoh2oc",
+   "youtube_url": "https://www.youtube.com/watch?v=_TGtxhoh2oc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7548014151147195670.ru.vtt",
+     "srt": "7548014151147195670.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 123,
+   "source": "whisper",
+   "source_sha1": "50740c3b7a4b111eb1c0d4fb0b87b8836a86cf7a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7550269471995350294",
+   "folder": "2025\\q3\\0915 - Дьявол носит Prada Один из моих первых кратких пересказов",
+   "title": "Дьявол носит Prada Один из моих первых кратких пересказов",
+   "signature": "Дьявол носит Prada :) Один из моих первых кратких пересказов #ДьяволНоситПрада #скетч #комедия",
+   "hashtags": [
+    "#ДьяволНоситПрада",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-15",
+   "tiktok_id": "7550269471995350294",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7550269471995350294",
+   "youtube_id": "kFpPvF0FE0U",
+   "youtube_url": "https://www.youtube.com/watch?v=kFpPvF0FE0U",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 70,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7550269471995350294.ru.vtt",
+     "srt": "7550269471995350294.ru.srt"
+    }
+   },
+   "cues": 40,
+   "words": 175,
+   "source": "whisper",
+   "source_sha1": "580d011450bf4db124dde34d6668bcdf3165f770",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7551305497475960086",
+   "folder": "2025\\q3\\0918 - «контент»",
+   "title": "«контент»",
+   "signature": "«контент» #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-18",
+   "tiktok_id": "7551305497475960086",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7551305497475960086",
+   "youtube_id": "-cj0QehLcpo",
+   "youtube_url": "https://www.youtube.com/watch?v=-cj0QehLcpo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 24,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7551305497475960086.ru.vtt",
+     "srt": "7551305497475960086.ru.srt"
+    }
+   },
+   "cues": 13,
+   "words": 57,
+   "source": "whisper",
+   "source_sha1": "4a03dd4f9ff4643988b5b94e2aa4b9c5477a60e8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7552791938383072534",
+   "folder": "2025\\q3\\0922 - Мне это приснилось",
+   "title": "Мне это приснилось",
+   "signature": "Мне это приснилось #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-22",
+   "tiktok_id": "7552791938383072534",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7552791938383072534",
+   "youtube_id": "E3BRLVCkNN8",
+   "youtube_url": "https://www.youtube.com/watch?v=E3BRLVCkNN8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 72,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7552791938383072534.ru.vtt",
+     "srt": "7552791938383072534.ru.srt"
+    }
+   },
+   "cues": 36,
+   "words": 206,
+   "source": "whisper",
+   "source_sha1": "5fd5198e5a6192f5e84405f1e525ce7928f1177d",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7553751228711423235",
+   "folder": "2025\\q3\\0925 - Драко сам получил удовольствие",
+   "title": "Драко сам получил удовольствие",
+   "signature": "Драко сам получил удовольствие #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-25",
+   "tiktok_id": "7553751228711423235",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7553751228711423235",
+   "youtube_id": "sJZspP8t6vg",
+   "youtube_url": "https://www.youtube.com/watch?v=sJZspP8t6vg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7553751228711423235.ru.vtt",
+     "srt": "7553751228711423235.ru.srt"
+    }
+   },
+   "cues": 30,
+   "words": 145,
+   "source": "whisper",
+   "source_sha1": "ae82a447a8aafc9e9512b6a72a8978f53bc4c010",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7555045497581456662",
+   "folder": "2025\\q3\\0929 - Дисклеймер ни одна кошка не пострадала при создании этого видео",
+   "title": "Дисклеймер ни одна кошка не пострадала при создании этого видео",
+   "signature": "Дисклеймер: ни одна кошка не пострадала при создании этого видео #крестныйотец #скетч #комедия",
+   "hashtags": [
+    "#крестныйотец",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-09-29",
+   "tiktok_id": "7555045497581456662",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7555045497581456662",
+   "youtube_id": "wm2D_Fgsit4",
+   "youtube_url": "https://www.youtube.com/watch?v=wm2D_Fgsit4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 74,
+   "note": "два ролика с одинаковым названием",
+   "subtitles": {
+    "ru": {
+     "vtt": "7555045497581456662.ru.vtt",
+     "srt": "7555045497581456662.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 176,
+   "source": "whisper",
+   "source_sha1": "1c4b355badeeb80d695eaba6c7cbc7583c7fe041",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-1HFLkfsAMLc",
+   "folder": "2025\\q4\\1001 - Дисклеймер ни одна кошка не пострадала при создании этого видео",
+   "title": "Дисклеймер ни одна кошка не пострадала при создании этого видео",
+   "signature": "Дисклеймер: ни одна кошка не пострадала при создании этого видео #крестныйотец #скетч #комедия",
+   "hashtags": [
+    "#крестныйотец",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-01",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "1HFLkfsAMLc",
+   "youtube_url": "https://www.youtube.com/watch?v=1HFLkfsAMLc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 61,
+   "note": "два ролика с одинаковым названием",
+   "subtitles": {
+    "ru": {
+     "vtt": "yt-1HFLkfsAMLc.ru.vtt",
+     "srt": "yt-1HFLkfsAMLc.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 144,
+   "source": "whisper",
+   "source_sha1": "54b48f73cf87215b6e25f55e9b1c9854592c9883",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7555052563263982870",
+   "folder": "2025\\q4\\1002 - Кого мне еще приготовить",
+   "title": "Кого мне еще приготовить",
+   "signature": "Кого мне еще приготовить? #готовимдома #скетч #комедия",
+   "hashtags": [
+    "#готовимдома",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-02",
+   "tiktok_id": "7555052563263982870",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7555052563263982870",
+   "youtube_id": "XixA_VAyNt8",
+   "youtube_url": "https://www.youtube.com/watch?v=XixA_VAyNt8",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 69,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7555052563263982870.ru.vtt",
+     "srt": "7555052563263982870.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 125,
+   "source": "whisper",
+   "source_sha1": "0a0b34c810a53e23570523786e2b3db3a3731ac8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7558125587152243990",
+   "folder": "2025\\q4\\1006 - Добби, покойся с миром",
+   "title": "Добби, покойся с миром",
+   "signature": "Добби, покойся с миром 🙏 #гаррипоттер #скетч #комедия",
+   "hashtags": [
+    "#гаррипоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-06",
+   "tiktok_id": "7558125587152243990",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7558125587152243990",
+   "youtube_id": "Y3c14rMHVOs",
+   "youtube_url": "https://www.youtube.com/watch?v=Y3c14rMHVOs",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 63,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7558125587152243990.ru.vtt",
+     "srt": "7558125587152243990.ru.srt"
+    }
+   },
+   "cues": 35,
+   "words": 180,
+   "source": "whisper",
+   "source_sha1": "65f0989ffa83d25e479baabd18a9dd41662a29e5",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7560722690831650070",
+   "folder": "2025\\q4\\1013 - Что еще Гарику нарисовать",
+   "title": "Что еще Гарику нарисовать",
+   "signature": "Что еще Гарику нарисовать? #снейп #гаррипоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гаррипоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-13",
+   "tiktok_id": "7560722690831650070",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7560722690831650070",
+   "youtube_id": "4jmF3x7YWSY",
+   "youtube_url": "https://www.youtube.com/watch?v=4jmF3x7YWSY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 53,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7560722690831650070.ru.vtt",
+     "srt": "7560722690831650070.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 138,
+   "source": "whisper",
+   "source_sha1": "f9df5c10d8a0d867f96ab0567e54cd369dd8b7ac",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7561836240732048662",
+   "folder": "2025\\q4\\1016 - Такой Белоснежки вы ещё не видели…",
+   "title": "Такой Белоснежки вы ещё не видели…",
+   "signature": "Такой Белоснежки вы ещё не видели… #белоснежка #сказка #скетч #комедия",
+   "hashtags": [
+    "#белоснежка",
+    "#сказка",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-16",
+   "tiktok_id": "7561836240732048662",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7561836240732048662",
+   "youtube_id": "WqQJcyDVd-c",
+   "youtube_url": "https://www.youtube.com/watch?v=WqQJcyDVd-c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7561836240732048662.ru.vtt",
+     "srt": "7561836240732048662.ru.srt"
+    }
+   },
+   "cues": 16,
+   "words": 66,
+   "source": "whisper",
+   "source_sha1": "f37f40967ac4c15ad4efe14b868709e6f07634a7",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7563320728158883094",
+   "folder": "2025\\q4\\1020 - Тайна шрама Гарри раскрыта!",
+   "title": "Тайна шрама Гарри раскрыта!",
+   "signature": "Тайна шрама Гарри раскрыта! ⚡️#гаррипоттер #скетч #комедия",
+   "hashtags": [
+    "#гаррипоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-20",
+   "tiktok_id": "7563320728158883094",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7563320728158883094",
+   "youtube_id": "Qa9DCpkI0lY",
+   "youtube_url": "https://www.youtube.com/watch?v=Qa9DCpkI0lY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 45,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7563320728158883094.ru.vtt",
+     "srt": "7563320728158883094.ru.srt"
+    }
+   },
+   "cues": 16,
+   "words": 107,
+   "source": "whisper",
+   "source_sha1": "9d8e93e179197e8064fb0be4ab5be79c3e770a00",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7564434228159532310",
+   "folder": "2025\\q4\\1023 - Дьявол носит Prada Миранда и синий свитер",
+   "title": "Дьявол носит Prada Миранда и синий свитер",
+   "signature": "Дьявол носит Prada :) Миранда и синий свитер #ДьяволНоситПрада #скетч #комедия",
+   "hashtags": [
+    "#ДьяволНоситПрада",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-23",
+   "tiktok_id": "7564434228159532310",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7564434228159532310",
+   "youtube_id": "yO_LTL3cLIo",
+   "youtube_url": "https://www.youtube.com/watch?v=yO_LTL3cLIo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 73,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7564434228159532310.ru.vtt",
+     "srt": "7564434228159532310.ru.srt"
+    }
+   },
+   "cues": 31,
+   "words": 177,
+   "source": "whisper",
+   "source_sha1": "031c5d859f8ca1bb110cc2eba7b7e0cc18f6a7a4",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7565934193922821398",
+   "folder": "2025\\q4\\1027 - У Гарри много подарков в этом году",
+   "title": "У Гарри много подарков в этом году",
+   "signature": "У Гарри много подарков в этом году #гаррипоттер #хеллоуин #скетч #комедия",
+   "hashtags": [
+    "#гаррипоттер",
+    "#хеллоуин",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-27",
+   "tiktok_id": "7565934193922821398",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7565934193922821398",
+   "youtube_id": "SjLTRJHNz40",
+   "youtube_url": "https://www.youtube.com/watch?v=SjLTRJHNz40",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7565934193922821398.ru.vtt",
+     "srt": "7565934193922821398.ru.srt"
+    }
+   },
+   "cues": 18,
+   "words": 71,
+   "source": "whisper",
+   "source_sha1": "fce06435750dbaea078928fee9a02411057d2f45",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7567046638032719126",
+   "folder": "2025\\q4\\1030 - У него было много друзей…",
+   "title": "У него было много друзей…",
+   "signature": "У него было много друзей… #иноске #аниме #скетч #комедия",
+   "hashtags": [
+    "#иноске",
+    "#аниме",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-10-30",
+   "tiktok_id": "7567046638032719126",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7567046638032719126",
+   "youtube_id": "FPQUNaHgO4o",
+   "youtube_url": "https://www.youtube.com/watch?v=FPQUNaHgO4o",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7567046638032719126.ru.vtt",
+     "srt": "7567046638032719126.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 141,
+   "source": "whisper",
+   "source_sha1": "d11e53a8d28c9c65b815c54c18990dcd6b676ead",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7568531503131397399",
+   "folder": "2025\\q4\\1103 - Возможно - да, возможно - нет",
+   "title": "Возможно - да, возможно - нет",
+   "signature": "Возможно - да, возможно - нет #дамблдор #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#дамблдор",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-11-03",
+   "tiktok_id": "7568531503131397399",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7568531503131397399",
+   "youtube_id": "d59G5td-e_g",
+   "youtube_url": "https://www.youtube.com/watch?v=d59G5td-e_g",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 51,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7568531503131397399.ru.vtt",
+     "srt": "7568531503131397399.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 126,
+   "source": "whisper",
+   "source_sha1": "7b284268ba19a53ca0ac4feed6f20bdd94af5bd8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7569645231713357078",
+   "folder": "2025\\q4\\1106 - Это первое интервью Луизы",
+   "title": "Это первое интервью Луизы",
+   "signature": "Это первое интервью Луизы #интервью #скетч #комедия",
+   "hashtags": [
+    "#интервью",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-11-06",
+   "tiktok_id": "7569645231713357078",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7569645231713357078",
+   "youtube_id": "MbjpW8480_Y",
+   "youtube_url": "https://www.youtube.com/watch?v=MbjpW8480_Y",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 75,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7569645231713357078.ru.vtt",
+     "srt": "7569645231713357078.ru.srt"
+    }
+   },
+   "cues": 35,
+   "words": 180,
+   "source": "whisper",
+   "source_sha1": "cacb9a60eaa1eae0a9876acec90ed5b8b91657ad",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7571129797993123094",
+   "folder": "2025\\q4\\1110 - Пуффендуй лучший",
+   "title": "Пуффендуй лучший",
+   "signature": "Пуффендуй лучший #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-11-10",
+   "tiktok_id": "7571129797993123094",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7571129797993123094",
+   "youtube_id": "8KTptOYwh6c",
+   "youtube_url": "https://www.youtube.com/watch?v=8KTptOYwh6c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 42,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7571129797993123094.ru.vtt",
+     "srt": "7571129797993123094.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 96,
+   "source": "whisper",
+   "source_sha1": "b7b71f9c7e32a2b6d55448ce3f7d9bb3ad54f869",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7572242351083523350",
+   "folder": "2025\\q4\\1113 - Играю за приведенья",
+   "title": "Играю за приведенья",
+   "signature": "Играю за приведенья #ужастик #скетч #комедия",
+   "hashtags": [
+    "#ужастик",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-11-13",
+   "tiktok_id": "7572242351083523350",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7572242351083523350",
+   "youtube_id": "usGg1-0rQic",
+   "youtube_url": "https://www.youtube.com/watch?v=usGg1-0rQic",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 33,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7572242351083523350.ru.vtt",
+     "srt": "7572242351083523350.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 95,
+   "source": "whisper",
+   "source_sha1": "3dfe301d88ee5fc98b05d49a873e2c3555c5a00d",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7573726544091254038",
+   "folder": "2025\\q4\\1117 - Куда еще подсмотреть",
+   "title": "Куда еще подсмотреть",
+   "signature": "Куда еще подсмотреть? #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-11-17",
+   "tiktok_id": "7573726544091254038",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7573726544091254038",
+   "youtube_id": "cWrv6P_psvQ",
+   "youtube_url": "https://www.youtube.com/watch?v=cWrv6P_psvQ",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 30,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7573726544091254038.ru.vtt",
+     "srt": "7573726544091254038.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 92,
+   "source": "whisper",
+   "source_sha1": "2aa4cbc17cfd1c5a687cae92b7c1ba0af36cf0c0",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7574839686196219158",
+   "folder": "2025\\q4\\1120 - Заткните Ганса!",
+   "title": "Заткните Ганса!",
+   "signature": "Заткните Ганса! #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-11-20",
+   "tiktok_id": "7574839686196219158",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7574839686196219158",
+   "youtube_id": "HgY4DgLXkgg",
+   "youtube_url": "https://www.youtube.com/watch?v=HgY4DgLXkgg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 18,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7574839686196219158.ru.vtt",
+     "srt": "7574839686196219158.ru.srt"
+    }
+   },
+   "cues": 10,
+   "words": 53,
+   "source": "whisper",
+   "source_sha1": "2c94568d9f7f1f0be3c23aebf9f34e825c824286",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7578921400312827158",
+   "folder": "2025\\q4\\1201 - (нет файла)",
+   "title": "(нет файла)",
+   "signature": "Если бы я ехал в Хогвартс #ГарриПоттер #скетч #комедия",
+   "hashtags": [],
+   "date": "2025-12-01",
+   "tiktok_id": "7578921400312827158",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7578921400312827158",
+   "youtube_id": null,
+   "youtube_url": null,
+   "public": true,
+   "youtube_access": null,
+   "duration_s": 40,
+   "note": "есть только в TikTok, видеофайла нет",
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": null,
+   "source_sha1": null,
+   "model": null,
+   "quality": "none",
+   "flags": [
+    "no-transcript"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7580035271505349910",
+   "folder": "2025\\q4\\1204 - (нет файла)",
+   "title": "(нет файла)",
+   "signature": "Дьявол носит Prada :) А почему мне до сих пор не принесли сумку? #ДьяволНоситПрада #скетч #комедия",
+   "hashtags": [],
+   "date": "2025-12-04",
+   "tiktok_id": "7580035271505349910",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
+   "youtube_id": null,
+   "youtube_url": null,
+   "public": true,
+   "youtube_access": null,
+   "duration_s": 41,
+   "note": "есть только в TikTok, видеофайла нет",
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": null,
+   "source_sha1": null,
+   "model": null,
+   "quality": "none",
+   "flags": [
+    "no-transcript"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7581519106768194838",
+   "folder": "2025\\q4\\1208 - Это была палочка Снейпа",
+   "title": "Это была палочка Снейпа",
+   "signature": "Это была палочка Снейпа #гарриПоттер #снейп #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-12-08",
+   "tiktok_id": "7581519106768194838",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7581519106768194838",
+   "youtube_id": "ifHF4QcjmjM",
+   "youtube_url": "https://www.youtube.com/watch?v=ifHF4QcjmjM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 44,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7581519106768194838.ru.vtt",
+     "srt": "7581519106768194838.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 93,
+   "source": "whisper",
+   "source_sha1": "20ff622d618128071acbc326940d68fbe9760338",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7582633168138784022",
+   "folder": "2025\\q4\\1211 - РОЖДЕСТВЕНСКАЯ СКАЗКА ОТ ТЁМЫ",
+   "title": "РОЖДЕСТВЕНСКАЯ СКАЗКА ОТ ТЁМЫ",
+   "signature": "РОЖДЕСТВЕНСКАЯ СКАЗКА ОТ ТЁМЫ #рождество #скетч #комедия",
+   "hashtags": [
+    "#рождество",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-12-11",
+   "tiktok_id": "7582633168138784022",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7582633168138784022",
+   "youtube_id": "o7Xt6PAz24U",
+   "youtube_url": "https://www.youtube.com/watch?v=o7Xt6PAz24U",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 110,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7582633168138784022.ru.vtt",
+     "srt": "7582633168138784022.ru.srt"
+    }
+   },
+   "cues": 50,
+   "words": 269,
+   "source": "whisper",
+   "source_sha1": "fe393d6e4201463c1dd251b512962c0d11c55221",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7584117927285181718",
+   "folder": "2025\\q4\\1215 - это не были поганки",
+   "title": "это не были поганки",
+   "signature": "это не были поганки #гарриПоттер #скетч #комедия #CapCut",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия",
+    "#CapCut"
+   ],
+   "date": "2025-12-15",
+   "tiktok_id": "7584117927285181718",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7584117927285181718",
+   "youtube_id": "gFxGR-iM88A",
+   "youtube_url": "https://www.youtube.com/watch?v=gFxGR-iM88A",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 36,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7584117927285181718.ru.vtt",
+     "srt": "7584117927285181718.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 70,
+   "source": "whisper",
+   "source_sha1": "1013059b3aa444dea48d55206ec1cff3eb2ce72b",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7585230808256924950",
+   "folder": "2025\\q4\\1218 - Люблю их музыку…",
+   "title": "Люблю их музыку…",
+   "signature": "Люблю их музыку… #голодныеИгры #скетч #комедия",
+   "hashtags": [
+    "#голодныеИгры",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-12-18",
+   "tiktok_id": "7585230808256924950",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7585230808256924950",
+   "youtube_id": "g3-Bk27c7c4",
+   "youtube_url": "https://www.youtube.com/watch?v=g3-Bk27c7c4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7585230808256924950.ru.vtt",
+     "srt": "7585230808256924950.ru.srt"
+    }
+   },
+   "cues": 25,
+   "words": 136,
+   "source": "whisper",
+   "source_sha1": "990f5e98548b1baf5b2bf249493b1ca5dfd9c9f9",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7586714647995223318",
+   "folder": "2025\\q4\\1222 - Огромное спасибо!",
+   "title": "Огромное спасибо!",
+   "signature": "Огромное спасибо! 🎂#скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-12-22",
+   "tiktok_id": "7586714647995223318",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7586714647995223318",
+   "youtube_id": "RXpfqxTKL7U",
+   "youtube_url": "https://www.youtube.com/watch?v=RXpfqxTKL7U",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7586714647995223318.ru.vtt",
+     "srt": "7586714647995223318.ru.srt"
+    }
+   },
+   "cues": 15,
+   "words": 74,
+   "source": "whisper",
+   "source_sha1": "5ea86ec57106c85dd96ceeafbdac351a581be1cb",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7587827505013296406",
+   "folder": "2025\\q4\\1225 - Снейп долго старался",
+   "title": "Снейп долго старался",
+   "signature": "Снейп долго старался #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-12-25",
+   "tiktok_id": "7587827505013296406",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7587827505013296406",
+   "youtube_id": "TOGkydJiiBY",
+   "youtube_url": "https://www.youtube.com/watch?v=TOGkydJiiBY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 99,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7587827505013296406.ru.vtt",
+     "srt": "7587827505013296406.ru.srt"
+    }
+   },
+   "cues": 50,
+   "words": 252,
+   "source": "whisper",
+   "source_sha1": "023088bbab3ba637efcce69e7a68ad7b3fe28c99",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7589311883317021954",
+   "folder": "2025\\q4\\1229 - Я ждал этого праздника",
+   "title": "Я ждал этого праздника",
+   "signature": "Я ждал этого праздника👍 #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2025-12-29",
+   "tiktok_id": "7589311883317021954",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7589311883317021954",
+   "youtube_id": "i9evEONOG5k",
+   "youtube_url": "https://www.youtube.com/watch?v=i9evEONOG5k",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 38,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7589311883317021954.ru.vtt",
+     "srt": "7589311883317021954.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 92,
+   "source": "whisper",
+   "source_sha1": "abee8adfcebecbaaadcc1e793900fba931ea335e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7590424958996614422",
+   "folder": "2026\\q1\\0101 - Малиновский - автор тетради",
+   "title": "Малиновский - автор тетради",
+   "signature": "Малиновский - автор тетради #неРодисьКрасивой #скетч #комедия",
+   "hashtags": [
+    "#неРодисьКрасивой",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-01",
+   "tiktok_id": "7590424958996614422",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7590424958996614422",
+   "youtube_id": "erep_sMicrY",
+   "youtube_url": "https://www.youtube.com/watch?v=erep_sMicrY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7590424958996614422.ru.vtt",
+     "srt": "7590424958996614422.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 93,
+   "source": "whisper",
+   "source_sha1": "56fcd192aceb633c84b928a3415627054d6b2e96",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7594507646665788694",
+   "folder": "2026\\q1\\0112 - Второй жеребец был черный",
+   "title": "Второй жеребец был черный",
+   "signature": "Второй жеребец был черный #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-12",
+   "tiktok_id": "7594507646665788694",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7594507646665788694",
+   "youtube_id": "ojdG6-l8NHk",
+   "youtube_url": "https://www.youtube.com/watch?v=ojdG6-l8NHk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 45,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7594507646665788694.ru.vtt",
+     "srt": "7594507646665788694.ru.srt"
+    }
+   },
+   "cues": 25,
+   "words": 134,
+   "source": "whisper",
+   "source_sha1": "f2a31d92b0748cfa29a151736e526c049132103a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7595620546436451606",
+   "folder": "2026\\q1\\0115 - Матрица дала сбой",
+   "title": "Матрица дала сбой",
+   "signature": "Матрица дала сбой #марица #скетч #комедия",
+   "hashtags": [
+    "#марица",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-15",
+   "tiktok_id": "7595620546436451606",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7595620546436451606",
+   "youtube_id": "0Ql88HIevpw",
+   "youtube_url": "https://www.youtube.com/watch?v=0Ql88HIevpw",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 40,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7595620546436451606.ru.vtt",
+     "srt": "7595620546436451606.ru.srt"
+    }
+   },
+   "cues": 13,
+   "words": 63,
+   "source": "whisper",
+   "source_sha1": "f4c884585714fe9ba09c8fcbf7ae61d399d30e59",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7597104499622186262",
+   "folder": "2026\\q1\\0119 - Я не понимаю, что с ним случилось…",
+   "title": "Я не понимаю, что с ним случилось…",
+   "signature": "Я не понимаю, что с ним случилось… #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-19",
+   "tiktok_id": "7597104499622186262",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7597104499622186262",
+   "youtube_id": "Ie1TbOQXbIw",
+   "youtube_url": "https://www.youtube.com/watch?v=Ie1TbOQXbIw",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 40,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7597104499622186262.ru.vtt",
+     "srt": "7597104499622186262.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 101,
+   "source": "whisper",
+   "source_sha1": "3c5741bb7ac6bd90648fbeedbb6db9faac606cb7",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7598218035157159190",
+   "folder": "2026\\q1\\0122 - А еще я получил Ламборгини",
+   "title": "А еще я получил Ламборгини",
+   "signature": "А еще я получил Ламборгини #хфактор #скетч #комедия",
+   "hashtags": [
+    "#хфактор",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-22",
+   "tiktok_id": "7598218035157159190",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7598218035157159190",
+   "youtube_id": "yF0Jd7RoXXM",
+   "youtube_url": "https://www.youtube.com/watch?v=yF0Jd7RoXXM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 28,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7598218035157159190.ru.vtt",
+     "srt": "7598218035157159190.ru.srt"
+    }
+   },
+   "cues": 10,
+   "words": 77,
+   "source": "whisper",
+   "source_sha1": "b1def46e6c565ed9e752e6fbe4a1a0b9290f1183",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7599703567598898454",
+   "folder": "2026\\q1\\0126 - Угомоните Северуса",
+   "title": "Угомоните Северуса",
+   "signature": "Угомоните Северуса #дамболдор #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#дамболдор",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-26",
+   "tiktok_id": "7599703567598898454",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7599703567598898454",
+   "youtube_id": "afeZOeasyK4",
+   "youtube_url": "https://www.youtube.com/watch?v=afeZOeasyK4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 80,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7599703567598898454.ru.vtt",
+     "srt": "7599703567598898454.ru.srt"
+    }
+   },
+   "cues": 39,
+   "words": 222,
+   "source": "whisper",
+   "source_sha1": "a7eee05bfee6efc5eb404ad2121c53d620f801c1",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7600817111706963222",
+   "folder": "2026\\q1\\0129 - Ты будешь моим",
+   "title": "Ты будешь моим",
+   "signature": "Ты будешь моим #шоу #скетч #комедия",
+   "hashtags": [
+    "#шоу",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-01-29",
+   "tiktok_id": "7600817111706963222",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7600817111706963222",
+   "youtube_id": "VwjiIh2dbpA",
+   "youtube_url": "https://www.youtube.com/watch?v=VwjiIh2dbpA",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 52,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7600817111706963222.ru.vtt",
+     "srt": "7600817111706963222.ru.srt"
+    }
+   },
+   "cues": 25,
+   "words": 154,
+   "source": "whisper",
+   "source_sha1": "20c47ad339dbe740ee4fbe7f1a9fecdad8a63203",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7602300315286686979",
+   "folder": "2026\\q1\\0202 - Снейп хотел что-то попробовать",
+   "title": "Снейп хотел что-то попробовать",
+   "signature": "Снейп хотел что-то попробовать #снейп #гарриПоттер#скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-02",
+   "tiktok_id": "7602300315286686979",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7602300315286686979",
+   "youtube_id": "z6AMThCqjog",
+   "youtube_url": "https://www.youtube.com/watch?v=z6AMThCqjog",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7602300315286686979.ru.vtt",
+     "srt": "7602300315286686979.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 124,
+   "source": "whisper",
+   "source_sha1": "f705d1846d5d26c9e068bc4716719bb63d70604b",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7603413274658770198",
+   "folder": "2026\\q1\\0205 - Записуйтесь ко мне",
+   "title": "Записуйтесь ко мне",
+   "signature": "Записуйтесь ко мне",
+   "hashtags": [],
+   "date": "2026-02-05",
+   "tiktok_id": "7603413274658770198",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7603413274658770198",
+   "youtube_id": "GPeC1QVMM20",
+   "youtube_url": "https://www.youtube.com/watch?v=GPeC1QVMM20",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 32,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7603413274658770198.ru.vtt",
+     "srt": "7603413274658770198.ru.srt"
+    }
+   },
+   "cues": 11,
+   "words": 63,
+   "source": "whisper",
+   "source_sha1": "3c7a4f969cfef85b7783a5355adcfbad1f7a4259",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7604897955245493526",
+   "folder": "2026\\q1\\0209 - Думаю, порядок это наименьше из проблем",
+   "title": "Думаю, порядок это наименьше из проблем",
+   "signature": "Думаю, порядок это наименьше из проблем :) #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-09",
+   "tiktok_id": "7604897955245493526",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7604897955245493526",
+   "youtube_id": "JAhmseTcPLU",
+   "youtube_url": "https://www.youtube.com/watch?v=JAhmseTcPLU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 53,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7604897955245493526.ru.vtt",
+     "srt": "7604897955245493526.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 152,
+   "source": "whisper",
+   "source_sha1": "ba1fb8b3a98ef4b07c22036bc51b7d98c058f78f",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7606011555934735638",
+   "folder": "2026\\q1\\0212 - Симба, они твои…",
+   "title": "Симба, они твои…",
+   "signature": "Симба, они твои… #корольЛев #скетч #комедия",
+   "hashtags": [
+    "#корольЛев",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-12",
+   "tiktok_id": "7606011555934735638",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7606011555934735638",
+   "youtube_id": "sxo_8YN98hw",
+   "youtube_url": "https://www.youtube.com/watch?v=sxo_8YN98hw",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 38,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7606011555934735638.ru.vtt",
+     "srt": "7606011555934735638.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 95,
+   "source": "whisper",
+   "source_sha1": "dff6562027c3a2fd2e2ebec8b526f05b4bcaea53",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7607365427907349782",
+   "folder": "2026\\q1\\0216 - Он просто хотел поддержать... её за талию",
+   "title": "Он просто хотел поддержать... её за талию",
+   "signature": "Он просто хотел поддержать... её за талию #друзья #скетч #комедия",
+   "hashtags": [
+    "#друзья",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-16",
+   "tiktok_id": "7607365427907349782",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7607365427907349782",
+   "youtube_id": "GNTKDtJnx8A",
+   "youtube_url": "https://www.youtube.com/watch?v=GNTKDtJnx8A",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 58,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7607365427907349782.ru.vtt",
+     "srt": "7607365427907349782.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 156,
+   "source": "whisper",
+   "source_sha1": "0b7f48c53a84ed92a7dab0135e27c1bfec8e6521",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7608608803864497430",
+   "folder": "2026\\q1\\0219 - Ганс явно в сговоре",
+   "title": "Ганс явно в сговоре",
+   "signature": "Ганс явно в сговоре #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-19",
+   "tiktok_id": "7608608803864497430",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7608608803864497430",
+   "youtube_id": "Cpgpz19ZeGM",
+   "youtube_url": "https://www.youtube.com/watch?v=Cpgpz19ZeGM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 64,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7608608803864497430.ru.vtt",
+     "srt": "7608608803864497430.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 164,
+   "source": "whisper",
+   "source_sha1": "1ae9a4660003f26c0215a0173ed57fe52c4b0508",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7610093055076551958",
+   "folder": "2026\\q1\\0223 - Что трудно принести",
+   "title": "Что трудно принести",
+   "signature": "Что трудно принести? #макгонагалл #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#макгонагалл",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-23",
+   "tiktok_id": "7610093055076551958",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7610093055076551958",
+   "youtube_id": "Jne9d_A5DlE",
+   "youtube_url": "https://www.youtube.com/watch?v=Jne9d_A5DlE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7610093055076551958.ru.vtt",
+     "srt": "7610093055076551958.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 140,
+   "source": "whisper",
+   "source_sha1": "af68f2b76c705cc58d91263b60154d4e53b2299f",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7611206644948536598",
+   "folder": "2026\\q1\\0226 - Также принесите дельфина",
+   "title": "Также принесите дельфина",
+   "signature": "Также принесите дельфина #похороны #скетч #комедия",
+   "hashtags": [
+    "#похороны",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-02-26",
+   "tiktok_id": "7611206644948536598",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7611206644948536598",
+   "youtube_id": "dR-LjCLlVPQ",
+   "youtube_url": "https://www.youtube.com/watch?v=dR-LjCLlVPQ",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 25,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7611206644948536598.ru.vtt",
+     "srt": "7611206644948536598.ru.srt"
+    }
+   },
+   "cues": 10,
+   "words": 75,
+   "source": "whisper",
+   "source_sha1": "758b61961609a2204e5db385930851c04e3ec829",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7612690870382415126",
+   "folder": "2026\\q1\\0302 - Каждая антиутопия такая",
+   "title": "Каждая антиутопия такая",
+   "signature": "Каждая антиутопия такая: #дивергент #антиутопия #скетч #комедия",
+   "hashtags": [
+    "#дивергент",
+    "#антиутопия",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-03-02",
+   "tiktok_id": "7612690870382415126",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7612690870382415126",
+   "youtube_id": "VEGDh8xEyOk",
+   "youtube_url": "https://www.youtube.com/watch?v=VEGDh8xEyOk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 86,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7612690870382415126.ru.vtt",
+     "srt": "7612690870382415126.ru.srt"
+    }
+   },
+   "cues": 30,
+   "words": 220,
+   "source": "whisper",
+   "source_sha1": "29d74a96b6dd65da7e14164eb901c5cb5fbfa139",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7615287549048737046",
+   "folder": "2026\\q1\\0309 - Реалистично",
+   "title": "Реалистично",
+   "signature": "Реалистично 👍 #краснаяШапочка #сказки #скетч #комедия",
+   "hashtags": [
+    "#краснаяШапочка",
+    "#сказки",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-03-09",
+   "tiktok_id": "7615287549048737046",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7615287549048737046",
+   "youtube_id": "zkve1BSzC6c",
+   "youtube_url": "https://www.youtube.com/watch?v=zkve1BSzC6c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 52,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7615287549048737046.ru.vtt",
+     "srt": "7615287549048737046.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 119,
+   "source": "whisper",
+   "source_sha1": "d72aa85feb7c2fc0a9ed7f780e9086f7abd3e6c4",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7616403156968213762",
+   "folder": "2026\\q1\\0312 - Я уверен, его семья точно причастна",
+   "title": "Я уверен, его семья точно причастна",
+   "signature": "Я уверен, его семья точно причастна #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-03-12",
+   "tiktok_id": "7616403156968213762",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7616403156968213762",
+   "youtube_id": "pTdGJDehb-I",
+   "youtube_url": "https://www.youtube.com/watch?v=pTdGJDehb-I",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 49,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7616403156968213762.ru.vtt",
+     "srt": "7616403156968213762.ru.srt"
+    }
+   },
+   "cues": 30,
+   "words": 117,
+   "source": "whisper",
+   "source_sha1": "b1f2391cdcefeca9a376cf5736be7c5307792e1a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7617886398942629142",
+   "folder": "2026\\q1\\0316 - Я думаю он «просто друг»",
+   "title": "Я думаю он «просто друг»",
+   "signature": "Я думаю он «просто друг» #Снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#Снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-03-16",
+   "tiktok_id": "7617886398942629142",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7617886398942629142",
+   "youtube_id": "UxYZiYFdmiY",
+   "youtube_url": "https://www.youtube.com/watch?v=UxYZiYFdmiY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 64,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7617886398942629142.ru.vtt",
+     "srt": "7617886398942629142.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 116,
+   "source": "whisper",
+   "source_sha1": "7466b7dca5b8ad6594582def4431da40b42cf994",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [
+    "sensitive:войн"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7618999019649404182",
+   "folder": "2026\\q1\\0319 - Не я устанавливаю правила",
+   "title": "Не я устанавливаю правила",
+   "signature": "Не я устанавливаю правила #разговор #скетч #комедия",
+   "hashtags": [
+    "#разговор",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-03-19",
+   "tiktok_id": "7618999019649404182",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7618999019649404182",
+   "youtube_id": "SS6DrCQGXMU",
+   "youtube_url": "https://www.youtube.com/watch?v=SS6DrCQGXMU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7618999019649404182.ru.vtt",
+     "srt": "7618999019649404182.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 113,
+   "source": "whisper",
+   "source_sha1": "449a6d8550b1fc80e6a55478eecbfc18bbd9dd51",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7620482691514879254",
+   "folder": "2026\\q1\\0323 - Это все",
+   "title": "Это все",
+   "signature": "Это все",
+   "hashtags": [],
+   "date": "2026-03-23",
+   "tiktok_id": "7620482691514879254",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
+   "youtube_id": "_AXHZHZd_Fc",
+   "youtube_url": "https://www.youtube.com/watch?v=_AXHZHZd_Fc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 29,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7620482691514879254.ru.vtt",
+     "srt": "7620482691514879254.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 79,
+   "source": "whisper",
+   "source_sha1": "89f62c1151433a6d005b18d0b89a09ac9edd8b7c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7621596798536256790",
+   "folder": "2026\\q1\\0326 - На это видео меня вдохновил пользователь user7973031921977 спасибо ему!",
+   "title": "На это видео меня вдохновил пользователь user7973031921977 спасибо ему!",
+   "signature": "На это видео меня вдохновил пользователь user7973031921977 спасибо ему! #комментарии #скетч #комедия",
+   "hashtags": [
+    "#комментарии",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-03-26",
+   "tiktok_id": "7621596798536256790",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7621596798536256790",
+   "youtube_id": "JZpSbahha3s",
+   "youtube_url": "https://www.youtube.com/watch?v=JZpSbahha3s",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 19,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7621596798536256790.ru.vtt",
+     "srt": "7621596798536256790.ru.srt"
+    }
+   },
+   "cues": 5,
+   "words": 33,
+   "source": "whisper",
+   "source_sha1": "df530b12c461989ed02b5fa62e4ea638f9f0fd13",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7623065897590131990",
+   "folder": "2026\\q1\\0330 - Нашел шмеля",
+   "title": "Нашел шмеля",
+   "signature": "Нашел шмеля",
+   "hashtags": [],
+   "date": "2026-03-30",
+   "tiktok_id": "7623065897590131990",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7623065897590131990",
+   "youtube_id": "IlRe1hDpXZA",
+   "youtube_url": "https://www.youtube.com/watch?v=IlRe1hDpXZA",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 39,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7623065897590131990.ru.vtt",
+     "srt": "7623065897590131990.ru.srt"
+    }
+   },
+   "cues": 13,
+   "words": 85,
+   "source": "whisper",
+   "source_sha1": "5fdaa93ccffadacc785e23c337e7db1017ab4d6e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7628260365058559254",
+   "folder": "2026\\q2\\0413 - Что за лузер",
+   "title": "Что за лузер",
+   "signature": "Что за лузер? #гарриПоттер #дамблдор #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#дамблдор",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-04-13",
+   "tiktok_id": "7628260365058559254",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7628260365058559254",
+   "youtube_id": "8wiNTvS5eZE",
+   "youtube_url": "https://www.youtube.com/watch?v=8wiNTvS5eZE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7628260365058559254.ru.vtt",
+     "srt": "7628260365058559254.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 62,
+   "source": "whisper",
+   "source_sha1": "6fe6797afc62249c11bd2e711599e03eff9228c6",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7629373413383064854",
+   "folder": "2026\\q2\\0416 - Неловко как-то…",
+   "title": "Неловко как-то…",
+   "signature": "Неловко как-то… #помолвка #свадьба #скетч #комедия",
+   "hashtags": [
+    "#помолвка",
+    "#свадьба",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-04-16",
+   "tiktok_id": "7629373413383064854",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7629373413383064854",
+   "youtube_id": "8cTtHa2nUmA",
+   "youtube_url": "https://www.youtube.com/watch?v=8cTtHa2nUmA",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 51,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7629373413383064854.ru.vtt",
+     "srt": "7629373413383064854.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 124,
+   "source": "whisper",
+   "source_sha1": "500f23fbc4cde6076b543bcf2f21af25b2a9496c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7630857494025243926",
+   "folder": "2026\\q2\\0420 - Рону нравится моя песня",
+   "title": "Рону нравится моя песня",
+   "signature": "Рону нравится моя песня #гарриПоттер #короста #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#короста",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-04-20",
+   "tiktok_id": "7630857494025243926",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7630857494025243926",
+   "youtube_id": "sUV7A3G15xM",
+   "youtube_url": "https://www.youtube.com/watch?v=sUV7A3G15xM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 36,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7630857494025243926.ru.vtt",
+     "srt": "7630857494025243926.ru.srt"
+    }
+   },
+   "cues": 15,
+   "words": 76,
+   "source": "whisper",
+   "source_sha1": "bf5d906c1cd2acb64fd9fb229808bd25eac2a630",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7631970817374440726",
+   "folder": "2026\\q2\\0423 - Сосед был вкусный",
+   "title": "Сосед был вкусный",
+   "signature": "Сосед был вкусный #мастеримаргарита #вонанд #бегемот #скетч #комедия",
+   "hashtags": [
+    "#мастеримаргарита",
+    "#вонанд",
+    "#бегемот",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-04-23",
+   "tiktok_id": "7631970817374440726",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
+   "youtube_id": "CsXqEOJye-c",
+   "youtube_url": "https://www.youtube.com/watch?v=CsXqEOJye-c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 51,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7631970817374440726.ru.vtt",
+     "srt": "7631970817374440726.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 99,
+   "source": "whisper",
+   "source_sha1": "83c523e31a0e46094fbd91c9f8578e644635d33a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7633457403631127830",
+   "folder": "2026\\q2\\0427 - Зачем он все время отлучиться",
+   "title": "Зачем он все время отлучиться",
+   "signature": "Зачем он все время отлучиться? #снейп #гарриПоттер #смешноеВидео #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#смешноеВидео",
+    "#комедия"
+   ],
+   "date": "2026-04-27",
+   "tiktok_id": "7633457403631127830",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7633457403631127830",
+   "youtube_id": "lC_zEtkX34M",
+   "youtube_url": "https://www.youtube.com/watch?v=lC_zEtkX34M",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 32,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7633457403631127830.ru.vtt",
+     "srt": "7633457403631127830.ru.srt"
+    }
+   },
+   "cues": 18,
+   "words": 84,
+   "source": "whisper",
+   "source_sha1": "c8e53d195b80c2a6c7e16d467593f513c53131fd",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7634568393722498326",
+   "folder": "2026\\q2\\0430 - Я победил сестру",
+   "title": "Я победил сестру",
+   "signature": "Я победил сестру #голодныеИгры #смешноеВидео #комедия #скетч",
+   "hashtags": [
+    "#голодныеИгры",
+    "#смешноеВидео",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2026-04-30",
+   "tiktok_id": "7634568393722498326",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
+   "youtube_id": "croD4ti53D0",
+   "youtube_url": "https://www.youtube.com/watch?v=croD4ti53D0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7634568393722498326.ru.vtt",
+     "srt": "7634568393722498326.ru.srt"
+    }
+   },
+   "cues": 27,
+   "words": 118,
+   "source": "whisper",
+   "source_sha1": "41d7e9fb0e428a3182572ee8a03ef40f8ae96523",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7636052932357524758",
+   "folder": "2026\\q2\\0504 - Трагическая судьба Огузка",
+   "title": "Трагическая судьба Огузка",
+   "signature": "Трагическая судьба Огузка: #кухня #огузок #смешноеВидео #комедия #скетч",
+   "hashtags": [
+    "#кухня",
+    "#огузок",
+    "#смешноеВидео",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2026-05-04",
+   "tiktok_id": "7636052932357524758",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7636052932357524758",
+   "youtube_id": "Z6P-kcmJCGU",
+   "youtube_url": "https://www.youtube.com/watch?v=Z6P-kcmJCGU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 27,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7636052932357524758.ru.vtt",
+     "srt": "7636052932357524758.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 61,
+   "source": "whisper",
+   "source_sha1": "36b53ac4b519accf614d676a56a72c8a33dd200c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7637175718744427798",
+   "folder": "2026\\q2\\0507 - Демон пошел к Гансу",
+   "title": "Демон пошел к Гансу",
+   "signature": "Демон пошел к Гансу #демон #смешноеВидео #комедия #скетч",
+   "hashtags": [
+    "#демон",
+    "#смешноеВидео",
+    "#комедия",
+    "#скетч"
+   ],
+   "date": "2026-05-07",
+   "tiktok_id": "7637175718744427798",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7637175718744427798",
+   "youtube_id": "OCwnZv7nTO4",
+   "youtube_url": "https://www.youtube.com/watch?v=OCwnZv7nTO4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7637175718744427798.ru.vtt",
+     "srt": "7637175718744427798.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 91,
+   "source": "whisper",
+   "source_sha1": "c62f0666a022f4f2141f43c9651ff3746cc14bec",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [
+    "sensitive:призыв"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7638650216152976662",
+   "folder": "2026\\q2\\0511 - Не отвлекайте меня",
+   "title": "Не отвлекайте меня",
+   "signature": "Не отвлекайте меня #гарриПоттер #хогвартс #смешноевидео #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#хогвартс",
+    "#смешноевидео",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-05-11",
+   "tiktok_id": "7638650216152976662",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7638650216152976662",
+   "youtube_id": "rAQsjWjDkls",
+   "youtube_url": "https://www.youtube.com/watch?v=rAQsjWjDkls",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7638650216152976662.ru.vtt",
+     "srt": "7638650216152976662.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 85,
+   "source": "whisper",
+   "source_sha1": "ea95d58142bd2f2addd1338e140797beacf0d742",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7639763905056705814",
+   "folder": "2026\\q2\\0514 - Не вижу разницы",
+   "title": "Не вижу разницы",
+   "signature": "Не вижу разницы #гарриПоттер #дамболдорп #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#дамболдорп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-05-14",
+   "tiktok_id": "7639763905056705814",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7639763905056705814",
+   "youtube_id": "0BknVe_FA7c",
+   "youtube_url": "https://www.youtube.com/watch?v=0BknVe_FA7c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 12,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7639763905056705814.ru.vtt",
+     "srt": "7639763905056705814.ru.srt"
+    }
+   },
+   "cues": 4,
+   "words": 20,
+   "source": "whisper",
+   "source_sha1": "577ef5d5a534d7deae9e25fa28c20702d6e2fb96",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7641250545340091670",
+   "folder": "2026\\q2\\0518 - Чупа-Чупс вкусный",
+   "title": "Чупа-Чупс вкусный",
+   "signature": "Чупа-Чупс вкусный #свадьба #брак #скетч #комедия",
+   "hashtags": [
+    "#свадьба",
+    "#брак",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-05-18",
+   "tiktok_id": "7641250545340091670",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7641250545340091670",
+   "youtube_id": "C7PCoJGiMuQ",
+   "youtube_url": "https://www.youtube.com/watch?v=C7PCoJGiMuQ",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 63,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7641250545340091670.ru.vtt",
+     "srt": "7641250545340091670.ru.srt"
+    }
+   },
+   "cues": 24,
+   "words": 146,
+   "source": "whisper",
+   "source_sha1": "98d8b60248980eec17114e2ff516883a1f47229a",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7642361121470532886",
+   "folder": "2026\\q2\\0521 - https www.youtube.com watch v=VSPdvjasm20",
+   "title": "https www.youtube.com watch v=VSPdvjasm20",
+   "signature": "https://www.youtube.com/watch?v=VSPdvjasm20  #юмор #люблюкниги #книжныйприют #топ #любимаякнига",
+   "hashtags": [
+    "#юмор",
+    "#люблюкниги",
+    "#книжныйприют",
+    "#топ",
+    "#любимаякнига"
+   ],
+   "date": "2026-05-21",
+   "tiktok_id": "7642361121470532886",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7642361121470532886",
+   "youtube_id": "tfywEZa0sJg",
+   "youtube_url": "https://www.youtube.com/watch?v=tfywEZa0sJg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7642361121470532886.ru.vtt",
+     "srt": "7642361121470532886.ru.srt"
+    }
+   },
+   "cues": 14,
+   "words": 77,
+   "source": "whisper",
+   "source_sha1": "af175b87198ad6244a8ff4091fb7daf6e8b4ce36",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-VSPdvjasm20",
+   "folder": "2026\\q2\\0521 - Северус Снейп герой или злодей",
+   "title": "Северус Снейп герой или злодей",
+   "signature": "Северус Снейп герой или злодей?",
+   "hashtags": [],
+   "date": "2026-05-21",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "VSPdvjasm20",
+   "youtube_url": "https://www.youtube.com/watch?v=VSPdvjasm20",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 380,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "yt-VSPdvjasm20.ru.vtt",
+     "srt": "yt-VSPdvjasm20.ru.srt"
+    }
+   },
+   "cues": 213,
+   "words": 1208,
+   "source": "whisper",
+   "source_sha1": "ac9e28fc238f5eb62519bd6394407ff06f9dc7d5",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [
+    "sensitive:войн"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7643846369844727062",
+   "folder": "2026\\q2\\0525 - Посвящаю настоящей любви",
+   "title": "Посвящаю настоящей любви",
+   "signature": "Посвящаю настоящей любви #любовь #романтика #скетч #комедия",
+   "hashtags": [
+    "#любовь",
+    "#романтика",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-05-25",
+   "tiktok_id": "7643846369844727062",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7643846369844727062",
+   "youtube_id": "Gvh3qPiUC-Y",
+   "youtube_url": "https://www.youtube.com/watch?v=Gvh3qPiUC-Y",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 37,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7643846369844727062.ru.vtt",
+     "srt": "7643846369844727062.ru.srt"
+    }
+   },
+   "cues": 7,
+   "words": 49,
+   "source": "whisper",
+   "source_sha1": "c376ea8594958f3843cdc990dfa50fa54a4b97f9",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7646443266526792982",
+   "folder": "2026\\q2\\0601 - Дамблдор, разреши уже…",
+   "title": "Дамблдор, разреши уже…",
+   "signature": "Дамблдор, разреши уже… #снейп #гарриПоттер #хогварст #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#хогварст",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-06-01",
+   "tiktok_id": "7646443266526792982",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7646443266526792982",
+   "youtube_id": "BwCeG2Qh1Ag",
+   "youtube_url": "https://www.youtube.com/watch?v=BwCeG2Qh1Ag",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 65,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7646443266526792982.ru.vtt",
+     "srt": "7646443266526792982.ru.srt"
+    }
+   },
+   "cues": 32,
+   "words": 154,
+   "source": "whisper",
+   "source_sha1": "90870257910a8ee447e6adc5eb56cc37290f2bb8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7647556119866510614",
+   "folder": "2026\\q2\\0604 - Вкусный чай",
+   "title": "Вкусный чай",
+   "signature": "Вкусный чай #тюрма #скетч #комедия",
+   "hashtags": [
+    "#тюрма",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-06-04",
+   "tiktok_id": "7647556119866510614",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7647556119866510614",
+   "youtube_id": "L6WQbQpTLGk",
+   "youtube_url": "https://www.youtube.com/watch?v=L6WQbQpTLGk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 44,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7647556119866510614.ru.vtt",
+     "srt": "7647556119866510614.ru.srt"
+    }
+   },
+   "cues": 25,
+   "words": 129,
+   "source": "whisper",
+   "source_sha1": "a89107f0be8b306e2e70842a01aafb3210d201e8",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7649040867092696342",
+   "folder": "2026\\q2\\0608 - безопасность хогвартса",
+   "title": "безопасность хогвартса",
+   "signature": "безопасность хогвартса #дамболдор #хогвартс #скетч #комедия",
+   "hashtags": [
+    "#дамболдор",
+    "#хогвартс",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-06-08",
+   "tiktok_id": "7649040867092696342",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7649040867092696342",
+   "youtube_id": "XAPLiCPiHGQ",
+   "youtube_url": "https://www.youtube.com/watch?v=XAPLiCPiHGQ",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 54,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7649040867092696342.ru.vtt",
+     "srt": "7649040867092696342.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 118,
+   "source": "whisper",
+   "source_sha1": "961ac5f7ec676df6d8e707e37fe6e475cc73039c",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7650154245781605654",
+   "folder": "2026\\q2\\0611 - технически исполнено",
+   "title": "технически исполнено",
+   "signature": "технически исполнено #джин #скетч #комедия",
+   "hashtags": [
+    "#джин",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-06-11",
+   "tiktok_id": "7650154245781605654",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7650154245781605654",
+   "youtube_id": "OBa6APmaB3c",
+   "youtube_url": "https://www.youtube.com/watch?v=OBa6APmaB3c",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 48,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7650154245781605654.ru.vtt",
+     "srt": "7650154245781605654.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 99,
+   "source": "whisper",
+   "source_sha1": "383f69b300135aad3c88c4b0603a620454c4a736",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7651639490502511894",
+   "folder": "2026\\q2\\0615 - сижу весь такой благодарный... Боже, какой же я кринж",
+   "title": "сижу весь такой благодарный... Боже, какой же я кринж",
+   "signature": "сижу весь такой благодарный... Боже, какой же я кринж💀 #спасибо #дождь #скетч #комедия",
+   "hashtags": [
+    "#спасибо",
+    "#дождь",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-06-15",
+   "tiktok_id": "7651639490502511894",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7651639490502511894",
+   "youtube_id": "6YZKsvyphuY",
+   "youtube_url": "https://www.youtube.com/watch?v=6YZKsvyphuY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 53,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7651639490502511894.ru.vtt",
+     "srt": "7651639490502511894.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 112,
+   "source": "whisper",
+   "source_sha1": "2fc445293bef72670087eb3e35564ea5d2bca421",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-uJHbRJgjTi4",
+   "folder": "2026\\q2\\0618 - Миранда Пристли (НЕ то что я думал!)",
+   "title": "Миранда Пристли (НЕ то что я думал!)",
+   "signature": "Миранда Пристли (НЕ то что я думал!)",
+   "hashtags": [],
+   "date": "2026-06-18",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "uJHbRJgjTi4",
+   "youtube_url": "https://www.youtube.com/watch?v=uJHbRJgjTi4",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 404,
+   "note": "два ролика с одинаковым названием",
+   "subtitles": {
+    "ru": {
+     "vtt": "yt-uJHbRJgjTi4.ru.vtt",
+     "srt": "yt-uJHbRJgjTi4.ru.srt"
+    }
+   },
+   "cues": 188,
+   "words": 1154,
+   "source": "whisper",
+   "source_sha1": "990b260dd8ddc30af32448c2603a1c2bf2b31a54",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7655351786026306838",
+   "folder": "2026\\q2\\0625 - Дьявол носит Prada 2) Краткий пересказ",
+   "title": "Дьявол носит Prada 2) Краткий пересказ",
+   "signature": "Дьявол носит Prada 2) Краткий пересказ #ДьяволНоситПрада #скетч #комедия",
+   "hashtags": [
+    "#ДьяволНоситПрада",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-06-25",
+   "tiktok_id": "7655351786026306838",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7655351786026306838",
+   "youtube_id": "VWp3f0xIVSg",
+   "youtube_url": "https://www.youtube.com/watch?v=VWp3f0xIVSg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 76,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7655351786026306838.ru.vtt",
+     "srt": "7655351786026306838.ru.srt"
+    }
+   },
+   "cues": 36,
+   "words": 180,
+   "source": "whisper",
+   "source_sha1": "0e939153c6435f980bfe41fa030e05feefe1383e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7662029756635893025",
+   "folder": "2026\\q3\\0713 - Я не знаю, что тут написать",
+   "title": "Я не знаю, что тут написать",
+   "signature": "Я не знаю, что тут написать #воланд #мастеримаргарита #скетч #комедия",
+   "hashtags": [
+    "#воланд",
+    "#мастеримаргарита",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-07-13",
+   "tiktok_id": "7662029756635893025",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7662029756635893025",
+   "youtube_id": "8XV0nqkJ0vk",
+   "youtube_url": "https://www.youtube.com/watch?v=8XV0nqkJ0vk",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 53,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7662029756635893025.ru.vtt",
+     "srt": "7662029756635893025.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 100,
+   "source": "whisper",
+   "source_sha1": "14f74afe993f9f2b19fcc7773a1ae155d33b9257",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7663129765800348961",
+   "folder": "2026\\q3\\0716 - Когда просят сальсу…",
+   "title": "Когда просят сальсу…",
+   "signature": "Когда просят сальсу… 💃#официант #скетч #комедия",
+   "hashtags": [
+    "#официант",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-07-16",
+   "tiktok_id": "7663129765800348961",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7663129765800348961",
+   "youtube_id": "3398Fgb1zL0",
+   "youtube_url": "https://www.youtube.com/watch?v=3398Fgb1zL0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 16,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7663129765800348961.ru.vtt",
+     "srt": "7663129765800348961.ru.srt"
+    }
+   },
+   "cues": 4,
+   "words": 19,
+   "source": "whisper",
+   "source_sha1": "48b2784ae6d41da3f84fa7573b01f1bd0d08f8ac",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7664614513055894817",
+   "folder": "2026\\q3\\0720 - Летние каникулы, поттер",
+   "title": "Летние каникулы, поттер",
+   "signature": "Летние каникулы, поттер? #снейп #гаррипоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гаррипоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-07-20",
+   "tiktok_id": "7664614513055894817",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7664614513055894817",
+   "youtube_id": "4UhyJFRq0NM",
+   "youtube_url": "https://www.youtube.com/watch?v=4UhyJFRq0NM",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 58,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7664614513055894817.ru.vtt",
+     "srt": "7664614513055894817.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 167,
+   "source": "whisper",
+   "source_sha1": "b11034eb2ad5787a704e699960ebba9c4b563389",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7665727367423266081",
+   "folder": "2026\\q3\\0723 - Держусь как могу, ребят",
+   "title": "Держусь как могу, ребят",
+   "signature": "Держусь как могу, ребят #взрослый #скетч #комедия",
+   "hashtags": [
+    "#взрослый",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-07-23",
+   "tiktok_id": "7665727367423266081",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7665727367423266081",
+   "youtube_id": "dT2oMX-VLfE",
+   "youtube_url": "https://www.youtube.com/watch?v=dT2oMX-VLfE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 97,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7665727367423266081.ru.vtt",
+     "srt": "7665727367423266081.ru.srt"
+    }
+   },
+   "cues": 44,
+   "words": 245,
+   "source": "whisper",
+   "source_sha1": "fff1062fa8e24284e286b2477366bf097365ff34",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7667223532589436182",
+   "folder": "2026\\q3\\0727 - Следуй за мечтой",
+   "title": "Следуй за мечтой",
+   "signature": "Следуй за мечтой #пират #пиратыкарибскогоморя #скетч #комедия",
+   "hashtags": [
+    "#пират",
+    "#пиратыкарибскогоморя",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-07-27",
+   "tiktok_id": "7667223532589436182",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7667223532589436182",
+   "youtube_id": "9C5bKJsBCbo",
+   "youtube_url": "https://www.youtube.com/watch?v=9C5bKJsBCbo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 28,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7667223532589436182.ru.vtt",
+     "srt": "7667223532589436182.ru.srt"
+    }
+   },
+   "cues": 14,
+   "words": 62,
+   "source": "whisper",
+   "source_sha1": "e76746189811ff8b43cc6becfa64c80d2b045465",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7668336769166888195",
+   "folder": "2026\\q3\\0730 - Отпусти меня",
+   "title": "Отпусти меня",
+   "signature": "Отпусти меня #универ #студенты #скетч #комедия",
+   "hashtags": [
+    "#универ",
+    "#студенты",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-07-30",
+   "tiktok_id": "7668336769166888195",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7668336769166888195",
+   "youtube_id": "g1EX029nYIo",
+   "youtube_url": "https://www.youtube.com/watch?v=g1EX029nYIo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 23,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7668336769166888195.ru.vtt",
+     "srt": "7668336769166888195.ru.srt"
+    }
+   },
+   "cues": 8,
+   "words": 44,
+   "source": "whisper",
+   "source_sha1": "cdef25c04d14c23fa1ae6e20b64c56e043a83ebb",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7669805435658013974",
+   "folder": "2026\\q3\\0803 - (нет файла)",
+   "title": "(нет файла)",
+   "signature": "Я так счастлив и благодарен за этот блог, но он потребляет большую часть моей энергии. #люблю #тикток #комедия #скетч",
+   "hashtags": [],
+   "date": "2026-08-03",
+   "tiktok_id": "7669805435658013974",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7669805435658013974",
+   "youtube_id": null,
+   "youtube_url": null,
+   "public": true,
+   "youtube_access": null,
+   "duration_s": 10,
+   "note": "есть только в TikTok, видеофайла нет",
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": null,
+   "source_sha1": null,
+   "model": null,
+   "quality": "none",
+   "flags": [
+    "no-transcript"
+   ],
+   "manual": false
+  },
+  {
+   "id": "yt-4Ad_zt9wMro",
+   "folder": "2026\\q3\\0817 - Я так счастлив и благодарен за этот блог, но он потребляет большую часть моей",
+   "title": "Я так счастлив и благодарен за этот блог, но он потребляет большую часть моей",
+   "signature": "Я так счастлив и благодарен за этот блог, но он потребляет большую часть моей энергии",
+   "hashtags": [],
+   "date": "2026-08-17",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "4Ad_zt9wMro",
+   "youtube_url": "https://www.youtube.com/watch?v=4Ad_zt9wMro",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 10,
+   "note": null,
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": "whisper",
+   "source_sha1": "e976cb1c3b1ae15c709cef6b6f52a904143af9bf",
+   "model": "large-v3",
+   "quality": "empty",
+   "flags": [
+    "empty"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7675016212979485974",
+   "folder": "2026\\q3\\0817 - не понимаю, это зачёт",
+   "title": "не понимаю, это зачёт",
+   "signature": "не понимаю, это зачёт? #гарриПотер #хогвартс #скетч #комедия",
+   "hashtags": [
+    "#гарриПотер",
+    "#хогвартс",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-08-17",
+   "tiktok_id": "7675016212979485974",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7675016212979485974",
+   "youtube_id": "zDz2bMgnS2o",
+   "youtube_url": "https://www.youtube.com/watch?v=zDz2bMgnS2o",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7675016212979485974.ru.vtt",
+     "srt": "7675016212979485974.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 79,
+   "source": "whisper",
+   "source_sha1": "c65b8971db8d67622dff7a107cc13890eb2769bb",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7676128906755214614",
+   "folder": "2026\\q3\\0820 - Надеюсь, это поможет",
+   "title": "Надеюсь, это поможет",
+   "signature": "Надеюсь, это поможет💕 #отношения #скетч #комедия",
+   "hashtags": [
+    "#отношения",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-08-20",
+   "tiktok_id": "7676128906755214614",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7676128906755214614",
+   "youtube_id": "YdlBR4U8aW0",
+   "youtube_url": "https://www.youtube.com/watch?v=YdlBR4U8aW0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 34,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7676128906755214614.ru.vtt",
+     "srt": "7676128906755214614.ru.srt"
+    }
+   },
+   "cues": 17,
+   "words": 73,
+   "source": "whisper",
+   "source_sha1": "f6b0c1139a70a423542e07c5b0295477d5e17365",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7677614918819908886",
+   "folder": "2026\\q3\\0824 - Ты можешь не верить в себя. Невилл будет верить за двоих",
+   "title": "Ты можешь не верить в себя. Невилл будет верить за двоих",
+   "signature": "Ты можешь не верить в себя. Невилл будет верить за двоих #гарриПоттер #невил #смешноеВидео",
+   "hashtags": [
+    "#гарриПоттер",
+    "#невил",
+    "#смешноеВидео"
+   ],
+   "date": "2026-08-24",
+   "tiktok_id": "7677614918819908886",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7677614918819908886",
+   "youtube_id": "9k57w-kf3oE",
+   "youtube_url": "https://www.youtube.com/watch?v=9k57w-kf3oE",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 87,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7677614918819908886.ru.vtt",
+     "srt": "7677614918819908886.ru.srt"
+    }
+   },
+   "cues": 33,
+   "words": 152,
+   "source": "whisper",
+   "source_sha1": "8694a90d9c2616912e7407d7796c779509258245",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "yt-3pQMO5_lEbc",
+   "folder": "2026\\q3\\0827 - 10 000 на Ютубе Я люблю свое сообщество люблю читать ваши комментарии, люблю",
+   "title": "10 000 на Ютубе Я люблю свое сообщество люблю читать ваши комментарии, люблю",
+   "signature": "10 000 на Ютубе \n\nЯ люблю свое сообщество\n\nлюблю читать ваши комментарии, люблю спорить с вами, любл",
+   "hashtags": [],
+   "date": "2026-08-27",
+   "tiktok_id": null,
+   "tiktok_url": null,
+   "youtube_id": "3pQMO5_lEbc",
+   "youtube_url": "https://www.youtube.com/watch?v=3pQMO5_lEbc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 16,
+   "note": "в экспорте YouTube есть, через API не нашёлся (данных нет)",
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": "whisper",
+   "source_sha1": "2a23ad0b957b4baf036a20929a25bcf3d2d685d7",
+   "model": "large-v3",
+   "quality": "empty",
+   "flags": [
+    "empty"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7680213233411706134",
+   "folder": "2026\\q3\\0831 - Эти наушники многое пережили!",
+   "title": "Эти наушники многое пережили!",
+   "signature": "Эти наушники многое пережили! #какуюпеснютыслушаешь #смешноевидео #комедия",
+   "hashtags": [
+    "#какуюпеснютыслушаешь",
+    "#смешноевидео",
+    "#комедия"
+   ],
+   "date": "2026-08-31",
+   "tiktok_id": "7680213233411706134",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7680213233411706134",
+   "youtube_id": "OISZtwJCqdo",
+   "youtube_url": "https://www.youtube.com/watch?v=OISZtwJCqdo",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 14,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7680213233411706134.ru.vtt",
+     "srt": "7680213233411706134.ru.srt"
+    }
+   },
+   "cues": 7,
+   "words": 35,
+   "source": "whisper",
+   "source_sha1": "90af22036ceef16cf567517ff5f03424f17132fa",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7682810109097037078",
+   "folder": "2026\\q3\\0907 - тгк da_eto_tyoma",
+   "title": "тгк da_eto_tyoma",
+   "signature": "тгк: da_eto_tyoma #смешноеВидео #скетч #комедия",
+   "hashtags": [
+    "#смешноеВидео",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-09-07",
+   "tiktok_id": "7682810109097037078",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7682810109097037078",
+   "youtube_id": "iKm95DxbB7k",
+   "youtube_url": "https://www.youtube.com/watch?v=iKm95DxbB7k",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 50,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7682810109097037078.ru.vtt",
+     "srt": "7682810109097037078.ru.srt"
+    }
+   },
+   "cues": 20,
+   "words": 134,
+   "source": "whisper",
+   "source_sha1": "5076e268beb10ba12b3bd79b5d36797e097f2729",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7685407180316626198",
+   "folder": "2026\\q3\\0914 - угомоните эту сироту",
+   "title": "угомоните эту сироту",
+   "signature": "угомоните эту сироту #хогвартс #гарриПоттер #смешноеВидео #скетч",
+   "hashtags": [
+    "#хогвартс",
+    "#гарриПоттер",
+    "#смешноеВидео",
+    "#скетч"
+   ],
+   "date": "2026-09-14",
+   "tiktok_id": "7685407180316626198",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7685407180316626198",
+   "youtube_id": "sfOqt_WyNjs",
+   "youtube_url": "https://www.youtube.com/watch?v=sfOqt_WyNjs",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 32,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7685407180316626198.ru.vtt",
+     "srt": "7685407180316626198.ru.srt"
+    }
+   },
+   "cues": 15,
+   "words": 84,
+   "source": "whisper",
+   "source_sha1": "af7379df7a4c821eddcb7cacc15532496d2a4e45",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7688004904815709462",
+   "folder": "2026\\q3\\0921 - Я должен признать, что я оба этих человека",
+   "title": "Я должен признать, что я оба этих человека",
+   "signature": "Я должен признать, что я оба этих человека #анекдот #скетч #комедия",
+   "hashtags": [
+    "#анекдот",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-09-21",
+   "tiktok_id": "7688004904815709462",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7688004904815709462",
+   "youtube_id": "EUfrR0M3uA0",
+   "youtube_url": "https://www.youtube.com/watch?v=EUfrR0M3uA0",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 33,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7688004904815709462.ru.vtt",
+     "srt": "7688004904815709462.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 76,
+   "source": "whisper",
+   "source_sha1": "9830f9792df6ed6f129dd735d8a634943bdbcbfc",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7689118367789108502",
+   "folder": "2026\\q3\\0924 - поттер, как ты посмел",
+   "title": "поттер, как ты посмел",
+   "signature": "поттер, как ты посмел? #гарриПоттер #снейп #скетч #комедия",
+   "hashtags": [
+    "#гарриПоттер",
+    "#снейп",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-09-24",
+   "tiktok_id": "7689118367789108502",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
+   "youtube_id": "EffMFkZZZuc",
+   "youtube_url": "https://www.youtube.com/watch?v=EffMFkZZZuc",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 54,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7689118367789108502.ru.vtt",
+     "srt": "7689118367789108502.ru.srt"
+    }
+   },
+   "cues": 29,
+   "words": 128,
+   "source": "whisper",
+   "source_sha1": "65a135b03a248e6cc1fd8a38d01f03e6ac4c3151",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7690602511929052438",
+   "folder": "2026\\q3\\0928 - количество мест ограничено",
+   "title": "количество мест ограничено",
+   "signature": "количество мест ограничено #скетч #комедия",
+   "hashtags": [
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-09-28",
+   "tiktok_id": "7690602511929052438",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7690602511929052438",
+   "youtube_id": "VQJSD_oL6FU",
+   "youtube_url": "https://www.youtube.com/watch?v=VQJSD_oL6FU",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7690602511929052438.ru.vtt",
+     "srt": "7690602511929052438.ru.srt"
+    }
+   },
+   "cues": 22,
+   "words": 102,
+   "source": "whisper",
+   "source_sha1": "556b9a04409d40302952d935636ad77e20dacb6e",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7691715522580204822",
+   "folder": "2026\\q4\\1001 - он служил слишком хорошо",
+   "title": "он служил слишком хорошо",
+   "signature": "он служил слишком хорошо #добби #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#добби",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-01",
+   "tiktok_id": "7691715522580204822",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7691715522580204822",
+   "youtube_id": "rsGB5Ggaa2k",
+   "youtube_url": "https://www.youtube.com/watch?v=rsGB5Ggaa2k",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 59,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7691715522580204822.ru.vtt",
+     "srt": "7691715522580204822.ru.srt"
+    }
+   },
+   "cues": 37,
+   "words": 151,
+   "source": "whisper",
+   "source_sha1": "510899515a8061bcead243eb1b67fecf4893fd05",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7693199980521098518",
+   "folder": "2026\\q4\\1005 - часть 1",
+   "title": "часть 1",
+   "signature": "часть 1 #сумерки #белла #скетч #комедия",
+   "hashtags": [
+    "#сумерки",
+    "#белла",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-05",
+   "tiktok_id": "7693199980521098518",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7693199980521098518",
+   "youtube_id": "ttAXyKAC-1w",
+   "youtube_url": "https://www.youtube.com/watch?v=ttAXyKAC-1w",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 45,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7693199980521098518.ru.vtt",
+     "srt": "7693199980521098518.ru.srt"
+    }
+   },
+   "cues": 23,
+   "words": 99,
+   "source": "whisper",
+   "source_sha1": "b25bb5083afc405aab61e30d27ecc42feb4e80ed",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7694313489896213783",
+   "folder": "2026\\q4\\1008 - следуйте туториалу",
+   "title": "следуйте туториалу",
+   "signature": "следуйте туториалу 👍 #интроверт #скетч #комедия",
+   "hashtags": [
+    "#интроверт",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-08",
+   "tiktok_id": "7694313489896213783",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7694313489896213783",
+   "youtube_id": "VcoD0xSKJis",
+   "youtube_url": "https://www.youtube.com/watch?v=VcoD0xSKJis",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 46,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7694313489896213783.ru.vtt",
+     "srt": "7694313489896213783.ru.srt"
+    }
+   },
+   "cues": 21,
+   "words": 98,
+   "source": "whisper",
+   "source_sha1": "e5fdb8c865fe671bdc053c924f4a866b9411c656",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7698394963750440214",
+   "folder": "2026\\q4\\1019 - как он посмел",
+   "title": "как он посмел",
+   "signature": "как он посмел??? #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-19",
+   "tiktok_id": "7698394963750440214",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7698394963750440214",
+   "youtube_id": "AwSXPaR2Q_E",
+   "youtube_url": "https://www.youtube.com/watch?v=AwSXPaR2Q_E",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 38,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7698394963750440214.ru.vtt",
+     "srt": "7698394963750440214.ru.srt"
+    }
+   },
+   "cues": 10,
+   "words": 59,
+   "source": "whisper",
+   "source_sha1": "6c6aadcf5953de5fd7870379dca3eb9328104448",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7699508329718025494",
+   "folder": "2026\\q4\\1022 - приходите почаще",
+   "title": "приходите почаще",
+   "signature": "приходите почаще #хеллуин #скетч #комедия",
+   "hashtags": [
+    "#хеллуин",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-22",
+   "tiktok_id": "7699508329718025494",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7699508329718025494",
+   "youtube_id": "YpzrqGWIY98",
+   "youtube_url": "https://www.youtube.com/watch?v=YpzrqGWIY98",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 41,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7699508329718025494.ru.vtt",
+     "srt": "7699508329718025494.ru.srt"
+    }
+   },
+   "cues": 19,
+   "words": 85,
+   "source": "whisper",
+   "source_sha1": "04852b16d7e268931c59b82a65ac07227a45fec9",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7701008445348138262",
+   "folder": "2026\\q4\\1026 - я ещё думаю",
+   "title": "я ещё думаю",
+   "signature": "я ещё думаю #пожерательсмерти #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#пожерательсмерти",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-26",
+   "tiktok_id": "7701008445348138262",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7701008445348138262",
+   "youtube_id": "XByRzBywP8E",
+   "youtube_url": "https://www.youtube.com/watch?v=XByRzBywP8E",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 37,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7701008445348138262.ru.vtt",
+     "srt": "7701008445348138262.ru.srt"
+    }
+   },
+   "cues": 15,
+   "words": 73,
+   "source": "whisper",
+   "source_sha1": "e7c4bec887f0791533a580caeb3f0d4422e96123",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7702121515478928643",
+   "folder": "2026\\q4\\1029 - ложку не отдам",
+   "title": "ложку не отдам",
+   "signature": "ложку не отдам #тюрма #скетч #комедия",
+   "hashtags": [
+    "#тюрма",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-10-29",
+   "tiktok_id": "7702121515478928643",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7702121515478928643",
+   "youtube_id": "Q8LOUicj3Ek",
+   "youtube_url": "https://www.youtube.com/watch?v=Q8LOUicj3Ek",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 31,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7702121515478928643.ru.vtt",
+     "srt": "7702121515478928643.ru.srt"
+    }
+   },
+   "cues": 14,
+   "words": 49,
+   "source": "whisper",
+   "source_sha1": "ada1521f0ec117d96311ce97ffcfc1c224eeba21",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7703606280363035926",
+   "folder": "2026\\q4\\1101 - Ты видел мистера Поттера",
+   "title": "Ты видел мистера Поттера",
+   "signature": "@Наташа_Игнатович, ты видела мистера Поттера #снейп #гарриПоттер #скетч #комедия",
+   "hashtags": [
+    "#снейп",
+    "#гарриПоттер",
+    "#скетч",
+    "#комедия"
+   ],
+   "date": "2026-11-02",
+   "tiktok_id": "7703606280363035926",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7703606280363035926",
+   "youtube_id": "UJ0OeQv48ok",
+   "youtube_url": "https://www.youtube.com/watch?v=UJ0OeQv48ok",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 60,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7703606280363035926.ru.vtt",
+     "srt": "7703606280363035926.ru.srt"
+    }
+   },
+   "cues": 26,
+   "words": 133,
+   "source": "whisper",
+   "source_sha1": "5eccfc0b19fcb60ef8b5f51a47b9460470b2a914",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7704718828021861654",
+   "folder": "2026\\q4\\1101 - Роберто в порядке. Пока",
+   "title": "Роберто в порядке. Пока",
+   "signature": "Роберто в порядке",
+   "hashtags": [],
+   "date": "2026-11-05",
+   "tiktok_id": "7704718828021861654",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7704718828021861654",
+   "youtube_id": "Fe_Y7Y5-wsY",
+   "youtube_url": "https://www.youtube.com/watch?v=Fe_Y7Y5-wsY",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": 62,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7704718828021861654.ru.vtt",
+     "srt": "7704718828021861654.ru.srt"
+    }
+   },
+   "cues": 28,
+   "words": 143,
+   "source": "whisper",
+   "source_sha1": "e9a2d2166c791d05c1f5a8def543fc304c0172a4",
+   "model": "large-v3",
+   "quality": "ok",
+   "flags": [
+    "dropped:credit"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7706203739547323670",
+   "folder": "2026\\q4\\1107 - Дедушка тоже начинал с плана",
+   "title": "Лопату, кстати, так и не нашли",
+   "signature": "Дедушка тоже начинал с плана",
+   "hashtags": [],
+   "date": "2026-11-07",
+   "tiktok_id": "7706203739547323670",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7706203739547323670",
+   "youtube_id": "i4rHh7lMoNg",
+   "youtube_url": "https://www.youtube.com/watch?v=i4rHh7lMoNg",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": null,
+   "note": "проект ещё не опубликован",
+   "subtitles": {
+    "ru": {
+     "vtt": "7706203739547323670.ru.vtt",
+     "srt": "7706203739547323670.ru.srt"
+    }
+   },
+   "cues": 35,
+   "words": 167,
+   "source": "whisper",
+   "source_sha1": "affbb2702cf31fe39e0c06ad4ddcef47f07b27e3",
+   "model": "large-v3-turbo",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7707317109348519190",
+   "folder": "2026\\q4\\1107 - Через год Гарри пришёл заранее",
+   "title": "Через год Гарри пришёл заранее",
+   "signature": "Через год Гарри пришёл заранее",
+   "hashtags": [],
+   "date": "2026-11-07",
+   "tiktok_id": "7707317109348519190",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7707317109348519190",
+   "youtube_id": "eHnmzgVbA48",
+   "youtube_url": "https://www.youtube.com/watch?v=eHnmzgVbA48",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": null,
+   "note": "проект ещё не опубликован",
+   "subtitles": {
+    "ru": {
+     "vtt": "7707317109348519190.ru.vtt",
+     "srt": "7707317109348519190.ru.srt"
+    }
+   },
+   "cues": 30,
+   "words": 134,
+   "source": "whisper",
+   "source_sha1": "54acdac63b9a0273e3df433cd66ebef022c62cd7",
+   "model": "large-v3-turbo",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  },
+  {
+   "id": "7708801898266004758",
+   "folder": "2026\\q4\\1112 - Маньяк всё ещё ждёт вторую галочку",
+   "title": "Маньяк всё ещё ждёт вторую галочку",
+   "signature": "Маньяк всё ещё ждёт вторую галочку",
+   "hashtags": [],
+   "date": "2026-11-12",
+   "tiktok_id": "7708801898266004758",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7708801898266004758",
+   "youtube_id": "DTt3RasPP5w",
+   "youtube_url": "https://www.youtube.com/watch?v=DTt3RasPP5w",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": null,
+   "note": null,
+   "subtitles": null,
+   "cues": 0,
+   "words": 0,
+   "source": null,
+   "source_sha1": null,
+   "model": null,
+   "quality": "none",
+   "flags": [
+    "no-transcript"
+   ],
+   "manual": false
+  },
+  {
+   "id": "7709914477419924758",
+   "folder": "2026\\q4\\1114 - Драко всё ещё ходит на кружок",
+   "title": "Драко всё ещё ходит на кружок",
+   "signature": "Драко всё ещё ходит на кружок",
+   "hashtags": [],
+   "date": "2026-11-14",
+   "tiktok_id": "7709914477419924758",
+   "tiktok_url": "https://www.tiktok.com/@da_eto_tyoma/video/7709914477419924758",
+   "youtube_id": "9eZ2CS-4Q84",
+   "youtube_url": "https://www.youtube.com/watch?v=9eZ2CS-4Q84",
+   "public": true,
+   "youtube_access": "public",
+   "duration_s": null,
+   "note": null,
+   "subtitles": {
+    "ru": {
+     "vtt": "7709914477419924758.ru.vtt",
+     "srt": "7709914477419924758.ru.srt"
+    }
+   },
+   "cues": 34,
+   "words": 139,
+   "source": "editor-srt",
+   "source_sha1": "a757daa459f25ce8f17d481975e67e79cb1b399a",
+   "model": "large-v3-turbo",
+   "quality": "ok",
+   "flags": [],
+   "manual": false
+  }
+ ]
+}

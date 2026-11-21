@@ -14,7 +14,7 @@
 | Фиды → Посты | `/admin/feeds/posts/` (статика) | фид готовых постов для постера глазами, отчёт склейки; сам фид — `/admin/posts.json` | `posts_feed` |
 | Аналитика → Рост | `/admin/analytics/` | история подписчиков и просмотров по сетям, приросты 7/30/90, Instagram по дням | `growth` |
 | Аналитика → Аудитория | `/admin/analytics/audience/` | возраст, пол, страны, устройства из YouTube, Instagram и снимка TikTok Studio рядом | `audience` |
-| Аналитика → Ролики | `/admin/analytics/videos/` (статика) | все скетчи по сетям: KPI, графики, таблица с фильтрами, короткие ссылки; `/admin/videos.csv`, `/admin/videos.json` | `videos`, `video` |
+| Аналитика → Ролики | `/admin/analytics/videos/` (статика) | все скетчи по сетям: KPI, графики, таблица с фильтрами, короткие ссылки; `/admin/videos.csv`, `/admin/videos.json` | `videos`, `video`, `subtitles` |
 | Аналитика → Сайт | `/admin/analytics/site/` | маячок: визиты и пути, цели, воронка «площадки → сайт», страницы, кнопки, ролики на сайте, срезы, битые адреса, люди (`/site/people/<код>`); группа «Сеть (Cloudflare)»; `/admin/analytics/site.csv` | `site`, `visitor`, `traffic_sync` |
 | Аналитика → Ссылки | `/admin/analytics/links/` | сократить ссылку, переходы за период, все ссылки с портретом, страница ссылки, выгрузки | `links`, `links_stats`, `link`, `create_link`, `sync_links`, `delete_link` |
 | Доска | `/admin/dashboard/` (ключ `BOARD_KEY` или пароль) | доска команды: заметки, идеи, задачи со статусами, отчёты маркетолога и директора, голоса; `/admin/dashboard/public/` — публичная доска с модерацией (скрыть/вернуть — только по паролю). Та же сущность, что `/dashboard` (`docs/BOARD.md`) | `board`, `board_post`, `board_vote`, `board_status`, `board_hide` |
@@ -49,14 +49,15 @@
 - **MCP** — `functions/mcp.js` на `/mcp` отдаёт тот же список как инструменты (`docs/MCP.md`); чтение — всем токенам, запись — праву
   `write`, `delete_link` (scope `admin`) — только кнопке админки.
 
-Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `posts_feed`, `links_stats`, `links`, `link`,
+Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `subtitles`, `posts_feed`, `links_stats`, `links`, `link`,
 `clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`;
 `board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`; админские — `delete_link`, `board_hide`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
 «Реестр команд» на `/developers/`; список в этом абзаце — ориентир, источник — сам реестр.
 
 Данные сборки под `/admin/`: `data.json` (сводка фидов с историей и первоисточниками, список исходящих фидов `outputs`, топ «Контента», раскладка охватов), `videos.json`/`videos.csv`,
 `posts.json` (её читает постер и сама сборка — для стабильных id), `links.json` (снимок ссылок для восстановления),
-`audience.json` (снимок TikTok Studio), `docs.json` (документы для ресурсов MCP).
+`audience.json` (снимок TikTok Studio), `docs.json` (документы для ресурсов MCP), `subtitles.json` и `subtitles/<id>.ru.vtt|srt`
+(текст роликов, `docs/SUBTITLES.md`; у строк `videos.json` — поле `subtitles`).
 
 ## Как добавить
 

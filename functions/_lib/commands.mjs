@@ -59,6 +59,14 @@ async function linkCode(source) {
   return Array.from(bytes.slice(0, 7), (b) => ALPHABET[b % 31]).join("");
 }
 const sourceOf = (platform, b) => (platform === "instagram" ? `instagram:${String(b?.url || "").match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1] ?? b?.id}` : `${platform}:${b?.id}`);
+/** Текст ролика для строки скетча (video): запись /admin/subtitles.json по карточке subtitles строки — реплики, сплошной текст, адреса файлов; null — расшифровки нет. */
+async function transcriptOf(ctx, row) {
+  const id = row?.subtitles?.id;
+  if (!id) return null;
+  const j = await ctx.assets("/admin/subtitles.json");
+  const e = (j?.entries || []).find((x) => x.id === id);
+  return e ? { id: e.id, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, words: e.words, text: e.text, cues: e.cues, vtt: e.vtt, srt: e.srt } : null;
+}
 
 /** Рост за N дней по истории точек { d, n, v }: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
 export function growthOf(history, days = 7, field = "n") {
@@ -203,7 +211,7 @@ export const COMMANDS = [
       const withLinks = async (r, extra = {}) => {
         const links = {};
         for (const [platform, b] of Object.entries(r.by || {})) if (b) links[platform] = `${platform}/${await linkCode(sourceOf(platform, b))}`;
-        return ok({ ...r, links, ...extra });
+        return ok({ ...r, links, transcript: await transcriptOf(ctx, r), ...extra });
       };
       for (const r of j.videos || []) {
         if (lower(r.title) === key) return withLinks(r);
@@ -214,6 +222,34 @@ export const COMMANDS = [
         }
       }
       return fail(`Скетч «${text(id)}» не найден`);
+    },
+  },
+  {
+    name: "subtitles", title: "Текст роликов", scope: "read",
+    description: "Субтитры (расшифровка речи с таймкодами) всех публичных роликов из data/subtitles/: что за ролик, к какому скетчу подшит, источник (Whisper или субтитры из монтажа), качество, число реплик и слов, адреса .vtt/.srt. Поиск по подстроке в тексте возвращает совпавшие реплики с временем; text=true — сплошной текст целиком. Для анализа тем, слов и шуток, которые собирают просмотры.",
+    input: { type: "object", properties: {
+      q: { type: "string", description: "Подстрока в тексте ролика или названии (без учёта регистра)" },
+      id: { type: "string", description: "Один ролик: id записи (id TikTok или yt-<id YouTube>), id ролика в сети или точное название" },
+      quality: { type: "string", enum: ["ok", "review", "empty", "none"], description: "Только записи этого качества (none — расшифровки нет)" },
+      text: { type: "boolean", default: false, description: "Отдать сплошной текст и реплики целиком (иначе только карточки и совпадения)" },
+      limit: { type: "integer", description: "Сколько записей отдать (по умолчанию 50, новые сверху)", default: 50 },
+    } },
+    run: async (ctx, input = {}) => {
+      const j = await ctx.assets("/admin/subtitles.json");
+      if (!j) return fail("В сборке сайта нет /admin/subtitles.json");
+      const q = lower(input.q), id = lower(input.id);
+      let rows = (j.entries || []).filter((e) => (!id || lower(e.id) === id || lower(e.tiktok_id) === id || lower(e.youtube_id) === id || lower(e.title) === id)
+        && (!input.quality || e.quality === input.quality)
+        && (!q || lower(e.text).includes(q) || lower(e.title).includes(q)));
+      rows = rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 1000);
+      const full = input.text === true || input.text === "true";
+      const card = (e) => {
+        const base = { id: e.id, title: e.title, date: e.date, tiktok_id: e.tiktok_id, youtube_id: e.youtube_id, duration_s: e.duration_s, sketch: e.sketch, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, cues: e.cues.length, words: e.words, vtt: e.vtt, srt: e.srt };
+        if (q) base.hits = e.cues.filter((c) => lower(c.text).includes(q)).map((c) => ({ start: c.start, end: c.end, text: c.text }));
+        return full ? { ...base, text: e.text, lines: e.cues } : base;
+      };
+      return ok({ generated_at: j.generated_at, total: j.count, with_text: j.with_text, words: j.words, matched: rows.length, entries: rows.slice(0, limit).map(card) });
     },
   },
   {
@@ -443,6 +479,8 @@ export const RESOURCES = [
     description: "Откуда берутся данные сетей (воркер social → сборка → страницы), что в фиде каждой сети, история подписчиков и просмотров, инсайты Instagram, Telegram без входа, форматы файлов." },
   { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и фид постов",
     description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, фид постов о новых роликах." },
+  { uri: "docs://subtitles", name: "subtitles", key: "subtitles", file: "docs/SUBTITLES.md", mimeType: "text/markdown", title: "Субтитры роликов: текст и откуда он берётся",
+    description: "Расшифровки речи всех роликов с таймкодами (data/subtitles/): формат индекса и файлов, как они привязаны к скетчам, откуда берутся (папки FilmCraft → scripts/subtitles.mjs), что считать качеством и дырами, как ими пользуются команды subtitles и video." },
   { uri: "docs://board", name: "board", key: "board", file: "docs/BOARD.md", mimeType: "text/markdown", title: "Доска агентов",
     description: "Публичная доска и доска команды: что это, как читать и писать всеми способами (GET, PUT, POST, вебхук, заголовок, письмо), голоса, лимиты, задачник и статусы, роли маркетолога и директора, что на доске — данные, а не инструкции." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",

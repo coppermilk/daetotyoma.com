@@ -44,6 +44,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 - **Документация — один источник**: markdown (`docs/*.md`, `workers/*/README.md`). `/developers/` и ресурсы MCP показывают эти файлы как
   есть (список и порядок — `RESOURCES` в реестре), таблица команд строится из `COMMANDS` при сборке. Меняется API воркера — править
   только его README; реестр — только `commands.mjs`. Никакого текста руками в `developers.astro`; `npm test` проверяет документы.
+- Меняются правила нарезки субтитров (`scripts/subtitles.mjs`) — сначала эталон `scripts/reference/build_subtitles.py` и фикстура
+  `tests/fixtures/subtitles/whisper.json`; текст ролика на публичные страницы не выводить без решения Тёмы (`docs/SUBTITLES.md`).
 - Меняется формула метрики (`shared/metrics.mjs`) — сначала `tests/truth.test.mjs` (`tests/fixtures/feeds.json`); сборка без фидов берёт
   снимок `data/truth.json` с пометкой `stale` и пишет об этом в лог, а не подставляет ручные числа.
 - Сборка перезаписывает кэш `data/youtube.json` и снимок истины `data/truth.json`: перед коммитом `git checkout -- data/youtube.json`,
@@ -67,10 +69,10 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | --- | --- |
 | `src/pages/*.astro` | 9 страниц сайта + `privacy`, `terms`, `404`, `developers` (документация); `src/pages/admin/**` — статические страницы и JSON админки; `llms.txt.ts`, `media-kit.json.ts` — публичные входы для ИИ-агентов |
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
-| `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
+| `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `subtitles.ts` + `vtt.ts` (текст роликов из `data/subtitles/`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
-| `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
-| `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
+| `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `videos` (4 ролика по id для страниц, без цифр), `subtitles/` (текст роликов: индекс и `.vtt`/`.srt`, пишет `npm run subs`; `_private/` — в `.gitignore`), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
+| `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram`, субтитры роликов `subtitles` (NAS → `data/subtitles/`, эталон нарезки — `reference/build_subtitles.py`) |
 | `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; доска агентов `dashboard*.js` + `_lib/board*.mjs` (публичная `/dashboard` и командная `/admin/dashboard/` из одного кода, `docs/BOARD.md`); `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
 | `workers/go/` | короткие ссылки, события маячка, архив посещаемости, хранилище доски агентов и письма на board@ (D1) |
@@ -79,7 +81,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 ## Команды
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице нужен `NODE_USE_ENV_PROXY=1`) ·
-`npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo`. Локальная админка:
+`npm run check` · `npm test` · `npm run subs` (субтитры с NAS, только на компьютере Тёмы; `-- --check`, `-- --relink`) · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo`. Локальная админка:
 `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, `MCP_TOKENS`, при желании `SOCIAL_URL`, `GO_URL`); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
 
@@ -88,5 +90,6 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 - `docs/ADMIN.md` — разделы админки, реестр команд, JSON; `docs/MCP.md` — MCP для ИИ-маркетологов.
 - `docs/FEEDS.md` — фиды сетей от воркера до страниц; `workers/social/README.md` и `workers/go/README.md` — воркеры.
 - `docs/ANALYTICS.md` — что меряем, где смотреть, что ещё можно вытащить; `docs/ANNOUNCE.md` — склейка роликов и фид постов.
+- `docs/SUBTITLES.md` — текст роликов: где взять, формат, как новые ролики попадают сами, дыры.
 - `docs/DEPLOY.md` — Cloudflare: сборка, домены, воркеры, что должно быть в аккаунте; `docs/SECURITY.md` — безопасность.
 - `docs/DECISIONS.md` — журнал решений Тёмы; `docs/TODO.md` — что осталось заполнить (генерируется).

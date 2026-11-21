@@ -4,7 +4,8 @@ import { fetchLongAll, fetchShorts, workerFeed, cachedYouTube, youtubeSource, yo
 import { announceFeed } from '../../lib/announce';
 import { allShortLinks } from '../../lib/golinks';
 import { sketchRows } from '../../lib/admin';
-import { links, audience } from '../../lib/data';
+import { subtitleEntries } from '../../lib/subtitles';
+import { links, audience, subtitlesIndex } from '../../lib/data';
 import { COMMANDS, RESOURCES } from '../../../functions/_lib/commands.mjs';
 import { rankShorts } from '../../lib/shorts';
 import { computeTruth } from '../../lib/truth';
@@ -75,6 +76,7 @@ export const GET: APIRoute = async () => {
     { id: 'posts', name: 'Посты для постера', path: '/admin/posts.json', page: '/admin/feeds/posts/', made_from: 'фиды сетей, склеенные в скетчи, плюс короткие ссылки (src/lib/announce.ts)', for: 'бот-постер в Telegram; команда posts_feed', count: feedPosts.posts.length, unit: 'готовых постов', built_at: feedPosts.generated_at, auth: 'password', note: null },
     { id: 'links', name: 'Короткие ссылки (бэкап)', path: '/admin/links.json', made_from: 'база сокращателя go на момент сборки', for: 'восстановление базы (POST /api/import); команда links_backup', count: shortLinks.length, unit: 'ссылок', built_at: at, auth: 'password', note: shortLinks.length ? null : 'пусто: при сборке не было пароля сокращателя' },
     { id: 'videos', name: 'Ролики', path: '/admin/videos.json', alt: '/admin/videos.csv', made_from: 'фиды TikTok, YouTube и Instagram, склеенные в скетчи', for: 'Excel и скрипты; команда videos', count: rows.length, unit: 'скетчей', built_at: at, auth: 'password', note: null },
+    { id: 'subtitles', name: 'Текст роликов', path: '/admin/subtitles.json', alt: '/admin/subtitles/<id>.ru.vtt', made_from: 'data/subtitles/ — расшифровки из папок FilmCraft (scripts/subtitles.mjs), подшитые к скетчам по id ролика', for: 'аналитика тем и слов; команды subtitles и video', count: subtitleEntries.filter((e) => e.subtitles).length, unit: 'роликов с текстом', built_at: at, auth: 'password', note: subtitlesIndex.generated ? `индекс от ${subtitlesIndex.generated.slice(0, 10)}` : null },
     { id: 'data', name: 'Данные сборки', path: '/admin/data.json', made_from: 'фиды сетей, история подписчиков, этот список', for: 'команды overview, feeds, growth', count: nets.length, unit: 'сетей', built_at: at, auth: 'password', note: null },
     { id: 'audience', name: 'Снимок TikTok Studio', path: '/admin/audience.json', made_from: 'data/audience.json — руками из TikTok Studio', for: '«Аудитория»; команда audience_snapshot', count: null, unit: null, built_at: at, auth: 'password', note: audience.source },
     { id: 'docs', name: 'Документы для MCP', path: '/admin/docs.json', made_from: 'docs/*.md по списку RESOURCES реестра', for: 'ресурсы MCP (resources/read)', count: (RESOURCES as unknown[]).length, unit: 'документов', built_at: at, auth: 'password', note: null },
