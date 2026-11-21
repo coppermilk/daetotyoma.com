@@ -133,18 +133,22 @@ test('YouTube standard: свои субтитры Тёмы берутся как
   assert.equal(youtubeCaptionEntry({ kind: 'asr', vtt: 'WEBVTT\n\n' }).quality, 'empty');
 });
 
-test('слияние: текст с NAS главнее, YouTube дополняет записи без текста и добавляет ролики, которых на NAS нет', () => {
+test('слияние: отдаются обе дорожки, основная — NAS; YouTube становится основной, где NAS нет, и добавляет ролики, которых на NAS нет', () => {
   const cap = (t) => ({ source: 'youtube-asr', language: 'ru', updated: null, quality: 'ok', flags: [], cues: [{ start: 0, end: 1, text: t }], words: t.split(' ').length, vtt: `WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\n${t}\n`, srt: t });
   const nas = (id, yt, withText) => ({ id, folder: id, title: id, signature: id, hashtags: [], date: '2026-11-01', tiktok_id: id, tiktok_url: null, youtube_id: yt, youtube_url: null,
     public: true, youtube_access: 'public', duration_s: 60, note: null, subtitles: withText ? { ru: { vtt: `${id}.ru.vtt`, srt: `${id}.ru.srt` } } : null, cues: withText ? 5 : 0, words: withText ? 20 : 0,
     source: withText ? 'whisper' : null, source_sha1: null, model: null, quality: withText ? 'ok' : 'none', flags: withText ? [] : ['no-transcript'], manual: false });
   const r = mergeYoutubeCaptions([nas('111', 'AAAAAAAAAAA', true), nas('222', 'BBBBBBBBBBB', false)],
-    { AAAAAAAAAAA: cap('не должно попасть'), BBBBBBBBBBB: cap('текст с ютуба'), CCCCCCCCCCC: cap('новый ролик'), DDDDDDDDDDD: cap('нет в фиде') },
+    { AAAAAAAAAAA: cap('не должно быть основным'), BBBBBBBBBBB: cap('текст с ютуба'), CCCCCCCCCCC: cap('новый ролик'), DDDDDDDDDDD: cap('нет в фиде') },
     [{ id: 'CCCCCCCCCCC', title: 'Новый ролик #скетч', published_at: '2026-11-20T16:00:00Z', seconds: 60 }]);
   const by = Object.fromEntries(r.entries.map((e) => [e.id, e]));
-  assert.equal(by['111'].source, 'whisper', 'Whisper не перезаписан');
+  assert.equal(by['111'].source, 'whisper', 'основной текст — с NAS');
+  assert.deepEqual(by['111'].tracks.map((t) => [t.source, t.primary, t.vtt]), [['whisper', true, '111.ru.vtt'], ['youtube-asr', false, '111.youtube.ru.vtt']], 'есть оба — отдаются оба');
+  assert.ok(r.inline.get('111.youtube.ru.vtt').includes('не должно быть основным'));
   assert.equal(by['222'].source, 'youtube-asr');
-  assert.equal(r.inline.get('222').vtt.includes('текст с ютуба'), true);
+  assert.deepEqual(by['222'].tracks.map((t) => [t.source, t.primary, t.vtt]), [['youtube-asr', true, '222.ru.vtt']]);
+  assert.ok(r.inline.get('222.ru.vtt').includes('текст с ютуба'));
+  assert.equal(r.alongside, 1);
   assert.equal(by['yt-CCCCCCCCCCC'].title, 'Новый ролик');
   assert.deepEqual(by['yt-CCCCCCCCCCC'].hashtags, ['#скетч']);
   assert.equal(by['yt-DDDDDDDDDDD'], undefined, 'ролика нет в публичном фиде — не показываем');

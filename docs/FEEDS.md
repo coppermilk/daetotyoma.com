@@ -74,7 +74,8 @@ thumbnail, url, views, likes, comments }], history }`.
 
 `youtube-captions.json`: `{ fetched_at, status, items: { <id ролика YouTube>: { source: youtube | youtube-asr, language, updated, quality,
 flags, cues: [{ start, end, text }], words, vtt, srt } } }` — субтитры канала из `/youtube/captions.json`, нарезанные на реплики
-по правилам `scripts/subtitles.mjs`; сайт берёт их только для роликов без текста в `data/subtitles/` (`docs/SUBTITLES.md`).
+по правилам `scripts/subtitles.mjs`; сайт отдаёт их у каждого ролика — второй дорожкой рядом с текстом из `data/subtitles/` или основной,
+если текста с NAS нет (`docs/SUBTITLES.md`).
 
 `telegram.json`: `{ fetched_at, channel, url, subscribers, posts: [{ id, date, text, html, links: [{ href, text, kind, short }], video, photos, views, url }], history }` — `text` без тегов и без обрезки, `html` только из белого списка тегов (в страницы не вставлять), `links` — ссылки текста, превью и инлайн-кнопок (`kind`: `text` | `preview` | `button`), `short` — ведёт на daetotyoma.com (трекабельная).
 

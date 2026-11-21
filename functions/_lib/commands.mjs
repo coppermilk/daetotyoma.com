@@ -89,13 +89,15 @@ async function linkCode(source) {
   return Array.from(bytes.slice(0, 7), (b) => ALPHABET[b % 31]).join("");
 }
 const sourceOf = (platform, b) => (platform === "instagram" ? `instagram:${String(b?.url || "").match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1] ?? b?.id}` : `${platform}:${b?.id}`);
-/** Текст ролика для строки скетча (video): запись /admin/subtitles.json по карточке subtitles строки — реплики, сплошной текст, адреса файлов; null — расшифровки нет. */
+/** Текст ролика для строки скетча (video): запись /admin/subtitles.json — основная дорожка (реплики, сплошной текст, адреса файлов) и other — остальные дорожки; null — текста нет. */
 async function transcriptOf(ctx, row) {
   const id = row?.subtitles?.id;
   if (!id) return null;
   const j = await ctx.assets("/admin/subtitles.json");
   const e = (j?.entries || []).find((x) => x.id === id);
-  return e ? { id: e.id, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, words: e.words, text: e.text, cues: e.cues, vtt: e.vtt, srt: e.srt } : null;
+  if (!e) return null;
+  const other = (e.tracks || []).filter((t) => !t.primary).map((t) => ({ source: t.source, quality: t.quality, words: t.words, text: t.text, cues: t.cues_list || [], vtt: t.vtt, srt: t.srt }));
+  return { id: e.id, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, words: e.words, text: e.text, cues: e.cues, vtt: e.vtt, srt: e.srt, other };
 }
 
 /** Рост за N дней по истории точек { d, n, v }: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
@@ -355,7 +357,7 @@ export const COMMANDS = [
   },
   {
     name: "subtitles", title: "Текст роликов", scope: "read",
-    description: "Субтитры (расшифровка речи с таймкодами) всех публичных роликов из data/subtitles/: что за ролик, к какому скетчу подшит, источник (субтитры из монтажа, Whisper с NAS или, если их нет, субтитры YouTube — свои или автоматические), качество, число реплик и слов, адреса .vtt/.srt. Поиск по подстроке в тексте возвращает совпавшие реплики с временем; text=true — сплошной текст целиком. Для анализа тем, слов и шуток, которые собирают просмотры.",
+    description: "Субтитры (расшифровка речи с таймкодами) всех публичных роликов из data/subtitles/: что за ролик, к какому скетчу подшит, источник основного текста и все дорожки (с NAS — субтитры из монтажа или Whisper; с YouTube — свои или автоматические; если есть обе — отдаются обе), качество, число реплик и слов, адреса .vtt/.srt. Поиск по подстроке идёт по всем дорожкам и возвращает совпавшие реплики с временем и источником; text=true — сплошной текст целиком. Для анализа тем, слов и шуток, которые собирают просмотры.",
     input: { type: "object", properties: {
       q: { type: "string", description: "Подстрока в тексте ролика или названии (без учёта регистра)" },
       id: { type: "string", description: "Один ролик: id записи (id TikTok или yt-<id YouTube>), id ролика в сети или точное название" },
@@ -369,14 +371,20 @@ export const COMMANDS = [
       const q = lower(input.q), id = lower(input.id);
       let rows = (j.entries || []).filter((e) => (!id || lower(e.id) === id || lower(e.tiktok_id) === id || lower(e.youtube_id) === id || lower(e.title) === id)
         && (!input.quality || e.quality === input.quality)
-        && (!q || lower(e.text).includes(q) || lower(e.title).includes(q)));
+        && (!q || lower(e.text).includes(q) || lower(e.title).includes(q) || (e.tracks || []).some((t) => lower(t.text).includes(q))));
       rows = rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
       const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 1000);
       const full = input.text === true || input.text === "true";
       const card = (e) => {
-        const base = { id: e.id, title: e.title, date: e.date, tiktok_id: e.tiktok_id, youtube_id: e.youtube_id, duration_s: e.duration_s, sketch: e.sketch, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, cues: e.cues.length, words: e.words, vtt: e.vtt, srt: e.srt };
-        if (q) base.hits = e.cues.filter((c) => lower(c.text).includes(q)).map((c) => ({ start: c.start, end: c.end, text: c.text }));
-        return full ? { ...base, text: e.text, lines: e.cues } : base;
+        const tracks = (e.tracks || []).map(({ cues_list, text, ...t }) => t);
+        const base = { id: e.id, title: e.title, date: e.date, tiktok_id: e.tiktok_id, youtube_id: e.youtube_id, duration_s: e.duration_s, sketch: e.sketch, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, cues: e.cues.length, words: e.words, vtt: e.vtt, srt: e.srt, tracks };
+        if (q) {
+          const hit = (source, list) => list.filter((c) => lower(c.text).includes(q)).map((c) => ({ source, start: c.start, end: c.end, text: c.text }));
+          base.hits = [...hit(e.source, e.cues), ...(e.tracks || []).filter((t) => !t.primary).flatMap((t) => hit(t.source, t.cues_list || []))];
+        }
+        if (!full) return base;
+        // текст целиком: основная дорожка и остальные (если у ролика есть и NAS, и YouTube)
+        return { ...base, text: e.text, lines: e.cues, other: (e.tracks || []).filter((t) => !t.primary).map((t) => ({ source: t.source, text: t.text, lines: t.cues_list || [] })) };
       };
       return ok({ generated_at: j.generated_at, total: j.count, with_text: j.with_text, words: j.words, matched: rows.length, entries: rows.slice(0, limit).map(card) });
     },
