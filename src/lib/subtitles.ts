@@ -121,7 +121,7 @@ export function cuesOfFile(name: string): Cue[] {
   if (hit) return hit;
   let cues: Cue[] = [];
   try {
-    cues = parseVtt(String(subtitleFile(name)));
+    cues = parseVtt(subtitleFile(name));
   } catch (err) {
     console.warn(`[subtitles] ${name} не прочитан: ${(err as Error).message}`);
   }
@@ -134,6 +134,6 @@ export const cuesOf = (e: SubtitleEntry): Cue[] => (e.subtitles ? cuesOfFile(e.s
 
 
 /** Содержимое файла субтитров записи по имени (<id>.ru.vtt или .srt): текст YouTube из памяти сборки, остальное — из data/subtitles/. */
-export function subtitleFile(name: string): string | Buffer {
-  return inlineFiles.get(path.basename(name)) ?? fs.readFileSync(path.join(SUBTITLES_DIR, path.basename(name)));
+export function subtitleFile(name: string): string {
+  return inlineFiles.get(path.basename(name)) ?? fs.readFileSync(path.join(SUBTITLES_DIR, path.basename(name)), 'utf8');
 }
