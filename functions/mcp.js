@@ -3,11 +3,14 @@
 // Инструменты — COMMANDS из functions/_lib/commands.mjs (name → name, description → description, input → inputSchema, run → tools/call),
 // ресурсы — RESOURCES (документы из сборки /admin/docs.json), промпты — PROMPTS. Транспорт — Streamable HTTP по спецификации MCP:
 // JSON-RPC 2.0 в POST /mcp, ответ обычным JSON, без сессий и потока SSE (так работают Claude Code, Cursor, Inspector; GET → 405).
-// Доступ — Authorization: Bearer <токен>; секрет проекта Pages MCP_TOKENS: «токен:read;токен:write» (голый токен = read). Право read
-// видит и вызывает только команды чтения, write — ещё и запись; delete_link (scope admin) агентам недоступна. Перебор токенов — тот же
-// счётчик на IP, что у пароля админки (10 неверных → 429 на час). Подробно — docs/MCP.md (его же показывает /developers/).
-import { text, throttle, safeEqual } from "./_lib/html.mjs";
+// Доступ — Authorization: Bearer <токен>; секрет проекта Pages MCP_TOKENS: «имя=токен:право» через «;» (functions/_lib/mcp-tokens.mjs;
+// старая запись без имени — «токен:read;токен:write», голый токен = read). Право read видит и вызывает только команды чтения, write —
+// ещё и запись; delete_link (scope admin) агентам недоступна. Имя токена — подпись агента на доске, её не подменить параметром.
+// Перебор токенов — тот же счётчик на IP, что у пароля админки (10 неверных → 429 на час). Подробно — docs/MCP.md (его же
+// показывает /developers/).
+import { text, throttle } from "./_lib/html.mjs";
 import { context, COMMANDS, command, run, RESOURCES, PROMPTS } from "./_lib/commands.mjs";
+import { parseTokens, whoIs, canReview } from "./_lib/mcp-tokens.mjs";
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]; // первая — наша, остальные принимаем от старых клиентов
 const SERVER = { name: "daetotyoma", title: "Да это Тёма: аналитика сайта и соцсетей", version: "1.0.0" };
@@ -28,23 +31,6 @@ const rpc = (id, result) => ({ jsonrpc: "2.0", id, result });
 const rpcError = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 const respond = (body, status = 200) => new Response(body == null ? null : JSON.stringify(body), { status, headers: HEADERS });
 
-/** Токены из MCP_TOKENS («токен:read;токен:write», разделители ; или перевод строки) → Map(токен → право). */
-function tokens(env) {
-  const m = new Map();
-  for (const part of String(env.MCP_TOKENS || "").split(/[;\n]/)) {
-    const [tok, scope] = part.split(":").map((x) => x.trim());
-    if (tok) m.set(tok, scope === "write" ? "write" : "read");
-  }
-  return m;
-}
-/** Право запроса по заголовку Authorization: "read" | "write" | null. Сравнение с каждым токеном — за постоянное время. */
-function rightOf(env, request) {
-  const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);
-  if (!m) return null;
-  let right = null;
-  for (const [tok, scope] of tokens(env)) if (safeEqual(m[1], tok)) right = scope;
-  return right;
-}
 const visible = (right) => COMMANDS.filter((c) => c.scope === "read" || (right === "write" && c.scope === "write"));
 const toTool = (c) => ({
   name: c.name, title: c.title, description: c.description, inputSchema: c.input,
@@ -55,13 +41,15 @@ const asObject = (d) => (d && typeof d === "object" && !Array.isArray(d) ? d : {
 export async function onRequest({ request, env }) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   if (request.method !== "POST") return text("MCP: только POST с JSON-RPC 2.0 (Streamable HTTP без потока SSE). Как подключиться — /developers/", 405, { Allow: "POST, OPTIONS" });
-  if (!tokens(env).size) return text("MCP не настроен: в проекте Pages нет секрета MCP_TOKENS (docs/MCP.md)", 503);
-  const right = rightOf(env, request);
+  if (!parseTokens(env.MCP_TOKENS).length) return text("MCP не настроен: в проекте Pages нет секрета MCP_TOKENS (docs/MCP.md)", 503);
+  const who = whoIs(env.MCP_TOKENS, request.headers.get("authorization"));
+  const right = who?.right ?? null;
   const blocked = await throttle(env, request, () => right != null, () => text("Нужен токен MCP: заголовок Authorization: Bearer <токен>", 401, { "WWW-Authenticate": 'Bearer realm="daetotyoma-mcp"' }));
   if (blocked) return blocked;
   let body;
   try { body = await request.json(); } catch { return respond(rpcError(null, -32700, "Parse error: тело должно быть JSON-RPC 2.0"), 400); }
-  const ctx = context(env, request, { actor: "mcp" }); // агенты пишут на доску под своим именем (author / by)
+  // Подпись на доске: у именованного токена — его имя (author / by из запроса не действуют), у безымянного — то, что прислал агент
+  const ctx = context(env, request, { actor: "mcp", agent: who.name, agentVerified: !!who.name, canReview: canReview(env.MCP_TOKENS, who) });
   if (Array.isArray(body)) { // пакет сообщений — у старых клиентов
     if (!body.length) return respond(rpcError(null, -32600, "Invalid Request: пустой пакет"), 400);
     const out = (await Promise.all(body.map((m) => handle(m, ctx, right)))).filter(Boolean);
@@ -83,7 +71,8 @@ async function handle(msg, ctx, right) {
         return rpc(id, {
           protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
           capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } },
-          serverInfo: SERVER, instructions: INSTRUCTIONS,
+          serverInfo: SERVER,
+          instructions: ctx.agentVerified ? `${INSTRUCTIONS} Ваш токен — «${ctx.agent}»: этим именем сервер сам подписывает заметки, голоса и статусы на доске.` : INSTRUCTIONS,
         });
       case "ping": return rpc(id, {});
       case "tools/list": return rpc(id, { tools: visible(right).map(toTool) });
