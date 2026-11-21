@@ -24,3 +24,7 @@ workers/*/.dev.vars
 .wrangler/
 # Файл токенов запуска ролей (образец — wake-tokens.example.json): живёт только у Тёмы и в секрете WAKE_TOKENS, в git не попадает
 wake-tokens.json
+
+# Субтитры закрытых и неопубликованных роликов (scripts/subtitles.mjs): на сайт и в git не попадают
+data/subtitles/_private/
+.nas.env

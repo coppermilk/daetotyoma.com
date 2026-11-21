@@ -57,6 +57,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   и ресурсы MCP показывают эти файлы и тексты как есть (список и порядок ресурсов — `RESOURCES` в реестре), таблица
   команд строится из `COMMANDS` при сборке. Структуру команды (отделы, роли, права по видам) отдаёт только команда `team`. Меняется API воркера — править только его README; реестр — только `commands.mjs`. Никакого
   текста руками в `developers.astro`, `admin/rules.astro` и `admin/docs/` (зеркало — `src/lib/docs.ts`); `npm test` проверяет документы.
+- Меняются правила нарезки субтитров (`scripts/subtitles.mjs`) — сначала эталон `scripts/reference/build_subtitles.py` и фикстура
+  `tests/fixtures/subtitles/whisper.json`; текст ролика на публичные страницы не выводить без решения Тёмы (`docs/SUBTITLES.md`).
 - Меняется формула метрики (`shared/metrics.mjs`) — сначала `tests/truth.test.mjs` (`tests/fixtures/feeds.json`); сборка без фидов берёт
   снимок `data/truth.json` с пометкой `stale` и пишет об этом в лог, а не подставляет ручные числа.
 - `workers/*/src/build-info.mjs` пишет `scripts/build-info.mjs` перед деплоем (коммит для `/version.json`); вне CI там null — не
@@ -81,13 +83,13 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | --- | --- |
 | `src/pages/*.astro` | 9 страниц сайта + `privacy`, `terms`, `404`, `developers` (документация); `src/pages/admin/**` — статические страницы и JSON админки; `llms.txt.ts`, `media-kit.json.ts` — публичные входы для ИИ-агентов |
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
-| `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
+| `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `subtitles.ts` + `vtt.ts` (текст роликов из `data/subtitles/`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
 | `shared/site.mjs` | единственный источник адресов: сайт, воркеры, домен коротких ссылок, поддомены сервисов (`SERVICE_SUBDOMAINS`), профили соцсетей и канал Telegram — всё выводится из `data/links.json` (через `shared/links.gen.mjs`, `npm run site`; руками не править); в Cloudflare и `wrangler.toml` этих значений нет, новый секрет или переменная — сначала строка в `docs/SECRETS.md` |
 | `shared/wake.mjs` | СТАРТОВЫЕ адреса рутин ролей (`ROUTINES`; живой адрес — в карточке роли в базе, `team_roles.routine`, `routineFor`/`routineMap`/`parseRoutine`) и разбор файла токенов запуска `parseTokens` (секрет `WAKE_TOKENS`, образец — `wake-tokens.example.json`, проверка — `npm run wake:tokens`) |
 | `shared/org.mjs` | правила, которые от состава не зависят: отделов и «схемы команды» в коде нет (отделы — база `team_depts`, роли — `team_roles`, заводятся в «Штате», наружу — команда `team`), права словами (`RIGHTS`, без ярлыков «контролёр/тимлид/работник» в интерфейсе), дерево штата и правила подчинения (начальник нанят, не человек, не «в плане», круга нет): их проверяет воркер go перед записью и рисует граф «Штата» по отделам |
-| `data/*.json` | `links` (адреса, почты, письма), `film`, `cases` (настоящие кейсы для «Коллабораций», медиакита и `llms.txt`), `photos` (кадры альбома Immich на страницах), `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `instagram-views` (последние известные просмотры рилсов для топа «Контента»), `projects` (проекты раздела «Версии»: живой опрос или отчёты), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
-| `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
+| `data/*.json` | `links` (адреса, почты, письма), `film`, `cases` (настоящие кейсы для «Коллабораций», медиакита и `llms.txt`), `photos` (кадры альбома Immich на страницах), `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `instagram-views` (последние известные просмотры рилсов для топа «Контента»), `projects` (проекты раздела «Версии»: живой опрос или отчёты), `videos` (4 ролика по id для страниц, без цифр), `subtitles/` (текст роликов: индекс и `.vtt`/`.srt`, пишет `npm run subs`; `_private/` — в `.gitignore`), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
+| `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram`, субтитры роликов `subtitles` (NAS → `data/subtitles/`, эталон нарезки — `reference/build_subtitles.py`) |
 | `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; «Команда» — `_lib/board*.mjs` + `_lib/team.mjs` (корзины таймлайна и задачи Тёме для `team`/MCP, цифры роли, токен) + `_lib/org.mjs` (граф штата; скрипты `public/admin/board.js` и `staff.js`, дерево и правила подчинения — `shared/org.mjs`; `docs/BOARD.md`, регламент `docs/TEAM.md`), роль по токену `_lib/mcp-tokens.mjs`; `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
 | `workers/go/` | короткие ссылки, события маячка, архив посещаемости, доска команды и роли с токенами (`board.mjs`, `team.mjs`: цепочка, пауза, найм), письма на board@ (D1), будильник ролей (`wake.mjs`), версии проектов (`versions.mjs`) |
@@ -96,7 +98,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 ## Команды
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице обычно нужен `NODE_USE_ENV_PROXY=1` — это подсказка, а не жёсткое правило) ·
-`npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
+`npm run check` · `npm test` · `npm run subs` (субтитры с NAS, только на компьютере Тёмы; `-- --check`, `-- --relink`) · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
 `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL` на локальные воркеры — только для локальной админки; токены MCP — роли из «Команды»); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
 
@@ -105,6 +107,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 - `docs/ADMIN.md` — разделы админки, реестр команд, JSON; `docs/MCP.md` — MCP для ИИ-маркетологов.
 - `docs/FEEDS.md` — фиды сетей от воркера до страниц; `workers/social/README.md` и `workers/go/README.md` — воркеры.
 - `docs/ANALYTICS.md` — что меряем, где смотреть, что ещё можно вытащить; `docs/ANNOUNCE.md` — склейка роликов и фид постов.
+- `docs/SUBTITLES.md` — текст роликов: где взять, формат, как новые ролики попадают сами, дыры.
 - `docs/DEPLOY.md` — Cloudflare: сборка, домены, воркеры, что должно быть в аккаунте; `docs/SECURITY.md` — безопасность.
 - `docs/SECRETS.md` — единый список секретов, переменных и привязок (по трём частям и сборке) и то, что убрано и в Cloudflare быть не должно.
 - `docs/BOARD.md` — доска команды: заметки, задачи, статусы; `docs/TEAM.md` — регламент команды (его читает каждая роль).

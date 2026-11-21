@@ -24,6 +24,7 @@
     "photos:clean": "node scripts/photos-clean.mjs",
     "icons": "node scripts/icons.mjs",
     "telegram": "node scripts/telegram.mjs",
+    "subs": "node scripts/subtitles.mjs",
     "contact-art": "node scripts/contact-art.mjs",
     "showreel": "node scripts/showreel.mjs",
     "test": "node --experimental-strip-types --import ./tests/setup/d1-guard.mjs --test tests/*.test.mjs"

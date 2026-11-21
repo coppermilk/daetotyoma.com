@@ -23,7 +23,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 
-const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js)(\/.*)?$/;
+const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код
@@ -66,6 +66,8 @@ export async function onRequest({ request, env }) {
     h.set("X-Robots-Tag", "noindex, nofollow");
     // Pages отдаёт статические .json/.csv без charset, и телефон показывает кириллицу кракозябрами — говорим явно
     if (/\.json$/.test(sub)) h.set("Content-Type", "application/json; charset=utf-8");
+    if (/\.vtt$/.test(sub)) h.set("Content-Type", "text/vtt; charset=utf-8"); // субтитры роликов (data/subtitles/)
+    if (/\.srt$/.test(sub)) h.set("Content-Type", "text/plain; charset=utf-8");
     if (/\.csv$/.test(sub)) h.set("Content-Type", "text/csv; charset=utf-8");
     if (/text\/html/.test(res.headers.get("content-type") || "")) h.set("Content-Security-Policy", STATIC_ADMIN_CSP); // страницы админки, а не сайта
     return new Response(res.body, { status: res.status, headers: h });
