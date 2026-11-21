@@ -22,7 +22,7 @@ IP и User-Agent), поэтому «людей» за период — сумм�
 Решение Тёмы: «хочу понимать, сколько раз каждый пользователь нажимал на каждую кнопку, сколько времени был на страницах».
 Cloudflare Web Analytics этого не даёт (ни событий, ни людей), поэтому `BaseLayout` подключает `public/t.js` с адресом
 `GO_URL/api/events` в `data-endpoint`. Без куки, без localStorage и без отпечатка устройства; уважает Do Not Track и Global
-Privacy Control; роботы по User-Agent не считаются. События (таблица `events` в D1 воркера go, `workers/go/src/behavior.mjs`;
+Privacy Control; роботы не считаются (по User-Agent и по отсутствию Accept-Language — правило `workers/go/src/bots.mjs`, общее с переходами по ссылкам). События (таблица `events` в D1 воркера go, `workers/go/src/behavior.mjs`;
 записи не удаляются):
 
 - `view` — страница открыта; вместе с ним хвост адреса (`?s=…`, `utm_*` → `campaign`) и экран с плотностью (`screen`);
