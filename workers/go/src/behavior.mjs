@@ -80,7 +80,7 @@ export async function handleEvents(request, env, ctx, helpers) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return new Response("method", { status: 405, headers });
   const ua = request.headers.get("user-agent") || "";
-  if (!ua || helpers.isBot(ua) || !originAllowed(env, request)) return new Response(null, { status: 204, headers });
+  if (!ua || helpers.isBot(ua, request.headers.get("accept-language")) || !originAllowed(env, request)) return new Response(null, { status: 204, headers });
   if (await overRate(request)) return new Response(null, { status: 204, headers });
   // тело читаем до ответа (после ответа поток запроса закрывается), запись в базу — уже после ответа
   const txt = await readLimited(request, MAX_BODY).catch(() => null);

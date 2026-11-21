@@ -1,0 +1,35 @@
+// Правило «кто робот» воркера go (workers/go/src/bots.mjs): по User-Agent и по отсутствию Accept-Language. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { botOf, acceptLanguages, BOT_RE } from '../workers/go/src/bots.mjs';
+
+const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
+const TIKTOK_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_34.5.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/ru Region/AT';
+
+test('acceptLanguages: порядок без весов, пусто для пустого заголовка', () => {
+  assert.deepEqual(acceptLanguages('ru-RU,ru;q=0.9,en;q=0.8'), ['ru-RU', 'ru', 'en']);
+  assert.deepEqual(acceptLanguages(' en-US , en '), ['en-US', 'en']);
+  assert.deepEqual(acceptLanguages(null), []);
+  assert.deepEqual(acceptLanguages(''), []);
+  assert.deepEqual(acceptLanguages(' , ;q=0.5'), []);
+});
+
+test('botOf: человек — браузер с языком, в том числе встроенный браузер TikTok', () => {
+  assert.equal(botOf(CHROME, 'de-AT,de;q=0.9,en;q=0.8'), 0);
+  assert.equal(botOf(TIKTOK_APP, 'ru'), 0);
+});
+
+test('botOf: робот по User-Agent — даже с языком', () => {
+  assert.equal(botOf('TelegramBot (like TwitterBot)', 'en'), 1);
+  assert.equal(botOf('curl/8.5.0', 'en-US'), 1);
+  assert.equal(botOf('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'en'), 1);
+  assert.equal(botOf('python-requests/2.32', 'ru'), 1);
+  assert.ok(BOT_RE.test('facebookexternalhit/1.1'));
+});
+
+test('botOf: робот без Accept-Language — сканер под видом Chrome с сервера хостинга', () => {
+  assert.equal(botOf(CHROME, null), 1);
+  assert.equal(botOf(CHROME, ''), 1);
+  assert.equal(botOf(CHROME, undefined), 1);
+  assert.equal(botOf('', ''), 1, 'пустой User-Agent и без языка — робот');
+});
