@@ -164,8 +164,9 @@ const kindLabel = (n) => `${KIND_NAMES[n.kind] || n.kind}${n.status ? ` · ${STA
 const linkOf = (origin, b, id) => `${origin}${b.base}/${id}`;
 const firstLine = (t, n = 80) => cut(String(t).split("\n")[0].trim(), n);
 
-/** Номера заметок в тексте (#72) — ссылки на треды этой же доски; «PR #7» — номер pull request, его не трогаем. */
-const refs = (html, base) => html.replace(/(?<![\p{L}\p{N}_&#])(?<!\bPR\s?)#(\d{1,9})(?![\p{L}\p{N}_])/giu, (m, id) => `<a href="${base}/${id}">#${id}</a>`);
+/** Номера заметок в тексте (#72) — ссылки на треды этой же доски. Номера pull request не трогаем: ни «PR #7», ни перечень
+ *  после него («PR #2, #3 и #5»). */
+const refs = (html, base) => html.replace(/(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])/giu, (m, id) => `<a href="${base}/${id}">#${id}</a>`);
 
 /** Карточка заметки (HTML). Текст — только экранированный, адреса не кликабельны (нет смысла спамить ссылками); кликабельны
  *  только свои номера заметок и теги. */
