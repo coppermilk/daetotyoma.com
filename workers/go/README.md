@@ -110,7 +110,9 @@
 одних букв — `revolut`, `amazon`, `pinterest`, `github` — и публично выглядит как корень поддомена: `revolut.daetotyoma.com/`
 (решение Тёмы 20.11.2026: «для ссылок явно на меня — просто revolut.daetotyoma.com»). Работает через тот же wildcard-маршрут, что и
 слово перед кодом; `go.daetotyoma.com/revolut` — та же ссылка. Имена поддоменов других сервисов (`link`, `www`, `social`,
-`PASS_HOSTS`) и `go` так не используются. Имя с дефисом или цифрами (`youtube-sub`) остаётся на `go.daetotyoma.com/<имя>`.
+`PASS_HOSTS`) и `go` так не используются, служебные слова (`ROOT_RESERVED` в коде: `login`, `admin`, `mail`, `secure`…) — тоже:
+ссылка с таким именем работает только как `go.daetotyoma.com/<имя>`, корень поддомена ведёт на сайт. Имя с дефисом или цифрами
+(`youtube-sub`) остаётся на `go.daetotyoma.com/<имя>`.
 
 **Любое слово впереди** (`podcast.daetotyoma.com/n23x885`) работает через wildcard-маршрут `*.daetotyoma.com/*` и DNS-запись `*`
 (`docs/DEPLOY.md` сайта). Маршрут ловит все поддомены зоны, поэтому поддомены других сервисов (`link.`, `www.` — сайт, `social.` —

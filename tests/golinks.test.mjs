@@ -2,7 +2,7 @@
 // своя страница под именем-словом — корень поддомена, остальные свои имена — go.daetotyoma.com/<имя>. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { publicUrl } from '../workers/go/src/index.mjs';
+import { publicUrl, ROOT_RESERVED } from '../workers/go/src/index.mjs';
 
 const env = { LINK_DOMAIN: 'daetotyoma.com', PROFILES: 'telegram=https://t.me/da_eto_tyoma;youtube=https://www.youtube.com/@da_eto_tyoma', PASS_HOSTS: 'link,www,social' };
 const go = 'https://go.daetotyoma.com';
@@ -32,4 +32,13 @@ test('publicUrl: остальное — go.daetotyoma.com/<имя>', () => {
   assert.equal(publicUrl(env, 'www', go, 'url:https://example.com/'), `${go}/www`, 'поддомены сервисов (PASS_HOSTS) не занимаются');
   assert.equal(publicUrl(env, 'social', go, 'url:https://example.com/'), `${go}/social`);
   assert.equal(publicUrl(env, 'go', go, 'url:https://example.com/'), `${go}/go`);
+});
+
+test('publicUrl: служебное слово (login, admin, mail…) не становится корнем поддомена — только go.daetotyoma.com/<имя>', () => {
+  for (const w of ['login', 'admin', 'mail', 'mcp', 'secure']) assert.equal(publicUrl(env, w, go, 'url:https://example.com/'), `${go}/${w}`, w);
+  assert.equal(publicUrl(env, 'revolut', go, 'url:https://revolut.me/da_eto_tyoma'), 'https://revolut.daetotyoma.com/', 'обычное слово — как раньше');
+});
+
+test('ROOT_RESERVED: не пересекается с профилями и поддоменами сервисов', () => {
+  for (const w of ['tiktok', 'telegram', 'youtube', 'instagram', 'letterboxd', 'revolut', 'link', 'www', 'social']) assert.equal(ROOT_RESERVED.has(w), false, w);
 });

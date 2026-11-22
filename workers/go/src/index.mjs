@@ -38,7 +38,14 @@ const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
 const passHosts = (env) => new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
 // Своя страница под именем-словом (решение Тёмы 20.11.2026 «для ссылок явно на меня — просто revolut.daetotyoma.com»):
 // имя из одних букв у чужого адреса (source «url:…») или профиль из PROFILES — публично корень поддомена, как telegram.daetotyoma.com.
-const isRootName = (env, slug, source = null) => WORD_RE.test(slug) && slug !== "go" && !passHosts(env).has(slug) && (Boolean(profileUrl(env, slug)) || Boolean(source && source.startsWith("url:")));
+// Служебные слова не становятся корнем поддомена (своей страницей), даже если ссылка с таким именем есть: адрес вида
+// login.daetotyoma.com должен вести на сайт, а не на чужую страницу. Ссылка с таким именем работает на go.daetotyoma.com/<имя>.
+export const ROOT_RESERVED = new Set(["admin", "api", "mcp", "dashboard", "board", "login", "logon", "signin", "signup", "auth", "oauth",
+  "sso", "account", "accounts", "secure", "security", "verify", "password", "reset", "billing", "mail", "email", "webmail", "smtp",
+  "imap", "pop", "mx", "ns", "dns", "cdn", "static", "assets", "dev", "staging", "preview", "test", "internal", "vpn", "status"]);
+/** Слово, которое может быть корнем поддомена: имя-слово, не go, не поддомен другого сервиса и не служебное. */
+const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !passHosts(env).has(w) && !ROOT_RESERVED.has(w);
+const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(env, slug)) || Boolean(source && source.startsWith("url:")));
 export const publicUrl = (env, slug, origin, source = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${linkDomain(env)}/${v[2]}`;
@@ -782,7 +789,7 @@ export default {
     if (path === "/") {
       // Корень поддомена-слова: имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который
       // заводится при первом переходе; иначе — главная сайта.
-      if (word && word !== "go" && WORD_RE.test(word)) {
+      if (word && rootWord(env, word)) {
         await ensureSchema(env);
         if ((await getLink(env, word)) || (profileUrl(env, word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
       }
