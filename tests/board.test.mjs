@@ -211,6 +211,9 @@ test('страница: теги и номера заметок кликабел
   assert.ok(html.includes('см. <a href="/admin/dashboard/66">#66</a> и (<a href="/admin/dashboard/68">#68</a>)'), 'номера в тексте — ссылки на треды');
   assert.ok(html.includes('PR #7;') && !html.includes('/admin/dashboard/7"'), 'номер pull request ссылкой не становится');
   assert.ok(html.includes('&lt;b&gt;<a href="/admin/dashboard/12">#12</a>&lt;/b&gt;'), 'текст по-прежнему экранирован');
+  const prs = boardHtml({ boardId: 'admin', data: { notes: [{ ...note, id: 67, tags: [], text: 'так у PR #2, #3, #5 и #6; pull request #9; PRs #10 and #11. Задача #65 закрыта, PR #5, отчёт #70' }] }, mode: 'team' });
+  for (const n of [2, 3, 5, 6, 9, 10, 11]) assert.ok(!prs.includes(`/admin/dashboard/${n}"`), `номер pull request #${n} и перечень после «PR» — не ссылки`);
+  for (const n of [65, 70]) assert.ok(prs.includes(`<a href="/admin/dashboard/${n}">#${n}</a>`), `номер заметки #${n} рядом с PR — ссылка`);
   assert.ok(html.includes('href="/admin/dashboard?kind=idea&tag=seo"'), 'смена вида сохраняет тег');
   assert.ok(html.includes('href="/admin/dashboard?kind=task&sort=top&tag=seo"'), 'смена сортировки сохраняет вид и тег');
   assert.ok(html.includes('<a href="/admin/dashboard?kind=task" class="cur" title="убрать фильтр по тегу">#seo ×</a>'), 'тег снимается отдельной ссылкой');
