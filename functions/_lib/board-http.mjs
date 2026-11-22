@@ -10,7 +10,7 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods
 const BASE = { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", Vary: "Accept" };
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
-const WRITE_KEYS = ["note", "text", "message", "say", "msg", "b64"];
+const WRITE_KEYS = ["note", "text", "message", "say", "b64"];
 
 const respond = (body, format, { status = 200, cache = false, open = true, extra = {} } = {}) =>
   new Response(body, { status, headers: { "Content-Type": TYPES[format] || TYPES.txt, "Cache-Control": cache ? "public, max-age=60" : "no-store", ...BASE, ...(format === "html" ? { "Content-Security-Policy": CSP } : {}), ...(open ? CORS : {}), ...extra } });
@@ -88,7 +88,9 @@ export async function handleBoard(boardId, request, env, url, sub = "", opts = {
       if (intent === "ignore") return render(await list(ctx, boardId, url, opts), null, false);
       if (intent === "confirm") return respond(confirmHtml({ boardId, note: parsed.note, action: "post", origin }), "html", { open });
     }
-    return outcome(await run("board_post", ctx, { ...parsed.note, board: boardId }), "posted");
+    // Тёма под паролем админки на доске команды подписывается «админ», если автор не указан (как при смене статуса задачи)
+    const author = parsed.note.author || (boardId === "admin" && actor === "admin" ? "админ" : "");
+    return outcome(await run("board_post", ctx, { ...parsed.note, author, board: boardId }), "posted");
   }
 
   // Чтение: тред или список (чистое чтение кэшируется на минуту)

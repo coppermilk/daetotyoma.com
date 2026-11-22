@@ -58,6 +58,8 @@ test('cleanLine и cleanText', () => {
 // ---------- функции Pages: разбор заметки из любого способа, намерение, формат, рендеры ----------
 import { noteFromRequest, validate as validatePages, intentOf, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, BOARDS, LIMITS as PAGE_LIMITS } from '../functions/_lib/board.mjs';
 
+import { handleBoard } from '../functions/_lib/board-http.mjs';
+
 const U = 'https://daetotyoma.com/dashboard';
 const req = (path, init = {}) => new Request(`${U}${path}`, init);
 const parse = (path, init, sub) => noteFromRequest(req(path, init), new URL(`${U}${path}`), sub ?? (path.split('?')[0] || ''));
@@ -73,6 +75,54 @@ test('заметка из GET-параметра, пути, base64 и загол
   const h = await parse('', { headers: { 'x-note': '%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82', 'x-author': 'Agent' } });
   assert.deepEqual([h.note.text, h.note.author, h.note.source], ['привет', 'Agent', 'header']);
   assert.equal((await parse('')).note, null, 'без текста — чтение');
+});
+
+test('?msg= — сообщение страницы после записи, а не новая заметка (иначе возврат на тред зацикливается)', async () => {
+  const done = `/72?msg=${encodeURIComponent('Записано: #72')}`;
+  assert.equal((await parse(done, {}, '/72')).note, null, 'адрес возврата после записи — чтение треда');
+  assert.equal((await parse(`?msg=${encodeURIComponent('Нужен автор: имя агента (author)')}`)).note, null, 'адрес возврата после ошибки — чтение списка');
+  assert.equal((await parse('?note=настоящая%20заметка&msg=Записано')).note.text, 'настоящая заметка', 'note= рядом с msg= по-прежнему пишет');
+});
+
+test('доска команды в браузере: без автора — «админ», возврат после записи и после ошибки — страница, а не новая запись', async (t) => {
+  const NOTE = { id: 72, board: 'admin', kind: 'note', status: null, parent_id: null, author: 'админ', text: 'проверка доски', tags: [], source: 'form', created_at: '2026-11-22T20:00:00.000Z', updated_at: '2026-11-22T20:00:00.000Z', ups: 0, downs: 0, score: 0, hidden: false, replies: 0 };
+  const calls = [], realFetch = globalThis.fetch;
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  // воркер go понарошку: запись, тред и список
+  globalThis.fetch = async (input, init = {}) => {
+    const u = new URL(String(input)), method = (init.method || 'GET').toUpperCase();
+    calls.push({ method, path: u.pathname, body: init.body ? JSON.parse(init.body) : null });
+    if (method === 'POST' && u.pathname === '/api/board') return json({ note: NOTE }, 201);
+    if (u.pathname === '/api/board/72') return json({ note: NOTE, replies: [] });
+    return json({ board: 'admin', notes: [NOTE], next: null });
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
+  const browser = { accept: 'text/html,application/xhtml+xml', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'document', 'user-agent': 'Mozilla/5.0 Chrome' };
+  const A = 'https://daetotyoma.com/admin/dashboard';
+  const hit = (path, init = {}) => {
+    const url = new URL(`${A}${path}`);
+    return handleBoard('admin', new Request(url, { ...init, headers: { ...browser, ...(init.headers || {}) } }), env, url, url.pathname.slice('/admin/dashboard'.length), { actor: 'admin', canHide: true });
+  };
+  const form = (fields) => ({ method: 'POST', body: new URLSearchParams(fields).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const writes = () => calls.filter((c) => c.method === 'POST').length;
+
+  const posted = await hit('', form({ text: 'проверка доски', author: '' }));
+  const back = posted.headers.get('location');
+  assert.deepEqual([posted.status, back.startsWith('/admin/dashboard/72?msg=')], [303, true]);
+  assert.equal(calls.at(-1).body.author, 'админ', 'пустой автор под паролем админки — «админ»');
+  assert.equal((await hit('', form({ text: 'от имени', author: 'Тёма' })), calls.at(-1).body.author), 'Тёма', 'указанный автор сохраняется');
+
+  const before = writes();
+  const shown = await hit(back.slice('/admin/dashboard'.length));
+  assert.equal(shown.status, 200, 'возврат после записи — страница треда, а не новое перенаправление');
+  assert.ok((await shown.text()).includes('Записано: #72'), 'сообщение о записи показано');
+
+  const bad = await hit('', form({ text: 'аб' }));
+  const errBack = bad.headers.get('location');
+  assert.deepEqual([bad.status, errBack.startsWith('/admin/dashboard?msg=')], [303, true]);
+  assert.equal((await hit(errBack.slice('/admin/dashboard'.length))).status, 200, 'возврат после ошибки — страница доски');
+  assert.equal(writes(), before, 'ни возврат, ни ошибка ничего не записали');
 });
 
 test('заметка из тела: текст, JSON, форма, PUT; вебхук с чужим JSON; лимит тела', async () => {
