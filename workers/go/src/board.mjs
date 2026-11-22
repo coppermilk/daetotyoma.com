@@ -20,8 +20,8 @@ export const BOARD_SCHEMA = [
     created_at TEXT NOT NULL, PRIMARY KEY (note_id, voter))`,
   "CREATE INDEX IF NOT EXISTS board_votes_voter ON board_votes (voter, created_at)",
 ];
-// Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA (пока пусто)
-export const BOARD_EXTRA = [];
+// Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA. Архив (22.11.2026): когда, кто и почему убрал заметку
+export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_note TEXT"];
 
 export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
@@ -105,6 +105,7 @@ const shape = (r) => ({
   tags: r.tags ? r.tags.split(",").filter(Boolean) : [], source: r.source, created_at: r.created_at, updated_at: r.updated_at,
   ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0,
   assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
+  archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
 const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
 const boardOf = (v) => (v === "admin" ? "admin" : "public");
@@ -115,7 +116,8 @@ export function tagClause(raw) {
   return TAG_RE.test(t) ? { tag: t, sql: "(',' || n.tags || ',') LIKE ? ESCAPE '\\'", arg: `%,${t.replace(/[\\%_]/g, "\\$&")},%` } : null;
 }
 
-/** Список заметок доски: корневые (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before. */
+/** Список заметок доски: корневые (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before.
+ *  Убранное в архив в список не попадает: archived=1 — только архив, archived=all — всё вместе. */
 export async function listNotes(env, params) {
   const board = boardOf(params.get("board"));
   const moderation = params.get("moderation") === "1", all = params.get("all") === "1";
@@ -124,6 +126,8 @@ export async function listNotes(env, params) {
   if (!all) where.push(`(n.ups - n.downs) > ${HIDE_BELOW}`);
   const parent = Number(params.get("parent")) || 0;
   if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else where.push("n.parent_id IS NULL");
+  const archived = params.get("archived");
+  if (!parent && archived !== "all") where.push(archived === "1" ? "n.archived_at IS NOT NULL" : "n.archived_at IS NULL");
   const kind = params.get("kind"), status = params.get("status");
   if (kind && KINDS.includes(kind)) { where.push("n.kind = ?"); args.push(kind); }
   if (status && STATUSES.includes(status)) { where.push("n.status = ?"); args.push(status); }
@@ -238,7 +242,24 @@ export async function hide(env, id, body) {
   return { status: 200, body: { note: await getNote(env, id) } };
 }
 
-// ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide (под паролем, см. api() в index.mjs) ----------
+/** В архив с причиной или обратно. Уходит заметка целиком (корень треда): ничего не удаляется, тред по номеру открывается как раньше. */
+export async function archive(env, id, body, client) {
+  const cur = await env.DB.prepare("SELECT id, board, parent_id, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
+  if (cur.parent_id) return { status: 400, body: { error: "В архив уходит заметка целиком: ответ отдельно не архивируется" } };
+  const at = iso(Date.now());
+  if (body?.archived === false || body?.archived === "0" || body?.archived === 0) {
+    await env.DB.prepare("UPDATE board_notes SET archived_at = NULL, archived_by = NULL, archive_note = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
+  } else {
+    const reason = cleanLine(body?.reason, 200);
+    if (!reason) return { status: 400, body: { error: "Нужна причина: сделано, не нужна, заменена → #номер или дубль #номер" } };
+    const by = cleanLine(body?.by, 60) || (client.voter ? client.voter.replace(/^agent:/, "") : "anonymous");
+    await env.DB.prepare("UPDATE board_notes SET archived_at = ?, archived_by = ?, archive_note = ?, updated_at = ? WHERE id = ?").bind(at, by, reason, at, id).run();
+  }
+  return { status: 200, body: { note: await getNote(env, id) } };
+}
+
+// ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide|archive (под паролем, см. api() в index.mjs) ----------
 
 export async function handleBoard(request, env, url, parts) {
   const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;
@@ -259,7 +280,7 @@ export async function handleBoard(request, env, url, parts) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const body = (await request.json().catch(() => null)) || {};
   const client = clientOf(request, body);
-  const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "hide" ? await hide(env, id, body) : null;
+  const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "hide" ? await hide(env, id, body) : action === "archive" ? await archive(env, id, body, client) : null;
   return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
 }
 

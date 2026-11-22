@@ -51,7 +51,7 @@
 
 Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `posts_feed`, `links_stats`, `links`, `link`,
 `clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`;
-`board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`; админские — `delete_link`, `board_hide`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
+`board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`, `board_archive`; админские — `delete_link`, `board_hide`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
 «Реестр команд» на `/developers/`; список в этом абзаце — ориентир, источник — сам реестр.
 
 Данные сборки под `/admin/`: `data.json` (сводка фидов с историей и первоисточниками, список исходящих фидов `outputs`, топ «Контента», раскладка охватов), `videos.json`/`videos.csv`,
