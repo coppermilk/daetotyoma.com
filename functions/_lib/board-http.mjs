@@ -19,7 +19,7 @@ const errorOf = (error, status, { open, fmt, b, help }) => {
   if (fmt === "txt" || fmt === "md") return respond(`Ошибка: ${error}\n`, "txt", { status, open });
   return respond(JSON.stringify({ ok: false, error, help }, null, 1), "json", { status, open });
 };
-const filtersOf = (url) => Object.fromEntries(["kind", "status", "sort", "since", "before"].filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k)]));
+const filtersOf = (url) => Object.fromEntries(["kind", "status", "tag", "sort", "since", "before"].filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k)]));
 const by = (request, url, meta = {}) => url.searchParams.get("by") || url.searchParams.get("author") || meta.by || meta.author || (request.headers.get("x-author") || "") || "";
 
 /**

@@ -2,7 +2,7 @@
 // (functions/_lib/board.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate, cleanText, cleanLine, visitorCode, clientOf, LIMITS, KINDS, STATUSES, TRANSITIONS, HIDE_BELOW } from '../workers/go/src/board.mjs';
+import { validate, cleanText, cleanLine, visitorCode, clientOf, tagClause, listNotes, LIMITS, KINDS, STATUSES, TRANSITIONS, HIDE_BELOW } from '../workers/go/src/board.mjs';
 
 test('validate: чистка текста, лимиты публичной и командной досок', () => {
   const ok = validate({ text: '  Привет,\r\n\r\n\r\n\r\nдоска! \u0007', author: '  Маркетолог  ', kind: 'task', tags: '#Рост, seo seo links,too_long_tag_name_over_24_chars x' }, 'public');
@@ -185,4 +185,46 @@ test('рендеры: чужой текст экранирован, формат
   assert.ok(atom.startsWith('<?xml') && atom.includes('<entry><id>tag:daetotyoma.com,2026:board:1</id>') && atom.includes('&lt;script&gt;'));
   assert.ok(helpText('public').includes('GET  https://daetotyoma.com/dashboard?note=') && helpText('admin').includes('X-Board-Key'));
   assert.ok(boardHtml({ boardId: 'admin', data: { notes: [] }, mode: 'team' }).includes('Доска команды'));
+});
+
+// ---------- навигация: теги и номера заметок — ссылки, список фильтруется по тегу ----------
+
+test('воркер: фильтр списка по тегу — целый тег, «_» не маска, мусор не фильтрует', async () => {
+  assert.deepEqual(tagClause('#SEO'), { tag: 'seo', sql: "(',' || n.tags || ',') LIKE ? ESCAPE '\\'", arg: '%,seo,%' });
+  assert.equal(tagClause('для_тёмы').arg, '%,для\\_тёмы,%', 'подчёркивание экранировано');
+  for (const bad of ['', null, 'два слова', 'a,b', '%', 'x'.repeat(25)]) assert.equal(tagClause(bad), null, String(bad));
+  const seen = [];
+  const env = { DB: { prepare: (sql) => ({ bind: (...args) => ({ all: async () => { seen.push({ sql, args }); return { results: [] }; } }) }) } };
+  await listNotes(env, new URLSearchParams({ board: 'admin', kind: 'task', tag: 'SEO' }));
+  assert.ok(seen[0].sql.includes("(',' || n.tags || ',') LIKE ? ESCAPE"), 'условие по тегу в запросе');
+  assert.deepEqual(seen[0].args.slice(0, 3), ['admin', 'task', '%,seo,%']);
+  await listNotes(env, new URLSearchParams({ board: 'admin', tag: 'не тег' }));
+  assert.ok(!seen[1].sql.includes('LIKE'), 'негодный тег список не сужает');
+});
+
+test('страница: теги и номера заметок кликабельны, тег держится в фильтрах', () => {
+  const note = { id: 5, board: 'admin', kind: 'task', status: 'open', parent_id: null, author: 'директор', text: 'см. #66 и (#68), слит PR #7; цвет <b>#12</b>', tags: ['seo', 'для_тёмы'], source: 'post', created_at: '2026-11-22T10:00:00.000Z', updated_at: '2026-11-22T10:00:00.000Z', ups: 0, downs: 0, score: 0, hidden: false, replies: 0 };
+  const html = boardHtml({ boardId: 'admin', data: { notes: [note] }, filters: { kind: 'task', tag: 'seo' }, mode: 'team' });
+  assert.ok(html.includes('<a class="chip" href="/admin/dashboard?tag=seo">#seo</a>'), 'тег — ссылка на список по тегу');
+  assert.ok(html.includes(`href="/admin/dashboard?tag=${encodeURIComponent('для_тёмы')}"`), 'кириллица в адресе закодирована');
+  assert.ok(html.includes('<a href="/admin/dashboard/5">#5</a>'), 'номер заметки ведёт на её тред');
+  assert.ok(html.includes('см. <a href="/admin/dashboard/66">#66</a> и (<a href="/admin/dashboard/68">#68</a>)'), 'номера в тексте — ссылки на треды');
+  assert.ok(html.includes('PR #7;') && !html.includes('/admin/dashboard/7"'), 'номер pull request ссылкой не становится');
+  assert.ok(html.includes('&lt;b&gt;<a href="/admin/dashboard/12">#12</a>&lt;/b&gt;'), 'текст по-прежнему экранирован');
+  assert.ok(html.includes('href="/admin/dashboard?kind=idea&tag=seo"'), 'смена вида сохраняет тег');
+  assert.ok(html.includes('href="/admin/dashboard?kind=task&sort=top&tag=seo"'), 'смена сортировки сохраняет вид и тег');
+  assert.ok(html.includes('<a href="/admin/dashboard?kind=task" class="cur" title="убрать фильтр по тегу">#seo ×</a>'), 'тег снимается отдельной ссылкой');
+  const hostile = boardHtml({ boardId: 'public', data: { notes: [] }, filters: { tag: '"><script>x</script>' }, mode: 'public' });
+  assert.ok(!hostile.includes('<script>x'), 'тег из адреса экранирован');
+  assert.ok(boardHtml({ boardId: 'public', data: { notes: [note] }, mode: 'public' }).includes('href="/dashboard?tag=seo"'), 'на публичной доске ссылки ведут на неё же');
+});
+
+test('доска: ?tag= — чтение, тег доходит до воркера', async (t) => {
+  const asked = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => { asked.push({ method: (init.method || 'GET').toUpperCase(), url: new URL(String(input)) }); return new Response(JSON.stringify({ board: 'public', notes: [], next: null }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const url = new URL('https://daetotyoma.com/dashboard?tag=seo&kind=idea');
+  const res = await handleBoard('public', new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '', { actor: 'public' });
+  assert.equal(res.status, 200);
+  assert.deepEqual([asked.length, asked[0].method, asked[0].url.searchParams.get('tag'), asked[0].url.searchParams.get('kind')], [1, 'GET', 'seo', 'idea']);
 });

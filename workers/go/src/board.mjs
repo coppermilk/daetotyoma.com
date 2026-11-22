@@ -109,7 +109,13 @@ const shape = (r) => ({
 const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
 const boardOf = (v) => (v === "admin" ? "admin" : "public");
 
-/** Список заметок доски: корневые (ответы — по parent), фильтры по виду и статусу, сортировка top | new | active, курсор before. */
+/** Условие списка «заметка с тегом». Теги лежат одной строкой через запятую, поэтому ищем «,тег,» в «,теги,»; знак «_» в теге для LIKE — буква, а не маска. */
+export function tagClause(raw) {
+  const t = String(raw ?? "").trim().replace(/^#/, "").toLowerCase();
+  return TAG_RE.test(t) ? { tag: t, sql: "(',' || n.tags || ',') LIKE ? ESCAPE '\\'", arg: `%,${t.replace(/[\\%_]/g, "\\$&")},%` } : null;
+}
+
+/** Список заметок доски: корневые (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before. */
 export async function listNotes(env, params) {
   const board = boardOf(params.get("board"));
   const moderation = params.get("moderation") === "1", all = params.get("all") === "1";
@@ -121,6 +127,8 @@ export async function listNotes(env, params) {
   const kind = params.get("kind"), status = params.get("status");
   if (kind && KINDS.includes(kind)) { where.push("n.kind = ?"); args.push(kind); }
   if (status && STATUSES.includes(status)) { where.push("n.status = ?"); args.push(status); }
+  const tag = tagClause(params.get("tag"));
+  if (tag) { where.push(tag.sql); args.push(tag.arg); }
   const since = params.get("since"), before = params.get("before");
   if (since && !Number.isNaN(Date.parse(since))) { where.push("n.created_at >= ?"); args.push(new Date(since).toISOString()); }
   if (before && !Number.isNaN(Date.parse(before))) { where.push("n.created_at < ?"); args.push(new Date(before).toISOString()); }
