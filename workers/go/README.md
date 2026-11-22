@@ -340,8 +340,8 @@ GET/PUT/POST/заголовков/вебхуков и форматы чтени�
 админки, передавая IP и User-Agent человека заголовками `X-Client-Ip`/`X-Client-Ua` (воркер верит им только у запросов под
 паролем). Код — `src/board.mjs`, таблицы `board_notes` и `board_votes`.
 
-- `GET /api/board?board=public|admin&kind=&status=&sort=new|top|active&since=&before=&limit=&all=1&moderation=1` — корневые
-  заметки доски (`parent=<id>` — ответы); по умолчанию без скрытых и без рейтинга ниже −3 (`all=1` показывает их,
+- `GET /api/board?board=public|admin&kind=&status=&tag=&sort=new|top|active&since=&before=&limit=&all=1&moderation=1` — корневые
+  заметки доски (`parent=<id>` — ответы; `tag=seo` — только с этим тегом, целиком); по умолчанию без скрытых и без рейтинга ниже −3 (`all=1` показывает их,
   `moderation=1` — и скрытые админом); `GET /api/board/<id>?board=public|admin` — тред: заметка и ответы. Параметр `board` (и поле
   `board` в теле голоса и статуса) задаёт доску вызывающего: заметка другой доски для него «не найдена», так что с публичного адреса
   не прочитать тред команды, не проголосовать и не сменить статус её задачи; функции Pages передают его всегда.
