@@ -86,7 +86,8 @@ export async function noteFromRequest(request, url, sub = "") {
   if (bodyObj && typeof bodyObj === "object" && !Array.isArray(bodyObj)) for (const k of ["author", "kind", "tags", "parent", "status", "ref", "by"]) take(k, Array.isArray(bodyObj[k]) ? bodyObj[k].join(",") : bodyObj[k]);
   if (!text && bodyText && bodyText.trim()) { text = bodyText; source = method === "PUT" ? "put" : "post"; }
   if (!text && q.get("b64")) { text = fromB64(q.get("b64")); if (text == null) return { error: "b64 не раскодировался (ожидаю base64 UTF-8)", status: 400 }; source = "b64"; }
-  if (!text) for (const k of ["note", "text", "message", "say", "msg"]) if (q.get(k)?.trim()) { text = q.get(k); source = "get"; break; }
+  // ?msg= — не текст заметки, а сообщение страницы после записи (redirect в board-http.mjs): иначе адрес возврата сам становится записью
+  if (!text) for (const k of ["note", "text", "message", "say"]) if (q.get(k)?.trim()) { text = q.get(k); source = "get"; break; }
   if (!text && h.get("x-note")) { text = tryDecode(h.get("x-note")); source = "header"; }
   take("author", q.get("author") || q.get("from") || q.get("agent")); take("kind", q.get("kind")); take("tags", q.get("tags")); take("parent", q.get("parent") || q.get("reply")); take("status", q.get("status")); take("ref", q.get("ref")); take("by", q.get("by"));
   take("author", h.get("x-author") ? tryDecode(h.get("x-author")) : null); take("kind", h.get("x-kind"));
