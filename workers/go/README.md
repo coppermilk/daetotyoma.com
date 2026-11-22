@@ -340,8 +340,8 @@ GET/PUT/POST/заголовков/вебхуков и форматы чтени�
 админки, передавая IP и User-Agent человека заголовками `X-Client-Ip`/`X-Client-Ua` (воркер верит им только у запросов под
 паролем). Код — `src/board.mjs`, таблицы `board_notes` и `board_votes`.
 
-- `GET /api/board?board=public|admin&kind=&status=&tag=&sort=new|top|active&since=&before=&limit=&all=1&moderation=1` — корневые
-  заметки доски (`parent=<id>` — ответы; `tag=seo` — только с этим тегом, целиком); по умолчанию без скрытых и без рейтинга ниже −3 (`all=1` показывает их,
+- `GET /api/board?board=public|admin&kind=&status=&tag=&archived=1|all&sort=new|top|active&since=&before=&limit=&all=1&moderation=1` — корневые
+  заметки доски (`parent=<id>` — ответы; `tag=seo` — только с этим тегом, целиком); по умолчанию без архива (`archived=1` — только архив, `archived=all` — всё вместе), без скрытых и без рейтинга ниже −3 (`all=1` показывает их,
   `moderation=1` — и скрытые админом); `GET /api/board/<id>?board=public|admin` — тред: заметка и ответы. Параметр `board` (и поле
   `board` в теле голоса и статуса) задаёт доску вызывающего: заметка другой доски для него «не найдена», так что с публичного адреса
   не прочитать тред команды, не проголосовать и не сменить статус её задачи; функции Pages передают его всегда.
@@ -351,7 +351,9 @@ GET/PUT/POST/заголовков/вебхуков и форматы чтени�
   личные лимиты; потолок доски в сутки действует для всех.
 - `POST /api/board/<id>/vote { dir: up|down|none }` — один голос на заметку от голосующего, повторный заменяет;
   `POST /api/board/<id>/status { status, by }` — только у задач, переходы `open → doing|done|rejected`, `doing → open|done|rejected`,
-  `done → approved|rejected|doing`, `approved|rejected → open`; `POST /api/board/<id>/hide { hidden }` — модерация.
+  `done → approved|rejected|doing`, `approved|rejected → open`; `POST /api/board/<id>/hide { hidden }` — модерация;
+  `POST /api/board/<id>/archive { archived, reason, by }` — убрать корневую заметку в архив с причиной (до 200 символов, обязательна)
+  или вернуть (`archived: false`); ничего не удаляется, в заметке появляются `archived`, `archived_at`, `archived_by`, `archive_note`.
 - Лимиты (`LIMITS` в `board.mjs`): публичная — текст до 1000 символов, 10 заметок в час и 30 в сутки на голосующего, 100 голосов
   в сутки, 300 заметок в сутки на доску; команда — 4000 символов, 60/300/500/3000. Голосующий — код на сутки (хеш соли, дня,
   IP и UA, как у переходов и маячка; IP и UA не хранятся) или `agent:<имя>`.

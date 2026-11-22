@@ -105,3 +105,22 @@ test('board_vote и board_status: by из токена; approved и rejected —
   assert.equal((await run('board_status', legacy.ctx, { id: 7, status: 'approved', by: 'директор' })).ok, true, 'старая запись без имён — как раньше');
   assert.equal(legacy.calls[0].body.by, 'директор');
 });
+
+test('board_archive: в архив убирают и возвращают только директор и Тёма в админке', async () => {
+  const marketer = fakeCtx({ agent: 'маркетолог', agentVerified: true });
+  const no = await run('board_archive', marketer.ctx, { id: 7, reason: 'не нужна' });
+  assert.equal(no.ok, false);
+  assert.match(no.error, /только директор/);
+  assert.equal(marketer.calls.length, 0, 'запрещённое до воркера не доходит');
+
+  const director = fakeCtx({ agent: 'директор', agentVerified: true, canReview: true });
+  assert.equal((await run('board_archive', director.ctx, { id: 7, reason: 'заменена → #9', by: 'маркетолог' })).ok, true);
+  assert.deepEqual([director.calls[0].path, director.calls[0].body.archived, director.calls[0].body.reason, director.calls[0].body.by], ['/api/board/7/archive', true, 'заменена → #9', 'директор']);
+  await run('board_archive', director.ctx, { id: 7, archived: false });
+  assert.equal(director.calls[1].body.archived, false, 'archived=false возвращает из архива');
+
+  assert.equal((await run('board_archive', fakeCtx({ actor: 'key', agent: 'директор' }).ctx, { id: 7, reason: 'дубль', by: 'директор' })).ok, false, 'общий ключ доски имени не доказывает');
+  assert.equal((await run('board_archive', fakeCtx({ actor: 'public' }).ctx, { id: 7, reason: 'дубль' })).ok, false, 'с открытой доски в архив не убрать');
+  assert.equal((await run('board_archive', fakeCtx({ actor: 'admin' }).ctx, { id: 7, reason: 'сделано', by: 'админ' })).ok, true, 'Тёма в админке может');
+});
+

@@ -19,12 +19,21 @@ const errorOf = (error, status, { open, fmt, b, help }) => {
   if (fmt === "txt" || fmt === "md") return respond(`Ошибка: ${error}\n`, "txt", { status, open });
   return respond(JSON.stringify({ ok: false, error, help }, null, 1), "json", { status, open });
 };
-const filtersOf = (url) => Object.fromEntries(["kind", "status", "tag", "sort", "since", "before"].filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k)]));
+const filtersOf = (url) => Object.fromEntries(["kind", "status", "tag", "archived", "sort", "since", "before"].filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k)]));
+/** Поля формы или JSON из тела запроса (для действий, которым нужен не текст заметки, а свои поля). */
+const fieldsOf = async (request) => {
+  try {
+    const type = (request.headers.get("content-type") || "").toLowerCase();
+    if (type.includes("json")) { const j = await request.json(); return j && typeof j === "object" ? j : {}; }
+    return Object.fromEntries(new URLSearchParams(await request.text()));
+  } catch { return {}; }
+};
 const by = (request, url, meta = {}) => url.searchParams.get("by") || url.searchParams.get("author") || meta.by || meta.author || (request.headers.get("x-author") || "") || "";
 
 /**
  * Один вход на обе доски. opts: actor — public | admin | key; moderation — показывать и скрытые (публичная доска в админке);
- * canHide — право скрывать (только пароль админки); agent — имя агента с ключом.
+ * canHide — право скрывать (только пароль админки); canArchive — право убирать в архив и возвращать (пароль админки);
+ * agent — имя агента с ключом.
  */
 export async function handleBoard(boardId, request, env, url, sub = "", opts = {}) {
   const b = BOARDS[boardId], actor = opts.actor || "public", open = b.open && actor === "public";
@@ -34,7 +43,7 @@ export async function handleBoard(boardId, request, env, url, sub = "", opts = {
   const ctx = context(env, request, { actor, agent: opts.agent || null });
   const origin = url.origin, fmt = prefers(request, url), help = `${origin}${b.base}.txt`;
   const s = (sub || "").replace(/\/+$/, "").replace(/\.(json|txt|md)$/, "");
-  const m = s.match(/^\/(\d+)(?:\/(up|down|unvote|reply|hide|unhide|status)(?:\/([a-z]+))?)?$/);
+  const m = s.match(/^\/(\d+)(?:\/(up|down|unvote|reply|hide|unhide|status|archive|unarchive)(?:\/([a-z]+))?)?$/);
   const id = m ? Number(m[1]) : 0, action = m?.[2] || null;
   const mode = opts.moderation ? "moderation" : boardId === "admin" ? "team" : "public";
   const fail = (error, status) => errorOf(error, status, { open, fmt, b, help });
@@ -43,7 +52,7 @@ export async function handleBoard(boardId, request, env, url, sub = "", opts = {
     if (fmt === "md") return respond(boardMd({ boardId, data, thread, origin }), "md", { cache, open });
     if (fmt === "atom") return respond(boardAtom({ boardId, data: thread ? { notes: [thread.note, ...thread.replies] } : data, origin }), "atom", { cache, open });
     if (fmt === "json") return respond(JSON.stringify({ ...data, help, links: { board: `${origin}${b.base}`, post: `${origin}${b.base}`, hook: `${origin}${b.base}/hook`, feed: `${origin}${b.base}/feed.xml` } }, null, 1), "json", { cache, open });
-    return respond(boardHtml({ boardId, data, thread, filters: filtersOf(url), msg: url.searchParams.get("msg") || "", mode, origin }), "html", { open });
+    return respond(boardHtml({ boardId, data, thread, filters: filtersOf(url), msg: url.searchParams.get("msg") || "", mode, origin, canArchive: !!opts.canArchive }), "html", { open });
   };
   // Результат записи или голоса: браузеру — на тред, машинам — JSON (или строка) со ссылками на действия
   const outcome = (r, what) => {
@@ -60,6 +69,13 @@ export async function handleBoard(boardId, request, env, url, sub = "", opts = {
       if (!opts.canHide) return fail("Скрывать может только админка", 403);
       if (method !== "POST") return fail("method", 405);
       return outcome(await run("board_hide", ctx, { id, hidden: action === "hide" }), "hidden");
+    }
+    if (action === "archive" || action === "unarchive") {
+      if (!opts.canArchive) return fail("В архив убирает директор или Тёма под паролем админки", 403);
+      if (method !== "POST") return fail("method", 405);
+      const f = await fieldsOf(request);
+      const reason = [f.reason, f.detail].map((x) => String(x ?? "").trim()).filter(Boolean).join(" ");
+      return outcome(await run("board_archive", ctx, { id, board: boardId, archived: action === "archive", reason, by: by(request, url, f) || "админ" }), "archived");
     }
     if (action === "status") {
       if (method !== "POST") return fail("method", 405);
@@ -124,5 +140,5 @@ export async function boardAdmin(request, env, url, sub = "") {
   if (blocked) return blocked;
   const pub = sub.match(/^\/public(\/.*)?$/);
   const agent = !isAdmin ? (url.searchParams.get("author") || url.searchParams.get("by") || request.headers.get("x-author") || null) : null;
-  return handleBoard(pub ? "public" : "admin", request, env, url, pub ? pub[1] || "" : sub, { actor: isAdmin ? "admin" : "key", moderation: !!pub && isAdmin, canHide: isAdmin, agent });
+  return handleBoard(pub ? "public" : "admin", request, env, url, pub ? pub[1] || "" : sub, { actor: isAdmin ? "admin" : "key", moderation: !!pub && isAdmin, canHide: isAdmin, canArchive: isAdmin, agent });
 }

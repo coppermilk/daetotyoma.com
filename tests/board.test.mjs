@@ -56,7 +56,7 @@ test('cleanLine и cleanText', () => {
 });
 
 // ---------- функции Pages: разбор заметки из любого способа, намерение, формат, рендеры ----------
-import { noteFromRequest, validate as validatePages, intentOf, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, BOARDS, LIMITS as PAGE_LIMITS } from '../functions/_lib/board.mjs';
+import { noteFromRequest, validate as validatePages, intentOf, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, BOARDS, ARCHIVE_REASONS, LIMITS as PAGE_LIMITS } from '../functions/_lib/board.mjs';
 
 import { handleBoard } from '../functions/_lib/board-http.mjs';
 
@@ -231,3 +231,72 @@ test('доска: ?tag= — чтение, тег доходит до ворке�
   assert.equal(res.status, 200);
   assert.deepEqual([asked.length, asked[0].method, asked[0].url.searchParams.get('tag'), asked[0].url.searchParams.get('kind')], [1, 'GET', 'seo', 'idea']);
 });
+
+// ---------- порядок на доске: цвет по статусу и архив ----------
+
+const TASK = { id: 5, board: 'admin', kind: 'task', status: 'doing', parent_id: null, author: 'маркетолог', text: 'задача', tags: [], source: 'post', created_at: '2026-11-22T10:00:00.000Z', updated_at: '2026-11-22T10:00:00.000Z', ups: 0, downs: 0, score: 0, hidden: false, replies: 0, archived: false, archive_note: null, archived_by: null };
+
+test('страница: цвет по статусу задачи, пометка архива и ссылка в архив', () => {
+  const notes = [TASK, { ...TASK, id: 6, status: 'approved' }, { ...TASK, id: 7, kind: 'idea', status: null }, { ...TASK, id: 8, status: 'open', archived: true, archive_note: 'заменена → #9', archived_by: 'директор' }];
+  const list = boardHtml({ boardId: 'admin', data: { notes }, mode: 'team', canArchive: true });
+  assert.ok(list.includes('class="card note st-doing" id="n5"') && list.includes('<b class="stt stt-doing">в работе</b>'), 'задача в работе — свой цвет и подпись');
+  assert.ok(list.includes('class="card note st-approved" id="n6"') && list.includes('<b class="stt stt-approved">принята</b>'));
+  assert.ok(list.includes('class="card note" id="n7"'), 'у идеи статуса и цвета нет');
+  assert.ok(list.includes('class="card note st-open archived" id="n8"'), 'архивная карточка приглушена');
+  assert.ok(list.includes('в архиве: заменена → <a href="/admin/dashboard/9">#9</a> — директор'), 'причина видна, номер новой задачи — ссылка');
+  assert.ok(!list.includes('/archive"'), 'в списке кнопок архива нет — только на странице треда');
+  assert.ok(list.includes('<a href="/admin/dashboard?archived=1">архив</a>'), 'ссылка в архив в фильтрах');
+  const inside = boardHtml({ boardId: 'admin', data: { notes: [] }, filters: { archived: '1', tag: 'seo' }, mode: 'team' });
+  assert.ok(inside.includes('В архиве пусто.') && inside.includes('<a href="/admin/dashboard?tag=seo" class="cur" title="вернуться к живой доске">архив ×</a>'), 'из архива — обратно на доску, тег сохраняется');
+  assert.ok(inside.includes('href="/admin/dashboard?kind=task&tag=seo&archived=1"'), 'виды внутри архива остаются в архиве');
+  assert.ok(boardTxt({ boardId: 'admin', data: { notes } }).includes('задача · открыта · в архиве: заменена → #9'), 'и в тексте для агентов пометка есть');
+});
+
+test('страница треда: убрать в архив и вернуть может только вход с правом', () => {
+  const page = (note, canArchive) => boardHtml({ boardId: 'admin', data: null, thread: { note, replies: [{ ...TASK, id: 50, kind: 'report', status: null, parent_id: note.id }] }, mode: 'team', canArchive });
+  const open = page(TASK, true);
+  assert.ok(open.includes('<form method="post" action="/admin/dashboard/5/archive" class="act arch-form">'));
+  for (const r of ARCHIVE_REASONS) assert.ok(open.includes(`<option>${r}</option>`), r);
+  assert.equal(open.split('/archive"').length - 1, 1, 'форма одна — у самой заметки, не у ответов');
+  assert.ok(!page(TASK, false).includes('/archive"'), 'агент с ключом доски формы не видит');
+  const archived = page({ ...TASK, archived: true, archive_note: 'не нужна', archived_by: 'админ' }, true);
+  assert.ok(archived.includes('action="/admin/dashboard/5/unarchive"') && archived.includes('вернуть из архива') && !archived.includes('/5/archive"'));
+});
+
+test('доска: в архив — только вход с правом; причина и пояснение склеиваются; список архива доходит до воркера', async (t) => {
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const u = new URL(String(input)), body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ method: (init.method || 'GET').toUpperCase(), path: u.pathname, query: u.searchParams, body });
+    const data = u.pathname.endsWith('/archive') ? { note: { ...TASK, id: 72, archived: body.archived !== false, archive_note: body.reason || null } } : { board: 'admin', notes: [], next: null };
+    return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
+  const hit = (path, init, opts) => {
+    const url = new URL(`https://daetotyoma.com/admin/dashboard${path}`);
+    return handleBoard('admin', new Request(url, { ...init, headers: { accept: 'text/html', ...(init?.headers || {}) } }), env, url, url.pathname.slice('/admin/dashboard'.length), opts);
+  };
+  const form = (fields) => ({ method: 'POST', body: new URLSearchParams(fields).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const admin = { actor: 'admin', canHide: true, canArchive: true };
+
+  const done = await hit('/72/archive', form({ reason: 'заменена', detail: '→ #73' }), admin);
+  assert.equal(done.status, 303);
+  assert.ok(decodeURIComponent(done.headers.get('location')).startsWith('/admin/dashboard/72?msg=#72: в архиве — заменена → #73'));
+  const sent = calls.at(-1);
+  assert.deepEqual([sent.method, sent.path, sent.body.archived, sent.body.reason, sent.body.by, sent.body.board], ['POST', '/api/board/72/archive', true, 'заменена → #73', 'админ', 'admin']);
+
+  await hit('/72/unarchive', form({}), admin);
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).body.archived], ['/api/board/72/archive', false]);
+
+  const before = calls.length;
+  const denied = await hit('/72/archive', form({ reason: 'сделано' }), { actor: 'key', agent: 'маркетолог' });
+  assert.ok(denied.status === 303 && denied.headers.get('location').startsWith('/admin/dashboard?msg='), 'без права — сообщение об ошибке');
+  assert.equal(calls.length, before, 'и до воркера запрос не доходит');
+  assert.equal((await hit('/72/archive', { method: 'GET' }, admin)).status, 303, 'GET в архив не убирает');
+  assert.equal(calls.length, before);
+
+  await hit('?archived=1&kind=task', { method: 'GET' }, admin);
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).query.get('archived'), calls.at(-1).query.get('kind')], ['GET', '1', 'task']);
+});
+
