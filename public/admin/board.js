@@ -1,24 +1,46 @@
-// Доска «Команда» (/admin/dashboard): перетаскивание карточек, клавиши и действия без перезагрузки страницы.
-// Скрипт внешний (CSP админки: script-src 'self'); без него всё работает обычными формами. Правила переходов и права проверяет
-// воркер go — здесь только отправка на те же адреса, что у форм (/<id>/status/<куда>, /plan, /archive), и обновление доски.
+// Доска «Команда» (/admin/dashboard): всё, что в артефакте-образце, на живых данных — меню приоритета и исполнителя, окно правки,
+// «Отменить» после архива, фильтры, перетаскивание, клавиши — без перезагрузки страницы. Скрипт внешний (CSP админки: script-src 'self',
+// ни встроенных скриптов, ни обработчиков в атрибутах); без него всё работает обычными формами. Правила переходов, права и обязательные
+// поля плана проверяет воркер go — здесь только отправка на те же адреса, что у форм (/<id>/status/<куда>, /plan, /archive), и обновление
+// доски с сервера. Перетаскивание в колонку — цепочка допустимых переходов (например, из «Бэклога» в «Сделано» — через ревью и приёмку).
 (() => {
   "use strict";
   const root = document.getElementById("kb");
   if (!root) return;
-  const base = root.dataset.base || "/admin/dashboard";
-  const toast = document.getElementById("kb-toast");
-  let busy = false;
-  let dragged = null;
+  document.documentElement.classList.add("js");
 
-  const say = (text, bad) => {
-    if (!toast) return;
-    const p = document.createElement("p");
-    p.className = bad ? "msg bad" : "msg";
-    p.textContent = text;
-    toast.replaceChildren(p);
-    clearTimeout(say.timer);
-    say.timer = setTimeout(() => toast.replaceChildren(), 6000);
+  let cfg = {};
+  try { cfg = JSON.parse(root.dataset.cfg || "{}"); } catch { /* без настроек работают только формы */ }
+  const base = cfg.base || root.dataset.base || "/admin/dashboard";
+  const roles = new Map((cfg.roles || []).map((r) => [r.id, r]));
+  const cols = cfg.cols || [];
+  const overlay = document.getElementById("kb-overlay");
+  const toastEl = document.getElementById("kb-toast");
+  const newBtn = document.querySelector(".kb-new-btn");
+
+  // ---------- мелочи ----------
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    const add = (list) => { for (const c of list) { if (c == null || c === false) continue; if (Array.isArray(c)) add(c); else el.append(c.nodeType ? c : document.createTextNode(String(c))); } };
+    add(kids);
+    return el;
+  }
+  const form = (obj) => new URLSearchParams(Object.entries(obj).filter(([, v]) => v != null)).toString();
+  const urls = {
+    status: (id, to) => `${base}/${id}/status/${to}?back=board`,
+    plan: (id) => `${base}/${id}/plan?back=board`,
+    archive: (id) => `${base}/${id}/archive?back=board`,
+    unarchive: (id) => `${base}/${id}/unarchive?back=board`,
+    post: `${base}?back=board`,
   };
+  const colName = (id) => cols.find((c) => c.id === id)?.name || id;
+  const taskOf = (card) => { try { return JSON.parse(card.dataset.task); } catch { return null; } };
+  const dot = (color, name) => h("span", { class: "kb-dot", style: `--c:${color}`, "aria-hidden": "true" }, [...String(name || "?")][0]?.toUpperCase() || "?");
 
   // Запрос к тем же адресам, что у форм, но с ответом JSON: сервер отдаёт { ok, … } или { ok: false, error }
   async function send(action, body) {
@@ -34,128 +56,377 @@
     return data;
   }
 
-  // Свежая доска с сервера: подменяем только содержимое #kb (форма «Новая задача» и набранный в ней текст остаются)
+  // ---------- очередь и обновление ----------
+  // Действия идут по одному, по порядку; доска перечитывается один раз, когда очередь опустела
+  let chain = Promise.resolve();
+  let pending = 0;
+  let dragged = null;
+  let stale = false;
+  let last = Date.now();
+  function enqueue(job, focusId) {
+    pending++;
+    const p = chain.then(job);
+    chain = p.catch(() => {}).finally(() => { if (--pending === 0) return refresh(focusId); });
+    return p;
+  }
+  const go = (job, focusId) => enqueue(job, focusId).catch((err) => toast(err.message, null, true));
+
+  // Свежая доска с сервера: подменяем только содержимое #kb (окна и набранный в них текст остаются)
   async function refresh(focusId) {
+    if (dragged) { stale = true; return; }
     try {
       const url = new URL(location.href);
       url.searchParams.delete("msg");
       const res = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" } });
       if (!res.ok) throw new Error(String(res.status));
-      const next = new DOMParser().parseFromString(await res.text(), "text/html").getElementById("kb");
+      const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      const next = doc.getElementById("kb");
       if (!next) throw new Error("нет доски в ответе");
       root.innerHTML = next.innerHTML;
+      const tab = doc.querySelector('.views a[href*="view=archive"]');
+      const mine = document.querySelector('.views a[href*="view=archive"]');
+      if (tab && mine) mine.textContent = tab.textContent;
+      last = Date.now();
       if (focusId) document.getElementById(`t${focusId}`)?.focus({ preventScroll: true });
     } catch {
-      say("Доску не обновить — перезагрузи страницу.", true);
+      toast("Доску не обновить — перезагрузи страницу.", null, true);
     }
   }
 
-  async function move(id, to, label) {
-    if (busy) return;
-    busy = true;
-    try {
-      await send(`${base}/${id}/status/${to}?back=board`);
-      say(`#${id}: ${label}`);
-    } catch (err) {
-      say(err.message, true);
-    } finally {
-      await refresh(id);
-      busy = false;
-    }
+  // ---------- «Отменить» ----------
+  let toastTimer = 0;
+  const hideToast = () => { if (toastEl) toastEl.hidden = true; };
+  function toast(msg, undo, bad) {
+    if (!toastEl) return;
+    toastEl.className = bad ? "bad" : "";
+    toastEl.replaceChildren(h("span", null, msg));
+    if (undo) toastEl.append(h("button", { class: "linkbtn", type: "button", onclick: () => { hideToast(); undo(); } }, "Отменить"));
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, bad ? 9000 : 7000);
   }
 
-  const accepts = (card, col) => !!card && !!col && card.dataset.to.split(" ").includes(col.dataset.drop);
-  const nameOf = (col) => col.querySelector(".col-h span")?.textContent || "";
-  const clearMarks = () => root.querySelectorAll(".kb-col.over, .kb-col.nope, .kb-card.drag").forEach((el) => el.classList.remove("over", "nope", "drag"));
+  // ---------- меню ----------
+  let menu = null;
+  let menuFrom = null;
+  const closeMenu = (back) => { if (menu) { menu.remove(); menu = null; if (back) menuFrom?.focus?.({ preventScroll: true }); } };
+  function openMenu(anchor, items, pick) {
+    closeMenu();
+    menuFrom = anchor.closest(".kb-card") || anchor;
+    const m = h("div", { class: "kb-menu", role: "menu" });
+    for (const it of items) {
+      m.append(h("button", { class: `kb-mi${it.on ? " on" : ""}`, type: "button", role: "menuitem", style: `--c:${it.color}`, onclick: () => { closeMenu(); pick(it.value); } }, h("span", { class: "sw" }), it.label, it.on ? " ✓" : ""));
+    }
+    m.addEventListener("keydown", (e) => {
+      const list = [...m.querySelectorAll(".kb-mi")], i = list.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+    });
+    document.body.append(m);
+    const r = anchor.getBoundingClientRect();
+    const below = r.bottom + 4, room = innerHeight - m.offsetHeight - 8;
+    m.style.top = `${Math.max(8, below > room && r.top - m.offsetHeight - 4 > 8 ? r.top - m.offsetHeight - 4 : Math.min(below, room))}px`;
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    menu = m;
+    (m.querySelector(".kb-mi.on") || m.querySelector(".kb-mi"))?.focus({ preventScroll: true });
+  }
+  document.addEventListener("mousedown", (e) => { if (menu && !menu.contains(e.target)) closeMenu(); });
+  window.addEventListener("scroll", () => closeMenu(), true);
+  window.addEventListener("resize", () => closeMenu());
 
-  // ---------- перетаскивание мышью ----------
+  // ---------- переходы между колонками ----------
+  // Кратчайшая цепочка статусов по машине переходов воркера; через «отклонена» не ходим
+  function route(from, to) {
+    if (from === to) return [];
+    const seen = new Set([from]);
+    const queue = [[from]];
+    while (queue.length) {
+      const way = queue.shift();
+      for (const nx of cfg.next?.[way[way.length - 1]] || []) {
+        if (seen.has(nx) || nx === "rejected") continue;
+        const next = [...way, nx];
+        if (nx === to) return next.slice(1);
+        seen.add(nx);
+        queue.push(next);
+      }
+    }
+    return null;
+  }
+  const recount = () => root.querySelectorAll(".kb-col").forEach((col) => { const n = col.querySelector(".kb-count"); if (n) n.textContent = String(col.querySelectorAll(".kb-card").length); });
+  function showHere(id, colId) {
+    const card = root.querySelector(`#t${id}`), list = root.querySelector(`.kb-col[data-col="${colId}"] .kb-list`);
+    if (!card || !list || card.parentElement === list) return;
+    list.querySelector(".kb-empty")?.remove();
+    list.append(card);
+    recount();
+  }
+  function moveTo(task, colId, quiet) {
+    const col = cols.find((c) => c.id === colId);
+    if (!task || !col || task.column === col.id) return Promise.resolve();
+    const steps = route(task.status, col.drop);
+    if (!steps) { toast(`Так нельзя: из «${colName(task.column)}» в «${col.name}» по правилам не перевести.`, null, true); return Promise.resolve(); }
+    if (!quiet) showHere(task.id, col.id);
+    const job = async () => {
+      for (const s of steps) await send(urls.status(task.id, s));
+      if (!quiet) toast(`#${task.id} → «${col.name}»`);
+    };
+    return quiet ? job() : go(job, task.id);
+  }
+
+  // ---------- действия над задачей ----------
+  function quickPlan(task, patch, okMsg) {
+    go(async () => {
+      try { await send(urls.plan(task.id), form(patch)); toast(okMsg); }
+      catch (err) { openEditor(task, { patch, error: err.message }); } // чаще всего не хватает полей плана — их спросит окно
+    }, task.id);
+  }
+  function pickPriority(task, anchor) {
+    openMenu(anchor, [1, 2, 3, 4].map((n) => ({ label: `P${n} · ${cfg.prio[n].label}`, color: cfg.prio[n].color, on: n === task.priority, value: n })), (n) => {
+      if (cfg.prio[n].level === task.level) return;
+      quickPlan(task, { level: cfg.prio[n].level }, `#${task.id}: приоритет P${n} · ${cfg.prio[n].label}`);
+    });
+  }
+  function pickAssignee(task, anchor) {
+    openMenu(anchor, [...roles.values()].map((r) => ({ label: `${r.name} · ${r.kind}`, color: r.color, on: r.id === task.assignee, value: r.id })), (id) => {
+      if (id === task.assignee) return;
+      quickPlan(task, { assignee: id }, `#${task.id}: исполнитель — ${roles.get(id)?.name || id}`);
+    });
+  }
+  function archiveTask(task, reason) {
+    go(async () => {
+      await send(urls.archive(task.id), form({ reason }));
+      toast(`#${task.id} в архиве (${reason})`, () => go(async () => { await send(urls.unarchive(task.id)); toast(`#${task.id} вернулась на доску`); }, task.id));
+    });
+  }
+  function pickArchive(task, anchor) {
+    openMenu(anchor, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => archiveTask(task, r));
+  }
+
+  // ---------- окно правки / новой задачи ----------
+  let opener = null;
+  function closeEditor() {
+    overlay.hidden = true;
+    overlay.replaceChildren();
+    opener?.focus?.({ preventScroll: true });
+    opener = null;
+  }
+  function openEditor(task, hint) {
+    closeMenu();
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const isNew = !task;
+    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", level: "", priority: 3, column: "backlog", assignee: "", tags: [] };
+    const patch = hint?.patch || {};
+    const start = { assignee: d.assignee, level: d.level, expect: d.expect, due: d.due, metric: d.metric, estimate: d.estimate, column: d.column };
+
+    const fTitle = isNew ? h("input", { maxlength: "140", minlength: "3", placeholder: "Одно действие: что нужно сделать" }) : null;
+    const fDetails = isNew ? h("textarea", { rows: "3", maxlength: "3800", placeholder: "Зачем, метрика, как проверить (необязательно)" }) : null;
+    const fExpect = h("input", { maxlength: "300", placeholder: "Что увидит тот, кто проверяет" });
+    fExpect.value = patch.expect ?? d.expect;
+    const known = roles.has(d.assignee) || !d.assignee;
+    const fWho = h("select", { required: true },
+      h("option", { value: "", disabled: true, selected: true }, "— выбери исполнителя —"),
+      !known ? h("option", { value: d.assignee }, `${d.assignee} (нет в штате)`) : null,
+      [...roles.values()].map((r) => h("option", { value: r.id }, `${r.name} · ${r.kind}, ${r.role}`)));
+    fWho.value = patch.assignee ?? d.assignee;
+    const levels = [1, 2, 3, 4].map((n) => [cfg.prio[n].level, `P${n} · ${cfg.prio[n].label}`]);
+    const fPrio = h("select", null, isNew ? h("option", { value: "" }, "по умолчанию") : null, levels.map(([v, label]) => h("option", { value: v }, label)));
+    const baseLevel = d.level || (isNew ? "" : cfg.prio[d.priority].level);
+    fPrio.value = patch.level ?? baseLevel;
+    const fCol = h("select", null, cols.map((c) => h("option", { value: c.id }, c.name)));
+    fCol.value = d.column;
+    const fDue = h("input", { type: "date" });
+    fDue.value = patch.due ?? d.due;
+    const fTags = isNew ? h("input", { placeholder: "через запятую: minion2, telegram" }) : null;
+    const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
+    fMetric.value = patch.metric ?? d.metric;
+    const fEst = h("input", { maxlength: "20", placeholder: "2 прогона · 3 ч" });
+    fEst.value = patch.estimate ?? d.estimate;
+    const err = h("p", { class: "kb-err", role: "alert" }, hint?.error || "");
+    const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
+    const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
+
+    const frm = h("form", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": isNew ? "Новая задача" : `Задача #${d.id}`, novalidate: true },
+      h("h2", null, isNew ? "Новая задача" : `Задача #${d.id}`),
+      isNew ? fld("Коротко — заголовок карточки", fTitle) : h("div", { class: "kb-fld" }, h("span", null, "Что нужно сделать"), h("div", { class: "ro" }, d.title),
+        h("small", null, "Текст задачи записан в доску и не меняется — правятся план, исполнитель, срок и приоритет. Спор и уточнения — в треде.")),
+      isNew ? fld("Подробно (необязательно)", fDetails) : (d.details ? h("div", { class: "kb-fld" }, h("span", null, "Подробно"), h("div", { class: "ro" }, d.details)) : null),
+      fld("Готово, когда", fExpect),
+      fld("Исполнитель (обязательно)", fWho, !d.assignee && !isNew ? h("small", null, "Исполнитель не назначен — выбери.") : null),
+      h("div", { class: "kb-two" }, fld("Приоритет", fPrio), fld("Колонка", fCol)),
+      h("div", { class: "kb-two" }, fld("Срок проверки", fDue), isNew ? fld("Теги", fTags) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "ro" }, d.tags.map((t) => `#${t}`).join(" "))) : h("div"))),
+      h("div", { class: "kb-two" }, fld("Метрика · база · цель", fMetric), fld("Оценка", fEst)),
+      h("small", { class: "muted" }, "Работнику обязательны «готово, когда», срок (до 60 дней), метрика и оценка; Тёме — только «готово, когда»."),
+      err,
+      h("div", { class: "kb-mbtns" },
+        isNew ? null : h("button", { class: "linkbtn", type: "button", onclick: (e) => openMenu(e.currentTarget, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => { closeEditor(); archiveTask(d, r); }) }, "в архив"),
+        h("button", { class: "kb-btn", type: "button", onclick: closeEditor }, "Отмена"),
+        save));
+
+    frm.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      const f = [...frm.querySelectorAll("input,select,textarea,button,a[href]")].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    });
+    frm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.textContent = "";
+      const who = fWho.value;
+      if (isNew && fTitle.value.trim().length < 3) { err.textContent = "Напиши, что нужно сделать (не короче трёх букв)."; fTitle.focus(); return; }
+      if (!who) { err.textContent = "Выбери исполнителя: задачи без исполнителя на этой доске не бывает."; fWho.focus(); return; }
+      save.disabled = true;
+      try {
+        const col = cols.find((c) => c.id === fCol.value);
+        if (isNew) {
+          const data = await enqueue(async () => {
+            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value.split(/[,\s]+/).map((s) => s.replace(/^#/, "").trim()).filter(Boolean).slice(0, 8).join(",") || null }));
+            if (col && col.id !== "backlog") await moveTo({ id: r.id, status: "open", column: "backlog" }, col.id, true);
+            return r;
+          });
+          toast(`Создана #${data.id}`);
+        } else {
+          const next = { assignee: who, level: fPrio.value, expect: fExpect.value.trim(), due: fDue.value, metric: fMetric.value.trim(), estimate: fEst.value.trim() };
+          const was = { ...start, level: baseLevel };
+          const body = {};
+          for (const [k, v] of Object.entries(next)) if (v !== (was[k] ?? "")) body[k] = v;
+          await enqueue(async () => {
+            if (Object.keys(body).length) await send(urls.plan(d.id), form(body));
+            if (col && col.id !== d.column) await moveTo(d, col.id, true);
+          }, d.id);
+          toast(`#${d.id} сохранена`);
+        }
+        closeEditor();
+      } catch (ex) {
+        err.textContent = ex.message || "Не сохранилось";
+        save.disabled = false;
+      }
+    });
+    overlay.replaceChildren(frm);
+    overlay.hidden = false;
+    (isNew ? fTitle : !d.assignee || !known ? fWho : fExpect).focus();
+  }
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closeEditor(); });
+  if (newBtn) { newBtn.hidden = false; newBtn.addEventListener("click", () => openEditor(null)); }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (menu) closeMenu(true);
+    else if (!overlay.hidden) closeEditor();
+  });
+
+  // ---------- клики по доске ----------
+  root.addEventListener("click", (e) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el) return;
+    const f = el.closest(".kb-f");
+    if (f) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      history.replaceState(null, "", f.getAttribute("href"));
+      refresh();
+      return;
+    }
+    const card = el.closest(".kb-card");
+    const task = card && taskOf(card);
+    if (!task) return;
+    if (el.closest(".kb-prio")) { e.preventDefault(); pickPriority(task, el.closest(".kb-prio")); }
+    else if (el.closest(".kb-who > summary")) { e.preventDefault(); pickAssignee(task, el.closest("summary")); }
+    else if (el.closest(".kb-arch > summary")) { e.preventDefault(); pickArchive(task, el.closest("summary")); }
+    else if (el.closest(".kb-title")) openEditor(task);
+  });
+
+  // ---------- перетаскивание ----------
+  let over = null;
+  const clearOver = () => { over?.classList.remove("over"); over = null; };
   root.addEventListener("dragstart", (e) => {
-    const card = e.target.closest?.(".kb-card");
-    if (!card || busy) return e.preventDefault();
+    const card = e.target instanceof Element ? e.target.closest(".kb-card") : null;
+    if (!card) return;
+    closeMenu();
     dragged = card;
     e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", card.dataset.id);
-    card.classList.add("drag");
-    const own = card.closest(".kb-col");
-    root.querySelectorAll(".kb-col").forEach((col) => { if (col !== own && !accepts(card, col)) col.classList.add("nope"); });
+    try { e.dataTransfer.setData("text/plain", card.dataset.id); } catch { /* не страшно */ }
+    requestAnimationFrame(() => card.classList.add("drag"));
   });
-  root.addEventListener("dragend", () => { dragged = null; clearMarks(); });
+  root.addEventListener("dragend", () => {
+    dragged = null;
+    clearOver();
+    root.querySelectorAll(".kb-card.drag").forEach((x) => x.classList.remove("drag"));
+    if (stale) { stale = false; refresh(); }
+  });
   root.addEventListener("dragover", (e) => {
-    const col = e.target.closest?.(".kb-col");
-    if (!dragged || !accepts(dragged, col)) return;
+    const col = dragged && e.target instanceof Element ? e.target.closest(".kb-col") : null;
+    if (!col) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    root.querySelectorAll(".kb-col.over").forEach((el) => { if (el !== col) el.classList.remove("over"); });
-    col.classList.add("over");
+    if (over !== col) { clearOver(); col.classList.add("over"); over = col; }
   });
+  root.addEventListener("dragleave", (e) => { if (!root.contains(e.relatedTarget)) clearOver(); });
   root.addEventListener("drop", (e) => {
-    const col = e.target.closest?.(".kb-col");
-    const card = dragged;
-    clearMarks();
-    dragged = null;
-    if (!card || !col) return;
-    if (col === card.closest(".kb-col")) return;
+    const col = dragged && e.target instanceof Element ? e.target.closest(".kb-col") : null;
+    if (!col) return;
     e.preventDefault();
-    if (!accepts(card, col)) return say(`Так нельзя: в «${nameOf(col)}» эту задачу сразу не перевести — кнопки на карточке покажут доступные шаги.`, true);
-    move(card.dataset.id, col.dataset.drop, `в «${nameOf(col)}»`);
+    const card = dragged;
+    dragged = null;
+    clearOver();
+    card.classList.remove("drag");
+    moveTo(taskOf(card), col.dataset.col);
+    if (stale) { stale = false; refresh(); }
   });
 
-  // ---------- клавиши: стрелки — выбор, Shift + ← → — в соседнюю колонку, Enter — открыть задачу ----------
+  // ---------- клавиши: Enter/e — править, a — в архив, стрелки — навигация, Shift+← → — в соседнюю колонку ----------
   root.addEventListener("keydown", (e) => {
     const card = e.target;
     if (!(card instanceof HTMLElement) || !card.classList.contains("kb-card")) return;
-    const cols = [...root.querySelectorAll(".kb-col")];
-    const col = card.closest(".kb-col");
-    const ci = cols.indexOf(col);
-    const cards = [...col.querySelectorAll(".kb-card")];
-    const i = cards.indexOf(card);
-    if (e.key === "Enter") {
+    const task = taskOf(card);
+    if (!task) return;
+    const k = e.key;
+    if (k === "Enter" || k === "e") { e.preventDefault(); openEditor(task); }
+    else if (k === "a") {
       e.preventDefault();
-      location.href = card.querySelector(".kb-id").href;
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (task.status === "approved") archiveTask(task, "сделано");
+      else pickArchive(task, card);
+    } else if (k === "ArrowUp" || k === "ArrowDown") {
       e.preventDefault();
-      cards[i + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
-    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const sib = k === "ArrowUp" ? card.previousElementSibling : card.nextElementSibling;
+      if (sib?.classList.contains("kb-card")) sib.focus();
+    } else if (k === "ArrowLeft" || k === "ArrowRight") {
       e.preventDefault();
-      const dir = e.key === "ArrowRight" ? 1 : -1;
-      const target = cols[ci + dir];
-      if (!target) return;
+      const dir = k === "ArrowRight" ? 1 : -1;
       if (e.shiftKey) {
-        if (!accepts(card, target)) return say(`Так нельзя: из «${nameOf(col)}» в «${nameOf(target)}» сразу не переводят.`, true);
-        return move(card.dataset.id, target.dataset.drop, `в «${nameOf(target)}»`);
+        const next = cols[cols.findIndex((c) => c.id === task.column) + dir];
+        if (next) moveTo(task, next.id);
+        return;
       }
-      const near = target.querySelectorAll(".kb-card");
-      near[Math.min(i, near.length - 1)]?.focus();
+      const all = [...root.querySelectorAll(".kb-col")];
+      for (let j = all.indexOf(card.closest(".kb-col")) + dir; j >= 0 && j < all.length; j += dir) {
+        const c = all[j].querySelector(".kb-card");
+        if (c) { c.focus(); break; }
+      }
     }
   });
 
-  // ---------- формы доски (кнопки на карточках, архив, смена исполнителя, новая задача) без перезагрузки ----------
-  const done = (action, data) => {
-    if (/\/status\//.test(action)) return `#${data.id}: переведена`;
-    if (/\/archive-done/.test(action)) return `В архив: ${data.archived} из ${data.total}`;
-    if (/\/unarchive/.test(action)) return `#${data.id}: вернулась из архива`;
-    if (/\/archive/.test(action)) return `#${data.id}: в архиве`;
-    if (/\/plan/.test(action)) return `#${data.id}: план обновлён`;
-    return `Записано: #${data.id}`;
-  };
-  document.addEventListener("submit", async (e) => {
-    const form = e.target;
-    if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-kb")) return;
+  // ---------- формы доски (кнопки на карточках, всё принятое в архив, форма новой задачи без окна) ----------
+  document.addEventListener("submit", (e) => {
+    const f = e.target;
+    if (!(f instanceof HTMLFormElement) || !f.hasAttribute("data-kb")) return;
     e.preventDefault();
-    if (busy) return;
-    busy = true;
-    try {
-      const data = await send(form.action, new URLSearchParams(new FormData(form)).toString());
-      say(done(form.action, data));
-      if (form.hasAttribute("data-reset")) {
-        form.reset();
-        form.closest("details")?.removeAttribute("open");
-      }
-    } catch (err) {
-      say(err.message, true);
-    } finally {
-      await refresh();
-      busy = false;
-    }
+    const action = f.action, body = new URLSearchParams(new FormData(f)).toString();
+    go(async () => {
+      const data = await send(action, body);
+      if (/\/archive-done/.test(action)) {
+        const ids = data.ids || [];
+        toast(`В архив: ${data.archived} из ${data.total}`, ids.length ? () => go(async () => { for (const id of ids) await send(urls.unarchive(id)); toast(`Вернула на доску: ${ids.length}`); }) : null);
+      } else if (/\/status\//.test(action)) toast(`#${data.id}: переведена`);
+      else if (/\/unarchive/.test(action)) toast(`#${data.id}: вернулась из архива`);
+      else if (/\/archive/.test(action)) toast(`#${data.id}: в архиве`);
+      else if (/\/plan/.test(action)) toast(`#${data.id}: план обновлён`);
+      else toast(`Записано: #${data.id}`);
+      if (f.hasAttribute("data-reset")) { f.reset(); f.closest("details")?.removeAttribute("open"); }
+    });
   });
+
+  // Агенты работают, пока страница открыта: при возвращении на вкладку подтягиваем свежее, если давно не обновляли
+  const wake = () => { if (!document.hidden && Date.now() - last > 30_000 && !pending && !dragged && !menu && overlay.hidden) refresh(); };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("focus", wake);
 })();

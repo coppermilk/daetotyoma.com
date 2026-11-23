@@ -67,12 +67,16 @@ export async function boardAdmin(request, env, url, sub = "") {
       body = `<h1>${b.title}</h1>${viewsNav(b.base, "staff")}${teamSections({ t, base: b.base, canManage: true })}`;
       title = `${b.title} · таймлайн и штат`;
     } else {
-      const r = await run("board", ctx, which === "archive" ? { kind: "task", archived: "1", limit: 200, all: true } : { kind: "task", limit: 500, all: true });
+      // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
+      const [r, ar] = await Promise.all([
+        run("board", ctx, which === "archive" ? { kind: "task", archived: "1", limit: 200, all: true } : { kind: "task", limit: 500, all: true }),
+        which === "archive" ? null : run("board", ctx, { kind: "task", archived: "1", limit: 200, all: true }),
+      ]);
       // Ошибку воркера показываем на самой странице: редирект на себя зациклился бы
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: url.searchParams.get("who") || "" }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: url.searchParams.get("who") || "", archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head: PAGE_HEAD }), "html");
   };
@@ -124,7 +128,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     }
     const summary = `В архив: ${moved} из ${ids.length}${stop ? ` — остановилось: ${stop}` : ""}`;
     if (fmt === "html") return redirect(withMsg(backPath || b.base, summary));
-    return respond(JSON.stringify({ ok: !stop, archived: moved, total: ids.length, ...(stop ? { error: stop } : {}) }, null, 1), "json", { status: stop ? 400 : 200 });
+    return respond(JSON.stringify({ ok: !stop, archived: moved, total: ids.length, ids: ids.slice(0, moved), ...(stop ? { error: stop } : {}) }, null, 1), "json", { status: stop ? 400 : 200 });
   }
 
   // Действия с заметкой: голос, статус, план, архив

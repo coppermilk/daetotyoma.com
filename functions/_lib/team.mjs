@@ -5,8 +5,10 @@
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 
 export const TZ = "Europe/Vienna";
-export const LEVELS = ["urgent", "week", "someday"];
-export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
+// Приоритет задачи (канбан): P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь; у задач Тёме он же делит список «Для Тёмы»
+export const LEVELS = ["urgent", "week", "normal", "someday"];
+export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", normal: "обычная", someday: "когда-нибудь" };
+const OWNER_GROUPS = ["urgent", "week", "someday"]; // «обычная» и «на неделе» в списке Тёме — одна группа
 export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "human"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", unknown: "без роли", reader: "только чтение" };
 export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
@@ -62,16 +64,16 @@ export function bucketize(tasks, now = Date.now(), tz = TZ) {
 
 /** Открытые задачи Тёме по уровню: срочно, на неделе, когда-нибудь; у каждой — возраст в днях («висит N дней» при 14+). */
 export function forOwner(tasks, now = Date.now()) {
-  const groups = Object.fromEntries(LEVELS.map((l) => [l, []]));
+  const groups = Object.fromEntries(OWNER_GROUPS.map((l) => [l, []]));
   for (const n of tasks || []) {
     if (n.kind !== "task" || n.archived || n.assignee !== "admin" || !OPEN.has(n.status || "open")) continue;
     const it = item(n);
     it.age_days = Math.floor((now - Date.parse(n.created_at)) / 86_400_000);
     it.stale = it.age_days >= 14;
-    groups[LEVELS.includes(n.level) ? n.level : "week"].push(it);
+    groups[OWNER_GROUPS.includes(n.level) ? n.level : "week"].push(it);
   }
-  for (const l of LEVELS) groups[l].sort((a, b) => b.age_days - a.age_days);
-  return { groups, counts: Object.fromEntries(LEVELS.map((l) => [l, groups[l].length])) };
+  for (const l of OWNER_GROUPS) groups[l].sort((a, b) => b.age_days - a.age_days);
+  return { groups, counts: Object.fromEntries(OWNER_GROUPS.map((l) => [l, groups[l].length])) };
 }
 
 /** Строка для «Обзора»: «команда: для Тёмы срочно 1 · в работе 3 · просрочено 1 · пауза: маркетолог». */

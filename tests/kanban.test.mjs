@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, COLUMNS, MOVES } from '../functions/_lib/kanban.mjs';
+import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, roleColor, boardConfig, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
+import { LEVELS } from '../functions/_lib/team.mjs';
 import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
@@ -29,13 +30,21 @@ test('короткое описание — первая строка без «�
   assert.equal(titleOf(null), '');
 });
 
-test('приоритет: у задач Тёме — уровень, у остальных — срок (просрочен или сегодня → 1, неделя → 2, дальше → 3)', () => {
+test('приоритет — это уровень задачи: срочно → P1, на неделе → P2, обычная → P3, когда-нибудь → P4; без уровня P3, у задач Тёме P2', () => {
+  assert.deepEqual(['urgent', 'week', 'normal', 'someday'].map((level) => priorityOf({ level })), [1, 2, 3, 4]);
+  assert.deepEqual(Object.values(PRIORITY_LEVELS), LEVELS, 'уровни доски и воркера — одни и те же');
+  assert.equal(priorityOf({ level: 'urgent', due: '2026-12-30' }), 1, 'срок на приоритет не влияет');
+  assert.equal(priorityOf({ due: '2026-11-01' }), 3, 'просрочка без уровня — не срочность');
+  assert.equal(priorityOf({}, 'owner'), 2, 'задача Тёме без уровня — «на неделе», как в его списке');
+  assert.equal(priorityOf({ level: 'someday' }, 'owner'), 4);
+  assert.equal(priorityOf({ level: 'мусор' }), 3, 'негодный уровень не считается');
+});
+
+test('срок словами: просрочено, сегодня, завтра, дата; у принятых подсветки нет', () => {
   const today = '2026-11-23';
-  assert.equal(priorityOf({ level: 'urgent', due: '2026-12-30' }, today), 1, 'уровень главнее срока');
-  assert.equal(priorityOf({ level: 'someday', due: today }, today), 3);
-  assert.equal(priorityOf({ level: 'week' }, today), 2);
-  assert.deepEqual([null, '2026-11-20', today, '2026-11-24', '2026-11-30', '2026-12-01'].map((due) => priorityOf({ due }, today)), [3, 1, 1, 2, 2, 3]);
-  assert.equal(priorityOf({ level: 'мусор', due: '2026-11-25' }, today), 2, 'негодный уровень не считается');
+  assert.deepEqual([null, '2026-11-20', today, '2026-11-24', '2026-11-26', '2026-12-01'].map((d) => dueInfo(d, today)?.txt ?? null), [null, 'просрочено на 3 дн.', 'сегодня', 'завтра', 'до 26.11', 'до 01.12']);
+  assert.deepEqual(['2026-11-20', today, '2026-11-26', '2026-12-01'].map((d) => dueInfo(d, today).cls), ['late', 'soon', 'soon', '']);
+  assert.equal(dueInfo('2026-11-20', today, 'approved').cls, '');
 });
 
 test('колонки: бэклог, в процессе, ревью, сделано; отклонённая — в бэклоге; архив и не задачи не показываются', () => {
@@ -50,10 +59,12 @@ test('колонки: бэклог, в процессе, ревью, сдела�
 });
 
 test('сортировка: приоритет, потом срок (без срока — в конец), потом номер; сделанные — свежие сверху', () => {
-  const a = task({ due: '2026-12-20' }), b = task({ due: '2026-11-22' }), c = task({ level: 'urgent', assignee: 'admin' }), d = task({}), e = task({ due: '2026-11-25' });
-  const k = kanban([a, b, c, d, e], { now: NOW, roles: ROLES });
-  assert.deepEqual(ids(k.columns[0]), [b.id, c.id, e.id, a.id, d.id], 'P1 просроченная и срочная Тёме, затем P2, затем P3 по сроку, без срока — последняя');
-  assert.deepEqual(k.columns[0].cards.map((x) => x.priority), [1, 1, 2, 3, 3]);
+  const a = task({ level: 'normal', due: '2026-12-20' }), b = task({ level: 'urgent', due: '2026-11-22' }), c = task({ level: 'urgent', assignee: 'admin' }), d = task({}),
+    e = task({ level: 'week', due: '2026-11-25' }), f = task({ level: 'someday' }), g = task({ assignee: 'admin' });
+  const k = kanban([a, b, c, d, e, f, g], { now: NOW, roles: ROLES });
+  assert.deepEqual(ids(k.columns[0]), [b.id, c.id, e.id, g.id, a.id, d.id, f.id], 'P1 со сроком, P1 без срока; P2 со сроком, P2 без; P3; P4');
+  assert.deepEqual(k.columns[0].cards.map((x) => x.priority), [1, 1, 2, 2, 3, 3, 4]);
+  assert.equal(k.urgent, 2, 'срочных — по всей доске');
   const old = task({ status: 'approved', updated_at: '2026-11-20T10:00:00Z' }), fresh = task({ status: 'approved', updated_at: '2026-11-22T10:00:00Z' });
   assert.deepEqual(ids(kanban([old, fresh], { now: NOW }).columns[3]), [fresh.id, old.id]);
 });
@@ -69,8 +80,9 @@ test('исполнитель: фильтр по роли и «без испол�
   const all = kanban(t, { now: NOW, roles: ROLES });
   assert.deepEqual(all.people, [{ id: 'marketer', name: 'маркетолог', count: 2 }, { id: 'admin', name: 'Тёма', count: 1 }], 'принятые в нагрузку не входят');
   assert.equal(all.unassigned, 1);
-  assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'marketer' }).counts.open, 2);
-  assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'none' }).counts.open, 1);
+  const shown = (k) => k.columns.flatMap((c) => c.cards).length;
+  assert.deepEqual([shown(kanban(t, { now: NOW, roles: ROLES, who: 'marketer' })), shown(kanban(t, { now: NOW, roles: ROLES, who: 'none' }))], [2, 1]);
+  assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'marketer' }).counts.open, 4, 'число у «Все» от фильтра не зависит');
   assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'admin' }).columns[3].cards.length, 1, 'фильтр действует и на «Сделано»');
 });
 
@@ -82,9 +94,9 @@ test('старые исполнители словом: «админ» и «Admi
   const k = kanban([task({ assignee: 'админ' }), task({ assignee: 'admin' }), task({ assignee: 'qwerty' })], { now: NOW, roles: R });
   assert.deepEqual(k.people, [{ id: 'admin', name: 'админ', count: 2 }], 'одна роль — один тег, а не два «админ»');
   assert.equal(k.unassigned, 1);
-  assert.equal(kanban([task({ assignee: 'админ' })], { now: NOW, roles: R, who: 'admin' }).counts.open, 1);
+  assert.equal(kanban([task({ assignee: 'админ' })], { now: NOW, roles: R, who: 'admin' }).columns[0].cards.length, 1);
   const html = kanbanInner({ k, roles: R });
-  assert.ok(html.includes('title="в задаче записано: qwerty"') && html.includes('>назначить</button>'));
+  assert.ok(html.includes('В задаче записано: qwerty') && html.includes('>назначь исполнителя</summary>') && html.includes('>назначить</button>'));
 });
 
 test('смена исполнителя просит недостающий план: у старой задачи нет «готово, когда» — поле обязательно, есть — не спрашиваем', () => {
@@ -95,14 +107,20 @@ test('смена исполнителя просит недостающий пл
   assert.ok(!form.includes('name="expect"') && !form.includes('name="due"') && !form.includes('name="metric"') && form.includes('>сменить</button>'));
 });
 
-test('кнопки перехода — подмножество машины переходов воркера; перетаскивание — только в соседние по NEXT статусы', () => {
+test('кнопки перехода — подмножество машины переходов воркера; в любую колонку из любой есть цепочка без «отклонена» (её ходит скрипт)', () => {
   for (const [from, list] of Object.entries(MOVES)) for (const to of list) assert.ok(NEXT[from].includes(to), `${from} → ${to}`);
-  const k = kanban([task({ status: 'open' }), task({ status: 'done' }), task({ status: 'approved' }), task({ status: 'rejected' })], { now: NOW });
-  const byStatus = Object.fromEntries(k.columns.flatMap((c) => c.cards).map((c) => [c.status, c.allowed]));
-  assert.deepEqual(byStatus.open, ['doing', 'done'], 'из бэклога — в процесс или сразу на ревью, в «Сделано» нельзя');
-  assert.deepEqual(byStatus.done, ['approved', 'doing'], 'с ревью — принять или вернуть в процесс');
-  assert.deepEqual(byStatus.approved, ['open']);
-  assert.deepEqual(byStatus.rejected, [], 'отклонённая сначала возвращается в открытые — другой колонки у неё нет');
+  const cfg = boardConfig({ roles: ROLES });
+  assert.deepEqual(cfg.next, NEXT, 'скрипт получает машину переходов воркера как есть');
+  const route = (from, to) => { // тот же поиск в ширину, что в public/admin/board.js
+    if (from === to) return [];
+    const seen = new Set([from]), queue = [[from]];
+    while (queue.length) { const way = queue.shift(); for (const nx of cfg.next[way.at(-1)] || []) { if (seen.has(nx) || nx === 'rejected') continue; const next = [...way, nx]; if (nx === to) return next.slice(1); seen.add(nx); queue.push(next); } }
+    return null;
+  };
+  for (const from of Object.keys(NEXT)) for (const col of COLUMNS) assert.ok(route(from, col.drop), `${from} → «${col.name}»`);
+  assert.deepEqual(route('open', 'approved'), ['done', 'approved'], 'из бэклога в «Сделано» — через ревью и приёмку');
+  assert.deepEqual(route('approved', 'doing'), ['open', 'doing']);
+  assert.deepEqual(route('rejected', 'done'), ['open', 'done']);
 });
 
 test('рендер: заголовок и подробности раздельно, чужой текст экранирован, нет скриптов и обработчиков, формы возвращают на доску', () => {
@@ -114,16 +132,34 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('готово, когда: вышел'));
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
-  assert.ok(html.includes('<span class="who">→ маркетолог</span>') && html.includes('<span class="who none">без исполнителя</span>'), 'исполнитель на каждой карточке');
-  assert.ok(html.includes('class="warn"') && html.includes('?who=none'), 'пустой исполнитель — в панели фильтров красным');
-  assert.ok(html.includes('срок 2026-11-22</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
+  assert.ok(html.includes('data-who="marketer"') && html.includes('kb-dot'), 'чипы исполнителей с цветной меткой');
+  assert.ok(html.includes('маркетолог <span class="k">агент</span>') && html.includes('>назначь исполнителя</summary>'), 'исполнитель на каждой карточке: тег с цветом и «человек/агент»');
+  assert.ok(html.includes('style="--c:#3fb950"'), 'маркетолог — зелёный, как в образце');
+  assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
+  assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
+  assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
   assert.ok(html.includes(`action="/admin/dashboard/${t.id}/status/doing?back=board"`) && html.includes(`action="/admin/dashboard/${t.id}/archive?back=board"`) && html.includes(`action="/admin/dashboard/${t.id}/plan?back=board"`));
   assert.ok(html.includes('>в процесс →</button>') && html.includes('>← в процесс</button>'), 'стрелка — по направлению колонок: из бэклога вперёд, с ревью назад');
   assert.ok(kanbanInner({ k: kanban([task({ status: 'rejected' })], { now: NOW }), roles: ROLES }).includes('>в бэклог</button>'), 'возврат отклонённой остаётся в той же колонке — без стрелки');
-  assert.ok(html.includes('draggable="true"') && html.includes('data-to="doing done"'));
+  assert.ok(html.includes('draggable="true"') && html.includes(`data-task="{&quot;id&quot;:${t.id},`), 'данные карточки для окна правки — в атрибуте, а не в скрипте');
   assert.ok(html.includes('>принять →</button>') && html.includes('>отклонить</button>'), 'на ревью — принять и отклонить');
   for (const r of ['сделано', 'не нужна', 'заменена', 'дубль']) assert.ok(html.includes(`<option>${r}</option>`), r);
-  assert.ok(html.includes('Приоритет: P1 срочно') && html.includes('просрочено 1'), 'строка состояния и легенда приоритетов');
+  assert.ok(html.includes('срочных: <span class="pr">0</span>') && html.includes('просрочено 1') && html.includes('<b>3</b> бэклог') && html.includes('<b>1</b> ревью'), 'строка состояния: числа по колонкам, срочные, просрочено');
+});
+
+test('страница доски отдаёт скрипту настройки: исполнители с цветом без людей-почты и уволенных, переходы, колонки, приоритеты, причины архива', () => {
+  const html = kanbanBody({ k: kanban([task({})], { now: NOW, roles: ROLES, archived: 3 }), roles: ROLES });
+  const cfg = JSON.parse(html.match(/id="kb" data-base="[^"]*" data-cfg="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  assert.deepEqual(cfg.roles.map((r) => [r.id, r.kind, r.color]), [['admin', 'человек', '#d97236'], ['director', 'агент', '#58a6ff'], ['marketer', 'агент', '#3fb950']]);
+  assert.equal(cfg.roles[0].owner, true);
+  assert.deepEqual(cfg.cols.map((c) => c.id), ['backlog', 'doing', 'review', 'done']);
+  assert.deepEqual(Object.entries(cfg.prio).map(([n, p]) => [n, p.level]), [['1', 'urgent'], ['2', 'week'], ['3', 'normal'], ['4', 'someday']]);
+  assert.deepEqual(cfg.reasons, ['сделано', 'не нужна', 'заменена', 'дубль']);
+  assert.ok(html.includes('Архив (3)') && html.includes('<b>3</b> в архиве'), 'число архива — во вкладке и в строке состояния');
+  assert.ok(html.includes('class="kb-new-btn" hidden') && html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
+  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
+  assert.equal(roleColor('security'), '#f778ba');
+  assert.equal(roleColor('новый'), roleColor('новый'), 'у новой роли цвет стабильный');
 });
 
 test('форма новой задачи: коротко обязательно, подробно нет, исполнитель обязателен и без пустого выбора, уволенные и люди не предлагаются', () => {
@@ -205,7 +241,8 @@ test('страница «Команда»: доска по умолчанию, �
     const q = calls.find((c) => c.method === 'GET' && c.path === '/api/board' && c.query.get('limit') === '500' && c.query.has('all')).query; // свою выборку, не запросы команды team
     assert.deepEqual([q.get('kind'), q.get('limit'), q.get('all')], ['task', '500', '1'], 'задачи одной выборкой, оценённые вниз тоже');
     const mine = await (await hit('?who=admin')).text();
-    assert.ok(mine.includes('фильтр: Тёма') && mine.split('class="kb-card ').length - 1 === 1);
+    assert.ok(mine.includes('class="kb-f cur"') && mine.includes('data-who="admin"') && mine.split('class="kb-card ').length - 1 === 1, 'у активного чипа ссылка снимает фильтр');
+    assert.ok(mine.includes('Архив (0)') && calls.some((c) => c.query?.get('archived') === '1'), 'число архива — отдельной выборкой');
     assert.ok((await (await hit('?kind=task&assignee=marketer')).text()).includes('<h2 id="feed">Лента</h2>'), 'старые адреса с фильтрами ведут в ленту');
     assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
     assert.ok((await (await hit('?view=staff')).text()).includes('Нанять роль'));
@@ -260,7 +297,7 @@ test('всё принятое — в архив: только принятые, 
   const notes = [task({ status: 'approved' }), task({ status: 'approved' }), task({ status: 'open' }), task({ status: 'done' })];
   await withBoard(notes, async ({ post, calls }) => {
     const r = await post('/archive-done?back=board', {}, { accept: 'application/json' });
-    assert.deepEqual(await r.json(), { ok: true, archived: 2, total: 2 });
+    assert.deepEqual(await r.json(), { ok: true, archived: 2, total: 2, ids: [notes[0].id, notes[1].id] }, 'номера — чтобы скрипт мог вернуть их кнопкой «Отменить»');
     assert.deepEqual(notes.map((n) => n.archived), [true, true, false, false]);
     assert.ok(calls.filter((c) => c.path.endsWith('/archive')).every((c) => c.body.reason === 'сделано' && c.body.archived === true));
     const html = await post('/archive-done?back=board');

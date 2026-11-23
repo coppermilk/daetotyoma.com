@@ -111,6 +111,8 @@ test('команда: цепочка — кто кому ставит задач
   assert.deepEqual([lead.role, lead.author, lead.assignee, lead.due, lead.level, lead.expect, lead.human, lead.estimate], ['ceo', 'ceo', 'director', FUTURE, null, 'ГОТОВО, КОГДА: отчёт с числом', false, '1 прогон']);
   const own = (await post('marketer', { text: 'для Тёмы: добавить BOARD_KEY', kind: 'task', assignee: 'admin', expect: 'карточка NAS' })).body.note;
   assert.deepEqual([own.assignee, own.level], ['admin', 'week']);
+  const pri = (await post('director', { text: 'ЧТО: с приоритетом', kind: 'task', assignee: 'marketer', due: FUTURE, expect: 'x', metric: 'м', estimate: '1', level: 'urgent' })).body.note;
+  assert.equal(pri.level, 'urgent', 'приоритет хранится и у задачи работнику, не только Тёме');
   assert.equal((await post('marketer', { text: 'работник тимлиду', kind: 'task', assignee: 'director', ...PLAN, due: FUTURE })).status, 403);
   // подпись — по роли, а не из запроса; Тёма под паролем — human
   assert.equal((await post('marketer', { text: 'подпись', author: 'директор' })).body.note.author, 'маркетолог');
@@ -139,7 +141,7 @@ test('команда: цепочка — кто кому ставит задач
   // числа штата
   const st = await teamStats(env, 30);
   const m = st.roles.find((r) => r.id === 'marketer').stats;
-  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 0, 1]);
+  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 1, 1]); // в очереди — задача с приоритетом, поставленная выше
   const lq = st.roles.find((r) => r.id === 'director').stats;
   assert.deepEqual([lq.queue, lq.queue_runs], [0, 0], 'задача тимлида принята — очередь пуста');
   assert.deepEqual([estimateOf('2'), estimateOf('1.5 h'), estimateOf('45 мин'), estimateOf('x'), estimateOf('')], ['2 прогона', '1.5 ч', '45 мин', undefined, null]);

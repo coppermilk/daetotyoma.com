@@ -22,7 +22,8 @@ export const ROLE_STATES = ["active", "trial", "paused", "fired"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
 export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
 /** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
-export const LEVELS = ["urgent", "week", "someday"];
+// Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
+export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
 
 /** Начальный состав — сеется, пока таблица пуста (справка Тёмы на 23.11.2026). Дальше состав живёт в D1 и меняется в админке. */

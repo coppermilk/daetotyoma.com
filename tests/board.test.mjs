@@ -17,7 +17,7 @@ test('validate: чистка текста, лимиты доски команд�
   const d = validate({ text: 'note', author: 'x'.repeat(100), kind: 'strange', status: 'done', parent: '12', source: 'hook', ref: 'abc', due: '2026-01-01' }).note;
   assert.deepEqual([d.author.length, d.kind, d.status, d.parent, d.source, d.ref, d.due], [60, 'note', null, 12, 'hook', 'abc', null], 'у заметки полей плана нет');
   assert.match(validate({ text: 'задача', kind: 'task', due: 'завтра' }).error, /ГГГГ-ММ-ДД/);
-  assert.match(validate({ text: 'задача', kind: 'task', level: 'now' }).error, /urgent, week, someday/);
+  assert.match(validate({ text: 'задача', kind: 'task', level: 'now' }).error, /urgent, week, normal, someday/);
   assert.match(validate({ text: 'задача', kind: 'task', assignee: 'Директор' }).error, /id роли/);
 });
 
@@ -26,6 +26,8 @@ test('поля плана: дата, уровень, пустая строка �
   assert.deepEqual(planFields({ due: '', expect: '', assignee: 'ADMIN' }).fields, { due: null, expect: null, assignee: 'admin' });
   assert.deepEqual(planFields({}).fields, {});
   assert.deepEqual(planFields({ level: 'urgent', metric: 'x'.repeat(200) }).fields.metric.length, 160);
+  assert.equal(planFields({ level: 'normal' }).fields.level, 'normal', 'P3 «обычная» — отдельный уровень');
+  assert.equal(planFields({ level: '' }).fields.level, null, 'пустой уровень очищает приоритет');
 });
 
 test('виды, статусы и переходы задач', () => {
