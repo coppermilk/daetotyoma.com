@@ -67,6 +67,8 @@ export interface IgFeed {
   items: IgItem[];
   account?: IgAccount | null;
   history?: HistoryPoint[];
+  /** Итог insights воркера: у скольких роликов спросили просмотры, у скольких получили, что ответил Graph API */
+  insights?: { asked: number; got: number; errors: string[] };
 }
 
 // ---------- Telegram (публичная веб-версия канала, без входа) ----------

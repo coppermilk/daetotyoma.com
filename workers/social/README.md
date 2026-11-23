@@ -66,7 +66,11 @@ Import a repository, корневая папка `workers/social`, deploy comman
 
 - TikTok: access на сутки, refresh на год, при каждом продлении новый refresh (сохраняется сразу); протух — снова `/login/tiktok`.
 - YouTube: refresh-токен Google без срока, пока его не отозвать.
-- Instagram: системный токен Unified login без срока; если Meta его отозвала — снова `/login/instagram`.
+- Instagram: системный токен Unified login без срока; если Meta его отозвала — снова `/login/instagram`. Если профиль и публикации
+  приходят, а на insights (просмотры рилсов, охват, демография) Meta отвечает `(#10) Application does not have permission for this
+  action` (так 23.11.2026) — у токена нет права `instagram_manage_insights`: проверить права и уведомления приложения на
+  developers.facebook.com (Data Use Checkup, конфигурация Unified login), снова `/login/instagram`, затем «Обновить». Права токена
+  (`debug_token`) воркер кладёт в статус сети (`scopes`), подсказка словами — в «Фидах».
 - Pinterest: access на 30 дней (продлевается), refresh на год.
 - Сменить аккаунт: удалить ключ `<platform>:owner` в KV.
 - **Инсайты аккаунта Instagram** (ключ `instagram:account`, наружу только `/instagram/account.json` под паролем; в открытой фиде их нет): охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней,
