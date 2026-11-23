@@ -527,16 +527,33 @@ async function resolveProfile(env, slug) {
   return r.error ? null : r.slug;
 }
 
+/**
+ * Кэш «код → ролик» для хешевых имён. Полный набор держится HASH_TTL_MS (10 минут); промах по коду перечитывает фиды сразу,
+ * но не чаще раза в MISS_REFRESH_MS (60 с) на изолят: свежий ролик из поста открывается с первой минуты, а сканеры с выдуманными
+ * кодами не долбят воркер social. Пустой ответ фидов (social недоступен) не затирает прошлый набор. load(env) → Map(код → ролик).
+ */
+export const HASH_TTL_MS = 600_000, MISS_REFRESH_MS = 60_000;
+export function makeHashCache(load, now = () => Date.now()) {
+  let at = 0, map = new Map(), pending = null;
+  const refresh = (env) => (pending ??= (async () => {
+    try { const next = await load(env); if (next.size || !map.size) map = next; } finally { at = now(); pending = null; }
+  })());
+  return async (env, code) => {
+    if (now() - at > HASH_TTL_MS) await refresh(env);
+    if (!map.has(code) && now() - at >= MISS_REFRESH_MS) await refresh(env);
+    return map.get(code) || null;
+  };
+}
+
 /** Неизвестное имя хешевого вида: найти ролик среди фидов по его хешу и завести ссылку (имена восстанавливаются без базы). */
-let hashCache = { at: 0, map: new Map() };
+const videoByCode = makeHashCache(async (env) => {
+  const { items } = await feedItems(env).catch(() => ({ items: [] }));
+  const map = new Map();
+  for (const it of items) for (let len = HASH_LEN; len <= 12; len++) map.set((await hashName(it.source, len)).split("/")[1], it);
+  return map;
+});
 async function resolveVideoSlug(env, code) {
-  if (Date.now() - hashCache.at > 600_000) {
-    const { items } = await feedItems(env).catch(() => ({ items: [] }));
-    const map = new Map();
-    for (const it of items) for (let len = HASH_LEN; len <= 12; len++) map.set((await hashName(it.source, len)).split("/")[1], it);
-    hashCache = { at: Date.now(), map };
-  }
-  const it = hashCache.map.get(code);
+  const it = await videoByCode(env, code);
   if (!it) return null;
   const r = await createLink(env, { url: it.url });
   return r.error ? null : r.slug;
