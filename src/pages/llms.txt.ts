@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { SITE_NAME, HANDLE, links, film, email, audience, playlistSizes, BIO } from '../lib/data';
+import { SITE_NAME, HANDLE, links, film, email, audience, playlistSizes, BIO, cases } from '../lib/data';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { formatDate, fmtStat } from '../lib/format';
 
@@ -28,6 +28,7 @@ export const GET: APIRoute = async ({ site }) => {
 ${numbers}
 - Аудитория: ${v.age_18_34} зрителей в возрасте 18–34 лет, ${v.female} — девушки; география за неделю: ${Object.entries(v.countries).map(([c, p]) => `${c} ${p}`).join(', ')} (TikTok Studio${snapshotDate ? `, ${snapshotDate}` : ''}).
 - Кино: главная роль в фильме «${film.title}» (Австрия, ${film.year}, режиссёр ${film.director}); ${film.letterboxd}
+- Кейсы: ${cases.map((c) => c.fact).join('; ')}.
 - Форматы для брендов: пересказ фильма или сериала к премьере, все роли — его; фандомный скетч с интеграцией (продукт попадает в Хогвартс, к Воланду или к Миранде Пристли и становится частью шутки, а не рекламной паузой); серия «Если бы я учился в Хогвартсе» — уже ${playlistSizes['Если бы я учился в Хогвартсе']} выпусков, бренд может жить в нескольких эпизодах подряд; книги, косплей, настолки и мерч — зрители находят его по запросам «гарри поттер» и «снейп».
 - Контакт для сотрудничества: ${email.filled ? email.display : 'см. /contact/'} — страница /contact/ открывает письмо с готовыми вопросами, ответ приходит от самого Тёмы.
 - Профили: ${nets.map(([n, u]) => `${n} — ${u}`).join('; ')}

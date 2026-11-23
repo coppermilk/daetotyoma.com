@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { SITE_NAME, HANDLE, film, audience, email, agent, manager, mailto, playlistSizes, videoById } from '../lib/data';
+import { SITE_NAME, HANDLE, film, audience, email, agent, manager, mailto, playlistSizes, videoById, cases } from '../lib/data';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { fmtStat } from '../lib/format';
 
@@ -25,6 +25,7 @@ export const GET: APIRoute = async ({ site }) => {
     `${audience.viewers_7_days.age_18_34} зрителей — 18–34 года, ${audience.viewers_7_days.female} — девушки`,
     `главная роль в фильме «${film.title}» (Австрия, ${film.year})`,
     `серия «Если бы я учился в Хогвартсе» — ${playlistSizes['Если бы я учился в Хогвартсе']} выпусков`,
+    ...cases.map((c) => `кейс: ${c.fact}`),
   ];
   const formats = [
     { title: 'Кино и стриминг — пересказ к премьере', text: `Пересказывает фильм или сериал за минуту в своём стиле, все роли — его. Так появились «Дьявол носит Prada» и «Голодные игры»${hungerViews != null ? ` (${fmtStat(hungerViews)} просмотров)` : ''}.` },
@@ -44,6 +45,7 @@ export const GET: APIRoute = async ({ site }) => {
     what: 'Автор комедийных скетчей (Гарри Поттер, Снейп, Воланд, бытовые ситуации), актёр, косплеер: короткие видео с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.',
     highlights,
     formats,
+    cases: cases.map((c) => ({ partner: c.partner, project: c.project, year: c.year, summary: c.fact })),
     profiles,
     audience: has
       ? {

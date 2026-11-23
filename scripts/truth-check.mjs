@@ -1,6 +1,6 @@
 // Одна проверка единого источника истины (решение Тёмы 20.11.2026): после каждой сборки (postbuild — и на Cloudflare Pages тоже,
-// так расходящиеся цифры просто не деплоятся) сверяет каждый выход с dist/truth.json: главную (строка цифр и JSON-LD),
-// «Коллаборации» (все карточки и число ролика-кейса), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
+// так расходящиеся цифры просто не деплоятся) сверяет каждый выход с dist/truth.json: главную (просмотры за год и JSON-LD;
+// подписчиков в строке главной с 23.11.2026 нет — одна цифра охвата), «Коллаборации» (все карточки и числа роликов-примеров), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
 // data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
 import fs from "node:fs";
 import path from "node:path";
@@ -38,7 +38,6 @@ if (!F.total) {
 } else {
   // Главная: строка цифр и JSON-LD (InteractionCounter по сетям)
   has(home, `${fmtStat(V.year)} просмотров за последний год`, "index.html");
-  has(home, `${fmtStat(F.total)} подписчиков`, "index.html");
   const ld = [...(home ?? "").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => { try { return JSON.parse(m[1].replace(/\\u003c/g, "<")); } catch { return null; } }).filter(Boolean);
   const nodes = ld.flatMap((x) => x["@graph"] ?? [x]);
   const person = nodes.find((n) => n["@type"] === "Person");
@@ -54,6 +53,8 @@ if (!F.total) {
   for (const [net, n] of Object.entries(F.by)) has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
   const hunger = truth.videos.featured?.["7634568393722498326"];
   if (hunger?.views != null) { has(collabs, `(${fmtStat(hunger.views)} просмотров)`, "collabs (ролик-кейс)"); must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }
+  const hit = truth.videos.featured?.["7689118367789108502"];
+  if (hit?.views != null) has(collabs, `— ${fmtStat(hit.views)} просмотров`, "collabs (ролик-пример «Поттер, как ты посмел?»)");
 
   // llms.txt
   has(llms, `${fmtStat(V.year)} (`, "llms.txt");

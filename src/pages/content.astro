@@ -6,6 +6,7 @@ import SectionLabel from '../components/SectionLabel.astro';
 import Player from '../components/Player.astro';
 import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
+import Cta from '../components/Cta.astro';
 import { links, videos } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts } from '../lib/shorts';
@@ -27,10 +28,10 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
 ---
 <BaseLayout
   title="Контент"
-  description="Здесь собраны мои любимые видео: скетчи по вселенным, краткие пересказы и жизненные истории, в которые я затащил своих зрителей."
+  description="Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории."
 >
   <PageIntro title="Контент" note="спойлер: Снейпа будет много">
-    Здесь собраны мои любимые видео: скетчи по вселенным, краткие пересказы и жизненные истории, в которые я затащил своих зрителей. Немного о том, что я люблю создавать, и об историях, которые люблю рассказывать!
+    Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории. Не знаете, с чего начать? Начните со Снейпа — не прогадаете.
   </PageIntro>
 
   {youtube.length > 0 && (
@@ -62,6 +63,10 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   <div class="all all-end">
     <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>Все видео в TikTok</Button>
   </div>
+
+  <Cta title="Хотите такой же скетч про свой продукт?" href="/contact/" label="Написать мне" size="md" lead="text">
+    Придумаю, сниму и смонтирую сам — вам останется только рассказать, что это и когда релиз.
+  </Cta>
 </BaseLayout>
 
 <style>

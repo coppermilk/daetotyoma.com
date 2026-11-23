@@ -5,22 +5,26 @@ import PhotoSlot from './PhotoSlot.astro';
 import type { Video } from '../lib/data';
 /**
  * Кейс коллаборации как у magicbymikaila.com/collaborations: слева подпись между двойными линиями
- * («Бренд — проект» и пара предложений), справа вертикальный ролик (плеер TikTok) или пока тёмный слот под него.
+ * («Партнёр — проект» и пара предложений), справа вертикальный ролик (плеер TikTok) или фото. Без ролика и фото
+ * кейс идёт одной подписью по центру — пустых слотов на «Коллаборациях» нет (решение Тёмы 23.11.2026).
  */
-interface Props { index: number; title: string; video?: Video | null; src?: string | null; alt?: string }
-const { index, title, video = null, src = null, alt } = Astro.props;
+interface Props { title: string; video?: Video | null; src?: string | null; alt?: string; position?: string }
+const { title, video = null, src = null, alt, position } = Astro.props;
+const solo = !video && !src;
 ---
-<div class="case">
+<div class:list={['case', { solo }]}>
   <div class="body">
-    <Caption title={title} as="h3" width={520}><slot /></Caption>
+    <Caption title={title} as="h3" width={solo ? 760 : 520}><slot /></Caption>
   </div>
-  <div class="media">
-    {video ? (
-      <Player src={`${video.embed}?rel=0`} title={`TikTok: ${video.title}`} />
-    ) : (
-      <PhotoSlot ratio="9/16" dark label={`Тёма в коллаборации ${index}`} src={src} alt={alt} sizes="(max-width: 700px) 100vw, 325px" class="case-slot" />
-    )}
-  </div>
+  {!solo && (
+    <div class="media">
+      {video ? (
+        <Player src={`${video.embed}?rel=0`} title={`TikTok: ${video.title}`} />
+      ) : (
+        <PhotoSlot ratio="9/16" src={src} label={alt ?? title} position={position} sizes="(max-width: 700px) 100vw, 325px" class="case-slot" />
+      )}
+    </div>
+  )}
 </div>
 
 <style>
@@ -30,6 +34,7 @@ const { index, title, video = null, src = null, alt } = Astro.props;
     gap: 40px;
     align-items: center;
   }
+  .case.solo { grid-template-columns: minmax(0, 1fr); }
   .media { display: flex; justify-content: center; }
   .media :global(.case-slot) { width: 100%; max-width: 325px; }
 

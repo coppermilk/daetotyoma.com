@@ -23,20 +23,19 @@ const [pradaP, pradaBagP, hungerP, masterP] = [prada, pradaBag, hunger, master].
 ---
 <BaseLayout
   title="Премьеры и пересказы"
-  description="Красные дорожки, большие экраны и любимые истории в моём кратком пересказе — где все роли, конечно, достаются мне."
+  description="Большие экраны и любимые истории: фильм, где я сыграл главную роль, и премьеры в моём пересказе — за минуту и со всеми ролями сразу."
 >
   <PageIntro title="Премьеры и пересказы" note="попкорн в руке обязателен">
-    Красные дорожки, большие экраны и любимые истории в моём кратком пересказе — где все роли, конечно, достаются мне.
+    Большие экраны и любимые истории: фильм, где я сыграл главную роль, и премьеры в моём пересказе — за минуту и со всеми ролями сразу.
   </PageIntro>
 
   <section class="block">
-    <PhotoGrid cols={3} phoneCols={2}>
+    <PhotoGrid cols={2} phoneCols={2}>
       <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 50vw, (max-width: 900px) 50vw, 384px" />
       <PhotoSlot ratio="3/4" src="assets/photos/pr-poster.jpg" position="0% 50%" label="Тёма у афиши в кинотеатре" immich={5} />
-      <PhotoSlot ratio="3/4" label="Тёма с командой в зале" immich={5} />
     </PhotoGrid>
-    <Caption title="«Yeah, It’s Inosuke» — премьера · Австрия, январь 2026">
-      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} вышел в ограниченный прокат в Австрии 21 января 2026 года. Премьера прошла 19 декабря 2025 в венском Funkhaus. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему: будто прожил ещё одну жизнь за полчаса. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть <Arrow /></a>
+    <Caption title="«Yeah, It’s Inosuke» — премьера · Funkhaus Wien, 19 декабря 2025">
+      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} (Filmakademie Wien) с 21 января 2026 года шёл в ограниченном прокате в Австрии. Маша не показала мне фильм заранее, так что я впервые смотрел его вместе с залом. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
@@ -48,19 +47,14 @@ const [pradaP, pradaBagP, hungerP, masterP] = [prada, pradaBag, hunger, master].
     </PhotoGrid>
     <MediaRow><Player {...pradaP} /><Player {...pradaBagP} /></MediaRow>
     <Caption title="«Дьявол носит Prada»">
-      Офис Runway, ледяной взгляд и одно фирменное «Это всё». Миранда Пристли в моём исполнении — и краткий пересказ сиквела. <a href={prada.url} target="_blank" rel="noopener">Смотреть <Arrow /></a>
+      Офис Runway, ледяной взгляд и одно фирменное «Это всё». Посмотрел сиквел в кино и пересказал его за минуту — Миранда в моём исполнении. <a href={prada.url} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
   <section class="block">
-    <PhotoGrid cols={3} phoneCols={2}>
-      <PhotoSlot ratio="3/4" label="Тёма на арене" immich={6} />
-      <PhotoSlot ratio="3/4" label="Тёма и сестра-трибут" immich={6} />
-      <PhotoSlot ratio="3/4" label="Тёма-победитель" immich={6} />
-    </PhotoGrid>
     <MediaRow><Player {...hungerP} /></MediaRow>
     <Caption title="«Голодные игры»">
-      Маленькое возвращение в Панем! Скетч, в котором я победил… сестру. <a href={track(hunger.url)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Смотреть <Arrow /></a>
+      Добро пожаловать на арену! POV-скетч «Я участвую в Голодных играх», в котором я победил… сестру. <a href={track(hunger.url)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
@@ -76,8 +70,8 @@ const [pradaP, pradaBagP, hungerP, masterP] = [prada, pradaBag, hunger, master].
     </Caption>
   </section>
 
-  <Cta title="Позовите меня на следующую премьеру" href="/contact/" label="Пригласить на премьеру" size="md" lead="text">
-    Готовите выход фильма, сериала или книги? Я приду, посмотрю, а потом сделаю пересказ, который захочется пересмотреть.
+  <Cta title="Позовите меня на следующую премьеру!" href="/contact/" label="Пригласить на премьеру" size="md" lead="text">
+    Готовите выход фильма, сериала или книги? Приду на показ, покажу его своим зрителям и сделаю пересказ, который захочется пересмотреть.
   </Cta>
 </BaseLayout>
 

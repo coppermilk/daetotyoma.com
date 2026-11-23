@@ -1,12 +1,17 @@
 ---
-/** Сетка фото с зазором 24px: 3 колонки («За кадром», «Премьеры», «События») или 4 («Актёрство»). На телефоне 2 или 1. */
-interface Props { cols?: 3 | 4; phoneCols?: 1 | 2; class?: string }
+/**
+ * Сетка фото с зазором 24px: 3 колонки («За кадром», «Премьеры», «События») или 4 («Актёрство»). На телефоне 2 или 1.
+ * 1 и 2 колонки — для блоков, где кадров меньше трёх: сетка сужается и встаёт по центру, пустых ячеек нет.
+ */
+interface Props { cols?: 1 | 2 | 3 | 4; phoneCols?: 1 | 2; class?: string }
 const { cols = 3, phoneCols = cols === 4 ? 2 : 1, class: className, ...rest } = Astro.props;
 ---
 <div class:list={['grid', `cols-${cols}`, `phone-${phoneCols}`, className]} {...rest}><slot /></div>
 
 <style>
   .grid { display: grid; gap: 24px; }
+  .cols-1 { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 520px; margin-inline: auto; }
+  .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 792px; margin-inline: auto; }
   .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .grid > :global(*) { min-width: 0; }

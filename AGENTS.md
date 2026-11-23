@@ -7,8 +7,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 
 ## Правила, которые не обсуждаются
 
-1. **Тексты страниц утверждены**: не переписывать, не сокращать, не «улучшать». Голос — тёплый, от первого лица; рукописные строки
-   со строчной буквы и с подписью «~тёма».
+1. **Тексты страниц утверждены** (редакция 23.11.2026, `docs/DECISIONS.md`): не переписывать, не сокращать, не «улучшать». Голос —
+   тёплый, от первого лица; рукописные строки со строчной буквы и с подписью «~тёма».
 2. **Ничего не выдумывать**: ни цифр, ни фактов, ни отзывов, ни брендов. **Один источник истины для цифр**: все числа аудитории
    (подписчики, просмотры, за 365 дней, ролики-кейсы) на страницах, в документах для агентов (`llms.txt`, медиакит, JSON-LD,
    `/truth.json`) и в админке — только из `src/lib/truth.ts` (`computeTruth()`; в функциях Pages — поле `truth` в `/admin/data.json`),
@@ -19,7 +19,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
    фильма на «Актёрстве»); причины переезда, войну и призыв — никогда.
 4. Всё в `[квадратных скобках]` — заполнит Тёма; список собирает `npm run todo` → `docs/TODO.md`.
 5. **Тёма в каждом кадре**: фото-слот — `<PhotoSlot src="assets/photos/файл.jpg">`; без `src` — серый слот с подписью и номером
-   запроса Immich (`scripts/immich.mjs`). Новое фото — без GPS и данных камеры: `npm run photos:clean`
+   запроса Immich (`scripts/immich.mjs`). На живых страницах серых слотов и шаблонов в скобках быть не должно (решение 23.11.2026):
+   нет кадра — нет слота. Кадры альбома Immich и их обрезка — `data/photos.json` (`npm run immich -- pull-album`). Новое фото — без GPS и данных камеры: `npm run photos:clean`
    (проверяет `npm test`).
 6. Сначала телефон: каждая страница сайта и каждый раздел админки — без горизонтальной прокрутки на 390px.
 7. Доступность и SEO: `alt` у всех картинок, настоящие `<a>` и `<button>`, у каждой страницы свой `title` и описание, OG 1200×630.
@@ -70,7 +71,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
-| `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
+| `data/*.json` | `links` (адреса, почты, письма), `film`, `cases` (настоящие кейсы для «Коллабораций», медиакита и `llms.txt`), `photos` (кадры альбома Immich на страницах), `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
 | `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
 | `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; доска агентов `dashboard*.js` + `_lib/board*.mjs` (публичная `/dashboard` и командная `/admin/dashboard/` из одного кода, `docs/BOARD.md`); `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |

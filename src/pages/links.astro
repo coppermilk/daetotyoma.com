@@ -16,7 +16,7 @@ const avatar = resolveAsset('assets/avatar.jpg');
 ---
 <BaseLayout
   title="Ссылки"
-  description="Это Тёма, и здесь можно найти чуть больше того, что я делаю, чем делюсь и от чего горю."
+  description="Да, это Тёма! Скетчи, фильм, Telegram и почта для сотрудничества — всё, где я есть, на одной странице."
   chrome={false}
   canonical={LINKS_URL}
 >
@@ -26,14 +26,14 @@ const avatar = resolveAsset('assets/avatar.jpg');
       <span class="ring-inner"></span>
       <Image src={avatar} alt="Тёма — портрет в маске" widths={[240, 320]} sizes="160px" loading="eager" />
     </div>
-    <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>ну, привет!</HandNote>
-    <p class="lead">Это Тёма, и здесь можно найти чуть больше того, что я делаю, чем делюсь и от чего горю. Жмите на ссылки ниже — вот где ещё я есть в интернете!</p>
+    <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>да, это тёма!</HandNote>
+    <p class="lead">Скетчи, фильм, Telegram и почта для сотрудничества — всё, где я есть, собрано ниже.</p>
     <nav aria-label="Ссылки" class="list">
       <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" dark external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
       <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
       <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={`«${film.title}»`} external>мой фильм на Letterboxd</LinkButton>
       <LinkButton href={`${SITE_URL}/`} icon="globe" title="Сайт">скетчи, коллаборации, контакты</LinkButton>
-      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title="Сотрудничество">{email.display}</LinkButton>
+      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title="Сотрудничество и реклама">{email.display}</LinkButton>
     </nav>
     <div class="bye"><HandNote size={30} rotate={-3} scale={false}>спасибо, что вы тут ~тёма</HandNote></div>
   </div>
