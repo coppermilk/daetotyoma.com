@@ -46,6 +46,13 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
 
   <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>один человек - все роли!</HandNote></div>
 
+  {/* Открывающий коллаж (решение Тёмы 23.11.2026): три кадра событий сразу под слоганом, кнопка ведёт на «События» */}
+  <PhotoStrip cols={3} href="/events/" label="События">
+    <PhotoSlot src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
+  </PhotoStrip>
+
   <PhotoStrip cols={4} href="/content/" label="Контент">
     <PhotoSlot src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
     <PhotoSlot src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
@@ -64,13 +71,6 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     <PhotoSlot src="assets/miranda.jpg" label="Тёма в образе Миранды Пристли" />
     <PhotoSlot src="assets/photos/home-woland.jpg" position="50% 40%" label="Тёма в образе Воланда" immich={6} />
     <PhotoSlot src="assets/photos/home-wings.jpg" position="52% 50%" alt="Тёма в чёрном плаще-крыльях на закате" label="Тёма в костюме для пересказа" immich={6} />
-  </PhotoStrip>
-
-  <PhotoStrip cols={4} href="/events/" label="События">
-    <PhotoSlot src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" />
-    <PhotoSlot src="assets/photos/ev-comiccon-2024-police.jpg" position="52% 50%" alt="Тёма в образе Иноскэ с полицейскими на Vienna Comic Con" label="Тёма на Vienna Comic Con" immich={10} />
-    <PhotoSlot src="assets/photos/home-cosplay.jpg" label="Тёма в косплее на фестивале" immich={10} />
-    <PhotoSlot src="assets/photos/home-halloween.jpg" position="50% 0%" label="Тёма на Хеллоуин" immich={11} />
   </PhotoStrip>
 
   <PhotoStrip cols={5} href="/collabs/" label="Коллаборации">
