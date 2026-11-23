@@ -204,8 +204,9 @@ export const SOCIAL_NAME = "Воркер фидов social.daetotyoma.com (daeto
 
 /** Запрос к воркеру под паролем админки; { ok, status, data } — data разобранный JSON или null. */
 export async function call(env, url, init = {}) {
+  const { timeoutMs = 25_000, ...rest } = init; // долгие команды (синхронизация сети) просят больше
   try {
-    const res = await fetch(url, { ...init, headers: { Authorization: basicAuth(env), ...(init.headers || {}) }, signal: AbortSignal.timeout(25_000) });
+    const res = await fetch(url, { ...rest, headers: { Authorization: basicAuth(env), ...(rest.headers || {}) }, signal: AbortSignal.timeout(timeoutMs) });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     return { ok: res.ok, status: res.status, data };

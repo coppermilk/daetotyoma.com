@@ -884,34 +884,40 @@ export default {
     const [, head, tail] = url.pathname.split("/");
     // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
     if (head === "refresh") {
-      if (request.method !== "POST") return json({ error: "method" }, 405);
+      // Отказы тоже в журнал (platform refresh): нажатая в админке кнопка не должна пропадать бесследно
+      const refused = async (error, status, extra = {}) => { await logEvent(env, { at: new Date().toISOString(), platform: "refresh", source: "manual", ok: false, error }); return json({ error }, status, extra); };
+      if (request.method !== "POST") return refused("method", 405);
       const gate = await dashGate(env, request);
-      if (gate) return gate;
+      if (gate) return refused(gate.status === 429 ? "слишком много неверных попыток входа с этого адреса, час отказа" : "пароль сайта не принят (DASHBOARD_PASSWORD воркера и проекта Pages должны совпадать)", gate.status, Object.fromEntries(gate.headers));
       // Формы только same-origin; функция сайта ходит сервер-сервер (без Sec-Fetch-Site). same-site не пускаем: это любой поддомен
       // зоны, в том числе wildcard-маршрут сокращателя, а браузер подставляет сохранённый пароль сам
       const site = request.headers.get("sec-fetch-site");
-      if (site && !["same-origin", "none"].includes(site)) return json({ error: "cross-site" }, 403);
+      if (site && !["same-origin", "none"].includes(site)) return refused("cross-site", 403);
       const origin = request.headers.get("origin");
-      if (origin && origin !== url.origin && origin !== selfUrl(env, request) && origin !== siteUrl(env)) return json({ error: "origin" }, 403);
+      if (origin && origin !== url.origin && origin !== selfUrl(env, request) && origin !== siteUrl(env)) return refused("origin", 403);
       const form = await request.formData().catch(() => null);
       const which = form?.get("platform") || "all";
       const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
-      if (!targets.length) return json({ error: "platform" }, 400);
+      if (!targets.length) return refused("platform", 400);
       const last = await kvGet(env, "refresh:last");
-      let message;
-      if (last && Date.now() - Date.parse(last.at) < 60_000) {
-        message = "Обновление уже запускали меньше минуты назад — подождите.";
-      } else {
-        await kvPut(env, "refresh:last", { at: new Date().toISOString(), targets });
+      if (last && Date.now() - Date.parse(last.at) < 60_000) return json({ ok: true, message: `Обновление уже запускали меньше минуты назад (${last.at}) — подождите; итог будет в журнале.` });
+      const at = new Date().toISOString();
+      await kvPut(env, "refresh:last", { at, targets, results: null, deployed: null });
+      // Синхронизация идёт под ctx.waitUntil: если сайт перестал ждать ответа (у его функции таймаут), работа всё равно
+      // доходит до конца, статус и журнал записываются, итог — в refresh:last и в /status (поле refresh)
+      const work = (async () => {
         const results = [];
         for (const p of targets) {
           const st = await syncPlatform(env, p, "manual");
-          results.push(`${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})` : st.error}`);
+          results.push(`${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})${st.warning ? ` — ${st.warning}` : ""}` : st.error}`);
         }
         const deployed = results.some((r) => r.includes("ок (")) ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`) : false;
-        message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
-      }
-      return json({ ok: true, message });
+        const message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена: ни одна сеть не обновилась." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
+        await kvPut(env, "refresh:last", { at, targets, results, deployed, message, finished_at: new Date().toISOString() });
+        return message;
+      })();
+      ctx.waitUntil(work);
+      return json({ ok: true, message: await work });
     }
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${siteUrl(env)}/`, 302);
@@ -921,6 +927,7 @@ export default {
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
       out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)" };
       out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
+      out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
       // Цифры по тем же формулам, что на сайте (shared/metrics.mjs): подписчики и просмотры каждого фида на момент его синхронизации
       out.metrics = {};
       for (const p of NETWORK_IDS) {

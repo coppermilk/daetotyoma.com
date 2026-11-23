@@ -121,7 +121,7 @@ export const COMMANDS = [
       const events = log?.events ?? [];
       const errs = events.filter((e) => !e.ok);
       const log_summary = log ? { days: 7, events: events.length, errors: errs.length, warnings: events.filter((e) => e.ok && e.warning).length, last_error: errs[0] ?? null } : null;
-      return ok({ worker_alive: !!statuses, built_at: data?.builtAt ?? null, fresh: statuses?.fresh ?? null, networks, sources, outputs: data?.outputs ?? [], log_summary });
+      return ok({ worker_alive: !!statuses, built_at: data?.builtAt ?? null, fresh: statuses?.fresh ?? null, refresh: statuses?.refresh ?? null, networks, sources, outputs: data?.outputs ?? [], log_summary });
     },
   },
   {
@@ -397,7 +397,12 @@ export const COMMANDS = [
     name: "refresh", title: "Обновить фиды и пересобрать сайт", scope: "write",
     description: "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
     input: { type: "object", properties: { platform: { type: "string", enum: ["all", "tiktok", "youtube", "instagram", "pinterest"], default: "all" } } },
-    run: (ctx, input = {}) => ctx.callSocial("/refresh", { method: "POST", body: new URLSearchParams({ platform: text(input.platform) || "all" }) }).then((r) => (r.ok ? ok(r.data || { message: "Готово" }) : fromSocial(r))),
+    run: (ctx, input = {}) => ctx.callSocial("/refresh", { method: "POST", body: new URLSearchParams({ platform: text(input.platform) || "all" }), timeoutMs: 90_000 }).then((r) => {
+      if (r.ok) return ok(r.data || { message: "Готово" });
+      // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
+      if (!r.status) return fail(`${SOCIAL_NAME} не ответил за 90 с (${r.error || "нет связи"}) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»`);
+      return fail(`${workerProblem(r, SOCIAL_NAME)}${r.data?.error ? ` — ${r.data.error}` : ""}`, r.data);
+    }),
     summary: (d) => d?.message || "Готово",
   },
   {

@@ -78,7 +78,10 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
 <p class="muted">Все фиды системы и откуда они берутся: сети, которые читает воркер фидов; что идёт по расписанию; что сборка отдаёт наружу. У каждой строки — адреса ссылками и цепочка «первоисточник → воркер → файл сборки → сайт». Состояние сетей — живое, из воркера фидов; цифры «в сборке» — из последней сборки сайта${f?.built_at ? ` от ${when(f.built_at)} (Вена)` : ""}. Кнопка «Обновить» забирает свежий фид и запускает пересборку: через 1–3 минуты обновятся и сайт, и цифры здесь. JSON — <a href="/admin/api/feeds">/admin/api/feeds</a>.</p>`;
   if (!f) return page("Фиды", `${intro}<p class="msg">${esc(error || "Не удалось получить фиды.")}</p>`, { current, msg });
   const log = f.log_summary ? `<p class="muted">Журнал синхронизаций${logLine(f.log_summary)} · <a href="/admin/feeds/log/">Журнал</a></p>` : "";
-  return page("Фиды", `${intro}${log}
+  // последнее ручное обновление кнопкой: когда, что вышло (пока идёт — «ещё идёт»)
+  const r = f.refresh;
+  const manual = r ? `<p class="muted">Последнее обновление кнопкой: ${when(r.at)} (${esc((r.targets || []).join(", "))}) — ${r.results ? esc(r.message || r.results.join("; ")) : "ещё идёт, итог будет в журнале"}</p>` : "";
+  return page("Фиды", `${intro}${log}${manual}
 <h2>Сети</h2>
 <div class="card"><div class="scroll wide"><table><tr><th>Сеть · состояние</th><th class="m-hide">Откуда</th><th class="m-hide">В сборке</th><th class="num">Подписчики · +7 д · +30 д</th><th class="num m-hide">Просмотров всего · +7 д · +30 д</th><th class="m-hide">История</th><th></th></tr>${networkRows(f)}</table></div>
 <form method="post" action="/admin/refresh" class="act"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка. Воркер фидов: <code>${esc(socialUrl)}</code>; Telegram читается без входа (публичный канал), Pinterest остаётся в спящем виде, пока не понадобится.</span></form></div>
