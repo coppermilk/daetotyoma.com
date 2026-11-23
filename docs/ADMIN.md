@@ -19,6 +19,7 @@
 | Аналитика → Сайт | `/admin/analytics/site/` | маячок: визиты и пути, цели, воронка «площадки → сайт», страницы, кнопки, ролики на сайте, срезы, битые адреса, люди (`/site/people/<код>`); группа «Сеть (Cloudflare)»; `/admin/analytics/site.csv` | `site`, `visitor`, `traffic_sync` |
 | Аналитика → Ссылки | `/admin/analytics/links/` | сократить ссылку, переходы за период, все ссылки с портретом, страница ссылки, выгрузки | `links`, `links_stats`, `link`, `create_link`, `sync_links`, `delete_link` |
 | Доска | `/admin/dashboard/` (ключ `BOARD_KEY` или пароль) | доска команды: заметки, идеи, задачи со статусами, отчёты маркетолога и директора, голоса; `/admin/dashboard/public/` — публичная доска с модерацией (скрыть/вернуть — только по паролю). Та же сущность, что `/dashboard` (`docs/BOARD.md`) | `board`, `board_post`, `board_vote`, `board_status`, `board_hide` |
+| Версии | `/admin/versions/` | какая версия где стоит и прошёл ли последний деплой: сайт и воркеры опрашиваются живьём (`/version.json`), NAS и Windows (minion2) присылают отчёты сами; «устарело», «не удался», «расходится»; история по проекту `/admin/versions/<id>/`; отчёт скрипта — `PUT /admin/versions/<id>` с ключом `BOARD_KEY` | `versions`, `version_history`, `version_report` |
 | Документация | `/developers/` (публично, без пароля) | документы из репозитория как есть (`docs/*.md` и README воркеров по списку `RESOURCES` реестра) и таблица реестра команд из кода | — |
 
 Старые адреса (`/admin/videos/`, `/admin/posts/`, `/admin/links/…`, `/admin/traffic/`, `/admin/behavior/…`, `/admin/youtube/`) отвечают
@@ -33,6 +34,17 @@
 `shared/metrics.mjs`). Живое из воркера — только статусы синхронизаций, инсайты и демография с их датами; приросты — по истории
 воркера, которая пишется теми же формулами. Расхождение между выходами роняет сборку (`scripts/truth-check.mjs`, см.
 `docs/ANALYTICS.md`). Новая цифра в админке = поле `Truth`, не своя сумма по фидам.
+
+## Версии проектов
+
+Список проектов — `data/projects.json` (`id`, `name`, где живёт, как деплоится, `live` — адрес `/version.json` для живого опроса,
+`heartbeat_hours` — через сколько часов без отчёта проект считается «устаревшим», `repo` — для ссылок на коммиты). Сайт и воркеры
+отдают `/version.json` (коммит и ветка из переменных сборки Cloudflare, время сборки; у воркеров — `src/build-info.mjs`, который
+пишет `scripts/build-info.mjs` перед деплоем). NAS и Windows из облака не видны, поэтому отчитываются сами: `deploy/report-version.sh`
+и `deploy/windows/report-version.ps1` в minion2 шлют `PUT /admin/versions/<id>` с ключом `BOARD_KEY` (`X-Board-Key`) после деплоя,
+отката и раз в день; воркер go хранит последнюю запись и 50 последних на проект (таблица `versions`, `GET /api/versions`).
+Страница «Версии» и команда `versions` оценивают каждый проект: `ok`, `failed` (последний деплой не удался или откат), `stale`,
+`mismatch` (живая версия ≠ отчётной), `unknown`; строка в «Обзоре» называет проблемные.
 
 ## Реестр команд
 

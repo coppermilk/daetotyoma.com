@@ -2,6 +2,13 @@
 name = "daetotyoma-go"
 main = "src/index.mjs"
 compatibility_date = "2025-09-01"
+
+# Перед деплоем — коммит и время сборки в src/build-info.mjs для /version.json («Версии» в админке сайта); вне CI остаются null
+[build]
+command = "node ../../scripts/build-info.mjs src/build-info.mjs"
+
+[version_metadata]
+binding = "CF_VERSION_METADATA"
 workers_dev = false
 keep_vars = true   # переменные, заданные в панели Cloudflare (CF_ACCOUNT_ID, CF_ZONE_ID), деплой не стирает
 

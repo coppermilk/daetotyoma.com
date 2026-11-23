@@ -47,6 +47,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   только его README; реестр — только `commands.mjs`. Никакого текста руками в `developers.astro`; `npm test` проверяет документы.
 - Меняется формула метрики (`shared/metrics.mjs`) — сначала `tests/truth.test.mjs` (`tests/fixtures/feeds.json`); сборка без фидов берёт
   снимок `data/truth.json` с пометкой `stale` и пишет об этом в лог, а не подставляет ручные числа.
+- `workers/*/src/build-info.mjs` пишет `scripts/build-info.mjs` перед деплоем (коммит для `/version.json`); вне CI там null — не
+  править руками и не коммитить заполненным.
 - Сборка перезаписывает кэш `data/youtube.json` и снимок истины `data/truth.json`: перед коммитом `git checkout -- data/youtube.json`,
   если смысловых изменений нет; `data/truth.json` коммитить — это последняя известная истина для сборки без фидов.
 - Стрелка «наружу» — `Arrow.astro` на сайте и `ARROW` в `functions/_lib/html.mjs` в админке, не символ ↗ (телефоны рисуют его эмодзи).
@@ -70,11 +72,11 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
-| `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `instagram-views` (последние известные просмотры рилсов для топа «Контента»), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
+| `data/*.json` | `links` (адреса, почты, письма), `film`, `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `instagram-views` (последние известные просмотры рилсов для топа «Контента»), `projects` (проекты раздела «Версии»: живой опрос или отчёты), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
 | `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
 | `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; доска агентов `dashboard*.js` + `_lib/board*.mjs` (публичная `/dashboard` и командная `/admin/dashboard/` из одного кода, `docs/BOARD.md`); `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
-| `workers/go/` | короткие ссылки, события маячка, архив посещаемости, хранилище доски агентов и письма на board@ (D1) |
+| `workers/go/` | короткие ссылки, события маячка, архив посещаемости, хранилище доски агентов и письма на board@ (D1), версии проектов (`versions.mjs`) |
 | `tests/` | склейка на снимке фидов, разбор Telegram, доска агентов, документы для `/developers/` и MCP, истина (`truth.test.mjs`: формулы и запрет цифр мимо `truth`); `docs/` — документация (ниже) |
 
 ## Команды

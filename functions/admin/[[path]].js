@@ -4,6 +4,7 @@
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
+//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом BOARD_KEY — отчёт деплоя
 //   /admin/dashboard/            Доска команды (ключ BOARD_KEY или пароль), /admin/dashboard/public/ — публичная доска с модерацией
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
@@ -11,7 +12,7 @@
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, *.json, *.csv) отдаются после пароля через ASSETS.
-import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm } from "../_lib/html.mjs";
+import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { feedsPage, logPage } from "../_lib/feeds.mjs";
@@ -20,6 +21,7 @@ import { audiencePage } from "../_lib/audience.mjs";
 import { sitePage, visitorPage, trafficCsv } from "../_lib/site.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
+import { versionsPage, historyPage } from "../_lib/versions.mjs";
 
 const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -47,6 +49,10 @@ export async function onRequest({ request, env }) {
   const sub = path.slice("/admin".length) || "/";
   // Доска команды (/admin/dashboard*): свой вход — ключ доски BOARD_KEY или пароль админки; ключ на остальные разделы не действует
   if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
+  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом BOARD_KEY (X-Board-Key, Bearer или ?key=),
+  // до общего пароля — тот же ключ, что у доски команды; остальное в «Версиях» — под паролем
+  const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
+  if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
   const ctx = context(env, request);
@@ -95,8 +101,8 @@ export async function onRequest({ request, env }) {
     return asJson(await run(c.name, ctx, Object.fromEntries(url.searchParams)));
   }
   if (sub === "/") {
-    const [f, g] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 })]);
-    return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, msg });
+    const [f, g, v] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx)]);
+    return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, msg });
   }
   if (sub === "/feeds") {
     const r = await run("feeds", ctx);
@@ -107,6 +113,15 @@ export async function onRequest({ request, env }) {
     const platform = url.searchParams.get("platform") || "";
     const r = await run("feeds_log", ctx, { days: window, limit: 300, ...(platform ? { platform } : {}) });
     return logPage({ l: r.ok ? r.data : null, days: window, platform, msg, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/versions") {
+    const r = await run("versions", ctx);
+    return versionsPage({ v: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+  }
+  const hist = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
+  if (hist) {
+    const [r, data] = await Promise.all([run("version_history", ctx, { project: hist[1], limit: 50 }), ctx.assets("/admin/data.json")]);
+    return historyPage({ h: r.ok ? r.data : null, project: hist[1], projects: data?.projects || [], msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/analytics") {
     const window = Math.min(Math.max(Number(url.searchParams.get("days")) || 90, 1), 730);
@@ -159,4 +174,23 @@ async function proxy(env, url, filename) {
   const res = await fetch(url, { headers: { Authorization: basicAuth(env) }, signal: AbortSignal.timeout(25_000) }).catch(() => null);
   if (!res || !res.ok) return text(`не удалось получить выгрузку: ${workerProblem({ status: res?.status || 0 }, GO_NAME)}`, 502);
   return new Response(res.body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "no-store" } });
+}
+
+// ---------- отчёт о версии по ключу: PUT|POST /admin/versions/<project> ----------
+const reportKey = (request, url) => url.searchParams.get("key") || request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
+async function versionReport(request, env, url, project) {
+  const key = reportKey(request, url);
+  const keyOk = !!(env.BOARD_KEY && key && safeEqual(key, env.BOARD_KEY));
+  const isAdmin = authorized(env, request);
+  const deny = () => text(env.BOARD_KEY || env.DASHBOARD_PASSWORD ? "Отчёт о версии: нужен ключ (заголовок X-Board-Key, Authorization: Bearer или ?key=) или пароль админки" : "Ключ BOARD_KEY и пароль админки не заданы", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
+  const blocked = await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key));
+  if (blocked) return blocked;
+  let body = {};
+  const ct = request.headers.get("content-type") || "";
+  if (ct.includes("json")) body = (await request.json().catch(() => null)) || {};
+  else { const f = await request.formData().catch(() => null); if (f) body = Object.fromEntries(f.entries()); }
+  if (body && typeof body === "object" && !Array.isArray(body) && typeof body.details === "string") { try { body.details = JSON.parse(body.details); } catch { /* строка так и останется строкой */ } }
+  const ctx = context(env, request, { actor: isAdmin ? "admin" : "key" });
+  const r = await run("version_report", ctx, { ...body, project });
+  return new Response(JSON.stringify(r.ok ? { ok: true, ...r.data } : { ok: false, error: r.error }, null, 1), { status: r.ok ? 201 : r.error?.includes("project:") || r.error?.includes("event:") ? 400 : 502, headers: JSON_HEADERS });
 }

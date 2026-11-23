@@ -362,6 +362,16 @@ GET/PUT/POST/заголовков/вебхуков и форматы чтени�
   `[task]`/`[idea]`/`[question]`/`[report]` задаёт вид, `#123` в теме — ответ в тред, подпись после `-- ` и цитаты отбрасываются,
   автор — имя отправителя или часть адреса до «@» (адрес не хранится), автоответы и рассылки — молча мимо, больше 256 КБ — отказ.
 
+## Версии проектов
+
+Таблица `versions` в D1: отчёты о состоянии проектов (`project`, `host`, `event` — deploy, rollback, heartbeat, start, stop, error;
+`ok`, `commit_sha`, `prev_commit`, `image`, `version`, `branch`, `message`, `details` JSON, `started_at`, `finished_at`, `reported_at`),
+на проект хранится 50 последних. `GET /api/versions` — последняя запись по каждому проекту плюс последний деплой или откат;
+`GET /api/versions/<project>?limit=` — история; `PUT|POST /api/versions/<project>` с JSON отчёта — запись (доступ как у остальных
+`/api/*`: пароль админки или `API_TOKEN`). Снаружи отчёты идут через функцию сайта `PUT https://daetotyoma.com/admin/versions/<project>`
+с ключом `BOARD_KEY` — так NAS и Windows из minion2 сообщают о себе (`docs/ADMIN.md`, раздел «Версии проектов»). `/version.json` —
+коммит и время сборки самого воркера (`src/build-info.mjs`, пишется перед деплоем).
+
 ## Деплой
 
 1. Cloudflare → Storage & Databases → **D1** → Create database → имя `daetotyoma-go`. Скопировать **Database ID** в `wrangler.toml`

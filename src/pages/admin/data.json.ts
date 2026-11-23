@@ -8,6 +8,7 @@ import { links, audience } from '../../lib/data';
 import { COMMANDS, RESOURCES } from '../../../functions/_lib/commands.mjs';
 import { rankShorts } from '../../lib/shorts';
 import { computeTruth } from '../../lib/truth';
+import projectsJson from '../../../data/projects.json';
 import { formatDate } from '../../lib/format';
 import { plural } from '../../../functions/_lib/html.mjs';
 
@@ -86,6 +87,7 @@ export const GET: APIRoute = async () => {
   ];
   const data = {
     builtAt: at,
+    projects: projectsJson.projects, // раздел «Версии»: какие проекты опрашивать и от кого ждать отчёты (data/projects.json)
     nets,
     outputs,
     top: ranked.items.map((s) => ({ platform: s.platform, title: s.title.trim(), views: s.views, url: s.url, copies: s.copies.map((c) => ({ platform: c.platform, views: c.views })) })),

@@ -1,0 +1,57 @@
+// Раздел «Версии» (просьба Тёмы 23.11.2026): разбор отчёта скрипта деплоя (воркер go) и оценка проектов (функции Pages).
+// Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { validateReport, EVENTS, HISTORY_PER_PROJECT } from '../workers/go/src/versions.mjs';
+import { assess, summarize, versionsLine } from '../functions/_lib/versions.mjs';
+
+const PROJECTS = JSON.parse(fs.readFileSync(new URL('../data/projects.json', import.meta.url), 'utf8')).projects;
+const NOW = Date.parse('2026-11-23T12:00:00Z');
+const nas = PROJECTS.find((p) => p.id === 'minion2-nas');
+const site = PROJECTS.find((p) => p.id === 'daetotyoma-site');
+
+test('отчёт: project из пути, sha в нижнем регистре, event по умолчанию heartbeat, ok по событию, details → строка JSON', () => {
+  const v = validateReport({ commit: '2209F142FBFA021B8A8A9FF4924AC7786736CD10', message: 'ок', details: { unhealthy: ['props'] } }, 'Minion2-NAS');
+  assert.equal(v.ok, true);
+  assert.equal(v.report.project, 'minion2-nas');
+  assert.equal(v.report.event, 'heartbeat');
+  assert.equal(v.report.ok, true);
+  assert.equal(v.report.commit, '2209f142fbfa021b8a8a9ff4924ac7786736cd10');
+  assert.equal(v.report.details, '{"unhealthy":["props"]}');
+  assert.equal(validateReport({ event: 'rollback' }, 'x').report.ok, false, 'откат без ok — не удался');
+  assert.equal(validateReport({ event: 'deploy', ok: '0' }, 'x').report.ok, false);
+  assert.equal(validateReport({ event: 'deploy', ok: 'true', started_at: '2026-11-22T09:40:01+01:00' }, 'x').report.started_at, '2026-11-22T08:40:01.000Z');
+});
+
+test('отчёт: кривые project и event отклоняются, длинные поля режутся', () => {
+  assert.match(validateReport({}, 'плохой проект').error, /project/);
+  assert.match(validateReport({ event: 'reboot' }, 'ok').error, /event/);
+  assert.ok(EVENTS.includes('heartbeat') && HISTORY_PER_PROJECT === 50);
+  assert.equal(validateReport({ message: 'x'.repeat(2000) }, 'p').report.message.length, 500);
+});
+
+test('оценка: откат — failed, молчание дольше heartbeat_hours — stale, свежий heartbeat — ok', () => {
+  const rollback = { project: 'minion2-nas', event: 'heartbeat', ok: true, commit: '2209f14', reported_at: '2026-11-23T03:00:00Z', last_deploy: { event: 'rollback', ok: false, commit: '2209f14', prev_commit: 'abc1234', reported_at: '2026-11-22T09:44:00Z', message: 'НЕЗДОРОВ: props' } };
+  assert.equal(assess(nas, rollback, null, NOW).state, 'failed');
+  const old = { project: 'minion2-nas', event: 'heartbeat', ok: true, commit: '2209f14', reported_at: '2026-11-20T03:00:00Z', last_deploy: null };
+  assert.equal(assess(nas, old, null, NOW).state, 'stale');
+  const fresh = { ...old, reported_at: '2026-11-23T03:00:00Z', last_deploy: { event: 'deploy', ok: true, commit: '2209f14', reported_at: '2026-11-22T09:44:00Z' } };
+  assert.equal(assess(nas, fresh, null, NOW).state, 'ok');
+  assert.equal(assess(nas, null, null, NOW).state, 'unknown');
+});
+
+test('оценка: живой опрос — ok, расхождение с отчётом — mismatch, нет ответа — unknown', () => {
+  assert.equal(assess(site, null, { commit: 'b9b06b5', built_at: '2026-11-23T08:53:00Z' }, NOW).state, 'ok');
+  assert.equal(assess(site, { commit: 'aaaaaaa', reported_at: '2026-11-23T08:00:00Z' }, { commit: 'b9b06b5' }, NOW).state, 'mismatch');
+  assert.equal(assess(site, null, null, NOW).state, 'unknown');
+});
+
+test('сводка: все проекты из списка плюс неизвестные из отчётов, строка для «Обзора»', () => {
+  const v = summarize(PROJECTS, [{ project: 'kindle-script', event: 'heartbeat', ok: true, commit: null, reported_at: '2026-11-23T10:00:00Z', last_deploy: null }], { 'daetotyoma-site': { commit: 'b9b06b5' } }, NOW);
+  assert.equal(v.total, PROJECTS.length + 1);
+  assert.ok(v.projects.some((p) => p.id === 'kindle-script' && p.state === 'ok'));
+  assert.match(versionsLine(v), /версии:/);
+  const allOk = summarize([{ id: 'a', name: 'A', heartbeat_hours: 24 }], [{ project: 'a', event: 'heartbeat', ok: true, reported_at: '2026-11-23T11:00:00Z' }], {}, NOW);
+  assert.equal(versionsLine(allOk), 'версии: 1 проектов в порядке');
+});
