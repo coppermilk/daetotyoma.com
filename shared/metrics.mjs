@@ -97,6 +97,19 @@ export function summarize(feeds, now = Date.now()) {
   };
 }
 
+/**
+ * Чего не хватает сборке против снимка прошлой истины (решение «истина либо полная, либо прошлая»): missing — сети снимка, которых
+ * в фидах нет; degraded — сети есть, но без просмотров, хотя в снимке просмотры были (Instagram без insights). В обоих случаях
+ * истина берётся из снимка целиком с пометкой stale, а не проседает до оставшихся сетей.
+ */
+export function incomplete(summary, snapshot) {
+  if (!snapshot) return { missing: [], degraded: [] };
+  const have = new Set((summary?.sources || []).map((s) => s.net));
+  const missing = (snapshot.sources || []).map((s) => s.net).filter((net) => !have.has(net));
+  const degraded = Object.keys(snapshot.views?.by || {}).filter((net) => have.has(net) && summary?.views?.by?.[net] == null);
+  return { missing, degraded };
+}
+
 /** Словами — как считается каждая цифра (для truth.json, llms.txt и медиакита). */
 export const DEFINITIONS = {
   followers: "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",

@@ -2,6 +2,7 @@
 // подписчики по сетям и всего с приростами, просмотры и их темп, одна строка состояния фидов, одна строка про сборку.
 // Данные — команды feeds и growth реестра (functions/_lib/commands.mjs); подробности — в «Фидах» и «Аналитике».
 import { esc, fmtN, when, page } from "./html.mjs";
+import { logLine } from "./feeds.mjs";
 import { delta, kpi, line } from "./ui.mjs";
 
 export function overviewPage({ f, g, msg }) {
@@ -27,6 +28,6 @@ ${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(sumGrowth("v
   return page("Обзор", `<h1>Обзор</h1>
 <p class="muted">Подписчики и темпы по всем сетям. Приросты — по истории синхронизаций (точка в день); пока история короче окна, вместо прироста стоит «—». Детали: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>, <a href="/admin/analytics/site/">Сайт</a>; состояние и кнопки — <a href="/admin/feeds/">Фиды</a>; JSON — <a href="/admin/api/growth">/admin/api/growth</a>, оглавление команд — <a href="/admin/api/">/admin/api/</a>.</p>
 ${empty}${main}
-<p class="muted">${feedsLine} · <a href="/admin/feeds/">Фиды</a></p>
+<p class="muted">${feedsLine}${logLine(f?.log_summary)} · <a href="/admin/feeds/">Фиды</a> · <a href="/admin/feeds/log/">Журнал</a></p>
 <p class="muted">${buildLine}${T.as_of ? `; цифры — по фидам на ${when(T.as_of)}, те же, что на сайте (<a href="/truth.json">truth.json</a>)` : ""} · <a href="/admin/analytics/videos/">Ролики</a></p>`, { current, msg });
 }

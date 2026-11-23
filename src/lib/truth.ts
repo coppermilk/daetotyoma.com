@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { summarize, itemsOf, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
+import { summarize, itemsOf, incomplete, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
 import type { WorkerYouTube } from './youtube';
 import { loadTikTok, loadInstagram, loadPinterest, loadTelegram } from './feeds';
 import { workerFeed, fetchLongAll, fetchShorts, cachedYouTube } from './youtube';
@@ -76,14 +76,17 @@ async function compute(): Promise<Truth> {
     yt = items.length ? { fetched_at: cache.fetched, channel: cache.channel ? { subscribers: cache.channel.subscribers } : null, items: items.map((v) => ({ id: v.id, title: v.title, published_at: v.published, views: v.views, likes: v.likes, comments: v.comments, url: v.url })) } : null;
   }
   const s = summarize({ tiktok: tt, youtube: yt, instagram: ig, pinterest: pin, telegram: tg }) as Summary;
-  // Истина либо полная, либо прошлая: если какой-то сети из снимка в этой сборке нет (воркер не ответил, фид пустой), цифры не
-  // «проседают» молча до оставшихся сетей — берётся снимок целиком с пометкой stale. Отключённая навсегда сеть уйдёт из снимка
-  // только после удаления data/truth.json (тогда следующая сборка запишет новый).
+  // Истина либо полная, либо прошлая: если какой-то сети из снимка в этой сборке нет (воркер не ответил, фид пустой) или она
+  // пришла без просмотров (Instagram без insights, 23.11.2026), цифры не «проседают» молча до оставшихся сетей — берётся снимок
+  // целиком с пометкой stale. Отключённая навсегда сеть уйдёт из снимка только после удаления data/truth.json (тогда следующая
+  // сборка запишет новый).
   const snap = readSnapshot();
-  const missing = (snap?.sources ?? []).map((x) => x.net).filter((net) => !s.sources.some((x) => x.net === net));
-  if (!s.sources.some((x: TruthSource) => x.kind === 'video') || missing.length) {
+  const { missing, degraded } = incomplete(s, snap);
+  if (!s.sources.some((x: TruthSource) => x.kind === 'video') || missing.length || degraded.length) {
     if (snap) {
-      console.warn(`[truth] ${missing.length ? `в сборке нет фидов: ${missing.join(', ')}` : 'фидов при сборке нет'} — цифры из снимка data/truth.json на ${snap.as_of} (stale)`);
+      const igErrors = (ig as { insights?: { errors?: string[] } } | null)?.insights?.errors ?? [];
+      const why = [missing.length ? `в сборке нет фидов: ${missing.join(', ')}` : '', degraded.length ? `фид без просмотров: ${degraded.join(', ')}${igErrors.length ? ` (${igErrors.join('; ')})` : ''}` : ''].filter(Boolean).join('; ') || 'фидов при сборке нет';
+      console.warn(`[truth] ${why} — цифры из снимка data/truth.json на ${snap.as_of} (stale)`);
       return { ...snap, generated_at: new Date().toISOString(), stale: true, demographics: demographics(), profiles: snap.profiles ?? profilesOf(null) };
     }
     console.warn('[truth] фидов нет и снимка data/truth.json нет — цифр на сайте не будет');

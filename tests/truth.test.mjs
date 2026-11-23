@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { followersOf, viewsAllTime, yearOf, itemsOf, historyPoint, summarize, fmtStat, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
+import { followersOf, viewsAllTime, yearOf, itemsOf, historyPoint, summarize, incomplete, fmtStat, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
 
 const F = JSON.parse(fs.readFileSync(new URL('./fixtures/feeds.json', import.meta.url), 'utf8'));
 const NOW = Date.parse('2026-11-20T12:00:00Z');
@@ -66,6 +66,18 @@ test('форматирование: честное округление, одн�
   assert.equal(fmtViews(66000), '66 тыс.');
   assert.equal(fmtViews(1200000), '1,2 млн');
   assert.ok(Object.keys(NETWORKS).length === 5 && DEFINITIONS.followers.includes('Telegram'));
+});
+
+test('истина либо полная, либо прошлая: сеть без просмотров или без фида → снимок', () => {
+  const snap = summarize({ tiktok: F.tiktok, youtube: F.youtube, instagram: F.instagram, telegram: F.telegram }, NOW);
+  const noViews = { ...F.instagram, items: F.instagram.items.map((i) => ({ ...i, views: null })) };
+  const degraded = summarize({ tiktok: F.tiktok, youtube: F.youtube, instagram: noViews, telegram: F.telegram }, NOW);
+  assert.equal(degraded.views.by.instagram, undefined, 'без insights у Instagram нет просмотров');
+  assert.deepEqual(incomplete(degraded, snap), { missing: [], degraded: ['instagram'] });
+  const without = summarize({ tiktok: F.tiktok, youtube: F.youtube, telegram: F.telegram }, NOW);
+  assert.deepEqual(incomplete(without, snap), { missing: ['instagram'], degraded: [] });
+  assert.deepEqual(incomplete(snap, snap), { missing: [], degraded: [] });
+  assert.deepEqual(incomplete(degraded, null), { missing: [], degraded: [] }, 'без снимка сравнивать не с чем');
 });
 
 // ---------- структура: цифры читаются только из truth, формулы живут только в shared/metrics.mjs ----------

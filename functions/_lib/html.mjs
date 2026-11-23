@@ -26,7 +26,7 @@ export const countryName = (code) => {
 // страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
   { href: "/admin/", name: "Обзор" },
-  { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"]] },
+  { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
   { href: "/admin/dashboard/", name: "Доска", sub: [["/admin/dashboard/", "Команда"], ["/admin/dashboard/public/", "Публичная"]] },
   { href: "/developers/", name: "Документация" },

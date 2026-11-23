@@ -21,7 +21,7 @@ const truth = parse("truth.json");
 if (!truth) { console.error(problems.join("\n")); process.exit(1); }
 const F = truth.followers, V = truth.views;
 const nameOf = (net) => NETWORKS[net]?.name ?? net;
-if (truth.stale) console.warn(`[truth-check] ВНИМАНИЕ: сборка без фидов — цифры из снимка data/truth.json на ${truth.as_of} (stale)`);
+if (truth.stale) console.warn(`[truth-check] ВНИМАНИЕ: фиды неполные (нет сети или просмотров) — цифры из снимка data/truth.json на ${truth.as_of} (stale)`);
 
 const home = read("index.html");
 const collabs = read("collabs/index.html");

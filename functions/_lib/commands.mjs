@@ -92,7 +92,7 @@ export const COMMANDS = [
     description: "Все фиды системы с адресами и цепочками «откуда берётся». networks — фиды соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const [statuses, data, traffic] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json"), ctx.callGo("/api/traffic?days=1")]);
+      const [statuses, data, traffic, log] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json"), ctx.callGo("/api/traffic?days=1"), ctx.fetchJson(`${ctx.social}/log.json?days=7&limit=300`)]);
       const nets = data?.nets?.length ? data.nets : Object.keys(NET_NAMES).map((id) => ({ id, name: NET_NAMES[id] }));
       const networks = nets.map((n) => {
         const st = statuses?.[n.id] || null;
@@ -101,6 +101,7 @@ export const COMMANDS = [
           origin: n.origin ?? null, feed_url: `${ctx.social}/${n.id}/feed.json`, built_file: `src/data/${n.id}.json`,
           login_url: n.id === "telegram" ? null : `${ctx.social}/login/${n.id}`, // Telegram без входа
           built_from: n.at ?? null, summary: n.summary ?? null, links: n.links ?? null,
+          warning: st?.warning ?? null, ms: st?.ms ?? null, // предупреждение последней синхронизации (например, insights Instagram) и её длительность
           followers: n.followers ?? null, growth7: growthOf(n.history, 7), growth30: growthOf(n.history, 30),
           views_total: n.views_total ?? null, views_growth7: growthOf(n.history, 7, "v"), views_growth30: growthOf(n.history, 30, "v"),
           history_points: (n.history || []).length, history_since: n.history?.[0]?.d ?? null,
@@ -116,8 +117,34 @@ export const COMMANDS = [
         { id: "nightly", name: "Ночная синхронизация сетей", schedule: "03:00 UTC TikTok, Instagram, Telegram · 03:10 Pinterest · 03:20 YouTube, затем пересборка сайта", chain: "воркер social → фиды сетей и история подписчиков → deploy hook → сборка сайта → src/data/*.json", last: nightly, last_any: lastAny ? { at: lastAny.at, source: lastAny.source } : null, url: `${ctx.social}/status`, page: "/admin/feeds/" },
         { id: "traffic", name: "Архив посещаемости Cloudflare", schedule: "каждую ночь в 02:30 (Вена) и по кнопке", chain: "Cloudflare GraphQL Analytics (сеть и Web Analytics) → воркер go, база D1 → /api/traffic", status: t?.status ?? null, archive: t?.archive ?? null, configured: t?.configured ?? null, error: t ? null : workerProblem(traffic, GO_NAME), url: "/admin/api/traffic", page: "/admin/analytics/site/" },
       ];
-      return ok({ worker_alive: !!statuses, built_at: data?.builtAt ?? null, fresh: statuses?.fresh ?? null, networks, sources, outputs: data?.outputs ?? [] });
+      // Сводка журнала синхронизаций за 7 дней (команда feeds_log и «Фиды → Журнал» — подробно): чтобы сбой был виден сразу
+      const events = log?.events ?? [];
+      const errs = events.filter((e) => !e.ok);
+      const log_summary = log ? { days: 7, events: events.length, errors: errs.length, warnings: events.filter((e) => e.ok && e.warning).length, last_error: errs[0] ?? null } : null;
+      return ok({ worker_alive: !!statuses, built_at: data?.builtAt ?? null, fresh: statuses?.fresh ?? null, networks, sources, outputs: data?.outputs ?? [], log_summary });
     },
+  },
+  {
+    name: "feeds_log", title: "Журнал синхронизаций", scope: "read",
+    description: "Что ломалось и когда: журнал воркера фидов — каждая синхронизация сети (ночная, кнопка «Обновить», при входе, по свежему ролику) с итогом, временем, числом элементов, ошибкой или предупреждением (например, «insights: просмотров нет ни у одного ролика» у Instagram — тогда фид не перезаписан и остался прошлый), проверки свежих роликов, когда что-то нашлось или сломалось, и пересборки сайта; плюс последняя отметка архива посещаемости Cloudflare из воркера go. Новые сверху. Смотреть сюда, когда на сайте пропали ролики какой-то сети или просели цифры.",
+    input: { type: "object", properties: {
+      days: { type: "integer", description: "За сколько последних дней (по умолчанию 7, до 90)", default: 7 },
+      platform: { type: "string", enum: ["tiktok", "youtube", "instagram", "pinterest", "telegram", "fresh", "deploy", "traffic"], description: "Только одна сеть или вид события (fresh — свежие ролики, deploy — пересборка, traffic — архив посещаемости)" },
+      limit: { type: "integer", description: "Сколько событий отдать (по умолчанию 100, до 300)", default: 100 },
+    } },
+    run: async (ctx, input = {}) => {
+      const days = Math.min(Math.max(Number(input.days) || 7, 1), 90), limit = Math.min(Math.max(Number(input.limit) || 100, 1), 300);
+      const q = new URLSearchParams({ days: String(days), limit: String(limit) });
+      if (input.platform && input.platform !== "traffic") q.set("platform", input.platform);
+      const [log, traffic] = await Promise.all([ctx.fetchJson(`${ctx.social}/log.json?${q}`), !input.platform || input.platform === "traffic" ? ctx.callGo("/api/traffic?days=1") : null]);
+      if (!log) return fail(`${SOCIAL_NAME}: не ответил или ещё без /log.json`);
+      const events = input.platform === "traffic" ? [] : [...(log.events || [])];
+      const t = traffic?.ok && traffic.data && !traffic.data.error ? traffic.data.status : null;
+      if (t?.at) events.push({ at: t.at, platform: "traffic", source: "archive", ok: !!t.ok && !t.error, items: (t.zone ?? 0) + (t.rum ?? 0), ...(t.error ? { error: t.error } : {}), ...(t.warning ? { warning: t.warning } : {}) });
+      events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+      return ok({ generated_at: log.generated_at ?? new Date().toISOString(), days, platform: input.platform ?? null, count: events.length, errors: events.filter((e) => !e.ok).length, warnings: events.filter((e) => e.ok && e.warning).length, events: events.slice(0, limit) });
+    },
+    summary: (d) => `${d.count} событий за ${d.days} дн., ошибок ${d.errors}, предупреждений ${d.warnings}`,
   },
   {
     name: "growth", title: "Рост", scope: "read",

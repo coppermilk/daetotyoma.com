@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, parseSlots, inSlot, parseTelegramPage, tgNumber } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 
@@ -50,7 +50,20 @@ const page = (status, title, text, env) =>
 
 const kvGet = (env, key) => env.SOCIAL.get(key, "json");
 const kvPut = (env, key, value) => env.SOCIAL.put(key, JSON.stringify(value));
-const setStatus = (env, platform, status) => kvPut(env, `${platform}:status`, { at: new Date().toISOString(), ...status });
+// Статус сети и запись в журнал синхронизаций (кольцо на LOG_MAX событий в KV sync:log): ни один сбой не теряется, даже если
+// следующая синхронизация прошла — журнал отдаёт /log.json, читают команда feeds_log и «Фиды → Журнал» админки сайта
+async function setStatus(env, platform, status) {
+  const at = new Date().toISOString();
+  await kvPut(env, `${platform}:status`, { at, ...status });
+  await logEvent(env, { at, platform, ...status });
+}
+async function logEvent(env, entry) {
+  try {
+    await kvPut(env, "sync:log", appendLog((await kvGet(env, "sync:log")) || [], entry));
+  } catch (err) {
+    console.error("sync:log:", err.message);
+  }
+}
 
 async function fetchJson(url, init = {}) {
   const res = await fetch(url, init);
@@ -246,31 +259,29 @@ async function igRefreshIfNeeded(env, tokens) {
   }
 }
 
-// Просмотры есть только в insights: спрашиваем пакетным запросом Graph API (до 50 роликов в одном запросе)
+// Просмотры есть только в insights: пакетный запрос Graph API по IG_BATCH роликов, один повтор при сбое пакета. Ошибки не
+// глотаются (23.11.2026 просмотры молча пропали у всех рилсов): возвращаются рядом с результатом → feed.insights, статус сети,
+// журнал, а фид без единого просмотра при живых прошлых просмотрах не перезаписывает прошлый (insightsVerdict в syncPlatform)
+const IG_BATCH = 25;
 async function igInsights(auth, videos) {
-  const out = {};
-  for (let i = 0; i < videos.length; i += 50) {
-    const chunk = videos.slice(i, i + 50);
-    let res = [];
-    try {
-      res = await fetchJson(`${IG_GRAPH}/${IG_VERSION}/`, {
-        method: "POST",
-        body: new URLSearchParams({ ...auth, include_headers: "false", batch: JSON.stringify(chunk.map((m) => ({ method: "GET", relative_url: `${m.id}/insights?metric=${IG_METRICS}` }))) }),
-      });
-    } catch (err) {
-      res = [];
-    }
-    chunk.forEach((m, k) => {
-      let data = [];
+  const out = {}, errors = [];
+  for (let i = 0; i < videos.length; i += IG_BATCH) {
+    const chunk = videos.slice(i, i + IG_BATCH);
+    const batch = JSON.stringify(chunk.map((m) => ({ method: "GET", relative_url: `${m.id}/insights?metric=${IG_METRICS}` })));
+    let res = null;
+    for (let attempt = 0; attempt < 2 && !res; attempt++) {
       try {
-        if (res[k]?.code === 200) data = JSON.parse(res[k].body).data || [];
+        res = await fetchJson(`${IG_GRAPH}/${IG_VERSION}/`, { method: "POST", body: new URLSearchParams({ ...auth, include_headers: "false", batch }) });
       } catch (err) {
-        data = [];
+        if (attempt) errors.push(`пакет ${i / IG_BATCH + 1}: ${err.message}`);
+        else await new Promise((r) => setTimeout(r, 2000));
       }
-      out[m.id] = Object.fromEntries(data.map((d) => [d.name, d.values?.[0]?.value ?? d.total_value?.value ?? null]));
-    });
+    }
+    const parsed = parseInsightsBatch(chunk, res);
+    Object.assign(out, parsed.out);
+    errors.push(...parsed.errors);
   }
-  return out;
+  return { out, errors };
 }
 
 async function igFeed(env, tokens) {
@@ -290,8 +301,11 @@ async function igFeed(env, tokens) {
       next = u.toString();
     }
   }
-  const insights = await igInsights(auth, media.filter((m) => m.media_type === "VIDEO").slice(0, IG_MAX_INSIGHTS));
+  const asked = media.filter((m) => m.media_type === "VIDEO").slice(0, IG_MAX_INSIGHTS);
+  const { out: insights, errors } = await igInsights(auth, asked);
   const feed = normalizeInstagram(user, media, insights);
+  // Итог insights — в фиде: у скольких роликов спросили просмотры, у скольких получили, что ответил Graph API (без токенов)
+  feed.insights = { asked: asked.length, got: asked.filter((m) => insights[m.id]?.views != null).length, errors };
   feed.account = await igAccount(auth, id); // инсайты аккаунта — для «Обзора» и воронки в «Поведении» админки сайта
   return feed;
 }
@@ -694,16 +708,17 @@ async function appendHistory(env, platform, n, v = null) {
 }
 
 async function syncPlatform(env, platform, source) {
+  const t0 = Date.now();
   if (platform === "telegram") {
     try {
       const feed = await tgFeed(env);
       feed.history = await appendHistory(env, platform, historyPoint(platform, feed).n);
       await kvPut(env, "telegram:feed", feed);
-      const status = { ok: true, source, items: feed.posts.length };
+      const status = { ok: true, source, items: feed.posts.length, ms: Date.now() - t0 };
       await setStatus(env, platform, status);
       return status;
     } catch (err) {
-      const status = { ok: false, source, error: err.message };
+      const status = { ok: false, source, error: err.message, ms: Date.now() - t0 };
       await setStatus(env, platform, status);
       return status;
     }
@@ -714,6 +729,16 @@ async function syncPlatform(env, platform, source) {
   try {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
+    const warnings = [];
+    if (platform === "instagram") {
+      // Просмотры рилсов — отдельный запрос insights: без них фид «живой», но сайт теряет Instagram в топе и в цифрах. Нет просмотров
+      // ни у одного ролика, а в прошлом фиде были — это сбой, а не жизнь: прошлый фид и история остаются, статус — ошибка
+      const verdict = insightsVerdict(feed, await kvGet(env, "instagram:feed"));
+      if (verdict.fatal) throw new Error(verdict.error);
+      if (verdict.warning) warnings.push(verdict.warning);
+      const accErrors = Object.entries(feed.account?.errors || {});
+      if (accErrors.length) warnings.push(`инсайты аккаунта: ${accErrors.map(([k, v]) => `${k} — ${v}`).join("; ")}`);
+    }
     const point = historyPoint(platform, feed);
     feed.history = await appendHistory(env, platform, point.n, point.v);
     if (feed.account) {
@@ -723,11 +748,11 @@ async function syncPlatform(env, platform, source) {
       delete feed.account;
     }
     await kvPut(env, `${platform}:feed`, feed);
-    const status = { ok: true, source, items: feedCount(feed) };
+    const status = { ok: true, source, items: feedCount(feed), ms: Date.now() - t0, ...(warnings.length ? { warning: warnings.join("; ") } : {}) };
     await setStatus(env, platform, status);
     return status;
   } catch (err) {
-    const status = { ok: false, source, error: err.message };
+    const status = { ok: false, source, error: err.message, ms: Date.now() - t0 };
     await setStatus(env, platform, status);
     return status;
   }
@@ -784,15 +809,20 @@ async function freshCheck(env, reason) {
   const deployed = found.length ? await triggerDeploy(env, `fresh: ${found.join(", ")}`) : false;
   const record = { at: new Date().toISOString(), reason, found, errors, deployed };
   await kvPut(env, "fresh:last", record);
+  // в журнал — только когда что-то нашлось или сломалось (пустые ежечасные проверки журнал не засоряют)
+  if (found.length || errors.length) await logEvent(env, { at: record.at, platform: "fresh", source: reason, ok: !errors.length, items: found.length, ...(found.length ? { note: `новые: ${found.join(", ")}` } : {}), ...(errors.length ? { error: errors.join("; ") } : {}) });
   return record;
 }
 
 async function triggerDeploy(env, title) {
   if (!env.DEPLOY_HOOK_URL) return false;
+  const at = new Date().toISOString();
   try {
     const res = await fetch(env.DEPLOY_HOOK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trigger_title: title }) });
+    await logEvent(env, { at, platform: "deploy", source: title, ok: res.ok, ...(res.ok ? {} : { error: `deploy hook ответил ${res.status}` }) });
     return res.ok;
-  } catch {
+  } catch (err) {
+    await logEvent(env, { at, platform: "deploy", source: title, ok: false, error: `deploy hook: ${err.message}` });
     return false;
   }
 }
@@ -898,6 +928,15 @@ export default {
         if (feed) out.metrics[p] = { ...historyPoint(p, feed), fetched_at: feed.fetched_at ?? null };
       }
       return json(out);
+    }
+    // Журнал синхронизаций: ?days= (до 90), ?platform= (сеть, fresh, deploy), ?limit= (до LOG_MAX); новые сверху, тот же доступ, что у /status
+    if (head === "log.json") {
+      if (!feedAuthorized(env, request)) return feedDenied();
+      const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
+      const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), LOG_MAX);
+      const platform = url.searchParams.get("platform") || null;
+      const events = filterLog((await kvGet(env, "sync:log")) || [], { days, platform, limit });
+      return json({ generated_at: new Date().toISOString(), days, platform, count: events.length, errors: events.filter((e) => !e.ok).length, warnings: events.filter((e) => e.ok && e.warning).length, events });
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
     if (head === "youtube" && tail === "analytics.json") {

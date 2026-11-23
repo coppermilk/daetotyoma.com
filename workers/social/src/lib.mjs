@@ -226,3 +226,57 @@ export function parseTelegramPage(html, channel, opts = {}) {
   const before = html.match(/tme_messages_more[^>]*data-before="(\d+)"/)?.[1] ?? html.match(/data-before="(\d+)"[^>]*tme_messages_more/)?.[1];
   return { subscribers, posts, more: before ? `/s/${channel}?before=${before}` : null };
 }
+
+// ---------- журнал синхронизаций и честность insights (просьба Тёмы 23.11.2026: ошибки не глотать, а показывать) ----------
+
+/** Кольцо журнала: последние LOG_MAX событий { at, platform, source, ok, items, ms, error, warning, note }. */
+export const LOG_MAX = 300;
+export const appendLog = (log, entry) => [...(Array.isArray(log) ? log : []), entry].slice(-LOG_MAX);
+
+/** Выборка из журнала: за days последних дней, по сети или виду события (platform), не больше limit; новые сверху. */
+export function filterLog(log, { days = 7, platform = null, limit = 100, now = Date.now() } = {}) {
+  const since = now - Math.min(Math.max(Number(days) || 7, 1), 90) * 86_400_000;
+  return (Array.isArray(log) ? log : [])
+    .filter((e) => e && Date.parse(e.at) >= since && (!platform || e.platform === platform))
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    .slice(0, Math.min(Math.max(Number(limit) || 100, 1), LOG_MAX));
+}
+
+/**
+ * Разбор пакетного ответа Graph API на insights: chunk — ролики пакета, res — массив ответов ({ code, body }) в том же порядке.
+ * Возвращает { out: { [mediaId]: { views, likes, … } }, errors: ["сообщение ×N"] } — одинаковые ошибки схлопываются со счётчиком.
+ * Пустой res (пакет вовсе не ответил) ошибок по роликам не плодит: об этом уже сказал сам запрос.
+ */
+export function parseInsightsBatch(chunk, res) {
+  const out = {}, counts = new Map();
+  (chunk || []).forEach((m, k) => {
+    const r = Array.isArray(res) ? res[k] : null;
+    if (!r) return;
+    let body = {};
+    try { body = JSON.parse(r.body || "{}"); } catch { body = {}; }
+    if (r.code === 200) {
+      out[m.id] = Object.fromEntries((body.data || []).map((d) => [d.name, d.values?.[0]?.value ?? d.total_value?.value ?? null]));
+      return;
+    }
+    const msg = `${r.code} ${body.error?.message || body.error?.type || "ошибка insights"}`.trim();
+    counts.set(msg, (counts.get(msg) || 0) + 1);
+  });
+  return { out, errors: [...counts].map(([msg, n]) => (n > 1 ? `${msg} ×${n}` : msg)) };
+}
+
+/**
+ * Приговор фиду Instagram по insights (feed.insights = { asked, got, errors }): просмотров нет ни у одного из спрошенных роликов,
+ * а в прошлом фиде (prev) просмотры были — это сбой запроса, а не жизнь: fatal, прошлый фид и история остаются. Нет прошлых
+ * просмотров (первая синхронизация) — фид сохраняется с предупреждением. Часть без просмотров или ошибки — warning.
+ */
+export function insightsVerdict(feed, prev) {
+  const ins = feed?.insights || { asked: 0, got: 0, errors: [] };
+  const errText = ins.errors?.length ? ins.errors.join("; ") : "";
+  const prevHad = (prev?.items || []).some((i) => i.views != null);
+  if (ins.asked > 0 && ins.got === 0) {
+    const error = `insights: просмотров нет ни у одного из ${ins.asked} роликов${errText ? ` — ${errText}` : ""}`;
+    return prevHad ? { fatal: true, error, warning: null } : { fatal: false, error: null, warning: error };
+  }
+  if (ins.asked > 0 && ins.got < ins.asked) return { fatal: false, error: null, warning: `insights: просмотры есть у ${ins.got} из ${ins.asked} роликов${errText ? ` — ${errText}` : ""}` };
+  return { fatal: false, error: null, warning: errText ? `insights: ${errText}` : null };
+}

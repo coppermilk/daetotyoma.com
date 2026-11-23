@@ -1,6 +1,7 @@
 // Админка daetotyoma.com/admin — три раздела и обзор (Cloudflare Pages Functions, работает вместе со статическим сайтом):
 //   /admin/                      Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
-//   /admin/feeds/                Фиды: все фиды одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — фид постов (статика сборки)
+//   /admin/feeds/                Фиды: все фиды одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — фид постов (статика сборки);
+//                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /admin/dashboard/            Доска команды (ключ BOARD_KEY или пароль), /admin/dashboard/public/ — публичная доска с модерацией
@@ -13,7 +14,7 @@
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
-import { feedsPage } from "../_lib/feeds.mjs";
+import { feedsPage, logPage } from "../_lib/feeds.mjs";
 import { growthPage } from "../_lib/growth.mjs";
 import { audiencePage } from "../_lib/audience.mjs";
 import { sitePage, visitorPage, trafficCsv } from "../_lib/site.mjs";
@@ -101,6 +102,12 @@ export async function onRequest({ request, env }) {
   if (sub === "/feeds") {
     const r = await run("feeds", ctx);
     return feedsPage({ f: r.ok ? r.data : null, msg, socialUrl: social, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/feeds/log") {
+    const window = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
+    const platform = url.searchParams.get("platform") || "";
+    const r = await run("feeds_log", ctx, { days: window, limit: 300, ...(platform ? { platform } : {}) });
+    return logPage({ l: r.ok ? r.data : null, days: window, platform, msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/analytics") {
     const window = Math.min(Math.max(Number(url.searchParams.get("days")) || 90, 1), 730);
