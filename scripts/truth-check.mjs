@@ -52,9 +52,8 @@ if (!F.total) {
   has(collabs, `${fmtStat(F.total)}</`, "collabs");
   for (const [net, n] of Object.entries(F.by)) has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
   const hunger = truth.videos.featured?.["7634568393722498326"];
-  if (hunger?.views != null) { has(collabs, `(${fmtStat(hunger.views)} просмотров)`, "collabs (ролик-кейс)"); must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }
-  const hit = truth.videos.featured?.["7689118367789108502"];
-  if (hit?.views != null) has(collabs, `— ${fmtStat(hit.views)} просмотров`, "collabs (ролик-пример «Поттер, как ты посмел?»)");
+  // Ролики-примеры с «Коллабораций» сняты (решение Тёмы 23.11.2026); число ролика-кейса сверяется только в медиаките.
+  if (hunger?.views != null) { must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }
 
   // llms.txt
   has(llms, `${fmtStat(V.year)} (`, "llms.txt");
