@@ -23,7 +23,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 
-const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json)(\/.*)?$/;
+const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код

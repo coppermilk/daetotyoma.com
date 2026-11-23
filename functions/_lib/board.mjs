@@ -54,6 +54,13 @@ export async function noteFromRequest(request, url) {
   }
   if (bodyObj && typeof bodyObj === "object" && !Array.isArray(bodyObj)) {
     for (const k of TEXT_KEYS) if (typeof bodyObj[k] === "string" && bodyObj[k].trim()) { text = bodyObj[k]; break; }
+    // Канбан-форма: «коротко» (title, одна строка — заголовок карточки) и необязательное «подробно» (details); в заметке это один
+    // текст: первая строка — заголовок, остальное — длинное описание (так же читает его и таймлайн)
+    const title = typeof bodyObj.title === "string" ? cleanLine(bodyObj.title.replace(/\s+/g, " "), 140) : "";
+    if (!text && title) {
+      const details = cleanText(bodyObj.details);
+      text = `${title}${details ? `\n\n${details}` : ""}`;
+    }
     if (text) source = source || (method === "PUT" ? "put" : "post");
     for (const k of META_KEYS) take(k, Array.isArray(bodyObj[k]) ? bodyObj[k].join(",") : bodyObj[k]);
   }
@@ -125,7 +132,7 @@ const firstLine = (t, n = 80) => cut(String(t).split("\n")[0].trim(), n);
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 
 /** Номера заметок в тексте (#72) — ссылки на треды. Номера pull request не трогаем: ни «PR #7», ни перечень после него. */
-const refs = (html, base) => html.replace(/(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])/giu, (m, id) => `<a href="${base}/${id}">#${id}</a>`);
+export const refs = (html, base) => html.replace(/(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])/giu, (m, id) => `<a href="${base}/${id}">#${id}</a>`);
 
 /** Карточка заметки: роль автора (человек или агент), исполнитель, срок, уровень, «готово, когда», метрика, возвраты; кнопки —
  *  статусы по машине переходов и форма плана в треде (права проверяет воркер). Текст — только экранированный. */

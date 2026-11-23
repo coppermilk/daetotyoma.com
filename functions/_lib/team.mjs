@@ -20,7 +20,7 @@ export function dayIn(ms, tz = TZ) {
   const g = (t) => p.find((x) => x.type === t).value;
   return `${g("year")}-${g("month")}-${g("day")}`;
 }
-const addDays = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const addDays = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const firstLine = (t, n = 100) => { const s = String(t || "").split("\n")[0].replace(/^ЧТО:\s*/i, "").trim(); return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s; };
 
 /** Задача доски → строка таймлайна. */

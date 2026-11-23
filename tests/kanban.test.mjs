@@ -1,0 +1,271 @@
+// Канбан-доска страницы «Команда»: раскладка по колонкам и приоритет, короткое и длинное описание, рендер без скриптов в разметке,
+// HTTP-вход (виды, возврат на доску, массовый архив, ошибка воркера на самой странице), внешний скрипт public/admin/board.js.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { kanban, kanbanInner, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, COLUMNS, MOVES } from '../functions/_lib/kanban.mjs';
+import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
+import { boardAdmin } from '../functions/_lib/board-http.mjs';
+
+const NOW = Date.parse('2026-11-23T12:00:00Z');
+const ROLES = [
+  { id: 'admin', name: 'Тёма', kind: 'owner', state: 'active' },
+  { id: 'director', name: 'директор', kind: 'lead', state: 'active' },
+  { id: 'marketer', name: 'маркетолог', kind: 'worker', state: 'active' },
+  { id: 'old', name: 'бывший', kind: 'worker', state: 'fired' },
+  { id: 'mail', name: 'почта', kind: 'human', state: 'active' },
+];
+let seq = 0;
+const task = (o = {}) => ({ id: ++seq, board: 'admin', kind: 'task', status: 'open', parent_id: null, author: 'директор', role: 'director', human: false, assignee: 'marketer', due: null, level: null, expect: null, metric: null, estimate: null, returns: 0, text: `ЧТО: задача ${seq}`, tags: [], created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-22T10:00:00Z', replies: 0, archived: false, archive_note: null, ...o });
+const ids = (col) => col.cards.map((c) => c.id);
+
+test('короткое описание — первая строка без «ЧТО:», длинное — остальное; длинный заголовок режется, текст целиком уходит в длинное', () => {
+  assert.equal(titleOf('ЧТО: выложить пост\nЗАЧЕМ: охват\nГОТОВО, КОГДА: вышел'), 'выложить пост');
+  assert.equal(detailsOf('ЧТО: выложить пост\nЗАЧЕМ: охват\nГОТОВО, КОГДА: вышел'), 'ЗАЧЕМ: охват\nГОТОВО, КОГДА: вышел');
+  assert.equal(detailsOf('просто заголовок'), '', 'длинное описание необязательно');
+  const long = 'я'.repeat(200);
+  assert.equal([...titleOf(long)].length, 141);
+  assert.equal(detailsOf(long), long, 'обрезанный заголовок не теряет текст');
+  assert.equal(titleOf(null), '');
+});
+
+test('приоритет: у задач Тёме — уровень, у остальных — срок (просрочен или сегодня → 1, неделя → 2, дальше → 3)', () => {
+  const today = '2026-11-23';
+  assert.equal(priorityOf({ level: 'urgent', due: '2026-12-30' }, today), 1, 'уровень главнее срока');
+  assert.equal(priorityOf({ level: 'someday', due: today }, today), 3);
+  assert.equal(priorityOf({ level: 'week' }, today), 2);
+  assert.deepEqual([null, '2026-11-20', today, '2026-11-24', '2026-11-30', '2026-12-01'].map((due) => priorityOf({ due }, today)), [3, 1, 1, 2, 2, 3]);
+  assert.equal(priorityOf({ level: 'мусор', due: '2026-11-25' }, today), 2, 'негодный уровень не считается');
+});
+
+test('колонки: бэклог, в процессе, ревью, сделано; отклонённая — в бэклоге; архив и не задачи не показываются', () => {
+  const t = [
+    task({ status: 'open' }), task({ status: 'rejected', returns: 1 }), task({ status: 'doing' }), task({ status: 'done' }),
+    task({ status: 'approved', updated_at: '2026-11-22T10:00:00Z' }), task({ status: 'open', archived: true }), task({ kind: 'idea', status: null }),
+  ];
+  const k = kanban(t, { now: NOW, roles: ROLES });
+  assert.deepEqual(k.columns.map((c) => [c.id, c.cards.length]), [['backlog', 2], ['doing', 1], ['review', 1], ['done', 1]]);
+  assert.deepEqual(k.counts, { backlog: 2, doing: 1, review: 1, done: 1, open: 4, overdue: 0 });
+  assert.equal(k.columns[0].cards.find((c) => c.status === 'rejected').returns, 1);
+});
+
+test('сортировка: приоритет, потом срок (без срока — в конец), потом номер; сделанные — свежие сверху', () => {
+  const a = task({ due: '2026-12-20' }), b = task({ due: '2026-11-22' }), c = task({ level: 'urgent', assignee: 'admin' }), d = task({}), e = task({ due: '2026-11-25' });
+  const k = kanban([a, b, c, d, e], { now: NOW, roles: ROLES });
+  assert.deepEqual(ids(k.columns[0]), [b.id, c.id, e.id, a.id, d.id], 'P1 просроченная и срочная Тёме, затем P2, затем P3 по сроку, без срока — последняя');
+  assert.deepEqual(k.columns[0].cards.map((x) => x.priority), [1, 1, 2, 3, 3]);
+  const old = task({ status: 'approved', updated_at: '2026-11-20T10:00:00Z' }), fresh = task({ status: 'approved', updated_at: '2026-11-22T10:00:00Z' });
+  assert.deepEqual(ids(kanban([old, fresh], { now: NOW }).columns[3]), [fresh.id, old.id]);
+});
+
+test('«Сделано» — принятые за 14 дней; остальные скрыты, но посчитаны для массового архива', () => {
+  const t = [task({ status: 'approved', updated_at: '2026-11-22T10:00:00Z' }), task({ status: 'approved', updated_at: '2026-10-01T10:00:00Z' })];
+  const k = kanban(t, { now: NOW });
+  assert.deepEqual([k.columns[3].cards.length, k.hidden_done, k.approved_all], [1, 1, 2]);
+});
+
+test('исполнитель: фильтр по роли и «без исполнителя», счётчики по людям, у карточки всегда видно, кто ответственный', () => {
+  const t = [task({ assignee: 'marketer' }), task({ assignee: 'marketer', status: 'doing' }), task({ assignee: 'admin' }), task({ assignee: null }), task({ assignee: 'admin', status: 'approved', updated_at: '2026-11-22T10:00:00Z' })];
+  const all = kanban(t, { now: NOW, roles: ROLES });
+  assert.deepEqual(all.people, [{ id: 'marketer', name: 'маркетолог', count: 2 }, { id: 'admin', name: 'Тёма', count: 1 }], 'принятые в нагрузку не входят');
+  assert.equal(all.unassigned, 1);
+  assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'marketer' }).counts.open, 2);
+  assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'none' }).counts.open, 1);
+  assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'admin' }).columns[3].cards.length, 1, 'фильтр действует и на «Сделано»');
+});
+
+test('кнопки перехода — подмножество машины переходов воркера; перетаскивание — только в соседние по NEXT статусы', () => {
+  for (const [from, list] of Object.entries(MOVES)) for (const to of list) assert.ok(NEXT[from].includes(to), `${from} → ${to}`);
+  const k = kanban([task({ status: 'open' }), task({ status: 'done' }), task({ status: 'approved' }), task({ status: 'rejected' })], { now: NOW });
+  const byStatus = Object.fromEntries(k.columns.flatMap((c) => c.cards).map((c) => [c.status, c.allowed]));
+  assert.deepEqual(byStatus.open, ['doing', 'done'], 'из бэклога — в процесс или сразу на ревью, в «Сделано» нельзя');
+  assert.deepEqual(byStatus.done, ['approved', 'doing'], 'с ревью — принять или вернуть в процесс');
+  assert.deepEqual(byStatus.approved, ['open']);
+  assert.deepEqual(byStatus.rejected, [], 'отклонённая сначала возвращается в открытые — другой колонки у неё нет');
+});
+
+test('рендер: заголовок и подробности раздельно, чужой текст экранирован, нет скриптов и обработчиков, формы возвращают на доску', () => {
+  const t = task({ text: 'ЧТО: <b>пост</b>\nЗАЧЕМ: см. #7 <script>alert(1)</script>', expect: 'вышел', due: '2026-11-22', returns: 2, replies: 3 });
+  const bare = task({ text: 'ЧТО: без подробностей' });
+  const html = kanbanInner({ k: kanban([t, bare, task({ assignee: null }), task({ status: 'done' })], { now: NOW, roles: ROLES }), roles: ROLES });
+  assert.ok(html.includes('<h3 class="kb-title">&lt;b&gt;пост&lt;/b&gt;</h3>'), 'короткое описание — заголовок карточки');
+  assert.ok(html.includes('<details class="kb-long"><summary>подробнее</summary>') && html.includes('ЗАЧЕМ: см. <a href="/admin/dashboard/7">#7</a> &lt;script&gt;'), 'длинное — под «подробнее», номера — ссылки');
+  assert.ok(html.includes('готово, когда: вышел'));
+  assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
+  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
+  assert.ok(html.includes('<span class="who">→ маркетолог</span>') && html.includes('<span class="who none">без исполнителя</span>'), 'исполнитель на каждой карточке');
+  assert.ok(html.includes('class="warn"') && html.includes('?who=none'), 'пустой исполнитель — в панели фильтров красным');
+  assert.ok(html.includes('срок 2026-11-22</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
+  assert.ok(html.includes(`action="/admin/dashboard/${t.id}/status/doing?back=board"`) && html.includes(`action="/admin/dashboard/${t.id}/archive?back=board"`) && html.includes(`action="/admin/dashboard/${t.id}/plan?back=board"`));
+  assert.ok(html.includes('>в процесс →</button>') && html.includes('>← в процесс</button>'), 'стрелка — по направлению колонок: из бэклога вперёд, с ревью назад');
+  assert.ok(kanbanInner({ k: kanban([task({ status: 'rejected' })], { now: NOW }), roles: ROLES }).includes('>в бэклог</button>'), 'возврат отклонённой остаётся в той же колонке — без стрелки');
+  assert.ok(html.includes('draggable="true"') && html.includes('data-to="doing done"'));
+  assert.ok(html.includes('>принять →</button>') && html.includes('>отклонить</button>'), 'на ревью — принять и отклонить');
+  for (const r of ['сделано', 'не нужна', 'заменена', 'дубль']) assert.ok(html.includes(`<option>${r}</option>`), r);
+  assert.ok(html.includes('Приоритет: P1 срочно') && html.includes('просрочено 1'), 'строка состояния и легенда приоритетов');
+});
+
+test('форма новой задачи: коротко обязательно, подробно нет, исполнитель обязателен и без пустого выбора, уволенные и люди не предлагаются', () => {
+  const f = newTaskForm({ roles: ROLES });
+  assert.ok(/name="title" required minlength="3" maxlength="140"/.test(f) && /<textarea name="details" rows="4"/.test(f) && !/name="details"[^>]*required/.test(f));
+  assert.ok(/<select name="assignee" required><option value="" selected disabled>/.test(f));
+  assert.ok(f.includes('<option value="admin">Тёма</option>') && f.includes('<option value="marketer">') && !f.includes('value="old"') && !f.includes('value="mail"'));
+  assert.ok(f.includes('name="kind" value="task"') && f.includes('action="/admin/dashboard?back=board"'));
+});
+
+test('страницы: архив с «вернуть», доска показывает ошибку воркера словами', () => {
+  const a = archiveBody({ tasks: [task({ archived: true, archive_note: 'заменена → #9', archived_by: 'Тёма', status: 'done' })], roles: ROLES });
+  assert.ok(a.includes('/unarchive?back=archive') && a.includes('в архиве: заменена → <a href="/admin/dashboard/9">#9</a> — Тёма'));
+  assert.ok(archiveBody({ tasks: [], roles: ROLES }).includes('В архиве пусто.'));
+  const b = kanbanBody({ k: kanban([], { now: NOW }), roles: ROLES, error: 'Доска не получена: воркер не ответил' });
+  assert.ok(b.includes('Доска не получена') && b.includes('id="kb"'));
+});
+
+test('разбор формы: title и details склеиваются в один текст — заголовок, пустая строка, подробности', async () => {
+  const A = 'https://daetotyoma.com/admin/dashboard';
+  const post = (fields) => noteFromRequest(new Request(A, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() }), new URL(A));
+  const both = await post({ title: '  Выложить\nпост ', details: 'ЗАЧЕМ: охват\r\nГОТОВО, КОГДА: вышел', kind: 'task', assignee: 'marketer' });
+  assert.equal(both.note.text, 'Выложить пост\n\nЗАЧЕМ: охват\nГОТОВО, КОГДА: вышел');
+  assert.equal((await post({ title: 'Только коротко', kind: 'task' })).note.text, 'Только коротко');
+  assert.equal((await post({ title: ' ', details: 'без заголовка' })).note, null, 'длинное без короткого задачей не становится');
+  assert.equal((await post({ title: 'заголовок', text: 'text главнее' })).note.text, 'text главнее', 'прежнее поле text не сломано');
+});
+
+// ---------- HTTP-вход ----------
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+function fakeGo(notes) {
+  const calls = [];
+  const fetch = async (input, init = {}) => {
+    const u = new URL(String(input)), method = (init.method || 'GET').toUpperCase(), body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ method, path: u.pathname, query: u.searchParams, body });
+    if (u.pathname === '/api/team') return json({ days: 30, roles: ROLES.map((r) => ({ ...r, stats: {} })), timeline: { today: '2026-11-23', buckets: {}, counts: {} }, owner: { groups: {}, counts: {} } });
+    if (method === 'GET' && u.pathname === '/api/board') {
+      const arch = u.searchParams.get('archived') === '1', status = u.searchParams.get('status');
+      return json({ board: 'admin', notes: notes.filter((n) => n.archived === arch && (!status || n.status === status)), next: null });
+    }
+    if (method === 'POST' && u.pathname === '/api/board') { const n = task({ text: body.text, assignee: body.assignee }); notes.push(n); return json({ note: n }, 201); }
+    const m = u.pathname.match(/^\/api\/board\/(\d+)\/(status|archive|plan)$/);
+    if (m && method === 'POST') {
+      const n = notes.find((x) => x.id === Number(m[1]));
+      if (!n) return json({ error: 'Нет такой заметки' }, 404);
+      if (m[2] === 'status') { if (!NEXT[n.status].includes(body.status)) return json({ error: `Из «${n.status}» в «${body.status}» не переводят` }, 400); n.status = body.status; }
+      if (m[2] === 'archive') { n.archived = body.archived !== false; n.archive_note = body.reason || null; }
+      if (m[2] === 'plan' && body.assignee) n.assignee = body.assignee;
+      return json({ note: n, from: 'open' });
+    }
+    return json({ error: 'нет такого' }, 404);
+  };
+  return { calls, fetch };
+}
+async function withBoard(notes, fn) {
+  const go = fakeGo(notes), real = globalThis.fetch;
+  globalThis.fetch = go.fetch;
+  try {
+    const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
+    const browser = { accept: 'text/html,application/xhtml+xml', 'sec-fetch-site': 'same-origin' };
+    const hit = (path, init = {}) => { const url = new URL(`https://daetotyoma.com/admin/dashboard${path}`); return boardAdmin(new Request(url, { ...init, headers: { ...browser, ...(init.headers || {}) } }), env, url, url.pathname.slice('/admin/dashboard'.length)); };
+    const post = (path, fields = {}, headers = {}) => hit(path, { method: 'POST', body: new URLSearchParams(fields).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers } });
+    return await fn({ hit, post, calls: go.calls });
+  } finally { globalThis.fetch = real; }
+}
+
+test('страница «Команда»: доска по умолчанию, свой CSP со скриптом только с этого адреса, фильтр who, виды и старые адреса фильтров', async () => {
+  const notes = [task({ status: 'open', assignee: 'marketer' }), task({ status: 'doing', assignee: 'admin' }), task({ status: 'open', assignee: null })];
+  await withBoard(notes, async ({ hit, calls }) => {
+    const res = await hit('');
+    assert.equal(res.status, 200);
+    const csp = res.headers.get('content-security-policy');
+    assert.ok(csp.includes("script-src 'self'") && csp.includes("connect-src 'self'") && csp.includes("default-src 'none'"));
+    assert.ok(!/script-src[^;]*unsafe/.test(csp), 'inline-скриптов нет');
+    const html = await res.text();
+    assert.ok(html.includes('<script src="/admin/board.js" defer></script>') && html.includes('class="views"') && html.includes('data-col="backlog"') && !html.includes('<h2 id="feed">'));
+    assert.ok(!/<script>/.test(html), 'ни одного инлайн-скрипта');
+    const q = calls.find((c) => c.method === 'GET' && c.path === '/api/board' && c.query.get('limit') === '500' && c.query.has('all')).query; // свою выборку, не запросы команды team
+    assert.deepEqual([q.get('kind'), q.get('limit'), q.get('all')], ['task', '500', '1'], 'задачи одной выборкой, оценённые вниз тоже');
+    const mine = await (await hit('?who=admin')).text();
+    assert.ok(mine.includes('фильтр: Тёма') && mine.split('class="kb-card ').length - 1 === 1);
+    assert.ok((await (await hit('?kind=task&assignee=marketer')).text()).includes('<h2 id="feed">Лента</h2>'), 'старые адреса с фильтрами ведут в ленту');
+    assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
+    assert.ok((await (await hit('?view=staff')).text()).includes('Нанять роль'));
+    assert.ok((await (await hit('.json', { headers: { accept: '*/*' } })).text()).includes('"notes"'), 'JSON ленты — как прежде');
+  });
+});
+
+test('карточки: перевод статуса, архив и смена исполнителя возвращают на доску (формы) или отвечают JSON (скрипт); правила воркера — текстом', async () => {
+  const notes = [task({ status: 'open' }), task({ status: 'open' })];
+  const [a, b] = notes;
+  await withBoard(notes, async ({ hit, post, calls }) => {
+    const r1 = await post(`/${a.id}/status/doing?back=board`);
+    assert.equal(r1.status, 303);
+    assert.ok(decodeURIComponent(r1.headers.get('location')).startsWith('/admin/dashboard?msg='), 'форма без скрипта — обратно на доску, а не в тред');
+    assert.equal(a.status, 'doing');
+    const j = await post(`/${a.id}/status/done?back=board`, {}, { accept: 'application/json' });
+    assert.equal(j.status, 200);
+    assert.deepEqual([(await j.json()).ok, a.status], [true, 'done'], 'скрипту — JSON, ответ не зависит от ?back');
+    const bad = await post(`/${b.id}/status/approved?back=board`, {}, { accept: 'application/json' });
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, /не переводят/, 'нельзя из бэклога сразу в «Сделано» — решает воркер');
+    const badForm = await post(`/${b.id}/status/approved?back=board`);
+    assert.ok(decodeURIComponent(badForm.headers.get('location')).startsWith('/admin/dashboard?msg=') && decodeURIComponent(badForm.headers.get('location')).includes('не переводят'));
+    const arch = await post(`/${b.id}/archive?back=board`, { reason: 'не нужна', detail: 'дубль #1' });
+    assert.ok(decodeURIComponent(arch.headers.get('location')).startsWith('/admin/dashboard?msg='));
+    assert.deepEqual([b.archived, b.archive_note], [true, 'не нужна дубль #1']);
+    const back = await post(`/${b.id}/unarchive?back=archive`);
+    assert.ok(back.headers.get('location').startsWith('/admin/dashboard?view=archive&msg='), 'из архива — обратно в архив');
+    await post(`/${a.id}/plan?back=board`, { assignee: 'director' });
+    assert.equal(a.assignee, 'director');
+    const evil = await post(`/${a.id}/status/open?back=https://evil.test/`);
+    assert.ok(evil.headers.get('location').startsWith('/admin/dashboard/'), 'чужой back игнорируется — возврат только на свои страницы');
+    assert.ok(!calls.some((c) => c.path.startsWith('/evil')));
+    const foreign = await post(`/${a.id}/status/open?back=board`, {}, { 'sec-fetch-site': 'cross-site' });
+    assert.equal(foreign.status, 403, 'чужая форма не принята');
+  });
+});
+
+test('новая задача: коротко + подробно уходят воркеру одним текстом; без исполнителя — ошибка на доске', async () => {
+  await withBoard([], async ({ post, calls }) => {
+    const r = await post('?back=board', { title: 'Выложить пост', details: 'ЗАЧЕМ: охват', kind: 'task', assignee: 'marketer', due: '2026-11-30', level: '', expect: 'вышел', metric: '', estimate: '' });
+    assert.equal(r.status, 303);
+    assert.ok(decodeURIComponent(r.headers.get('location')).startsWith('/admin/dashboard?msg=Записано: #'));
+    const sent = calls.find((c) => c.method === 'POST' && c.path === '/api/board').body;
+    assert.deepEqual([sent.text, sent.kind, sent.assignee, sent.due, sent.expect, sent.level, sent.actor_id], ['Выложить пост\n\nЗАЧЕМ: охват', 'task', 'marketer', '2026-11-30', 'вышел', undefined, 'admin']);
+    const j = await post('?back=board', { title: 'ещё', kind: 'task', assignee: 'admin' }, { accept: 'application/json' });
+    assert.deepEqual([j.status, (await j.json()).ok], [201, true]);
+  });
+});
+
+test('всё принятое — в архив: только принятые, причина «сделано», итог числом; остановка на первой ошибке', async () => {
+  const notes = [task({ status: 'approved' }), task({ status: 'approved' }), task({ status: 'open' }), task({ status: 'done' })];
+  await withBoard(notes, async ({ post, calls }) => {
+    const r = await post('/archive-done?back=board', {}, { accept: 'application/json' });
+    assert.deepEqual(await r.json(), { ok: true, archived: 2, total: 2 });
+    assert.deepEqual(notes.map((n) => n.archived), [true, true, false, false]);
+    assert.ok(calls.filter((c) => c.path.endsWith('/archive')).every((c) => c.body.reason === 'сделано' && c.body.archived === true));
+    const html = await post('/archive-done?back=board');
+    assert.ok(decodeURIComponent(html.headers.get('location')).includes('В архив: 0 из 0'));
+  });
+});
+
+test('воркер недоступен: страница доски открывается с сообщением, а не уходит в бесконечный редирект', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('x', { status: 503 });
+  try {
+    const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
+    const url = new URL('https://daetotyoma.com/admin/dashboard');
+    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html', 'sec-fetch-site': 'same-origin' } }), env, url, '');
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('Доска не получена') && html.includes('id="kb"'));
+  } finally { globalThis.fetch = real; }
+});
+
+test('скрипт доски: внешний файл, роутер отдаёт его после пароля, на чужие адреса не ходит, ничего не исполняет из строк', () => {
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(!/\beval\s*\(|new Function|document\.write|https?:\/\//.test(js), 'ни eval, ни чужих адресов');
+  assert.ok(js.includes('/status/') && js.includes('hasAttribute("data-kb")'));
+  assert.ok(js.includes('Accept: "application/json"'), 'ходит за JSON, как MCP и админка');
+  const router = readFileSync(new URL('../functions/admin/[[path]].js', import.meta.url), 'utf8');
+  assert.ok(/STATIC = [^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
+  assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
+});

@@ -193,7 +193,11 @@ test('доска команды в браузере: запись от адми�
   const page = await hit('', { method: 'GET' });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.ok(html.includes('Для Тёмы') && html.includes('Таймлайн') && html.includes('Штат') && html.includes('Нанять роль') && html.includes('<h2 id="feed">Лента</h2>'), 'секции команды над лентой');
+  assert.ok(html.includes('id="kb"') && html.includes('class="kb-col"') && html.includes('<script src="/admin/board.js" defer></script>'), 'по умолчанию — доска-канбан с внешним скриптом');
+  const staff = await (await hit('?view=staff', { method: 'GET' })).text();
+  assert.ok(staff.includes('Для Тёмы') && staff.includes('Таймлайн') && staff.includes('Штат') && staff.includes('Нанять роль') && !staff.includes('id="kb"'), 'таймлайн и штат — своим видом');
+  const feed = await (await hit('?view=feed', { method: 'GET' })).text();
+  assert.ok(feed.includes('<h2 id="feed">Лента</h2>') && feed.includes('class="views"'), 'лента — своим видом');
 
   const posted = await hit('', form({ text: 'ЧТО: проверка', kind: 'task', assignee: 'marketer', due: '2026-11-30', expect: 'видно', metric: 'м', level: '' }));
   assert.equal(posted.status, 303);
