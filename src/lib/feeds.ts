@@ -94,6 +94,9 @@ export interface Pin {
   url: string;
   created_at: string | null;
   image: { url: string; width: number | null; height: number | null; src?: string | null } | null; // src — адрес webp на сайте
+  is_video?: boolean;
+  /** Аналитика пина за days дней (у 25 свежих): показы, сохранения, клики, переходы по ссылке, видео-просмотры; null — не спрашивали */
+  stats?: { impressions: number | null; saves: number | null; clicks: number | null; outbound_clicks: number | null; video_views: number | null; days: number } | null;
 }
 export interface PinBoard { id: string; name: string; description: string; pin_count: number | null; url: string | null; pins: Pin[] }
 export interface PinFeed {
@@ -101,6 +104,8 @@ export interface PinFeed {
   user: { username: string | null; followers: number | null; monthly_views: number | null; pins: number | null; boards: number | null } | null;
   boards: PinBoard[];
   history?: HistoryPoint[];
+  /** Итог аналитики пинов воркера: у скольких спросили, у скольких получили, окно в днях, ошибки Pinterest */
+  analytics?: { asked: number; got: number; days: number; errors: string[] };
 }
 
 const read = <T>(name: string): T | null => {

@@ -61,7 +61,9 @@ export const GET: APIRoute = async () => {
       insights: acc ? { reach: acc.totals.reach ?? null, profile_views: acc.totals.profile_views ?? null, website_clicks: acc.totals.website_clicks ?? null, errors: Object.keys(acc.errors ?? {}).length } : null },
     { id: 'pinterest', name: 'Pinterest', at: pin?.fetched_at ?? null, summary: pin?.boards.length ? `${n(pin.boards.length, 'доска', 'доски', 'досок')}, ${n(pins, 'пин', 'пина', 'пинов')}` : null,
       followers: truth.followers.by.pinterest ?? null, views_total: truth.views.by.pinterest ?? null, history: hist(pin),
-      origin: { name: 'Pinterest API (вход Тёмы в воркере social; пока не подключён)', url: pin?.user?.username ? `https://www.pinterest.com/${pin.user.username}/` : null } },
+      monthly_views: pin?.user?.monthly_views ?? null, // показы профиля за 30 дней по данным Pinterest — другая величина, не просмотры роликов
+      analytics: pin?.analytics ?? null,
+      origin: { name: 'Pinterest API v5 (вход Тёмы в воркере social; показы за 30 дней — отдельная метрика, не просмотры роликов)', url: pin?.user?.username ? `https://www.pinterest.com/${pin.user.username}/` : null } },
     { id: 'telegram', name: 'Telegram', at: tg?.fetched_at ?? null, summary: tg?.posts?.length ? `${n(tg.posts.length, 'последний пост', 'последних поста', 'последних постов')} в фиде, просмотров у последних 30: ${new Intl.NumberFormat('ru-RU').format(tgViews)}` : null,
       followers: truth.followers.by.telegram ?? null, views_total: null, history: hist(tg),
       links: tg ? { total: tgLinks.length, untracked: new Set(tgLinks.filter((l) => !l.short).map((l) => l.href)).size } : null,

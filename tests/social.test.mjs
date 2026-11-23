@@ -2,7 +2,7 @@
 // Чистые функции из workers/social/src/lib.mjs. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from '../workers/social/src/lib.mjs';
+import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, normalizePinterest } from '../workers/social/src/lib.mjs';
 
 const media = [{ id: '1' }, { id: '2' }, { id: '3' }];
 const okBody = (views) => JSON.stringify({ data: [{ name: 'views', values: [{ value: views }] }, { name: 'likes', total_value: { value: 5 } }] });
@@ -54,4 +54,19 @@ test('журнал: кольцо на LOG_MAX записей, выборка п�
   assert.ok(ig.every((e) => e.platform === 'instagram'));
   assert.equal(filterLog(log, { days: 1, limit: 300, now: now + 3 * 86_400_000 }).length, 0, 'старше окна — не попадает');
   assert.deepEqual(filterLog(null, {}), []);
+});
+
+test('Pinterest: разбор аналитики пина — итоги, дневная сумма, пусто', () => {
+  assert.deepEqual(pinStats({ all: { lifetime_metrics: { IMPRESSION: 1200, SAVE: 15, PIN_CLICK: 40, OUTBOUND_CLICK: 3, VIDEO_MRC_VIEW: 800 } } }),
+    { impressions: 1200, saves: 15, clicks: 40, outbound_clicks: 3, video_views: 800 });
+  assert.deepEqual(pinStats({ all: { daily_metrics: [{ metrics: { IMPRESSION: 10, SAVE: 1 } }, { metrics: { IMPRESSION: 5 } }] } }),
+    { impressions: 15, saves: 1, clicks: null, outbound_clicks: null, video_views: null });
+  assert.equal(pinStats({ all: {} }), null);
+  assert.equal(pinStats(null), null);
+  const feed = normalizePinterest({ username: 'u', follower_count: 1, monthly_views: 2 }, [{ id: 'b', name: 'B' }],
+    { b: [{ id: '1', title: 'x', media: { media_type: 'video', images: { '600x': { url: 'https://i/1.jpg', width: 600, height: 900 } } } }] },
+    { 1: { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4 } });
+  const pin = feed.boards[0].pins[0];
+  assert.equal(pin.is_video, true);
+  assert.deepEqual(pin.stats, { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4, days: 90 });
 });

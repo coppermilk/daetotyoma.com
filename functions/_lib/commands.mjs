@@ -132,6 +132,7 @@ export const COMMANDS = [
           built_from: n.at ?? null, summary: n.summary ?? null, links: n.links ?? null,
           warning: st?.warning ?? null, ms: st?.ms ?? null, // предупреждение последней синхронизации (например, insights Instagram) и её длительность
           scopes: st?.scopes ?? null, hint: hintOf(n.id, st), // права токена и подсказка словами, что делать (например, «(#10)» → войти заново)
+          monthly_views: n.monthly_views ?? null, analytics: n.analytics ?? null, // Pinterest: показы профиля за 30 дней и итог аналитики пинов
           followers: n.followers ?? null, growth7: growthOf(n.history, 7), growth30: growthOf(n.history, 30),
           views_total: n.views_total ?? null, views_growth7: growthOf(n.history, 7, "v"), views_growth30: growthOf(n.history, 30, "v"),
           history_points: (n.history || []).length, history_since: n.history?.[0]?.d ?? null,
@@ -227,7 +228,7 @@ export const COMMANDS = [
       if (!data) return fail("В сборке сайта нет /admin/data.json");
       const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
       const networks = (data.nets || []).map((n) => ({
-        id: n.id, name: n.name, followers: n.followers ?? null, views_total: n.views_total ?? null,
+        id: n.id, name: n.name, followers: n.followers ?? null, views_total: n.views_total ?? null, monthly_views: n.monthly_views ?? null,
         history: (n.history || []).filter((h) => h.d >= since), history_since: n.history?.[0]?.d ?? null, history_points: (n.history || []).length,
         growth: Object.fromEntries(GROWTH_DAYS.map((d) => [d, { followers: growthOf(n.history, d), views: growthOf(n.history, d, "v") }])),
       }));

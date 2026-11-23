@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, PIN_STATS_DAYS, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -24,6 +24,7 @@ const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
 const PIN_MAX_BOARDS = 25;
 const PIN_MAX_PINS = 50;
+const PIN_ANALYTICS_PINS = 25; // у стольких самых свежих пинов спрашивается аналитика (по одному запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней)
 const DAY = 86_400_000;
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
@@ -399,7 +400,26 @@ async function pinFeed(token) {
   for (const b of boards.slice(0, PIN_MAX_BOARDS)) {
     pinsByBoard[b.id] = (await get(`boards/${b.id}/pins`, { page_size: String(PIN_MAX_PINS) })).items || [];
   }
-  return normalizePinterest(user, boards, pinsByBoard);
+  // Аналитика свежих пинов: показы, сохранения, клики, видео-просмотры за PIN_STATS_DAYS дней — для «Роликов» админки.
+  // Ошибки не глотаются: собираются в feed.analytics.errors (журнал и «Фиды» их покажут)
+  const fresh = Object.values(pinsByBoard).flat().filter((p) => p.id).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, PIN_ANALYTICS_PINS);
+  const day = (d) => new Date(d).toISOString().slice(0, 10);
+  const end = Date.now(), start = end - (PIN_STATS_DAYS - 1) * 86_400_000;
+  const statsById = {}, errors = [];
+  for (const p of fresh) {
+    try {
+      const r = await get(`pins/${p.id}/analytics`, { start_date: day(start), end_date: day(end), metric_types: "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,VIDEO_MRC_VIEW" });
+      const s = pinStats(r);
+      if (s) statsById[String(p.id)] = s;
+    } catch (err) {
+      errors.push(err.message);
+    }
+  }
+  const feed = normalizePinterest(user, boards, pinsByBoard, statsById);
+  const counts = new Map();
+  for (const e of errors) counts.set(e, (counts.get(e) || 0) + 1);
+  feed.analytics = { asked: fresh.length, got: Object.keys(statsById).length, days: PIN_STATS_DAYS, errors: [...counts].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)) };
+  return feed;
 }
 
 // ---------- YouTube (Data API v3 + Analytics API, вход через Google) ----------
@@ -742,6 +762,9 @@ async function syncPlatform(env, platform, source) {
     const feed = await adapter.feed(tokens, env);
     const warnings = [];
     let scopes = null;
+    if (platform === "pinterest" && feed.analytics && feed.analytics.asked && !feed.analytics.got) {
+      warnings.push(`аналитика пинов: ни у одного из ${feed.analytics.asked} нет цифр${feed.analytics.errors.length ? ` — ${feed.analytics.errors.join("; ")}` : ""}`);
+    }
     if (platform === "instagram") {
       // Просмотры рилсов — отдельный запрос insights: без них фид «живой», но сайт теряет Instagram в топе и в цифрах. Нет просмотров
       // ни у одного ролика, а в прошлом фиде были — это сбой, а не жизнь: прошлый фид и история остаются, статус — ошибка

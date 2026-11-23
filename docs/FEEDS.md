@@ -14,7 +14,7 @@
 | YouTube | Data API через воркер (`/youtube/feed.json`); запасные пути в `src/lib/youtube.ts`: Data API по `YOUTUBE_API_KEY`, RSS, кэш `data/youtube.json` (перезаписывается сборкой) | `/login/youtube` | все видео канала с просмотрами и длительностью (Shorts и длинные), `channel` (подписчики, просмотры), `history` |
 | Instagram | Graph API через воркер (`/instagram/feed.json`) | `/login/instagram` (Unified login) | публикации и рилсы с просмотрами, лайками, комментариями, репостами, сохранениями; `user`; `history`. Инсайты аккаунта за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням, демография подписчиков по возрасту, полу, стране, городу; метрики, которые Meta не отдала, — в `errors`) — закрытые: ключ `instagram:account`, только `/instagram/account.json` под паролем админки (сборка читает их по `DASHBOARD_PASSWORD` в `account` для `/admin/data.json`) |
 | Telegram | публичная веб-версия канала `t.me/s/<канал>` (`TELEGRAM_CHANNEL` в `wrangler.toml`), без входа | не нужен | подписчики, посты (до ~200) с датой, полным текстом, html, ссылками и просмотрами; `history` |
-| Pinterest | API v5 через воркер (`/pinterest/feed.json`), не подключён — спит по решению Тёмы | `/login/pinterest` | доски и пины (картинки скачиваются в `public/images/pinterest/`) |
+| Pinterest | API v5 через воркер (`/pinterest/feed.json`), подключён 23.11.2026 | `/login/pinterest` | профиль (подписчики — в истину; `monthly_views` — показы профиля за 30 дней, отдельная метрика «показов за 30 дней» в «Обзоре», «Росте» и «Фидах», в просмотры роликов не входит), доски и пины (картинки — в `public/images/pinterest/`), у 25 самых свежих пинов — аналитика за 90 дней (показы, сохранения, клики, переходы, видео-просмотры) для блока «Pinterest: свежие пины» на «Роликах» |
 
 `history` — точки `{ d, n, v }` по дням: подписчики `n` и суммарные просмотры сети `v` на момент синхронизации по формулам
 `shared/metrics.mjs` (`historyPoint`: те же величины, что показывает сайт; до 730 точек,
@@ -43,7 +43,8 @@ KV `<сеть>:history`). Из них админка считает прирос
 
 ## Если что-то сломалось
 
-- В «Фидах» у сети ошибка или «воркер не ответил» → `workers/social/README.md` (вход, токены, кроны); «не подключено» у Pinterest — норма.
+- В «Фидах» у сети ошибка или «воркер не ответил» → `workers/social/README.md` (вход, токены, кроны). У Pinterest предупреждение «аналитика пинов: ни у одного … нет цифр» — Pinterest не отдал `pins/{id}/analytics` (чаще всего права или trial-доступ приложения); фид при этом цел.
+- Pinterest в топ «Контента» и в просмотры истины не входит: его `impressions` — показы пина в ленте и поиске, а не просмотры ролика; смешивать нельзя (правило 2 AGENTS.md). Пины — только отдельным блоком на «Роликах» админки.
 - Сайт собрался без TikTok и Instagram, остались одни YouTube → проверить, что `social.daetotyoma.com` отвечает JSON, а не 404
   сокращателя: поддомен должен быть в `PASS_HOSTS` воркера go (`docs/DEPLOY.md`).
 - На сайте пропали рилсы Instagram, главная говорит «в TikTok и YouTube», у Instagram в «Фидах» «просмотров —» → просмотры не пришли
@@ -75,7 +76,8 @@ thumbnail, url, views, likes, comments }], history }`.
 `telegram.json`: `{ fetched_at, channel, url, subscribers, posts: [{ id, date, text, html, links: [{ href, text, kind, short }], video, photos, views, url }], history }` — `text` без тегов и без обрезки, `html` только из белого списка тегов (в страницы не вставлять), `links` — ссылки текста, превью и инлайн-кнопок (`kind`: `text` | `preview` | `button`), `short` — ведёт на daetotyoma.com (трекабельная).
 
 `pinterest.json`: `{ fetched_at, user: { username, followers, monthly_views, pins, boards }, boards: [{ id, name, description, pin_count, url,
-pins: [{ id, title, description, link, url, created_at, image: { url, src, width, height } }] }] }`.
+pins: [{ id, title, description, link, url, created_at, image: { url, src, width, height }, is_video, stats }] }], analytics }`; `stats` — `{ impressions, saves, clicks,
+outbound_clicks, video_views, days: 90 }` у 25 самых свежих пинов (иначе `null`), `analytics` — `{ asked, got, days, errors[] }` (итог запросов аналитики).
 
 ## «Фиды» в админке: все фиды системы
 
