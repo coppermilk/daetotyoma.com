@@ -7,7 +7,7 @@ import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
 import { film } from '../lib/data';
 // Раскладка как у magicbymikaila.com/behind-the-scenes: сначала кадры, под ними подпись между двойными линиями.
-// Пустых слотов на странице нет (решение Тёмы 23.11.2026): где кадров два — сетка в две колонки.
+// Пустых слотов на странице нет; блоки «Пишу», «Снимаю», «Перевоплощаюсь», «Монтирую» сняты (решения Тёмы 23.11.2026).
 ---
 <BaseLayout
   title="За кадром"
@@ -21,51 +21,10 @@ import { film } from '../lib/data';
     <PhotoGrid cols={3}>
       <PhotoSlot ratio="4/3" src="assets/photos/bs-film-miranda.jpg" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
       <PhotoSlot ratio="4/3" src="assets/photos/bs-film-robe.jpg" position="40% 30%" alt="Тёма в костюме Иноскэ и синем халате между дублями" label="Тёма между дублями" immich={4} />
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-makeup.jpg" label="Тёма в гриме перед дублем" immich={4} />
+      <PhotoSlot ratio="4/3" src="assets/photos/bs-makeup.jpg" position="50% 0%" alt="Тёма в кожаной куртке, гримёр подносит кисть к его щеке" label="Тёма в гриме перед дублем" immich={4} />
     </PhotoGrid>
     <Caption title={`Съёмки «Yeah, It’s Inosuke» — короткий метр, ${film.year}`}>
       Настоящая площадка, настоящая команда — и я в главной роли! Режиссёр {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Снимали в Вене в ноябре 2025-го: Миранда шла сквозь туман в Донау-Сити, Снейп — под аркадами Ратуши, а Иноскэ между дублями кутался в синий халат.
-    </Caption>
-  </section>
-
-  <section class="block">
-    <PhotoGrid cols={2}>
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-script.jpg" position="50% 16%" label="Тёма пишет сценарий" immich={12} />
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-reading.jpg" position="50% 0%" label="Тёма читает текст вслух" immich={12} />
-    </PhotoGrid>
-    <Caption title="Пишу">
-      Каждый скетч начинается с идеи — из книги, фильма или вашего комментария. Записываю от руки, а потом читаю реплики вслух: если не смешно произносить, не смешно и смотреть.
-    </Caption>
-  </section>
-
-  <section class="block">
-    <PhotoGrid cols={2}>
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-light.jpg" position="50% 42%" alt="Тёма у студийного света" label="Тёма ставит свет" immich={7} />
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-shooting.jpg" alt="Тёма с микрофоном и кольцевой лампой на съёмке" label="Тёма снимает дубль" immich={7} />
-    </PhotoGrid>
-    <Caption title="Снимаю">
-      Кольцевой свет, микрофон и зелёный фон — вся студия помещается в одной комнате. В кадре всегда один человек, просто он успевает переодеться.
-    </Caption>
-  </section>
-
-  <section class="block">
-    <PhotoGrid cols={3}>
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-snape-wig.jpg" position="50% 29%" label="Тёма в парике Снейпа" immich={6} />
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-dumbledore-beard.jpg" position="50% 32%" label="Тёма с бородой Дамблдора" immich={6} />
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-miranda.jpg" position="50% 25%" label="Тёма в образе Миранды" immich={6} />
-    </PhotoGrid>
-    <Caption title="Перевоплощаюсь">
-      Чёрный парик Снейпа, борода и колпак Дамблдора, белое каре и тёмные очки Миранды. Каждый костюм — маленький характер.
-    </Caption>
-  </section>
-
-  <section class="block">
-    <PhotoGrid cols={2}>
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-desk.jpg" position="50% 36%" alt="Тёма за рабочим столом у монитора" label="Тёма за монтажом" immich={8} />
-      <PhotoSlot ratio="4/3" src="assets/photos/bs-final.jpg" alt="Тёма: финальный кадр — коллаж из образов Снейпа" label="Тёма: финальный кадр" immich={6} />
-    </PhotoGrid>
-    <Caption title="Монтирую">
-      Самое волшебное происходит здесь: пять дублей со мной превращаются в разговор пяти разных людей. Сначала черновая сборка из лучших дублей, потом паузы, фоны и цвет, в конце — звук, красная обложка и субтитры.
     </Caption>
   </section>
 

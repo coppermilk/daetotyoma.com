@@ -12,7 +12,8 @@ import { SITE_URL } from '../lib/golinks';
 // Страница для профиля TikTok, живёт на link.daetotyoma.com (решение Тёмы: одна версия, без шапки и меню сайта — это не
 // «параллельный сайт», а список ссылок; на сайт ведёт кнопка «Сайт»). На основном домене /links/ редиректит сюда
 // (functions/links/index.js). Ссылки на сайт абсолютные: на поддомене корень — это сама страница.
-const avatar = resolveAsset('assets/avatar.jpg');
+// Аватар — тот же портрет, что в кружке на главной (решение Тёмы 23.11.2026: «наилучшую для этого места аву»).
+const avatar = resolveAsset('assets/photos/portrait.jpg');
 ---
 <BaseLayout
   title="Ссылки"
@@ -24,7 +25,7 @@ const avatar = resolveAsset('assets/avatar.jpg');
     <div class="avatar">
       <span class="ring"></span>
       <span class="ring-inner"></span>
-      <Image src={avatar} alt="Тёма — портрет в маске" widths={[240, 320]} sizes="160px" loading="eager" />
+      <Image src={avatar} alt="Тёма" widths={[240, 320]} sizes="160px" loading="eager" />
     </div>
     <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>да, это тёма!</HandNote>
     <p class="lead">Скетчи, фильм, Telegram и почта для сотрудничества — всё, где я есть, собрано ниже.</p>
