@@ -6,7 +6,7 @@
 // заметки людей (Тёма под паролем, письма на board@) помечены human=1, агент не напишет от имени человека или другой роли.
 // Входы: /api/board* под паролем (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками) и письмо на board@
 // (handleEmail → роль «почта»). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
-import { getRole, roleByName, mayAssign, mayTransition, LEVELS } from "./team.mjs";
+import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -228,7 +228,7 @@ export async function createNote(env, input, client) {
   // Роль автора: actor_id от доверенного вызова (Pages: пароль админки → admin, токен роли → её id, старый именованный токен → по имени).
   // Подпись ставит сервер: агент не напишет от имени человека или другой роли. Без роли — 403: на доске команды анонимов нет.
   const actor = await actorOf(env, input);
-  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки, токен роли или именованный токен MCP" } };
+  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } };
   if (actor.state === "paused") return { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""} — писать нельзя, пока Тёма не снимет паузу` } };
   if (actor.state === "fired") return { status: 401, body: { error: "Роль уволена" } };
   note.author = actor.kind === "owner" ? (cleanLine(input?.author, 60) || actor.name) : actor.name;
@@ -354,17 +354,15 @@ export async function setPlan(env, id, body) {
   return { status: 200, body: { note: await getNote(env, id) } };
 }
 
-/** Роль вызывающего: actor_id (id роли) или actor_name (подпись старого именованного токена MCP). */
+/** Роль вызывающего: actor_id (id роли). Входа по подписи (старые именованные токены MCP) больше нет. */
 async function actorOf(env, body) {
   const id = String(body?.actor_id ?? "").trim().toLowerCase();
-  if (id) return getRole(env, id);
-  const name = String(body?.actor_name ?? "").trim();
-  return name ? roleByName(env, name) : null;
+  return id ? getRole(env, id) : null;
 }
 /** Проверка роли для записи: нет роли — 403, пауза — 423, уволена — 401. */
 async function roleGate(env, body) {
   const actor = await actorOf(env, body);
-  if (!actor) return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки, токен роли или именованный токен MCP" } } };
+  if (!actor) return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } } };
   if (actor.state === "paused") return { error: { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""}` } } };
   if (actor.state === "fired") return { error: { status: 401, body: { error: "Роль уволена" } } };
   return { actor };

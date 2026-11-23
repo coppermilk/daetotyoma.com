@@ -88,7 +88,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице нужен `NODE_USE_ENV_PROXY=1`) ·
 `npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
-`npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, `MCP_TOKENS`, при желании `SOCIAL_URL`, `GO_URL`); воркеры —
+`npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL`; токены MCP — роли из «Команды»); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
 
 ## Документация

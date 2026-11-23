@@ -1,7 +1,7 @@
 // Команда (решение Тёмы 23.11.2026): доска — не базар, а система управления. Здесь роли и цепочка: кто кому ставит задачи, кто
 // принимает работу, кого можно поставить на паузу. Роль = запись в D1 (team_roles) со своим токеном: найм — одно действие в
 // админке (создаётся роль, выдаётся токен один раз), увольнение гасит токен сразу; секреты Cloudflare для этого не трогаются
-// (старые записи MCP_TOKENS остаются запасным входом). Люди и агенты изолированы: подпись на доске ставит сервер по роли, человек
+// (запасного входа по MCP_TOKENS больше нет, решение Тёмы 23.11.2026). Люди и агенты изолированы: подпись на доске ставит сервер по роли, человек
 // (Тёма под паролем, письмо на board@) помечен human=1, агент не может писать от имени человека или другой роли.
 // Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 
@@ -75,7 +75,7 @@ export async function getRole(env, id) {
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE id = ?").bind(String(id)).first();
   return shape(r);
 }
-/** Роль по имени-подписи (так входят старые именованные токены MCP_TOKENS: «директор» → director). Без учёта регистра. */
+/** Роль по имени-подписи (проверка, что подпись не занята). Без учёта регистра. Для входа не служит: вход только по токену. */
 export async function roleByName(env, name) {
   if (!name) return null;
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE lower(name) = lower(?)").bind(line(name, 60)).first();
@@ -234,7 +234,7 @@ export async function handleTeam(request, env, url, parts) {
   }
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    const role = body.token ? await whois(env, body.token) : body.name ? await roleByName(env, body.name) : null;
+    const role = body.token ? await whois(env, body.token) : null;
     return role ? json({ role }) : json({ error: "unknown" }, 404);
   }
   const id = String(sub).toLowerCase();

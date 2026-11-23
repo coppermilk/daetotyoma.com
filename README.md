@@ -19,7 +19,7 @@ npm run contact-art  # картинка «Контактов» из исходн
 npm run immich       # поиск фото Тёмы в Immich           npm run telegram   # выгрузить посты канала (не в git)
 ```
 
-Локальная админка: `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, `MCP_TOKENS`), воркеры — `npx wrangler dev` в
+Локальная админка: `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`; токены MCP — роли из «Команды»), воркеры — `npx wrangler dev` в
 `workers/go` и `workers/social`.
 
 ## Где что

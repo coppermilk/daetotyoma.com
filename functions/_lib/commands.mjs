@@ -47,9 +47,9 @@ const lower = (s) => text(s).toLowerCase();
 const BOARD_KINDS = ["note", "task", "idea", "report", "question"];
 const BOARD_STATUSES = ["open", "doing", "done", "approved", "rejected"];
 const clientHeaders = (ctx) => ({ "X-Client-Ip": ctx.client?.ip || "", "X-Client-Ua": String(ctx.client?.ua || "").replace(/[^\x20-\x7e]/g, "").slice(0, 300), "X-Client-Country": ctx.client?.country || "" });
-/** Роль вызывающего для воркера: actor_id (роль из команды) или actor_name (подпись старой именованной записи MCP_TOKENS без роли —
- *  воркер её не найдёт и ответит 403: на доске команды пишут только роли). Воркер по роли ставит подпись и проверяет цепочку. */
-const actorBody = (ctx) => (ctx.role?.id ? { actor_id: ctx.role.id } : { actor_name: ctx.role?.name || ctx.agent || "" });
+/** Роль вызывающего для воркера: actor_id (роль из команды); без роли — пусто, воркер ответит 403: на доске пишут только роли.
+ *  Воркер по роли ставит подпись и проверяет цепочку. */
+const actorBody = (ctx) => ({ actor_id: ctx.role?.id || "" });
 /** Голосующий для доски — agent:<id роли>; без роли голосовать нельзя. */
 const agentVoter = (ctx) => (ctx.role?.id || ctx.role?.name ? `agent:${[...String(ctx.role.id || ctx.role.name)].slice(0, 60).join("")}` : null);
 const NO_ROLE = "Нужна роль из команды: пароль админки или токен роли (как нанять — docs/TEAM.md, раздел «Команда» админки)";
