@@ -1,6 +1,6 @@
 // «Команда» в админке (решение Тёмы 23.11.2026): из задач доски — что для Тёмы, таймлайн (просрочено · сейчас · сегодня · завтра ·
 // на неделе · позже · сделано) и штат с числами за 30 дней, посчитанными системой, а не написанными в отчёте. Чистые функции
-// (bucketize, forOwner, teamLine) — для тестов и команды team; рендер — секции над лентой доски (board.mjs → boardHtml extra).
+// (bucketize, forOwner, teamLine) — для тестов и команды team; рендер — секции вида ?view=staff (board-http.mjs).
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 
@@ -93,7 +93,7 @@ export function teamLine(t) {
   return `команда: ${parts.join(" · ")}`;
 }
 
-// ---------- рендер секций страницы «Команда» (над лентой доски) ----------
+// ---------- рендер секций страницы «Команда» (вид «Таймлайн и штат») ----------
 
 const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id || "—";
 const dueText = (d, today) => (!d ? "" : d < today ? `<span class="down">срок ${esc(d)}</span>` : d === today ? "<b>сегодня</b>" : `до ${esc(d)}`);

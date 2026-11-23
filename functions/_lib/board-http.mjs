@@ -1,8 +1,9 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
 // статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|confirm|rotate>.
-// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), таймлайн и штат (?view=staff), лента (?view=feed или любой фильтр
-// ленты), архив (?view=archive); /archive-done — всё принятое в архив. Форматы json, txt, md, Atom — по-прежнему лента.
+// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), таймлайн и штат (?view=staff), архив (?view=archive); ленты в
+// браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
+// Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
 import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
@@ -18,9 +19,11 @@ const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-sr
 /** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
 const BACK = { board: "", archive: "?view=archive" };
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
-const VIEW_IDS = ["board", "staff", "feed", "archive"];
-/** Вид страницы: любой фильтр ленты (вид, статус, тег, исполнитель, архив…) — это лента; иначе ?view=, по умолчанию доска. */
-const viewOf = (url) => (FILTERS.some((k) => url.searchParams.get(k)) ? "feed" : VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : "board");
+const VIEW_IDS = ["board", "staff", "archive"];
+/** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
+const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
+/** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
+const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
 const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
 const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level"];
@@ -56,7 +59,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (fmt === "json") return respond(JSON.stringify({ ...data, links: { board: `${origin}${b.base}`, feed: `${origin}${b.base}/feed.xml`, mcp: `${origin}/mcp` } }, null, 1), "json");
     const t = await team();
     const roles = t?.roles || [], today = t?.timeline?.today || dayIn(Date.now());
-    return respond(boardHtml({ data, thread, filters: filtersOf(url), msg: url.searchParams.get("msg") || "", origin, canArchive: true, roles, today, extra: thread ? "" : viewsNav(b.base, "feed") }), "html");
+    return respond(boardHtml({ thread, msg: url.searchParams.get("msg") || "", canArchive: true, roles, today }), "html");
   };
   /** Доска, таймлайн со штатом и архив: задачи — одной выборкой (kind=task, до 500, с оценёнными вниз тоже), отдельной от ленты. */
   const view = async (which) => {
@@ -76,7 +79,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: url.searchParams.get("who") || "", archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head: PAGE_HEAD }), "html");
   };
@@ -166,9 +169,11 @@ export async function boardAdmin(request, env, url, sub = "") {
   // Чтение: тред или список
   if (id) {
     const r = await run("board", ctx, { id });
-    return r.ok && r.data?.note ? render(r.data, r.data) : fail("Нет такой заметки", 404);
+    if (r.ok && r.data?.note) return render(r.data, r.data);
+    // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
+    return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);
   }
-  if (fmt === "html" && viewOf(url) !== "feed") return view(viewOf(url));
+  if (fmt === "html") return view(viewOf(url));
   const r = await run("board", ctx, { ...filtersOf(url), limit: Number(url.searchParams.get("limit")) || 100, all: url.searchParams.get("all") === "1" });
   if (!r.ok) return fail(r.error, 502);
   return render(r.data, null);

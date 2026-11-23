@@ -124,8 +124,8 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", archived
 
 // ---------- разметка ----------
 
-/** Виды страницы «Команда»: доска · таймлайн и штат · лента · архив (с числом, если известно). */
-export const VIEWS = [["board", "Доска"], ["staff", "Таймлайн и штат"], ["feed", "Лента"], ["archive", "Архив"]];
+/** Виды страницы «Команда»: доска · таймлайн и штат · архив (с числом, если известно). Ленты нет (решение 23.11.2026). */
+export const VIEWS = [["board", "Доска"], ["staff", "Таймлайн и штат"], ["archive", "Архив"]];
 export const viewsNav = (base, active, archived = null) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name]) => `<a href="${base}${id === "board" ? "" : `?view=${id}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}${id === "archive" && archived != null ? ` (${archived})` : ""}</a>`).join("")}</nav>`;
 
 const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;

@@ -68,7 +68,7 @@
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
 | `https://daetotyoma.com/admin/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
 | `https://daetotyoma.com/dashboard` | 404: публичной доски нет (решение Тёмы 23.11.2026) |
-| `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — «Для Тёмы», «Таймлайн», «Штат» с ролями и лента |
+| `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Таймлайн и штат» с ролями, архив |
 | `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Версии» в админке сверяют их с отчётами NAS и Windows |

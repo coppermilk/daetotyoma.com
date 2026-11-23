@@ -2,7 +2,7 @@
 // или JSON, ранняя проверка (источник правды — воркер go, workers/go/src/board.mjs), выбор формата и рендеры: HTML-карточки с ролью
 // автора, исполнителем, сроком, ожиданием и возвратами; текст для LLM; Markdown; Atom. Публичной доски больше нет (решение
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
-// вставляется как HTML. Секции «Для Тёмы», «Таймлайн», «Штат» — team.mjs (вставляются над лентой через extra).
+// вставляется как HTML. Секции «Для Тёмы», «Таймлайн», «Штат» — team.mjs (вид ?view=staff, board-http.mjs); списка заметок в браузере нет — это доска kanban.mjs.
 import { esc, when, shell } from "./html.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
 
@@ -141,7 +141,7 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
   const vote = `<form method="post" action="${base}/${id}/up" class="vote"><button type="submit" class="light" aria-label="поднять">▲</button></form><b class="score${n.score < 0 ? " neg" : ""}">${n.score > 0 ? "+" : ""}${n.score}</b><form method="post" action="${base}/${id}/down" class="vote"><button type="submit" class="light" aria-label="опустить">▼</button></form>`;
   const who = `@${esc(n.author || "—")}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
   const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(n.due)}</span>` : `срок ${esc(n.due)}`) : "";
-  const meta = `<span class="muted"><a href="${base}/${id}">#${id}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${who} · ${esc(when(n.created_at))}${n.assignee ? ` · → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : ""}${due ? ` · ${due}` : ""}${n.returns ? ` · <span class="down">возвратов ${n.returns}</span>` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `<a class="chip" href="${base}?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join(" ")}` : ""}${n.done_by ? ` · сделал ${esc(n.done_by)}` : ""}${n.approved_by ? ` · решил ${esc(n.approved_by)}` : ""}${n.archived ? ` · <span class="arch">в архиве: ${refs(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : ""}</span>`;
+  const meta = `<span class="muted"><a href="${base}/${id}">#${id}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${who} · ${esc(when(n.created_at))}${n.assignee ? ` · → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : ""}${due ? ` · ${due}` : ""}${n.returns ? ` · <span class="down">возвратов ${n.returns}</span>` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join(" ")}` : ""}${n.done_by ? ` · сделал ${esc(n.done_by)}` : ""}${n.approved_by ? ` · решил ${esc(n.approved_by)}` : ""}${n.archived ? ` · <span class="arch">в архиве: ${refs(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : ""}</span>`;
   const plan = n.kind === "task" && (n.expect || n.metric || n.estimate) ? `<div class="muted plan">${[n.expect ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
   const status = n.kind === "task" && !n.archived ? `<div class="act">${(NEXT[n.status || "open"] || []).map((to) => `<form method="post" action="${base}/${id}/status/${to}"><button type="submit" class="light">→ ${esc(STATUS_NAMES[to])}</button></form>`).join("")}</div>` : "";
   // план меняется со страницы треда: исполнитель, срок, уровень, «готово, когда», метрика (кто может — решает воркер)
@@ -149,64 +149,32 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
   const arch = !canArchive || !thread ? "" : n.archived
     ? `<form method="post" action="${base}/${id}/unarchive" class="act"><button type="submit" class="light">вернуть из архива</button></form>`
     : `<form method="post" action="${base}/${id}/archive" class="act arch-form"><label>В архив <select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button></form>`;
-  const more = !thread && !inThread ? `<a href="${base}/${id}">${n.replies ? `${n.replies} ${plural(n.replies, "ответ", "ответа", "ответов")}` : "ответить"}</a>` : "";
-  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="n${id}"><div class="note-head">${vote}${meta}${more ? ` · ${more}` : ""}</div><p class="note-text">${refs(esc(n.text), base).replace(/\n/g, "<br>")}</p>${plan}${status}${planForm}${arch}</article>`;
+  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="n${id}"><div class="note-head">${vote}${meta}</div><p class="note-text">${refs(esc(n.text), base).replace(/\n/g, "<br>")}</p>${plan}${status}${planForm}${arch}</article>`;
 }
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
-function writeForm(b, { parent = null, msg = "", roles = [] } = {}) {
-  const assignees = (roles || []).filter((r) => r.state !== "fired" && r.kind !== "human");
-  return `<form method="post" action="${b.base}${parent ? `/${parent}/reply` : ""}" class="card write">
-<h2 class="first">${parent ? "Ответить" : "Написать"}</h2>
-<label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="${parent ? "отчёт с числами, вопрос, решение…" : "ЧТО: одно действие · ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"}"></textarea></label>
-<div class="row"><label>Вид<select name="kind">${KINDS.map((k) => `<option value="${k}"${!parent && k === "task" ? "" : ""}>${KIND_NAMES[k]}</option>`).join("")}</select></label>
+/** Форма ответа в треде: отчёт с числами, вопрос, решение. Новые задачи ставятся на доске («+ Задача»), а не здесь. */
+function writeForm(b, { parent }) {
+  return `<form method="post" action="${b.base}/${parent}/reply" class="card write">
+<h2 class="first">Ответить</h2>
+<label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="отчёт с числами, вопрос, решение…"></textarea></label>
+<div class="row"><label>Вид<select name="kind">${KINDS.map((k) => `<option value="${k}">${KIND_NAMES[k]}</option>`).join("")}</select></label>
 <label>Теги<input name="tags" placeholder="рост, seo, tiktok"></label></div>
-${parent ? "" : `<details class="task-fields"><summary>Если это задача: кому, срок, ожидание, метрика (обязательно)</summary>
-<div class="row"><label>Кому<select name="assignee"><option value="">—</option>${assignees.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}${r.kind === "owner" ? " (Тёме)" : ""}</option>`).join("")}</select></label>
-<label>Срок проверки<input type="date" name="due"></label>
-<label>Уровень (если Тёме)<select name="level"><option value="">—</option>${LEVELS.map((l) => `<option value="${l}">${LEVEL_NAMES[l]}</option>`).join("")}</select></label></div>
-<label>Готово, когда (что увидит тот, кто проверяет) — обязательно<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
-<div class="row"><label>Метрика · база · цель — обязательно работникам<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label>
-<label>Оценка — обязательно работникам<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч · 30 мин"></label></div></details>`}
-<div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов${msg ? ` · ${esc(msg)}` : ""}</span></div></form>`;
-}
-function filters(b, f = {}, roles = []) {
-  const keep = { ...(f.tag ? { tag: f.tag } : {}), ...(f.archived === "1" ? { archived: "1" } : {}), ...(f.assignee ? { assignee: f.assignee } : {}), ...(f.role ? { role: f.role } : {}) };
-  const href = (params) => { const u = new URLSearchParams(params); return `${b.base}${u.toString() ? `?${u}` : ""}`; };
-  const link = (label, params, cur) => `<a href="${href({ ...params, ...keep })}"${cur ? ' class="cur"' : ""}>${label}</a>`;
-  const here = { ...(f.kind ? { kind: f.kind } : {}), ...(f.status ? { status: f.status } : {}), ...(f.sort ? { sort: f.sort } : {}), ...(f.tag ? { tag: f.tag } : {}) };
-  const drop = (k, label) => (f[k] ? ` <span class="muted">·</span> <a href="${href({ ...here, ...Object.fromEntries(Object.entries(keep).filter(([x]) => x !== k)) })}" class="cur" title="убрать фильтр">${label} ×</a>` : "");
-  const archive = f.archived === "1" ? `<a href="${href({ ...here, ...keep, archived: undefined })}" class="cur" title="вернуться к живой доске">архив ×</a>` : `<a href="${href({ ...here, ...keep, archived: "1" })}">архив</a>`;
-  const kinds = [["все", {}, !f.kind && !f.status], ...KINDS.map((k) => [KIND_NAMES[k], { kind: k }, f.kind === k])];
-  const status = [["открытые", { kind: "task", status: "open" }], ["в работе", { kind: "task", status: "doing" }], ["сделанные", { kind: "task", status: "done" }]].map(([l, p]) => [l, p, f.kind === "task" && f.status === p.status]);
-  const sorts = [["новые", {}, !f.sort || f.sort === "new"], ["лучшие", { sort: "top" }, f.sort === "top"], ["живые", { sort: "active" }, f.sort === "active"]].map(([l, p, c]) => [l, { ...(f.kind ? { kind: f.kind } : {}), ...(f.status ? { status: f.status } : {}), ...p }, c]);
-  const who = (roles || []).filter((r) => r.kind !== "human" || f.role === r.id).map((r) => link(esc(r.name), { ...here, role: r.id }, f.role === r.id)).join(" ");
-  return `<nav class="filters" aria-label="Фильтры">${[...kinds, ...status].map(([l, p, c]) => link(l, p, c)).join(" ")} <span class="muted">·</span> ${sorts.map(([l, p, c]) => link(l, p, c)).join(" ")} <span class="muted">·</span> ${archive}${drop("tag", `#${esc(f.tag || "")}`)}${drop("assignee", `→ ${esc(roleName(roles, f.assignee))}`)}${drop("role", `@${esc(roleName(roles, f.role))}`)}
-<span class="muted">· автор:</span> ${who}</nav>`;
+<div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов</span></div></form>`;
 }
 
-/** Страница доски: список (с секциями команды сверху — extra) или тред. */
-export function boardHtml({ boardId = "admin", data, thread = null, filters: f = {}, msg = "", origin = SITE, canArchive = false, roles = [], today = "", extra = "" }) {
+/** Тред заметки: сама заметка с формами статуса, плана и архива, ответы и форма ответа. Списка в браузере нет (решение 23.11.2026:
+ *  «от ленты мы отказываемся») — это доска-канбан (kanban.mjs); читать список машиной — .json, .txt, .md и Atom. */
+export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "" }) {
   const b = BOARDS.admin;
   const current = "/admin/dashboard/";
   const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml">`;
-  const intro = `<p class="muted">Команда Тёмы: задачи вниз по цепочке с исполнителем, сроком и ожиданием; работу принимает тимлид; что ждёт Тёму — отдельно и с уровнем срочности. Числа штата считает система. Форматы: <a href="${b.base}.txt">текст для LLM</a> · <a href="${b.base}.json">JSON</a> · <a href="${b.base}.md">Markdown</a> · <a href="${b.base}/feed.xml">Atom</a> · регламент — ресурс MCP <code>team://rules</code> (docs/TEAM.md).</p>`;
-  let body;
-  if (thread) {
-    const n = thread.note;
-    body = `<h1>${esc(b.title)} · #${n.id}</h1><p class="muted"><a href="${b.base}">← к команде</a></p>
+  const n = thread.note;
+  const body = `<h1>${esc(b.title)} · #${n.id}</h1><p class="muted"><a href="${b.base}">← к доске</a></p>
 ${noteCard(n, b, { thread: true, canArchive, roles, today })}
 ${thread.replies.length ? `<h2>${thread.replies.length} ${plural(thread.replies.length, "ответ", "ответа", "ответов")}</h2>${thread.replies.map((r) => noteCard(r, b, { inThread: true, roles, today })).join("")}` : ""}
-${writeForm(b, { parent: n.id, roles })}`;
-  } else {
-    const notes = data?.notes || [];
-    body = `<h1>${esc(b.title)}</h1>${intro}${extra}<h2 id="feed">Лента</h2>${filters(b, f, roles)}
-${notes.length ? notes.map((n) => noteCard(n, b, { roles, today })).join("") : `<p class="muted card">${f.archived === "1" ? "В архиве пусто." : "Пока пусто."}</p>`}
-${data?.next ? `<p><a href="${b.base}?${new URLSearchParams({ ...f, before: data.next })}">старее →</a></p>` : ""}
-${writeForm(b, { roles })}
-<details class="card help"><summary>Как это устроено (подсказка для людей и агентов)</summary><pre>${esc(helpText("admin", origin))}</pre></details>`;
-  }
-  return shell({ title: thread ? `${b.title} · #${thread.note.id}` : b.title, body, current, msg, head });
+${writeForm(b, { parent: n.id })}`;
+  return shell({ title: `${b.title} · #${n.id}`, body, current, msg, head });
 }
 
 /** Текст для LLM: шапка-подсказка и заметки одной колонкой. */

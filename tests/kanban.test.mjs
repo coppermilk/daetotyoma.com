@@ -227,7 +227,7 @@ async function withBoard(notes, fn) {
   } finally { globalThis.fetch = real; }
 }
 
-test('страница «Команда»: доска по умолчанию, свой CSP со скриптом только с этого адреса, фильтр who, виды и старые адреса фильтров', async () => {
+test('страница «Команда»: доска по умолчанию, свой CSP со скриптом только с этого адреса, фильтр who, виды без ленты и старые адреса фильтров', async () => {
   const notes = [task({ status: 'open', assignee: 'marketer' }), task({ status: 'doing', assignee: 'admin' }), task({ status: 'open', assignee: null })];
   await withBoard(notes, async ({ hit, calls }) => {
     const res = await hit('');
@@ -243,7 +243,10 @@ test('страница «Команда»: доска по умолчанию, �
     const mine = await (await hit('?who=admin')).text();
     assert.ok(mine.includes('class="kb-f cur"') && mine.includes('data-who="admin"') && mine.split('class="kb-card ').length - 1 === 1, 'у активного чипа ссылка снимает фильтр');
     assert.ok(mine.includes('Архив (0)') && calls.some((c) => c.query?.get('archived') === '1'), 'число архива — отдельной выборкой');
-    assert.ok((await (await hit('?kind=task&assignee=marketer')).text()).includes('<h2 id="feed">Лента</h2>'), 'старые адреса с фильтрами ведут в ленту');
+    const legacy = await (await hit('?kind=task&assignee=marketer')).text();
+    assert.ok(legacy.includes('id="kb"') && legacy.includes('data-who="marketer"') && legacy.includes('class="kb-f cur"') && !legacy.includes('id="feed"'), 'ленты нет: старые адреса фильтров открывают доску, исполнитель — фильтром');
+    assert.ok((await (await hit('?view=feed')).text()).includes('id="kb"') && !html.includes('>Лента<') && !html.includes('view=feed'), 'вкладки «Лента» нет, ?view=feed открывает доску');
+    assert.ok((await (await hit('?archived=1&kind=task')).text()).includes('Задачи, убранные с доски'), 'старый адрес архива ведёт в архив');
     assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
     assert.ok((await (await hit('?view=staff')).text()).includes('Нанять роль'));
     assert.ok((await (await hit('.json', { headers: { accept: '*/*' } })).text()).includes('"notes"'), 'JSON ленты — как прежде');
@@ -302,6 +305,16 @@ test('всё принятое — в архив: только принятые, 
     assert.ok(calls.filter((c) => c.path.endsWith('/archive')).every((c) => c.body.reason === 'сделано' && c.body.archived === true));
     const html = await post('/archive-done?back=board');
     assert.ok(decodeURIComponent(html.headers.get('location')).includes('В архив: 0 из 0'));
+  });
+});
+
+test('тред несуществующей заметки: в браузере — на доску с сообщением (не петля на тот же адрес), машине — 404', async () => {
+  await withBoard([task({})], async ({ hit }) => {
+    const res = await hit('/999');
+    assert.equal(res.status, 303);
+    const to = new URL(res.headers.get('location'), 'https://daetotyoma.com');
+    assert.deepEqual([to.pathname, to.searchParams.get('msg')], ['/admin/dashboard', 'Нет такой заметки']);
+    assert.equal((await hit('/999.json', { headers: { accept: '*/*' } })).status, 404);
   });
 });
 
