@@ -95,7 +95,7 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}@med
 .write label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin:8px 0}.write .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.note .act form{display:inline}.help pre{font-size:12px;word-break:break-word}
 textarea{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);color:var(--ink);width:100%;min-width:0;resize:vertical}
 .chip.human{background:#E7F2EA;color:#2E7D4F;border-color:#2E7D4F}.chip.agent{background:#EEE9E1;color:var(--muted)}
-.tasks{list-style:none;margin:0 0 10px;padding:0}.tasks .task{padding:8px 0;border-bottom:1px solid var(--slot)}.tasks .task:last-child{border-bottom:0}.tasks .task.stale b{color:var(--red)}
+.tasks{list-style:none;margin:0 0 10px;padding:0}.tasks .task b,.tasks .task .muted,.note-text,.role .note-text{overflow-wrap:anywhere}.tasks .task{padding:8px 0;border-bottom:1px solid var(--slot)}.tasks .task:last-child{border-bottom:0}.tasks .task.stale b{color:var(--red)}
 .team-owner h3,.team-timeline h3{margin:14px 0 4px;font-size:15px}.team-staff .role .note-text{margin:6px 0}.plan-form{flex-wrap:wrap;gap:8px}.plan-form label{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}.plan-form input,.plan-form select{min-width:0}
 .task-fields{margin:8px 0}.task-fields summary{cursor:pointer;color:var(--muted)}
 @media(max-width:760px){form.row{grid-template-columns:1fr}.write .row{grid-template-columns:1fr}.plan-form label{flex-basis:100%}}

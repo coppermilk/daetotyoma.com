@@ -84,6 +84,19 @@ export function validate(input, board = "public") {
   if (!plan.ok) return plan;
   return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, level: null, expect: null, metric: null }) } };
 }
+/** Задача без срока, ожидания и метрики не создаётся (решение Тёмы 23.11.2026: доска должна толкать на продуктивность).
+ *  Работнику: due не раньше сегодня и не дальше MAX_DUE_DAYS, expect и metric обязательны. Тёме: expect обязателен (level — уровень срочности). */
+export const MAX_DUE_DAYS = 60;
+export function planNeeds(note, targetKind, today = new Date().toISOString().slice(0, 10)) {
+  if (!note.expect) return "У задачи нужно «ГОТОВО, КОГДА» (expect): что увидит тот, кто проверяет";
+  if (targetKind === "owner") return null;
+  if (!note.due) return `У задачи нужен срок проверки (due, ГГГГ-ММ-ДД, не дальше ${MAX_DUE_DAYS} дней): без срока задача не ставится`;
+  if (note.due < today) return `Срок проверки ${note.due} уже прошёл — поставьте дату не раньше ${today}`;
+  const max = new Date(Date.parse(today) + MAX_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  if (note.due > max) return `Срок проверки дальше ${MAX_DUE_DAYS} дней (${note.due}) — разбейте задачу: не дальше ${max}`;
+  if (!note.metric) return "У задачи нужна метрика · база · цель (metric): какое число сдвинется";
+  return null;
+}
 /** Поля плана задачи из входа: { ok, fields } или ошибка. Пустая строка — «очистить» (null), отсутствие поля — undefined (не трогать). */
 export function planFields(input) {
   const f = {};
@@ -203,6 +216,8 @@ export async function createNote(env, input, client) {
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — только тимлиду, тимлид — работникам, остальные — только Тёме (assignee: admin)` } };
     if (target.kind === "owner") { if (!note.level) note.level = "week"; } else note.level = null;
+    const need = planNeeds(note, target.kind);
+    if (need) return { status: 400, body: { error: need } };
     const allowedStatus = mayTransition(actor, { assignee: note.assignee, assignee_kind: target.kind, status: "open" }, note.status);
     if (note.status !== "open" && allowedStatus) return { status: 403, body: { error: allowedStatus } };
   }
@@ -302,6 +317,11 @@ export async function setPlan(env, id, body) {
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»` } };
     if (target.kind !== "owner") f.level = null; else if (f.level === undefined) f.level = "week";
   }
+  // итоговый план после правки не должен потерять срок, ожидание и метрику
+  const full = await env.DB.prepare("SELECT assignee, due, level, expect, metric FROM board_notes WHERE id = ?").bind(id).first();
+  const merged = { ...full, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) };
+  const targetKind = merged.assignee ? (await getRole(env, merged.assignee))?.kind : null;
+  if (targetKind) { const need = planNeeds(merged, targetKind); if (need) return { status: 400, body: { error: need } }; }
   const sets = [], args = [];
   for (const k of ["assignee", "due", "level", "expect", "metric"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
   if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, level, expect или metric" } };

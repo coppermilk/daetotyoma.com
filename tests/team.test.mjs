@@ -2,7 +2,7 @@
 // (functions/_lib/team.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketize, forOwner, teamLine, dayIn, teamSections, tokenHtml, BUCKETS } from '../functions/_lib/team.mjs';
+import { bucketize, forOwner, teamLine, dayIn, teamSections, tokenHtml, BUCKETS, STUCK_DAYS } from '../functions/_lib/team.mjs';
 import { SECTIONS } from '../functions/_lib/html.mjs';
 
 const NOW = Date.parse('2026-11-23T22:30:00Z'); // в Вене уже 23:30 23.11 — а в UTC ещё 22:30
@@ -23,7 +23,10 @@ test('bucketize: просрочено, сейчас, сегодня, завтр�
   const t = bucketize(tasks, NOW);
   assert.equal(t.today, '2026-11-23');
   assert.deepEqual(Object.fromEntries(Object.entries(t.buckets).map(([k, v]) => [k, v.map((x) => x.id)])), { overdue: [14, 1], now: [2], today: [3], tomorrow: [4], week: [5], later: [6, 7], done: [8] });
-  assert.deepEqual(t.counts, { overdue: 2, now: 1, today: 1, tomorrow: 1, week: 1, later: 2, done: 1 });
+  assert.deepEqual(t.counts, { overdue: 2, now: 1, today: 1, tomorrow: 1, week: 1, later: 2, done: 1, stuck: 0 });
+  const stuck = bucketize([task(2, { status: 'doing', due: '2026-11-25', updated_at: '2026-11-10T10:00:00Z' })], NOW);
+  assert.deepEqual([stuck.counts.stuck, stuck.buckets.now[0].stuck, stuck.buckets.now[0].age_days >= STUCK_DAYS], [1, true, true], 'в работе без движения дольше недели — застряла');
+  assert.match(teamLine({ timeline: stuck, owner: { counts: {} }, roles: [] }), /застряло 1/);
   assert.equal(t.buckets.today[0].title, 'задача 3', 'заголовок — первая строка без «ЧТО:»');
   assert.deepEqual(BUCKETS.map(([k]) => k), ['overdue', 'now', 'today', 'tomorrow', 'week', 'later', 'done']);
 });

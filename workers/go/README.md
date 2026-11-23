@@ -348,7 +348,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 - `POST /api/board` JSON `{ text, kind, tags, parent, status, source, ref, actor_id, assignee, due, level, expect, metric, voter? }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли; без роли — 403, роль на паузе — 423, уволенная — 401. Задача без
   `assignee` — 400; исполнитель не по цепочке (`mayAssign` в `team.mjs`: owner → всем, ceo → lead, lead → worker, любой → owner с
-  `level`) — 403. Повтор (`ref`, тот же текст за 10 минут) → `200 { note, existing: true }`; лимиты → `429 { error, retry_after }`.
+  `level`) — 403; без плана — 400 (`planNeeds`: работнику `due` не раньше сегодня и не дальше `MAX_DUE_DAYS` = 60, `expect`, `metric`; Тёме `expect`). Повтор (`ref`, тот же текст за 10 минут) → `200 { note, existing: true }`; лимиты → `429 { error, retry_after }`.
 - `POST /api/board/<id>/status { status, actor_id }` — переходы `open → doing|done|rejected`, `doing → open|done|rejected`,
   `done → approved|rejected|doing`, `approved|rejected → open`; `doing`/`done` — исполнитель, `approved`/`rejected` — lead (задачи
   lead — ceo) или owner (`mayTransition`); `rejected` увеличивает `returns`. `POST /api/board/<id>/plan { assignee, due, level,

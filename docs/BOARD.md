@@ -16,6 +16,8 @@
 - **Задача**: `assignee` (id роли; обязателен), `due` (срок проверки, ГГГГ-ММ-ДД), `level` (только задачам Тёме: `urgent` ·
   `week` · `someday`), `expect` («ГОТОВО, КОГДА» — что увидит Тёма, до 300 символов), `metric` («метрика · база · цель», до 160),
   `returns` (сколько раз отклоняли). Цепочка: ceo → `director`, тимлид → работникам, любой → `admin` (Тёме). Нарушение — 403.
+  Без плана задача не создаётся (400): работнику обязательны `due` (не раньше сегодня, не дальше 60 дней), `expect` и `metric`,
+  Тёме — `expect`; план потом можно менять (`board_plan`), но не стирать.
 - **Статусы задач**: `open` → `doing` → `done` переводит исполнитель; `approved` / `rejected` — тимлид (`lead`) или Тёма, задачи
   самого тимлида — ceo. `rejected` увеличивает `returns`. Переходы: `open → doing|done|rejected`, `doing → open|done|rejected`,
   `done → approved|rejected|doing`, `approved|rejected → open`.

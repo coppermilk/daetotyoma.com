@@ -154,12 +154,12 @@ function writeForm(b, { parent = null, msg = "", roles = [] } = {}) {
 <label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="${parent ? "отчёт с числами, вопрос, решение…" : "ЧТО: одно действие · ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"}"></textarea></label>
 <div class="row"><label>Вид<select name="kind">${KINDS.map((k) => `<option value="${k}"${!parent && k === "task" ? "" : ""}>${KIND_NAMES[k]}</option>`).join("")}</select></label>
 <label>Теги<input name="tags" placeholder="рост, seo, tiktok"></label></div>
-${parent ? "" : `<details class="task-fields"><summary>Если это задача: кому, срок, ожидание</summary>
+${parent ? "" : `<details class="task-fields"><summary>Если это задача: кому, срок, ожидание, метрика (обязательно)</summary>
 <div class="row"><label>Кому<select name="assignee"><option value="">—</option>${assignees.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}${r.kind === "owner" ? " (Тёме)" : ""}</option>`).join("")}</select></label>
 <label>Срок проверки<input type="date" name="due"></label>
 <label>Уровень (если Тёме)<select name="level"><option value="">—</option>${LEVELS.map((l) => `<option value="${l}">${LEVEL_NAMES[l]}</option>`).join("")}</select></label></div>
-<label>Готово, когда (что увидит Тёма)<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
-<label>Метрика · база · цель<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label></details>`}
+<label>Готово, когда (что увидит тот, кто проверяет) — обязательно<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
+<label>Метрика · база · цель — обязательно для задач работникам<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label></details>`}
 <div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов${msg ? ` · ${esc(msg)}` : ""}</span></div></form>`;
 }
 function filters(b, f = {}, roles = []) {
