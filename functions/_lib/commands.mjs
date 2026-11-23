@@ -204,9 +204,9 @@ export const COMMANDS = [
   },
   {
     name: "version_report", title: "Сообщить версию проекта", scope: "write",
-    description: "Записать отчёт о состоянии проекта (так NAS и Windows из minion2 сообщают о себе после деплоя, отката и раз в день): project — id из data/projects.json или новый, event — deploy, rollback, heartbeat, start, stop, error; ok; commit (sha), prev_commit, image, version, branch, message (одной строкой — что сделал скрипт), details (любой JSON: контейнеры, причина), started_at, finished_at. Снаружи — PUT /admin/versions/<project> с ключом X-Board-Key.",
+    description: "Записать отчёт о состоянии проекта (так NAS и Windows из minion2 сообщают о себе после деплоя, отката и раз в день): project — id из data/projects.json или новый, event — deploy, rollback, heartbeat, start, stop, error, heal (контейнеры упали и подняты заново); ok; commit (sha), prev_commit, image, version, branch, message (одной строкой — что сделал скрипт), details (любой JSON: контейнеры, причина), started_at, finished_at. Снаружи — PUT /admin/versions/<project> с ключом X-Board-Key.",
     input: { type: "object", required: ["project"], properties: {
-      project: { type: "string" }, host: { type: "string" }, event: { type: "string", enum: ["deploy", "rollback", "heartbeat", "start", "stop", "error"], default: "heartbeat" }, ok: { type: "boolean" },
+      project: { type: "string" }, host: { type: "string" }, event: { type: "string", enum: ["deploy", "rollback", "heartbeat", "start", "stop", "error", "heal"], default: "heartbeat" }, ok: { type: "boolean" },
       commit: { type: "string" }, prev_commit: { type: "string" }, image: { type: "string" }, version: { type: "string" }, branch: { type: "string" }, message: { type: "string" }, details: {}, started_at: { type: "string" }, finished_at: { type: "string" },
     } },
     run: async (ctx, input = {}) => {

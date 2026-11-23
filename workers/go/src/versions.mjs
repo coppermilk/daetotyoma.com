@@ -10,7 +10,7 @@ export const VERSIONS_SCHEMA = [
     started_at TEXT, finished_at TEXT, reported_at TEXT NOT NULL, client_ip TEXT)`,
   "CREATE INDEX IF NOT EXISTS versions_project ON versions (project, id)",
 ];
-export const EVENTS = ["deploy", "rollback", "heartbeat", "start", "stop", "error"];
+export const EVENTS = ["deploy", "rollback", "heartbeat", "start", "stop", "error", "heal"]; // heal — контейнеры упали и подняты заново
 export const HISTORY_PER_PROJECT = 50;
 export const LIMITS = { project: 40, host: 60, commit: 64, image: 200, version: 60, branch: 80, message: 500, details: 4000 };
 

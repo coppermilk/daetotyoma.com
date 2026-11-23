@@ -5,7 +5,7 @@ import { esc, fmtN, when, page, ARROW } from "./html.mjs";
 
 // Список проектов — data/projects.json, в функции попадает через сборку (/admin/data.json → projects), как остальные данные админки
 export const DEFAULT_HEARTBEAT_HOURS = 36;
-const EVENT_NAMES = { deploy: "деплой", rollback: "откат", heartbeat: "жив", start: "запуск", stop: "остановка", error: "ошибка" };
+const EVENT_NAMES = { deploy: "деплой", rollback: "откат", heartbeat: "жив", start: "запуск", stop: "остановка", error: "ошибка", heal: "самолечение" };
 
 const short = (sha) => (sha ? String(sha).slice(0, 7) : "—");
 const hours = (iso, now) => (iso ? (now - Date.parse(iso)) / 3_600_000 : Infinity);
