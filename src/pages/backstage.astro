@@ -22,21 +22,20 @@ const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
     <div class="showcase">
       <div class="col">
         <PhotoSlot ratio="4/3" src="assets/photos/bs-film-miranda.jpg" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" sizes={SIZES} loading="eager" immich={3} />
-        <PhotoSlot ratio="4/3" src="assets/photos/ac-team.jpg" alt="Тёма и команда на съёмках" label="Тёма и команда" sizes={SIZES} immich={5} />
-        <PhotoSlot ratio="4/3" src="assets/photos/bs-makeup.jpg" position="50% 0%" alt="Тёма в кожаной куртке, гримёр подносит кисть к его щеке" label="Тёма в гриме перед дублем" sizes={SIZES} immich={4} />
+        <PhotoSlot ratio="4/3" src="assets/photos/bs-film-robe.jpg" position="40% 30%" alt="Тёма в костюме Иноскэ и синем халате между дублями" label="Тёма между дублями" sizes={SIZES} immich={4} />
       </div>
       <div class="col drop">
         <PhotoSlot ratio="3/4" src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" sizes={SIZES} loading="eager" immich={3} />
-        <PhotoSlot ratio="4/3" src="assets/photos/bs-film-robe.jpg" position="40% 30%" alt="Тёма в костюме Иноскэ и синем халате между дублями" label="Тёма между дублями" sizes={SIZES} immich={4} />
       </div>
+      <PhotoSlot class="wide" ratio="16/9" src="assets/photos/ac-team.jpg" position="50% 42%" alt="Тёма и команда на съёмках" label="Тёма и команда" sizes="(max-width: 1248px) 100vw, 1200px" immich={5} />
     </div>
     <Caption size="lg" width={900} title={`Съёмки «Yeah, It’s Inosuke» — короткий метр, ${film.year}`}>
       Настоящая площадка, настоящая команда — и я в главной роли! Режиссёр {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Снимали в Вене в ноябре 2025-го: Миранда шла сквозь туман в Донау-Сити, Снейп — под аркадами Ратуши, а Иноскэ между дублями кутался в синий халат.
     </Caption>
   </section>
 
-  <Cta title="Нужен человек, который сам придумает, снимет и смонтирует?" href="/contact/" label="Написать мне" size="md" lead="text">
-    Это я. Расскажите, что нужно снять, — вернусь с идеей.
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
+    Для сотрудничества и предложений.
   </Cta>
 </BaseLayout>
 
@@ -45,6 +44,7 @@ const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
   .showcase { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
   .col { display: grid; gap: 32px; min-width: 0; }
   .col.drop { margin-top: 88px; }
+  .showcase > :global(.wide) { grid-column: 1 / -1; }
   @media (max-width: 700px) {
     .block { gap: 28px; margin: 16px 0 48px; }
     .showcase { grid-template-columns: minmax(0, 1fr); gap: 16px; }
