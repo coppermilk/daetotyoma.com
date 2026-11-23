@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { kanban, kanbanInner, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, COLUMNS, MOVES } from '../functions/_lib/kanban.mjs';
+import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, COLUMNS, MOVES } from '../functions/_lib/kanban.mjs';
 import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
@@ -72,6 +72,27 @@ test('исполнитель: фильтр по роли и «без испол�
   assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'marketer' }).counts.open, 2);
   assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'none' }).counts.open, 1);
   assert.equal(kanban(t, { now: NOW, roles: ROLES, who: 'admin' }).columns[3].cards.length, 1, 'фильтр действует и на «Сделано»');
+});
+
+test('старые исполнители словом: «админ» и «Admin» узнаются как роль, незнакомое слово — без исполнителя, без списка ролей — как есть', () => {
+  const R = ROLES.map((r) => (r.id === 'admin' ? { ...r, name: 'админ' } : r)); // как на проде: роль admin называется «админ»
+  assert.deepEqual(['admin', 'админ', 'Admin', ' Директор ', 'qwerty', '', null].map((v) => resolveAssignee(v, R).id), ['admin', 'admin', 'admin', 'director', null, null, null]);
+  assert.equal(resolveAssignee('qwerty', R).legacy, 'qwerty');
+  assert.deepEqual(resolveAssignee('админ', []), { id: 'админ', legacy: '' }, 'воркер не ответил — не гадаем');
+  const k = kanban([task({ assignee: 'админ' }), task({ assignee: 'admin' }), task({ assignee: 'qwerty' })], { now: NOW, roles: R });
+  assert.deepEqual(k.people, [{ id: 'admin', name: 'админ', count: 2 }], 'одна роль — один тег, а не два «админ»');
+  assert.equal(k.unassigned, 1);
+  assert.equal(kanban([task({ assignee: 'админ' })], { now: NOW, roles: R, who: 'admin' }).counts.open, 1);
+  const html = kanbanInner({ k, roles: R });
+  assert.ok(html.includes('title="в задаче записано: qwerty"') && html.includes('>назначить</button>'));
+});
+
+test('смена исполнителя просит недостающий план: у старой задачи нет «готово, когда» — поле обязательно, есть — не спрашиваем', () => {
+  const bare = kanbanInner({ k: kanban([task({ assignee: null })], { now: NOW, roles: ROLES }), roles: ROLES });
+  assert.ok(/name="expect" maxlength="300" required/.test(bare) && bare.includes('name="due"') && bare.includes('name="metric"') && bare.includes('name="estimate"'), 'не хватает всего — просим всё');
+  const full = kanbanInner({ k: kanban([task({ expect: 'вышел', due: '2026-12-01', metric: 'м', estimate: '2 прогона' })], { now: NOW, roles: ROLES }), roles: ROLES });
+  const form = full.match(/<form[^>]*\/plan\?back=board"[^>]*>.*?<\/form>/s)[0];
+  assert.ok(!form.includes('name="expect"') && !form.includes('name="due"') && !form.includes('name="metric"') && form.includes('>сменить</button>'));
 });
 
 test('кнопки перехода — подмножество машины переходов воркера; перетаскивание — только в соседние по NEXT статусы', () => {

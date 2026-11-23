@@ -45,6 +45,17 @@ export function priorityOf(n, today) {
 }
 
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
+/** Исполнитель задачи как роль. У старых задач (до правила «исполнитель — id роли») он записан словом: «админ», «Admin» — такое
+ *  узнаём по id или имени роли без учёта регистра; что не узнали — считается «без исполнителя» (legacy хранит слово, чтобы
+ *  показать его на карточке). Пока список ролей не получен (воркер не ответил), значение берём как есть. */
+export function resolveAssignee(value, roles = []) {
+  const a = String(value ?? "").trim();
+  if (!a) return { id: null, legacy: "" };
+  if (!roles.length) return { id: a, legacy: "" };
+  const low = a.toLowerCase();
+  const hit = roles.find((r) => r.id === a) || roles.find((r) => r.id.toLowerCase() === low || String(r.name).toLowerCase() === low);
+  return hit ? { id: hit.id, legacy: "" } : { id: null, legacy: a };
+}
 
 /**
  * Задачи доски → колонки канбана. Только задачи (kind=task) вне архива. «Сделано» — принятые за последние DONE_DAYS дней (остальные
@@ -61,15 +72,16 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "" } = {}) {
     if (n.kind !== "task" || n.archived) continue;
     const status = n.status || "open", col = byStatus(status);
     if (!col) continue;
+    const who1 = resolveAssignee(n.assignee, roles);
     if (status === "approved") approvedAll++;
-    else if (n.assignee) people.set(n.assignee, (people.get(n.assignee) || 0) + 1);
+    else if (who1.id) people.set(who1.id, (people.get(who1.id) || 0) + 1);
     else unassigned++;
-    if (who === "none" ? n.assignee : who && n.assignee !== who) continue;
+    if (who === "none" ? who1.id : who && who1.id !== who) continue;
     if (status === "approved" && String(n.updated_at || "") < doneSince) { hiddenDone++; continue; }
     const age = Math.max(0, Math.floor((now - Date.parse(n.updated_at || n.created_at)) / 86_400_000));
     col.cards.push({
       id: n.id, title: titleOf(n.text), details: detailsOf(n.text), status, column: col.id, priority: priorityOf(n, today),
-      assignee: n.assignee || null, assignee_name: n.assignee ? roleName(roles, n.assignee) : "", level: LEVELS.includes(n.level) ? n.level : null,
+      assignee: who1.id, assignee_name: who1.id ? roleName(roles, who1.id) : "", legacy: who1.legacy, level: LEVELS.includes(n.level) ? n.level : null,
       due: n.due || null, overdue: !!n.due && n.due < today && status !== "approved",
       expect: n.expect || null, metric: n.metric || null, estimate: n.estimate || null, returns: n.returns || 0, replies: n.replies || 0,
       human: !!n.human, author: n.author || "", age_days: age, stuck: status === "doing" && age >= STUCK_DAYS, updated_at: n.updated_at || n.created_at,
@@ -101,8 +113,16 @@ function cardHtml(c, { base, roles }) {
   const plan = [c.expect ? `готово, когда: ${esc(c.expect)}` : "", c.metric ? `метрика: ${esc(c.metric)}` : "", c.estimate ? `оценка: ${esc(c.estimate)}` : ""].filter(Boolean);
   const who = c.assignee
     ? `<span class="who">→ ${esc(c.assignee_name)}</span>`
-    : '<span class="who none">без исполнителя</span>';
-  const reassign = `<details class="kb-who"><summary>${who}</summary>${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label><button type="submit" class="light">сменить</button>`, "kb-inline")}</details>`;
+    : `<span class="who none"${c.legacy ? ` title="в задаче записано: ${esc(c.legacy)}"` : ""}>без исполнителя</span>`;
+  // Воркер проверяет итоговый план после правки: у старых задач часто нет «готово, когда», срока, метрики и оценки — недостающее
+  // просим здесь же, иначе исполнителя не назначить (работнику нужны все четыре, Тёме — только «готово, когда»)
+  const missing = [
+    c.expect ? "" : '<label class="grow">Готово, когда (обязательно)<input name="expect" maxlength="300" required placeholder="что увидит тот, кто проверяет"></label>',
+    c.due ? "" : '<label>Срок (работнику)<input type="date" name="due"></label>',
+    c.metric ? "" : '<label>Метрика (работнику)<input name="metric" maxlength="160" placeholder="метрика · база · цель"></label>',
+    c.estimate ? "" : '<label>Оценка (работнику)<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label>',
+  ].join("");
+  const reassign = `<details class="kb-who"><summary>${who}</summary>${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit" class="light">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой в той же колонке — тоже
   const at = COLUMNS.findIndex((x) => x.id === c.column);
   const arrow = (s) => { const i = COLUMNS.findIndex((x) => x.drop === s); return i < 0 || i === at ? ["", ""] : i < at ? ["← ", ""] : ["", " →"]; };
@@ -185,7 +205,7 @@ export const KANBAN_CSS = `
 .kb-meta{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.kb-meta .kb-who{display:inline}
 .kb-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.kb-act form{display:inline}
 .kb-mv{padding:6px 10px;font-size:12px;letter-spacing:.04em;min-height:32px}.kb-mv.mv-approved{background:var(--good)}.kb-mv.mv-rejected{background:transparent;color:var(--red);box-shadow:inset 0 0 0 2px var(--red)}.kb-mv.mv-rejected:hover{background:var(--red);color:#fff}.kb-mv.mv-open{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.kb-mv.mv-open:hover{background:var(--ink);color:#fff}
-.kb-inline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.kb-inline label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}.kb-inline select,.kb-inline input{padding:4px 6px;font-size:14px;min-height:0;width:auto;flex:1 1 120px}
+.kb-inline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.kb-inline label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}.kb-inline select,.kb-inline input{padding:4px 6px;font-size:14px;min-height:0;width:auto;flex:1 1 120px}.kb-inline label.grow{flex:1 1 100%}.kb-inline label.grow input{flex:1 1 auto}
 .kb-bulk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:0 0 8px}.kb-status{margin:14px 0 0;line-height:1.6}.kb-arc{margin:10px 0}
 @media(max-width:1000px){.kb-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.kb-new .row{grid-template-columns:1fr}}
