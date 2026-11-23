@@ -364,7 +364,7 @@ GET/PUT/POST/заголовков/вебхуков и форматы чтени�
 
 ## Версии проектов
 
-Таблица `versions` в D1: отчёты о состоянии проектов (`project`, `host`, `event` — deploy, rollback, heartbeat, start, stop, error;
+Таблица `versions` в D1: отчёты о состоянии проектов (`project`, `host`, `event` — deploy, rollback, heartbeat, start, stop, error, heal (контейнеры упали и подняты заново);
 `ok`, `commit_sha`, `prev_commit`, `image`, `version`, `branch`, `message`, `details` JSON, `started_at`, `finished_at`, `reported_at`),
 на проект хранится 50 последних. `GET /api/versions` — последняя запись по каждому проекту плюс последний деплой или откат;
 `GET /api/versions/<project>?limit=` — история; `PUT|POST /api/versions/<project>` с JSON отчёта — запись (доступ как у остальных
