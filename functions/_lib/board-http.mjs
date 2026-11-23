@@ -48,7 +48,9 @@ export async function boardAdmin(request, env, url, sub = "") {
     return respond(boardHtml({ data, thread, filters: filtersOf(url), msg: url.searchParams.get("msg") || "", origin, canArchive: true, roles, today, extra }), "html");
   };
   const outcome = (r, what) => {
-    if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /символов|Нужен|Нет такой|JSON|можно только|Статус|роли|цепочк|исполнител|паузе|ГГГГ/.test(r.error) ? 400 : 502);
+    // Статус ответа: лимит — 429, не ответил сам воркер — 502 (Cloudflare подменяет тело 502 своим «error code: 502», поэтому туда
+    // попадает только настоящая недоступность воркера), пауза роли — 423, всё остальное (правила доски и цепочки) — 400 с текстом
+    if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /паузе/.test(r.error) ? 423 : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error ? 502 : 400);
     const n = r.data.note, link = `${origin}${b.base}/${n.id}`;
     if (fmt === "html") return redirect(`${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`);
     return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });

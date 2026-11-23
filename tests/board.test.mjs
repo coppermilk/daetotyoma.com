@@ -216,6 +216,11 @@ test('доска команды в браузере: запись от адми�
   assert.equal((await hit('/72/archive', { method: 'GET' })).status, 303, 'GET в архив не убирает');
   assert.equal(calls.length, before);
 
+  // ошибка правила от воркера — 400 с текстом, а не 502 (Cloudflare подменяет тело 502 своим)
+  globalThis.fetch = (realGo => async (input, init = {}) => { const u = new URL(String(input)); if ((init.method || 'GET') === 'POST' && u.pathname === '/api/board' && JSON.parse(init.body).text === 'без плана') return json({ error: 'У задачи нужно «ГОТОВО, КОГДА» (expect)' }, 400); return realGo(input, init); })(globalThis.fetch);
+  const noPlan = await hit('', { method: 'POST', body: JSON.stringify({ text: 'без плана', kind: 'task', assignee: 'marketer' }), headers: { 'content-type': 'application/json', accept: 'application/json' } });
+  assert.equal(noPlan.status, 400);
+  assert.match((await noPlan.json()).error, /ГОТОВО, КОГДА/);
   const bad = await hit('', form({ text: 'задача', kind: 'task', due: 'завтра' }));
   assert.ok(decodeURIComponent(bad.headers.get('location')).includes('ГГГГ-ММ-ДД'), 'ошибка проверки — сообщением на странице');
   assert.equal(calls.length, before, 'до воркера не дошло');
