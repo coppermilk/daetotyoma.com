@@ -2,7 +2,8 @@
 // (workers/go/src/board.mjs). База — в памяти, через node:sqlite; если его нет в этой версии Node, тесты пропускаются. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive } from '../workers/go/src/board.mjs';
+import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan } from '../workers/go/src/board.mjs';
+import { TEAM_SCHEMA, seedTeam, hire, whois, setState, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash } from '../workers/go/src/team.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -21,19 +22,26 @@ function d1() {
 /** Та же последовательность, что ensureSchema воркера: таблицы, потом ALTER на каждую позднюю колонку (повтор молча пропускается). */
 async function freshEnv() {
   const env = { DB: d1() };
-  await env.DB.batch(BOARD_SCHEMA.map((s) => env.DB.prepare(s)));
+  await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA].map((s) => env.DB.prepare(s)));
   for (let pass = 0; pass < 2; pass++) for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  await seedTeam(env);
   return env;
 }
 const AGENT = { ip: '', ua: '', country: null, voter: 'agent:маркетолог' };
 const DIRECTOR = { ip: '', ua: '', country: null, voter: 'agent:директор' };
-const post = async (env, fields) => (await createNote(env, { board: 'admin', author: 'маркетолог', ...fields }, AGENT)).body.note;
+// Пишет тимлид (роль director): задачи — работнику marketer, если не сказано иначе; заметки других видов — без исполнителя
+const post = async (env, fields) => {
+  const r = await createNote(env, { board: 'admin', actor_id: 'director', ...(fields.kind === 'task' && fields.assignee === undefined ? { assignee: 'marketer' } : {}), ...fields }, DIRECTOR);
+  if (!r.body.note) throw new Error(`post: ${r.status} ${r.body.error}`);
+  return r.body.note;
+};
 const ids = async (env, params) => (await listNotes(env, new URLSearchParams({ board: 'admin', ...params }))).notes.map((n) => n.id).sort((a, b) => a - b);
 
 test('схема: поздние колонки архива добавляются к старой таблице, повторный ALTER не мешает', { skip }, async () => {
   const env = await freshEnv();
   const cols = (await env.DB.prepare('PRAGMA table_info(board_notes)').all()).results.map((c) => c.name);
-  for (const c of ['archived_at', 'archived_by', 'archive_note']) assert.ok(cols.includes(c), c);
+  for (const c of ['archived_at', 'archived_by', 'archive_note', 'role', 'human', 'due', 'level', 'expect', 'metric', 'returns']) assert.ok(cols.includes(c), c);
+  assert.equal((await getRole(env, 'director')).kind, 'lead', 'начальный состав посеян');
 });
 
 test('список: фильтр по целому тегу на настоящем SQL', { skip }, async () => {
@@ -54,12 +62,12 @@ test('архив: с причиной уходит из списка, тред �
   const reply = await post(env, { text: 'отчёт по старой задаче', kind: 'report', parent: old.id });
   assert.deepEqual([old.archived, old.archive_note], [false, null]);
 
-  assert.equal((await archive(env, old.id, { board: 'admin' }, DIRECTOR)).status, 400, 'без причины в архив нельзя');
-  assert.equal((await archive(env, reply.id, { reason: 'дубль', board: 'admin' }, DIRECTOR)).status, 400, 'ответ отдельно не архивируется');
-  assert.equal((await archive(env, old.id, { reason: 'сделано', board: 'public' }, DIRECTOR)).status, 404, 'с чужой доски заметку не тронуть');
-  assert.equal((await archive(env, 9999, { reason: 'сделано' }, DIRECTOR)).status, 404);
+  assert.equal((await archive(env, old.id, { board: 'admin', actor_id: 'director' }, DIRECTOR)).status, 400, 'без причины в архив нельзя');
+  assert.equal((await archive(env, reply.id, { reason: 'дубль', board: 'admin', actor_id: 'director' }, DIRECTOR)).status, 400, 'ответ отдельно не архивируется');
+  assert.equal((await archive(env, old.id, { reason: 'сделано', board: 'public', actor_id: 'director' }, DIRECTOR)).status, 404, 'с чужой доски заметку не тронуть');
+  assert.equal((await archive(env, 9999, { reason: 'сделано', actor_id: 'director' }, DIRECTOR)).status, 404);
 
-  const done = await archive(env, old.id, { reason: `  заменена → #${fresh.id}  `, board: 'admin' }, DIRECTOR);
+  const done = await archive(env, old.id, { reason: `  заменена → #${fresh.id}  `, board: 'admin', actor_id: 'director' }, DIRECTOR);
   assert.equal(done.status, 200);
   assert.deepEqual([done.body.note.archived, done.body.note.archive_note, done.body.note.archived_by], [true, `заменена → #${fresh.id}`, 'директор']);
   assert.ok(done.body.note.archived_at);
@@ -72,7 +80,93 @@ test('архив: с причиной уходит из списка, тред �
   assert.deepEqual([t.note.archived, t.replies.length], [true, 1], 'тред архивной заметки открывается с ответами');
   assert.deepEqual((await listNotes(env, new URLSearchParams({ board: 'admin', parent: String(old.id) }))).notes.map((n) => n.id), [reply.id], 'ответы архивной заметки читаются');
 
-  const back = await archive(env, old.id, { archived: false, board: 'admin' }, DIRECTOR);
+  const back = await archive(env, old.id, { archived: false, board: 'admin', actor_id: 'director' }, DIRECTOR);
   assert.deepEqual([back.body.note.archived, back.body.note.archive_note, back.body.note.archived_by, back.body.note.archived_at], [false, null, null, null]);
   assert.deepEqual(await ids(env, {}), [old.id, fresh.id]);
+});
+
+test('команда: цепочка — кто кому ставит задачи, кто переводит статусы, кто принимает', { skip }, async () => {
+  const env = await freshEnv();
+  const by = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
+  const post = (actor, fields) => createNote(env, { board: 'admin', actor_id: actor, ...fields }, by(actor));
+  // анонимов нет, публичной доски нет
+  assert.equal((await createNote(env, { board: 'admin', text: 'без роли', author: 'кто-то' }, by('x'))).status, 403);
+  assert.equal((await createNote(env, { board: 'public', text: 'публичная', actor_id: 'admin' }, by('admin'))).status, 410);
+  // задача без исполнителя — нельзя; ceo работнику — нельзя; ceo тимлиду — можно; работник Тёме — можно, уровень по умолчанию «на неделе»
+  assert.match((await post('ceo', { text: 'ЧТО: задача', kind: 'task' })).body.error, /исполнитель/);
+  assert.equal((await post('ceo', { text: 'ЧТО: задача', kind: 'task', assignee: 'marketer' })).status, 403);
+  const lead = (await post('ceo', { text: 'ЧТО: узкое место недели', kind: 'task', assignee: 'director', due: '2026-11-28', expect: 'ГОТОВО, КОГДА: отчёт с числом', metric: 'письма · 3 · 6 · 28.11' })).body.note;
+  assert.deepEqual([lead.role, lead.author, lead.assignee, lead.due, lead.level, lead.expect, lead.human], ['ceo', 'ceo', 'director', '2026-11-28', null, 'ГОТОВО, КОГДА: отчёт с числом', false]);
+  const own = (await post('marketer', { text: 'для Тёмы: добавить BOARD_KEY', kind: 'task', assignee: 'admin' })).body.note;
+  assert.deepEqual([own.assignee, own.level], ['admin', 'week']);
+  assert.equal((await post('marketer', { text: 'работник тимлиду', kind: 'task', assignee: 'director' })).status, 403);
+  // подпись — по роли, а не из запроса; Тёма под паролем — human
+  assert.equal((await post('marketer', { text: 'подпись', author: 'директор' })).body.note.author, 'маркетолог');
+  const human = (await post('admin', { text: 'слово Тёмы' })).body.note;
+  assert.deepEqual([human.author, human.human, human.role], ['админ', true, 'admin']);
+  // статусы: в работу — только исполнитель; принять — только тимлид; возврат считается
+  const task = (await post('director', { text: 'ЧТО: пост в канал', kind: 'task', assignee: 'marketer', due: '2026-11-25' })).body.note;
+  assert.equal((await setStatus(env, task.id, { status: 'doing', actor_id: 'director' }, by('director'))).status, 403);
+  assert.equal((await setStatus(env, task.id, { status: 'doing', actor_id: 'marketer' }, by('marketer'))).status, 200);
+  assert.equal((await setStatus(env, task.id, { status: 'done', actor_id: 'marketer' }, by('marketer'))).body.note.done_by, 'маркетолог');
+  assert.equal((await setStatus(env, task.id, { status: 'approved', actor_id: 'marketer' }, by('marketer'))).status, 403);
+  assert.equal((await setStatus(env, task.id, { status: 'approved', actor_id: 'ceo' }, by('ceo'))).status, 403, 'ceo не принимает работу — это тимлид');
+  const back = await setStatus(env, task.id, { status: 'rejected', actor_id: 'director' }, by('director'));
+  assert.deepEqual([back.status, back.body.note.returns, back.body.note.approved_by], [200, 1, 'директор']);
+  // задачу тимлида принимает ceo
+  await setStatus(env, lead.id, { status: 'done', actor_id: 'director' }, by('director'));
+  assert.equal((await setStatus(env, lead.id, { status: 'approved', actor_id: 'director' }, by('director'))).status, 403);
+  assert.equal((await setStatus(env, lead.id, { status: 'approved', actor_id: 'ceo' }, by('ceo'))).status, 200);
+  // план: срок и ожидание меняет тимлид, работник — нет
+  assert.equal((await setPlan(env, task.id, { due: '2026-11-30', actor_id: 'marketer' })).status, 403);
+  assert.equal((await setPlan(env, task.id, { due: '2026-11-30', expect: 'пост вышел', actor_id: 'director' })).body.note.due, '2026-11-30');
+  assert.match((await setPlan(env, task.id, { due: 'завтра', actor_id: 'director' })).body.error, /ГГГГ-ММ-ДД/);
+  // числа штата
+  const st = await teamStats(env, 30);
+  const m = st.roles.find((r) => r.id === 'marketer').stats;
+  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 0, 1]);
+  assert.ok(m.last_report);
+  // список: фильтр по исполнителю
+  assert.deepEqual((await listNotes(env, new URLSearchParams({ board: 'admin', assignee: 'admin' }))).notes.map((n) => n.id), [own.id]);
+});
+
+test('команда: найм выдаёт токен один раз, пауза запирает запись, увольнение гасит токен', { skip }, async () => {
+  const env = await freshEnv();
+  const by = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
+  const hired = await hire(env, { id: 'seo', name: 'сеошник', kind: 'worker', reports_to: 'director', zone: 'поиск по бренду', trial_runs: 3 }, 'админ');
+  assert.equal(hired.status, 201);
+  assert.match(hired.body.token, /^dt_[A-Za-z0-9_-]{40,}$/);
+  assert.deepEqual([hired.body.role.state, hired.body.role.has_token], ['trial', true]);
+  assert.equal((await whois(env, hired.body.token)).id, 'seo');
+  assert.equal(await whois(env, 'dt_wrong'), null);
+  assert.equal((await hire(env, { id: 'seo', name: 'другой' })).status, 409, 'id занят');
+  assert.equal((await hire(env, { id: 'seo2', name: 'сеошник' })).status, 409, 'подпись занята');
+  assert.match((await hire(env, { id: 'X!', name: 'плохой' })).body.error, /латиница/);
+  assert.equal((await hire(env, { id: 'boss', name: 'хозяин', kind: 'owner' })).status, 400);
+  // правила паузы: Тёма — любому, ceo — тимлиду и работникам, контролёру — нет; снимает только Тёма
+  const owner = await getRole(env, 'admin'), ceo = await getRole(env, 'ceo'), sec = await getRole(env, 'security'), seo = await getRole(env, 'seo');
+  assert.deepEqual([mayPause(owner, seo, 'pause'), mayPause(ceo, seo, 'pause'), mayPause(ceo, sec, 'pause'), mayPause(ceo, seo, 'resume'), mayPause(owner, owner, 'pause')], [true, true, false, false, false]);
+  assert.equal((await setState(env, 'seo', 'pause', { by: 'ceo' })).status, 400, 'пауза без причины');
+  const paused = await setState(env, 'seo', 'pause', { by: 'ceo', note: 'два прогона подряд ничего не сдано' });
+  assert.deepEqual([paused.body.role.state, paused.body.role.paused_by], ['paused', 'ceo']);
+  const w = await createNote(env, { board: 'admin', actor_id: 'seo', text: 'пишу на паузе' }, by('seo'));
+  assert.deepEqual([w.status, /на паузе/.test(w.body.error)], [423, true]);
+  assert.equal((await setState(env, 'seo', 'resume')).body.role.state, 'trial', 'снятая пауза возвращает испытание');
+  assert.equal((await setState(env, 'seo', 'confirm')).body.role.state, 'active');
+  const rotated = await setState(env, 'seo', 'rotate');
+  assert.notEqual(rotated.body.token, hired.body.token);
+  assert.equal(await whois(env, hired.body.token), null, 'старый токен погашен');
+  assert.equal((await whois(env, rotated.body.token)).id, 'seo');
+  const fired = await setState(env, 'seo', 'fire', { note: 'не тянет' });
+  assert.deepEqual([fired.body.role.state, fired.body.role.has_token], ['fired', false]);
+  assert.equal(await whois(env, rotated.body.token), null);
+  assert.equal((await createNote(env, { board: 'admin', actor_id: 'seo', text: 'после увольнения' }, by('seo'))).status, 401);
+  assert.equal((await setState(env, 'admin', 'pause', { note: 'x' })).status, 400, 'владельца не трогаем');
+  // чистые правила цепочки
+  const lead = await getRole(env, 'director'), worker = await getRole(env, 'marketer');
+  assert.deepEqual([mayAssign(ceo, lead), mayAssign(ceo, worker), mayAssign(lead, worker), mayAssign(worker, owner), mayAssign(worker, lead), mayAssign(sec, owner), mayAssign(owner, sec)], [true, false, true, true, false, true, true]);
+  assert.equal(mayTransition(lead, { assignee: 'marketer', assignee_kind: 'worker', status: 'done' }, 'approved'), null);
+  assert.match(mayTransition(worker, { assignee: 'marketer', assignee_kind: 'worker', status: 'done' }, 'approved'), /тимлид/);
+  assert.equal(await tokenHash('a'), await tokenHash('a'));
+  assert.ok(newToken() !== newToken());
 });

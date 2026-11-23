@@ -4,9 +4,10 @@
 import { esc, fmtN, when, page } from "./html.mjs";
 import { logLine } from "./feeds.mjs";
 import { versionsLine } from "./versions.mjs";
+import { teamLine } from "./team.mjs";
 import { delta, kpi, line } from "./ui.mjs";
 
-export function overviewPage({ f, g, v = null, msg }) {
+export function overviewPage({ f, g, v = null, t = null, msg }) {
   const current = "/admin/";
   const T = g?.totals || {};
   const nets = (g?.networks || []).filter((n) => n.followers != null);
@@ -31,5 +32,6 @@ ${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(sumGrowth("v
 ${empty}${main}
 <p class="muted">${feedsLine}${logLine(f?.log_summary)} · <a href="/admin/feeds/">Фиды</a> · <a href="/admin/feeds/log/">Журнал</a></p>
 <p class="muted">${buildLine}${T.as_of ? `; цифры — по фидам на ${when(T.as_of)}, те же, что на сайте (<a href="/truth.json">truth.json</a>)` : ""} · <a href="/admin/analytics/videos/">Ролики</a></p>
-<p class="muted">${versionsLine(v) || "версии: сводка не получена"} · <a href="/admin/versions/">Версии</a></p>`, { current, msg });
+<p class="muted">${versionsLine(v) || "версии: сводка не получена"} · <a href="/admin/versions/">Версии</a></p>
+<p class="muted">${teamLine(t) || "команда: сводка не получена"} · <a href="/admin/dashboard/">Команда</a></p>`, { current, msg });
 }

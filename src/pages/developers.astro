@@ -12,7 +12,8 @@ const files = import.meta.glob<{ compiledContent: () => Promise<string>; getHead
   ['../../docs/*.md', '../../workers/*/README.md'],
 );
 const docs = await Promise.all(
-  (RESOURCES as { uri: string; key: string; file: string; title: string; description: string }[]).map(async (r) => {
+  // internal — только для ролей команды через MCP (регламент docs/TEAM.md): на публичной странице не показывается
+  (RESOURCES as { uri: string; key: string; file: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map(async (r) => {
     const mod = files[`../../${r.file}`];
     if (!mod) throw new Error(`/developers/: документа ${r.file} из RESOURCES нет в репозитории`);
     const m = await mod();
@@ -89,7 +90,7 @@ const params = (c: { input?: { properties?: Record<string, unknown> } }) => Obje
             </table></div>
             <h3>Ресурсы</h3>
             <ul>
-              {RESOURCES.map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
+              {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
             </ul>
             <h3>Промпты</h3>
             <ul>

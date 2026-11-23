@@ -21,6 +21,7 @@ import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEv
 import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { VERSIONS_SCHEMA, handleVersions } from "./versions.mjs";
+import { TEAM_SCHEMA, seedTeam, handleTeam } from "./team.mjs";
 import { BUILD } from "./build-info.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
@@ -74,6 +75,7 @@ const SCHEMA = [
   ...BEHAVIOR_SCHEMA,
   ...BOARD_SCHEMA,
   ...VERSIONS_SCHEMA,
+  ...TEAM_SCHEMA,
 ];
 const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
@@ -87,6 +89,7 @@ const ensureSchema = (env) => (schemaReady ??= (async () => {
   for (const col of CLICK_EXTRA) await env.DB.prepare(`ALTER TABLE clicks ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of BEHAVIOR_EXTRA) await env.DB.prepare(`ALTER TABLE events ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
 })().catch((err) => { schemaReady = null; throw err; }));
 
 const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
@@ -733,6 +736,8 @@ async function api(request, env, url) {
   if (parts[1] === "board") return handleBoard(request, env, url, parts);
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
+  // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
+  if (parts[1] === "team") return handleTeam(request, env, url, parts);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";

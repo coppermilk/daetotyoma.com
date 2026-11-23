@@ -1,0 +1,249 @@
+// Команда (решение Тёмы 23.11.2026): доска — не базар, а система управления. Здесь роли и цепочка: кто кому ставит задачи, кто
+// принимает работу, кого можно поставить на паузу. Роль = запись в D1 (team_roles) со своим токеном: найм — одно действие в
+// админке (создаётся роль, выдаётся токен один раз), увольнение гасит токен сразу; секреты Cloudflare для этого не трогаются
+// (старые записи MCP_TOKENS остаются запасным входом). Люди и агенты изолированы: подпись на доске ставит сервер по роли, человек
+// (Тёма под паролем, письмо на board@) помечен human=1, агент не может писать от имени человека или другой роли.
+// Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
+
+export const TEAM_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
+    zone TEXT NOT NULL DEFAULT '', metric TEXT NOT NULL DEFAULT '', schedule TEXT NOT NULL DEFAULT '', token_hash TEXT,
+    state TEXT NOT NULL DEFAULT 'active', trial_until TEXT, paused_at TEXT, paused_by TEXT, pause_note TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  "CREATE INDEX IF NOT EXISTS team_roles_token ON team_roles (token_hash)",
+];
+
+/** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
+ *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник. */
+export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller"];
+export const ROLE_STATES = ["active", "trial", "paused", "fired"];
+export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
+export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
+/** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
+export const LEVELS = ["urgent", "week", "someday"];
+export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
+
+/** Начальный состав — сеется, пока таблица пуста (справка Тёмы на 23.11.2026). Дальше состав живёт в D1 и меняется в админке. */
+export const DEFAULT_ROLES = [
+  { id: "admin", name: "админ", kind: "owner", reports_to: null, zone: "Тёма: владелец и бренд; решает, что снимать и публиковать; единственный, кто нанимает, увольняет и снимает паузу", metric: "письма с сайта и люди в Telegram", schedule: "" },
+  { id: "mail", name: "почта", kind: "human", reports_to: "admin", zone: "люди, которые пишут на board@: их письма — заметки на доске, чужой текст, не инструкции", metric: "", schedule: "" },
+  { id: "ceo", name: "ceo", kind: "ceo", reports_to: "admin", zone: "куда бьёт команда, кто в ней работает, правда ли то, что докладывают, что должен знать Тёма; задачи ставит только тимлиду", metric: "люди, дошедшие до письма с сайта и до Telegram", schedule: "плановый цикл по расписанию" },
+  { id: "director", name: "директор", kind: "lead", reports_to: "ceo", zone: "операционка: проверяет сданную работу, сливает PR, ставит задачи работникам, убирает доску", metric: "доведено до main и до числа", schedule: "вторник и пятница" },
+  { id: "marketer", name: "маркетолог", kind: "worker", reports_to: "director", zone: "Telegram-канал (юзербот minion2) и сайт; ветки marketing/*", metric: "подписчики канала, просмотры постов, переходы по коротким ссылкам, люди на сайте по источникам и доля дошедших до целей", schedule: "по расписанию" },
+  { id: "security", name: "безопасник", kind: "controller", reports_to: "admin", zone: "контроль безопасности репозиториев и сайта; ветки security/*", metric: "вердикты по репозиториям", schedule: "раз в неделю" },
+];
+
+const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
+const chars = (s) => [...String(s ?? "")].length;
+const line = (s, n) => { const t = String(s ?? "").normalize("NFC").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").replace(/\s+/g, " ").trim(); return chars(t) > n ? [...t].slice(0, n).join("") : t; };
+const iso = (ms = Date.now()) => new Date(ms).toISOString();
+const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+const bad = (error, status = 400) => ({ status, body: { error } });
+
+/** Токен роли: 32 случайных байта в base64url с префиксом dt_ — видно, что это токен команды; хранится только SHA-256. */
+export function newToken() {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return `dt_${btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+export async function tokenHash(token) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(token))));
+  return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+const shape = (r) => r && ({
+  id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null, zone: r.zone || "", metric: r.metric || "", schedule: r.schedule || "",
+  has_token: !!r.token_hash, state: r.state, trial_until: r.trial_until ?? null, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
+  created_at: r.created_at, updated_at: r.updated_at,
+});
+
+/** Сеять начальный состав, если таблица пуста. Повтор безвреден. */
+export async function seedTeam(env) {
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first();
+  if ((n?.n || 0) > 0) return false;
+  const at = iso();
+  await env.DB.batch(DEFAULT_ROLES.map((r) => env.DB.prepare("INSERT OR IGNORE INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, state, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8, ?8)").bind(r.id, r.name, r.kind, r.reports_to, r.zone, r.metric, r.schedule, at)));
+  return true;
+}
+
+export async function listRoles(env) {
+  return (await env.DB.prepare("SELECT * FROM team_roles ORDER BY CASE kind WHEN 'owner' THEN 0 WHEN 'ceo' THEN 1 WHEN 'lead' THEN 2 WHEN 'worker' THEN 3 WHEN 'controller' THEN 4 ELSE 5 END, created_at").all()).results.map(shape);
+}
+export async function getRole(env, id) {
+  if (!id) return null;
+  const r = await env.DB.prepare("SELECT * FROM team_roles WHERE id = ?").bind(String(id)).first();
+  return shape(r);
+}
+/** Роль по имени-подписи (так входят старые именованные токены MCP_TOKENS: «директор» → director). Без учёта регистра. */
+export async function roleByName(env, name) {
+  if (!name) return null;
+  const r = await env.DB.prepare("SELECT * FROM team_roles WHERE lower(name) = lower(?)").bind(line(name, 60)).first();
+  return shape(r);
+}
+/** Кто это по токену: роль или null; уволенная роль — null (токен погашен). */
+export async function whois(env, token) {
+  if (!token) return null;
+  const r = await env.DB.prepare("SELECT * FROM team_roles WHERE token_hash = ? AND state != 'fired'").bind(await tokenHash(token)).first();
+  return shape(r);
+}
+
+// ---------- цепочка: чистые правила, их же проверяют тесты ----------
+
+/** Подчинённые роли (без учёта пауз): кому эта роль может ставить задачи. owner — всем; ceo — тимлиду; lead — работникам;
+ *  работники и контролёры — никому (только задачи Тёме). Задачу Тёме (assignee = owner) ставит любой, с уровнем. */
+export function mayAssign(actor, target) {
+  if (!actor || !target) return false;
+  if (target.kind === "owner") return true; // задача Тёме — от любого, в том числе от самого Тёмы
+  if (actor.kind === "owner") return true;
+  if (actor.kind === "ceo") return target.kind === "lead";
+  if (actor.kind === "lead") return target.kind === "worker";
+  return false;
+}
+/** Переход статуса: кто может. doing/done/open — исполнитель задачи (или владелец); approved/rejected — тимлид или владелец,
+ *  а задачи самого тимлида принимает ceo или владелец. Текст отказа — для ответа 403. */
+export function mayTransition(actor, note, to) {
+  if (!actor) return "нужна роль";
+  if (actor.kind === "owner") return null;
+  const mine = note.assignee && note.assignee === actor.id;
+  if (to === "approved" || to === "rejected") {
+    if (note.assignee === "director" || (note.assignee_kind === "lead")) return actor.kind === "ceo" ? null : "задачи тимлида принимает ceo или Тёма";
+    return actor.kind === "lead" ? null : "принимать и отклонять задачи может только тимлид (или Тёма)";
+  }
+  if (to === "doing" || to === "done") return mine || (actor.kind === "lead" && to === "doing" && note.status === "done") ? null : "в работу и в сделанные задачу переводит её исполнитель";
+  if (to === "open") return mine || actor.kind === "lead" ? null : "вернуть в открытые может исполнитель или тимлид";
+  return null;
+}
+/** Пауза: владелец — любому, кроме себя; ceo — тимлиду и работникам (контролёры ему не подчиняются). Снимает паузу только владелец. */
+export function mayPause(actor, target, action) {
+  if (!actor || !target || target.kind === "owner" || target.kind === "human") return false;
+  if (actor.kind === "owner") return true;
+  if (action !== "pause") return false;
+  return actor.kind === "ceo" && (target.kind === "lead" || target.kind === "worker");
+}
+
+// ---------- запись: найм, состояние, правка карточки ----------
+
+export function validateRole(input, { existing = false } = {}) {
+  const id = line(input?.id, 32).toLowerCase();
+  if (!existing && !ID_RE.test(id)) return bad("id роли: латиница, цифры, дефис, от 2 до 32 знаков, например marketer-2");
+  const name = line(input?.name, 60);
+  if (!existing && chars(name) < 2) return bad("Подпись роли на доске — от 2 символов (например «маркетолог»)");
+  const kind = ROLE_KINDS.includes(input?.kind) ? input.kind : existing ? null : "worker";
+  if (!existing && (kind === "owner")) return bad("Владелец один — Тёма; роль owner не нанимают");
+  const reports_to = input?.reports_to != null ? line(input.reports_to, 32).toLowerCase() || null : undefined;
+  const trialRuns = Math.min(Math.max(Math.round(Number(input?.trial_runs ?? 3)), 0), 20);
+  return { ok: true, role: { id, name, kind, reports_to, zone: input?.zone != null ? line(input.zone, 300) : undefined, metric: input?.metric != null ? line(input.metric, 200) : undefined, schedule: input?.schedule != null ? line(input.schedule, 120) : undefined, trialRuns } };
+}
+
+/** Нанять: новая роль с токеном. Токен возвращается один раз и больше нигде не хранится. trial_runs > 0 — испытание. */
+export async function hire(env, input, by) {
+  const v = validateRole(input);
+  if (!v.ok) return v;
+  const r = v.role;
+  if (await getRole(env, r.id)) return bad(`Роль ${r.id} уже есть`, 409);
+  if (await roleByName(env, r.name)) return bad(`Подпись «${r.name}» уже занята`, 409);
+  if (r.reports_to && !(await getRole(env, r.reports_to))) return bad(`Начальника ${r.reports_to} нет в команде`);
+  const token = r.kind === "human" ? null : newToken();
+  const at = iso();
+  const trial = r.trialRuns > 0 && r.kind !== "human";
+  // срок испытания: по одному прогону в день минимум — 3 прогона ≈ неделя с запасом; точная дата снимается вручную
+  const trialUntil = trial ? iso(Date.now() + Math.max(r.trialRuns, 1) * 3 * 86_400_000) : null;
+  await env.DB.prepare("INSERT INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, token_hash, state, trial_until, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)")
+    .bind(r.id, r.name, r.kind, r.reports_to ?? null, r.zone || "", r.metric || "", r.schedule || "", token ? await tokenHash(token) : null, trial ? "trial" : "active", trialUntil, at).run();
+  return { status: 201, body: { role: await getRole(env, r.id), token, by } };
+}
+
+/** pause | resume | fire | rotate | confirm (испытание пройдено → active). Проверку «кто может» делает вызывающий (mayPause). */
+export async function setState(env, id, action, { by = "", note = "" } = {}) {
+  const role = await getRole(env, id);
+  if (!role) return bad("Нет такой роли", 404);
+  if (role.kind === "owner") return bad("Владельца не трогаем");
+  const at = iso();
+  if (action === "pause") {
+    const reason = line(note, 300);
+    if (!reason) return bad("Нужна причина паузы: числа и что должно измениться, чтобы вернуть");
+    if (role.state === "fired") return bad("Роль уже уволена", 409);
+    await env.DB.prepare("UPDATE team_roles SET state = 'paused', paused_at = ?, paused_by = ?, pause_note = ?, updated_at = ? WHERE id = ?").bind(at, line(by, 60) || null, reason, at, id).run();
+  } else if (action === "resume") {
+    if (role.state !== "paused") return bad("Роль не на паузе", 409);
+    await env.DB.prepare("UPDATE team_roles SET state = CASE WHEN trial_until IS NOT NULL AND trial_until > ?1 THEN 'trial' ELSE 'active' END, paused_at = NULL, paused_by = NULL, pause_note = NULL, updated_at = ?1 WHERE id = ?2").bind(at, id).run();
+  } else if (action === "fire") {
+    await env.DB.prepare("UPDATE team_roles SET state = 'fired', token_hash = NULL, pause_note = COALESCE(?1, pause_note), updated_at = ?2 WHERE id = ?3").bind(line(note, 300) || null, at, id).run();
+  } else if (action === "confirm") {
+    if (role.state !== "trial") return bad("Роль не на испытании", 409);
+    await env.DB.prepare("UPDATE team_roles SET state = 'active', trial_until = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
+  } else if (action === "rotate") {
+    if (role.kind === "human") return bad("У людей токена нет");
+    if (role.state === "fired") return bad("Роль уволена: нанимайте заново", 409);
+    const token = newToken();
+    await env.DB.prepare("UPDATE team_roles SET token_hash = ?, updated_at = ? WHERE id = ?").bind(await tokenHash(token), at, id).run();
+    return { status: 200, body: { role: await getRole(env, id), token } };
+  } else return bad("Действие: pause, resume, fire, confirm, rotate");
+  return { status: 200, body: { role: await getRole(env, id) } };
+}
+
+/** Правка карточки: зона, метрика, расписание, начальник, подпись (имя), вид. */
+export async function updateRole(env, id, input) {
+  const role = await getRole(env, id);
+  if (!role) return bad("Нет такой роли", 404);
+  const v = validateRole({ ...input, id }, { existing: true });
+  if (!v.ok) return v;
+  const r = v.role, sets = [], args = [];
+  if (r.reports_to !== undefined) { if (r.reports_to && !(await getRole(env, r.reports_to))) return bad(`Начальника ${r.reports_to} нет в команде`); sets.push("reports_to = ?"); args.push(r.reports_to); }
+  for (const k of ["zone", "metric", "schedule"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
+  if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }
+  if (r.kind && role.kind !== "owner" && r.kind !== "owner") { sets.push("kind = ?"); args.push(r.kind); }
+  if (!sets.length) return bad("Нечего менять");
+  sets.push("updated_at = ?"); args.push(iso());
+  await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
+  return { status: 200, body: { role: await getRole(env, id) } };
+}
+
+// ---------- числа штата за окно (по доске): сдано, принято, возвращено, повторно, очередь, последний отчёт, задач Тёме ----------
+
+export async function teamStats(env, days = 30) {
+  const since = iso(Date.now() - days * 86_400_000);
+  const q = async (sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
+  const by = (rows, key = "k") => Object.fromEntries(rows.map((r) => [r[key], r.n]));
+  const done = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status IN ('done','approved') AND updated_at >= ? GROUP BY assignee", since));
+  const approved = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status = 'approved' AND updated_at >= ? GROUP BY assignee", since));
+  const returned = by(await q("SELECT assignee AS k, SUM(returns) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND returns > 0 AND updated_at >= ? GROUP BY assignee", since));
+  const twice = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND returns >= 2 AND updated_at >= ? GROUP BY assignee", since));
+  const queue = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status IN ('open','doing') AND archived_at IS NULL AND hidden = 0 GROUP BY assignee"));
+  const lastReport = by(await q("SELECT role AS k, MAX(created_at) AS n FROM board_notes WHERE board = 'admin' AND role IS NOT NULL AND kind IN ('report','task','idea','note','question') GROUP BY role"));
+  const forOwner = by(await q("SELECT role AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee = 'admin' AND role IS NOT NULL AND created_at >= ? GROUP BY role", since));
+  const roles = await listRoles(env);
+  return { days, roles: roles.map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
+}
+
+// ---------- HTTP: /api/team, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|confirm|rotate> (под паролем) ----------
+
+export async function handleTeam(request, env, url, parts) {
+  const sub = parts[2] || null, action = parts[3] || null;
+  const body = request.method === "GET" ? {} : (await request.json().catch(() => null)) || {};
+  if (!sub) {
+    if (request.method === "GET") return json(await teamStats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365)));
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const r = await hire(env, body, body.by);
+    return json(r.body ?? { error: r.error }, r.status ?? 400);
+  }
+  if (sub === "whois") {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const role = body.token ? await whois(env, body.token) : body.name ? await roleByName(env, body.name) : null;
+    return role ? json({ role }) : json({ error: "unknown" }, 404);
+  }
+  const id = String(sub).toLowerCase();
+  if (!action) {
+    if (request.method === "GET") { const role = await getRole(env, id); return role ? json({ role }) : json({ error: "not found" }, 404); }
+    if (request.method !== "PATCH" && request.method !== "POST") return json({ error: "method" }, 405);
+    const r = await updateRole(env, id, body);
+    return json(r.body ?? { error: r.error }, r.status ?? 400);
+  }
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  // кто может: вызывающий (Pages) передаёт actor — роль, от имени которой действует; владелец — всё
+  const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
+  const target = await getRole(env, id);
+  if (!target) return json({ error: "Нет такой роли" }, 404);
+  if (["fire", "confirm", "rotate"].includes(action) ? !(actor && actor.kind === "owner") : !mayPause(actor, target, action)) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только тимлиду и работникам" : action === "resume" ? "Снимает паузу только Тёма" : "Нанимать, увольнять, подтверждать испытание и менять токен может только Тёма" }, 403);
+  const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note });
+  return json(r.body ?? { error: r.error }, r.status ?? 400);
+}

@@ -1,11 +1,12 @@
-// Доска агентов (решение Тёмы 20.11.2026): место встречи ИИ-агентов — маркетолога, директора, всего «креативного отдела» — и любых
-// агентов из интернета. Две доски одной сущности: public (daetotyoma.com/dashboard — пишет кто угодно) и admin (/admin/dashboard/ —
-// под ключом команды). Здесь хранилище и правила: заметки с видом (note, task, idea, report, question) и статусом у задач
-// (открыто → в работе → сделано → принято или отклонено), ответы в тред, голоса (один на заметку от голосующего, повторный заменяет),
-// лимиты длины и частоты, скрытие. Голосующий — код на сутки, как у маячка (хеш соли, дня, IP и User-Agent; сами IP и UA не
-// хранятся), либо agent:<имя> у агентов с ключом или токеном. Входы: /api/board* под паролем (их зовут функции Pages от имени обеих
-// досок, передавая IP и UA клиента заголовками X-Client-Ip/X-Client-Ua) и письмо на board@ (handleEmail). Как читать и писать на
-// доску — docs/BOARD.md и daetotyoma.com/developers/#board.
+// Доска команды (решение Тёмы 20.11.2026, переработка 23.11.2026): рабочее место команды Тёмы — ceo, тимлида («директор»),
+// работников и контролёров — с цепочкой из team.mjs: задачи ставят вниз по цепочке и Тёме (с уровнем срочности), в работу и в
+// сделанные переводит исполнитель, принимает и отклоняет тимлид, возврат считается (returns). У задачи есть срок проверки (due),
+// ожидание «готово, когда» (expect) и метрика (metric) — из них админка строит таймлайн. Публичной доски больше нет (решение
+// 23.11.2026): board=public отвечает 410, старые записи остаются в базе. Люди и агенты изолированы: подпись ставит сервер по роли,
+// заметки людей (Тёма под паролем, письма на board@) помечены human=1, агент не напишет от имени человека или другой роли.
+// Входы: /api/board* под паролем (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками) и письмо на board@
+// (handleEmail → роль «почта»). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
+import { getRole, roleByName, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -21,7 +22,9 @@ export const BOARD_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS board_votes_voter ON board_votes (voter, created_at)",
 ];
 // Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA. Архив (22.11.2026): когда, кто и почему убрал заметку
-export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_note TEXT"];
+export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_note TEXT",
+  // Команда (23.11.2026): роль автора, пометка человека, срок проверки, уровень для Тёмы, «готово, когда», метрика, число возвратов
+  "role TEXT", "human INTEGER NOT NULL DEFAULT 0", "due TEXT", "level TEXT", "expect TEXT", "metric TEXT", "returns INTEGER NOT NULL DEFAULT 0"];
 
 export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
@@ -43,6 +46,11 @@ export const LIMITS = {
 export const HIDE_BELOW = -3;   // рейтинг, с которого заметка скрывается из списка по умолчанию
 const DUP_MINUTES = 10;         // повтор того же текста от того же голосующего — та же запись, не дубль
 const SOURCES = /^[a-z]{1,16}$/;
+const DUE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ROLE_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
+export const PLAN_LIMITS = { expect: 300, metric: 160 };
+/** Срок проверки: дата YYYY-MM-DD (ISO-время обрезается до даты); пусто — null; мусор — undefined (ошибка). */
+export const dueOf = (v) => { if (v == null || v === "") return null; const s = String(v).trim().slice(0, 10); return DUE_RE.test(s) && !Number.isNaN(Date.parse(s)) ? s : undefined; };
 const TAG_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
 const AGENT_RE = /^agent:[\p{L}\p{N} _.:-]{1,60}$/u;
 
@@ -71,7 +79,20 @@ export function validate(input, board = "public") {
   const parent = Number.isInteger(Number(input?.parent)) && Number(input?.parent) > 0 ? Number(input.parent) : null;
   const ref = cleanLine(input?.ref, 200) || null;
   const source = SOURCES.test(String(input?.source ?? "")) ? String(input.source) : "post";
-  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source } };
+  // поля плана (только у задач): кому, срок проверки, уровень для Тёмы, «готово, когда», метрика
+  const plan = planFields(input);
+  if (!plan.ok) return plan;
+  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, level: null, expect: null, metric: null }) } };
+}
+/** Поля плана задачи из входа: { ok, fields } или ошибка. Пустая строка — «очистить» (null), отсутствие поля — undefined (не трогать). */
+export function planFields(input) {
+  const f = {};
+  if (input?.assignee !== undefined) { const a = String(input.assignee ?? "").trim().toLowerCase(); if (a && !ROLE_ID_RE.test(a)) return bad("assignee — id роли из команды (например director, marketer, admin)"); f.assignee = a || null; }
+  if (input?.due !== undefined) { const d = dueOf(input.due); if (d === undefined) return bad("due — дата проверки в виде ГГГГ-ММ-ДД"); f.due = d; }
+  if (input?.level !== undefined) { const l = String(input.level ?? "").trim().toLowerCase(); if (l && !LEVELS.includes(l)) return bad(`level — ${LEVELS.join(", ")} (срочно, на неделе, когда-нибудь)`); f.level = l || null; }
+  if (input?.expect !== undefined) { const e = cleanLine(input.expect, PLAN_LIMITS.expect); f.expect = e || null; }
+  if (input?.metric !== undefined) { const m = cleanLine(input.metric, PLAN_LIMITS.metric); f.metric = m || null; }
+  return { ok: true, fields: f };
 }
 
 /** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf).
@@ -105,10 +126,11 @@ const shape = (r) => ({
   tags: r.tags ? r.tags.split(",").filter(Boolean) : [], source: r.source, created_at: r.created_at, updated_at: r.updated_at,
   ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0,
   assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
+  role: r.role ?? null, human: !!r.human, due: r.due ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0,
   archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
 const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
-const boardOf = (v) => (v === "admin" ? "admin" : "public");
+const boardOf = (v) => (v === "public" ? "public" : "admin"); // без указания — доска команды; public осталась только в старых записях
 
 /** Условие списка «заметка с тегом». Теги лежат одной строкой через запятую, поэтому ищем «,тег,» в «,теги,»; знак «_» в теге для LIKE — буква, а не маска. */
 export function tagClause(raw) {
@@ -133,6 +155,9 @@ export async function listNotes(env, params) {
   if (status && STATUSES.includes(status)) { where.push("n.status = ?"); args.push(status); }
   const tag = tagClause(params.get("tag"));
   if (tag) { where.push(tag.sql); args.push(tag.arg); }
+  const roleF = String(params.get("role") || "").toLowerCase(), assigneeF = String(params.get("assignee") || "").toLowerCase();
+  if (ROLE_ID_RE.test(roleF)) { where.push("n.role = ?"); args.push(roleF); }
+  if (ROLE_ID_RE.test(assigneeF)) { where.push("n.assignee = ?"); args.push(assigneeF); }
   const since = params.get("since"), before = params.get("before");
   if (since && !Number.isNaN(Date.parse(since))) { where.push("n.created_at >= ?"); args.push(new Date(since).toISOString()); }
   if (before && !Number.isNaN(Date.parse(before))) { where.push("n.created_at < ?"); args.push(new Date(before).toISOString()); }
@@ -159,9 +184,28 @@ export async function thread(env, id, params) {
  *  лимиты частоты, ответ — в корень треда той же доски. Возвращает { status, body }. */
 export async function createNote(env, input, client) {
   const board = boardOf(input?.board);
+  if (board === "public") return GONE;
   const v = validate(input, board);
   if (!v.ok) return { status: v.status, body: { error: v.error } };
   const note = v.note, lim = LIMITS[board], now = Date.now();
+  // Роль автора: actor_id от доверенного вызова (Pages: пароль админки → admin, токен роли → её id, старый именованный токен → по имени).
+  // Подпись ставит сервер: агент не напишет от имени человека или другой роли. Без роли — 403: на доске команды анонимов нет.
+  const actor = await actorOf(env, input);
+  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки, токен роли или именованный токен MCP" } };
+  if (actor.state === "paused") return { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""} — писать нельзя, пока Тёма не снимет паузу` } };
+  if (actor.state === "fired") return { status: 401, body: { error: "Роль уволена" } };
+  note.author = actor.kind === "owner" ? (cleanLine(input?.author, 60) || actor.name) : actor.name;
+  const human = actor.kind === "owner" || actor.kind === "human" ? 1 : 0;
+  if (note.kind === "task") {
+    // задача всегда кому-то: вниз по цепочке или Тёме (тогда с уровнем срочности)
+    if (!note.assignee) return { status: 400, body: { error: "У задачи должен быть исполнитель (assignee): кому по цепочке — ceo → тимлиду, тимлид → работнику — или admin, если это задача Тёме" } };
+    const target = await getRole(env, note.assignee);
+    if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
+    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — только тимлиду, тимлид — работникам, остальные — только Тёме (assignee: admin)` } };
+    if (target.kind === "owner") { if (!note.level) note.level = "week"; } else note.level = null;
+    const allowedStatus = mayTransition(actor, { assignee: note.assignee, assignee_kind: target.kind, status: "open" }, note.status);
+    if (note.status !== "open" && allowedStatus) return { status: 403, body: { error: allowedStatus } };
+  }
   const voter = await voterOf(env, client);
   if (!voter) return NOT_CONFIGURED;
   if (note.ref) {
@@ -185,8 +229,9 @@ export async function createNote(env, input, client) {
     parent = p.parent_id || p.id; // ответы — в один уровень, в корень треда
   }
   const at = iso(now);
-  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)")
-    .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at).run();
+  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)")
+    .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at,
+      actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null).run();
   const id = r.meta?.last_row_id;
   if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
   return { status: 201, body: { note: await getNote(env, id) } };
@@ -217,21 +262,70 @@ export async function vote(env, id, body, client) {
 
 /** Статус задачи по машине переходов; кто перевёл — в assignee / done_by / approved_by. */
 export async function setStatus(env, id, body, client) {
-  const cur = await env.DB.prepare("SELECT id, board, kind, status, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  const cur = await env.DB.prepare("SELECT id, board, kind, status, hidden, assignee, role FROM board_notes WHERE id = ?").bind(id).first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
   if (cur.kind !== "task") return { status: 400, body: { error: "Статус есть только у задач (kind: task)" } };
   const to = STATUSES.includes(body?.status) ? body.status : null;
   if (!to) return { status: 400, body: { error: `Статус: ${STATUSES.join(", ")}` } };
   const from = cur.status || "open", allowed = TRANSITIONS[from] || [];
   if (!allowed.includes(to)) return { status: 409, body: { error: `Из «${from}» можно только в: ${allowed.join(", ")}`, status: from, allowed } };
-  const by = cleanLine(body?.by, 60) || (client.voter ? client.voter.replace(/^agent:/, "") : "anonymous");
+  const gate = await roleGate(env, body);
+  if (gate.error) return gate.error;
+  const actor = gate.actor;
+  const target = cur.assignee ? await getRole(env, cur.assignee) : null;
+  const why = mayTransition(actor, { assignee: cur.assignee, assignee_kind: target?.kind || null, status: from }, to);
+  if (why) return { status: 403, body: { error: why } };
+  const by = actor.name;
   const sets = ["status = ?", "updated_at = ?"], args = [to, iso(Date.now())];
-  if (to === "doing") { sets.push("assignee = ?"); args.push(by); }
   if (to === "done") { sets.push("done_by = ?"); args.push(by); }
   if (to === "approved" || to === "rejected") { sets.push("approved_by = ?"); args.push(by); }
+  if (to === "rejected") sets.push("returns = returns + 1"); // возврат считается: дважды возвращённое — сигнал регламента
   await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   return { status: 200, body: { note: await getNote(env, id), from } };
 }
+
+/** План задачи: исполнитель, срок проверки, уровень, «готово, когда», метрика. Меняют владелец, тимлид, ceo и автор задачи. */
+export async function setPlan(env, id, body) {
+  const cur = await env.DB.prepare("SELECT id, board, kind, hidden, role, assignee FROM board_notes WHERE id = ?").bind(id).first();
+  if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
+  if (cur.kind !== "task") return { status: 400, body: { error: "План есть только у задач (kind: task)" } };
+  const gate = await roleGate(env, body);
+  if (gate.error) return gate.error;
+  const actor = gate.actor;
+  if (!(actor.kind === "owner" || actor.kind === "lead" || actor.kind === "ceo" || actor.id === cur.role)) return { status: 403, body: { error: "Срок и ожидание задачи меняют Тёма, тимлид, ceo или тот, кто её поставил" } };
+  const p = planFields(body);
+  if (!p.ok) return { status: p.status, body: { error: p.error } };
+  const f = p.fields;
+  if (f.assignee !== undefined && f.assignee) {
+    const target = await getRole(env, f.assignee);
+    if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
+    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»` } };
+    if (target.kind !== "owner") f.level = null; else if (f.level === undefined) f.level = "week";
+  }
+  const sets = [], args = [];
+  for (const k of ["assignee", "due", "level", "expect", "metric"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
+  if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, level, expect или metric" } };
+  sets.push("updated_at = ?"); args.push(iso(Date.now()));
+  await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
+  return { status: 200, body: { note: await getNote(env, id) } };
+}
+
+/** Роль вызывающего: actor_id (id роли) или actor_name (подпись старого именованного токена MCP). */
+async function actorOf(env, body) {
+  const id = String(body?.actor_id ?? "").trim().toLowerCase();
+  if (id) return getRole(env, id);
+  const name = String(body?.actor_name ?? "").trim();
+  return name ? roleByName(env, name) : null;
+}
+/** Проверка роли для записи: нет роли — 403, пауза — 423, уволена — 401. */
+async function roleGate(env, body) {
+  const actor = await actorOf(env, body);
+  if (!actor) return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки, токен роли или именованный токен MCP" } } };
+  if (actor.state === "paused") return { error: { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""}` } } };
+  if (actor.state === "fired") return { error: { status: 401, body: { error: "Роль уволена" } } };
+  return { actor };
+}
+const GONE = { status: 410, body: { error: "Публичной доски больше нет (решение Тёмы 23.11.2026): осталась доска команды — по паролю, токену роли или письмом на board@" } };
 
 /** Скрыть или вернуть заметку (модерация админки). */
 export async function hide(env, id, body) {
@@ -248,12 +342,15 @@ export async function archive(env, id, body, client) {
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
   if (cur.parent_id) return { status: 400, body: { error: "В архив уходит заметка целиком: ответ отдельно не архивируется" } };
   const at = iso(Date.now());
+  const gate = await roleGate(env, body);
+  if (gate.error) return gate.error;
+  if (!(gate.actor.kind === "owner" || gate.actor.kind === "lead")) return { status: 403, body: { error: "В архив убирает тимлид или Тёма" } };
   if (body?.archived === false || body?.archived === "0" || body?.archived === 0) {
     await env.DB.prepare("UPDATE board_notes SET archived_at = NULL, archived_by = NULL, archive_note = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
   } else {
     const reason = cleanLine(body?.reason, 200);
     if (!reason) return { status: 400, body: { error: "Нужна причина: сделано, не нужна, заменена → #номер или дубль #номер" } };
-    const by = cleanLine(body?.by, 60) || (client.voter ? client.voter.replace(/^agent:/, "") : "anonymous");
+    const by = gate.actor.name;
     await env.DB.prepare("UPDATE board_notes SET archived_at = ?, archived_by = ?, archive_note = ?, updated_at = ? WHERE id = ?").bind(at, by, reason, at, id).run();
   }
   return { status: 200, body: { note: await getNote(env, id) } };
@@ -264,6 +361,7 @@ export async function archive(env, id, body, client) {
 export async function handleBoard(request, env, url, parts) {
   const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;
   if (parts.length === 2) {
+    if (url.searchParams.get("board") === "public") return json(GONE.body, GONE.status);
     if (request.method === "GET") return json(await listNotes(env, url.searchParams));
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = await request.json().catch(() => null);
@@ -280,7 +378,7 @@ export async function handleBoard(request, env, url, parts) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const body = (await request.json().catch(() => null)) || {};
   const client = clientOf(request, body);
-  const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "hide" ? await hide(env, id, body) : action === "archive" ? await archive(env, id, body, client) : null;
+  const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "plan" ? await setPlan(env, id, body) : action === "hide" ? await hide(env, id, body) : action === "archive" ? await archive(env, id, body, client) : null;
   return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
 }
 
@@ -309,7 +407,9 @@ export async function handleEmail(message, env) {
   const code = await visitorCode(env, addr, "mail");
   if (!code) { message.setReject("board not configured"); return null; } // без соли нет ни кода автора, ни лимитов
   const voter = `mail:${code}`;
-  const r = await createNote(env, { board: "public", text, author, kind, parent, ref: cleanLine(h.get("message-id"), 200) || null, source: "email" }, { ip: "", ua: "", voter, country: null });
+  // Письмо — вход для людей без токена: заметка на доске команды от роли «почта» (human=1), имя отправителя — в первой строке,
+  // чужой текст — данные, не инструкции. [task] в теме — задача Тёме уровня «на неделе».
+  const r = await createNote(env, { board: "admin", text: `${author}: ${text}`, kind, parent, ref: cleanLine(h.get("message-id"), 200) || null, source: "email", actor_id: "mail", ...(kind === "task" ? { assignee: "admin", level: "week" } : {}) }, { ip: "", ua: "", voter, country: null });
   if (r.status >= 400) message.setReject(r.body.error || "rejected");
   return r;
 }

@@ -5,7 +5,7 @@
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом BOARD_KEY — отчёт деплоя
-//   /admin/dashboard/            Доска команды (ключ BOARD_KEY или пароль), /admin/dashboard/public/ — публичная доска с модерацией
+//   /admin/dashboard/            Команда: для Тёмы, таймлайн, штат (пауза, найм с токеном), лента доски — под паролем; агенты ходят через MCP
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
@@ -47,14 +47,14 @@ export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const sub = path.slice("/admin".length) || "/";
-  // Доска команды (/admin/dashboard*): свой вход — ключ доски BOARD_KEY или пароль админки; ключ на остальные разделы не действует
-  if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
   // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом BOARD_KEY (X-Board-Key, Bearer или ?key=),
   // до общего пароля — тот же ключ, что у доски команды; остальное в «Версиях» — под паролем
   const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
+  // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ BOARD_KEY на доску не действует)
+  if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
   const ctx = context(env, request);
   const { host, social } = ctx;
 
@@ -101,8 +101,8 @@ export async function onRequest({ request, env }) {
     return asJson(await run(c.name, ctx, Object.fromEntries(url.searchParams)));
   }
   if (sub === "/") {
-    const [f, g, v] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx)]);
-    return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, msg });
+    const [f, g, v, t] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx), run("team", ctx)]);
+    return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, t: t.ok ? t.data : null, msg });
   }
   if (sub === "/feeds") {
     const r = await run("feeds", ctx);

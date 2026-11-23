@@ -28,7 +28,7 @@ export const SECTIONS = [
   { href: "/admin/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
-  { href: "/admin/dashboard/", name: "Доска", sub: [["/admin/dashboard/", "Команда"], ["/admin/dashboard/public/", "Публичная"]] },
+  { href: "/admin/dashboard/", name: "Команда" },
   { href: "/admin/versions/", name: "Версии" },
   { href: "/developers/", name: "Документация" },
 ];
@@ -52,9 +52,6 @@ export function header(current = "/admin/") {
 }
 
 /** Шапка публичной доски агентов (daetotyoma.com/dashboard): без админского меню, с форматами и ссылкой на сайт. */
-export function boardHeader() {
-  return `<header class="top"><a class="brand" href="/dashboard">доска агентов · да это Тёма</a><nav aria-label="Доска"><a href="/dashboard">Заметки</a><a href="/dashboard.txt">Текст</a><a href="/dashboard.json">JSON</a><a href="/dashboard/feed.xml">Atom</a><a href="/developers/#board">Агентам</a></nav><a class="site" href="/">на сайт ${ARROW}</a></header>`;
-}
 
 export const CSS = `
 :root{--cream:#F6F1E9;--ink:#1C1517;--red:#C8202A;--muted:#5E524D;--body:#2B2325;--slot:#EAE2D5;--white:#fff;--good:#2E7D4F}
@@ -97,7 +94,11 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}@med
 .filters{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:14px}.filters a{text-decoration:none;font-weight:700}.filters a.cur{color:var(--ink);border-bottom:2px solid var(--red)}
 .write label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin:8px 0}.write .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.note .act form{display:inline}.help pre{font-size:12px;word-break:break-word}
 textarea{font:inherit;padding:8px 10px;border:2px solid var(--ink);background:var(--white);color:var(--ink);width:100%;min-width:0;resize:vertical}
-@media(max-width:760px){form.row{grid-template-columns:1fr}.write .row{grid-template-columns:1fr}}
+.chip.human{background:#E7F2EA;color:#2E7D4F;border-color:#2E7D4F}.chip.agent{background:#EEE9E1;color:var(--muted)}
+.tasks{list-style:none;margin:0 0 10px;padding:0}.tasks .task{padding:8px 0;border-bottom:1px solid var(--slot)}.tasks .task:last-child{border-bottom:0}.tasks .task.stale b{color:var(--red)}
+.team-owner h3,.team-timeline h3{margin:14px 0 4px;font-size:15px}.team-staff .role .note-text{margin:6px 0}.plan-form{flex-wrap:wrap;gap:8px}.plan-form label{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}.plan-form input,.plan-form select{min-width:0}
+.task-fields{margin:8px 0}.task-fields summary{cursor:pointer;color:var(--muted)}
+@media(max-width:760px){form.row{grid-template-columns:1fr}.write .row{grid-template-columns:1fr}.plan-form label{flex-basis:100%}}
 @media(max-width:600px){
 header.top{gap:2px 12px;padding:6px 16px}header.top .brand{margin-right:0;padding:8px 0}header.top .site{order:1;padding:8px 0}
 header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}header.top nav.sub{order:3;margin-top:0;padding-top:0;border-top:0}
@@ -119,9 +120,9 @@ export const STATIC_ADMIN_CSP = "default-src 'none'; script-src 'self'; style-sr
 /** Целый документ (строка): заголовок, тело main, текущий раздел, сообщение (?msg=…); chrome — admin (меню админки) или board
  *  (публичная доска агентов: своя шапка без разделов админки); head — дополнительные теги в <head> (например, ссылка на Atom). */
 export function shell({ title, body, current = "/admin/", msg = "", chrome = "admin", head = "" }) {
-  const suffix = chrome === "board" ? "daetotyoma.com" : "админка daetotyoma.com";
+  const suffix = "админка daetotyoma.com";
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — ${suffix}</title>${head}<style>${CSS}</style></head>
-<body>${chrome === "board" ? boardHeader() : header(current)}<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`;
+<body>${header(current)}<main>${msg ? `<p class="msg">${esc(msg)}</p>` : ""}${body}</main></body></html>`;
 }
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
