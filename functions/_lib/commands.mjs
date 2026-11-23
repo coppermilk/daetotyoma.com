@@ -86,6 +86,26 @@ export function growthOf(history, days = 7, field = "n") {
 export const NET_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
 const GROWTH_DAYS = [7, 30, 90];
 
+// Последний коммит ветки деплоя на GitHub (публичные репозитории, без токена; ответ кэшируется на 10 минут через Cache API,
+// чтобы не упираться в лимит 60 запросов в час): «Версии» сравнивают с ним то, что стоит живьём или в отчёте
+async function upstreamCommit(repo, branch = "main") {
+  try {
+    const url = `https://api.github.com/repos/${repo}/commits/${branch}`;
+    const cache = globalThis.caches?.default;
+    const key = new Request(`https://cache.daetotyoma.com/upstream/${repo}/${branch}`);
+    const hit = cache ? await cache.match(key) : null;
+    if (hit) return await hit.json();
+    const res = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "daetotyoma-admin" }, signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const out = { sha: j.sha, date: j.commit?.committer?.date ?? j.commit?.author?.date ?? null, message: (j.commit?.message || "").split("\n")[0].slice(0, 120) };
+    if (cache) await cache.put(key, new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" } }));
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 // Подсказка к состоянию сети словами: по ответу сервиса в статусе понять, что делать (пока одна — пропажа права Instagram на insights)
 function hintOf(id, st) {
   const txt = `${st?.warning || ""} ${st?.error || ""}`;
@@ -162,9 +182,10 @@ export const COMMANDS = [
     run: async (ctx) => {
       const data = await ctx.assets("/admin/data.json");
       const projects = data?.projects || [];
-      const [r, ...lives] = await Promise.all([ctx.callGo("/api/versions"), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
+      const repos = [...new Set(projects.map((p) => p.repo).filter(Boolean))];
+      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo).then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
       if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
-      return ok(summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j))));
+      return ok(summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))));
     },
     summary: (d) => (d.problems.length ? `${d.total} проектов, с вопросами: ${d.problems.map((p) => `${p.name} — ${p.note}`).join("; ")}` : `${d.total} проектов в порядке`),
   },

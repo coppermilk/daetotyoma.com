@@ -12,38 +12,43 @@ const hours = (iso, now) => (iso ? (now - Date.parse(iso)) / 3_600_000 : Infinit
 
 /**
  * Оценка проекта: state — ok | failed (последний деплой не удался или откат) | stale (отчётов нет дольше heartbeat_hours) |
- * mismatch (живая версия ≠ последней отчётной) | unknown (ни отчётов, ни живого ответа); note — словами.
+ * mismatch (живая версия ≠ последней отчётной) | behind (в main на GitHub есть коммит новее того, что стоит: сборка упала или
+ * деплой ещё не прошёл) | unknown (ни отчётов, ни живого ответа); note — словами. upstream — { sha, date } последнего коммита
+ * ветки деплоя на GitHub (null — не узнали).
  */
-export function assess(project, last, live, now = Date.now()) {
+export function assess(project, last, live, now = Date.now(), upstream = null) {
   const limit = (project.heartbeat_hours ?? DEFAULT_HEARTBEAT_HOURS) * 3_600_000;
   const deploy = last?.last_deploy ?? null;
+  const behind = (sha) => (upstream?.sha && sha && !sameCommit(upstream.sha, sha) ? { state: "behind", note: `в main уже ${short(upstream.sha)}${upstream.date ? ` от ${when(upstream.date)}` : ""}, а стоит ${short(sha)} — сборка не прошла или деплой ещё идёт` } : null);
   if (project.live) {
     if (!live) return { state: "unknown", note: "живой опрос не ответил" };
-    if (last?.commit && live.commit && last.commit !== live.commit) return { state: "mismatch", note: `живьём стоит ${short(live.commit)}, последний отчёт о ${short(last.commit)}` };
-    return { state: "ok", note: `живьём: ${short(live.commit)}${live.built_at ? ` от ${when(live.built_at)}` : ""}` };
+    if (last?.commit && live.commit && !sameCommit(last.commit, live.commit)) return { state: "mismatch", note: `живьём стоит ${short(live.commit)}, последний отчёт о ${short(last.commit)}` };
+    return behind(live.commit) || { state: "ok", note: `живьём: ${short(live.commit)}${live.built_at ? ` от ${when(live.built_at)}` : ""}` };
   }
   if (!last) return { state: "unknown", note: "отчётов ещё не было" };
   if (deploy && !deploy.ok) return { state: "failed", note: `${EVENT_NAMES[deploy.event] || deploy.event} ${when(deploy.reported_at)}: ${deploy.message || "не удался"}` };
   if (now - Date.parse(last.reported_at) > limit) return { state: "stale", note: `последний отчёт ${when(last.reported_at)} — давно, проект молчит` };
   if (!last.ok) return { state: "failed", note: `${EVENT_NAMES[last.event] || last.event} ${when(last.reported_at)}: ${last.message || "ошибка"}` };
-  return { state: "ok", note: `${EVENT_NAMES[last.event] || last.event} ${when(last.reported_at)}${last.message ? `: ${last.message}` : ""}` };
+  return behind(last.commit) || { state: "ok", note: `${EVENT_NAMES[last.event] || last.event} ${when(last.reported_at)}${last.message ? `: ${last.message}` : ""}` };
 }
+/** Один и тот же коммит, даже если одна сторона прислала короткий sha. */
+const sameCommit = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x === y || x.startsWith(y) || y.startsWith(x); };
 
 /** Сводка по всем проектам (projects — из data/projects.json): last — отчёт из D1, live — ответ /version.json. */
-export function summarize(projects, reports, lives, now = Date.now()) {
+export function summarize(projects, reports, lives, now = Date.now(), upstreams = {}) {
   const PROJECTS = projects || [];
   const byId = Object.fromEntries((reports || []).map((r) => [r.project, r]));
   const rows = PROJECTS.map((p) => {
-    const last = byId[p.id] ?? null, live = lives?.[p.id] ?? null;
-    const a = assess(p, last, live, now);
-    return { ...p, last, live, ...a, commit: live?.commit ?? last?.commit ?? null, deployed_at: live?.built_at ?? last?.last_deploy?.reported_at ?? last?.reported_at ?? null };
+    const last = byId[p.id] ?? null, live = lives?.[p.id] ?? null, upstream = p.repo ? upstreams?.[p.repo] ?? null : null;
+    const a = assess(p, last, live, now, upstream);
+    return { ...p, last, live, upstream, ...a, commit: live?.commit ?? last?.commit ?? null, deployed_at: live?.built_at ?? last?.last_deploy?.reported_at ?? last?.reported_at ?? null };
   });
   const extra = (reports || []).filter((r) => !PROJECTS.some((p) => p.id === r.project)).map((r) => ({ id: r.project, name: r.project, where: r.host || "", deploy: "", last: r, live: null, ...assess({ id: r.project }, r, null, now), commit: r.commit, deployed_at: r.reported_at }));
   const all = [...rows, ...extra];
   return { generated_at: new Date(now).toISOString(), total: all.length, ok: all.filter((x) => x.state === "ok").length, problems: all.filter((x) => x.state !== "ok").map((x) => ({ id: x.id, name: x.name, state: x.state, note: x.note })), projects: all };
 }
 
-const STATE = { ok: ["в порядке", "up"], failed: ["не удался", "down"], stale: ["устарело", "down"], mismatch: ["расходится", "down"], unknown: ["нет данных", "muted"] };
+const STATE = { ok: ["в порядке", "up"], failed: ["не удался", "down"], stale: ["устарело", "down"], mismatch: ["расходится", "down"], behind: ["отстаёт от main", "down"], unknown: ["нет данных", "muted"] };
 const commitLink = (p, sha) => (sha && p.repo ? `<a href="https://github.com/${esc(p.repo)}/commit/${esc(sha)}" target="_blank" rel="noopener">${esc(short(sha))} ${ARROW}</a>` : esc(short(sha)));
 
 /** Строка для «Обзора»: «версии: 5 проектов в порядке» или «версии: minion2 на NAS — откат 22.11.2026, 10:44 …». */
@@ -67,6 +72,7 @@ export function versionsPage({ v, msg, error = "" }) {
     return `<div class="card"><h2 class="first">${esc(p.name)} <span class="${cls}">· ${esc(label)}</span></h2>
 <p><b>${commitLink(p, p.commit)}</b>${p.deployed_at ? ` <span class="muted">· ${when(p.deployed_at)}</span>` : ""} <span class="muted">· ${esc(p.where || "")}${p.deploy ? ` · ${esc(p.deploy)}` : ""}</span></p>
 <p class="${cls}">${esc(p.note)}</p>${live}${deploy}${last}
+${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : ""}
 <p class="muted"><a href="/admin/versions/${esc(p.id)}/">История ${ARROW}</a></p></div>`;
   }).join("");
   const totals = `<p class="muted">${fmtN(v.total)} проектов, в порядке ${fmtN(v.ok)}${v.problems.length ? `, <span class="down">с вопросами ${fmtN(v.problems.length)}</span>` : ""} · опрошено ${when(v.generated_at)} · <a href="/admin/versions/">Опросить сейчас</a></p>`;

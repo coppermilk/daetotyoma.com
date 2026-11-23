@@ -55,3 +55,14 @@ test('сводка: все проекты из списка плюс неизв�
   const allOk = summarize([{ id: 'a', name: 'A', heartbeat_hours: 24 }], [{ project: 'a', event: 'heartbeat', ok: true, reported_at: '2026-11-23T11:00:00Z' }], {}, NOW);
   assert.equal(versionsLine(allOk), 'версии: 1 проектов в порядке');
 });
+
+test('оценка: отставание от main на GitHub — behind, тот же коммит коротким sha — ok', () => {
+  const up = { sha: 'b73724a0000000000000000000000000000000000', date: '2026-11-23T13:00:00Z' };
+  assert.equal(assess(site, null, { commit: 'c5445ae' }, NOW, up).state, 'behind');
+  assert.equal(assess(site, null, { commit: 'b73724a' }, NOW, up).state, 'ok');
+  const fresh = { project: 'minion2-nas', event: 'heartbeat', ok: true, commit: 'c5445ae', reported_at: '2026-11-23T11:00:00Z', last_deploy: null };
+  assert.equal(assess(nas, fresh, null, NOW, up).state, 'behind');
+  assert.equal(assess(nas, { ...fresh, commit: up.sha }, null, NOW, up).state, 'ok');
+  const v = summarize(PROJECTS, [], { 'daetotyoma-site': { commit: 'c5445ae' } }, NOW, { 'coppermilk/daetotyoma.com': up });
+  assert.equal(v.projects.find((p) => p.id === 'daetotyoma-site').state, 'behind');
+});
