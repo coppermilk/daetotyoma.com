@@ -12,23 +12,24 @@ import { resolveAsset } from '../lib/images';
 
 const portrait = resolveAsset('assets/photos/portrait.jpg');
 // Цифры — только из единого источника истины (src/lib/truth.ts): те же, что в llms.txt, медиаките, JSON-LD и админке
-// (лайки по решению Тёмы не показываем). Без фидов и снимка — строки с цифрами просто нет.
+// (лайки по решению Тёмы не показываем). На главной — одна цифра охвата, как одна цифра у эталона (решение Тёмы 23.11.2026):
+// просмотры за год; подписчики — на «Коллаборациях». Без фидов и снимка — строки с цифрами просто нет.
 const truth = await computeTruth();
 const numbers = truth.views.year && truth.followers.total
-  ? `${fmtStat(truth.views.year)} просмотров за последний год в ${listNetworks(truth)} · ${fmtStat(truth.followers.total)} подписчиков`
+  ? `${fmtStat(truth.views.year)} просмотров за последний год в ${listNetworks(truth)}`
   : null;
 const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z';
 ---
 <BaseLayout
   title="Главная"
-  description="Привет, это Тёма! Автор скетчей, актёр, косплеер и давний фанат хороших историй. Каждый скетч я сам пишу, снимаю, играю и монтирую."
+  description="Привет, это Тёма! Пишу скетчи, играю в них все роли — и иногда снимаюсь в настоящем кино. Каждый скетч сам придумываю, снимаю, играю и монтирую."
 >
   <section class="hero">
     <div class="hero-text">
       <h1>Привет, это Тёма!</h1>
-      <p class="tagline">Автор скетчей, актёр, косплеер<br />и давний фанат хороших историй.</p>
-      <p class="lead">Я из Вены — и, кажется, вся моя жизнь так или иначе про перевоплощения. Я обожаю придумывать, смешить людей и загораться всем, что будит воображение. Здесь всего понемногу: скетчи по любимым вселенным — от Хогвартса до «Сумерек», Воланда с Бегемотом и Миранды Пристли, — краткие пересказы фильмов, закулисье и наш короткий метр «Yeah, It’s Inosuke», где я сыграл главную роль.</p>
-      <p class="lead">Каждый скетч я сам пишу, снимаю, играю и монтирую. А больше всего на свете люблю делиться тем, что меня вдохновляет, — и делать то, от чего вы улыбаетесь. Спасибо, что вы здесь!</p>
+      <p class="tagline">Пишу скетчи, играю в них все&nbsp;роли&nbsp;— и&nbsp;иногда снимаюсь в&nbsp;настоящем кино.</p>
+      <p class="lead">Я из Вены и превращаюсь в кого попало: в Снейпа, Дамблдора, Миранду Пристли и Воланда с Бегемотом. Каждый скетч сам придумываю, снимаю, играю и монтирую, поэтому в титрах всегда одно имя.</p>
+      <p class="lead">Здесь — лучшие скетчи по любимым вселенным, пересказы фильмов за минуту, закулисье и короткий метр «Yeah, It’s Inosuke», где мне досталась главная роль. Спасибо, что заглянули!</p>
       <a class="explore" href="/content/">Смотреть скетчи <Arrow /></a>
       {numbers && <p class="numbers">{numbers}</p>}
       {numbers && truth.as_of && <p class="numbers-date">по данным соцсетей на {formatDate(truth.as_of)}</p>}
@@ -43,7 +44,14 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     </div>
   </section>
 
-  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>жизнь лучше с капелькой воображения!</HandNote></div>
+  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>Да это Тёма :)</HandNote></div>
+
+  {/* Открывающий коллаж (решение Тёмы 23.11.2026): три кадра событий сразу под слоганом, кнопка ведёт на «События» */}
+  <PhotoStrip cols={3} href="/events/" label="События">
+    <PhotoSlot src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
+  </PhotoStrip>
 
   <PhotoStrip cols={4} href="/content/" label="Контент">
     <PhotoSlot src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
@@ -55,33 +63,19 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
   <PhotoStrip cols={3} href="/backstage/" label="За кадром">
     <PhotoSlot src="assets/photos/home-film-set.jpg" position="0% 50%" label="Тёма на площадке «Yeah, It’s Inosuke»" immich={3} />
     <PhotoSlot src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
-    <PhotoSlot src="assets/photos/home-studio.jpg" position="50% 0%" label="Тёма в домашней студии: свет и парики" immich={7} />
-  </PhotoStrip>
-
-  <PhotoStrip cols={4} href="/premieres/" label="Премьеры и пересказы">
-    <PhotoSlot label="Тёма на показе «Yeah, It’s Inosuke»" immich={5} />
-    <PhotoSlot src="assets/miranda.jpg" label="Тёма в образе Миранды Пристли" />
-    <PhotoSlot src="assets/photos/home-woland.jpg" position="50% 40%" label="Тёма в образе Воланда" immich={6} />
-    <PhotoSlot src="assets/photos/home-retelling-costume.jpg" alt="Тёма в костюме с чёрным плащом из перьев" label="Тёма в костюме для пересказа" immich={6} />
-  </PhotoStrip>
-
-  <PhotoStrip cols={4} href="/events/" label="События">
-    <PhotoSlot src="assets/photos/home-film-team.jpg" position="35% 50%" label="Тёма с командой фильма" immich={5} />
-    <PhotoSlot src="assets/photos/home-followers.jpg" position="100% 50%" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма с подписчиками" immich={10} />
-    <PhotoSlot src="assets/photos/home-cosplay.jpg" label="Тёма в косплее на фестивале" immich={10} />
-    <PhotoSlot src="assets/photos/home-halloween.jpg" position="50% 0%" label="Тёма на Хеллоуин" immich={11} />
+    <PhotoSlot src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
   </PhotoStrip>
 
   <PhotoStrip cols={5} href="/collabs/" label="Коллаборации">
-    <PhotoSlot label="Тёма + [бренд 1]" dark />
-    <PhotoSlot label="Тёма + [бренд 2]" dark />
-    <PhotoSlot label="Тёма + [бренд 3]" dark />
-    <PhotoSlot label="Тёма + [бренд 4]" dark />
-    <PhotoSlot label="Тёма + [бренд 5]" dark />
+    <PhotoSlot src="assets/photos/collab-museum.jpg" position="52% 30%" label="Тёма в белой рубашке на мраморной лестнице музея" />
+    <PhotoSlot src="assets/photos/collab-church.jpg" position="56% 50%" label="Тёма в костюме и галстуке в барочном зале" />
+    <PhotoSlot src="assets/photos/collab-red-doors.jpg" position="48% 50%" label="Тёма в рубашке и галстуке в дверях красного вагона" />
+    <PhotoSlot src="assets/photos/collab-bar.jpg" position="50% 30%" label="Тёма с волшебной палочкой и свечой в баре" />
+    <PhotoSlot src="assets/photos/collab-bench.jpg" position="60% 60%" label="Тёма в мантии Хогвартса на скамейке под цветущим деревом" />
   </PhotoStrip>
 
-  <Cta title="Давайте придумаем что-то смешное вместе!" href="/contact/" label="Написать мне">
-    Для коллабораций, идей и предложений — буду очень рад вашему письму.
+  <Cta title="Нужен скетч про ваш продукт?" href="/contact/" label="Написать мне" lead="text">
+    Расскажите, что это и когда релиз, — придумаю, куда он попадёт: в Хогвартс, к Воланду или в офис Миранды.
   </Cta>
 </BaseLayout>
 

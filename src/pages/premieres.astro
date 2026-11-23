@@ -1,83 +1,35 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Arrow from '../components/Arrow.astro';
-import { track, REFERRER } from '../lib/track';
 import PageIntro from '../components/PageIntro.astro';
 import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
-import MediaRow from '../components/MediaRow.astro';
-import Player from '../components/Player.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import { film, videoById } from '../lib/data';
+import { film } from '../lib/data';
 
-// Раскладка как у magicbymikaila.com/premieres: кадры с события, под ними ролики (настоящие плееры TikTok),
-// под ними подпись между двойными линиями.
-const prada = videoById('7620482691514879254');
-const pradaBag = videoById('7580035271505349910');
-const hunger = videoById('7634568393722498326');
-const master = videoById('7631970817374440726');
-// Плееры TikTok (ручной список data/videos.json)
-const tt = (v: typeof prada) => ({ src: `${v.embed}?rel=0`, title: `TikTok: ${v.title}` });
-const [pradaP, pradaBagP, hungerP, masterP] = [prada, pradaBag, hunger, master].map(tt);
+// На странице остаётся один блок — премьера фильма с постером; пересказы и вторая фотография сняты
+// по решению Тёмы 23.11.2026 (docs/DECISIONS.md).
 ---
 <BaseLayout
   title="Премьеры и пересказы"
-  description="Красные дорожки, большие экраны и любимые истории в моём кратком пересказе — где все роли, конечно, достаются мне."
+  description="Большие экраны и любимые истории: фильм, где я сыграл главную роль, и премьеры в моём пересказе — за минуту и со всеми ролями сразу."
 >
   <PageIntro title="Премьеры и пересказы" note="попкорн в руке обязателен">
-    Красные дорожки, большие экраны и любимые истории в моём кратком пересказе — где все роли, конечно, достаются мне.
+    Большие экраны и любимые истории: фильм, где я сыграл главную роль, и премьеры в моём пересказе — за минуту и со всеми ролями сразу.
   </PageIntro>
 
   <section class="block">
-    <PhotoGrid cols={3} phoneCols={2}>
-      <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 50vw, (max-width: 900px) 50vw, 384px" />
-      <PhotoSlot ratio="3/4" src="assets/photos/pr-poster.jpg" position="0% 50%" label="Тёма у афиши в кинотеатре" immich={5} />
-      <PhotoSlot ratio="3/4" label="Тёма с командой в зале" immich={5} />
+    <PhotoGrid cols={1}>
+      <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 100vw, 520px" />
     </PhotoGrid>
-    <Caption title="«Yeah, It’s Inosuke» — премьера · Австрия, январь 2026">
-      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} вышел в ограниченный прокат в Австрии 21 января 2026 года. Премьера прошла 19 декабря 2025 в венском Funkhaus. Режиссёр Маша не показала мне фильм заранее, так что было по-настоящему: будто прожил ещё одну жизнь за полчаса. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть <Arrow /></a>
+    <Caption title="«Yeah, It’s Inosuke» — премьера · Funkhaus Wien, 19 декабря 2025">
+      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} (Filmakademie Wien) с 21 января 2026 года шёл в ограниченном прокате в Австрии. Маша не показала мне фильм заранее, так что я впервые смотрел его вместе с залом. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть <Arrow /></a>
     </Caption>
   </section>
 
-  <section class="block">
-    <PhotoGrid cols={3} phoneCols={2}>
-      <PhotoSlot ratio="3/4" src="assets/miranda.jpg" label="Тёма в образе Миранды Пристли" sizes="(max-width: 520px) 50vw, (max-width: 900px) 50vw, 384px" />
-      <PhotoSlot ratio="3/4" src="assets/photos/cover-miranda-bag.jpg" label="Тёма — Миранда и сумка" immich={6} />
-      <PhotoSlot ratio="3/4" src="assets/photos/pr-prada2.jpg" position="0% 50%" alt="Тёма у афиши фильма «Дьявол носит Prada 2»" label="Тёма — пересказ «Дьявол носит Prada 2»" immich={6} />
-    </PhotoGrid>
-    <MediaRow><Player {...pradaP} /><Player {...pradaBagP} /></MediaRow>
-    <Caption title="«Дьявол носит Prada»">
-      Офис Runway, ледяной взгляд и одно фирменное «Это всё». Миранда Пристли в моём исполнении — и краткий пересказ сиквела. <a href={prada.url} target="_blank" rel="noopener">Смотреть <Arrow /></a>
-    </Caption>
-  </section>
-
-  <section class="block">
-    <PhotoGrid cols={3} phoneCols={2}>
-      <PhotoSlot ratio="3/4" label="Тёма на арене" immich={6} />
-      <PhotoSlot ratio="3/4" label="Тёма и сестра-трибут" immich={6} />
-      <PhotoSlot ratio="3/4" label="Тёма-победитель" immich={6} />
-    </PhotoGrid>
-    <MediaRow><Player {...hungerP} /></MediaRow>
-    <Caption title="«Голодные игры»">
-      Маленькое возвращение в Панем! Скетч, в котором я победил… сестру. <a href={track(hunger.url)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Смотреть <Arrow /></a>
-    </Caption>
-  </section>
-
-  <section class="block">
-    <PhotoGrid cols={3} phoneCols={2}>
-      <PhotoSlot ratio="3/4" src="assets/photos/pr-woland.jpg" label="Тёма — Воланд" immich={6} />
-      <PhotoSlot ratio="3/4" src="assets/photos/pr-begemot.jpg" position="50% 0%" alt="Тёма в смокинге с чёрным котом" label="Тёма — Бегемот" immich={6} />
-      <PhotoSlot ratio="3/4" src="assets/photos/pr-patriarshy.jpg" position="50% 0%" alt="Тёма в чёрном костюме с тростью на скамейке в парке" label="Тёма на Патриарших" immich={6} />
-    </PhotoGrid>
-    <MediaRow><Player {...masterP} /></MediaRow>
-    <Caption title="«Мастер и Маргарита»">
-      Воланд и Бегемот снова в Москве — и, как выяснилось, сосед был вкусный. <a href={track(master.url)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Смотреть <Arrow /></a>
-    </Caption>
-  </section>
-
-  <Cta title="Позовите меня на следующую премьеру" href="/contact/" label="Пригласить на премьеру" size="md" lead="text">
-    Готовите выход фильма, сериала или книги? Я приду, посмотрю, а потом сделаю пересказ, который захочется пересмотреть.
+  <Cta title="Позовите меня на следующую премьеру!" href="/contact/" label="Пригласить на премьеру" size="md" lead="text">
+    Готовите выход фильма, сериала или книги? Приду на показ, покажу его своим зрителям и сделаю пересказ, который захочется пересмотреть.
   </Cta>
 </BaseLayout>
 

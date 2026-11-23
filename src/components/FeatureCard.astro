@@ -1,15 +1,21 @@
 ---
-/** Формат сотрудничества: заголовок и текст по центру, без рамок (в духе текстовых блоков magicbymikaila.com). */
-interface Props { title: string }
-const { title } = Astro.props;
+import PhotoSlot from './PhotoSlot.astro';
+/**
+ * Формат сотрудничества: кадр с Тёмой (необязательно), заголовок и текст по центру, без рамок
+ * (в духе текстовых блоков magicbymikaila.com).
+ */
+interface Props { title: string; src?: string | null; alt?: string; position?: string }
+const { title, src = null, alt, position } = Astro.props;
 ---
 <div class="feature">
+  {src && <PhotoSlot ratio="4/3" src={src} label={alt ?? title} position={position} sizes="(max-width: 700px) 100vw, 360px" class="shot" />}
   <h3>{title}</h3>
   <p><slot /></p>
 </div>
 
 <style>
   .feature { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 12px; text-align: center; }
+  .feature :global(.shot) { width: 100%; max-width: 360px; margin-bottom: 8px; }
   h3 {
     font-family: var(--font-display);
     font-weight: 800;

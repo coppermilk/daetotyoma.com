@@ -59,3 +59,30 @@ test('в assets/ и public/ нет картинок с GPS, данными ка�
     .map(([f, m]) => `${f}: ${[m.gps && 'GPS', ...m.camera, m.xmp && 'XMP', m.iptc && 'IPTC', m.comment && 'COM'].filter(Boolean).join(', ')}`);
   assert.deepEqual(bad, []);
 });
+
+test('data/photos.json: у каждого кадра альбома есть файл в assets/photos/, id Immich и обрезка в долях кадра', () => {
+  const { photos } = JSON.parse(fs.readFileSync('data/photos.json', 'utf8'));
+  assert.ok(photos.length > 0);
+  for (const p of photos) {
+    assert.ok(fs.existsSync(`assets/photos/${p.file}.jpg`), `нет файла assets/photos/${p.file}.jpg`);
+    assert.match(p.id, /^[0-9a-f-]{36}$/, `${p.file}: id кадра — UUID Immich`);
+    if (p.crop) {
+      assert.equal(p.crop.length, 4, `${p.file}: crop — [x, y, ширина, высота]`);
+      const [x, y, w, h] = p.crop;
+      assert.ok([x, y, w, h].every((n) => n >= 0 && n <= 1) && w > 0 && h > 0 && x + w <= 1.0001 && y + h <= 1.0001, `${p.file}: crop в долях кадра`);
+    }
+  }
+  assert.equal(new Set(photos.map((p) => p.file)).size, photos.length, 'имена файлов не повторяются');
+});
+
+test('страницы: ни серых слотов без кадра, ни [скобок], ни шаблонов кейсов (решение Тёмы 23.11.2026)', () => {
+  const pages = ['index', 'content', 'backstage', 'collabs', 'premieres', 'events', 'links', 'acting', 'contact'];
+  for (const name of pages) {
+    const src = fs.readFileSync(`src/pages/${name}.astro`, 'utf8');
+    const markup = src.slice(src.indexOf('\n---', 3)).replace(/<style>[\s\S]*$/, '').replace(/\{[^{}]*\}/g, '');
+    for (const tag of markup.matchAll(/<PhotoSlot\b[^>]*>/g)) assert.match(tag[0], /\bsrc=/, `${name}.astro: слот без кадра — ${tag[0].slice(0, 80)}`);
+    assert.doesNotMatch(markup.replace(/<[^>]+>/g, ' '), /\[[А-Яа-яЁё][^\]]*\]/, `${name}.astro: текст в [скобках] на странице`);
+  }
+  const cases = JSON.parse(fs.readFileSync('data/cases.json', 'utf8')).cases;
+  for (const c of cases) assert.ok(c.partner && c.project && c.text && c.fact && !/\[/.test(c.partner + c.project + c.text), 'кейс без шаблонов в скобках');
+});

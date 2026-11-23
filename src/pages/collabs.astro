@@ -5,15 +5,22 @@ import SectionLabel from '../components/SectionLabel.astro';
 import StatCard from '../components/StatCard.astro';
 import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
+import PhotoGrid from '../components/PhotoGrid.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import { audience, playlistSizes, videoById } from '../lib/data';
+import { audience, cases, film, playlistSizes, videoById } from '../lib/data';
 import { statsMonth, formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
 
 // Раскладка как у magicbymikaila.com/collaborations: интро, кейсы в две колонки (подпись между двойными линиями слева,
-// вертикальный ролик справа). Цифры аудитории и форматы — наше, оформлены в том же духе: по центру, без рамок.
+// вертикальный ролик справа). Порядок страницы — решение Тёмы 23.11.2026: настоящие кейсы (data/cases.json), цифры аудитории,
+// три собственных ролика «Как это выглядит» (честно подписаны: сняты без брендов), форматы с кадрами, проекты и площадки.
+// Шаблонов «[Бренд] — [проект]» и пустых слотов на странице нет: новый кейс — новая запись в data/cases.json.
 const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
+const prada = videoById('7620482691514879254');
+const hit = videoById('7689118367789108502');
 const hunger = videoById('7634568393722498326');
 
 // Все цифры — из единого источника истины (src/lib/truth.ts): те же, что на главной, в llms.txt, медиаките и админке.
@@ -29,32 +36,33 @@ const stats4 = has
     ]
   : [];
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
-// Просмотры ролика-кейса — из фида по id (truth.videos.featured), не руками
+// Просмотры роликов-примеров — из фида по id (truth.videos.featured), не руками
 const hungerViews = truth.videos.featured[hunger.tiktok_id]?.views ?? null;
+const hitViews = truth.videos.featured[hit.tiktok_id]?.views ?? null;
 const stats3 = [
   { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' },
   { value: viewers.female, label: 'зрителей — девушки' },
   { value: `RU ${geo['Россия']} · KZ ${geo['Казахстан']}`, label: `UA ${geo['Украина']} · BY ${geo['Беларусь']} — география зрителей за неделю` },
 ];
-const caseText = '[Одно-два тёплых предложения: что за продукт, какая была идея скетча и что из этого вышло. Например: «Маленькое возвращение в Панем! Промо-коллаборация к выходу фильма — краткий пересказ, где все роли играю я».]';
 ---
 <BaseLayout
   title="Коллаборации"
-  description="Мои любимые коллаборации с брендами, студиями и развлекательными проектами — через историю, креатив и немного смеха!"
+  description="Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии."
 >
   <PageIntro title="Коллаборации" note="ваш продукт тоже может попасть в хогвартс">
-    Мои любимые коллаборации с брендами, студиями и развлекательными проектами — через историю, креатив и немного смеха! Я верю, что реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию придумываю как настоящий скетч.
+    Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии! Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч.
   </PageIntro>
 
   <section class="block cases">
-    <SectionLabel title="Кейсы" kicker="Добавьте сюда первые интеграции" />
-    <CaseRow index={1} title="[Бренд] — [проект]">{caseText}</CaseRow>
-    <CaseRow index={2} title="[Бренд] — [проект]">{caseText}</CaseRow>
-    <CaseRow index={3} title="[Бренд] — [проект]">{caseText}</CaseRow>
+    <SectionLabel title="Кейсы" />
+    {cases.map((c) => (
+      <CaseRow title={`${c.partner} — ${c.project}`} video={c.video ? videoById(c.video) : null} src={c.photo ?? null} alt={`Тёма: ${c.partner}, ${c.project}`}>{c.text}</CaseRow>
+    ))}
   </section>
 
   <section class="block">
     <SectionLabel title="Кто смотрит" kicker={statsKicker} />
+    <p class="pitch">Мои зрители — фанаты «Гарри Поттера», «Сумерек» и «Голодных игр». Большинство находит ролики в рекомендациях, а не в подписках, — поэтому скетч видят и те, кто обо мне ещё не слышал.</p>
     {stats4.length > 0 && (
       <div class="stats stats-main" style={`--n: ${stats4.length}`}>
         {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
@@ -66,26 +74,57 @@ const caseText = '[Одно-два тёплых предложения: что �
     {has && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
   </section>
 
+  <section class="block cases">
+    <SectionLabel title="Как это выглядит" kicker="Эти ролики я снял сам, без брендов. Так может выглядеть ваш проект." />
+    <CaseRow title="Пересказ к премьере — «Дьявол носит Prada 2»" video={prada}>
+      Офис Runway за одну минуту! Посмотрел сиквел и пересказал его по-своему — Миранду и всех остальных сыграл сам. Так зритель узнаёт о релизе, смеётся и идёт в кино.
+    </CaseRow>
+    <CaseRow title="Фандомный скетч — «Поттер, как ты посмел?»" video={hit}>
+      Один из самых популярных моих роликов{hitViews != null && ` — ${fmtStat(hitViews)} просмотров`}. В такой сюжет продукт входит как реквизит: зелье, книга, посылка совиной почтой.
+    </CaseRow>
+    <CaseRow title="POV-скетч — «Я участвую в Голодных играх»" video={hunger}>
+      Добро пожаловать на арену! Зритель оказывается внутри истории — и продукт вместе с ним{hungerViews != null && ` (${fmtStat(hungerViews)} просмотров)`}.
+    </CaseRow>
+  </section>
+
   <section class="block">
     <SectionLabel title="Что мы можем сделать вместе" />
     <div class="features">
-      <FeatureCard title="Кино и стриминг — пересказ к премьере">
-        Пересказываю фильм или сериал за минуту в своём стиле, все роли — мои. Так появились «Дьявол носит Prada» и «Голодные игры»{hungerViews != null && ` (${fmtStat(hungerViews)} просмотров)`}.
+      <FeatureCard title="Кино и стриминг — пересказ к премьере" src="assets/photos/pr-prada2.jpg" position="0% 30%" alt="Тёма у афиши фильма «Дьявол носит Prada 2»">
+        Пересказываю фильм или сериал за минуту, все роли — мои. Подходит к выходу в прокат, на стриминге или к новому сезону.
       </FeatureCard>
-      <FeatureCard title="Фандомный скетч с интеграцией">
-        Ваш продукт попадает в Хогвартс, к Воланду или к Миранде Пристли — и становится частью шутки, а не рекламной паузой.
+      <FeatureCard title="Фандомный скетч с интеграцией" src="assets/photos/collab-bar.jpg" position="50% 32%" alt="Тёма с волшебной палочкой и свечой в баре">
+        Ваш продукт попадает в Хогвартс, к Воланду или в офис Миранды Пристли — и становится частью шутки, а не рекламной паузой.
       </FeatureCard>
-      <FeatureCard title="Серия «Если бы я…»">
-        Сериальный формат: «Если бы я учился в Хогвартсе» — уже {playlistSizes['Если бы я учился в Хогвартсе']} выпусков. Бренд может жить в нескольких эпизодах подряд.
+      <FeatureCard title="Серия «Если бы я…»" src="assets/photos/collab-series.jpg" position="50% 42%" alt="Тёма в мантии Хогвартса на скамейке у венской Ратуши">
+        «Если бы я учился в Хогвартсе» — уже {playlistSizes['Если бы я учился в Хогвартсе']} выпусков. Бренд может прожить в серии несколько эпизодов подряд, и зрители будут ждать продолжения.
       </FeatureCard>
-      <FeatureCard title="Книги, косплей, настолки и мерч">
-        Зрители находят меня по запросам «гарри поттер» и «снейп», а я сам косплеер — естественная пара для книжных, издательств, настольных игр и фанатского мерча.
+      <FeatureCard title="Книги, косплей, настолки и мерч" src="assets/photos/ev-comiccon-2024-zoro.jpg" position="55% 20%" alt="Тёма в образе Иноскэ с косплеером на Vienna Comic Con">
+        Меня находят по запросам «гарри поттер» и «снейп», а на Vienna Comic Con я хожу три года подряд. Естественная пара для издательств, настольных игр и фанатского мерча.
       </FeatureCard>
     </div>
   </section>
 
-  <Cta title="Давайте придумаем что-то смешное вместе!" href="/contact/" label="Написать мне">
-    Для коллабораций, идей и предложений — буду очень рад вашему письму.
+  <section class="block places">
+    <SectionLabel title="Проекты и площадки" />
+    <ul class="list">
+      <li><strong>Filmakademie Wien</strong> — главная роль в коротком метре «{film.title}»: премьера в Funkhaus Wien, ограниченный прокат в Австрии с 21 января 2026.</li>
+      <li><strong>Vienna Comic Con</strong> — три года подряд, 2024–2026: в образах Иноскэ и пирата, с видео для YouTube и фотоотчётом для Telegram.</li>
+    </ul>
+  </section>
+
+  <section class="block">
+    <PhotoGrid cols={2} phoneCols={2}>
+      <PhotoSlot ratio="1/1" src="assets/photos/collab-museum.jpg" label="Тёма в белой рубашке на мраморной лестнице музея" sizes="(max-width: 520px) 50vw, 384px" />
+      <PhotoSlot ratio="1/1" src="assets/photos/collab-church.jpg" position="56% 40%" label="Тёма в костюме и галстуке в барочном зале" sizes="(max-width: 520px) 50vw, 384px" />
+    </PhotoGrid>
+    <Caption title="В кадре — я сам">
+      Не только Снейп. Для рекламных съёмок, амбассадорства и ведения событий — без парика и мантии.
+    </Caption>
+  </section>
+
+  <Cta title="Давайте придумаем что-то смешное вместе!" href="/contact/" label="Написать мне" lead="text">
+    Напишите, что за продукт и когда релиз, — пришлю идею скетча.
   </Cta>
 </BaseLayout>
 
@@ -97,6 +136,20 @@ const caseText = '[Одно-два тёплых предложения: что �
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
+  .pitch { max-width: 760px; margin: 0 auto; text-align: center; font-size: 18px; line-height: 1.6; color: var(--body); }
+  .places { align-items: center; }
+  .list {
+    margin: 0;
+    padding-left: 1.2em;
+    max-width: 760px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 17px;
+    line-height: 1.65;
+    color: var(--body);
+  }
+  .list li::marker { color: var(--red); }
 
   @media (max-width: 900px) {
     .stats-main, .stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -108,5 +161,7 @@ const caseText = '[Одно-два тёплых предложения: что �
     .block { gap: 20px; margin: 16px 0 48px; }
     .cases { gap: 40px; }
     .stats-main, .stats-3 { gap: 20px 16px; }
+    .pitch { font-size: 17px; }
+    .list { font-size: 16px; }
   }
 </style>

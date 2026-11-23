@@ -6,6 +6,7 @@
  *   node scripts/immich.mjs search              все 12 запросов → .immich/NN-…/sheet.jpg (лист с номерами) + index.md
  *   node scripts/immich.mjs search 3 5          только запросы №3 и №5
  *   node scripts/immich.mjs pull <id> <имя>     скачать кадр в assets/photos/<имя>.jpg (оригинал, если он JPEG/PNG, иначе превью Immich ~1440px)
+ *   node scripts/immich.mjs pull-album [имена]  заново скачать кадры из data/photos.json (все или названные): с обрезкой по crop и без метаданных
  *
  * Адрес и ключ берутся из переменных IMMICH_URL и IMMICH_KEY или из файла .immich.env в корне проекта
  * (файл в .gitignore, в репозиторий не попадает):
@@ -233,6 +234,34 @@ async function cmdPull(id, name) {
   console.log(`В слоте укажите: src="assets/photos/${name}.${ext}"`);
 }
 
+/**
+ * Кадры альбома, уже стоящие на страницах (data/photos.json): скачать заново в лучшем качестве, обрезать по crop
+ * (доли кадра после поворота) и записать без метаданных поверх assets/photos/<file>.jpg.
+ */
+async function cmdPullAlbum(only) {
+  const list = JSON.parse(fs.readFileSync(path.join(root, 'data', 'photos.json'), 'utf8')).photos;
+  const todo = only.length ? list.filter((p) => only.includes(p.file)) : list;
+  if (!todo.length) { console.error('В data/photos.json нет таких кадров: ' + only.join(', ')); process.exit(1); }
+  const dir = path.join(root, 'assets', 'photos');
+  for (const p of todo) {
+    const info = await firstOk([`/api/assets/${p.id}`, `/api/asset/${p.id}`]);
+    const raw = /image\/(jpeg|png)/.test(info.originalMimeType ?? '')
+      ? await firstOk([`/api/assets/${p.id}/original`, `/api/asset/file/${p.id}`], { raw: true })
+      : await firstOk([`/api/assets/${p.id}/thumbnail?size=preview`, `/api/asset/thumbnail/${p.id}?format=JPEG`], { raw: true });
+    // Сначала поворот по EXIF: crop задан в долях уже повёрнутого кадра
+    const upright = await sharp(raw).rotate().toBuffer({ resolveWithObject: true });
+    const { width: W, height: H } = upright.info;
+    let img = sharp(upright.data);
+    if (p.crop) {
+      const [x, y, w, h] = p.crop;
+      const left = Math.round(x * W), top = Math.round(y * H);
+      img = img.extract({ left, top, width: Math.min(W - left, Math.round(w * W)), height: Math.min(H - top, Math.round(h * H)) });
+    }
+    const out = await img.resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88, mozjpeg: true }).toFile(path.join(dir, `${p.file}.jpg`));
+    console.log(`Сохранено: assets/photos/${p.file}.jpg (${out.width}×${out.height}, ${info.originalFileName ?? ''})`);
+  }
+}
+
 async function cmdPeople() {
   const people = await listPeople();
   if (!people.length) { console.log('В Immich пока никто не назван: откройте раздел «Люди» и дайте имя лицу Тёмы.'); return; }
@@ -243,8 +272,9 @@ const [cmd, ...args] = process.argv.slice(2);
 try {
   if (cmd === 'search') await cmdSearch(args.map(Number).filter(Boolean));
   else if (cmd === 'pull') await cmdPull(args[0], args[1]);
+  else if (cmd === 'pull-album') await cmdPullAlbum(args);
   else if (cmd === 'people') await cmdPeople();
-  else { console.log('Команды: people | search [номера] | pull <id> <имя>'); process.exit(1); }
+  else { console.log('Команды: people | search [номера] | pull <id> <имя> | pull-album [имена]'); process.exit(1); }
 } catch (e) {
   console.error('Ошибка:', e.message);
   if (/ECONNREFUSED|ENOTFOUND|fetch failed/.test(e.message)) console.error('Immich не отвечает по адресу ' + BASE + '. Запускайте с компьютера, где он открывается.');
