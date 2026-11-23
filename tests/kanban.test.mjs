@@ -248,7 +248,7 @@ test('страница «Команда»: доска по умолчанию, �
     assert.ok((await (await hit('?view=feed')).text()).includes('id="kb"') && !html.includes('>Лента<') && !html.includes('view=feed'), 'вкладки «Лента» нет, ?view=feed открывает доску');
     assert.ok((await (await hit('?archived=1&kind=task')).text()).includes('Задачи, убранные с доски'), 'старый адрес архива ведёт в архив');
     assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
-    assert.ok((await (await hit('?view=staff')).text()).includes('Нанять роль'));
+    assert.ok((await (await hit('?view=staff')).text()).includes('class="og-tree"'), 'вид штата — граф');
     assert.ok((await (await hit('.json', { headers: { accept: '*/*' } })).text()).includes('"notes"'), 'JSON ленты — как прежде');
   });
 });

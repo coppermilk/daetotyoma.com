@@ -83,8 +83,8 @@
       const next = doc.getElementById("kb");
       if (!next) throw new Error("нет доски в ответе");
       root.innerHTML = next.innerHTML;
-      const tab = doc.querySelector('.views a[href*="view=archive"]');
-      const mine = document.querySelector('.views a[href*="view=archive"]');
+      const tab = doc.querySelector(".kb-arch-btn");
+      const mine = document.querySelector(".kb-arch-btn");
       if (tab && mine) mine.textContent = tab.textContent;
       last = Date.now();
       if (focusId) document.getElementById(`t${focusId}`)?.focus({ preventScroll: true });

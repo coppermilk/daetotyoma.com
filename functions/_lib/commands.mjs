@@ -585,8 +585,8 @@ export const COMMANDS = [
   },
   {
     name: "team_hire", title: "Нанять роль", scope: "admin",
-    description: "Создать роль с токеном (только Тёма в админке): id (латиница), подпись name, вид kind (worker, lead, ceo, controller, human), кому подчиняется reports_to, зона, метрика, расписание, испытание trial_runs. Токен возвращается один раз.",
-    input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"], default: "worker" }, reports_to: { type: "string", default: "director" }, zone: { type: "string" }, metric: { type: "string" }, schedule: { type: "string" }, trial_runs: { type: "integer", default: 3 } } },
+    description: "Создать роль с токеном (только Тёма в админке): id (латиница), подпись name, вид kind (worker, lead, ceo, controller, human), кому подчиняется reports_to (по умолчанию Тёме; начальник — живая роль, не человек), зона, метрика, расписание, испытание trial_runs. Токен возвращается один раз.",
+    input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"], default: "worker" }, reports_to: { type: "string", description: "id начальника; по умолчанию — Тёма (admin)" }, zone: { type: "string" }, metric: { type: "string" }, schedule: { type: "string" }, trial_runs: { type: "integer", default: 3 } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Нанимает только Тёма");
       const r = await ctx.callGo("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, by: ctx.role.name }) });
@@ -605,11 +605,11 @@ export const COMMANDS = [
       const r = await ctx.callGo(`/api/team/${id}/${input.action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: input.note, ...actorBody(ctx) }) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
-    summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", новый токен выдан" : ""}`,
+    summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", новый токен выдан" : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin",
-    description: "Поправить карточку роли (только Тёма): подпись name, вид kind, кому подчиняется reports_to, зона, метрика, расписание.",
+    description: "Поправить карточку роли (только Тёма): подпись name, вид kind, кому подчиняется reports_to (живая роль, не человек; круга не бывает; владельцу начальника нет), зона, метрика, расписание.",
     input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"] }, reports_to: { type: "string" }, zone: { type: "string" }, metric: { type: "string" }, schedule: { type: "string" } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Карточку роли меняет только Тёма");

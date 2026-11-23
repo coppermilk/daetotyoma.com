@@ -124,9 +124,15 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", archived
 
 // ---------- разметка ----------
 
-/** Виды страницы «Команда»: доска · таймлайн и штат · архив (с числом, если известно). Ленты нет (решение 23.11.2026). */
-export const VIEWS = [["board", "Доска"], ["staff", "Таймлайн и штат"], ["archive", "Архив"]];
-export const viewsNav = (base, active, archived = null) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name]) => `<a href="${base}${id === "board" ? "" : `?view=${id}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}${id === "archive" && archived != null ? ` (${archived})` : ""}</a>`).join("")}</nav>`;
+/** Вкладки страницы «Команда»: доска · штат. Архив — кнопка в шапке рядом с «+ Задача» (на одном уровне, как в образце). Ленты нет (решение 23.11.2026). */
+export const VIEWS = [["board", "Доска"], ["staff", "Штат"]];
+export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name]) => `<a href="${base}${id === "board" ? "" : `?view=${id}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
+/** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» (в штате) и «Архив (N)». */
+export const headBar = (base, active, { archived = null } = {}) => {
+  const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a>` : "";
+  const arch = `<a class="kb-arch-btn${active === "archive" ? " cur" : ""}" href="${base}?view=archive"${active === "archive" ? ' aria-current="page"' : ""}>Архив${archived != null ? ` (${archived})` : ""}</a>`;
+  return `<div class="kb-head"><h1>Команда</h1><div class="kb-tools">${add}${arch}</div></div>${viewsNav(base, active)}`;
+};
 
 const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 const dot = (color, name) => `<span class="kb-dot" style="--c:${color}" aria-hidden="true">${initial(name)}</span>`;
@@ -154,10 +160,10 @@ function cardHtml(c, { base, roles }) {
   const arch = `<details class="kb-arch"><summary class="linkbtn">в архив</summary>${form(`${to}/archive${back}`, `<label>Причина<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button>`, "kb-inline")}</details>`;
   const task = { id: c.id, title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags };
   return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="#${c.id} ${esc(c.title)}">
-<div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${to}" draggable="false" title="Открыть тред и план">#${c.id}</a></div>
+<div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${to}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">#${c.id}</a></div>
 <h3 class="kb-title">${esc(c.title)}</h3>
 ${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${refs(esc(c.details), base).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${reassign}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${to}">ответов ${c.replies}</a>` : ""}${c.human ? '<span class="kb-badge human">человек</span>' : ""}${arch}${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+<div class="kb-meta">${reassign}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${to}">ответов ${c.replies}</a>` : ""}${arch}${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
@@ -214,7 +220,7 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [] }) {
 /** Страница-доска целиком (тело main). */
 export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "" }) {
   const cfg = esc(JSON.stringify(boardConfig({ roles, base })));
-  return `<div class="kb-head"><h1>Команда</h1><button type="button" class="kb-new-btn" hidden>+ Задача</button></div>${viewsNav(base, "board", k.archived)}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles })}
+  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles })}
 <div id="kb" data-base="${base}" data-cfg="${cfg}">${kanbanInner({ k, base, roles })}</div>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
@@ -223,7 +229,7 @@ export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "
 export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], error = "" }) {
   const rows = (tasks || []).filter((n) => n.kind === "task" && n.archived);
   const colOf = (s) => COLUMNS.find((c) => c.statuses.includes(s))?.name || STATUS_NAMES[s] || "";
-  return `<div class="kb-head"><h1>Команда</h1></div>${viewsNav(base, "archive", rows.length)}${error ? `<p class="msg">${esc(error)}</p>` : ""}
+  return `${headBar(base, "archive", { archived: rows.length })}${error ? `<p class="msg">${esc(error)}</p>` : ""}
 <p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла.</p>
 ${rows.map((n) => {
     const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;
@@ -234,21 +240,21 @@ ${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">верн
 }
 
 export const KANBAN_CSS = `
-.kb-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.kb-head h1{margin:0}
-.views{display:flex;flex-wrap:wrap;gap:4px 18px;margin:12px 0 10px;border-bottom:1px solid var(--line)}.views a{font-weight:600;text-decoration:none;color:var(--mute);padding:8px 0;border-bottom:2px solid transparent;margin-bottom:-1px}.views a.cur{color:var(--accent);border-color:var(--accent)}.views a:hover{color:var(--text)}
+.kb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.kb-head h1{margin:0}.kb-tools{display:flex;gap:8px;align-items:center}
+.kb-new-btn,.kb-arch-btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}.kb-arch-btn{border:1px solid var(--line2);background:var(--panel);color:var(--text)}.kb-arch-btn:hover{background:var(--panel2);border-color:#566074;color:var(--text)}.kb-arch-btn.cur{border-color:var(--accent);color:var(--accent)}a.kb-new-btn{background:var(--accent);color:#0b0d12;border:1px solid var(--accent)}a.kb-new-btn:hover{background:var(--accent2);color:#0b0d12}
+.views{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0 8px;border-bottom:1px solid var(--line)}.views a{font-weight:600;font-size:13px;text-decoration:none;color:var(--mute);padding:6px 0;border-bottom:2px solid transparent;margin-bottom:-1px}.views a.cur{color:var(--accent);border-color:var(--accent)}.views a:hover{color:var(--text)}
 .kb-new summary{font-weight:700}.kb-new .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.kb-new label{display:grid;gap:4px;font-size:12px;color:var(--mute);margin:8px 0}.js .kb-new{display:none}
-.kb-new-btn{padding:7px 14px}
-.kb-status{margin:6px 0 14px;color:var(--mute);font-size:13px}.kb-status b{color:var(--ok);font-weight:700}.kb-status .pr{color:var(--accent);font-weight:700}.kb-status .bad{color:var(--bad)}
-.kb-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:16px}.kb-people{display:flex;flex-wrap:wrap;gap:8px}.kb-hint{margin:0;font-size:12px;color:var(--mute)}
-.kb-f{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 10px 4px 5px;font-weight:600;font-size:13px;color:var(--text);text-decoration:none;min-height:30px}.kb-f:first-child{padding-left:10px}.kb-f .n{color:var(--mute)}.kb-f:hover{border-color:#566074;color:var(--text)}.kb-f.cur{border-color:var(--accent);background:rgba(217,114,54,.14)}.kb-f.cur .n{color:var(--text)}.kb-f.warn{color:var(--warn);padding-left:10px}
-.kb-dot{width:18px;height:18px;border-radius:4px;display:inline-grid;place-items:center;color:#0b0d12;font-size:11px;font-weight:800;flex:none;background:var(--c,#555)}
+.kb-status{margin:4px 0 10px;color:var(--mute);font-size:12px}.kb-status b{color:var(--ok);font-weight:700}.kb-status .pr{color:var(--accent);font-weight:700}.kb-status .bad{color:var(--bad)}
+.kb-bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:12px}.kb-people{display:flex;flex-wrap:wrap;gap:6px}.kb-hint{margin:0;font-size:12px;color:var(--mute)}
+.kb-f{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:2px 9px 2px 3px;font-weight:600;font-size:12px;color:var(--text);text-decoration:none;min-height:26px}.kb-f:first-child{padding-left:9px}.kb-f .n{color:var(--mute)}.kb-f:hover{border-color:#566074;color:var(--text)}.kb-f.cur{border-color:var(--accent);background:rgba(217,114,54,.14)}.kb-f.cur .n{color:var(--text)}.kb-f.warn{color:var(--warn);padding-left:9px}
+.kb-dot{width:16px;height:16px;border-radius:4px;display:inline-grid;place-items:center;color:#0b0d12;font-size:10px;font-weight:800;flex:none;background:var(--c,#555)}
 .kb-cols{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
 .kb-col{background:var(--col);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}.kb-col.over{border-color:var(--accent)}.kb-col.over .kb-list{outline:1px dashed var(--accent);outline-offset:2px;background:rgba(217,114,54,.06)}
 .kb-col-h{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 10px}.kb-col-h h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
 .kb-count{display:inline-block;min-width:22px;text-align:center;margin-left:8px;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--text);font-size:12px;letter-spacing:0}
 .kb-list{list-style:none;margin:0;padding:2px;display:flex;flex-direction:column;gap:8px;min-height:140px;border-radius:6px}.kb-empty{margin:18px 8px;color:var(--mute);font-size:13px;text-align:center}
 .linkbtn{border:0;background:none;padding:2px 4px;color:var(--mute);font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;list-style:none}.linkbtn:hover{color:var(--text);background:none}
-.kb-card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--pc);border-radius:6px;padding:9px 12px 8px;cursor:grab;min-width:0}.kb-card:hover{border-color:var(--line2);border-left-color:var(--pc)}.kb-card.drag{opacity:.35}.kb-card:focus-visible{outline:none;box-shadow:0 0 0 1px var(--accent);border-color:var(--accent)}.kb-card.st-approved .kb-title{color:var(--mute)}
+.kb-card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--pc);border-radius:6px;padding:8px 11px 7px;cursor:grab;min-width:0}.kb-card:hover{border-color:var(--line2);border-left-color:var(--pc)}.kb-card.drag{opacity:.35}.kb-card:focus-visible{outline:none;box-shadow:0 0 0 1px var(--accent);border-color:var(--accent)}.kb-card.st-approved .kb-title{color:var(--mute)}
 .p1{--pc:#ff6b6b}.p2{--pc:#e3b341}.p3{--pc:#8b949e}.p4{--pc:#5d6672}
 .kb-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
 .kb-prio{border:0;background:none;padding:0;color:var(--pc);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em;cursor:pointer}.kb-prio:hover{background:none;color:var(--pc);text-decoration:underline}.p4 .kb-prio{color:#7d8590}
@@ -256,10 +262,10 @@ export const KANBAN_CSS = `
 .kb-title{margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer;overflow-wrap:anywhere;color:var(--text)}
 .kb-goal{margin:0 0 6px;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
 .kb-long{margin:0 0 4px}.kb-long summary{font-size:12px;color:var(--mute);font-weight:600}.kb-detail{margin:6px 0;font-size:12px;overflow-wrap:anywhere;color:var(--text)}.kb-long .muted{margin:4px 0;overflow-wrap:anywhere}
-.kb-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.kb-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
 .kb-who{display:inline-block}.kb-who>summary{list-style:none}.kb-who>summary::-webkit-details-marker,.kb-arch>summary::-webkit-details-marker{display:none}
-.kb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--panel));border-radius:5px;padding:1px 8px 1px 2px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}.kb-chip .k{font-weight:500;opacity:.75;font-size:11px}.kb-chip.bad{--c:#ff6b6b;padding-left:8px}.kb-chip:hover{background:color-mix(in srgb,var(--c) 22%,var(--panel))}span.kb-chip{cursor:default}
-.kb-due{font-size:12px;border-radius:4px;padding:1px 7px;background:var(--panel2);color:var(--mute)}.kb-due.soon{background:rgba(227,179,65,.15);color:#e3b341}.kb-due.late{background:rgba(255,107,107,.15);color:#ff8d8d}
+.kb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--panel));border-radius:5px;padding:0 6px 0 2px;font-weight:700;font-size:11px;line-height:18px;cursor:pointer;font-family:inherit}.kb-chip .k{font-weight:500;opacity:.7;font-size:10px}.kb-chip .kb-dot{width:14px;height:14px;font-size:9px}.kb-chip.bad{--c:#ff6b6b;padding-left:8px}.kb-chip:hover{background:color-mix(in srgb,var(--c) 22%,var(--panel))}span.kb-chip{cursor:default}
+.kb-due{font-size:11px;border-radius:4px;padding:0 6px;background:var(--panel2);color:var(--mute)}.kb-due.soon{background:rgba(227,179,65,.15);color:#e3b341}.kb-due.late{background:rgba(255,107,107,.15);color:#ff8d8d}
 .kb-badge{font-size:11px;border-radius:4px;padding:1px 6px;background:var(--panel2);color:var(--mute);text-decoration:none}.kb-badge.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.kb-badge.human{background:rgba(63,185,80,.12);color:var(--ok)}
 .kb-arch{margin-left:auto}.kb-arch>summary{display:inline-block}.kb-tags{width:100%;font-size:11px;color:var(--mute)}
 .kb-who[open],.kb-arch[open]{flex-basis:100%;margin-left:0}
@@ -278,6 +284,6 @@ export const KANBAN_CSS = `
 #kb-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:#0b0d12;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}#kb-toast.bad{background:#ff6b6b}#kb-toast .linkbtn{color:#0b0d12;font-weight:700;font-size:13px;margin-left:12px}
 @media(max-width:1000px){.kb-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.kb-new .row{grid-template-columns:1fr}.kb-arow{grid-template-columns:1fr auto}.kb-arow .kb-was,.kb-arow .kb-chipbox{display:none}}
-@media(max-width:600px){.kb-cols{grid-template-columns:1fr}.kb-card{cursor:auto}.kb-two{grid-template-columns:1fr}.js .kb-act{display:flex}.kb-mv{min-height:44px;padding:10px 14px;font-size:13px}.kb-f{min-height:44px}.kb-long summary,.kb-arch>summary,.kb-who>summary{min-height:44px;display:inline-flex;align-items:center}.kb-inline select,.kb-inline input,.kb-inline button{min-height:44px;font-size:16px}.views a{min-height:44px;display:inline-flex;align-items:center}.kb-prio{min-height:44px}.kb-mi{min-height:44px}.kb-modal{padding:16px}.kb-hint{display:none}.kb-btn,.kb-new-btn,.kb-save{min-height:44px}.kb-fld input,.kb-fld select,.kb-fld textarea{font-size:16px}.kb-fld input,.kb-fld select{min-height:44px}}
+@media(max-width:600px){.kb-cols{grid-template-columns:1fr}.kb-card{cursor:auto}.kb-two{grid-template-columns:1fr}.js .kb-act{display:flex}.kb-mv{min-height:36px;padding:7px 12px;font-size:12px}.kb-f{min-height:30px}.kb-long summary,.kb-arch>summary,.kb-who>summary{display:inline-flex;align-items:center;min-height:24px}.kb-who>summary{min-height:22px}.kb-inline select,.kb-inline input,.kb-inline button{min-height:40px;font-size:16px}.views a{padding:8px 0}.kb-prio{padding:6px 0}.kb-mi{min-height:40px}.kb-modal{padding:16px}.kb-hint{display:none}.kb-btn,.kb-save{min-height:40px}.kb-new-btn,.kb-arch-btn{min-height:38px}.kb-fld input,.kb-fld select,.kb-fld textarea{font-size:16px}.kb-fld input,.kb-fld select{min-height:42px}}
 @media(pointer:coarse){.js .kb-act{display:flex}}
 `;

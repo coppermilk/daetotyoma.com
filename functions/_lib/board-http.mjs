@@ -8,8 +8,9 @@
 import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
-import { teamSections, tokenHtml, dayIn } from "./team.mjs";
-import { kanban, kanbanBody, archiveBody, viewsNav, KANBAN_CSS } from "./kanban.mjs";
+import { teamSections, tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
+import { orgSection, ORG_CSS } from "./org.mjs";
+import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS } from "./kanban.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
 
@@ -25,6 +26,8 @@ const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.s
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
 const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" defer></script>`;
+// Штат: те же стили окон и тоста плюс граф; свой скрипт (перетаскивание, карточка окном, токен)
+const STAFF_HEAD = `<style>${KANBAN_CSS}${ORG_CSS}</style><script src="/admin/staff.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
 const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level"];
 
@@ -65,10 +68,12 @@ export async function boardAdmin(request, env, url, sub = "") {
   const view = async (which) => {
     const t = await team();
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
-    let body, title = b.title;
+    let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
-      body = `<h1>${b.title}</h1>${viewsNav(b.base, "staff")}${teamSections({ t, base: b.base, canManage: true })}`;
-      title = `${b.title} · таймлайн и штат`;
+      // граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном), ниже — задачи Тёме и таймлайн
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase() })}${teamSections({ t, base: b.base })}`;
+      title = `${b.title} · штат`;
+      head = STAFF_HEAD;
     } else {
       // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
       const [r, ar] = await Promise.all([
@@ -81,7 +86,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
       else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
     }
-    return respond(shell({ title, body, current: "/admin/dashboard/", msg, head: PAGE_HEAD }), "html");
+    return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };
   const outcome = (r, what) => {
     // Статус ответа: лимит — 429, не ответил сам воркер — 502 (Cloudflare подменяет тело 502 своим «error code: 502», поэтому туда
@@ -96,13 +101,17 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (foreign) return text(`Форма не принята: ${foreign}`, 403);
   }
 
-  // Команда: найм и состояние ролей (только Тёма под паролем)
+  // Команда: найм, карточка и состояние ролей (только Тёма под паролем). Ошибка и успех возвращают в «Штат», а не на доску
+  const staffBack = (msg) => redirect(`${b.base}?view=staff&msg=${encodeURIComponent(msg)}#staff`);
+  const teamFail = (error) => (fmt === "html" ? staffBack(error) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status: 400 }));
+  const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
     const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3) });
     forgetRoles();
-    if (!r.ok) return fail(r.error, 400);
-    if (fmt !== "html") return respond(JSON.stringify({ ok: true, ...r.data }, null, 1), "json", { status: 201 });
+    if (!r.ok) return teamFail(r.error);
+    if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });
+    if (!r.data.token) return staffBack(r.summary);
     return respond(shell({ title: `Роль ${r.data.role.name}: токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html", { status: 201 });
   }
   const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|confirm|rotate|update)$/);
@@ -110,12 +119,12 @@ export async function boardAdmin(request, env, url, sub = "") {
     const f = await fieldsOf(request);
     const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: f.note });
     forgetRoles();
-    if (!r.ok) return fail(r.error, 400);
+    if (!r.ok) return teamFail(r.error);
     if (r.data.token) {
-      if (fmt !== "html") return respond(JSON.stringify({ ok: true, ...r.data }, null, 1), "json");
+      if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json");
       return respond(shell({ title: `Роль ${r.data.role.name}: новый токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html");
     }
-    return fmt === "html" ? redirect(`${b.base}?view=staff&msg=${encodeURIComponent(r.summary)}#staff`) : respond(JSON.stringify({ ok: true, ...r.data }, null, 1), "json");
+    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
   }
 
   // Всё принятое — в архив (кнопка колонки «Сделано»): те же правила и причина «сделано», что у архива по одной; за раз до 100

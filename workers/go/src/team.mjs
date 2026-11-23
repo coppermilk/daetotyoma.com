@@ -6,6 +6,8 @@
 // Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 
 import { estimateParts } from "./board.mjs";
+// Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
+import { bossProblem, buildTree } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -146,7 +148,10 @@ export async function hire(env, input, by) {
   const r = v.role;
   if (await getRole(env, r.id)) return bad(`Роль ${r.id} уже есть`, 409);
   if (await roleByName(env, r.name)) return bad(`Подпись «${r.name}» уже занята`, 409);
-  if (r.reports_to && !(await getRole(env, r.reports_to))) return bad(`Начальника ${r.reports_to} нет в команде`);
+  const all = await listRoles(env);
+  if (!r.reports_to) r.reports_to = all.find((x) => x.kind === "owner")?.id || null; // без начальника в графе не повисеть: по умолчанию — Тёме
+  const problem = bossProblem(all, r.id, r.reports_to);
+  if (problem) return bad(problem);
   const token = r.kind === "human" ? null : newToken();
   const at = iso();
   const trial = r.trialRuns > 0 && r.kind !== "human";
@@ -172,7 +177,13 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
     if (role.state !== "paused") return bad("Роль не на паузе", 409);
     await env.DB.prepare("UPDATE team_roles SET state = CASE WHEN trial_until IS NOT NULL AND trial_until > ?1 THEN 'trial' ELSE 'active' END, paused_at = NULL, paused_by = NULL, pause_note = NULL, updated_at = ?1 WHERE id = ?2").bind(at, id).run();
   } else if (action === "fire") {
+    // Граф не рвём: подчинённые переходят к ближайшему живому начальнику уволенного (в крайнем случае — к Тёме)
+    const all = await listRoles(env);
+    const up = buildTree(all).parent.get(id) || null;
+    const moved = up ? all.filter((x) => x.reports_to === id && x.state !== "fired").map((x) => x.id) : [];
+    if (moved.length) await env.DB.prepare(`UPDATE team_roles SET reports_to = ?1, updated_at = ?2 WHERE state != 'fired' AND id IN (${moved.map((_, i) => `?${i + 3}`).join(", ")})`).bind(up, at, ...moved).run();
     await env.DB.prepare("UPDATE team_roles SET state = 'fired', token_hash = NULL, pause_note = COALESCE(?1, pause_note), updated_at = ?2 WHERE id = ?3").bind(line(note, 300) || null, at, id).run();
+    return { status: 200, body: { role: await getRole(env, id), moved, moved_to: moved.length ? up : null } };
   } else if (action === "confirm") {
     if (role.state !== "trial") return bad("Роль не на испытании", 409);
     await env.DB.prepare("UPDATE team_roles SET state = 'active', trial_until = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
@@ -193,7 +204,16 @@ export async function updateRole(env, id, input) {
   const v = validateRole({ ...input, id }, { existing: true });
   if (!v.ok) return v;
   const r = v.role, sets = [], args = [];
-  if (r.reports_to !== undefined) { if (r.reports_to && !(await getRole(env, r.reports_to))) return bad(`Начальника ${r.reports_to} нет в команде`); sets.push("reports_to = ?"); args.push(r.reports_to); }
+  const all = await listRoles(env);
+  if (r.reports_to !== undefined) {
+    if (role.kind === "owner") { if (r.reports_to) return bad("Владелец — вершина штата, ему никто не начальник"); }
+    else if (r.reports_to !== role.reports_to) {
+      const problem = bossProblem(all, id, r.reports_to); // начальник живой, не человек, круга нет
+      if (problem) return bad(problem);
+      sets.push("reports_to = ?"); args.push(r.reports_to);
+    }
+  }
+  if (r.kind === "human" && role.kind !== "human" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: людей без токена начальниками не делают — сначала переведите подчинённых");
   for (const k of ["zone", "metric", "schedule"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
   if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }
   if (r.kind && role.kind !== "owner" && r.kind !== "owner") { sets.push("kind = ?"); args.push(r.kind); }

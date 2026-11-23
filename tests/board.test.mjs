@@ -188,7 +188,11 @@ test('доска команды в браузере: запись от адми�
   const html = await page.text();
   assert.ok(html.includes('id="kb"') && html.includes('class="kb-col"') && html.includes('<script src="/admin/board.js" defer></script>'), 'по умолчанию — доска-канбан с внешним скриптом');
   const staff = await (await hit('?view=staff', { method: 'GET' })).text();
-  assert.ok(staff.includes('Для Тёмы') && staff.includes('Таймлайн') && staff.includes('Штат') && staff.includes('Нанять роль') && !staff.includes('id="kb"'), 'таймлайн и штат — своим видом');
+  assert.ok(staff.includes('Для Тёмы') && staff.includes('Таймлайн') && staff.includes('id="og"') && staff.includes('class="og-node') && staff.includes('<script src="/admin/staff.js" defer></script>') && !staff.includes('/admin/board.js') && !staff.includes('id="kb"'), 'штат — граф со своим скриптом, таймлайн и задачи Тёме под ним, доски нет');
+  const hireOpen = await (await hit('?view=staff&add=director', { method: 'GET' })).text();
+  assert.ok(hireOpen.includes('id="og-panel"') && hireOpen.includes('action="/admin/dashboard/hire"') && hireOpen.includes('под «директор»'), 'ссылка «+» без скрипта открывает форму найма под графом');
+  const roleOpen = await (await hit('?view=staff&role=marketer', { method: 'GET' })).text();
+  assert.ok(roleOpen.includes('action="/admin/dashboard/team/marketer/update"') && roleOpen.includes('action="/admin/dashboard/team/marketer/rotate"') && roleOpen.includes('action="/admin/dashboard/team/marketer/fire"'), 'ссылка на роль открывает карточку: правка, токен, увольнение');
   const old = await (await hit('?view=feed', { method: 'GET' })).text();
   assert.ok(old.includes('id="kb"') && !old.includes('id="feed"') && !old.includes('>Лента<'), 'ленты нет: старый адрес открывает доску');
   assert.ok(!html.includes('view=feed') && !html.includes('>Лента<'), 'во вкладках ленты нет');

@@ -66,7 +66,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 `--body #2B2325`, `--slot #EAE2D5`. Шрифты Fontsource: Unbounded (заголовки), Manrope (текст), Caveat (рукописные), Cormorant SC
 (конверт). Кнопки квадратные, фон `--ink`, капс, стрелка, при наведении `--red`, высота не меньше 48px. Контейнер 1200px,
 `box-sizing: content-box` как в эталоне; мобильные брейкпоинты ≤900, ≤700, ≤600, ≤520. Админка: тёмная палитра образца Kaban (`--bg #0b0d12`, `--panel`, `--accent #d97236`, моноширинный шрифт; решение
-23.11.2026, `docs/ADMIN.md`), карточки `.card`, KPI `.card.kpi`, на телефоне (≤600) меню в две строки по 44px, таблицы с `m-hide`/`m-only`, широкие — в
+23.11.2026, `docs/ADMIN.md`), карточки `.card`, KPI `.card.kpi`, на телефоне (≤600) меню в две строки по 44px, доска и граф штата компактные «как в образце» (чипы-фильтры ≈30px, кнопки шапки 38px, поля в окнах 16px; решение 23.11.2026), таблицы с `m-hide`/`m-only`, широкие — в
 `.scroll.wide` (`docs/ADMIN.md`).
 
 ## Карта репозитория
@@ -77,9 +77,10 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
+| `shared/org.mjs` | дерево штата и правила подчинения (начальник живой и не человек, круга нет, потерянные роли — на корень): их проверяет воркер go перед записью и рисует граф «Штата» в админке |
 | `data/*.json` | `links` (адреса, почты, письма), `film`, `cases` (настоящие кейсы для «Коллабораций», медиакита и `llms.txt`), `photos` (кадры альбома Immich на страницах), `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `instagram-views` (последние известные просмотры рилсов для топа «Контента»), `projects` (проекты раздела «Версии»: живой опрос или отчёты), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
 | `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
-| `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; «Команда» — `_lib/board*.mjs` + `_lib/team.mjs` (для Тёмы, таймлайн, штат, лента; `docs/BOARD.md`, регламент `docs/TEAM.md`), роль по токену `_lib/mcp-tokens.mjs`; `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
+| `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; «Команда» — `_lib/board*.mjs` + `_lib/team.mjs` (для Тёмы, таймлайн) + `_lib/org.mjs` (граф штата; скрипты `public/admin/board.js` и `staff.js`, дерево и правила подчинения — `shared/org.mjs`; `docs/BOARD.md`, регламент `docs/TEAM.md`), роль по токену `_lib/mcp-tokens.mjs`; `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
 | `workers/go/` | короткие ссылки, события маячка, архив посещаемости, доска команды и роли с токенами (`board.mjs`, `team.mjs`: цепочка, пауза, найм), письма на board@ (D1), версии проектов (`versions.mjs`) |
 | `tests/` | склейка на снимке фидов, разбор Telegram, доска и команда (цепочка, найм, таймлайн), документы для `/developers/` и MCP, истина (`truth.test.mjs`: формулы и запрет цифр мимо `truth`); `docs/` — документация (ниже) |
