@@ -25,7 +25,7 @@ function networkRows(f) {
 <td class="m-hide wrap">${origin}</td>
 <td class="m-hide wrap">${esc(x.summary || "в сборке данных нет")}${links}${x.built_from ? `<div class="muted">данные от ${when(x.built_from)}</div>` : ""}</td>
 <td class="num">${x.followers != null ? `<b>${fmtN(x.followers)}</b><div class="muted">${delta(x.growth7, "за 7 дней")} · ${delta(x.growth30, "за 30 дней")}</div>` : '<span class="muted">—</span>'}</td>
-<td class="num m-hide">${x.views_total != null ? `${fmtN(x.views_total)}<div class="muted">${delta(x.views_growth7, "за 7 дней")} · ${delta(x.views_growth30, "за 30 дней")}</div>` : '<span class="muted">—</span>'}</td>
+<td class="num m-hide">${x.views_total != null ? `${fmtN(x.views_total)}<div class="muted">${delta(x.views_growth7, "за 7 дней")} · ${delta(x.views_growth30, "за 30 дней")}</div>` : x.monthly_views != null ? `${fmtN(x.monthly_views)}<div class="muted">показов за 30 дней</div>` : '<span class="muted">—</span>'}</td>
 <td class="m-hide muted">${x.history_points ? `${fmtN(x.history_points)} дн. с ${esc(x.history_since)}` : "ещё нет"}</td>
 <td><form method="post" action="/admin/refresh" class="act"><button name="platform" value="${esc(x.id)}">Обновить</button></form><div class="muted"><a href="${esc(x.feed_url)}" target="_blank" rel="noopener">фид JSON ${ARROW}</a></div></td></tr>`;
   }).join("");

@@ -1,6 +1,6 @@
 ---
 import { CSS, header, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
-import { loadInstagram } from '../../../lib/feeds';
+import { loadInstagram, loadPinterest } from '../../../lib/feeds';
 import { PLATFORM_NAMES, type Platform } from '../../../lib/shorts';
 import { fmtStat, formatViews } from '../../../lib/format';
 import { computeTruth } from '../../../lib/truth';
@@ -17,6 +17,12 @@ import { linksByVideo, sourceKey } from '../../../lib/golinks';
  */
 const builtAt = new Date().toISOString();
 const ig = loadInstagram(); // для пометки на графике: с какой даты у Instagram есть просмотры
+// Pinterest — отдельный блок, не в общей таблице: у пинов нет «просмотров ролика», Pinterest отдаёт показы (impressions),
+// сохранения и клики за 90 дней только у 25 самых свежих пинов (воркер social, feed.analytics). Поэтому Pinterest не входит в
+// топ «Контента» и в просмотры истины — это другая величина, смешивать нельзя (AGENTS.md, правило 2).
+const pin = loadPinterest();
+const pins = (pin?.boards ?? []).flatMap((b) => b.pins.map((x) => ({ ...x, board: b.name }))).filter((x) => x.stats).sort((a, b) => (b.stats!.impressions ?? 0) - (a.stats!.impressions ?? 0));
+const pinSum = (k: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'video_views') => pins.reduce((acc, x) => acc + (x.stats![k] ?? 0), 0);
 const rows = (await sketchRows()).slice().sort((a, b) => b.views - a.views);
 const byVideo = await linksByVideo(); // все короткие ссылки на ролики (если при сборке есть пароль или токен go), основная первой
 const goOf = (p: Platform, id: string, url: string) => byVideo.get(sourceKey(p, id, url)) ?? [];
@@ -240,6 +246,63 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
       </>
     )}
 
+    {pin && (
+      <>
+        <h2 id="pinterest">Pinterest: свежие пины</h2>
+        <p class="muted pin-note">
+          Другая величина, поэтому отдельно: Pinterest считает <strong>показы</strong> пина (impressions) в ленте и поиске, а не просмотры ролика, —
+          в общую таблицу, топ «Контента» и просмотры на сайте они не входят. Аналитика есть только у {pin.analytics?.asked ?? pins.length} самых свежих
+          пинов из {pin.user?.pins ?? '—'}, за последние {pin.analytics?.days ?? 90} дней; подписчиков {n(truth.followers.by.pinterest ?? null)} (из истины), показов профиля за 30 дней {n(pin.user?.monthly_views)}.
+          {pin.analytics && pin.analytics.errors.length > 0 && <> Ошибки Pinterest: {pin.analytics.errors.join('; ')}.</>}
+        </p>
+        {pins.length > 0 ? (
+          <>
+            <div class="grid pin-kpi">
+              <div class="card kpi"><b>{n(pinSum('impressions'))}</b><small>показов у {pins.length} {plural(pins.length, 'пина', 'пинов', 'пинов')}</small></div>
+              <div class="card kpi"><b>{n(pinSum('saves'))}</b><small>сохранений</small></div>
+              <div class="card kpi"><b>{n(pinSum('clicks'))}</b><small>кликов по пину</small></div>
+              <div class="card kpi"><b>{n(pinSum('outbound_clicks'))}</b><small>переходов по ссылке</small></div>
+              {pinSum('video_views') > 0 && <div class="card kpi"><b>{n(pinSum('video_views'))}</b><small>видео-просмотров (видеопины)</small></div>}
+            </div>
+            <div class="table-wrap">
+              <table class="videos pins">
+                <thead>
+                  <tr>
+                    <th class="n">№</th>
+                    <th>Пин</th>
+                    <th class="m-hide">Доска</th>
+                    <th class="m-hide">Создан</th>
+                    <th class="num">Показы</th>
+                    <th class="num">Сохр.</th>
+                    <th class="num m-hide">Клики</th>
+                    <th class="num m-hide">Переходы</th>
+                    <th class="num m-hide">Видео</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pins.map((x, i) => (
+                    <tr>
+                      <td class="n">{i + 1}</td>
+                      <td><a href={x.url} target="_blank" rel="noopener">{x.title || x.description || x.id}</a>{x.is_video && <span class="muted"> · видео</span>}</td>
+                      <td class="m-hide">{x.board}</td>
+                      <td class="m-hide">{day(x.created_at)}</td>
+                      <td class="num total">{n(x.stats!.impressions)}</td>
+                      <td class="num">{n(x.stats!.saves)}</td>
+                      <td class="num m-hide">{n(x.stats!.clicks)}</td>
+                      <td class="num m-hide">{n(x.stats!.outbound_clicks)}</td>
+                      <td class="num m-hide">{x.is_video ? n(x.stats!.video_views) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p class="muted">Аналитика пинов ещё не пришла: воркер social спросит её при следующем обновлении фида Pinterest (кнопка «Обновить» в «Фидах»).</p>
+        )}
+      </>
+    )}
+
     </main>
   </body>
 </html>
@@ -318,6 +381,10 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
   .chart-wrap :global(.val) { font-size: 12px; font-weight: 700; fill: var(--body); font-variant-numeric: tabular-nums; }
   .chart-wrap :global(.note) { font-size: 11px; fill: var(--muted); }
   .chart-wrap :global(.hit:hover rect) { fill: rgba(28, 21, 23, 0.04); }
+
+  .pin-note { max-width: 820px; font-size: 14px; line-height: 1.5; }
+  .pin-kpi { margin: 12px 0 16px; }
+  .pins td a { word-break: break-word; }
 
   /* Таблица всех видео */
   .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }

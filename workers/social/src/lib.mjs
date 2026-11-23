@@ -57,7 +57,27 @@ function pinImage(media) {
  * Фид Pinterest для сайта.
  * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins }.
  */
-export function normalizePinterest(user, boards, pinsByBoard = {}) {
+/**
+ * Разбор ответа GET /pins/{id}/analytics (Pinterest API v5): { all: { lifetime_metrics: { IMPRESSION, SAVE, PIN_CLICK,
+ * OUTBOUND_CLICK, VIDEO_MRC_VIEW, … }, daily_metrics: [{ metrics }] } } → { impressions, saves, clicks, outbound_clicks, video_views }.
+ * Если итогов нет, складываются дневные. null — ответ без чисел.
+ */
+export function pinStats(resp) {
+  const all = resp?.all || resp || {};
+  let m = all.lifetime_metrics || all.summary_metrics || null;
+  if (!m && Array.isArray(all.daily_metrics)) {
+    m = {};
+    for (const d of all.daily_metrics) for (const [k, v] of Object.entries(d?.metrics || {})) m[k] = (m[k] || 0) + (Number(v) || 0);
+  }
+  if (!m || !Object.keys(m).length) return null;
+  const num = (k) => (m[k] == null || m[k] === "" || Number.isNaN(+m[k]) ? null : Math.round(+m[k]));
+  return { impressions: num("IMPRESSION"), saves: num("SAVE"), clicks: num("PIN_CLICK"), outbound_clicks: num("OUTBOUND_CLICK"), video_views: num("VIDEO_MRC_VIEW") };
+}
+
+export const PIN_STATS_DAYS = 90; // окно аналитики пинов: Pinterest отдаёт не больше 90 дней за запрос
+
+/** statsById — { [pinId]: результат pinStats } для свежих пинов (аналитика за PIN_STATS_DAYS дней); у остальных stats: null. */
+export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {}) {
   return {
     fetched_at: new Date().toISOString(),
     user: user
@@ -78,6 +98,8 @@ export function normalizePinterest(user, boards, pinsByBoard = {}) {
           url: `https://www.pinterest.com/pin/${p.id}/`,
           created_at: p.created_at || null,
           image: pinImage(p.media),
+          is_video: String(p.media?.media_type || "").toLowerCase().includes("video"),
+          stats: statsById[String(p.id)] ? { ...statsById[String(p.id)], days: PIN_STATS_DAYS } : null,
         }))
         .filter((p) => p.image),
     })),

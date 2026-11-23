@@ -18,7 +18,7 @@ export function overviewPage({ f, g, v = null, msg }) {
 ${kpi(fmtN(T.followers), "подписчиков всего", `${delta(gt(7), "за 7 дней")} за 7 дней · ${delta(gt(30), "за 30 дней")} за 30 дней`)}
 ${kpi(fmtN(viewsTotal), "просмотров всего", `${delta(sumGrowth("views", 7))} за 7 дней · ${delta(sumGrowth("views", 30))} за 30 дней`)}
 </div>
-<div class="grid">${nets.map((n) => `<div class="card kpi"><b>${fmtN(n.followers)}</b><span>${esc(n.name)}</span><small>${delta(n.growth[7].followers)} за 7 дней · ${delta(n.growth[30].followers)} за 30${n.views_total != null ? `<br>просмотров ${fmtN(n.views_total)} · ${delta(n.growth[7].views)} за 7 дней` : ""}</small>${spark(n)}</div>`).join("")}</div>`;
+<div class="grid">${nets.map((n) => `<div class="card kpi"><b>${fmtN(n.followers)}</b><span>${esc(n.name)}</span><small>${delta(n.growth[7].followers)} за 7 дней · ${delta(n.growth[30].followers)} за 30${n.views_total != null ? `<br>просмотров ${fmtN(n.views_total)} · ${delta(n.growth[7].views)} за 7 дней` : n.monthly_views != null ? `<br>показов ${fmtN(n.monthly_views)} за 30 дней` : ""}</small>${spark(n)}</div>`).join("")}</div>`;
   const feeds = f?.networks || []; // фиды сетей из команды feeds
   const bad = feeds.filter((x) => !x.connected);
   const okCount = feeds.length - bad.length;
