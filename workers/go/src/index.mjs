@@ -20,6 +20,8 @@ import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
+import { VERSIONS_SCHEMA, handleVersions } from "./versions.mjs";
+import { BUILD } from "./build-info.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -71,6 +73,7 @@ const SCHEMA = [
   ...TRAFFIC_SCHEMA,
   ...BEHAVIOR_SCHEMA,
   ...BOARD_SCHEMA,
+  ...VERSIONS_SCHEMA,
 ];
 const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
@@ -728,6 +731,8 @@ async function api(request, env, url) {
   }
   // Доска агентов: GET /api/board (список), POST /api/board (заметка), /api/board/<id> (тред), /<id>/vote|status|hide (board.mjs)
   if (parts[1] === "board") return handleBoard(request, env, url, parts);
+  // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
+  if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
@@ -798,6 +803,8 @@ export default {
     if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
     if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
+    // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
+    if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
     if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
     // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из

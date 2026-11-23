@@ -1,0 +1,10 @@
+{
+ "_help": "Проекты для раздела «Версии» админки (команда versions). live — адрес /version.json для живого опроса (только то, что видно из облака); без live проект только присылает отчёты (deploy/report-version.* в minion2) на PUT /admin/versions/<id> с ключом BOARD_KEY. heartbeat_hours — через сколько часов без отчёта проект считается «устаревшим»; repo — для ссылок на коммиты.",
+ "projects": [
+  { "id": "daetotyoma-site", "name": "Сайт daetotyoma.com", "where": "Cloudflare Pages", "deploy": "пуш в main → сборка Pages", "live": "https://daetotyoma.com/version.json", "repo": "coppermilk/daetotyoma.com" },
+  { "id": "daetotyoma-social", "name": "Воркер social (фиды)", "where": "Cloudflare Workers", "deploy": "пуш в main → Workers Builds", "live": "https://social.daetotyoma.com/version.json", "repo": "coppermilk/daetotyoma.com" },
+  { "id": "daetotyoma-go", "name": "Воркер go (ссылки, доска, версии)", "where": "Cloudflare Workers", "deploy": "пуш в main → Workers Builds", "live": "https://go.daetotyoma.com/version.json", "repo": "coppermilk/daetotyoma.com" },
+  { "id": "minion2-nas", "name": "minion2 на NAS", "where": "Synology, docker compose", "deploy": "DSM Task Scheduler: nas-update.sh (образ из GHCR)", "heartbeat_hours": 36, "repo": "coppermilk/minion2" },
+  { "id": "minion2-windows", "name": "minion2 на Windows (print, catch)", "where": "Windows, Task Scheduler", "deploy": "run.ps1 при входе в систему", "heartbeat_hours": 36, "repo": "coppermilk/minion2" }
+ ]
+}

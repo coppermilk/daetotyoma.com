@@ -5,6 +5,7 @@
 // результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
 // тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
 import { call, socialUrl, goUrl, workerProblem, GO_NAME, SOCIAL_NAME } from "./html.mjs";
+import { summarize as summarizeVersions } from "./versions.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -85,6 +86,26 @@ export function growthOf(history, days = 7, field = "n") {
 export const NET_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
 const GROWTH_DAYS = [7, 30, 90];
 
+// Последний коммит ветки деплоя на GitHub (публичные репозитории, без токена; ответ кэшируется на 10 минут через Cache API,
+// чтобы не упираться в лимит 60 запросов в час): «Версии» сравнивают с ним то, что стоит живьём или в отчёте
+async function upstreamCommit(repo, branch = "main") {
+  try {
+    const url = `https://api.github.com/repos/${repo}/commits/${branch}`;
+    const cache = globalThis.caches?.default;
+    const key = new Request(`https://cache.daetotyoma.com/upstream/${repo}/${branch}`);
+    const hit = cache ? await cache.match(key) : null;
+    if (hit) return await hit.json();
+    const res = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "daetotyoma-admin" }, signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const out = { sha: j.sha, date: j.commit?.committer?.date ?? j.commit?.author?.date ?? null, message: (j.commit?.message || "").split("\n")[0].slice(0, 120) };
+    if (cache) await cache.put(key, new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" } }));
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 // Подсказка к состоянию сети словами: по ответу сервиса в статусе понять, что делать (пока одна — пропажа права Instagram на insights)
 function hintOf(id, st) {
   const txt = `${st?.warning || ""} ${st?.error || ""}`;
@@ -153,6 +174,47 @@ export const COMMANDS = [
       return ok({ generated_at: log.generated_at ?? new Date().toISOString(), days, platform: input.platform ?? null, count: events.length, errors: events.filter((e) => !e.ok).length, warnings: events.filter((e) => e.ok && e.warning).length, events: events.slice(0, limit) });
     },
     summary: (d) => `${d.count} событий за ${d.days} дн., ошибок ${d.errors}, предупреждений ${d.warnings}`,
+  },
+  {
+    name: "versions", title: "Версии", scope: "read",
+    description: "Какая версия где стоит и прошёл ли последний деплой — по всем проектам из data/projects.json: сайт и воркеры опрашиваются живьём (/version.json: коммит, ветка, время сборки), NAS и Windows (minion2) присылают отчёты сами (deploy, rollback, heartbeat, start, error) — последний отчёт, последний деплой с итогом, устарел ли (нет отчётов дольше heartbeat_hours), расходится ли живая версия с отчётной. Это и есть «запросить актуальную информацию»: каждый вызов опрашивает заново.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const data = await ctx.assets("/admin/data.json");
+      const projects = data?.projects || [];
+      const repos = [...new Set(projects.map((p) => p.repo).filter(Boolean))];
+      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo).then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
+      if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
+      return ok(summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))));
+    },
+    summary: (d) => (d.problems.length ? `${d.total} проектов, с вопросами: ${d.problems.map((p) => `${p.name} — ${p.note}`).join("; ")}` : `${d.total} проектов в порядке`),
+  },
+  {
+    name: "version_history", title: "История версий проекта", scope: "read",
+    description: "Отчёты одного проекта по порядку, новые сверху: деплои, откаты, heartbeat, запуски — с коммитом, образом, сообщением и подробностями (например, какие контейнеры были нездоровы). До 50 последних.",
+    input: { type: "object", required: ["project"], properties: { project: { type: "string", description: "id проекта из data/projects.json (например minion2-nas)" }, limit: { type: "integer", description: "Сколько записей (по умолчанию 20, до 50)", default: 20 } } },
+    run: async (ctx, input = {}) => {
+      const project = text(input.project).toLowerCase();
+      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return fail("project: буквы, цифры, точка, дефис, до 40 символов");
+      const r = await ctx.callGo(`/api/versions/${project}?limit=${Math.min(Math.max(Number(input.limit) || 20, 1), 50)}`);
+      return r.ok ? ok(r.data) : fail(workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.history?.length ?? 0} записей`,
+  },
+  {
+    name: "version_report", title: "Сообщить версию проекта", scope: "write",
+    description: "Записать отчёт о состоянии проекта (так NAS и Windows из minion2 сообщают о себе после деплоя, отката и раз в день): project — id из data/projects.json или новый, event — deploy, rollback, heartbeat, start, stop, error; ok; commit (sha), prev_commit, image, version, branch, message (одной строкой — что сделал скрипт), details (любой JSON: контейнеры, причина), started_at, finished_at. Снаружи — PUT /admin/versions/<project> с ключом X-Board-Key.",
+    input: { type: "object", required: ["project"], properties: {
+      project: { type: "string" }, host: { type: "string" }, event: { type: "string", enum: ["deploy", "rollback", "heartbeat", "start", "stop", "error"], default: "heartbeat" }, ok: { type: "boolean" },
+      commit: { type: "string" }, prev_commit: { type: "string" }, image: { type: "string" }, version: { type: "string" }, branch: { type: "string" }, message: { type: "string" }, details: {}, started_at: { type: "string" }, finished_at: { type: "string" },
+    } },
+    run: async (ctx, input = {}) => {
+      const project = text(input.project).toLowerCase();
+      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return fail("project: буквы, цифры, точка, дефис, до 40 символов (например minion2-nas)");
+      const r = await ctx.callGo(`/api/versions/${project}`, { method: "PUT", headers: { "Content-Type": "application/json", ...clientHeaders(ctx) }, body: JSON.stringify({ ...input, project }) });
+      return r.ok && r.data?.report ? ok({ ...r.data, code: r.status }) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `Записано: ${d.report.project} · ${d.report.event}${d.report.commit ? ` · ${String(d.report.commit).slice(0, 7)}` : ""}${d.report.ok ? "" : " · не удался"}`,
   },
   {
     name: "growth", title: "Рост", scope: "read",
