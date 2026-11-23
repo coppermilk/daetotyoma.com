@@ -3,11 +3,12 @@
  * Подпись блока в стиле magicbymikaila.com: двойная линия, заголовок, текст, двойная линия — всё по центру.
  * У Микаэлы линии набраны символами «════», здесь — двойная CSS-рамка, чтобы выглядело одинаково на любом экране.
  */
-interface Props { title?: string; as?: 'h2' | 'h3'; width?: number; class?: string }
-const { title, as: Tag = 'h2', width = 760, class: className } = Astro.props;
+interface Props { title?: string; as?: 'h2' | 'h3'; width?: number; size?: 'md' | 'lg'; class?: string }
+// size="lg" — крупная подпись под большой галереей («За кадром»): как абзац под роликами у Микаэлы.
+const { title, as: Tag = 'h2', width = 760, size = 'md', class: className } = Astro.props;
 const hasText = Astro.slots.has('default');
 ---
-<div class:list={['caption', className]} style={`--w: ${width}px`}>
+<div class:list={['caption', { lg: size === 'lg' }, className]} style={`--w: ${width}px`}>
   <span class="rule" aria-hidden="true"></span>
   {title && <Tag class="title">{title}</Tag>}
   {hasText && <p class="text"><slot /></p>}
@@ -29,10 +30,17 @@ const hasText = Astro.slots.has('default');
   .title { font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1.25; color: var(--ink); }
   .text { font-size: 17px; line-height: 1.65; color: var(--body); }
   .text :global(a) { color: var(--red); font-weight: 800; }
+  .lg { gap: 20px; }
+  .lg .rule { width: min(100%, 500px); }
+  .lg .title { font-size: 26px; }
+  .lg .text { font-size: 20px; line-height: 1.6; }
 
   @media (max-width: 600px) {
     .caption { gap: 12px; }
     .title { font-size: 20px; }
     .text { font-size: 16px; }
+    .lg { gap: 14px; }
+    .lg .title { font-size: 22px; }
+    .lg .text { font-size: 17px; }
   }
 </style>
