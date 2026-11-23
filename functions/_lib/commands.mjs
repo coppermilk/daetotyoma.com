@@ -85,6 +85,13 @@ export function growthOf(history, days = 7, field = "n") {
 export const NET_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
 const GROWTH_DAYS = [7, 30, 90];
 
+// Подсказка к состоянию сети словами: по ответу сервиса в статусе понять, что делать (пока одна — пропажа права Instagram на insights)
+function hintOf(id, st) {
+  const txt = `${st?.warning || ""} ${st?.error || ""}`;
+  if (id === "instagram" && txt.includes("(#10)")) return "Meta не отдаёт insights (просмотры рилсов, охват, демографию): у токена нет права instagram_manage_insights. Проверить права приложения на developers.facebook.com и войти заново через /login/instagram, затем «Обновить». Пока прав нет: цифры на сайте — из снимка истины, рилсы на «Контенте» ранжируются по последним известным просмотрам.";
+  return null;
+}
+
 export const COMMANDS = [
   // ---------- главное: фиды, рост, аудитория, сайт ----------
   {
@@ -102,6 +109,7 @@ export const COMMANDS = [
           login_url: n.id === "telegram" ? null : `${ctx.social}/login/${n.id}`, // Telegram без входа
           built_from: n.at ?? null, summary: n.summary ?? null, links: n.links ?? null,
           warning: st?.warning ?? null, ms: st?.ms ?? null, // предупреждение последней синхронизации (например, insights Instagram) и её длительность
+          scopes: st?.scopes ?? null, hint: hintOf(n.id, st), // права токена и подсказка словами, что делать (например, «(#10)» → войти заново)
           followers: n.followers ?? null, growth7: growthOf(n.history, 7), growth30: growthOf(n.history, 30),
           views_total: n.views_total ?? null, views_growth7: growthOf(n.history, 7, "v"), views_growth30: growthOf(n.history, 30, "v"),
           history_points: (n.history || []).length, history_since: n.history?.[0]?.d ?? null,

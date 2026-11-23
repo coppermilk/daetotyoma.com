@@ -178,6 +178,16 @@ async function igLongLived(env, token) {
   return { access_token: r.access_token, expires_at: r.expires_in ? Date.now() + r.expires_in * 1000 : null };
 }
 
+// Права, выданные токену (debug_token → scopes): показываются в статусе сети, чтобы пропажу instagram_manage_insights было
+// видно сразу (23.11.2026 Meta начала отвечать «(#10) Application does not have permission» на все insights). Ошибка — null.
+async function igScopes(env, token) {
+  try {
+    const d = (await fetchJson(igUrl("debug_token", { input_token: token, access_token: `${env.INSTAGRAM_APP_ID}|${env.INSTAGRAM_APP_SECRET}` }))).data || {};
+    return Array.isArray(d.scopes) ? d.scopes : null;
+  } catch {
+    return null;
+  }
+}
 // Какой аккаунт Instagram выдан токену: сначала права с привязкой к активам (debug_token → granular_scopes),
 // потом связанные с бизнес-портфолио и со страницами аккаунты. Первый, что отвечает на запрос профиля, — наш.
 async function igDiscoverAccount(env, token) {
@@ -730,6 +740,7 @@ async function syncPlatform(env, platform, source) {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
     const warnings = [];
+    let scopes = null;
     if (platform === "instagram") {
       // Просмотры рилсов — отдельный запрос insights: без них фид «живой», но сайт теряет Instagram в топе и в цифрах. Нет просмотров
       // ни у одного ролика, а в прошлом фиде были — это сбой, а не жизнь: прошлый фид и история остаются, статус — ошибка
@@ -738,6 +749,9 @@ async function syncPlatform(env, platform, source) {
       if (verdict.warning) warnings.push(verdict.warning);
       const accErrors = Object.entries(feed.account?.errors || {});
       if (accErrors.length) warnings.push(`инсайты аккаунта: ${accErrors.map(([k, v]) => `${k} — ${v}`).join("; ")}`);
+      // права токена — в статус; при «(#10)» сразу видно, какого права не хватает
+      scopes = await igScopes(env, tokens.access_token);
+      if (scopes && warnings.some((w) => w.includes("(#10)"))) warnings.push(`права токена: ${scopes.join(", ") || "нет"}${scopes.includes("instagram_manage_insights") || scopes.includes("instagram_business_manage_insights") ? "" : " — нет права на insights, нужен вход заново: /login/instagram"}`);
     }
     const point = historyPoint(platform, feed);
     feed.history = await appendHistory(env, platform, point.n, point.v);
@@ -748,7 +762,7 @@ async function syncPlatform(env, platform, source) {
       delete feed.account;
     }
     await kvPut(env, `${platform}:feed`, feed);
-    const status = { ok: true, source, items: feedCount(feed), ms: Date.now() - t0, ...(warnings.length ? { warning: warnings.join("; ") } : {}) };
+    const status = { ok: true, source, items: feedCount(feed), ms: Date.now() - t0, ...(warnings.length ? { warning: warnings.join("; ") } : {}), ...(scopes ? { scopes } : {}) };
     await setStatus(env, platform, status);
     return status;
   } catch (err) {

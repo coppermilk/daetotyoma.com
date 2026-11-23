@@ -3,6 +3,7 @@ import overridesJson from '../../data/merge_overrides.json';
 import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from './cluster';
 import { hashName, sourceKey } from './golinks';
 import { loadTikTok, loadInstagram, igEmbedUrl } from './feeds';
+import { viewsOf, carryViews, readIgViews, writeIgViews } from './igviews';
 import { fetchLongAll, fetchShorts } from './youtube';
 
 /**
@@ -152,7 +153,13 @@ async function collect(): Promise<Short[]> {
 
   const ig = loadInstagram();
   if (ig) {
-    const reels = ig.items.filter((i) => (i.type === 'REELS' || i.type === 'VIDEO') && i.shortcode);
+    const raw = ig.items.filter((i) => (i.type === 'REELS' || i.type === 'VIDEO') && i.shortcode);
+    // Просмотры Instagram — только из insights. Пришли → запомнить снимок (data/instagram-views.json); не пришли → ранжировать по
+    // последним известным из снимка, чтобы рилсы не пропадали с «Контента» (23.11.2026 Meta отвечала «(#10) нет права»)
+    const fresh = viewsOf(raw);
+    if (fresh) writeIgViews({ as_of: ig.fetched_at, views: fresh });
+    const { items: reels, carried, as_of } = carryViews(raw, fresh ? null : readIgViews());
+    if (carried) console.warn(`[shorts] Instagram без просмотров (insights${ig.insights?.errors?.length ? `: ${ig.insights.errors[0]}` : ''}) — ролики ранжируются по последним известным просмотрам от ${as_of}`);
     for (const i of reels) {
       items.push({
         platform: 'instagram',

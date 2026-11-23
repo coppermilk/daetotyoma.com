@@ -18,7 +18,7 @@ function networkRows(f) {
       : !st ? '<span class="muted">статуса нет</span>'
       : st.ok ? `ок · ${when(st.at)}${st.items != null ? ` · ${fmtN(st.items)} эл.` : ""}` : `<span class="down">${esc(st.error || "ошибка")}</span>`;
     const connect = x.login_url && !x.connected ? ` <a href="${esc(x.login_url)}">Подключить ${ARROW}</a>` : "";
-    const warn = x.warning ? `<div class="down">${esc(x.warning)}</div>` : "";
+    const warn = `${x.warning ? `<div class="down">${esc(x.warning)}</div>` : ""}${x.hint ? `<div class="muted"><b>Что делать:</b> ${esc(x.hint)}${x.login_url ? ` <a href="${esc(x.login_url)}">Войти заново ${ARROW}</a>` : ""}</div>` : ""}`;
     const origin = `${x.origin?.url ? ext(x.origin.url, x.origin.name || "первоисточник") : esc(x.origin?.name || "первоисточник")} → ${ext(x.feed_url, "воркер social")} → <code>${esc(x.built_file)}</code> → сайт`;
     const links = x.links ? `<div class="muted">ссылок в постах ${fmtN(x.links.total)}, не трекабельных ${fmtN(x.links.untracked)}</div>` : "";
     return `<tr><td><b>${esc(x.name)}</b><div class="muted">${live}${connect}</div>${warn}<div class="muted m-only">${origin}</div></td>
