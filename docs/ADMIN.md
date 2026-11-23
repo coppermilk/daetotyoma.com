@@ -43,6 +43,10 @@
 пишет `scripts/build-info.mjs` перед деплоем). NAS и Windows из облака не видны, поэтому отчитываются сами: `deploy/report-version.sh`
 и `deploy/windows/report-version.ps1` в minion2 шлют `PUT /admin/versions/<id>` с ключом `BOARD_KEY` (`X-Board-Key`) после деплоя,
 отката и раз в день; воркер go хранит последнюю запись и 50 последних на проект (таблица `versions`, `GET /api/versions`).
+Если скрипт пишет «сайт отверг … (401)», причина в тексте ответа: «не задан секрет BOARD_KEY» — добавить его в Pages (Production) и
+сделать Retry deployment; «ключ не совпал» — в `key_file`/`VERSIONS_KEY` другое значение. Страница «Версии» и строка «Обзора» сами
+предупреждают, когда `BOARD_KEY` не задан (`report_key` в ответе команды `versions`). Быстрая проверка ключа без NAS:
+`https://daetotyoma.com/admin/dashboard/?key=<ключ>` в приватном окне — доска открылась, значит ключ верный.
 Страница «Версии» и команда `versions` оценивают каждый проект: `ok`, `failed` (последний деплой не удался или откат), `stale`,
 `mismatch` (живая версия ≠ отчётной), `behind` (в `main` на GitHub есть коммит новее того, что стоит: сборка упала или деплой ещё
 идёт — так видно и упавшую сборку Pages или Workers, о которой Cloudflare сам не скажет), `unknown`; строка в «Обзоре» называет

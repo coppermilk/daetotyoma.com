@@ -52,10 +52,15 @@ const STATE = { ok: ["в порядке", "up"], failed: ["не удался", "
 const commitLink = (p, sha) => (sha && p.repo ? `<a href="https://github.com/${esc(p.repo)}/commit/${esc(sha)}" target="_blank" rel="noopener">${esc(short(sha))} ${ARROW}</a>` : esc(short(sha)));
 
 /** Строка для «Обзора»: «версии: 5 проектов в порядке» или «версии: minion2 на NAS — откат 22.11.2026, 10:44 …». */
+/** Пометка о ключе отчётов: v.report_key === false — секрет BOARD_KEY в Pages не задан, отчёты NAS и Windows отвергаются (401). */
+export const KEY_MISSING = "секрет BOARD_KEY в Pages не задан — отчёты NAS и Windows отвергаются (401): Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production → BOARD_KEY (Secret, то же значение, что в key_file на NAS и VERSIONS_KEY на Windows), затем Deployments → Retry deployment";
+export const keyNote = (v) => (v && v.report_key === false ? KEY_MISSING : "");
+
 export function versionsLine(v) {
   if (!v) return "";
-  if (!v.problems.length) return `версии: ${fmtN(v.total)} проектов в порядке`;
-  return `версии: <span class="down">${v.problems.map((p) => `${esc(p.name)} — ${esc(STATE[p.state]?.[0] || p.state)} (${esc(p.note)})`).join("; ")}</span>`;
+  const key = keyNote(v) ? `; <span class="down">ключ отчётов BOARD_KEY не задан</span>` : "";
+  if (!v.problems.length) return `версии: ${fmtN(v.total)} проектов в порядке${key}`;
+  return `версии: <span class="down">${v.problems.map((p) => `${esc(p.name)} — ${esc(STATE[p.state]?.[0] || p.state)} (${esc(p.note)})`).join("; ")}</span>${key}`;
 }
 
 export function versionsPage({ v, msg, error = "" }) {
@@ -75,7 +80,8 @@ export function versionsPage({ v, msg, error = "" }) {
 ${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : p.repo ? `<div class="muted">main на GitHub не прочитан (приватный репозиторий без секрета GITHUB_TOKEN или лимит запросов) — отставание не проверяется</div>` : ""}
 <p class="muted"><a href="/admin/versions/${esc(p.id)}/">История ${ARROW}</a></p></div>`;
   }).join("");
-  const totals = `<p class="muted">${fmtN(v.total)} проектов, в порядке ${fmtN(v.ok)}${v.problems.length ? `, <span class="down">с вопросами ${fmtN(v.problems.length)}</span>` : ""} · опрошено ${when(v.generated_at)} · <a href="/admin/versions/">Опросить сейчас</a></p>`;
+  const key = keyNote(v) ? `<p class="msg down">${esc(keyNote(v))}</p>` : "";
+  const totals = `${key}<p class="muted">${fmtN(v.total)} проектов, в порядке ${fmtN(v.ok)}${v.problems.length ? `, <span class="down">с вопросами ${fmtN(v.problems.length)}</span>` : ""} · опрошено ${when(v.generated_at)} · <a href="/admin/versions/">Опросить сейчас</a></p>`;
   return page("Версии", `${intro}${totals}<div class="grid">${cards}</div>
 <p class="muted">Как присылать отчёт: <code>PUT /admin/versions/&lt;проект&gt;</code> с заголовком <code>X-Board-Key</code> и JSON <code>{"event": "deploy|rollback|heartbeat|start|error", "ok": true, "commit": "…", "message": "…"}</code> — скрипты <code>deploy/report-version.sh</code> и <code>deploy/windows/report-version.ps1</code> в minion2 делают это сами.</p>`, { current, msg });
 }

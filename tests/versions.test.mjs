@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { validateReport, EVENTS, HISTORY_PER_PROJECT } from '../workers/go/src/versions.mjs';
-import { assess, summarize, versionsLine } from '../functions/_lib/versions.mjs';
+import { assess, summarize, versionsLine, keyNote } from '../functions/_lib/versions.mjs';
 
 const PROJECTS = JSON.parse(fs.readFileSync(new URL('../data/projects.json', import.meta.url), 'utf8')).projects;
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -65,4 +65,13 @@ test('оценка: отставание от main на GitHub — behind, то�
   assert.equal(assess(nas, { ...fresh, commit: up.sha }, null, NOW, up).state, 'ok');
   const v = summarize(PROJECTS, [], { 'daetotyoma-site': { commit: 'c5445ae' } }, NOW, { 'coppermilk/daetotyoma.com': up });
   assert.equal(v.projects.find((p) => p.id === 'daetotyoma-site').state, 'behind');
+});
+
+test('ключ отчётов: без BOARD_KEY страница и «Обзор» говорят об этом, с ключом молчат', () => {
+  const v = summarize(PROJECTS, [], {}, NOW);
+  assert.equal(keyNote({ ...v, report_key: true }), '');
+  assert.equal(keyNote(v), ''); // старые сводки без поля — без пометки
+  assert.match(keyNote({ ...v, report_key: false }), /BOARD_KEY в Pages не задан/);
+  assert.match(versionsLine({ ...v, report_key: false }), /ключ отчётов BOARD_KEY не задан/);
+  assert.doesNotMatch(versionsLine({ ...v, report_key: true }), /BOARD_KEY/);
 });

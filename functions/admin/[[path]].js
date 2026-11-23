@@ -182,7 +182,13 @@ async function versionReport(request, env, url, project) {
   const key = reportKey(request, url);
   const keyOk = !!(env.BOARD_KEY && key && safeEqual(key, env.BOARD_KEY));
   const isAdmin = authorized(env, request);
-  const deny = () => text(env.BOARD_KEY || env.DASHBOARD_PASSWORD ? "Отчёт о версии: нужен ключ (заголовок X-Board-Key, Authorization: Bearer или ?key=) или пароль админки" : "Ключ BOARD_KEY и пароль админки не заданы", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
+  // Текст 401 называет причину: без него NAS и Windows видели одно «отверг (401)» и было не понять, не задан секрет на сайте или
+  // ключ другой (23.11.2026). Подсказка о существовании секрета ничего не открывает — счётчик перебора (10 с IP — час) остаётся.
+  const why = !env.BOARD_KEY && !env.DASHBOARD_PASSWORD ? "Ключ BOARD_KEY и пароль админки на сайте не заданы"
+    : !env.BOARD_KEY ? "На сайте не задан секрет BOARD_KEY — отчёты по ключу не принимаются: Cloudflare → Pages → Settings → Variables and Secrets → Production → BOARD_KEY, затем Retry deployment (или пароль админки)"
+    : key ? "Ключ не совпал с BOARD_KEY сайта (проверьте key_file на NAS или VERSIONS_KEY на Windows: без пробелов и переносов, тот же секрет, что в Pages)"
+    : "Отчёт о версии: нужен ключ (заголовок X-Board-Key, Authorization: Bearer или ?key=) или пароль админки";
+  const deny = () => text(why, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
   const blocked = await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key));
   if (blocked) return blocked;
   let body = {};
