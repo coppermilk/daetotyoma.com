@@ -105,7 +105,9 @@ export function mayTransition(actor, note, to) {
   if (actor.kind === "owner") return null;
   const mine = note.assignee && note.assignee === actor.id;
   if (to === "approved" || to === "rejected") {
-    if (note.assignee === "director" || (note.assignee_kind === "lead")) return actor.kind === "ceo" ? null : "задачи тимлида принимает ceo или Тёма";
+    if (mine) return "свою задачу не принимают: это делает начальник"; // никто не принимает сам себя
+    if (note.assignee_kind === "ceo") return "задачи ceo принимает только Тёма";
+    if (note.assignee_kind === "lead") return actor.kind === "ceo" ? null : "задачи тимлида принимает ceo или Тёма";
     return actor.kind === "lead" ? null : "принимать и отклонять задачи может только тимлид (или Тёма)";
   }
   if (to === "doing" || to === "done") return mine || (actor.kind === "lead" && to === "doing" && note.status === "done") ? null : "в работу и в сделанные задачу переводит её исполнитель";
