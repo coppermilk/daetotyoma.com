@@ -25,7 +25,7 @@ const firstLine = (t, n = 100) => { const s = String(t || "").split("\n")[0].rep
 
 /** Задача доски → строка таймлайна. */
 export const STUCK_DAYS = 7; // в работе дольше — «застряла»: доска толкает, а не ждёт
-export const item = (n) => ({ id: n.id, title: firstLine(n.text), status: n.status, assignee: n.assignee ?? null, author: n.author, role: n.role ?? null, human: !!n.human, due: n.due ?? null, level: n.level ?? null, expect: n.expect ?? null, metric: n.metric ?? null, returns: n.returns || 0, created_at: n.created_at, updated_at: n.updated_at, replies: n.replies || 0 });
+export const item = (n) => ({ id: n.id, title: firstLine(n.text), status: n.status, assignee: n.assignee ?? null, author: n.author, role: n.role ?? null, human: !!n.human, due: n.due ?? null, level: n.level ?? null, expect: n.expect ?? null, metric: n.metric ?? null, estimate: n.estimate ?? null, returns: n.returns || 0, created_at: n.created_at, updated_at: n.updated_at, replies: n.replies || 0 });
 
 /**
  * Корзины таймлайна по задачам доски (kind=task, не в архиве). Открытые: просрочено (due < сегодня), сейчас (status doing),
@@ -47,7 +47,10 @@ export function bucketize(tasks, now = Date.now(), tz = TZ) {
       else if (n.due === tomorrow) out.tomorrow.push(it);
       else if (n.due && n.due <= weekEnd) out.week.push(it);
       else out.later.push(it);
-    } else if ((n.status === "done" || n.status === "approved") && n.updated_at >= doneSince) out.done.push(it);
+    } else if ((n.status === "done" || n.status === "approved") && n.updated_at >= doneSince) {
+      it.took_days = Math.max(0, Math.round((Date.parse(n.updated_at) - Date.parse(n.created_at)) / 86_400_000)); // факт против оценки
+      out.done.push(it);
+    }
   }
   const byDue = (a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")) || a.id - b.id;
   for (const k of ["overdue", "now", "today", "tomorrow", "week", "later"]) out[k].sort(byDue);
@@ -94,7 +97,7 @@ const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id || "�
 const dueText = (d, today) => (!d ? "" : d < today ? `<span class="down">срок ${esc(d)}</span>` : d === today ? "<b>сегодня</b>" : `до ${esc(d)}`);
 const taskRow = (it, roles, today, base) => `<li class="task st-${esc(it.status || "open")}"><a href="${base}/${it.id}">#${it.id}</a> <b>${esc(it.title)}</b>
 <span class="muted">· ${esc(roleName(roles, it.assignee))} ← ${esc(it.author)}${it.human ? " (человек)" : ""} · ${esc(STATUS_NAMES[it.status] || it.status || "открыта")}${it.due ? ` · ${dueText(it.due, today)}` : ""}${it.returns ? ` · <span class="down">возвратов ${it.returns}</span>` : ""}${it.replies ? ` · ответов ${it.replies}` : ""}</span>
-${it.stuck ? `<div class="down">в работе ${it.age_days} ${plural(it.age_days, "день", "дня", "дней")} без движения</div>` : ""}${it.expect ? `<div class="muted">готово, когда: ${esc(it.expect)}</div>` : ""}${it.metric ? `<div class="muted">метрика: ${esc(it.metric)}</div>` : ""}</li>`;
+${it.stuck ? `<div class="down">в работе ${it.age_days} ${plural(it.age_days, "день", "дня", "дней")} без движения</div>` : ""}${it.expect ? `<div class="muted">готово, когда: ${esc(it.expect)}</div>` : ""}${it.metric || it.estimate || it.took_days != null ? `<div class="muted">${[it.metric ? `метрика: ${esc(it.metric)}` : "", it.estimate ? `оценка: ${esc(it.estimate)}` : "", it.took_days != null ? `факт: ${it.took_days} ${plural(it.took_days, "день", "дня", "дней")} от постановки до сдачи` : ""].filter(Boolean).join(" · ")}</div>` : ""}</li>`;
 
 export function teamSections({ t, base = "/admin/dashboard", canManage = false }) {
   if (!t) return `<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>`;
@@ -110,12 +113,12 @@ ${!o.counts.urgent && !o.counts.week ? '<p class="muted">Ничего не жд�
   const timeline = `<section class="card team-timeline"><h2 class="first">Таймлайн</h2>
 ${BUCKETS.map(([k, title]) => (b[k]?.length ? `<h3${k === "overdue" ? ' class="down"' : ""}>${title} · ${b[k].length}</h3><ul class="tasks">${b[k].map((it) => taskRow(it, roles, today, base)).join("")}</ul>` : "")).join("")}
 ${Object.values(b).every((v) => !v?.length) ? '<p class="muted">Задач с исполнителем пока нет.</p>' : ""}
-<p class="muted">Задача работнику не ставится без срока проверки (до 60 дней), «готово, когда» и метрики; задача Тёме — без «готово, когда». В работе дольше ${STUCK_DAYS} дней без движения — «застряла». Сегодня в Вене: ${esc(today)}.</p></section>`;
+<p class="muted">Задача работнику не ставится без срока проверки (до 60 дней), «готово, когда», метрики и оценки (прогоны агенту, часы человеку); задача Тёме — без «готово, когда». У сделанных — факт в днях рядом с оценкой. В работе дольше ${STUCK_DAYS} дней без движения — «застряла». Сегодня в Вене: ${esc(today)}.</p></section>`;
   const order = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, human: 5 };
   const staff = roles.slice().sort((a, c) => (order[a.kind] ?? 9) - (order[c.kind] ?? 9)).filter((r) => r.kind !== "owner").map((r) => {
     const s = r.stats || {};
     const state = r.state === "paused" ? `<span class="down">пауза с ${esc(when(r.paused_at))}${r.paused_by ? ` (${esc(r.paused_by)})` : ""}: ${esc(r.pause_note || "")}</span>` : r.state === "trial" ? `испытание${r.trial_until ? ` до ${esc(when(r.trial_until))}` : ""}` : r.state === "fired" ? "расстались" : "работает";
-    const nums = r.kind === "human" ? "" : `<div class="muted">за ${t.days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""} · очередь ${fmtN(s.queue || 0)} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
+    const nums = r.kind === "human" ? "" : `<div class="muted">за ${t.days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
     const acts = canManage && r.state !== "fired" ? `<div class="act">${r.state === "paused" ? `<form method="post" action="${base}/team/${esc(r.id)}/resume"><button type="submit" class="light">снять паузу</button></form>` : `<form method="post" action="${base}/team/${esc(r.id)}/pause" class="arch-form"><input name="note" maxlength="300" required placeholder="причина: числа и что должно измениться" aria-label="Причина паузы"><button type="submit" class="light">пауза</button></form>`}${r.state === "trial" ? `<form method="post" action="${base}/team/${esc(r.id)}/confirm"><button type="submit" class="light">испытание пройдено</button></form>` : ""}${r.kind !== "human" ? `<form method="post" action="${base}/team/${esc(r.id)}/rotate"><button type="submit" class="light">новый токен</button></form>` : ""}<form method="post" action="${base}/team/${esc(r.id)}/fire"><button type="submit" class="light">расстаться</button></form></div>` : "";
     return `<article class="card role st-${esc(r.state)}"><div class="note-head"><b>${esc(r.name)}</b> <span class="muted">· ${esc(KIND_NAMES[r.kind] || r.kind)}${r.reports_to ? ` · подчиняется: ${esc(roleName(roles, r.reports_to))}` : ""} · ${state}${r.schedule ? ` · ${esc(r.schedule)}` : ""}${r.has_token ? "" : r.kind === "human" ? "" : ' · <span class="down">без токена</span>'}</span></div>
 ${r.zone ? `<p class="note-text">${esc(r.zone)}</p>` : ""}${r.metric ? `<div class="muted">метрика: ${esc(r.metric)}</div>` : ""}${nums}${acts}</article>`;

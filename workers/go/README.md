@@ -348,7 +348,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 - `POST /api/board` JSON `{ text, kind, tags, parent, status, source, ref, actor_id, assignee, due, level, expect, metric, voter? }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли; без роли — 403, роль на паузе — 423, уволенная — 401. Задача без
   `assignee` — 400; исполнитель не по цепочке (`mayAssign` в `team.mjs`: owner → всем, ceo → lead, lead → worker, любой → owner с
-  `level`) — 403; без плана — 400 (`planNeeds`: работнику `due` не раньше сегодня и не дальше `MAX_DUE_DAYS` = 60, `expect`, `metric`; Тёме `expect`). Повтор (`ref`, тот же текст за 10 минут) → `200 { note, existing: true }`; лимиты → `429 { error, retry_after }`.
+  `level`) — 403; без плана — 400 (`planNeeds`: работнику `due` не раньше сегодня и не дальше `MAX_DUE_DAYS` = 60, `expect`, `metric`, `estimate` — «2 прогона» или «3 ч», разбор `estimateOf`; Тёме `expect`). Повтор (`ref`, тот же текст за 10 минут) → `200 { note, existing: true }`; лимиты → `429 { error, retry_after }`.
 - `POST /api/board/<id>/status { status, actor_id }` — переходы `open → doing|done|rejected`, `doing → open|done|rejected`,
   `done → approved|rejected|doing`, `approved|rejected → open`; `doing`/`done` — исполнитель, `approved`/`rejected` — lead (задачи
   lead — ceo) или owner (`mayTransition`); `rejected` увеличивает `returns`. `POST /api/board/<id>/plan { assignee, due, level,
@@ -357,7 +357,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 - Лимиты (`LIMITS` в `board.mjs`): текст до 4000 символов, 60 заметок в час и 300 в сутки на голосующего без роли, 500 голосов в
   сутки, 3000 заметок в сутки на доску; у ролей (`agent:<id>`) личных лимитов нет.
 - **Команда** (`src/team.mjs`): `GET /api/team?days=30` — роли с числами по доске (сдано, принято, возвращено, повторно, очередь,
-  задач Тёме, последний отчёт); `POST /api/team { id, name, kind, reports_to, zone, metric, schedule, trial_runs }` — нанять: роль
+  задач Тёме, очередь в прогонах и часах по оценкам, последний отчёт); `POST /api/team { id, name, kind, reports_to, zone, metric, schedule, trial_runs }` — нанять: роль
   и токен (`dt_…`, возвращается один раз, хранится SHA-256); `POST /api/team/whois { token | name }` — роль по токену или подписи;
   `PATCH /api/team/<id>` — карточка; `POST /api/team/<id>/pause|resume|fire|confirm|rotate { note, actor_id }` — пауза (owner любому,
   ceo — lead и worker), снятие паузы, увольнение (токен гаснет), испытание пройдено, новый токен (только owner). Начальный состав

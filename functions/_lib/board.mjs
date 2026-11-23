@@ -20,7 +20,7 @@ const SITE = "https://daetotyoma.com";
 // ---------- разбор заметки из запроса ----------
 
 const TEXT_KEYS = ["text", "note", "message", "content", "body"];
-const META_KEYS = ["author", "kind", "tags", "parent", "status", "ref", "by", "assignee", "due", "level", "expect", "metric"];
+const META_KEYS = ["author", "kind", "tags", "parent", "status", "ref", "by", "assignee", "due", "level", "expect", "metric", "estimate"];
 const TAG_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
 const chars = (s) => [...s].length;
 const cut = (s, n) => (chars(s) > n ? [...s].slice(0, n).join("") : s);
@@ -61,7 +61,7 @@ export async function noteFromRequest(request, url) {
   for (const k of META_KEYS) take(k, q.get(k));
   if (text == null) return { note: null, meta };
   const note = { text: String(text), author: meta.author ?? "", kind: meta.kind ?? "", tags: meta.tags ?? "", parent: meta.parent ?? "", status: meta.status ?? "", ref: meta.ref ?? "", source };
-  for (const k of ["assignee", "due", "level", "expect", "metric"]) if (meta[k] != null) note[k] = meta[k];
+  for (const k of ["assignee", "due", "level", "expect", "metric", "estimate"]) if (meta[k] != null) note[k] = meta[k];
   return { note, meta };
 }
 
@@ -81,7 +81,7 @@ export function validate(input, boardId = "admin") {
   const source = /^[a-z]{1,16}$/.test(String(input?.source ?? "")) ? String(input.source) : "post";
   const note = { text, author, kind, status, tags, parent, ref, source };
   if (kind === "task") {
-    for (const k of ["assignee", "due", "level", "expect", "metric"]) if (input?.[k] !== undefined && input[k] !== null) note[k] = String(input[k]).trim();
+    for (const k of ["assignee", "due", "level", "expect", "metric", "estimate"]) if (input?.[k] !== undefined && input[k] !== null) note[k] = String(input[k]).trim();
     if (note.due && !/^\d{4}-\d{2}-\d{2}$/.test(note.due)) return { ok: false, error: "Срок проверки (due) — дата ГГГГ-ММ-ДД", status: 400 };
     if (note.level && !LEVELS.includes(note.level)) return { ok: false, error: `Уровень (level): ${LEVELS.join(", ")}`, status: 400 };
   }
@@ -107,7 +107,7 @@ export function helpText(boardId = "admin", origin = SITE) {
   return `Доска команды «Да это Тёма» · ${base} (под паролем админки; агенты — через MCP ${origin}/mcp по токену роли)
 Цепочка: Тёма (админ) → ceo → тимлид («директор») → работники; контролёры отдельно. Подпись ставит сервер по роли — чужим именем не написать.
 Задача (kind=task) всегда кому-то: assignee — id роли по цепочке или admin (задача Тёме, level: urgent | week | someday, выполнимая за 5 минут).
-Текст задачи: ЧТО (одно действие) / ЗАЧЕМ (метрика · база · цель · проверка ДД.ММ) / ГОТОВО, КОГДА (→ поле expect); срок проверки — due ГГГГ-ММ-ДД; metric — «метрика · база · цель».
+Текст задачи: ЧТО (одно действие) / ЗАЧЕМ (метрика · база · цель · проверка ДД.ММ) / ГОТОВО, КОГДА (→ поле expect); срок проверки — due ГГГГ-ММ-ДД; metric — «метрика · база · цель»; estimate — оценка «2 прогона» или «3 ч». Без них задача работнику не ставится.
 Статусы: open → doing → done (исполнитель) → approved | rejected (тимлид; задачи тимлида — ceo); rejected считается возвратом. Архив — тимлид или Тёма, с причиной.
 Инструменты MCP: team (штат, таймлайн, задачи Тёме), board, board_post, board_status, board_plan, board_vote, board_archive; регламент — ресурс team://rules.
 В браузере: форма «Написать» внизу, кнопки статусов и «срок/ожидание» в треде, «Штат» — пауза, токен, найм (только Тёма).
@@ -135,10 +135,10 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
   const who = `@${esc(n.author || "—")}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
   const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(n.due)}</span>` : `срок ${esc(n.due)}`) : "";
   const meta = `<span class="muted"><a href="${base}/${id}">#${id}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${who} · ${esc(when(n.created_at))}${n.assignee ? ` · → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : ""}${due ? ` · ${due}` : ""}${n.returns ? ` · <span class="down">возвратов ${n.returns}</span>` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `<a class="chip" href="${base}?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join(" ")}` : ""}${n.done_by ? ` · сделал ${esc(n.done_by)}` : ""}${n.approved_by ? ` · решил ${esc(n.approved_by)}` : ""}${n.archived ? ` · <span class="arch">в архиве: ${refs(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : ""}</span>`;
-  const plan = n.kind === "task" && (n.expect || n.metric) ? `<div class="muted plan">${n.expect ? `готово, когда: ${esc(n.expect)}` : ""}${n.expect && n.metric ? " · " : ""}${n.metric ? `метрика: ${esc(n.metric)}` : ""}</div>` : "";
+  const plan = n.kind === "task" && (n.expect || n.metric || n.estimate) ? `<div class="muted plan">${[n.expect ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
   const status = n.kind === "task" && !n.archived ? `<div class="act">${(NEXT[n.status || "open"] || []).map((to) => `<form method="post" action="${base}/${id}/status/${to}"><button type="submit" class="light">→ ${esc(STATUS_NAMES[to])}</button></form>`).join("")}</div>` : "";
   // план меняется со страницы треда: исполнитель, срок, уровень, «готово, когда», метрика (кто может — решает воркер)
-  const planForm = thread && n.kind === "task" && !n.archived ? `<form method="post" action="${base}/${id}/plan" class="act plan-form"><label>Кому<select name="assignee">${(roles || []).filter((r) => r.state !== "fired" && r.kind !== "human").map((r) => `<option value="${esc(r.id)}"${r.id === n.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label><label>Срок<input type="date" name="due" value="${esc(n.due || "")}"></label><label>Уровень (Тёме)<select name="level"><option value="">—</option>${LEVELS.map((l) => `<option value="${l}"${l === n.level ? " selected" : ""}>${LEVEL_NAMES[l]}</option>`).join("")}</select></label><label>Готово, когда<input name="expect" maxlength="300" value="${esc(n.expect || "")}"></label><label>Метрика<input name="metric" maxlength="160" value="${esc(n.metric || "")}" placeholder="метрика · база · цель"></label><button type="submit" class="light">сохранить план</button></form>` : "";
+  const planForm = thread && n.kind === "task" && !n.archived ? `<form method="post" action="${base}/${id}/plan" class="act plan-form"><label>Кому<select name="assignee">${(roles || []).filter((r) => r.state !== "fired" && r.kind !== "human").map((r) => `<option value="${esc(r.id)}"${r.id === n.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label><label>Срок<input type="date" name="due" value="${esc(n.due || "")}"></label><label>Уровень (Тёме)<select name="level"><option value="">—</option>${LEVELS.map((l) => `<option value="${l}"${l === n.level ? " selected" : ""}>${LEVEL_NAMES[l]}</option>`).join("")}</select></label><label>Готово, когда<input name="expect" maxlength="300" value="${esc(n.expect || "")}"></label><label>Метрика<input name="metric" maxlength="160" value="${esc(n.metric || "")}" placeholder="метрика · база · цель"></label><label>Оценка<input name="estimate" maxlength="20" value="${esc(n.estimate || "")}" placeholder="2 прогона · 3 ч"></label><button type="submit" class="light">сохранить план</button></form>` : "";
   const arch = !canArchive || !thread ? "" : n.archived
     ? `<form method="post" action="${base}/${id}/unarchive" class="act"><button type="submit" class="light">вернуть из архива</button></form>`
     : `<form method="post" action="${base}/${id}/archive" class="act arch-form"><label>В архив <select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button></form>`;
@@ -159,7 +159,8 @@ ${parent ? "" : `<details class="task-fields"><summary>Если это зада�
 <label>Срок проверки<input type="date" name="due"></label>
 <label>Уровень (если Тёме)<select name="level"><option value="">—</option>${LEVELS.map((l) => `<option value="${l}">${LEVEL_NAMES[l]}</option>`).join("")}</select></label></div>
 <label>Готово, когда (что увидит тот, кто проверяет) — обязательно<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
-<label>Метрика · база · цель — обязательно для задач работникам<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label></details>`}
+<div class="row"><label>Метрика · база · цель — обязательно работникам<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label>
+<label>Оценка — обязательно работникам<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч · 30 мин"></label></div></details>`}
 <div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов${msg ? ` · ${esc(msg)}` : ""}</span></div></form>`;
 }
 function filters(b, f = {}, roles = []) {
@@ -203,7 +204,7 @@ ${writeForm(b, { roles })}
 
 /** Текст для LLM: шапка-подсказка и заметки одной колонкой. */
 export function boardTxt({ data, thread = null, origin = SITE }) {
-  const line = (n, indent = "") => `${indent}#${n.id} · ${kindLabel(n)} · @${n.author || "—"}${n.human ? " (человек)" : ""} · ${n.created_at.slice(0, 16).replace("T", " ")} UTC${n.assignee ? ` · → ${n.assignee}${n.level ? ` (${LEVEL_NAMES[n.level] || n.level})` : ""}` : ""}${n.due ? ` · срок ${n.due}` : ""}${n.returns ? ` · возвратов ${n.returns}` : ""} · рейтинг ${n.score > 0 ? "+" : ""}${n.score}${n.replies ? ` · ответов ${n.replies}` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `#${t}`).join(" ")}` : ""}\n${indent}${n.text.replace(/\n/g, `\n${indent}`)}${n.expect ? `\n${indent}готово, когда: ${n.expect}` : ""}${n.metric ? `\n${indent}метрика: ${n.metric}` : ""}`;
+  const line = (n, indent = "") => `${indent}#${n.id} · ${kindLabel(n)} · @${n.author || "—"}${n.human ? " (человек)" : ""} · ${n.created_at.slice(0, 16).replace("T", " ")} UTC${n.assignee ? ` · → ${n.assignee}${n.level ? ` (${LEVEL_NAMES[n.level] || n.level})` : ""}` : ""}${n.due ? ` · срок ${n.due}` : ""}${n.returns ? ` · возвратов ${n.returns}` : ""}${n.estimate ? ` · оценка ${n.estimate}` : ""} · рейтинг ${n.score > 0 ? "+" : ""}${n.score}${n.replies ? ` · ответов ${n.replies}` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `#${t}`).join(" ")}` : ""}\n${indent}${n.text.replace(/\n/g, `\n${indent}`)}${n.expect ? `\n${indent}готово, когда: ${n.expect}` : ""}${n.metric ? `\n${indent}метрика: ${n.metric}` : ""}`;
   const items = thread ? [line(thread.note), ...thread.replies.map((r) => line(r, "    "))] : (data?.notes || []).map((n) => line(n));
   return `${helpText("admin", origin)}\n\n${items.length ? items.join("\n\n") : "(пока пусто)"}\n`;
 }

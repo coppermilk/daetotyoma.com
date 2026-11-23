@@ -24,7 +24,8 @@ export const BOARD_SCHEMA = [
 // Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA. Архив (22.11.2026): когда, кто и почему убрал заметку
 export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_note TEXT",
   // Команда (23.11.2026): роль автора, пометка человека, срок проверки, уровень для Тёмы, «готово, когда», метрика, число возвратов
-  "role TEXT", "human INTEGER NOT NULL DEFAULT 0", "due TEXT", "level TEXT", "expect TEXT", "metric TEXT", "returns INTEGER NOT NULL DEFAULT 0"];
+  "role TEXT", "human INTEGER NOT NULL DEFAULT 0", "due TEXT", "level TEXT", "expect TEXT", "metric TEXT", "returns INTEGER NOT NULL DEFAULT 0",
+  "estimate TEXT"]; // оценка: «N прогонов» (агенту) или «N ч» / «N мин» (человеку), 23.11.2026
 
 export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
@@ -49,6 +50,27 @@ const SOURCES = /^[a-z]{1,16}$/;
 const DUE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ROLE_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 export const PLAN_LIMITS = { expect: 300, metric: 160 };
+/** Оценка задачи: число прогонов агента («2», «2 прогона», «3 runs») или время человека («3 ч», «30 мин», «1.5 h») →
+ *  нормальная строка «2 прогона» / «3 ч» / «30 мин»; пусто — null; мусор — undefined. Разбор назад — estimateParts(). */
+export function estimateOf(v) {
+  if (v == null || String(v).trim() === "") return null;
+  const m = String(v).trim().toLowerCase().replace(",", ".").match(/^(\d+(?:\.\d+)?)\s*([a-zа-яё]*)\.?$/u);
+  if (!m) return undefined;
+  const n = Number(m[1]), u = m[2];
+  if (!(n > 0)) return undefined;
+  if (!u || /^(п|прогон|прогона|прогонов|run|runs|r)$/.test(u)) { const k = Math.round(n); return k >= 1 && k <= 50 ? `${k} ${plural(k, "прогон", "прогона", "прогонов")}` : undefined; }
+  if (/^(ч|час|часа|часов|h|hour|hours)$/.test(u)) return n <= 500 ? `${+n.toFixed(1)} ч` : undefined;
+  if (/^(м|мин|минут|минуты|m|min|mins|minutes)$/.test(u)) { const k = Math.round(n); return k <= 600 ? `${k} мин` : undefined; }
+  return undefined;
+}
+/** «2 прогона» → { runs: 2 }, «3 ч» → { hours: 3 }, «30 мин» → { hours: 0.5 }. */
+export function estimateParts(s) {
+  const m = String(s || "").match(/^(\d+(?:\.\d+)?) (.+)$/);
+  if (!m) return {};
+  const n = Number(m[1]);
+  return m[2].startsWith("прогон") ? { runs: n } : m[2] === "ч" ? { hours: n } : m[2] === "мин" ? { hours: n / 60 } : {};
+}
+const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 /** Срок проверки: дата YYYY-MM-DD (ISO-время обрезается до даты); пусто — null; мусор — undefined (ошибка). */
 export const dueOf = (v) => { if (v == null || v === "") return null; const s = String(v).trim().slice(0, 10); return DUE_RE.test(s) && !Number.isNaN(Date.parse(s)) ? s : undefined; };
 const TAG_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
@@ -82,7 +104,7 @@ export function validate(input, board = "public") {
   // поля плана (только у задач): кому, срок проверки, уровень для Тёмы, «готово, когда», метрика
   const plan = planFields(input);
   if (!plan.ok) return plan;
-  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, level: null, expect: null, metric: null }) } };
+  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, level: null, expect: null, metric: null, estimate: null }) } };
 }
 /** Задача без срока, ожидания и метрики не создаётся (решение Тёмы 23.11.2026: доска должна толкать на продуктивность).
  *  Работнику: due не раньше сегодня и не дальше MAX_DUE_DAYS, expect и metric обязательны. Тёме: expect обязателен (level — уровень срочности). */
@@ -95,6 +117,7 @@ export function planNeeds(note, targetKind, today = new Date().toISOString().sli
   const max = new Date(Date.parse(today) + MAX_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
   if (note.due > max) return `Срок проверки дальше ${MAX_DUE_DAYS} дней (${note.due}) — разбейте задачу: не дальше ${max}`;
   if (!note.metric) return "У задачи нужна метрика · база · цель (metric): какое число сдвинется";
+  if (!note.estimate) return "У задачи нужна оценка (estimate): сколько прогонов агенту («2 прогона») или часов человеку («3 ч»)";
   return null;
 }
 /** Поля плана задачи из входа: { ok, fields } или ошибка. Пустая строка — «очистить» (null), отсутствие поля — undefined (не трогать). */
@@ -105,6 +128,7 @@ export function planFields(input) {
   if (input?.level !== undefined) { const l = String(input.level ?? "").trim().toLowerCase(); if (l && !LEVELS.includes(l)) return bad(`level — ${LEVELS.join(", ")} (срочно, на неделе, когда-нибудь)`); f.level = l || null; }
   if (input?.expect !== undefined) { const e = cleanLine(input.expect, PLAN_LIMITS.expect); f.expect = e || null; }
   if (input?.metric !== undefined) { const m = cleanLine(input.metric, PLAN_LIMITS.metric); f.metric = m || null; }
+  if (input?.estimate !== undefined) { const e = estimateOf(input.estimate); if (e === undefined) return bad("estimate — оценка: число прогонов («2 прогона») или время («3 ч», «30 мин»), прогонов не больше 50"); f.estimate = e; }
   return { ok: true, fields: f };
 }
 
@@ -139,7 +163,7 @@ const shape = (r) => ({
   tags: r.tags ? r.tags.split(",").filter(Boolean) : [], source: r.source, created_at: r.created_at, updated_at: r.updated_at,
   ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0,
   assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
-  role: r.role ?? null, human: !!r.human, due: r.due ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0,
+  role: r.role ?? null, human: !!r.human, due: r.due ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0, estimate: r.estimate ?? null,
   archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
 const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
@@ -244,9 +268,9 @@ export async function createNote(env, input, client) {
     parent = p.parent_id || p.id; // ответы — в один уровень, в корень треда
   }
   const at = iso(now);
-  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)")
+  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)")
     .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at,
-      actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null).run();
+      actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null, note.estimate ?? null).run();
   const id = r.meta?.last_row_id;
   if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
   return { status: 201, body: { note: await getNote(env, id) } };
@@ -318,13 +342,13 @@ export async function setPlan(env, id, body) {
     if (target.kind !== "owner") f.level = null; else if (f.level === undefined) f.level = "week";
   }
   // итоговый план после правки не должен потерять срок, ожидание и метрику
-  const full = await env.DB.prepare("SELECT assignee, due, level, expect, metric FROM board_notes WHERE id = ?").bind(id).first();
+  const full = await env.DB.prepare("SELECT assignee, due, level, expect, metric, estimate FROM board_notes WHERE id = ?").bind(id).first();
   const merged = { ...full, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) };
   const targetKind = merged.assignee ? (await getRole(env, merged.assignee))?.kind : null;
   if (targetKind) { const need = planNeeds(merged, targetKind); if (need) return { status: 400, body: { error: need } }; }
   const sets = [], args = [];
-  for (const k of ["assignee", "due", "level", "expect", "metric"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
-  if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, level, expect или metric" } };
+  for (const k of ["assignee", "due", "level", "expect", "metric", "estimate"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
+  if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, level, expect, metric или estimate" } };
   sets.push("updated_at = ?"); args.push(iso(Date.now()));
   await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   return { status: 200, body: { note: await getNote(env, id) } };

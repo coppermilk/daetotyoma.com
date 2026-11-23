@@ -28,6 +28,7 @@ test('bucketize: просрочено, сейчас, сегодня, завтр�
   assert.deepEqual([stuck.counts.stuck, stuck.buckets.now[0].stuck, stuck.buckets.now[0].age_days >= STUCK_DAYS], [1, true, true], 'в работе без движения дольше недели — застряла');
   assert.match(teamLine({ timeline: stuck, owner: { counts: {} }, roles: [] }), /застряло 1/);
   assert.equal(t.buckets.today[0].title, 'задача 3', 'заголовок — первая строка без «ЧТО:»');
+  assert.equal(t.buckets.done[0].took_days, 0, 'у сделанных — факт в днях от постановки до сдачи');
   assert.deepEqual(BUCKETS.map(([k]) => k), ['overdue', 'now', 'today', 'tomorrow', 'week', 'later', 'done']);
 });
 
@@ -48,7 +49,7 @@ test('teamLine: числа для «Обзора», пауза красным', 
 test('секции страницы: роли с числами и кнопками, задачи Тёме, таймлайн; токен показывается с промптом; меню без «Публичной»', () => {
   const roles = [
     { id: 'admin', name: 'админ', kind: 'owner', state: 'active', stats: {} },
-    { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', state: 'active', schedule: 'вт и пт', zone: 'операционка', metric: 'до main', has_token: true, stats: { done: 3, approved: 2, returned: 1, returned_twice: 0, queue: 2, last_report: '2026-11-23T08:00:00Z', tasks_for_owner: 1 } },
+    { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', state: 'active', schedule: 'вт и пт', zone: 'операционка', metric: 'до main', has_token: true, stats: { done: 3, approved: 2, returned: 1, returned_twice: 0, queue: 2, queue_runs: 5, last_report: '2026-11-23T08:00:00Z', tasks_for_owner: 1 } },
     { id: 'marketer', name: '<b>маркетолог</b>', kind: 'worker', reports_to: 'director', state: 'paused', paused_at: '2026-11-22T10:00:00Z', paused_by: 'ceo', pause_note: 'два прогона <пусто>', has_token: true, stats: { done: 0, returned_twice: 1 } },
     { id: 'mail', name: 'почта', kind: 'human', state: 'active', has_token: false, stats: {} },
   ];
@@ -57,6 +58,7 @@ test('секции страницы: роли с числами и кнопка�
   const html = teamSections({ t, canManage: true });
   assert.ok(html.includes('<h2 class="first">Для Тёмы</h2>') && html.includes('Срочно · 1') && html.includes('BOARD_KEY в Pages') && html.includes('готово, когда: карточка NAS в «Версиях»'));
   assert.ok(html.includes('Завтра · 1') && html.includes('→ маркетолог') === false && html.includes('&lt;b&gt;маркетолог&lt;/b&gt; ← директор'), 'исполнитель и автор, имена экранированы');
+  assert.ok(html.includes('очередь 2 (≈ 5 прогонов)'), 'очередь в прогонах');
   assert.ok(html.includes('сдано 3 · принято 2 · возвращено 1') && html.includes('повторно 1') && html.includes('пауза с') && html.includes('два прогона &lt;пусто&gt;'));
   assert.ok(html.includes('action="/admin/dashboard/team/marketer/resume"') && html.includes('action="/admin/dashboard/team/director/pause"') && html.includes('action="/admin/dashboard/team/director/rotate"') && html.includes('action="/admin/dashboard/hire"'));
   assert.ok(!html.includes('team/admin/'), 'владельцу кнопок нет');

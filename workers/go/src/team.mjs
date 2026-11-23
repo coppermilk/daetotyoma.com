@@ -5,6 +5,8 @@
 // (Тёма под паролем, письмо на board@) помечен human=1, агент не может писать от имени человека или другой роли.
 // Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 
+import { estimateParts } from "./board.mjs";
+
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
     zone TEXT NOT NULL DEFAULT '', metric TEXT NOT NULL DEFAULT '', schedule TEXT NOT NULL DEFAULT '', token_hash TEXT,
@@ -210,11 +212,13 @@ export async function teamStats(env, days = 30) {
   const approved = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status = 'approved' AND updated_at >= ? GROUP BY assignee", since));
   const returned = by(await q("SELECT assignee AS k, SUM(returns) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND returns > 0 AND updated_at >= ? GROUP BY assignee", since));
   const twice = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND returns >= 2 AND updated_at >= ? GROUP BY assignee", since));
-  const queue = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status IN ('open','doing') AND archived_at IS NULL AND hidden = 0 GROUP BY assignee"));
+  const queueRows = await q("SELECT assignee AS k, estimate FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status IN ('open','doing') AND archived_at IS NULL AND hidden = 0");
+  const queue = {}, queueRuns = {}, queueHours = {};
+  for (const r of queueRows) { queue[r.k] = (queue[r.k] || 0) + 1; const e = estimateParts(r.estimate); if (e.runs) queueRuns[r.k] = (queueRuns[r.k] || 0) + e.runs; if (e.hours) queueHours[r.k] = +((queueHours[r.k] || 0) + e.hours).toFixed(1); }
   const lastReport = by(await q("SELECT role AS k, MAX(created_at) AS n FROM board_notes WHERE board = 'admin' AND role IS NOT NULL AND kind IN ('report','task','idea','note','question') GROUP BY role"));
   const forOwner = by(await q("SELECT role AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee = 'admin' AND role IS NOT NULL AND created_at >= ? GROUP BY role", since));
   const roles = await listRoles(env);
-  return { days, roles: roles.map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
+  return { days, roles: roles.map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, queue_runs: queueRuns[r.id] || 0, queue_hours: queueHours[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
 }
 
 // ---------- HTTP: /api/team, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|confirm|rotate> (под паролем) ----------

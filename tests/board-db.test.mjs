@@ -2,7 +2,7 @@
 // (workers/go/src/board.mjs). База — в памяти, через node:sqlite; если его нет в этой версии Node, тесты пропускаются. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan } from '../workers/go/src/board.mjs';
+import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan, estimateOf, estimateParts } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, seedTeam, hire, whois, setState, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash } from '../workers/go/src/team.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
@@ -33,7 +33,7 @@ const AGENT = { ip: '', ua: '', country: null, voter: 'agent:маркетоло�
 const DIRECTOR = { ip: '', ua: '', country: null, voter: 'agent:директор' };
 // Пишет тимлид (роль director): задачи — работнику marketer, если не сказано иначе; заметки других видов — без исполнителя
 const post = async (env, fields) => {
-  const r = await createNote(env, { board: 'admin', actor_id: 'director', ...(fields.kind === 'task' ? { assignee: 'marketer', due: FUTURE, expect: 'готово', metric: 'м · 1 · 2' } : {}), ...fields }, DIRECTOR);
+  const r = await createNote(env, { board: 'admin', actor_id: 'director', ...(fields.kind === 'task' ? { assignee: 'marketer', due: FUTURE, expect: 'готово', metric: 'м · 1 · 2', estimate: '1' } : {}), ...fields }, DIRECTOR);
   if (!r.body.note) throw new Error(`post: ${r.status} ${r.body.error}`);
   return r.body.note;
 };
@@ -96,7 +96,7 @@ test('команда: цепочка — кто кому ставит задач
   assert.equal((await createNote(env, { board: 'public', text: 'публичная', actor_id: 'admin' }, by('admin'))).status, 410);
   // задача без исполнителя — нельзя; ceo работнику — нельзя; ceo тимлиду — можно; работник Тёме — можно, уровень по умолчанию «на неделе»
   assert.match((await post('ceo', { text: 'ЧТО: задача', kind: 'task' })).body.error, /исполнитель/);
-  const PLAN = { due: '2026-11-28', expect: 'готово', metric: 'м · 1 · 2' };
+  const PLAN = { due: '2026-11-28', expect: 'готово', metric: 'м · 1 · 2', estimate: '2 прогона' };
   assert.equal((await post('ceo', { text: 'ЧТО: задача', kind: 'task', assignee: 'marketer', ...PLAN })).status, 403);
   // без плана задача не создаётся: срок, «готово, когда», метрика; срок в прошлом или дальше 60 дней — тоже нет
   assert.match((await post('ceo', { text: 'ЧТО: без плана', kind: 'task', assignee: 'director' })).body.error, /ГОТОВО, КОГДА/);
@@ -104,9 +104,11 @@ test('команда: цепочка — кто кому ставит задач
   assert.match((await post('ceo', { text: 'ЧТО: прошлое', kind: 'task', assignee: 'director', expect: 'x', due: '2020-01-01' })).body.error, /уже прошёл/);
   assert.match((await post('ceo', { text: 'ЧТО: далеко', kind: 'task', assignee: 'director', expect: 'x', due: '2099-01-01' })).body.error, /дальше 60 дней/);
   assert.match((await post('ceo', { text: 'ЧТО: без метрики', kind: 'task', assignee: 'director', expect: 'x', due: FUTURE })).body.error, /метрика/);
+  assert.match((await post('ceo', { text: 'ЧТО: без оценки', kind: 'task', assignee: 'director', expect: 'x', due: FUTURE, metric: 'м' })).body.error, /оценка/);
+  assert.match((await post('ceo', { text: 'ЧТО: кривая оценка', kind: 'task', assignee: 'director', expect: 'x', due: FUTURE, metric: 'м', estimate: 'много' })).body.error, /estimate/);
   assert.match((await post('marketer', { text: 'Тёме без ожидания', kind: 'task', assignee: 'admin' })).body.error, /ГОТОВО, КОГДА/);
-  const lead = (await post('ceo', { text: 'ЧТО: узкое место недели', kind: 'task', assignee: 'director', due: FUTURE, expect: 'ГОТОВО, КОГДА: отчёт с числом', metric: 'письма · 3 · 6 · 28.11' })).body.note;
-  assert.deepEqual([lead.role, lead.author, lead.assignee, lead.due, lead.level, lead.expect, lead.human], ['ceo', 'ceo', 'director', FUTURE, null, 'ГОТОВО, КОГДА: отчёт с числом', false]);
+  const lead = (await post('ceo', { text: 'ЧТО: узкое место недели', kind: 'task', assignee: 'director', due: FUTURE, expect: 'ГОТОВО, КОГДА: отчёт с числом', metric: 'письма · 3 · 6 · 28.11', estimate: '1' })).body.note;
+  assert.deepEqual([lead.role, lead.author, lead.assignee, lead.due, lead.level, lead.expect, lead.human, lead.estimate], ['ceo', 'ceo', 'director', FUTURE, null, 'ГОТОВО, КОГДА: отчёт с числом', false, '1 прогон']);
   const own = (await post('marketer', { text: 'для Тёмы: добавить BOARD_KEY', kind: 'task', assignee: 'admin', expect: 'карточка NAS' })).body.note;
   assert.deepEqual([own.assignee, own.level], ['admin', 'week']);
   assert.equal((await post('marketer', { text: 'работник тимлиду', kind: 'task', assignee: 'director', ...PLAN, due: FUTURE })).status, 403);
@@ -115,7 +117,7 @@ test('команда: цепочка — кто кому ставит задач
   const human = (await post('admin', { text: 'слово Тёмы' })).body.note;
   assert.deepEqual([human.author, human.human, human.role], ['админ', true, 'admin']);
   // статусы: в работу — только исполнитель; принять — только тимлид; возврат считается
-  const task = (await post('director', { text: 'ЧТО: пост в канал', kind: 'task', assignee: 'marketer', due: FUTURE, expect: 'пост вышел', metric: 'переходы · 19 · 40' })).body.note;
+  const task = (await post('director', { text: 'ЧТО: пост в канал', kind: 'task', assignee: 'marketer', due: FUTURE, expect: 'пост вышел', metric: 'переходы · 19 · 40', estimate: '3 прогона' })).body.note;
   assert.equal((await setStatus(env, task.id, { status: 'doing', actor_id: 'director' }, by('director'))).status, 403);
   assert.equal((await setStatus(env, task.id, { status: 'doing', actor_id: 'marketer' }, by('marketer'))).status, 200);
   assert.equal((await setStatus(env, task.id, { status: 'done', actor_id: 'marketer' }, by('marketer'))).body.note.done_by, 'маркетолог');
@@ -133,10 +135,15 @@ test('команда: цепочка — кто кому ставит задач
   assert.match((await setPlan(env, task.id, { due: 'завтра', actor_id: 'director' })).body.error, /ГГГГ-ММ-ДД/);
   assert.match((await setPlan(env, task.id, { due: '', actor_id: 'director' })).body.error, /срок проверки/, 'срок у задачи работнику не стереть');
   assert.match((await setPlan(env, task.id, { metric: '', actor_id: 'director' })).body.error, /метрика/);
+  assert.equal((await setPlan(env, task.id, { estimate: '4 ч', actor_id: 'director' })).body.note.estimate, '4 ч');
   // числа штата
   const st = await teamStats(env, 30);
   const m = st.roles.find((r) => r.id === 'marketer').stats;
   assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 0, 1]);
+  const lq = st.roles.find((r) => r.id === 'director').stats;
+  assert.deepEqual([lq.queue, lq.queue_runs], [0, 0], 'задача тимлида принята — очередь пуста');
+  assert.deepEqual([estimateOf('2'), estimateOf('1.5 h'), estimateOf('45 мин'), estimateOf('x'), estimateOf('')], ['2 прогона', '1.5 ч', '45 мин', undefined, null]);
+  assert.deepEqual([estimateParts('2 прогона'), estimateParts('30 мин')], [{ runs: 2 }, { hours: 0.5 }]);
   assert.ok(m.last_report);
   // список: фильтр по исполнителю
   assert.deepEqual((await listNotes(env, new URLSearchParams({ board: 'admin', assignee: 'admin' }))).notes.map((n) => n.id), [own.id]);

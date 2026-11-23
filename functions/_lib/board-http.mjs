@@ -97,7 +97,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (action === "plan") {
       const f = await fieldsOf(request);
       const input = { id };
-      for (const k of ["assignee", "due", "level", "expect", "metric"]) if (f[k] !== undefined) input[k] = String(f[k]);
+      for (const k of ["assignee", "due", "level", "expect", "metric", "estimate"]) if (f[k] !== undefined) input[k] = String(f[k]);
       return outcome(await run("board_plan", ctx, input), "planned");
     }
     return outcome(await run("board_vote", ctx, { id, dir: action === "up" ? "up" : action === "down" ? "down" : "none" }), "voted");

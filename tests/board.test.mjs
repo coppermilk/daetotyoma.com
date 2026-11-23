@@ -67,8 +67,8 @@ const A = 'https://daetotyoma.com/admin/dashboard';
 const parse = (path, init = {}) => noteFromRequest(new Request(`${A}${path}`, init), new URL(`${A}${path}`));
 
 test('заметка из тела: форма, JSON, PUT текстом; поля плана; без текста — чтение; GET не пишет', async () => {
-  const form = await parse('', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ text: 'ЧТО: задача', kind: 'task', assignee: 'marketer', due: '2026-11-30', expect: 'готово', metric: 'м', level: '' }).toString() });
-  assert.deepEqual([form.note.text, form.note.kind, form.note.assignee, form.note.due, form.note.expect, form.note.metric, form.note.level, form.note.source], ['ЧТО: задача', 'task', 'marketer', '2026-11-30', 'готово', 'м', undefined, 'form'], 'пустое поле формы не передаётся');
+  const form = await parse('', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ text: 'ЧТО: задача', kind: 'task', assignee: 'marketer', due: '2026-11-30', expect: 'готово', metric: 'м', estimate: '2 прогона', level: '' }).toString() });
+  assert.deepEqual([form.note.text, form.note.kind, form.note.assignee, form.note.due, form.note.expect, form.note.metric, form.note.estimate, form.note.level, form.note.source], ['ЧТО: задача', 'task', 'marketer', '2026-11-30', 'готово', 'м', '2 прогона', undefined, 'form'], 'пустое поле формы не передаётся');
   const j = await parse('', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'json', tags: ['a', 'b'], parent: 5 }) });
   assert.deepEqual([j.note.text, j.note.tags, j.note.parent, j.note.source], ['json', 'a,b', '5', 'post']);
   const put = await parse('', { method: 'PUT', body: 'просто текст' });
@@ -98,7 +98,7 @@ test('формат ответа: ?format=, расширение, Accept, по у
 });
 
 const ROLES = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, { id: 'ceo', name: 'ceo', kind: 'ceo', state: 'active' }, { id: 'director', name: 'директор', kind: 'lead', state: 'active' }, { id: 'marketer', name: 'маркетолог', kind: 'worker', state: 'active' }, { id: 'mail', name: 'почта', kind: 'human', state: 'active' }];
-const TASK = { id: 5, board: 'admin', kind: 'task', status: 'doing', parent_id: null, author: 'директор', role: 'director', human: false, assignee: 'marketer', due: '2026-11-30', level: null, expect: 'пост вышел', metric: 'переходы 19 → 40', returns: 1, text: 'ЧТО: пост в канал', tags: [], source: 'post', created_at: '2026-11-23T10:00:00Z', updated_at: '2026-11-23T10:00:00Z', ups: 0, downs: 0, score: 0, hidden: false, replies: 0, archived: false, archive_note: null };
+const TASK = { id: 5, board: 'admin', kind: 'task', status: 'doing', parent_id: null, author: 'директор', role: 'director', human: false, assignee: 'marketer', due: '2026-11-30', level: null, expect: 'пост вышел', metric: 'переходы 19 → 40', estimate: '2 прогона', returns: 1, text: 'ЧТО: пост в канал', tags: [], source: 'post', created_at: '2026-11-23T10:00:00Z', updated_at: '2026-11-23T10:00:00Z', ups: 0, downs: 0, score: 0, hidden: false, replies: 0, archived: false, archive_note: null };
 
 test('рендеры: чужой текст экранирован, роль и человек помечены, план виден, форматы валидны', () => {
   const data = { board: 'admin', notes: [{ ...TASK, id: 1, status: 'open', author: '<img src=x onerror=alert(1)>', text: 'привет <script>alert(1)</script>' }, { ...TASK, id: 2, kind: 'note', status: null, author: 'админ', role: 'admin', human: true, assignee: null, expect: null, metric: null, returns: 0 }] };
@@ -108,7 +108,7 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes('<h1>Команда</h1>'));
   assert.ok(!/<script/i.test(html), 'на странице нет скриптов (CSP)');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
-  assert.ok(html.includes('→ маркетолог') && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('возвратов 1'), 'план задачи виден');
+  assert.ok(html.includes('→ маркетолог') && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
   assert.ok(!html.includes('/dashboard/public') && !html.includes('X-Board-Key'), 'публичной доски и ключа нет');
   const txt = boardTxt({ data });
   assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · открыта') && txt.includes('→ marketer') && txt.includes('(человек)'));
