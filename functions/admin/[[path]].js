@@ -11,7 +11,7 @@
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, *.json, *.csv) отдаются после пароля через ASSETS.
-import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP } from "../_lib/html.mjs";
+import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { feedsPage, logPage } from "../_lib/feeds.mjs";
@@ -67,10 +67,9 @@ export async function onRequest({ request, env }) {
 
   if (request.method === "POST") {
     // Формы только со своих страниц: чужой сайт не сможет нажать «Обновить» или удалить ссылку паролем из кэша браузера
-    const site = request.headers.get("sec-fetch-site");
-    if (site && site !== "same-origin" && site !== "none") return text("cross-site", 403);
-    const origin = request.headers.get("origin");
-    if (origin && origin !== url.origin) return text("origin", 403);
+    // (foreignForm: Sec-Fetch-Site, Origin — запасной признак). Отказ — словами, куда идти, а не голое «origin»
+    const foreign = foreignForm(request, url);
+    if (foreign) return text(`Нажатие не принято: ${foreign}. Откройте админку по адресу ${url.origin}/admin/ и нажмите ещё раз.`, 403);
     const form = await request.formData().catch(() => null);
     const f = FORMS.find((x) => x.path === sub);
     if (f) { const r = await run(f.name, ctx, f.input(form)); return back(f.back, r.ok ? r.summary : r.error); }

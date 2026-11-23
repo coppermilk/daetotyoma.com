@@ -14,7 +14,9 @@
   `cloudflareinsights.com`; `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`; HSTS с preload, nosniff, Referrer-Policy,
   Permissions-Policy, COOP. Функции админки ставят свою строгую CSP, статические страницы админки — `STATIC_ADMIN_CSP`.
 - **Админка** одна, под паролем `DASHBOARD_PASSWORD` (Basic, сравнение постоянным временем); формы принимаются только со своих
-  страниц (`Sec-Fetch-Site`, `Origin`); после 10 неверных паролей или токенов с одного IP — 429 на час (KV `ADMIN_KV` или кэш
+  страниц: главный признак — `Sec-Fetch-Site` (same-origin или none), `Origin` — запасной для браузеров без Fetch Metadata
+  (`foreignForm` в `html.mjs`; при `Referrer-Policy: no-referrer` браузеры шлют `Origin: null` даже на свою форму — так 23.11.2026
+  «Обновить» отвечало голым «origin», поэтому у страниц админки политика `same-origin`); отказ — словами, куда идти; после 10 неверных паролей или токенов с одного IP — 429 на час (KV `ADMIN_KV` или кэш
   дата-центра; у воркера go — таблица `auth_fail`, счётчик растёт одним запросом в базе, параллельные попытки мимо лимита не
   проходят; у воркера social — кэш дата-центра, чтобы перебор не выжигал суточную квоту записей KV, от которой зависят фиды и токены). `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Disallow: /admin/`.
 - **MCP** (`/mcp`): только `Authorization: Bearer` с токенами из `MCP_TOKENS`, право `read` или `write`; `delete_link` агентам недоступен;

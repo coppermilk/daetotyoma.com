@@ -110,7 +110,7 @@ th,td{padding:7px 6px}th.num{white-space:normal}.m-hide{display:none}.m-only{dis
 .nets .actions a{padding:10px 0}.thumb img{width:64px;height:36px}
 }`;
 
-const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };
+const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'" };
 /** CSP для статических страниц админки из сборки (их отдаёт роутер через ASSETS): скрипт фильтров внешним файлом, картинки
  *  с любых https (обложки роликов живут на CDN сетей), стили инлайном из shell(). */
 export const STATIC_ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -125,6 +125,19 @@ export function shell({ title, body, current = "/admin/", msg = "", chrome = "ad
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
   return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: HEADERS });
+}
+/**
+ * Форма со своей страницы? Fetch Metadata (Sec-Fetch-Site) — главный признак: same-origin или none (адрес набран руками).
+ * Origin — лишь запасной признак для браузеров без Sec-Fetch-*: при Referrer-Policy: no-referrer браузеры по спецификации Fetch
+ * шлют Origin: null даже на свою же форму (23.11.2026 так «Обновить» отвечало голым словом «origin»), поэтому у страниц админки
+ * политика same-origin. Возвращает null, если форму можно принять, иначе причину словами.
+ */
+export function foreignForm(request, url) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin" || site === "none" ? null : `форма пришла с другого сайта (Sec-Fetch-Site: ${site})`;
+  const origin = request.headers.get("origin");
+  if (!origin || origin === url.origin) return null;
+  return `форма пришла с другого адреса (Origin: ${origin}, ожидался ${url.origin})`;
 }
 export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
 export const back = (section, msg) => redirect(`${section}?msg=${encodeURIComponent(msg)}`);
