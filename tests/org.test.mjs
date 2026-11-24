@@ -2,7 +2,8 @@
 // Решающие проверки круга и увольнения — в воркере (tests/board-db.test.mjs); здесь чистая логика и то, что видит Тёма.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, kindFor, RIGHTS, hired } from '../shared/org.mjs';
+import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, kindFor, RIGHTS, hired, isLive, LIVE_MS } from '../shared/org.mjs';
+import { POLICY } from '../workers/go/src/wake.mjs';
 import { orgSection, orgInner, rolePanel, hirePanel, deptPanel, staffFilters, ORG_CSS } from '../functions/_lib/org.mjs';
 import { headBar } from '../functions/_lib/kanban.mjs';
 import { DEPARTMENTS, CHART } from './fixtures/team.mjs'; // тестовый состав: в коде сайта отделов и схемы нет
@@ -231,4 +232,26 @@ test('отделов и схемы команды в коде нет: всё з�
   const team = await import('../workers/go/src/team.mjs');
   assert.deepEqual(team.DEFAULT_ROLES.map((r) => r.id), ['admin', 'mail'], 'новая база — только системные роли');
   assert.ok(!('seedDepts' in team) && !('importChart' in team));
+});
+
+test('на связи: зелёная точка у агента, входившего по токену за последние пять минут', () => {
+  const now = Date.parse('2026-11-24T12:00:00Z');
+  const ago = (ms) => new Date(now - ms).toISOString();
+  const agent = (extra = {}) => R('marketer', 'worker', 'director', { last_seen_at: ago(60_000), ...extra });
+  assert.equal(LIVE_MS, POLICY.runningMs, 'то же окно, что у будильника: пока роль на связи, её не будят');
+  assert.ok(isLive(agent(), now) && isLive(agent({ last_seen_at: ago(LIVE_MS - 1) }), now));
+  assert.ok(!isLive(agent({ last_seen_at: ago(LIVE_MS) }), now) && !isLive(agent({ last_seen_at: ago(3_600_000) }), now), 'давно не заходила — не на связи');
+  assert.ok(!isLive(agent({ last_seen_at: null }), now) && !isLive(agent({ last_seen_at: 'не дата' }), now) && !isLive(null, now), 'нет входа или мусор — не на связи');
+  assert.ok(!isLive(agent({ last_seen_at: new Date(now + 3_600_000).toISOString() }), now), 'время «из будущего» (часы разошлись) — не на связи');
+  for (const extra of [{ state: 'paused' }, { state: 'planned' }, { state: 'fired' }, { has_token: false }, { kind: 'human' }, { kind: 'owner' }, { mode: 'human' }]) {
+    assert.ok(!isLive(agent(extra), now), `не на связи: ${JSON.stringify(extra)}`);
+  }
+
+  const seen = new Date(Date.now() - 30_000).toISOString();
+  const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' || r.id === 'mail' ? { ...r, last_seen_at: seen } : r)) } });
+  assert.equal((html.match(/class="og-live"/g) || []).length, 1, 'точка одна: у агента; человеку она не положена');
+  assert.ok(/id="r-marketer"/.test(html) && /class="og-node k-worker st-active live"/.test(html), 'узел помечен классом live');
+  assert.ok(html.includes('role="img" aria-label="на связи"') && html.includes('title="на связи: вход по токену в '), 'не только цвет: подпись для читалок и подсказка с временем');
+  assert.ok(!orgSection({ t: { days: 30, roles } }).includes('og-live"'), 'без входа по токену точки нет');
+  assert.ok(ORG_CSS.includes('.og-live{') && ORG_CSS.includes('prefers-reduced-motion'), 'стиль точки, анимация гасится');
 });
