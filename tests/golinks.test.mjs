@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicUrl, ROOT_RESERVED } from '../workers/go/src/index.mjs';
 
-const env = { LINK_DOMAIN: 'daetotyoma.com', PROFILES: 'telegram=https://t.me/da_eto_tyoma;youtube=https://www.youtube.com/@da_eto_tyoma', PASS_HOSTS: 'link,www,social' };
+const env = {}; // домен, профили и поддомены сервисов воркер берёт из shared/site.mjs (data/links.json), не из окружения
 const go = 'https://go.daetotyoma.com';
 
 test('publicUrl: ролик — слово сети и код на поддомене', () => {

@@ -1,10 +1,11 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
+import { SITE_URL } from './shared/site.mjs';
 
-// Домен по имени репозитория; если он другой — поменять только эту строку.
+// Адрес сайта — из shared/site.mjs (data/links.json, short_links.domain): правится там, не здесь.
 export default defineConfig({
-  site: 'https://daetotyoma.com',
+  site: SITE_URL,
   // служебные /admin/ и /developers/ в карту сайта не попадают; /links/ живёт на link.daetotyoma.com (на сайте — редирект туда)
   integrations: [sitemap({ filter: (page) => !page.includes('/admin/') && !page.includes('/developers/') && !/\/links\/?$/.test(page) })],
   // Скрипты всегда внешними файлами, а не инлайном: так работает строгая Content-Security-Policy (script-src 'self')

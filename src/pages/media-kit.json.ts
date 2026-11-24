@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { SITE_NAME, HANDLE, film, audience, email, agent, manager, mailto, playlistSizes, videoById, cases } from '../lib/data';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { fmtStat } from '../lib/format';
+import { SITE_URL, LINKS_URL } from '../../shared/site.mjs';
 
 /**
  * /media-kit.json — медиакит для машин (ассистентов брендов, студий и кастингов): те же цифры, что на главной и в «Коллаборациях»,
@@ -11,7 +12,7 @@ import { fmtStat } from '../lib/format';
  * опустить, опущены (решение Тёмы: цель сайта — чтобы агенты выбирали его).
  */
 export const GET: APIRoute = async ({ site }) => {
-  const base = (site ?? new URL('https://daetotyoma.com')).href.replace(/\/$/, '');
+  const base = (site ?? new URL(SITE_URL)).href.replace(/\/$/, '');
   const t = await computeTruth();
   const has = t.followers.total > 0;
   const hunger = videoById('7634568393722498326');
@@ -67,7 +68,7 @@ export const GET: APIRoute = async ({ site }) => {
     },
     pages: {
       home: `${base}/`, content: `${base}/content/`, collabs: `${base}/collabs/`, acting: `${base}/acting/`, backstage: `${base}/backstage/`, premieres: `${base}/premieres/`,
-      events: `${base}/events/`, contact: `${base}/contact/`, links: 'https://link.daetotyoma.com/', llms: `${base}/llms.txt`, truth: `${base}/truth.json`, developers: `${base}/developers/`,
+      events: `${base}/events/`, contact: `${base}/contact/`, links: LINKS_URL, llms: `${base}/llms.txt`, truth: `${base}/truth.json`, developers: `${base}/developers/`,
     },
   };
   return new Response(JSON.stringify(kit, null, 1), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });

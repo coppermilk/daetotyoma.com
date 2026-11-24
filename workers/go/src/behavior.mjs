@@ -4,6 +4,8 @@
 // 0/25/50/75/100 %). Без куки и без отпечатка устройства: человек — тот же код на сутки, что и у переходов по коротким ссылкам
 // (хеш соли, дня, IP и User-Agent), IP и User-Agent целиком не хранятся. Записи, как и переходы, не удаляются.
 // Раздел «Поведение» админки читает GET /api/behavior (через реестр команд сайта).
+import { SITE_URL, LINK_DOMAIN } from "../../../shared/site.mjs";
+
 export const BEHAVIOR_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, visitor TEXT, host TEXT, path TEXT, type TEXT NOT NULL, target TEXT, url TEXT, value INTEGER, ref TEXT, country TEXT, device TEXT, os TEXT, browser TEXT, session TEXT, campaign TEXT, app TEXT, city TEXT, region TEXT, tz TEXT, lang TEXT, screen TEXT)",
   "CREATE INDEX IF NOT EXISTS events_ts ON events (ts)",
@@ -19,13 +21,11 @@ const MAX_ROWS = 60_000;                                         // предел
 
 const clean = (v, n) => (v == null ? null : String(v).replace(/\s+/g, " ").trim().slice(0, n) || null);
 const refHostOf = (r) => { try { return r ? new URL(String(r)).hostname.replace(/^www\./, "").slice(0, 80) : null; } catch { return null; } };
-const domainOf = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
-const siteOf = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
 
 /** Хосты, события с которых принимаем: сайт, www и link на домене ссылок; адреса разработки — только при DEV=1 (.dev.vars). */
 function hostAllowed(env, host) {
-  const domain = domainOf(env);
-  const site = siteOf(env).replace(/^https?:\/\//, "").replace(/[/:].*$/, "").toLowerCase();
+  const domain = LINK_DOMAIN;
+  const site = SITE_URL.replace(/^https?:\/\//, "").replace(/[/:].*$/, "").toLowerCase();
   if (host === domain || host === site || host === `www.${domain}` || host === `link.${domain}`) return true;
   return String(env.DEV || "") === "1" && (host === "localhost" || host === "127.0.0.1");
 }
@@ -130,7 +130,7 @@ const topOf = (map, limit = 15) => [...map.entries()].sort((a, b) => b[1] - a[1]
 
 /** Цели — нажатия, ради которых сайт существует: написать, подписаться, перейти к роликам. */
 function goalsOf(env) {
-  const d = domainOf(env).replace(/\./g, "\\."), site = siteOf(env);
+  const d = LINK_DOMAIN.replace(/\./g, "\\."), site = SITE_URL;
   const sub = (word) => new RegExp(`^https?://${word}\\.${d}/?(\\?|$)`, "i");
   return [
     { key: "contact", title: "Написать на почту", test: (u) => /^mailto:/i.test(u) },
@@ -148,7 +148,7 @@ let sitemapCache = { at: 0, paths: null };
 async function sitePaths(env) {
   if (sitemapCache.paths && Date.now() - sitemapCache.at < 3_600_000) return sitemapCache.paths;
   try {
-    const res = await fetch(`${siteOf(env)}/sitemap-0.xml`, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(`${SITE_URL}/sitemap-0.xml`, { signal: AbortSignal.timeout(5000) });
     const xml = res.ok ? await res.text() : "";
     const paths = new Set();
     for (const m of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) { try { paths.add(new URL(m[1]).pathname.replace(/\/$/, "") || "/"); } catch { /* мимо */ } }
@@ -165,7 +165,7 @@ async function sitePaths(env) {
 export async function behaviorStats(env, days = 30) {
   const since = new Date(Date.now() - Math.min(Math.max(days, 1), 3660) * 86_400_000).toISOString();
   const all = (sql, ...args) => env.DB.prepare(sql).bind(since, ...args).all().then((r) => r.results);
-  const domain = domainOf(env);
+  const domain = LINK_DOMAIN;
   const totals = await env.DB.prepare("SELECT SUM(type='view') AS views, COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS visitors, SUM(type='click') AS clicks, COUNT(DISTINCT CASE WHEN type='view' THEN session END) AS loads FROM events WHERE ts >= ?").bind(since).first();
   // уход со страницы: по загрузке — максимум активного времени и глубины прокрутки
   const leaves = await all("SELECT host, path, session, visitor, MAX(value) AS v, MAX(CAST(target AS INTEGER)) AS scroll FROM events WHERE type='leave' AND ts >= ? AND session IS NOT NULL GROUP BY session");
@@ -234,7 +234,7 @@ export async function behaviorStats(env, days = 30) {
 
   // битые адреса: просмотры путей, которых нет в карте сайта (маячок на странице 404 записывает запрошенный путь)
   const known = await sitePaths(env);
-  const site = siteOf(env).replace(/^https?:\/\//, "").toLowerCase();
+  const site = SITE_URL.replace(/^https?:\/\//, "").toLowerCase();
   const not_found = known.size
     ? (await all("SELECT host, path, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, MAX(ref) AS ref FROM events WHERE type='view' AND ts >= ? GROUP BY host, path ORDER BY n DESC LIMIT 300"))
       .filter((r) => { const p = r.path.replace(/\/$/, "") || "/"; const h = (r.host || "").toLowerCase(); if (h === `link.${domain}`) return p !== "/"; if (h === domain || h === site || h === `www.${domain}`) return !known.has(p) && !p.startsWith("/admin") && !p.startsWith("/developers"); return false; })

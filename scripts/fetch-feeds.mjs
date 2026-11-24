@@ -3,13 +3,13 @@
 // TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
 // Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
 // (у Pinterest ссылки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
-// Адрес воркера — SOCIAL_FEED_URL, фид TikTok можно подменить TIKTOK_FEED_URL; если фиды закрыты секретом FEED_TOKEN,
-// тот же токен — в переменной сборки SOCIAL_FEED_TOKEN. Что с данными делают страницы — src/lib/feeds.ts и docs/FEEDS.md.
+// Адрес воркера — SOCIAL_URL из shared/site.mjs (data/links.json); фиды открытые, ключей не нужно. Что с данными делают страницы —
+// src/lib/feeds.ts и docs/FEEDS.md.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { SOCIAL_URL } from "../shared/site.mjs";
 
-const BASE = (process.env.SOCIAL_FEED_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
-const HEADERS = process.env.SOCIAL_FEED_TOKEN ? { Authorization: `Bearer ${process.env.SOCIAL_FEED_TOKEN}` } : {};
+const BASE = SOCIAL_URL;
 const DATA_DIR = path.resolve("src/data");
 const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300 };
 const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
@@ -96,13 +96,13 @@ async function igAccount() {
 }
 
 // ---------- все фиды ----------
-const feedUrl = (p) => (p === "tiktok" && process.env.TIKTOK_FEED_URL) || `${BASE}/${p}/feed.json`;
+const feedUrl = (p) => `${BASE}/${p}/feed.json`;
 const count = (p, d) => (p === "tiktok" ? d.videos.length : p === "pinterest" ? d.boards.reduce((s, b) => s + b.pins.length, 0) : p === "telegram" ? (d.posts || []).length : (d.items || []).length);
 await fs.mkdir(DATA_DIR, { recursive: true });
 for (const platform of FEEDS) {
   const file = path.join(DATA_DIR, `${platform}.json`);
   try {
-    const res = await fetch(feedUrl(platform), { headers: HEADERS, signal: AbortSignal.timeout(20000) });
+    const res = await fetch(feedUrl(platform), { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
     let data = await res.json();
     if (platform === "tiktok") data = tiktokData(data);

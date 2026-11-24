@@ -4,6 +4,7 @@
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { esc, when, shell } from "./html.mjs";
+import { SITE_URL } from "../../shared/site.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
 
 // Те же числа, что LIMITS в воркере: тексты подсказок и ранняя проверка, чтобы не ходить к воркеру зря
@@ -15,7 +16,7 @@ export const STATUS_NAMES = { open: "открыта", doing: "в работе", 
 export const NEXT = { open: ["doing", "done", "rejected"], doing: ["open", "done", "rejected"], done: ["approved", "rejected", "doing"], approved: ["open"], rejected: ["open"] };
 export const BOARDS = { admin: { id: "admin", title: "Команда", base: "/admin/dashboard", limits: LIMITS.admin, open: false } };
 export const MAX_BODY = 64 * 1024;
-const SITE = "https://daetotyoma.com";
+const SITE = SITE_URL;
 
 // ---------- разбор заметки из запроса ----------
 

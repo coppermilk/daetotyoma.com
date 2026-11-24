@@ -1,14 +1,15 @@
 /**
  * Короткие ссылки go.daetotyoma.com для админки: воркер go заводит ссылку на каждый ролик из фидов (поле source —
- * «сеть:id»). При сборке, если задан GO_API_TOKEN (секрет API_TOKEN воркера) или DASHBOARD_PASSWORD (пароль админки, воркер его
- * тоже принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
+ * «сеть:id»). При сборке, если задан DASHBOARD_PASSWORD (пароль админки, воркер go его принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
  */
 import { createHash } from 'node:crypto';
-import linksJson from '../../data/links.json';
+import { SITE_URL, GO_URL, LINK_DOMAIN } from '../../shared/site.mjs';
+
+// Адреса и домен ссылок — из одного места (shared/site.mjs ← data/links.json); переменных сборки для них нет
+export { SITE_URL, GO_URL, LINK_DOMAIN };
 
 export interface GoLink { slug: string; short: string; url: string; note: string; source: string | null; clicks: number; week: number; bots: number; last: string | null; created_at: string }
 
-export const SITE_URL = (process.env.SITE_URL || 'https://daetotyoma.com').replace(/\/$/, '');
 const HASH_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // 31 знак, без 0, 1, i, l, o — тот же, что в воркере go
 
 /**
@@ -43,11 +44,7 @@ export function sourceOfUrl(raw: string): string | null {
   return null;
 }
 
-const SHORT = (linksJson as { short_links?: { go?: string; domain?: string } }).short_links ?? {};
-const BASE = (process.env.GO_URL || SHORT.go || 'https://go.daetotyoma.com').replace(/\/$/, '');
-/** Адрес сокращателя (go.daetotyoma.com): туда же маячок сайта шлёт события поведения (BaseLayout, public/t.js). */
-export const GO_URL = BASE;
-export const LINK_DOMAIN = (process.env.LINK_DOMAIN || SHORT.domain || 'daetotyoma.com').toLowerCase();
+const BASE = GO_URL;
 
 /** Адрес профиля по той же конвенции: слово и есть адрес — telegram.daetotyoma.com/ (корень поддомена ведёт на профиль). */
 export const profileLink = (name: string): string => `https://${name}.${LINK_DOMAIN}/`;
@@ -77,9 +74,8 @@ export function slugOfShort(url: string): string | null {
   } catch { /* не адрес */ }
   return null;
 }
-const TOKEN = (process.env.GO_API_TOKEN || '').trim();
 const PASSWORD = (process.env.DASHBOARD_PASSWORD || '').trim(); // тот же пароль, что у админки — воркер go его тоже принимает
-const AUTH = TOKEN ? `Bearer ${TOKEN}` : PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';
+const AUTH = PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';
 
 let listMemo: Promise<GoLink[]> | null = null;
 

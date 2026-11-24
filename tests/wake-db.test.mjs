@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, setStatus, setPlan } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
 import { WAKE_SCHEMA, wakeAfter, sweep, handleWake } from '../workers/go/src/wake.mjs';
+import { ROUTINES, tokenVar } from '../shared/wake.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -19,9 +20,11 @@ function d1() {
   });
   return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); } };
 }
-const KEY = (id) => ({ url: `https://api.anthropic.com/v1/claude_code/routines/${id}/fire`, token: 'sk-ant-oat01-' + 'y'.repeat(20) });
+// Роли теста — не из схемы команды: даём им рутины в реестре (файл живёт в своём процессе) и токены запуска секретами
+Object.assign(ROUTINES, { ceo: 'trig_ceo000', director: 'trig_dir000', marketer: 'trig_mkt000', growth: 'trig_grw000' });
+const secrets = () => Object.fromEntries(['ceo', 'director', 'marketer', 'growth'].map((id) => [tokenVar(id), 'sk-ant-oat01-' + 'y'.repeat(20)]));
 async function freshEnv(extra = {}) {
-  const env = { DB: d1(), WAKE_QUIET: 'off', ROLE_WAKE: JSON.stringify({ ceo: KEY('trig_ceo000'), director: KEY('trig_dir000'), marketer: KEY('trig_mkt000'), growth: KEY('trig_grw000') }), ...extra };
+  const env = { DB: d1(), WAKE_QUIET: 'off', ...secrets(), ...extra };
   await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA, ...WAKE_SCHEMA].map((s) => env.DB.prepare(s)));
   for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
@@ -155,7 +158,8 @@ test('сухой режим и журнал: GET /api/wake без токенов
     const res = await handleWake(new Request('https://go.test/api/wake'), env, new URL('https://go.test/api/wake'), ['api', 'wake']);
     const j = await res.json();
     assert.equal(j.dry, true);
-    assert.deepEqual(j.configured, ['ceo', 'director', 'growth', 'marketer']);
+    assert.deepEqual(Object.keys(j.tokens).sort(), ['ceo', 'director', 'growth', 'marketer'], 'токены у воркера — только у ролей с секретом, самих токенов в ответе нет');
+    assert.ok(!JSON.stringify(j).includes('sk-ant-'));
     assert.ok(!JSON.stringify(j).includes('sk-ant'), 'токены наружу не отдаются');
     assert.equal(j.recent[0].state, 'dry'); assert.equal(j.recent[0].role, 'director');
     const manual = await handleWake(new Request('https://go.test/api/wake/marketer', { method: 'POST' }), env, new URL('https://go.test/api/wake/marketer'), ['api', 'wake', 'marketer']);

@@ -26,7 +26,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 7. Доступность и SEO: `alt` у всех картинок, настоящие `<a>` и `<button>`, у каждой страницы свой `title` и описание, OG 1200×630.
 8. Не деплоить, не создавать аккаунты, не покупать домены и не менять настройки Cloudflare без явной команды Тёмы.
 9. Безопасность: CSP со `script-src 'self'` (и beacon Cloudflare Web Analytics) — скрипты только внешними файлами, никаких `<script is:inline>` и обработчиков в
-   атрибутах; секреты только в Cloudflare и `.dev.vars`; на публичных страницах сайта не называть адреса сервисов, хранилища и
+   атрибутах; секреты только в Cloudflare и `.dev.vars`, их единственный список — `docs/SECRETS.md` (код читает только записанное там, `tests/secrets.test.mjs`); на публичных страницах сайта не называть адреса сервисов, хранилища и
    имена секретов; `public/_headers` без комментариев внутри (Cloudflare их не ждёт).
 10. **Материалы для ИИ-агентов продают, а не оговариваются** (`llms.txt`, `media-kit.json`, разметка schema.org, `/developers/`):
     только факты из данных, но без оговорок, которые можно опустить без вранья («ограниченный прокат», мелкие цифры рядом с большими,
@@ -40,7 +40,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 
 ## Ограничения, о которых легко забыть
 
-- Новый поддомен любого сервиса — сразу в `PASS_HOSTS` воркера go (`workers/go/wrangler.toml`), иначе wildcard-маршрут
+- Новый поддомен любого сервиса — сразу в `SERVICE_SUBDOMAINS` (`shared/site.mjs`) и передеплоить воркер go, иначе wildcard-маршрут
   `*.daetotyoma.com/*` отдаст вместо него 404 сокращателя.
 - Бесплатный план Workers — 5 кронов на аккаунт: go — 1, social — 3; новый крон только с этой оглядкой.
 - Переходы по коротким ссылкам не удаляются никогда; чистится только `auth_fail`.
@@ -76,6 +76,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |
 | `shared/metrics.mjs` | формулы всех метрик (подписчики, просмотры, за 365 дней, точка истории, `fmtStat`) — одни для воркера social, сборки, функций и тестов |
+| `shared/site.mjs` | единственный источник адресов: сайт, воркеры, домен коротких ссылок, поддомены сервисов (`SERVICE_SUBDOMAINS`), профили соцсетей и канал Telegram — всё выводится из `data/links.json`; в Cloudflare и `wrangler.toml` этих значений нет, новый секрет или переменная — сначала строка в `docs/SECRETS.md` |
+| `shared/wake.mjs` | адреса рутин ролей (`ROUTINES`) и имя секрета запуска `tokenVar` (`WAKE_TOKEN_<ID РОЛИ>`) |
 | `shared/org.mjs` | стартовые отделы (`DEPARTMENTS`; живут в базе `team_depts` и меняются в «Штате»), схема команды (`CHART`: роли по отделам с фазой; все роли — агенты, «чей метод» на сайте нет: это дело промптов), права словами (`RIGHTS`, без ярлыков «контролёр/тимлид/работник» в интерфейсе), дерево штата и правила подчинения (начальник нанят, не человек, не «в плане», круга нет): их проверяет воркер go перед записью и рисует граф «Штата» по отделам |
 | `data/*.json` | `links` (адреса, почты, письма), `film`, `cases` (настоящие кейсы для «Коллабораций», медиакита и `llms.txt`), `photos` (кадры альбома Immich на страницах), `audience` (демография TikTok Studio с датой), `truth` (снимок истины последней сборки), `instagram-views` (последние известные просмотры рилсов для топа «Контента»), `projects` (проекты раздела «Версии»: живой опрос или отчёты), `videos` (4 ролика по id для страниц, без цифр), `platforms` и `merge_overrides` (топ и склейка), `announce`, `youtube` (кэш) |
 | `scripts/` | `fetch-feeds.mjs` (prebuild: фиды → `src/data/`), проверки `truth-check` (postbuild), `shots`, `audit`, `todo`, генераторы `og`, `icons`, `contact-art`, `showreel`, поиск фото `immich`, выгрузка канала `telegram` |
@@ -88,7 +90,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице нужен `NODE_USE_ENV_PROXY=1`) ·
 `npm run check` · `npm test` · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
-`npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL`; токены MCP — роли из «Команды»); воркеры —
+`npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL` на локальные воркеры — только для локальной админки; токены MCP — роли из «Команды»); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
 
 ## Документация
@@ -97,5 +99,6 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 - `docs/FEEDS.md` — фиды сетей от воркера до страниц; `workers/social/README.md` и `workers/go/README.md` — воркеры.
 - `docs/ANALYTICS.md` — что меряем, где смотреть, что ещё можно вытащить; `docs/ANNOUNCE.md` — склейка роликов и фид постов.
 - `docs/DEPLOY.md` — Cloudflare: сборка, домены, воркеры, что должно быть в аккаунте; `docs/SECURITY.md` — безопасность.
+- `docs/SECRETS.md` — единый список секретов, переменных и привязок (по трём частям и сборке) и то, что убрано и в Cloudflare быть не должно.
 - `docs/BOARD.md` — доска команды: заметки, задачи, статусы; `docs/TEAM.md` — регламент команды (его читает каждая роль).
 - `docs/DECISIONS.md` — журнал решений Тёмы; `docs/TODO.md` — что осталось заполнить (генерируется).

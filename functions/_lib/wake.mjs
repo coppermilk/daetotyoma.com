@@ -16,7 +16,7 @@ export function nextStep(row) {
   if (state === "planned") return "Не нанята — подключать рано. Нанять: «Штат» → карточка роли → «Нанять».";
   if (state === "paused") return "На паузе — будильник её не будит. Снять паузу: «Штат» → карточка роли.";
   if (!row.has_token) return "У роли нет токена для сайта (MCP): «Штат» → карточка роли → «выдать токен».";
-  if (l.address === "none") return "Нет рутины роли в репозитории (shared/wake.mjs) и записи в ROLE_WAKE: создать задачу site:<id> с триггером API и добавить её адрес.";
+  if (l.address === "none") return "Нет рутины роли в репозитории: создать задачу site:<id> с триггером API и добавить её адрес в shared/wake.mjs (ROUTINES).";
   if (l.token === "unknown") return "Воркер go не ответил: какие токены запуска у него есть, сейчас неизвестно.";
   if (l.token === "none") return `Нет токена запуска: выпустить его в рутине (триггер API → Generate token) и вставить секретом ${row.token_var} в воркер go.`;
   if (l.token === "odd") return `Токен запуска не похож на токен платформы (он начинается с ${FIRE_TOKEN_PREFIX}) — скорее всего вставлен не тот: токен роли или адрес. Выпустить новый в рутине и заменить секрет ${row.token_var}.`;
@@ -28,12 +28,12 @@ export function nextStep(row) {
 
 /** Строки страницы и команды wake. roles — из команды team; wake — ответ воркера GET /api/wake (null — не ответил). */
 export function wakeRows({ roles = [], wake = null }) {
-  const tokens = wake ? wake.tokens || Object.fromEntries((wake.configured || []).map((id) => [id, { source: "json", shape: "ok" }])) : null;
+  const tokens = wake?.tokens || null; // воркер не ответил или старый, без поля tokens, — признаки токена и пуска «неизвестно»
   const last = wake?.last_fire || {};
   return roles.filter((r) => r.state !== "fired" && isAgent(r)).map((r) => {
     const trig = ROUTINES[r.id] || null, tk = tokens?.[r.id] || null, lf = last[r.id] || null;
     const lamps = {
-      address: trig || tk?.source === "json" ? "ok" : "none",
+      address: trig ? "ok" : "none",
       token: !tokens ? "unknown" : !tk ? "none" : tk.shape === "ok" ? "ok" : "odd",
       fire: !tokens ? "unknown" : !lf ? "none" : lf.state === "sent" ? "ok" : "bad",
       mcp: r.last_seen_at ? "ok" : "none",
@@ -41,7 +41,7 @@ export function wakeRows({ roles = [], wake = null }) {
     const row = {
       id: r.id, name: r.name, dept: r.dept || null, dept_name: r.dept_name || null, phase: r.phase || null, state: r.state, hired: isHired(r), has_token: !!r.has_token,
       routine: trig, routine_url: trig ? routinePage(trig) : null, env: envName(r.id), token_var: tokenVar(r.id),
-      token: tk ? { source: tk.source, shape: tk.shape } : null, fire: lf, seen_at: r.last_seen_at || null, lamps,
+      token: tk ? { shape: tk.shape } : null, fire: lf, seen_at: r.last_seen_at || null, lamps,
     };
     row.ready = row.hired && row.has_token && Object.values(lamps).every((v) => v === "ok");
     row.next = nextStep(row);

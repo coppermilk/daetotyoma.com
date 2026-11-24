@@ -6,6 +6,7 @@ import { normalizeInstagram, normalizePinterest, pinStats, PIN_STATS_DAYS, parse
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
+import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -27,9 +28,7 @@ const PIN_MAX_PINS = 50;
 const PIN_ANALYTICS_PINS = 25; // у стольких самых свежих пинов спрашивается аналитика (по одному запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней)
 const DAY = 86_400_000;
 
-const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
-const selfUrl = (env, request) => (env.SELF_URL || new URL(request.url).origin).replace(/\/$/, "");
-const redirectUri = (env, request, platform) => `${selfUrl(env, request)}/callback/${platform}`;
+const redirectUri = (platform) => `${SOCIAL_URL}/callback/${platform}`; // адреса обратного вызова записаны в приложениях сетей — всегда адрес воркера
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
@@ -38,7 +37,7 @@ const page = (status, title, text, env) =>
   new Response(
     `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><body style="font:18px/1.55 system-ui,sans-serif;max-width:560px;margin:80px auto;padding:0 20px;color:#18181b">
-<h1 style="font-size:28px">${esc(title)}</h1><p>${text}</p><p><a href="${esc(siteUrl(env))}/">На сайт</a></p></body></html>`,
+<h1 style="font-size:28px">${esc(title)}</h1><p>${text}</p><p><a href="${esc(SITE_URL)}/">На сайт</a></p></body></html>`,
     {
       status,
       headers: {
@@ -81,7 +80,7 @@ async function fetchJson(url, init = {}) {
 
 function ttAuthorizeUrl(env, request, state) {
   const url = new URL("https://www.tiktok.com/v2/auth/authorize/");
-  url.search = new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, scope: TT_SCOPES.join(","), response_type: "code", redirect_uri: redirectUri(env, request, "tiktok"), state }).toString();
+  url.search = new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, scope: TT_SCOPES.join(","), response_type: "code", redirect_uri: redirectUri("tiktok"), state }).toString();
   return url.toString();
 }
 
@@ -108,7 +107,7 @@ async function ttToken(env, params) {
   };
 }
 
-const ttExchange = (env, request, code) => ttToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri(env, request, "tiktok") });
+const ttExchange = (env, request, code) => ttToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("tiktok") });
 
 // Access-токен живёт сутки; refresh-токен (год) TikTok меняет при каждом продлении и старый сразу отзывает — сохраняем сразу.
 async function ttRefreshIfNeeded(env, tokens) {
@@ -166,7 +165,7 @@ const igAuth = async (env, token) => ({ access_token: token, appsecret_proof: aw
 
 function igAuthorizeUrl(env, request, state) {
   const url = new URL("https://www.facebook.com/dialog/oauth");
-  const params = { client_id: env.INSTAGRAM_APP_ID, redirect_uri: redirectUri(env, request, "instagram"), response_type: "code", state, prompt: "login" };
+  const params = { client_id: env.INSTAGRAM_APP_ID, redirect_uri: redirectUri("instagram"), response_type: "code", state, prompt: "login" };
   // config_id задаёт права и активы (аккаунт Instagram); без него — обычный вход Facebook со списком прав
   if (env.INSTAGRAM_CONFIG_ID) Object.assign(params, { config_id: env.INSTAGRAM_CONFIG_ID, override_default_response_type: "true" });
   else params.scope = IG_SCOPES.join(",");
@@ -243,7 +242,7 @@ async function igDiscoverAccount(env, token) {
 }
 
 async function igExchange(env, request, code) {
-  const r = await fetchJson(igUrl("oauth/access_token", { client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, redirect_uri: redirectUri(env, request, "instagram"), code }));
+  const r = await fetchJson(igUrl("oauth/access_token", { client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, redirect_uri: redirectUri("instagram"), code }));
   const now = Date.now();
   let token = { access_token: r.access_token, expires_at: r.expires_in ? now + r.expires_in * 1000 : null };
   if (token.expires_at && token.expires_at - now < 7 * DAY) {
@@ -358,7 +357,7 @@ async function igAccount(auth, id) {
 
 function pinAuthorizeUrl(env, request, state) {
   const url = new URL("https://www.pinterest.com/oauth/");
-  url.search = new URLSearchParams({ client_id: env.PINTEREST_APP_ID, redirect_uri: redirectUri(env, request, "pinterest"), response_type: "code", scope: PIN_SCOPES.join(","), state }).toString();
+  url.search = new URLSearchParams({ client_id: env.PINTEREST_APP_ID, redirect_uri: redirectUri("pinterest"), response_type: "code", scope: PIN_SCOPES.join(","), state }).toString();
   return url.toString();
 }
 
@@ -379,7 +378,7 @@ async function pinToken(env, params) {
   };
 }
 
-const pinExchange = (env, request, code) => pinToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri(env, request, "pinterest") });
+const pinExchange = (env, request, code) => pinToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("pinterest") });
 
 // Access-токен живёт 30 дней: продлеваем, когда осталось меньше 7; refresh-токен живёт год — потом снова /login/pinterest.
 async function pinRefreshIfNeeded(env, tokens) {
@@ -440,7 +439,7 @@ function ytAuthorizeUrl(env, request, state) {
   const url = new URL(YT_AUTH);
   url.search = new URLSearchParams({
     client_id: env.YOUTUBE_CLIENT_ID,
-    redirect_uri: redirectUri(env, request, "youtube"),
+    redirect_uri: redirectUri("youtube"),
     response_type: "code",
     scope: YT_SCOPES.join(" "),
     access_type: "offline",
@@ -464,7 +463,7 @@ async function ytToken(env, params) {
 const ytGet = (token, url, params) => fetchJson(`${url}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
 
 async function ytExchange(env, request, code) {
-  const t = await ytToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri(env, request, "youtube") });
+  const t = await ytToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("youtube") });
   if (!t.refresh_token) throw new Error("Google не выдал постоянный доступ (refresh-токен): откройте /login/youtube ещё раз");
   const ch = (await ytGet(t.access_token, `${YT_API}/channels`, { part: "id", mine: "true" })).items?.[0];
   if (!ch) throw new Error("У этого аккаунта Google нет канала YouTube: при входе выберите аккаунт или бренд-аккаунт канала Тёмы");
@@ -624,24 +623,6 @@ function dashAuthorized(env, request) {
   return diff === 0;
 }
 
-const safeEqual = (a, b) => {
-  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
-  return diff === 0;
-};
-
-// Фиды и /status: если задан секрет FEED_TOKEN, нужен заголовок Authorization: Bearer <FEED_TOKEN> (его шлёт сборка сайта,
-// переменная SOCIAL_FEED_TOKEN на Pages) или пароль дашборда. Без секрета — открыто, как раньше.
-function feedAuthorized(env, request) {
-  if (!env.FEED_TOKEN) return true;
-  const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
-  if (m && safeEqual(m[1].trim(), env.FEED_TOKEN)) return true;
-  return dashAuthorized(env, request);
-}
-const feedDenied = () => json({ error: "unauthorized" }, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
-
-
 // Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS. Счётчик — в кэше Cloudflare этого
 // дата-центра (как у функций сайта без ADMIN_KV): он не тратит суточную квоту записей KV, которую иначе выжигал бы любой перебор
 // с пула адресов и ронял бы ночную запись лент и токенов. Считаются только запросы с заголовком Authorization: первый ответ 401
@@ -698,15 +679,15 @@ const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.b
 const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest", youtube: "YouTube", telegram: "Telegram" };
 const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — без входа: публичная веб-версия канала
 
-// ---------- Telegram: публичный канал, без ключей и входа (t.me/s/<канал>, переменная TELEGRAM_CHANNEL) ----------
+// ---------- Telegram: публичный канал, без ключей и входа (t.me/s/<канал>; канал — из data/links.json через shared/site.mjs) ----------
 // Страниц по ~20 постов назад — TELEGRAM_PAGES (по умолчанию 10 ≈ 200 постов: маркетологу нужны все живые ссылки канала, не только
-// свежие); LINK_DOMAIN — домен коротких ссылок, по нему у ссылок постов ставится флаг short (трекабельная)
+// свежие); LINK_DOMAIN (shared/site.mjs) — домен коротких ссылок, по нему у ссылок постов ставится флаг short (трекабельная)
 async function tgFeed(env) {
-  const channel = String(env.TELEGRAM_CHANNEL || "").replace(/^@/, "").trim();
-  if (!channel) throw new Error("Не задана переменная TELEGRAM_CHANNEL");
+  const channel = TELEGRAM_CHANNEL;
+  if (!channel) throw new Error("В data/links.json не задан адрес канала Telegram (поле telegram)");
   const base = (env.TELEGRAM_BASE || "https://t.me").replace(/\/$/, "");
   const pages = Math.min(Math.max(Number(env.TELEGRAM_PAGES) || 10, 1), 30);
-  const opts = { linkDomain: env.LINK_DOMAIN || "daetotyoma.com" };
+  const opts = { linkDomain: LINK_DOMAIN };
   const all = new Map();
   let subscribers = null, url = `${base}/s/${channel}`;
   for (let i = 0; i < pages && url; i++) {
@@ -932,7 +913,7 @@ export default {
       const site = request.headers.get("sec-fetch-site");
       if (site && !["same-origin", "none"].includes(site)) return refused("cross-site", 403);
       const origin = request.headers.get("origin");
-      if (origin && origin !== url.origin && origin !== selfUrl(env, request) && origin !== siteUrl(env)) return refused("origin", 403);
+      if (origin && origin !== url.origin && origin !== SITE_URL) return refused("origin", 403);
       const form = await request.formData().catch(() => null);
       const which = form?.get("platform") || "all";
       const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
@@ -958,11 +939,10 @@ export default {
       return json({ ok: true, message: await work });
     }
     if (request.method !== "GET") return json({ error: "method" }, 405);
-    if (!head) return Response.redirect(`${siteUrl(env)}/`, 302);
+    if (!head) return Response.redirect(`${SITE_URL}/`, 302);
     // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
     if (head === "version.json") return json({ project: "daetotyoma-social", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
     if (head === "status") {
-      if (!feedAuthorized(env, request)) return feedDenied();
       const out = {};
       for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
       out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)" };
@@ -976,9 +956,8 @@ export default {
       }
       return json(out);
     }
-    // Журнал синхронизаций: ?days= (до 90), ?platform= (сеть, fresh, deploy), ?limit= (до LOG_MAX); новые сверху, тот же доступ, что у /status
+    // Журнал синхронизаций: ?days= (до 90), ?platform= (сеть, fresh, deploy), ?limit= (до LOG_MAX); новые сверху, открыт, как и /status
     if (head === "log.json") {
-      if (!feedAuthorized(env, request)) return feedDenied();
       const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), LOG_MAX);
       const platform = url.searchParams.get("platform") || null;
@@ -1008,11 +987,9 @@ export default {
     }
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
     if (ALL_FEEDS.includes(head) && tail === "feed.json") {
-      if (!feedAuthorized(env, request)) return feedDenied();
       const feed = await kvGet(env, `${head}:feed`);
       if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
-      // при закрытых лентах ответ на запрос с Authorization не должен оседать в общих кэшах
-      return feed ? json(feed, 200, { "Cache-Control": `${env.FEED_TOKEN ? "private" : "public"}, max-age=300` }) : json({ error: "not connected" }, 404);
+      return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);
     }
     return json({ error: "not found" }, 404);
   },

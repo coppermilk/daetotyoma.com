@@ -1,0 +1,107 @@
+# Секреты и настройки: единый список
+
+Здесь записано всё, что код читает из окружения: секреты Cloudflare, переменные и привязки. Это **единственный список**: другие
+документы на него ссылаются и своих списков не ведут. Тест `tests/secrets.test.mjs` сверяет список с кодом в обе стороны: код не
+может читать то, чего здесь нет, а здесь не может остаться то, чего код не читает. Новый секрет — сначала строка здесь.
+
+Документ не публикуется на `/developers/` (в `RESOURCES` его нет): имена секретов на публичных страницах не называем.
+
+## Правила
+
+- **Одно значение — одно место.** Адрес сайта и воркеров, домен коротких ссылок, профили соцсетей и канал Telegram живут только в
+  `data/links.json`; `shared/site.mjs` выводит из них всё остальное, и ему же пользуются сайт, функции Pages, оба воркера, сборка и
+  скрипты. В переменных Cloudflare и в `wrangler.toml` этих значений нет. Адреса рутин ролей — `shared/wake.mjs`, схема команды —
+  `shared/org.mjs`, формулы цифр — `shared/metrics.mjs`.
+- **Секрет живёт только в Cloudflare** (и в `.dev.vars` на своём компьютере). В репозитории, в логах, в страницах и в ответах команд
+  их нет; `.dev.vars`, `.immich.env` лежат в `.gitignore`.
+- **Нет запасных путей.** Если что-то можно настроить двумя способами, остаётся один (так убраны `ROLE_WAKE`, токен для ботов,
+  токен фидов, ключ YouTube API — см. «Убрано»).
+- Значение в `wrangler.toml` бывает только у того, чего нет больше нигде (окна публикаций, id аккаунта Instagram, site tag).
+
+Виды: **секрет** — Cloudflare → Secret; **переменная** — не секрет, в `wrangler.toml` или в панели; **привязка** — binding (D1, KV);
+**локально** — только `.dev.vars`, `.immich.env` или командная строка, в Cloudflare не задаётся; **платформа** — выставляет сам
+Cloudflare или CI.
+
+## Сайт (Cloudflare Pages: `functions/`)
+
+| Имя | Вид | Обязателен | Для чего |
+| --- | --- | --- | --- |
+| `DASHBOARD_PASSWORD` | секрет | да | пароль админки; им же функции ходят в воркеры go и social |
+| `BOARD_KEY` | секрет | если NAS и Windows шлют отчёты | ключ отчётов о версиях (`PUT /admin/versions/<проект>`, заголовок `X-Board-Key`); больше нигде не действует |
+| `GITHUB_TOKEN` | секрет | нет | чтение GitHub для строки «в main на GitHub» в «Версиях» (репозиторий приватный) |
+| `ADMIN_KV` | привязка | нет | общий счётчик неверных паролей (то же пространство KV, что у воркера social) |
+| `ASSETS` | платформа | да | статика Pages |
+| `GO_URL`, `SOCIAL_URL` | локально | нет | только `.dev.vars`: локальная админка ходит в локальные воркеры; по умолчанию `shared/site.mjs` |
+
+## Воркер go (`workers/go/`)
+
+| Имя | Вид | Обязателен | Для чего |
+| --- | --- | --- | --- |
+| `DASHBOARD_PASSWORD` | секрет | да | пароль админки: вход в `/api/*` (HTTP Basic, имя любое); им же ходят сайт, сборка и боты |
+| `VISITOR_SALT` | секрет | да | соль кода человека на сутки; без неё коды не считаются, доска не принимает письма и заметки |
+| `CF_API_TOKEN` | секрет | нет | архив посещаемости: права Account Analytics · Read и Zone Analytics · Read |
+| `CF_ACCOUNT_ID`, `CF_ZONE_ID` | переменная | нет | идентификаторы аккаунта и зоны (не секреты), задаются в панели; `keep_vars` не даёт деплою их стереть |
+| `CF_SITE_TAG` | переменная | нет | site tag Web Analytics сайта, `wrangler.toml` |
+| `CF_API_BASE` | локально | нет | адрес API Cloudflare для тестов |
+| `WAKE_TOKEN_<ID РОЛИ>` | секрет | нет | токен запуска рутины одной роли (`site-lead` → `WAKE_TOKEN_SITE_LEAD`, имя строит `tokenVar` в `shared/wake.mjs`); адреса рутин — `shared/wake.mjs`; без токенов будильник молчит |
+| `WAKE_DRY_RUN`, `WAKE_QUIET` | переменная | нет | сухой режим будильника; тихие часы по Вене (`23-7`, `off`) |
+| `DEV` | локально | нет | `DEV=1` в `.dev.vars`: маячок принимает события с `localhost` |
+| `DB` | привязка | да | база D1 `daetotyoma-go` |
+| `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |
+
+## Воркер social (`workers/social/`)
+
+| Имя | Вид | Обязателен | Для чего |
+| --- | --- | --- | --- |
+| `DASHBOARD_PASSWORD` | секрет | да | пароль админки: закрытые адреса воркера (`/instagram/account.json`, `/youtube/analytics.json`) |
+| `DEPLOY_HOOK_URL` | секрет | да | пересборка сайта после синхронизации фидов (deploy hook проекта Pages) |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | секрет | да | приложение TikTok |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | секрет | да | приложение Meta |
+| `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | секрет | да | приложение Pinterest (нужны обе записи вместе) |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | секрет | да | вход Тёмы в YouTube: данные канала и закрытая аналитика |
+| `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID` | переменная | да | Facebook Login for Business и id аккаунта (не секреты), `wrangler.toml` |
+| `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` | переменная | да | окна публикаций для опроса свежих роликов, `wrangler.toml` |
+| `TELEGRAM_PAGES` | переменная | нет | сколько страниц канала читать назад, `wrangler.toml` |
+| `TELEGRAM_BASE` | локально | нет | адрес t.me для тестов и разработки |
+| `SOCIAL` | привязка | да | KV `daetotyoma-social`: токены сетей, фиды, журнал |
+| `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |
+
+## Сборка и скрипты (`src/`, `scripts/`, `astro.config.mjs`)
+
+| Имя | Вид | Обязателен | Для чего |
+| --- | --- | --- | --- |
+| `DASHBOARD_PASSWORD` | секрет | да | тот же секрет Pages: сборка читает закрытые данные воркеров (инсайты Instagram, список коротких ссылок, прошлый фид постов) |
+| `ANNOUNCE_PREVIOUS` | локально | нет | файл прошлого фида постов вместо `/admin/posts.json` |
+| `IMMICH_URL`, `IMMICH_KEY` | локально | нет | `.immich.env`: поиск фото и выгрузка альбома |
+| `SHOTS_DIR` | локально | нет | куда `npm run shots` кладёт снимки |
+| `TELEGRAM_BASE` | локально | нет | адрес t.me для `npm run telegram` |
+| `CF_PAGES_BRANCH`, `CF_PAGES_COMMIT_SHA`, `GITHUB_REF_NAME`, `GITHUB_SHA`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` | платформа | нет | ветка и коммит сборки для `/version.json` |
+
+## Что повторяется и почему
+
+Имя может стоять в двух разделах только здесь:
+
+- `DASHBOARD_PASSWORD` — один пароль в трёх секретах Cloudflare (Pages, go, social): сервисы узнают друг друга по нему. Сборка читает
+  тот же секрет Pages. Смена пароля — три правки.
+- `CF_VERSION_METADATA` — привязка платформы у обоих воркеров.
+- `TELEGRAM_BASE` — один и тот же тестовый адрес для воркера и скрипта выгрузки.
+
+## Токены ролей (не секреты Cloudflare)
+
+- **Токен роли для сайта** (`dt_…`): выдаётся в «Штате», в базе только его хэш; живёт в окружении рутины `site:<id>` как сетевой секрет
+  для `daetotyoma.com` (заголовок Authorization, Bearer).
+- **Токен запуска рутины** (`sk-ant-oat01-…`): выпускается в самой рутине (триггер API); секрет воркера go `WAKE_TOKEN_<ID РОЛИ>`.
+
+## Убрано
+
+Если что-то из этого осталось в панели Cloudflare, это мусор: код его не читает, удалить. Тест не даёт вернуть их в код.
+
+- `ROLE_WAKE` — общий JSON с запасным путём будильника; заменён `WAKE_TOKEN_<ID РОЛИ>`.
+- `API_TOKEN`, `GO_API_TOKEN` — токен для ботов воркера go; сборка и боты ходят по паролю админки.
+- `FEED_TOKEN`, `SOCIAL_FEED_TOKEN` — закрытие фидов social; фиды открыты, данные публичные.
+- `YOUTUBE_API_KEY`, `YOUTUBE_API_BASE`, `YOUTUBE_CHANNEL`, `YOUTUBE_PAGE`, `YOUTUBE_FEED` — второй источник данных YouTube и скрытые подмены: данные даёт воркер social, канал — `data/links.json`.
+- `SOCIAL_FEED_URL`, `TIKTOK_FEED_URL` — подмена адресов фидов; адрес воркера — `shared/site.mjs`.
+- `SITE_URL`, `LINK_DOMAIN`, `PASS_HOSTS`, `PROFILES`, `SELF_URL`, `TELEGRAM_CHANNEL` — повторяли `data/links.json`; теперь их выводит `shared/site.mjs`.
+
+Отдельно, не по именам: `BOARD_KEY` бывает только у сайта на Pages (воркеры go и social его не читают); привязки `SOCIAL` у Pages
+нет; `SOCIAL_URL` у воркера go нет.

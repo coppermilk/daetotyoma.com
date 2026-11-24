@@ -5,6 +5,7 @@
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 import { RIGHTS, deptName } from "../../shared/org.mjs";
 import { ROUTINES, routinePage, envName } from "../../shared/wake.mjs";
+import { SITE_URL } from "../../shared/site.mjs";
 
 export const TZ = "Europe/Vienna";
 // Приоритет задачи (канбан): P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь; у задач Тёме он же делит список «Для Тёмы»
@@ -105,7 +106,7 @@ export const roleNumbers = (r, days) => {
 };
 
 /** Готовый промпт запланированной задачи для роли с новым токеном (токен в промпт не попадает: его подставляет окружение). */
-export function tokenPrompt({ role, origin = "https://daetotyoma.com" }) {
+export function tokenPrompt({ role, origin = SITE_URL }) {
   return `Ты — ${role.name}${role.dept ? ` (отдел «${role.dept_name || deptName(role.dept)}»)` : ""} в команде Тёмы (daetotyoma.com). Твои права: ${RIGHTS[role.kind] || role.kind}.
 ЗОНА (что меняешь сам и чего не трогаешь): [впиши]. МЕТРИКА (база → цель): [впиши]. РАСПИСАНИЕ: [впиши]. Эти три вещи живут здесь, в промпте, сайт их не хранит.
 MCP-сервер ${origin}/mcp (JSON-RPC 2.0 в POST, Authorization: Bearer <твой токен>; токен подставит окружение, в чат его не писать). Начни с tools/list, прочитай ресурс team://rules (регламент команды) и команду team (кто в команде, твоя карточка и очередь).
@@ -113,7 +114,7 @@ MCP-сервер ${origin}/mcp (JSON-RPC 2.0 в POST, Authorization: Bearer <т�
 }
 
 /** Страница после найма или смены токена: токен показывается один раз, с готовым текстом промпта для запланированной задачи. */
-export function tokenHtml({ role, token, base = "/admin/dashboard", origin = "https://daetotyoma.com" }) {
+export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SITE_URL }) {
   const prompt = tokenPrompt({ role, origin });
   return `<h1>Роль «${esc(role.name)}»: токен</h1>
 <p class="muted">id роли: <code class="og-id">${esc(role.id)}</code> — по нему её находят на доске и в тегах «для-…».</p>

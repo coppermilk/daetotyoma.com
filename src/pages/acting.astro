@@ -12,12 +12,13 @@ import Button from '../components/Button.astro';
 import { film, email, agent, manager, mailHref, mailto, HANDLE } from '../lib/data';
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
+import { SITE_URL } from '../../shared/site.mjs';
 
 // Раскладка как у magicbymikaila.com/acting: интро и контакты представителей по центру, под ними шоурил
 // (свой файл public/video/showreel.mp4, собирается командой npm run showreel), дальше наше — фильм с постером и кадры со съёмок.
 const poster = resolveAsset(film.poster);
 const posterUrl = (await getImage({ src: poster, width: 600 })).src;
-const site = Astro.site ?? new URL('https://daetotyoma.com');
+const site = Astro.site ?? new URL(SITE_URL);
 ---
 <BaseLayout
   title="Актёрство"

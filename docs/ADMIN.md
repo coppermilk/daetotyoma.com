@@ -137,5 +137,5 @@
 
 `npm run build`, затем `npx wrangler pages dev dist` (порт по умолчанию 8788) с `.dev.vars`: `DASHBOARD_PASSWORD`
 (токены MCP — роли из «Команды» локальной админки, `docs/MCP.md`), при желании `SOCIAL_URL` и `GO_URL` на локальные воркеры (`npx wrangler dev` в `workers/go` и
-`workers/social`). Статические страницы админки получают свою CSP (`STATIC_ADMIN_CSP`), функции — свою (`HEADERS` в `html.mjs`).
+`workers/social`; только для локальной админки, остальные адреса выводит `shared/site.mjs`). Статические страницы админки получают свою CSP (`STATIC_ADMIN_CSP`), функции — свою (`HEADERS` в `html.mjs`).
 Перебор пароля и токенов MCP — общий `throttle()`: после 10 неверных с одного IP — 429 на час.

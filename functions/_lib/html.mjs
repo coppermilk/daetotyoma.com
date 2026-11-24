@@ -1,6 +1,7 @@
 // Общие кусочки админки daetotyoma.com/admin (Cloudflare Pages Functions, см. functions/admin/[[path]].js):
 // оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
 
+import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
@@ -200,8 +201,9 @@ export const denied = (env) => env.DASHBOARD_PASSWORD
 
 // ---------- воркеры ----------
 
-export const socialUrl = (env) => (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
-export const goUrl = (env) => (env.GO_URL || "https://go.daetotyoma.com").replace(/\/$/, "");
+// Адреса воркеров — из shared/site.mjs (data/links.json). SOCIAL_URL и GO_URL в .dev.vars — только чтобы локальная админка ходила в локальные воркеры
+export const socialUrl = (env) => (env?.SOCIAL_URL || SOCIAL_URL).replace(/\/$/, "");
+export const goUrl = (env) => (env?.GO_URL || GO_URL).replace(/\/$/, "");
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
 

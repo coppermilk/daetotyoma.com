@@ -31,7 +31,7 @@ test('ROUTINES: у каждой роли схемы-агента своя рут
 
 const role = (id, extra = {}) => ({ id, name: `Роль ${id}`, kind: 'worker', mode: 'agent', dept: 'site', phase: 1, state: 'active', has_token: true, last_seen_at: null, ...extra });
 const TOKEN = 'sk-ant-oat01-' + 'q'.repeat(30);
-const wake = (extra = {}) => ({ dry: false, quiet: '23-7', configured: ['analyst'], tokens: { analyst: { source: 'secret', shape: 'ok' } }, last_fire: {}, ...extra });
+const wake = (extra = {}) => ({ dry: false, quiet: '23-7', tokens: { analyst: { shape: 'ok' } }, last_fire: {}, ...extra });
 const one = (r, w) => wakeRows({ roles: [r], wake: w })[0];
 
 test('wakeRows: люди, владелец и «расстались» не попадают; адрес, окружение и секрет — по id роли', () => {
@@ -50,7 +50,7 @@ test('wakeRows: что говорят признаки и что делать д
   assert.match(one(role('analyst', { has_token: false }), wake()).next, /токена для сайта/);
   const noToken = one(role('designer'), wake());
   assert.equal(noToken.lamps.token, 'none'); assert.match(noToken.next, /WAKE_TOKEN_DESIGNER/);
-  const odd = one(role('analyst'), wake({ tokens: { analyst: { source: 'secret', shape: 'odd' } } }));
+  const odd = one(role('analyst'), wake({ tokens: { analyst: { shape: 'odd' } } }));
   assert.equal(odd.lamps.token, 'odd'); assert.match(odd.next, /sk-ant-oat01-/);
   const noFire = one(role('analyst'), wake());
   assert.equal(noFire.lamps.fire, 'none'); assert.match(noFire.next, /проверить пуск/i);
@@ -62,14 +62,13 @@ test('wakeRows: что говорят признаки и что делать д
   assert.equal(ready.ready, true); assert.match(ready.next, /Подключена/);
 });
 
-test('wakeRows: воркер не ответил — токен и пуск «неизвестно», готовой роль не считается; запись только в ROLE_WAKE даёт адрес без ссылки на рутину', () => {
+test('wakeRows: воркер не ответил — токен и пуск «неизвестно», готовой роль не считается; роль вне реестра — адреса нет', () => {
   const dead = one(role('analyst'), null);
   assert.equal(dead.lamps.token, 'unknown'); assert.equal(dead.lamps.fire, 'unknown'); assert.equal(dead.ready, false);
-  const legacy = one(role('custom-role'), wake({ configured: ['custom-role'], tokens: { 'custom-role': { source: 'json', shape: 'ok' } } }));
-  assert.equal(legacy.routine_url, null); assert.equal(legacy.lamps.address, 'ok'); assert.equal(legacy.lamps.token, 'ok');
-  assert.equal(one(role('custom-role'), wake()).lamps.address, 'none');
-  // старый воркер без поля tokens отдаёт только configured
-  assert.equal(one(role('analyst'), { configured: ['analyst'] }).lamps.token, 'ok');
+  const custom = one(role('custom-role'), wake());
+  assert.equal(custom.routine_url, null); assert.equal(custom.lamps.address, 'none'); assert.match(custom.next, /shared\/wake\.mjs/);
+  // старый воркер без поля tokens: признаки токена и пуска «неизвестно», а не «есть»
+  assert.equal(one(role('analyst'), { dry: false }).lamps.token, 'unknown');
 });
 
 test('блок «Подключение»: ссылка на рутину наружу, имена, проверка пуска только у нанятых, чужой текст экранирован, токенов нет', () => {
@@ -115,7 +114,7 @@ test('команды wake и wake_test: только Тёма, только во
   });
   for (const name of ['wake', 'wake_test']) assert.equal(command(name).scope, 'admin', `${name}: агентам недоступна`);
   assert.ok(COMMANDS.some((c) => c.name === 'wake') && COMMANDS.some((c) => c.name === 'wake_test'));
-  const w = await command('wake').run(ctx('owner', wake({ tokens: { analyst: { source: 'secret', shape: 'ok' } } }), [role('analyst')]));
+  const w = await command('wake').run(ctx('owner', wake({ tokens: { analyst: { shape: 'ok' } } }), [role('analyst')]));
   assert.ok(w.ok); assert.equal(w.data.hired, 1); assert.equal(w.data.rows[0].id, 'analyst'); assert.ok(w.data.worker_known);
   assert.ok(!JSON.stringify(w.data).includes('sk-ant-'), 'токенов в ответе нет');
   assert.match(command('wake').summary(w.data), /подключено 0 из 1/);

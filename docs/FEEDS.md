@@ -11,9 +11,9 @@
 | Сеть | Откуда | Вход | Что в фиде |
 | --- | --- | --- | --- |
 | TikTok | Display API через воркер (`/tiktok/feed.json`, сырой формат, нормализует `fetch-feeds.mjs`) | `/login/tiktok` | ролики: id, заголовок без хештегов, хештеги, просмотры, лайки, комментарии, репосты, дата, длительность, адрес, embed, временная обложка; `user` (подписчики, лайки, число видео); `history` |
-| YouTube | Data API через воркер (`/youtube/feed.json`); запасные пути в `src/lib/youtube.ts`: Data API по `YOUTUBE_API_KEY`, RSS, кэш `data/youtube.json` (перезаписывается сборкой) | `/login/youtube` | все видео канала с просмотрами и длительностью (Shorts и длинные), `channel` (подписчики, просмотры), `history` |
+| YouTube | Data API через воркер (`/youtube/feed.json`); запасные пути в `src/lib/youtube.ts`: RSS, кэш `data/youtube.json` (перезаписывается сборкой) | `/login/youtube` | все видео канала с просмотрами и длительностью (Shorts и длинные), `channel` (подписчики, просмотры), `history` |
 | Instagram | Graph API через воркер (`/instagram/feed.json`) | `/login/instagram` (Unified login) | публикации и рилсы с просмотрами, лайками, комментариями, репостами, сохранениями; `user`; `history`. Инсайты аккаунта за 30 дней (охват, просмотры профиля, клики по ссылке в био, подписчики по дням, демография подписчиков по возрасту, полу, стране, городу; метрики, которые Meta не отдала, — в `errors`) — закрытые: ключ `instagram:account`, только `/instagram/account.json` под паролем админки (сборка читает их по `DASHBOARD_PASSWORD` в `account` для `/admin/data.json`) |
-| Telegram | публичная веб-версия канала `t.me/s/<канал>` (`TELEGRAM_CHANNEL` в `wrangler.toml`), без входа | не нужен | подписчики, посты (до ~200) с датой, полным текстом, html, ссылками и просмотрами; `history` |
+| Telegram | публичная веб-версия канала `t.me/s/<канал>` (канал — `telegram` в `data/links.json`), без входа | не нужен | подписчики, посты (до ~200) с датой, полным текстом, html, ссылками и просмотрами; `history` |
 | Pinterest | API v5 через воркер (`/pinterest/feed.json`) | `/login/pinterest` | профиль (подписчики — в истину; `monthly_views` — показы профиля за 30 дней, отдельная метрика «показов за 30 дней» в «Обзоре», «Росте» и «Фидах», в просмотры роликов не входит), доски и пины (картинки — в `public/images/pinterest/`), у 25 самых свежих пинов — аналитика за 90 дней (показы, сохранения, клики, переходы, видео-просмотры) для блока «Pinterest: свежие пины» на «Роликах» |
 
 `history` — точки `{ d, n, v }` по дням: подписчики `n` и суммарные просмотры сети `v` на момент синхронизации по формулам
@@ -37,16 +37,15 @@ KV `<сеть>:history`). Из них админка считает прирос
 
 ## Переменные сборки
 
-`SOCIAL_FEED_URL` — адрес воркера (по умолчанию `https://social.daetotyoma.com`), `TIKTOK_FEED_URL` — подменить только фид TikTok,
-`SOCIAL_FEED_TOKEN` — токен, если фиды закрыты секретом `FEED_TOKEN` (по решению Тёмы пока открыты), `YOUTUBE_API_KEY` — запасной путь
-к YouTube без воркера. Лог сборки: `[feeds] <сеть>: N элементов, данные от <дата>`, `[shorts] …`, `[truth] подписчики … просмотры …`, `[truth-check] ок …`.
+Для адресов их нет: воркер social — `shared/site.mjs` (выводится из `data/links.json`), закрытые данные сборка читает по `DASHBOARD_PASSWORD`.
+Лог сборки: `[feeds] <сеть>: N элементов, данные от <дата>`, `[shorts] …`, `[truth] подписчики … просмотры …`, `[truth-check] ок …`.
 
 ## Если что-то сломалось
 
 - В «Фидах» у сети ошибка или «воркер не ответил» → `workers/social/README.md` (вход, токены, кроны). У Pinterest предупреждение «аналитика пинов: ни у одного … нет цифр» — Pinterest не отдал `pins/{id}/analytics` (чаще всего права или trial-доступ приложения); фид при этом цел.
 - Pinterest в топ «Контента» и в просмотры истины не входит: его `impressions` — показы пина в ленте и поиске, а не просмотры ролика; смешивать нельзя (правило 2 AGENTS.md). Пины — только отдельным блоком на «Роликах» админки.
 - Сайт собрался без TikTok и Instagram, остались одни YouTube → проверить, что `social.daetotyoma.com` отвечает JSON, а не 404
-  сокращателя: поддомен должен быть в `PASS_HOSTS` воркера go (`docs/DEPLOY.md`).
+  сокращателя: поддомен должен быть в `SERVICE_SUBDOMAINS` (`shared/site.mjs`, `docs/DEPLOY.md`).
 - На сайте пропали рилсы Instagram, главная говорит «в TikTok и YouTube», у Instagram в «Фидах» «просмотров —» → просмотры не пришли
   из insights (отдельный запрос Graph API). Смотреть «Фиды → Журнал» (`/admin/feeds/log/`, команда `feeds_log`, `/log.json` воркера):
   там ответ Meta. `(#10) Application does not have permission` — у токена нет права `instagram_manage_insights`: войти заново
@@ -57,7 +56,7 @@ KV `<сеть>:history`). Из них админка считает прирос
   был разовым; лимит запросов Meta — подождать час.
 - Meta убрала метрику инсайтов → она появится в `account.errors`, остальное продолжает жить; править `igAccount` в воркере только если
   метрика переименована.
-- Нужен другой канал Telegram → `TELEGRAM_CHANNEL` в `workers/social/wrangler.toml`; разбор страницы — `parseTelegramPage` в
+- Нужен другой канал Telegram → поле `telegram` в `data/links.json`; разбор страницы — `parseTelegramPage` в
   `workers/social/src/lib.mjs` (тот же использует `npm run telegram` для полной выгрузки постов в `data/telegram.json` и `docs/TELEGRAM.md`,
   оба не в git).
 

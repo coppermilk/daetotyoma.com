@@ -11,6 +11,7 @@ import { computeTruth } from '../../lib/truth';
 import projectsJson from '../../../data/projects.json';
 import { formatDate } from '../../lib/format';
 import { plural } from '../../../functions/_lib/html.mjs';
+import { TELEGRAM_CHANNEL } from '../../../shared/site.mjs';
 
 /**
  * Сводка последней сборки для админки (реестр команд functions/_lib/commands.mjs читает её через ASSETS: overview, feeds, growth):
@@ -42,11 +43,10 @@ export const GET: APIRoute = async () => {
   const acc = ig?.account ?? null; // инсайты аккаунта Instagram за 30 дней (охват, просмотры профиля, клики по ссылке в био)
   // Первоисточник каждого фида — для цепочки «откуда берётся» в «Фидах» (у YouTube — какой из путей сработал в этой сборке)
   const YT_SOURCE: Record<string, string> = {
-    worker: 'YouTube Data API через воркер social (вход Тёмы)', api: 'YouTube Data API по ключу YOUTUBE_API_KEY (запасной путь)',
+    worker: 'YouTube Data API через воркер social (вход Тёмы)',
     rss: 'RSS канала YouTube (запасной путь)', cache: 'кэш data/youtube.json (запасной путь)',
   };
   const ytSrc = youtubeSource();
-  const tgChannel = (links.telegram || '').replace(/^https?:\/\/t\.me\//, '').replace(/\/.*$/, '');
 
   const nets = [
     { id: 'tiktok', name: 'TikTok', at: tt?.fetched_at ?? null, summary: tt ? n(tt.videos.length, 'ролик', 'ролика', 'роликов') : null,
@@ -67,7 +67,7 @@ export const GET: APIRoute = async () => {
     { id: 'telegram', name: 'Telegram', at: tg?.fetched_at ?? null, summary: tg?.posts?.length ? `${n(tg.posts.length, 'последний пост', 'последних поста', 'последних постов')} в фиде, просмотров у последних 30: ${new Intl.NumberFormat('ru-RU').format(tgViews)}` : null,
       followers: truth.followers.by.telegram ?? null, views_total: null, history: hist(tg),
       links: tg ? { total: tgLinks.length, untracked: new Set(tgLinks.filter((l) => !l.short).map((l) => l.href)).size } : null,
-      origin: { name: 'публичная страница канала t.me/s (без входа)', url: tgChannel ? `https://t.me/s/${tgChannel}` : null } },
+      origin: { name: 'публичная страница канала t.me/s (без входа)', url: TELEGRAM_CHANNEL ? `https://t.me/s/${TELEGRAM_CHANNEL}` : null } },
   ];
   // Исходящие фиды сборки — для раздела «Фиды»: что отдаём, из чего, кому и сколько в них; доступ — пароль админки или открыто
   const [feedPosts, shortLinks, rows] = await Promise.all([announceFeed(), allShortLinks(), sketchRows()]);

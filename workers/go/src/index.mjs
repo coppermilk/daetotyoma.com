@@ -5,7 +5,7 @@
 // откуда пришли (хост referrer и приложение: TikTok, Instagram, Telegram, YouTube…), тип устройства и ОС, язык браузера,
 // пометку «бот» для превью-ботов мессенджеров и поисковиков. IP-адрес, User-Agent целиком и куки не сохраняем.
 // Своей админки у воркера нет: раздел «Ссылки» в админке сайта daetotyoma.com/admin/links ходит в API (/api/links,
-// /api/links/<имя>, /api/sync, /api/export.csv) под паролем DASHBOARD_PASSWORD; боты — с токеном API_TOKEN.
+// /api/links/<имя>, /api/sync, /api/export.csv) под паролем DASHBOARD_PASSWORD (Basic, имя любое): им же ходят сборка сайта и боты.
 // Имя ссылки на ролик — чистая функция от сети и id (решение Тёмы «по id, только поприятнее»): папка сети и семь знаков хеша
 // SHA-256 от «сеть:id» алфавитом без похожих знаков — tiktok/k7mqz4x, youtube/f3nwp8q, instagram/zb5tx2m, pinterest/h9krd6e.
 // Переименование ролика, удаление соседей и потеря базы ни на что не влияют: имена выводятся заново точь-в-точь, а неизвестное
@@ -17,6 +17,7 @@
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из фидов social.daetotyoma.com.
 
 import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
+import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
@@ -33,13 +34,11 @@ const isSlug = (s) => SLUG_RE.test(s) || VIDEO_SLUG_RE.test(s);
 // Публичный вид имени ролика (решение Тёмы «tiktok.daetotyoma.com/134bd5: важен только код, слово впереди опционально»):
 // https://tiktok.daetotyoma.com/n23x885. Принимается любое слово или поддомен впереди и голый код: go.daetotyoma.com/n23x885,
 // go.daetotyoma.com/youtube/n23x885 — всё один код. Старых форм (имена из названий tt-…, адреса /t/<id>) больше нет.
-const linkDomain = (env) => (env.LINK_DOMAIN || "daetotyoma.com").toLowerCase();
 // Чужие адреса (source «url:…», имя бренд-хеш amazon-e3cs) в той же форме: https://amazon.daetotyoma.com/e3cs — любое слово
 // впереди доходит до воркера через wildcard-маршрут *.daetotyoma.com/* (DNS-запись «*», см. wrangler.toml и docs/DEPLOY.md).
 const FOREIGN_RE = /^([a-z0-9-]+)-([abcdefghjkmnpqrstuvwxyz23456789]{4})$/;
 const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
 // Поддомены других сервисов (сайт link./www., воркер фидов social.) — не имена ссылок: wildcard-маршрут пропускает их на origin.
-const passHosts = (env) => new Set(["link", "www", "social", ...(env.PASS_HOSTS || "").split(",").map((x) => x.trim()).filter(Boolean)]);
 // Своя страница под именем-словом (решение Тёмы 20.11.2026 «для ссылок явно на меня — просто revolut.daetotyoma.com»):
 // имя из одних букв у чужого адреса (source «url:…») или профиль из PROFILES — публично корень поддомена, как telegram.daetotyoma.com.
 // Служебные слова не становятся корнем поддомена (своей страницей), даже если ссылка с таким именем есть: адрес вида
@@ -48,14 +47,14 @@ export const ROOT_RESERVED = new Set(["admin", "api", "mcp", "dashboard", "board
   "sso", "account", "accounts", "secure", "security", "verify", "password", "reset", "billing", "mail", "email", "webmail", "smtp",
   "imap", "pop", "mx", "ns", "dns", "cdn", "static", "assets", "dev", "staging", "preview", "test", "internal", "vpn", "status"]);
 /** Слово, которое может быть корнем поддомена: имя-слово, не go, не поддомен другого сервиса и не служебное. */
-const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !passHosts(env).has(w) && !ROOT_RESERVED.has(w);
-const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(env, slug)) || Boolean(source && source.startsWith("url:")));
+const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !PASS_HOSTS.has(w) && !ROOT_RESERVED.has(w);
+const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(slug)) || Boolean(source && source.startsWith("url:")));
 export const publicUrl = (env, slug, origin, source = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
-  if (v) return `https://${v[1]}.${linkDomain(env)}/${v[2]}`;
-  if (isRootName(env, slug, source)) return `https://${slug}.${linkDomain(env)}/`; // профиль или своя страница: слово и есть адрес
+  if (v) return `https://${v[1]}.${LINK_DOMAIN}/${v[2]}`;
+  if (isRootName(env, slug, source)) return `https://${slug}.${LINK_DOMAIN}/`; // профиль или своя страница: слово и есть адрес
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
-  if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${linkDomain(env)}/${f[2]}`;
+  if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${LINK_DOMAIN}/${f[2]}`;
   return `${origin}/${slug}`;
 };
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
@@ -95,7 +94,6 @@ const ensureSchema = (env) => (schemaReady ??= (async () => {
   await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
 })().catch((err) => { schemaReady = null; throw err; }));
 
-const siteUrl = (env) => (env.SITE_URL || "https://daetotyoma.com").replace(/\/$/, "");
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const weekdayIn = (iso) => Math.max(0, WEEKDAYS.indexOf(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: TZ }).format(new Date(iso))));
@@ -203,7 +201,7 @@ function campaignOf(url) {
  *  по referrer. link.daetotyoma.com → links, daetotyoma.com/contact/ → contact, главная → home; чужие сайты — без метки. */
 function placementOf(env, ref) {
   if (!ref) return null;
-  const domain = linkDomain(env), host = ref.hostname.toLowerCase();
+  const domain = LINK_DOMAIN, host = ref.hostname.toLowerCase();
   if (host === `link.${domain}`) return "links";
   if (host !== domain && host !== `www.${domain}`) return null;
   const p = ref.pathname.replace(/^\/+|\/+$/g, "");
@@ -251,21 +249,21 @@ async function redirect(request, env, ctx, slug) {
 // и логотип подтягиваются с самого сайта через <base>. Если сайт не ответил — короткая запасная страница.
 const FALLBACK_404 = (env) => `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ссылки нет</title>
 <style>body{font-family:system-ui,sans-serif;background:#F6F1E9;color:#1C1517;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#C8202A}</style>
-<body><div><p>Такой короткой ссылки нет.</p><p><a href="${esc(siteUrl(env))}/">На сайт «Да это Тёма»</a></p></div></body></html>`;
+<body><div><p>Такой короткой ссылки нет.</p><p><a href="${esc(SITE_URL)}/">На сайт «Да это Тёма»</a></p></div></body></html>`;
 let site404 = { at: 0, html: "" };
 async function siteNotFoundPage(env) {
   if (Date.now() - site404.at < 3_600_000 && site404.html) return site404.html;
   try {
-    const res = await fetch(`${siteUrl(env)}/-/short-link-not-found`, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${SITE_URL}/-/short-link-not-found`, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(4000) });
     const html = await res.text();
     if ((res.status === 404 || res.ok) && /<html/i.test(html) && html.length < 400_000) {
-      site404 = { at: Date.now(), html: html.replace(/<head([^>]*)>/i, `<head$1><base href="${esc(siteUrl(env))}/">`) };
+      site404 = { at: Date.now(), html: html.replace(/<head([^>]*)>/i, `<head$1><base href="${esc(SITE_URL)}/">`) };
       return site404.html;
     }
   } catch { /* сайт не ответил — запасная страница ниже */ }
   return "";
 }
-const NOT_FOUND_HEADERS = (env) => ({ ...PAGE_HEADERS, "Content-Security-Policy": `default-src 'none'; style-src ${siteUrl(env)} 'unsafe-inline'; script-src ${siteUrl(env)}; img-src ${siteUrl(env)} data:; font-src ${siteUrl(env)}; base-uri ${siteUrl(env)}; form-action 'none'; frame-ancestors 'none'` });
+const NOT_FOUND_HEADERS = (env) => ({ ...PAGE_HEADERS, "Content-Security-Policy": `default-src 'none'; style-src ${SITE_URL} 'unsafe-inline'; script-src ${SITE_URL}; img-src ${SITE_URL} data:; font-src ${SITE_URL}; base-uri ${SITE_URL}; form-action 'none'; frame-ancestors 'none'` });
 const notFound = async (env) => new Response((await siteNotFoundPage(env)) || FALLBACK_404(env), { status: 404, headers: NOT_FOUND_HEADERS(env) });
 
 // ---------- админка ----------
@@ -312,19 +310,6 @@ async function videoSlug(env, source) {
 }
 /** Ссылка ролика по одному коду, в какой бы папке она ни лежала (слово впереди — подсказка, не ключ). */
 const findByCode = (env, code) => env.DB.prepare("SELECT slug FROM links WHERE slug LIKE ?").bind(`%/${code}`).first().then((r) => r?.slug || null);
-const safeEqual = (a, b) => {
-  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
-  return diff === 0;
-};
-
-// API для ботов (/api/links): заголовок Authorization: Bearer <API_TOKEN> — отдельный секрет, не пароль админки; пароль тоже подходит
-function apiAuthorized(env, request) {
-  const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
-  if (m && env.API_TOKEN && safeEqual(m[1].trim(), env.API_TOKEN)) return true;
-  return authorized(env, request);
-}
 
 /**
  * Найти или создать ссылку — «в две стороны». Адрес разбирается до ролика (сеть + id): если на этот ролик ссылка уже есть,
@@ -444,11 +429,10 @@ async function suggestSlug(env, t) {
 const SOURCE_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
 /** Ролики из фидов social.daetotyoma.com в одном формате: { source, url, title, published }. */
 async function feedItems(env) {
-  const base = (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
-  const headers = env.FEED_TOKEN ? { Authorization: `Bearer ${env.FEED_TOKEN}` } : {};
+  const base = SOCIAL_URL;
   const get = async (p) => {
     try {
-      const res = await fetch(`${base}/${p}/feed.json`, { headers, signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(`${base}/${p}/feed.json`, { signal: AbortSignal.timeout(15_000) });
       return res.ok ? await res.json() : null;
     } catch { return null; }
   };
@@ -516,15 +500,11 @@ async function syncFromFeeds(env) {
  * go.daetotyoma.com/tiktok, которыми сайт ведёт на соцсети (трекинг исходящих ссылок сайта с меткой ?s=страница). Неизвестное
  * имя из этого списка заводится при первом переходе, так что ссылки работают и на пустой базе.
  */
-function profileUrl(env, slug) {
-  for (const pair of String(env.PROFILES || "").split(";")) {
-    const i = pair.indexOf("=");
-    if (i > 0 && pair.slice(0, i).trim().toLowerCase() === slug) return pair.slice(i + 1).trim();
-  }
-  return null;
+function profileUrl(slug) {
+  return Object.hasOwn(PROFILES, slug) ? PROFILES[slug] : null;
 }
 async function resolveProfile(env, slug) {
-  const url = profileUrl(env, slug);
+  const url = profileUrl(slug);
   if (!url) return null;
   const r = await createLink(env, { url, slug, note: `Профиль: ${slug}` });
   return r.error ? null : r.slug;
@@ -690,9 +670,9 @@ async function stats(env, days) {
 }
 
 async function api(request, env, url, ctx = null) {
-  if (!env.DASHBOARD_PASSWORD && !env.API_TOKEN) return json({ error: "Воркер не настроен: нет секретов для входа (какие — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
+  if (!env.DASHBOARD_PASSWORD) return json({ error: "Воркер не настроен: нет пароля для входа (где он задаётся — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
   await ensureSchema(env);
-  const g = await gate(env, request, apiAuthorized);
+  const g = await gate(env, request, authorized);
   if (g.locked) return tooMany();
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
@@ -812,20 +792,20 @@ export default {
     // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
     // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
     const host = url.hostname.toLowerCase();
-    const word = host.endsWith(`.${linkDomain(env)}`) ? host.slice(0, -linkDomain(env).length - 1) : "";
+    const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
     // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер фидов (social.).
     // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
-    // другого сервиса — сразу в PASS_HOSTS, иначе вместо него отвечает сокращатель (так 20.11.2026 пропал social.daetotyoma.com
-    // и сайт собрался без фидов TikTok и Instagram). Список в коде — страховка на случай, если переменная не задана.
-    if (word && passHosts(env).has(word)) return fetch(request);
+    // другого сервиса — сразу в SERVICE_SUBDOMAINS (shared/site.mjs), иначе вместо него отвечает сокращатель (так 20.11.2026 пропал
+    // social.daetotyoma.com и сайт собрался без фидов TikTok и Instagram).
+    if (word && PASS_HOSTS.has(word)) return fetch(request);
     if (path === "/") {
       // Корень поддомена-слова: имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который
       // заводится при первом переходе; иначе — главная сайта.
       if (word && rootWord(env, word)) {
         await ensureSchema(env);
-        if ((await getLink(env, word)) || (profileUrl(env, word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
+        if ((await getLink(env, word)) || (profileUrl(word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
       }
-      return Response.redirect(`${siteUrl(env)}/`, 302);
+      return Response.redirect(`${SITE_URL}/`, 302);
     }
     if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
@@ -845,7 +825,7 @@ export default {
     if (!isSlug(slug) && !code && !foreign) return notFound(env);
     await ensureSchema(env);
     if (!(isSlug(slug) && (await getLink(env, slug)))) {
-      if (isSlug(slug) && profileUrl(env, slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
+      if (isSlug(slug) && profileUrl(slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
       else if (code) slug = (await findByCode(env, code)) || (await resolveVideoSlug(env, code).catch(() => null)) || slug;
       if (foreign && (!isSlug(slug) || !(await getLink(env, slug)))) {
         const exact = `${foreign.word}-${foreign.code}`;
