@@ -3,8 +3,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan, estimateOf, estimateParts } from '../workers/go/src/board.mjs';
-import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam, hire, whois, setState, updateRole, listRoles, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash, importChart, listDepts, saveDept, removeDept, getDept } from '../workers/go/src/team.mjs';
-import { CHART, RETIRED_BY_CHART, DEPARTMENTS } from '../shared/org.mjs';
+import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam, hire, whois, setState, updateRole, listRoles, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash, listDepts, saveDept, removeDept, getDept } from '../workers/go/src/team.mjs';
+// Отделов и схемы команды в коде сайта нет (решение 24.11.2026: всё заводится в «Штате»): тестовый состав — свой, здесь
+const DEPTS = [{ id: 'hq', name: 'Штаб' }, { id: 'revenue', name: 'Доход' }, { id: 'audience', name: 'Аудитория' }, { id: 'content', name: 'Контент' }, { id: 'site', name: 'Сайт' }];
+const PLANNED = [
+  { id: 'strateg', name: 'Стратег-CEO', kind: 'ceo', reports_to: 'admin', dept: 'hq', phase: 1 },
+  { id: 'fincontrol', name: 'Финконтролёр', kind: 'worker', reports_to: 'strateg', dept: 'hq', phase: 1 },
+  { id: 'revenue-head', name: 'Руководитель дохода', kind: 'lead', reports_to: 'strateg', dept: 'revenue', phase: 1 },
+  { id: 'audience-head', name: 'Руководитель аудитории', kind: 'lead', reports_to: 'strateg', dept: 'audience', phase: 1 },
+  { id: 'analyst', name: 'Аналитик', kind: 'worker', reports_to: 'audience-head', dept: 'audience', phase: 1 },
+  { id: 'content-head', name: 'Руководитель контента', kind: 'lead', reports_to: 'strateg', dept: 'content', phase: 3 },
+  { id: 'editor', name: 'Монтажёр', kind: 'worker', reports_to: 'content-head', dept: 'content', phase: 1 },
+  { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', reports_to: 'strateg', dept: 'site', phase: 1 },
+];
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -26,7 +37,10 @@ async function freshEnv() {
   await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA].map((s) => env.DB.prepare(s)));
   for (let pass = 0; pass < 2; pass++) for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
-  await seedTeam(env); // Тёма, почта и схема 24.11.2026 «в плане»
+  await seedTeam(env); // только системные роли: Тёма и почта
+  for (const d of DEPTS) { const r = await saveDept(env, d); if (r.status !== 201) throw new Error(`dept ${d.id}: ${r.body?.error}`); }
+  const at = new Date().toISOString();
+  for (const r of PLANNED) await env.DB.prepare("INSERT INTO team_roles (id, name, kind, reports_to, state, created_at, updated_at, dept, phase, mode) VALUES (?1, ?2, ?3, ?4, 'planned', ?5, ?5, ?6, ?7, 'agent')").bind(r.id, r.name, r.kind, r.reports_to, at, r.dept, r.phase).run();
   // состав для тестов цепочки — четыре нанятые роли (как до схемы): ceo, тимлид сайта «директор», работник «маркетолог», контроль «безопасник»
   for (const r of [
     { id: 'ceo', name: 'ceo', kind: 'ceo', reports_to: 'admin', mode: 'agent' },
@@ -54,7 +68,7 @@ test('схема: поздние колонки архива добавляют�
   for (const c of ['archived_at', 'archived_by', 'archive_note', 'role', 'human', 'due', 'level', 'expect', 'metric', 'returns']) assert.ok(cols.includes(c), c);
   assert.equal((await getRole(env, 'director')).kind, 'lead', 'тестовый состав нанят');
   const planned = (await listRoles(env)).filter((r) => r.state === 'planned');
-  assert.equal(planned.length, CHART.length, 'схема команды посеяна «в плане»');
+  assert.equal(planned.length, PLANNED.length, 'тестовые роли «в плане»');
   assert.deepEqual([planned[0].has_token, planned.every((r) => r.dept && r.phase && r.mode)], [false, true]);
 });
 
@@ -267,7 +281,7 @@ test('штат как граф: круг нельзя, владелец наве
   assert.deepEqual((await listRoles(env)).filter((r) => r.state !== 'fired').every((r) => r.kind === 'owner' || r.reports_to), true, 'у каждой живой роли есть начальник');
 });
 
-test('схема команды: роли в плане без токена, задачу им не поставить, начальником быть могут; «нанять» даёт токен; импорт идемпотентен, закрывает старые и переводит под ceo', { skip }, async () => {
+test('роли в плане: без токена, задачу им не поставить, начальником быть могут; «нанять» даёт токен; права галочками; подчинение по отделу', { skip }, async () => {
   const env = await freshEnv();
   const by = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
   const analyst = await getRole(env, 'analyst');
@@ -306,27 +320,18 @@ test('схема команды: роли в плане без токена, з�
   assert.equal((await hire(env, { id: 'auditor', name: 'Аудитор', mode: 'agent', controls: 'on' }, 'админ')).body.role.kind, 'controller');
   assert.equal((await hire(env, { id: 'helper', name: 'Помощник', mode: 'human', leads: 'on' }, 'админ')).body.role.kind, 'human', 'человек без токена начальником не бывает, даже с галочкой');
   assert.match((await hire(env, { id: 'x1', name: 'Икс', dept: 'nowhere' }, 'админ')).body.error, /отдел/);
-  // импорт: схема уже посеяна — ничего не добавляет, старые роли закрывает; повтор — пусто
-  const imp = await importChart(env, { by: 'админ' });
-  assert.deepEqual([imp.body.added, imp.body.retired], [[], RETIRED_BY_CHART]);
-  assert.deepEqual((await Promise.all(RETIRED_BY_CHART.map((id) => getRole(env, id)))).map((x) => [x.state, x.has_token]), RETIRED_BY_CHART.map(() => ['fired', false]));
-  // старый ceo закрыт — его люди поднялись к Тёме и тем же импортом перешли под Стратега-CEO: на Тёме остаётся только ceo (и люди)
-  assert.ok(imp.body.rechained.includes('auditor') && imp.body.rechained.includes('ops-lead') && imp.body.rechained.includes('pr'), JSON.stringify(imp.body.rechained));
-  assert.equal((await getRole(env, 'pr')).reports_to, 'strateg', 'отдел без руководителя — под ceo схемы');
-  assert.equal((await getRole(env, 'auditor')).reports_to, 'strateg');
-  assert.ok((await listRoles(env)).filter((x) => x.state !== 'fired' && x.reports_to === 'admin').every((x) => x.kind === 'ceo' || x.kind === 'human'), 'под Тёмой только ceo и люди');
-  assert.deepEqual((await importChart(env)).body, { added: [], retired: [], synced: [], rechained: [], total: (await listRoles(env)).length });
-  // в схеме людей нет: Монтажёр — агент, найм даёт токен; синхронизация схемы (import) переводит роль в плане со старым «человек» в агенты
-  await env.DB.prepare("UPDATE team_roles SET mode = 'human', kind = 'human' WHERE id = 'editor'").run();
-  const sync = await importChart(env, { by: 'админ' });
-  assert.ok(sync.body.synced.includes('editor') && !sync.body.synced.includes('analyst'), JSON.stringify(sync.body.synced));
-  assert.deepEqual([(await getRole(env, 'editor')).mode, (await getRole(env, 'editor')).kind, !!(await setState(env, 'editor', 'activate')).body.token], ['agent', 'worker', true]);
 });
 
-test('отделы в базе: стартовые из схемы, завести, переименовать, убрать только пустой; роль с неизвестным отделом — 400', { skip }, async () => {
+test('отделы — только в базе: новая база без отделов, завести, переименовать, убрать только пустой; роль с неизвестным отделом — 400', { skip }, async () => {
   const env = await freshEnv();
-  assert.deepEqual((await listDepts(env)).map((d) => d.id), DEPARTMENTS.map((d) => d.id), 'стартовые отделы посеяны по порядку');
-  assert.equal((await teamStats(env)).departments.find((d) => d.id === 'audience').planned, 6);
+  // новая база — без отделов и без ролей, кроме системных: всё заводится в «Штате»
+  const bare = { DB: d1() };
+  await bare.DB.batch(TEAM_SCHEMA.map((x) => bare.DB.prepare(x)));
+  for (const col of TEAM_EXTRA) await bare.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
+  await seedTeam(bare);
+  assert.deepEqual([(await listDepts(bare)).length, (await listRoles(bare)).map((r) => r.id).sort()], [0, ['admin', 'mail']], 'в коде нет ни отделов, ни схемы команды');
+  assert.deepEqual((await listDepts(env)).map((d) => d.id), DEPTS.map((d) => d.id), 'заведённые отделы — по порядку');
+  assert.equal((await teamStats(env)).departments.find((d) => d.id === 'audience').planned, 2);
   const add = await saveDept(env, { id: 'Sales', name: 'Продажи', note: 'сделки' });
   assert.deepEqual([add.status, add.body.dept.id, add.body.dept.name, add.body.dept.sort > 50], [201, 'sales', 'Продажи', true]);
   assert.equal((await saveDept(env, { id: 'sales', name: 'Ещё' })).status, 409, 'id занят');

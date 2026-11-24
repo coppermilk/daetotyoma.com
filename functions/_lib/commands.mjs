@@ -7,7 +7,7 @@
 import { call, socialUrl, goUrl, workerProblem, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS } from "./team.mjs";
-import { DEPARTMENTS, RIGHTS } from "../../shared/org.mjs";
+import { RIGHTS } from "../../shared/org.mjs";
 import { wakeRows } from "./wake.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
 
@@ -582,8 +582,8 @@ export const COMMANDS = [
       for (const n of [...(open.data?.notes || []), ...(done.data?.notes || [])]) if (!seen.has(n.id)) { seen.add(n.id); tasks.push(n); }
       const me = ctx.role ? (t.data.roles || []).find((r) => r.id === ctx.role.id) || null : null;
       const roles = t.data.roles || [];
-      // отделы — из базы воркера (решение Тёмы 24.11.2026); старый воркер их не отдаёт — тогда стартовый список из схемы
-      const departments = t.data.departments || DEPARTMENTS.map((d) => ({ ...d, hired: roles.filter((r) => r.dept === d.id && r.state !== "fired" && r.state !== "planned").length, planned: roles.filter((r) => r.dept === d.id && r.state === "planned").length }));
+      // отделы — только из базы воркера (решение Тёмы 24.11.2026: заводятся и правятся в «Штате», списка в коде нет)
+      const departments = t.data.departments || [];
       // rights — что может каждый вид роли словами (shared/org.mjs, по ним же проверяет воркер): структуру и права агенты берут отсюда, регламент их не перечисляет
       return ok({ days, generated_at: new Date().toISOString(), departments, roles, rights: RIGHTS, timeline: bucketize(tasks), owner: forOwner(tasks), me });
     },
@@ -591,8 +591,8 @@ export const COMMANDS = [
   },
   {
     name: "team_hire", title: "Добавить роль", scope: "admin",
-    description: "Создать роль (только Тёма): id (латиница), название name (так подписывается на доске), кому подчиняется reports_to (по умолчанию по правилу: руководитель отдела, без него ceo; Тёме подчиняется только ceo, руководитель у отдела один и подчиняется только ceo), отдел dept (hq Штаб, revenue Доход, audience Аудитория, content Контент, site Сайт), фаза phase 1–3, кто делает mode (agent | human | mixed); нанятая роль сразу «работает». Зона, метрика и расписание роли — в промпте её задачи, сайт их не хранит. Права — без ярлыков: leads=true — руководитель отдела (один на отдел): ставит задачи ролям отдела и принимает их работу; controls=true — независимая проверка, задач от ceo и руководителей не берёт; иначе — делает работу в своей зоне; человек (mode=human) — без токена. planned=true — пока в план: без токена, нанять позже (team_state activate). Агенту токен возвращается один раз.",
-    input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string", default: "admin" }, dept: { type: "string", enum: ["hq", "revenue", "audience", "content", "site", ""] }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"], default: "agent" }, leads: { type: "boolean", default: false }, controls: { type: "boolean", default: false }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"], description: "Явные права вместо leads/controls (для схемы)" }, planned: { type: "boolean", default: false } } },
+    description: "Создать роль (только Тёма): id (латиница), название name (так подписывается на доске), кому подчиняется reports_to (по умолчанию по правилу: руководитель отдела, без него ceo; Тёме подчиняется только ceo, руководитель у отдела один и подчиняется только ceo), отдел dept (id из team → departments; пусто — без отдела), фаза phase 1–3, кто делает mode (agent | human | mixed); нанятая роль сразу «работает». Зона, метрика и расписание роли — в промпте её задачи, сайт их не хранит. Права — без ярлыков: leads=true — руководитель отдела (один на отдел): ставит задачи ролям отдела и принимает их работу; controls=true — независимая проверка, задач от ceo и руководителей не берёт; иначе — делает работу в своей зоне; человек (mode=human) — без токена. planned=true — пока в план: без токена, нанять позже (team_state activate). Агенту токен возвращается один раз.",
+    input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string", default: "admin" }, dept: { type: "string", description: "id отдела из team → departments; пусто — без отдела" }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"], default: "agent" }, leads: { type: "boolean", default: false }, controls: { type: "boolean", default: false }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"], description: "Явные права вместо leads/controls (для схемы)" }, planned: { type: "boolean", default: false } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Добавляет роли только Тёма");
       const r = await ctx.callGo("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, by: ctx.role.name }) });
@@ -616,17 +616,6 @@ export const COMMANDS = [
     summary: (d) => (d.removed ? `Отдел ${d.removed} убран` : `Отдел «${d.dept.name}» (${d.dept.id}) сохранён`),
   },
   {
-    name: "team_import", title: "Завести схему команды", scope: "admin",
-    description: "Завести схему команды 24.11.2026 (shared/org.mjs → CHART): роли по отделам «в плане» (без токенов), старые роли до схемы закрываются (их токены гаснут). Идемпотентно: повтор ничего не добавляет. Только Тёма.",
-    input: { type: "object", properties: {} },
-    run: async (ctx) => {
-      if (ctx.role?.kind !== "owner") return fail("Схему заводит только Тёма");
-      const r = await ctx.callGo("/api/team/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by: ctx.role.name }) });
-      return r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
-    },
-    summary: (d) => `Схема: добавлено ${d.added.length}, закрыто ${d.retired.length}${d.retired.length ? ` (${d.retired.join(", ")})` : ""}`,
-  },
-  {
     name: "team_state", title: "Нанять, пауза, увольнение, токен роли", scope: "write",
     description: "Состояние роли: activate — нанять роль из плана (сразу «работает»: агенту и «вместе» — токен один раз, человеку — без токена); pause (нужна причина note: числа и что должно измениться) — Тёма любому, ceo только руководителям отделов и их людям; resume (снять паузу), fire (расстаться — токен гаснет сразу), rotate (новый токен, показывается один раз) — только Тёма. Пауза запирает запись роли на доске и в MCP (423).",
     input: { type: "object", required: ["id", "action"], properties: { id: { type: "string", description: "id роли" }, action: { type: "string", enum: ["activate", "pause", "resume", "fire", "rotate"] }, note: { type: "string", description: "Причина (для pause обязательна, для fire по желанию)" } } },
@@ -642,7 +631,7 @@ export const COMMANDS = [
   {
     name: "team_update", title: "Карточка роли", scope: "admin",
     description: "Поправить карточку роли (только Тёма): название name, кому подчиняется reports_to (нанятая роль, не человек; круга не бывает), отдел dept, фаза phase, кто делает mode, права leads/controls (или явный kind), адрес запланированной задачи роли routine (id trig_… или ссылка на неё; пустая строка — вернуть стартовый адрес из репозитория). Зона, метрика и расписание — в промпте задачи роли, не на сайте.",
-    input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string" }, dept: { type: "string", enum: ["hq", "revenue", "audience", "content", "site", ""] }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"] }, leads: { type: "boolean" }, controls: { type: "boolean" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"] }, routine: { type: "string", description: "адрес рутины роли: trig_… или ссылка claude.ai/code/routines/trig_…; пусто — стартовый" } } },
+    input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string" }, dept: { type: "string", description: "id отдела из team → departments; пусто — без отдела" }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"] }, leads: { type: "boolean" }, controls: { type: "boolean" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"] }, routine: { type: "string", description: "адрес рутины роли: trig_… или ссылка claude.ai/code/routines/trig_…; пусто — стартовый" } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Карточку роли меняет только Тёма");
       const id = String(input.id || "").trim().toLowerCase();

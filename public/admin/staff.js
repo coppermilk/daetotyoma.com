@@ -100,7 +100,7 @@
     panel.removeAttribute("id");
     openModal(panel, { label: panel.querySelector(".og-ph")?.textContent || "Карточка роли" });
   }
-  // Карточка или найм — та же серверная разметка (#og-panel страницы ?view=staff&role=… или &add=…), в окне
+  // Карточка роли, найм или карточка отдела — та же серверная разметка (#og-panel страницы ?view=staff&role=…, &add=…, &deptcard=… или &deptnew=1), в окне
   async function showFrom(href) {
     try {
       const res = await fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" } });
@@ -124,8 +124,8 @@
       if (add) { e.preventDefault(); showFrom(add.href); }
       return;
     }
-    const a = el?.closest("a.og-open, a.og-add, a.kb-new-btn");
-    if (!a || !/[?&](role|add)=/.test(a.href)) return;
+    const a = el?.closest("a.og-open, a.og-add, a.og-dlink, a.kb-new-btn");
+    if (!a || !/[?&](role|add|deptcard|deptnew)=/.test(a.href)) return;
     e.preventDefault();
     opener = a;
     showFrom(a.href);

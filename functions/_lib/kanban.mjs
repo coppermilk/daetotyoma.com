@@ -8,7 +8,7 @@
 import { esc } from "./html.mjs";
 import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, refs } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
-import { DEPARTMENTS, MODE_NAMES } from "../../shared/org.mjs";
+import { MODE_NAMES } from "../../shared/org.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
  *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
@@ -85,7 +85,7 @@ export function dueInfo(due, today, status = "open") {
  * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
  * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
  */
-export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = DEPARTMENTS, archived = null } = {}) {
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null } = {}) {
   const inDept = (id) => { if (!dept) return true; const r = roles.find((x) => x.id === id); return dept === "none" ? !r?.dept : r?.dept === dept; };
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -135,9 +135,9 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
 export const RULES_PATH = "/admin/rules/";
 export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["rules", "Регламент", RULES_PATH]];
 export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name, href]) => `<a href="${href || `${base}${id === "board" ? "" : `?view=${id}`}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
-/** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» (в штате) и «Архив (N)». */
+/** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел» (в штате) и «Архив (N)». */
 export const headBar = (base, active, { archived = null } = {}) => {
-  const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a>` : "";
+  const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a><a class="kb-new-btn" href="${base}?view=staff&amp;deptnew=1#og-panel">+ Отдел</a>` : "";
   const arch = `<a class="kb-arch-btn${active === "archive" ? " cur" : ""}" href="${base}?view=archive"${active === "archive" ? ' aria-current="page"' : ""}>Архив${archived != null ? ` (${archived})` : ""}</a>`;
   return `<div class="kb-head"><h1>Команда</h1><div class="kb-tools">${add}${arch}</div></div>${viewsNav(base, active)}`;
 };

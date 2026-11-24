@@ -8,7 +8,7 @@
 import { estimateParts } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
 import { parseRoutine } from "../../../shared/wake.mjs";
-import { bossProblem, headProblem, buildTree, defaultBoss, DEPARTMENTS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
+import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -16,8 +16,8 @@ export const TEAM_SCHEMA = [
     state TEXT NOT NULL DEFAULT 'active', paused_at TEXT, paused_by TEXT, pause_note TEXT,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS team_roles_token ON team_roles (token_hash)",
-  // Отделы — тоже данные (решение Тёмы 24.11.2026: «выноси отделы в базу»): заводятся и переименовываются в «Штате»; стартовый
-  // список сеется из shared/org.mjs → DEPARTMENTS, пока таблица пуста
+  // Отделы — только данные (решения Тёмы 24.11.2026: «выноси отделы в базу», «департаменты полностью настраиваемые и конструируемые
+  // с админки»): заводятся, правятся и убираются в «Штате»; списка отделов в коде нет, новая база начинается без отделов
   "CREATE TABLE IF NOT EXISTS team_depts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, note TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
 ];
 /** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену;
@@ -41,12 +41,11 @@ export const STATE_NAMES = { planned: "в плане", active: "работает
 export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
 
-/** Начальный состав для пустой базы: Тёма, почта и схема команды 24.11.2026 «в плане» (нанимаются в «Штате»). В живой базе
- *  схема заводится командой team_import (importChart), старые роли при этом закрываются. */
+/** Системные роли пустой базы: Тёма (владелец) и почта (письма на board@ пишет она). Это не структура команды: отделы и роли
+ *  заводятся в «Штате», в коде их нет (решение 24.11.2026). */
 export const DEFAULT_ROLES = [
-  { id: "admin", name: "админ", kind: "owner", reports_to: null, metric: "письма с сайта и люди в Telegram", schedule: "", mode: "human", state: "active" },
+  { id: "admin", name: "админ", kind: "owner", reports_to: null, metric: "", schedule: "", mode: "human", state: "active" },
   { id: "mail", name: "почта", kind: "human", reports_to: "admin", metric: "", schedule: "", mode: "human", state: "active" },
-  ...CHART.map((r) => ({ ...r, state: "planned" })),
 ];
 
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
@@ -80,14 +79,6 @@ export async function listDepts(env) {
   return (await env.DB.prepare("SELECT * FROM team_depts ORDER BY sort, created_at").all()).results.map(deptShape);
 }
 export const getDept = async (env, id) => (id ? deptShape(await env.DB.prepare("SELECT * FROM team_depts WHERE id = ?").bind(String(id)).first()) : null);
-/** Стартовые отделы из схемы, пока таблица пуста. */
-export async function seedDepts(env) {
-  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_depts").first();
-  if ((n?.n || 0) > 0) return false;
-  const at = iso();
-  await env.DB.batch(DEPARTMENTS.map((d, i) => env.DB.prepare("INSERT OR IGNORE INTO team_depts (id, name, note, sort, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)").bind(d.id, d.name, d.note || "", (i + 1) * 10, at)));
-  return true;
-}
 /** Отдел: завести (id латиницей, название), поправить (название, пояснение, порядок), убрать (только пустой: без живых ролей). */
 export async function saveDept(env, input, { existing = null } = {}) {
   const id = existing ? existing.id : line(input?.id, 32).toLowerCase();
@@ -127,7 +118,6 @@ export async function removeDept(env, id) {
 
 /** Сеять начальный состав, если таблица пуста. Повтор безвреден. */
 export async function seedTeam(env) {
-  await seedDepts(env);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first();
   if ((n?.n || 0) > 0) return false;
   const at = iso();
@@ -136,39 +126,6 @@ export async function seedTeam(env) {
 }
 const insertRole = (env, r, at) => env.DB.prepare("INSERT OR IGNORE INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, state, created_at, updated_at, dept, phase, mode) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, ?12)")
   .bind(r.id, r.name, r.kind, r.reports_to ?? null, r.zone || "", r.metric || "", r.schedule || "", r.state || "active", at, r.dept ?? null, r.phase ?? null, r.mode || (r.kind === "human" ? "human" : "agent"));
-
-/** Завести схему команды (CHART): роли, которых нет, — «в плане»; старые роли до схемы (RETIRED_BY_CHART) — закрыть (токены гаснут).
- *  Идемпотентно: повтор ничего не ломает. Возвращает, что сделано. */
-export async function importChart(env, { by = "" } = {}) {
-  const all = await listRoles(env), have = new Set(all.map((r) => r.id)), at = iso();
-  const added = CHART.filter((r) => !have.has(r.id));
-  if (added.length) await env.DB.batch(added.map((r) => insertRole(env, { ...r, state: "planned" }, at)));
-  // роли схемы, ещё в плане и не тронутые наймом: «кто делает» и права подтягиваются из схемы (24.11.2026: все роли — агенты)
-  const synced = [], syncs = [];
-  for (const c of CHART) {
-    const r = all.find((x) => x.id === c.id);
-    if (!r || r.state !== "planned" || (r.mode === c.mode && r.kind === c.kind)) continue;
-    synced.push(c.id); syncs.push(env.DB.prepare("UPDATE team_roles SET mode = ?1, kind = ?2, updated_at = ?3 WHERE id = ?4 AND state = 'planned'").bind(c.mode, c.kind, at, c.id));
-  }
-  if (syncs.length) await env.DB.batch(syncs);
-  const retired = [];
-  for (const id of RETIRED_BY_CHART) {
-    const r = all.find((x) => x.id === id);
-    if (!r || r.state === "fired") continue;
-    await setState(env, id, "fire", { by, note: "закрыта схемой команды 24.11.2026" });
-    retired.push(id);
-  }
-  // цепочка по правилу Тёмы (Тёме — только ceo, отделу — его единственный руководитель): что висит не по правилу, переходит куда положено
-  const now = await listRoles(env), rechained = [], fixes = [];
-  for (const x of now) {
-    if (x.state === "fired" || x.kind === "owner" || !bossProblem(now, x.id, x.reports_to, x)) continue;
-    const to = defaultBoss(now, x);
-    if (!to || to === x.reports_to) continue;
-    rechained.push(x.id); fixes.push(env.DB.prepare("UPDATE team_roles SET reports_to = ?1, updated_at = ?2 WHERE id = ?3").bind(to, at, x.id));
-  }
-  if (fixes.length) await env.DB.batch(fixes);
-  return { status: 200, body: { added: added.map((r) => r.id), retired, synced, rechained, total: all.length + added.length } };
-}
 
 export async function listRoles(env) {
   return (await env.DB.prepare("SELECT * FROM team_roles ORDER BY CASE kind WHEN 'owner' THEN 0 WHEN 'ceo' THEN 1 WHEN 'lead' THEN 2 WHEN 'worker' THEN 3 WHEN 'controller' THEN 4 ELSE 5 END, COALESCE(phase, 9), created_at").all()).results.map(shape);
@@ -399,7 +356,7 @@ export async function teamStats(env, days = 30) {
   return { days, departments, roles: roles.map((r) => ({ ...r, dept_name: r.dept ? dn[r.dept] || r.dept : null })).map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, queue_runs: queueRuns[r.id] || 0, queue_hours: queueHours[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
 }
 
-// ---------- HTTP: /api/team, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|confirm|rotate> (под паролем) ----------
+// ---------- HTTP: /api/team, /api/team/depts, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|rotate|activate> (под паролем) ----------
 
 export async function handleTeam(request, env, url, parts) {
   const sub = parts[2] || null, action = parts[3] || null;
@@ -417,11 +374,6 @@ export async function handleTeam(request, env, url, parts) {
     if (action && (request.method === "PATCH" || request.method === "POST")) { const d = await getDept(env, action); if (!d) return json({ error: "Нет такого отдела" }, 404); const r = await saveDept(env, body, { existing: d }); return json(r.body ?? { error: r.error }, r.status ?? 400); }
     if (action && request.method === "DELETE") { const r = await removeDept(env, action); return json(r.body ?? { error: r.error }, r.status ?? 400); }
     return json({ error: "method" }, 405);
-  }
-  if (sub === "import") {
-    if (request.method !== "POST") return json({ error: "method" }, 405);
-    const r = await importChart(env, { by: body.by });
-    return json(r.body, r.status);
   }
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);

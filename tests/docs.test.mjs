@@ -96,7 +96,7 @@ test('«Все документы» — действительно все: ка�
 });
 
 test('регламент не перечисляет структуру: отделы и роли — только из команды team (MCP)', async () => {
-  const { CHART, DEPARTMENTS } = await import('../shared/org.mjs');
+  const { CHART, DEPARTMENTS } = await import('./fixtures/team.mjs'); // названия ролей и отделов штата — снимок для проверки
   const text = read('docs/TEAM.md');
   const named = [...CHART.map((r) => r.name), ...DEPARTMENTS.map((d) => `«${d.name}»`), ...DEPARTMENTS.map((d) => `(${d.name},`)].filter((n) => text.includes(n));
   assert.deepEqual(named, [], `docs/TEAM.md называет конкретные роли или отделы — они устаревают, их источник — team: ${named.join(', ')}`);

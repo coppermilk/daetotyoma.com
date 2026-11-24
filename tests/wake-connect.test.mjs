@@ -1,4 +1,4 @@
-// Подключение ролей к будильнику: реестр адресов задач (shared/wake.mjs) сходится со схемой команды, строки и блок «Подключение» карточки роли
+// Подключение ролей к будильнику: стартовые адреса задач (shared/wake.mjs) годятся для запуска, строки и блок «Подключение» карточки роли
 // (functions/_lib/wake.mjs) говорят правду о состоянии и не принимают и не показывают токены, команды wake и wake_test ходят только к воркеру go.
 // Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
@@ -6,18 +6,13 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { ROUTINES, FIRE_RE, ROLE_ID_RE, fireUrl, routinePage, TOKENS_VAR, envName, parseRoutine, routineFor, routineMap } from '../shared/wake.mjs';
-import { CHART } from '../shared/org.mjs';
 import { wakeRows, nextStep, wakeBlock } from '../functions/_lib/wake.mjs';
 import { COMMANDS, command } from '../functions/_lib/commands.mjs';
 import { rolePanel } from '../functions/_lib/org.mjs';
 import { tokenHtml } from '../functions/_lib/team.mjs';
 import { VIEWS } from '../functions/_lib/kanban.mjs';
 
-const agents = CHART.filter((r) => r.mode !== 'human' && r.kind !== 'human');
-
-test('ROUTINES: у каждой роли схемы-агента своя рутина, чужих нет, id уникальны и годятся для адреса запуска', () => {
-  for (const r of agents) assert.ok(ROUTINES[r.id], `у роли ${r.id} нет рутины: создайте задачу ${envName(r.id)} с триггером API и добавьте её id в shared/wake.mjs`);
-  for (const id of Object.keys(ROUTINES)) assert.ok(CHART.some((r) => r.id === id), `в ROUTINES лишняя роль ${id}: её нет в схеме`);
+test('ROUTINES: стартовые адреса — у каждой роли свой, id годятся для адреса запуска (новой роли строка не нужна: адрес — в её карточке)', () => {
   const trigs = Object.values(ROUTINES);
   assert.equal(new Set(trigs).size, trigs.length, 'одна рутина у двух ролей');
   for (const [id, trig] of Object.entries(ROUTINES)) {

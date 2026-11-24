@@ -74,7 +74,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, add: (url.searchParams.get("add") || "").toLowerCase(), filters: staffFilters(url.searchParams, t?.departments) })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
@@ -141,12 +141,6 @@ export async function boardAdmin(request, env, url, sub = "") {
   if (dm && method === "POST") {
     const f = await fieldsOf(request);
     const r = await run("team_dept", ctx, dm[1] ? { action: dm[2], id: dm[1], name: f.name, note: f.note, sort: f.sort } : { action: "add", id: f.id, name: f.name, note: f.note });
-    forgetRoles();
-    if (!r.ok) return teamFail(r.error);
-    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
-  }
-  if (s === "/team/import" && method === "POST") {
-    const r = await run("team_import", ctx);
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");

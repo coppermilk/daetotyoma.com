@@ -349,10 +349,12 @@ test('скрипт доски: внешний файл, роутер отдаё�
 test('канбан по отделам: чипы отделов, фильтр ?dept=, роли в плане не назначаются', () => {
   const R2 = [...ROLES, { id: 'analyst', name: 'Аналитик', kind: 'worker', state: 'active', dept: 'audience', dept_name: 'Аудитория', mode: 'agent', reports_to: 'admin' }, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'planned', dept: 'hq', mode: 'agent', reports_to: 'admin' }];
   const t = [task({ assignee: 'analyst' }), task({ assignee: 'analyst' }), task({ assignee: 'marketer' })];
-  const k = kanban(t, { now: NOW, roles: R2 });
-  assert.deepEqual(k.depts, [{ id: 'audience', name: 'Аудитория', count: 2 }]);
-  assert.equal(kanban(t, { now: NOW, roles: R2, dept: 'audience' }).columns.flatMap((c) => c.cards).length, 2);
-  assert.equal(kanban(t, { now: NOW, roles: R2, dept: 'none' }).columns.flatMap((c) => c.cards).length, 1, 'без отдела — маркетолог');
+  const departments = [{ id: 'audience', name: 'Аудитория' }, { id: 'sales', name: 'Продажи' }]; // отделы — из базы (team → departments), в коде их нет
+  const k = kanban(t, { now: NOW, roles: R2, departments });
+  assert.deepEqual(k.depts, [{ id: 'audience', name: 'Аудитория', count: 2 }], 'чипы — только отделы с задачами');
+  assert.deepEqual(kanban(t, { now: NOW, roles: R2 }).depts, [], 'без списка отделов чипов нет: своего списка у доски нет');
+  assert.equal(kanban(t, { now: NOW, roles: R2, departments, dept: 'audience' }).columns.flatMap((c) => c.cards).length, 2);
+  assert.equal(kanban(t, { now: NOW, roles: R2, departments, dept: 'none' }).columns.flatMap((c) => c.cards).length, 1, 'без отдела — маркетолог');
   const html = kanbanInner({ k, roles: R2 });
   assert.ok(html.includes('class="kb-f kb-dept"') && html.includes('href="/admin/dashboard?dept=audience"') && html.includes('Аудитория <span class="n">2</span>'));
   const cfg = boardConfig({ roles: R2 });

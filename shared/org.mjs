@@ -6,18 +6,11 @@ const alive = (r) => !!r && r.state !== "fired";
 /** Нанята ли роль: живая и не «в плане» (planned — есть в схеме, но ещё не нанята: без токена, задачи ей не ставят). */
 export const hired = (r) => alive(r) && r.state !== "planned";
 
-// ---------- отделы и схема команды (решение Тёмы 24.11.2026) ----------
+// ---------- отделы — только данные ----------
+// Списка отделов и «схемы команды» в коде нет (решение Тёмы 24.11.2026: «департаменты полностью настраиваемые и конструируемые с
+// админки»): отделы живут в базе воркера go (team_depts), роли — в team_roles; заводятся и правятся в «Штате», наружу их отдаёт
+// команда team (departments, roles). Здесь — только правила, которые от состава не зависят.
 
-/** Отделы: граф «Штата» ветвится по ним от Тёмы вниз; роль без отдела — в блоке «Без отдела». */
-export const DEPARTMENTS = [
-  { id: "hq", name: "Штаб", note: "деньги и решения" },
-  { id: "revenue", name: "Доход", note: "главный центр прибыли" },
-  { id: "audience", name: "Аудитория", note: "рост" },
-  { id: "content", name: "Контент", note: "" },
-  { id: "site", name: "Сайт", note: "" },
-];
-export const DEPT_IDS = DEPARTMENTS.map((d) => d.id);
-export const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || "";
 /** Кто делает работу роли: агент, человек или вместе ([А] / [Ч] / [А+Ч] в схеме Тёмы). */
 export const MODES = ["agent", "human", "mixed"];
 export const MODE_NAMES = { agent: "агент", human: "человек", mixed: "вместе" };
@@ -43,46 +36,6 @@ export function kindFor({ mode = "agent", leads = false, controls = false, kind 
   return "worker";
 }
 
-/** Схема команды Тёмы 24.11.2026 («пока пробная структура»): id латиницей, подпись как в схеме, отдел, фаза Ф1–Ф3, кто делает,
- *  права (kind), кому подчиняется. Зоны, метрики, расписания и «чей метод» на сайте нет (решения Тёмы 24.11.2026): источник истины
- *  таких вещей — промпт задачи роли, сайт держит только структуру.
- *  Все роли схемы — агенты (решение Тёмы 24.11.2026: «там нет людей»); человек в команде один — «почта» (board@).
- *  Роли заводятся «в плане» (planned) и нанимаются кнопкой в «Штате». */
-export const CHART = [
-  // Штаб — деньги и решения
-  { id: "strateg", name: "Стратег-CEO", dept: "hq", phase: 1, mode: "agent", kind: "ceo", reports_to: "admin" },
-  { id: "fincontrol", name: "Финконтролёр", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg" },
-  { id: "steuerberater", name: "Бухгалтер / Steuerberater", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg" },
-  { id: "lawyer", name: "Юрист", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg" },
-  // Доход — главный центр прибыли
-  { id: "revenue-head", name: "Руководитель дохода", dept: "revenue", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
-  { id: "partnerships", name: "Менеджер по партнёрствам", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head" },
-  { id: "brand-research", name: "Ресёрчер брендов и питчей", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head" },
-  { id: "merch", name: "Мерч", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head" },
-  { id: "support", name: "Прямая поддержка аудитории", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head" },
-  { id: "events", name: "Мероприятия и актёрство", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head" },
-  // Аудитория — рост
-  { id: "audience-head", name: "Руководитель аудитории", dept: "audience", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
-  { id: "brand-strategist", name: "Бренд-стратег", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head" },
-  { id: "channel-scout", name: "Ищейка каналов", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head" },
-  { id: "analyst", name: "Аналитик", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head" },
-  { id: "smm", name: "SMM и комьюнити", dept: "audience", phase: 2, mode: "agent", kind: "worker", reports_to: "audience-head" },
-  { id: "creative-junior", name: "Креативный младший", dept: "audience", phase: 2, mode: "agent", kind: "worker", reports_to: "audience-head" },
-  // Контент
-  { id: "content-head", name: "Руководитель контента", dept: "content", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
-  { id: "editor", name: "Монтажёр", dept: "content", phase: 1, mode: "agent", kind: "worker", reports_to: "content-head" },
-  { id: "writers-room", name: "Сценарный стол", dept: "content", phase: 1, mode: "agent", kind: "worker", reports_to: "content-head" },
-  { id: "producer", name: "Продюсер", dept: "content", phase: 2, mode: "agent", kind: "worker", reports_to: "content-head" },
-  { id: "designer", name: "Дизайнер", dept: "content", phase: 2, mode: "agent", kind: "worker", reports_to: "content-head" },
-  { id: "film-director", name: "Режиссёр-постановщик", dept: "content", phase: 3, mode: "agent", kind: "worker", reports_to: "content-head" },
-  // Сайт
-  { id: "site-lead", name: "Тимлид сайта", dept: "site", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
-  { id: "astro-dev", name: "Разработчик Astro", dept: "site", phase: 1, mode: "agent", kind: "worker", reports_to: "site-lead" },
-  { id: "site-security", name: "Безопасник", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead" },
-  { id: "architect", name: "Страж архитектуры", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead" },
-];
-/** Старые роли до схемы 24.11.2026 — при импорте схемы закрываются (решение Тёмы: «старые удалить, новые добавить»). */
-export const RETIRED_BY_CHART = ["ceo", "director", "marketer", "security"];
 const byId = (roles) => new Map((roles || []).map((r) => [r.id, r]));
 
 /** Все, кто ниже роли id по цепочке reports_to (прямые и через других), без неё самой. Расстались — тоже считаются: цикл не должен
@@ -124,9 +77,9 @@ export function bossProblem(roles, id, boss, me = null) {
     return b.kind === "owner" ? null : "Руководитель отдела подчиняется ceo, а пока ceo нет — Тёме";
   }
   const head = deptHead(roles, me?.dept, id);
-  if (head) return boss === head.id ? null : `В отделе «${me?.dept_name || deptName(me?.dept) || me?.dept}» все подчиняются его руководителю — «${head.name}»`;
+  if (head) return boss === head.id ? null : `В отделе «${me?.dept_name || me?.dept}» все подчиняются его руководителю — «${head.name}»`;
   if (me?.dept) {
-    if (ceo) return b.kind === "ceo" ? null : `У отдела «${me?.dept_name || deptName(me.dept) || me.dept}» пока нет руководителя: его роли подчиняются ceo («${ceo.name}»)`;
+    if (ceo) return b.kind === "ceo" ? null : `У отдела «${me?.dept_name || me.dept}» пока нет руководителя: его роли подчиняются ceo («${ceo.name}»)`;
     return b.kind === "owner" ? null : "Пока у отдела нет руководителя, а в команде нет ceo, роли отдела подчиняются Тёме";
   }
   if (b.kind === "owner" && ceo && me?.kind !== "human") return `Тёме подчиняется только ceo («${ceo.name}»): остальные — под ceo или под руководителем отдела`;
@@ -136,7 +89,7 @@ export function bossProblem(roles, id, boss, me = null) {
 export function headProblem(roles, id, me) {
   if (!me || (me.kind !== "lead" && me.kind !== "ceo") || !me.dept) return null;
   const other = deptHead(roles, me.dept, id);
-  return other ? `В отделе «${me.dept_name || deptName(me.dept) || me.dept}» уже есть руководитель — «${other.name}»: руководитель у отдела один` : null;
+  return other ? `В отделе «${me.dept_name || me.dept}» уже есть руководитель — «${other.name}»: руководитель у отдела один` : null;
 }
 /** Руководитель отдела: живая роль отдела с правами ceo или lead (кроме самой роли id); нанятый важнее «в плане». */
 export const deptHead = (roles, dept, id = null) => (dept ? (roles || []).filter((r) => alive(r) && r.dept === dept && (r.kind === "ceo" || r.kind === "lead") && r.id !== id).sort((a, b) => Number(hired(b)) - Number(hired(a)))[0] || null : null);
