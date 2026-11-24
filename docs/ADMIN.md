@@ -67,12 +67,9 @@
 - **JSON** — `GET /admin/api/` (оглавление команд чтения со схемами, ресурсами и промптами) и `GET /admin/api/<команда>?параметры`
   под паролем админки; на страницах есть кнопки «JSON»;
 - **MCP** — `functions/mcp.js` на `/mcp` отдаёт тот же список как инструменты (`docs/MCP.md`); чтение — всем токенам, запись — праву
-  `write`, `delete_link` (scope `admin`) — только кнопке админки.
+  `write`, команды scope `admin` (найм, отделы, схема штата, карточка роли, удаление ссылки) — только админке.
 
-Команды: чтение — `feeds`, `growth`, `audience`, `site`, `overview`, `videos`, `video`, `posts_feed`, `links_stats`, `links`, `link`,
-`clicks`, `links_backup`, `traffic`, `behavior`, `visitor`, `youtube_analytics`, `telegram`, `instagram_account`, `audience_snapshot`;
-`board`; запись — `create_link`, `sync_links`, `refresh`, `traffic_sync`, `board_post`, `board_vote`, `board_status`, `board_archive`; админские — `delete_link`, `board_hide`. Полные описания и параметры — `/admin/api/`, `tools/list` и раздел
-«Реестр команд» на `/developers/`; список в этом абзаце — ориентир, источник — сам реестр.
+Список команд руками не ведётся: описания и параметры — `/admin/api/`, `tools/list` и раздел «Реестр команд» на `/developers/`, всё строится из реестра.
 
 Данные сборки под `/admin/`: `data.json` (сводка фидов с историей и первоисточниками, список исходящих фидов `outputs`, топ «Контента», раскладка охватов), `videos.json`/`videos.csv`,
 `posts.json` (её читает постер и сама сборка — для стабильных id), `links.json` (снимок ссылок для восстановления),
