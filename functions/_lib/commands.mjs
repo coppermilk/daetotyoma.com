@@ -8,6 +8,7 @@ import { call, socialUrl, goUrl, workerProblem, GO_NAME, SOCIAL_NAME } from "./h
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS } from "./team.mjs";
 import { DEPARTMENTS } from "../../shared/org.mjs";
+import { wakeRows } from "./wake.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
@@ -648,6 +649,34 @@ export const COMMANDS = [
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.role.name}: карточка обновлена`,
+  },
+  {
+    name: "wake", title: "Подключение ролей к будильнику", scope: "admin",
+    description: "Только Тёма. Для каждой роли штата: ссылка прямо на её запланированную задачу в Claude Code (routine_url), имя окружения (env), имя секрета Cloudflare с токеном запуска (token_var) и четыре признака подключения lamps: address (адрес запуска), token (токен запуска: есть, нет, не похож на токен платформы), fire (последний настоящий запуск), mcp (роль входила на сайт по своему токену), плюс next — что делать дальше одной фразой. Токенов в ответе нет и быть не может: токен роли живёт в окружении задачи, токен запуска — секретом воркера go. Адреса задач — shared/wake.mjs.",
+    input: { type: "object", properties: { id: { type: "string", description: "id роли: вернуть только её строку (счётчики hired и ready — по всему штату). Так подключение показывает карточка роли в «Штате»" } } },
+    run: async (ctx, input = {}) => {
+      const only = String(input.id || "").trim().toLowerCase();
+      const [t, w] = await Promise.all([ctx.callGo("/api/team?days=30"), ctx.callGo("/api/wake")]);
+      if (!t.ok) return fail(t.status === 404 ? "Воркер go ещё не знает /api/team: дождитесь деплоя воркера" : workerProblem(t, GO_NAME), t.data);
+      const wake = w.ok && w.data && !w.data.error ? w.data : null; // не ответил — признаки токена «неизвестно», остальное видно
+      const rows = wakeRows({ roles: t.data.roles || [], wake });
+      const hired = rows.filter((r) => r.hired).length;
+      return ok({ generated_at: new Date().toISOString(), worker_known: !!wake, dry: !!wake?.dry, quiet: wake?.quiet ?? null, hired, ready: rows.filter((r) => r.ready).length, rows: only ? rows.filter((r) => r.id === only) : rows });
+    },
+    summary: (d) => `подключено ${d.ready} из ${d.hired} нанятых ролей`,
+  },
+  {
+    name: "wake_test", title: "Проверить пуск роли", scope: "admin",
+    description: "Только Тёма: настоящий ручной запуск запланированной задачи роли (одна сессия в Claude Code — это расход; тихие часы и паузы между запусками не действуют). Нанятая роль с адресом и токеном запуска → state sent и http 200; иначе state skipped или failed, а в detail сказано, чего не хватает (нет токена, роль не нанята, платформа ответила отказом).",
+    input: { type: "object", required: ["id"], properties: { id: { type: "string", description: "id роли" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Проверяет пуск только Тёма");
+      const id = String(input.id || "").trim().toLowerCase();
+      if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id роли — латиница");
+      const r = await ctx.callGo(`/api/wake/${id}`, { method: "POST", timeoutMs: 15_000 });
+      return r.data?.result ? ok(r.data.result) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => d.state === "sent" ? `${d.role}: запуск принят (HTTP ${d.http ?? 200}), сессия создана — смотрите её в Claude Code → рутина → History` : d.state === "failed" ? `${d.role}: платформа не приняла запуск (HTTP ${d.http ?? "—"}) — токен запуска отозван или выпущен для другой рутины` : `${d.role}: не запущено (${d.state})${d.detail ? ` — ${d.detail}` : ""}`,
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",

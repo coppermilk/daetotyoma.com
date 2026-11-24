@@ -202,3 +202,41 @@ test('sweep: отложенное не плодит строк — одна за
   assert.deepEqual(res.map((r) => `${r.role}:${r.state}`), ['dev:sent']);
   assert.equal(f.calls.length, 1);
 });
+
+// ---------- токен запуска отдельным секретом на роль (shared/wake.mjs): адрес из репозитория, токен — WAKE_TOKEN_<ID РОЛИ> ----------
+import { ROUTINES, fireUrl, tokenVar } from '../shared/wake.mjs';
+import { wakeStatus } from '../workers/go/src/wake.mjs';
+const TOK = (c = 'a') => 'sk-ant-oat01-' + c.repeat(24);
+
+test('wakeConfig: токен роли + адрес из репозитория; пробелы вокруг токена отрезаются, короткий и чужая роль не принимаются', () => {
+  assert.equal(tokenVar('site-lead'), 'WAKE_TOKEN_SITE_LEAD');
+  assert.equal(tokenVar('analyst'), 'WAKE_TOKEN_ANALYST');
+  const cfg = wakeConfig({ WAKE_TOKEN_SITE_LEAD: `  ${TOK('s')}\n`, WAKE_TOKEN_ANALYST: 'short', WAKE_TOKEN_NOBODY: TOK('n') });
+  assert.deepEqual([...cfg.keys()], ['site-lead'], 'короткий токен и роль без адреса в репозитории отброшены');
+  assert.deepEqual(cfg.get('site-lead'), { url: fireUrl(ROUTINES['site-lead']), token: TOK('s'), source: 'secret' });
+  assert.equal(wakeEnabled({ WAKE_TOKEN_STRATEG: TOK('x') }), true, 'один токен роли включает будильник');
+});
+
+test('wakeConfig: токен роли главнее записи ROLE_WAKE; роли вне репозитория идут по JSON как раньше', () => {
+  const both = { ROLE_WAKE: JSON.stringify({ analyst: KEY('trig_old000'), 'new-role': KEY('trig_new000') }), WAKE_TOKEN_ANALYST: TOK('z') };
+  const cfg = wakeConfig(both);
+  assert.equal(cfg.get('analyst').source, 'secret');
+  assert.equal(cfg.get('analyst').url, fireUrl(ROUTINES.analyst), 'адрес берётся из репозитория, а не из JSON');
+  assert.equal(cfg.get('analyst').token, TOK('z'));
+  assert.equal(cfg.get('new-role').source, 'json');
+  assert.equal(cfg.get('new-role').url, KEY('trig_new000').url);
+});
+
+test('wakeStatus: откуда токен и похож ли он на токен платформы; последний настоящий запуск — без сухих и отложенных; самих токенов в ответе нет', () => {
+  const cfg = wakeConfig({ WAKE_TOKEN_ANALYST: TOK('a'), WAKE_TOKEN_SMM: 'x'.repeat(30), ROLE_WAKE: JSON.stringify({ legacy: KEY('trig_leg000') }) });
+  const rows = [ // от новых к старым, как отдаёт журнал
+    { role: 'analyst', event: 'manual', state: 'dry', http: 0, at: 9 },
+    { role: 'analyst', event: 'manual', state: 'failed', http: 401, at: 8 },
+    { role: 'analyst', event: 'reply', state: 'sent', http: 200, at: 7 },
+    { role: 'smm', event: 'task_assigned', state: 'deferred', http: null, at: 6 },
+  ];
+  const s = wakeStatus(cfg, rows);
+  assert.deepEqual(s.tokens, { legacy: { source: 'json', shape: 'ok' }, analyst: { source: 'secret', shape: 'ok' }, smm: { source: 'secret', shape: 'odd' } });
+  assert.deepEqual(s.last_fire, { analyst: { at: 8, state: 'failed', http: 401, event: 'manual' } }, 'берётся самая новая настоящая запись, сухая и отложенная не считаются');
+  assert.ok(!JSON.stringify(s).includes(TOK('a')), 'токен не уходит в ответ');
+});
