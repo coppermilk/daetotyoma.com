@@ -268,8 +268,9 @@ test('схема команды: роли в плане без токена, з�
   const r = await createNote(env, { board: 'admin', actor_id: 'admin', text: 'ЧТО: отчёт', kind: 'task', assignee: 'analyst', due: FUTURE, expect: 'x', metric: 'м', estimate: '1' }, by('admin'));
   assert.deepEqual([r.status, /в плане/.test(r.body.error)], [400, true]);
   assert.equal((await updateRole(env, 'marketer', { reports_to: 'audience-head' })).body.role.reports_to, 'audience-head');
-  // нанять: человеку — работает без токена; агенту — токен и испытание; повторно — 409
-  assert.deepEqual([(await setState(env, 'editor', 'activate')).body.role.state, (await getRole(env, 'editor')).has_token], ['active', false]);
+  // нанять: человеку (нанятому вручную без токена) — работает без токена; агенту — токен и испытание; повторно — 409
+  await hire(env, { id: 'courier', name: 'Курьер', mode: 'human', planned: 'on', dept: 'content' }, 'админ');
+  assert.deepEqual([(await setState(env, 'courier', 'activate')).body.role.state, (await getRole(env, 'courier')).has_token], ['active', false]);
   const hired = await setState(env, 'analyst', 'activate', { note: '3' });
   assert.deepEqual([hired.body.role.state, !!hired.body.token, hired.body.role.has_token, !!hired.body.role.trial_until], ['trial', true, true, true]);
   assert.equal((await whois(env, hired.body.token)).id, 'analyst');
@@ -306,7 +307,12 @@ test('схема команды: роли в плане без токена, з�
   assert.equal((await getRole(env, 'pr')).reports_to, 'strateg', 'отдел без руководителя — под ceo схемы');
   assert.equal((await getRole(env, 'auditor')).reports_to, 'strateg');
   assert.ok((await listRoles(env)).filter((x) => x.state !== 'fired' && x.reports_to === 'admin').every((x) => x.kind === 'ceo' || x.kind === 'human'), 'под Тёмой только ceo и люди');
-  assert.deepEqual((await importChart(env)).body, { added: [], retired: [], rechained: [], total: (await listRoles(env)).length });
+  assert.deepEqual((await importChart(env)).body, { added: [], retired: [], synced: [], rechained: [], total: (await listRoles(env)).length });
+  // в схеме людей нет: Монтажёр — агент, найм даёт токен; синхронизация схемы (import) переводит роль в плане со старым «человек» в агенты
+  await env.DB.prepare("UPDATE team_roles SET mode = 'human', kind = 'human' WHERE id = 'editor'").run();
+  const sync = await importChart(env, { by: 'админ' });
+  assert.ok(sync.body.synced.includes('editor') && !sync.body.synced.includes('analyst'), JSON.stringify(sync.body.synced));
+  assert.deepEqual([(await getRole(env, 'editor')).mode, (await getRole(env, 'editor')).kind, !!(await setState(env, 'editor', 'activate')).body.token], ['agent', 'worker', true]);
 });
 
 test('отделы в базе: стартовые из схемы, завести, переименовать, убрать только пустой; роль с неизвестным отделом — 400', { skip }, async () => {

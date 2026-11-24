@@ -25,10 +25,10 @@ export const countryName = (code) => {
 // Разделы админки в два уровня: раздел → подразделы. Шапка (header) и стили (CSS) одни на всё: функции рисуют их при запросе,
 // страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
+  { href: "/admin/dashboard/", name: "Команда" }, // первой (решение Тёмы 24.11.2026): команда — главное в админке
   { href: "/admin/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
-  { href: "/admin/dashboard/", name: "Команда" },
   { href: "/admin/versions/", name: "Версии" },
   { href: "/developers/", name: "Документация" },
 ];
@@ -36,7 +36,7 @@ const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
 /** Раздел и подраздел по адресу: раздел — по префиксу (кроме «Обзора», у него только корень), подраздел — самый длинный подходящий префикс. */
 export function sectionOf(current) {
   const cur = norm(current);
-  const section = SECTIONS.find((s) => s.href !== "/admin/" && cur.startsWith(s.href)) || SECTIONS[0];
+  const section = SECTIONS.find((s) => s.href !== "/admin/" && cur.startsWith(s.href)) || SECTIONS.find((s) => s.href === "/admin/");
   const sub = (section.sub || []).filter(([href]) => cur.startsWith(href)).sort((a, b) => b[0].length - a[0].length)[0] || null;
   return { section, sub };
 }

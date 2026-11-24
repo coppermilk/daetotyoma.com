@@ -123,7 +123,10 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(/<li class="og-hub">[^]*id="r-strateg"[^]*<ul class="og-depts">/.test(html), 'отделы ветвятся под Стратегом-CEO');
   assert.ok(html.includes('<b>Без отдела</b>'));
   for (const d of DEPARTMENTS) assert.ok(html.includes(`<b>${d.name}</b>`), d.name);
-  assert.ok(html.includes('og-node k-worker st-planned') && html.includes('>в плане</span>') && html.includes('og-st mode m-agent" title="агент">А<') && html.includes('m-human" title="человек">Ч<') && html.includes('>А+Ч<') && html.includes('>Ф2<') && html.includes('>Ф3<'));
+  assert.ok(html.includes('og-node k-worker st-planned') && html.includes('>в плане</span>') && !html.includes('m-agent') && html.includes('>Ф2<') && html.includes('>Ф3<'), 'агентам бейдж «кто делает» не рисуется');
+  assert.ok(html.includes('m-human" title="человек">Ч<') && !html.includes('>А+Ч<'), 'Ч — только у почты; в схеме людей нет');
+  assert.ok(CHART.every((r) => r.mode === 'agent' && r.kind !== 'human'), 'все роли схемы — агенты (24.11.2026)');
+  assert.ok(orgSection({ t: { days: 30, roles: [...all, R('mix', 'worker', 'strateg', { mode: 'mixed' })] } }).includes('>А+Ч<'), 'бейдж «вместе» остаётся для роли с таким режимом');
   assert.ok(html.includes('по Тиньков') && html.includes('по Бернейс'), '«чей метод» на узле');
   assert.ok(html.includes('нанято <b>2</b>') && html.includes(`в плане <b>${CHART.length - 1}</b>`), 'строка состояния: нанято (почта и аналитик) и в плане');
   assert.ok(!html.includes('без токена: '), 'у ролей в плане нет пометки «без токена»');
@@ -143,8 +146,11 @@ test('отделы: граф ветвится по отделам, роли в �
   const planned = rolePanel({ t: { days: 30, roles: all }, roles: all, base: '/admin/dashboard', id: 'strateg' });
   assert.ok(planned.includes('action="/admin/dashboard/team/strateg/activate"') && planned.includes('Нанять и выдать токен') && !planned.includes('/team/strateg/rotate') && !planned.includes('/team/strateg/pause') && planned.includes('убрать из плана'));
   assert.ok(planned.includes('Права: ' + RIGHTS.ceo) && planned.includes('Штаб') && planned.includes('по Тиньков'));
-  const human = rolePanel({ t: { days: 30, roles: all }, roles: all, base: '/admin/dashboard', id: 'editor' });
-  assert.ok(human.includes('/team/editor/activate') && human.includes('>Нанять</button>') && !human.includes('выдать токен'));
+  const withHuman = [...all, R('courier', 'human', 'content-head', { mode: 'human', state: 'planned', dept: 'content', has_token: false })];
+  const human = rolePanel({ t: { days: 30, roles: withHuman }, roles: withHuman, base: '/admin/dashboard', id: 'courier' });
+  assert.ok(human.includes('/team/courier/activate') && human.includes('>Нанять</button>') && !human.includes('выдать токен'), 'человека без токена нанимают без токена');
+  const agent = rolePanel({ t: { days: 30, roles: all }, roles: all, base: '/admin/dashboard', id: 'editor' });
+  assert.ok(agent.includes('Нанять и выдать токен'), 'Монтажёр по схеме — агент: найм с токеном');
   // форма добавления: без поля «вид», с отделом, фазой, «кто делает», галочками прав и «пока в план»
   const hire = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin' });
   assert.ok(hire.includes('name="dept"') && hire.includes('name="phase"') && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && hire.includes('name="mentor"') && !hire.includes('name="kind"'));

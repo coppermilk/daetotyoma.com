@@ -66,5 +66,5 @@ test('цифры роли; токен показывается с промпто
   assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('assignee=director') && tok.includes('один раз'));
   assert.ok(tokenPrompt({ role: roles[1] }).includes('assignee=director') && !tokenPrompt({ role: roles[1] }).includes('dt_secret'), 'в промпт токен не попадает');
   const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');
-  assert.deepEqual([team.name, team.sub], ['Команда', undefined]);
+  assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].name], ['Команда', undefined, '/admin/dashboard/', 'Обзор'], '«Команда» — первая вкладка, «Обзор» за ней');
 });

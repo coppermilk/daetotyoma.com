@@ -23,7 +23,8 @@ const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; retu
 const stateText = (r) => r.state === "planned" ? "в плане — ещё не нанята" : r.state === "paused" ? `пауза с ${when(r.paused_at)}${r.paused_by ? ` (${r.paused_by})` : ""}${r.pause_note ? `: ${r.pause_note}` : ""}`
   : r.state === "trial" ? `испытание${r.trial_until ? ` до ${when(r.trial_until)}` : ""}` : r.state === "fired" ? "расстались" : "работает";
 /** Кто делает: «А», «Ч», «А+Ч» — бейдж на узле и в карточке. */
-const modeBadge = (r) => `<span class="og-st mode m-${esc(modeOf(r))}" title="${esc(MODE_NAMES[modeOf(r)] || "")}">${esc(MODE_SHORT[modeOf(r)] || "")}</span>`;
+/** «Кто делает» — бейдж только у не-агентов: в команде все агенты (24.11.2026), «А» на каждом узле было бы шумом. */
+const modeBadge = (r) => (modeOf(r) === "agent" ? "" : `<span class="og-st mode m-${esc(modeOf(r))}" title="${esc(MODE_NAMES[modeOf(r)] || "")}">${esc(MODE_SHORT[modeOf(r)] || "")}</span>`);
 
 // ---------- фильтры: отдел, фаза, «в плане» ----------
 
@@ -142,7 +143,7 @@ ${post(`${base}/dept`, `${fld("id (латиница)", '<input name="id" require
 /** То, что скрипт подменяет при обновлении (#og): строка состояния, чипы, граф, подсказка, расставшиеся, кнопка схемы, отделы. */
 export function orgInner(roles, base = "/admin/dashboard", f = { dept: "", phase: 0, planned: true }, departments = DEPARTMENTS) {
   return `${statusLine(roles)}${filterBar(roles, base, f, departments)}${graphHtml(roles, base, f, departments)}
-<p class="kb-hint">Ветви — отделы, у каждого один руководитель, он под ceo, остальные роли отдела — под ним · А — агент, Ч — человек, А+Ч — вместе · приглушённые — в плане, нанимаются из карточки · перетащи роль на другую — станет её подчинённой · «+» — добавить роль под этой</p>${importBox(roles, base)}${firedList(roles)}${deptsBox(roles, base, departments)}`;
+<p class="kb-hint">Ветви — отделы, у каждого один руководитель, он под ceo, остальные роли отдела — под ним · все роли — агенты, Ч — человек без токена · приглушённые — в плане, нанимаются из карточки · перетащи роль на другую — станет её подчинённой · «+» — добавить роль под этой</p>${importBox(roles, base)}${firedList(roles)}${deptsBox(roles, base, departments)}`;
 }
 
 // ---------- карточка роли и найм ----------

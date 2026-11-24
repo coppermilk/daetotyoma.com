@@ -137,6 +137,14 @@ export async function importChart(env, { by = "" } = {}) {
   const all = await listRoles(env), have = new Set(all.map((r) => r.id)), at = iso();
   const added = CHART.filter((r) => !have.has(r.id));
   if (added.length) await env.DB.batch(added.map((r) => insertRole(env, { ...r, metric: "", state: "planned" }, at)));
+  // роли схемы, ещё в плане и не тронутые наймом: «кто делает» и права подтягиваются из схемы (24.11.2026: все роли — агенты)
+  const synced = [], syncs = [];
+  for (const c of CHART) {
+    const r = all.find((x) => x.id === c.id);
+    if (!r || r.state !== "planned" || (r.mode === c.mode && r.kind === c.kind)) continue;
+    synced.push(c.id); syncs.push(env.DB.prepare("UPDATE team_roles SET mode = ?1, kind = ?2, updated_at = ?3 WHERE id = ?4 AND state = 'planned'").bind(c.mode, c.kind, at, c.id));
+  }
+  if (syncs.length) await env.DB.batch(syncs);
   const retired = [];
   for (const id of RETIRED_BY_CHART) {
     const r = all.find((x) => x.id === id);
@@ -153,7 +161,7 @@ export async function importChart(env, { by = "" } = {}) {
     rechained.push(x.id); fixes.push(env.DB.prepare("UPDATE team_roles SET reports_to = ?1, updated_at = ?2 WHERE id = ?3").bind(to, at, x.id));
   }
   if (fixes.length) await env.DB.batch(fixes);
-  return { status: 200, body: { added: added.map((r) => r.id), retired, rechained, total: all.length + added.length } };
+  return { status: 200, body: { added: added.map((r) => r.id), retired, synced, rechained, total: all.length + added.length } };
 }
 
 export async function listRoles(env) {
