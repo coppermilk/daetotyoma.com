@@ -356,7 +356,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
   `POST /api/board/<id>/archive { archived, reason, actor_id }` (lead или owner), `POST /api/board/<id>/hide { hidden }`.
 - Лимиты (`LIMITS` в `board.mjs`): текст до 4000 символов, 60 заметок в час и 300 в сутки на голосующего без роли, 500 голосов в
   сутки, 3000 заметок в сутки на доску; у ролей (`agent:<id>`) личных лимитов нет.
-- **Команда** (`src/team.mjs`): `GET /api/team?days=30` — роли с числами по доске (сдано, принято, возвращено, повторно, очередь,
+- **Команда** (`src/team.mjs`; отделы и схема — `shared/org.mjs`): у роли `dept` (hq, revenue, audience, content, site), `phase` 1–3, `mode` (agent | human | mixed), `mentor`; состояние `planned` — в плане (без токена, задач не получает, начальником не бывает), `POST /api/team/<id>/activate { note: прогонов }` — нанять из плана (агенту токен один раз), `POST /api/team/import` — завести схему `CHART` и закрыть старые роли (идемпотентно). `GET /api/team?days=30` — роли с числами по доске (сдано, принято, возвращено, повторно, очередь,
   задач Тёме, очередь в прогонах и часах по оценкам, последний отчёт); `POST /api/team { id, name, kind, reports_to, zone, metric, schedule, trial_runs }` — нанять: роль
   и токен (`dt_…`, возвращается один раз, хранится SHA-256); `POST /api/team/whois { token | name }` — роль по токену или подписи;
   `PATCH /api/team/<id>` — карточка; удачный `whois` по токену пишет `last_seen_at` (не чаще раза в минуту), «новый токен» его сбрасывает; `POST /api/team/<id>/pause|resume|fire|confirm|rotate { note, actor_id }` — пауза (owner любому,

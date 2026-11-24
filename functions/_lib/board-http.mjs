@@ -9,7 +9,7 @@ import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
-import { orgSection, ORG_CSS } from "./org.mjs";
+import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS } from "./kanban.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
@@ -71,7 +71,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase() })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase(), filters: staffFilters(url.searchParams) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
@@ -84,7 +84,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };
@@ -107,17 +107,24 @@ export async function boardAdmin(request, env, url, sub = "") {
   const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
-    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3) });
+    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3), dept: f.dept, phase: f.phase, mode: f.mode, mentor: f.mentor, leads: f.leads, controls: f.controls, planned: f.planned });
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });
     if (!r.data.token) return staffBack(r.summary);
     return respond(shell({ title: `Роль ${r.data.role.name}: токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html", { status: 201 });
   }
-  const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|confirm|rotate|update)$/);
+  if (s === "/team/import" && method === "POST") {
+    const r = await run("team_import", ctx);
+    forgetRoles();
+    if (!r.ok) return teamFail(r.error);
+    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
+  }
+  const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|confirm|rotate|activate|update)$/);
   if (tm && method === "POST") {
     const f = await fieldsOf(request);
-    const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: f.note });
+    // у «нанять» из плана note — число прогонов испытания (поле формы trial_runs)
+    const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: tm[2] === "activate" ? String(f.trial_runs ?? f.note ?? "3") : f.note });
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     if (r.data.token) {

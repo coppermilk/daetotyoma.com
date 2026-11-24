@@ -7,7 +7,8 @@
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
 import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, refs } from "./board.mjs";
-import { LEVELS, STUCK_DAYS, KIND_NAMES, dayIn } from "./team.mjs";
+import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
+import { DEPARTMENTS, deptName, MODE_NAMES } from "../../shared/org.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
  *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
@@ -50,11 +51,12 @@ export function roleColor(id) {
   return PALETTE[h % PALETTE.length];
 }
 const isHuman = (r) => r.kind === "owner" || r.kind === "human";
-export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: isHuman(r) ? "человек" : "агент", role: KIND_NAMES[r.kind] || r.kind, color: roleColor(r.id), owner: r.kind === "owner" });
+/** Кто делает — по mode роли (агент · человек · вместе); role — отдел, а не ярлык вида (спорные слова убраны, решение Тёмы 24.11.2026). */
+export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: deptName(r.dept) || "", color: roleColor(r.id), owner: r.kind === "owner", dept: r.dept || null });
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
 /** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
-const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.kind !== "human") || r.id === current);
+const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.state !== "planned" && r.kind !== "human") || r.id === current);
 
 /** Исполнитель задачи как роль. У старых задач (до правила «исполнитель — id роли») он записан словом: «админ», «Admin» — такое
  *  узнаём по id или имени роли без учёта регистра; что не узнали — считается «без исполнителя» (legacy хранит слово, чтобы
@@ -83,7 +85,8 @@ export function dueInfo(due, today, status = "open") {
  * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
  * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
  */
-export function kanban(tasks, { now = Date.now(), roles = [], who = "", archived = null } = {}) {
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", archived = null } = {}) {
+  const inDept = (id) => { if (!dept) return true; const r = roles.find((x) => x.id === id); return dept === "none" ? !r?.dept : r?.dept === dept; };
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
   const byStatus = (s) => cols.find((c) => c.statuses.includes(s));
@@ -102,6 +105,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", archived
       if (priority === 1) urgent++;
     }
     if (who === "none" ? who1.id : who && who1.id !== who) continue;
+    if (dept && !inDept(who1.id)) continue;
     if (status === "approved" && String(n.updated_at || "") < doneSince) { hiddenDone++; continue; }
     const age = Math.max(0, Math.floor((now - Date.parse(n.updated_at || n.created_at)) / 86_400_000)), due = dueInfo(n.due, today, status);
     col.cards.push({
@@ -118,8 +122,9 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", archived
   const counts = Object.fromEntries(cols.map((c) => [c.id, c.cards.length]));
   counts.open = totals.backlog + totals.doing + totals.review;
   counts.overdue = cols.flatMap((c) => (c.id === "done" ? [] : c.cards)).filter((x) => x.overdue).length;
-  const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
-  return { today, who, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone };
+  const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count, dept: roles.find((r) => r.id === id)?.dept || null })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
+  const deptCounts = DEPARTMENTS.map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
+  return { today, who, dept, depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone };
 }
 
 // ---------- разметка ----------
@@ -150,9 +155,9 @@ function cardHtml(c, { base, roles }) {
     c.estimate ? "" : '<label>Оценка (работнику)<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label>',
   ].join("");
   const chip = info
-    ? `<summary class="kb-chip" style="--c:${info.color}" title="Исполнитель: ${esc(info.name)} (${info.kind}, ${esc(info.role)}). Нажми, чтобы сменить.">${dot(info.color, info.name)}${esc(info.name)}</summary>`
-    : `<summary class="kb-chip bad" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Исполнитель не назначен — выбери">назначь исполнителя</summary>`;
-  const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
+    ? `<summary class="kb-chip" style="--c:${info.color}" title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить.">${dot(info.color, info.name)}${esc(info.name)}</summary>`
+    : `<summary class="kb-chip bad" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
+  const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
   const at = COLUMNS.findIndex((x) => x.id === c.column);
   const arrow = (s) => { const i = COLUMNS.findIndex((x) => x.drop === s); return i < 0 || i === at ? ["", ""] : i < at ? ["← ", ""] : ["", " →"]; };
@@ -169,14 +174,17 @@ ${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>`
 
 /** Всё, что JS обновляет без перезагрузки (#kb): строка состояния, фильтр по исполнителю, колонки. */
 export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
-  const t = k.totals, keep = (who) => (who ? `${base}?who=${encodeURIComponent(who)}` : base);
+  const t = k.totals, keep = (who, dept = k.dept) => { const q = new URLSearchParams(); if (who) q.set("who", who); if (dept) q.set("dept", dept); const s = q.toString(); return s ? `${base}?${s.replace(/&/g, "&amp;")}` : base; };
   const status = `<p class="kb-status" role="note">&gt; <b>${t.backlog}</b> бэклог · <b>${t.doing}</b> в процессе · <b>${t.review}</b> ревью · <b>${t.done}</b> сделано${k.archived != null ? ` · <b>${k.archived}</b> в архиве` : ""} · срочных: <span class="pr">${k.urgent}</span>${k.counts.overdue ? ` · <span class="bad">просрочено ${k.counts.overdue}</span>` : ""}</p>`;
   // активный фильтр — ссылка на «все», как в артефакте: повторное нажатие снимает фильтр
   const chip = (id, label, n, role, extra = "") => {
     const cur = k.who === id || (!id && !k.who);
     return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${keep(cur ? "" : id)}" data-who="${esc(id)}"${cur ? ' aria-current="true"' : ""}>${role ? dot(roleColor(role), label) : ""}${esc(label)} <span class="n">${n}</span></a>`;
   };
-  const bar = `<div class="kb-bar"><div class="kb-people" role="group" aria-label="Фильтр по исполнителю">${chip("", "Все", k.counts.open)}${k.people.map((p) => chip(p.id, p.name, p.count, p.id)).join("")}${k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : ""}</div>
+  // отделы — отдельным рядом чипов (фильтр по отделу роли), люди — своим; повторное нажатие снимает фильтр
+  const deptChip = (d) => { const cur = k.dept === d.id; return `<a class="kb-f kb-dept${cur ? " cur" : ""}" href="${keep(k.who, cur ? "" : d.id)}"${cur ? ' aria-current="true"' : ""}>${esc(d.name)} <span class="n">${d.count}</span></a>`; };
+  const deptRow = k.depts?.length ? `<div class="kb-people kb-depts" role="group" aria-label="Фильтр по отделу">${k.depts.map(deptChip).join("")}</div>` : "";
+  const bar = `<div class="kb-bar">${deptRow}<div class="kb-people" role="group" aria-label="Фильтр по тому, кому поставлена задача">${chip("", "Все", k.counts.open)}${k.people.map((p) => chip(p.id, p.name, p.count, p.id)).join("")}${k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : ""}</div>
 <p class="kb-hint">Порядок в колонке: приоритет → срок · тащи мышью или Shift+←/→ · стрелки — навигация · Enter — править · a — в архив</p></div>`;
   const cols = k.columns.map((col) => {
     const bulk = col.id === "done" && k.approved_all ? form(`${base}/archive-done?back=board`, `<button type="submit" class="linkbtn">всё в архив (${k.approved_all})</button>`, "kb-bulk") : "";

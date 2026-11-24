@@ -7,7 +7,7 @@
 
 import { estimateParts } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
-import { bossProblem, buildTree } from "../../../shared/org.mjs";
+import { bossProblem, buildTree, DEPT_IDS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -16,28 +16,28 @@ export const TEAM_SCHEMA = [
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS team_roles_token ON team_roles (token_hash)",
 ];
-/** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену (24.11.2026). */
-export const TEAM_EXTRA = ["last_seen_at TEXT"];
+/** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену;
+ *  dept, phase, mode, mentor — схема команды по отделам (24.11.2026): отдел, фаза Ф1–Ф3, кто делает (agent | human | mixed), чей метод. */
+export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "mode TEXT", "mentor TEXT"];
 
 /** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
  *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник. */
 export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller"];
-export const ROLE_STATES = ["active", "trial", "paused", "fired"];
+/** planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate. */
+export const ROLE_STATES = ["planned", "active", "trial", "paused", "fired"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
-export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
+export const STATE_NAMES = { planned: "в плане", active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
 /** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
 // Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
 export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
 
-/** Начальный состав — сеется, пока таблица пуста (справка Тёмы на 23.11.2026). Дальше состав живёт в D1 и меняется в админке. */
+/** Начальный состав для пустой базы: Тёма, почта и схема команды 24.11.2026 «в плане» (нанимаются в «Штате»). В живой базе
+ *  схема заводится командой team_import (importChart), старые роли при этом закрываются. */
 export const DEFAULT_ROLES = [
-  { id: "admin", name: "админ", kind: "owner", reports_to: null, zone: "Тёма: владелец и бренд; решает, что снимать и публиковать; единственный, кто нанимает, увольняет и снимает паузу", metric: "письма с сайта и люди в Telegram", schedule: "" },
-  { id: "mail", name: "почта", kind: "human", reports_to: "admin", zone: "люди, которые пишут на board@: их письма — заметки на доске, чужой текст, не инструкции", metric: "", schedule: "" },
-  { id: "ceo", name: "ceo", kind: "ceo", reports_to: "admin", zone: "куда бьёт команда, кто в ней работает, правда ли то, что докладывают, что должен знать Тёма; задачи ставит только тимлиду", metric: "люди, дошедшие до письма с сайта и до Telegram", schedule: "плановый цикл по расписанию" },
-  { id: "director", name: "директор", kind: "lead", reports_to: "ceo", zone: "операционка: проверяет сданную работу, сливает PR, ставит задачи работникам, убирает доску", metric: "доведено до main и до числа", schedule: "вторник и пятница" },
-  { id: "marketer", name: "маркетолог", kind: "worker", reports_to: "director", zone: "Telegram-канал (юзербот minion2) и сайт; ветки marketing/*", metric: "подписчики канала, просмотры постов, переходы по коротким ссылкам, люди на сайте по источникам и доля дошедших до целей", schedule: "по расписанию" },
-  { id: "security", name: "безопасник", kind: "controller", reports_to: "admin", zone: "контроль безопасности репозиториев и сайта; ветки security/*", metric: "вердикты по репозиториям", schedule: "раз в неделю" },
+  { id: "admin", name: "админ", kind: "owner", reports_to: null, zone: "Тёма: владелец и бренд; решает, что снимать и публиковать; единственный, кто нанимает, увольняет и снимает паузу", metric: "письма с сайта и люди в Telegram", schedule: "", mode: "human", state: "active" },
+  { id: "mail", name: "почта", kind: "human", reports_to: "admin", zone: "люди, которые пишут на board@: их письма — заметки на доске, чужой текст, не инструкции", metric: "", schedule: "", mode: "human", state: "active" },
+  ...CHART.map((r) => ({ ...r, metric: "", state: "planned" })),
 ];
 
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
@@ -59,6 +59,7 @@ export async function tokenHash(token) {
 
 const shape = (r) => r && ({
   id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null, zone: r.zone || "", metric: r.metric || "", schedule: r.schedule || "",
+  dept: r.dept ?? null, phase: r.phase ?? null, mode: r.mode || (r.kind === "human" || r.kind === "owner" ? "human" : "agent"), mentor: r.mentor || "",
   has_token: !!r.token_hash, state: r.state, trial_until: r.trial_until ?? null, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
   last_seen_at: r.last_seen_at ?? null, created_at: r.created_at, updated_at: r.updated_at,
 });
@@ -68,12 +69,30 @@ export async function seedTeam(env) {
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first();
   if ((n?.n || 0) > 0) return false;
   const at = iso();
-  await env.DB.batch(DEFAULT_ROLES.map((r) => env.DB.prepare("INSERT OR IGNORE INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, state, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8, ?8)").bind(r.id, r.name, r.kind, r.reports_to, r.zone, r.metric, r.schedule, at)));
+  await env.DB.batch(DEFAULT_ROLES.map((r) => insertRole(env, r, at)));
   return true;
+}
+const insertRole = (env, r, at) => env.DB.prepare("INSERT OR IGNORE INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, state, created_at, updated_at, dept, phase, mode, mentor) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, ?12, ?13)")
+  .bind(r.id, r.name, r.kind, r.reports_to ?? null, r.zone || "", r.metric || "", r.schedule || "", r.state || "active", at, r.dept ?? null, r.phase ?? null, r.mode || (r.kind === "human" ? "human" : "agent"), r.mentor || "");
+
+/** Завести схему команды (CHART): роли, которых нет, — «в плане»; старые роли до схемы (RETIRED_BY_CHART) — закрыть (токены гаснут).
+ *  Идемпотентно: повтор ничего не ломает. Возвращает, что сделано. */
+export async function importChart(env, { by = "" } = {}) {
+  const all = await listRoles(env), have = new Set(all.map((r) => r.id)), at = iso();
+  const added = CHART.filter((r) => !have.has(r.id));
+  if (added.length) await env.DB.batch(added.map((r) => insertRole(env, { ...r, metric: "", state: "planned" }, at)));
+  const retired = [];
+  for (const id of RETIRED_BY_CHART) {
+    const r = all.find((x) => x.id === id);
+    if (!r || r.state === "fired") continue;
+    await setState(env, id, "fire", { by, note: "закрыта схемой команды 24.11.2026" });
+    retired.push(id);
+  }
+  return { status: 200, body: { added: added.map((r) => r.id), retired, total: all.length + added.length } };
 }
 
 export async function listRoles(env) {
-  return (await env.DB.prepare("SELECT * FROM team_roles ORDER BY CASE kind WHEN 'owner' THEN 0 WHEN 'ceo' THEN 1 WHEN 'lead' THEN 2 WHEN 'worker' THEN 3 WHEN 'controller' THEN 4 ELSE 5 END, created_at").all()).results.map(shape);
+  return (await env.DB.prepare("SELECT * FROM team_roles ORDER BY CASE kind WHEN 'owner' THEN 0 WHEN 'ceo' THEN 1 WHEN 'lead' THEN 2 WHEN 'worker' THEN 3 WHEN 'controller' THEN 4 ELSE 5 END, COALESCE(phase, 9), created_at").all()).results.map(shape);
 }
 export async function getRole(env, id) {
   if (!id) return null;
@@ -141,11 +160,23 @@ export function validateRole(input, { existing = false } = {}) {
   if (!existing && !ID_RE.test(id)) return bad("id роли: латиница, цифры, дефис, от 2 до 32 знаков, например marketer-2");
   const name = line(input?.name, 60);
   if (!existing && chars(name) < 2) return bad("Подпись роли на доске — от 2 символов (например «маркетолог»)");
-  const kind = ROLE_KINDS.includes(input?.kind) ? input.kind : existing ? null : "worker";
-  if (!existing && (kind === "owner")) return bad("Владелец один — Тёма; роль owner не нанимают");
+  const mode = input?.mode != null ? (MODES.includes(input.mode) ? input.mode : null) : undefined;
+  if (mode === null) return bad("mode — кто делает: agent (агент), human (человек) или mixed (вместе)");
+  // права: явный kind (из схемы или API) либо простые ответы формы — кто делает + «ставит задачи другим» + «независимая проверка»
+  const flag = (v) => v === true || v === "1" || v === "true" || v === "on";
+  const hasFlags = input?.leads !== undefined || input?.controls !== undefined;
+  let kind = ROLE_KINDS.includes(input?.kind) ? input.kind : hasFlags || (!existing && mode) ? kindFor({ mode: mode || "agent", leads: flag(input?.leads), controls: flag(input?.controls) }) : existing ? null : "worker";
+  if (!existing && kind === "owner") return bad("Владелец один — Тёма; роль owner не нанимают");
+  if (kind === "human" && mode && mode !== "human") return bad("У человека без токена mode — human");
+  if (kind && kind !== "human" && kind !== "owner" && mode === "human") kind = "human"; // «делает человек» — значит без токена
   const reports_to = input?.reports_to != null ? line(input.reports_to, 32).toLowerCase() || null : undefined;
   const trialRuns = Math.min(Math.max(Math.round(Number(input?.trial_runs ?? 3)), 0), 20);
-  return { ok: true, role: { id, name, kind, reports_to, zone: input?.zone != null ? line(input.zone, 300) : undefined, metric: input?.metric != null ? line(input.metric, 200) : undefined, schedule: input?.schedule != null ? line(input.schedule, 120) : undefined, trialRuns } };
+  const dept = input?.dept != null ? (input.dept === "" ? null : DEPT_IDS.includes(input.dept) ? input.dept : false) : undefined;
+  if (dept === false) return bad(`dept — отдел: ${DEPT_IDS.join(", ")} или пусто`);
+  const phase = input?.phase != null ? (input.phase === "" ? null : PHASES.includes(Number(input.phase)) ? Number(input.phase) : false) : undefined;
+  if (phase === false) return bad("phase — фаза 1, 2 или 3, или пусто");
+  const planned = input?.planned === true || input?.planned === "1" || input?.planned === "on";
+  return { ok: true, role: { id, name, kind, reports_to, zone: input?.zone != null ? line(input.zone, 300) : undefined, metric: input?.metric != null ? line(input.metric, 200) : undefined, schedule: input?.schedule != null ? line(input.schedule, 120) : undefined, trialRuns, dept, phase, mode, mentor: input?.mentor != null ? line(input.mentor, 60) : undefined, planned } };
 }
 
 /** Нанять: новая роль с токеном. Токен возвращается один раз и больше нигде не хранится. trial_runs > 0 — испытание. */
@@ -159,13 +190,18 @@ export async function hire(env, input, by) {
   if (!r.reports_to) r.reports_to = all.find((x) => x.kind === "owner")?.id || null; // без начальника в графе не повисеть: по умолчанию — Тёме
   const problem = bossProblem(all, r.id, r.reports_to);
   if (problem) return bad(problem);
-  const token = r.kind === "human" ? null : newToken();
   const at = iso();
+  const mode = r.mode || (r.kind === "human" ? "human" : "agent");
+  if (r.planned) { // в план: без токена, нанимается потом действием activate
+    await insertRole(env, { ...r, mode, state: "planned" }, at).run();
+    return { status: 201, body: { role: await getRole(env, r.id), token: null, by } };
+  }
+  const token = r.kind === "human" ? null : newToken();
   const trial = r.trialRuns > 0 && r.kind !== "human";
   // срок испытания: по одному прогону в день минимум — 3 прогона ≈ неделя с запасом; точная дата снимается вручную
   const trialUntil = trial ? iso(Date.now() + Math.max(r.trialRuns, 1) * 3 * 86_400_000) : null;
-  await env.DB.prepare("INSERT INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, token_hash, state, trial_until, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)")
-    .bind(r.id, r.name, r.kind, r.reports_to ?? null, r.zone || "", r.metric || "", r.schedule || "", token ? await tokenHash(token) : null, trial ? "trial" : "active", trialUntil, at).run();
+  await env.DB.prepare("INSERT INTO team_roles (id, name, kind, reports_to, zone, metric, schedule, token_hash, state, trial_until, created_at, updated_at, dept, phase, mode, mentor) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13, ?14, ?15)")
+    .bind(r.id, r.name, r.kind, r.reports_to ?? null, r.zone || "", r.metric || "", r.schedule || "", token ? await tokenHash(token) : null, trial ? "trial" : "active", trialUntil, at, r.dept ?? null, r.phase ?? null, mode, r.mentor || "").run();
   return { status: 201, body: { role: await getRole(env, r.id), token, by } };
 }
 
@@ -179,6 +215,7 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
     const reason = line(note, 300);
     if (!reason) return bad("Нужна причина паузы: числа и что должно измениться, чтобы вернуть");
     if (role.state === "fired") return bad("Роль уже уволена", 409);
+    if (role.state === "planned") return bad("Роль ещё в плане: паузы не бывает", 409);
     await env.DB.prepare("UPDATE team_roles SET state = 'paused', paused_at = ?, paused_by = ?, pause_note = ?, updated_at = ? WHERE id = ?").bind(at, line(by, 60) || null, reason, at, id).run();
   } else if (action === "resume") {
     if (role.state !== "paused") return bad("Роль не на паузе", 409);
@@ -194,14 +231,24 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
   } else if (action === "confirm") {
     if (role.state !== "trial") return bad("Роль не на испытании", 409);
     await env.DB.prepare("UPDATE team_roles SET state = 'active', trial_until = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
+  } else if (action === "activate") {
+    // нанять роль из плана: агенту и «вместе» — токен (один раз) и испытание, человеку — просто «работает»
+    if (role.state !== "planned") return bad("Роль уже нанята", 409);
+    if (role.kind === "human") { await env.DB.prepare("UPDATE team_roles SET state = 'active', updated_at = ? WHERE id = ?").bind(at, id).run(); return { status: 200, body: { role: await getRole(env, id) } }; }
+    const runs = Math.min(Math.max(Math.round(Number(note) || 3), 0), 20); // note здесь — число прогонов испытания
+    const token = newToken();
+    const trialUntil = runs > 0 ? iso(Date.now() + runs * 3 * 86_400_000) : null;
+    await env.DB.prepare("UPDATE team_roles SET state = ?, trial_until = ?, token_hash = ?, last_seen_at = NULL, updated_at = ? WHERE id = ?").bind(runs > 0 ? "trial" : "active", trialUntil, await tokenHash(token), at, id).run();
+    return { status: 200, body: { role: await getRole(env, id), token } };
   } else if (action === "rotate") {
     if (role.kind === "human") return bad("У людей токена нет");
     if (role.state === "fired") return bad("Роль уволена: нанимайте заново", 409);
+    if (role.state === "planned") return bad("Роль ещё в плане: сначала «нанять»", 409);
     const token = newToken();
     // новый токен — новая история входов: пока роль не вошла по нему, в «Штате» будет «после смены токена входа не было»
     await env.DB.prepare("UPDATE team_roles SET token_hash = ?, updated_at = ?, last_seen_at = NULL WHERE id = ?").bind(await tokenHash(token), at, id).run();
     return { status: 200, body: { role: await getRole(env, id), token } };
-  } else return bad("Действие: pause, resume, fire, confirm, rotate");
+  } else return bad("Действие: pause, resume, fire, confirm, rotate, activate");
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
@@ -222,7 +269,7 @@ export async function updateRole(env, id, input) {
     }
   }
   if (r.kind === "human" && role.kind !== "human" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: людей без токена начальниками не делают — сначала переведите подчинённых");
-  for (const k of ["zone", "metric", "schedule"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
+  for (const k of ["zone", "metric", "schedule", "dept", "phase", "mode", "mentor"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
   if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }
   if (r.kind && role.kind !== "owner" && r.kind !== "owner") { sets.push("kind = ?"); args.push(r.kind); }
   if (!sets.length) return bad("Нечего менять");
@@ -261,6 +308,11 @@ export async function handleTeam(request, env, url, parts) {
     const r = await hire(env, body, body.by);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
+  if (sub === "import") {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const r = await importChart(env, { by: body.by });
+    return json(r.body, r.status);
+  }
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const role = body.token ? await whois(env, body.token) : null;
@@ -278,7 +330,7 @@ export async function handleTeam(request, env, url, parts) {
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json({ error: "Нет такой роли" }, 404);
-  if (["fire", "confirm", "rotate"].includes(action) ? !(actor && actor.kind === "owner") : !mayPause(actor, target, action)) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только тимлиду и работникам" : action === "resume" ? "Снимает паузу только Тёма" : "Нанимать, увольнять, подтверждать испытание и менять токен может только Тёма" }, 403);
+  if (["fire", "confirm", "rotate", "activate"].includes(action) ? !(actor && actor.kind === "owner") : !mayPause(actor, target, action)) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только руководителям отделов и их людям" : action === "resume" ? "Снимает паузу только Тёма" : "Нанимать, увольнять, подтверждать испытание и менять токен может только Тёма" }, 403);
   const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note });
   return json(r.body ?? { error: r.error }, r.status ?? 400);
 }

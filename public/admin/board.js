@@ -189,7 +189,7 @@
   function pickAssignee(task, anchor) {
     openMenu(anchor, [...roles.values()].map((r) => ({ label: r.name, color: r.color, on: r.id === task.assignee, value: r.id })), (id) => {
       if (id === task.assignee) return;
-      quickPlan(task, { assignee: id }, `#${task.id}: исполнитель — ${roles.get(id)?.name || id}`);
+      quickPlan(task, { assignee: id }, `#${task.id}: кому — ${roles.get(id)?.name || id}`);
     });
   }
   function archiveTask(task, reason) {
@@ -224,7 +224,7 @@
     fExpect.value = patch.expect ?? d.expect;
     const known = roles.has(d.assignee) || !d.assignee;
     const fWho = h("select", { required: true },
-      h("option", { value: "", disabled: true, selected: true }, "— выбери исполнителя —"),
+      h("option", { value: "", disabled: true, selected: true }, "— выбери, кому —"),
       !known ? h("option", { value: d.assignee }, `${d.assignee} (нет в штате)`) : null,
       [...roles.values()].map((r) => h("option", { value: r.id }, `${r.name} · ${r.kind}, ${r.role}`)));
     fWho.value = patch.assignee ?? d.assignee;
@@ -248,10 +248,10 @@
     const frm = h("form", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": isNew ? "Новая задача" : `Задача #${d.id}`, novalidate: true },
       h("h2", null, isNew ? "Новая задача" : `Задача #${d.id}`),
       isNew ? fld("Коротко — заголовок карточки", fTitle) : h("div", { class: "kb-fld" }, h("span", null, "Что нужно сделать"), h("div", { class: "ro" }, d.title),
-        h("small", null, "Текст задачи записан в доску и не меняется — правятся план, исполнитель, срок и приоритет. Спор и уточнения — в треде.")),
+        h("small", null, "Текст задачи записан в доску и не меняется — правятся план, адресат, срок и приоритет. Спор и уточнения — в треде.")),
       isNew ? fld("Подробно (необязательно)", fDetails) : (d.details ? h("div", { class: "kb-fld" }, h("span", null, "Подробно"), h("div", { class: "ro" }, d.details)) : null),
       fld("Готово, когда", fExpect),
-      fld("Исполнитель (обязательно)", fWho, !d.assignee && !isNew ? h("small", null, "Исполнитель не назначен — выбери.") : null),
+      fld("Кому (обязательно)", fWho, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
       h("div", { class: "kb-two" }, fld("Приоритет", fPrio), fld("Колонка", fCol)),
       h("div", { class: "kb-two" }, fld("Срок проверки", fDue), isNew ? fld("Теги", fTags) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "ro" }, d.tags.map((t) => `#${t}`).join(" "))) : h("div"))),
       h("div", { class: "kb-two" }, fld("Метрика · база · цель", fMetric), fld("Оценка", fEst)),
@@ -274,7 +274,7 @@
       err.textContent = "";
       const who = fWho.value;
       if (isNew && fTitle.value.trim().length < 3) { err.textContent = "Напиши, что нужно сделать (не короче трёх букв)."; fTitle.focus(); return; }
-      if (!who) { err.textContent = "Выбери исполнителя: задачи без исполнителя на этой доске не бывает."; fWho.focus(); return; }
+      if (!who) { err.textContent = "Выбери, кому: на этой доске у каждой задачи есть адресат"; fWho.focus(); return; }
       save.disabled = true;
       try {
         const col = cols.find((c) => c.id === fCol.value);

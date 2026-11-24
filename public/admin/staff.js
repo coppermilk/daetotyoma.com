@@ -61,7 +61,7 @@
   async function refresh() {
     if (dragged) { stale = true; return; }
     try {
-      const res = await fetch(`${location.pathname}?view=staff`, { credentials: "same-origin", headers: { Accept: "text/html" } });
+      const res = await fetch(`${location.pathname}?${cfg.query || "view=staff"}`, { credentials: "same-origin", headers: { Accept: "text/html" } });
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const next = doc.getElementById("og");

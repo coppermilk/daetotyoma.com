@@ -238,6 +238,7 @@ export async function createNote(env, input, client) {
     if (!note.assignee) return { status: 400, body: { error: "У задачи должен быть исполнитель (assignee): кому по цепочке — ceo → тимлиду, тимлид → работнику — или admin, если это задача Тёме" } };
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
+    if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята: задачу ей не поставить — сначала «нанять» в «Штате»` } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — только тимлиду, тимлид — работникам, остальные — только Тёме (assignee: admin)` } };
     if (target.kind === "owner" && !note.level) note.level = "week"; // задача Тёме без приоритета — «на неделе»; остальным приоритет не обязателен
     const need = planNeeds(note, target.kind);
@@ -338,6 +339,7 @@ export async function setPlan(env, id, body) {
   if (f.assignee !== undefined && f.assignee) {
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
+    if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята` } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»` } };
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }

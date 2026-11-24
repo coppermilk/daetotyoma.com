@@ -78,7 +78,7 @@ test('«Сделано» — принятые за 14 дней; остальны
 test('исполнитель: фильтр по роли и «без исполнителя», счётчики по людям, у карточки всегда видно, кто ответственный', () => {
   const t = [task({ assignee: 'marketer' }), task({ assignee: 'marketer', status: 'doing' }), task({ assignee: 'admin' }), task({ assignee: null }), task({ assignee: 'admin', status: 'approved', updated_at: '2026-11-22T10:00:00Z' })];
   const all = kanban(t, { now: NOW, roles: ROLES });
-  assert.deepEqual(all.people, [{ id: 'marketer', name: 'маркетолог', count: 2 }, { id: 'admin', name: 'Тёма', count: 1 }], 'принятые в нагрузку не входят');
+  assert.deepEqual(all.people, [{ id: 'marketer', name: 'маркетолог', count: 2, dept: null }, { id: 'admin', name: 'Тёма', count: 1, dept: null }], 'принятые в нагрузку не входят');
   assert.equal(all.unassigned, 1);
   const shown = (k) => k.columns.flatMap((c) => c.cards).length;
   assert.deepEqual([shown(kanban(t, { now: NOW, roles: ROLES, who: 'marketer' })), shown(kanban(t, { now: NOW, roles: ROLES, who: 'none' }))], [2, 1]);
@@ -92,11 +92,11 @@ test('старые исполнители словом: «админ» и «Admi
   assert.equal(resolveAssignee('qwerty', R).legacy, 'qwerty');
   assert.deepEqual(resolveAssignee('админ', []), { id: 'админ', legacy: '' }, 'воркер не ответил — не гадаем');
   const k = kanban([task({ assignee: 'админ' }), task({ assignee: 'admin' }), task({ assignee: 'qwerty' })], { now: NOW, roles: R });
-  assert.deepEqual(k.people, [{ id: 'admin', name: 'админ', count: 2 }], 'одна роль — один тег, а не два «админ»');
+  assert.deepEqual(k.people, [{ id: 'admin', name: 'админ', count: 2, dept: null }], 'одна роль — один тег, а не два «админ»');
   assert.equal(k.unassigned, 1);
   assert.equal(kanban([task({ assignee: 'админ' })], { now: NOW, roles: R, who: 'admin' }).columns[0].cards.length, 1);
   const html = kanbanInner({ k, roles: R });
-  assert.ok(html.includes('В задаче записано: qwerty') && html.includes('>назначь исполнителя</summary>') && html.includes('>назначить</button>'));
+  assert.ok(html.includes('В задаче записано: qwerty') && html.includes('>кому?</summary>') && html.includes('>назначить</button>'));
 });
 
 test('смена исполнителя просит недостающий план: у старой задачи нет «готово, когда» — поле обязательно, есть — не спрашиваем', () => {
@@ -133,7 +133,7 @@ test('рендер: заголовок и подробности раздель�
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
   assert.ok(html.includes('data-who="marketer"') && html.includes('kb-dot'), 'чипы исполнителей с цветной меткой');
-  assert.ok(/<summary class="kb-chip"[^>]*title="Исполнитель: маркетолог \(агент,[^"]*">[^<]*<[^>]*>[^<]*<\/[^>]*>маркетолог<\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>назначь исполнителя</summary>'), 'исполнитель на каждой карточке: тег с цветом, только имя (вид — в подсказке)');
+  assert.ok(/<summary class="kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*">[^<]*<[^>]*>[^<]*<\/[^>]*>маркетолог<\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('style="--c:#3fb950"'), 'маркетолог — зелёный, как в образце');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
@@ -339,4 +339,17 @@ test('скрипт доски: внешний файл, роутер отдаё�
   const router = readFileSync(new URL('../functions/admin/[[path]].js', import.meta.url), 'utf8');
   assert.ok(/STATIC = [^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
   assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
+});
+
+test('канбан по отделам: чипы отделов, фильтр ?dept=, роли в плане не назначаются', () => {
+  const R2 = [...ROLES, { id: 'analyst', name: 'Аналитик', kind: 'worker', state: 'active', dept: 'audience', mode: 'agent', reports_to: 'admin' }, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'planned', dept: 'hq', mode: 'agent', reports_to: 'admin' }];
+  const t = [task({ assignee: 'analyst' }), task({ assignee: 'analyst' }), task({ assignee: 'marketer' })];
+  const k = kanban(t, { now: NOW, roles: R2 });
+  assert.deepEqual(k.depts, [{ id: 'audience', name: 'Аудитория', count: 2 }]);
+  assert.equal(kanban(t, { now: NOW, roles: R2, dept: 'audience' }).columns.flatMap((c) => c.cards).length, 2);
+  assert.equal(kanban(t, { now: NOW, roles: R2, dept: 'none' }).columns.flatMap((c) => c.cards).length, 1, 'без отдела — маркетолог');
+  const html = kanbanInner({ k, roles: R2 });
+  assert.ok(html.includes('class="kb-f kb-dept"') && html.includes('href="/admin/dashboard?dept=audience"') && html.includes('Аудитория <span class="n">2</span>'));
+  const cfg = boardConfig({ roles: R2 });
+  assert.ok(cfg.roles.some((r) => r.id === 'analyst' && r.kind === 'агент' && r.role === 'Аудитория') && !cfg.roles.some((r) => r.id === 'strateg'), 'роль в плане не предлагается, подпись чипа — отдел');
 });
