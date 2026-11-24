@@ -4,7 +4,9 @@
 // сколько раз), а не промпты. Решение Тёмы: «агенты должны будить друг друга».
 //
 // Как будит: POST на адрес запуска запланированной задачи (Claude Code routines, API-триггер) с токеном именно этой задачи —
-// токен открывает одну задачу и больше ничего. Адреса и токены — в секрете ROLE_WAKE (JSON: {"<id роли>": {"url": …, "token": …}}).
+// токен открывает одну задачу и больше ничего. Адрес задачи — не секрет и лежит в репозитории (shared/wake.mjs → ROUTINES), токен —
+// секрет воркера на каждую роль отдельно (WAKE_TOKEN_<ID РОЛИ>, имя — tokenVar): добавить роль = одно поле с одним токеном, остальные
+// не трогаются. Прежний секрет ROLE_WAKE (JSON: {"<id роли>": {"url": …, "token": …}}) работает как раньше, токен роли главнее его записи.
 // В тексте запуска — только указатель: событие, номер заметки, ссылка на тред, id роли-автора. Текст заметок в него не попадает:
 // заметки — чужой текст, а не инструкции (регламент team://rules).
 //
@@ -14,6 +16,7 @@
 // «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
 import { listRoles } from "./team.mjs";
+import { ROUTINES, ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, fireUrl, tokenVar } from "../../../shared/wake.mjs";
 
 export const WAKE_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_wakes (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, event TEXT NOT NULL, note_id INTEGER,
@@ -43,9 +46,7 @@ export const EVENT_NAMES = {
 const RANK = ["manual", "task_rejected", "task_assigned", "task_done", "request", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "deferred"];
 const rank = (e) => { const i = RANK.indexOf(e); return i < 0 ? RANK.length : i; };
 
-const ROLE_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение: «для-analyst»
-const FIRE_RE = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[A-Za-z0-9_-]{6,80}\/fire$/;
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
 const WAKEABLE_STATES = new Set(["active", "trial"]);
@@ -53,14 +54,23 @@ const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1),
 
 // ---------- чистые правила ----------
 
-/** Секрет ROLE_WAKE → Map(id роли → { url, token }). Битый JSON, чужой адрес и короткий токен молча отбрасываются. */
+/** Как запускать роли → Map(id роли → { url, token, source }). Два источника:
+ *  1) секрет на роль WAKE_TOKEN_<ID РОЛИ> (shared/wake.mjs → tokenVar) + адрес задачи из репозитория (ROUTINES) — source «secret»;
+ *  2) прежний секрет ROLE_WAKE, JSON {"<id>": {"url", "token"}} — source «json»; для ролей, которых нет в ROUTINES, это единственный путь.
+ *  Токен роли главнее записи JSON. Лишние пробелы и перевод строки вокруг токена секрета отрезаются (при вставке они попадают часто).
+ *  Битый JSON, чужой адрес и короткий токен молча отбрасываются: что именно не принято, видно в блоке «Подключение» карточки роли в «Штате»
+ *  (GET /api/wake → tokens). */
 export function wakeConfig(env) {
-  let raw;
-  try { raw = JSON.parse(String(env?.ROLE_WAKE || "{}")); } catch { return new Map(); }
   const out = new Map();
-  for (const [role, v] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
+  let raw = {};
+  try { const j = JSON.parse(String(env?.ROLE_WAKE || "{}")); if (j && typeof j === "object") raw = j; } catch { /* битый JSON — как будто его нет */ }
+  for (const [role, v] of Object.entries(raw)) {
     const url = String(v?.url ?? ""), token = String(v?.token ?? "");
-    if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token });
+    if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token, source: "json" });
+  }
+  for (const [role, trig] of Object.entries(ROUTINES)) {
+    const url = fireUrl(trig), token = String(env?.[tokenVar(role)] ?? "").trim();
+    if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token, source: "secret" });
   }
   return out;
 }
@@ -193,7 +203,7 @@ async function wakeRole(env, role, evs, o) {
   const summary = evs.map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`).join(", ").slice(0, 160);
   const rec = (state, http, detail) => store.record({ role, event: top.event, note_id: top.note ?? null, at: now, state, http, detail: `${detail}: ${summary}`.slice(0, 220) });
   const entry = cfg.get(role);
-  if (!entry && !dry) return { role, state: "skipped", detail: "для роли нет адреса запуска в ROLE_WAKE" };
+  if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (секрет ${tokenVar(role)}) или адреса (ROUTINES в shared/wake.mjs, либо запись в ROLE_WAKE)` };
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
   // «Отложено» пишется один раз, пока роль не получила сигнал: обход каждые 15 минут не плодит одинаковых строк, а дожимает один раз
@@ -295,16 +305,27 @@ export async function sweep(env, o = {}) {
 
 // ---------- HTTP: GET /api/wake (состояние и журнал), POST /api/wake/<роль> (проверить подключение вручную) ----------
 
+/** Что воркер знает о подключении ролей, без самих токенов: откуда взят токен (секрет роли или ROLE_WAKE), похож ли он на токен запуска
+ *  (префикс платформы; не похож — скорее всего вставили не тот), и чем кончился последний настоящий запуск роли (rows — журнал от новых
+ *  к старым; сухие запуски, отложенные и пропущенные не считаются). Это читает блок «Подключение» карточки роли в «Штате». */
+export function wakeStatus(cfg, rows = []) {
+  const tokens = {}, last_fire = {};
+  for (const [role, e] of cfg) tokens[role] = { source: e.source, shape: e.token.startsWith(FIRE_TOKEN_PREFIX) ? "ok" : "odd" };
+  for (const r of rows) if ((r.state === "sent" || r.state === "failed") && !last_fire[r.role]) last_fire[r.role] = { at: r.at, state: r.state, http: r.http ?? null, event: r.event };
+  return { tokens, last_fire };
+}
+
 export async function handleWake(request, env, url, parts) {
   const cfg = wakeConfig(env), store = d1Store(env);
   if (parts.length === 2 && request.method === "GET") {
-    return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), policy: POLICY, configured: [...cfg.keys()].sort(), recent: await store.recent(50) });
+    const rows = await store.recent(300);
+    return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), policy: POLICY, configured: [...cfg.keys()].sort(), ...wakeStatus(cfg, rows), recent: rows.slice(0, 50) });
   }
   if (parts.length === 3 && request.method === "POST") {
     const role = String(parts[2]).toLowerCase();
     if (!ROLE_ID_RE.test(role)) return json({ error: "id роли: латиница, цифры, дефис" }, 400);
     const res = await dispatch(env, [{ role, event: "manual", note: null, from: "admin", urgent: true }], { manual: true });
-    return json({ result: res[0] || { role, state: "skipped", detail: "будильник не настроен (ROLE_WAKE) и не в сухом режиме" } });
+    return json({ result: res[0] || { role, state: "skipped", detail: `будильник не настроен: нет ни одного токена запуска (секрет ${tokenVar(role)} или ROLE_WAKE) и нет сухого режима` } });
   }
   return json({ error: parts.length > 3 ? "not found" : "method" }, parts.length > 3 ? 404 : 405);
 }

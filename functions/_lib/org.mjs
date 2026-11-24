@@ -8,6 +8,7 @@
 // формы открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
 // (team, team_hire, team_state, team_update, team_import); дерево и права — shared/org.mjs, решает воркер go.
 import { esc, when } from "./html.mjs";
+import { wakeBlock } from "./wake.mjs";
 import { buildTree, bossOptions, defaultBoss, hired, DEPARTMENTS, deptName, MODES, MODE_NAMES, MODE_SHORT, PHASES, RIGHTS, CHART, RETIRED_BY_CHART } from "../../shared/org.mjs";
 import { roleNumbers } from "./team.mjs";
 import { roleColor } from "./kanban.mjs";
@@ -193,7 +194,7 @@ ${roleFields({ dept: near?.dept || head?.dept || "", kind: "worker", mode: "agen
 <p class="muted">Агенту токен покажется один раз; дальше — запланированная задача с готовым промптом. Человеку токен не нужен.</p>`)}`, "hire");
 }
 
-export function rolePanel({ t, roles, base, id }) {
+export function rolePanel({ t, roles, base, id, wake = null }) {
   const departments = t?.departments || DEPARTMENTS;
   const r = roles.find((x) => x.id === id);
   if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
@@ -224,6 +225,9 @@ ${roleFields(r, { editing: true, departments })}
   const token = r.state === "planned" ? "" : r.kind === "human"
     ? '<h3>Токен</h3><p class="muted">У людей токена нет: задачи им ставят на доске, письма на board@ попадают на доску сами.</p>'
     : `<h3>Токен</h3><p class="muted">${r.has_token ? "Токен выдан; в базе только его хэш, показать его снова нельзя." : "Токена нет — роль не сможет писать на доску."}</p>${post(`${base}/team/${esc(r.id)}/rotate`, `<button type="submit" class="kb-btn">${r.has_token ? "новый токен" : "выдать токен"}</button>`, { confirm: r.has_token ? "Старый токен перестанет работать сразу: новый придётся вставить в запланированную задачу роли." : "" })}`;
+  // подключение к будильнику: ссылка на рутину, лампочки, шаги и проверка пуска — здесь же, в карточке; у людей и ролей «в плане» не нужно.
+  // wake — { row, dry } из команды wake для этой роли (null — состояние не получено)
+  const wakeHtml = r.state === "planned" || r.kind === "human" ? "" : wakeBlock({ row: wake?.row || null, id: r.id, base, dry: !!wake?.dry });
   const stateForms = r.state === "planned" ? "" : [
     r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type="submit" class="kb-btn">снять паузу</button>') : r.kind === "human" ? "" : post(`${base}/team/${esc(r.id)}/pause`, '<input name="note" maxlength="300" required placeholder="причина: числа и что должно измениться" aria-label="Причина паузы"><button type="submit" class="kb-btn">пауза</button>', { cls: "og-inline" }),
     r.state === "trial" ? post(`${base}/team/${esc(r.id)}/confirm`, '<button type="submit" class="kb-btn">испытание пройдено</button>') : "",
@@ -231,17 +235,17 @@ ${roleFields(r, { editing: true, departments })}
   const fire = post(`${base}/team/${esc(r.id)}/fire`, `<input name="note" maxlength="300" placeholder="причина (по желанию)" aria-label="Причина"><button type="submit" class="kb-btn danger">${r.state === "planned" ? "убрать из плана" : "расстаться"}</button>`, { confirm: r.state === "planned" ? `Убрать «${r.name}» из плана: роль уйдёт в «расстались»${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}.` : `Расстаться с «${r.name}»: токен погаснет сразу${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}. История задач и подписей останется.`, cls: "og-inline" });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
 ${hireBox}<h3>Карточка</h3>${edit}
-${token}
+${token}${wakeHtml}
 ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}</div>` : ""}${fire}
 <div class="kb-mbtns">${close}${addBtn}</div>`, "role");
 }
 
 /** Секция «Штат» целиком: чипы и граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
-export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", filters = { dept: "", phase: 0, planned: true } }) {
+export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", filters = { dept: "", phase: 0, planned: true }, wake = null }) {
   if (!t) return '<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>';
   const roles = t.roles || [];
   const departments = t.departments || DEPARTMENTS;
-  const panel = add ? hirePanel({ roles, base, boss: add, departments }) : role ? rolePanel({ t, roles, base, id: role }) : "";
+  const panel = add ? hirePanel({ roles, base, boss: add, departments }) : role ? rolePanel({ t, roles, base, id: role, wake }) : "";
   return `<section id="staff" class="og-wrap"><div id="og" data-cfg="${esc(JSON.stringify({ base, query: staffHref("", filters).replace(/^\?/, "").replace(/&amp;/g, "&") }))}">${orgInner(roles, base, filters, departments)}</div>${panel}</section>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
