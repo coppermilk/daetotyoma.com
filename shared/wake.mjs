@@ -6,14 +6,16 @@
 // задачу, показывается один раз и живёт только в Cloudflare: один JSON-файл в секрете WAKE_TOKENS, см. parseTokens). Токен роли для MCP — тоже
 // не здесь: он в окружении задачи.
 //
-// Новая роль в схеме (shared/org.mjs → CHART) = новая запланированная задача `site:<id>` с триггером API и окружением `site:<id>`
-// (claude.ai/code/routines) и строка ниже: тест tests/wake.test.mjs напомнит, если строки нет. У роли, добавленной кнопкой «+ Роль»
-// в «Штате» вне схемы, строки может не быть — тогда блок «Подключение» в карточке так и скажет, а роль не будится, пока строку не добавят сюда.
+// Новая роль = новая запланированная задача `site:<id>` с триггером API и окружением `site:<id>` (claude.ai/code/routines).
+// Её адрес Тёма вписывает в карточке роли в «Штате» (блок «Подключение», поле «Адрес рутины»): он хранится в базе (team_roles.routine) и
+// важнее всего, что написано ниже (решение 24.11.2026: «чтобы это можно было просто в админке менять»). Список ниже — только СТАРТОВЫЕ
+// адреса, как стартовые отделы в shared/org.mjs: пока в карточке адрес не задан, берётся он; пустое поле в карточке возвращает стартовый.
+// Роль из схемы (CHART) без строки ниже тест tests/wake.test.mjs напомнит; роль, заведённая кнопкой «+ Роль», в списке не нужна вовсе.
 
-/** id роли → id запланированной задачи (trig_…). Имя задачи в Claude Code — `site:<id роли>`. */
+/** id роли → СТАРТОВЫЙ id запланированной задачи (trig_…); адрес из карточки роли в базе важнее (routineFor). Имя задачи в Claude Code — `site:<id роли>`. */
 export const ROUTINES = {
-  // Штаб. Задача «Стратег-CEO: недельный обзор» заведена раньше остальных (с расписанием, понедельник 08:47 по Вене): к ней нужно добавить триггер API
-  strateg: "trig_01HWiPUvjocLWY7ntDuJ1YL9",
+  // Штаб. Пустая задача (болванка) с триггером API, как у остальных; прежняя «Стратег-CEO: недельный обзор» (trig_01HWiPUvjocLWY7ntDuJ1YL9) без API-триггера не годилась
+  strateg: "trig_01H3CVrRKAqh9E4gVL7jBNHT",
   fincontrol: "trig_015peygQqZHAxJjDtceCdf69",
   steuerberater: "trig_017MEf8hKrfLUpjodJGEdrjH",
   lawyer: "trig_01RuunYzfJEsieN1VNbx2ReA",
@@ -48,6 +50,28 @@ export const ROUTINES = {
 export const ROLE_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 /** Адрес запуска, который принимает воркер: только платформа Claude Code и только такая форма. */
 export const FIRE_RE = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[A-Za-z0-9_-]{6,80}\/fire$/;
+
+/** Разбор адреса рутины из поля карточки: id `trig_…` или ссылка на страницу задачи (claude.ai/code/routines/trig_…) или на её запуск
+ *  (…/routines/trig_…/fire) → { trig } (trig === null — поле пустое: вернуть стартовый адрес) или { error }. Ничего больше не принимается:
+ *  адрес, по которому воркер потом пошлёт токен, не может быть чужим сервером. */
+export function parseRoutine(input) {
+  const text = String(input ?? "").trim();
+  if (!text) return { trig: null };
+  const m = text.match(/^(?:https:\/\/(?:claude\.ai\/code|api\.anthropic\.com\/v1\/claude_code)\/routines\/)?(trig_[A-Za-z0-9_-]{6,80})(?:\/fire)?\/?(?:[?#].*)?$/);
+  return m ? { trig: m[1] } : { error: "Адрес рутины: id вида trig_… или ссылка на неё (claude.ai/code/routines/trig_…); пустое поле — стартовый адрес" };
+}
+/** Адрес рутины роли: из карточки (база: role.routine) или стартовый (ROUTINES) → { trig, source: "card" | "start" | null }. */
+export function routineFor(role) {
+  const id = String(role?.id ?? role ?? "").toLowerCase();
+  if (role?.routine) return { trig: role.routine, source: "card" };
+  return Object.hasOwn(ROUTINES, id) ? { trig: ROUTINES[id], source: "start" } : { trig: null, source: null };
+}
+/** Все известные адреса → Map(id роли → trig): стартовые из ROUTINES, поверх них адреса из карточек (roles — строки базы с полем routine). */
+export function routineMap(roles = []) {
+  const out = new Map(Object.entries(ROUTINES));
+  for (const r of roles) if (r?.id && r.routine) out.set(r.id, r.routine);
+  return out;
+}
 
 /** Адрес запуска (POST с токеном задачи). */
 export const fireUrl = (trig) => `https://api.anthropic.com/v1/claude_code/routines/${trig}/fire`;

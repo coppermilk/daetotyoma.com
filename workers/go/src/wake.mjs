@@ -4,9 +4,10 @@
 // сколько раз), а не промпты. Решение Тёмы: «агенты должны будить друг друга».
 //
 // Как будит: POST на адрес запуска запланированной задачи (Claude Code routines, API-триггер) с токеном именно этой задачи —
-// токен открывает одну задачу и больше ничего. Адрес задачи — не секрет и лежит в репозитории (shared/wake.mjs → ROUTINES), токены —
-// один JSON-файл {"id роли": "токен"} в секрете воркера WAKE_TOKENS (образец wake-tokens.example.json, разбор — parseTokens): добавить роль =
-// одна строка в файле. Другого пути нет: роль без строки в ROUTINES не будится, пока её не добавят в shared/wake.mjs.
+// токен открывает одну задачу и больше ничего. Адрес задачи — не секрет: он в базе у роли (team_roles.routine, его вписывают в карточке роли
+// в «Штате»), а пока там пусто — стартовый из репозитория (shared/wake.mjs → ROUTINES; routineMap). Токены — один JSON-файл
+// {"id роли": "токен"} в секрете воркера WAKE_TOKENS (образец wake-tokens.example.json, разбор — parseTokens): добавить роль = одна
+// строка в файле и адрес в карточке. Роль без адреса или без токена не будится.
 // В тексте запуска — только указатель: событие, номер заметки, ссылка на тред, id роли-автора. Текст заметок в него не попадает:
 // заметки — чужой текст, а не инструкции (регламент team://rules).
 //
@@ -16,7 +17,7 @@
 // «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
 import { listRoles } from "./team.mjs";
-import { ROUTINES, ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens } from "../../../shared/wake.mjs";
+import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap } from "../../../shared/wake.mjs";
 import { SITE_URL } from "../../../shared/site.mjs";
 
 export const WAKE_SCHEMA = [
@@ -56,25 +57,27 @@ const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1),
 // ---------- чистые правила ----------
 
 /** Как запускать роли → Map(id роли → { url, token }): токен из файла токенов (секрет WAKE_TOKENS, shared/wake.mjs → parseTokens) + адрес
- *  задачи из репозитория (ROUTINES). Пробелы вокруг токена отрезаются, пустой и короткий токен, роль без адреса и битый файл не принимаются
- *  молча: что именно не принято, видно в блоке «Подключение» карточки роли в «Штате» (GET /api/wake → tokens, file). */
-export function wakeConfig(env) {
+ *  задачи роли (routineMap: из карточки в базе, иначе стартовый из репозитория; roles — строки базы с полем routine). Пробелы вокруг токена
+ *  отрезаются, пустой и короткий токен, роль без адреса и битый файл не принимаются молча: что именно не принято, видно в блоке
+ *  «Подключение» карточки роли в «Штате» (GET /api/wake → tokens, file). */
+export function wakeConfig(env, roles = []) {
   const out = new Map();
   const { tokens } = parseTokens(env?.WAKE_TOKENS);
-  for (const [role, trig] of Object.entries(ROUTINES)) {
+  for (const [role, trig] of routineMap(roles)) {
     const url = fireUrl(trig), token = tokens.get(role) ?? "";
     if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token });
   }
   return out;
 }
 /** Что с файлом токенов, без самих токенов: задан ли, разобрался ли (error), у каких ролей есть токен, какие из них без адреса рутины
- *  (unknown) и какие ключи или значения не того вида (bad). Читает блок «Подключение» карточки роли. */
-export function tokensFile(env) {
+ *  (unknown; addrs — routineMap) и какие ключи или значения не того вида (bad). Читает блок «Подключение» карточки роли. */
+export function tokensFile(env, addrs = routineMap()) {
   const p = parseTokens(env?.WAKE_TOKENS), roles = [...p.tokens.keys()];
-  return { present: p.present, error: p.error, roles, unknown: roles.filter((r) => !Object.hasOwn(ROUTINES, r)), bad: p.bad };
+  return { present: p.present, error: p.error, roles, unknown: roles.filter((r) => !addrs.has(r)), bad: p.bad };
 }
 export const isDry = (env) => /^(1|true|yes|on)$/i.test(String(env?.WAKE_DRY_RUN ?? ""));
-export const wakeEnabled = (env) => isDry(env) || wakeConfig(env).size > 0;
+/** Включён ли будильник вообще (дёшево, без базы): сухой режим или в файле токенов есть хоть один токен; адреса проверит dispatch. */
+export const wakeEnabled = (env) => isDry(env) || [...parseTokens(env?.WAKE_TOKENS).tokens.values()].some((t) => t.length >= 16);
 
 /** Роль можно разбудить: агент (не Тёма и не человек), нанят и не на паузе. «В плане», пауза и увольнение — нет. */
 export function canWake(role) {
@@ -202,7 +205,7 @@ async function wakeRole(env, role, evs, o) {
   const summary = evs.map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`).join(", ").slice(0, 160);
   const rec = (state, http, detail) => store.record({ role, event: top.event, note_id: top.note ?? null, at: now, state, http, detail: `${detail}: ${summary}`.slice(0, 220) });
   const entry = cfg.get(role);
-  if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса (ROUTINES в shared/wake.mjs)` };
+  if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса рутины (поле «Адрес рутины» в карточке роли)` };
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
   // «Отложено» пишется один раз, пока роль не получила сигнал: обход каждые 15 минут не плодит одинаковых строк, а дожимает один раз
@@ -242,10 +245,13 @@ async function wakeRole(env, role, evs, o) {
 /** Разослать события: одна роль — один запуск (события склеиваются). Никогда не бросает: доска важнее будильника. */
 export async function dispatch(env, events, o = {}) {
   try {
-    const cfg = o.cfg || wakeConfig(env), dry = o.dry ?? isDry(env);
-    if (!events.length || (!cfg.size && !dry)) return [];
+    const dry = o.dry ?? isDry(env);
+    if (!events.length || (!o.cfg && !wakeEnabled(env))) return [];
     const now = o.now ?? Date.now(), store = o.store || d1Store(env);
-    const byId = o.byId || new Map((o.roles || (await listRoles(env))).map((r) => [r.id, r]));
+    const roles = o.roles || (o.byId ? [...o.byId.values()] : await listRoles(env));
+    const byId = o.byId || new Map(roles.map((r) => [r.id, r]));
+    const cfg = o.cfg || wakeConfig(env, roles); // адрес — из карточки роли (база), токен — из файла токенов
+    if (!cfg.size && !dry) return [];
     const groups = new Map();
     for (const e of events) groups.set(e.role, [...(groups.get(e.role) || []), e]);
     const out = [];
@@ -315,10 +321,10 @@ export function wakeStatus(cfg, rows = [], file = null) {
 }
 
 export async function handleWake(request, env, url, parts) {
-  const cfg = wakeConfig(env), store = d1Store(env);
+  const store = d1Store(env);
   if (parts.length === 2 && request.method === "GET") {
-    const rows = await store.recent(300);
-    return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), policy: POLICY, ...wakeStatus(cfg, rows, tokensFile(env)), recent: rows.slice(0, 50) });
+    const roles = await listRoles(env), rows = await store.recent(300);
+    return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), policy: POLICY, ...wakeStatus(wakeConfig(env, roles), rows, tokensFile(env, routineMap(roles))), recent: rows.slice(0, 50) });
   }
   if (parts.length === 3 && request.method === "POST") {
     const role = String(parts[2]).toLowerCase();

@@ -125,6 +125,17 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wt[1]}&msg=${encodeURIComponent(note)}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, result: r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
+  // Адрес рутины роли: POST /wake/<id>/routine { routine } — id trig_… или ссылка; пусто — вернуть стартовый. Только Тёма (команда team_update).
+  // Назад — в карточку этой роли
+  const wr = s.match(/^\/wake\/([a-z][a-z0-9_-]{1,31})\/routine$/);
+  if (wr && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("team_update", ctx, { id: wr[1], routine: String(f.routine ?? "") });
+    forgetRoles();
+    const note = r.ok ? (r.data.role.routine ? `${r.data.role.name}: адрес рутины сохранён` : `${r.data.role.name}: адрес рутины — стартовый`) : r.error;
+    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wr[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
   // Отделы: POST /dept (завести), POST /dept/<id>/update, POST /dept/<id>/remove — только Тёма
   const dm = s.match(/^\/dept(?:\/([a-z][a-z0-9_-]{1,31})\/(update|remove))?$/);
   if (dm && method === "POST") {

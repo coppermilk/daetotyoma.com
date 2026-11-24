@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, setStatus, setPlan } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
 import { WAKE_SCHEMA, wakeAfter, sweep, handleWake } from '../workers/go/src/wake.mjs';
+import { updateRole, getRole } from '../workers/go/src/team.mjs';
 import { ROUTINES, TOKENS_VAR } from '../shared/wake.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
@@ -203,5 +204,40 @@ test('отдел → отдел через руководителей: зада�
     await wipe(); t.calls.length = 0;
     wakeAfter(t.ctx, env, { action: 'status', body: { status: 'approved', actor_id: 'director' }, result: ok }); await t.settle();
     assert.deepEqual(woken(t.calls), [], 'приняли — поставивший сам и принимал, будить некого');
+  } finally { t.restore(); }
+});
+
+test('адрес рутины меняется в карточке роли: новый адрес сразу действует, пусто — вернуть стартовый, кривой не принимается', { skip }, async () => {
+  const NEW = 'trig_01NEWNEWNEWNEWNEWNEWNEWN';
+  const env = await freshEnv(), t = rig();
+  try {
+    const manual = async (role) => { const r = await handleWake(new Request(`https://go.test/api/wake/${role}`, { method: 'POST' }), env, new URL(`https://go.test/api/wake/${role}`), ['api', 'wake', role]); return (await r.json()).result; };
+    assert.equal((await manual('director')).state, 'sent'); assert.deepEqual(woken(t.calls), ['dir000'], 'сначала — стартовый адрес из репозитория');
+    const wipe = () => env.DB.prepare('DELETE FROM board_wakes').run();
+    // ссылка из адресной строки принимается и сохраняется id
+    let u = await updateRole(env, 'director', { routine: `https://claude.ai/code/routines/${NEW}` });
+    assert.equal(u.status, 200, u.body?.error); assert.equal(u.body.role.routine, NEW);
+    assert.equal((await getRole(env, 'director')).routine, NEW);
+    await wipe(); t.calls.length = 0;
+    assert.equal((await manual('director')).state, 'sent'); assert.deepEqual(woken(t.calls), [NEW.slice(5)], 'будится уже новая рутина, без деплоя');
+    // тот же адрес второй раз — не ошибка
+    u = await updateRole(env, 'director', { routine: NEW }); assert.equal(u.status, 200);
+    // кривой адрес: отказ, прежний остаётся
+    u = await updateRole(env, 'director', { routine: 'https://evil.example/routines/' + NEW });
+    assert.equal(u.status, 400); assert.match(u.body.error, /Адрес рутины/); assert.equal((await getRole(env, 'director')).routine, NEW);
+    // GET /api/wake: токены есть, самих адресов и токенов в ответе нет
+    const j = await (await handleWake(new Request('https://go.test/api/wake'), env, new URL('https://go.test/api/wake'), ['api', 'wake'])).json();
+    assert.equal(j.tokens.director.shape, 'ok'); assert.ok(!JSON.stringify(j).includes('sk-ant-'));
+    // пусто — стартовый адрес
+    u = await updateRole(env, 'director', { routine: '' }); assert.equal(u.status, 200); assert.equal(u.body.role.routine, null);
+    await wipe(); t.calls.length = 0;
+    assert.equal((await manual('director')).state, 'sent'); assert.deepEqual(woken(t.calls), ['dir000']);
+    // у роли нет адреса нигде — не будится, причина названа
+    await updateRole(env, 'growth', { routine: NEW });
+    const old = ROUTINES.growth; delete ROUTINES.growth;
+    try {
+      await updateRole(env, 'growth', { routine: '' });
+      const res = await manual('growth'); assert.equal(res.state, 'skipped'); assert.match(res.detail, /Адрес рутины/);
+    } finally { ROUTINES.growth = old; }
   } finally { t.restore(); }
 });

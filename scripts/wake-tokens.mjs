@@ -17,7 +17,7 @@ let data = {};
 try { data = JSON.parse(raw); } catch { /* уже разобран выше */ }
 const state = (role) => {
   const v = data[role];
-  if (!Object.hasOwn(ROUTINES, role)) return "нет рутины в shared/wake.mjs — не будет будить";
+  if (!Object.hasOwn(ROUTINES, role)) return "нет стартового адреса в shared/wake.mjs — будет будить, только если адрес роли задан в её карточке в «Штате»";
   if (typeof v !== "string") return "пропущена";
   const t = v.trim();
   if (!t) return "пусто (токен ещё не вписан)";
@@ -29,7 +29,7 @@ let ok = 0, problems = 0;
 for (const role of roles) {
   const st = state(role);
   if (st === "ок") ok++;
-  else if (!/^(пусто|пропущена)/.test(st)) problems++;
+  else if (!/^(пусто|пропущена|нет стартового)/.test(st)) problems++; // роль вне стартового списка — не ошибка: адрес мог быть задан в админке
   if (Object.hasOwn(data, role) || st !== "пропущена") console.log(`${role.padEnd(18)} ${st}`);
 }
 for (const b of p.bad) { problems++; console.log(`${String(b).padEnd(18)} ключ или значение не того вида (нужна строка)`); }

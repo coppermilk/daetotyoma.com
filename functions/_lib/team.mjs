@@ -4,7 +4,7 @@
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 import { RIGHTS, deptName } from "../../shared/org.mjs";
-import { ROUTINES, routinePage, envName } from "../../shared/wake.mjs";
+import { routineFor, routinePage, envName } from "../../shared/wake.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 
 export const TZ = "Europe/Vienna";
@@ -121,8 +121,8 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 <p class="card"><b>Токен показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый токен» в карточке роли.</p>
 <pre class="card">${esc(token)}</pre>
 <h2>Куда его положить</h2>
-<ol>${ROUTINES[role.id]
-    ? `<li>Запланированная задача роли уже заведена: <a href="${routinePage(ROUTINES[role.id])}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>, окружение у неё <code>${esc(envName(role.id))}</code>. Расписание, зона и метрика — в промпте задачи (сайт их не хранит).</li>`
+<ol>${routineFor(role).trig
+    ? `<li>Запланированная задача роли уже заведена: <a href="${routinePage(routineFor(role).trig)}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>, окружение у неё <code>${esc(envName(role.id))}</code>. Расписание, зона и метрика — в промпте задачи (сайт их не хранит).</li>`
     : "<li>Создать запланированную задачу для этой роли; расписание, зона и метрика — в промпте задачи (сайт их не хранит).</li>"}
 <li>В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — токен выше (только токен, без слова Bearer). Заодно разрешить этому окружению сеть до daetotyoma.com.</li>
 <li>Промпт задачи (можно как есть):</li></ol>

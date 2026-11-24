@@ -227,7 +227,7 @@ ${roleFields(r, { editing: true, departments })}
     : `<h3>Токен</h3><p class="muted">${r.has_token ? "Токен выдан; в базе только его хэш, показать его снова нельзя." : "Токена нет — роль не сможет писать на доску."}</p>${post(`${base}/team/${esc(r.id)}/rotate`, `<button type="submit" class="kb-btn">${r.has_token ? "новый токен" : "выдать токен"}</button>`, { confirm: r.has_token ? "Старый токен перестанет работать сразу: новый придётся вставить в запланированную задачу роли." : "" })}`;
   // подключение к будильнику: ссылка на рутину, лампочки, шаги и проверка пуска — здесь же, в карточке; у людей и ролей «в плане» не нужно.
   // wake — { row, dry } из команды wake для этой роли (null — состояние не получено)
-  const wakeHtml = r.state === "planned" || r.kind === "human" ? "" : wakeBlock({ row: wake?.row || null, id: r.id, base, dry: !!wake?.dry });
+  const wakeHtml = r.state === "planned" || r.kind === "human" ? "" : wakeBlock({ row: wake?.row || null, id: r.id, base, dry: !!wake?.dry, routine: r.routine || null });
   const stateForms = r.state === "planned" ? "" : [
     r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type="submit" class="kb-btn">снять паузу</button>') : r.kind === "human" ? "" : post(`${base}/team/${esc(r.id)}/pause`, '<input name="note" maxlength="300" required placeholder="причина: числа и что должно измениться" aria-label="Причина паузы"><button type="submit" class="kb-btn">пауза</button>', { cls: "og-inline" }),
     r.state === "trial" ? post(`${base}/team/${esc(r.id)}/confirm`, '<button type="submit" class="kb-btn">испытание пройдено</button>') : "",

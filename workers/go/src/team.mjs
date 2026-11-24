@@ -7,6 +7,7 @@
 
 import { estimateParts } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
+import { parseRoutine } from "../../../shared/wake.mjs";
 import { bossProblem, headProblem, buildTree, defaultBoss, DEPARTMENTS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
@@ -21,8 +22,9 @@ export const TEAM_SCHEMA = [
 ];
 /** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену;
  *  dept, phase, mode — схема команды по отделам (24.11.2026): отдел, фаза Ф1–Ф3, кто делает (agent | human | mixed); колонка mentor
- *  осталась в базе пустой — «чей метод» на сайте убран (24.11.2026: это дело промптов). */
-export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "mode TEXT", "mentor TEXT"];
+ *  осталась в базе пустой — «чей метод» на сайте убран (24.11.2026: это дело промптов); routine — адрес запланированной задачи роли
+ *  (trig_…), вписанный в карточке: важнее стартового из shared/wake.mjs, пусто — берётся стартовый. */
+export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "mode TEXT", "mentor TEXT", "routine TEXT"];
 
 /** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
  *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник. */
@@ -65,7 +67,7 @@ const shape = (r) => r && ({
   id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null,
   dept: r.dept ?? null, phase: r.phase ?? null, mode: r.mode || (r.kind === "human" || r.kind === "owner" ? "human" : "agent"),
   has_token: !!r.token_hash, state: r.state, trial_until: r.trial_until ?? null, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
-  last_seen_at: r.last_seen_at ?? null, created_at: r.created_at, updated_at: r.updated_at,
+  last_seen_at: r.last_seen_at ?? null, routine: r.routine ?? null, created_at: r.created_at, updated_at: r.updated_at,
 });
 
 // ---------- отделы ----------
@@ -255,7 +257,10 @@ export function validateRole(input, { existing = false } = {}) {
   const phase = input?.phase != null ? (input.phase === "" ? null : PHASES.includes(Number(input.phase)) ? Number(input.phase) : false) : undefined;
   if (phase === false) return bad("phase — фаза 1, 2 или 3, или пусто");
   const planned = input?.planned === true || input?.planned === "1" || input?.planned === "on";
-  return { ok: true, role: { id, name, kind, reports_to, trialRuns, dept, phase, mode, planned } };
+  // адрес рутины из карточки: trig_… или ссылка; пусто (null) — вернуть стартовый адрес из shared/wake.mjs; не передан — не трогать
+  let routine;
+  if (input?.routine !== undefined) { const pr = parseRoutine(input.routine); if (pr.error) return bad(pr.error); routine = pr.trig; }
+  return { ok: true, role: { id, name, kind, reports_to, trialRuns, dept, phase, mode, planned, routine } };
 }
 
 /** Нанять: новая роль с токеном. Токен возвращается один раз и больше нигде не хранится. trial_runs > 0 — испытание. */
@@ -362,9 +367,10 @@ export async function updateRole(env, id, input) {
   }
   if (r.kind === "human" && role.kind !== "human" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: людей без токена начальниками не делают — сначала переведите подчинённых");
   for (const k of ["dept", "phase", "mode"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
+  if (r.routine !== undefined && r.routine !== (role.routine ?? null)) { sets.push("routine = ?"); args.push(r.routine); }
   if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }
   if (r.kind && role.kind !== "owner" && r.kind !== "owner") { sets.push("kind = ?"); args.push(r.kind); }
-  if (!sets.length) return bad("Нечего менять");
+  if (!sets.length) return r.routine !== undefined ? { status: 200, body: { role } } : bad("Нечего менять"); // тот же адрес рутины второй раз — не ошибка
   sets.push("updated_at = ?"); args.push(iso());
   await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   return { status: 200, body: { role: await getRole(env, id) } };

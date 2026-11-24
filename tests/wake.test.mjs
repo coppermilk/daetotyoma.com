@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { wakeConfig, canWake, acceptorOf, eventsFor, wakeText, quietNow, dispatch, sweep, memoryStore, wakeEnabled, isDry, POLICY } from '../workers/go/src/wake.mjs';
-import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR } from '../shared/wake.mjs';
+import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR, routineMap } from '../shared/wake.mjs';
 
 const TOK = (c = 'a') => 'sk-ant-oat01-' + c.repeat(24);
 // Роли этого теста — не из схемы команды: даём им рутины в реестре (каждый тестовый файл живёт в своём процессе) и токены запуска секретами
@@ -254,4 +254,16 @@ test('wakeStatus: есть ли токен и похож ли он на токе
   assert.deepEqual(s.tokens, { analyst: { shape: 'ok' }, smm: { shape: 'odd' } });
   assert.deepEqual(s.last_fire, { analyst: { at: 8, state: 'failed', http: 401, event: 'manual' } }, 'берётся самая новая настоящая запись, сухая и отложенная не считаются');
   assert.ok(!JSON.stringify(s).includes(TOK('a')), 'токен не уходит в ответ');
+});
+
+test('wakeConfig(env, roles): адрес из карточки роли важнее стартового; роль вне списка с адресом в карточке будится; без токена — нет', () => {
+  const NEW = 'trig_01NEWNEWNEWNEWNEWNEWNEWN';
+  const env = file({ ceo: TOK('c'), 'brand-new': TOK('n'), dev: '' });
+  const cfg = wakeConfig(env, [{ id: 'ceo', routine: NEW }, { id: 'brand-new', routine: NEW }, { id: 'dev', routine: NEW }]);
+  assert.equal(cfg.get('ceo').url, fireUrl(NEW), 'карточка важнее стартового адреса');
+  assert.equal(cfg.get('brand-new').url, fireUrl(NEW), 'роли нет в shared/wake.mjs — адрес из карточки');
+  assert.ok(!cfg.has('dev'), 'пустой токен — не будить');
+  assert.equal(wakeConfig(env).get('ceo').url, fireUrl(ROUTINES.ceo), 'без ролей из базы — стартовый список');
+  assert.deepEqual(tokensFile(env, routineMap([{ id: 'brand-new', routine: NEW }])).unknown, [], 'токен роли с адресом из карточки — не «лишний»');
+  assert.deepEqual(tokensFile(env).unknown, ['brand-new'], 'без адреса в карточке такая роль в файле лишняя');
 });

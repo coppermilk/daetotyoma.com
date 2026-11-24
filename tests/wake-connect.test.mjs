@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { ROUTINES, FIRE_RE, ROLE_ID_RE, fireUrl, routinePage, TOKENS_VAR, envName } from '../shared/wake.mjs';
+import { ROUTINES, FIRE_RE, ROLE_ID_RE, fireUrl, routinePage, TOKENS_VAR, envName, parseRoutine, routineFor, routineMap } from '../shared/wake.mjs';
 import { CHART } from '../shared/org.mjs';
 import { wakeRows, nextStep, wakeBlock } from '../functions/_lib/wake.mjs';
 import { COMMANDS, command } from '../functions/_lib/commands.mjs';
@@ -76,7 +76,7 @@ test('wakeRows: воркер не ответил — токен и пуск «н
   const dead = one(role('analyst'), null);
   assert.equal(dead.lamps.token, 'unknown'); assert.equal(dead.lamps.fire, 'unknown'); assert.equal(dead.ready, false);
   const custom = one(role('custom-role'), wake());
-  assert.equal(custom.routine_url, null); assert.equal(custom.lamps.address, 'none'); assert.match(custom.next, /shared\/wake\.mjs/);
+  assert.equal(custom.routine_url, null); assert.equal(custom.lamps.address, 'none'); assert.match(custom.next, /Адрес рутины/);
   // старый воркер без поля tokens: признаки токена и пуска «неизвестно», а не «есть»
   assert.equal(one(role('analyst'), { dry: false }).lamps.token, 'unknown');
 });
@@ -163,8 +163,60 @@ test('npm run wake:tokens: образец проходит (ничего не в
     const good = run('good.json', JSON.stringify({ strateg: SECRET, lawyer: '' }));
     assert.equal(good.code, 0); assert.match(good.out, /токенов принято: 1 из/); assert.ok(!good.out.includes(SECRET), 'токен не печатается');
     const odd = run('odd.json', JSON.stringify({ strateg: 'x'.repeat(30), nobody: SECRET }));
-    assert.equal(odd.code, 1); assert.match(odd.out, /странный/); assert.match(odd.out, /нет рутины/); assert.ok(!odd.out.includes(SECRET));
+    assert.equal(odd.code, 1); assert.match(odd.out, /странный/); assert.match(odd.out, /нет стартового адреса/); assert.ok(!odd.out.includes(SECRET));
     const broken = run('broken.json', '{ "strateg": "x", }');
     assert.equal(broken.code, 1); assert.match(broken.out, /не принят/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+// ---------- адрес рутины правится в админке (решение 24.11.2026): карточка в базе важнее стартового списка ----------
+const NEW = 'trig_01NEWNEWNEWNEWNEWNEWNEWN';
+
+test('parseRoutine: id или ссылка на рутину; пусто — вернуть стартовый; чужие сайты и мусор не принимаются', () => {
+  assert.deepEqual(parseRoutine(NEW), { trig: NEW });
+  assert.deepEqual(parseRoutine(`  https://claude.ai/code/routines/${NEW}?x=1 `), { trig: NEW });
+  assert.deepEqual(parseRoutine(`https://api.anthropic.com/v1/claude_code/routines/${NEW}/fire`), { trig: NEW });
+  assert.deepEqual(parseRoutine(''), { trig: null }); assert.deepEqual(parseRoutine(undefined), { trig: null });
+  for (const bad of ['https://evil.example/routines/' + NEW, `http://claude.ai/code/routines/${NEW}`, 'trig_x', 'routine 123', `${NEW} && curl`, `https://claude.ai/code/routines/${NEW}/../x`]) {
+    assert.ok(parseRoutine(bad).error, `${bad} → ошибка`);
+  }
+  assert.match(fireUrl(parseRoutine(NEW).trig), FIRE_RE, 'принятый адрес всегда укладывается в то, что примет воркер');
+});
+
+test('routineFor и routineMap: адрес из карточки важнее стартового, пусто — стартовый, роль вне списка с адресом в карточке — тоже есть', () => {
+  assert.deepEqual(routineFor({ id: 'analyst' }), { trig: ROUTINES.analyst, source: 'start' });
+  assert.deepEqual(routineFor({ id: 'analyst', routine: NEW }), { trig: NEW, source: 'card' });
+  assert.deepEqual(routineFor({ id: 'brand-new', routine: NEW }), { trig: NEW, source: 'card' });
+  assert.deepEqual(routineFor({ id: 'brand-new' }), { trig: null, source: null });
+  const m = routineMap([{ id: 'analyst', routine: NEW }, { id: 'brand-new', routine: NEW }, { id: 'smm', routine: null }]);
+  assert.equal(m.get('analyst'), NEW); assert.equal(m.get('brand-new'), NEW); assert.equal(m.get('smm'), ROUTINES.smm);
+  assert.equal(ROUTINES.analyst === NEW, false, 'карта не портит стартовый список');
+});
+
+test('wakeRows и блок «Подключение»: источник адреса виден, поле «Адрес рутины» ведёт на сохранение и без токенов', () => {
+  const start = one(role('analyst'), wake());
+  assert.equal(start.routine, ROUTINES.analyst); assert.equal(start.routine_source, 'start'); assert.equal(start.routine_card, null);
+  const card = one(role('analyst', { routine: NEW }), wake());
+  assert.equal(card.routine, NEW); assert.equal(card.routine_source, 'card'); assert.equal(card.routine_url, `https://claude.ai/code/routines/${NEW}`);
+  const fresh = one(role('brand-new', { routine: NEW }), wake());
+  assert.equal(fresh.lamps.address, 'ok', 'роль вне схемы с адресом из карточки — адрес есть');
+  const html = wakeBlock({ row: card, id: 'analyst', base: '/admin/dashboard' });
+  assert.ok(html.includes('action="/admin/dashboard/wake/analyst/routine"') && html.includes('name="routine"') && html.includes(`value="${NEW}"`), 'форма и текущий адрес');
+  assert.match(html, /задан в этой карточке/); assert.match(html, /Пустое поле — вернуть стартовый/);
+  const html2 = wakeBlock({ row: start, id: 'analyst', base: '/admin/dashboard' });
+  assert.match(html2, /стартовый, из репозитория/); assert.ok(html2.includes(`placeholder="${ROUTINES.analyst}"`) && html2.includes('value=""'));
+  assert.ok(!html.includes('<script') && !/\son[a-z]+=/.test(html), 'без скриптов и обработчиков в атрибутах (CSP)');
+  assert.ok(!html.includes('sk-ant-'), 'токенов в форме нет');
+  assert.match(wakeBlock({ row: null, id: 'brand-new', routine: NEW }), new RegExp(`routines/${NEW}`), 'без состояния ссылка берётся из карточки');
+  const evil = one(role('analyst', { routine: 'trig_"><img src=x>' }), wake());
+  assert.ok(!wakeBlock({ row: evil, id: 'analyst' }).includes('<img'), 'чужое значение экранируется');
+});
+
+test('карточка роли и окно токена берут адрес из карточки; команда team_update знает поле routine', () => {
+  const roles = [role('admin', { kind: 'owner', mode: 'human', has_token: false }), role('analyst', { reports_to: 'admin', routine: NEW })];
+  const html = rolePanel({ t: { roles, departments: [], days: 30 }, roles, base: '/admin/dashboard', id: 'analyst', wake: { row: one(roles[1], wake()), dry: false } });
+  assert.ok(html.includes(`routines/${NEW}`) && html.includes('/admin/dashboard/wake/analyst/routine'));
+  assert.ok(tokenHtml({ role: { id: 'brand-new', name: 'Новая', kind: 'worker', routine: NEW }, token: 'dt_x' }).includes(`routines/${NEW}`));
+  assert.ok('routine' in command('team_update').input.properties);
+  assert.match(command('team_update').description, /routine/);
 });

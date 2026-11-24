@@ -640,8 +640,8 @@ export const COMMANDS = [
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin",
-    description: "Поправить карточку роли (только Тёма): название name, кому подчиняется reports_to (нанятая роль, не человек; круга не бывает), отдел dept, фаза phase, кто делает mode, права leads/controls (или явный kind). Зона, метрика и расписание — в промпте задачи роли, не на сайте.",
-    input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string" }, dept: { type: "string", enum: ["hq", "revenue", "audience", "content", "site", ""] }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"] }, leads: { type: "boolean" }, controls: { type: "boolean" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"] } } },
+    description: "Поправить карточку роли (только Тёма): название name, кому подчиняется reports_to (нанятая роль, не человек; круга не бывает), отдел dept, фаза phase, кто делает mode, права leads/controls (или явный kind), адрес запланированной задачи роли routine (id trig_… или ссылка на неё; пустая строка — вернуть стартовый адрес из репозитория). Зона, метрика и расписание — в промпте задачи роли, не на сайте.",
+    input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string" }, dept: { type: "string", enum: ["hq", "revenue", "audience", "content", "site", ""] }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"] }, leads: { type: "boolean" }, controls: { type: "boolean" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"] }, routine: { type: "string", description: "адрес рутины роли: trig_… или ссылка claude.ai/code/routines/trig_…; пусто — стартовый" } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Карточку роли меняет только Тёма");
       const id = String(input.id || "").trim().toLowerCase();
