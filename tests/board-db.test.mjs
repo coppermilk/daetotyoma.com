@@ -32,7 +32,7 @@ async function freshEnv() {
     { id: 'ceo', name: 'ceo', kind: 'ceo', reports_to: 'admin', mode: 'agent', trial_runs: 0 },
     { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', mode: 'agent', trial_runs: 0 },
     { id: 'marketer', name: 'маркетолог', kind: 'worker', reports_to: 'director', mode: 'agent', trial_runs: 0 },
-    { id: 'security', name: 'безопасник', kind: 'controller', reports_to: 'admin', mode: 'agent', trial_runs: 0 },
+    { id: 'security', name: 'охрана', kind: 'controller', reports_to: 'admin', mode: 'agent', trial_runs: 0 }, // «Безопасник» занят схемой: подписи сравниваются без учёта регистра
   ]) { const h = await hire(env, r, 'тест'); if (h.status !== 201) throw new Error(`hire ${r.id}: ${h.body?.error}`); }
   return env;
 }
