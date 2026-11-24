@@ -41,7 +41,7 @@
 - Custom domain `social.daetotyoma.com`; binding KV `SOCIAL` → `daetotyoma-social` (токены, фиды, история — **не трогать**).
 - Кроны `0,10,20 3 * * *`, `*/5 15-20 * * 1,4`, `0 * * * *` — лимит бесплатного плана 5 кронов на аккаунт (go 1 + social 3).
 - Переменные из `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `SITE_URL`, `SELF_URL`, `INSTAGRAM_CONFIG_ID`,
-  `INSTAGRAM_USER_ID`, `TELEGRAM_CHANNEL`. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,
+  `INSTAGRAM_USER_ID`, `TELEGRAM_CHANNEL`, `TELEGRAM_PAGES`, `LINK_DOMAIN`. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,
   `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DEPLOY_HOOK_URL`, `DASHBOARD_PASSWORD`; `PINTEREST_APP_ID`/`PINTEREST_APP_SECRET` только если
   Pinterest понадобится; `FEED_TOKEN` не задавать (фиды открыты по решению Тёмы). Регистрация приложений — `workers/social/README.md`.
 
