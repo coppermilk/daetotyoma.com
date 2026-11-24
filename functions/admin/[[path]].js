@@ -47,8 +47,8 @@ export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const sub = path.slice("/admin".length) || "/";
-  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом BOARD_KEY (X-Board-Key, Bearer или ?key=),
-  // до общего пароля — тот же ключ, что у доски команды; остальное в «Версиях» — под паролем
+  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом BOARD_KEY,
+  // ключ только в заголовке (X-Board-Key или Bearer), до общего пароля — тот же ключ, что у доски команды; остальное в «Версиях» — под паролем
   const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
   const blocked = await gate(env, request);
@@ -177,17 +177,16 @@ async function proxy(env, url, filename) {
 }
 
 // ---------- отчёт о версии по ключу: PUT|POST /admin/versions/<project> ----------
-const reportKey = (request, url) => url.searchParams.get("key") || request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
+// Ключ только в заголовке: адрес с ключом остаётся в истории браузера и логах прокси.
+const reportKey = (request) => request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
 async function versionReport(request, env, url, project) {
-  const key = reportKey(request, url);
+  const key = reportKey(request);
   const keyOk = !!(env.BOARD_KEY && key && safeEqual(key, env.BOARD_KEY));
   const isAdmin = authorized(env, request);
-  // Текст 401 называет причину: без него NAS и Windows видели одно «отверг (401)» и было не понять, не задан секрет на сайте или
-  // ключ другой (23.11.2026). Подсказка о существовании секрета ничего не открывает — счётчик перебора (10 с IP — час) остаётся.
-  const why = !env.BOARD_KEY && !env.DASHBOARD_PASSWORD ? "Ключ BOARD_KEY и пароль админки на сайте не заданы"
-    : !env.BOARD_KEY ? "На сайте не задан секрет BOARD_KEY — отчёты по ключу не принимаются: Cloudflare → Pages → Settings → Variables and Secrets → Production → BOARD_KEY, затем Retry deployment (или пароль админки)"
-    : key ? "Ключ не совпал с BOARD_KEY сайта (проверьте key_file на NAS или VERSIONS_KEY на Windows: без пробелов и переносов, тот же секрет, что в Pages)"
-    : "Отчёт о версии: нужен ключ (заголовок X-Board-Key, Authorization: Bearer или ?key=) или пароль админки";
+  // Отказ называет причину, но не имена секретов и не настройки сайта: их видит любой. Не задан ли ключ на сайте — пишет
+  // страница «Версии» админки (keyNote); счётчик перебора (10 с IP — час) остаётся.
+  const why = key ? "Ключ отчётов не принят: проверьте, что на NAS или Windows тот же ключ, что на сайте (без пробелов и переносов); если ключ верный — загляните в «Версии» админки"
+    : "Отчёт о версии: нужен ключ (заголовок X-Board-Key или Authorization: Bearer) или пароль админки";
   const deny = () => text(why, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
   const blocked = await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key));
   if (blocked) return blocked;
