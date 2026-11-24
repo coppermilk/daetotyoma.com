@@ -34,7 +34,7 @@
 - **Wildcard и `PASS_HOSTS`.** Маршрут `*.daetotyoma.com/*` ловит все поддомены зоны; ему нужна одна DNS-запись, которую wrangler
   не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер фидов)
   воркер пропускает на origin по списку `PASS_HOSTS` (тот же список зашит в код). Новый поддомен сервиса — сразу туда и передеплоить
-  go, иначе вместо сервиса ответит 404 сокращателя (20.11.2026 так пропал `social.`, и сайт собрался без фидов TikTok и Instagram).
+  go, иначе вместо сервиса ответит 404 сокращателя.
 
 ## Воркер `daetotyoma-social` (фиды сетей)
 
@@ -67,7 +67,7 @@
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
 | `https://daetotyoma.com/admin/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
-| `https://daetotyoma.com/dashboard` | 404: публичной доски нет (решение Тёмы 23.11.2026) |
+| `https://daetotyoma.com/dashboard` | 404: публичной доски нет |
 | `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Штат» (граф ролей), архив |
 | `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |

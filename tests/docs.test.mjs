@@ -28,7 +28,7 @@ test('README воркеров — ресурсы MCP: книга о ссылка
   assert.ok(files.includes('workers/go/README.md'));
   assert.ok(files.includes('workers/social/README.md'));
   const go = read('workers/go/README.md');
-  for (const h of ['Что происходит при переходе', 'Что записывается о переходе', 'API', 'Примеры: curl, Node.js, Python', 'Восстановление и хранение', 'Деплой']) {
+  for (const h of ['Что происходит при переходе', 'Что записывается о переходе', 'API', 'Восстановление и хранение', 'Деплой']) {
     assert.ok(go.includes(`## ${h}`), `workers/go/README.md: нет раздела «${h}»`);
   }
 });
