@@ -122,10 +122,17 @@ function firedList(roles) {
 function importBox(roles, base) {
   const have = new Set(roles.map((r) => r.id));
   const missing = CHART.filter((r) => !have.has(r.id)), retire = RETIRED_BY_CHART.filter((id) => roles.some((r) => r.id === id && alive(r)));
-  if (!missing.length && !retire.length) return "";
-  return `<form method="post" action="${base}/team/import" class="card og-import" data-og data-confirm="Схема заводится «в плане», без токенов; старые роли закрываются, их токены гаснут сразу.">
-<p><b>Схема команды 24.11.2026</b>: добавить ${missing.length} ${plural(missing.length, "роль", "роли", "ролей")} «в плане» по отделам (${DEPARTMENTS.map((d) => d.name).join(", ")})${retire.length ? ` и закрыть старые: ${retire.map((id) => esc(roles.find((r) => r.id === id)?.name || id)).join(", ")}` : ""}.</p>
-<p class="kb-err" role="alert"></p><button type="submit" class="kb-save">Завести схему</button></form>`;
+  // роли схемы в плане, у которых «кто делает» или права отстали от схемы (например, бывшие [Ч] — теперь агенты): кнопка подтянет
+  const stale = CHART.filter((c) => roles.some((r) => r.id === c.id && r.state === "planned" && ((r.mode || "agent") !== c.mode || r.kind !== c.kind)));
+  if (!missing.length && !retire.length && !stale.length) return "";
+  const parts = [
+    missing.length ? `добавить ${missing.length} ${plural(missing.length, "роль", "роли", "ролей")} «в плане» по отделам (${DEPARTMENTS.map((d) => d.name).join(", ")})` : "",
+    retire.length ? `закрыть старые: ${retire.map((id) => esc(roles.find((r) => r.id === id)?.name || id)).join(", ")}` : "",
+    stale.length ? `подтянуть по схеме ${stale.length} ${plural(stale.length, "роль", "роли", "ролей")} в плане (${stale.map((c) => esc(c.name)).join(", ")})` : "",
+  ].filter(Boolean);
+  return `<form method="post" action="${base}/team/import" class="card og-import" data-og data-confirm="Схема заводится «в плане», без токенов; старые роли закрываются, их токены гаснут сразу; роли в плане подтягиваются по схеме.">
+<p><b>Схема команды 24.11.2026</b>: ${parts.join("; ")}.</p>
+<p class="kb-err" role="alert"></p><button type="submit" class="kb-save">${missing.length || retire.length ? "Завести схему" : "Подтянуть по схеме"}</button></form>`;
 }
 
 /** Отделы — данные: завести, переименовать, убрать пустой (формы без скриптов; со скриптом — как остальные формы штата). */

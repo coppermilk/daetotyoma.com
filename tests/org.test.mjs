@@ -127,6 +127,10 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(html.includes('m-human" title="человек">Ч<') && !html.includes('>А+Ч<'), 'Ч — только у почты; в схеме людей нет');
   assert.ok(CHART.every((r) => r.mode === 'agent' && r.kind !== 'human'), 'все роли схемы — агенты (24.11.2026)');
   assert.ok(orgSection({ t: { days: 30, roles: [...all, R('mix', 'worker', 'strateg', { mode: 'mixed' })] } }).includes('>А+Ч<'), 'бейдж «вместе» остаётся для роли с таким режимом');
+  // кнопка схемы: схема заведена целиком — кнопки нет; роль в плане отстала от схемы (была «человек») — «Подтянуть по схеме»
+  assert.ok(!html.includes('og-import'), 'схема заведена — кнопки нет');
+  const stale = orgSection({ t: { days: 30, roles: all.map((r) => (r.id === 'editor' ? { ...r, mode: 'human', kind: 'human' } : r)) } });
+  assert.ok(stale.includes('og-import') && stale.includes('Подтянуть по схеме') && stale.includes('Монтажёр') && !stale.includes('Завести схему'), 'отставшая роль в плане — кнопка подтягивания');
   assert.ok(!html.includes('по Тиньков') && !/mentor/.test(html), '«чей метод» на сайте нет (24.11.2026): это дело промптов');
   assert.ok(html.includes('нанято <b>2</b>') && html.includes(`в плане <b>${CHART.length - 1}</b>`), 'строка состояния: нанято (почта и аналитик) и в плане');
   assert.ok(!html.includes('без токена: '), 'у ролей в плане нет пометки «без токена»');
