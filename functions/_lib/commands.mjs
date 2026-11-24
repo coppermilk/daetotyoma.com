@@ -581,7 +581,9 @@ export const COMMANDS = [
       for (const n of [...(open.data?.notes || []), ...(done.data?.notes || [])]) if (!seen.has(n.id)) { seen.add(n.id); tasks.push(n); }
       const me = ctx.role ? (t.data.roles || []).find((r) => r.id === ctx.role.id) || null : null;
       const roles = t.data.roles || [];
-      return ok({ days, generated_at: new Date().toISOString(), departments: DEPARTMENTS.map((d) => ({ ...d, hired: roles.filter((r) => r.dept === d.id && r.state !== "fired" && r.state !== "planned").length, planned: roles.filter((r) => r.dept === d.id && r.state === "planned").length })), roles, timeline: bucketize(tasks), owner: forOwner(tasks), me });
+      // отделы — из базы воркера (решение Тёмы 24.11.2026); старый воркер их не отдаёт — тогда стартовый список из схемы
+      const departments = t.data.departments || DEPARTMENTS.map((d) => ({ ...d, hired: roles.filter((r) => r.dept === d.id && r.state !== "fired" && r.state !== "planned").length, planned: roles.filter((r) => r.dept === d.id && r.state === "planned").length }));
+      return ok({ days, generated_at: new Date().toISOString(), departments, roles, timeline: bucketize(tasks), owner: forOwner(tasks), me });
     },
     summary: (d) => `команда: ${d.roles.length} ролей; в работе ${d.timeline.counts.now}, просрочено ${d.timeline.counts.overdue}, для Тёмы срочно ${d.owner.counts.urgent}`,
   },
@@ -595,6 +597,21 @@ export const COMMANDS = [
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.role.state === "planned" ? "В плане" : "Нанят"}: ${d.role.name} (${d.role.id})${d.token ? ", токен выдан" : ""}`,
+  },
+  {
+    name: "team_dept", title: "Отдел: завести, поправить, убрать", scope: "admin",
+    description: "Отделы штата живут в базе (только Тёма): action=add — новый отдел (id латиницей, name, note); update — переименовать, пояснение, порядок sort; remove — убрать пустой отдел (с ролями — 409: сначала перевести их). Список отделов — в ответе team (departments).",
+    input: { type: "object", required: ["action"], properties: { action: { type: "string", enum: ["add", "update", "remove"] }, id: { type: "string" }, name: { type: "string" }, note: { type: "string" }, sort: { type: "integer" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Отделы меняет только Тёма");
+      const id = String(input.id || "").trim().toLowerCase();
+      if (input.action !== "add" && !/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id отдела — латиница");
+      const r = input.action === "add" ? await ctx.callGo("/api/team/depts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, name: input.name, note: input.note, sort: input.sort }) })
+        : input.action === "remove" ? await ctx.callGo(`/api/team/depts/${id}`, { method: "DELETE" })
+        : await ctx.callGo(`/api/team/depts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: input.name, note: input.note, sort: input.sort }) });
+      return r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => (d.removed ? `Отдел ${d.removed} убран` : `Отдел «${d.dept.name}» (${d.dept.id}) сохранён`),
   },
   {
     name: "team_import", title: "Завести схему команды", scope: "admin",

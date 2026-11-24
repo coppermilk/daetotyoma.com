@@ -342,7 +342,7 @@ test('скрипт доски: внешний файл, роутер отдаё�
 });
 
 test('канбан по отделам: чипы отделов, фильтр ?dept=, роли в плане не назначаются', () => {
-  const R2 = [...ROLES, { id: 'analyst', name: 'Аналитик', kind: 'worker', state: 'active', dept: 'audience', mode: 'agent', reports_to: 'admin' }, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'planned', dept: 'hq', mode: 'agent', reports_to: 'admin' }];
+  const R2 = [...ROLES, { id: 'analyst', name: 'Аналитик', kind: 'worker', state: 'active', dept: 'audience', dept_name: 'Аудитория', mode: 'agent', reports_to: 'admin' }, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'planned', dept: 'hq', mode: 'agent', reports_to: 'admin' }];
   const t = [task({ assignee: 'analyst' }), task({ assignee: 'analyst' }), task({ assignee: 'marketer' })];
   const k = kanban(t, { now: NOW, roles: R2 });
   assert.deepEqual(k.depts, [{ id: 'audience', name: 'Аудитория', count: 2 }]);

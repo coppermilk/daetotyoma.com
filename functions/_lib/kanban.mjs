@@ -8,7 +8,7 @@
 import { esc } from "./html.mjs";
 import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, refs } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
-import { DEPARTMENTS, deptName, MODE_NAMES } from "../../shared/org.mjs";
+import { DEPARTMENTS, MODE_NAMES } from "../../shared/org.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
  *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
@@ -52,7 +52,7 @@ export function roleColor(id) {
 }
 const isHuman = (r) => r.kind === "owner" || r.kind === "human";
 /** Кто делает — по mode роли (агент · человек · вместе); role — отдел, а не ярлык вида (спорные слова убраны, решение Тёмы 24.11.2026). */
-export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: deptName(r.dept) || "", color: roleColor(r.id), owner: r.kind === "owner", dept: r.dept || null });
+export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: r.dept_name || "", color: roleColor(r.id), owner: r.kind === "owner", dept: r.dept || null });
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
 /** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
@@ -85,7 +85,7 @@ export function dueInfo(due, today, status = "open") {
  * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
  * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
  */
-export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", archived = null } = {}) {
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = DEPARTMENTS, archived = null } = {}) {
   const inDept = (id) => { if (!dept) return true; const r = roles.find((x) => x.id === id); return dept === "none" ? !r?.dept : r?.dept === dept; };
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -123,7 +123,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
   counts.open = totals.backlog + totals.doing + totals.review;
   counts.overdue = cols.flatMap((c) => (c.id === "done" ? [] : c.cards)).filter((x) => x.overdue).length;
   const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count, dept: roles.find((r) => r.id === id)?.dept || null })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
-  const deptCounts = DEPARTMENTS.map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
+  const deptCounts = (departments || []).map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
   return { today, who, dept, depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone };
 }
 

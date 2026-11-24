@@ -71,7 +71,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase(), filters: staffFilters(url.searchParams) })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase(), filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
@@ -84,7 +84,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };
@@ -113,6 +113,15 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });
     if (!r.data.token) return staffBack(r.summary);
     return respond(shell({ title: `Роль ${r.data.role.name}: токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html", { status: 201 });
+  }
+  // Отделы: POST /dept (завести), POST /dept/<id>/update, POST /dept/<id>/remove — только Тёма
+  const dm = s.match(/^\/dept(?:\/([a-z][a-z0-9_-]{1,31})\/(update|remove))?$/);
+  if (dm && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("team_dept", ctx, dm[1] ? { action: dm[2], id: dm[1], name: f.name, note: f.note, sort: f.sort } : { action: "add", id: f.id, name: f.name, note: f.note });
+    forgetRoles();
+    if (!r.ok) return teamFail(r.error);
+    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
   }
   if (s === "/team/import" && method === "POST") {
     const r = await run("team_import", ctx);

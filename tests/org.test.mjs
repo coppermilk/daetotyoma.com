@@ -142,6 +142,13 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(!bossOptions(all, null).some((r) => r.state === 'planned') && bossOptions(all, null).some((r) => r.id === 'analyst'));
   assert.deepEqual([kindFor({ mode: 'agent', leads: true }), kindFor({ mode: 'agent', controls: true }), kindFor({ mode: 'human', leads: true }), kindFor({ mode: 'mixed' }), kindFor({ kind: 'ceo' })], ['lead', 'controller', 'human', 'worker', 'ceo']);
   assert.ok(hired({ state: 'active' }) && !hired({ state: 'planned' }) && !hired({ state: 'fired' }));
+  // отделы из базы: чужой список — чипы, ветви и формы по нему; блок «Отделы» с формами
+  const custom = [{ id: 'sales', name: 'Продажи', note: '' }, { id: 'hq', name: 'Штаб', note: '' }];
+  const own = orgSection({ t: { days: 30, roles: all, departments: custom } });
+  assert.ok(own.includes('>Продажи <span class="n">0</span>') && own.includes('<b>Штаб</b>') && !own.includes('<b>Доход</b>') && own.includes('<b>Без отдела</b>'), 'отделы — из базы, роли без известного отдела — в «Без отдела»');
+  assert.ok(own.includes('action="/admin/dashboard/dept"') && own.includes('action="/admin/dashboard/dept/sales/remove"') && own.includes('action="/admin/dashboard/dept/hq/update"') && !own.includes('dept/hq/remove'), 'пустой отдел можно убрать, с ролями — нет');
+  assert.ok(hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin', departments: custom }).includes('<option value="sales">Продажи</option>'));
+  assert.deepEqual(staffFilters(new URLSearchParams('dept=sales'), custom).dept, 'sales');
   // кнопка «завести схему» только пока схемы нет
   assert.ok(orgInner([R('admin', 'owner'), R('ceo', 'ceo', 'admin')]).includes('action="/admin/dashboard/team/import"') && !orgInner(all).includes('/team/import"'));
 });

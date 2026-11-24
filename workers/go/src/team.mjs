@@ -7,7 +7,7 @@
 
 import { estimateParts } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
-import { bossProblem, buildTree, DEPT_IDS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
+import { bossProblem, buildTree, DEPARTMENTS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -15,6 +15,9 @@ export const TEAM_SCHEMA = [
     state TEXT NOT NULL DEFAULT 'active', trial_until TEXT, paused_at TEXT, paused_by TEXT, pause_note TEXT,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS team_roles_token ON team_roles (token_hash)",
+  // Отделы — тоже данные (решение Тёмы 24.11.2026: «выноси отделы в базу»): заводятся и переименовываются в «Штате»; стартовый
+  // список сеется из shared/org.mjs → DEPARTMENTS, пока таблица пуста
+  "CREATE TABLE IF NOT EXISTS team_depts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, note TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
 ];
 /** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену;
  *  dept, phase, mode, mentor — схема команды по отделам (24.11.2026): отдел, фаза Ф1–Ф3, кто делает (agent | human | mixed), чей метод. */
@@ -64,8 +67,61 @@ const shape = (r) => r && ({
   last_seen_at: r.last_seen_at ?? null, created_at: r.created_at, updated_at: r.updated_at,
 });
 
+// ---------- отделы ----------
+
+const deptShape = (d) => d && ({ id: d.id, name: d.name, note: d.note || "", sort: d.sort || 0 });
+export async function listDepts(env) {
+  return (await env.DB.prepare("SELECT * FROM team_depts ORDER BY sort, created_at").all()).results.map(deptShape);
+}
+export const getDept = async (env, id) => (id ? deptShape(await env.DB.prepare("SELECT * FROM team_depts WHERE id = ?").bind(String(id)).first()) : null);
+/** Стартовые отделы из схемы, пока таблица пуста. */
+export async function seedDepts(env) {
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_depts").first();
+  if ((n?.n || 0) > 0) return false;
+  const at = iso();
+  await env.DB.batch(DEPARTMENTS.map((d, i) => env.DB.prepare("INSERT OR IGNORE INTO team_depts (id, name, note, sort, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)").bind(d.id, d.name, d.note || "", (i + 1) * 10, at)));
+  return true;
+}
+/** Отдел: завести (id латиницей, название), поправить (название, пояснение, порядок), убрать (только пустой: без живых ролей). */
+export async function saveDept(env, input, { existing = null } = {}) {
+  const id = existing ? existing.id : line(input?.id, 32).toLowerCase();
+  if (!existing && !ID_RE.test(id)) return bad("id отдела: латиница, цифры, дефис, от 2 до 32 знаков, например sales");
+  if (!existing && (await getDept(env, id))) return bad(`Отдел ${id} уже есть`, 409);
+  const name = input?.name != null ? line(input.name, 40) : undefined;
+  if (name !== undefined && chars(name) < 2) return bad("Название отдела — от 2 символов");
+  // сравнение названий — в JS: lower() в SQLite не знает кириллицу
+  if (name !== undefined) { const other = (await listDepts(env)).find((d) => d.id !== id && d.name.toLowerCase() === name.toLowerCase()); if (other) return bad(`Отдел «${name}» уже есть`, 409); }
+  const note = input?.note != null ? line(input.note, 120) : undefined;
+  const sort = input?.sort != null && input.sort !== "" ? Math.round(Number(input.sort)) : undefined;
+  if (sort !== undefined && Number.isNaN(sort)) return bad("sort — число (порядок отделов)");
+  const at = iso();
+  if (!existing) {
+    if (!name) return bad("Название отдела — от 2 символов");
+    const last = await env.DB.prepare("SELECT MAX(sort) AS m FROM team_depts").first();
+    await env.DB.prepare("INSERT INTO team_depts (id, name, note, sort, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)").bind(id, name, note || "", sort ?? ((last?.m || 0) + 10), at).run();
+    return { status: 201, body: { dept: await getDept(env, id) } };
+  }
+  const sets = [], args = [];
+  if (name !== undefined) { sets.push("name = ?"); args.push(name); }
+  if (note !== undefined) { sets.push("note = ?"); args.push(note); }
+  if (sort !== undefined) { sets.push("sort = ?"); args.push(sort); }
+  if (!sets.length) return bad("Нечего менять");
+  sets.push("updated_at = ?"); args.push(at);
+  await env.DB.prepare(`UPDATE team_depts SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
+  return { status: 200, body: { dept: await getDept(env, id) } };
+}
+export async function removeDept(env, id) {
+  const d = await getDept(env, id);
+  if (!d) return bad("Нет такого отдела", 404);
+  const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles WHERE dept = ? AND state != 'fired'").bind(id).first();
+  if ((used?.n || 0) > 0) return bad(`В отделе «${d.name}» ещё ${used.n} ${used.n === 1 ? "роль" : "ролей"}: сначала переведите их в другой отдел`, 409);
+  await env.DB.batch([env.DB.prepare("UPDATE team_roles SET dept = NULL WHERE dept = ?").bind(id), env.DB.prepare("DELETE FROM team_depts WHERE id = ?").bind(id)]);
+  return { status: 200, body: { removed: id } };
+}
+
 /** Сеять начальный состав, если таблица пуста. Повтор безвреден. */
 export async function seedTeam(env) {
+  await seedDepts(env);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first();
   if ((n?.n || 0) > 0) return false;
   const at = iso();
@@ -97,13 +153,16 @@ export async function listRoles(env) {
 export async function getRole(env, id) {
   if (!id) return null;
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE id = ?").bind(String(id)).first();
-  return shape(r);
+  const role = shape(r);
+  if (role?.dept) role.dept_name = (await getDept(env, role.dept))?.name || role.dept; // название отдела — для промпта и карточки
+  return role;
 }
 /** Роль по имени-подписи (проверка, что подпись не занята). Без учёта регистра. Для входа не служит: вход только по токену. */
 export async function roleByName(env, name) {
   if (!name) return null;
-  const r = await env.DB.prepare("SELECT * FROM team_roles WHERE lower(name) = lower(?)").bind(line(name, 60)).first();
-  return shape(r);
+  const want = line(name, 60).toLowerCase(); // lower() в SQLite не знает кириллицу — сравниваем в JS
+  const r = (await env.DB.prepare("SELECT * FROM team_roles").all()).results.find((x) => String(x.name).toLowerCase() === want);
+  return shape(r || null);
 }
 /** Кто это по токену: роль или null; уволенная роль — null (токен погашен). Удачный вход отмечается в last_seen_at (не чаще раза в
  *  минуту: Pages и так кэширует роль на минуту) — в «Штате» видно, что роль действительно ходит по своему токену. */
@@ -171,8 +230,8 @@ export function validateRole(input, { existing = false } = {}) {
   if (kind && kind !== "human" && kind !== "owner" && mode === "human") kind = "human"; // «делает человек» — значит без токена
   const reports_to = input?.reports_to != null ? line(input.reports_to, 32).toLowerCase() || null : undefined;
   const trialRuns = Math.min(Math.max(Math.round(Number(input?.trial_runs ?? 3)), 0), 20);
-  const dept = input?.dept != null ? (input.dept === "" ? null : DEPT_IDS.includes(input.dept) ? input.dept : false) : undefined;
-  if (dept === false) return bad(`dept — отдел: ${DEPT_IDS.join(", ")} или пусто`);
+  // отдел проверяется по базе в hire/updateRole (checkDept): здесь только форма значения
+  const dept = input?.dept != null ? (input.dept === "" ? null : line(input.dept, 32).toLowerCase()) : undefined;
   const phase = input?.phase != null ? (input.phase === "" ? null : PHASES.includes(Number(input.phase)) ? Number(input.phase) : false) : undefined;
   if (phase === false) return bad("phase — фаза 1, 2 или 3, или пусто");
   const planned = input?.planned === true || input?.planned === "1" || input?.planned === "on";
@@ -186,6 +245,7 @@ export async function hire(env, input, by) {
   const r = v.role;
   if (await getRole(env, r.id)) return bad(`Роль ${r.id} уже есть`, 409);
   if (await roleByName(env, r.name)) return bad(`Подпись «${r.name}» уже занята`, 409);
+  const deptBad = await checkDept(env, r.dept); if (deptBad) return deptBad;
   const all = await listRoles(env);
   if (!r.reports_to) r.reports_to = all.find((x) => x.kind === "owner")?.id || null; // без начальника в графе не повисеть: по умолчанию — Тёме
   const problem = bossProblem(all, r.id, r.reports_to);
@@ -259,6 +319,7 @@ export async function updateRole(env, id, input) {
   const v = validateRole({ ...input, id }, { existing: true });
   if (!v.ok) return v;
   const r = v.role, sets = [], args = [];
+  const deptBad = await checkDept(env, r.dept); if (deptBad) return deptBad;
   const all = await listRoles(env);
   if (r.reports_to !== undefined) {
     if (role.kind === "owner") { if (r.reports_to) return bad("Владелец — вершина штата, ему никто не начальник"); }
@@ -280,6 +341,14 @@ export async function updateRole(env, id, input) {
 
 // ---------- числа штата за окно (по доске): сдано, принято, возвращено, повторно, очередь, последний отчёт, задач Тёме ----------
 
+/** Отдел роли должен быть в базе (или пусто). */
+async function checkDept(env, dept) {
+  if (dept === undefined || dept === null) return null;
+  if (await getDept(env, dept)) return null;
+  const ids = (await listDepts(env)).map((d) => d.id);
+  return bad(`dept — отдел из «Штата»: ${ids.join(", ") || "отделов пока нет"} или пусто`);
+}
+
 export async function teamStats(env, days = 30) {
   const since = iso(Date.now() - days * 86_400_000);
   const q = async (sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
@@ -294,7 +363,9 @@ export async function teamStats(env, days = 30) {
   const lastReport = by(await q("SELECT role AS k, MAX(created_at) AS n FROM board_notes WHERE board = 'admin' AND role IS NOT NULL AND kind IN ('report','task','idea','note','question') GROUP BY role"));
   const forOwner = by(await q("SELECT role AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee = 'admin' AND role IS NOT NULL AND created_at >= ? GROUP BY role", since));
   const roles = await listRoles(env);
-  return { days, roles: roles.map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, queue_runs: queueRuns[r.id] || 0, queue_hours: queueHours[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
+  const departments = (await listDepts(env)).map((d) => ({ ...d, hired: roles.filter((r) => r.dept === d.id && r.state !== "fired" && r.state !== "planned").length, planned: roles.filter((r) => r.dept === d.id && r.state === "planned").length }));
+  const dn = Object.fromEntries(departments.map((d) => [d.id, d.name]));
+  return { days, departments, roles: roles.map((r) => ({ ...r, dept_name: r.dept ? dn[r.dept] || r.dept : null })).map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, queue_runs: queueRuns[r.id] || 0, queue_hours: queueHours[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
 }
 
 // ---------- HTTP: /api/team, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|confirm|rotate> (под паролем) ----------
@@ -307,6 +378,14 @@ export async function handleTeam(request, env, url, parts) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const r = await hire(env, body, body.by);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
+  }
+  // Отделы: GET /api/team/depts, POST /api/team/depts { id, name, note }, PATCH /api/team/depts/<id> { name, note, sort }, DELETE /api/team/depts/<id>
+  if (sub === "depts") {
+    if (request.method === "GET" && !action) return json({ departments: await listDepts(env) });
+    if (request.method === "POST" && !action) { const r = await saveDept(env, body); return json(r.body ?? { error: r.error }, r.status ?? 400); }
+    if (action && (request.method === "PATCH" || request.method === "POST")) { const d = await getDept(env, action); if (!d) return json({ error: "Нет такого отдела" }, 404); const r = await saveDept(env, body, { existing: d }); return json(r.body ?? { error: r.error }, r.status ?? 400); }
+    if (action && request.method === "DELETE") { const r = await removeDept(env, action); return json(r.body ?? { error: r.error }, r.status ?? 400); }
+    return json({ error: "method" }, 405);
   }
   if (sub === "import") {
     if (request.method !== "POST") return json({ error: "method" }, 405);

@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan, estimateOf, estimateParts } from '../workers/go/src/board.mjs';
-import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, whois, setState, updateRole, listRoles, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash, importChart } from '../workers/go/src/team.mjs';
-import { CHART, RETIRED_BY_CHART } from '../shared/org.mjs';
+import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, whois, setState, updateRole, listRoles, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash, importChart, listDepts, saveDept, removeDept, getDept } from '../workers/go/src/team.mjs';
+import { CHART, RETIRED_BY_CHART, DEPARTMENTS } from '../shared/org.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -174,7 +174,7 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.ok((await getRole(env, 'seo')).last_seen_at, 'удачный вход по токену отмечен в last_seen_at');
   assert.equal(await whois(env, 'dt_wrong'), null);
   assert.equal((await hire(env, { id: 'seo', name: 'другой' })).status, 409, 'id занят');
-  assert.equal((await hire(env, { id: 'seo2', name: 'сеошник' })).status, 409, 'подпись занята');
+  assert.equal((await hire(env, { id: 'seo2', name: 'Сеошник' })).status, 409, 'подпись занята (и без учёта регистра кириллицы)');
   assert.match((await hire(env, { id: 'X!', name: 'плохой' })).body.error, /латиница/);
   assert.equal((await hire(env, { id: 'boss', name: 'хозяин', kind: 'owner' })).status, 400);
   // правила паузы: Тёма — любому, ceo — тимлиду и работникам, контролёру — нет; снимает только Тёма
@@ -282,4 +282,26 @@ test('схема команды: роли в плане без токена, з�
   assert.deepEqual([imp.body.added, imp.body.retired], [[], RETIRED_BY_CHART]);
   assert.deepEqual((await Promise.all(RETIRED_BY_CHART.map((id) => getRole(env, id)))).map((x) => [x.state, x.has_token]), RETIRED_BY_CHART.map(() => ['fired', false]));
   assert.deepEqual((await importChart(env)).body, { added: [], retired: [], total: (await listRoles(env)).length });
+});
+
+test('отделы в базе: стартовые из схемы, завести, переименовать, убрать только пустой; роль с неизвестным отделом — 400', { skip }, async () => {
+  const env = await freshEnv();
+  assert.deepEqual((await listDepts(env)).map((d) => d.id), DEPARTMENTS.map((d) => d.id), 'стартовые отделы посеяны по порядку');
+  assert.equal((await teamStats(env)).departments.find((d) => d.id === 'audience').planned, 6);
+  const add = await saveDept(env, { id: 'Sales', name: 'Продажи', note: 'сделки' });
+  assert.deepEqual([add.status, add.body.dept.id, add.body.dept.name, add.body.dept.sort > 50], [201, 'sales', 'Продажи', true]);
+  assert.equal((await saveDept(env, { id: 'sales', name: 'Ещё' })).status, 409, 'id занят');
+  assert.equal((await saveDept(env, { id: 'sales2', name: 'продажи' })).status, 409, 'название занято без учёта регистра');
+  assert.match((await saveDept(env, { id: 'X!', name: 'Плохой' })).body.error, /латиница/);
+  const ren = await saveDept(env, { name: 'Сделки', sort: 5 }, { existing: await getDept(env, 'sales') });
+  assert.deepEqual([ren.body.dept.name, (await listDepts(env))[0].id], ['Сделки', 'sales'], 'переименован и поднят порядком');
+  // роль в новом отделе; неизвестный отдел — 400
+  assert.equal((await updateRole(env, 'marketer', { dept: 'sales' })).body.role.dept, 'sales');
+  assert.match((await updateRole(env, 'marketer', { dept: 'nowhere' })).body.error, /отдел из «Штата»/);
+  assert.equal((await getRole(env, 'marketer')).dept_name, 'Сделки', 'у роли есть название отдела');
+  // убрать: с ролями нельзя, пустой — можно
+  assert.equal((await removeDept(env, 'sales')).status, 409);
+  await updateRole(env, 'marketer', { dept: '' });
+  assert.deepEqual((await removeDept(env, 'sales')).body, { removed: 'sales' });
+  assert.equal((await removeDept(env, 'sales')).status, 404);
 });

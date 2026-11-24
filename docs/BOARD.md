@@ -108,7 +108,7 @@
 ## Где код
 
 `workers/go/src/board.mjs` — хранилище, правила, цепочка при записи и смене статуса, план, письмо; `workers/go/src/team.mjs` —
-роли, токены, пауза, найм, числа штата (`workers/go/README.md`, разделы «Доска команды» и «Команда»); `functions/_lib/board.mjs`
+роли, отделы (`team_depts`), токены, пауза, найм, числа штата (`workers/go/README.md`, разделы «Доска команды» и «Команда»); `functions/_lib/board.mjs`
 — разбор заметки, проверка, рендеры и подсказка; `functions/_lib/board-http.mjs` — HTTP-вход под паролем; `functions/_lib/team.mjs`
 — корзины таймлайна и задачи Тёме (для команды `team`/MCP и строки обзора), цифры роли, страница токена; `functions/_lib/org.mjs` и `public/admin/staff.js` — граф штата, карточка и найм (`shared/org.mjs` — дерево и правила подчинения, их же проверяет воркер); `functions/_lib/mcp-tokens.mjs` — роль по токену; команды — `functions/_lib/commands.mjs`;
 тесты — `tests/board.test.mjs`, `tests/board-db.test.mjs`, `tests/team.test.mjs`, `tests/org.test.mjs`, `tests/mcp-tokens.test.mjs`.
