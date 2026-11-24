@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { RESOURCES } from '../functions/_lib/commands.mjs';
 import * as site from '../shared/site.mjs';
 import links from '../data/links.json' with { type: 'json' };
+import { render as renderLinksGen, TARGET as LINKS_GEN } from '../scripts/site-gen.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -108,6 +109,15 @@ test('переменные wrangler.toml воркеров записаны в SE
   }
 });
 
+test('shared/links.gen.mjs не разошёлся с data/links.json (лечится: npm run site)', () => {
+  assert.equal(fs.readFileSync(LINKS_GEN, 'utf8'), renderLinksGen(links), 'shared/links.gen.mjs устарел: выполните npm run site и закоммитьте файл');
+});
+
+test('JSON с атрибутом импорта не читает никто, кроме тестов: сборщик Pages Functions (wrangler 3) его не понимает', () => {
+  const bad = sources('functions', 'workers', 'shared', 'src', 'scripts', 'astro.config.mjs').filter((f) => /from\s+["'][^"']+\.json["']\s+(with|assert)\b/.test(read(f)));
+  assert.deepEqual(bad, [], 'импорт JSON с with/assert ломает сборку Pages Functions: берите поля через shared/links.gen.mjs');
+});
+
 test('shared/site.mjs выводит всё из data/links.json, а сайт Astro использует его', () => {
   assert.equal(site.LINK_DOMAIN, links.short_links.domain.toLowerCase());
   assert.equal(site.SITE_URL, `https://${links.short_links.domain}`);
@@ -122,7 +132,7 @@ test('shared/site.mjs выводит всё из data/links.json, а сайт As
 
 test('адреса сайта и воркеров не записаны руками в коде: только shared/site.mjs и data/links.json', () => {
   const HOSTS = [/https:\/\/social\.daetotyoma\.com/, /https:\/\/go\.daetotyoma\.com/, /https:\/\/link\.daetotyoma\.com/];
-  const files = sources('functions', 'workers/go/src', 'workers/social/src', 'shared').filter((f) => f !== 'shared/site.mjs');
+  const files = sources('functions', 'workers/go/src', 'workers/social/src', 'shared').filter((f) => f !== 'shared/site.mjs' && f !== 'shared/links.gen.mjs');
   const bad = [];
   for (const f of files) {
     const text = read(f).split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n');

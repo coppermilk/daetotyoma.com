@@ -10,7 +10,8 @@
 
 - **Одно значение — одно место.** Адрес сайта и воркеров, домен коротких ссылок, профили соцсетей и канал Telegram живут только в
   `data/links.json`; `shared/site.mjs` выводит из них всё остальное, и ему же пользуются сайт, функции Pages, оба воркера, сборка и
-  скрипты. В переменных Cloudflare и в `wrangler.toml` этих значений нет. Адреса рутин ролей — `shared/wake.mjs`, схема команды —
+  скрипты. Нужные поля JSON выписывает в `shared/links.gen.mjs` скрипт `npm run site` (его же гоняет `prebuild`): сборщик Pages Functions
+  на Cloudflare не читает JSON с атрибутом импорта. Файл не править руками; расхождение с `data/links.json` ловит `tests/secrets.test.mjs`. В переменных Cloudflare и в `wrangler.toml` этих значений нет. Адреса рутин ролей — `shared/wake.mjs`, схема команды —
   `shared/org.mjs`, формулы цифр — `shared/metrics.mjs`.
 - **Секрет живёт только в Cloudflare** (и в `.dev.vars` на своём компьютере). В репозитории, в логах, в страницах и в ответах команд
   их нет; `.dev.vars`, `.immich.env` лежат в `.gitignore`.
