@@ -241,7 +241,8 @@ test('штат как граф: круг нельзя, владелец наве
   assert.match((await updateRole(env, 'director', { reports_to: 'nobody' })).body.error, /нет в команде/);
   // тот же начальник — не ошибка проверки, а «нечего менять»; правка зоны без смены начальника проходит
   assert.match((await updateRole(env, 'director', { reports_to: 'ceo' })).body.error, /Нечего менять/);
-  assert.equal((await updateRole(env, 'director', { reports_to: 'ceo', zone: 'новая зона' })).body.role.zone, 'новая зона');
+  assert.equal((await updateRole(env, 'director', { reports_to: 'ceo', phase: 2 })).body.role.phase, 2);
+  assert.match((await updateRole(env, 'director', { zone: 'новая зона' })).body.error, /Нечего менять/, 'зона на сайте не хранится: промпт — источник истины (24.11.2026)');
   // вид «человек» нельзя дать роли с подчинёнными
   assert.match((await updateRole(env, 'ceo', { kind: 'human' })).body.error, /подчинённые/);
   // увольнение: подчинённые уходят к ближайшему живому начальнику, токен гаснет, история остаётся

@@ -44,42 +44,42 @@ export function kindFor({ mode = "agent", leads = false, controls = false, kind 
 }
 
 /** Схема команды Тёмы 24.11.2026 («пока пробная структура»): id латиницей, подпись как в схеме, отдел, фаза Ф1–Ф3, кто делает,
- *  права (kind), кому подчиняется, зона из текста схемы, расписание. Метрики пустые — их не выдумывают (правило 2 AGENTS.md).
- *  «Чей метод» на сайте нет (решение Тёмы 24.11.2026): это дело промптов, сайт держит только структуру.
+ *  права (kind), кому подчиняется. Зоны, метрики, расписания и «чей метод» на сайте нет (решения Тёмы 24.11.2026): источник истины
+ *  таких вещей — промпт задачи роли, сайт держит только структуру.
  *  Все роли схемы — агенты (решение Тёмы 24.11.2026: «там нет людей»); человек в команде один — «почта» (board@).
  *  Роли заводятся «в плане» (planned) и нанимаются кнопкой в «Штате». */
 export const CHART = [
   // Штаб — деньги и решения
-  { id: "strateg", name: "Стратег-CEO", dept: "hq", phase: 1, mode: "agent", kind: "ceo", reports_to: "admin", zone: "недельный обзор: выручка, расходы, приоритеты; куда бьёт команда и что должен знать Тёма", schedule: "раз в неделю" },
-  { id: "fincontrol", name: "Финконтролёр", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg", zone: "доход по источникам, стоимость скетча, прайс", schedule: "раз в неделю" },
-  { id: "steuerberater", name: "Бухгалтер / Steuerberater", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg", zone: "аутсорс: налоги, счета", schedule: "по запросу" },
-  { id: "lawyer", name: "Юрист", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg", zone: "по запросу: договоры, права на вселенные, оплата из РФ/БЛ и санкции", schedule: "по запросу" },
+  { id: "strateg", name: "Стратег-CEO", dept: "hq", phase: 1, mode: "agent", kind: "ceo", reports_to: "admin" },
+  { id: "fincontrol", name: "Финконтролёр", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg" },
+  { id: "steuerberater", name: "Бухгалтер / Steuerberater", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg" },
+  { id: "lawyer", name: "Юрист", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg" },
   // Доход — главный центр прибыли
-  { id: "revenue-head", name: "Руководитель дохода", dept: "revenue", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "отдел «Доход»: ставит задачи ролям отдела и принимает их работу", schedule: "" },
-  { id: "partnerships", name: "Менеджер по партнёрствам", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head", zone: "сделки с брендами; оплата процентом от сделки", schedule: "" },
-  { id: "brand-research", name: "Ресёрчер брендов и питчей", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head", zone: "список брендов под аудиторию, письма, медиакит", schedule: "" },
-  { id: "merch", name: "Мерч", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head", zone: "только на своих персонажах и фразах, не на чужих вселенных", schedule: "" },
-  { id: "support", name: "Прямая поддержка аудитории", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head", zone: "подписка и донаты; платформа под оплату из РФ/КЗ/UA/БЛ", schedule: "" },
-  { id: "events", name: "Мероприятия и актёрство", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head", zone: "фестивали, кастинги", schedule: "" },
+  { id: "revenue-head", name: "Руководитель дохода", dept: "revenue", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
+  { id: "partnerships", name: "Менеджер по партнёрствам", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head" },
+  { id: "brand-research", name: "Ресёрчер брендов и питчей", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head" },
+  { id: "merch", name: "Мерч", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head" },
+  { id: "support", name: "Прямая поддержка аудитории", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head" },
+  { id: "events", name: "Мероприятия и актёрство", dept: "revenue", phase: 2, mode: "agent", kind: "worker", reports_to: "revenue-head" },
   // Аудитория — рост
-  { id: "audience-head", name: "Руководитель аудитории", dept: "audience", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "рост аудитории: ведёт бренд-стратега, ищейку каналов и аналитика; принимает их работу", schedule: "" },
-  { id: "brand-strategist", name: "Бренд-стратег", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "рубрики, позиционирование", schedule: "" },
-  { id: "channel-scout", name: "Ищейка каналов", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "неочевидные площадки, ссылки, новые фичи платформ", schedule: "" },
-  { id: "analyst", name: "Аналитик", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "сайт и соцсети; отчёт раз в неделю", schedule: "раз в неделю" },
-  { id: "smm", name: "SMM и комьюнити", dept: "audience", phase: 2, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "Telegram, Instagram, Pinterest", schedule: "" },
-  { id: "creative-junior", name: "Креативный младший", dept: "audience", phase: 2, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "что смешно на этой неделе", schedule: "" },
+  { id: "audience-head", name: "Руководитель аудитории", dept: "audience", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
+  { id: "brand-strategist", name: "Бренд-стратег", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head" },
+  { id: "channel-scout", name: "Ищейка каналов", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head" },
+  { id: "analyst", name: "Аналитик", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head" },
+  { id: "smm", name: "SMM и комьюнити", dept: "audience", phase: 2, mode: "agent", kind: "worker", reports_to: "audience-head" },
+  { id: "creative-junior", name: "Креативный младший", dept: "audience", phase: 2, mode: "agent", kind: "worker", reports_to: "audience-head" },
   // Контент
-  { id: "content-head", name: "Руководитель контента", dept: "content", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "отдел «Контент»: ставит задачи ролям отдела и принимает их работу", schedule: "" },
-  { id: "editor", name: "Монтажёр", dept: "content", phase: 1, mode: "agent", kind: "worker", reports_to: "content-head", zone: "монтаж", schedule: "" },
-  { id: "writers-room", name: "Сценарный стол", dept: "content", phase: 1, mode: "agent", kind: "worker", reports_to: "content-head", zone: "идеи и сценарии скетчей", schedule: "" },
-  { id: "producer", name: "Продюсер", dept: "content", phase: 2, mode: "agent", kind: "worker", reports_to: "content-head", zone: "", schedule: "" },
-  { id: "designer", name: "Дизайнер", dept: "content", phase: 2, mode: "agent", kind: "worker", reports_to: "content-head", zone: "превью, медиакит, мерч", schedule: "" },
-  { id: "film-director", name: "Режиссёр-постановщик", dept: "content", phase: 3, mode: "agent", kind: "worker", reports_to: "content-head", zone: "", schedule: "" },
+  { id: "content-head", name: "Руководитель контента", dept: "content", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
+  { id: "editor", name: "Монтажёр", dept: "content", phase: 1, mode: "agent", kind: "worker", reports_to: "content-head" },
+  { id: "writers-room", name: "Сценарный стол", dept: "content", phase: 1, mode: "agent", kind: "worker", reports_to: "content-head" },
+  { id: "producer", name: "Продюсер", dept: "content", phase: 2, mode: "agent", kind: "worker", reports_to: "content-head" },
+  { id: "designer", name: "Дизайнер", dept: "content", phase: 2, mode: "agent", kind: "worker", reports_to: "content-head" },
+  { id: "film-director", name: "Режиссёр-постановщик", dept: "content", phase: 3, mode: "agent", kind: "worker", reports_to: "content-head" },
   // Сайт
-  { id: "site-lead", name: "Тимлид сайта", dept: "site", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "сайт daetotyoma.com: ревью и слияние PR, задачи разработчику, порядок на доске", schedule: "" },
-  { id: "astro-dev", name: "Разработчик Astro", dept: "site", phase: 1, mode: "agent", kind: "worker", reports_to: "site-lead", zone: "по часам", schedule: "по часам" },
-  { id: "site-security", name: "Безопасник", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead", zone: "безопасность репозиториев и сайта; независимая проверка", schedule: "раз в неделю" },
-  { id: "architect", name: "Страж архитектуры", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead", zone: "архитектура кода и репозиториев; независимая проверка", schedule: "раз в месяц" },
+  { id: "site-lead", name: "Тимлид сайта", dept: "site", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg" },
+  { id: "astro-dev", name: "Разработчик Astro", dept: "site", phase: 1, mode: "agent", kind: "worker", reports_to: "site-lead" },
+  { id: "site-security", name: "Безопасник", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead" },
+  { id: "architect", name: "Страж архитектуры", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead" },
 ];
 /** Старые роли до схемы 24.11.2026 — при импорте схемы закрываются (решение Тёмы: «старые удалить, новые добавить»). */
 export const RETIRED_BY_CHART = ["ceo", "director", "marketer", "security"];

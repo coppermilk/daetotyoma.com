@@ -90,7 +90,7 @@ test('team_hire и team_update — только владелец; team_state у�
   const dir = fakeCtx(ROLES.director);
   dir.ctx.callGo = async (path, init) => { dir.calls.push({ path, body: JSON.parse(init.body) }); return { ok: true, status: 200, data: { role: { id: 'marketer', name: 'маркетолог', state: 'paused' } } }; };
   assert.match((await run('team_hire', dir.ctx, { id: 'seo', name: 'сеошник' })).error, /только Тёма/);
-  assert.match((await run('team_update', dir.ctx, { id: 'seo', zone: 'x' })).error, /только Тёма/);
+  assert.match((await run('team_update', dir.ctx, { id: 'seo', phase: 2 })).error, /только Тёма/);
   assert.equal((await run('team_state', dir.ctx, { id: 'marketer', action: 'pause', note: 'пусто два прогона' })).ok, true);
   assert.deepEqual([dir.calls[0].path, dir.calls[0].body.actor_id, dir.calls[0].body.note], ['/api/team/marketer/pause', 'director', 'пусто два прогона']);
   assert.match((await run('team_state', dir.ctx, { id: 'Bad Id', action: 'pause' })).error, /латиница/);

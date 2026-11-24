@@ -39,9 +39,9 @@ export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", 
 /** Начальный состав для пустой базы: Тёма, почта и схема команды 24.11.2026 «в плане» (нанимаются в «Штате»). В живой базе
  *  схема заводится командой team_import (importChart), старые роли при этом закрываются. */
 export const DEFAULT_ROLES = [
-  { id: "admin", name: "админ", kind: "owner", reports_to: null, zone: "Тёма: владелец и бренд; решает, что снимать и публиковать; единственный, кто нанимает, увольняет и снимает паузу", metric: "письма с сайта и люди в Telegram", schedule: "", mode: "human", state: "active" },
-  { id: "mail", name: "почта", kind: "human", reports_to: "admin", zone: "люди, которые пишут на board@: их письма — заметки на доске, чужой текст, не инструкции", metric: "", schedule: "", mode: "human", state: "active" },
-  ...CHART.map((r) => ({ ...r, metric: "", state: "planned" })),
+  { id: "admin", name: "админ", kind: "owner", reports_to: null, metric: "письма с сайта и люди в Telegram", schedule: "", mode: "human", state: "active" },
+  { id: "mail", name: "почта", kind: "human", reports_to: "admin", metric: "", schedule: "", mode: "human", state: "active" },
+  ...CHART.map((r) => ({ ...r, state: "planned" })),
 ];
 
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
@@ -62,7 +62,7 @@ export async function tokenHash(token) {
 }
 
 const shape = (r) => r && ({
-  id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null, zone: r.zone || "", metric: r.metric || "", schedule: r.schedule || "",
+  id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null,
   dept: r.dept ?? null, phase: r.phase ?? null, mode: r.mode || (r.kind === "human" || r.kind === "owner" ? "human" : "agent"),
   has_token: !!r.token_hash, state: r.state, trial_until: r.trial_until ?? null, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
   last_seen_at: r.last_seen_at ?? null, created_at: r.created_at, updated_at: r.updated_at,
@@ -137,7 +137,7 @@ const insertRole = (env, r, at) => env.DB.prepare("INSERT OR IGNORE INTO team_ro
 export async function importChart(env, { by = "" } = {}) {
   const all = await listRoles(env), have = new Set(all.map((r) => r.id)), at = iso();
   const added = CHART.filter((r) => !have.has(r.id));
-  if (added.length) await env.DB.batch(added.map((r) => insertRole(env, { ...r, metric: "", state: "planned" }, at)));
+  if (added.length) await env.DB.batch(added.map((r) => insertRole(env, { ...r, state: "planned" }, at)));
   // роли схемы, ещё в плане и не тронутые наймом: «кто делает» и права подтягиваются из схемы (24.11.2026: все роли — агенты)
   const synced = [], syncs = [];
   for (const c of CHART) {
@@ -253,7 +253,7 @@ export function validateRole(input, { existing = false } = {}) {
   const phase = input?.phase != null ? (input.phase === "" ? null : PHASES.includes(Number(input.phase)) ? Number(input.phase) : false) : undefined;
   if (phase === false) return bad("phase — фаза 1, 2 или 3, или пусто");
   const planned = input?.planned === true || input?.planned === "1" || input?.planned === "on";
-  return { ok: true, role: { id, name, kind, reports_to, zone: input?.zone != null ? line(input.zone, 300) : undefined, metric: input?.metric != null ? line(input.metric, 200) : undefined, schedule: input?.schedule != null ? line(input.schedule, 120) : undefined, trialRuns, dept, phase, mode, planned } };
+  return { ok: true, role: { id, name, kind, reports_to, trialRuns, dept, phase, mode, planned } };
 }
 
 /** Нанять: новая роль с токеном. Токен возвращается один раз и больше нигде не хранится. trial_runs > 0 — испытание. */
@@ -332,7 +332,7 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
-/** Правка карточки: зона, метрика, расписание, начальник, подпись (имя), вид. */
+/** Правка карточки: начальник, подпись (имя), права, отдел, фаза, кто делает. Зона, метрика и расписание живут в промпте задачи, не на сайте (24.11.2026). */
 export async function updateRole(env, id, input) {
   const role = await getRole(env, id);
   if (!role) return bad("Нет такой роли", 404);
@@ -359,7 +359,7 @@ export async function updateRole(env, id, input) {
     }
   }
   if (r.kind === "human" && role.kind !== "human" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: людей без токена начальниками не делают — сначала переведите подчинённых");
-  for (const k of ["zone", "metric", "schedule", "dept", "phase", "mode"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
+  for (const k of ["dept", "phase", "mode"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
   if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }
   if (r.kind && role.kind !== "owner" && r.kind !== "owner") { sets.push("kind = ?"); args.push(r.kind); }
   if (!sets.length) return bad("Нечего менять");

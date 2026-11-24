@@ -80,7 +80,7 @@ test('карточка роли: правка, токен, пауза, увол�
   const t = { days: 30, roles };
   const html = rolePanel({ t, roles, base: '/admin/dashboard', id: 'director' });
   assert.ok(html.includes('id="og-panel"') && html.includes('data-mode="role"'));
-  assert.ok(html.includes('action="/admin/dashboard/team/director/update"') && html.includes('name="reports_to"') && html.includes('name="zone"') && html.includes('name="dept"') && html.includes('name="mode"') && html.includes('name="leads"') && !html.includes('name="kind"'), 'права — галочками, без поля «вид»');
+  assert.ok(html.includes('action="/admin/dashboard/team/director/update"') && html.includes('name="reports_to"') && !html.includes('name="zone"') && !html.includes('name="metric"') && !html.includes('name="schedule"') && html.includes('name="dept"') && html.includes('name="mode"') && html.includes('name="leads"') && !html.includes('name="kind"'), 'права — галочками, без поля «вид»');
   assert.ok(!/>(контролёр|тимлид|работник)</.test(html) && !/[Ии]сполнител/.test(html), 'ярлыков вида в карточке нет');
   // начальник — без самой роли и её подчинённых
   const sel = html.match(/<select name="reports_to">([\s\S]*?)<\/select>/)[1];
