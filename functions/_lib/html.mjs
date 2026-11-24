@@ -31,13 +31,15 @@ export const SECTIONS = [
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
   { href: "/admin/versions/", name: "Версии" },
-  { href: "/developers/", name: "Документация" },
+  // «Все документы» — каждый markdown репозитория под паролем, «Для машин» — открытая /developers/ (решение 24.11.2026: все документы зеркалом на сайте)
+  { href: "/admin/docs/", name: "Документация", sub: [["/admin/docs/", "Все документы"], ["/developers/", "Для машин"]] },
 ];
 const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
-/** Раздел и подраздел по адресу: раздел — по префиксу (кроме «Обзора», у него только корень), подраздел — самый длинный подходящий префикс. */
+/** Раздел и подраздел по адресу: раздел — по префиксу своего адреса или подраздела (кроме «Обзора», у него только корень; /developers/ —
+ *  подраздел «Документации»), подраздел — самый длинный подходящий префикс. */
 export function sectionOf(current) {
   const cur = norm(current);
-  const section = SECTIONS.find((s) => s.href !== "/admin/" && cur.startsWith(s.href)) || SECTIONS.find((s) => s.href === "/admin/");
+  const section = SECTIONS.find((s) => s.href !== "/admin/" && [s.href, ...(s.sub || []).map(([h]) => h)].some((h) => cur.startsWith(h))) || SECTIONS.find((s) => s.href === "/admin/");
   const sub = (section.sub || []).filter(([href]) => cur.startsWith(href)).sort((a, b) => b[0].length - a[0].length)[0] || null;
   return { section, sub };
 }

@@ -2,16 +2,28 @@
 import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки
 import { headBar, KANBAN_CSS } from '../../../functions/_lib/kanban.mjs'; // шапка «Команды» с вкладками: эта страница — вкладка «Регламент»
 import { BOARDS } from '../../../functions/_lib/board.mjs';
-import { mirrorDocs } from '../../lib/docs';
+import { MCP_INSTRUCTIONS } from '../../../functions/_lib/commands.mjs';
+import { tokenPrompt } from '../../../functions/_lib/team.mjs';
+import { wakeText } from '../../../shared/wake.mjs';
+import { RIGHTS } from '../../../shared/org.mjs';
+import { mirrorDocs, codeDoc } from '../../lib/docs';
 import DocMirror from '../../components/DocMirror.astro';
 
 /**
- * «Команда» → «Регламент» (/admin/rules/): зеркало внутренних документов для ролей команды — сейчас docs/TEAM.md, ресурс MCP
- * team://rules — для Тёмы, чтобы видеть то же, что читают агенты (решение 24.11.2026: «нужно зеркало для этих правил, но именно
- * зеркало, источник истины — документация»). Текст правил здесь не пишется и не правится: меняется документ — меняется страница
- * со следующей сборкой. Страница статическая, отдаётся через функцию админки после пароля (functions/admin/[[path]].js → STATIC).
+ * «Команда» → «Регламент» (/admin/rules/): всё, что получает агент команды, в том порядке, в каком получает, — для Тёмы, чтобы видеть то
+ * же, что читают агенты (решения 24.11.2026: «нужно зеркало для этих правил, но именно зеркало» и «источники истины — MCP, все документы
+ * зеркалом на сайте»). Тексты берутся из тех самых мест, откуда их отдаёт сервер: заготовка промпта роли (tokenPrompt), сигнал будильника
+ * (wakeText), инструкция MCP (MCP_INSTRUCTIONS), права по видам (RIGHTS — их же отдаёт команда team), регламент docs/TEAM.md (ресурс
+ * team://rules). Руками здесь ничего не пишется. Страница статическая, отдаётся после пароля (functions/admin/[[path]].js → STATIC).
  */
-const docs = await mirrorDocs('internal', '/admin/rules/');
+const ROLE = { id: '‹id роли›', name: '‹название роли›', kind: '‹права её вида — см. «Права по видам»›' };
+const docs = [
+  codeDoc('prompt', 'Промпт роли', 'functions/_lib/team.mjs', 'tokenPrompt: заготовка, её выдают при найме; в рутине роли — копия плюс зона, метрика, расписание', tokenPrompt({ role: ROLE })),
+  codeDoc('wake', 'Сигнал будильника', 'shared/wake.mjs', 'wakeText: так доска будит роль (образец на одно событие)', wakeText([{ role: ROLE.id, event: 'task_assigned', note: 'N', from: '‹id роли›', urgent: false }])),
+  codeDoc('mcp', 'Инструкция MCP-сервера', 'functions/_lib/commands.mjs', 'MCP_INSTRUCTIONS: приходит при initialize, сервер дописывает роль токена', MCP_INSTRUCTIONS),
+  codeDoc('rights', 'Права по видам', 'shared/org.mjs', 'RIGHTS: их же отдаёт команда team (поле rights), по ним же проверяет воркер', Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
+  ...(await mirrorDocs('internal', '/admin/rules/')),
+];
 ---
 <html lang="ru">
   <head>
@@ -19,7 +31,7 @@ const docs = await mirrorDocs('internal', '/admin/rules/');
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Регламент — админка daetotyoma.com</title>
-    <meta name="description" content="Регламент команды агентов: тот же документ, что роли читают через MCP." />
+    <meta name="description" content="Что получает агент команды: промпт, сигнал будильника, инструкция MCP, права и регламент." />
     <Fragment set:html={`<style>${CSS}${KANBAN_CSS}</style>`} />
   </head>
   <body>
@@ -28,8 +40,9 @@ const docs = await mirrorDocs('internal', '/admin/rules/');
       <Fragment set:html={headBar(BOARDS.admin.base, 'rules')} />
       <DocMirror docs={docs}>
         <p class="lead" slot="head">
-          Тот же текст, что роли команды читают через MCP перед работой: документ из репозитория как есть, обновляется с каждой
-          сборкой сайта. Правила меняются в самом документе, а не на этой странице.
+          Всё, что получает агент команды, по порядку: промпт роли, сигнал будильника, инструкция MCP, права и регламент. Тексты взяты из
+          тех мест, откуда их отдаёт сервер, и обновляются с каждой сборкой сайта. Состав команды — в «Штате» (команда <code>team</code>),
+          описания инструментов — в «Документации».
         </p>
       </DocMirror>
     </main>

@@ -2,7 +2,8 @@
 import type { MirrorDoc } from '../lib/docs';
 
 /**
- * Зеркало документов (src/lib/docs.ts → mirrorDocs): оглавление и разделы — файлы из репозитория как есть, со строкой «файл · ресурс MCP».
+ * Зеркало документов (src/lib/docs.ts: mirrorDocs, mirrorAll, codeDoc): оглавление и разделы — файлы и тексты из репозитория как есть, со
+ * строкой «файл · ресурс MCP» (или откуда текст у агента).
  * Своего текста о сервисах здесь нет и быть не должно. Слоты: head — шапка страницы над оглавлением; after — блок, который встаёт сразу
  * после документа с ключом after (на /developers/ — таблица реестра команд после docs/MCP.md), afterToc — его строка в оглавлении.
  */
@@ -29,7 +30,7 @@ const afterHtml = after && Astro.slots.has('after') ? await Astro.slots.render('
   {docs.map((d) => (
     <>
       <section id={d.key} class="md">
-        <p class="kicker"><code>{d.file}</code> · ресурс MCP <code>{d.uri}</code></p>
+        <p class="kicker"><code>{d.file}</code>{d.uri && <> · ресурс MCP <code>{d.uri}</code></>}{d.via && <> · {d.via}</>}</p>
         <Fragment set:html={d.html} />
       </section>
       {d.key === after && <Fragment set:html={afterHtml} />}

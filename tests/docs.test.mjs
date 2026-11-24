@@ -57,24 +57,50 @@ test('в документах нет генерируемых блоков и с
   assert.ok(!JSON.parse(read('package.json')).scripts['mcp-doc']);
 });
 
-test('developers.astro и «Регламент» админки — зеркала markdown, без собственного текста о сервисах', () => {
-  // Документы в HTML переводит один модуль (src/lib/docs.ts), разметку раздела — один компонент; страницы только выбирают часть
+test('зеркала документов: /developers/, «Регламент» и «Все документы» — из файлов и кода, без собственного текста о сервисах', () => {
+  // Документы в HTML переводит один модуль (src/lib/docs.ts), разметку раздела — один компонент; страницы только выбирают, что показать
   const lib = read('src/lib/docs.ts');
-  assert.ok(lib.includes('import.meta.glob'), 'src/lib/docs.ts собирает документы import.meta.glob');
-  assert.ok(lib.includes('compiledContent') && lib.includes('RESOURCES'));
+  assert.ok(lib.includes('import.meta.glob') && lib.includes('compiledContent') && lib.includes('RESOURCES'));
   const src = read('src/pages/developers.astro');
   assert.ok(src.includes("mirrorDocs('public'"), '/developers/ — открытые документы');
   assert.ok(src.includes('RESOURCES') && src.includes('COMMANDS') && src.includes('PROMPTS'));
   const rules = read('src/pages/admin/rules.astro');
   assert.ok(rules.includes("mirrorDocs('internal'"), '«Регламент» — внутренние документы (регламент команды)');
+  // что получает агент — из тех же функций и констант, которыми это отдаёт сервер, а не пересказом
+  for (const name of ['tokenPrompt', 'wakeText', 'MCP_INSTRUCTIONS', 'RIGHTS']) assert.ok(rules.includes(name), `«Регламент» показывает ${name} из кода`);
   assert.ok(RESOURCES.some((r) => r.internal), 'есть внутренний документ для «Регламента»');
+  const all = read('src/pages/admin/docs/index.astro');
+  assert.ok(all.includes('mirrorAll('), '«Все документы» — каждый markdown репозитория');
   // В шаблонах не должно быть глав и описаний API руками: только разметка страницы, оглавление и таблица из реестра
   const tpl = (text) => text.slice(text.indexOf('---', 3) + 3, text.includes('<style') ? text.indexOf('<style') : undefined);
-  for (const [file, template] of [['developers.astro', tpl(src)], ['admin/rules.astro', tpl(rules)], ['DocMirror.astro', tpl(read('src/components/DocMirror.astro'))]]) {
+  const pages = [['developers.astro', tpl(src)], ['admin/rules.astro', tpl(rules)], ['admin/docs/index.astro', tpl(all)], ['DocMirror.astro', tpl(read('src/components/DocMirror.astro'))]];
+  for (const [file, template] of pages) {
     for (const marker of ['Глава ', '/api/links', 'waitUntil', 'FEED_TOKEN', 'posts.json', 'ceo', 'assignee', 'Стратег']) {
       assert.ok(!template.includes(marker), `${file} описывает сервисы или правила сам («${marker}») — это место markdown`);
     }
   }
+});
+
+test('«Все документы» — действительно все: каждый markdown репозитория попадает в зеркало', () => {
+  const lib = read('src/lib/docs.ts');
+  const patterns = ['../../docs/*.md', '../../workers/*/README.md', '../../AGENTS.md', '../../README.md'];
+  for (const p of patterns) assert.ok(lib.includes(`'${p}'`), `зеркало берёт ${p}`);
+  const covered = (f) => /^docs\/[^/]+\.md$/.test(f) || /^workers\/[^/]+\/README\.md$/.test(f) || f === 'AGENTS.md' || f === 'README.md';
+  const skip = new Set(['node_modules', 'dist', '.astro', '.git', '.wrangler']);
+  const walk = (dir) => fs.readdirSync(new URL(dir || './', root), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (skip.has(e.name) ? [] : walk(`${dir}${e.name}/`)) : e.name.endsWith('.md') ? [`${dir}${e.name}`] : []);
+  // CLAUDE.md — одна строка «@AGENTS.md»: указатель, сам документ — AGENTS.md
+  const missing = walk('').filter((f) => f !== 'CLAUDE.md' && !covered(f));
+  assert.deepEqual(missing, [], `markdown вне зеркала «Все документы» (src/lib/docs.ts): ${missing.join(', ')}`);
+  assert.equal(read('CLAUDE.md').trim(), '@AGENTS.md', 'CLAUDE.md — только указатель на AGENTS.md');
+});
+
+test('регламент не перечисляет структуру: отделы и роли — только из команды team (MCP)', async () => {
+  const { CHART, DEPARTMENTS } = await import('../shared/org.mjs');
+  const text = read('docs/TEAM.md');
+  const named = [...CHART.map((r) => r.name), ...DEPARTMENTS.map((d) => `«${d.name}»`), ...DEPARTMENTS.map((d) => `(${d.name},`)].filter((n) => text.includes(n));
+  assert.deepEqual(named, [], `docs/TEAM.md называет конкретные роли или отделы — они устаревают, их источник — team: ${named.join(', ')}`);
+  assert.ok(text.includes('`team`') && text.includes('`rights`'), 'регламент отсылает к team и rights');
 });
 
 test('реестр: у каждой команды название, описание, право и схема входа', () => {

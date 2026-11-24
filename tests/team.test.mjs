@@ -69,3 +69,17 @@ test('цифры роли; токен показывается с промпто
   const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');
   assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].name], ['Команда', undefined, '/admin/dashboard/', 'Обзор'], '«Команда» — первая вкладка, «Обзор» за ней');
 });
+
+test('команда team — источник истины о структуре: отделы, роли и права по видам (rights) отдаёт она, а не регламент', async () => {
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  const { RIGHTS } = await import('../shared/org.mjs');
+  const team = COMMANDS.find((c) => c.name === 'team');
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', dept: 'site', reports_to: 'strateg', state: 'trial' }];
+  const ctx = { role: { id: 'site-lead' }, callGo: async (path) => ({ ok: true, status: 200, data: path.startsWith('/api/team') ? { roles, departments: [{ id: 'site', name: 'Сайт' }] } : { notes: [] } }) };
+  const r = await team.run(ctx, {});
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.data.rights, RIGHTS, 'права по видам — из shared/org.mjs, те же, по которым проверяет воркер');
+  assert.equal(r.data.me.id, 'site-lead');
+  assert.deepEqual(r.data.departments, [{ id: 'site', name: 'Сайт' }], 'отделы — из базы воркера');
+  assert.ok(team.description.includes('Источник истины о структуре') && team.description.includes('rights'));
+});
