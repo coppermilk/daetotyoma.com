@@ -63,6 +63,7 @@ test('цифры роли; токен показывается с промпто
   assert.ok(roleNumbers(roles[1], 30).includes('вход по токену:'), 'у директора виден вход по токену');
   assert.ok(roleNumbers(roles[2], 30).includes('после выдачи токена входа не было'), 'у маркетолога без входа — пометка');
   const tok = tokenHtml({ role: roles[1], token: 'dt_secret' });
+  assert.ok(tok.includes('<code class="og-id">director</code>'), 'в окне токена виден id роли');
   assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('assignee=director') && tok.includes('один раз'));
   assert.ok(tokenPrompt({ role: roles[1] }).includes('assignee=director') && !tokenPrompt({ role: roles[1] }).includes('dt_secret'), 'в промпт токен не попадает');
   const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');

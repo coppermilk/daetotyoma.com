@@ -144,6 +144,7 @@
     const copyBtn = (el) => h("button", { class: "kb-btn", type: "button", onclick: (e) => copy(el, e.currentTarget) }, "скопировать");
     openModal(h("div", { class: "og-panel" },
       h("h2", { class: "og-ph" }, `Роль «${role.name}»: токен`),
+      h("p", { class: "muted" }, "id роли: ", h("span", { class: "og-id" }, role.id), " — по нему её находят на доске и в тегах «для-…»."),
       h("p", { class: "muted" }, "Токен показывается один раз — больше его никто не увидит, в базе только хэш. Потерян — «новый токен» в карточке роли."),
       tokenEl, copyBtn(tokenEl),
       h("h3", null, "Куда его положить"),

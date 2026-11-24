@@ -18,6 +18,8 @@ const modeOf = (r) => r.mode || (isHuman(r) ? "human" : "agent");
 const hasToken = (r) => !isHuman(r) && r.state !== "planned";
 const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
 const dot = (r) => `<span class="kb-dot" style="--c:${roleColor(r.id)}" aria-hidden="true">${initial(r.name)}</span>`;
+/** id роли — заметным чипом: по нему роль находят на доске, в задачах, в тегах «для-…» и в настройке будильника. */
+const idChip = (r) => `<span class="og-id" style="--c:${roleColor(r.id)}" title="id роли: по нему её находят на доске, в задачах и в тегах «для-…»">${esc(r.id)}</span>`;
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
 const stateText = (r) => r.state === "planned" ? "в плане — ещё не нанята" : r.state === "paused" ? `пауза с ${when(r.paused_at)}${r.paused_by ? ` (${r.paused_by})` : ""}${r.pause_note ? `: ${r.pause_note}` : ""}`
@@ -70,7 +72,7 @@ function nodeHtml(r, { base, parent }) {
   const sub = "";
   return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}" style="--c:${roleColor(r.id)}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
 <a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}">${dot(r)}<span class="og-name">${esc(r.name)}</span></a>
-${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${flags}</span>
+${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(r)}${flags}</span>
 ${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
 }
 
@@ -115,7 +117,7 @@ function statusLine(roles) {
 function firedList(roles) {
   const fired = roles.filter((r) => !alive(r));
   if (!fired.length) return "";
-  return `<details class="og-fired"><summary>Расстались · ${fired.length}</summary><ul>${fired.map((r) => `<li><b>${esc(r.name)}</b> <span class="muted">· ${esc(MODE_NAMES[modeOf(r)] || "")}${r.dept ? ` · ${esc(r.dept_name || deptName(r.dept) || r.dept)}` : ""} · id ${esc(r.id)}${r.pause_note ? ` · ${esc(r.pause_note)}` : ""}</span></li>`).join("")}</ul></details>`;
+  return `<details class="og-fired"><summary>Расстались · ${fired.length}</summary><ul>${fired.map((r) => `<li><b>${esc(r.name)}</b> <span class="muted">· ${esc(MODE_NAMES[modeOf(r)] || "")}${r.dept ? ` · ${esc(r.dept_name || deptName(r.dept) || r.dept)}` : ""} · ${idChip(r)}${r.pause_note ? ` · ${esc(r.pause_note)}` : ""}</span></li>`).join("")}</ul></details>`;
 }
 
 /** Кнопка «Завести схему 24.11.2026», пока ролей схемы нет в базе: показывает, что сделает. */
@@ -197,8 +199,8 @@ export function rolePanel({ t, roles, base, id }) {
   if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
   const tree = buildTree(roles), boss = roles.find((x) => x.id === tree.parent.get(r.id));
   const kids = (tree.kids.get(r.id) || []).length;
-  const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", r.phase ? `Ф${r.phase}` : "", `id ${r.id}`, stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : ""].filter(Boolean).map(esc).join(" · ");
-  const head = `<h2 class="og-ph">${dot(r)}${esc(r.name)}${modeBadge(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
+  const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", r.phase ? `Ф${r.phase}` : "", stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : ""].filter(Boolean).map(esc).join(" · ");
+  const head = `<h2 class="og-ph">${dot(r)}${esc(r.name)}${modeBadge(r)}${idChip(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
   const nums = roleNumbers(r, t?.days ?? 30);
   const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;
   const addBtn = r.kind !== "human" && hired(r) ? `<a class="kb-btn" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" data-add>+ роль под этой</a>` : "";
@@ -260,8 +262,8 @@ export const ORG_CSS = `
 .og-tree li::before,.og-tree li::after{content:"";position:absolute;top:0;right:50%;width:50%;height:22px;border-top:1px solid var(--line2)}
 .og-tree li::after{right:auto;left:50%;border-left:1px solid var(--line2)}
 .og-tree>li::before,.og-tree>li::after,.og-tree li:only-child::before,.og-tree li:only-child::after{display:none}
-.og-tree li:first-child::before,.og-tree li:last-child::after{border-top:0}
-.og-tree li:last-child::before{border-right:1px solid var(--line2);border-radius:0 6px 0 0}.og-tree li:first-child::after{border-radius:6px 0 0 0}
+.og-tree li:first-child::before,.og-tree li:last-child::after{border-top:0}.og-tree li:last-child::after{border-left:0}
+.og-tree li:last-child::before{right:calc(50% - 1px);width:calc(50% + 1px);border-right:1px solid var(--line2);border-radius:0 6px 0 0}.og-tree li:first-child::after{border-radius:6px 0 0 0}
 .og-tree ul::before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:1px solid var(--line2)}
 .og-depts{flex-wrap:wrap;align-items:flex-start;gap:10px 12px;padding-top:26px;max-width:min(100%,1400px)}.og-depts::before{height:26px}.og-dept{padding:0 0 0}.og-dept::before,.og-dept::after{display:none}
 .og-hub{flex:1 1 100%;display:flex;flex-direction:column;align-items:center;padding:0}.og-tree li.og-hub::before,.og-tree li.og-hub::after{display:none}.og-hub>.og-depts{padding-top:26px}.og-hub>.og-depts::before{content:"";position:absolute;top:0;left:50%;height:26px;border-left:1px solid var(--line2)}
@@ -275,6 +277,8 @@ export const ORG_CSS = `
 .og-open{display:flex;align-items:center;gap:6px;color:var(--text);font-weight:700;font-size:13px;text-decoration:none;min-width:0}.og-open:hover{color:var(--text);text-decoration:underline}.og-name{overflow-wrap:break-word;hyphens:auto}
 .og-who{font-size:10px;color:var(--mute);overflow-wrap:anywhere}
 .og-sub{display:flex;flex-wrap:wrap;gap:3px 5px;align-items:center;font-size:10px;color:var(--mute)}
+.og-id{font-size:11px;font-weight:700;line-height:1.5;color:var(--text);border:1px solid var(--c,var(--line2));background:color-mix(in srgb,var(--c,var(--line2)) 14%,transparent);border-radius:4px;padding:0 6px;letter-spacing:.2px;overflow-wrap:anywhere;user-select:all;cursor:text}
+.og-ph .og-id{font-size:12px;margin-left:2px}
 .og-st{font-size:10px;border-radius:4px;padding:0 5px;background:var(--panel2);color:var(--mute)}.og-st.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.og-st.warn{background:rgba(227,179,65,.15);color:#e3b341}
 .og-st.mode{font-weight:700;color:var(--text)}.og-st.m-human{background:rgba(63,185,80,.18)}.og-st.m-mixed{background:rgba(121,192,255,.18)}.og-st.ph{border:1px solid var(--line2);background:none}.og-st.plan{background:rgba(139,148,158,.18)}
 .og-add{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:5px;border:1px solid var(--line2);color:var(--mute);display:grid;place-items:center;font-size:15px;line-height:1;text-decoration:none}.og-add:hover{border-color:var(--accent);color:var(--accent)}

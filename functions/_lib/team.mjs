@@ -115,6 +115,7 @@ MCP-сервер ${origin}/mcp (JSON-RPC 2.0 в POST, Authorization: Bearer <т�
 export function tokenHtml({ role, token, base = "/admin/dashboard", origin = "https://daetotyoma.com" }) {
   const prompt = tokenPrompt({ role, origin });
   return `<h1>Роль «${esc(role.name)}»: токен</h1>
+<p class="muted">id роли: <code class="og-id">${esc(role.id)}</code> — по нему её находят на доске и в тегах «для-…».</p>
 <p class="card"><b>Токен показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый токен» в карточке роли.</p>
 <pre class="card">${esc(token)}</pre>
 <h2>Куда его положить</h2>
