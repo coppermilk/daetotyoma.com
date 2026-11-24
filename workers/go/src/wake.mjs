@@ -42,7 +42,7 @@ export const POLICY = {
 const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение: «для-analyst»
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
-const WAKEABLE_STATES = new Set(["active", "trial"]);
+const WAKEABLE_STATES = new Set(["active"]);
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 
 // ---------- чистые правила ----------

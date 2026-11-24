@@ -1,6 +1,6 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
-// статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|confirm|rotate>.
+// статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|rotate|activate|update>.
 // Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), архив (?view=archive); ленты в
 // браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
 // Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
@@ -110,7 +110,7 @@ export async function boardAdmin(request, env, url, sub = "") {
   const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
-    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, trial_runs: Number(f.trial_runs ?? 3), dept: f.dept, phase: f.phase, mode: f.mode, leads: f.leads, controls: f.controls, planned: f.planned });
+    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, dept: f.dept, phase: f.phase, mode: f.mode, leads: f.leads, controls: f.controls, planned: f.planned });
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });
@@ -151,11 +151,10 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (!r.ok) return teamFail(r.error);
     return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
   }
-  const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|confirm|rotate|activate|update)$/);
+  const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|rotate|activate|update)$/);
   if (tm && method === "POST") {
     const f = await fieldsOf(request);
-    // у «нанять» из плана note — число прогонов испытания (поле формы trial_runs)
-    const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: tm[2] === "activate" ? String(f.trial_runs ?? f.note ?? "3") : f.note });
+    const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: f.note });
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     if (r.data.token) {

@@ -8,7 +8,7 @@ import { esc, when, ARROW } from "./html.mjs";
 import { routineFor, routinePage, envName, TOKENS_VAR, FIRE_TOKEN_PREFIX } from "../../shared/wake.mjs";
 
 const isAgent = (r) => r.kind !== "human" && r.kind !== "owner" && r.mode !== "human";
-const isHired = (r) => r.state === "active" || r.state === "trial";
+const isHired = (r) => r.state === "active";
 
 /** Одна фраза «что делать дальше» по состоянию роли и признакам. */
 export function nextStep(row) {

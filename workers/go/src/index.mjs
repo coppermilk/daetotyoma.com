@@ -22,7 +22,7 @@ import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEv
 import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { VERSIONS_SCHEMA, handleVersions } from "./versions.mjs";
-import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, handleTeam } from "./team.mjs";
+import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam, handleTeam } from "./team.mjs";
 import { WAKE_SCHEMA, handleWake, sweep } from "./wake.mjs";
 import { BUILD } from "./build-info.mjs";
 
@@ -91,6 +91,7 @@ const ensureSchema = (env) => (schemaReady ??= (async () => {
   for (const col of BEHAVIOR_EXTRA) await env.DB.prepare(`ALTER TABLE events ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
+  for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
   await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
 })().catch((err) => { schemaReady = null; throw err; }));
 

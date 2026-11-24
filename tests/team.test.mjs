@@ -74,7 +74,7 @@ test('команда team — источник истины о структур�
   const { COMMANDS } = await import('../functions/_lib/commands.mjs');
   const { RIGHTS } = await import('../shared/org.mjs');
   const team = COMMANDS.find((c) => c.name === 'team');
-  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', dept: 'site', reports_to: 'strateg', state: 'trial' }];
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', dept: 'site', reports_to: 'strateg', state: 'active' }];
   const ctx = { role: { id: 'site-lead' }, callGo: async (path) => ({ ok: true, status: 200, data: path.startsWith('/api/team') ? { roles, departments: [{ id: 'site', name: 'Сайт' }] } : { notes: [] } }) };
   const r = await team.run(ctx, {});
   assert.ok(r.ok, r.error);

@@ -14,7 +14,7 @@ export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", 
 const OWNER_GROUPS = ["urgent", "week", "someday"]; // «обычная» и «на неделе» в списке Тёме — одна группа
 export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "human"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", unknown: "без роли", reader: "только чтение" };
-export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
+export const STATE_NAMES = { active: "работает", paused: "пауза", fired: "расстались" };
 export const BUCKETS = [["overdue", "Просрочено"], ["now", "Сейчас в работе"], ["today", "Сегодня"], ["tomorrow", "Завтра"], ["week", "На этой неделе"], ["later", "Позже и без срока"], ["done", "Сделано за 14 дней"]];
 const OPEN = new Set(["open", "doing"]);
 

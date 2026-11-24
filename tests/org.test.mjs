@@ -60,14 +60,14 @@ test('дерево: от владельца вниз, расставшиеся �
 });
 
 test('граф: узлы, плюс, флаги; владельца не таскают, у людей нет плюса; имена экранированы', () => {
-  const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' ? { ...r, name: '<i>маркетолог</i>', state: 'paused', stats: { queue: 3 } } : r.id === 'seo' ? { ...r, has_token: false, state: 'trial' } : r)) } });
+  const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' ? { ...r, name: '<i>маркетолог</i>', state: 'paused', stats: { queue: 3 } } : r.id === 'seo' ? { ...r, has_token: false } : r)) } });
   assert.equal((html.match(/class="og-node /g) || []).length, 7, 'живые роли; расставшиеся — в списке');
   assert.ok(html.includes('id="og"') && html.includes('class="og-tree"') && html.includes('data-cfg="{&quot;base&quot;:&quot;/admin/dashboard&quot;,&quot;query&quot;:&quot;view=staff&quot;}"'));
   assert.ok(!/id="r-admin"[^>]*draggable/.test(html), 'владельца не перетаскивают');
   assert.ok(/id="r-ceo"[^>]*draggable="true"/.test(html) && html.includes('data-boss="director"'));
   assert.ok(html.includes('href="/admin/dashboard?view=staff&amp;add=ceo#og-panel"') && !html.includes('add=mail'), 'у людей «+» нет');
   assert.ok(html.includes('&lt;i&gt;маркетолог&lt;/i&gt;') && !html.includes('<i>маркетолог'), 'имена экранированы');
-  assert.ok(html.includes('og-st bad">пауза') && html.includes('og-st warn">испытание') && html.includes('без токена') && html.includes('очередь 3'));
+  assert.ok(html.includes('og-st bad">пауза') && !html.includes('испытание') && html.includes('без токена') && html.includes('очередь 3'));
   assert.ok(html.includes('Расстались · 1') && html.includes('не тянет'));
   assert.ok(html.includes('на паузе') && html.includes('без токена: 1'), 'строка состояния');
   assert.ok(html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
@@ -88,9 +88,9 @@ test('карточка роли: правка, токен, пауза, увол�
   assert.ok(html.includes('action="/admin/dashboard/team/director/rotate"') && html.includes('data-confirm="Старый токен') && html.includes('новый токен'));
   assert.ok(html.includes('action="/admin/dashboard/team/director/pause"') && html.includes('action="/admin/dashboard/team/director/fire"') && html.includes('подчинённые (2) перейдут к «ceo»'));
   assert.ok(html.includes('data-add') && html.includes('add=director'));
-  // без токена — «выдать токен» без вопроса; на паузе — «снять паузу»; на испытании — «испытание пройдено»
-  const noTok = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, has_token: false, state: 'trial' } : r)), base: '/admin/dashboard', id: 'seo' });
-  assert.ok(noTok.includes('выдать токен') && !/rotate"[^>]*data-confirm/.test(noTok) && noTok.includes('/team/seo/confirm'));
+  // без токена — «выдать токен» без вопроса; на паузе — «снять паузу»; испытательного срока нет — и кнопки «испытание пройдено» тоже
+  const noTok = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, has_token: false } : r)), base: '/admin/dashboard', id: 'seo' });
+  assert.ok(noTok.includes('выдать токен') && !/rotate"[^>]*data-confirm/.test(noTok) && !noTok.includes('/confirm') && !noTok.includes('испытани'));
   const paused = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, state: 'paused', pause_note: 'два прогона <пусто>' } : r)), base: '/admin/dashboard', id: 'seo' });
   assert.ok(paused.includes('/team/seo/resume') && !paused.includes('/team/seo/pause') && paused.includes('два прогона &lt;пусто&gt;'));
   // человек: токена и паузы нет, плюса нет
@@ -117,7 +117,7 @@ test('найм: форма под выбранным узлом, начальн�
 
 test('отделы: граф ветвится по отделам, роли в плане приглушены, фильтры и бейджи А/Ч/Ф; слов «контролёр/тимлид/работник» нет', () => {
   const chart = CHART.map((r) => ({ ...r, state: 'planned', has_token: false, stats: {} }));
-  const all = [R('admin', 'owner', null, { mode: 'human' }), R('mail', 'human', 'admin', { mode: 'human' }), ...chart.map((r) => (r.id === 'analyst' ? { ...r, state: 'trial', has_token: true } : r))];
+  const all = [R('admin', 'owner', null, { mode: 'human' }), R('mail', 'human', 'admin', { mode: 'human' }), ...chart.map((r) => (r.id === 'analyst' ? { ...r, state: 'active', has_token: true } : r))];
   const html = orgSection({ t: { days: 30, roles: all } });
   assert.equal((html.match(/class="og-dept"/g) || []).length, DEPARTMENTS.length + 1, 'пять отделов под ceo плюс «Без отдела» для почты на Тёме');
   assert.ok(/<li class="og-hub">[^]*id="r-strateg"[^]*<ul class="og-depts">/.test(html), 'отделы ветвятся под Стратегом-CEO');

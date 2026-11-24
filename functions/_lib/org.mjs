@@ -2,7 +2,7 @@
 // открывать работников, менять токены, удалять, перенастраивать подчинение и структуру»; 24.11.2026: «бранчевать по отделам»,
 // схема команды с фазами и пометкой агент/человек, без спорных слов «контролёр», «директор», «исполнитель» в интерфейсе).
 // Вид «Штат» страницы «Команда»: от Тёмы вниз ветвится по отделам (Штаб, Доход, Аудитория, Контент, Сайт), внутри отдела — дерево
-// подчинения; у роли — фаза, состояние (в плане · испытание · пауза); чипы отделов и фазы
+// подчинения; у роли — фаза, состояние (в плане · пауза); чипы отделов и фазы
 // сверху. Роль «в плане» приглушена и нанимается кнопкой в карточке (агенту — токен один раз). Разметка серверная и работает без
 // скриптов: «роль» и «+» — ссылки (?view=staff&role=<id> и &add=<id>), карточка и форма встают под графом; с /admin/staff.js те же
 // формы открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
@@ -24,7 +24,7 @@ const idChip = (r) => `<span class="og-id" style="--c:${roleColor(r.id)}" title=
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
 const stateText = (r) => r.state === "planned" ? "в плане — ещё не нанята" : r.state === "paused" ? `пауза с ${when(r.paused_at)}${r.paused_by ? ` (${r.paused_by})` : ""}${r.pause_note ? `: ${r.pause_note}` : ""}`
-  : r.state === "trial" ? `испытание${r.trial_until ? ` до ${when(r.trial_until)}` : ""}` : r.state === "fired" ? "расстались" : "работает";
+  : r.state === "fired" ? "расстались" : "работает";
 /** Кто делает: «А», «Ч», «А+Ч» — бейдж на узле и в карточке. */
 /** «Кто делает» — бейдж только у не-агентов: в команде все агенты (24.11.2026), «А» на каждом узле было бы шумом. */
 const modeBadge = (r) => (modeOf(r) === "agent" ? "" : `<span class="og-st mode m-${esc(modeOf(r))}" title="${esc(MODE_NAMES[modeOf(r)] || "")}">${esc(MODE_SHORT[modeOf(r)] || "")}</span>`);
@@ -65,7 +65,6 @@ function nodeHtml(r, { base, parent }) {
     r.phase && r.phase > 1 ? `<span class="og-st ph" title="фаза ${r.phase}">Ф${r.phase}</span>` : "",
     r.state === "planned" ? '<span class="og-st plan">в плане</span>' : "",
     r.state === "paused" ? '<span class="og-st bad">пауза</span>' : "",
-    r.state === "trial" ? '<span class="og-st warn">испытание</span>' : "",
     hasToken(r) && !r.has_token ? '<span class="og-st bad">без токена</span>' : "",
     (r.stats?.queue || 0) > 0 ? `<span class="og-st" title="задач в очереди">очередь ${r.stats.queue}</span>` : "",
   ].join("");
@@ -188,7 +187,7 @@ export function hirePanel({ roles, base, boss = "", departments = DEPARTMENTS })
 ${post(`${base}/hire`, `<div class="kb-two">${fld("id (латиница, дефис)", '<input name="id" required pattern="[a-z][a-z0-9_\\-]{1,31}" maxlength="32" placeholder="seo" autocapitalize="off" autocomplete="off" spellcheck="false">')}${fld("Название роли", '<input name="name" required minlength="2" maxlength="60" placeholder="Сеошник">', "так роль подписывается на доске")}</div>
 ${fld("Подчиняется", select("reports_to", opts.map((r) => [r.id, r.name]), sel))}
 ${roleFields({ dept: near?.dept || head?.dept || "", kind: "worker", mode: "agent" }, { departments })}
-<div class="kb-two">${fld("Испытание, прогонов", '<input name="trial_runs" type="number" min="0" max="20" value="3">', "0 — без испытания; у людей испытания нет")}<div class="kb-fld"><span>Когда</span>${check("planned", "пока в план: без токена, нанять позже из карточки", false)}</div></div>
+<div class="kb-fld"><span>Когда</span>${check("planned", "пока в план: без токена, нанять позже из карточки", false)}</div>
 <p class="kb-err" role="alert"></p>
 <div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a><button class="kb-save" type="submit">Добавить роль</button></div>
 <p class="muted">Агенту токен покажется один раз; дальше — запланированная задача с готовым промптом. Человеку токен не нужен.</p>`)}`, "hire");
@@ -218,9 +217,9 @@ export function rolePanel({ t, roles, base, id, wake = null }) {
 ${fld("Подчиняется", select("reports_to", opts, cur), "круга не бывает; подчинённые роли идут вместе с ней")}
 ${roleFields(r, { editing: true, departments })}
 <p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-save" type="submit">Сохранить карточку</button></div>`);
-  // в плане: главная кнопка — нанять (агенту — токен и испытание, человеку — просто «работает»)
+  // в плане: главная кнопка — нанять (сразу «работает»: агенту — токен, человеку — без токена)
   const hireBox = r.state === "planned"
-    ? `<h3>Нанять</h3>${post(`${base}/team/${esc(r.id)}/activate`, `${r.kind === "human" ? '<p class="muted">Человек без токена: после найма ей можно ставить задачи, отвечает через Тёму или письмом на board@.</p>' : `${fld("Испытание, прогонов", '<input name="trial_runs" type="number" min="0" max="20" value="3">', "0 — без испытания")}<p class="muted">Агенту выдаётся токен — один раз, с готовым промптом для запланированной задачи.</p>`}<p class="kb-err" role="alert"></p><button type="submit" class="kb-save">${r.kind === "human" ? "Нанять" : "Нанять и выдать токен"}</button>`, { cls: "og-activate" })}`
+    ? `<h3>Нанять</h3>${post(`${base}/team/${esc(r.id)}/activate`, `${r.kind === "human" ? '<p class="muted">Человек без токена: после найма ей можно ставить задачи, отвечает через Тёму или письмом на board@.</p>' : `<p class="muted">Агенту выдаётся токен — один раз, с готовым промптом для запланированной задачи.</p>`}<p class="kb-err" role="alert"></p><button type="submit" class="kb-save">${r.kind === "human" ? "Нанять" : "Нанять и выдать токен"}</button>`, { cls: "og-activate" })}`
     : "";
   const token = r.state === "planned" ? "" : r.kind === "human"
     ? '<h3>Токен</h3><p class="muted">У людей токена нет: задачи им ставят на доске, письма на board@ попадают на доску сами.</p>'
@@ -230,7 +229,6 @@ ${roleFields(r, { editing: true, departments })}
   const wakeHtml = r.state === "planned" || r.kind === "human" ? "" : wakeBlock({ row: wake?.row || null, id: r.id, base, dry: !!wake?.dry, routine: r.routine || null });
   const stateForms = r.state === "planned" ? "" : [
     r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type="submit" class="kb-btn">снять паузу</button>') : r.kind === "human" ? "" : post(`${base}/team/${esc(r.id)}/pause`, '<input name="note" maxlength="300" required placeholder="причина: числа и что должно измениться" aria-label="Причина паузы"><button type="submit" class="kb-btn">пауза</button>', { cls: "og-inline" }),
-    r.state === "trial" ? post(`${base}/team/${esc(r.id)}/confirm`, '<button type="submit" class="kb-btn">испытание пройдено</button>') : "",
   ].join("");
   const fire = post(`${base}/team/${esc(r.id)}/fire`, `<input name="note" maxlength="300" placeholder="причина (по желанию)" aria-label="Причина"><button type="submit" class="kb-btn danger">${r.state === "planned" ? "убрать из плана" : "расстаться"}</button>`, { confirm: r.state === "planned" ? `Убрать «${r.name}» из плана: роль уйдёт в «расстались»${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}.` : `Расстаться с «${r.name}»: токен погаснет сразу${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}. История задач и подписей останется.`, cls: "og-inline" });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
