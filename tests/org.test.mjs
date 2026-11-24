@@ -127,7 +127,7 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(html.includes('m-human" title="человек">Ч<') && !html.includes('>А+Ч<'), 'Ч — только у почты; в схеме людей нет');
   assert.ok(CHART.every((r) => r.mode === 'agent' && r.kind !== 'human'), 'все роли схемы — агенты (24.11.2026)');
   assert.ok(orgSection({ t: { days: 30, roles: [...all, R('mix', 'worker', 'strateg', { mode: 'mixed' })] } }).includes('>А+Ч<'), 'бейдж «вместе» остаётся для роли с таким режимом');
-  assert.ok(html.includes('по Тиньков') && html.includes('по Бернейс'), '«чей метод» на узле');
+  assert.ok(!html.includes('по Тиньков') && !/mentor/.test(html), '«чей метод» на сайте нет (24.11.2026): это дело промптов');
   assert.ok(html.includes('нанято <b>2</b>') && html.includes(`в плане <b>${CHART.length - 1}</b>`), 'строка состояния: нанято (почта и аналитик) и в плане');
   assert.ok(!html.includes('без токена: '), 'у ролей в плане нет пометки «без токена»');
   assert.ok(html.includes('?view=staff&amp;dept=audience"') && html.includes('?view=staff&amp;phase=1"') && html.includes('?view=staff&amp;planned=0"'), 'чипы отделов, фазы и «в плане» — ссылки');
@@ -145,7 +145,7 @@ test('отделы: граф ветвится по отделам, роли в �
   // карточка роли в плане: главная кнопка «нанять», токена и паузы нет; человеку — просто «нанять»
   const planned = rolePanel({ t: { days: 30, roles: all }, roles: all, base: '/admin/dashboard', id: 'strateg' });
   assert.ok(planned.includes('action="/admin/dashboard/team/strateg/activate"') && planned.includes('Нанять и выдать токен') && !planned.includes('/team/strateg/rotate') && !planned.includes('/team/strateg/pause') && planned.includes('убрать из плана'));
-  assert.ok(planned.includes('Права: ' + RIGHTS.ceo) && planned.includes('Штаб') && planned.includes('по Тиньков'));
+  assert.ok(planned.includes('Права: ' + RIGHTS.ceo) && planned.includes('Штаб') && !planned.includes('Чей метод'), 'в карточке нет поля «чей метод»');
   const withHuman = [...all, R('courier', 'human', 'content-head', { mode: 'human', state: 'planned', dept: 'content', has_token: false })];
   const human = rolePanel({ t: { days: 30, roles: withHuman }, roles: withHuman, base: '/admin/dashboard', id: 'courier' });
   assert.ok(human.includes('/team/courier/activate') && human.includes('>Нанять</button>') && !human.includes('выдать токен'), 'человека без токена нанимают без токена');
@@ -153,7 +153,7 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(agent.includes('Нанять и выдать токен'), 'Монтажёр по схеме — агент: найм с токеном');
   // форма добавления: без поля «вид», с отделом, фазой, «кто делает», галочками прав и «пока в план»
   const hire = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin' });
-  assert.ok(hire.includes('name="dept"') && hire.includes('name="phase"') && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && hire.includes('name="mentor"') && !hire.includes('name="kind"'));
+  assert.ok(hire.includes('name="dept"') && hire.includes('name="phase"') && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && !hire.includes('name="mentor"') && !hire.includes('name="kind"'));
   // начальником роль в плане быть может (структура — план); Тёма новой роли не предлагается, пока в команде есть ceo
   assert.equal(bossProblem(all, 'analyst', 'audience-head'), null);
   assert.ok(bossOptions(all, null).some((r) => r.id === 'audience-head') && bossOptions(all, null).some((r) => r.id === 'analyst') && !bossOptions(all, null).some((r) => r.kind === 'owner'));

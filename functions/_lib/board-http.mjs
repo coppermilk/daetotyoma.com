@@ -107,7 +107,7 @@ export async function boardAdmin(request, env, url, sub = "") {
   const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
-    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3), dept: f.dept, phase: f.phase, mode: f.mode, mentor: f.mentor, leads: f.leads, controls: f.controls, planned: f.planned });
+    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3), dept: f.dept, phase: f.phase, mode: f.mode, leads: f.leads, controls: f.controls, planned: f.planned });
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });

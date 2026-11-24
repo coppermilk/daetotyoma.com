@@ -2,7 +2,7 @@
 // открывать работников, менять токены, удалять, перенастраивать подчинение и структуру»; 24.11.2026: «бранчевать по отделам»,
 // схема команды с фазами и пометкой агент/человек, без спорных слов «контролёр», «директор», «исполнитель» в интерфейсе).
 // Вид «Штат» страницы «Команда»: от Тёмы вниз ветвится по отделам (Штаб, Доход, Аудитория, Контент, Сайт), внутри отдела — дерево
-// подчинения; у роли — кто делает (А / Ч / А+Ч), фаза, «чей метод», состояние (в плане · испытание · пауза); чипы отделов и фазы
+// подчинения; у роли — фаза, состояние (в плане · испытание · пауза); чипы отделов и фазы
 // сверху. Роль «в плане» приглушена и нанимается кнопкой в карточке (агенту — токен один раз). Разметка серверная и работает без
 // скриптов: «роль» и «+» — ссылки (?view=staff&role=<id> и &add=<id>), карточка и форма встают под графом; с /admin/staff.js те же
 // формы открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
@@ -67,7 +67,7 @@ function nodeHtml(r, { base, parent }) {
     (r.stats?.queue || 0) > 0 ? `<span class="og-st" title="задач в очереди">очередь ${r.stats.queue}</span>` : "",
   ].join("");
   const root = r.kind === "owner";
-  const sub = [r.mentor ? `по ${esc(r.mentor)}` : "", r.schedule ? esc(r.schedule) : ""].filter(Boolean).join(" · ");
+  const sub = r.schedule ? esc(r.schedule) : "";
   return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}" style="--c:${roleColor(r.id)}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
 <a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}">${dot(r)}<span class="og-name">${esc(r.name)}</span></a>
 ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${flags}</span>
@@ -159,12 +159,12 @@ const modeOptions = MODES.map((m) => [m, `${MODE_NAMES[m]} (${MODE_SHORT[m]})`])
 /** Права словами: кому можно ставить задачи и кто принимает — вместо ярлыков вида. */
 const rightsLine = (r) => esc(RIGHTS[r.kind] || "");
 
-/** Общие поля карточки: отдел, фаза, кто делает, права галочками, зона, метрика, расписание, чей метод. */
+/** Общие поля карточки: отдел, фаза, кто делает, права галочками, зона, метрика, расписание. */
 function roleFields(r = {}, { editing = false, departments = DEPARTMENTS } = {}) {
   const mode = modeOf(r.kind ? r : { ...r, kind: "worker" });
   const fixedKind = r.kind === "ceo" || r.kind === "owner";
   return `<div class="kb-two">${fld("Отдел", select("dept", deptOptions(departments), r.dept || ""))}${fld("Фаза", select("phase", phaseOptions, r.phase ? String(r.phase) : ""), "Ф1 — сейчас, Ф2 и Ф3 — позже")}</div>
-<div class="kb-two">${fld("Кто делает", select("mode", modeOptions, mode), "человек — без токена, задачи ему ставят")}${fld("Чей метод", `<input name="mentor" maxlength="60" value="${esc(r.mentor || "")}" placeholder="Тиньков, Бернейс…">`)}</div>
+${fld("Кто делает", select("mode", modeOptions, mode), "человек — без токена, задачи ему ставят")}
 ${fixedKind ? `<p class="muted">Права: ${rightsLine(r)}</p>` : `<div class="og-rights">${check("leads", "руководитель отдела: ставит задачи ролям отдела и принимает их работу (у отдела он один)", r.kind === "lead")}${check("controls", "независимая проверка: задач от ceo и руководителей не берёт, на паузу ставит только Тёма", r.kind === "controller")}</div>`}
 ${fld("Зона: что меняет сам и чего не трогает", `<textarea name="zone" rows="2" maxlength="300" placeholder="Telegram-канал и сайт; ветки marketing/*">${esc(r.zone || "")}</textarea>`)}
 <div class="kb-two">${fld("Одна метрика: база → цель", `<input name="metric" maxlength="200" value="${esc(r.metric || "")}" placeholder="переходы из канала: 19 → 40">`)}${fld("Расписание", `<input name="schedule" maxlength="120" value="${esc(r.schedule || "")}" placeholder="вторник и пятница">`)}</div>${editing ? "" : ""}`;
@@ -192,7 +192,7 @@ export function rolePanel({ t, roles, base, id }) {
   if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
   const tree = buildTree(roles), boss = roles.find((x) => x.id === tree.parent.get(r.id));
   const kids = (tree.kids.get(r.id) || []).length;
-  const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", r.phase ? `Ф${r.phase}` : "", r.mentor ? `по ${r.mentor}` : "", `id ${r.id}`, stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : "", r.schedule || ""].filter(Boolean).map(esc).join(" · ");
+  const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", r.phase ? `Ф${r.phase}` : "", `id ${r.id}`, stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : "", r.schedule || ""].filter(Boolean).map(esc).join(" · ");
   const head = `<h2 class="og-ph">${dot(r)}${esc(r.name)}${modeBadge(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
   const nums = roleNumbers(r, t?.days ?? 30);
   const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;

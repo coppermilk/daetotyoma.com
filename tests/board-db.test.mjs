@@ -263,7 +263,7 @@ test('схема команды: роли в плане без токена, з�
   const env = await freshEnv();
   const by = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
   const analyst = await getRole(env, 'analyst');
-  assert.deepEqual([analyst.state, analyst.dept, analyst.phase, analyst.mode, analyst.mentor, analyst.reports_to, analyst.has_token], ['planned', 'audience', 1, 'agent', 'Фишкин / Каушик', 'audience-head', false]);
+  assert.deepEqual([analyst.state, analyst.dept, analyst.phase, analyst.mode, analyst.mentor, analyst.reports_to, analyst.has_token], ['planned', 'audience', 1, 'agent', undefined, 'audience-head', false]);
   // задача роли в плане — нет; подчинение роли в плане — да: структура — тоже план
   const r = await createNote(env, { board: 'admin', actor_id: 'admin', text: 'ЧТО: отчёт', kind: 'task', assignee: 'analyst', due: FUTURE, expect: 'x', metric: 'м', estimate: '1' }, by('admin'));
   assert.deepEqual([r.status, /в плане/.test(r.body.error)], [400, true]);
@@ -281,7 +281,7 @@ test('схема команды: роли в плане без токена, з�
   // форма без слов про вид: кто делает + галочки → права
   assert.match((await hire(env, { id: 'ops-lead', name: 'Руководитель операций', mode: 'agent', leads: 'on', dept: 'hq', phase: 2, planned: 'on' }, 'админ')).body.error, /уже есть руководитель — «Стратег-CEO»/, 'руководитель у отдела один');
   assert.match((await hire(env, { id: 'ops-lead', name: 'Руководитель операций', mode: 'agent', leads: 'on', dept: 'content', planned: 'on' }, 'админ')).body.error, /уже есть руководитель — «Руководитель контента»/);
-  const lead = await hire(env, { id: 'ops-lead', name: 'Руководитель операций', mode: 'agent', leads: 'on', phase: 2, planned: 'on', mentor: 'Друкер' }, 'админ');
+  const lead = await hire(env, { id: 'ops-lead', name: 'Руководитель операций', mode: 'agent', leads: 'on', phase: 2, planned: 'on', mentor: 'Друкер' }, 'админ'); // mentor молча не принимается
   assert.deepEqual([lead.body.role.kind, lead.body.role.state, lead.body.token, lead.body.role.dept, lead.body.role.phase, lead.body.role.reports_to], ['lead', 'planned', null, null, 2, 'ceo']);
   // роль отдела — под его руководителя сама; под ceo мимо руководителя — нет; сменили отдел — начальник сменился сам
   const pr = await hire(env, { id: 'pr', name: 'Пиарщик', mode: 'agent', dept: 'audience', trial_runs: 0 }, 'админ');
