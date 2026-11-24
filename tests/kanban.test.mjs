@@ -133,7 +133,7 @@ test('рендер: заголовок и подробности раздель�
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
   assert.ok(html.includes('data-who="marketer"') && html.includes('kb-dot'), 'чипы исполнителей с цветной меткой');
-  assert.ok(html.includes('маркетолог <span class="k">агент</span>') && html.includes('>назначь исполнителя</summary>'), 'исполнитель на каждой карточке: тег с цветом и «человек/агент»');
+  assert.ok(/<summary class="kb-chip"[^>]*title="Исполнитель: маркетолог \(агент,[^"]*">[^<]*<[^>]*>[^<]*<\/[^>]*>маркетолог<\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>назначь исполнителя</summary>'), 'исполнитель на каждой карточке: тег с цветом, только имя (вид — в подсказке)');
   assert.ok(html.includes('style="--c:#3fb950"'), 'маркетолог — зелёный, как в образце');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));

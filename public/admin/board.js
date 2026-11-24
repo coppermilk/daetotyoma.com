@@ -187,7 +187,7 @@
     });
   }
   function pickAssignee(task, anchor) {
-    openMenu(anchor, [...roles.values()].map((r) => ({ label: `${r.name} · ${r.kind}`, color: r.color, on: r.id === task.assignee, value: r.id })), (id) => {
+    openMenu(anchor, [...roles.values()].map((r) => ({ label: r.name, color: r.color, on: r.id === task.assignee, value: r.id })), (id) => {
       if (id === task.assignee) return;
       quickPlan(task, { assignee: id }, `#${task.id}: исполнитель — ${roles.get(id)?.name || id}`);
     });
