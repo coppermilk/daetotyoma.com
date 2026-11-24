@@ -188,3 +188,20 @@ test('отделы: граф ветвится по отделам, роли в �
   // кнопка «завести схему» только пока схемы нет
   assert.ok(orgInner([R('admin', 'owner'), R('ceo', 'ceo', 'admin')]).includes('action="/admin/dashboard/team/import"') && !orgInner(all).includes('/team/import"'));
 });
+
+test('id роли заметен: чип на узле графа, в заголовке карточки, в списке «расстались»; мелкой строки с id нет', () => {
+  const html = orgSection({ t: { days: 30, roles } });
+  for (const r of roles.filter((x) => x.state !== 'fired')) {
+    assert.ok(new RegExp(`id="r-${r.id}"[^]*?<span class="og-sub"><span class="og-id"[^>]*>${r.id}</span>`).test(html), `у узла ${r.id} чип с id`);
+  }
+  assert.ok(html.includes('<span class="og-id"') && html.includes('· <span class="og-id"') && /Расстались[^]*og-id[^>]*>old</.test(html), 'расставшиеся тоже с чипом');
+  const panel = rolePanel({ t: { days: 30, roles }, roles, base: '/admin/dashboard', id: 'director' });
+  assert.ok(/<h2 class="og-ph">[^]*<span class="og-id"[^>]*>director<\/span><\/h2>/.test(panel), 'id в заголовке карточки');
+  assert.ok(!/ id director/.test(panel) && !/id director ·/.test(panel), 'из мелкой строки id убран — он только в чипе');
+  assert.ok(ORG_CSS.includes('.og-id{') && /user-select:all/.test(ORG_CSS), 'чип стилизован и выделяется целиком');
+});
+
+test('линии графа: у последнего узла ветки вертикаль одна (правая половина без своей левой границы, угол сдвинут на столбец остальных)', () => {
+  assert.ok(/\.og-tree li:last-child::after\{border-left:0\}/.test(ORG_CSS), 'двойной линии и выступа над скруглением быть не должно');
+  assert.ok(/\.og-tree li:last-child::before\{right:calc\(50% - 1px\);width:calc\(50% \+ 1px\);border-right:/.test(ORG_CSS), 'падение у последнего узла — в том же столбце, что у остальных');
+});
