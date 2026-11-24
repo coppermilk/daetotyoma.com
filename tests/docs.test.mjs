@@ -57,15 +57,23 @@ test('в документах нет генерируемых блоков и с
   assert.ok(!JSON.parse(read('package.json')).scripts['mcp-doc']);
 });
 
-test('developers.astro — рендерер markdown и реестра, без собственного текста о сервисах', () => {
+test('developers.astro и «Регламент» админки — зеркала markdown, без собственного текста о сервисах', () => {
+  // Документы в HTML переводит один модуль (src/lib/docs.ts), разметку раздела — один компонент; страницы только выбирают часть
+  const lib = read('src/lib/docs.ts');
+  assert.ok(lib.includes('import.meta.glob'), 'src/lib/docs.ts собирает документы import.meta.glob');
+  assert.ok(lib.includes('compiledContent') && lib.includes('RESOURCES'));
   const src = read('src/pages/developers.astro');
-  assert.ok(src.includes("import.meta.glob"), 'страница собирает документы import.meta.glob');
+  assert.ok(src.includes("mirrorDocs('public'"), '/developers/ — открытые документы');
   assert.ok(src.includes('RESOURCES') && src.includes('COMMANDS') && src.includes('PROMPTS'));
-  assert.ok(src.includes('compiledContent'));
-  // В шаблоне не должно быть глав и описаний API руками: только разметка страницы, оглавление и таблица из реестра
-  const template = src.slice(src.indexOf('---', 3) + 3, src.indexOf('<style'));
-  for (const marker of ['Глава ', '/api/links', 'waitUntil', 'FEED_TOKEN', 'posts.json']) {
-    assert.ok(!template.includes(marker), `developers.astro описывает сервисы сам («${marker}») — это место markdown`);
+  const rules = read('src/pages/admin/rules.astro');
+  assert.ok(rules.includes("mirrorDocs('internal'"), '«Регламент» — внутренние документы (регламент команды)');
+  assert.ok(RESOURCES.some((r) => r.internal), 'есть внутренний документ для «Регламента»');
+  // В шаблонах не должно быть глав и описаний API руками: только разметка страницы, оглавление и таблица из реестра
+  const tpl = (text) => text.slice(text.indexOf('---', 3) + 3, text.includes('<style') ? text.indexOf('<style') : undefined);
+  for (const [file, template] of [['developers.astro', tpl(src)], ['admin/rules.astro', tpl(rules)], ['DocMirror.astro', tpl(read('src/components/DocMirror.astro'))]]) {
+    for (const marker of ['Глава ', '/api/links', 'waitUntil', 'FEED_TOKEN', 'posts.json', 'ceo', 'assignee', 'Стратег']) {
+      assert.ok(!template.includes(marker), `${file} описывает сервисы или правила сам («${marker}») — это место markdown`);
+    }
   }
 });
 

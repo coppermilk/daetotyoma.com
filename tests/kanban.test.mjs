@@ -249,6 +249,10 @@ test('страница «Команда»: доска по умолчанию, �
     assert.ok((await (await hit('?archived=1&kind=task')).text()).includes('Задачи, убранные с доски'), 'старый адрес архива ведёт в архив');
     assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
     assert.ok((await (await hit('?view=staff')).text()).includes('class="og-tree"'), 'вид штата — граф');
+    assert.ok(html.includes('<a href="/admin/rules/">Регламент</a>'), 'вкладка «Регламент» — страница сборки с зеркалом документа');
+    const rules = await hit('?view=rules');
+    assert.equal(rules.status, 303);
+    assert.equal(rules.headers.get('location'), '/admin/rules/', '?view=rules ведёт на страницу регламента');
     assert.ok((await (await hit('.json', { headers: { accept: '*/*' } })).text()).includes('"notes"'), 'JSON ленты — как прежде');
   });
 });
@@ -338,6 +342,7 @@ test('скрипт доски: внешний файл, роутер отдаё�
   assert.ok(js.includes('Accept: "application/json"'), 'ходит за JSON, как MCP и админка');
   const router = readFileSync(new URL('../functions/admin/[[path]].js', import.meta.url), 'utf8');
   assert.ok(/STATIC = [^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
+  assert.ok(/STATIC = [^\n]*\|rules\|/.test(router), '«Регламент» (/admin/rules/) отдаётся роутером только после пароля');
   assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
 });
 

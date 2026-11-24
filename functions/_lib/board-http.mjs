@@ -10,7 +10,7 @@ import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
-import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS } from "./kanban.mjs";
+import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH } from "./kanban.mjs";
 import { WAKE_CSS } from "./wake.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
@@ -220,7 +220,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
     return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);
   }
-  if (fmt === "html") return view(viewOf(url));
+  if (fmt === "html") return url.searchParams.get("view") === "rules" ? redirect(RULES_PATH) : view(viewOf(url)); // регламент — страница сборки
   const r = await run("board", ctx, { ...filtersOf(url), limit: Number(url.searchParams.get("limit")) || 100, all: url.searchParams.get("all") === "1" });
   if (!r.ok) return fail(r.error, 502);
   return render(r.data, null);

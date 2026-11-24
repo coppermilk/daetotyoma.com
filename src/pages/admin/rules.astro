@@ -1,0 +1,37 @@
+---
+import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки
+import { headBar, KANBAN_CSS } from '../../../functions/_lib/kanban.mjs'; // шапка «Команды» с вкладками: эта страница — вкладка «Регламент»
+import { BOARDS } from '../../../functions/_lib/board.mjs';
+import { mirrorDocs } from '../../lib/docs';
+import DocMirror from '../../components/DocMirror.astro';
+
+/**
+ * «Команда» → «Регламент» (/admin/rules/): зеркало внутренних документов для ролей команды — сейчас docs/TEAM.md, ресурс MCP
+ * team://rules — для Тёмы, чтобы видеть то же, что читают агенты (решение 24.11.2026: «нужно зеркало для этих правил, но именно
+ * зеркало, источник истины — документация»). Текст правил здесь не пишется и не правится: меняется документ — меняется страница
+ * со следующей сборкой. Страница статическая, отдаётся через функцию админки после пароля (functions/admin/[[path]].js → STATIC).
+ */
+const docs = await mirrorDocs('internal', '/admin/rules/');
+---
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Регламент — админка daetotyoma.com</title>
+    <meta name="description" content="Регламент команды агентов: тот же документ, что роли читают через MCP." />
+    <Fragment set:html={`<style>${CSS}${KANBAN_CSS}</style>`} />
+  </head>
+  <body>
+    <Fragment set:html={header('/admin/dashboard/')} />
+    <main>
+      <Fragment set:html={headBar(BOARDS.admin.base, 'rules')} />
+      <DocMirror docs={docs}>
+        <p class="lead" slot="head">
+          Тот же текст, что роли команды читают через MCP перед работой: документ из репозитория как есть, обновляется с каждой
+          сборкой сайта. Правила меняются в самом документе, а не на этой странице.
+        </p>
+      </DocMirror>
+    </main>
+  </body>
+</html>

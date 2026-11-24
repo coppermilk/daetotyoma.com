@@ -129,10 +129,12 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
 
 // ---------- разметка ----------
 
-/** Вкладки страницы «Команда»: доска · штат. Архив — кнопка в шапке рядом с «+ Задача» (на одном уровне, как в образце). Ленты нет (решение 23.11.2026).
- *  Подключение роли к будильнику — не вкладка, а блок её карточки в «Штате» (wake.mjs). */
-export const VIEWS = [["board", "Доска"], ["staff", "Штат"]];
-export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name]) => `<a href="${base}${id === "board" ? "" : `?view=${id}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
+/** Вкладки страницы «Команда»: доска · штат · регламент. Архив — кнопка в шапке рядом с «+ Задача» (на одном уровне, как в образце). Ленты нет (решение 23.11.2026).
+ *  Подключение роли к будильнику — не вкладка, а блок её карточки в «Штате» (wake.mjs). «Регламент» — статическая страница сборки RULES_PATH:
+ *  зеркало внутренних документов для ролей (docs/TEAM.md, ресурс MCP team://rules), чтобы Тёма видел то же, что читают агенты (решение 24.11.2026). */
+export const RULES_PATH = "/admin/rules/";
+export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["rules", "Регламент", RULES_PATH]];
+export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name, href]) => `<a href="${href || `${base}${id === "board" ? "" : `?view=${id}`}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
 /** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» (в штате) и «Архив (N)». */
 export const headBar = (base, active, { archived = null } = {}) => {
   const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a>` : "";
