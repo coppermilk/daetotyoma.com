@@ -698,7 +698,8 @@ export const RESOURCES = [
     description: "Откуда берутся данные сетей (воркер social → сборка → страницы), что в фиде каждой сети, история подписчиков и просмотров, инсайты Instagram, Telegram без входа, форматы файлов." },
   { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и фид постов",
     description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, фид постов о новых роликах." },
-  { uri: "docs://team", name: "team", key: "team", file: "docs/TEAM.md", mimeType: "text/markdown", title: "Регламент команды", internal: true,
+  // Регламент — team://rules (не по схеме docs://<ключ>): так его называют промпты ролей (functions/_lib/team.mjs), регламент и подсказки доски
+  { uri: "team://rules", name: "team", key: "team", file: "docs/TEAM.md", mimeType: "text/markdown", title: "Регламент команды", internal: true,
     description: "Как устроена команда Тёмы: цепочка (Тёма → ceo → тимлид → работники, контролёры отдельно), кто что может на доске, формат задачи ЧТО/ЗАЧЕМ/ГОТОВО КОГДА, уровни задач для Тёмы, статусы и возвраты, пауза, испытание, найм и увольнение, табель по числам, что защищено. Внутренний документ: только для ролей команды через MCP, на /developers/ не публикуется." },
   { uri: "docs://board", name: "board", key: "board", file: "docs/BOARD.md", mimeType: "text/markdown", title: "Доска команды",
     description: "Доска команды Тёмы: устройство (воркер go, D1), заметки и задачи с исполнителем, сроком и ожиданием, статусы и возвраты, голоса, архив, письмо на board@ как вход для людей, где это в админке и в MCP. Публичной доски больше нет." },

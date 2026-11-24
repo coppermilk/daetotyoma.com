@@ -16,11 +16,25 @@ test('каждый ресурс MCP — существующий markdown с з�
     const text = read(r.file);
     assert.match(text, /^# \S/, `${r.file} должен начинаться с «# Заголовок»`);
     assert.ok(/^## /m.test(text), `${r.file}: нет ни одного раздела «## …» для оглавления`);
-    assert.match(r.uri, /^docs:\/\/[a-z]+$/);
-    assert.equal(r.key, r.uri.slice('docs://'.length));
+    // docs://<ключ> у всех, кроме внутреннего регламента команды: его адрес team://rules знают промпты ролей
+    if (r.key === 'team') assert.equal(r.uri, 'team://rules');
+    else { assert.match(r.uri, /^docs:\/\/[a-z]+$/); assert.equal(r.key, r.uri.slice('docs://'.length)); }
     assert.ok(r.title && r.description.length > 40, `${r.uri}: нужны title и описание для агента`);
   }
   assert.equal(new Set(RESOURCES.map((r) => r.key)).size, RESOURCES.length, 'ключи ресурсов уникальны');
+});
+
+// 24.11.2026: регламент лежал под адресом по схеме docs://<ключ>, а промпты ролей, подсказки и документы звали team://rules — агенты получали
+// «Нет ресурса team://rules» и работали без регламента. Каждый адрес ресурса, названный в коде и документах, должен быть в RESOURCES.
+test('каждый адрес ресурса MCP, который называют код, промпты и документы, есть в RESOURCES', () => {
+  const uris = new Set(RESOURCES.map((r) => r.uri));
+  const walk = (dir) => fs.readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(`${dir}${e.name}/`)) : /\.(mjs|js|ts|astro|md)$/.test(e.name) ? [`${dir}${e.name}`] : []);
+  const files = [...['functions/', 'shared/', 'src/', 'docs/', 'scripts/', 'workers/go/src/', 'workers/social/src/'].flatMap(walk),
+    'AGENTS.md', 'workers/go/README.md', 'workers/social/README.md'];
+  const missing = [];
+  for (const f of files) for (const m of read(f).matchAll(/\b(?:docs|team):\/\/[a-z_-]+/g)) if (!uris.has(m[0])) missing.push(`${f}: ${m[0]}`);
+  assert.deepEqual(missing, [], `адресов нет в RESOURCES (functions/_lib/commands.mjs): ${missing.join(', ')}`);
 });
 
 test('README воркеров — ресурсы MCP: книга о ссылках слита в workers/go/README.md', () => {
