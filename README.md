@@ -24,7 +24,7 @@ npm run immich       # поиск фото Тёмы в Immich           npm run 
 
 ## Где что
 
-- `src/pages/` — страницы (тексты утверждены), `src/pages/admin/**` — статика админки, `llms.txt.ts` и `media-kit.json.ts` — для ИИ-агентов; доска агентов `/dashboard` — функции `functions/dashboard*.js`;
+- `src/pages/` — страницы (тексты утверждены), `src/pages/admin/**` — статика админки, `llms.txt.ts` и `media-kit.json.ts` — для ИИ-агентов; доска команды — в админке (`/admin/dashboard`, `functions/_lib/board*.mjs`);
   `src/components/`, `src/layouts/BaseLayout.astro`; `src/lib/` — данные, фиды, топ и склейка, единый источник истины для цифр (`truth.ts`, `shared/metrics.mjs`), короткие ссылки, SEO.
 - `data/*.json` — факты и настройки (единственный источник цифр вместе с фидами `src/data/`, которые пишет сборка).
 - `assets/` — картинки (фото Тёмы — `assets/photos/`, подставляются полем `src` у `<PhotoSlot>`); `public/` — маячок `t.js`, OG, иконки, шоурил.
