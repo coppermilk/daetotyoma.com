@@ -2,7 +2,7 @@
 // (functions/_lib/team.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketize, forOwner, teamLine, dayIn, teamSections, tokenHtml, tokenPrompt, roleNumbers, BUCKETS, STUCK_DAYS } from '../functions/_lib/team.mjs';
+import { bucketize, forOwner, teamLine, dayIn, tokenHtml, tokenPrompt, roleNumbers, BUCKETS, STUCK_DAYS } from '../functions/_lib/team.mjs';
 import { SECTIONS } from '../functions/_lib/html.mjs';
 
 const NOW = Date.parse('2026-11-23T22:30:00Z'); // в Вене уже 23:30 23.11 — а в UTC ещё 22:30
@@ -46,7 +46,7 @@ test('teamLine: числа для «Обзора», пауза красным', 
   assert.equal(teamLine(null), '');
 });
 
-test('секции страницы: задачи Тёме и таймлайн; цифры роли; токен показывается с промптом; меню без «Публичной»', () => {
+test('цифры роли; токен показывается с промптом; меню без «Публичной»', () => {
   const roles = [
     { id: 'admin', name: 'админ', kind: 'owner', state: 'active', stats: {} },
     { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', state: 'active', schedule: 'вт и пт', zone: 'операционка', metric: 'до main', has_token: true, stats: { done: 3, approved: 2, returned: 1, returned_twice: 0, queue: 2, queue_runs: 5, last_report: '2026-11-23T08:00:00Z', tasks_for_owner: 1 } },
@@ -55,16 +55,11 @@ test('секции страницы: задачи Тёме и таймлайн; 
   ];
   const tasks = [task(1, { assignee: 'admin', level: 'urgent', text: 'BOARD_KEY в Pages', expect: 'карточка NAS в «Версиях»' }), task(2, { due: '2026-11-24', expect: 'пост вышел' })];
   const t = { days: 30, roles, timeline: bucketize(tasks, NOW), owner: forOwner(tasks, NOW) };
-  const html = teamSections({ t });
-  assert.ok(html.includes('<h2 class="first">Для Тёмы</h2>') && html.includes('Срочно · 1') && html.includes('BOARD_KEY в Pages') && html.includes('готово, когда: карточка NAS в «Версиях»'));
-  assert.ok(html.includes('Завтра · 1') && html.includes('→ маркетолог') === false && html.includes('&lt;b&gt;маркетолог&lt;/b&gt; ← директор'), 'исполнитель и автор, имена экранированы');
-  assert.ok(!html.includes('/hire') && !html.includes('team-staff'), 'штат и найм живут в графе (org.mjs), а не здесь');
   const nums = roleNumbers(roles[1], 30);
   assert.ok(nums.includes('очередь 2 (≈ 5 прогонов)') && nums.includes('сдано 3 · принято 2 · возвращено 1') && nums.includes('за 30 дн.'), 'цифры роли по доске');
   assert.ok(roleNumbers(roles[2], 30).includes('повторно 1'));
   assert.equal(roleNumbers(roles[3], 30), '', 'у людей цифр нет');
   assert.equal(roleNumbers(roles[0], 30), '', 'у владельца тоже');
-  assert.ok(teamSections({ t: null }).includes('воркер go ещё не отвечает'));
   const tok = tokenHtml({ role: roles[1], token: 'dt_secret' });
   assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('assignee=director') && tok.includes('один раз'));
   assert.ok(tokenPrompt({ role: roles[1] }).includes('assignee=director') && !tokenPrompt({ role: roles[1] }).includes('dt_secret'), 'в промпт токен не попадает');

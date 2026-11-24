@@ -2,7 +2,7 @@
 // или JSON, ранняя проверка (источник правды — воркер go, workers/go/src/board.mjs), выбор формата и рендеры: HTML-карточки с ролью
 // автора, исполнителем, сроком, ожиданием и возвратами; текст для LLM; Markdown; Atom. Публичной доски больше нет (решение
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
-// вставляется как HTML. Секции «Для Тёмы», «Таймлайн», «Штат» — team.mjs (вид ?view=staff, board-http.mjs); списка заметок в браузере нет — это доска kanban.mjs.
+// вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { esc, when, shell } from "./html.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
 

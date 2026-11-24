@@ -62,7 +62,7 @@ test('граф: узлы, плюс, флаги; владельца не таск
   assert.ok(html.includes('Расстались · 1') && html.includes('не тянет'));
   assert.ok(html.includes('на паузе') && html.includes('без токена: 1'), 'строка состояния');
   assert.ok(html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
-  assert.equal(orgSection({ t: null }), '');
+  assert.ok(orgSection({ t: null }).includes('воркер go ещё не отвечает'), 'без ответа воркера — сообщение, а не пустая страница');
   assert.ok(orgInner([]).includes('никого нет'));
   assert.ok(ORG_CSS.includes('@media(max-width:700px)') && ORG_CSS.includes('.og-tree ul>li::before'), 'на телефоне — вертикальное дерево');
 });

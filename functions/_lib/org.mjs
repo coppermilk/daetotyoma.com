@@ -128,7 +128,7 @@ ${fld("Зона: что меняет сам и чего не трогает", `<
 
 /** Секция «Штат» целиком: граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
 export function orgSection({ t, base = "/admin/dashboard", role = "", add = "" }) {
-  if (!t) return "";
+  if (!t) return '<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>';
   const roles = t.roles || [];
   const panel = add ? hirePanel({ roles, base, boss: add }) : role ? rolePanel({ t, roles, base, id: role }) : "";
   return `<section id="staff" class="og-wrap"><div id="og" data-cfg="${esc(JSON.stringify({ base }))}">${orgInner(roles, base)}</div>${panel}</section>

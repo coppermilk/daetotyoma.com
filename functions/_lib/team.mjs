@@ -1,6 +1,6 @@
 // «Команда» в админке (решение Тёмы 23.11.2026): из задач доски — что для Тёмы, таймлайн (просрочено · сейчас · сегодня · завтра ·
 // на неделе · позже · сделано) и штат с числами за 30 дней, посчитанными системой, а не написанными в отчёте. Чистые функции
-// (bucketize, forOwner, teamLine) — для тестов и команды team; рендер — секции вида ?view=staff (board-http.mjs).
+// (bucketize, forOwner, teamLine) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 
@@ -13,7 +13,6 @@ export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "human"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", unknown: "без роли", reader: "только чтение" };
 export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
 export const BUCKETS = [["overdue", "Просрочено"], ["now", "Сейчас в работе"], ["today", "Сегодня"], ["tomorrow", "Завтра"], ["week", "На этой неделе"], ["later", "Позже и без срока"], ["done", "Сделано за 14 дней"]];
-const STATUS_NAMES = { open: "открыта", doing: "в работе", done: "сделана", approved: "принята", rejected: "отклонена" };
 const OPEN = new Set(["open", "doing"]);
 
 /** Календарная дата YYYY-MM-DD в Вене для момента ms. */
@@ -93,37 +92,13 @@ export function teamLine(t) {
   return `команда: ${parts.join(" · ")}`;
 }
 
-// ---------- рендер секций страницы «Команда» (вид «Штат»: таймлайн и задачи Тёме под графом) ----------
-
-const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id || "—";
-const dueText = (d, today) => (!d ? "" : d < today ? `<span class="down">срок ${esc(d)}</span>` : d === today ? "<b>сегодня</b>" : `до ${esc(d)}`);
-const taskRow = (it, roles, today, base) => `<li class="task st-${esc(it.status || "open")}"><a href="${base}/${it.id}">#${it.id}</a> <b>${esc(it.title)}</b>
-<span class="muted">· ${esc(roleName(roles, it.assignee))} ← ${esc(it.author)}${it.human ? " (человек)" : ""} · ${esc(STATUS_NAMES[it.status] || it.status || "открыта")}${it.due ? ` · ${dueText(it.due, today)}` : ""}${it.returns ? ` · <span class="down">возвратов ${it.returns}</span>` : ""}${it.replies ? ` · ответов ${it.replies}` : ""}</span>
-${it.stuck ? `<div class="down">в работе ${it.age_days} ${plural(it.age_days, "день", "дня", "дней")} без движения</div>` : ""}${it.expect ? `<div class="muted">готово, когда: ${esc(it.expect)}</div>` : ""}${it.metric || it.estimate || it.took_days != null ? `<div class="muted">${[it.metric ? `метрика: ${esc(it.metric)}` : "", it.estimate ? `оценка: ${esc(it.estimate)}` : "", it.took_days != null ? `факт: ${it.took_days} ${plural(it.took_days, "день", "дня", "дней")} от постановки до сдачи` : ""].filter(Boolean).join(" · ")}</div>` : ""}</li>`;
+// ---------- штат: цифры роли и токен (граф штата и карточка роли — org.mjs) ----------
 
 /** Цифры роли за окно (по доске, их не пишут руками): сдано, принято, возвращено, очередь, задач Тёме, последний отчёт. У людей — пусто. */
 export const roleNumbers = (r, days) => {
   const s = r.stats || {};
   return r.kind === "human" || r.kind === "owner" ? "" :     `<div class="muted">за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
 };
-
-export function teamSections({ t, base = "/admin/dashboard" }) {
-  if (!t) return `<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>`;
-  const roles = t.roles || [], today = t.timeline?.today || dayIn(Date.now());
-  const o = t.owner || { groups: {}, counts: {} };
-  const ownerRows = (lvl) => (o.groups[lvl] || []).map((it) => `<li class="task${it.stale ? " stale" : ""}"><a href="${base}/${it.id}">#${it.id}</a> <b>${esc(it.title)}</b> <span class="muted">· ${esc(it.author)}${it.human ? " (человек)" : ""} · ${it.age_days} ${plural(it.age_days, "день", "дня", "дней")}${it.stale ? ' · <span class="down">висит</span>' : ""}</span>${it.expect ? `<div class="muted">готово, когда: ${esc(it.expect)}</div>` : ""}</li>`).join("");
-  const owner = `<section class="card team-owner"><h2 class="first">Для Тёмы</h2>
-${o.counts.urgent ? `<h3 class="down">Срочно · ${o.counts.urgent}</h3><ul class="tasks">${ownerRows("urgent")}</ul>` : ""}
-${o.counts.week ? `<h3>На неделе · ${o.counts.week}</h3><ul class="tasks">${ownerRows("week")}</ul>` : ""}
-${!o.counts.urgent && !o.counts.week ? '<p class="muted">Ничего не ждёт — хорошо.</p>' : ""}
-<p class="muted">Когда-нибудь: ${o.counts.someday || 0}${o.counts.someday ? ` · <a href="${base}?kind=task&amp;assignee=admin&amp;level=someday">список</a>` : ""} · задача Тёме должна выполняться за пять минут: точное место, готовый текст, какое число изменится</p></section>`;
-  const b = t.timeline?.buckets || {};
-  const timeline = `<section class="card team-timeline"><h2 class="first">Таймлайн</h2>
-${BUCKETS.map(([k, title]) => (b[k]?.length ? `<h3${k === "overdue" ? ' class="down"' : ""}>${title} · ${b[k].length}</h3><ul class="tasks">${b[k].map((it) => taskRow(it, roles, today, base)).join("")}</ul>` : "")).join("")}
-${Object.values(b).every((v) => !v?.length) ? '<p class="muted">Задач с исполнителем пока нет.</p>' : ""}
-<p class="muted">Задача работнику не ставится без срока проверки (до 60 дней), «готово, когда», метрики и оценки (прогоны агенту, часы человеку); задача Тёме — без «готово, когда». У сделанных — факт в днях рядом с оценкой. В работе дольше ${STUCK_DAYS} дней без движения — «застряла». Сегодня в Вене: ${esc(today)}.</p></section>`;
-  return `${owner}${timeline}`;
-}
 
 /** Готовый промпт запланированной задачи для роли с новым токеном (токен в промпт не попадает: его подставляет окружение). */
 export function tokenPrompt({ role, origin = "https://daetotyoma.com" }) {

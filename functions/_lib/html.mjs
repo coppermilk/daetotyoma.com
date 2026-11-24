@@ -95,7 +95,7 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}main
 .write label{display:grid;gap:4px;font-size:12px;color:var(--mute);margin:8px 0}.write .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.note .act form{display:inline}.help pre{font-size:12px;word-break:break-word}
 .chip.human{background:rgba(63,185,80,.12);color:var(--ok);border-color:rgba(63,185,80,.5)}.chip.agent{background:var(--panel2);color:var(--mute)}
 .tasks{list-style:none;margin:0 0 10px;padding:0}.tasks .task b,.tasks .task .muted,.note-text,.role .note-text{overflow-wrap:anywhere}.tasks .task{padding:8px 0;border-bottom:1px solid var(--line)}.tasks .task:last-child{border-bottom:0}.tasks .task.stale b{color:var(--bad)}
-.team-owner h3,.team-timeline h3{margin:14px 0 4px;font-size:14px}.team-staff .role .note-text{margin:6px 0}.plan-form{flex-wrap:wrap;gap:8px}.plan-form label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}.plan-form input,.plan-form select{min-width:0}
+.plan-form{flex-wrap:wrap;gap:8px}.plan-form label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}.plan-form input,.plan-form select{min-width:0}
 .task-fields{margin:8px 0}.task-fields summary{cursor:pointer;color:var(--mute)}
 @media(max-width:760px){form.row{grid-template-columns:1fr}.write .row{grid-template-columns:1fr}.plan-form label{flex-basis:100%}}
 @media(max-width:600px){

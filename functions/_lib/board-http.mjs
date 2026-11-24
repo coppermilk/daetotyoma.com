@@ -1,14 +1,14 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
 // статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|confirm|rotate>.
-// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), таймлайн и штат (?view=staff), архив (?view=archive); ленты в
+// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), архив (?view=archive); ленты в
 // браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
 // Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
 import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
-import { teamSections, tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
+import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { orgSection, ORG_CSS } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS } from "./kanban.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
@@ -70,8 +70,8 @@ export async function boardAdmin(request, env, url, sub = "") {
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
-      // граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном), ниже — задачи Тёме и таймлайн
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase() })}${teamSections({ t, base: b.base })}`;
+      // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase() })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
