@@ -1,9 +1,9 @@
 // Подключение ролей к будильнику: адреса запланированных задач (Claude Code routines) по id роли и имена всего, что с ними связано.
-// Одни и те же имена знают воркер go (wake.mjs: адрес запуска и секрет с токеном), блок «Подключение» в карточке роли в «Штате» админки
+// Одни и те же имена знают воркер go (wake.mjs: адрес запуска и файл токенов), блок «Подключение» в карточке роли в «Штате» админки
 // (ссылка на задачу, имя окружения, имя секрета) и тесты; руками их нигде больше не пишут.
 //
 // Что здесь НЕ лежит: токены. Адрес задачи — не секрет: без токена запуска он ничего не открывает (токен у платформы свой на каждую
-// задачу, показывается один раз и живёт только в Cloudflare: секрет WAKE_TOKEN_<ID РОЛИ>, см. tokenVar). Токен роли для MCP — тоже
+// задачу, показывается один раз и живёт только в Cloudflare: один JSON-файл в секрете WAKE_TOKENS, см. parseTokens). Токен роли для MCP — тоже
 // не здесь: он в окружении задачи.
 //
 // Новая роль в схеме (shared/org.mjs → CHART) = новая запланированная задача `site:<id>` с триггером API и окружением `site:<id>`
@@ -53,8 +53,25 @@ export const FIRE_RE = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routine
 export const fireUrl = (trig) => `https://api.anthropic.com/v1/claude_code/routines/${trig}/fire`;
 /** Страница задачи в Claude Code: здесь правят промпт, выпускают токен запуска и включают-выключают её. */
 export const routinePage = (trig) => `https://claude.ai/code/routines/${trig}`;
-/** Имя секрета воркера go с токеном запуска роли: id заглавными, дефис → «_» (site-lead → WAKE_TOKEN_SITE_LEAD). */
-export const tokenVar = (role) => `WAKE_TOKEN_${String(role).toUpperCase().replace(/-/g, "_")}`;
+/** Имя секрета воркера go с токенами запуска всех ролей: один JSON-файл {"id роли": "токен"} (образец — wake-tokens.example.json). */
+export const TOKENS_VAR = "WAKE_TOKENS";
+/** Разбор файла токенов (значение секрета WAKE_TOKENS) → { present, error, tokens: Map(id роли → токен), bad: [id или ключи не того вида] }.
+ *  Пустые значения пропускаются (строка роли заведена, токена ещё нет). Сами токены наружу не выводятся нигде, кроме Map для запуска. */
+export function parseTokens(raw) {
+  const text = String(raw ?? "").trim();
+  const out = { present: text !== "", error: null, tokens: new Map(), bad: [] };
+  if (!out.present) return out;
+  let data;
+  try { data = JSON.parse(text); } catch { out.error = "не JSON: нужен объект {\"id роли\": \"токен\"} — проверьте запятые и кавычки"; return out; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) { out.error = "нужен объект {\"id роли\": \"токен\"}"; return out; }
+  for (const [key, value] of Object.entries(data)) {
+    const role = key.trim().toLowerCase();
+    if (!ROLE_ID_RE.test(role) || typeof value !== "string") { out.bad.push(ROLE_ID_RE.test(role) ? role : key.slice(0, 40)); continue; }
+    const token = value.trim(); // пробелы и перевод строки вокруг токена при вставке попадают часто
+    if (token) out.tokens.set(role, token);
+  }
+  return out;
+}
 /** Имя окружения Claude Code и самой задачи у роли: по id, как договорились с Тёмой 24.11.2026. */
 export const envName = (role) => `site:${role}`;
 /** Токены запуска у платформы начинаются так (по документации API; для проверки на глаз, а не для отказа: формат может смениться). */

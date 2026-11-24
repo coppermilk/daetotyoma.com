@@ -22,3 +22,5 @@ workers/*/.wrangler/
 workers/*/.dev.vars
 .dev.vars
 .wrangler/
+# Файл токенов запуска ролей (образец — wake-tokens.example.json): живёт только у Тёмы и в секрете WAKE_TOKENS, в git не попадает
+wake-tokens.json

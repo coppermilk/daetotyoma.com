@@ -2,8 +2,10 @@
 // (functions/_lib/wake.mjs) говорят правду о состоянии и не принимают и не показывают токены, команды wake и wake_test ходят только к воркеру go.
 // Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { ROUTINES, FIRE_RE, ROLE_ID_RE, fireUrl, routinePage, tokenVar, envName } from '../shared/wake.mjs';
+import { ROUTINES, FIRE_RE, ROLE_ID_RE, fireUrl, routinePage, TOKENS_VAR, envName } from '../shared/wake.mjs';
 import { CHART } from '../shared/org.mjs';
 import { wakeRows, nextStep, wakeBlock } from '../functions/_lib/wake.mjs';
 import { COMMANDS, command } from '../functions/_lib/commands.mjs';
@@ -24,9 +26,9 @@ test('ROUTINES: у каждой роли схемы-агента своя рут
     assert.match(fireUrl(trig), FIRE_RE, id);
     assert.equal(routinePage(trig), `https://claude.ai/code/routines/${trig}`);
   }
-  const vars = Object.keys(ROUTINES).map(tokenVar);
-  assert.equal(new Set(vars).size, vars.length, 'два id роли дают одно имя секрета');
-  for (const v of vars) assert.match(v, /^WAKE_TOKEN_[A-Z0-9_]+$/);
+  assert.equal(TOKENS_VAR, 'WAKE_TOKENS');
+  const keys = Object.keys(ROUTINES).map((r) => r.toLowerCase());
+  assert.equal(new Set(keys).size, keys.length, 'два id роли дают одну строку в файле токенов');
 });
 
 const role = (id, extra = {}) => ({ id, name: `Роль ${id}`, kind: 'worker', mode: 'agent', dept: 'site', phase: 1, state: 'active', has_token: true, last_seen_at: null, ...extra });
@@ -40,7 +42,8 @@ test('wakeRows: люди, владелец и «расстались» не по
   const r = rows[0];
   assert.equal(r.routine_url, `https://claude.ai/code/routines/${ROUTINES.analyst}`);
   assert.equal(r.env, 'site:analyst');
-  assert.equal(r.token_var, 'WAKE_TOKEN_ANALYST');
+  assert.equal(r.token_secret, 'WAKE_TOKENS');
+  assert.equal(r.token_key, 'analyst');
 });
 
 test('wakeRows: что говорят признаки и что делать дальше — по порядку цепочки', () => {
@@ -49,7 +52,7 @@ test('wakeRows: что говорят признаки и что делать д
   assert.match(one(role('analyst', { state: 'paused' }), wake()).next, /пауз/);
   assert.match(one(role('analyst', { has_token: false }), wake()).next, /токена для сайта/);
   const noToken = one(role('designer'), wake());
-  assert.equal(noToken.lamps.token, 'none'); assert.match(noToken.next, /WAKE_TOKEN_DESIGNER/);
+  assert.equal(noToken.lamps.token, 'none'); assert.match(noToken.next, /WAKE_TOKENS/); assert.match(noToken.next, /"designer"/);
   const odd = one(role('analyst'), wake({ tokens: { analyst: { shape: 'odd' } } }));
   assert.equal(odd.lamps.token, 'odd'); assert.match(odd.next, /sk-ant-oat01-/);
   const noFire = one(role('analyst'), wake());
@@ -60,6 +63,13 @@ test('wakeRows: что говорят признаки и что делать д
   assert.equal(noSeen.lamps.mcp, 'none'); assert.match(noSeen.next, /ни разу не вошла/);
   const ready = one(role('analyst', { last_seen_at: '2026-11-24T10:00:00Z' }), wake({ last_fire: { analyst: { at: 5, state: 'sent', http: 200, event: 'manual' } } }));
   assert.equal(ready.ready, true); assert.match(ready.next, /Подключена/);
+});
+
+test('wakeRows: файл токенов не разобрался — у ролей «файл токенов: ошибка» с причиной, а не «токена нет»', () => {
+  const r = one(role('analyst'), wake({ file: { present: true, error: 'не JSON: нужен объект', roles: [], unknown: [], bad: [] } }));
+  assert.equal(r.lamps.token, 'broken'); assert.equal(r.ready, false);
+  assert.match(r.next, /не разобран.*не JSON/); assert.match(r.next, /WAKE_TOKENS/);
+  assert.match(wakeBlock({ row: r, id: 'analyst' }), /файл токенов: ошибка/);
 });
 
 test('wakeRows: воркер не ответил — токен и пуск «неизвестно», готовой роль не считается; роль вне реестра — адреса нет', () => {
@@ -75,7 +85,7 @@ test('блок «Подключение»: ссылка на рутину нар
   const rows = wakeRows({ roles: [role('analyst', { name: 'Ана<script>', last_seen_at: '2026-11-24T10:00:00Z' }), role('designer', { state: 'paused' })], wake: wake({ last_fire: { analyst: { at: Date.now(), state: 'sent', http: 200, event: 'manual' } } }) });
   const html = wakeBlock({ row: rows[0], id: 'analyst', base: '/admin/dashboard', dry: true });
   assert.ok(html.includes(`href="https://claude.ai/code/routines/${ROUTINES.analyst}" target="_blank" rel="noopener noreferrer"`), 'ссылка на рутину');
-  assert.ok(html.includes('site:analyst') && html.includes('WAKE_TOKEN_ANALYST'));
+  assert.ok(html.includes('site:analyst') && html.includes('WAKE_TOKENS') && html.includes('wake-tokens.example.json'));
   assert.ok(html.includes('action="/admin/dashboard/wake/analyst/test" data-og data-confirm='), 'проверка пуска — форма карточки с подтверждением вторым нажатием');
   assert.match(html, /сухом режиме/);
   assert.match(html, /Выше в этой карточке/, 'шаги говорят про эту карточку, а не про отдельную страницу');
@@ -128,4 +138,33 @@ test('команды wake и wake_test: только Тёма, только во
   const t = await command('wake_test').run(ctx('owner', null, []), { id: 'analyst' });
   assert.ok(t.ok); assert.deepEqual(calls, ['POST /api/wake/analyst']);
   assert.match(command('wake_test').summary(t.data), /запуск принят/);
+});
+
+// ---------- файл токенов: образец и проверка ----------
+const ROOT = new URL('../', import.meta.url).pathname;
+
+test('wake-tokens.example.json: по строке на каждую роль из ROUTINES, значения пустые, настоящий файл в git не попадает', () => {
+  const ex = JSON.parse(fs.readFileSync(ROOT + 'wake-tokens.example.json', 'utf8'));
+  assert.deepEqual(Object.keys(ex).sort(), Object.keys(ROUTINES).sort(), 'образец и реестр рутин расходятся: роль добавили в одно место, а не в другое');
+  assert.ok(Object.values(ex).every((v) => v === ''), 'в образце нет токенов — только пустые строки');
+  assert.match(fs.readFileSync(ROOT + '.gitignore', 'utf8'), /^wake-tokens\.json$/m);
+  assert.ok(!fs.existsSync(ROOT + 'wake-tokens.json') || !/\bwake-tokens\.json\b/.test(execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })), 'настоящий файл токенов не закоммичен');
+});
+
+test('npm run wake:tokens: образец проходит (ничего не вписано — не ошибка), токены в вывод не попадают, битый файл — код 1', () => {
+  const tmp = fs.mkdtempSync(ROOT.replace(/\/$/, '') + '/.wt-');
+  try {
+    const run = (name, body) => {
+      const f = `${tmp}/${name}`; fs.writeFileSync(f, body);
+      try { return { code: 0, out: execFileSync('node', ['scripts/wake-tokens.mjs', f], { cwd: ROOT, encoding: 'utf8' }) }; }
+      catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; }
+    };
+    const SECRET = 'sk-ant-oat01-' + 'Z'.repeat(30);
+    const good = run('good.json', JSON.stringify({ strateg: SECRET, lawyer: '' }));
+    assert.equal(good.code, 0); assert.match(good.out, /токенов принято: 1 из/); assert.ok(!good.out.includes(SECRET), 'токен не печатается');
+    const odd = run('odd.json', JSON.stringify({ strateg: 'x'.repeat(30), nobody: SECRET }));
+    assert.equal(odd.code, 1); assert.match(odd.out, /странный/); assert.match(odd.out, /нет рутины/); assert.ok(!odd.out.includes(SECRET));
+    const broken = run('broken.json', '{ "strateg": "x", }');
+    assert.equal(broken.code, 1); assert.match(broken.out, /не принят/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

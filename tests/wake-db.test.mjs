@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, setStatus, setPlan } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
 import { WAKE_SCHEMA, wakeAfter, sweep, handleWake } from '../workers/go/src/wake.mjs';
-import { ROUTINES, tokenVar } from '../shared/wake.mjs';
+import { ROUTINES, TOKENS_VAR } from '../shared/wake.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -22,7 +22,7 @@ function d1() {
 }
 // Роли теста — не из схемы команды: даём им рутины в реестре (файл живёт в своём процессе) и токены запуска секретами
 Object.assign(ROUTINES, { ceo: 'trig_ceo000', director: 'trig_dir000', marketer: 'trig_mkt000', growth: 'trig_grw000' });
-const secrets = () => Object.fromEntries(['ceo', 'director', 'marketer', 'growth'].map((id) => [tokenVar(id), 'sk-ant-oat01-' + 'y'.repeat(20)]));
+const secrets = () => ({ [TOKENS_VAR]: JSON.stringify(Object.fromEntries(['ceo', 'director', 'marketer', 'growth'].map((id) => [id, 'sk-ant-oat01-' + 'y'.repeat(20)]))) });
 async function freshEnv(extra = {}) {
   const env = { DB: d1(), WAKE_QUIET: 'off', ...secrets(), ...extra };
   await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA, ...WAKE_SCHEMA].map((s) => env.DB.prepare(s)));

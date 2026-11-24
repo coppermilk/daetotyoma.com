@@ -5,7 +5,7 @@
 // секреты только в Cloudflare). Адреса задач — shared/wake.mjs, токены и журнал запусков — воркер go (GET /api/wake), роли — команда team.
 // Чистые функции без сети (wakeRows, nextStep, wakeBlock) — для тестов; запросы к воркеру делает команда в commands.mjs.
 import { esc, when, ARROW } from "./html.mjs";
-import { ROUTINES, routinePage, envName, tokenVar, FIRE_TOKEN_PREFIX } from "../../shared/wake.mjs";
+import { ROUTINES, routinePage, envName, TOKENS_VAR, FIRE_TOKEN_PREFIX } from "../../shared/wake.mjs";
 
 const isAgent = (r) => r.kind !== "human" && r.kind !== "owner" && r.mode !== "human";
 const isHired = (r) => r.state === "active" || r.state === "trial";
@@ -18,9 +18,10 @@ export function nextStep(row) {
   if (!row.has_token) return "У роли нет токена для сайта (MCP): «Штат» → карточка роли → «выдать токен».";
   if (l.address === "none") return "Нет рутины роли в репозитории: создать задачу site:<id> с триггером API и добавить её адрес в shared/wake.mjs (ROUTINES).";
   if (l.token === "unknown") return "Воркер go не ответил: какие токены запуска у него есть, сейчас неизвестно.";
-  if (l.token === "none") return `Нет токена запуска: выпустить его в рутине (триггер API → Generate token) и вставить секретом ${row.token_var} в воркер go.`;
-  if (l.token === "odd") return `Токен запуска не похож на токен платформы (он начинается с ${FIRE_TOKEN_PREFIX}) — скорее всего вставлен не тот: токен роли или адрес. Выпустить новый в рутине и заменить секрет ${row.token_var}.`;
-  if (l.fire === "bad") return `Платформа не приняла последний запуск (HTTP ${row.fire?.http ?? "—"}): токен отозван или выпущен для другой рутины. Выпустить токен заново и заменить секрет ${row.token_var}.`;
+  if (l.token === "broken") return `Файл токенов (секрет ${row.token_secret} воркера go) не разобран: ${row.file_error}`;
+  if (l.token === "none") return `Нет токена запуска: выпустить его в рутине (триггер API → Generate token) и дописать в файл токенов — секрет ${row.token_secret} воркера go, строка "${row.token_key}": "токен".`;
+  if (l.token === "odd") return `Токен запуска не похож на токен платформы (он начинается с ${FIRE_TOKEN_PREFIX}) — скорее всего вставлен не тот: токен роли или адрес. Выпустить новый в рутине и заменить строку "${row.token_key}" в файле токенов (секрет ${row.token_secret}).`;
+  if (l.fire === "bad") return `Платформа не приняла последний запуск (HTTP ${row.fire?.http ?? "—"}): токен отозван или выпущен для другой рутины. Выпустить токен заново и заменить строку "${row.token_key}" в файле токенов (секрет ${row.token_secret}).`;
   if (l.fire === "none") return "Всё на месте. Осталось проверить пуск (кнопка ниже): он создаст одну настоящую сессию роли.";
   if (l.mcp === "none") return "Запуск проходит, но роль ещё ни разу не вошла на сайт по токену: проверьте секрет окружения (Authorization, Bearer) и доступ окружения к daetotyoma.com.";
   return "Подключена: запуск проходит, роль входит на сайт.";
@@ -30,17 +31,18 @@ export function nextStep(row) {
 export function wakeRows({ roles = [], wake = null }) {
   const tokens = wake?.tokens || null; // воркер не ответил или старый, без поля tokens, — признаки токена и пуска «неизвестно»
   const last = wake?.last_fire || {};
+  const fileError = wake?.file?.error || null; // файл токенов не разобрался: у всех ролей токен «ошибка», а не «нет»
   return roles.filter((r) => r.state !== "fired" && isAgent(r)).map((r) => {
     const trig = ROUTINES[r.id] || null, tk = tokens?.[r.id] || null, lf = last[r.id] || null;
     const lamps = {
       address: trig ? "ok" : "none",
-      token: !tokens ? "unknown" : !tk ? "none" : tk.shape === "ok" ? "ok" : "odd",
+      token: !tokens ? "unknown" : fileError ? "broken" : !tk ? "none" : tk.shape === "ok" ? "ok" : "odd",
       fire: !tokens ? "unknown" : !lf ? "none" : lf.state === "sent" ? "ok" : "bad",
       mcp: r.last_seen_at ? "ok" : "none",
     };
     const row = {
       id: r.id, name: r.name, dept: r.dept || null, dept_name: r.dept_name || null, phase: r.phase || null, state: r.state, hired: isHired(r), has_token: !!r.has_token,
-      routine: trig, routine_url: trig ? routinePage(trig) : null, env: envName(r.id), token_var: tokenVar(r.id),
+      routine: trig, routine_url: trig ? routinePage(trig) : null, env: envName(r.id), token_secret: TOKENS_VAR, token_key: r.id, file_error: fileError,
       token: tk ? { shape: tk.shape } : null, fire: lf, seen_at: r.last_seen_at || null, lamps,
     };
     row.ready = row.hired && row.has_token && Object.values(lamps).every((v) => v === "ok");
@@ -53,7 +55,7 @@ export function wakeRows({ roles = [], wake = null }) {
 
 const LAMP_TEXT = {
   address: { ok: "адрес: есть", none: "адреса нет" },
-  token: { ok: "токен запуска: есть", none: "токена запуска нет", odd: "токен запуска: странный", unknown: "токен запуска: неизвестно" },
+  token: { ok: "токен запуска: есть", none: "токена запуска нет", odd: "токен запуска: странный", broken: "файл токенов: ошибка", unknown: "токен запуска: неизвестно" },
   fire: { ok: (r) => `пуск: прошёл ${when(r.fire?.at, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`, none: "пуска не было", bad: (r) => `пуск: отказ HTTP ${r.fire?.http ?? "—"}`, unknown: "пуск: неизвестно" },
   mcp: { ok: (r) => `вход на сайт: ${when(r.seen_at, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`, none: "на сайт не входила" },
 };
@@ -69,7 +71,7 @@ function steps(row) {
 <li><b>Токен роли для сайта.</b> Выше в этой карточке: «выдать токен» или «новый токен» — сайт покажет токен один раз и готовый промпт. «Новый токен» не нажимать дважды: второй гасит первый.</li>
 <li><b>Окружение <code>${esc(row.env)}</code></b> (Claude Code → выбор окружения → шестерёнка): доступ в сеть — добавить <code>daetotyoma.com</code>; сетевой секрет для daetotyoma.com — заголовок Authorization, тип Bearer, значение — токен роли из шага 1 (только токен, без слова Bearer).</li>
 <li><b>Рутина:</b> ${link} → Edit: вставить промпт из шага 1 и вписать зону, метрику и расписание; в триггерах оставить или добавить API (расписание, если оно есть, можно оставить) → «Generate token». Токен запуска виден один раз — скопируйте его сразу.</li>
-<li><b>Секрет воркера go</b> (Cloudflare → Workers → daetotyoma-go → Settings → Variables and secrets → Add): тип Secret, имя <code>${esc(row.token_var)}</code>, значение — токен запуска из шага 3 → Deploy. Адрес запуска вписывать не надо: он уже в репозитории.</li>
+<li><b>Файл токенов воркера go</b> (Cloudflare → Workers → daetotyoma-go → Settings → Variables and secrets, секрет <code>${esc(row.token_secret)}</code>): в JSON-объект дописать строку <code>"${esc(row.token_key)}": "токен запуска из шага 3"</code> → Deploy. Образец файла — <code>wake-tokens.example.json</code> в репозитории, проверка — <code>npm run wake:tokens</code>. Адрес запуска вписывать не надо: он уже в репозитории.</li>
 <li><b>Проверка:</b> открыть эту карточку снова и нажать «Проверить пуск». Лампочки «токен запуска» и «пуск» позеленеют; «вход на сайт» — когда роль первый раз выполнится и зайдёт по своему токену.</li>
 </ol>`;
 }
@@ -91,7 +93,7 @@ export function wakeBlock({ row = null, id, base = "/admin/dashboard", dry = fal
 <div class="wk-lamps">${["address", "token", "fire", "mcp"].map((k) => lamp(row, k)).join("")}</div>
 <p class="wk-next">${esc(row.next)}</p>
 <div class="wk-act">${open}${test}</div>
-${dry ? '<p class="muted wk-names">Воркер в сухом режиме (WAKE_DRY_RUN): запуски пишутся в журнал, но не отправляются.</p>' : ""}<p class="wk-names">окружение <code>${esc(row.env)}</code> · секрет <code>${esc(row.token_var)}</code>${row.routine ? ` · рутина <code>${esc(row.routine)}</code>` : ""}</p>
+${dry ? '<p class="muted wk-names">Воркер в сухом режиме (WAKE_DRY_RUN): запуски пишутся в журнал, но не отправляются.</p>' : ""}<p class="wk-names">окружение <code>${esc(row.env)}</code> · файл токенов <code>${esc(row.token_secret)}</code> · строка <code>${esc(row.token_key)}</code>${row.routine ? ` · рутина <code>${esc(row.routine)}</code>` : ""}</p>
 <details class="wk-steps"><summary>Как подключить, по шагам</summary>${steps(row)}</details>
 </div>`;
 }

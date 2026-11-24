@@ -30,7 +30,7 @@
 - Переменные из `wrangler.toml`: `CF_SITE_TAG`; только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`,
   `VISITOR_SALT` (обязателен: соль кода человека на сутки, длинная случайная строка; без неё коды не считаются и доска команды не
   принимает письма и заметки), `CF_API_TOKEN` (Custom token только с правами Account Analytics · Read и Zone Analytics · Read),
-  `WAKE_TOKEN_<ID РОЛИ>` (необязательны: токен запуска рутины роли, по одному секрету на роль, например `WAKE_TOKEN_SITE_LEAD`; адреса
+  `WAKE_TOKENS` (необязателен: один JSON-файл с токенами запуска рутин всех ролей, образец — `wake-tokens.example.json`; адреса
   рутин лежат в репозитории, `shared/wake.mjs`; `workers/go/README.md` → «Будильник ролей»; без них будильник молчит, доска работает
   как раньше; переменные `WAKE_DRY_RUN`, `WAKE_QUIET` — там же). Адреса, домен ссылок и профили соцсетей в переменные не выносятся:
   их выводит `shared/site.mjs` из `data/links.json`. Локально в `.dev.vars` ещё `DEV=1`, чтобы маячок принимал события с `localhost`.

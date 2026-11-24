@@ -3,12 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { wakeConfig, canWake, acceptorOf, eventsFor, wakeText, quietNow, dispatch, sweep, memoryStore, wakeEnabled, isDry, POLICY } from '../workers/go/src/wake.mjs';
-import { ROUTINES, fireUrl, tokenVar } from '../shared/wake.mjs';
+import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR } from '../shared/wake.mjs';
 
 const TOK = (c = 'a') => 'sk-ant-oat01-' + c.repeat(24);
 // Роли этого теста — не из схемы команды: даём им рутины в реестре (каждый тестовый файл живёт в своём процессе) и токены запуска секретами
 Object.assign(ROUTINES, { 'lead-site': 'trig_aaaaaa', dev: 'trig_bbbbbb', ceo: 'trig_cccccc', 'lead-brand': 'trig_dddddd', writer: 'trig_iiiiii', sleeper: 'trig_hhhhhh' });
-const secrets = (...ids) => Object.fromEntries(ids.map((id) => [tokenVar(id), TOK('x')]));
+// Файл токенов — один секрет WAKE_TOKENS с JSON-объектом {id роли: токен}
+const file = (obj) => ({ [TOKENS_VAR]: JSON.stringify(obj) });
+const secrets = (...ids) => file(Object.fromEntries(ids.map((id) => [id, TOK('x')])));
 
 const R = (id, kind, extra = {}) => [id, { id, name: id, kind, state: 'active', mode: kind === 'owner' ? 'human' : 'agent', reports_to: null, last_seen_at: null, ...extra }];
 const roles = new Map([
@@ -28,7 +30,7 @@ const evs = (ev) => eventsFor(ev, roles).map((e) => `${e.role}:${e.event}`).sort
 const env = (extra = {}) => ({ ...secrets('lead-site', 'dev', 'ceo', 'lead-brand'), WAKE_QUIET: 'off', ...extra });
 
 test('wakeConfig: короткий токен и роль без адреса в репозитории отбрасываются', () => {
-  const bad = { [tokenVar('dev')]: 'short', [tokenVar('ceo')]: TOK(), WAKE_TOKEN_NOBODY: TOK() };
+  const bad = file({ dev: 'short', ceo: TOK(), nobody: TOK() });
   assert.deepEqual([...wakeConfig(bad).keys()], ['ceo']);
   assert.equal(wakeConfig({}).size, 0);
   assert.equal(wakeEnabled({}), false);
@@ -207,20 +209,41 @@ test('sweep: отложенное не плодит строк — одна за
   assert.equal(f.calls.length, 1);
 });
 
-// ---------- токен запуска отдельным секретом на роль (shared/wake.mjs): адрес из репозитория, токен — WAKE_TOKEN_<ID РОЛИ> ----------
-import { wakeStatus } from '../workers/go/src/wake.mjs';
+// ---------- токены запуска — один JSON-файл в секрете WAKE_TOKENS (shared/wake.mjs): адрес из репозитория, токен — из файла ----------
+import { wakeStatus, tokensFile } from '../workers/go/src/wake.mjs';
 
-test('wakeConfig: токен роли + адрес из репозитория; пробелы вокруг токена отрезаются, короткий и чужая роль не принимаются', () => {
-  assert.equal(tokenVar('site-lead'), 'WAKE_TOKEN_SITE_LEAD');
-  assert.equal(tokenVar('analyst'), 'WAKE_TOKEN_ANALYST');
-  const cfg = wakeConfig({ WAKE_TOKEN_SITE_LEAD: `  ${TOK('s')}\n`, WAKE_TOKEN_ANALYST: 'short', WAKE_TOKEN_NOBODY: TOK('n') });
-  assert.deepEqual([...cfg.keys()], ['site-lead'], 'короткий токен и роль без адреса в репозитории отброшены');
+test('wakeConfig: токен роли из файла + адрес из репозитория; пробелы вокруг токена отрезаются, короткий, пустой и чужая роль не принимаются', () => {
+  const cfg = wakeConfig(file({ 'site-lead': `  ${TOK('s')}\n`, analyst: 'short', empty: '', nobody: TOK('n') }));
+  assert.deepEqual([...cfg.keys()], ['site-lead'], 'короткий, пустой токен и роль без адреса в репозитории отброшены');
   assert.deepEqual(cfg.get('site-lead'), { url: fireUrl(ROUTINES['site-lead']), token: TOK('s') });
-  assert.equal(wakeEnabled({ WAKE_TOKEN_STRATEG: TOK('x') }), true, 'один токен роли включает будильник');
+  assert.equal(wakeEnabled(file({ strateg: TOK('x') })), true, 'один токен в файле включает будильник');
+  assert.equal(wakeEnabled(file({ strateg: '' })), false, 'пустая строка роли — токена ещё нет');
+});
+
+test('parseTokens: файл разбирается терпимо — регистр id, пробелы, пустые значения; битый JSON и не-объект дают понятную ошибку, а не падение', () => {
+  const ok = parseTokens(JSON.stringify({ ' Site-Lead ': ` ${TOK('a')} `, dev: '', cmo: 5, 'Bad Key!': TOK('b') }));
+  assert.equal(ok.error, null);
+  assert.deepEqual([...ok.tokens], [['site-lead', TOK('a')]]);
+  assert.deepEqual(ok.bad, ['cmo', 'Bad Key!'], 'ключ не того вида и значение не строка — в «bad», а не молча пропущены');
+  assert.equal(parseTokens('').present, false);
+  assert.equal(parseTokens(undefined).present, false);
+  for (const raw of ['{ "dev": "x", }', '[]', '"строка"', '12', 'null']) {
+    const r = parseTokens(raw);
+    assert.ok(r.error && r.tokens.size === 0, `${raw} → ошибка, токенов нет`);
+  }
+  assert.equal(wakeConfig({ [TOKENS_VAR]: '{ не json' }).size, 0, 'битый файл не роняет воркер: будить некого');
+});
+
+test('tokensFile: что с файлом, без самих токенов', () => {
+  const t = tokensFile(file({ ceo: TOK(), nobody: TOK(), cmo: 5 }));
+  assert.deepEqual(t, { present: true, error: null, roles: ['ceo', 'nobody'], unknown: ['nobody'], bad: ['cmo'] });
+  assert.ok(!JSON.stringify(t).includes('sk-ant'), 'токенов в ответе нет');
+  assert.equal(tokensFile({}).present, false);
+  assert.ok(tokensFile({ [TOKENS_VAR]: '{' }).error);
 });
 
 test('wakeStatus: есть ли токен и похож ли он на токен платформы; последний настоящий запуск — без сухих и отложенных; самих токенов в ответе нет', () => {
-  const cfg = wakeConfig({ WAKE_TOKEN_ANALYST: TOK('a'), WAKE_TOKEN_SMM: 'x'.repeat(30) });
+  const cfg = wakeConfig(file({ analyst: TOK('a'), smm: 'x'.repeat(30) }));
   const rows = [ // от новых к старым, как отдаёт журнал
     { role: 'analyst', event: 'manual', state: 'dry', http: 0, at: 9 },
     { role: 'analyst', event: 'manual', state: 'failed', http: 401, at: 8 },

@@ -8,6 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RESOURCES } from '../functions/_lib/commands.mjs';
 import * as site from '../shared/site.mjs';
+import * as wakeShared from '../shared/wake.mjs';
+import { TOKENS_VAR } from '../shared/wake.mjs';
 import links from '../data/links.json' with { type: 'json' };
 import { render as renderLinksGen, TARGET as LINKS_GEN } from '../scripts/site-gen.mjs';
 
@@ -62,9 +64,7 @@ function registry() {
 }
 const SECTION = { pages: 'Сайт (Cloudflare Pages: `functions/`)', go: 'Воркер go (`workers/go/`)', social: 'Воркер social (`workers/social/`)', build: 'Сборка и скрипты (`src/`, `scripts/`, `astro.config.mjs`)' };
 
-// Динамические имена: WAKE_TOKEN_<ID РОЛИ> строит tokenVar() в shared/wake.mjs
-const DYNAMIC = [/^WAKE_TOKEN_/];
-const isDynamic = (n) => DYNAMIC.some((re) => re.test(n));
+// Динамических имён нет: все токены запуска ролей — один JSON-файл в секрете WAKE_TOKENS (shared/wake.mjs → parseTokens)
 
 test('SECRETS.md: все четыре раздела на месте и документ не публикуется на /developers/', () => {
   const reg = registry();
@@ -76,16 +76,17 @@ for (const [key, comp] of Object.entries(COMPONENTS)) {
   test(`${comp.title}: всё, что код читает из окружения, записано в SECRETS.md, и наоборот`, () => {
     const reg = new Set(registry()[SECTION[key]]);
     const used = envNames(comp.files());
-    const missing = [...used.keys()].filter((n) => !reg.has(n) && !isDynamic(n));
+    const missing = [...used.keys()].filter((n) => !reg.has(n));
     assert.deepEqual(missing, [], `код читает, а в docs/SECRETS.md («${SECTION[key]}») их нет: ${missing.map((n) => `${n} (${[...new Set(used.get(n))].join(', ')})`).join('; ')}`);
     const unused = [...reg].filter((n) => !used.has(n) && !n.includes('<'));
     assert.deepEqual(unused, [], `в docs/SECRETS.md («${SECTION[key]}») записано, а код не читает: ${unused.join(', ')}`);
   });
 }
-test('имя секрета запуска рутины строит tokenVar, и в реестре есть его шаблон', async () => {
-  const { tokenVar } = await import('../shared/wake.mjs');
-  assert.equal(tokenVar('site-lead'), 'WAKE_TOKEN_SITE_LEAD');
-  assert.ok(registry()[SECTION.go].some((n) => n.startsWith('WAKE_TOKEN_')));
+test('токены запуска ролей — один секрет WAKE_TOKENS воркера go; секретов по роли (WAKE_TOKEN_<ID>) нет нигде', () => {
+  assert.equal(TOKENS_VAR, 'WAKE_TOKENS');
+  assert.ok(registry()[SECTION.go].includes('WAKE_TOKENS'), 'WAKE_TOKENS есть в реестре воркера go');
+  assert.ok(!Object.values(registry()).flat().some((n) => n.startsWith('WAKE_TOKEN_')), 'в реестре нет шаблона WAKE_TOKEN_<ID РОЛИ>');
+  assert.ok(!('tokenVar' in wakeShared), 'tokenVar убран: имя секрета на роль больше не строится');
 });
 
 test('убранные секреты и подмены не читаются нигде в коде и не стоят в wrangler.toml', () => {
