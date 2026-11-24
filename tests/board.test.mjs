@@ -17,7 +17,7 @@ test('validate: чистка текста, лимиты доски команд�
   const d = validate({ text: 'note', author: 'x'.repeat(100), kind: 'strange', status: 'done', parent: '12', source: 'hook', ref: 'abc', due: '2026-01-01' }).note;
   assert.deepEqual([d.author.length, d.kind, d.status, d.parent, d.source, d.ref, d.due], [60, 'note', null, 12, 'hook', 'abc', null], 'у заметки полей плана нет');
   assert.match(validate({ text: 'задача', kind: 'task', due: 'завтра' }).error, /ГГГГ-ММ-ДД/);
-  assert.match(validate({ text: 'задача', kind: 'task', level: 'now' }).error, /urgent, week, someday/);
+  assert.match(validate({ text: 'задача', kind: 'task', level: 'now' }).error, /urgent, week, normal, someday/);
   assert.match(validate({ text: 'задача', kind: 'task', assignee: 'Директор' }).error, /id роли/);
 });
 
@@ -26,6 +26,8 @@ test('поля плана: дата, уровень, пустая строка �
   assert.deepEqual(planFields({ due: '', expect: '', assignee: 'ADMIN' }).fields, { due: null, expect: null, assignee: 'admin' });
   assert.deepEqual(planFields({}).fields, {});
   assert.deepEqual(planFields({ level: 'urgent', metric: 'x'.repeat(200) }).fields.metric.length, 160);
+  assert.equal(planFields({ level: 'normal' }).fields.level, 'normal', 'P3 «обычная» — отдельный уровень');
+  assert.equal(planFields({ level: '' }).fields.level, null, 'пустой уровень очищает приоритет');
 });
 
 test('виды, статусы и переходы задач', () => {
@@ -102,10 +104,10 @@ const TASK = { id: 5, board: 'admin', kind: 'task', status: 'doing', parent_id: 
 
 test('рендеры: чужой текст экранирован, роль и человек помечены, план виден, форматы валидны', () => {
   const data = { board: 'admin', notes: [{ ...TASK, id: 1, status: 'open', author: '<img src=x onerror=alert(1)>', text: 'привет <script>alert(1)</script>' }, { ...TASK, id: 2, kind: 'note', status: null, author: 'админ', role: 'admin', human: true, assignee: null, expect: null, metric: null, returns: 0 }] };
-  const html = boardHtml({ data, filters: {}, roles: ROLES, today: '2026-11-23' });
+  const html = boardHtml({ thread: { note: data.notes[0], replies: [data.notes[1]] }, roles: ROLES, today: '2026-11-23' });
   assert.ok(!html.includes('<script>alert'), 'скрипт экранирован');
   assert.ok(html.includes('&lt;script&gt;') && html.includes('&lt;img'), 'как текст');
-  assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes('<h1>Команда</h1>'));
+  assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes('<h1>Команда · #1</h1>'));
   assert.ok(!/<script/i.test(html), 'на странице нет скриптов (CSP)');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
   assert.ok(html.includes('→ маркетолог') && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
@@ -119,40 +121,31 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.deepEqual(Object.keys(BOARDS), ['admin']);
 });
 
-test('страница: теги и номера заметок кликабельны, тег держится в фильтрах, фильтр по автору', () => {
+test('тред: номера в тексте — ссылки, теги — просто метки (ленты с фильтрами нет), цвет по статусу, пометка архива, формы плана и архива только у самой заметки', () => {
   const note = { ...TASK, status: 'open', text: 'см. #66 и (#68), слит PR #7; цитата <b>#12</b> #для_тёмы', tags: ['seo', 'для_тёмы'] };
-  const html = boardHtml({ data: { notes: [note] }, filters: { kind: 'task', tag: 'seo' }, roles: ROLES });
-  assert.ok(html.includes('<a class="chip" href="/admin/dashboard?tag=seo">#seo</a>'), 'тег — ссылка на список по тегу');
-  assert.ok(html.includes(`href="/admin/dashboard?tag=${encodeURIComponent('для_тёмы')}"`), 'кириллица в адресе закодирована');
+  const html = boardHtml({ thread: { note, replies: [] }, roles: ROLES });
+  assert.ok(html.includes('<span class="chip">#seo</span>') && html.includes('<span class="chip">#для_тёмы</span>'), 'тег — метка без ссылки');
+  assert.ok(!html.includes('?tag=') && !html.includes('class="filters"') && !html.includes('id="feed"') && !html.includes('Лента'), 'ленты и фильтров на странице нет');
   assert.ok(html.includes('<a href="/admin/dashboard/5">#5</a>'), 'номер заметки ведёт на её тред');
   assert.ok(html.includes('см. <a href="/admin/dashboard/66">#66</a> и (<a href="/admin/dashboard/68">#68</a>)'), 'номера в тексте — ссылки');
   assert.ok(html.includes('PR #7;') && !html.includes('/admin/dashboard/7"'), 'номер pull request ссылкой не становится');
   assert.ok(html.includes('&lt;b&gt;<a href="/admin/dashboard/12">#12</a>&lt;/b&gt;'), 'текст по-прежнему экранирован');
-  assert.ok(html.includes('href="/admin/dashboard?kind=idea&tag=seo"'), 'смена вида сохраняет тег');
-  assert.ok(html.includes('href="/admin/dashboard?kind=task&sort=top&tag=seo"'), 'смена сортировки сохраняет вид и тег');
-  assert.ok(html.includes('class="cur" title="убрать фильтр">#seo ×</a>'), 'тег снимается');
-  assert.ok(html.includes('href="/admin/dashboard?kind=task&tag=seo&role=director"'), 'фильтр по автору-роли');
-  const hostile = boardHtml({ data: { notes: [] }, filters: { tag: '"><script>x</script>' }, roles: ROLES });
-  assert.ok(!hostile.includes('<script>x'), 'тег из адреса экранирован');
-});
+  assert.ok(html.includes('<a href="/admin/dashboard">← к доске</a>'), 'назад — на доску');
+  assert.ok(boardHtml({ thread: { note, replies: [] }, roles: ROLES }).includes('action="/admin/dashboard/5/reply"') && !html.includes('name="assignee"><option value="">—</option>'), 'форма ответа, а не новой задачи');
 
-test('страница: цвет по статусу задачи, пометка архива, форма плана и архив только в треде', () => {
-  const notes = [TASK, { ...TASK, id: 6, status: 'approved' }, { ...TASK, id: 7, kind: 'idea', status: null }, { ...TASK, id: 8, status: 'open', archived: true, archive_note: 'заменена → #9', archived_by: 'директор' }];
-  const list = boardHtml({ data: { notes }, canArchive: true, roles: ROLES });
-  assert.ok(list.includes('class="card note st-doing" id="n5"') && list.includes('<b class="stt stt-doing">в работе</b>'));
-  assert.ok(list.includes('class="card note st-approved" id="n6"'));
-  assert.ok(list.includes('class="card note" id="n7"'), 'у идеи статуса и цвета нет');
-  assert.ok(list.includes('class="card note st-open archived" id="n8"'), 'архивная карточка приглушена');
-  assert.ok(list.includes('в архиве: заменена → <a href="/admin/dashboard/9">#9</a> — директор'));
-  assert.ok(!list.includes('/archive"') && !list.includes('/plan"'), 'в списке форм архива и плана нет — только в треде');
-  assert.ok(list.includes('archived=1">архив</a>'), 'ссылка в архив в фильтрах');
-  const thread = boardHtml({ data: null, thread: { note: TASK, replies: [{ ...TASK, id: 50, kind: 'report', status: null, parent_id: 5 }] }, canArchive: true, roles: ROLES });
+  const card = (n) => boardHtml({ thread: { note: n, replies: [] }, canArchive: true, roles: ROLES });
+  assert.ok(card(TASK).includes('class="card note st-doing" id="n5"') && card(TASK).includes('<b class="stt stt-doing">в работе</b>'));
+  assert.ok(card({ ...TASK, status: 'approved' }).includes('class="card note st-approved" id="n5"'));
+  assert.ok(card({ ...TASK, kind: 'idea', status: null }).includes('class="card note" id="n5"'), 'у идеи статуса и цвета нет');
+  const arch = card({ ...TASK, status: 'open', archived: true, archive_note: 'заменена → #9', archived_by: 'директор' });
+  assert.ok(arch.includes('class="card note st-open archived" id="n5"') && arch.includes('в архиве: заменена → <a href="/admin/dashboard/9">#9</a> — директор'), 'архивная карточка приглушена');
+  const thread = boardHtml({ thread: { note: TASK, replies: [{ ...TASK, id: 50, kind: 'report', status: null, parent_id: 5 }] }, canArchive: true, roles: ROLES });
   assert.ok(thread.includes('<form method="post" action="/admin/dashboard/5/archive" class="act arch-form">'));
   for (const r of ARCHIVE_REASONS) assert.ok(thread.includes(`<option>${r}</option>`), r);
   assert.equal(thread.split('/archive"').length - 1, 1, 'форма одна — у самой заметки, не у ответов');
   assert.ok(thread.includes('action="/admin/dashboard/5/plan"') && thread.includes('<option value="marketer" selected>маркетолог</option>'), 'форма плана с текущим исполнителем');
-  assert.ok(!boardHtml({ data: null, thread: { note: TASK, replies: [] }, canArchive: false, roles: ROLES }).includes('/archive"'));
-  const archived = boardHtml({ data: null, thread: { note: { ...TASK, archived: true, archive_note: 'не нужна', archived_by: 'админ' }, replies: [] }, canArchive: true, roles: ROLES });
+  assert.ok(!boardHtml({ thread: { note: TASK, replies: [] }, canArchive: false, roles: ROLES }).includes('/archive"'));
+  const archived = boardHtml({ thread: { note: { ...TASK, archived: true, archive_note: 'не нужна', archived_by: 'админ' }, replies: [] }, canArchive: true, roles: ROLES });
   assert.ok(archived.includes('action="/admin/dashboard/5/unarchive"') && !archived.includes('/5/archive"') && !archived.includes('/5/plan"'));
 });
 
@@ -193,7 +186,16 @@ test('доска команды в браузере: запись от адми�
   const page = await hit('', { method: 'GET' });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.ok(html.includes('Для Тёмы') && html.includes('Таймлайн') && html.includes('Штат') && html.includes('Нанять роль') && html.includes('<h2 id="feed">Лента</h2>'), 'секции команды над лентой');
+  assert.ok(html.includes('id="kb"') && html.includes('class="kb-col"') && html.includes('<script src="/admin/board.js" defer></script>'), 'по умолчанию — доска-канбан с внешним скриптом');
+  const staff = await (await hit('?view=staff', { method: 'GET' })).text();
+  assert.ok(!staff.includes('Для Тёмы') && !staff.includes('Таймлайн') && staff.includes('id="og"') && staff.includes('class="og-node') && staff.includes('<script src="/admin/staff.js" defer></script>') && !staff.includes('/admin/board.js') && !staff.includes('id="kb"'), 'штат — только граф со своим скриптом: ленты задач под ним нет, доски нет');
+  const hireOpen = await (await hit('?view=staff&add=director', { method: 'GET' })).text();
+  assert.ok(hireOpen.includes('id="og-panel"') && hireOpen.includes('action="/admin/dashboard/hire"') && hireOpen.includes('под «директор»'), 'ссылка «+» без скрипта открывает форму найма под графом');
+  const roleOpen = await (await hit('?view=staff&role=marketer', { method: 'GET' })).text();
+  assert.ok(roleOpen.includes('action="/admin/dashboard/team/marketer/update"') && roleOpen.includes('action="/admin/dashboard/team/marketer/rotate"') && roleOpen.includes('action="/admin/dashboard/team/marketer/fire"'), 'ссылка на роль открывает карточку: правка, токен, увольнение');
+  const old = await (await hit('?view=feed', { method: 'GET' })).text();
+  assert.ok(old.includes('id="kb"') && !old.includes('id="feed"') && !old.includes('>Лента<'), 'ленты нет: старый адрес открывает доску');
+  assert.ok(!html.includes('view=feed') && !html.includes('>Лента<'), 'во вкладках ленты нет');
 
   const posted = await hit('', form({ text: 'ЧТО: проверка', kind: 'task', assignee: 'marketer', due: '2026-11-30', expect: 'видно', metric: 'м', level: '' }));
   assert.equal(posted.status, 303);
@@ -225,8 +227,8 @@ test('доска команды в браузере: запись от адми�
   assert.ok(decodeURIComponent(bad.headers.get('location')).includes('ГГГГ-ММ-ДД'), 'ошибка проверки — сообщением на странице');
   assert.equal(calls.length, before, 'до воркера не дошло');
 
-  await hit('?archived=1&kind=task&assignee=marketer', { method: 'GET' });
-  const list = calls.filter((c) => c.method === 'GET' && c.path === '/api/board' && c.query.get('archived')).at(-1); // список ленты, а не запросы команды team
+  await hit('.json?archived=1&kind=task&assignee=marketer', { method: 'GET', headers: { accept: '*/*' } });
+  const list = calls.filter((c) => c.method === 'GET' && c.path === '/api/board' && c.query.get('archived')).at(-1); // список для машин, а не запросы команды team
   assert.deepEqual([list.query.get('archived'), list.query.get('kind'), list.query.get('assignee')], ['1', 'task', 'marketer']);
   const txt = await (await hit('.txt', { method: 'GET', headers: { accept: '*/*' } })).text();
   assert.ok(txt.startsWith('Доска команды «Да это Тёма»'), 'текст для LLM отдаётся по .txt');

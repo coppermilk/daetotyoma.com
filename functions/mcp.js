@@ -4,7 +4,7 @@
 // ресурсы — RESOURCES (документы из сборки /admin/docs.json), промпты — PROMPTS. Транспорт — Streamable HTTP по спецификации MCP:
 // JSON-RPC 2.0 в POST /mcp, ответ обычным JSON, без сессий и потока SSE (так работают Claude Code, Cursor, Inspector; GET → 405).
 // Доступ — Authorization: Bearer <токен роли>: роль из команды (workers/go/src/team.mjs; найм — раздел «Команда» админки, токен
-// выдаётся один раз, гаснет при увольнении); запасной вход — секрет MCP_TOKENS «имя=токен:право» (functions/_lib/mcp-tokens.mjs).
+// выдаётся один раз, гаснет при увольнении; functions/_lib/mcp-tokens.mjs). Других входов нет: запасной MCP_TOKENS убран 23.11.2026.
 // Право read видит и вызывает только команды чтения, write — ещё и запись; роль на паузе — только чтение (запись отвечает isError);
 // команды scope admin (найм, карточка роли, удаление ссылок) агентам недоступны. Подпись на доске — имя роли, её не подменить параметром.
 // Перебор токенов — тот же счётчик на IP, что у пароля админки (10 неверных → 429 на час). Подробно — docs/MCP.md.
@@ -45,9 +45,8 @@ export async function onRequest({ request, env }) {
   const go = goUrl(env);
   const auth = request.headers.get("authorization");
   const who = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth);
-  // Именованная запись MCP_TOKENS без роли в команде — не вход: на доске анонимов нет, и агент должен узнать причину словами
-  const right = who && who.kind !== "unknown" ? who.right : null;
-  const blocked = await throttle(env, request, () => right != null, () => text(`${refusalOf(env, auth, who)} (docs/TEAM.md)`, 401, { "WWW-Authenticate": 'Bearer realm="daetotyoma-mcp"' }));
+  const right = who?.right ?? null;
+  const blocked = await throttle(env, request, () => right != null, () => text(`${refusalOf(auth)} (docs/TEAM.md)`, 401, { "WWW-Authenticate": 'Bearer realm="daetotyoma-mcp"' }));
   if (blocked) return blocked;
   let body;
   try { body = await request.json(); } catch { return respond(rpcError(null, -32700, "Parse error: тело должно быть JSON-RPC 2.0"), 400); }

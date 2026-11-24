@@ -13,7 +13,7 @@
   `functions/index.js`). HTTPS и «Always Use HTTPS» включены.
 - Заголовки — `public/_headers` (кэш `/_astro/` на год, CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy); админка ставит свои.
 - Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
-  сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `MCP_TOKENS` (Secret, запасной вход MCP: `имя=токен:право` через `;` — новые роли сюда не добавляются, их токены выдаёт раздел «Команда» админки и хранит воркер go, `docs/TEAM.md`), `BOARD_KEY` (Secret; обязателен, если NAS и Windows шлют отчёты в «Версии» — без него они получают 401, а страница «Версии» пишет об этом красным; он же «символический» пароль доски команды `/admin/dashboard/` для агентов —
+  сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `BOARD_KEY` (Secret; обязателен, если NAS и Windows шлют отчёты в «Версии» — без него они получают 401, а страница «Версии» пишет об этом красным; он же «символический» пароль доски команды `/admin/dashboard/` для агентов —
   заголовок `X-Board-Key`; без него доска открыта только по паролю админки), необязательные `YOUTUBE_API_KEY` (запасной путь к YouTube), `SOCIAL_FEED_TOKEN` (только если на воркере
   задан `FEED_TOKEN`), `TIKTOK_FEED_URL`/`SOCIAL_FEED_URL` (подмена адресов фидов). По желанию binding KV `ADMIN_KV` → `daetotyoma-social`
   (общий счётчик неверных паролей).
@@ -68,7 +68,7 @@
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
 | `https://daetotyoma.com/admin/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
 | `https://daetotyoma.com/dashboard` | 404: публичной доски нет (решение Тёмы 23.11.2026) |
-| `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — «Для Тёмы», «Таймлайн», «Штат» с ролями и лента |
+| `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Штат» (граф ролей), архив |
 | `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Версии» в админке сверяют их с отчётами NAS и Windows |

@@ -5,7 +5,7 @@
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом BOARD_KEY — отчёт деплоя
-//   /admin/dashboard/            Команда: для Тёмы, таймлайн, штат (пауза, найм с токеном), лента доски — под паролем; агенты ходят через MCP
+//   /admin/dashboard/            Команда: доска-канбан, штат-граф (пауза, найм с токеном), архив — под паролем; агенты ходят через MCP
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
@@ -23,7 +23,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 
-const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json)(\/.*)?$/;
+const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код

@@ -1,16 +1,33 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
 // статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|confirm|rotate>.
+// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), архив (?view=archive); ленты в
+// браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
+// Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
 import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
-import { teamSections, tokenHtml, dayIn } from "./team.mjs";
+import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
+import { orgSection, ORG_CSS } from "./org.mjs";
+import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS } from "./kanban.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
 
 const BASE = { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", Vary: "Accept" };
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+// Скрипты — только внешним файлом с этого же адреса (public/admin/board.js), запросы — только на этот же адрес
+const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+/** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
+const BACK = { board: "", archive: "?view=archive" };
+const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
+const VIEW_IDS = ["board", "staff", "archive"];
+/** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
+const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
+/** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
+const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
+const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" defer></script>`;
+// Штат: те же стили окон и тоста плюс граф; свой скрипт (перетаскивание, карточка окном, токен)
+const STAFF_HEAD = `<style>${KANBAN_CSS}${ORG_CSS}</style><script src="/admin/staff.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
 const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level"];
 
@@ -35,7 +52,8 @@ export async function boardAdmin(request, env, url, sub = "") {
   const s = (sub || "").replace(/\/+$/, "").replace(/\.(json|txt|md)$/, "");
   const m = s.match(/^\/(\d+)(?:\/(up|down|unvote|reply|status|plan|archive|unarchive)(?:\/([a-z]+))?)?$/);
   const id = m ? Number(m[1]) : 0, action = m?.[2] || null;
-  const fail = (error, status) => (fmt === "html" ? redirect(`${b.base}${id ? `/${id}` : ""}?msg=${encodeURIComponent(error)}`) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status }));
+  const backKey = url.searchParams.get("back"), backPath = Object.hasOwn(BACK, backKey) ? `${b.base}${BACK[backKey]}` : null;
+  const fail = (error, status) => (fmt === "html" ? redirect(backPath ? withMsg(backPath, error) : `${b.base}${id ? `/${id}` : ""}?msg=${encodeURIComponent(error)}`) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status }));
   const team = async () => { const r = await run("team", ctx); return r.ok ? r.data : null; };
   const render = async (data, thread = null) => {
     if (fmt === "txt") return respond(boardTxt({ data, thread, origin }), "txt");
@@ -44,15 +62,38 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (fmt === "json") return respond(JSON.stringify({ ...data, links: { board: `${origin}${b.base}`, feed: `${origin}${b.base}/feed.xml`, mcp: `${origin}/mcp` } }, null, 1), "json");
     const t = await team();
     const roles = t?.roles || [], today = t?.timeline?.today || dayIn(Date.now());
-    const extra = thread ? "" : teamSections({ t, base: b.base, canManage: true });
-    return respond(boardHtml({ data, thread, filters: filtersOf(url), msg: url.searchParams.get("msg") || "", origin, canArchive: true, roles, today, extra }), "html");
+    return respond(boardHtml({ thread, msg: url.searchParams.get("msg") || "", canArchive: true, roles, today }), "html");
+  };
+  /** Доска, таймлайн со штатом и архив: задачи — одной выборкой (kind=task, до 500, с оценёнными вниз тоже), отдельной от ленты. */
+  const view = async (which) => {
+    const t = await team();
+    const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
+    let body, title = b.title, head = PAGE_HEAD;
+    if (which === "staff") {
+      // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase() })}`;
+      title = `${b.title} · штат`;
+      head = STAFF_HEAD;
+    } else {
+      // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
+      const [r, ar] = await Promise.all([
+        run("board", ctx, which === "archive" ? { kind: "task", archived: "1", limit: 200, all: true } : { kind: "task", limit: 500, all: true }),
+        which === "archive" ? null : run("board", ctx, { kind: "task", archived: "1", limit: 200, all: true }),
+      ]);
+      // Ошибку воркера показываем на самой странице: редирект на себя зациклился бы
+      const error = r.ok ? "" : `Доска не получена: ${r.error}`;
+      const tasks = r.ok ? r.data.notes || [] : [];
+      if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
+    }
+    return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };
   const outcome = (r, what) => {
     // Статус ответа: лимит — 429, не ответил сам воркер — 502 (Cloudflare подменяет тело 502 своим «error code: 502», поэтому туда
     // попадает только настоящая недоступность воркера), пауза роли — 423, всё остальное (правила доски и цепочки) — 400 с текстом
     if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /паузе/.test(r.error) ? 423 : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error ? 502 : 400);
     const n = r.data.note, link = `${origin}${b.base}/${n.id}`;
-    if (fmt === "html") return redirect(`${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`);
+    if (fmt === "html") return redirect(backPath ? withMsg(backPath, r.summary) : `${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`);
     return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });
   };
   if (method === "POST" || method === "PUT") {
@@ -60,13 +101,17 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (foreign) return text(`Форма не принята: ${foreign}`, 403);
   }
 
-  // Команда: найм и состояние ролей (только Тёма под паролем)
+  // Команда: найм, карточка и состояние ролей (только Тёма под паролем). Ошибка и успех возвращают в «Штат», а не на доску
+  const staffBack = (msg) => redirect(`${b.base}?view=staff&msg=${encodeURIComponent(msg)}#staff`);
+  const teamFail = (error) => (fmt === "html" ? staffBack(error) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status: 400 }));
+  const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
     const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3) });
     forgetRoles();
-    if (!r.ok) return fail(r.error, 400);
-    if (fmt !== "html") return respond(JSON.stringify({ ok: true, ...r.data }, null, 1), "json", { status: 201 });
+    if (!r.ok) return teamFail(r.error);
+    if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });
+    if (!r.data.token) return staffBack(r.summary);
     return respond(shell({ title: `Роль ${r.data.role.name}: токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html", { status: 201 });
   }
   const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|confirm|rotate|update)$/);
@@ -74,12 +119,28 @@ export async function boardAdmin(request, env, url, sub = "") {
     const f = await fieldsOf(request);
     const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: f.note });
     forgetRoles();
-    if (!r.ok) return fail(r.error, 400);
+    if (!r.ok) return teamFail(r.error);
     if (r.data.token) {
-      if (fmt !== "html") return respond(JSON.stringify({ ok: true, ...r.data }, null, 1), "json");
+      if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json");
       return respond(shell({ title: `Роль ${r.data.role.name}: новый токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html");
     }
-    return fmt === "html" ? redirect(`${b.base}?msg=${encodeURIComponent(r.summary)}#staff`) : respond(JSON.stringify({ ok: true, ...r.data }, null, 1), "json");
+    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
+  }
+
+  // Всё принятое — в архив (кнопка колонки «Сделано»): те же правила и причина «сделано», что у архива по одной; за раз до 100
+  if (s === "/archive-done" && method === "POST") {
+    const list = await run("board", ctx, { kind: "task", status: "approved", limit: 100, all: true });
+    if (!list.ok) return fail(list.error, 502);
+    const ids = (list.data.notes || []).filter((n) => n.status === "approved" && !n.archived).map((n) => n.id);
+    let moved = 0, stop = "";
+    for (const nid of ids) {
+      const a = await run("board_archive", ctx, { id: nid, archived: true, reason: "сделано" });
+      if (!a.ok) { stop = a.error; break; }
+      moved++;
+    }
+    const summary = `В архив: ${moved} из ${ids.length}${stop ? ` — остановилось: ${stop}` : ""}`;
+    if (fmt === "html") return redirect(withMsg(backPath || b.base, summary));
+    return respond(JSON.stringify({ ok: !stop, archived: moved, total: ids.length, ids: ids.slice(0, moved), ...(stop ? { error: stop } : {}) }, null, 1), "json", { status: stop ? 400 : 200 });
   }
 
   // Действия с заметкой: голос, статус, план, архив
@@ -117,8 +178,11 @@ export async function boardAdmin(request, env, url, sub = "") {
   // Чтение: тред или список
   if (id) {
     const r = await run("board", ctx, { id });
-    return r.ok && r.data?.note ? render(r.data, r.data) : fail("Нет такой заметки", 404);
+    if (r.ok && r.data?.note) return render(r.data, r.data);
+    // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
+    return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);
   }
+  if (fmt === "html") return view(viewOf(url));
   const r = await run("board", ctx, { ...filtersOf(url), limit: Number(url.searchParams.get("limit")) || 100, all: url.searchParams.get("all") === "1" });
   if (!r.ok) return fail(r.error, 502);
   return render(r.data, null);

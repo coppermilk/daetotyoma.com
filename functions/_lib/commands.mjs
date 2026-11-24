@@ -47,9 +47,9 @@ const lower = (s) => text(s).toLowerCase();
 const BOARD_KINDS = ["note", "task", "idea", "report", "question"];
 const BOARD_STATUSES = ["open", "doing", "done", "approved", "rejected"];
 const clientHeaders = (ctx) => ({ "X-Client-Ip": ctx.client?.ip || "", "X-Client-Ua": String(ctx.client?.ua || "").replace(/[^\x20-\x7e]/g, "").slice(0, 300), "X-Client-Country": ctx.client?.country || "" });
-/** Роль вызывающего для воркера: actor_id (роль из команды) или actor_name (подпись старой именованной записи MCP_TOKENS без роли —
- *  воркер её не найдёт и ответит 403: на доске команды пишут только роли). Воркер по роли ставит подпись и проверяет цепочку. */
-const actorBody = (ctx) => (ctx.role?.id ? { actor_id: ctx.role.id } : { actor_name: ctx.role?.name || ctx.agent || "" });
+/** Роль вызывающего для воркера: actor_id (роль из команды); без роли — пусто, воркер ответит 403: на доске пишут только роли.
+ *  Воркер по роли ставит подпись и проверяет цепочку. */
+const actorBody = (ctx) => ({ actor_id: ctx.role?.id || "" });
 /** Голосующий для доски — agent:<id роли>; без роли голосовать нельзя. */
 const agentVoter = (ctx) => (ctx.role?.id || ctx.role?.name ? `agent:${[...String(ctx.role.id || ctx.role.name)].slice(0, 60).join("")}` : null);
 const NO_ROLE = "Нужна роль из команды: пароль админки или токен роли (как нанять — docs/TEAM.md, раздел «Команда» админки)";
@@ -516,7 +516,7 @@ export const COMMANDS = [
   {
     name: "board_post", title: "Написать на доску", scope: "write",
     description: "Новая заметка или ответ (parent — id заметки) на доске команды. kind: note, task, idea, report (отчёт с числами, обычно ответом на задачу), question. Подпись ставит сервер по роли токена — author не действует. Задача (kind=task) всегда кому-то: assignee — id роли по цепочке (ceo → тимлиду director, тимлид → работникам, все — Тёме: assignee=admin с level urgent | week | someday, выполнимая за пять минут). Формат текста задачи: ЧТО (одно действие) / ЗАЧЕМ (метрика · база · цель · проверка ДД.ММ) / ГОТОВО, КОГДА. Без плана задача не создаётся: работнику обязательны due (ГГГГ-ММ-ДД, не раньше сегодня и не дальше 60 дней), expect («готово, когда»), metric («метрика · база · цель») и estimate (оценка: «2 прогона» агенту или «3 ч» / «30 мин» человеку); Тёме — expect. Роль на паузе писать не может (423). Лимит 4000 символов; повтор того же текста за 10 минут не плодит дубли.",
-    input: { type: "object", required: ["text"], properties: { text: { type: "string" }, kind: { type: "string", enum: BOARD_KINDS, default: "note" }, assignee: { type: "string", description: "Исполнитель задачи: id роли (director, marketer, admin…)" }, due: { type: "string", description: "Срок проверки, ГГГГ-ММ-ДД" }, expect: { type: "string", description: "ГОТОВО, КОГДА: что увидит Тёма (до 300 символов)" }, metric: { type: "string", description: "метрика · база · цель (до 160 символов)" }, estimate: { type: "string", description: "Оценка: «2 прогона» (агенту, до 50) или «3 ч» / «30 мин» (человеку)" }, level: { type: "string", enum: TEAM_LEVELS, description: "Только для задач Тёме (assignee=admin)" }, tags: { type: "string" }, parent: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, ref: { type: "string", description: "Внешний id: повтор не плодит дубли" } } },
+    input: { type: "object", required: ["text"], properties: { text: { type: "string" }, kind: { type: "string", enum: BOARD_KINDS, default: "note" }, assignee: { type: "string", description: "Исполнитель задачи: id роли (director, marketer, admin…)" }, due: { type: "string", description: "Срок проверки, ГГГГ-ММ-ДД" }, expect: { type: "string", description: "ГОТОВО, КОГДА: что увидит Тёма (до 300 символов)" }, metric: { type: "string", description: "метрика · база · цель (до 160 символов)" }, estimate: { type: "string", description: "Оценка: «2 прогона» (агенту, до 50) или «3 ч» / «30 мин» (человеку)" }, level: { type: "string", enum: TEAM_LEVELS, description: "Приоритет задачи: urgent (P1), week (P2), normal (P3), someday (P4); у задач Тёме по умолчанию week" }, tags: { type: "string" }, parent: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES }, ref: { type: "string", description: "Внешний id: повтор не плодит дубли" } } },
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx); if (no) return no;
       if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
@@ -548,7 +548,7 @@ export const COMMANDS = [
   },
   {
     name: "board_plan", title: "Срок и ожидание задачи", scope: "write",
-    description: "Поменять план задачи: исполнителя (assignee — id роли по цепочке), срок проверки (due, ГГГГ-ММ-ДД), уровень для Тёмы (level), «готово, когда» (expect), метрику (metric), оценку (estimate: «2 прогона» или «3 ч»). Обязательные поля задачи работнику стереть нельзя. Меняют Тёма, тимлид, ceo и тот, кто поставил задачу.",
+    description: "Поменять план задачи: исполнителя (assignee — id роли по цепочке), срок проверки (due, ГГГГ-ММ-ДД), приоритет (level: urgent · week · normal · someday — на доске P1–P4), «готово, когда» (expect), метрику (metric), оценку (estimate: «2 прогона» или «3 ч»). Обязательные поля задачи работнику стереть нельзя. Меняют Тёма, тимлид, ceo и тот, кто поставил задачу.",
     input: { type: "object", required: ["id"], properties: { id: { type: "integer" }, assignee: { type: "string" }, due: { type: "string" }, level: { type: "string", enum: [...TEAM_LEVELS, ""] }, expect: { type: "string" }, metric: { type: "string" }, estimate: { type: "string" } } },
     run: (ctx, input = {}) => { const body = {}; for (const k of ["assignee", "due", "level", "expect", "metric", "estimate"]) if (input[k] !== undefined) body[k] = input[k]; return boardAction(ctx, input.id, "plan", body); },
     summary: (d) => `#${d.note.id}: план обновлён${d.note.due ? `, срок ${d.note.due}` : ""}${d.note.estimate ? `, оценка ${d.note.estimate}` : ""}`,
@@ -585,8 +585,8 @@ export const COMMANDS = [
   },
   {
     name: "team_hire", title: "Нанять роль", scope: "admin",
-    description: "Создать роль с токеном (только Тёма в админке): id (латиница), подпись name, вид kind (worker, lead, ceo, controller, human), кому подчиняется reports_to, зона, метрика, расписание, испытание trial_runs. Токен возвращается один раз.",
-    input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"], default: "worker" }, reports_to: { type: "string", default: "director" }, zone: { type: "string" }, metric: { type: "string" }, schedule: { type: "string" }, trial_runs: { type: "integer", default: 3 } } },
+    description: "Создать роль с токеном (только Тёма в админке): id (латиница), подпись name, вид kind (worker, lead, ceo, controller, human), кому подчиняется reports_to (по умолчанию Тёме; начальник — живая роль, не человек), зона, метрика, расписание, испытание trial_runs. Токен возвращается один раз.",
+    input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"], default: "worker" }, reports_to: { type: "string", description: "id начальника; по умолчанию — Тёма (admin)" }, zone: { type: "string" }, metric: { type: "string" }, schedule: { type: "string" }, trial_runs: { type: "integer", default: 3 } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Нанимает только Тёма");
       const r = await ctx.callGo("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, by: ctx.role.name }) });
@@ -605,11 +605,11 @@ export const COMMANDS = [
       const r = await ctx.callGo(`/api/team/${id}/${input.action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: input.note, ...actorBody(ctx) }) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
-    summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", новый токен выдан" : ""}`,
+    summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", новый токен выдан" : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin",
-    description: "Поправить карточку роли (только Тёма): подпись name, вид kind, кому подчиняется reports_to, зона, метрика, расписание.",
+    description: "Поправить карточку роли (только Тёма): подпись name, вид kind, кому подчиняется reports_to (живая роль, не человек; круга не бывает; владельцу начальника нет), зона, метрика, расписание.",
     input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "human"] }, reports_to: { type: "string" }, zone: { type: "string" }, metric: { type: "string" }, schedule: { type: "string" } } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Карточку роли меняет только Тёма");

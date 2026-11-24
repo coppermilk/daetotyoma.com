@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan, estimateOf, estimateParts } from '../workers/go/src/board.mjs';
-import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, whois, setState, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash } from '../workers/go/src/team.mjs';
+import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, whois, setState, updateRole, listRoles, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash } from '../workers/go/src/team.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -112,6 +112,8 @@ test('команда: цепочка — кто кому ставит задач
   assert.deepEqual([lead.role, lead.author, lead.assignee, lead.due, lead.level, lead.expect, lead.human, lead.estimate], ['ceo', 'ceo', 'director', FUTURE, null, 'ГОТОВО, КОГДА: отчёт с числом', false, '1 прогон']);
   const own = (await post('marketer', { text: 'для Тёмы: добавить BOARD_KEY', kind: 'task', assignee: 'admin', expect: 'карточка NAS' })).body.note;
   assert.deepEqual([own.assignee, own.level], ['admin', 'week']);
+  const pri = (await post('director', { text: 'ЧТО: с приоритетом', kind: 'task', assignee: 'marketer', due: FUTURE, expect: 'x', metric: 'м', estimate: '1', level: 'urgent' })).body.note;
+  assert.equal(pri.level, 'urgent', 'приоритет хранится и у задачи работнику, не только Тёме');
   assert.equal((await post('marketer', { text: 'работник тимлиду', kind: 'task', assignee: 'director', ...PLAN, due: FUTURE })).status, 403);
   // подпись — по роли, а не из запроса; Тёма под паролем — human
   assert.equal((await post('marketer', { text: 'подпись', author: 'директор' })).body.note.author, 'маркетолог');
@@ -140,7 +142,7 @@ test('команда: цепочка — кто кому ставит задач
   // числа штата
   const st = await teamStats(env, 30);
   const m = st.roles.find((r) => r.id === 'marketer').stats;
-  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 0, 1]);
+  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 1, 1]); // в очереди — задача с приоритетом, поставленная выше
   const lq = st.roles.find((r) => r.id === 'director').stats;
   assert.deepEqual([lq.queue, lq.queue_runs], [0, 0], 'задача тимлида принята — очередь пуста');
   assert.deepEqual([estimateOf('2'), estimateOf('1.5 h'), estimateOf('45 мин'), estimateOf('x'), estimateOf('')], ['2 прогона', '1.5 ч', '45 мин', undefined, null]);
@@ -197,4 +199,45 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.deepEqual([mayAssign(lead, lead), mayAssign(ceo, ceo), mayAssign(worker, worker)], [false, false, false], 'сам себе задачу ставит только Тёма');
   assert.equal(await tokenHash('a'), await tokenHash('a'));
   assert.ok(newToken() !== newToken());
+});
+
+test('штат как граф: круг нельзя, владелец наверху, начальник живой и не человек, увольнение переносит подчинённых вверх', { skip }, async () => {
+  const env = await freshEnv();
+  const boss = async (id) => (await getRole(env, id)).reports_to;
+  // найм без начальника — под Тёму; под человека и под расставшегося нельзя; под несуществующего — тоже
+  const lone = await hire(env, { id: 'lone', name: 'одиночка', kind: 'worker', trial_runs: 0 });
+  assert.equal(lone.body.role.reports_to, 'admin', 'по умолчанию — Тёме');
+  assert.match((await hire(env, { id: 'under-mail', name: 'под почтой', reports_to: 'mail' })).body.error, /человек/);
+  assert.match((await hire(env, { id: 'ghost', name: 'призрак', reports_to: 'nobody' })).body.error, /нет в команде/);
+  // перенос: маркетолог из-под директора — под ceo
+  assert.equal((await updateRole(env, 'marketer', { reports_to: 'ceo' })).status, 200);
+  assert.equal(await boss('marketer'), 'ceo');
+  // круг: ceo под своего подчинённого (прямого и через цепочку), и под самого себя
+  assert.match((await updateRole(env, 'ceo', { reports_to: 'marketer' })).body.error, /круг/);
+  assert.match((await updateRole(env, 'ceo', { reports_to: 'director' })).body.error, /круг/);
+  assert.match((await updateRole(env, 'ceo', { reports_to: 'ceo' })).body.error, /самой себе/);
+  assert.equal(await boss('ceo'), 'admin', 'после отказов всё как было');
+  // у не-владельца начальник обязателен; владельцу начальника не назначить; человек — не начальник
+  assert.match((await updateRole(env, 'director', { reports_to: '' })).body.error, /начальник/);
+  assert.match((await updateRole(env, 'admin', { reports_to: 'ceo' })).body.error, /вершина/);
+  assert.match((await updateRole(env, 'director', { reports_to: 'mail' })).body.error, /человек/);
+  assert.match((await updateRole(env, 'director', { reports_to: 'nobody' })).body.error, /нет в команде/);
+  // тот же начальник — не ошибка проверки, а «нечего менять»; правка зоны без смены начальника проходит
+  assert.match((await updateRole(env, 'director', { reports_to: 'ceo' })).body.error, /Нечего менять/);
+  assert.equal((await updateRole(env, 'director', { reports_to: 'ceo', zone: 'новая зона' })).body.role.zone, 'новая зона');
+  // вид «человек» нельзя дать роли с подчинёнными
+  assert.match((await updateRole(env, 'ceo', { kind: 'human' })).body.error, /подчинённые/);
+  // увольнение: подчинённые уходят к ближайшему живому начальнику, токен гаснет, история остаётся
+  await hire(env, { id: 'junior', name: 'младший', kind: 'worker', reports_to: 'director', trial_runs: 0 });
+  const fired = await setState(env, 'director', 'fire', { note: 'реорганизация' });
+  assert.deepEqual([fired.body.role.state, fired.body.moved.slice().sort(), fired.body.moved_to], ['fired', ['junior'], 'ceo']);
+  assert.equal(await boss('junior'), 'ceo');
+  assert.equal(await boss('director'), 'ceo', 'у расставшегося запись начальника остаётся');
+  assert.match((await updateRole(env, 'junior', { reports_to: 'director' })).body.error, /расстались/, 'под расставшегося не вернуть');
+  assert.equal((await setState(env, 'junior', 'fire')).body.moved.length, 0);
+  // увольнение посреди цепочки: расставшийся начальник уводит подчинённых выше, даже если те уже висели на нём
+  await hire(env, { id: 'deep', name: 'глубокий', kind: 'worker', reports_to: 'marketer', trial_runs: 0 });
+  await setState(env, 'marketer', 'fire');
+  assert.equal(await boss('deep'), 'ceo');
+  assert.deepEqual((await listRoles(env)).filter((r) => r.state !== 'fired').every((r) => r.kind === 'owner' || r.reports_to), true, 'у каждой живой роли есть начальник');
 });

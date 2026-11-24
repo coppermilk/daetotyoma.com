@@ -6,14 +6,14 @@ import type { SketchRow } from './admin';
  * Графики админки — SVG, собранный при сборке (на сайте нет внешних библиотек: CSP пускает только свои скрипты).
  * По принципу «показывай не данные, а смысл» (картинки Тёмы): разброс между сетями (гантель в таблице), отклонение
  * свежих роликов от медианы (цель), сезоны год к году и причины провалов (пометки на графике).
- * Цвета сетей проверены валидатором палитры (skills/dataviz): различимы при дальтонизме и контрастны на кремовом фоне.
+ * Цвета сетей проверены валидатором палитры (skills/dataviz): различимы при дальтонизме и контрастны на тёмном фоне админки (палитра образца Kaban: docs/ADMIN.md).
  */
-export const PLATFORM_COLORS: Record<Platform, string> = { tiktok: '#0A8F9C', youtube: '#C8202A', instagram: '#8E3B9E' };
+export const PLATFORM_COLORS: Record<Platform, string> = { tiktok: '#39c5cf', youtube: '#ff7b72', instagram: '#d2a8ff' };
 const C = {
-  good: '#2E7D4F', bad: '#C8202A',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
-  base: '#EAE2D5', grid: '#E6DED2', surface: '#F6F1E9',
-  text: '#2B2325', muted: '#5E524D',
-  accent: '#C8202A', grey1: '#8C8077', grey2: '#C9BFB3', // акцент текущего года и серые прошлые
+  good: '#3fb950', bad: '#ff6b6b',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
+  base: '#566074', grid: '#262c36', track: '#3a4250', surface: '#12151b',
+  text: '#e6e8ec', muted: '#8b949e',
+  accent: '#d97236', grey1: '#8b949e', grey2: '#566074', // акцент текущего года и серые прошлые
 };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n: number) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
@@ -46,7 +46,7 @@ export function spanSvg(row: SketchRow, width = 150): string {
   const title = xs.map((d) => `${PLATFORM_NAMES[d.p]} ${fmt(d.v)}`).join(' · ');
   const lo = Math.min(...xs.map((d) => d.x)), hi = Math.max(...xs.map((d) => d.x));
   return `<svg class="span" viewBox="0 0 ${width} ${h}" width="${width}" height="${h}" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title>
-<line x1="${pad}" y1="${h / 2}" x2="${width - pad}" y2="${h / 2}" stroke="${C.base}" stroke-width="1"/>
+<line x1="${pad}" y1="${h / 2}" x2="${width - pad}" y2="${h / 2}" stroke="${C.track}" stroke-width="1"/>
 <line x1="${r1(lo)}" y1="${h / 2}" x2="${r1(hi)}" y2="${h / 2}" stroke="${C.grey2}" stroke-width="2" stroke-linecap="round"/>
 ${xs.map((d) => `<circle cx="${r1(d.x)}" cy="${h / 2}" r="5" fill="${PLATFORM_COLORS[d.p]}" stroke="${C.surface}" stroke-width="2"/>`).join('')}</svg>`;
 }

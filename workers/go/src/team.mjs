@@ -1,11 +1,13 @@
 // Команда (решение Тёмы 23.11.2026): доска — не базар, а система управления. Здесь роли и цепочка: кто кому ставит задачи, кто
 // принимает работу, кого можно поставить на паузу. Роль = запись в D1 (team_roles) со своим токеном: найм — одно действие в
 // админке (создаётся роль, выдаётся токен один раз), увольнение гасит токен сразу; секреты Cloudflare для этого не трогаются
-// (старые записи MCP_TOKENS остаются запасным входом). Люди и агенты изолированы: подпись на доске ставит сервер по роли, человек
+// (запасного входа по MCP_TOKENS больше нет, решение Тёмы 23.11.2026). Люди и агенты изолированы: подпись на доске ставит сервер по роли, человек
 // (Тёма под паролем, письмо на board@) помечен human=1, агент не может писать от имени человека или другой роли.
 // Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 
 import { estimateParts } from "./board.mjs";
+// Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
+import { bossProblem, buildTree } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -24,7 +26,8 @@ export const ROLE_STATES = ["active", "trial", "paused", "fired"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
 export const STATE_NAMES = { active: "работает", trial: "испытание", paused: "пауза", fired: "расстались" };
 /** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
-export const LEVELS = ["urgent", "week", "someday"];
+// Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
+export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
 
 /** Начальный состав — сеется, пока таблица пуста (справка Тёмы на 23.11.2026). Дальше состав живёт в D1 и меняется в админке. */
@@ -77,7 +80,7 @@ export async function getRole(env, id) {
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE id = ?").bind(String(id)).first();
   return shape(r);
 }
-/** Роль по имени-подписи (так входят старые именованные токены MCP_TOKENS: «директор» → director). Без учёта регистра. */
+/** Роль по имени-подписи (проверка, что подпись не занята). Без учёта регистра. Для входа не служит: вход только по токену. */
 export async function roleByName(env, name) {
   if (!name) return null;
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE lower(name) = lower(?)").bind(line(name, 60)).first();
@@ -152,7 +155,10 @@ export async function hire(env, input, by) {
   const r = v.role;
   if (await getRole(env, r.id)) return bad(`Роль ${r.id} уже есть`, 409);
   if (await roleByName(env, r.name)) return bad(`Подпись «${r.name}» уже занята`, 409);
-  if (r.reports_to && !(await getRole(env, r.reports_to))) return bad(`Начальника ${r.reports_to} нет в команде`);
+  const all = await listRoles(env);
+  if (!r.reports_to) r.reports_to = all.find((x) => x.kind === "owner")?.id || null; // без начальника в графе не повисеть: по умолчанию — Тёме
+  const problem = bossProblem(all, r.id, r.reports_to);
+  if (problem) return bad(problem);
   const token = r.kind === "human" ? null : newToken();
   const at = iso();
   const trial = r.trialRuns > 0 && r.kind !== "human";
@@ -178,7 +184,13 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
     if (role.state !== "paused") return bad("Роль не на паузе", 409);
     await env.DB.prepare("UPDATE team_roles SET state = CASE WHEN trial_until IS NOT NULL AND trial_until > ?1 THEN 'trial' ELSE 'active' END, paused_at = NULL, paused_by = NULL, pause_note = NULL, updated_at = ?1 WHERE id = ?2").bind(at, id).run();
   } else if (action === "fire") {
+    // Граф не рвём: подчинённые переходят к ближайшему живому начальнику уволенного (в крайнем случае — к Тёме)
+    const all = await listRoles(env);
+    const up = buildTree(all).parent.get(id) || null;
+    const moved = up ? all.filter((x) => x.reports_to === id && x.state !== "fired").map((x) => x.id) : [];
+    if (moved.length) await env.DB.prepare(`UPDATE team_roles SET reports_to = ?1, updated_at = ?2 WHERE state != 'fired' AND id IN (${moved.map((_, i) => `?${i + 3}`).join(", ")})`).bind(up, at, ...moved).run();
     await env.DB.prepare("UPDATE team_roles SET state = 'fired', token_hash = NULL, pause_note = COALESCE(?1, pause_note), updated_at = ?2 WHERE id = ?3").bind(line(note, 300) || null, at, id).run();
+    return { status: 200, body: { role: await getRole(env, id), moved, moved_to: moved.length ? up : null } };
   } else if (action === "confirm") {
     if (role.state !== "trial") return bad("Роль не на испытании", 409);
     await env.DB.prepare("UPDATE team_roles SET state = 'active', trial_until = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
@@ -200,7 +212,16 @@ export async function updateRole(env, id, input) {
   const v = validateRole({ ...input, id }, { existing: true });
   if (!v.ok) return v;
   const r = v.role, sets = [], args = [];
-  if (r.reports_to !== undefined) { if (r.reports_to && !(await getRole(env, r.reports_to))) return bad(`Начальника ${r.reports_to} нет в команде`); sets.push("reports_to = ?"); args.push(r.reports_to); }
+  const all = await listRoles(env);
+  if (r.reports_to !== undefined) {
+    if (role.kind === "owner") { if (r.reports_to) return bad("Владелец — вершина штата, ему никто не начальник"); }
+    else if (r.reports_to !== role.reports_to) {
+      const problem = bossProblem(all, id, r.reports_to); // начальник живой, не человек, круга нет
+      if (problem) return bad(problem);
+      sets.push("reports_to = ?"); args.push(r.reports_to);
+    }
+  }
+  if (r.kind === "human" && role.kind !== "human" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: людей без токена начальниками не делают — сначала переведите подчинённых");
   for (const k of ["zone", "metric", "schedule"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
   if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }
   if (r.kind && role.kind !== "owner" && r.kind !== "owner") { sets.push("kind = ?"); args.push(r.kind); }
@@ -242,7 +263,7 @@ export async function handleTeam(request, env, url, parts) {
   }
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    const role = body.token ? await whois(env, body.token) : body.name ? await roleByName(env, body.name) : null;
+    const role = body.token ? await whois(env, body.token) : null;
     return role ? json({ role }) : json({ error: "unknown" }, 404);
   }
   const id = String(sub).toLowerCase();

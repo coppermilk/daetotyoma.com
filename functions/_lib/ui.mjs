@@ -45,7 +45,7 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
   const step = Math.max(1, Math.ceil(list.length / (narrow ? 6 : 10)));
   const ticks = list.map((d, i) => (i % step === 0 || i === list.length - 1 ? `<text class="tick" x="${(left + i * bw + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle">${esc(d.tick ?? labelOf(d))}</text>` : "")).join("");
   const note = list.length < items.length && narrow ? `<p class="muted">последние ${list.length} из ${items.length}</p>` : "";
-  return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" stroke="#E6DED2"/>${list.map(bar).join("")}${ticks}</svg>${note}`;
+  return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" class="axis"/>${list.map(bar).join("")}${ticks}</svg>${note}`;
 }
 /** Столбики: элементы { n, tick?, has? }, labelOf(элемент) — подпись оси; на телефоне не больше 31 столбика. */
 export function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null, ariaLabel = "по дням") {
@@ -91,7 +91,7 @@ export function heat(grid) {
   if (!grid?.length) return '<p class="muted">нет данных</p>';
   const max = Math.max(1, ...grid.flat());
   const head = `<tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th>${h % 3 === 0 ? h : ""}</th>`).join("")}</tr>`;
-  const rows = grid.map((row, d) => `<tr><th>${WEEKDAYS[d]}</th>${row.map((n, h) => `<td style="background:rgba(200,32,42,${n ? (0.12 + 0.88 * n / max).toFixed(2) : 0})"><span class="sr-only">${WEEKDAYS[d]} ${h}:00 — ${n}</span></td>`).join("")}</tr>`).join("");
+  const rows = grid.map((row, d) => `<tr><th>${WEEKDAYS[d]}</th>${row.map((n, h) => `<td style="background:rgba(217,114,54,${n ? (0.12 + 0.88 * n / max).toFixed(2) : 0})"><span class="sr-only">${WEEKDAYS[d]} ${h}:00 — ${n}</span></td>`).join("")}</tr>`).join("");
   return `<table class="heat" title="день недели × час, Вена">${head}${rows}</table>`;
 }
 export const STATUS = { 200: "ок", 204: "пусто", 301: "переезд", 302: "редирект", 304: "не изменилось", 307: "редирект", 308: "редирект", 400: "плохой запрос", 401: "нужен пароль", 403: "запрещено", 404: "не найдено", 405: "метод", 410: "удалено", 429: "слишком часто", 500: "ошибка", 502: "воркер не ответил", 503: "недоступно", 520: "ошибка источника", 522: "таймаут", 524: "таймаут" };

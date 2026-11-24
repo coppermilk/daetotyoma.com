@@ -1,0 +1,289 @@
+// Канбан-доска страницы «Команда» (решение Тёмы 23.11.2026: «кан бан борд с тегом, кто ответственный, задачи двигаются, драг энд дроп,
+// бэклог, в процессе, сделанные, кнопка в архив, по приоритету, короткое описание и опционально длинное»; затем: «бери всё из артефакта
+// и натяни на админку» — тёмный вид по образцу Kaban и все его приёмы). Данные — те же задачи доски (команда board, kind=task), второго
+// хранилища нет: колонка — статус задачи, исполнитель — assignee, приоритет P1–P4 — level, архив — архив доски. Чистая функция kanban()
+// раскладывает задачи по колонкам и сортирует; разметка серверная и работает без скриптов (кнопки — обычные формы). Меню приоритета и
+// исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
+// ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
+import { esc } from "./html.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, refs } from "./board.mjs";
+import { LEVELS, STUCK_DAYS, KIND_NAMES, dayIn } from "./team.mjs";
+
+/** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
+ *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
+export const COLUMNS = [
+  { id: "backlog", name: "Бэклог", statuses: ["open", "rejected"], drop: "open", empty: "Пусто. Новые задачи появляются здесь." },
+  { id: "doing", name: "В процессе", statuses: ["doing"], drop: "doing", empty: "Ничего не в работе. Перетащи сюда задачу, когда начнёшь." },
+  { id: "review", name: "Ревью", statuses: ["done"], drop: "done", empty: "Пусто. Сюда идёт сданное, что ждёт приёмки." },
+  { id: "done", name: "Сделано", statuses: ["approved"], drop: "approved", empty: "Перетащи сюда принятое." },
+];
+export const DONE_DAYS = 14;
+/** Приоритет — это level задачи: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь. Без level — P3; задача Тёме без level — P2,
+ *  как в списке «Для Тёмы» (там «на неделе» — группа по умолчанию). */
+export const PRIORITY_LEVELS = { 1: "urgent", 2: "week", 3: "normal", 4: "someday" };
+export const LEVEL_PRIORITY = { urgent: 1, week: 2, normal: 3, someday: 4 };
+export const PRIORITY_NAMES = { 1: "срочно", 2: "на неделе", 3: "обычная", 4: "когда-нибудь" };
+export const priorityOf = (n, kind = "") => LEVEL_PRIORITY[n.level] || (kind === "owner" ? 2 : 3);
+/** Кнопки перехода на карточке: подмножество NEXT (машина переходов воркера), без «исключительных» (из открытой и из работы — в отклонённые). */
+export const MOVES = { open: ["doing", "done"], rejected: ["open"], doing: ["open", "done"], done: ["approved", "rejected", "doing"], approved: ["open"] };
+const MOVE_LABELS = { doing: "в процесс", done: "на ревью", approved: "принять", rejected: "отклонить", open: "в бэклог" };
+const BOARD_LIMIT = 140;
+
+/** Короткое описание — первая строка текста без «ЧТО:». */
+export function titleOf(text, n = BOARD_LIMIT) {
+  const s = String(text ?? "").split("\n")[0].replace(/^ЧТО:\s*/i, "").trim();
+  return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s;
+}
+/** Длинное описание — всё после первой строки (ЗАЧЕМ, ГОТОВО, КОГДА и так далее); если заголовок пришлось обрезать — весь текст. */
+export function detailsOf(text, n = BOARD_LIMIT) {
+  const full = String(text ?? "").trim(), first = full.split("\n")[0].replace(/^ЧТО:\s*/i, "").trim();
+  return [...first].length > n ? full : full.split("\n").slice(1).join("\n").trim();
+}
+
+// ---------- исполнители: имя, цвет, «человек/агент» ----------
+const COLORS = { admin: "#d97236", ceo: "#b392f0", director: "#58a6ff", marketer: "#3fb950", security: "#f778ba" };
+const PALETTE = ["#79c0ff", "#56d364", "#ffa657", "#d2a8ff", "#ff7b72", "#e3b341", "#39c5cf", "#f778ba"];
+export function roleColor(id) {
+  if (COLORS[id]) return COLORS[id];
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+const isHuman = (r) => r.kind === "owner" || r.kind === "human";
+export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: isHuman(r) ? "человек" : "агент", role: KIND_NAMES[r.kind] || r.kind, color: roleColor(r.id), owner: r.kind === "owner" });
+const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
+const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
+/** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
+const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.kind !== "human") || r.id === current);
+
+/** Исполнитель задачи как роль. У старых задач (до правила «исполнитель — id роли») он записан словом: «админ», «Admin» — такое
+ *  узнаём по id или имени роли без учёта регистра; что не узнали — считается «без исполнителя» (legacy хранит слово, чтобы
+ *  показать его на карточке). Пока список ролей не получен (воркер не ответил), значение берём как есть. */
+export function resolveAssignee(value, roles = []) {
+  const a = String(value ?? "").trim();
+  if (!a) return { id: null, legacy: "" };
+  if (!roles.length) return { id: a, legacy: "" };
+  const low = a.toLowerCase();
+  const hit = roles.find((r) => r.id === a) || roles.find((r) => r.id.toLowerCase() === low || String(r.name).toLowerCase() === low);
+  return hit ? { id: hit.id, legacy: "" } : { id: null, legacy: a };
+}
+
+/** Срок словами: просрочено на N дн. · сегодня · завтра · до ДД.ММ; late — просрочен, soon — в ближайшие три дня. */
+export function dueInfo(due, today, status = "open") {
+  if (!due) return null;
+  const n = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  const [, m, d] = due.split("-");
+  const txt = n < 0 ? `просрочено на ${-n} дн.` : n === 0 ? "сегодня" : n === 1 ? "завтра" : `до ${d}.${m}`;
+  return { txt, cls: status === "approved" ? "" : n < 0 ? "late" : n <= 3 ? "soon" : "", late: n < 0 && status !== "approved" };
+}
+
+/**
+ * Задачи доски → колонки канбана. Только задачи (kind=task) вне архива. «Сделано» — принятые за последние DONE_DAYS дней (остальные
+ * остаются на доске, но не показываются; массовый архив заберёт и их). who — фильтр по исполнителю ('none' — без исполнителя).
+ * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
+ * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
+ */
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", archived = null } = {}) {
+  const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
+  const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
+  const byStatus = (s) => cols.find((c) => c.statuses.includes(s));
+  const people = new Map(), totals = { backlog: 0, doing: 0, review: 0, done: 0 };
+  let unassigned = 0, approvedAll = 0, hiddenDone = 0, urgent = 0;
+  for (const n of tasks || []) {
+    if (n.kind !== "task" || n.archived) continue;
+    const status = n.status || "open", col = byStatus(status);
+    if (!col) continue;
+    const who1 = resolveAssignee(n.assignee, roles), kind = roles.find((r) => r.id === who1.id)?.kind, priority = priorityOf(n, kind);
+    totals[col.id]++;
+    if (status === "approved") approvedAll++;
+    else {
+      if (who1.id) people.set(who1.id, (people.get(who1.id) || 0) + 1);
+      else unassigned++;
+      if (priority === 1) urgent++;
+    }
+    if (who === "none" ? who1.id : who && who1.id !== who) continue;
+    if (status === "approved" && String(n.updated_at || "") < doneSince) { hiddenDone++; continue; }
+    const age = Math.max(0, Math.floor((now - Date.parse(n.updated_at || n.created_at)) / 86_400_000)), due = dueInfo(n.due, today, status);
+    col.cards.push({
+      id: n.id, title: titleOf(n.text), details: detailsOf(n.text), status, column: col.id, priority,
+      assignee: who1.id, assignee_name: who1.id ? roleName(roles, who1.id) : "", legacy: who1.legacy, level: LEVELS.includes(n.level) ? n.level : null,
+      due: n.due || null, due_text: due?.txt || "", due_cls: due?.cls || "", overdue: !!due?.late,
+      expect: n.expect || null, metric: n.metric || null, estimate: n.estimate || null, returns: n.returns || 0, replies: n.replies || 0,
+      tags: Array.isArray(n.tags) ? n.tags.slice(0, 8) : [], human: !!n.human, author: n.author || "", age_days: age,
+      stuck: status === "doing" && age >= STUCK_DAYS, updated_at: n.updated_at || n.created_at,
+    });
+  }
+  const byPlan = (a, b) => a.priority - b.priority || String(a.due || "9999").localeCompare(String(b.due || "9999")) || a.id - b.id;
+  for (const c of cols) c.cards.sort(c.id === "done" ? (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) : byPlan);
+  const counts = Object.fromEntries(cols.map((c) => [c.id, c.cards.length]));
+  counts.open = totals.backlog + totals.doing + totals.review;
+  counts.overdue = cols.flatMap((c) => (c.id === "done" ? [] : c.cards)).filter((x) => x.overdue).length;
+  const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
+  return { today, who, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone };
+}
+
+// ---------- разметка ----------
+
+/** Вкладки страницы «Команда»: доска · штат. Архив — кнопка в шапке рядом с «+ Задача» (на одном уровне, как в образце). Ленты нет (решение 23.11.2026). */
+export const VIEWS = [["board", "Доска"], ["staff", "Штат"]];
+export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name]) => `<a href="${base}${id === "board" ? "" : `?view=${id}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
+/** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» (в штате) и «Архив (N)». */
+export const headBar = (base, active, { archived = null } = {}) => {
+  const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a>` : "";
+  const arch = `<a class="kb-arch-btn${active === "archive" ? " cur" : ""}" href="${base}?view=archive"${active === "archive" ? ' aria-current="page"' : ""}>Архив${archived != null ? ` (${archived})` : ""}</a>`;
+  return `<div class="kb-head"><h1>Команда</h1><div class="kb-tools">${add}${arch}</div></div>${viewsNav(base, active)}`;
+};
+
+const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
+const dot = (color, name) => `<span class="kb-dot" style="--c:${color}" aria-hidden="true">${initial(name)}</span>`;
+
+function cardHtml(c, { base, roles }) {
+  const to = `${base}/${c.id}`, back = "?back=board", role = roles.find((r) => r.id === c.assignee);
+  const info = role ? roleInfo(role) : null;
+  const plan = [c.metric ? `метрика: ${esc(c.metric)}` : "", c.estimate ? `оценка: ${esc(c.estimate)}` : ""].filter(Boolean);
+  // Воркер проверяет итоговый план после правки: у старых задач часто нет «готово, когда», срока, метрики и оценки — недостающее
+  // просим здесь же, иначе исполнителя не назначить (работнику нужны все четыре, Тёме — только «готово, когда»)
+  const missing = [
+    c.expect ? "" : '<label class="grow">Готово, когда (обязательно)<input name="expect" maxlength="300" required placeholder="что увидит тот, кто проверяет"></label>',
+    c.due ? "" : '<label>Срок (работнику)<input type="date" name="due"></label>',
+    c.metric ? "" : '<label>Метрика (работнику)<input name="metric" maxlength="160" placeholder="метрика · база · цель"></label>',
+    c.estimate ? "" : '<label>Оценка (работнику)<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label>',
+  ].join("");
+  const chip = info
+    ? `<summary class="kb-chip" style="--c:${info.color}" title="Исполнитель: ${esc(info.name)} (${info.kind}, ${esc(info.role)}). Нажми, чтобы сменить.">${dot(info.color, info.name)}${esc(info.name)}</summary>`
+    : `<summary class="kb-chip bad" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Исполнитель не назначен — выбери">назначь исполнителя</summary>`;
+  const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
+  // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
+  const at = COLUMNS.findIndex((x) => x.id === c.column);
+  const arrow = (s) => { const i = COLUMNS.findIndex((x) => x.drop === s); return i < 0 || i === at ? ["", ""] : i < at ? ["← ", ""] : ["", " →"]; };
+  const moves = MOVES[c.status].map((s) => { const [l, r] = arrow(s); return form(`${to}/status/${s}${back}`, `<button type="submit" class="kb-mv mv-${s}">${l}${MOVE_LABELS[s]}${r}</button>`); }).join("");
+  const arch = `<details class="kb-arch"><summary class="linkbtn">в архив</summary>${form(`${to}/archive${back}`, `<label>Причина<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button>`, "kb-inline")}</details>`;
+  const task = { id: c.id, title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags };
+  return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="#${c.id} ${esc(c.title)}">
+<div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${to}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">#${c.id}</a></div>
+<h3 class="kb-title">${esc(c.title)}</h3>
+${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${refs(esc(c.details), base).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
+<div class="kb-meta">${reassign}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${to}">ответов ${c.replies}</a>` : ""}${arch}${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+<div class="kb-act">${moves}</div></li>`;
+}
+
+/** Всё, что JS обновляет без перезагрузки (#kb): строка состояния, фильтр по исполнителю, колонки. */
+export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
+  const t = k.totals, keep = (who) => (who ? `${base}?who=${encodeURIComponent(who)}` : base);
+  const status = `<p class="kb-status" role="note">&gt; <b>${t.backlog}</b> бэклог · <b>${t.doing}</b> в процессе · <b>${t.review}</b> ревью · <b>${t.done}</b> сделано${k.archived != null ? ` · <b>${k.archived}</b> в архиве` : ""} · срочных: <span class="pr">${k.urgent}</span>${k.counts.overdue ? ` · <span class="bad">просрочено ${k.counts.overdue}</span>` : ""}</p>`;
+  // активный фильтр — ссылка на «все», как в артефакте: повторное нажатие снимает фильтр
+  const chip = (id, label, n, role, extra = "") => {
+    const cur = k.who === id || (!id && !k.who);
+    return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${keep(cur ? "" : id)}" data-who="${esc(id)}"${cur ? ' aria-current="true"' : ""}>${role ? dot(roleColor(role), label) : ""}${esc(label)} <span class="n">${n}</span></a>`;
+  };
+  const bar = `<div class="kb-bar"><div class="kb-people" role="group" aria-label="Фильтр по исполнителю">${chip("", "Все", k.counts.open)}${k.people.map((p) => chip(p.id, p.name, p.count, p.id)).join("")}${k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : ""}</div>
+<p class="kb-hint">Порядок в колонке: приоритет → срок · тащи мышью или Shift+←/→ · стрелки — навигация · Enter — править · a — в архив</p></div>`;
+  const cols = k.columns.map((col) => {
+    const bulk = col.id === "done" && k.approved_all ? form(`${base}/archive-done?back=board`, `<button type="submit" class="linkbtn">всё в архив (${k.approved_all})</button>`, "kb-bulk") : "";
+    return `<section class="kb-col" data-col="${col.id}" data-drop="${col.drop}" aria-labelledby="h-${col.id}">
+<div class="kb-col-h"><h2 id="h-${col.id}">${col.name}<span class="kb-count">${col.cards.length}</span></h2>${bulk}</div>
+<ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles })).join("") || `<li class="kb-empty">${k.who ? "Нет задач с этим исполнителем." : col.empty}</li>`}</ul></section>`;
+  }).join("");
+  return `${status}${bar}<div class="kb-cols">${cols}</div>`;
+}
+
+/** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
+export function boardConfig({ roles = [], base = "/admin/dashboard" }) {
+  return {
+    base, roles: assignable(roles, null).map(roleInfo), next: NEXT, reasons: ARCHIVE_REASONS,
+    cols: COLUMNS.map((c) => ({ id: c.id, name: c.name, drop: c.drop, statuses: c.statuses })),
+    prio: Object.fromEntries(Object.entries(PRIORITY_NAMES).map(([n, label]) => [n, { label, level: PRIORITY_LEVELS[n], color: PRIORITY_COLORS[n] }])),
+    statusNames: STATUS_NAMES,
+  };
+}
+const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590" };
+
+/** Форма новой задачи без скриптов: коротко (обязательно) и подробно (необязательно); исполнитель обязателен всегда. С включённым
+ *  скриптом вместо неё открывается окно «+ Задача». */
+export function newTaskForm({ base = "/admin/dashboard", roles = [] }) {
+  const who = assignable(roles, null);
+  return `<details class="card kb-new"><summary>+ Новая задача</summary>
+<form method="post" action="${base}?back=board" class="write" data-kb data-reset>
+<input type="hidden" name="kind" value="task">
+<label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
+<label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
+<div class="row"><label>Кому (обязательно)<select name="assignee" required><option value="" selected disabled>выбери исполнителя</option>${who.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
+<label>Срок проверки<input type="date" name="due"></label>
+<label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
+<details class="task-fields"><summary>Для работника: готово когда, метрика, оценка (обязательно работникам)</summary>
+<label>Готово, когда<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
+<div class="row"><label>Метрика · база · цель<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label>
+<label>Оценка<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label></div></details>
+<div class="act"><button type="submit">Поставить задачу</button><span class="muted">подпись — по роли</span></div></form></details>`;
+}
+
+/** Страница-доска целиком (тело main). */
+export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "" }) {
+  const cfg = esc(JSON.stringify(boardConfig({ roles, base })));
+  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles })}
+<div id="kb" data-base="${base}" data-cfg="${cfg}">${kanbanInner({ k, base, roles })}</div>
+<div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
+}
+
+/** Архив: задачи, убранные с доски, с причиной и кнопкой «вернуть». */
+export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], error = "" }) {
+  const rows = (tasks || []).filter((n) => n.kind === "task" && n.archived);
+  const colOf = (s) => COLUMNS.find((c) => c.statuses.includes(s))?.name || STATUS_NAMES[s] || "";
+  return `${headBar(base, "archive", { archived: rows.length })}${error ? `<p class="msg">${esc(error)}</p>` : ""}
+<p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла.</p>
+${rows.map((n) => {
+    const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;
+    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${base}/${n.id}">#${n.id}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${refs(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
+<span class="kb-chipbox">${info ? `<span class="kb-chip" style="--c:${info.color}">${dot(info.color, info.name)}${esc(info.name)}</span>` : '<span class="kb-chip bad">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
+${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">вернуть</button>')}</div>`;
+  }).join("") || '<p class="kb-empty">В архиве пусто.</p>'}`;
+}
+
+export const KANBAN_CSS = `
+.kb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.kb-head h1{margin:0}.kb-tools{display:flex;gap:8px;align-items:center}
+.kb-new-btn,.kb-arch-btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}.kb-arch-btn{border:1px solid var(--line2);background:var(--panel);color:var(--text)}.kb-arch-btn:hover{background:var(--panel2);border-color:#566074;color:var(--text)}.kb-arch-btn.cur{border-color:var(--accent);color:var(--accent)}a.kb-new-btn{background:var(--accent);color:#0b0d12;border:1px solid var(--accent)}a.kb-new-btn:hover{background:var(--accent2);color:#0b0d12}
+.views{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0 8px;border-bottom:1px solid var(--line)}.views a{font-weight:600;font-size:13px;text-decoration:none;color:var(--mute);padding:6px 0;border-bottom:2px solid transparent;margin-bottom:-1px}.views a.cur{color:var(--accent);border-color:var(--accent)}.views a:hover{color:var(--text)}
+.kb-new summary{font-weight:700}.kb-new .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.kb-new label{display:grid;gap:4px;font-size:12px;color:var(--mute);margin:8px 0}.js .kb-new{display:none}
+.kb-status{margin:4px 0 10px;color:var(--mute);font-size:12px}.kb-status b{color:var(--ok);font-weight:700}.kb-status .pr{color:var(--accent);font-weight:700}.kb-status .bad{color:var(--bad)}
+.kb-bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:12px}.kb-people{display:flex;flex-wrap:wrap;gap:6px}.kb-hint{margin:0;font-size:12px;color:var(--mute)}
+.kb-f{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:2px 9px 2px 3px;font-weight:600;font-size:12px;color:var(--text);text-decoration:none;min-height:26px}.kb-f:first-child{padding-left:9px}.kb-f .n{color:var(--mute)}.kb-f:hover{border-color:#566074;color:var(--text)}.kb-f.cur{border-color:var(--accent);background:rgba(217,114,54,.14)}.kb-f.cur .n{color:var(--text)}.kb-f.warn{color:var(--warn);padding-left:9px}
+.kb-dot{width:16px;height:16px;border-radius:4px;display:inline-grid;place-items:center;color:#0b0d12;font-size:10px;font-weight:800;flex:none;background:var(--c,#555)}
+.kb-cols{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+.kb-col{background:var(--col);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}.kb-col.over{border-color:var(--accent)}.kb-col.over .kb-list{outline:1px dashed var(--accent);outline-offset:2px;background:rgba(217,114,54,.06)}
+.kb-col-h{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 10px}.kb-col-h h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+.kb-count{display:inline-block;min-width:22px;text-align:center;margin-left:8px;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--text);font-size:12px;letter-spacing:0}
+.kb-list{list-style:none;margin:0;padding:2px;display:flex;flex-direction:column;gap:8px;min-height:140px;border-radius:6px}.kb-empty{margin:18px 8px;color:var(--mute);font-size:13px;text-align:center}
+.linkbtn{border:0;background:none;padding:2px 4px;color:var(--mute);font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;list-style:none}.linkbtn:hover{color:var(--text);background:none}
+.kb-card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--pc);border-radius:6px;padding:8px 11px 7px;cursor:grab;min-width:0}.kb-card:hover{border-color:var(--line2);border-left-color:var(--pc)}.kb-card.drag{opacity:.35}.kb-card:focus-visible{outline:none;box-shadow:0 0 0 1px var(--accent);border-color:var(--accent)}.kb-card.st-approved .kb-title{color:var(--mute)}
+.p1{--pc:#ff6b6b}.p2{--pc:#e3b341}.p3{--pc:#8b949e}.p4{--pc:#5d6672}
+.kb-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
+.kb-prio{border:0;background:none;padding:0;color:var(--pc);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em;cursor:pointer}.kb-prio:hover{background:none;color:var(--pc);text-decoration:underline}.p4 .kb-prio{color:#7d8590}
+.kb-num{color:var(--mute);font-size:12px;text-decoration:none}a.kb-num:hover{color:var(--accent);text-decoration:underline}
+.kb-title{margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer;overflow-wrap:anywhere;color:var(--text)}
+.kb-goal{margin:0 0 6px;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.kb-long{margin:0 0 4px}.kb-long summary{font-size:12px;color:var(--mute);font-weight:600}.kb-detail{margin:6px 0;font-size:12px;overflow-wrap:anywhere;color:var(--text)}.kb-long .muted{margin:4px 0;overflow-wrap:anywhere}
+.kb-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
+.kb-who{display:inline-block}.kb-who>summary{list-style:none}.kb-who>summary::-webkit-details-marker,.kb-arch>summary::-webkit-details-marker{display:none}
+.kb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--panel));border-radius:5px;padding:0 6px 0 2px;font-weight:700;font-size:11px;line-height:18px;cursor:pointer;font-family:inherit}.kb-chip .kb-dot{width:14px;height:14px;font-size:9px}.kb-chip.bad{--c:#ff6b6b;padding-left:8px}.kb-chip:hover{background:color-mix(in srgb,var(--c) 22%,var(--panel))}span.kb-chip{cursor:default}
+.kb-due{font-size:11px;border-radius:4px;padding:0 6px;background:var(--panel2);color:var(--mute)}.kb-due.soon{background:rgba(227,179,65,.15);color:#e3b341}.kb-due.late{background:rgba(255,107,107,.15);color:#ff8d8d}
+.kb-badge{font-size:11px;border-radius:4px;padding:1px 6px;background:var(--panel2);color:var(--mute);text-decoration:none}.kb-badge.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.kb-badge.human{background:rgba(63,185,80,.12);color:var(--ok)}
+.kb-arch{margin-left:auto}.kb-arch>summary{display:inline-block}.kb-tags{width:100%;font-size:11px;color:var(--mute)}
+.kb-who[open],.kb-arch[open]{flex-basis:100%;margin-left:0}
+.kb-inline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.kb-inline label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}.kb-inline select,.kb-inline input{padding:4px 6px;font-size:13px;min-height:0;width:auto;flex:1 1 120px}.kb-inline label.grow{flex:1 1 100%}.kb-inline label.grow input{flex:1 1 auto}
+.kb-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.kb-act form{display:inline}.js .kb-act{display:none}
+.kb-mv{padding:6px 10px;font-size:12px;min-height:32px}.kb-mv.mv-approved{background:var(--ok);border-color:var(--ok);color:#08140b}.kb-mv.mv-rejected,.kb-mv.mv-open{background:transparent;color:var(--text);border-color:var(--line2)}.kb-mv.mv-rejected{color:var(--bad);border-color:var(--bad)}.kb-mv.mv-open:hover,.kb-mv.mv-rejected:hover{background:var(--panel2)}
+.kb-bulk{display:inline}.kb-arow{display:grid;grid-template-columns:56px 1fr auto auto auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 12px;margin-bottom:8px}.kb-arow .t{overflow-wrap:anywhere}.kb-was{font-size:12px;color:var(--mute)}
+#kb-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:20}
+.kb-modal{background:var(--panel);border:1px solid var(--line2);border-radius:10px;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:20px}.kb-modal h2{margin:0 0 14px;font-size:16px}
+.kb-fld{display:block;margin-bottom:12px}.kb-fld>span{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-bottom:4px}.kb-fld small{display:block;color:var(--warn);font-size:12px;margin-top:3px}.kb-fld .ro{padding:8px 10px;border:1px dashed var(--line2);border-radius:6px;color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap}
+.kb-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.kb-err{color:#ff8d8d;font-size:13px;font-weight:600;min-height:18px;margin:0 0 8px}
+.kb-mbtns{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px}.kb-mbtns .linkbtn{margin-right:auto;font-size:13px}
+.kb-btn{border:1px solid var(--line2);background:var(--panel);color:var(--text);padding:7px 14px;border-radius:6px;font-weight:600}.kb-btn:hover{background:var(--panel2);border-color:#566074}
+.kb-menu{position:fixed;z-index:30;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:4px;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.kb-mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--text);padding:7px 10px;border-radius:5px;font-size:13px;font-weight:500;cursor:pointer}.kb-mi:hover,.kb-mi:focus-visible{background:var(--panel2);outline:none}.kb-mi.on{font-weight:700}.kb-mi .sw{width:10px;height:10px;border-radius:2px;background:var(--c);flex:none}
+#kb-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:#0b0d12;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}#kb-toast.bad{background:#ff6b6b}#kb-toast .linkbtn{color:#0b0d12;font-weight:700;font-size:13px;margin-left:12px}
+@media(max-width:1000px){.kb-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.kb-new .row{grid-template-columns:1fr}.kb-arow{grid-template-columns:1fr auto}.kb-arow .kb-was,.kb-arow .kb-chipbox{display:none}}
+@media(max-width:600px){.kb-cols{grid-template-columns:1fr}.kb-card{cursor:auto}.kb-two{grid-template-columns:1fr}.js .kb-act{display:flex}.kb-mv{min-height:36px;padding:7px 12px;font-size:12px}.kb-f{min-height:30px}.kb-long summary,.kb-arch>summary,.kb-who>summary{display:inline-flex;align-items:center;min-height:24px}.kb-who>summary{min-height:22px}.kb-inline select,.kb-inline input,.kb-inline button{min-height:40px;font-size:16px}.views a{padding:8px 0}.kb-prio{padding:6px 0}.kb-mi{min-height:40px}.kb-modal{padding:16px}.kb-hint{display:none}.kb-btn,.kb-save{min-height:40px}.kb-new-btn,.kb-arch-btn{min-height:38px}.kb-fld input,.kb-fld select,.kb-fld textarea{font-size:16px}.kb-fld input,.kb-fld select{min-height:42px}}
+@media(pointer:coarse){.js .kb-act{display:flex}}
+`;

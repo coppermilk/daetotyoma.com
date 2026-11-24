@@ -6,7 +6,7 @@
 // заметки людей (Тёма под паролем, письма на board@) помечены human=1, агент не напишет от имени человека или другой роли.
 // Входы: /api/board* под паролем (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками) и письмо на board@
 // (handleEmail → роль «почта»). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
-import { getRole, roleByName, mayAssign, mayTransition, LEVELS } from "./team.mjs";
+import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -125,7 +125,7 @@ export function planFields(input) {
   const f = {};
   if (input?.assignee !== undefined) { const a = String(input.assignee ?? "").trim().toLowerCase(); if (a && !ROLE_ID_RE.test(a)) return bad("assignee — id роли из команды (например director, marketer, admin)"); f.assignee = a || null; }
   if (input?.due !== undefined) { const d = dueOf(input.due); if (d === undefined) return bad("due — дата проверки в виде ГГГГ-ММ-ДД"); f.due = d; }
-  if (input?.level !== undefined) { const l = String(input.level ?? "").trim().toLowerCase(); if (l && !LEVELS.includes(l)) return bad(`level — ${LEVELS.join(", ")} (срочно, на неделе, когда-нибудь)`); f.level = l || null; }
+  if (input?.level !== undefined) { const l = String(input.level ?? "").trim().toLowerCase(); if (l && !LEVELS.includes(l)) return bad(`level — ${LEVELS.join(", ")} (срочно, на неделе, обычная, когда-нибудь)`); f.level = l || null; }
   if (input?.expect !== undefined) { const e = cleanLine(input.expect, PLAN_LIMITS.expect); f.expect = e || null; }
   if (input?.metric !== undefined) { const m = cleanLine(input.metric, PLAN_LIMITS.metric); f.metric = m || null; }
   if (input?.estimate !== undefined) { const e = estimateOf(input.estimate); if (e === undefined) return bad("estimate — оценка: число прогонов («2 прогона») или время («3 ч», «30 мин»), прогонов не больше 50"); f.estimate = e; }
@@ -228,7 +228,7 @@ export async function createNote(env, input, client) {
   // Роль автора: actor_id от доверенного вызова (Pages: пароль админки → admin, токен роли → её id, старый именованный токен → по имени).
   // Подпись ставит сервер: агент не напишет от имени человека или другой роли. Без роли — 403: на доске команды анонимов нет.
   const actor = await actorOf(env, input);
-  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки, токен роли или именованный токен MCP" } };
+  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } };
   if (actor.state === "paused") return { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""} — писать нельзя, пока Тёма не снимет паузу` } };
   if (actor.state === "fired") return { status: 401, body: { error: "Роль уволена" } };
   note.author = actor.kind === "owner" ? (cleanLine(input?.author, 60) || actor.name) : actor.name;
@@ -239,7 +239,7 @@ export async function createNote(env, input, client) {
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — только тимлиду, тимлид — работникам, остальные — только Тёме (assignee: admin)` } };
-    if (target.kind === "owner") { if (!note.level) note.level = "week"; } else note.level = null;
+    if (target.kind === "owner" && !note.level) note.level = "week"; // задача Тёме без приоритета — «на неделе»; остальным приоритет не обязателен
     const need = planNeeds(note, target.kind);
     if (need) return { status: 400, body: { error: need } };
     const allowedStatus = mayTransition(actor, { assignee: note.assignee, assignee_kind: target.kind, status: "open" }, note.status);
@@ -339,7 +339,7 @@ export async function setPlan(env, id, body) {
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»` } };
-    if (target.kind !== "owner") f.level = null; else if (f.level === undefined) f.level = "week";
+    if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
   // итоговый план после правки не должен потерять срок, ожидание и метрику
   const full = await env.DB.prepare("SELECT assignee, due, level, expect, metric, estimate FROM board_notes WHERE id = ?").bind(id).first();
@@ -354,17 +354,15 @@ export async function setPlan(env, id, body) {
   return { status: 200, body: { note: await getNote(env, id) } };
 }
 
-/** Роль вызывающего: actor_id (id роли) или actor_name (подпись старого именованного токена MCP). */
+/** Роль вызывающего: actor_id (id роли). Входа по подписи (старые именованные токены MCP) больше нет. */
 async function actorOf(env, body) {
   const id = String(body?.actor_id ?? "").trim().toLowerCase();
-  if (id) return getRole(env, id);
-  const name = String(body?.actor_name ?? "").trim();
-  return name ? roleByName(env, name) : null;
+  return id ? getRole(env, id) : null;
 }
 /** Проверка роли для записи: нет роли — 403, пауза — 423, уволена — 401. */
 async function roleGate(env, body) {
   const actor = await actorOf(env, body);
-  if (!actor) return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки, токен роли или именованный токен MCP" } } };
+  if (!actor) return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } } };
   if (actor.state === "paused") return { error: { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""}` } } };
   if (actor.state === "fired") return { error: { status: 401, body: { error: "Роль уволена" } } };
   return { actor };
