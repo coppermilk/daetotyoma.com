@@ -28,7 +28,7 @@ Cloudflare или CI.
 | Имя | Вид | Обязателен | Для чего |
 | --- | --- | --- | --- |
 | `DASHBOARD_PASSWORD` | секрет | да | пароль админки; им же функции ходят в воркеры go и social |
-| `BOARD_KEY` | секрет | если NAS и Windows шлют отчёты | ключ отчётов о версиях (`PUT /admin/versions/<проект>`, заголовок `X-Board-Key`); больше нигде не действует |
+| `VERSIONS_KEY` | секрет | если NAS и Windows шлют отчёты | узкий ключ отчётов о версиях: только `PUT /admin/versions/<проект>` (заголовок `X-Board-Key`, имя заголовка прежнее); на админку, доску и данные не действует; то же значение лежит на NAS (`key_file`) и Windows (`VERSIONS_KEY` в `.env`) |
 | `GITHUB_TOKEN` | секрет | нет | чтение GitHub для строки «в main на GitHub» в «Версиях» (репозиторий приватный) |
 | `ADMIN_KV` | привязка | нет | общий счётчик неверных паролей (то же пространство KV, что у воркера social) |
 | `ASSETS` | платформа | да | статика Pages |
@@ -101,8 +101,9 @@ Cloudflare или CI.
 - `API_TOKEN`, `GO_API_TOKEN` — токен для ботов воркера go; сборка и боты ходят по паролю админки.
 - `FEED_TOKEN`, `SOCIAL_FEED_TOKEN` — закрытие фидов social; фиды открыты, данные публичные.
 - `YOUTUBE_API_KEY`, `YOUTUBE_API_BASE`, `YOUTUBE_CHANNEL`, `YOUTUBE_PAGE`, `YOUTUBE_FEED` — второй источник данных YouTube и скрытые подмены: данные даёт воркер social, канал — `data/links.json`.
+- `BOARD_KEY` — прежнее имя `VERSIONS_KEY` (ключ отчётов о версиях); переименован 24.11.2026, потому что к доске команды ключ отношения не имеет.
 - `SOCIAL_FEED_URL`, `TIKTOK_FEED_URL` — подмена адресов фидов; адрес воркера — `shared/site.mjs`.
 - `SITE_URL`, `LINK_DOMAIN`, `PASS_HOSTS`, `PROFILES`, `SELF_URL`, `TELEGRAM_CHANNEL` — повторяли `data/links.json`; теперь их выводит `shared/site.mjs`.
 
-Отдельно, не по именам: `BOARD_KEY` бывает только у сайта на Pages (воркеры go и social его не читают); привязки `SOCIAL` у Pages
-нет; `SOCIAL_URL` у воркера go нет.
+Отдельно, не по именам: `VERSIONS_KEY` бывает только у сайта на Pages (воркеры go и social его не читают); `ADMIN_KV` у Pages смотрит
+на хранилище KV с именем `SOCIAL` (отдельной привязки `SOCIAL` у Pages нет); `SOCIAL_URL` у воркера go нет.

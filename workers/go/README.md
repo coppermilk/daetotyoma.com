@@ -338,7 +338,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 на проект хранится 50 последних. `GET /api/versions` — последняя запись по каждому проекту плюс последний деплой или откат;
 `GET /api/versions/<project>?limit=` — история; `PUT|POST /api/versions/<project>` с JSON отчёта — запись (доступ как у остальных
 `/api/*`: пароль админки). Снаружи отчёты идут через функцию сайта `PUT https://daetotyoma.com/admin/versions/<project>`
-с ключом `BOARD_KEY` — так NAS и Windows из minion2 сообщают о себе (`docs/ADMIN.md`, раздел «Версии проектов»). `/version.json` —
+с ключом `VERSIONS_KEY` — так NAS и Windows из minion2 сообщают о себе (`docs/ADMIN.md`, раздел «Версии проектов»). `/version.json` —
 коммит и время сборки самого воркера (`src/build-info.mjs`, пишется перед деплоем).
 
 ## Деплой

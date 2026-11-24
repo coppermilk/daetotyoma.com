@@ -18,7 +18,7 @@
 | Аналитика → Сайт | `/admin/analytics/site/` | маячок: визиты и пути, цели, воронка «площадки → сайт», страницы, кнопки, ролики на сайте, срезы, битые адреса, люди (`/site/people/<код>`); группа «Сеть (Cloudflare)»; `/admin/analytics/site.csv` | `site`, `visitor`, `traffic_sync` |
 | Аналитика → Ссылки | `/admin/analytics/links/` | сократить ссылку, переходы за период, все ссылки с портретом, страница ссылки, выгрузки | `links`, `links_stats`, `link`, `create_link`, `sync_links`, `delete_link` |
 | Команда | `/admin/dashboard/` (пароль) | виды страницы: **доска-канбан** («Бэклог · В процессе · Ревью · Сделано»; чипы отделов и людей фильтруют задачи; у карточки — кому поставлена, приоритет P1–P4 из `level`, срок, «готово, когда», оценка); **штат** (`?view=staff`) — граф от Тёмы по отделам (Штаб, Доход, Аудитория, Контент, Сайт), чипы отдела, фазы и «в плане», у роли бейджи А / Ч / А+Ч и Ф2/Ф3, карточка роли с наймом из плана, правами галочками, токеном, паузой; кнопка «Завести схему», пока схемы нет; блок «Отделы» — завести, переименовать, порядок, убрать пустой; в карточке роли — блок «Подключение»: ссылка прямо на её рутину в Claude Code, имена окружения и секрета, признаки «адрес · токен запуска · пуск · вход на сайт», шаги, «Проверить пуск»; **архив** | `team`, `board`, `board_post`, `board_status`, `board_plan`, `board_vote`, `board_archive`, `team_hire`, `team_state`, `team_update`, `team_import`, `team_dept`, `wake`, `wake_test` |
-| Версии | `/admin/versions/` | какая версия где стоит и прошёл ли последний деплой: сайт и воркеры опрашиваются живьём (`/version.json`), NAS и Windows (minion2) присылают отчёты сами; «устарело», «не удался», «расходится»; история по проекту `/admin/versions/<id>/`; отчёт скрипта — `PUT /admin/versions/<id>` с ключом `BOARD_KEY` | `versions`, `version_history`, `version_report` |
+| Версии | `/admin/versions/` | какая версия где стоит и прошёл ли последний деплой: сайт и воркеры опрашиваются живьём (`/version.json`), NAS и Windows (minion2) присылают отчёты сами; «устарело», «не удался», «расходится»; история по проекту `/admin/versions/<id>/`; отчёт скрипта — `PUT /admin/versions/<id>` с ключом `VERSIONS_KEY` | `versions`, `version_history`, `version_report` |
 | Документация | `/developers/` (публично, без пароля) | документы из репозитория как есть (`docs/*.md` и README воркеров по списку `RESOURCES` реестра) и таблица реестра команд из кода | — |
 
 Старые адреса (`/admin/videos/`, `/admin/posts/`, `/admin/links/…`, `/admin/traffic/`, `/admin/behavior/…`, `/admin/youtube/`) отвечают
@@ -40,11 +40,11 @@
 `heartbeat_hours` — через сколько часов без отчёта проект считается «устаревшим», `repo` — для ссылок на коммиты). Сайт и воркеры
 отдают `/version.json` (коммит и ветка из переменных сборки Cloudflare, время сборки; у воркеров — `src/build-info.mjs`, который
 пишет `scripts/build-info.mjs` перед деплоем). NAS и Windows из облака не видны, поэтому отчитываются сами: `deploy/report-version.sh`
-и `deploy/windows/report-version.ps1` в minion2 шлют `PUT /admin/versions/<id>` с ключом `BOARD_KEY` (`X-Board-Key`) после деплоя,
+и `deploy/windows/report-version.ps1` в minion2 шлют `PUT /admin/versions/<id>` с ключом `VERSIONS_KEY` (`X-Board-Key`) после деплоя,
 отката и раз в день; воркер go хранит последнюю запись и 50 последних на проект (таблица `versions`, `GET /api/versions`).
-Если скрипт пишет «сайт отверг … (401)», причина в тексте ответа: «не задан секрет BOARD_KEY» — добавить его в Pages (Production) и
+Если скрипт пишет «сайт отверг … (401)», причина в тексте ответа: «не задан секрет VERSIONS_KEY» — добавить его в Pages (Production) и
 сделать Retry deployment; «ключ не совпал» — в `key_file`/`VERSIONS_KEY` другое значение. Страница «Версии» и строка «Обзора» сами
-предупреждают, когда `BOARD_KEY` не задан (`report_key` в ответе команды `versions`). Быстрая проверка ключа без NAS:
+предупреждают, когда `VERSIONS_KEY` не задан (`report_key` в ответе команды `versions`). Быстрая проверка ключа без NAS:
 `curl -X PUT -H "X-Board-Key: <ключ>" https://daetotyoma.com/admin/versions/test -d '{"event":"heartbeat","ok":true}'` — 201, значит ключ верный (на доску команды ключ не действует).
 Страница «Версии» и команда `versions` оценивают каждый проект: `ok`, `failed` (последний деплой не удался или откат), `stale`,
 `mismatch` (живая версия ≠ отчётной), `behind` (в `main` на GitHub есть коммит новее того, что стоит: сборка упала или деплой ещё

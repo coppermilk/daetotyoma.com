@@ -191,8 +191,8 @@ export const COMMANDS = [
       const repos = [...new Set(projects.map((p) => p.repo).filter(Boolean))];
       const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "").then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
       if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
-      // report_key: задан ли в Pages секрет BOARD_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
-      return ok({ ...summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))), report_key: !!ctx.env.BOARD_KEY });
+      // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
+      return ok({ ...summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))), report_key: !!ctx.env.VERSIONS_KEY });
     },
     summary: (d) => (d.problems.length ? `${d.total} проектов, с вопросами: ${d.problems.map((p) => `${p.name} — ${p.note}`).join("; ")}` : `${d.total} проектов в порядке`),
   },

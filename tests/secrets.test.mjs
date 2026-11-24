@@ -89,7 +89,7 @@ test('имя секрета запуска рутины строит tokenVar, �
 });
 
 test('убранные секреты и подмены не читаются нигде в коде и не стоят в wrangler.toml', () => {
-  const REMOVED = ['ROLE_WAKE', 'API_TOKEN', 'GO_API_TOKEN', 'FEED_TOKEN', 'SOCIAL_FEED_TOKEN', 'YOUTUBE_API_KEY', 'YOUTUBE_API_BASE', 'YOUTUBE_CHANNEL', 'YOUTUBE_PAGE', 'YOUTUBE_FEED', 'SOCIAL_FEED_URL', 'TIKTOK_FEED_URL', 'SITE_URL', 'LINK_DOMAIN', 'PASS_HOSTS', 'PROFILES', 'SELF_URL', 'TELEGRAM_CHANNEL'];
+  const REMOVED = ['BOARD_KEY', 'ROLE_WAKE', 'API_TOKEN', 'GO_API_TOKEN', 'FEED_TOKEN', 'SOCIAL_FEED_TOKEN', 'YOUTUBE_API_KEY', 'YOUTUBE_API_BASE', 'YOUTUBE_CHANNEL', 'YOUTUBE_PAGE', 'YOUTUBE_FEED', 'SOCIAL_FEED_URL', 'TIKTOK_FEED_URL', 'SITE_URL', 'LINK_DOMAIN', 'PASS_HOSTS', 'PROFILES', 'SELF_URL', 'TELEGRAM_CHANNEL'];
   const all = new Map();
   for (const comp of Object.values(COMPONENTS)) for (const [n, fs_] of envNames(comp.files())) all.set(n, [...(all.get(n) || []), ...fs_]);
   for (const n of REMOVED) assert.ok(!all.has(n), `${n} убран: код (${[...new Set(all.get(n) || [])].join(', ')}) его снова читает из окружения`);

@@ -67,11 +67,11 @@ test('оценка: отставание от main на GitHub — behind, то�
   assert.equal(v.projects.find((p) => p.id === 'daetotyoma-site').state, 'behind');
 });
 
-test('ключ отчётов: без BOARD_KEY страница и «Обзор» говорят об этом, с ключом молчат', () => {
+test('ключ отчётов: без VERSIONS_KEY страница и «Обзор» говорят об этом, с ключом молчат', () => {
   const v = summarize(PROJECTS, [], {}, NOW);
   assert.equal(keyNote({ ...v, report_key: true }), '');
   assert.equal(keyNote(v), ''); // старые сводки без поля — без пометки
-  assert.match(keyNote({ ...v, report_key: false }), /BOARD_KEY в Pages не задан/);
-  assert.match(versionsLine({ ...v, report_key: false }), /ключ отчётов BOARD_KEY не задан/);
-  assert.doesNotMatch(versionsLine({ ...v, report_key: true }), /BOARD_KEY/);
+  assert.match(keyNote({ ...v, report_key: false }), /VERSIONS_KEY в Pages не задан/);
+  assert.match(versionsLine({ ...v, report_key: false }), /ключ отчётов VERSIONS_KEY не задан/);
+  assert.doesNotMatch(versionsLine({ ...v, report_key: true }), /VERSIONS_KEY/);
 });

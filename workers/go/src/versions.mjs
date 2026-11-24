@@ -2,7 +2,7 @@
 // поэтому они сами присылают отчёты (deploy/report-version.sh и report-version.ps1 в minion2), а сайт и воркеры опрашиваются
 // живьём (/version.json). Здесь — хранилище в D1: последняя запись на проект и история (HISTORY_PER_PROJECT), маршруты
 // GET /api/versions (последние по всем проектам), GET /api/versions/<project> (история), PUT|POST /api/versions/<project> (отчёт).
-// Вход снаружи — через функцию сайта /admin/versions/<project> по ключу BOARD_KEY (реестр, команда version_report).
+// Вход снаружи — через функцию сайта /admin/versions/<project> по ключу VERSIONS_KEY (реестр, команда version_report).
 
 export const VERSIONS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, host TEXT, event TEXT NOT NULL DEFAULT 'heartbeat',

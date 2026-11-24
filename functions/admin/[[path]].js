@@ -4,7 +4,7 @@
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
-//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом BOARD_KEY — отчёт деплоя
+//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя
 //   /admin/dashboard/            Команда: доска-канбан, штат-граф (пауза, найм с токеном), архив — под паролем; агенты ходят через MCP
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
@@ -47,13 +47,13 @@ export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const sub = path.slice("/admin".length) || "/";
-  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом BOARD_KEY (X-Board-Key, Bearer или ?key=),
+  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом VERSIONS_KEY (X-Board-Key, Bearer или ?key=),
   // до общего пароля — тот же ключ, что у доски команды; остальное в «Версиях» — под паролем
   const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
-  // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ BOARD_KEY на доску не действует)
+  // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
   if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
   const ctx = context(env, request);
   const { host, social } = ctx;
@@ -180,13 +180,13 @@ async function proxy(env, url, filename) {
 const reportKey = (request, url) => url.searchParams.get("key") || request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
 async function versionReport(request, env, url, project) {
   const key = reportKey(request, url);
-  const keyOk = !!(env.BOARD_KEY && key && safeEqual(key, env.BOARD_KEY));
+  const keyOk = !!(env.VERSIONS_KEY && key && safeEqual(key, env.VERSIONS_KEY));
   const isAdmin = authorized(env, request);
   // Текст 401 называет причину: без него NAS и Windows видели одно «отверг (401)» и было не понять, не задан секрет на сайте или
   // ключ другой (23.11.2026). Подсказка о существовании секрета ничего не открывает — счётчик перебора (10 с IP — час) остаётся.
-  const why = !env.BOARD_KEY && !env.DASHBOARD_PASSWORD ? "Ключ BOARD_KEY и пароль админки на сайте не заданы"
-    : !env.BOARD_KEY ? "На сайте не задан секрет BOARD_KEY — отчёты по ключу не принимаются: Cloudflare → Pages → Settings → Variables and Secrets → Production → BOARD_KEY, затем Retry deployment (или пароль админки)"
-    : key ? "Ключ не совпал с BOARD_KEY сайта (проверьте key_file на NAS или VERSIONS_KEY на Windows: без пробелов и переносов, тот же секрет, что в Pages)"
+  const why = !env.VERSIONS_KEY && !env.DASHBOARD_PASSWORD ? "Ключ VERSIONS_KEY и пароль админки на сайте не заданы"
+    : !env.VERSIONS_KEY ? "На сайте не задан секрет VERSIONS_KEY — отчёты по ключу не принимаются: Cloudflare → Pages → Settings → Variables and Secrets → Production → VERSIONS_KEY, затем Retry deployment (или пароль админки)"
+    : key ? "Ключ не совпал с VERSIONS_KEY сайта (проверьте key_file на NAS или VERSIONS_KEY на Windows: без пробелов и переносов, тот же секрет, что в Pages)"
     : "Отчёт о версии: нужен ключ (заголовок X-Board-Key, Authorization: Bearer или ?key=) или пароль админки";
   const deny = () => text(why, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
   const blocked = await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key));
