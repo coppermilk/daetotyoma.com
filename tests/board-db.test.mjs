@@ -209,6 +209,13 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.match(mayTransition(lead, { assignee: 'ceo', assignee_kind: 'ceo', status: 'done' }, 'approved'), /только Тёма/);
   assert.equal(mayTransition(owner, { assignee: 'ceo', assignee_kind: 'ceo', status: 'done' }, 'approved'), null);
   assert.deepEqual([mayAssign(lead, lead), mayAssign(ceo, ceo), mayAssign(worker, worker)], [false, false, false], 'сам себе задачу ставит только Тёма');
+  // отделы ставят задачи друг другу через руководителей (решение Тёмы 24.11.2026): руководитель → руководителю другого отдела; принимает поставивший
+  const lead2 = { id: 'growth', kind: 'lead', name: 'рост' };
+  assert.deepEqual([mayAssign(lead, lead2), mayAssign(lead2, lead), mayAssign(worker, lead2), mayAssign(sec, lead2)], [true, true, false, false]);
+  assert.equal(mayTransition(lead, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'approved'), null, 'поставивший руководитель принимает');
+  assert.equal(mayTransition(ceo, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'rejected'), null, 'ceo тоже');
+  assert.match(mayTransition({ id: 'third', kind: 'lead' }, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'approved'), /поставил/, 'третий руководитель — нет');
+  assert.match(mayTransition(lead2, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'approved'), /свою задачу/, 'сам себя — нет');
   assert.equal(await tokenHash('a'), await tokenHash('a'));
   assert.ok(newToken() !== newToken());
 });

@@ -54,10 +54,10 @@ const actorBody = (ctx) => ({ actor_id: ctx.role?.id || "" });
 /** Голосующий для доски — agent:<id роли>; без роли голосовать нельзя. */
 const agentVoter = (ctx) => (ctx.role?.id || ctx.role?.name ? `agent:${[...String(ctx.role.id || ctx.role.name)].slice(0, 60).join("")}` : null);
 const NO_ROLE = "Нужна роль из команды: пароль админки или токен роли (как нанять — docs/TEAM.md, раздел «Команда» админки)";
-/** Принимать и отклонять задачи, убирать в архив — тимлид и владелец (задачи самого тимлида принимает ceo: это решает воркер). */
+/** Принимать и отклонять задачи, убирать в архив — тимлид и владелец (задачи самого тимлида принимает ceo или поставивший их руководитель: это решает воркер). */
 const REVIEW = ["approved", "rejected"];
 const mayReview = (ctx) => ["owner", "lead", "ceo"].includes(ctx.role?.kind);
-const REVIEW_ONLY = "Принимать и отклонять задачи может только тимлид (роль lead) или Тёма; задачи тимлида — ceo";
+const REVIEW_ONLY = "Принимать и отклонять задачи может только тимлид (роль lead) или Тёма; задачи тимлида — ceo или поставивший их руководитель";
 const mayArchive = (ctx) => ["owner", "lead"].includes(ctx.role?.kind);
 const ARCHIVE_ONLY = "Убирать в архив и возвращать может только тимлид или Тёма";
 async function boardAction(ctx, id, action, body) {

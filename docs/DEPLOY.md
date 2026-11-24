@@ -25,11 +25,11 @@
 
 - Custom domains: `go.`, `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.daetotyoma.com`; Route
   `*.daetotyoma.com/*`. wrangler создаёт домены и DNS сам при деплое; `workers.dev` выключен.
-- Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Cron `30 2 * * *`.
+- Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Cron `*/15 * * * *` (каждые 15 минут — обход будильника ролей; суточная работа — только в 02:30 UTC).
 - Переменные из `wrangler.toml`: `SITE_URL`, `SOCIAL_URL`, `LINK_DOMAIN`, `PASS_HOSTS` = `link,www,social`, `CF_SITE_TAG`, `PROFILES`;
   только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`, `API_TOKEN` (боты), `CF_API_TOKEN` (Custom
   token только с правами Account Analytics · Read и Zone Analytics · Read), `VISITOR_SALT` (обязателен: соль кода человека на сутки,
-  длинная случайная строка; без неё коды не считаются и доска команды не принимает письма и заметки). Локально в `.dev.vars` ещё `DEV=1`, чтобы
+  длинная случайная строка; без неё коды не считаются и доска команды не принимает письма и заметки), `ROLE_WAKE` (необязателен: адреса и токены запуска ролей для будильника, `workers/go/README.md` → «Будильник ролей»; без него доска работает как раньше; переменные `WAKE_DRY_RUN`, `WAKE_QUIET` — там же). Локально в `.dev.vars` ещё `DEV=1`, чтобы
   маячок принимал события с `localhost`.
 - **Wildcard и `PASS_HOSTS`.** Маршрут `*.daetotyoma.com/*` ловит все поддомены зоны; ему нужна одна DNS-запись, которую wrangler
   не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер фидов)

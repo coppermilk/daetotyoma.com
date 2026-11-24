@@ -196,18 +196,20 @@ export async function whois(env, token) {
 
 // ---------- цепочка: чистые правила, их же проверяют тесты ----------
 
-/** Подчинённые роли (без учёта пауз): кому эта роль может ставить задачи. owner — всем; ceo — тимлиду; lead — работникам;
+/** Подчинённые роли (без учёта пауз): кому эта роль может ставить задачи. owner — всем; ceo — тимлидам и работникам без руководителя;
+ *  lead — работникам и руководителям других отделов (решение Тёмы 24.11.2026: отделы ставят задачи друг другу через руководителей);
  *  работники и контролёры — никому (только задачи Тёме). Задачу Тёме (assignee = owner) ставит любой, с уровнем. */
 export function mayAssign(actor, target) {
   if (!actor || !target) return false;
   if (target.kind === "owner") return true; // задача Тёме — от любого, в том числе от самого Тёмы
   if (actor.kind === "owner") return true;
   if (actor.kind === "ceo") return target.kind === "lead" || target.kind === "worker"; // под ceo все отделы: руководители и роли без руководителя
-  if (actor.kind === "lead") return target.kind === "worker";
+  if (actor.kind === "lead") return target.kind === "worker" || (target.kind === "lead" && target.id !== actor.id); // руководитель → руководителю другого отдела: он сам раскладывает на своих
   return false;
 }
 /** Переход статуса: кто может. doing/done/open — исполнитель задачи (или владелец); approved/rejected — тимлид или владелец,
- *  а задачи самого тимлида принимает ceo или владелец. Текст отказа — для ответа 403. */
+ *  а задачи самого тимлида принимает ceo, владелец или руководитель, который её поставил (note.poster — id автора задачи).
+ *  Текст отказа — для ответа 403. */
 export function mayTransition(actor, note, to) {
   if (!actor) return "нужна роль";
   if (actor.kind === "owner") return null;
@@ -215,7 +217,7 @@ export function mayTransition(actor, note, to) {
   if (to === "approved" || to === "rejected") {
     if (mine) return "свою задачу не принимают: это делает начальник"; // никто не принимает сам себя
     if (note.assignee_kind === "ceo") return "задачи ceo принимает только Тёма";
-    if (note.assignee_kind === "lead") return actor.kind === "ceo" ? null : "задачи тимлида принимает ceo или Тёма";
+    if (note.assignee_kind === "lead") return actor.kind === "ceo" || (actor.kind === "lead" && note.poster && note.poster === actor.id) ? null : "задачи тимлида принимает ceo, Тёма или руководитель, который её поставил";
     return actor.kind === "lead" ? null : "принимать и отклонять задачи может только тимлид (или Тёма)";
   }
   if (to === "doing" || to === "done") return mine || (actor.kind === "lead" && to === "doing" && note.status === "done") ? null : "в работу и в сделанные задачу переводит её исполнитель";
