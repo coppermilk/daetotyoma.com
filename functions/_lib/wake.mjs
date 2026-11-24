@@ -119,7 +119,7 @@ export const WAKE_CSS = `
 .wk-next{margin:6px 0 8px;overflow-wrap:anywhere}
 .wk-act{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}.wk-act form{margin:0}.wk-act a.kb-btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 .wk-names{margin:8px 0 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
-.wk-addr{margin:10px 0 0}.wk-addr .kb-fld{display:block}.wk-addr input{width:100%;box-sizing:border-box;font-family:var(--mono,monospace);font-size:13px}.wk-addr .kb-mbtns{margin:6px 0 4px}
+.wk-addr{margin:10px 0 0}.wk-addr .kb-fld{display:block}.wk-addr .kb-fld>span small{display:inline;margin:0 0 0 4px;color:var(--mute);font-weight:400}.wk-addr input{width:100%;box-sizing:border-box;font-family:var(--mono,monospace);font-size:13px}.wk-addr .kb-mbtns{margin:6px 0 4px}
 .wk-steps{margin-top:8px}.wk-steps ol{margin:8px 0 0;padding-left:1.3em}.wk-steps li{margin:6px 0;overflow-wrap:anywhere}
-@media(max-width:600px){.wk-act a.kb-btn{min-height:40px;padding-top:0;padding-bottom:0}.wk-act .kb-btn{min-height:40px}.wk-steps summary{display:inline-flex;align-items:center;min-height:36px}}
+@media(max-width:600px){.wk-addr input{font-size:16px;min-height:40px}.wk-act a.kb-btn{min-height:40px;padding-top:0;padding-bottom:0}.wk-act .kb-btn{min-height:40px}.wk-steps summary{display:inline-flex;align-items:center;min-height:36px}}
 `;
