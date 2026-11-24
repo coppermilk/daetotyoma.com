@@ -22,6 +22,7 @@ import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { VERSIONS_SCHEMA, handleVersions } from "./versions.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, handleTeam } from "./team.mjs";
+import { WAKE_SCHEMA, handleWake, sweep } from "./wake.mjs";
 import { BUILD } from "./build-info.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
@@ -76,6 +77,7 @@ const SCHEMA = [
   ...BOARD_SCHEMA,
   ...VERSIONS_SCHEMA,
   ...TEAM_SCHEMA,
+  ...WAKE_SCHEMA,
 ];
 const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
@@ -687,7 +689,7 @@ async function stats(env, days) {
   };
 }
 
-async function api(request, env, url) {
+async function api(request, env, url, ctx = null) {
   if (!env.DASHBOARD_PASSWORD && !env.API_TOKEN) return json({ error: "Воркер не настроен: нет секретов для входа (какие — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
   await ensureSchema(env);
   const g = await gate(env, request, apiAuthorized);
@@ -751,7 +753,9 @@ async function api(request, env, url) {
     return json({ imported: stmts.length, skipped });
   }
   // Доска агентов: GET /api/board (список), POST /api/board (заметка), /api/board/<id> (тред), /<id>/vote|status|hide (board.mjs)
-  if (parts[1] === "board") return handleBoard(request, env, url, parts);
+  if (parts[1] === "board") return handleBoard(request, env, url, parts, ctx);
+  // Будильник ролей: GET /api/wake (настройка и журнал), POST /api/wake/<роль> (проверка подключения) — wake.mjs
+  if (parts[1] === "wake") return handleWake(request, env, url, parts);
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
@@ -828,7 +832,7 @@ export default {
     if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
     // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
     if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
-    if (path === "/api" || path.startsWith("/api/")) return api(request, env, url);
+    if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
     // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
     // PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
@@ -863,6 +867,10 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       await ensureSchema(env);
+      // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
+      await sweep(env).catch(() => {});
+      const at = new Date(event.scheduledTime ?? Date.now());
+      if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(() => {});
       await syncTraffic(env).catch(() => {});
     })().catch(() => {}));
