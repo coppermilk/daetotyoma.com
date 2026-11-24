@@ -359,7 +359,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 - **Команда** (`src/team.mjs`): `GET /api/team?days=30` — роли с числами по доске (сдано, принято, возвращено, повторно, очередь,
   задач Тёме, очередь в прогонах и часах по оценкам, последний отчёт); `POST /api/team { id, name, kind, reports_to, zone, metric, schedule, trial_runs }` — нанять: роль
   и токен (`dt_…`, возвращается один раз, хранится SHA-256); `POST /api/team/whois { token | name }` — роль по токену или подписи;
-  `PATCH /api/team/<id>` — карточка; `POST /api/team/<id>/pause|resume|fire|confirm|rotate { note, actor_id }` — пауза (owner любому,
+  `PATCH /api/team/<id>` — карточка; удачный `whois` по токену пишет `last_seen_at` (не чаще раза в минуту), «новый токен» его сбрасывает; `POST /api/team/<id>/pause|resume|fire|confirm|rotate { note, actor_id }` — пауза (owner любому,
   ceo — lead и worker), снятие паузы, увольнение (токен гаснет), испытание пройдено, новый токен (только owner). Начальный состав
   (`DEFAULT_ROLES`) сеется, пока таблица пуста.
 - **Письмо** на `board@daetotyoma.com` (правило Email Routing «Send to a Worker» → `daetotyoma-go`): обработчик `email()` разбирает

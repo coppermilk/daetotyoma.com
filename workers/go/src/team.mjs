@@ -14,6 +14,8 @@ export const TEAM_SCHEMA = [
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS team_roles_token ON team_roles (token_hash)",
 ];
+/** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену (24.11.2026). */
+export const TEAM_EXTRA = ["last_seen_at TEXT"];
 
 /** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
  *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник. */
@@ -55,7 +57,7 @@ export async function tokenHash(token) {
 const shape = (r) => r && ({
   id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null, zone: r.zone || "", metric: r.metric || "", schedule: r.schedule || "",
   has_token: !!r.token_hash, state: r.state, trial_until: r.trial_until ?? null, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
-  created_at: r.created_at, updated_at: r.updated_at,
+  last_seen_at: r.last_seen_at ?? null, created_at: r.created_at, updated_at: r.updated_at,
 });
 
 /** Сеять начальный состав, если таблица пуста. Повтор безвреден. */
@@ -81,10 +83,15 @@ export async function roleByName(env, name) {
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE lower(name) = lower(?)").bind(line(name, 60)).first();
   return shape(r);
 }
-/** Кто это по токену: роль или null; уволенная роль — null (токен погашен). */
+/** Кто это по токену: роль или null; уволенная роль — null (токен погашен). Удачный вход отмечается в last_seen_at (не чаще раза в
+ *  минуту: Pages и так кэширует роль на минуту) — в «Штате» видно, что роль действительно ходит по своему токену. */
 export async function whois(env, token) {
   if (!token) return null;
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE token_hash = ? AND state != 'fired'").bind(await tokenHash(token)).first();
+  if (r && (!r.last_seen_at || Date.now() - Date.parse(r.last_seen_at) > 60_000)) {
+    r.last_seen_at = iso();
+    await env.DB.prepare("UPDATE team_roles SET last_seen_at = ? WHERE id = ?").bind(r.last_seen_at, r.id).run().catch(() => {});
+  }
   return shape(r);
 }
 
@@ -179,7 +186,8 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
     if (role.kind === "human") return bad("У людей токена нет");
     if (role.state === "fired") return bad("Роль уволена: нанимайте заново", 409);
     const token = newToken();
-    await env.DB.prepare("UPDATE team_roles SET token_hash = ?, updated_at = ? WHERE id = ?").bind(await tokenHash(token), at, id).run();
+    // новый токен — новая история входов: пока роль не вошла по нему, в «Штате» будет «после смены токена входа не было»
+    await env.DB.prepare("UPDATE team_roles SET token_hash = ?, updated_at = ?, last_seen_at = NULL WHERE id = ?").bind(await tokenHash(token), at, id).run();
     return { status: 200, body: { role: await getRole(env, id), token } };
   } else return bad("Действие: pause, resume, fire, confirm, rotate");
   return { status: 200, body: { role: await getRole(env, id) } };

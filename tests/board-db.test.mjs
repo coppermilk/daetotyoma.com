@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, thread, archive, setStatus, setPlan, estimateOf, estimateParts } from '../workers/go/src/board.mjs';
-import { TEAM_SCHEMA, seedTeam, hire, whois, setState, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash } from '../workers/go/src/team.mjs';
+import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, whois, setState, teamStats, getRole, mayAssign, mayTransition, mayPause, newToken, tokenHash } from '../workers/go/src/team.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -24,6 +24,7 @@ async function freshEnv() {
   const env = { DB: d1() };
   await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA].map((s) => env.DB.prepare(s)));
   for (let pass = 0; pass < 2; pass++) for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
   await seedTeam(env);
   return env;
 }
@@ -157,6 +158,7 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.match(hired.body.token, /^dt_[A-Za-z0-9_-]{40,}$/);
   assert.deepEqual([hired.body.role.state, hired.body.role.has_token], ['trial', true]);
   assert.equal((await whois(env, hired.body.token)).id, 'seo');
+  assert.ok((await getRole(env, 'seo')).last_seen_at, 'удачный вход по токену отмечен в last_seen_at');
   assert.equal(await whois(env, 'dt_wrong'), null);
   assert.equal((await hire(env, { id: 'seo', name: 'другой' })).status, 409, 'id занят');
   assert.equal((await hire(env, { id: 'seo2', name: 'сеошник' })).status, 409, 'подпись занята');
@@ -174,6 +176,7 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.equal((await setState(env, 'seo', 'confirm')).body.role.state, 'active');
   const rotated = await setState(env, 'seo', 'rotate');
   assert.notEqual(rotated.body.token, hired.body.token);
+  assert.equal(rotated.body.role.last_seen_at, null, 'новый токен — входов по нему ещё не было');
   assert.equal(await whois(env, hired.body.token), null, 'старый токен погашен');
   assert.equal((await whois(env, rotated.body.token)).id, 'seo');
   const fired = await setState(env, 'seo', 'fire', { note: 'не тянет' });

@@ -23,14 +23,26 @@ export function parseTokens(raw) {
   return out;
 }
 
+/** Токен из заголовка Authorization: «Bearer <токен>», терпимо к хвостовым пробелам и случайному второму «Bearer» (так бывает, когда
+ *  в секрет окружения вписали значение вместе со словом). null — заголовка нет или он не Bearer (например Basic — пароль админки). */
+export function bearerOf(header) {
+  const m = String(header || "").trim().match(/^Bearer\s+(?:Bearer\s+)?(\S+)\s*$/i);
+  return m ? m[1] : null;
+}
 /** Заголовок Authorization: Bearer <токен> → запись MCP_TOKENS { right, name } или null. Сравнение — с каждой записью и за постоянное время. */
 export function whoIs(raw, header) {
-  const m = String(header || "").match(/^Bearer\s+(\S+)$/i);
-  if (!m) return null;
+  const token = bearerOf(header);
+  if (!token) return null;
   let found = null;
-  for (const t of parseTokens(raw)) if (safeEqual(m[1], t.token)) found = { right: t.right, name: t.name };
+  for (const t of parseTokens(raw)) if (safeEqual(token, t.token)) found = { right: t.right, name: t.name };
   return found;
 }
+/** Почему вход не удался — для текста 401 (чужому ничего лишнего: роли не называются). */
+export const REFUSALS = {
+  not_bearer: "Нужен токен роли: заголовок Authorization: Bearer <токен>. Пришёл не Bearer (например Basic — это пароль админки, MCP его не принимает): секрет окружения для daetotyoma.com должен быть типа Bearer, значение — только токен, без слова Bearer и пробелов",
+  unknown_token: "Токен роли не найден: роль уволена или ей выдан новый токен («новый токен» в «Штате» гасит старый, копировать его нужно один раз). Проверьте значение секрета окружения; в «Штате» видно, когда роль входила по токену в последний раз",
+  legacy_no_role: "Запись MCP_TOKENS с таким именем есть, но роли с такой подписью нет в команде — нанять роль в «Штате» или поправить имя записи",
+};
 
 /** Владелец — Тёма под паролем админки: роль без токена, может всё. */
 export const OWNER = { id: "admin", name: "админ", kind: "owner", state: "active", right: "write" };
@@ -44,10 +56,10 @@ const TTL = 60_000;
  * паролем админки (context().callGo). Уволенная роль — null (токен погашен); пауза — right "read" (писать нельзя, читать можно).
  */
 export async function resolveRole(env, callGo, header) {
-  const m = String(header || "").match(/^Bearer\s+(\S+)$/i);
-  if (!m) return null;
+  const token = bearerOf(header);
+  if (!token) return null;
   const legacy = whoIs(env.MCP_TOKENS, header);
-  const key = legacy ? `name:${legacy.name || ""}:${legacy.right}` : `token:${m[1]}`;
+  const key = legacy ? `name:${legacy.name || ""}:${legacy.right}` : `token:${token}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.who;
   let who = null;
@@ -56,7 +68,7 @@ export async function resolveRole(env, callGo, header) {
     // Именованная запись без роли в команде пишет не может (на доске анонимов нет), безымянная — только читает
     who = role ? { ...role, right: legacy.right, legacy: true } : { id: null, name: legacy.name, kind: legacy.name ? "unknown" : "reader", state: "active", right: legacy.name ? legacy.right : "read", legacy: true };
   } else {
-    const role = await askRole(callGo, { token: m[1] });
+    const role = await askRole(callGo, { token });
     who = role ? { ...role, right: "write", legacy: false } : null;
   }
   if (who && who.state === "paused") who = { ...who, right: "read" };
@@ -70,6 +82,12 @@ async function askRole(callGo, body) {
 }
 /** Сбросить кэш ролей (после найма, паузы, увольнения в этом же изоляте). */
 export const forgetRoles = () => cache.clear();
+/** Причина отказа по заголовку и результату resolveRole: что сказать в 401. */
+export function refusalOf(env, header, who) {
+  if (!bearerOf(header)) return REFUSALS.not_bearer;
+  if (who && who.kind === "unknown") return REFUSALS.legacy_no_role;
+  return REFUSALS.unknown_token;
+}
 
 /** Принимать и отклонять задачи, убирать в архив: тимлид и владелец. Задачи самого тимлида принимает ceo (проверяет воркер). */
 export const canReview = (who) => !!who && (who.kind === "lead" || who.kind === "owner");

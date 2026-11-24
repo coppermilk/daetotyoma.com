@@ -10,7 +10,7 @@
 // Перебор токенов — тот же счётчик на IP, что у пароля админки (10 неверных → 429 на час). Подробно — docs/MCP.md.
 import { text, throttle, call, goUrl } from "./_lib/html.mjs";
 import { context, COMMANDS, command, run, RESOURCES, PROMPTS } from "./_lib/commands.mjs";
-import { resolveRole, canReview } from "./_lib/mcp-tokens.mjs";
+import { resolveRole, canReview, refusalOf } from "./_lib/mcp-tokens.mjs";
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]; // первая — наша, остальные принимаем от старых клиентов
 const SERVER = { name: "daetotyoma", title: "Да это Тёма: аналитика сайта и соцсетей", version: "1.0.0" };
@@ -43,9 +43,11 @@ export async function onRequest({ request, env }) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   if (request.method !== "POST") return text("MCP: только POST с JSON-RPC 2.0 (Streamable HTTP без потока SSE). Как подключиться — /developers/", 405, { Allow: "POST, OPTIONS" });
   const go = goUrl(env);
-  const who = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), request.headers.get("authorization"));
-  const right = who?.right ?? null;
-  const blocked = await throttle(env, request, () => right != null, () => text("Нужен токен роли: заголовок Authorization: Bearer <токен> (как нанять роль — docs/TEAM.md)", 401, { "WWW-Authenticate": 'Bearer realm="daetotyoma-mcp"' }));
+  const auth = request.headers.get("authorization");
+  const who = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth);
+  // Именованная запись MCP_TOKENS без роли в команде — не вход: на доске анонимов нет, и агент должен узнать причину словами
+  const right = who && who.kind !== "unknown" ? who.right : null;
+  const blocked = await throttle(env, request, () => right != null, () => text(`${refusalOf(env, auth, who)} (docs/TEAM.md)`, 401, { "WWW-Authenticate": 'Bearer realm="daetotyoma-mcp"' }));
   if (blocked) return blocked;
   let body;
   try { body = await request.json(); } catch { return respond(rpcError(null, -32700, "Parse error: тело должно быть JSON-RPC 2.0"), 400); }

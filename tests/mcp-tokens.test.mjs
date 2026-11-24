@@ -2,7 +2,7 @@
 // и 23.11.2026: один агент не подпишется другим, запись — только роли из команды, принимает работу тимлид. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTokens, whoIs, resolveRole, canReview, OWNER, forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
+import { parseTokens, whoIs, resolveRole, canReview, OWNER, forgetRoles, bearerOf, refusalOf, REFUSALS } from '../functions/_lib/mcp-tokens.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 
 const RAW = 'маркетолог=tok-m:write; директор=tok-d:write\nold-read; old-write:write';
@@ -19,6 +19,18 @@ test('whoIs: имя и право — по самому токену, поряд
   assert.deepEqual(whoIs(RAW, 'bearer old-read'), { right: 'read', name: null });
   assert.equal(whoIs(RAW, 'Bearer nope'), null);
   assert.equal(whoIs(RAW, 'Basic xyz'), null);
+  // терпимый разбор: хвостовые пробелы и случайное второе «Bearer» из секрета окружения
+  assert.deepEqual([bearerOf('Bearer tok-d  '), bearerOf('Bearer Bearer tok-d'), bearerOf('Basic abc'), bearerOf(''), bearerOf('Bearer')], ['tok-d', 'tok-d', null, null, null]);
+  assert.equal(whoIs(RAW, 'Bearer Bearer tok-d').name, 'директор');
+});
+
+test('причина 401 словами: не Bearer, токен не найден, запись без роли', () => {
+  assert.equal(refusalOf({}, 'Basic abc', null), REFUSALS.not_bearer);
+  assert.equal(refusalOf({}, '', null), REFUSALS.not_bearer);
+  assert.equal(refusalOf({}, 'Bearer dt_x', null), REFUSALS.unknown_token);
+  assert.equal(refusalOf({}, 'Bearer tok', { kind: 'unknown', name: 'кто-то' }), REFUSALS.legacy_no_role);
+  assert.match(REFUSALS.not_bearer, /Basic/);
+  assert.match(REFUSALS.unknown_token, /новый токен/);
 });
 
 const ROLES = { ceo: { id: 'ceo', name: 'ceo', kind: 'ceo', state: 'active' }, director: { id: 'director', name: 'директор', kind: 'lead', state: 'active' }, marketer: { id: 'marketer', name: 'маркетолог', kind: 'worker', state: 'paused', pause_note: 'два прогона пусто' } };
