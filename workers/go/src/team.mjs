@@ -7,7 +7,7 @@
 
 import { estimateParts } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
-import { bossProblem, buildTree, DEPARTMENTS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
+import { bossProblem, headProblem, buildTree, defaultBoss, DEPARTMENTS, MODES, PHASES, CHART, RETIRED_BY_CHART, kindFor } from "../../../shared/org.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -144,7 +144,16 @@ export async function importChart(env, { by = "" } = {}) {
     await setState(env, id, "fire", { by, note: "закрыта схемой команды 24.11.2026" });
     retired.push(id);
   }
-  return { status: 200, body: { added: added.map((r) => r.id), retired, total: all.length + added.length } };
+  // цепочка по правилу Тёмы (Тёме — только ceo, отделу — его единственный руководитель): что висит не по правилу, переходит куда положено
+  const now = await listRoles(env), rechained = [], fixes = [];
+  for (const x of now) {
+    if (x.state === "fired" || x.kind === "owner" || !bossProblem(now, x.id, x.reports_to, x)) continue;
+    const to = defaultBoss(now, x);
+    if (!to || to === x.reports_to) continue;
+    rechained.push(x.id); fixes.push(env.DB.prepare("UPDATE team_roles SET reports_to = ?1, updated_at = ?2 WHERE id = ?3").bind(to, at, x.id));
+  }
+  if (fixes.length) await env.DB.batch(fixes);
+  return { status: 200, body: { added: added.map((r) => r.id), retired, rechained, total: all.length + added.length } };
 }
 
 export async function listRoles(env) {
@@ -184,7 +193,7 @@ export function mayAssign(actor, target) {
   if (!actor || !target) return false;
   if (target.kind === "owner") return true; // задача Тёме — от любого, в том числе от самого Тёмы
   if (actor.kind === "owner") return true;
-  if (actor.kind === "ceo") return target.kind === "lead";
+  if (actor.kind === "ceo") return target.kind === "lead" || target.kind === "worker"; // под ceo все отделы: руководители и роли без руководителя
   if (actor.kind === "lead") return target.kind === "worker";
   return false;
 }
@@ -247,8 +256,10 @@ export async function hire(env, input, by) {
   if (await roleByName(env, r.name)) return bad(`Подпись «${r.name}» уже занята`, 409);
   const deptBad = await checkDept(env, r.dept); if (deptBad) return deptBad;
   const all = await listRoles(env);
-  if (!r.reports_to) r.reports_to = all.find((x) => x.kind === "owner")?.id || null; // без начальника в графе не повисеть: по умолчанию — Тёме
-  const problem = bossProblem(all, r.id, r.reports_to);
+  const me = { id: r.id, kind: r.kind, name: r.name, dept: r.dept ?? null };
+  const headBad = headProblem(all, r.id, me); if (headBad) return bad(headBad); // руководитель у отдела один
+  if (!r.reports_to) r.reports_to = defaultBoss(all, me); // без начальника в графе не повисеть: по правилу — руководитель отдела, ceo, Тёма
+  const problem = bossProblem(all, r.id, r.reports_to, me);
   if (problem) return bad(problem);
   const at = iso();
   const mode = r.mode || (r.kind === "human" ? "human" : "agent");
@@ -321,10 +332,19 @@ export async function updateRole(env, id, input) {
   const r = v.role, sets = [], args = [];
   const deptBad = await checkDept(env, r.dept); if (deptBad) return deptBad;
   const all = await listRoles(env);
+  const me = { ...role, kind: r.kind || role.kind, dept: r.dept !== undefined ? r.dept : role.dept };
+  if (role.kind !== "owner") {
+    const headBad = headProblem(all, id, me); if (headBad) return bad(headBad); // руководитель у отдела один
+    // перетащили на руководителя другого отдела — роль переходит в его отдел (удобство графа); на ceo — отдел не меняется
+    const boss = r.reports_to !== undefined ? all.find((x) => x.id === r.reports_to) : null;
+    if (boss && boss.kind === "lead" && boss.dept && boss.dept !== me.dept && me.kind !== "lead" && me.kind !== "ceo") { r.dept = me.dept = boss.dept; }
+    // сменился отдел или права, а начальник не указан — начальник по правилу (руководитель отдела, ceo, Тёма)
+    if (r.reports_to === undefined && (me.dept !== role.dept || me.kind !== role.kind) && bossProblem(all, id, role.reports_to, me)) r.reports_to = defaultBoss(all, me);
+  }
   if (r.reports_to !== undefined) {
     if (role.kind === "owner") { if (r.reports_to) return bad("Владелец — вершина штата, ему никто не начальник"); }
     else if (r.reports_to !== role.reports_to) {
-      const problem = bossProblem(all, id, r.reports_to); // начальник живой, не человек, круга нет
+      const problem = bossProblem(all, id, r.reports_to, me); // начальник живой, не человек, круга нет; Тёме — только ceo; отделу — его руководитель
       if (problem) return bad(problem);
       sets.push("reports_to = ?"); args.push(r.reports_to);
     }

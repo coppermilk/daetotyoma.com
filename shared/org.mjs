@@ -28,10 +28,10 @@ export const PHASES = [1, 2, 3];
  *  по-прежнему живёт на kind: это только текст для интерфейса и документов. */
 export const RIGHTS = {
   owner: "владелец: последнее слово, нанимает и увольняет",
-  ceo: "смотрит на всю команду, ставит задачи руководителям отделов, задачи ему принимает только Тёма",
-  lead: "ставит задачи и принимает работу своих людей",
+  ceo: "единственный, кто подчиняется Тёме: под ним все отделы; ставит задачи руководителям и ролям без руководителя, его задачи принимает только Тёма",
+  lead: "руководитель отдела (у отдела он один): ставит задачи ролям отдела и принимает их работу, сам подчиняется ceo",
   worker: "делает работу в своей зоне, отчёт числами",
-  controller: "независимая проверка, подчиняется только Тёме",
+  controller: "независимая проверка: в графе под руководителем отдела, но ни ceo, ни руководители ей задач не ставят, на паузу ставит только Тёма",
   human: "человек без токена: задачи ему ставят, отвечает через Тёму или письмом",
 };
 /** Вид для прав из простых ответов формы: кто делает + две галочки («ставит задачи другим», «независимая проверка»). */
@@ -49,33 +49,35 @@ export function kindFor({ mode = "agent", leads = false, controls = false, kind 
 export const CHART = [
   // Штаб — деньги и решения
   { id: "strateg", name: "Стратег-CEO", dept: "hq", phase: 1, mode: "agent", kind: "ceo", reports_to: "admin", zone: "недельный обзор: выручка, расходы, приоритеты; куда бьёт команда и что должен знать Тёма", schedule: "раз в неделю", mentor: "Тиньков" },
-  { id: "fincontrol", name: "Финконтролёр", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "admin", zone: "доход по источникам, стоимость скетча, прайс", schedule: "раз в неделю", mentor: "Порат" },
-  { id: "steuerberater", name: "Бухгалтер / Steuerberater", dept: "hq", phase: 1, mode: "human", kind: "human", reports_to: "admin", zone: "аутсорс: налоги, счета", schedule: "по запросу", mentor: "" },
-  { id: "lawyer", name: "Юрист", dept: "hq", phase: 1, mode: "human", kind: "human", reports_to: "admin", zone: "по запросу: договоры, права на вселенные, оплата из РФ/БЛ и санкции", schedule: "по запросу", mentor: "Лессиг" },
+  { id: "fincontrol", name: "Финконтролёр", dept: "hq", phase: 1, mode: "agent", kind: "worker", reports_to: "strateg", zone: "доход по источникам, стоимость скетча, прайс", schedule: "раз в неделю", mentor: "Порат" },
+  { id: "steuerberater", name: "Бухгалтер / Steuerberater", dept: "hq", phase: 1, mode: "human", kind: "human", reports_to: "strateg", zone: "аутсорс: налоги, счета", schedule: "по запросу", mentor: "" },
+  { id: "lawyer", name: "Юрист", dept: "hq", phase: 1, mode: "human", kind: "human", reports_to: "strateg", zone: "по запросу: договоры, права на вселенные, оплата из РФ/БЛ и санкции", schedule: "по запросу", mentor: "Лессиг" },
   // Доход — главный центр прибыли
-  { id: "partnerships", name: "Менеджер по партнёрствам", dept: "revenue", phase: 1, mode: "human", kind: "human", reports_to: "admin", zone: "сделки с брендами; оплата процентом от сделки", schedule: "", mentor: "Овиц" },
-  { id: "brand-research", name: "Ресёрчер брендов и питчей", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "admin", zone: "список брендов под аудиторию, письма, медиакит", schedule: "", mentor: "" },
-  { id: "merch", name: "Мерч", dept: "revenue", phase: 2, mode: "mixed", kind: "worker", reports_to: "admin", zone: "только на своих персонажах и фразах, не на чужих вселенных", schedule: "", mentor: "Лукас" },
-  { id: "support", name: "Прямая поддержка аудитории", dept: "revenue", phase: 2, mode: "mixed", kind: "worker", reports_to: "admin", zone: "подписка и донаты; платформа под оплату из РФ/КЗ/UA/БЛ", schedule: "", mentor: "" },
-  { id: "events", name: "Мероприятия и актёрство", dept: "revenue", phase: 2, mode: "human", kind: "human", reports_to: "admin", zone: "фестивали, кастинги", schedule: "", mentor: "" },
+  { id: "revenue-head", name: "Руководитель дохода", dept: "revenue", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "отдел «Доход»: ставит задачи ролям отдела и принимает их работу", schedule: "", mentor: "" },
+  { id: "partnerships", name: "Менеджер по партнёрствам", dept: "revenue", phase: 1, mode: "human", kind: "human", reports_to: "revenue-head", zone: "сделки с брендами; оплата процентом от сделки", schedule: "", mentor: "Овиц" },
+  { id: "brand-research", name: "Ресёрчер брендов и питчей", dept: "revenue", phase: 1, mode: "agent", kind: "worker", reports_to: "revenue-head", zone: "список брендов под аудиторию, письма, медиакит", schedule: "", mentor: "" },
+  { id: "merch", name: "Мерч", dept: "revenue", phase: 2, mode: "mixed", kind: "worker", reports_to: "revenue-head", zone: "только на своих персонажах и фразах, не на чужих вселенных", schedule: "", mentor: "Лукас" },
+  { id: "support", name: "Прямая поддержка аудитории", dept: "revenue", phase: 2, mode: "mixed", kind: "worker", reports_to: "revenue-head", zone: "подписка и донаты; платформа под оплату из РФ/КЗ/UA/БЛ", schedule: "", mentor: "" },
+  { id: "events", name: "Мероприятия и актёрство", dept: "revenue", phase: 2, mode: "human", kind: "human", reports_to: "revenue-head", zone: "фестивали, кастинги", schedule: "", mentor: "" },
   // Аудитория — рост
-  { id: "audience-head", name: "Руководитель аудитории", dept: "audience", phase: 1, mode: "agent", kind: "lead", reports_to: "admin", zone: "рост аудитории: ведёт бренд-стратега, ищейку каналов и аналитика; принимает их работу", schedule: "", mentor: "Бернейс" },
+  { id: "audience-head", name: "Руководитель аудитории", dept: "audience", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "рост аудитории: ведёт бренд-стратега, ищейку каналов и аналитика; принимает их работу", schedule: "", mentor: "Бернейс" },
   { id: "brand-strategist", name: "Бренд-стратег", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "рубрики, позиционирование", schedule: "", mentor: "Займан" },
   { id: "channel-scout", name: "Ищейка каналов", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "неочевидные площадки, ссылки, новые фичи платформ", schedule: "", mentor: "Холидей" },
   { id: "analyst", name: "Аналитик", dept: "audience", phase: 1, mode: "agent", kind: "worker", reports_to: "audience-head", zone: "сайт и соцсети; отчёт раз в неделю", schedule: "раз в неделю", mentor: "Фишкин / Каушик" },
   { id: "smm", name: "SMM и комьюнити", dept: "audience", phase: 2, mode: "human", kind: "human", reports_to: "audience-head", zone: "Telegram, Instagram, Pinterest", schedule: "", mentor: "" },
   { id: "creative-junior", name: "Креативный младший", dept: "audience", phase: 2, mode: "human", kind: "human", reports_to: "audience-head", zone: "что смешно на этой неделе", schedule: "", mentor: "" },
   // Контент
-  { id: "editor", name: "Монтажёр", dept: "content", phase: 1, mode: "human", kind: "human", reports_to: "admin", zone: "монтаж", schedule: "", mentor: "" },
-  { id: "writers-room", name: "Сценарный стол", dept: "content", phase: 1, mode: "mixed", kind: "worker", reports_to: "admin", zone: "агент даёт идеи, человек редактирует", schedule: "", mentor: "Брукс" },
-  { id: "producer", name: "Продюсер", dept: "content", phase: 2, mode: "human", kind: "human", reports_to: "admin", zone: "", schedule: "", mentor: "" },
-  { id: "designer", name: "Дизайнер", dept: "content", phase: 2, mode: "human", kind: "human", reports_to: "admin", zone: "превью, медиакит, мерч", schedule: "", mentor: "Глейзер" },
-  { id: "film-director", name: "Режиссёр-постановщик", dept: "content", phase: 3, mode: "human", kind: "human", reports_to: "admin", zone: "", schedule: "", mentor: "Вайтити" },
+  { id: "content-head", name: "Руководитель контента", dept: "content", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "отдел «Контент»: ставит задачи ролям отдела и принимает их работу", schedule: "", mentor: "" },
+  { id: "editor", name: "Монтажёр", dept: "content", phase: 1, mode: "human", kind: "human", reports_to: "content-head", zone: "монтаж", schedule: "", mentor: "" },
+  { id: "writers-room", name: "Сценарный стол", dept: "content", phase: 1, mode: "mixed", kind: "worker", reports_to: "content-head", zone: "агент даёт идеи, человек редактирует", schedule: "", mentor: "Брукс" },
+  { id: "producer", name: "Продюсер", dept: "content", phase: 2, mode: "human", kind: "human", reports_to: "content-head", zone: "", schedule: "", mentor: "" },
+  { id: "designer", name: "Дизайнер", dept: "content", phase: 2, mode: "human", kind: "human", reports_to: "content-head", zone: "превью, медиакит, мерч", schedule: "", mentor: "Глейзер" },
+  { id: "film-director", name: "Режиссёр-постановщик", dept: "content", phase: 3, mode: "human", kind: "human", reports_to: "content-head", zone: "", schedule: "", mentor: "Вайтити" },
   // Сайт
-  { id: "site-lead", name: "Тимлид сайта", dept: "site", phase: 1, mode: "agent", kind: "lead", reports_to: "admin", zone: "сайт daetotyoma.com: ревью и слияние PR, задачи разработчику, порядок на доске", schedule: "", mentor: "Возняк" },
+  { id: "site-lead", name: "Тимлид сайта", dept: "site", phase: 1, mode: "agent", kind: "lead", reports_to: "strateg", zone: "сайт daetotyoma.com: ревью и слияние PR, задачи разработчику, порядок на доске", schedule: "", mentor: "Возняк" },
   { id: "astro-dev", name: "Разработчик Astro", dept: "site", phase: 1, mode: "human", kind: "human", reports_to: "site-lead", zone: "по часам", schedule: "по часам", mentor: "" },
-  { id: "site-security", name: "Безопасник", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "admin", zone: "безопасность репозиториев и сайта; независимая проверка", schedule: "раз в неделю", mentor: "Митник" },
-  { id: "architect", name: "Страж архитектуры", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "admin", zone: "архитектура кода и репозиториев; независимая проверка", schedule: "раз в месяц", mentor: "Мартин" },
+  { id: "site-security", name: "Безопасник", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead", zone: "безопасность репозиториев и сайта; независимая проверка", schedule: "раз в неделю", mentor: "Митник" },
+  { id: "architect", name: "Страж архитектуры", dept: "site", phase: 1, mode: "agent", kind: "controller", reports_to: "site-lead", zone: "архитектура кода и репозиториев; независимая проверка", schedule: "раз в месяц", mentor: "Мартин" },
 ];
 /** Старые роли до схемы 24.11.2026 — при импорте схемы закрываются (решение Тёмы: «старые удалить, новые добавить»). */
 export const RETIRED_BY_CHART = ["ceo", "director", "marketer", "security"];
@@ -99,23 +101,60 @@ export function descendants(roles, id) {
 /** Если назначить начальником роли id роль boss, получится цикл: boss — это сама роль или кто-то из её подчинённых. */
 export const wouldCycle = (roles, id, boss) => !!id && !!boss && (boss === id || descendants(roles, id).has(boss));
 
-/** Почему роль boss не может быть начальником роли id; null — может. Тексты идут в ответ 400 и в подсказки админки. */
-export function bossProblem(roles, id, boss) {
-  const m = byId(roles), b = m.get(boss), me = m.get(id);
+/** Почему роль boss не может быть начальником роли id; null — может. Тексты идут в ответ 400 и в подсказки админки.
+ *  Правило Тёмы 24.11.2026: Тёме подчиняется только ceo; у каждого отдела один руководитель (ceo или lead этого отдела), он
+ *  подчиняется только ceo; все остальные роли отдела — своему руководителю, а пока его нет — ceo. Роли без отдела — под ceo или под
+ *  любым руководителем (люди без отдела, как почта, могут и на Тёме). Пока ceo в команде нет, роли вешаются на Тёму. me — сама роль
+ *  (для найма, когда её ещё нет в списке, передаётся { kind, dept }). Роль «в плане» начальником быть может: структура — тоже план. */
+export function bossProblem(roles, id, boss, me = null) {
+  const m = byId(roles), b = m.get(boss);
+  me = me || m.get(id) || null;
   if (!boss) return "У роли должен быть начальник";
   if (!b) return `Начальника ${boss} нет в команде`;
   if (b.state === "fired") return `«${b.name}» расстались с командой — начальником не назначить`;
   if (b.kind === "human") return `«${b.name}» — человек без токена, начальником не бывает`;
-  if (b.state === "planned") return `«${b.name}» ещё в плане, не нанята — начальником станет после найма`;
   if (boss === id) return "Роль не может подчиняться самой себе";
   if (descendants(roles, id).has(boss)) return `Так получится круг: «${b.name}» уже подчиняется «${me?.name || id}» (прямо или через других)`;
+  const ceo = ceoOf(roles, id);
+  if (me?.kind === "ceo") return b.kind === "owner" ? null : "ceo подчиняется только Тёме";
+  if (me?.kind === "lead") {
+    if (ceo) return b.kind === "ceo" ? null : `Руководитель отдела подчиняется только ceo («${ceo.name}»)`;
+    return b.kind === "owner" ? null : "Руководитель отдела подчиняется ceo, а пока ceo нет — Тёме";
+  }
+  const head = deptHead(roles, me?.dept, id);
+  if (head) return boss === head.id ? null : `В отделе «${me?.dept_name || deptName(me?.dept) || me?.dept}» все подчиняются его руководителю — «${head.name}»`;
+  if (me?.dept) {
+    if (ceo) return b.kind === "ceo" ? null : `У отдела «${me?.dept_name || deptName(me.dept) || me.dept}» пока нет руководителя: его роли подчиняются ceo («${ceo.name}»)`;
+    return b.kind === "owner" ? null : "Пока у отдела нет руководителя, а в команде нет ceo, роли отдела подчиняются Тёме";
+  }
+  if (b.kind === "owner" && ceo && me?.kind !== "human") return `Тёме подчиняется только ceo («${ceo.name}»): остальные — под ceo или под руководителем отдела`;
   return null;
+}
+/** Почему роль не может быть руководителем своего отдела (руководитель у отдела один); null — может. */
+export function headProblem(roles, id, me) {
+  if (!me || (me.kind !== "lead" && me.kind !== "ceo") || !me.dept) return null;
+  const other = deptHead(roles, me.dept, id);
+  return other ? `В отделе «${me.dept_name || deptName(me.dept) || me.dept}» уже есть руководитель — «${other.name}»: руководитель у отдела один` : null;
+}
+/** Руководитель отдела: живая роль отдела с правами ceo или lead (кроме самой роли id); нанятый важнее «в плане». */
+export const deptHead = (roles, dept, id = null) => (dept ? (roles || []).filter((r) => alive(r) && r.dept === dept && (r.kind === "ceo" || r.kind === "lead") && r.id !== id).sort((a, b) => Number(hired(b)) - Number(hired(a)))[0] || null : null);
+/** Действующий ceo (не расстались), кроме самой роли id; нанятый важнее «в плане». */
+export const ceoOf = (roles, id = null) => (roles || []).filter((r) => r.kind === "ceo" && alive(r) && r.id !== id).sort((a, b) => Number(hired(b)) - Number(hired(a)))[0] || null;
+/** Начальник по правилу для роли me ({ id, kind, dept }; строка — kind): ceo — Тёма; руководитель — ceo; роль отдела — руководитель
+ *  отдела, без него — ceo; без отдела — ceo. Нет ceo — Тёма. */
+export function defaultBoss(roles, me = "worker") {
+  if (typeof me === "string") me = { kind: me };
+  const owner = (roles || []).find((r) => r.kind === "owner")?.id || null;
+  if (me.kind === "ceo") return owner;
+  const ceo = ceoOf(roles, me.id);
+  if (me.kind === "lead") return ceo?.id || owner;
+  return deptHead(roles, me.dept, me.id)?.id || ceo?.id || owner;
 }
 
 /** Кого можно предложить в начальники роли id: живые не-люди, не она сама и не её подчинённые. */
-export function bossOptions(roles, id) {
+export function bossOptions(roles, id, me = null) {
   const below = descendants(roles, id);
-  return (roles || []).filter((r) => hired(r) && r.kind !== "human" && r.id !== id && !below.has(r.id));
+  return (roles || []).filter((r) => alive(r) && r.kind !== "human" && r.id !== id && !below.has(r.id) && !bossProblem(roles, id, r.id, me));
 }
 
 const ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, human: 5 };

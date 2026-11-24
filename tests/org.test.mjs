@@ -2,7 +2,7 @@
 // Решающие проверки круга и увольнения — в воркере (tests/board-db.test.mjs); здесь чистая логика и то, что видит Тёма.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { descendants, wouldCycle, bossProblem, bossOptions, buildTree, DEPARTMENTS, CHART, kindFor, RIGHTS, hired } from '../shared/org.mjs';
+import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, DEPARTMENTS, CHART, kindFor, RIGHTS, hired } from '../shared/org.mjs';
 import { orgSection, orgInner, rolePanel, hirePanel, staffFilters, ORG_CSS } from '../functions/_lib/org.mjs';
 
 const R = (id, kind, reports_to, extra = {}) => ({ id, name: id, kind, reports_to: reports_to ?? null, state: 'active', has_token: kind !== 'human' && kind !== 'owner', stats: {}, ...extra });
@@ -29,9 +29,18 @@ test('начальник: почему нельзя и кого предлага
   assert.match(bossProblem(roles, 'marketer', 'mail'), /человек/);
   assert.match(bossProblem(roles, 'marketer', 'marketer'), /самой себе/);
   assert.match(bossProblem(roles, 'ceo', 'seo'), /круг/);
-  // в списке начальников нет самой роли, её подчинённых, людей и расставшихся
-  assert.deepEqual(bossOptions(roles, 'director').map((r) => r.id), ['admin', 'ceo', 'security'].filter((id) => id !== 'x'));
-  assert.deepEqual(bossOptions(roles, null).map((r) => r.id).sort(), ['admin', 'ceo', 'director', 'marketer', 'security', 'seo']);
+  // правило 24.11.2026: Тёме подчиняется только ceo, руководитель отдела — только ceo, ceo — только Тёме; без ceo в команде — на Тёму
+  assert.match(bossProblem(roles, 'marketer', 'admin'), /только ceo/);
+  assert.match(bossProblem(roles, 'director', 'security'), /Руководитель отдела подчиняется только ceo/);
+  assert.match(bossProblem(roles, 'ceo', 'security'), /ceo подчиняется только Тёме/);
+  assert.equal(bossProblem(roles, 'ceo', 'admin'), null);
+  assert.equal(bossProblem(roles.filter((r) => r.id !== 'ceo'), 'marketer', 'admin'), null, 'ceo нет — вешаем на Тёму');
+  assert.equal(bossProblem(roles, 'new', 'director', { kind: 'worker' }), null, 'новая роль (ещё не в списке) — по своему виду');
+  assert.match(bossProblem(roles, 'new', 'admin', { kind: 'lead' }), /только ceo/);
+  // в списке начальников нет самой роли, её подчинённых, людей, расставшихся и тех, кого правило не пускает
+  assert.deepEqual(bossOptions(roles, 'director').map((r) => r.id), ['ceo']);
+  assert.deepEqual(bossOptions(roles, null).map((r) => r.id).sort(), ['ceo', 'director', 'marketer', 'security', 'seo']);
+  assert.deepEqual(bossOptions(roles, 'ceo').map((r) => r.id), ['admin']);
 });
 
 test('дерево: от владельца вниз, расставшиеся отдельно, потерянные — на корень', () => {
@@ -75,7 +84,7 @@ test('карточка роли: правка, токен, пауза, увол�
   assert.ok(!/>(контролёр|тимлид|работник)</.test(html) && !/[Ии]сполнител/.test(html), 'ярлыков вида в карточке нет');
   // начальник — без самой роли и её подчинённых
   const sel = html.match(/<select name="reports_to">([\s\S]*?)<\/select>/)[1];
-  assert.ok(sel.includes('value="ceo" selected') && sel.includes('value="admin"') && !sel.includes('value="marketer"') && !sel.includes('value="director"') && !sel.includes('value="mail"') && !sel.includes('value="old"'));
+  assert.ok(sel.includes('value="ceo" selected') && !sel.includes('value="admin"') && !sel.includes('value="marketer"') && !sel.includes('value="director"') && !sel.includes('value="mail"') && !sel.includes('value="old"'), 'руководителю — только ceo');
   assert.ok(html.includes('action="/admin/dashboard/team/director/rotate"') && html.includes('data-confirm="Старый токен') && html.includes('новый токен'));
   assert.ok(html.includes('action="/admin/dashboard/team/director/pause"') && html.includes('action="/admin/dashboard/team/director/fire"') && html.includes('подчинённые (2) перейдут к «ceo»'));
   assert.ok(html.includes('data-add') && html.includes('add=director'));
@@ -95,12 +104,13 @@ test('карточка роли: правка, токен, пауза, увол�
   assert.ok(rolePanel({ t, roles, base: '/admin/dashboard', id: 'zzz' }).includes('Нет такой роли'));
 });
 
-test('найм: форма под выбранным узлом, начальник по умолчанию — выбранный; без такого — Тёма', () => {
+test('найм: форма под выбранным узлом, начальник по умолчанию — выбранный; без такого — ceo', () => {
   const html = hirePanel({ roles, base: '/admin/dashboard', boss: 'director' });
   assert.ok(html.includes('action="/admin/dashboard/hire"') && html.includes('под «director»') && html.includes('value="director" selected'));
   const sel = html.match(/<select name="reports_to">([\s\S]*?)<\/select>/)[1];
   assert.ok(!sel.includes('value="mail"') && !sel.includes('value="old"'), 'ни людей, ни расставшихся');
-  assert.ok(hirePanel({ roles, base: '/admin/dashboard', boss: 'mail' }).includes('value="admin" selected'), 'под человека нельзя — предлагается Тёма');
+  assert.ok(hirePanel({ roles, base: '/admin/dashboard', boss: 'mail' }).includes('value="ceo" selected'), 'под человека нельзя — предлагается ceo');
+  assert.ok(hirePanel({ roles: roles.filter((r) => r.id !== 'ceo'), base: '/admin/dashboard', boss: 'mail' }).includes('value="admin" selected'), 'без ceo — Тёма');
   assert.ok(orgSection({ t: { roles }, add: 'ceo' }).includes('id="og-panel"') && orgSection({ t: { roles }, role: 'ceo' }).includes('data-mode="role"'));
   assert.ok(!orgSection({ t: { roles } }).includes('id="og-panel"'), 'без выбора панели нет');
 });
@@ -109,7 +119,8 @@ test('отделы: граф ветвится по отделам, роли в �
   const chart = CHART.map((r) => ({ ...r, state: 'planned', has_token: false, stats: {} }));
   const all = [R('admin', 'owner', null, { mode: 'human' }), R('mail', 'human', 'admin', { mode: 'human' }), ...chart.map((r) => (r.id === 'analyst' ? { ...r, state: 'trial', has_token: true } : r))];
   const html = orgSection({ t: { days: 30, roles: all } });
-  assert.equal((html.match(/class="og-dept"/g) || []).length, DEPARTMENTS.length + 1, 'пять отделов плюс «Без отдела» для почты');
+  assert.equal((html.match(/class="og-dept"/g) || []).length, DEPARTMENTS.length + 1, 'пять отделов под ceo плюс «Без отдела» для почты на Тёме');
+  assert.ok(/<li class="og-hub">[^]*id="r-strateg"[^]*<ul class="og-depts">/.test(html), 'отделы ветвятся под Стратегом-CEO');
   assert.ok(html.includes('<b>Без отдела</b>'));
   for (const d of DEPARTMENTS) assert.ok(html.includes(`<b>${d.name}</b>`), d.name);
   assert.ok(html.includes('og-node k-worker st-planned') && html.includes('>в плане</span>') && html.includes('og-st mode m-agent" title="агент">А<') && html.includes('m-human" title="человек">Ч<') && html.includes('>А+Ч<') && html.includes('>Ф2<') && html.includes('>Ф3<'));
@@ -137,9 +148,24 @@ test('отделы: граф ветвится по отделам, роли в �
   // форма добавления: без поля «вид», с отделом, фазой, «кто делает», галочками прав и «пока в план»
   const hire = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin' });
   assert.ok(hire.includes('name="dept"') && hire.includes('name="phase"') && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && hire.includes('name="mentor"') && !hire.includes('name="kind"'));
-  // начальником роль в плане не бывает, нанятая — да
-  assert.match(bossProblem(all, 'analyst', 'audience-head'), /в плане/);
-  assert.ok(!bossOptions(all, null).some((r) => r.state === 'planned') && bossOptions(all, null).some((r) => r.id === 'analyst'));
+  // начальником роль в плане быть может (структура — план); Тёма новой роли не предлагается, пока в команде есть ceo
+  assert.equal(bossProblem(all, 'analyst', 'audience-head'), null);
+  assert.ok(bossOptions(all, null).some((r) => r.id === 'audience-head') && bossOptions(all, null).some((r) => r.id === 'analyst') && !bossOptions(all, null).some((r) => r.kind === 'owner'));
+  // у отдела один руководитель: роли отдела — только под него, второго не завести; руководитель — только под ceo
+  assert.deepEqual([deptHead(all, 'audience')?.id, deptHead(all, 'hq')?.id, deptHead(all, 'revenue')?.id, deptHead(all, 'content')?.id, deptHead(all, 'site')?.id, deptHead(all, 'none')], ['audience-head', 'strateg', 'revenue-head', 'content-head', 'site-lead', null]);
+  assert.match(bossProblem(all, 'analyst', 'strateg'), /все подчиняются его руководителю — «Руководитель аудитории»/);
+  assert.deepEqual(bossOptions(all, 'analyst').map((r) => r.id), ['audience-head']);
+  assert.deepEqual(bossOptions(all, 'site-security').map((r) => r.id), ['site-lead'], 'независимая проверка в графе — под руководителем отдела');
+  assert.deepEqual(bossOptions(all, 'audience-head').map((r) => r.id), ['strateg']);
+  assert.match(headProblem(all, 'x', { kind: 'lead', dept: 'audience' }), /уже есть руководитель — «Руководитель аудитории»/);
+  assert.equal(headProblem(all, 'audience-head', { kind: 'lead', dept: 'audience' }), null, 'сам себе не мешает');
+  assert.equal(headProblem(all, 'x', { kind: 'worker', dept: 'audience' }), null);
+  assert.deepEqual([defaultBoss(all, { kind: 'worker', dept: 'content' }), defaultBoss(all, { kind: 'lead', dept: 'ops' }), defaultBoss(all, { kind: 'worker' }), defaultBoss(all, 'ceo')], ['content-head', 'strateg', 'strateg', 'admin']);
+  for (const r of CHART) assert.equal(bossProblem(all, r.id, r.reports_to), null, `схема по правилу: ${r.id}`);
+  for (const d of DEPARTMENTS) assert.ok(deptHead(all, d.id), `у отдела ${d.id} есть руководитель`);
+  // в форме найма под ролью отдела предлагается руководитель её отдела, отдел — её
+  const underAnalyst = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'analyst' });
+  assert.ok(underAnalyst.includes('value="audience-head" selected') && underAnalyst.includes('<option value="audience" selected') && !underAnalyst.includes('<option value="analyst"'), 'начальники в форме — только руководители');
   assert.deepEqual([kindFor({ mode: 'agent', leads: true }), kindFor({ mode: 'agent', controls: true }), kindFor({ mode: 'human', leads: true }), kindFor({ mode: 'mixed' }), kindFor({ kind: 'ceo' })], ['lead', 'controller', 'human', 'worker', 'ceo']);
   assert.ok(hired({ state: 'active' }) && !hired({ state: 'planned' }) && !hired({ state: 'fired' }));
   // отделы из базы: чужой список — чипы, ветви и формы по нему; блок «Отделы» с формами
