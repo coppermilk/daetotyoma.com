@@ -130,6 +130,14 @@ export function fmtStat(n) {
   if (x >= 1_000) return `${Math.round(x / 1000)} тыс.`;
   return String(Math.round(x));
 }
+/** То же для блока «In English»: 6 580 465 → «6.6M», 30 750 → «31K», 940 → «940» (точка вместо запятой, те же правила округления). */
+export function fmtStatEn(n) {
+  if (n == null || Number.isNaN(+n)) return "—";
+  const x = +n;
+  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000).replace(",", ".")}M`;
+  if (x >= 1_000) return `${Math.round(x / 1000)}K`;
+  return String(Math.round(x));
+}
 /** 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — подписи просмотров у роликов (одна десятая). */
 export function fmtViews(n) {
   if (n == null || Number.isNaN(+n)) return "—";

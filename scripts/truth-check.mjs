@@ -4,7 +4,7 @@
 // data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
 import fs from "node:fs";
 import path from "node:path";
-import { fmtStat, NETWORKS } from "../shared/metrics.mjs";
+import { fmtStat, fmtStatEn, NETWORKS } from "../shared/metrics.mjs";
 
 const DIST = path.resolve("dist");
 const problems = [];
@@ -51,6 +51,11 @@ if (!F.total) {
   has(collabs, `${fmtStat(V.all_time)}</`, "collabs");
   has(collabs, `${fmtStat(F.total)}</`, "collabs");
   for (const [net, n] of Object.entries(F.by)) has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
+  // «In English» на «Коллаборациях»: те же просмотры за 365 дней и подписчики в английском формате
+  has(collabs, `got ${fmtStatEn(V.year)} views`, "collabs (In English)");
+  has(collabs, `have ${fmtStatEn(F.total)} followers`, "collabs (In English)");
+  // Форматы на странице — те же, что в медиаките (общий модуль src/lib/mediakit.ts)
+  for (const f of kit?.formats ?? []) has(collabs, f.title, "collabs (Форматы)");
   const hunger = truth.videos.featured?.["7634568393722498326"];
   // Ролики-примеры с «Коллабораций» сняты (решение Тёмы 23.11.2026); число ролика-кейса сверяется только в медиаките.
   if (hunger?.views != null) { must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }

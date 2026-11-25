@@ -4,13 +4,16 @@ import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
 import StatCard from '../components/StatCard.astro';
 import Cta from '../components/Cta.astro';
-import { audience } from '../lib/data';
-import { statsMonth, formatDate, fmtStat } from '../lib/format';
+import FeatureCard from '../components/FeatureCard.astro';
+import CaseRow from '../components/CaseRow.astro';
+import { HANDLE, audience, cases, email } from '../lib/data';
+import { statsMonth, formatDate, fmtStat, fmtStatEn } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
+import { mediaKitFormats } from '../lib/mediakit';
 
-// Сейчас на странице вступление, числа аудитории и призыв (решение Тёмы 23.11.2026). Блок коллабораций в раскладке
-// magicbymikaila.com/collaborations — строки «Партнёр — проект» с роликом справа (CaseRow, data/cases.json) — отложен, пока
-// Тёма не подтвердит, что в него идёт; продающие блоки («Как это выглядит», форматы, «Проекты и площадки») сняты.
+// На странице вступление, «Кто смотрит», форматы и кейс из медиакита, «In English» и призыв сразу в письмо (задача #160 по #141,
+// решение Тёмы 24.11.2026 — сайт меняет команда через PR). Форматы — те же данные, что /media-kit.json → formats
+// (src/lib/mediakit.ts), кейс — data/cases.json (text от первого лица); строки «Партнёр — проект» с роликом справа — по мере кейсов.
 const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
 
@@ -27,6 +30,12 @@ const stats4 = has
     ]
   : [];
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
+const formats = mediaKitFormats(truth);
+const caseMain = cases[0] ?? null;
+// «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
+// Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation
+// декодирует адрес обратно в mailto: до клика (проверено в #132).
+const writeHref = email.filled ? email.href : '/contact/';
 const stats3 = [
   { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' },
   { value: viewers.female, label: 'зрителей — девушки' },
@@ -55,7 +64,32 @@ const stats3 = [
     {has && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
   </section>
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
+  <section class="block">
+    <SectionLabel title="Форматы" />
+    <div class="formats">
+      {formats.map((f) => <FeatureCard title={f.title}>{f.text}</FeatureCard>)}
+    </div>
+  </section>
+
+  {caseMain && (
+    <section class="block">
+      <SectionLabel title="Кейс" kicker={String(caseMain.year)} />
+      <CaseRow title={`${caseMain.partner} — ${caseMain.project}`}>{caseMain.text}</CaseRow>
+      <p class="note"><a href="/media-kit.json">Медиакит для брендов и агентов — /media-kit.json</a></p>
+    </section>
+  )}
+
+  <section class="block" lang="en">
+    <SectionLabel title="In English" />
+    <p class="pitch">
+      I'm Tyoma ({HANDLE}), a comedy sketch creator, actor and cosplayer from Vienna.
+      {has && <> My videos got {fmtStatEn(truth.views.year)} views in the last 365 days on {listNetworks(truth, 'views', 'and')}, and I have {fmtStatEn(truth.followers.total)} followers.</>}
+      {caseMain && caseMain.partner === 'Wiener Linien' && <> My animation for Wiener Linien was shown on Vienna's public transport screens in {caseMain.year}.</>}
+      {email.filled && <> Write to me: <a href={email.href}>{email.display}</a></>}
+    </p>
+  </section>
+
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={writeHref} label="Написать мне" lead="text">
     Для сотрудничества и предложений.
   </Cta>
 </BaseLayout>
@@ -66,6 +100,9 @@ const stats3 = [
   .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
+  .formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; max-width: 1000px; width: 100%; margin: 0 auto; }
+  .note a { color: var(--ink); overflow-wrap: anywhere; }
+  .pitch a { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
   .pitch { max-width: 760px; margin: 0 auto; text-align: center; font-size: 18px; line-height: 1.6; color: var(--body); }
 
   @media (max-width: 900px) {
@@ -74,6 +111,7 @@ const stats3 = [
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 16px 0 48px; }
     .stats-main, .stats-3 { gap: 20px 16px; }
+    .formats { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .pitch { font-size: 17px; }
   }
 </style>
