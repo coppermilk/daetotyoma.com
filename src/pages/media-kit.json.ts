@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { SITE_NAME, HANDLE, film, audience, email, agent, manager, mailto, playlistSizes, videoById, cases } from '../lib/data';
+import { SITE_NAME, HANDLE, film, audience, email, agent, manager, mailto, playlistSizes, cases } from '../lib/data';
+import { mediaKitFormats, mediaKitCases } from '../lib/mediakit';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { fmtStat } from '../lib/format';
 import { SITE_URL, LINKS_URL } from '../../shared/site.mjs';
@@ -15,8 +16,6 @@ export const GET: APIRoute = async ({ site }) => {
   const base = (site ?? new URL(SITE_URL)).href.replace(/\/$/, '');
   const t = await computeTruth();
   const has = t.followers.total > 0;
-  const hunger = videoById('7634568393722498326');
-  const hungerViews = t.videos.featured[hunger.tiktok_id]?.views ?? null;
   const profiles = t.profiles;
   const actor = film.role.match(/\(([^)]+)\)/)?.[1] ?? null;
   const premiere = film.release.match(/(\d{2})\.(\d{2})\.(\d{4})/);
@@ -28,12 +27,7 @@ export const GET: APIRoute = async ({ site }) => {
     `серия «Если бы я учился в Хогвартсе» — ${playlistSizes['Если бы я учился в Хогвартсе']} выпусков`,
     ...cases.map((c) => `кейс: ${c.fact}`),
   ];
-  const formats = [
-    { title: 'Кино и стриминг — пересказ к премьере', text: `Пересказывает фильм или сериал за минуту в своём стиле, все роли — его. Так появились «Дьявол носит Prada» и «Голодные игры»${hungerViews != null ? ` (${fmtStat(hungerViews)} просмотров)` : ''}.` },
-    { title: 'Фандомный скетч с интеграцией', text: 'Продукт попадает в Хогвартс, к Воланду или к Миранде Пристли — и становится частью шутки, а не рекламной паузой.' },
-    { title: 'Серия «Если бы я…»', text: `Сериальный формат: «Если бы я учился в Хогвартсе» — уже ${playlistSizes['Если бы я учился в Хогвартсе']} выпусков. Бренд может жить в нескольких эпизодах подряд.` },
-    { title: 'Книги, косплей, настолки и мерч', text: 'Зрители находят его по запросам «гарри поттер» и «снейп», а он сам косплеер — естественная пара для книжных, издательств, настольных игр и фанатского мерча.' },
-  ];
+  const formats = mediaKitFormats(t);
   const kit = {
     generated_at: new Date().toISOString(),
     name: 'Тёма',
@@ -46,7 +40,7 @@ export const GET: APIRoute = async ({ site }) => {
     what: 'Автор комедийных скетчей (Гарри Поттер, Снейп, Воланд, бытовые ситуации), актёр, косплеер: короткие видео с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.',
     highlights,
     formats,
-    cases: cases.map((c) => ({ partner: c.partner, project: c.project, year: c.year, summary: c.fact })),
+    cases: mediaKitCases(),
     profiles,
     audience: has
       ? {

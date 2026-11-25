@@ -12,24 +12,24 @@
   }
  },
  "views": {
-  "all_time": 11376842,
+  "all_time": 11376927,
   "by": {
    "tiktok": 9414210,
-   "youtube": 1127485,
+   "youtube": 1127570,
    "instagram": 835147
   },
-  "year": 6662178,
+  "year": 6662263,
   "year_by": {
    "tiktok": 5235004,
-   "youtube": 600567,
+   "youtube": 600652,
    "instagram": 826607,
    "pinterest": 0
   }
  },
  "engagement_year": {
-  "likes": 749711,
+  "likes": 749721,
   "shares": 91032,
-  "comments": 4812,
+  "comments": 4814,
   "videos": 286
  },
  "videos": {
@@ -117,7 +117,7 @@
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-11-25T03:20:57.473Z",
+   "fetched_at": "2026-11-25T08:09:49.526Z",
    "items": 182
   },
   {

@@ -59,10 +59,11 @@ export function computeTruth(): Promise<Truth> {
   return memo;
 }
 
-/** Имена сетей для подписей: 'views' — где считаются просмотры («TikTok, YouTube и Instagram»), 'all' — все сети сборки. */
-export const listNetworks = (t: Truth, kind: 'views' | 'all' = 'views'): string => {
+/** Имена сетей для подписей: 'views' — где считаются просмотры («TikTok, YouTube и Instagram»), 'all' — все сети сборки;
+ *  and — союз перед последней сетью (для «In English» — 'and'). */
+export const listNetworks = (t: Truth, kind: 'views' | 'all' = 'views', and = 'и'): string => {
   const names = t.sources.filter((s) => kind === 'all' || t.views.by[s.net] != null).map((s) => s.name);
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}` : names[0] ?? '';
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} ${and} ${names[names.length - 1]}` : names[0] ?? '';
 };
 
 async function compute(): Promise<Truth> {

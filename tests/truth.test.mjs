@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { followersOf, viewsAllTime, yearOf, itemsOf, historyPoint, summarize, incomplete, fmtStat, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
+import { followersOf, viewsAllTime, yearOf, itemsOf, historyPoint, summarize, incomplete, fmtStat, fmtStatEn, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
 
 const F = JSON.parse(fs.readFileSync(new URL('./fixtures/feeds.json', import.meta.url), 'utf8'));
 const NOW = Date.parse('2026-11-20T12:00:00Z');
@@ -62,6 +62,13 @@ test('форматирование: честное округление, одн�
   assert.equal(fmtStat(11292635), '11,3 млн');
   assert.equal(fmtStat(394400), '394 тыс.');
   assert.equal(fmtStat(null), '—');
+  // английский вариант для «In English» на «Коллаборациях»: те же правила округления
+  assert.equal(fmtStatEn(6580465), '6.6M');
+  assert.equal(fmtStatEn(11292635), '11.3M');
+  assert.equal(fmtStatEn(2000000), '2M');
+  assert.equal(fmtStatEn(30750), '31K');
+  assert.equal(fmtStatEn(940), '940');
+  assert.equal(fmtStatEn(null), '—');
   assert.equal(fmtViews(537600), '537,6 тыс.');
   assert.equal(fmtViews(66000), '66 тыс.');
   assert.equal(fmtViews(1200000), '1,2 млн');
@@ -109,7 +116,7 @@ test('структура: поля подписчиков фидов читае�
   // channel.views YouTube — другая величина (просмотры канала), на сайте и в админке не используется
   assert.deepEqual(offenders(/channel\??\.views\b/, ['src/lib/youtube.ts']), []);
   // вторая реализация форматера — тоже вторая истина
-  assert.deepEqual(offenders(/function (fmtStat|fmtViews|formatViews)\b/), []);
+  assert.deepEqual(offenders(/function (fmtStat|fmtStatEn|fmtViews|formatViews)\b/), []);
 });
 
 test('структура: ручные данные без чисел аудитории', () => {
