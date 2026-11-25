@@ -813,7 +813,6 @@ async function firstPageIds(env, platform, tokens) {
   return [];
 }
 
-/** Есть ли новые ролики: сравнить первую страницу каждой сети с фидом в KV; новые → синхронизация сети и пересборка сайта. */
 // ---------- Автокомментарий канала под новым роликом (#111; решения — autocomment.mjs) ----------
 
 /** Ролики сети из фида в одном виде для решения: id, время публикации, адрес. У Instagram — только рилсы. */
@@ -883,6 +882,7 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
   return out;
 }
 
+/** Есть ли новые ролики: сравнить первую страницу каждой сети с фидом в KV; новые → синхронизация сети и пересборка сайта. */
 async function freshCheck(env, reason) {
   const found = [], errors = [];
   for (const p of PLATFORMS) {
