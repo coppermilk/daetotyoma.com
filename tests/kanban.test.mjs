@@ -185,6 +185,10 @@ test('страницы: архив с «вернуть», доска показ�
   const a = archiveBody({ tasks: [task({ archived: true, archive_note: 'заменена → #9', archived_by: 'Тёма', status: 'done' })], roles: ROLES });
   assert.ok(a.includes('/unarchive?back=archive') && a.includes('в архиве: заменена → <a href="/admin/dashboard/9">#9</a> — Тёма'));
   assert.ok(archiveBody({ tasks: [], roles: ROLES }).includes('В архиве пусто.'));
+  const ext = 'target="_blank" rel="noopener noreferrer"';
+  assert.ok(archiveBody({ tasks: [task({ archived: true, archive_note: 'не нужна, см. https://x.example/a.', status: 'done' })], roles: ROLES }).includes(`см. <a href="https://x.example/a" ${ext}>https://x.example/a</a>.`), 'адрес в причине архива — ссылка');
+  const d = kanbanBody({ k: kanban([task({ text: 'ЧТО: памятка\nГДЕ: (https://wko.at/p.pdf). и #7' })], { now: NOW, roles: ROLES }), roles: ROLES });
+  assert.ok(d.includes(`(<a href="https://wko.at/p.pdf" ${ext}>https://wko.at/p.pdf</a>). и <a href="/admin/dashboard/7">#7</a>`), '«подробнее» карточки: адрес и номер — ссылки');
   const b = kanbanBody({ k: kanban([], { now: NOW }), roles: ROLES, error: 'Доска не получена: воркер не ответил' });
   assert.ok(b.includes('Доска не получена') && b.includes('id="kb"'));
 });
