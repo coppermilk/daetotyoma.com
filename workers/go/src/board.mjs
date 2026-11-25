@@ -185,7 +185,8 @@ export function tagClause(raw) {
 /** Список заметок доски: корневые и все задачи (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before.
  *  Задача, поставленная ответом в треде (тимлид раскладывает задачу на работника), — такая же задача: она на доске-канбан и в очереди
  *  исполнителя (assignee=…), её тред — корень (parent_id). Без этого её видел только тред, а очередь роли была пуста (#111, 25.11.2026).
- *  Убранное в архив в список не попадает: archived=1 — только архив, archived=all — всё вместе. */
+ *  Убранное в архив в список не попадает: archived=1 — только архив, archived=all — всё вместе; с поиском (q) без archived — всё вместе,
+ *  archived=0 — поиск без архива. */
 /** Поиск по доске (решение Тёмы 25.11.2026): запрос → слова; заметка подходит, если в ней есть каждое слово — без учёта регистра, «ё» = «е».
  *  «#123» — номер заметки (или ссылка на него в тексте), «@id» — роль: автор, исполнитель или упомянутая в тексте. Ищется текст, «готово,
  *  когда», метрика, теги, подпись автора и исполнитель. SQLite без ICU не умеет регистр кириллицы, поэтому сравнение — здесь, в коде.
@@ -216,7 +217,8 @@ export async function listNotes(env, params) {
   const parent = Number(params.get("parent")) || 0, terms = searchTerms(params.get("q"));
   // поиск идёт и по ответам: нашлось в треде — значит, нашлось
   if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else if (!terms.length) where.push("(n.parent_id IS NULL OR n.kind = 'task')");
-  const archived = params.get("archived");
+  // поиск без указания архива ищет во всём (решение Тёмы #267, 25.11.2026): находка из архива приходит с archived=true и archive_note
+  const archived = params.get("archived") ?? (terms.length ? "all" : null);
   if (!parent && archived !== "all") where.push(archived === "1" ? "n.archived_at IS NOT NULL" : "n.archived_at IS NULL");
   const kind = params.get("kind"), status = params.get("status");
   if (kind && KINDS.includes(kind)) { where.push("n.kind = ?"); args.push(kind); }
@@ -230,7 +232,8 @@ export async function listNotes(env, params) {
   if (since && !Number.isNaN(Date.parse(since))) { where.push("n.created_at >= ?"); args.push(new Date(since).toISOString()); }
   if (before && !Number.isNaN(Date.parse(before))) { where.push("n.created_at < ?"); args.push(new Date(before).toISOString()); }
   const sort = params.get("sort");
-  const order = sort === "top" ? "(n.ups - n.downs) DESC, n.created_at DESC" : sort === "active" ? "n.updated_at DESC" : parent ? "n.created_at ASC" : "n.created_at DESC";
+  // второй ключ — id: заметки одной миллисекунды (задача и ответ из одного прогона) идут в стабильном порядке (#252)
+  const order = sort === "top" ? "(n.ups - n.downs) DESC, n.created_at DESC, n.id DESC" : sort === "active" ? "n.updated_at DESC, n.id DESC" : parent ? "n.created_at ASC, n.id ASC" : "n.created_at DESC, n.id DESC";
   const limit = Math.min(Math.max(Number(params.get("limit")) || 100, 1), 500);
   if (terms.length) {
     const scanned = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, SEARCH_SCAN).all()).results.map(shape);
@@ -247,7 +250,7 @@ export async function thread(env, id, params) {
   const moderation = params.get("moderation") === "1";
   const note = await getNote(env, id);
   if (!note || (note.hidden && !moderation) || boardMismatch(note, params.get("board"))) return null;
-  const rows = (await env.DB.prepare(`${SELECT} WHERE n.parent_id = ?${moderation ? "" : " AND n.hidden = 0"} ORDER BY n.created_at ASC LIMIT 500`).bind(id).all()).results;
+  const rows = (await env.DB.prepare(`${SELECT} WHERE n.parent_id = ?${moderation ? "" : " AND n.hidden = 0"} ORDER BY n.created_at ASC, n.id ASC LIMIT 500`).bind(id).all()).results;
   return { board: note.board, note, replies: rows.map(shape), limits: LIMITS[note.board] };
 }
 
