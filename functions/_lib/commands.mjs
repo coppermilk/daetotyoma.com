@@ -790,7 +790,8 @@ export const RESOURCES = [
     description: "Откуда берутся данные сетей (воркер social → сборка → страницы), что в фиде каждой сети, история подписчиков и просмотров, инсайты Instagram, Telegram без входа, форматы файлов." },
   { uri: "docs://announce", name: "announce", key: "announce", file: "docs/ANNOUNCE.md", mimeType: "text/markdown", title: "Склейка копий скетча и фид постов",
     description: "Правило, по которому ролики из разных сетей считаются одним скетчем (так считают videos, video и posts_feed), имена коротких ссылок, фид постов о новых роликах." },
-  { uri: "docs://subtitles", name: "subtitles", key: "subtitles", file: "docs/SUBTITLES.md", mimeType: "text/markdown", title: "Субтитры роликов: текст и откуда он берётся",
+  // субтитры — внутренний: описывает NAS и задачу на компьютере Тёмы, на /developers/ не публикуется (AGENTS.md, правило 9)
+  { uri: "docs://subtitles", name: "subtitles", key: "subtitles", file: "docs/SUBTITLES.md", mimeType: "text/markdown", title: "Субтитры роликов: текст и откуда он берётся", internal: true,
     description: "Расшифровки речи всех роликов с таймкодами (data/subtitles/): формат индекса и файлов, как они привязаны к скетчам, откуда берутся (папки FilmCraft → scripts/subtitles.mjs), что считать качеством и дырами, как ими пользуются команды subtitles и video." },
   // Регламент — team://rules (не по схеме docs://<ключ>): так его называют промпты ролей (functions/_lib/team.mjs), регламент и подсказки доски
   { uri: "team://rules", name: "team", key: "team", file: "docs/TEAM.md", mimeType: "text/markdown", title: "Регламент команды", internal: true,

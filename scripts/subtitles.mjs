@@ -26,6 +26,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SOCIAL_URL } from '../shared/site.mjs';
 
 // ---------- параметры нарезки (как в эталоне) ----------
 export const MAX_LINE = 30;       // знаков в строке (вертикальное видео, узкий плеер)
@@ -701,7 +702,7 @@ async function main() {
 
   let overrides = {};
   try { overrides = readJsonFile(path.join(root, 'data', 'subtitles', 'overrides.json')).folders || {}; } catch { overrides = {}; }
-  const feedSource = args.opts.feeds || (fs.existsSync(path.join(root, 'src', 'data', 'youtube.json')) ? path.join(root, 'src', 'data') : (process.env.SOCIAL_FEED_URL || 'https://social.daetotyoma.com'));
+  const feedSource = args.opts.feeds || (fs.existsSync(path.join(root, 'src', 'data', 'youtube.json')) ? path.join(root, 'src', 'data') : SOCIAL_URL);
   const feeds = args.flags.has('no-feeds') ? null : await loadFeeds(feedSource, log);
 
   if (args.flags.has('relink')) {
