@@ -96,7 +96,9 @@ export async function boardAdmin(request, env, url, sub = "") {
     // попадает только настоящая недоступность воркера), пауза роли — 423, всё остальное (правила доски и цепочки) — 400 с текстом
     if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /паузе/.test(r.error) ? 423 : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error ? 502 : 400);
     const n = r.data.note, link = `${origin}${b.base}/${n.id}`;
-    if (fmt === "html") return redirect(backPath ? withMsg(backPath, r.summary) : `${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`);
+    // ответ — назад в тред, к самому ответу (своей страницы у ответа в браузере нет смысла открывать: там нет ни задачи, ни разговора)
+    const page = n.parent_id ? `${b.base}/${n.parent_id}?msg=${encodeURIComponent(r.summary)}#n${n.id}` : `${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`;
+    if (fmt === "html") return redirect(backPath ? withMsg(backPath, r.summary) : page);
     return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });
   };
   if (method === "POST" || method === "PUT") {

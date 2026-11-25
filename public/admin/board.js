@@ -37,6 +37,8 @@
     archive: (id) => `${base}/${id}/archive?back=board`,
     unarchive: (id) => `${base}/${id}/unarchive?back=board`,
     post: `${base}?back=board`,
+    reply: (id) => `${base}/${id}/reply`,
+    thread: (id) => `${base}/${id}`,
   };
   const colName = (id) => cols.find((c) => c.id === id)?.name || id;
   const taskOf = (card) => { try { return JSON.parse(card.dataset.task); } catch { return null; } };
@@ -202,6 +204,55 @@
     openMenu(anchor, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => archiveTask(task, r));
   }
 
+  // ---------- тред задачи в окне: ответы и форма ответа ----------
+  // Тред — корень: у задачи, поставленной ответом в треде, это тред, где её поставили (thread в данных карточки). Ответы читаются тем же
+  // адресом, что у страницы треда (.json), пишутся туда же, куда форма «Ответить» (/<id>/reply); чужой текст — только textContent.
+  function threadBlock(d) {
+    const id = d.thread || d.id;
+    const kinds = cfg.replyKinds || ["note", "report", "question"], names = cfg.kindNames || {};
+    const list = h("ol", { class: "kb-replies", "aria-live": "polite" });
+    const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
+    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос", "aria-label": "Ответ в тред" });
+    const kind = h("select", { "aria-label": "Вид ответа" }, kinds.map((k) => h("option", { value: k }, names[k] || k)));
+    const btn = h("button", { class: "kb-save", type: "button" }, "Ответить");
+    const note = h("p", { class: "kb-err", role: "alert" });
+    const when = (iso) => { try { return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" }); } catch { return ""; } };
+    const item = (n) => h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
+      h("div", { class: "who" }, `#${n.id} · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
+      h("div", { class: "txt" }, n.text));
+    async function load(focusId) {
+      try {
+        const res = await fetch(`${urls.thread(id)}.json`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        const data = await res.json();
+        const replies = Array.isArray(data?.replies) ? data.replies : [];
+        list.replaceChildren(...replies.map(item));
+        count.textContent = replies.length ? `· ответов ${replies.length}` : "· ответов пока нет";
+        const el = focusId ? list.querySelector(`#kb-r${focusId}`) : list.lastElementChild;
+        el?.scrollIntoView?.({ block: "nearest" });
+      } catch { count.textContent = "· ответы не загрузились — открой тред"; }
+    }
+    btn.addEventListener("click", async () => {
+      note.textContent = "";
+      const t = text.value.trim();
+      if (t.length < 3) { note.textContent = "Ответ — от трёх символов."; text.focus(); return; }
+      btn.disabled = true;
+      try {
+        const r = await send(urls.reply(id), form({ text: t, kind: kind.value }));
+        text.value = "";
+        toast(`Ответ #${r.id} записан в тред #${id}`);
+        await load(r.id);
+        refresh(d.id); // число ответов на карточке; окно и набранное в нём остаются
+      } catch (ex) { note.textContent = ex.message || "Не записалось"; }
+      finally { btn.disabled = false; }
+    });
+    load();
+    return h("section", { class: "kb-thread", "aria-label": `Тред #${id}` },
+      h("h3", null, id === d.id ? "Тред" : `Тред #${id}`, count, h("a", { href: urls.thread(id) }, "открыть тред")),
+      list,
+      h("div", { class: "kb-reply" }, text, kind, btn),
+      note);
+  }
+
   // ---------- окно правки / новой задачи ----------
   let opener = null;
   function closeEditor() {
@@ -242,6 +293,7 @@
     const fEst = h("input", { maxlength: "20", placeholder: "2 прогона · 3 ч" });
     fEst.value = patch.estimate ?? d.estimate;
     const err = h("p", { class: "kb-err", role: "alert" }, hint?.error || "");
+    const thread = isNew ? null : threadBlock(d);
     const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
     const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
 
@@ -257,6 +309,7 @@
       h("div", { class: "kb-two" }, fld("Метрика · база · цель", fMetric), fld("Оценка", fEst)),
       h("small", { class: "muted" }, "Работнику обязательны «готово, когда», срок (до 60 дней), метрика и оценка; Тёме — только «готово, когда»."),
       err,
+      thread,
       h("div", { class: "kb-mbtns" },
         isNew ? null : h("button", { class: "linkbtn", type: "button", onclick: (e) => openMenu(e.currentTarget, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => { closeEditor(); archiveTask(d, r); }) }, "в архив"),
         h("button", { class: "kb-btn", type: "button", onclick: closeEditor }, "Отмена"),
