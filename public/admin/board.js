@@ -39,7 +39,11 @@
     post: `${base}?back=board`,
     reply: (id) => `${base}/${id}/reply`,
     thread: (id) => `${base}/${id}`,
+    task: (no) => `${base}/task/${no}`,
   };
+  // номер задачи — свой сквозной ряд №N (#384); без номера — #id, как раньше
+  const lbl = (t) => (t && t.no ? `№${t.no}` : `#${t && t.id}`);
+  const lblOf = (data) => (data && data.task_no ? `№${data.task_no}` : `#${data && data.id}`);
   const colName = (id) => cols.find((c) => c.id === id)?.name || id;
   const taskOf = (card) => { try { return JSON.parse(card.dataset.task); } catch { return null; } };
   const dot = (color, name) => h("span", { class: "kb-dot", style: `--c:${color}`, "aria-hidden": "true" }, [...String(name || "?")][0]?.toUpperCase() || "?");
@@ -171,7 +175,7 @@
     if (!quiet) showHere(task.id, col.id);
     const job = async () => {
       for (const s of steps) await send(urls.status(task.id, s));
-      if (!quiet) toast(`#${task.id} → «${col.name}»`);
+      if (!quiet) toast(`${lbl(task)} → «${col.name}»`);
     };
     return quiet ? job() : go(job, task.id);
   }
@@ -186,19 +190,19 @@
   function pickPriority(task, anchor) {
     openMenu(anchor, [1, 2, 3, 4].map((n) => ({ label: `P${n} · ${cfg.prio[n].label}`, color: cfg.prio[n].color, on: n === task.priority, value: n })), (n) => {
       if (cfg.prio[n].level === task.level) return;
-      quickPlan(task, { level: cfg.prio[n].level }, `#${task.id}: приоритет P${n} · ${cfg.prio[n].label}`);
+      quickPlan(task, { level: cfg.prio[n].level }, `${lbl(task)}: приоритет P${n} · ${cfg.prio[n].label}`);
     });
   }
   function pickAssignee(task, anchor) {
     openMenu(anchor, [...roles.values()].map((r) => ({ label: r.name, color: r.color, on: r.id === task.assignee, value: r.id })), (id) => {
       if (id === task.assignee) return;
-      quickPlan(task, { assignee: id }, `#${task.id}: кому — ${roles.get(id)?.name || id}`);
+      quickPlan(task, { assignee: id }, `${lbl(task)}: кому — ${roles.get(id)?.name || id}`);
     });
   }
   function archiveTask(task, reason) {
     go(async () => {
       await send(urls.archive(task.id), form({ reason }));
-      toast(`#${task.id} в архиве (${reason})`, () => go(async () => { await send(urls.unarchive(task.id)); toast(`#${task.id} вернулась на доску`); }, task.id));
+      toast(`${lbl(task)} в архиве (${reason})`, () => go(async () => { await send(urls.unarchive(task.id)); toast(`${lbl(task)} вернулась на доску`); }, task.id));
     });
   }
   function pickArchive(task, anchor) {
@@ -210,6 +214,8 @@
   // адресом, что у страницы треда (.json), пишутся туда же, куда форма «Ответить» (/<id>/reply); чужой текст — только textContent.
   function threadBlock(d) {
     const id = d.thread || d.id;
+    // тред на странице: корень-задача — по номеру /task/<№>, иначе /<id>; читаем .json по id — тот же тред
+    const threadUrl = d.thread_no ? urls.task(d.thread_no) : urls.thread(id), threadName = d.thread_no ? `№${d.thread_no}` : `#${id}`;
     const kinds = cfg.replyKinds || ["note", "report", "question"], names = cfg.kindNames || {};
     const list = h("ol", { class: "kb-replies", "aria-live": "polite" });
     const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
@@ -220,7 +226,7 @@
     const when = (iso) => { try { return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" }); } catch { return ""; } };
     const item = (n) => h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
       // номер — у задачи; ответ, который не задача, — ссылка «ответ» на якорь в треде (#341), тот же адрес, что на странице треда
-      h("div", { class: "who" }, n.kind === "task" ? h("a", { href: urls.thread(n.id) }, `#${n.id}`) : h("a", { href: `${urls.thread(id)}#r${n.id}` }, "ответ"),
+      h("div", { class: "who" }, n.kind === "task" ? h("a", { href: n.task_no ? urls.task(n.task_no) : urls.thread(n.id) }, n.task_no ? `№${n.task_no}` : `#${n.id}`) : h("a", { href: `${threadUrl}#r${n.id}` }, "ответ"),
         ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
       h("div", { class: "txt" }, n.text));
     async function load(focusId) {
@@ -242,15 +248,15 @@
       try {
         const r = await send(urls.reply(id), form({ text: t, kind: kind.value }));
         text.value = "";
-        toast(`Ответ записан в тред #${id}`);
+        toast(`Ответ записан в тред ${threadName}`);
         await load(r.id);
         refresh(d.id); // число ответов на карточке; окно и набранное в нём остаются
       } catch (ex) { note.textContent = ex.message || "Не записалось"; }
       finally { btn.disabled = false; }
     });
     load();
-    return h("section", { class: "kb-thread", "aria-label": `Тред #${id}` },
-      h("h3", null, id === d.id ? "Тред" : `Тред #${id}`, count, h("a", { href: urls.thread(id) }, "открыть тред")),
+    return h("section", { class: "kb-thread", "aria-label": `Тред ${threadName}` },
+      h("h3", null, id === d.id ? "Тред" : `Тред ${threadName}`, count, h("a", { href: threadUrl }, "открыть тред")),
       list,
       h("div", { class: "kb-reply" }, text, kind, btn),
       note);
@@ -300,8 +306,8 @@
     const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
     const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
 
-    const frm = h("form", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": isNew ? "Новая задача" : `Задача #${d.id}`, novalidate: true },
-      h("h2", null, isNew ? "Новая задача" : `Задача #${d.id}`),
+    const frm = h("form", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": isNew ? "Новая задача" : `Задача ${lbl(d)}`, novalidate: true },
+      h("h2", null, isNew ? "Новая задача" : `Задача ${lbl(d)}`),
       isNew ? fld("Коротко — заголовок карточки", fTitle) : h("div", { class: "kb-fld" }, h("span", null, "Что нужно сделать"), h("div", { class: "ro" }, d.title),
         h("small", null, "Текст задачи записан в доску и не меняется — правятся план, адресат, срок и приоритет. Спор и уточнения — в треде.")),
       isNew ? fld("Подробно (необязательно)", fDetails) : (d.details ? h("div", { class: "kb-fld" }, h("span", null, "Подробно"), h("div", { class: "ro" }, d.details)) : null),
@@ -340,7 +346,7 @@
             if (col && col.id !== "backlog") await moveTo({ id: r.id, status: "open", column: "backlog" }, col.id, true);
             return r;
           });
-          toast(`Создана #${data.id}`);
+          toast(`Создана ${lblOf(data)}`);
         } else {
           const next = { assignee: who, level: fPrio.value, expect: fExpect.value.trim(), due: fDue.value, metric: fMetric.value.trim(), estimate: fEst.value.trim() };
           const was = { ...start, level: baseLevel };
@@ -350,7 +356,7 @@
             if (Object.keys(body).length) await send(urls.plan(d.id), form(body));
             if (col && col.id !== d.column) await moveTo(d, col.id, true);
           }, d.id);
-          toast(`#${d.id} сохранена`);
+          toast(`${lbl(d)} сохранена`);
         }
         closeEditor();
       } catch (ex) {
@@ -476,11 +482,11 @@
       if (/\/archive-done/.test(action)) {
         const ids = data.ids || [];
         toast(`В архив: ${data.archived} из ${data.total}`, ids.length ? () => go(async () => { for (const id of ids) await send(urls.unarchive(id)); toast(`Вернула на доску: ${ids.length}`); }) : null);
-      } else if (/\/status\//.test(action)) toast(`#${data.id}: переведена`);
-      else if (/\/unarchive/.test(action)) toast(`#${data.id}: вернулась из архива`);
-      else if (/\/archive/.test(action)) toast(`#${data.id}: в архиве`);
-      else if (/\/plan/.test(action)) toast(`#${data.id}: план обновлён`);
-      else toast(`Записано: #${data.id}`);
+      } else if (/\/status\//.test(action)) toast(`${lblOf(data)}: переведена`);
+      else if (/\/unarchive/.test(action)) toast(`${lblOf(data)}: вернулась из архива`);
+      else if (/\/archive/.test(action)) toast(`${lblOf(data)}: в архиве`);
+      else if (/\/plan/.test(action)) toast(`${lblOf(data)}: план обновлён`);
+      else toast(`Записано: ${lblOf(data)}`);
       if (f.hasAttribute("data-reset")) { f.reset(); f.closest("details")?.removeAttribute("open"); }
     });
   });

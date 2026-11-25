@@ -115,7 +115,7 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.ok(!html.includes('/dashboard/public') && !html.includes('X-Board-Key'), 'публичной доски и ключа нет');
   const txt = boardTxt({ data });
   assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · открыта') && txt.includes('→ marketer') && txt.includes('(человек)'));
-  assert.ok(boardMd({ data }).includes('**#1**'));
+  assert.ok(boardMd({ data }).includes('**[#1](https://daetotyoma.com/admin/dashboard/1)**'));
   // у задачи везде написано, кому она и от кого (подпись сервера по роли): в треде, в тексте и в Markdown для агентов
   const sub = { ...TASK, id: 111, parent_id: 110, author: 'директор', assignee: 'marketer', status: 'open' };
   const page = boardHtml({ thread: { note: sub, replies: [] }, roles: ROLES });
@@ -272,10 +272,10 @@ test('адреса заметок: задача-ответ — свой адре
   const html = boardHtml({ thread: { note: ROOT, replies: [subTask, reply] }, roles: ROLES });
   assert.ok(html.includes('id="r339"') && html.includes('<a href="/admin/dashboard/331#r339">ответ</a>') && !html.includes('>#339</a> ·'), 'у ответа якорь и ссылка «ответ» вместо номера');
   assert.ok(html.includes('id="n341"') && html.includes('<a href="/admin/dashboard/341">#341</a> ·'), 'у задачи-ответа номер и свой адрес');
-  assert.ok(html.includes('см. <a href="/admin/dashboard/341">#341</a> и <a href="/admin/dashboard/331#r339">#339</a>'), '#NNN в тексте — по тому же правилу');
+  assert.ok(html.includes('см. <a href="/admin/dashboard/341" title="#341">#341</a> и <a href="/admin/dashboard/331#r339" title="#339">ответ</a>'), '#NNN в тексте — по тому же правилу: ответ — ссылкой «ответ»');
   assert.equal(linkify('#339', '/admin/dashboard'), '<a href="/admin/dashboard/339">#339</a>', 'чужой номер — на /<id>, там 302');
   assert.ok(boardAtom({ data: { notes: [ROOT, subTask, reply] } }).includes('<link href="https://daetotyoma.com/admin/dashboard/331#r339"/>') && boardAtom({ data: { notes: [subTask] } }).includes('<link href="https://daetotyoma.com/admin/dashboard/341"/>'), 'Atom — те же адреса');
-  assert.ok(boardMd({ data: { notes: [{ ...reply, replies: 0 }, { ...ROOT, replies: 2 }] } }).includes('[2 отв.](https://daetotyoma.com/admin/dashboard/331)'));
+  assert.ok(boardMd({ data: { notes: [{ ...reply, replies: 0 }, { ...ROOT, replies: 2 }] } }).includes('**[#331](https://daetotyoma.com/admin/dashboard/331)** заметка · @директор') && boardMd({ data: { notes: [reply] } }).includes('**[ответ](https://daetotyoma.com/admin/dashboard/331#r339)**'));
 });
 
 test('старый адрес ответа в браузере — 302 к якорю в треде; задача и машины — как раньше', async (t) => {

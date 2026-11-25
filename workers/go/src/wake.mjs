@@ -113,7 +113,7 @@ export function eventsFor(ev, byId) {
     const key = `${role}|${event}|${about.id}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ role, event, note: about.id, from: actor, urgent: about.level === "urgent" });
+    out.push({ role, event, note: about.id, ...(about.task_no ? { no: about.task_no } : {}), from: actor, urgent: about.level === "urgent" });
   };
   const isTask = (x) => x?.kind === "task";
   if (action === "create") {
@@ -261,7 +261,7 @@ export function wakeAfter(ctx, env, info) {
     const roles = await listRoles(env), byId = new Map(roles.map((r) => [r.id, r]));
     const actor = action === "create" ? note.role : String(body?.actor_id ?? "").trim().toLowerCase() || null;
     let root = null;
-    if (action === "create" && note.parent_id) root = (await env.DB.prepare("SELECT id, kind, role, assignee, level FROM board_notes WHERE id = ?").bind(note.parent_id).first()) || null;
+    if (action === "create" && note.parent_id) root = (await env.DB.prepare("SELECT id, kind, role, assignee, level, task_no FROM board_notes WHERE id = ?").bind(note.parent_id).first()) || null;
     const events = eventsFor({ action, note, root, actor, prev: result.body.from, assigneeGiven: !!body?.assignee }, byId);
     await dispatch(env, events, { roles, byId });
   })().catch(() => {}));
@@ -275,13 +275,14 @@ export async function sweep(env, o = {}) {
     if (!wakeEnabled(env) && !o.force) return [];
     const now = o.now ?? Date.now(), store = o.store || d1Store(env);
     const roles = o.roles || (await listRoles(env)), byId = new Map(roles.map((r) => [r.id, r]));
-    const tasks = o.tasks || (await env.DB.prepare("SELECT id, role, assignee, status, due, level, updated_at FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL AND status IN ('open','doing','rejected','done')").all()).results;
+    const tasks = o.tasks || (await env.DB.prepare("SELECT id, role, assignee, status, due, level, updated_at, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL AND status IN ('open','doing','rejected','done')").all()).results;
     const today = viennaDate(now), found = [];
     for (const t of tasks) {
       const idle = now - Date.parse(t.updated_at), urgent = t.level === "urgent";
-      if (t.status === "done" && idle > POLICY.waitingReviewMs) found.push({ role: acceptorOf(byId, t), event: "waiting_review", note: t.id, urgent });
-      if (t.status === "doing" && idle > POLICY.stuckMs) { found.push({ role: t.assignee, event: "stuck", note: t.id, urgent }); found.push({ role: acceptorOf(byId, t), event: "stuck", note: t.id, urgent }); }
-      if (t.status !== "done" && t.due && t.due < today) found.push({ role: t.assignee, event: "overdue", note: t.id, urgent });
+      const no = t.task_no ? { no: t.task_no } : {}; // номер задачи №N для ссылки сигнала (#384)
+      if (t.status === "done" && idle > POLICY.waitingReviewMs) found.push({ role: acceptorOf(byId, t), event: "waiting_review", note: t.id, ...no, urgent });
+      if (t.status === "doing" && idle > POLICY.stuckMs) { found.push({ role: t.assignee, event: "stuck", note: t.id, ...no, urgent }); found.push({ role: acceptorOf(byId, t), event: "stuck", note: t.id, ...no, urgent }); }
+      if (t.status !== "done" && t.due && t.due < today) found.push({ role: t.assignee, event: "overdue", note: t.id, ...no, urgent });
     }
     const events = [];
     for (const e of found) {

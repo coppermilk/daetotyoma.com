@@ -353,7 +353,7 @@ test('воркер недоступен: страница доски откры�
 test('ответы в задаче: из окна задачи и со страницы треда — в тред, назад к ответу; у задачи из треда — тред, где её поставили', async () => {
   const root = task({ status: 'open' }), sub = task({ parent_id: root.id });
   const html = kanbanInner({ k: kanban([root, sub], { now: NOW, roles: ROLES }), roles: ROLES });
-  assert.ok(html.includes(`&quot;thread&quot;:${root.id},&quot;replies&quot;:0}" draggable`), 'окно задачи знает свой тред');
+  assert.ok(html.includes(`&quot;thread&quot;:${root.id},&quot;replies&quot;:0,&quot;no&quot;:null,&quot;thread_no&quot;:null}" draggable`), 'окно задачи знает свой тред');
   assert.equal(html.split(`&quot;thread&quot;:${root.id},`).length - 1, 2, 'и у задачи из треда это тред, где её поставили');
   const cfg = boardConfig({ roles: ROLES });
   assert.deepEqual(cfg.replyKinds, ['note', 'idea', 'report', 'question'], 'ответом задачу не поставить: без исполнителя она не записалась бы');

@@ -7,7 +7,7 @@
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
 import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
-import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom, isReply, noteHref } from "./board.mjs";
+import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom, isReply, noteHref, taskNo, taskHref } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH } from "./kanban.mjs";
@@ -51,7 +51,16 @@ export async function boardAdmin(request, env, url, sub = "") {
   if (!["GET", "HEAD", "POST", "PUT"].includes(method)) return respond(JSON.stringify({ error: "method" }), "json", { status: 405 });
   const ctx = context(env, request, { actor: "admin" });
   const origin = url.origin, fmt = prefers(request, url);
-  const s = (sub || "").replace(/\/+$/, "").replace(/\.(json|txt|md)$/, "");
+  let s = (sub || "").replace(/\/+$/, "").replace(/\.(json|txt|md)$/, "");
+  // Задача по номеру (#384): /task/<№> — её тред (страница и форматы), /task/<№>/<действие> — то же, что /<id>/<действие>
+  const byNo = s.match(/^\/task\/(\d{1,9})(\/.*)?$/);
+  let numbered = null;
+  if (byNo) {
+    const r = await run("board", ctx, { no: Number(byNo[1]) });
+    if (!(r.ok && r.data?.note)) return fmt === "html" ? redirect(withMsg(b.base, "Нет задачи с таким номером")) : respond(JSON.stringify({ ok: false, error: "Нет задачи с таким номером" }, null, 1), "json", { status: 404 });
+    if (byNo[2]) s = `/${r.data.note.id}${byNo[2]}`;
+    else numbered = r.data;
+  }
   const m = s.match(/^\/(\d+)(?:\/(up|down|unvote|reply|status|plan|archive|unarchive)(?:\/([a-z]+))?)?$/);
   const id = m ? Number(m[1]) : 0, action = m?.[2] || null;
   const backKey = url.searchParams.get("back"), backPath = Object.hasOwn(BACK, backKey) ? `${b.base}${BACK[backKey]}` : null;
@@ -99,8 +108,8 @@ export async function boardAdmin(request, env, url, sub = "") {
       // Ошибку воркера показываем на самой странице: редирект на себя зациклился бы
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
-      if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also }), base: b.base, roles, error });
+      if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error, refs: r.ok ? r.data.refs : null }); title = `${b.title} · архив`; }
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };
@@ -110,9 +119,9 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /паузе/.test(r.error) ? 423 : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error ? 502 : 400);
     const n = r.data.note, link = `${origin}${noteHref(b.base, n)}`;
     // ответ — назад в тред, к самому ответу (своей страницы у ответа нет, #341); задача, поставленная в треде, — тоже к ней в треде
-    const page = n.parent_id ? `${b.base}/${n.parent_id}?msg=${encodeURIComponent(r.summary)}#${isReply(n) ? "r" : "n"}${n.id}` : `${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`;
+    const page = n.parent_id ? `${b.base}/${n.parent_id}?msg=${encodeURIComponent(r.summary)}#${isReply(n) ? "r" : "n"}${n.id}` : `${noteHref(b.base, n)}?msg=${encodeURIComponent(r.summary)}`;
     if (fmt === "html") return redirect(backPath ? withMsg(backPath, r.summary) : page);
-    return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });
+    return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, task_no: n.task_no ?? null, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });
   };
   if (method === "POST" || method === "PUT") {
     const foreign = foreignForm(request, url);
@@ -222,10 +231,13 @@ export async function boardAdmin(request, env, url, sub = "") {
   }
 
   // Чтение: тред или список
+  if (numbered) return render(numbered, numbered);
   if (id) {
     const r = await run("board", ctx, { id });
     // старый адрес ответа (не задачи) в браузере — 302 к якорю в треде (#341): своей страницы у ответа нет, данные в D1 те же
     if (r.ok && r.data?.note && fmt === "html" && isReply(r.data.note)) return new Response(null, { status: 302, headers: { Location: noteHref(b.base, r.data.note), "Cache-Control": "no-store", ...BASE } });
+    // старый адрес задачи /<id> в браузере — 302 на её номер /task/<№> (#384), с тем же ?msg=; якорь браузер сохранит сам
+    if (r.ok && r.data?.note && fmt === "html" && taskNo(r.data.note)) return new Response(null, { status: 302, headers: { Location: `${taskHref(b.base, taskNo(r.data.note))}${url.search}`, "Cache-Control": "no-store", ...BASE } });
     if (r.ok && r.data?.note) return render(r.data, r.data);
     // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
     return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);

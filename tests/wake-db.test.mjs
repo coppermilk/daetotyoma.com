@@ -59,7 +59,7 @@ test('цепочка на настоящей базе: поставили → с
     let r = await createNote(env, body, CLIENT('ceo')); assert.equal(r.status, 201, r.body.error);
     wakeAfter(t.ctx, env, { action: 'create', body, result: r }); await t.settle();
     assert.deepEqual(woken(t.calls), ['dir000']);
-    assert.match(t.calls[0].body.text, new RegExp(`#${r.body.note.id} · `));
+    assert.match(t.calls[0].body.text, new RegExp(`№${r.body.note.task_no} · https://daetotyoma.com/admin/dashboard/task/${r.body.note.task_no}`), 'задача — своим номером №N и адресом /task/N (#384)');
     assert.doesNotMatch(t.calls[0].body.text, /телеграм-канал/, 'текста заметки в запуске нет');
     const lead = r.body.note;
     // тимлид → работнику
