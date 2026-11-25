@@ -25,6 +25,10 @@ export const WAKE_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_wakes (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, event TEXT NOT NULL, note_id INTEGER,
     at INTEGER NOT NULL, state TEXT NOT NULL, http INTEGER, detail TEXT NOT NULL DEFAULT '')`,
   "CREATE INDEX IF NOT EXISTS board_wakes_role_at ON board_wakes (role, at)",
+  // Окна по времени без роли — по индексу, а не проходом по всему журналу (tests/setup/d1-guard.mjs): потолок на всех, табель
+  // и «отложенное» — по состоянию и времени, уборка старого — по времени
+  "CREATE INDEX IF NOT EXISTS board_wakes_state_at ON board_wakes (state, at)",
+  "CREATE INDEX IF NOT EXISTS board_wakes_at ON board_wakes (at)",
 ];
 
 const TZ = "Europe/Vienna";
@@ -158,7 +162,7 @@ export function d1Store(env) {
     record: async (r) => { await db.prepare("INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.http ?? null, r.detail || "").run(); },
     pendingSince: async (since) => new Map((await db.prepare("SELECT role, MAX(at) AS t FROM board_wakes WHERE state = 'deferred' AND at >= ? GROUP BY role").bind(since).all()).results.map((x) => [x.role, x.t])),
     lastSentAll: async (since) => new Map((await db.prepare("SELECT role, MAX(at) AS t FROM board_wakes WHERE state IN ('sent','dry') AND at >= ? GROUP BY role").bind(since).all()).results.map((x) => [x.role, x.t])),
-    recent: async (n = 50) => (await db.prepare("SELECT role, event, note_id, at, state, http, detail FROM board_wakes ORDER BY id DESC LIMIT ?").bind(n).all()).results,
+    recent: async (n = 50) => (await db.prepare("SELECT role, event, note_id, at, state, http, detail FROM board_wakes /* scan: с конца по id, LIMIT читает n строк */ ORDER BY id DESC LIMIT ?").bind(n).all()).results,
     prune: async (before) => { await db.prepare("DELETE FROM board_wakes WHERE at < ?").bind(before).run(); },
   };
 }

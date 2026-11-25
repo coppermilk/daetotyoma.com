@@ -1,0 +1,14 @@
+{
+ "auth_fail": ["ip", "n", "until", "at"],
+ "board_notes": ["id", "board", "parent_id", "kind", "status", "author", "text", "tags", "assignee", "done_by", "approved_by", "source", "voter", "ref", "ups", "downs", "hidden", "country", "created_at", "updated_at"],
+ "board_votes": ["note_id", "voter", "dir", "created_at"],
+ "board_wakes": ["id", "role", "event", "note_id", "at", "state", "http", "detail"],
+ "clicks": ["id", "ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"],
+ "events": ["id", "ts", "visitor", "host", "path", "type", "target", "url", "value", "ref", "country", "device", "os", "browser", "session", "campaign", "app", "city", "region", "tz", "lang", "screen"],
+ "links": ["slug", "url", "note", "created_at", "source"],
+ "meta": ["k", "v"],
+ "team_depts": ["id", "name", "note", "sort", "created_at", "updated_at"],
+ "team_roles": ["id", "name", "kind", "reports_to", "zone", "metric", "schedule", "token_hash", "state", "paused_at", "paused_by", "pause_note", "created_at", "updated_at"],
+ "traffic_days": ["date", "zone", "rum", "fetched_at"],
+ "versions": ["id", "project", "host", "event", "ok", "commit_sha", "prev_commit", "image", "version", "branch", "message", "details", "started_at", "finished_at", "reported_at", "client_ip"]
+}
