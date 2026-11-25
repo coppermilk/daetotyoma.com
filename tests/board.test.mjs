@@ -120,6 +120,7 @@ test('рендеры: чужой текст экранирован, роль и 
   const page = boardHtml({ thread: { note: sub, replies: [] }, roles: ROLES });
   assert.ok(page.includes('от @директор') && page.includes('кому → маркетолог') && page.includes('поставлена в треде <a href="/admin/dashboard/110">#110</a>'), 'кому, от кого и откуда');
   assert.ok(boardTxt({ data: { notes: [sub] } }).includes('от @директор · 2026-11-23 10:00 UTC · кому → marketer'));
+  assert.ok(page.includes('<select name="kind"><option value="note">') && !page.includes('<option value="task">задача</option>'), 'в форме ответа нет вида «задача»: без исполнителя ответ не записался бы');
   assert.ok(boardMd({ data: { notes: [sub] } }).includes('от @директор · кому → marketer'));
   assert.ok(!html.includes('от @админ'), 'у заметки, которая не задача, «от» не пишется');
   const atom = boardAtom({ data });

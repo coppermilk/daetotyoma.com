@@ -212,7 +212,7 @@ function fakeGo(notes) {
       const arch = u.searchParams.get('archived') === '1', status = u.searchParams.get('status');
       return json({ board: 'admin', notes: notes.filter((n) => n.archived === arch && (!status || n.status === status)), next: null });
     }
-    if (method === 'POST' && u.pathname === '/api/board') { const n = task({ text: body.text, assignee: body.assignee }); notes.push(n); return json({ note: n }, 201); }
+    if (method === 'POST' && u.pathname === '/api/board') { const n = task({ text: body.text, assignee: body.assignee, ...(body.kind && body.kind !== 'task' ? { kind: body.kind, status: null } : {}), parent_id: body.parent || null }); notes.push(n); return json({ note: n }, 201); }
     const m = u.pathname.match(/^\/api\/board\/(\d+)\/(status|archive|plan)$/);
     if (m && method === 'POST') {
       const n = notes.find((x) => x.id === Number(m[1]));
@@ -344,6 +344,31 @@ test('воркер недоступен: страница доски откры�
     const html = await res.text();
     assert.ok(html.includes('Доска не получена') && html.includes('id="kb"'));
   } finally { globalThis.fetch = real; }
+});
+
+test('ответы в задаче: из окна задачи и со страницы треда — в тред, назад к ответу; у задачи из треда — тред, где её поставили', async () => {
+  const root = task({ status: 'open' }), sub = task({ parent_id: root.id });
+  const html = kanbanInner({ k: kanban([root, sub], { now: NOW, roles: ROLES }), roles: ROLES });
+  assert.ok(html.includes(`&quot;thread&quot;:${root.id},&quot;replies&quot;:0}" draggable`), 'окно задачи знает свой тред');
+  assert.equal(html.split(`&quot;thread&quot;:${root.id},`).length - 1, 2, 'и у задачи из треда это тред, где её поставили');
+  const cfg = boardConfig({ roles: ROLES });
+  assert.deepEqual(cfg.replyKinds, ['note', 'idea', 'report', 'question'], 'ответом задачу не поставить: без исполнителя она не записалась бы');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('reply: (id) => `${base}/${id}/reply`') && js.includes('.json`') && js.includes('"Ответить"'), 'окно читает тред тем же адресом и пишет туда же, что форма');
+  assert.ok(!/innerHTML\s*=\s*[^n]/.test(js.replace('root.innerHTML = next.innerHTML', '')), 'чужой текст ответов — не через innerHTML');
+
+  const notes = [root];
+  await withBoard(notes, async ({ post, calls }) => {
+    const r = await post(`/${root.id}/reply`, { text: 'уточнение от Тёмы', kind: 'note' });
+    const id = notes.at(-1).id;
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get('location'), `/admin/dashboard/${root.id}?msg=${encodeURIComponent(`Записано: #${id}`)}#n${id}`, 'назад в тред, к ответу, а не на страницу самого ответа');
+    const sent = calls.find((c) => c.method === 'POST' && c.path === '/api/board');
+    assert.deepEqual([sent.body.parent, sent.body.kind, sent.body.actor_id], [root.id, 'note', 'admin']);
+    const fromJs = await post(`/${root.id}/reply`, { text: 'из окна задачи', kind: 'report' }, { accept: 'application/json' });
+    const data = await fromJs.json();
+    assert.deepEqual([fromJs.status, data.ok, data.note.parent_id, data.note.kind], [201, true, root.id, 'report'], 'окно задачи получает JSON с номером ответа');
+  });
 });
 
 test('скрипт доски: внешний файл, роутер отдаёт его после пароля, на чужие адреса не ходит, ничего не исполняет из строк', () => {

@@ -154,12 +154,14 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
 }
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
+/** Виды ответа из браузера: задача без исполнителя и плана не записалась бы — новые задачи ставятся на доске («+ Задача»). */
+export const REPLY_KINDS = KINDS.filter((k) => k !== "task");
 /** Форма ответа в треде: отчёт с числами, вопрос, решение. Новые задачи ставятся на доске («+ Задача»), а не здесь. */
 function writeForm(b, { parent }) {
   return `<form method="post" action="${b.base}/${parent}/reply" class="card write">
 <h2 class="first">Ответить</h2>
 <label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="отчёт с числами, вопрос, решение…"></textarea></label>
-<div class="row"><label>Вид<select name="kind">${KINDS.map((k) => `<option value="${k}">${KIND_NAMES[k]}</option>`).join("")}</select></label>
+<div class="row"><label>Вид<select name="kind">${REPLY_KINDS.map((k) => `<option value="${k}">${KIND_NAMES[k]}</option>`).join("")}</select></label>
 <label>Теги<input name="tags" placeholder="рост, seo, tiktok"></label></div>
 <div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов</span></div></form>`;
 }
