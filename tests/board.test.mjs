@@ -115,6 +115,14 @@ test('рендеры: чужой текст экранирован, роль и 
   const txt = boardTxt({ data });
   assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · открыта') && txt.includes('→ marketer') && txt.includes('(человек)'));
   assert.ok(boardMd({ data }).includes('**#1**'));
+  // у задачи везде написано, кому она и от кого (подпись сервера по роли): в треде, в тексте и в Markdown для агентов
+  const sub = { ...TASK, id: 111, parent_id: 110, author: 'директор', assignee: 'marketer', status: 'open' };
+  const page = boardHtml({ thread: { note: sub, replies: [] }, roles: ROLES });
+  assert.ok(page.includes('от @директор') && page.includes('кому → маркетолог') && page.includes('поставлена в треде <a href="/admin/dashboard/110">#110</a>'), 'кому, от кого и откуда');
+  assert.ok(boardTxt({ data: { notes: [sub] } }).includes('от @директор · 2026-11-23 10:00 UTC · кому → marketer'));
+  assert.ok(page.includes('<select name="kind"><option value="note">') && !page.includes('<option value="task">задача</option>'), 'в форме ответа нет вида «задача»: без исполнителя ответ не записался бы');
+  assert.ok(boardMd({ data: { notes: [sub] } }).includes('от @директор · кому → marketer'));
+  assert.ok(!html.includes('от @админ'), 'у заметки, которая не задача, «от» не пишется');
   const atom = boardAtom({ data });
   assert.ok(atom.startsWith('<?xml') && atom.includes('<entry><id>tag:daetotyoma.com,2026:board:1</id>') && atom.includes('&lt;script&gt;'));
   assert.ok(helpText().includes('team://rules') && !helpText().includes('hook'));

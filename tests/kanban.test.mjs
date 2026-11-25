@@ -123,6 +123,16 @@ test('кнопки перехода — подмножество машины п
   assert.deepEqual(route('rejected', 'done'), ['open', 'done']);
 });
 
+test('карточка задачи, поставленной в треде: от кого, кому и ссылка на тред (#110 → #111)', () => {
+  const sub = task({ parent_id: 110, author: 'директор', role: 'director', assignee: 'marketer' });
+  const k = kanban([sub, task({ author: '', role: 'admin' })], { now: NOW, roles: ROLES });
+  assert.deepEqual([k.columns[0].cards[0].from, k.columns[0].cards[0].parent], ['директор', 110]);
+  assert.equal(k.columns[0].cards[1].from, 'Тёма', 'без подписи — имя роли автора');
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.ok(html.includes('от директор →') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'));
+  assert.equal(html.split('>по #').length - 1, 1, 'у корневой задачи ссылки на тред нет');
+});
+
 test('рендер: заголовок и подробности раздельно, чужой текст экранирован, нет скриптов и обработчиков, формы возвращают на доску', () => {
   const t = task({ text: 'ЧТО: <b>пост</b>\nЗАЧЕМ: см. #7 <script>alert(1)</script>', expect: 'вышел', due: '2026-11-22', returns: 2, replies: 3 });
   const bare = task({ text: 'ЧТО: без подробностей' });
@@ -135,6 +145,7 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('data-who="marketer"') && html.includes('kb-dot'), 'чипы исполнителей с цветной меткой');
   assert.ok(/<summary class="kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*">[^<]*<[^>]*>[^<]*<\/[^>]*>маркетолог<\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('style="--c:#3fb950"'), 'маркетолог — зелёный, как в образце');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор">от директор →</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
@@ -201,7 +212,7 @@ function fakeGo(notes) {
       const arch = u.searchParams.get('archived') === '1', status = u.searchParams.get('status');
       return json({ board: 'admin', notes: notes.filter((n) => n.archived === arch && (!status || n.status === status)), next: null });
     }
-    if (method === 'POST' && u.pathname === '/api/board') { const n = task({ text: body.text, assignee: body.assignee }); notes.push(n); return json({ note: n }, 201); }
+    if (method === 'POST' && u.pathname === '/api/board') { const n = task({ text: body.text, assignee: body.assignee, ...(body.kind && body.kind !== 'task' ? { kind: body.kind, status: null } : {}), parent_id: body.parent || null }); notes.push(n); return json({ note: n }, 201); }
     const m = u.pathname.match(/^\/api\/board\/(\d+)\/(status|archive|plan)$/);
     if (m && method === 'POST') {
       const n = notes.find((x) => x.id === Number(m[1]));
@@ -333,6 +344,31 @@ test('воркер недоступен: страница доски откры�
     const html = await res.text();
     assert.ok(html.includes('Доска не получена') && html.includes('id="kb"'));
   } finally { globalThis.fetch = real; }
+});
+
+test('ответы в задаче: из окна задачи и со страницы треда — в тред, назад к ответу; у задачи из треда — тред, где её поставили', async () => {
+  const root = task({ status: 'open' }), sub = task({ parent_id: root.id });
+  const html = kanbanInner({ k: kanban([root, sub], { now: NOW, roles: ROLES }), roles: ROLES });
+  assert.ok(html.includes(`&quot;thread&quot;:${root.id},&quot;replies&quot;:0}" draggable`), 'окно задачи знает свой тред');
+  assert.equal(html.split(`&quot;thread&quot;:${root.id},`).length - 1, 2, 'и у задачи из треда это тред, где её поставили');
+  const cfg = boardConfig({ roles: ROLES });
+  assert.deepEqual(cfg.replyKinds, ['note', 'idea', 'report', 'question'], 'ответом задачу не поставить: без исполнителя она не записалась бы');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('reply: (id) => `${base}/${id}/reply`') && js.includes('.json`') && js.includes('"Ответить"'), 'окно читает тред тем же адресом и пишет туда же, что форма');
+  assert.ok(!/innerHTML\s*=\s*[^n]/.test(js.replace('root.innerHTML = next.innerHTML', '')), 'чужой текст ответов — не через innerHTML');
+
+  const notes = [root];
+  await withBoard(notes, async ({ post, calls }) => {
+    const r = await post(`/${root.id}/reply`, { text: 'уточнение от Тёмы', kind: 'note' });
+    const id = notes.at(-1).id;
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get('location'), `/admin/dashboard/${root.id}?msg=${encodeURIComponent(`Записано: #${id}`)}#n${id}`, 'назад в тред, к ответу, а не на страницу самого ответа');
+    const sent = calls.find((c) => c.method === 'POST' && c.path === '/api/board');
+    assert.deepEqual([sent.body.parent, sent.body.kind, sent.body.actor_id], [root.id, 'note', 'admin']);
+    const fromJs = await post(`/${root.id}/reply`, { text: 'из окна задачи', kind: 'report' }, { accept: 'application/json' });
+    const data = await fromJs.json();
+    assert.deepEqual([fromJs.status, data.ok, data.note.parent_id, data.note.kind], [201, true, root.id, 'report'], 'окно задачи получает JSON с номером ответа');
+  });
 });
 
 test('скрипт доски: внешний файл, роутер отдаёт его после пароля, на чужие адреса не ходит, ничего не исполняет из строк', () => {
