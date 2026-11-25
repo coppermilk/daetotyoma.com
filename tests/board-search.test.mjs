@@ -113,7 +113,7 @@ test('канбан: строка поиска сохраняет фильтры,
   assert.ok(html.includes('href="/admin/dashboard?q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск');
   assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 3 — <a href="#kb-also">'));
   assert.ok(html.includes('<span class="arch">в архиве: дубль &lt;#90&gt;</span>'), 'причина архива видна и экранирована');
-  assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#n120">#120</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· <span class="arch">в архиве: без причины</span>'));
+  assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#r120">ответ</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· <span class="arch">в архиве: без причины</span>'));
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
   const none = kanbanInner({ k: kanban([], { roles: ROLES, q: 'нет такого' }), roles: ROLES });
   assert.ok(none.includes('Ничего не нашлось.') && !none.includes('kb-also'));
@@ -138,6 +138,6 @@ test('страница доски с ?q= просит у воркера найд
     const html = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html', 'sec-fetch-site': 'same-origin' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '')).text();
     assert.ok(asked.some((a) => a.includes('kind=task') && a.includes('q=%D0%B1%D0%B0%D0%BD%D0%BA')), 'задачи доски — с поиском');
     assert.ok(asked.some((a) => !a.includes('kind=') && a.includes('archived=all') && a.includes('q=')), 'и всё остальное найденное — с архивом');
-    assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 1') && html.includes('href="/admin/dashboard/110#n120">#120</a>'), 'задача на доске не дублируется внизу');
+    assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 1') && html.includes('href="/admin/dashboard/110#r120">ответ</a>'), 'задача на доске не дублируется внизу');
   } finally { globalThis.fetch = real; }
 });

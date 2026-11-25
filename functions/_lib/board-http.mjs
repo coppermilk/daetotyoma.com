@@ -7,7 +7,7 @@
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
 import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
-import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
+import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom, isReply, noteHref } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH } from "./kanban.mjs";
@@ -108,9 +108,9 @@ export async function boardAdmin(request, env, url, sub = "") {
     // Статус ответа: лимит — 429, не ответил сам воркер — 502 (Cloudflare подменяет тело 502 своим «error code: 502», поэтому туда
     // попадает только настоящая недоступность воркера), пауза роли — 423, всё остальное (правила доски и цепочки) — 400 с текстом
     if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /паузе/.test(r.error) ? 423 : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error ? 502 : 400);
-    const n = r.data.note, link = `${origin}${b.base}/${n.id}`;
-    // ответ — назад в тред, к самому ответу (своей страницы у ответа в браузере нет смысла открывать: там нет ни задачи, ни разговора)
-    const page = n.parent_id ? `${b.base}/${n.parent_id}?msg=${encodeURIComponent(r.summary)}#n${n.id}` : `${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`;
+    const n = r.data.note, link = `${origin}${noteHref(b.base, n)}`;
+    // ответ — назад в тред, к самому ответу (своей страницы у ответа нет, #341); задача, поставленная в треде, — тоже к ней в треде
+    const page = n.parent_id ? `${b.base}/${n.parent_id}?msg=${encodeURIComponent(r.summary)}#${isReply(n) ? "r" : "n"}${n.id}` : `${b.base}/${n.id}?msg=${encodeURIComponent(r.summary)}`;
     if (fmt === "html") return redirect(backPath ? withMsg(backPath, r.summary) : page);
     return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });
   };
@@ -224,6 +224,8 @@ export async function boardAdmin(request, env, url, sub = "") {
   // Чтение: тред или список
   if (id) {
     const r = await run("board", ctx, { id });
+    // старый адрес ответа (не задачи) в браузере — 302 к якорю в треде (#341): своей страницы у ответа нет, данные в D1 те же
+    if (r.ok && r.data?.note && fmt === "html" && isReply(r.data.note)) return new Response(null, { status: 302, headers: { Location: noteHref(b.base, r.data.note), "Cache-Control": "no-store", ...BASE } });
     if (r.ok && r.data?.note) return render(r.data, r.data);
     // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
     return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);

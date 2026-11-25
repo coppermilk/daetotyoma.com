@@ -366,7 +366,7 @@ test('ответы в задаче: из окна задачи и со стра�
     const r = await post(`/${root.id}/reply`, { text: 'уточнение от Тёмы', kind: 'note' });
     const id = notes.at(-1).id;
     assert.equal(r.status, 303);
-    assert.equal(r.headers.get('location'), `/admin/dashboard/${root.id}?msg=${encodeURIComponent(`Записано: #${id}`)}#n${id}`, 'назад в тред, к ответу, а не на страницу самого ответа');
+    assert.equal(r.headers.get('location'), `/admin/dashboard/${root.id}?msg=${encodeURIComponent(`Записано: #${id}`)}#r${id}`, 'назад в тред, к якорю ответа, а не на страницу самого ответа');
     const sent = calls.find((c) => c.method === 'POST' && c.path === '/api/board');
     assert.deepEqual([sent.body.parent, sent.body.kind, sent.body.actor_id], [root.id, 'note', 'admin']);
     const fromJs = await post(`/${root.id}/reply`, { text: 'из окна задачи', kind: 'report' }, { accept: 'application/json' });
