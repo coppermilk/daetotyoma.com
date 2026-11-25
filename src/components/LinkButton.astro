@@ -1,17 +1,21 @@
 ---
 import Icon from './Icon.astro';
-/** Кнопка-ссылка со страницы «Ссылки»: иконка, название и строка под ним; первая — тёмная. */
+/**
+ * Кнопка-ссылка со страницы «Ссылки»: иконка, название и строка под ним. brand — цвет сети из tokens.css (ТЗ #242):
+ * фон сети, белый текст, рамка остаётся; accent — своя кнопка с красной рамкой; без brand — белая.
+ */
+type Brand = 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'letterboxd' | 'accent';
 interface Props {
   href: string;
   icon: 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'mail' | 'film' | 'globe';
   title: string;
-  dark?: boolean;
+  brand?: Brand;
   external?: boolean;
   referrerpolicy?: astroHTML.JSX.AnchorHTMLAttributes['referrerpolicy'];
 }
-const { href, icon, title, dark = false, external = false, ...rest } = Astro.props;
+const { href, icon, title, brand, external = false, ...rest } = Astro.props;
 ---
-<a href={href} class:list={['link', { dark }]} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined} {...rest}>
+<a href={href} class:list={['link', brand && `brand-${brand}`]} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined} {...rest}>
   <Icon name={icon} />
   <span class="text">
     <span class="title">{title}</span>
@@ -32,10 +36,23 @@ const { href, icon, title, dark = false, external = false, ...rest } = Astro.pro
     color: var(--ink);
     border: 2px solid var(--ink);
     text-decoration: none;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
   }
-  .link.dark { background: var(--ink); color: var(--white); }
+  .brand-tiktok { background: var(--tiktok); color: var(--white); box-shadow: -3px -3px 0 var(--tiktok-cyan), 3px 3px 0 var(--tiktok-pink); }
+  .brand-telegram { background: var(--telegram); color: var(--white); }
+  .brand-youtube { background: var(--youtube); color: var(--white); }
+  .brand-instagram { background: linear-gradient(90deg, var(--instagram-a), var(--instagram-b)); color: var(--white); }
+  .brand-pinterest { background: var(--pinterest); color: var(--white); }
+  .brand-letterboxd { background: var(--letterboxd); color: var(--white); }
+  .brand-accent { border-color: var(--red); }
+  /* Фон при наведении не меняется: иначе пропадает узнавание сети. */
   .link:hover,
-  .link:focus-visible { background: var(--red); color: var(--white); }
+  .link:focus-visible { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
+  @media (prefers-reduced-motion: reduce) {
+    .link { transition: none; }
+    .link:hover,
+    .link:focus-visible { transform: none; }
+  }
   .link :global(svg) { flex: none; }
   .text { display: flex; flex-direction: column; text-align: left; }
   .title { font-family: var(--font-text); font-weight: 800; font-size: 16px; }

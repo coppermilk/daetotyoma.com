@@ -26,7 +26,7 @@
     "telegram": "node scripts/telegram.mjs",
     "contact-art": "node scripts/contact-art.mjs",
     "showreel": "node scripts/showreel.mjs",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --import ./tests/setup/d1-guard.mjs --test tests/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.5",

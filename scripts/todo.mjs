@@ -15,7 +15,7 @@ if (!fs.existsSync(dist)) {
   process.exit(1);
 }
 
-const ROUTES = ['/', '/content/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/privacy/', '/terms/'];
+const ROUTES = ['/', '/content/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/privacy/', '/terms/', '/impressum/'];
 const SOURCE = {
   '/': 'src/pages/index.astro',
   '/content/': 'src/pages/content.astro (ролики из TikTok и YouTube сами, ручной список — data/videos.json)',
@@ -28,6 +28,7 @@ const SOURCE = {
   '/contact/': 'src/pages/contact.astro',
   '/privacy/': 'src/pages/privacy.astro (почта из data/links.json)',
   '/terms/': 'src/pages/terms.astro (почта из data/links.json)',
+  '/impressum/': 'src/pages/impressum.astro (почта из data/links.json)',
 };
 
 const decode = (s) =>
