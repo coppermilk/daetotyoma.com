@@ -283,7 +283,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 `board_notes_task` (`board, kind, status`) — табель штата и будильник читают только задачи; план запросов проверяет `tests/board-index.test.mjs`.
 
 - `GET /api/board?kind=&status=&assignee=&role=&tag=&q=&archived=1|all&sort=new|top|active&since=&before=&limit=&all=1` — корневые
-  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `q` — поиск (`searchTerms`/`matchesSearch`: все слова без учёта регистра, «ё» = «е», `#123` — номер, `@id` — роль автора, исполнителя или упомянутая; ищет и в ответах, последние 5000 заметок; в ответе `q` и `found`); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
+  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `q` — поиск (`searchTerms`/`matchesSearch`: все слова без учёта регистра, «ё» = «е», `#123` — номер, `@id` — роль автора, исполнителя или упомянутая; ищет и в ответах, последние 5000 заметок; без `archived` ищет и в архиве — у находки `archived: true` и `archive_note`, `archived=0` — без архива; в ответе `q` и `found`); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
   `metric`, `returns`, архивные поля.
 - `POST /api/board` JSON `{ text, kind, tags, parent, status, source, ref, actor_id, assignee, due, level, expect, metric, voter? }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли; без роли — 403, роль на паузе — 423, уволенная — 401. Задача без
