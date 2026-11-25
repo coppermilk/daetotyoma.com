@@ -6,6 +6,7 @@ import StatCard from '../components/StatCard.astro';
 import Cta from '../components/Cta.astro';
 import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
+import EmailOff from '../components/EmailOff.astro';
 import { HANDLE, audience, cases, email } from '../lib/data';
 import { statsMonth, formatDate, fmtStat, fmtStatEn } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
@@ -30,7 +31,7 @@ const stats4 = has
     ]
   : [];
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
-const formats = mediaKitFormats(truth);
+const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
 // «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
 // Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation
@@ -85,7 +86,7 @@ const stats3 = [
       I'm Tyoma ({HANDLE}), a comedy sketch creator, actor and cosplayer from Vienna.
       {has && <> My videos got {fmtStatEn(truth.views.year)} views in the last 365 days on {listNetworks(truth, 'views', 'and')}, and I have {fmtStatEn(truth.followers.total)} followers.</>}
       {caseMain && caseMain.partner === 'Wiener Linien' && <> My animation for Wiener Linien was shown on Vienna's public transport screens in {caseMain.year}.</>}
-      {email.filled && <> Write to me: <a href={email.href}>{email.display}</a></>}
+      {email.filled && <> Write to me: <EmailOff><a href={email.href}>{email.display}</a></EmailOff></>}
     </p>
   </section>
 
