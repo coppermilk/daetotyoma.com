@@ -1,0 +1,22 @@
+// Каждая ссылка mailto: на страницах с адресом — внутри <EmailOff>: иначе Cloudflare Email Obfuscation превращает её в
+// /cdn-cgi/l/email-protection, и без JS кнопка ведёт не в письмо (#224, #293). Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const FILES = ['src/pages/collabs.astro', 'src/pages/contact.astro', 'src/components/Footer.astro'];
+const LINK = /href=\{(email\.href|writeHref)\}/g;
+
+for (const file of FILES) {
+  test(`${file}: все ссылки на почту внутри <EmailOff>`, () => {
+    const src = readFileSync(file, 'utf8');
+    const found = [...src.matchAll(LINK)];
+    assert.ok(found.length > 0, 'ссылок на почту не найдено — проверьте шаблон теста');
+    for (const m of found) {
+      const before = src.slice(0, m.index);
+      const open = before.split('<EmailOff>').length - before.split('</EmailOff>').length;
+      const line = before.split('\n').length;
+      assert.ok(open > 0, `${file}:${line} — ${m[0]} вне <EmailOff>`);
+    }
+  });
+}

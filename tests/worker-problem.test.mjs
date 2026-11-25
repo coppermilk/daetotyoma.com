@@ -1,5 +1,6 @@
 // Кто ответил 429/5xx на вызов сайт→воркер (#285, 25.11.2026): call() у не-JSON ответа кладёт приметы Cloudflare (тип тела,
 // cf-mitigated, retry-after, код ошибки из тела), workerProblem дописывает их одной скобкой. Секреты, IP и cf-ray в текст не попадают.
+// Код 1015 (правило WAF Rate limiting) — своя причина: повтор через retry-after, без «00:00 UTC» и D1 (#315).
 // Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,6 +34,25 @@ test('429 text/html «error code: 1015» → «не JSON» и «код 1015», �
     });
 });
 
+test('#315: 429 «error code: 1015» с retry-after 10 → «Rate limiting» и «10 с», без «00:00» и D1', async () => {
+  await withFetch(429, 'error code: 1015', { 'content-type': 'text/plain; charset=UTF-8', 'retry-after': '10' }, async () => {
+    const r = await call(env, 'https://go.example/api/board');
+    const t = workerProblem(r, 'go');
+    assert.match(t, /Rate limiting/);
+    assert.match(t, /повтор через 10 с/);
+    assert.match(t, /\(не JSON, text\/plain, retry-after: 10 с, код 1015\)/);
+    assert.ok(!t.includes('00:00') && !t.includes('D1'), t);
+  });
+});
+
+test('429 не-JSON без кода 1015 → прежний текст про лимит до 00:00 UTC', async () => {
+  await withFetch(429, '', { 'content-type': 'text/plain' }, async () => {
+    const t = workerProblem(await call(env, 'https://go.example/api/board'), 'go');
+    assert.match(t, /00:00 UTC/);
+    assert.ok(!t.includes('Rate limiting'));
+  });
+});
+
 test('429 JSON too many attempts → прежний текст про замок, без скобки', async () => {
   await withFetch(429, JSON.stringify({ error: LOCK_ERROR }), { 'content-type': 'application/json' }, async () => {
     const r = await call(env, 'https://go.example/api/board');
@@ -40,6 +60,7 @@ test('429 JSON too many attempts → прежний текст про замок
     const t = workerProblem(r, 'go');
     assert.match(t, /неверных попыток входа/);
     assert.ok(!t.includes('не JSON'));
+    assert.ok(!t.includes('Rate limiting') && !t.includes('00:00'));
   });
 });
 

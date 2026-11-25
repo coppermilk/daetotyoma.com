@@ -32,22 +32,24 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
     </div>
 
     <div class="mail">
-      <a class="art" href={email.href}>
-        <picture>
-          <source media="(max-width: 600px)" srcset={envelope.srcSet.attribute} sizes="100vw" width={envelope.attributes.width} height={envelope.attributes.height} />
-          <img
-            src={art.src}
-            srcset={art.srcSet.attribute}
-            sizes="(max-width: 900px) 100vw, 700px"
-            width={art.attributes.width}
-            height={art.attributes.height}
-            alt={ART_ALT}
-            loading="eager"
-            fetchpriority="high"
-            decoding="async"
-          />
-        </picture>
-      </a>
+      <EmailOff>
+        <a class="art" href={email.href}>
+          <picture>
+            <source media="(max-width: 600px)" srcset={envelope.srcSet.attribute} sizes="100vw" width={envelope.attributes.width} height={envelope.attributes.height} />
+            <img
+              src={art.src}
+              srcset={art.srcSet.attribute}
+              sizes="(max-width: 900px) 100vw, 700px"
+              width={art.attributes.width}
+              height={art.attributes.height}
+              alt={ART_ALT}
+              loading="eager"
+              fetchpriority="high"
+              decoding="async"
+            />
+          </picture>
+        </a>
+      </EmailOff>
       <img
         class="note"
         src={note.src}
