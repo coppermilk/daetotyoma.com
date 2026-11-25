@@ -114,6 +114,11 @@ test('архив: убирает руководство — руководите
     const r = await archive(env, t.id, { reason: 'заменена → #9', board: 'admin', actor_id: id }, as(id));
     assert.deepEqual([r.status, r.body.error], [403, 'В архив убирает и возвращает руководство: руководитель отдела, ceo или Тёма'], id);
   }
+  // ceo убирает и задачи Тёме (решение 25.11.2026: «также ceo может убирать задачи Тёмы в архив»)
+  const forOwner = await post(env, { text: 'задача Тёме, которую заменили', kind: 'task', assignee: 'admin', due: undefined, metric: undefined, estimate: undefined });
+  assert.equal(forOwner.assignee, 'admin');
+  const byCeo = await archive(env, forOwner.id, { reason: 'заменена → #113', board: 'admin', actor_id: 'ceo' }, as('ceo'));
+  assert.deepEqual([byCeo.status, byCeo.body.note?.archived, byCeo.body.note?.archived_by], [200, true, 'ceo'], 'задачу Тёме ceo убирает');
   for (const id of ['ceo', 'director', 'admin']) {
     const r = await archive(env, t.id, { reason: 'заменена → #9', board: 'admin', actor_id: id }, as(id));
     assert.deepEqual([r.status, r.body.note?.archived], [200, true], `${id} убирает`);

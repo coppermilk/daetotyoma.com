@@ -123,6 +123,16 @@ test('кнопки перехода — подмножество машины п
   assert.deepEqual(route('rejected', 'done'), ['open', 'done']);
 });
 
+test('карточка задачи, поставленной в треде: от кого, кому и ссылка на тред (#110 → #111)', () => {
+  const sub = task({ parent_id: 110, author: 'директор', role: 'director', assignee: 'marketer' });
+  const k = kanban([sub, task({ author: '', role: 'admin' })], { now: NOW, roles: ROLES });
+  assert.deepEqual([k.columns[0].cards[0].from, k.columns[0].cards[0].parent], ['директор', 110]);
+  assert.equal(k.columns[0].cards[1].from, 'Тёма', 'без подписи — имя роли автора');
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.ok(html.includes('от директор →') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'));
+  assert.equal(html.split('>по #').length - 1, 1, 'у корневой задачи ссылки на тред нет');
+});
+
 test('рендер: заголовок и подробности раздельно, чужой текст экранирован, нет скриптов и обработчиков, формы возвращают на доску', () => {
   const t = task({ text: 'ЧТО: <b>пост</b>\nЗАЧЕМ: см. #7 <script>alert(1)</script>', expect: 'вышел', due: '2026-11-22', returns: 2, replies: 3 });
   const bare = task({ text: 'ЧТО: без подробностей' });
@@ -135,6 +145,7 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('data-who="marketer"') && html.includes('kb-dot'), 'чипы исполнителей с цветной меткой');
   assert.ok(/<summary class="kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*">[^<]*<[^>]*>[^<]*<\/[^>]*>маркетолог<\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('style="--c:#3fb950"'), 'маркетолог — зелёный, как в образце');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор">от директор →</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
