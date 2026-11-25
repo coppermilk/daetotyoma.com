@@ -1,7 +1,7 @@
 import linksJson from '../../data/links.json';
 import filmJson from '../../data/film.json';
 import { sourceOfUrl, videoLink, profileLink } from './golinks';
-import { loadTikTok, loadInstagram } from './feeds';
+import { loadTikTok, loadInstagram, loadPinterest } from './feeds';
 import { workerFeed } from './youtube';
 
 /**
@@ -34,6 +34,7 @@ function knownSources(): Set<string> {
   for (const v of loadTikTok()?.videos ?? []) known.add(`tiktok:${v.id}`);
   for (const i of workerFeed()?.items ?? []) known.add(`youtube:${i.id}`);
   for (const i of loadInstagram()?.items ?? []) if (i.shortcode) known.add(`instagram:${i.shortcode}`);
+  for (const b of loadPinterest()?.boards ?? []) for (const pin of b.pins) known.add(`pinterest:${pin.id}`);
   return known;
 }
 

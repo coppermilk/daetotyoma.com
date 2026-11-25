@@ -8,7 +8,8 @@ import type { SketchRow } from './admin';
  * свежих роликов от медианы (цель), сезоны год к году и причины провалов (пометки на графике).
  * Цвета сетей проверены валидатором палитры (skills/dataviz): различимы при дальтонизме и контрастны на тёмном фоне админки (палитра образца Kaban: docs/ADMIN.md).
  */
-export const PLATFORM_COLORS: Record<Platform, string> = { tiktok: '#39c5cf', youtube: '#ff7b72', instagram: '#d2a8ff' };
+// Только сети с просмотрами: Pinterest в графиках «Роликов» не участвует (в склейку не идёт, src/lib/shorts.ts)
+export const PLATFORM_COLORS: Partial<Record<Platform, string>> = { tiktok: '#39c5cf', youtube: '#ff7b72', instagram: '#d2a8ff' };
 const C = {
   good: '#3fb950', bad: '#ff6b6b',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
   base: '#566074', grid: '#262c36', track: '#3a4250', surface: '#12151b',

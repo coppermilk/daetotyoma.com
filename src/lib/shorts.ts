@@ -2,14 +2,14 @@ import platformsJson from '../../data/platforms.json';
 import overridesJson from '../../data/merge_overrides.json';
 import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from './cluster';
 import { hashName, sourceKey } from './golinks';
-import { loadTikTok, loadInstagram, igEmbedUrl } from './feeds';
+import { loadTikTok, loadInstagram, loadPinterest, igEmbedUrl } from './feeds';
+import { pickTop, titleKey } from './top';
 import { viewsOf, carryViews, readIgViews, writeIgViews } from './igviews';
 import { fetchLongAll, fetchShorts } from './youtube';
 
 /**
- * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels.
- * По решению Тёмы — просто самые популярные по просмотрам среди всех сетей, без квот и «минимум одного места на сеть»:
- * если у сети нет сильных роликов, её в топе не будет. Один скетч, выложенный в несколько сетей, показывается один раз —
+ * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels (+ одно место Pinterest).
+ * Самые популярные по просмотрам среди всех сетей; место сети гарантировано только сильным роликом (ниже). Один скетч, выложенный в несколько сетей, показывается один раз —
  * копией с наибольшими просмотрами (остальные копии подклеиваются к ней и на страницу не попадают).
  *
  * Копии ищутся общим модулем склейки src/lib/cluster.ts (правило в docs/ANNOUNCE.md): по подписи после нормализации,
@@ -22,9 +22,11 @@ import { fetchLongAll, fetchShorts } from './youtube';
  * нет, а её лучший ещё не показанный ролик не слабее `min_one_share` (четверти) просмотров последнего места, он вытесняет
  * последний ролик той сети, у которой мест больше одного. Так в топ попадает YouTube с «угомоните эту сироту» (96 тыс.),
  * а ролики с парой сотен лайков — нет.
+ * Pinterest (просмотров у пинов нет): самый свежий пин-видео; подклеен к скетчу в топе — ссылка у этого скетча, иначе занимает
+ * последнее место сети, у которой мест больше одного. Отбор — чистый модуль src/lib/top.ts (тест tests/shorts-top.test.mjs).
  * Веса из data/platforms.json — множители просмотров (1 = как есть), на случай если какую-то сеть надо приподнять.
  */
-export type Platform = 'tiktok' | 'youtube' | 'instagram';
+export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'pinterest'; // pinterest — только место в топе «Контента», в склейку не идёт
 export interface Short {
   platform: Platform;
   kind: 'short' | 'long';  // короткий ролик или длинное видео YouTube (длинные участвуют только в дашборде /admin/)
@@ -45,6 +47,7 @@ export interface Short {
   score: number;           // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
   also: Platform[];        // где ещё выложен этот скетч
   copies: Short[];         // остальные копии этого скетча (у них copies пустой)
+  pin?: string | null;     // только в топе «Контента»: id пина Pinterest, подклеенного к этому скетчу (ссылка pinterest.daetotyoma.com)
 }
 export interface ShortsResult {
   items: Short[];                            // топ, самые популярные первыми
@@ -69,17 +72,7 @@ export function listPlatforms(platforms: string[]): string {
   return `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}`;
 }
 
-/** Ключ названия: без тегов, упоминаний, эмодзи и знаков, в нижнем регистре, ё = е. */
-export function titleKey(title: string): string {
-  return (title || '')
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/#[\p{L}\p{N}_]+/gu, ' ')
-    .replace(/@[\w.]+/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-}
+export { titleKey };
 
 const normTag = (t: string) => t.replace(/^#/, '').toLowerCase().replace(/ё/g, 'е');
 
@@ -241,56 +234,8 @@ export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResul
   for (const it of items) if (it.kind === 'short') counts[it.platform] = (counts[it.platform] ?? 0) + 1;
   const platforms = Object.keys(counts) as Platform[];
 
-  // Топ: по одному скетчу, самые популярные первыми. Если у скетча есть почти такая же сильная копия в сети, которой
-  // в топе пока меньше, показываем её — так другие сети видны, но слабые ролики не проходят
-  type Choice = { anchor: Short; pick: Short }; // anchor — лучшая копия скетча (по ней место в топе), pick — что показываем
-  const choices: Choice[] = [];
-  const shown: Partial<Record<Platform, number>> = {};
-  const count = (p: Platform) => shown[p] ?? 0;
-  const asPick = (anchor: Short, copy: Short): Short => {
-    if (copy === anchor) return anchor;
-    const rest = [anchor, ...anchor.copies.filter((c) => c !== copy)];
-    return { ...copy, score: anchor.score, copies: rest, also: [...new Set(rest.map((c) => c.platform).filter((p) => p !== copy.platform))] };
-  };
-  for (const a of unique) {
-    if (a.views <= 0) continue;
-    if (choices.length >= limit) break;
-    let pick = a;
-    if (cfg.prefer_other_networks) {
-      const alt = a.copies
-        .filter((c) => c.views >= (cfg.copy_min_share ?? 0.5) * a.views && count(c.platform) < count(a.platform))
-        .sort((x, y) => y.views - x.views)[0];
-      if (alt) pick = asPick(a, alt);
-    }
-    shown[pick.platform] = count(pick.platform) + 1;
-    choices.push({ anchor: a, pick });
-  }
-
-  // Минимум одно место каждой сети, но только сильным роликом: если сети в топе нет, а её лучший ещё не показанный ролик
-  // не слабее min_one_share от последнего места, он вытесняет с конца ролик сети, у которой мест больше одного
-  if (cfg.min_one_per_network && limit > 0 && choices.length >= limit) {
-    const floor = (cfg.min_one_share ?? 0.25) * choices[choices.length - 1].anchor.views;
-    const taken = new Set(choices.map((c) => c.anchor));
-    for (const p of platforms) {
-      if (count(p)) continue;
-      const best = unique
-        .filter((c) => !taken.has(c))
-        .flatMap((c) => [c, ...c.copies].filter((x) => x.platform === p && x.views > 0).map((x) => ({ anchor: c, pick: asPick(c, x) })))
-        .sort((x, y) => y.pick.views - x.pick.views)[0];
-      if (!best || best.pick.views < floor) continue;
-      let drop = -1;
-      for (let i = choices.length - 1; i >= 0; i--) {
-        if (count(choices[i].pick.platform) > 1) { drop = i; break; }
-      }
-      if (drop < 0) break;
-      shown[choices[drop].pick.platform] = count(choices[drop].pick.platform) - 1;
-      choices.splice(drop, 1);
-      shown[p] = 1;
-      taken.add(best.anchor);
-      choices.push(best);
-    }
-    choices.sort((x, y) => y.anchor.score - x.anchor.score || y.anchor.views - x.anchor.views);
-  }
-
-  return { items: choices.map((c) => c.pick), counts, platforms, total: unique.length };
+  const pins = loadPinterest()?.boards ?? [];
+  if (pins.some((b) => b.pins.length)) counts.pinterest = pins.reduce((n, b) => n + b.pins.length, 0);
+  const top = pickTop(unique, platforms, { ...cfg, limit }, pins);
+  return { items: top.map((t) => (t.pin ? { ...t.item, pin: t.pin } : t.item)), counts, platforms: Object.keys(counts) as Platform[], total: unique.length };
 }
