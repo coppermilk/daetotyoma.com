@@ -16,16 +16,17 @@
 // (адрес разбирается до «сеть:id» — поле source, уникальное), а если её нет — создаёт сразу.
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из фидов social.daetotyoma.com.
 
-import { TRAFFIC_SCHEMA, syncTraffic, readTraffic } from "./traffic.mjs";
+import { syncTraffic, readTraffic } from "./traffic.mjs";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
-import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA, handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
-import { BOARD_SCHEMA, BOARD_EXTRA, handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
+import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
+import { handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
-import { VERSIONS_SCHEMA, handleVersions } from "./versions.mjs";
-import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam, handleTeam } from "./team.mjs";
-import { WAKE_SCHEMA, handleWake, sweep } from "./wake.mjs";
+import { handleVersions } from "./versions.mjs";
+import { handleTeam } from "./team.mjs";
+import { handleWake, sweep } from "./wake.mjs";
 import { BUILD } from "./build-info.mjs";
-import { LOCK_SECONDS, AUTH_FAIL_SCHEMA, gate } from "./gate.mjs";
+import { LOCK_SECONDS, gate } from "./gate.mjs";
+import { migrate } from "./schema.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -66,35 +67,13 @@ const SAMPLE = 5000;        // сколько переходов разбира�
 const DAYS = 60;            // график по дням на странице ссылки
 const TZ = "Europe/Vienna";
 
-const SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS links (slug TEXT PRIMARY KEY, url TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT)",
-  "CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, slug TEXT NOT NULL, country TEXT, region TEXT, city TEXT, referrer TEXT, app TEXT, device TEXT, os TEXT, lang TEXT, bot INTEGER NOT NULL DEFAULT 0, visitor TEXT, browser TEXT, os_version TEXT, model TEXT, isp TEXT, asn INTEGER, tz TEXT, continent TEXT, ref_path TEXT, campaign TEXT, langs TEXT)",
-  "CREATE INDEX IF NOT EXISTS clicks_slug_ts ON clicks (slug, ts)",
-  "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
-  AUTH_FAIL_SCHEMA,
-  ...TRAFFIC_SCHEMA,
-  ...BEHAVIOR_SCHEMA,
-  ...BOARD_SCHEMA,
-  ...VERSIONS_SCHEMA,
-  ...TEAM_SCHEMA,
-  ...WAKE_SCHEMA,
-];
-const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
 let schemaReady = null;
-const ensureSchema = (env) => (schemaReady ??= (async () => {
-  await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
-  // база, созданная до появления колонки source: добавить её (в новых базах колонка уже есть, ALTER тогда падает — это нормально)
-  await env.DB.prepare("ALTER TABLE links ADD COLUMN source TEXT").run().catch(() => {});
-  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)").run();
-  // база, созданная до расширенной записи о переходе: добавить колонки (в новых базах они уже есть, ALTER тогда падает — это нормально)
-  for (const col of CLICK_EXTRA) await env.DB.prepare(`ALTER TABLE clicks ADD COLUMN ${col}`).run().catch(() => {});
-  for (const col of BEHAVIOR_EXTRA) await env.DB.prepare(`ALTER TABLE events ADD COLUMN ${col}`).run().catch(() => {});
-  for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
-  for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
-  for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
-  await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
-})().catch((err) => { schemaReady = null; throw err; }));
+/** Схема — schema.mjs; здесь только «один раз на экземпляр воркера», а после сбоя — заново со следующим запросом. */
+const ensureSchema = (env) => (schemaReady ??= migrate(env).catch((err) => { schemaReady = null; throw err; }));
+
+/** Фоновая работа (запись перехода, крон) не роняет ответ, но и не молчит: ошибка — в лог воркера (Workers Logs, wrangler tail). */
+const logError = (where) => (err) => console.error(`go: ${where}: ${err?.message || err}`);
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -225,7 +204,7 @@ async function redirect(request, env, ctx, slug) {
   if (!target) return notFound(env);
   const to = new URL(target);
   for (const [k, v] of new URL(request.url).searchParams) to.searchParams.append(k, v); // ?utm… из короткой ссылки — дальше
-  ctx.waitUntil(logClick(env, request, slug).catch(() => {}));
+  ctx.waitUntil(logClick(env, request, slug).catch(logError("запись перехода")));
   return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex" } });
 }
 
@@ -832,11 +811,11 @@ export default {
     ctx.waitUntil((async () => {
       await ensureSchema(env);
       // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
-      await sweep(env).catch(() => {});
+      await sweep(env).catch(logError("крон: будильник"));
       const at = new Date(event.scheduledTime ?? Date.now());
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
-      await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(() => {});
-      await syncTraffic(env).catch(() => {});
-    })().catch(() => {}));
+      await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
+      await syncTraffic(env).catch(logError("крон: архив посещаемости"));
+    })().catch(logError("крон")));
   },
 };

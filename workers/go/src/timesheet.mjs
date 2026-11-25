@@ -27,15 +27,15 @@ export async function teamTime(env, days = 7, now = Date.now()) {
     if (!acc.has(k)) acc.set(k, { notes: zeros(), votes: zeros(), wakes: zeros(), days: new Set() });
     return acc.get(k);
   };
-  const all = async (sql, ...args) => { try { return (await env.DB.prepare(sql).bind(...args).all()).results || []; } catch { return []; } };
+  // журнала будильника может ещё не быть — это «запусков нет»; любая другая ошибка (опечатка в SQL, колонки нет) — падение, а не нули
+  const all = async (sql, ...args) => { try { return (await env.DB.prepare(sql).bind(...args).all()).results || []; } catch (err) { if (/no such table/i.test(String(err?.message))) return []; throw err; } };
   for (const r of await all("SELECT role, created_at FROM board_notes WHERE board = 'admin' AND role IS NOT NULL AND hidden = 0 AND created_at >= ? LIMIT ?", since, LIMIT)) {
     const a = of(r.role); a.notes[viennaHourOf(r.created_at)]++; a.days.add(viennaDayOf(r.created_at));
   }
   // голос роли подписан agent:<id роли> (у Тёмы — agent:admin)
-  for (const r of await all("SELECT voter, created_at FROM board_votes WHERE voter LIKE 'agent:%' AND created_at >= ? LIMIT ?", since, LIMIT)) {
+  for (const r of await all("SELECT voter, created_at FROM board_votes WHERE voter >= 'agent:' AND voter < 'agent;' AND created_at >= ? LIMIT ?", since, LIMIT)) {
     const a = of(String(r.voter).slice(6)); a.votes[viennaHourOf(r.created_at)]++; a.days.add(viennaDayOf(r.created_at));
   }
-  // журнала будильника может не быть (схема ещё не создана) — тогда запусков просто нет
   for (const r of await all("SELECT role, at FROM board_wakes WHERE state = 'sent' AND at >= ? LIMIT ?", sinceMs, LIMIT)) of(r.role).wakes[viennaHourOf(r.at)]++;
   const roles = (await listRoles(env)).filter((r) => r.state !== "planned" && r.state !== "fired" && r.kind !== "human").map((r) => {
     const a = acc.get(r.id) || { notes: zeros(), votes: zeros(), wakes: zeros(), days: new Set() };
