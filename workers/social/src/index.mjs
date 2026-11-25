@@ -6,6 +6,9 @@ import { normalizeInstagram, normalizePinterest, pinStats, PIN_STATS_DAYS, parse
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
+import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
+// Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
+import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
@@ -435,13 +438,16 @@ const YT_MAX_VIDEOS = 500; // сколько загрузок разбирать
 const YT_RETENTION_VIDEOS = 6; // кривые удержания у стольких свежих публикаций
 const YT_DAYS = 90; // дневной график
 
+// /login/youtube?comments=1 — тот же вход плюс право на комментарий от канала (youtube.force-ssl, автокомментарий #111).
+// Фид его не требует: scopeOk проверяет только YT_SCOPES, а право на комментарий автокомментарий проверяет сам.
 function ytAuthorizeUrl(env, request, state) {
   const url = new URL(YT_AUTH);
+  const comments = new URL(request.url).searchParams.get("comments") === "1";
   url.search = new URLSearchParams({
     client_id: env.YOUTUBE_CLIENT_ID,
     redirect_uri: redirectUri("youtube"),
     response_type: "code",
-    scope: YT_SCOPES.join(" "),
+    scope: [...YT_SCOPES, ...(comments ? [COMMENT_SCOPES.youtube] : [])].join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
@@ -808,6 +814,75 @@ async function firstPageIds(env, platform, tokens) {
 }
 
 /** Есть ли новые ролики: сравнить первую страницу каждой сети с фидом в KV; новые → синхронизация сети и пересборка сайта. */
+// ---------- Автокомментарий канала под новым роликом (#111; решения — autocomment.mjs) ----------
+
+/** Ролики сети из фида в одном виде для решения: id, время публикации, адрес. У Instagram — только рилсы. */
+function commentVideos(platform, feed) {
+  if (platform === "youtube") return (feed?.items || []).map((i) => ({ id: String(i.id), published_at: i.published_at, url: i.url }));
+  if (platform === "instagram") return (feed?.items || []).filter((i) => i.type === "REELS").map((i) => ({ id: String(i.id), published_at: i.timestamp, url: i.permalink }));
+  return [];
+}
+
+/** Есть ли у токена право на комментарий от владельца (без права — только пробный режим). */
+async function canComment(env, platform, tokens) {
+  if (platform === "youtube") return String(tokens.scope || "").split(/\s+/).includes(COMMENT_SCOPES.youtube);
+  if (platform === "instagram") return ((await igScopes(env, tokens.access_token)) || []).includes(COMMENT_SCOPES.instagram);
+  return false;
+}
+
+/** Опубликовать комментарий от аккаунта канала; вернуть id комментария. Закрепить через API нельзя ни в одной из сетей. */
+async function postComment(env, platform, tokens, videoId, text) {
+  if (platform === "youtube") {
+    const r = await fetchJson(`${YT_API}/commentThreads?part=snippet`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokens.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ snippet: { channelId: tokens.channel_id, videoId, topLevelComment: { snippet: { textOriginal: text } } } }),
+    });
+    return r.id || null;
+  }
+  if (platform === "instagram") {
+    const r = await fetchJson(igUrl(`${videoId}/comments`, { message: text, ...(await igAuth(env, tokens.access_token)) }), { method: "POST" });
+    return r.id || null;
+  }
+  throw new Error(`сеть ${platform} без автокомментария`);
+}
+
+/**
+ * Пройти по роликам сети и решить по каждому: опубликовать, пробный режим или пропуск — каждое решение в журнал
+ * (platform autocomment). dry = true — только пробный режим, даже если всё включено (просмотр в /autocomment.json).
+ */
+async function autoComment(env, platform, tokens, ids, { source = "fresh", dry = false, log = true } = {}) {
+  if (!AUTOCOMMENT_NETWORKS.includes(platform)) return [];
+  const feed = await kvGet(env, `${platform}:feed`);
+  const byId = new Map(commentVideos(platform, feed).map((v) => [v.id, v]));
+  const key = `autocomment:${platform}`;
+  let state = (await kvGet(env, key)) || {};
+  const allowed = await canComment(env, platform, tokens).catch(() => false);
+  const out = [];
+  for (const id of ids) {
+    const video = byId.get(String(id));
+    if (!video) continue; // не ролик (фото, приватное видео) — молча мимо
+    const at = new Date().toISOString();
+    // просмотр решает и по старому ролику (возраст не важен: всё равно не публикует)
+    let decision = decide({ network: platform, bank: COMMENT_BANK, state, video, canComment: allowed, ...(dry ? { maxAgeHours: Infinity } : {}) });
+    if (dry && decision.action === "post") decision = { ...decision, action: "dry-run", reason: "просмотр: всё включено, здесь не публикуем" };
+    let error = null;
+    if (decision.action === "post") {
+      try {
+        const commentId = await postComment(env, platform, tokens, video.id, decision.text);
+        state = remember(state, video.id, decision.question, at, { comment_id: commentId });
+        await kvPut(env, key, state);
+      } catch (err) {
+        error = err.message;
+      }
+    }
+    const entry = logEntry({ network: platform, video, decision, at, error, source });
+    if (log) await logEvent(env, entry);
+    out.push({ video, action: error ? "error" : decision.action, reason: decision.reason, question: decision.question?.n ?? null, text: decision.text ?? null, ...(error ? { error } : {}) });
+  }
+  return out;
+}
+
 async function freshCheck(env, reason) {
   const found = [], errors = [];
   for (const p of PLATFORMS) {
@@ -821,6 +896,7 @@ async function freshCheck(env, reason) {
       const st = await syncPlatform(env, p, reason);
       if (st.ok) found.push(`${PLATFORM_NAME[p]} +${fresh.length}`);
       else errors.push(`${PLATFORM_NAME[p]}: ${st.error}`);
+      if (st.ok) await autoComment(env, p, tokens, fresh, { source: reason }).catch((err) => errors.push(`${PLATFORM_NAME[p]} автокомментарий: ${err.message}`));
     } catch (err) {
       errors.push(`${PLATFORM_NAME[p]}: ${err.message}`);
     }
@@ -963,6 +1039,30 @@ export default {
       const platform = url.searchParams.get("platform") || null;
       const events = filterLog((await kvGet(env, "sync:log")) || [], { days, platform, limit });
       return json({ generated_at: new Date().toISOString(), days, platform, count: events.length, errors: events.filter((e) => !e.ok).length, warnings: events.filter((e) => e.ok && e.warning).length, events });
+    }
+    // Автокомментарий (#111), только с паролем: банк, флаги, право токена, память сети и пробное решение по последнему ролику.
+    // ?log=1 — записать пробные решения в журнал (feeds_log, platform autocomment). Здесь никогда не публикуется.
+    if (head === "autocomment.json") {
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
+      const out = { generated_at: new Date().toISOString(), frame: COMMENT_BANK.frame, questions: (COMMENT_BANK.questions || []).length, repeat_days: COMMENT_BANK.repeat_days, networks: {} };
+      for (const p of AUTOCOMMENT_NETWORKS) {
+        let tokens = await kvGet(env, `${p}:tokens`);
+        if (!tokens) { out.networks[p] = { connected: false }; continue; }
+        try {
+          tokens = await adapters[p].refresh(env, tokens);
+          const latest = commentVideos(p, await kvGet(env, `${p}:feed`))[0];
+          const state = (await kvGet(env, `autocomment:${p}`)) || {};
+          out.networks[p] = {
+            connected: true, enabled: COMMENT_BANK.enabled?.[p] === true, can_comment: await canComment(env, p, tokens).catch(() => false),
+            commented: Object.keys(state.done || {}).length, used: state.used || {},
+            preview: latest ? (await autoComment(env, p, tokens, [latest.id], { source: "preview", dry: true, log: url.searchParams.get("log") === "1" }))[0] || null : null,
+          };
+        } catch (err) {
+          out.networks[p] = { connected: true, error: err.message };
+        }
+      }
+      return json(out);
     }
     // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
     if (head === "youtube" && tail === "analytics.json") {
