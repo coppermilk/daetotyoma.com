@@ -21,6 +21,7 @@ import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../.
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
+import { overRate } from "./rate.mjs";
 import { handleVersions } from "./versions.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleWake, sweep } from "./wake.mjs";
@@ -177,7 +178,7 @@ const osOf = (ua) => (/iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua)
 const EVENT_HELPERS = { isBot: (ua, acceptLanguage) => botOf(ua, acceptLanguage) === 1, visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua), sourceApp: (ua, refHost) => sourceApp(ua, refHost), campaignOf: (url) => campaignOf(url) };
 const visitorOf = (env, request, ua) => visitorCode(env, request.headers.get("cf-connecting-ip") || "", ua); // формула — в board.mjs, общая с доской
 
-async function logClick(env, request, slug) {
+export async function logClick(env, request, slug) {
   const ua = request.headers.get("user-agent") || "";
   const url = new URL(request.url);
   let refHost = "", refPath = null, refUrl = null;
@@ -190,7 +191,8 @@ async function logClick(env, request, slug) {
   const accept = acceptLanguages(request.headers.get("accept-language"));
   const lang = accept[0]?.slice(0, 12) || null;
   const langs = accept.slice(0, 3).join(",").slice(0, 40) || null;
-  const bot = botOf(ua, request.headers.get("accept-language"));                                   // правило — bots.mjs
+  // правило — bots.mjs; сверх 60 переходов в минуту с одного адреса — тоже робот: строка пишется (переходы не теряются), но с bot=1
+  const bot = botOf(ua, request.headers.get("accept-language")) || ((await overRate(request, "clicks")) ? 1 : 0);
   const visitor = bot ? null : await visitorOf(env, request, ua);
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
     .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, bot,
@@ -198,7 +200,7 @@ async function logClick(env, request, slug) {
     .run();
 }
 
-async function redirect(request, env, ctx, slug) {
+export async function redirect(request, env, ctx, slug) {
   await ensureSchema(env);
   const target = await getLink(env, slug);
   if (!target) return notFound(env);

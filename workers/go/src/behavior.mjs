@@ -5,6 +5,7 @@
 // (хеш соли, дня, IP и User-Agent), IP и User-Agent целиком не хранятся. Записи, как и переходы, не удаляются.
 // Раздел «Поведение» админки читает GET /api/behavior (через реестр команд сайта).
 import { SITE_URL, LINK_DOMAIN } from "../../../shared/site.mjs";
+import { overRate } from "./rate.mjs";
 
 export const BEHAVIOR_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, visitor TEXT, host TEXT, path TEXT, type TEXT NOT NULL, target TEXT, url TEXT, value INTEGER, ref TEXT, country TEXT, device TEXT, os TEXT, browser TEXT, session TEXT, campaign TEXT, app TEXT, city TEXT, region TEXT, tz TEXT, lang TEXT, screen TEXT)",
@@ -30,16 +31,6 @@ function hostAllowed(env, host) {
   return String(env.DEV || "") === "1" && (host === "localhost" || host === "127.0.0.1");
 }
 const originAllowed = (env, request) => { try { return hostAllowed(env, new URL(request.headers.get("origin") || "").hostname.toLowerCase()); } catch { return false; } };
-// Частота с одного адреса: счётчик за минуту в кэше Cloudflare дата-центра (без базы и без квот). Выше лимита — молча 204.
-const RATE_PER_MINUTE = 60;
-const rateKey = (ip, minute) => new Request(`https://events-rate.invalid/${encodeURIComponent(ip)}/${minute}`);
-async function overRate(request) {
-  const ip = request.headers.get("cf-connecting-ip") || "unknown", minute = Math.floor(Date.now() / 60_000), key = rateKey(ip, minute);
-  const hit = await caches.default.match(key).catch(() => null);
-  const n = (hit ? Number(await hit.text().catch(() => 0)) : 0) + 1;
-  await caches.default.put(key, new Response(String(n), { headers: { "Cache-Control": "public, max-age=120" } })).catch(() => {});
-  return n > RATE_PER_MINUTE;
-}
 /** Тело не больше max байт: по Content-Length до чтения, а поток — по счётчику, чтобы не буферизовать мегабайты. */
 async function readLimited(request, max) {
   if (Number(request.headers.get("content-length") || 0) > max) return null;
@@ -81,7 +72,7 @@ export async function handleEvents(request, env, ctx, helpers) {
   if (request.method !== "POST") return new Response("method", { status: 405, headers });
   const ua = request.headers.get("user-agent") || "";
   if (!ua || helpers.isBot(ua, request.headers.get("accept-language")) || !originAllowed(env, request)) return new Response(null, { status: 204, headers });
-  if (await overRate(request)) return new Response(null, { status: 204, headers });
+  if (await overRate(request, "events")) return new Response(null, { status: 204, headers });
   // тело читаем до ответа (после ответа поток запроса закрывается), запись в базу — уже после ответа
   const txt = await readLimited(request, MAX_BODY).catch(() => null);
   if (txt) ctx.waitUntil(recordEvents(txt, request, env, helpers, ua).catch((err) => console.warn("events: не записаны:", err?.message || err)));
