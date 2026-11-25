@@ -33,7 +33,8 @@ export function pickQuestion(bank, used = {}, now = Date.now()) {
 
 /**
  * Решение по одному ролику. state — память сети в KV: { done: { [videoId]: { at, n, mode } }, used: { [n]: at } }.
- * canComment — есть ли у токена право на комментарий (null — не знаем: значит, нет). maxAgeHours — возраст ролика, старше — пропуск.
+ * canComment — есть ли у токена право на комментарий (null — не знаем: значит, нет). maxAgeHours — возраст ролика, старше — пропуск;
+ * дата публикации не разобралась — тоже пропуск: публикуем только под заведомо свежим роликом.
  * Возвращает { action: "post" | "dry-run" | "skip", reason, question?, text? } — «post» только при включённом флаге и праве.
  */
 export function decide({ network, bank, state = {}, video, canComment, now = Date.now(), maxAgeHours = FRESH_MAX_HOURS }) {
@@ -41,7 +42,8 @@ export function decide({ network, bank, state = {}, video, canComment, now = Dat
   if (!video?.id) return { action: "skip", reason: "нет id ролика" };
   if (state.done?.[video.id]) return { action: "skip", reason: `уже был комментарий ${state.done[video.id].at} (один на ролик)` };
   const published = Date.parse(video.published_at || "");
-  if (Number.isFinite(published) && now - published > maxAgeHours * 3600_000) return { action: "skip", reason: `ролик старше ${maxAgeHours} ч` };
+  if (!Number.isFinite(published)) return { action: "skip", reason: `нет даты публикации (published_at: ${JSON.stringify(video.published_at ?? null)}) — возраст не проверить` };
+  if (now - published > maxAgeHours * 3600_000) return { action: "skip", reason: `ролик старше ${maxAgeHours} ч` };
   if (!questionsOf(bank).length) return { action: "skip", reason: "банк пуст (data/comment-bank.json)" };
   const question = pickQuestion(bank, state.used || {}, now);
   if (!question) return { action: "skip", reason: `все вопросы банка были за последние ${bank.repeat_days || 30} дней` };

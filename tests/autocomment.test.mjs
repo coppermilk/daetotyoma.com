@@ -57,6 +57,15 @@ test('один комментарий на ролик: после публика
   assert.equal(decide({ network: 'youtube', bank: on, state, video: video('b'), canComment: true, now: NOW }).action, 'post');
 });
 
+test('дата публикации не разобралась — пропуск с причиной, а не публикация (и в пробном превью тоже)', () => {
+  for (const published_at of [undefined, null, '', 'вчера', 'not-a-date']) {
+    const d = decide({ network: 'youtube', bank: on, video: { id: 'x', published_at }, canComment: true, now: NOW });
+    assert.equal(d.action, 'skip', `published_at=${published_at}`);
+    assert.match(d.reason, /даты публикации/);
+    assert.equal(decide({ network: 'youtube', bank: on, video: { id: 'x', published_at }, canComment: true, now: NOW, maxAgeHours: Infinity }).action, 'skip');
+  }
+});
+
 test('старый ролик не комментируем: включили флаг — под старыми ничего не появится', () => {
   assert.equal(decide({ network: 'youtube', bank: on, video: video('old', 24 * 10), canComment: true, now: NOW }).action, 'skip');
   assert.equal(decide({ network: 'youtube', bank: on, video: video('old', 24 * 10), canComment: true, now: NOW, maxAgeHours: Infinity }).action, 'post');
