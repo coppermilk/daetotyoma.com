@@ -135,7 +135,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
  *  Подключение роли к будильнику — не вкладка, а блок её карточки в «Штате» (wake.mjs). «Регламент» — статическая страница сборки RULES_PATH:
  *  зеркало внутренних документов для ролей (docs/TEAM.md, ресурс MCP team://rules), чтобы Тёма видел то же, что читают агенты (решение 24.11.2026). */
 export const RULES_PATH = "/admin/rules/";
-export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["rules", "Регламент", RULES_PATH]];
+export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["time", "Время"], ["rules", "Регламент", RULES_PATH]];
 export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name, href]) => `<a href="${href || `${base}${id === "board" ? "" : `?view=${id}`}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
 /** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел» (в штате) и «Архив (N)». */
 export const headBar = (base, active, { archived = null } = {}) => {

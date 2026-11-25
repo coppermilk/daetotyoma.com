@@ -9,6 +9,7 @@ import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS } from "./team.mjs";
 import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED } from "../../shared/org.mjs";
 import { wakeRows } from "./wake.mjs";
+import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
@@ -589,6 +590,26 @@ export const COMMANDS = [
       return ok({ days, generated_at: new Date().toISOString(), departments, roles, rights: RIGHTS, timeline: bucketize(tasks), owner: forOwner(tasks), me });
     },
     summary: (d) => `команда: ${d.roles.length} ролей; в работе ${d.timeline.counts.now}, просрочено ${d.timeline.counts.overdue}, для Тёмы срочно ${d.owner.counts.urgent}`,
+  },
+  {
+    name: "team_time", title: "Табель: когда роли работали", scope: "read",
+    description: "Табель команды по часам суток (время Вены) за сутки, 7 или 30 дней: для каждой нанятой роли — сколько она сделала на доске в каждый час (actions = заметки notes + голоса votes), удачные запуски будильника по часам (wakes), в скольких часах и днях работала (active_hours, active_days), на связи ли сейчас (live: входила по токену последние 5 минут) и когда входила последний раз. Сверху — сколько ролей работало в каждый час (coverage), часы, когда не работал никто (gaps), пик. Только факт из базы; плана смен на сайте нет — расписание роли в промпте её задачи. Та же страница — «Команда» → «Время».",
+    input: { type: "object", properties: { days: { type: "integer", enum: TIME_DAYS, default: 7 } } },
+    run: async (ctx, input = {}) => {
+      const days = TIME_DAYS.includes(Number(input.days)) ? Number(input.days) : 7;
+      const r = await ctx.callGo(`/api/team/time?days=${days}`);
+      if (!r.ok || !Array.isArray(r.data?.roles)) return fail(r.status === 404 || r.status === 405 ? "Воркер go ещё не знает /api/team/time: дождитесь деплоя воркера" : workerProblem(r, GO_NAME), r.data);
+      const m = timeModel(r.data);
+      const hours = (list) => list.map(([a, b]) => ({ from: a, to: b }));
+      return ok({
+        days: m.days, tz: r.data.tz, since: r.data.since, generated_at: r.data.generated_at, now_hour: m.now_hour,
+        coverage: m.coverage, covered_hours: m.covered, gaps: hours(m.gaps), peak: m.peak == null ? null : { hour: m.peak, roles: m.peak_n }, total_actions: m.total, wakes: m.woken,
+        live: m.live.map((x) => x.id),
+        roles: m.rows.map((x) => ({ id: x.id, name: x.name, kind: x.kind, dept: x.dept, state: x.state, mode: x.mode, has_token: x.has_token, live: x.live, last_seen_at: x.last_seen_at, total: x.total, woken: x.woken, active_hours: x.active_hours, active_days: x.active_days, worked: hours(ranges((h) => x.actions[h] > 0)), actions: x.actions, notes: x.notes, votes: x.votes, wakes: x.wakes })),
+        summary: timeSummary(m),
+      });
+    },
+    summary: (d) => d.summary,
   },
   {
     name: "team_hire", title: "Добавить роль", scope: "admin",

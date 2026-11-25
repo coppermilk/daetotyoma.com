@@ -108,7 +108,7 @@ test('карточка роли: подключение внутри неё (с�
   const page = tokenHtml({ role: { id: 'analyst', name: 'Аналитик', kind: 'worker' }, token: 'dt_x', base: '/admin/dashboard' });
   assert.ok(page.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`) && page.includes('site:analyst'));
   assert.ok(!tokenHtml({ role: { id: 'custom-role', name: 'Новая', kind: 'worker' }, token: 'dt_x' }).includes('routines/'), 'у роли вне реестра — прежний текст');
-  assert.deepEqual(VIEWS.map(([id]) => id), ['board', 'staff', 'rules'], 'подключение — не вкладка; «Регламент» — зеркало документа');
+  assert.deepEqual(VIEWS.map(([id]) => id), ['board', 'staff', 'time', 'rules'], 'подключение — не вкладка; «Время» — табель; «Регламент» — зеркало документа');
 });
 
 test('команды wake и wake_test: только Тёма, только воркер go, токенов в ответе нет', async () => {

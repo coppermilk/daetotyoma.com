@@ -9,6 +9,7 @@ import { estimateParts } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
 import { parseRoutine } from "../../../shared/wake.mjs";
 import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor } from "../../../shared/org.mjs";
+import { teamTime } from "./timesheet.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -49,6 +50,8 @@ export const DEFAULT_ROLES = [
 ];
 
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
+/** Адреса /api/team/<…>, которые не роли: роль с таким id перекрыла бы их (handleTeam). */
+const RESERVED_IDS = ["depts", "whois", "time"];
 const chars = (s) => [...String(s ?? "")].length;
 const line = (s, n) => { const t = String(s ?? "").normalize("NFC").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").replace(/\s+/g, " ").trim(); return chars(t) > n ? [...t].slice(0, n).join("") : t; };
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
@@ -202,6 +205,7 @@ export function mayPause(actor, target, action) {
 export function validateRole(input, { existing = false } = {}) {
   const id = line(input?.id, 32).toLowerCase();
   if (!existing && !ID_RE.test(id)) return bad("id роли: латиница, цифры, дефис, от 2 до 32 знаков, например marketer-2");
+  if (!existing && RESERVED_IDS.includes(id)) return bad(`id «${id}» занят адресом API команды (/api/team/${id}) — выберите другой`);
   const name = line(input?.name, 60);
   if (!existing && chars(name) < 2) return bad("Подпись роли на доске — от 2 символов (например «маркетолог»)");
   const mode = input?.mode != null ? (MODES.includes(input.mode) ? input.mode : null) : undefined;
@@ -377,6 +381,11 @@ export async function handleTeam(request, env, url, parts) {
     if (action && (request.method === "PATCH" || request.method === "POST")) { const d = await getDept(env, action); if (!d) return json({ error: "Нет такого отдела" }, 404); const r = await saveDept(env, body, { existing: d }); return json(r.body ?? { error: r.error }, r.status ?? 400); }
     if (action && request.method === "DELETE") { const r = await removeDept(env, action); return json(r.body ?? { error: r.error }, r.status ?? 400); }
     return json({ error: "method" }, 405);
+  }
+  // Табель: GET /api/team/time?days=1|7|30 — когда роли работали, по часам суток (Вена); src/timesheet.mjs
+  if (sub === "time") {
+    if (request.method !== "GET") return json({ error: "method" }, 405);
+    return json(await teamTime(env, Number(url.searchParams.get("days")) || 7));
   }
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);

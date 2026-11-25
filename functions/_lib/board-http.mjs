@@ -12,6 +12,7 @@ import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH } from "./kanban.mjs";
 import { WAKE_CSS } from "./wake.mjs";
+import { timeModel, timeBody, TIME_CSS } from "./timesheet.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
 
@@ -21,7 +22,7 @@ const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-sr
 /** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
 const BACK = { board: "", archive: "?view=archive" };
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
-const VIEW_IDS = ["board", "staff", "archive"];
+const VIEW_IDS = ["board", "staff", "time", "archive"];
 /** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
 const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
@@ -67,6 +68,14 @@ export async function boardAdmin(request, env, url, sub = "") {
   };
   /** Доска, таймлайн со штатом и архив: задачи — одной выборкой (kind=task, до 500, с оценёнными вниз тоже), отдельной от ленты. */
   const view = async (which) => {
+    if (which === "time") {
+      // табель: когда роли работали по часам суток (команда team_time); без скриптов — всё рисует сервер
+      const r = await run("team_time", ctx, { days: Number(url.searchParams.get("days")) || 7 });
+      const days = r.ok ? r.data.days : 7;
+      const m = r.ok ? timeModel({ days, now_hour: r.data.now_hour, roles: r.data.roles }) : timeModel({ days, roles: [] });
+      const body = `${headBar(b.base, "time")}${timeBody({ m, base: b.base, error: r.ok ? "" : `Табель не получен: ${r.error}` })}`;
+      return respond(shell({ title: `${b.title} · время`, body, current: "/admin/dashboard/", msg: url.searchParams.get("msg") || "", head: `<style>${KANBAN_CSS}${TIME_CSS}</style>` }), "html");
+    }
     // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
     const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
     const [t, wk] = await Promise.all([team(), roleQ ? run("wake", ctx, { id: roleQ }) : null]);
