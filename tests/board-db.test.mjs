@@ -127,6 +127,21 @@ test('архив: убирает руководство — руководите
   }
 });
 
+test('задачи Тёмы двигает руководство: руководитель отдела и ceo — по колонкам, работник — нет (решение 25.11.2026)', { skip }, async () => {
+  const env = await freshEnv();
+  const as = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
+  const r = await createNote(env, { board: 'admin', actor_id: 'marketer', text: 'Тёме: положить ключ на Windows', kind: 'task', assignee: 'admin', expect: 'ключ на месте' }, as('marketer'));
+  assert.equal(r.status, 201, r.body.error);
+  const id = r.body.note.id, move = (who, status) => setStatus(env, id, { status, board: 'admin', actor_id: who }, as(who));
+  const no = await move('marketer', 'doing');
+  assert.equal(no.status, 403, 'поставивший работник задачу Тёмы не двигает');
+  assert.deepEqual([(await move('director', 'doing')).status, (await move('director', 'done')).status], [200, 200], 'руководитель отдела: в работу и на ревью');
+  const ok = await move('ceo', 'approved');
+  assert.deepEqual([ok.status, ok.body.note.status, ok.body.note.approved_by], [200, 'approved', 'ceo'], 'ceo принимает');
+  assert.equal((await move('director', 'open')).status, 200, 'и возвращает в бэклог');
+  assert.equal((await move('security', 'doing')).status, 403, 'независимая проверка — нет');
+});
+
 test('архив: с причиной уходит из списка, тред открыт, обратно возвращается', { skip }, async () => {
   const env = await freshEnv();
   const old = await post(env, { text: 'старая формулировка задачи', kind: 'task' });
@@ -274,6 +289,12 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.equal(mayTransition(ceo, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'rejected'), null, 'ceo тоже');
   assert.match(mayTransition({ id: 'third', kind: 'lead' }, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'approved'), /поставил/, 'третий руководитель — нет');
   assert.match(mayTransition(lead2, { assignee: 'growth', assignee_kind: 'lead', status: 'done', poster: 'director' }, 'approved'), /свою задачу/, 'сам себя — нет');
+  // задачи Тёмы двигает руководство — ceo и руководители отделов, в любую колонку (решение 25.11.2026); работник и проверка — нет
+  const forOwner = (status) => ({ assignee: 'admin', assignee_kind: 'owner', status, poster: 'marketer' });
+  for (const [from, to] of [['open', 'doing'], ['doing', 'done'], ['done', 'approved'], ['done', 'rejected'], ['approved', 'open'], ['doing', 'open']]) {
+    for (const who of [lead, ceo]) assert.equal(mayTransition(who, forOwner(from), to), null, `${who.kind}: ${from} → ${to}`);
+    for (const who of [worker, sec]) assert.ok(mayTransition(who, forOwner(from), to), `${who.kind} не двигает задачу Тёмы: ${from} → ${to}`);
+  }
   assert.equal(await tokenHash('a'), await tokenHash('a'));
   assert.ok(newToken() !== newToken());
 });

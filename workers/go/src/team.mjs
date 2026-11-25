@@ -175,6 +175,9 @@ export function mayAssign(actor, target) {
 export function mayTransition(actor, note, to) {
   if (!actor) return "нужна роль";
   if (actor.kind === "owner") return null;
+  // Задачи Тёмы двигает и руководство — ceo и руководители отделов, в любую колонку по машине переходов (решение Тёмы 25.11.2026:
+  // «пускай руководители отделов тоже могут двигать таски Тёмы»): Тёма делает их руками, а отмечают на доске те, кто ведёт работу
+  if (note.assignee_kind === "owner" && (actor.kind === "ceo" || actor.kind === "lead")) return null;
   const mine = note.assignee && note.assignee === actor.id;
   if (to === "approved" || to === "rejected") {
     if (mine) return "свою задачу не принимают: это делает начальник"; // никто не принимает сам себя

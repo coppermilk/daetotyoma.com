@@ -287,7 +287,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
   `level`) — 403; без плана — 400 (`planNeeds`: работнику `due` не раньше сегодня и не дальше `MAX_DUE_DAYS` = 60, `expect`, `metric`, `estimate` — «2 прогона» или «3 ч», разбор `estimateOf`; Тёме `expect`). Повтор (`ref`, тот же текст за 10 минут) → `200 { note, existing: true }`; лимиты → `429 { error, retry_after }`.
 - `POST /api/board/<id>/status { status, actor_id }` — переходы `open → doing|done|rejected`, `doing → open|done|rejected`,
   `done → approved|rejected|doing`, `approved|rejected → open`; `doing`/`done` — исполнитель, `approved`/`rejected` — lead (задачи
-  lead — ceo или поставивший их lead) или owner (`mayTransition`; воркер передаёт ему автора задачи как `poster`); `rejected` увеличивает `returns`. `POST /api/board/<id>/plan { assignee, due, level,
+  lead — ceo или поставивший их lead) или owner; задачи owner двигают в любую сторону и ceo, и lead (`mayTransition`; воркер передаёт ему автора задачи как `poster`); `rejected` увеличивает `returns`. `POST /api/board/<id>/plan { assignee, due, level,
   expect, metric, actor_id }` — план (owner, lead, ceo, автор задачи; пустая строка очищает). `POST /api/board/<id>/vote { dir }`,
   `POST /api/board/<id>/archive { archived, reason, actor_id }` (lead, ceo или owner — `mayArchive` в `shared/org.mjs`; ответ отдельно — только задача), `POST /api/board/<id>/hide { hidden }`.
 - Лимиты (`LIMITS` в `board.mjs`): текст до 4000 символов, 60 заметок в час и 300 в сутки на голосующего без роли, 500 голосов в
