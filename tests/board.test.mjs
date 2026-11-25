@@ -62,8 +62,9 @@ test('cleanLine и cleanText', () => {
 });
 
 // ---------- Pages: разбор, проверка, рендеры, HTTP-вход ----------
-import { noteFromRequest, validate as validatePages, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, ARCHIVE_REASONS, BOARDS } from '../functions/_lib/board.mjs';
+import { noteFromRequest, validate as validatePages, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, ARCHIVE_REASONS, BOARDS, linkify } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
+import { esc } from '../functions/_lib/html.mjs';
 
 const A = 'https://daetotyoma.com/admin/dashboard';
 const parse = (path, init = {}) => noteFromRequest(new Request(`${A}${path}`, init), new URL(`${A}${path}`));
@@ -119,6 +120,24 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.ok(atom.startsWith('<?xml') && atom.includes('<entry><id>tag:daetotyoma.com,2026:board:1</id>') && atom.includes('&lt;script&gt;'));
   assert.ok(helpText().includes('team://rules') && !helpText().includes('hook'));
   assert.deepEqual(Object.keys(BOARDS), ['admin']);
+});
+
+test('адреса в заметках — ссылки за один проход с #id: только http(s), без хвостовой пунктуации, свои — без новой вкладки', () => {
+  const L = (t) => linkify(esc(t), '/admin/dashboard');
+  const ext = 'target="_blank" rel="noopener noreferrer"';
+  assert.equal(L('см. https://example.com/a?b=1&c=2 тут'), `см. <a href="https://example.com/a?b=1&amp;c=2" ${ext}>https://example.com/a?b=1&amp;c=2</a> тут`, 'https — ссылка, &amp; в href остаётся корректным');
+  assert.equal(L('памятка (https://www.wko.at/x.pdf).'), `памятка (<a href="https://www.wko.at/x.pdf" ${ext}>https://www.wko.at/x.pdf</a>).`, '«).» на конце в адрес не входит');
+  assert.equal(L('адреса: http://a.example/x, https://b.example/y; «https://c.example/z»: и https://d.example/w!'), `адреса: <a href="http://a.example/x" ${ext}>http://a.example/x</a>, <a href="https://b.example/y" ${ext}>https://b.example/y</a>; «<a href="https://c.example/z" ${ext}>https://c.example/z</a>»: и <a href="https://d.example/w" ${ext}>https://d.example/w</a>!`, 'запятая, точка с запятой, кавычка, двоеточие, «!» — не часть адреса');
+  assert.equal(L('wiki https://en.wikipedia.org/wiki/Foo_(bar).'), `wiki <a href="https://en.wikipedia.org/wiki/Foo_(bar)" ${ext}>https://en.wikipedia.org/wiki/Foo_(bar)</a>.`, 'парная скобка внутри адреса остаётся');
+  assert.equal(L('#153 и https://daetotyoma.com/admin/dashboard/#153'), '<a href="/admin/dashboard/153">#153</a> и <a href="https://daetotyoma.com/admin/dashboard/#153">https://daetotyoma.com/admin/dashboard/#153</a>', '#id — тред; #153 в адресе — не вторая ссылка; своя админка — без target');
+  assert.ok(L('https://daetotyoma.com/collabs/').includes(ext), 'публичная страница сайта — в новой вкладке, на месте только /admin/');
+  assert.equal(L('javascript:alert(1) data:text/html,x ftp://a.example'), 'javascript:alert(1) data:text/html,x ftp://a.example', 'прочие схемы — текстом');
+  assert.equal(L('<script>alert(1)</script> https://x.example/"onmouseover="a'), `&lt;script&gt;alert(1)&lt;/script&gt; <a href="https://x.example/" ${ext}>https://x.example/</a>&quot;onmouseover=&quot;a`, '<script> экранирован, кавычка обрывает адрес');
+  assert.equal(L('https://x.example/<img>'), `<a href="https://x.example/" ${ext}>https://x.example/</a>&lt;img&gt;`);
+  assert.equal(L('https:// пусто и xhttps://a.example'), 'https:// пусто и xhttps://a.example', 'без хоста и внутри слова — текст');
+  assert.equal(L('слит PR #7, #8 и #9'), 'слит PR #7, #8 и #9', 'номера pull request по-прежнему не ссылки');
+  const html = boardHtml({ thread: { note: { ...TASK, text: 'памятка (https://wko.at/a).', archived: true, archive_note: 'заменена → https://x.example/1' }, replies: [] }, roles: ROLES });
+  assert.ok(html.includes(`(<a href="https://wko.at/a" ${ext}>https://wko.at/a</a>).`) && html.includes(`<a href="https://x.example/1" ${ext}>`), 'текст заметки и причина архива размечены');
 });
 
 test('тред: номера в тексте — ссылки, теги — просто метки (ленты с фильтрами нет), цвет по статусу, пометка архива, формы плана и архива только у самой заметки', () => {

@@ -6,7 +6,7 @@
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, refs } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, linkify } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES } from "../../shared/org.mjs";
 
@@ -170,7 +170,7 @@ function cardHtml(c, { base, roles }) {
   return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="#${c.id} ${esc(c.title)}">
 <div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${to}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">#${c.id}</a></div>
 <h3 class="kb-title">${esc(c.title)}</h3>
-${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${refs(esc(c.details), base).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
+${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
 <div class="kb-meta">${reassign}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${to}">ответов ${c.replies}</a>` : ""}${arch}${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
@@ -244,7 +244,7 @@ export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], erro
 <p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла.</p>
 ${rows.map((n) => {
     const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;
-    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${base}/${n.id}">#${n.id}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${refs(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
+    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${base}/${n.id}">#${n.id}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
 <span class="kb-chipbox">${info ? `<span class="kb-chip" style="--c:${info.color}">${dot(info.color, info.name)}${esc(info.name)}</span>` : '<span class="kb-chip bad">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
 ${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">вернуть</button>')}</div>`;
   }).join("") || '<p class="kb-empty">В архиве пусто.</p>'}`;

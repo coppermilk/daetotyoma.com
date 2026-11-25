@@ -132,8 +132,33 @@ const linkOf = (origin, b, id) => `${origin}${b.base}/${id}`;
 const firstLine = (t, n = 80) => cut(String(t).split("\n")[0].trim(), n);
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 
-/** Номера заметок в тексте (#72) — ссылки на треды. Номера pull request не трогаем: ни «PR #7», ни перечень после него. */
-export const refs = (html, base) => html.replace(/(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])/giu, (m, id) => `<a href="${base}/${id}">#${id}</a>`);
+/** Адреса и номера заметок в уже экранированном тексте (esc) — ссылки, за один проход: «#153» внутри адреса (…/dashboard/#153) не
+ *  становится второй ссылкой. Только http:// и https://; прочие схемы (javascript:, data:) остаются текстом. Хвостовая пунктуация
+ *  (. , ; : ! ? » и непарная «)») в адрес не входит. Свои страницы админки открываются на месте, чужие — в новой вкладке.
+ *  Номера pull request не трогаем: ни «PR #7», ни перечень после него. */
+const ADMIN_HOST = new URL(SITE_URL).host;
+const LINK_RE = /(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])/giu;
+const unesc = (s) => s.replace(/&(amp|lt|gt|quot);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[e]);
+/** Отрезает от найденного адреса то, что ссылкой не является: экранированные &lt; &gt; &quot; и всё после них, хвостовую пунктуацию. */
+function trimUrl(url) {
+  const cut = url.search(/&(?:lt|gt|quot);/);
+  let u = cut < 0 ? url : url.slice(0, cut);
+  for (;;) {
+    const last = u.slice(-1);
+    if (/[.,;:!?»'*]/.test(last)) u = u.slice(0, -1);
+    else if (last === ")" && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1);
+    else if (/&amp;$/.test(u)) u = u.slice(0, -5);
+    else break;
+  }
+  return u;
+}
+const isAdmin = (href) => { try { const u = new URL(unesc(href)); return u.host === ADMIN_HOST && u.pathname.startsWith("/admin/"); } catch { return false; } };
+export const linkify = (html, base) => html.replace(LINK_RE, (m, url, id) => {
+  if (id) return `<a href="${base}/${id}">#${id}</a>`;
+  const href = trimUrl(url);
+  if (!/^https?:\/\/[^/?#]/i.test(href)) return m;
+  return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
+});
 
 /** Карточка заметки: роль автора (человек или агент), исполнитель, срок, уровень, «готово, когда», метрика, возвраты; кнопки —
  *  статусы по машине переходов и форма плана в треде (права проверяет воркер). Текст — только экранированный. */
@@ -142,7 +167,7 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
   const vote = `<form method="post" action="${base}/${id}/up" class="vote"><button type="submit" class="light" aria-label="поднять">▲</button></form><b class="score${n.score < 0 ? " neg" : ""}">${n.score > 0 ? "+" : ""}${n.score}</b><form method="post" action="${base}/${id}/down" class="vote"><button type="submit" class="light" aria-label="опустить">▼</button></form>`;
   const who = `@${esc(n.author || "—")}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
   const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(n.due)}</span>` : `срок ${esc(n.due)}`) : "";
-  const meta = `<span class="muted"><a href="${base}/${id}">#${id}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${who} · ${esc(when(n.created_at))}${n.assignee ? ` · → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : ""}${due ? ` · ${due}` : ""}${n.returns ? ` · <span class="down">возвратов ${n.returns}</span>` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join(" ")}` : ""}${n.done_by ? ` · сделал ${esc(n.done_by)}` : ""}${n.approved_by ? ` · решил ${esc(n.approved_by)}` : ""}${n.archived ? ` · <span class="arch">в архиве: ${refs(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : ""}</span>`;
+  const meta = `<span class="muted"><a href="${base}/${id}">#${id}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${who} · ${esc(when(n.created_at))}${n.assignee ? ` · → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : ""}${due ? ` · ${due}` : ""}${n.returns ? ` · <span class="down">возвратов ${n.returns}</span>` : ""}${n.tags?.length ? ` · ${n.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join(" ")}` : ""}${n.done_by ? ` · сделал ${esc(n.done_by)}` : ""}${n.approved_by ? ` · решил ${esc(n.approved_by)}` : ""}${n.archived ? ` · <span class="arch">в архиве: ${linkify(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : ""}</span>`;
   const plan = n.kind === "task" && (n.expect || n.metric || n.estimate) ? `<div class="muted plan">${[n.expect ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
   const status = n.kind === "task" && !n.archived ? `<div class="act">${(NEXT[n.status || "open"] || []).map((to) => `<form method="post" action="${base}/${id}/status/${to}"><button type="submit" class="light">→ ${esc(STATUS_NAMES[to])}</button></form>`).join("")}</div>` : "";
   // план меняется со страницы треда: исполнитель, срок, уровень, «готово, когда», метрика (кто может — решает воркер)
@@ -150,7 +175,7 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
   const arch = !canArchive || !thread ? "" : n.archived
     ? `<form method="post" action="${base}/${id}/unarchive" class="act"><button type="submit" class="light">вернуть из архива</button></form>`
     : `<form method="post" action="${base}/${id}/archive" class="act arch-form"><label>В архив <select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button></form>`;
-  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="n${id}"><div class="note-head">${vote}${meta}</div><p class="note-text">${refs(esc(n.text), base).replace(/\n/g, "<br>")}</p>${plan}${status}${planForm}${arch}</article>`;
+  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="n${id}"><div class="note-head">${vote}${meta}</div><p class="note-text">${linkify(esc(n.text), base).replace(/\n/g, "<br>")}</p>${plan}${status}${planForm}${arch}</article>`;
 }
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
