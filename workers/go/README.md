@@ -280,8 +280,8 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 заголовками `X-Client-Ip`/`X-Client-Ua`. Код — `src/board.mjs` (заметки) и `src/team.mjs` (роли), таблицы `board_notes`,
 `board_votes`, `team_roles`. Правила словами — `docs/TEAM.md`, устройство — `docs/BOARD.md`.
 
-- `GET /api/board?kind=&status=&assignee=&role=&tag=&archived=1|all&sort=new|top|active&since=&before=&limit=&all=1` — корневые
-  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
+- `GET /api/board?kind=&status=&assignee=&role=&tag=&q=&archived=1|all&sort=new|top|active&since=&before=&limit=&all=1` — корневые
+  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `q` — поиск (`searchTerms`/`matchesSearch`: все слова без учёта регистра, «ё» = «е», `#123` — номер, `@id` — роль автора, исполнителя или упомянутая; ищет и в ответах, последние 5000 заметок; в ответе `q` и `found`); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
   `metric`, `returns`, архивные поля.
 - `POST /api/board` JSON `{ text, kind, tags, parent, status, source, ref, actor_id, assignee, due, level, expect, metric, voter? }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли; без роли — 403, роль на паузе — 423, уволенная — 401. Задача без
@@ -319,6 +319,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 | `approved` | поставившего задачу |
 | ответ в треде | исполнителя и поставившего (автора ответа — нет) |
 | тег `для-<id роли>` | роль `<id>`; тег не длиннее 24 знаков, поэтому id роли — до 20 знаков |
+| `@<id роли>` в тексте заметки или ответа (`mentionsOf` в `shared/wake.mjs`: почта и адреса не в счёт) | роль `<id>`, не больше 5 ролей с одной заметки; у ответа сигнал ведёт в тред |
 | обход каждые 15 минут: срок проверки прошёл · сдана больше суток без приёмки · в работе больше недели | исполнителя и приёмщика, об одном и том же — не чаще раза в сутки |
 
 Будят только нанятых агентов (`active`). Автор действия себя не будит.

@@ -31,7 +31,7 @@ const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" def
 // Штат: те же стили окон и тоста плюс граф и блок «Подключение» карточки; свой скрипт (перетаскивание, карточка окном, токен)
 const STAFF_HEAD = `<style>${KANBAN_CSS}${ORG_CSS}${WAKE_CSS}</style><script src="/admin/staff.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
-const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level"];
+const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level", "q"];
 
 const respond = (body, format, { status = 200, extra = {} } = {}) =>
   new Response(body, { status, headers: { "Content-Type": TYPES[format] || TYPES.txt, "Cache-Control": "no-store", ...BASE, ...(format === "html" ? { "Content-Security-Policy": CSP } : {}), ...extra } });
@@ -88,15 +88,19 @@ export async function boardAdmin(request, env, url, sub = "") {
       head = STAFF_HEAD;
     } else {
       // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
-      const [r, ar] = await Promise.all([
-        run("board", ctx, which === "archive" ? { kind: "task", archived: "1", limit: 200, all: true } : { kind: "task", limit: 500, all: true }),
+      // поиск (?q=): задачи на доске — отобранные воркером; рядом — что нашлось в ответах, заметках и архиве
+      const q = which === "archive" ? "" : String(url.searchParams.get("q") || "").trim().slice(0, 200);
+      const [r, ar, found] = await Promise.all([
+        run("board", ctx, which === "archive" ? { kind: "task", archived: "1", limit: 200, all: true } : { kind: "task", limit: 500, all: true, ...(q ? { q } : {}) }),
         which === "archive" ? null : run("board", ctx, { kind: "task", archived: "1", limit: 200, all: true }),
+        q ? run("board", ctx, { q, limit: 60, all: true, archived: "all" }) : null,
       ]);
+      const also = found?.ok ? (found.data.notes || []).filter((n) => n.kind !== "task" || n.archived) : [];
       // Ошибку воркера показываем на самой странице: редирект на себя зациклился бы
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };

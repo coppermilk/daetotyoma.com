@@ -5,6 +5,7 @@
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { esc, when, shell } from "./html.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
+import { MENTION_SRC } from "../../shared/wake.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
 
 // Те же числа, что LIMITS в воркере: тексты подсказок и ранняя проверка, чтобы не ходить к воркеру зря
@@ -137,7 +138,8 @@ const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || 
  *  (. , ; : ! ? » и непарная «)») в адрес не входит. Свои страницы админки открываются на месте, чужие — в новой вкладке.
  *  Номера pull request не трогаем: ни «PR #7», ни перечень после него. */
 const ADMIN_HOST = new URL(SITE_URL).host;
-const LINK_RE = /(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])/giu;
+// третья ветка — упоминание роли «@id» (shared/wake.mjs → MENTION_SRC, по нему же будит воркер): ссылка на карточку роли в «Штате»
+const LINK_RE = new RegExp(String.raw`(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])|${MENTION_SRC}`, "giu");
 const unesc = (s) => s.replace(/&(amp|lt|gt|quot);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[e]);
 /** Отрезает от найденного адреса то, что ссылкой не является: экранированные &lt; &gt; &quot; и всё после них, хвостовую пунктуацию. */
 function trimUrl(url) {
@@ -153,8 +155,9 @@ function trimUrl(url) {
   return u;
 }
 const isAdmin = (href) => { try { const u = new URL(unesc(href)); return u.host === ADMIN_HOST && u.pathname.startsWith("/admin/"); } catch { return false; } };
-export const linkify = (html, base) => html.replace(LINK_RE, (m, url, id) => {
+export const linkify = (html, base) => html.replace(LINK_RE, (m, url, id, who) => {
   if (id) return `<a href="${base}/${id}">#${id}</a>`;
+  if (who) return `<a class="mention" href="${base}?view=staff&amp;role=${who.toLowerCase()}#og-panel" title="роль ${who.toLowerCase()}: карточка в «Штате»">@${who}</a>`;
   const href = trimUrl(url);
   if (!/^https?:\/\/[^/?#]/i.test(href)) return m;
   return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
@@ -185,7 +188,7 @@ export const REPLY_KINDS = KINDS.filter((k) => k !== "task");
 function writeForm(b, { parent }) {
   return `<form method="post" action="${b.base}/${parent}/reply" class="card write">
 <h2 class="first">Ответить</h2>
-<label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="отчёт с числами, вопрос, решение…"></textarea></label>
+<label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="отчёт с числами, вопрос, решение… @id роли — позвать её"></textarea></label>
 <div class="row"><label>Вид<select name="kind">${REPLY_KINDS.map((k) => `<option value="${k}">${KIND_NAMES[k]}</option>`).join("")}</select></label>
 <label>Теги<input name="tags" placeholder="рост, seo, tiktok"></label></div>
 <div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов</span></div></form>`;
