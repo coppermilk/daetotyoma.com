@@ -216,10 +216,16 @@ const D1_ERROR_RE = /\bD1\b|D1_|SQLITE_|exceeded|limit/i;
 export const platformLimit = (r) => (r.status === 429 && r.data?.error !== LOCK_ERROR) || (r.status >= 500 && D1_ERROR_RE.test(String(r.data?.error || "")));
 /** Почему воркер не ответил как надо — человеческим языком, для сообщений админки. r — результат call(). */
 export function workerProblem(r, worker) {
+  const why = problemText(r, worker);
+  return r?.raw ? why.replace(/\.?$/, (m) => `${rawHint(r)}${m}`) : why;
+}
+function problemText(r, worker) {
   if (r.status === 401) return `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`;
   // Замок перебора — только 429 с телом tooMany() воркера go ({ error: "too many attempts" }). Остальное 429 и ошибки базы — лимиты
   // Cloudflare (запросы воркера за сутки, чтение D1): пароль тут ни при чём, и советовать его менять — уводить не туда (#262, #266).
   if (r.status === 429 && r.data?.error === LOCK_ERROR) return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
+  // Код 1015 в теле — правило WAF Rate limiting: отпускает через retry-after секунд, а не в 00:00 UTC, и D1 тут ни при чём (#315).
+  if (r.raw?.code === "1015") return `${worker}: ответило правило Rate limiting Cloudflare (код 1015), это не пароль — повтор через ${r.raw.retryAfter ? `${r.raw.retryAfter} с` : "несколько секунд"}; пароль и секреты не трогать.`;
   if (platformLimit(r)) return `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`;
   if (r.status >= 500 && !r.data) return `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`;
   if (r.status === 503) return `${worker}: ${r.data?.error || "не настроен"}`;
@@ -229,14 +235,34 @@ export function workerProblem(r, worker) {
 export const GO_NAME = "Сокращатель go.daetotyoma.com (воркер daetotyoma-go)";
 export const SOCIAL_NAME = "Воркер фидов social.daetotyoma.com (daetotyoma-social)";
 
+/** Кто ответил не-JSON (#285): воркер go/social всегда отвечает JSON, значит, не JSON — это Cloudflare (WAF, лимит, платформа) или прокси.
+ *  Только безопасные приметы, проверенные по форме: тип тела, cf-mitigated, retry-after, номер ошибки Cloudflare из тела («error code: 1015»).
+ *  Сырой HTML, адреса, IP и cf-ray сюда не попадают. */
+export function rawInfo(res, body = "") {
+  const h = (k) => String(res.headers?.get?.(k) || "").trim();
+  const type = (h("content-type").match(/^[\w.+-]+\/[\w.+-]+/) || [""])[0].toLowerCase();
+  const mitigated = /^[a-z_-]{1,30}$/i.test(h("cf-mitigated")) ? h("cf-mitigated").toLowerCase() : "";
+  const retryAfter = /^\d{1,6}$/.test(h("retry-after")) ? h("retry-after") : "";
+  const code = (String(body).match(/error code:?\s*(\d{3,5})\b/i) || [])[1] || "";
+  return { type, mitigated, retryAfter, code, empty: !String(body).trim() };
+}
+/** Хвост к тексту ошибки одной скобкой: «(не JSON, text/html, cf-mitigated: challenge, код 1015)»; у JSON-ответа — пусто. */
+export function rawHint(r) {
+  const x = r?.raw;
+  if (!x || !r.status) return "";
+  const parts = ["не JSON", x.type || null, x.empty ? "тело пустое" : null, x.mitigated ? `cf-mitigated: ${x.mitigated}` : null, x.retryAfter ? `retry-after: ${x.retryAfter} с` : null, x.code ? `код ${x.code}` : null];
+  return ` (${parts.filter(Boolean).join(", ")})`;
+}
+
 /** Запрос к воркеру под паролем админки; { ok, status, data } — data разобранный JSON или null. */
 export async function call(env, url, init = {}) {
   const { timeoutMs = 25_000, ...rest } = init; // долгие команды (синхронизация сети) просят больше
   try {
     const res = await fetch(url, { ...rest, headers: { Authorization: basicAuth(env), ...(rest.headers || {}) }, signal: AbortSignal.timeout(timeoutMs) });
+    const body = await res.text().catch(() => "");
     let data = null;
-    try { data = await res.json(); } catch { data = null; }
-    return { ok: res.ok, status: res.status, data };
+    try { data = JSON.parse(body); } catch { data = null; }
+    return data === null ? { ok: res.ok, status: res.status, data, raw: rawInfo(res, body) } : { ok: res.ok, status: res.status, data };
   } catch (err) {
     return { ok: false, status: 0, data: null, error: err.message };
   }

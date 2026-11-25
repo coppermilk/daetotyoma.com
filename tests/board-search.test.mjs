@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mentionsOf, MENTION_MAX, EVENT_NAMES, RANK } from '../shared/wake.mjs';
 import { eventsFor } from '../workers/go/src/wake.mjs';
-import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, searchTerms, matchesSearch } from '../workers/go/src/board.mjs';
+import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, archive, searchTerms, matchesSearch } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
 import { linkify } from '../functions/_lib/board.mjs';
 import { kanban, kanbanInner } from '../functions/_lib/kanban.mjs';
@@ -77,20 +77,43 @@ test('воркер: поиск идёт и по ответам, с фильтр�
   const r = await listNotes(env, new URLSearchParams({ board: 'admin', q: 'отчёт', limit: '1' }));
   assert.deepEqual([r.q, r.found, r.notes.length], ['отчет', 1, 1]);
   assert.ok(!(await ids({})).includes(reply.id), 'без поиска ответы по-прежнему только в треде');
+  // архив (#267, #286): поиск без archived ищет и в архиве и помечает находку; без поиска архива в списке нет; archived=0 — поиск без архива
+  const old = await post('ceo', { text: 'Старая заметка про кассу', kind: 'note' });
+  const a = await archive(env, old.id, { board: 'admin', actor_id: 'ceo', reason: 'дубль #1' }, null);
+  assert.equal(a.status, 200, a.body.error);
+  const hit = (await listNotes(env, new URLSearchParams({ board: 'admin', q: 'кассу' }))).notes;
+  assert.deepEqual(hit.map((n) => [n.id, n.archived, n.archive_note]), [[old.id, true, 'дубль #1']], 'находка из архива — с пометкой и причиной');
+  assert.ok(!(await ids({})).includes(old.id), 'без поиска архивной в списке нет');
+  assert.deepEqual(await ids({ q: 'кассу', archived: '0' }), [], 'archived=0 — поиск без архива');
+  assert.deepEqual(await ids({ q: 'кассу', archived: '1' }), [old.id], 'archived=1 — только архив');
+});
+
+test('воркер: заметки одной миллисекунды идут в стабильном порядке — второй ключ id (#252)', { skip }, async () => {
+  const env = { DB: d1() };
+  await env.DB.batch(BOARD_SCHEMA.map((s) => env.DB.prepare(s)));
+  for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  const at = '2026-11-25T10:00:00.000Z';
+  for (const id of [3, 1, 4, 2]) await env.DB.prepare("INSERT INTO board_notes (id, board, kind, text, created_at, updated_at, voter, parent_id) VALUES (?, 'admin', 'note', ?, ?, ?, 'agent:t', ?)").bind(id, `одна миллисекунда ${id}`, at, at, id === 1 ? null : 1).run();
+  const list = async (p) => (await listNotes(env, new URLSearchParams({ board: 'admin', ...p }))).notes.map((n) => n.id);
+  assert.deepEqual(await list({ q: 'миллисекунда' }), [4, 3, 2, 1], 'новые сверху: при равном времени — больший id выше');
+  assert.deepEqual(await list({ q: 'миллисекунда', sort: 'active' }), [4, 3, 2, 1]);
+  assert.deepEqual(await list({ q: 'миллисекунда', sort: 'top' }), [4, 3, 2, 1]);
+  assert.deepEqual(await list({ parent: '1' }), [2, 3, 4], 'ответы в треде — по порядку записи');
 });
 
 const ROLES = [{ id: 'admin', name: 'Тёма', kind: 'owner', state: 'active' }, { id: 'lead', name: 'руководитель', kind: 'lead', state: 'active' }];
 const card = (o) => ({ board: 'admin', kind: 'task', status: 'open', parent_id: null, author: 'ceo', role: 'ceo', human: false, assignee: 'lead', due: null, level: null, expect: null, metric: null, estimate: null, returns: 0, tags: [], created_at: '2026-11-24T10:00:00Z', updated_at: '2026-11-24T10:00:00Z', replies: 0, archived: false, ...o });
 
 test('канбан: строка поиска сохраняет фильтры, «сбросить», «ничего не нашлось», ещё нашлось — со ссылкой прямо на ответ', () => {
-  const also = [{ id: 120, kind: 'report', parent_id: 110, author: 'руководитель', created_at: '2026-11-25T07:00:00Z', text: 'Ёлки, банк <b>ещё</b> не утверждён' }, { id: 90, kind: 'task', parent_id: null, archived: true, author: 'ceo', created_at: '2026-11-20T07:00:00Z', text: 'старая' }];
+  const also = [{ id: 120, kind: 'report', parent_id: 110, author: 'руководитель', created_at: '2026-11-25T07:00:00Z', text: 'Ёлки, банк <b>ещё</b> не утверждён' }, { id: 90, kind: 'task', parent_id: null, archived: true, author: 'ceo', created_at: '2026-11-20T07:00:00Z', text: 'старая' }, { id: 91, kind: 'note', parent_id: null, archived: true, archive_note: 'дубль <#90>', author: 'ceo', created_at: '2026-11-20T07:00:00Z', text: 'банк' }];
   const k = kanban([card({ id: 110, text: 'Автокомментарий' })], { roles: ROLES, who: 'lead', q: 'банк', also });
   const html = kanbanInner({ k, roles: ROLES });
   assert.ok(html.includes('<form class="kb-search" method="get" action="/admin/dashboard" role="search"><input type="search" name="q" value="банк"') && html.includes('<input type="hidden" name="who" value="lead">'));
   assert.ok(html.includes('<a class="kb-f" href="/admin/dashboard?who=lead">✕ сбросить</a>'), 'сбросить — только поиск, исполнитель остаётся');
   assert.ok(html.includes('href="/admin/dashboard?q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск');
-  assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 2 — <a href="#kb-also">'));
-  assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#n120">#120</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· в архиве'));
+  assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 3 — <a href="#kb-also">'));
+  assert.ok(html.includes('<span class="arch">в архиве: дубль &lt;#90&gt;</span>'), 'причина архива видна и экранирована');
+  assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#n120">#120</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· <span class="arch">в архиве: без причины</span>'));
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
   const none = kanbanInner({ k: kanban([], { roles: ROLES, q: 'нет такого' }), roles: ROLES });
   assert.ok(none.includes('Ничего не нашлось.') && !none.includes('kb-also'));
