@@ -164,7 +164,7 @@ export const COMMANDS = [
     description: "Что ломалось и когда: журнал воркера фидов — каждая синхронизация сети (ночная, кнопка «Обновить», при входе, по свежему ролику) с итогом, временем, числом элементов, ошибкой или предупреждением (например, «insights: просмотров нет ни у одного ролика» у Instagram — тогда фид не перезаписан и остался прошлый), проверки свежих роликов, когда что-то нашлось или сломалось, и пересборки сайта; плюс последняя отметка архива посещаемости Cloudflare из воркера go. Новые сверху. Смотреть сюда, когда на сайте пропали ролики какой-то сети или просели цифры.",
     input: { type: "object", properties: {
       days: { type: "integer", description: "За сколько последних дней (по умолчанию 7, до 90)", default: 7 },
-      platform: { type: "string", enum: ["tiktok", "youtube", "instagram", "pinterest", "telegram", "fresh", "deploy", "traffic"], description: "Только одна сеть или вид события (fresh — свежие ролики, deploy — пересборка, traffic — архив посещаемости)" },
+      platform: { type: "string", enum: ["tiktok", "youtube", "instagram", "pinterest", "telegram", "fresh", "deploy", "traffic", "autocomment"], description: "Только одна сеть или вид события (fresh — свежие ролики, deploy — пересборка, traffic — архив посещаемости, autocomment — автокомментарий канала под новым роликом: опубликовано, пробный режим или пропуск и почему)" },
       limit: { type: "integer", description: "Сколько событий отдать (по умолчанию 100, до 300)", default: 100 },
     } },
     run: async (ctx, input = {}) => {
