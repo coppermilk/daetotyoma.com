@@ -10,7 +10,7 @@
 // (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
 import { esc, when } from "./html.mjs";
 import { wakeBlock } from "./wake.mjs";
-import { buildTree, bossOptions, defaultBoss, deptHead, hired, MODES, MODE_NAMES, MODE_SHORT, PHASES, RIGHTS } from "../../shared/org.mjs";
+import { buildTree, bossOptions, defaultBoss, deptHead, hired, isLive, LIVE_MS, MODES, MODE_NAMES, MODE_SHORT, PHASES, RIGHTS } from "../../shared/org.mjs";
 import { roleNumbers } from "./team.mjs";
 import { roleColor } from "./kanban.mjs";
 
@@ -71,10 +71,13 @@ function nodeHtml(r, { base, parent }) {
   ].join("");
   const root = r.kind === "owner";
   const sub = "";
-  return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}" style="--c:${roleColor(r.id)}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
+  // Лампочка «на связи»: зелёная точка у «+» — роль входила на сайт по токену за последние 5 минут (shared/org.mjs, isLive)
+  const live = isLive(r);
+  const lamp = live ? `<span class="og-live" role="img" aria-label="на связи" title="на связи: вход по токену в ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}"></span>` : "";
+  return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}${live ? " live" : ""}" style="--c:${roleColor(r.id)}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
 <a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}">${dot(r)}<span class="og-name">${esc(r.name)}</span></a>
 ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(r)}${flags}</span>
-${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
+${lamp}${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
 }
 
 /** Дерево от Тёмы вниз: под Тёмой ceo (.og-hub), под ним ветви — отделы: подчинённые собраны по отделам в блоки .og-dept (заголовок, нанято / в плане),
@@ -129,7 +132,7 @@ const addUnder = (roles, dept) => deptHead(roles, dept)?.id || defaultBoss(roles
 /** То, что скрипт подменяет при обновлении (#og): строка состояния, чипы, граф, подсказка, расставшиеся. */
 export function orgInner(roles, base = "/admin/dashboard", f = { dept: "", phase: 0, planned: true }, departments = []) {
   return `${statusLine(roles)}${filterBar(roles, base, f, departments)}${graphHtml(roles, base, f, departments)}
-<p class="kb-hint">Ветви — отделы, у каждого один руководитель, он под ceo, остальные роли отдела — под ним · все роли — агенты, Ч — человек без токена · приглушённые — в плане, нанимаются из карточки · перетащи роль на другую — станет её подчинённой · «+» — добавить роль под этой · отдел: «+ роль» и «править» в его шапке, новый — «+ Отдел»</p>${firedList(roles)}`;
+<p class="kb-hint">Ветви — отделы, у каждого один руководитель, он под ceo, остальные роли отдела — под ним · все роли — агенты, Ч — человек без токена · приглушённые — в плане, нанимаются из карточки · перетащи роль на другую — станет её подчинённой · зелёная точка в углу — роль на связи (входила по токену за последние 5 минут) · «+» — добавить роль под этой · отдел: «+ роль» и «править» в его шапке, новый — «+ Отдел»</p>${firedList(roles)}`;
 }
 
 // ---------- карточка роли и найм ----------
@@ -290,6 +293,8 @@ export const ORG_CSS = `
 .og-st{font-size:10px;border-radius:4px;padding:0 5px;background:var(--panel2);color:var(--mute)}.og-st.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.og-st.warn{background:rgba(227,179,65,.15);color:#e3b341}
 .og-st.mode{font-weight:700;color:var(--text)}.og-st.m-human{background:rgba(63,185,80,.18)}.og-st.m-mixed{background:rgba(121,192,255,.18)}.og-st.ph{border:1px solid var(--line2);background:none}.og-st.plan{background:rgba(139,148,158,.18)}
 .og-add{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:5px;border:1px solid var(--line2);color:var(--mute);display:grid;place-items:center;font-size:15px;line-height:1;text-decoration:none}.og-add:hover{border-color:var(--accent);color:var(--accent)}
+.og-live{position:absolute;right:-4px;top:-4px;width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px var(--bg);pointer-events:none;animation:og-live 2.4s ease-in-out infinite}
+@keyframes og-live{0%,100%{opacity:1}50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.og-live{animation:none}}
 .og-node.st-paused{border-style:dashed;border-top-style:solid}.og-node.drag{opacity:.35}
 .og-tree.moving .og-node.ok{outline:1px dashed var(--accent);outline-offset:2px;background:rgba(217,114,54,.1)}.og-tree.moving .og-node.no:not(.drag){opacity:.45}.og-tree.moving .og-node.ok.over{outline-style:solid;background:rgba(217,114,54,.2)}
 .og-fired{margin:10px 0;font-size:12px;color:var(--mute)}.og-fired summary{cursor:pointer;font-weight:600}.og-fired ul{margin:6px 0 0;padding-left:18px}

@@ -58,7 +58,7 @@
   let dragged = null;
   let stale = false;
   let last = Date.now();
-  async function refresh() {
+  async function refresh(quiet = false) {
     if (dragged) { stale = true; return; }
     try {
       const res = await fetch(`${location.pathname}?${cfg.query || "view=staff"}`, { credentials: "same-origin", headers: { Accept: "text/html" } });
@@ -69,7 +69,7 @@
       root.innerHTML = next.innerHTML;
       last = Date.now();
     } catch {
-      toast("Граф не обновить — перезагрузи страницу.", null, true);
+      if (!quiet) toast("Граф не обновить — перезагрузи страницу.", null, true);
     }
   }
 
@@ -265,4 +265,6 @@
   const wake = () => { if (!document.hidden && Date.now() - last > 30_000 && !dragged && overlay.hidden) refresh(); };
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("focus", wake);
+  // Зелёная точка «на связи» живёт пять минут: пока вкладка на виду и ничего не открыто, граф тихо обновляется раз в минуту
+  setInterval(() => { if (!document.hidden && !dragged && overlay.hidden) refresh(true); }, 60_000);
 })();
