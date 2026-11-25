@@ -85,7 +85,7 @@ export function dueInfo(due, today, status = "open") {
  * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
  * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
  */
-export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null } = {}) {
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null, q = "", also = [] } = {}) {
   const inDept = (id) => { if (!dept) return true; const r = roles.find((x) => x.id === id); return dept === "none" ? !r?.dept : r?.dept === dept; };
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -126,7 +126,8 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
   counts.overdue = cols.flatMap((c) => (c.id === "done" ? [] : c.cards)).filter((x) => x.overdue).length;
   const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count, dept: roles.find((r) => r.id === id)?.dept || null })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
   const deptCounts = (departments || []).map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
-  return { today, who, dept, depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone };
+  // поиск (?q=): задачи уже отобраны воркером; also — что ещё нашлось вне доски: ответы, заметки, отчёты и задачи в архиве
+  return { today, who, dept, depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [] };
 }
 
 // ---------- разметка ----------
@@ -179,7 +180,10 @@ ${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>`
 
 /** Всё, что JS обновляет без перезагрузки (#kb): строка состояния, фильтр по исполнителю, колонки. */
 export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
-  const t = k.totals, keep = (who, dept = k.dept) => { const q = new URLSearchParams(); if (who) q.set("who", who); if (dept) q.set("dept", dept); const s = q.toString(); return s ? `${base}?${s.replace(/&/g, "&amp;")}` : base; };
+  const t = k.totals, keep = (who, dept = k.dept, find = k.q) => { const q = new URLSearchParams(); if (who) q.set("who", who); if (dept) q.set("dept", dept); if (find) q.set("q", find); const s = q.toString(); return s ? `${base}?${s.replace(/&/g, "&amp;")}` : base; };
+  // поиск по доске: слова, #номер, @роль; без скриптов — обычная форма GET, фильтры исполнителя и отдела остаются
+  const found = k.q ? k.columns.reduce((s, c) => s + c.cards.length, 0) : 0;
+  const search = `<form class="kb-search" method="get" action="${base}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="поиск: слова, #номер, @роль" aria-label="Поиск по доске: слова, номер заметки, роль">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}<button type="submit" class="kb-btn">найти</button>${k.q ? `<a class="kb-f" href="${keep(k.who, k.dept, "")}">✕ сбросить</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">по «${esc(k.q)}»: на доске ${found} ${found % 10 === 1 && found % 100 !== 11 ? "задача" : [2, 3, 4].includes(found % 10) && ![12, 13, 14].includes(found % 100) ? "задачи" : "задач"}${k.also.length ? `, ещё ${k.also.length} — <a href="#kb-also">в ответах, заметках и архиве</a>` : ""}</p>` : ""}`;
   const status = `<p class="kb-status" role="note">&gt; <b>${t.backlog}</b> бэклог · <b>${t.doing}</b> в процессе · <b>${t.review}</b> ревью · <b>${t.done}</b> сделано${k.archived != null ? ` · <b>${k.archived}</b> в архиве` : ""} · срочных: <span class="pr">${k.urgent}</span>${k.counts.overdue ? ` · <span class="bad">просрочено ${k.counts.overdue}</span>` : ""}</p>`;
   // активный фильтр — ссылка на «все», как в артефакте: повторное нажатие снимает фильтр
   const chip = (id, label, n, role, extra = "") => {
@@ -189,15 +193,17 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   // отделы — отдельным рядом чипов (фильтр по отделу роли), люди — своим; повторное нажатие снимает фильтр
   const deptChip = (d) => { const cur = k.dept === d.id; return `<a class="kb-f kb-dept${cur ? " cur" : ""}" href="${keep(k.who, cur ? "" : d.id)}"${cur ? ' aria-current="true"' : ""}>${esc(d.name)} <span class="n">${d.count}</span></a>`; };
   const deptRow = k.depts?.length ? `<div class="kb-people kb-depts" role="group" aria-label="Фильтр по отделу">${k.depts.map(deptChip).join("")}</div>` : "";
-  const bar = `<div class="kb-bar">${deptRow}<div class="kb-people" role="group" aria-label="Фильтр по тому, кому поставлена задача">${chip("", "Все", k.counts.open)}${k.people.map((p) => chip(p.id, p.name, p.count, p.id)).join("")}${k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : ""}</div>
+  const bar = `<div class="kb-bar">${search}${deptRow}<div class="kb-people" role="group" aria-label="Фильтр по тому, кому поставлена задача">${chip("", "Все", k.counts.open)}${k.people.map((p) => chip(p.id, p.name, p.count, p.id)).join("")}${k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : ""}</div>
 <p class="kb-hint">Порядок в колонке: приоритет → срок · тащи мышью или Shift+←/→ · стрелки — навигация · Enter — править · a — в архив</p></div>`;
   const cols = k.columns.map((col) => {
     const bulk = col.id === "done" && k.approved_all ? form(`${base}/archive-done?back=board`, `<button type="submit" class="linkbtn">всё в архив (${k.approved_all})</button>`, "kb-bulk") : "";
     return `<section class="kb-col" data-col="${col.id}" data-drop="${col.drop}" aria-labelledby="h-${col.id}">
 <div class="kb-col-h"><h2 id="h-${col.id}">${col.name}<span class="kb-count">${col.cards.length}</span></h2>${bulk}</div>
-<ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles })).join("") || `<li class="kb-empty">${k.who ? "Нет задач с этим исполнителем." : col.empty}</li>`}</ul></section>`;
+<ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles })).join("") || `<li class="kb-empty">${k.q ? "Ничего не нашлось." : k.who ? "Нет задач с этим исполнителем." : col.empty}</li>`}</ul></section>`;
   }).join("");
-  return `${status}${bar}<div class="kb-cols">${cols}</div>`;
+  // что нашлось вне колонок: ответ ведёт в свой тред, прямо к ответу
+  const also = k.q && k.also.length ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${base}/${n.parent_id || n.id}${n.parent_id ? `#n${n.id}` : ""}">#${n.id}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? " · в архиве" : ""}${n.parent_id ? ` · в треде #${n.parent_id}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>` : "";
+  return `${status}${bar}<div class="kb-cols">${cols}</div>${also}`;
 }
 
 /** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
@@ -258,6 +264,9 @@ export const KANBAN_CSS = `
 .views{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0 8px;border-bottom:1px solid var(--line)}.views a{font-weight:600;font-size:13px;text-decoration:none;color:var(--mute);padding:6px 0;border-bottom:2px solid transparent;margin-bottom:-1px}.views a.cur{color:var(--accent);border-color:var(--accent)}.views a:hover{color:var(--text)}
 .kb-new summary{font-weight:700}.kb-new .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.kb-new label{display:grid;gap:4px;font-size:12px;color:var(--mute);margin:8px 0}.js .kb-new{display:none}
 .kb-status{margin:4px 0 10px;color:var(--mute);font-size:12px}.kb-status b{color:var(--ok);font-weight:700}.kb-status .pr{color:var(--accent);font-weight:700}.kb-status .bad{color:var(--bad)}
+.kb-search{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 100%}.kb-search input{flex:1 1 220px;max-width:420px;min-height:32px;padding:4px 10px}.kb-search .kb-btn{min-height:32px}.kb-found{flex-basis:100%;margin:-2px 0 0;font-size:12px;color:var(--mute)}
+.kb-also{margin-top:18px}.kb-also h2{font-size:14px;margin:0 0 8px}.kb-also ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.kb-also li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--panel)}.kb-also li b{grid-column:2;font-size:13px;font-weight:600;overflow-wrap:anywhere}.kb-also .muted{font-size:11px}
+a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover{text-decoration:underline}
 .kb-bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:12px}.kb-people{display:flex;flex-wrap:wrap;gap:6px}.kb-hint{margin:0;font-size:12px;color:var(--mute)}
 .kb-f{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:2px 9px 2px 3px;font-weight:600;font-size:12px;color:var(--text);text-decoration:none;min-height:26px}.kb-f:first-child{padding-left:9px}.kb-f .n{color:var(--mute)}.kb-f:hover{border-color:#566074;color:var(--text)}.kb-f.cur{border-color:var(--accent);background:rgba(217,114,54,.14)}.kb-f.cur .n{color:var(--text)}.kb-f.warn{color:var(--warn);padding-left:9px}
 .kb-dot{width:16px;height:16px;border-radius:4px;display:inline-grid;place-items:center;color:#0b0d12;font-size:10px;font-weight:800;flex:none;background:var(--c,#555)}
@@ -301,6 +310,6 @@ export const KANBAN_CSS = `
 #kb-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:#0b0d12;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}#kb-toast.bad{background:#ff6b6b}#kb-toast .linkbtn{color:#0b0d12;font-weight:700;font-size:13px;margin-left:12px}
 @media(max-width:1000px){.kb-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.kb-new .row{grid-template-columns:1fr}.kb-arow{grid-template-columns:1fr auto}.kb-arow .kb-was,.kb-arow .kb-chipbox{display:none}}
-@media(max-width:600px){.kb-cols{grid-template-columns:1fr}.kb-card{cursor:auto}.kb-two{grid-template-columns:1fr}.js .kb-act{display:flex}.kb-mv{min-height:36px;padding:7px 12px;font-size:12px}.kb-f{min-height:30px}.kb-long summary,.kb-arch>summary,.kb-who>summary{display:inline-flex;align-items:center;min-height:24px}.kb-who>summary{min-height:22px}.kb-inline select,.kb-inline input,.kb-inline button{min-height:40px;font-size:16px}.views a{padding:8px 0}.kb-prio{padding:6px 0}.kb-mi{min-height:40px}.kb-modal{padding:16px}.kb-hint{display:none}.kb-btn,.kb-save{min-height:40px}.kb-new-btn,.kb-arch-btn{min-height:38px}.kb-fld input,.kb-fld select,.kb-fld textarea,.kb-reply textarea,.kb-reply select{font-size:16px}.kb-reply select,.kb-reply button{min-height:42px}.kb-fld input,.kb-fld select{min-height:42px}}
+@media(max-width:600px){.kb-cols{grid-template-columns:1fr}.kb-card{cursor:auto}.kb-two{grid-template-columns:1fr}.js .kb-act{display:flex}.kb-mv{min-height:36px;padding:7px 12px;font-size:12px}.kb-f{min-height:30px}.kb-long summary,.kb-arch>summary,.kb-who>summary{display:inline-flex;align-items:center;min-height:24px}.kb-who>summary{min-height:22px}.kb-inline select,.kb-inline input,.kb-inline button{min-height:40px;font-size:16px}.views a{padding:8px 0}.kb-prio{padding:6px 0}.kb-mi{min-height:40px}.kb-modal{padding:16px}.kb-hint{display:none}.kb-btn,.kb-save{min-height:40px}.kb-new-btn,.kb-arch-btn{min-height:38px}.kb-fld input,.kb-fld select,.kb-fld textarea,.kb-reply textarea,.kb-reply select{font-size:16px}.kb-reply select,.kb-reply button{min-height:42px}.kb-search input,.kb-search .kb-btn{min-height:40px;font-size:16px}.kb-fld input,.kb-fld select{min-height:42px}}
 @media(pointer:coarse){.js .kb-act{display:flex}}
 `;

@@ -25,6 +25,7 @@ import { VERSIONS_SCHEMA, handleVersions } from "./versions.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam, handleTeam } from "./team.mjs";
 import { WAKE_SCHEMA, handleWake, sweep } from "./wake.mjs";
 import { BUILD } from "./build-info.mjs";
+import { LOCK_SECONDS, AUTH_FAIL_SCHEMA, gate } from "./gate.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -70,7 +71,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, slug TEXT NOT NULL, country TEXT, region TEXT, city TEXT, referrer TEXT, app TEXT, device TEXT, os TEXT, lang TEXT, bot INTEGER NOT NULL DEFAULT 0, visitor TEXT, browser TEXT, os_version TEXT, model TEXT, isp TEXT, asn INTEGER, tz TEXT, continent TEXT, ref_path TEXT, campaign TEXT, langs TEXT)",
   "CREATE INDEX IF NOT EXISTS clicks_slug_ts ON clicks (slug, ts)",
   "CREATE INDEX IF NOT EXISTS clicks_ts ON clicks (ts)",
-  "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",
+  AUTH_FAIL_SCHEMA,
   ...TRAFFIC_SCHEMA,
   ...BEHAVIOR_SCHEMA,
   ...BOARD_SCHEMA,
@@ -106,25 +107,7 @@ const text = (body, status = 200, headers = {}) => new Response(body, { status, 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
 const PAGE_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'" };
 
-// Перебор пароля и токена: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (счётчик в D1).
-// Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является.
-const FAIL_LIMIT = 10, LOCK_SECONDS = 3600;
-const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
-async function gate(env, request, check) {
-  const ip = clientIp(request), now = Date.now();
-  const rec = (await env.DB.prepare("SELECT n, until FROM auth_fail WHERE ip = ?").bind(ip).first()) || { n: 0, until: 0 };
-  if (rec.until > now) return { locked: true };
-  if (check(env, request)) return { ok: true };
-  if (request.headers.get("authorization")) {
-    // одним запросом: счётчик растёт в базе, а не из прочитанного значения — параллельные попытки не проскакивают мимо лимита
-    const r = await env.DB.prepare(
-      "INSERT INTO auth_fail (ip, n, until, at) VALUES (?1, 1, 0, ?2) ON CONFLICT(ip) DO UPDATE SET "
-      + "n = CASE WHEN auth_fail.n + 1 >= ?3 THEN 0 ELSE auth_fail.n + 1 END, until = CASE WHEN auth_fail.n + 1 >= ?3 THEN ?4 ELSE auth_fail.until END, at = ?2 RETURNING until",
-    ).bind(ip, now, FAIL_LIMIT, now + LOCK_SECONDS * 1000).first();
-    if (r?.until > now) return { locked: true };
-  }
-  return { ok: false };
-}
+// Перебор пароля и токена — gate.mjs: замок, счётчик в auth_fail и его ключ (IP или зона сайта у его подзапросов).
 const tooMany = () => json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
 /** Предупреждение в ответы аналитики, пока не задан секрет соли: без него коды людей не считаются (board.mjs → visitorCode). */
 const saltWarning = (env) => (env.VISITOR_SALT ? {} : { warning: SALT_WARNING });

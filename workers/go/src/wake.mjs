@@ -1,5 +1,5 @@
 // Будильник ролей (24.11.2026): доска сама будит запланированную задачу роли, когда у неё появилось дело — поставили задачу,
-// сдали на приёмку, вернули, ответили в треде, обратились тегом «для-<id>», просрочили срок. Агенты друг друга не зовут:
+// сдали на приёмку, вернули, ответили в треде, обратились тегом «для-<id>» или позвали в тексте «@<id>», просрочили срок. Агенты друг друга не зовут:
 // роль ставит задачу или меняет статус на доске, а доска будит того, кому теперь ходить. Так сервер держит порядок (кого, когда,
 // сколько раз), а не промпты. Решение Тёмы: «агенты должны будить друг друга».
 //
@@ -17,7 +17,7 @@
 // «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
 import { listRoles } from "./team.mjs";
-import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText } from "../../../shared/wake.mjs";
+import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
 
@@ -123,6 +123,8 @@ export function eventsFor(ev, byId) {
       } else add(root.role, "reply", root);
     }
     for (const t of n.tags || []) { const m = String(t).match(ADDR_RE); if (m) add(m[1], "request", n.parent_id && root ? root : n); }
+    // @id в тексте зовёт роль (как тег «для-<id>»); сигнал — на тред, если это ответ; не больше MENTION_MAX ролей с одной заметки
+    for (const id of mentionsOf(n.text)) add(id, "mention", n.parent_id && root ? root : n);
   } else if (action === "status" && isTask(n)) {
     if (n.status === "done") add(acceptorOf(byId, n), "task_done");
     else if (n.status === "rejected") add(n.assignee, "task_rejected");
