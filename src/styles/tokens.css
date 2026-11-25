@@ -11,6 +11,17 @@
   --white: #FFFFFF;
   --mask: #141010;    /* маска в логотипе */
 
+  /* Цвета соцсетей (ТЗ #242): кнопки «Ссылок» и круги в подвале. С белым текстом — не ниже AA 4.5:1. */
+  --tiktok: #000000;
+  --tiktok-cyan: #25F4EE;
+  --tiktok-pink: #FE2C55;
+  --telegram: #1B78AE;     /* фирменный #24A1DE с белым — 2.9:1 */
+  --youtube: #E00000;      /* #FF0000 с белым — 4.0:1 */
+  --instagram-a: #C13584;
+  --instagram-b: #8134AF;
+  --pinterest: #E60023;
+  --letterboxd: #202830;
+
   --font-display: 'Unbounded Variable', 'Unbounded', sans-serif;
   --font-text: 'Manrope Variable', 'Manrope', sans-serif;
   --font-hand: 'Caveat Variable', 'Caveat', cursive;
