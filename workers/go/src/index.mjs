@@ -28,6 +28,7 @@ import { handleWake, sweep } from "./wake.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
 import { migrate } from "./schema.mjs";
+import { purgeOld, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -61,7 +62,7 @@ export const publicUrl = (env, slug, origin, source = null) => {
   return `${origin}/${slug}`;
 };
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
-// Переходы не удаляются никогда (решение Тёмы): в них нет личных данных, а история нужна для аналитики.
+// Переходы хранятся 48 месяцев, затем сворачиваются в суммы по дням (retention.mjs, политика /privacy/ «Основание и срок хранения»).
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
 const RECENT = 50;          // последних переходов на странице ссылки
 const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
@@ -451,7 +452,7 @@ async function syncFromFeeds(env) {
   }
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
   // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из фидов, у которых не было ни одного перехода, больше не нужны
-  // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы не удаляются никогда.
+  // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы удаляет только срок хранения (48 месяцев, retention.mjs).
   const sources = new Set(items.map((it) => it.source));
   const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
     .filter((r) => { try { return sources.has(parseTarget(r.url)?.source); } catch { return false; } }).map((r) => r.slug);
@@ -513,10 +514,15 @@ const LINK_ROWS_SQL = `SELECT l.slug, l.url, l.note, l.created_at, l.source,
       (SELECT COUNT(*) FROM clicks c WHERE c.slug = l.slug AND c.bot = 1) AS bots,
       (SELECT COUNT(DISTINCT c.visitor) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS uniques,
       (SELECT MAX(ts) FROM clicks c WHERE c.slug = l.slug AND c.bot = 0) AS last
-    FROM links l ORDER BY l.created_at DESC`;
-async function linkRows(env) {
+    FROM links l /* scan: список всех ссылок — весь по смыслу; переходы — по индексу clicks_slug_ts */ ORDER BY l.created_at DESC`;
+export async function linkRows(env) {
   const now = Date.now();
-  const rows = (await env.DB.prepare(LINK_ROWS_SQL).bind(new Date(now - 7 * 86_400_000).toISOString()).all()).results;
+  // «всего» = сырые строки + суммы дней старше 48 месяцев (retention.mjs): после чистки итоги не падают
+  const old = await clickDaysBySlug(env.DB);
+  const rows = (await env.DB.prepare(LINK_ROWS_SQL).bind(new Date(now - 7 * 86_400_000).toISOString()).all()).results.map((r) => {
+    const o = old[r.slug];
+    return o ? { ...r, clicks: r.clicks + (o.clicks || 0), bots: r.bots + (o.bots || 0), uniques: r.uniques + (o.uniques || 0), last: r.last || o.last || null } : r;
+  });
   // «сегодня» по Вене: граница суток не совпадает с UTC, считаем по записям за двое суток
   const today = dayIn(new Date(now).toISOString());
   const recent = (await env.DB.prepare("SELECT slug, ts FROM clicks WHERE bot = 0 AND ts >= ?").bind(new Date(now - 2 * 86_400_000).toISOString()).all()).results;
@@ -525,13 +531,13 @@ async function linkRows(env) {
   // накопленный портрет ссылки: главный источник, главная страна, доля телефонов — за всё время
   const topOf = async (col) => {
     const out = {};
-    for (const g of (await env.DB.prepare(`SELECT slug, ${col} AS k, COUNT(*) AS n FROM clicks WHERE bot = 0 AND ${col} IS NOT NULL GROUP BY slug, ${col}`).all()).results) {
+    for (const g of (await env.DB.prepare(`SELECT slug, ${col} AS k, COUNT(*) AS n FROM clicks /* scan: портрет за всё время — один проход на весь список; строк не больше, чем за 48 месяцев (retention.mjs) */ WHERE bot = 0 AND ${col} IS NOT NULL GROUP BY slug, ${col}`).all()).results) {
       const cur = out[g.slug];
       if (!cur || g.n > cur.n) out[g.slug] = { k: g.k, n: g.n };
     }
     return out;
   };
-  const [apps, countries, phones] = await Promise.all([topOf("app"), topOf("country"), env.DB.prepare("SELECT slug, SUM(device = 'phone') AS p, COUNT(*) AS n FROM clicks WHERE bot = 0 GROUP BY slug").all().then((r) => Object.fromEntries(r.results.map((x) => [x.slug, x])))]);
+  const [apps, countries, phones] = await Promise.all([topOf("app"), topOf("country"), env.DB.prepare("SELECT slug, SUM(device = 'phone') AS p, COUNT(*) AS n FROM clicks /* scan: доля телефонов за всё время — как портрет выше */ WHERE bot = 0 GROUP BY slug").all().then((r) => Object.fromEntries(r.results.map((x) => [x.slug, x])))]);
   return rows.map((r) => ({
     ...r, today: byToday[r.slug] || 0,
     top_app: apps[r.slug]?.k || null, top_app_share: apps[r.slug] && r.clicks ? apps[r.slug].n / r.clicks : null,
@@ -544,10 +550,12 @@ async function linkRows(env) {
 const count = (list, key) => Object.entries(list.reduce((m, r) => { const k = key(r) ?? "—"; m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ key, n }));
 const top = (list, key, limit = 12) => count(list, key).slice(0, limit);
 const LIFETIME_HOURS = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720]; // сколько переходов пришло в первый час, три часа… месяц после создания
-async function linkSummary(env, slug) {
+export async function linkSummary(env, slug) {
   const link = await env.DB.prepare("SELECT * FROM links WHERE slug = ?").bind(slug).first();
   if (!link) return null;
-  const totals = await env.DB.prepare("SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END) AS uniques, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?").bind(slug).first();
+  const raw = await env.DB.prepare("SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END) AS uniques, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?").bind(slug).first();
+  const old = (await clickDaysOf(env.DB, slug)) || {}; // дни старше 48 месяцев — суммами (retention.mjs)
+  const totals = { clicks: (raw?.clicks || 0) + (old.clicks || 0), bots: (raw?.bots || 0) + (old.bots || 0), uniques: (raw?.uniques || 0) + (old.uniques || 0), first: old.first || raw?.first || null, last: raw?.last || old.last || null };
   const sample = (await env.DB.prepare(`SELECT ${CLICK_COLS.join(", ")} FROM clicks WHERE slug = ? ORDER BY ts DESC LIMIT ?`).bind(slug, SAMPLE).all()).results;
   const humans = sample.filter((r) => !r.bot);
   const byDay = {};
@@ -607,11 +615,14 @@ async function clicksList(env, url) {
 }
 
 /** Сводка по всем ссылкам за период: GET /api/stats?days=30 — итоги, по дням (Вена), по часам, срезы и самые кликаемые ссылки. */
-async function stats(env, days) {
+export async function stats(env, days) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const H = "FROM clicks WHERE bot = 0 AND ts >= ?";
   const totals = await env.DB.prepare(`SELECT COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS uniques, COUNT(DISTINCT slug) AS links ${H}`).bind(since).first();
-  const bots = (await env.DB.prepare("SELECT COUNT(*) AS n FROM clicks WHERE bot = 1 AND ts >= ?").bind(since).first())?.n || 0;
+  const old = (await clickDaysSince(env.DB, since)) || {}; // дни старше 48 месяцев — суммами (retention.mjs); срезы — только по сырым строкам
+  const slugsOf = async (sql, arg) => (await env.DB.prepare(sql).bind(arg).all()).results.map((r) => r.slug);
+  const oldLinks = old.clicks ? new Set([...await slugsOf("SELECT slug FROM click_days WHERE d >= ? AND clicks > 0", dayOf(since)), ...await slugsOf("SELECT DISTINCT slug FROM clicks INDEXED BY clicks_ts WHERE bot = 0 AND ts >= ?", since)]).size : null;
+  const bots = ((await env.DB.prepare("SELECT COUNT(*) AS n FROM clicks WHERE bot = 1 AND ts >= ?").bind(since).first())?.n || 0) + (old.bots || 0);
   const group = async (expr, limit = 12, extra = "") => (await env.DB.prepare(`SELECT ${expr} AS key, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u ${H} ${extra} GROUP BY key ORDER BY n DESC LIMIT ${limit}`).bind(since).all()).results;
   const times = (await env.DB.prepare(`SELECT ts, visitor ${H} ORDER BY ts DESC LIMIT 50000`).bind(since).all()).results;
   const byDay = {}, uniqDay = {};
@@ -622,9 +633,9 @@ async function stats(env, days) {
   for (const r of times) by_hour[hourIn(r.ts)].n++;
   const by_weekday_hour = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const r of times) by_weekday_hour[weekdayIn(r.ts)][hourIn(r.ts)]++;
-  const links = (await env.DB.prepare(`SELECT c.slug AS key, COUNT(*) AS n, COUNT(DISTINCT c.visitor) AS u, l.url, l.note FROM clicks c LEFT JOIN links l ON l.slug = c.slug WHERE c.bot = 0 AND c.ts >= ? GROUP BY c.slug ORDER BY n DESC LIMIT 20`).bind(since).all()).results;
+  const links = (await env.DB.prepare(`SELECT c.slug AS key, COUNT(*) AS n, COUNT(DISTINCT c.visitor) AS u, l.url, l.note FROM clicks c INDEXED BY clicks_ts LEFT JOIN links l ON l.slug = c.slug WHERE c.bot = 0 AND c.ts >= ? GROUP BY c.slug ORDER BY n DESC LIMIT 20`).bind(since).all()).results;
   return {
-    days, since, totals: { clicks: totals.clicks || 0, uniques: totals.uniques || 0, links: totals.links || 0, bots },
+    days, since, totals: { clicks: (totals.clicks || 0) + (old.clicks || 0), uniques: (totals.uniques || 0) + (old.uniques || 0), links: oldLinks ?? (totals.links || 0), bots },
     by_day, by_hour, by_weekday_hour,
     by_platform: await group("CASE WHEN instr(slug, '/') > 0 THEN substr(slug, 1, instr(slug, '/') - 1) ELSE 'other' END"),
     by_app: await group("app"), by_country: await group("country"), by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
@@ -731,7 +742,7 @@ async function api(request, env, url, ctx = null) {
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
     if (!existed) return json({ error: "not found" }, 404);
-    // Удаляется только имя: переходы не удаляются никогда (решение Тёмы) — остаются в архиве и в выгрузке /api/export.csv
+    // Удаляется только имя: переходы остаются в архиве и в выгрузке /api/export.csv (удаляет их только срок хранения — 48 месяцев)
     await env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug).run();
     linkCache.delete(slug);
     return json({ deleted: slug, clicks_kept: true });
@@ -802,7 +813,7 @@ export default {
   },
 
   // По расписанию, один cron в 02:30 (бесплатный план Workers: не больше 5 кронов на аккаунт вместе с воркером social):
-  // сначала старые записи о попытках входа (переходы по ссылкам не удаляются никогда), затем архив посещаемости сайта
+  // сначала старые записи о попытках входа, затем срок хранения (переходы и события старше 48 месяцев → суммы по дням), затем архив посещаемости сайта
   // за последние дни (traffic.mjs). Сбой одного шага не мешает другому.
   // Письмо на board@daetotyoma.com (правило Email Routing «Send to a Worker» → этот воркер): заметка на публичной доске агентов
   async email(message, env, ctx) {
@@ -817,6 +828,7 @@ export default {
       const at = new Date(event.scheduledTime ?? Date.now());
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
+      await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
       await syncTraffic(env).catch(logError("крон: архив посещаемости"));
     })().catch(logError("крон")));
   },

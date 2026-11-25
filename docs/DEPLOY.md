@@ -57,7 +57,7 @@
 
 ## Что никогда не трогать
 
-База D1 `daetotyoma-go` (переходы не удаляются никогда — решение Тёмы), KV `daetotyoma-social`, записи Email Routing, записи DNS
+База D1 `daetotyoma-go` (переходы и события маячка — 48 месяцев, затем суммы по дням: `workers/go/src/retention.mjs`), KV `daetotyoma-social`, записи Email Routing, записи DNS
 сайта и воркеров, тарифы и платежи. Секреты — только в панели Cloudflare, в чат и файлы не копировать.
 
 ## Проверка после деплоя
