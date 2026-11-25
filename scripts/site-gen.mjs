@@ -18,6 +18,8 @@ export function extract(links) {
     telegram: links.telegram ?? "",
     tiktok: links.tiktok ?? "",
     youtube: links.youtube?.url ?? "",
+    instagram: links.instagram ?? "",
+    pinterest: links.pinterest ?? "",
     letterboxd: links.letterboxd ?? "",
   };
 }

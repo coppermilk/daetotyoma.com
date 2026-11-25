@@ -1,7 +1,7 @@
 ---
-/** Иконки из эталона: контурные 24×24 (TikTok, Telegram, письмо, фильм, глобус), заливка (play), звёздочка-декор. */
+/** Иконки из эталона: контурные 24×24 (TikTok, Telegram, YouTube, Instagram, Pinterest, письмо, фильм, глобус), заливка (play), звёздочка-декор. */
 interface Props {
-  name: 'tiktok' | 'telegram' | 'mail' | 'film' | 'globe' | 'play' | 'star' | 'person';
+  name: 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'mail' | 'film' | 'globe' | 'play' | 'star' | 'person';
   size?: number;
   class?: string;
 }
@@ -27,6 +27,9 @@ const isOutline = !['play', 'star'].includes(name);
 >
   {name === 'tiktok' && <><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" /><path d="M14 3c.4 2.6 2.3 4.6 5 4.9" /></>}
   {name === 'telegram' && <><path d="M21 4 3 11l6 2 2 6 3-4 5 4z" /><path d="m9 13 7-5" /></>}
+  {name === 'youtube' && <><rect x="2.5" y="5" width="19" height="14" rx="4" /><path d="m10 9 5 3-5 3z" /></>}
+  {name === 'instagram' && <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></>}
+  {name === 'pinterest' && <><circle cx="12" cy="12" r="9" /><path d="M10.5 9.5c.5-1.6 3.8-1.9 4.6 0 .7 1.7-.4 4.5-2.4 4.5-1.2 0-1.6-.9-1.4-1.8" /><path d="m11.8 11.5-2.3 9" /></>}
   {name === 'mail' && <><rect x="3" y="5" width="18" height="14" rx="1" /><path d="m3 7 9 6 9-6" /></>}
   {name === 'film' && <><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /></>}
   {name === 'globe' && <><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.5 3 2.5 15 0 18" /><path d="M12 3c-2.5 3-2.5 15 0 18" /></>}

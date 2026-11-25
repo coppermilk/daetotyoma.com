@@ -32,6 +32,9 @@ const avatar = resolveAsset('assets/photos/portrait.jpg');
     <nav aria-label="Ссылки" class="list">
       <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" dark external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
       <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
+      <LinkButton href={track(links.youtube.url)} referrerpolicy={REFERRER} icon="youtube" title="YouTube" external>{HANDLE}</LinkButton>
+      <LinkButton href={track(links.instagram)} referrerpolicy={REFERRER} icon="instagram" title="Instagram" external>{HANDLE}</LinkButton>
+      <LinkButton href={track(links.pinterest)} referrerpolicy={REFERRER} icon="pinterest" title="Pinterest" external>{HANDLE}</LinkButton>
       <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={`«${film.title}»`} external>мой фильм на Letterboxd</LinkButton>
       <LinkButton href={`${SITE_URL}/`} icon="globe" title="Сайт">скетчи, коллаборации, контакты</LinkButton>
       <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title="Сотрудничество и реклама">{email.display}</LinkButton>
