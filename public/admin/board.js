@@ -219,7 +219,9 @@
     const note = h("p", { class: "kb-err", role: "alert" });
     const when = (iso) => { try { return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" }); } catch { return ""; } };
     const item = (n) => h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
-      h("div", { class: "who" }, `#${n.id} · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
+      // номер — у задачи; ответ, который не задача, — ссылка «ответ» на якорь в треде (#341), тот же адрес, что на странице треда
+      h("div", { class: "who" }, n.kind === "task" ? h("a", { href: urls.thread(n.id) }, `#${n.id}`) : h("a", { href: `${urls.thread(id)}#r${n.id}` }, "ответ"),
+        ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
       h("div", { class: "txt" }, n.text));
     async function load(focusId) {
       try {
@@ -240,7 +242,7 @@
       try {
         const r = await send(urls.reply(id), form({ text: t, kind: kind.value }));
         text.value = "";
-        toast(`Ответ #${r.id} записан в тред #${id}`);
+        toast(`Ответ записан в тред #${id}`);
         await load(r.id);
         refresh(d.id); // число ответов на карточке; окно и набранное в нём остаются
       } catch (ex) { note.textContent = ex.message || "Не записалось"; }

@@ -6,7 +6,7 @@
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES } from "../../shared/org.mjs";
 
@@ -202,7 +202,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
 <ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles })).join("") || `<li class="kb-empty">${k.q ? "Ничего не нашлось." : k.who ? "Нет задач с этим исполнителем." : col.empty}</li>`}</ul></section>`;
   }).join("");
   // что нашлось вне колонок: ответ ведёт в свой тред, прямо к ответу
-  const also = k.q && k.also.length ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${base}/${n.parent_id || n.id}${n.parent_id ? `#n${n.id}` : ""}">#${n.id}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">в архиве: ${esc(n.archive_note || "без причины")}</span>` : ""}${n.parent_id ? ` · в треде #${n.parent_id}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>` : "";
+  const also = k.q && k.also.length ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${n.parent_id ? `${base}/${n.parent_id}#${isReply(n) ? "r" : "n"}${n.id}` : `${base}/${n.id}`}">${isReply(n) ? "ответ" : `#${n.id}`}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">в архиве: ${esc(n.archive_note || "без причины")}</span>` : ""}${n.parent_id ? ` · в треде #${n.parent_id}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>` : "";
   return `${status}${bar}<div class="kb-cols">${cols}</div>${also}`;
 }
 

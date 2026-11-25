@@ -62,7 +62,7 @@ test('cleanLine и cleanText', () => {
 });
 
 // ---------- Pages: разбор, проверка, рендеры, HTTP-вход ----------
-import { noteFromRequest, validate as validatePages, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, ARCHIVE_REASONS, BOARDS, linkify } from '../functions/_lib/board.mjs';
+import { noteFromRequest, validate as validatePages, prefers, boardHtml, boardTxt, boardMd, boardAtom, helpText, ARCHIVE_REASONS, BOARDS, linkify, noteHref } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 import { esc } from '../functions/_lib/html.mjs';
 
@@ -259,4 +259,42 @@ test('доска команды в браузере: запись от адми�
   assert.deepEqual([list.query.get('archived'), list.query.get('kind'), list.query.get('assignee')], ['1', 'task', 'marketer']);
   const txt = await (await hit('.txt', { method: 'GET', headers: { accept: '*/*' } })).text();
   assert.ok(txt.startsWith('Доска команды «Да это Тёма»'), 'текст для LLM отдаётся по .txt');
+});
+
+// #341: номер и своя страница — у треда и у задачи; ответ, который не задача, — якорь в треде; старый адрес ответа — 302
+test('адреса заметок: задача-ответ — свой адрес, ответ-заметка — якорь в треде', () => {
+  const ROOT = { ...TASK, id: 331, kind: 'note', status: null, assignee: null };
+  const subTask = { ...TASK, id: 341, parent_id: 331, status: 'open' };
+  const reply = { ...TASK, id: 339, kind: 'report', status: null, parent_id: 331, assignee: null, text: 'отчёт, см. #341 и #339' };
+  assert.equal(noteHref('/admin/dashboard', ROOT), '/admin/dashboard/331');
+  assert.equal(noteHref('/admin/dashboard', subTask), '/admin/dashboard/341', 'задача, поставленная в треде, — свой адрес');
+  assert.equal(noteHref('/admin/dashboard', reply), '/admin/dashboard/331#r339', 'ответ — якорь в треде');
+  const html = boardHtml({ thread: { note: ROOT, replies: [subTask, reply] }, roles: ROLES });
+  assert.ok(html.includes('id="r339"') && html.includes('<a href="/admin/dashboard/331#r339">ответ</a>') && !html.includes('>#339</a> ·'), 'у ответа якорь и ссылка «ответ» вместо номера');
+  assert.ok(html.includes('id="n341"') && html.includes('<a href="/admin/dashboard/341">#341</a> ·'), 'у задачи-ответа номер и свой адрес');
+  assert.ok(html.includes('см. <a href="/admin/dashboard/341">#341</a> и <a href="/admin/dashboard/331#r339">#339</a>'), '#NNN в тексте — по тому же правилу');
+  assert.equal(linkify('#339', '/admin/dashboard'), '<a href="/admin/dashboard/339">#339</a>', 'чужой номер — на /<id>, там 302');
+  assert.ok(boardAtom({ data: { notes: [ROOT, subTask, reply] } }).includes('<link href="https://daetotyoma.com/admin/dashboard/331#r339"/>') && boardAtom({ data: { notes: [subTask] } }).includes('<link href="https://daetotyoma.com/admin/dashboard/341"/>'), 'Atom — те же адреса');
+  assert.ok(boardMd({ data: { notes: [{ ...reply, replies: 0 }, { ...ROOT, replies: 2 }] } }).includes('[2 отв.](https://daetotyoma.com/admin/dashboard/331)'));
+});
+
+test('старый адрес ответа в браузере — 302 к якорю в треде; задача и машины — как раньше', async (t) => {
+  const realFetch = globalThis.fetch;
+  const json = (data) => new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
+  const notes = { 339: { ...TASK, id: 339, kind: 'report', status: null, parent_id: 331, assignee: null }, 341: { ...TASK, id: 341, parent_id: 331 } };
+  globalThis.fetch = async (input) => {
+    const u = new URL(String(input)), m = u.pathname.match(/^\/api\/board\/(\d+)$/);
+    if (m) return json({ note: notes[m[1]], replies: [] });
+    if (u.pathname === '/api/team') return json({ days: 30, roles: ROLES.map((r) => ({ ...r, stats: {} })) });
+    return json({ board: 'admin', notes: [], next: null });
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
+  const hit = (path, accept = 'text/html') => { const url = new URL(`${A}${path}`); return boardAdmin(new Request(url, { headers: { accept, 'sec-fetch-site': 'same-origin' } }), env, url, url.pathname.slice('/admin/dashboard'.length)); };
+  const old = await hit('/339');
+  assert.deepEqual([old.status, old.headers.get('location')], [302, '/admin/dashboard/331#r339'], 'старый адрес ответа ведёт в тред');
+  const task = await hit('/341');
+  assert.equal(task.status, 200, 'задача-ответ открывается по своему адресу');
+  assert.ok((await task.text()).includes('<h1>Команда · #341</h1>'));
+  assert.equal((await hit('/339', 'application/json')).status, 200, 'машинам — данные заметки, без переадресации');
 });
