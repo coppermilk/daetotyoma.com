@@ -6,7 +6,7 @@
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES } from "../../shared/org.mjs";
 
@@ -85,7 +85,7 @@ export function dueInfo(due, today, status = "open") {
  * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
  * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
  */
-export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null, q = "", also = [] } = {}) {
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null, q = "", also = [], refs = null } = {}) {
   const inDept = (id) => { if (!dept) return true; const r = roles.find((x) => x.id === id); return dept === "none" ? !r?.dept : r?.dept === dept; };
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -109,7 +109,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
     if (status === "approved" && String(n.updated_at || "") < doneSince) { hiddenDone++; continue; }
     const age = Math.max(0, Math.floor((now - Date.parse(n.updated_at || n.created_at)) / 86_400_000)), due = dueInfo(n.due, today, status);
     col.cards.push({
-      id: n.id, title: titleOf(n.text), details: detailsOf(n.text), status, column: col.id, priority,
+      id: n.id, no: taskNo(n) || null, title: titleOf(n.text), details: detailsOf(n.text), status, column: col.id, priority,
       assignee: who1.id, assignee_name: who1.id ? roleName(roles, who1.id) : "", legacy: who1.legacy, level: LEVELS.includes(n.level) ? n.level : null,
       due: n.due || null, due_text: due?.txt || "", due_cls: due?.cls || "", overdue: !!due?.late,
       expect: n.expect || null, metric: n.metric || null, estimate: n.estimate || null, returns: n.returns || 0, replies: n.replies || 0,
@@ -127,7 +127,9 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
   const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count, dept: roles.find((r) => r.id === id)?.dept || null })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
   const deptCounts = (departments || []).map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
   // поиск (?q=): задачи уже отобраны воркером; also — что ещё нашлось вне доски: ответы, заметки, отчёты и задачи в архиве
-  return { today, who, dept, depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [] };
+  return { today, who, dept, depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [],
+    // номера для ссылок в текстах (#384): задачи доски и refs воркера — «#<id>» задачи показывается «№N», ответа — «ответ»
+    known: knownOf(refs, [...(tasks || []), ...(Array.isArray(also) ? also : [])]) };
 }
 
 // ---------- разметка ----------
@@ -148,8 +150,9 @@ export const headBar = (base, active, { archived = null } = {}) => {
 const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 const dot = (color, name) => `<span class="kb-dot" style="--c:${color}" aria-hidden="true">${initial(name)}</span>`;
 
-function cardHtml(c, { base, roles }) {
-  const to = `${base}/${c.id}`, back = "?back=board", role = roles.find((r) => r.id === c.assignee);
+function cardHtml(c, { base, roles, known = null }) {
+  // действия — по id (/<id>/status/…), открыть — по номеру задачи /task/<№> (#384)
+  const to = `${base}/${c.id}`, view = c.no ? taskHref(base, c.no) : to, label = c.no ? `№${c.no}` : `#${c.id}`, back = "?back=board", role = roles.find((r) => r.id === c.assignee);
   const info = role ? roleInfo(role) : null;
   const plan = [c.metric ? `метрика: ${esc(c.metric)}` : "", c.estimate ? `оценка: ${esc(c.estimate)}` : ""].filter(Boolean);
   // Воркер проверяет итоговый план после правки: у старых задач часто нет «готово, когда», срока, метрики и оценки — недостающее
@@ -169,12 +172,12 @@ function cardHtml(c, { base, roles }) {
   const arrow = (s) => { const i = COLUMNS.findIndex((x) => x.drop === s); return i < 0 || i === at ? ["", ""] : i < at ? ["← ", ""] : ["", " →"]; };
   const moves = MOVES[c.status].map((s) => { const [l, r] = arrow(s); return form(`${to}/status/${s}${back}`, `<button type="submit" class="kb-mv mv-${s}">${l}${MOVE_LABELS[s]}${r}</button>`); }).join("");
   const arch = `<details class="kb-arch"><summary class="linkbtn">в архив</summary>${form(`${to}/archive${back}`, `<label>Причина<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button>`, "kb-inline")}</details>`;
-  const task = { id: c.id, title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags, thread: c.parent || c.id, replies: c.replies };
-  return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="#${c.id} ${esc(c.title)}">
-<div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${to}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">#${c.id}</a></div>
+  const task = { id: c.id, title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags, thread: c.parent || c.id, replies: c.replies, no: c.no, thread_no: c.parent ? taskNo(known?.get(c.parent)) || null : c.no };
+  return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="${label} ${esc(c.title)}">
+<div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></div>
 <h3 class="kb-title">${esc(c.title)}</h3>
-${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${c.from ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}">от ${esc(c.from)} →</span>` : ""}${reassign}${c.parent ? `<a class="kb-badge" href="${base}/${c.parent}" title="Поставлена в треде #${c.parent}">по #${c.parent}</a>` : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${to}">ответов ${c.replies}</a>` : ""}${arch}${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
+<div class="kb-meta">${c.from ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}">от ${esc(c.from)} →</span>` : ""}${reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}">ответов ${c.replies}</a>` : ""}${arch}${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
@@ -199,10 +202,10 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     const bulk = col.id === "done" && k.approved_all ? form(`${base}/archive-done?back=board`, `<button type="submit" class="linkbtn">всё в архив (${k.approved_all})</button>`, "kb-bulk") : "";
     return `<section class="kb-col" data-col="${col.id}" data-drop="${col.drop}" aria-labelledby="h-${col.id}">
 <div class="kb-col-h"><h2 id="h-${col.id}">${col.name}<span class="kb-count">${col.cards.length}</span></h2>${bulk}</div>
-<ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles })).join("") || `<li class="kb-empty">${k.q ? "Ничего не нашлось." : k.who ? "Нет задач с этим исполнителем." : col.empty}</li>`}</ul></section>`;
+<ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles, known: k.known })).join("") || `<li class="kb-empty">${k.q ? "Ничего не нашлось." : k.who ? "Нет задач с этим исполнителем." : col.empty}</li>`}</ul></section>`;
   }).join("");
   // что нашлось вне колонок: ответ ведёт в свой тред, прямо к ответу
-  const also = k.q && k.also.length ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${n.parent_id ? `${base}/${n.parent_id}#${isReply(n) ? "r" : "n"}${n.id}` : `${base}/${n.id}`}">${isReply(n) ? "ответ" : `#${n.id}`}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">в архиве: ${esc(n.archive_note || "без причины")}</span>` : ""}${n.parent_id ? ` · в треде #${n.parent_id}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>` : "";
+  const also = k.q && k.also.length ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${noteHref(base, n, k.known)}">${esc(noteLabel(n))}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">в архиве: ${esc(n.archive_note || "без причины")}</span>` : ""}${n.parent_id ? ` · в треде ${esc(noteLabel(k.known?.get(Number(n.parent_id)) || { id: n.parent_id }))}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>` : "";
   return `${status}${bar}<div class="kb-cols">${cols}</div>${also}`;
 }
 
@@ -245,14 +248,15 @@ export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "
 }
 
 /** Архив: задачи, убранные с доски, с причиной и кнопкой «вернуть». */
-export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], error = "" }) {
+export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], error = "", refs = null }) {
+  const known = knownOf(refs, tasks || []);
   const rows = (tasks || []).filter((n) => n.kind === "task" && n.archived);
   const colOf = (s) => COLUMNS.find((c) => c.statuses.includes(s))?.name || STATUS_NAMES[s] || "";
   return `${headBar(base, "archive", { archived: rows.length })}${error ? `<p class="msg">${esc(error)}</p>` : ""}
 <p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла.</p>
 ${rows.map((n) => {
     const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;
-    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${base}/${n.id}">#${n.id}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
+    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${noteHref(base, n, known)}">${esc(noteLabel(n))}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
 <span class="kb-chipbox">${info ? `<span class="kb-chip" style="--c:${info.color}">${dot(info.color, info.name)}${esc(info.name)}</span>` : '<span class="kb-chip bad">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
 ${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">вернуть</button>')}</div>`;
   }).join("") || '<p class="kb-empty">В архиве пусто.</p>'}`;

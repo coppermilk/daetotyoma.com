@@ -282,9 +282,21 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 `migrate` из `src/schema.mjs` при первом запросе): `board_notes_parent` (`parent_id, hidden`) — число ответов в списке и тред без прохода по всей таблице,
 `board_notes_task` (`board, kind, status`) — табель штата и будильник читают только задачи; план запросов проверяет `tests/board-index.test.mjs`.
 
+**Номер задачи** (#384, решение Тёмы в #383): у задач свой сквозной ряд №1, №2, … — колонка `task_no` (поздняя, `BOARD_EXTRA`), отдельная
+от `id` (id общий с ответами и заметками). Номер выдаёт `INSERT` новой задачи как `MAX(task_no) + 1` по доске в том же запросе; у заметок и
+ответов он `NULL`. Номер не меняется и не переиспользуется: задачи не удаляются, только уходят в архив. Уникальный индекс
+`board_notes_task_no` (`board, task_no`; `BOARD_LATE_INDEXES` → `LATE_INDEXES`) держит ряд и даёт MAX+1 и поиск по номеру без прохода.
+Миграция: `migrate` после индексов вызывает `backfillTaskNo` — всем задачам без номера (до #384 — все, включая архив, скрытые и
+задачи-ответы) номера после MAX своей доски по `created_at, id`, без дыр; когда пронумеровано всё, она ничего не делает. Проверяет
+`tests/board-taskno.test.mjs`.
+
 - `GET /api/board?kind=&status=&assignee=&role=&tag=&q=&archived=1|all&sort=new|top|active&since=&before=&limit=&all=1` — корневые
-  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `q` — поиск (`searchTerms`/`matchesSearch`: все слова без учёта регистра, «ё» = «е», `#123` — номер, `@id` — роль автора, исполнителя или упомянутая; ищет и в ответах, последние 5000 заметок; без `archived` ищет и в архиве — у находки `archived: true` и `archive_note`, `archived=0` — без архива; в ответе `q` и `found`); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
-  `metric`, `returns`, архивные поля.
+  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `q` — поиск (`searchTerms`/`matchesSearch`: все слова без учёта регистра, «ё» = «е», `#123` — номер, `@id` — роль автора, исполнителя или упомянутая; ищет и в ответах, последние 5000 заметок; без `archived` ищет и в архиве — у находки `archived: true` и `archive_note`, `archived=0` — без архива; `№12` — задача по номеру; в ответе `q` и `found`); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
+  `metric`, `returns`, `task_no` (номер задачи, у остальных `null`), архивные поля. Список и тред отдают ещё `refs` — `{ id: { id, kind,
+  parent_id, task_no } }` для заметок ответа и номеров «#<id>», которые встречаются в их текстах и причинах архива (до 300, `refsOf`): по ним
+  админка показывает «#<id>» задачи как «№N», а ответа — как «ответ», не переписывая старые тексты в базе.
+- **По номеру задачи**: `/api/board/task/<№>` — то же, что `/api/board/<id>` задачи с этим номером (тред), `/api/board/task/<№>/status|plan|vote|archive|hide` —
+  те же действия; нет такого номера — `404 { error: "Нет задачи с таким номером" }`.
 - `POST /api/board` JSON `{ text, kind, tags, parent, status, source, ref, actor_id, assignee, due, level, expect, metric, voter? }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли; без роли — 403, роль на паузе — 423, уволенная — 401. Задача без
   `assignee` — 400; исполнитель не по цепочке (`mayAssign` в `team.mjs`: owner → всем, ceo → lead и worker, lead → worker и lead другого отдела, любой → owner с

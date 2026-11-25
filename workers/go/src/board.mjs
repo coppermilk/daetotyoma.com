@@ -32,7 +32,25 @@ export const BOARD_SCHEMA = [
 export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_note TEXT",
   // Команда (23.11.2026): роль автора, пометка человека, срок проверки, уровень для Тёмы, «готово, когда», метрика, число возвратов
   "role TEXT", "human INTEGER NOT NULL DEFAULT 0", "due TEXT", "level TEXT", "expect TEXT", "metric TEXT", "returns INTEGER NOT NULL DEFAULT 0",
-  "estimate TEXT"]; // оценка: «N прогонов» (агенту) или «N ч» / «N мин» (человеку), 23.11.2026
+  "estimate TEXT", // оценка: «N прогонов» (агенту) или «N ч» / «N мин» (человеку), 23.11.2026
+  // Номер задачи (#384, решение Тёмы в #383): свой сквозной ряд №1, №2, … у задач доски, отдельный от id (id общий с ответами и
+  // заметками — между соседними задачами были «дыры»). Выдаётся при создании задачи как MAX+1 по доске, не меняется и не
+  // переиспользуется (задачи не удаляются — только архив); старые задачи нумерует backfillTaskNo по created_at, id.
+  "task_no INTEGER"];
+/** Индексы на поздних колонках доски (schema.mjs → LATE_INDEXES, после ALTER): номер задачи уникален на доске, по нему же — MAX+1 и поиск задачи по №. */
+export const BOARD_LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS board_notes_task_no ON board_notes (board, task_no)"];
+/** Бэкфилл номеров: задачи без task_no (до #384 — все, включая архив, скрытые и задачи-ответы) получают номера после MAX своей
+ *  доски по порядку created_at, id — без дыр. Повторяемо: когда пронумеровано всё, первый запрос ничего не находит и UPDATE не идёт.
+ *  Возвращает, сколько задач пронумеровано. */
+export async function backfillTaskNo(db) {
+  const left = await db.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE kind = 'task' AND task_no IS NULL /* scan: проверка на старте изолята; после бэкфилла — пусто */").first();
+  if (!(left?.n > 0)) return 0;
+  const r = await db.prepare(`UPDATE board_notes SET task_no = x.no FROM (
+      SELECT u.id, COALESCE((SELECT MAX(m.task_no) FROM board_notes m WHERE m.board = u.board), 0) + ROW_NUMBER() OVER (PARTITION BY u.board ORDER BY u.created_at, u.id) AS no
+      FROM board_notes u WHERE u.kind = 'task' AND u.task_no IS NULL /* scan: бэкфилл один раз, только задачи без номера */
+    ) AS x WHERE board_notes.id = x.id`).run();
+  return r.meta?.changes ?? left.n;
+}
 
 export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
@@ -168,13 +186,44 @@ const SELECT = "SELECT n.*, (SELECT COUNT(*) FROM board_notes r WHERE r.parent_i
 const shape = (r) => ({
   id: r.id, board: r.board, kind: r.kind, status: r.status, parent_id: r.parent_id, author: r.author, text: r.text,
   tags: r.tags ? r.tags.split(",").filter(Boolean) : [], source: r.source, created_at: r.created_at, updated_at: r.updated_at,
-  ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0,
+  ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0, task_no: r.task_no ?? null,
   assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
   role: r.role ?? null, human: !!r.human, due: r.due ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0, estimate: r.estimate ?? null,
   archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
 const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
 const boardOf = (v) => (v === "public" ? "public" : "admin"); // без указания — доска команды; public осталась только в старых записях
+/** id задачи по её номеру №N на доске (#384); нет такой — null. */
+export async function idOfTaskNo(env, no, board = "admin") {
+  const n = Number(no);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  const r = await env.DB.prepare("SELECT id FROM board_notes WHERE board = ? AND task_no = ?").bind(boardOf(board), n).first();
+  return r?.id ?? null;
+}
+/** Ссылки «#<id>» в текстах и причинах архива (старые записи, #384): id → { id, kind, parent_id, task_no } той же доски, чтобы админка
+ *  показала «№N» у задачи и «ответ» у ответа, не переписывая текст в базе. Не больше REFS_MAX номеров на ответ — выборка по ключу. */
+const REFS_MAX = 300;
+const REF_RE = /(?<![\p{L}\p{N}_&#])#(\d{1,9})(?![\p{L}\p{N}_])/gu;
+export function refIds(notes) {
+  const ids = new Set(), own = new Set(notes.map((n) => n.id));
+  for (const n of notes) for (const s of [n.text, n.archive_note]) for (const m of String(s || "").matchAll(REF_RE)) {
+    const id = Number(m[1]);
+    if (!own.has(id)) ids.add(id);
+    if (ids.size >= REFS_MAX) return [...ids];
+  }
+  return [...ids];
+}
+export async function refsOf(env, notes, board) {
+  const out = {};
+  for (const n of notes) out[n.id] = { id: n.id, kind: n.kind, parent_id: n.parent_id, task_no: n.task_no ?? null };
+  const ids = refIds(notes);
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const rows = (await env.DB.prepare(`SELECT id, kind, parent_id, task_no FROM board_notes WHERE id IN (${part.map(() => "?").join(",")}) AND board = ? AND hidden = 0`).bind(...part, board).all()).results;
+    for (const r of rows) out[r.id] = { id: r.id, kind: r.kind, parent_id: r.parent_id, task_no: r.task_no ?? null };
+  }
+  return out;
+}
 
 /** Условие списка «заметка с тегом». Теги лежат одной строкой через запятую, поэтому ищем «,тег,» в «,теги,»; знак «_» в теге для LIKE — буква, а не маска. */
 export function tagClause(raw) {
@@ -201,6 +250,8 @@ export function matchesSearch(n, terms) {
   return terms.every((t) => {
     const id = t.match(/^#(\d{1,9})$/);
     if (id) return n.id === Number(id[1]) || new RegExp(`#${id[1]}(?!\\d)`).test(hay);
+    const no = t.match(/^№(\d{1,9})$/);
+    if (no) return n.task_no === Number(no[1]) || new RegExp(`№\\s?${no[1]}(?!\\d)`).test(hay);
     const who = t.match(/^@([a-z][a-z0-9_-]{1,31})$/);
     if (who) return n.role === who[1] || n.assignee === who[1] || hay.includes(t);
     return hay.includes([...t].length >= 6 ? [...t].slice(0, -2).join("") : t);
@@ -238,11 +289,12 @@ export async function listNotes(env, params) {
   if (terms.length) {
     const scanned = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, SEARCH_SCAN).all()).results.map(shape);
     const found = scanned.filter((n) => matchesSearch(n, terms));
-    return { board, sort: sort === "top" || sort === "active" ? sort : "new", q: terms.join(" "), found: found.length, notes: found.slice(0, limit), next: null, limits: LIMITS[board] };
+    const notes = found.slice(0, limit);
+    return { board, sort: sort === "top" || sort === "active" ? sort : "new", q: terms.join(" "), found: found.length, notes, next: null, refs: await refsOf(env, notes, board), limits: LIMITS[board] };
   }
   const rows = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, limit).all()).results;
   const notes = rows.map(shape);
-  return { board, sort: sort === "top" || sort === "active" ? sort : "new", notes, next: rows.length === limit && !sort ? rows.at(-1).created_at : null, limits: LIMITS[board] };
+  return { board, sort: sort === "top" || sort === "active" ? sort : "new", notes, next: rows.length === limit && !sort ? rows.at(-1).created_at : null, refs: await refsOf(env, notes, board), limits: LIMITS[board] };
 }
 
 /** Тред: заметка и её ответы по порядку. */
@@ -251,7 +303,8 @@ export async function thread(env, id, params) {
   const note = await getNote(env, id);
   if (!note || (note.hidden && !moderation) || boardMismatch(note, params.get("board"))) return null;
   const rows = (await env.DB.prepare(`${SELECT} WHERE n.parent_id = ?${moderation ? "" : " AND n.hidden = 0"} ORDER BY n.created_at ASC, n.id ASC LIMIT 500`).bind(id).all()).results;
-  return { board: note.board, note, replies: rows.map(shape), limits: LIMITS[note.board] };
+  const replies = rows.map(shape);
+  return { board: note.board, note, replies, refs: await refsOf(env, [note, ...replies], note.board), limits: LIMITS[note.board] };
 }
 
 // ---------- запись ----------
@@ -308,7 +361,8 @@ export async function createNote(env, input, client) {
     parent = p.parent_id || p.id; // ответы — в один уровень, в корень треда
   }
   const at = iso(now);
-  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)")
+  // номер задачи — MAX+1 по доске в том же INSERT (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет
+  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, task_no) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END)")
     .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at,
       actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null, note.estimate ?? null).run();
   const id = r.meta?.last_row_id;
@@ -443,6 +497,13 @@ export async function archive(env, id, body, client) {
 // ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide|archive (под паролем, см. api() в index.mjs) ----------
 
 export async function handleBoard(request, env, url, parts, ctx = null) {
+  // задача по номеру (#384): /api/board/task/<№>[/<действие>] — то же, что /api/board/<id>[/<действие>]
+  if (parts[2] === "task") {
+    if (parts.length < 4 || parts.length > 5) return json({ error: "not found" }, 404);
+    const tid = await idOfTaskNo(env, parts[3], url.searchParams.get("board"));
+    if (!tid) return json({ error: "Нет задачи с таким номером" }, 404);
+    parts = [parts[0], parts[1], String(tid), ...parts.slice(4)];
+  }
   const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;
   if (parts.length === 2) {
     if (url.searchParams.get("board") === "public") return json(GONE.body, GONE.status);

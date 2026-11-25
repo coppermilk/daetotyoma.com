@@ -5,7 +5,7 @@
 
 import { TRAFFIC_SCHEMA } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA } from "./behavior.mjs";
-import { BOARD_SCHEMA, BOARD_EXTRA } from "./board.mjs";
+import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, backfillTaskNo } from "./board.mjs";
 import { VERSIONS_SCHEMA } from "./versions.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam } from "./team.mjs";
 import { WAKE_SCHEMA } from "./wake.mjs";
@@ -37,7 +37,7 @@ export const LATE_COLUMNS = {
 };
 
 /** Индексы на поздних колонках: создаются после ALTER, иначе на старой базе CREATE INDEX упал бы раньше, чем колонка появилась. */
-export const LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)"];
+export const LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)", ...BOARD_LATE_INDEXES];
 
 const DUPLICATE_COLUMN = /duplicate column name/i;
 
@@ -57,5 +57,6 @@ export async function migrate(env) {
   for (const [table, columns] of Object.entries(LATE_COLUMNS)) for (const column of columns) await addColumn(env.DB, table, column);
   for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
   for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
+  await backfillTaskNo(env.DB); // номера задач №N (#384): старым задачам — по порядку, без дыр; потом — пусто
   await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
 }
