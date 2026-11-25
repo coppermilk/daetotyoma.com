@@ -75,3 +75,20 @@ test('ключ отчётов: без VERSIONS_KEY страница и «Обз�
   assert.match(versionsLine({ ...v, report_key: false }), /ключ отчётов VERSIONS_KEY не задан/);
   assert.doesNotMatch(versionsLine({ ...v, report_key: true }), /VERSIONS_KEY/);
 });
+
+test('отчёт о версии снаружи: ключ только в заголовке, отказ не называет секретов и настроек сайта', async () => {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const kv = () => { const m = new Map(); return { get: async (k) => (m.has(k) ? JSON.parse(m.get(k)) : null), put: async (k, v) => { m.set(k, v); } }; };
+  const env = { VERSIONS_KEY: 'k'.repeat(32), DASHBOARD_PASSWORD: 'p'.repeat(24), ADMIN_KV: kv() };
+  const put = (url, headers = {}) => onRequest({ request: new Request(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' }), env });
+  for (const res of [
+    await put(`https://daetotyoma.com/admin/versions/minion2-nas?key=${env.VERSIONS_KEY}`),
+    await put('https://daetotyoma.com/admin/versions/minion2-nas', { 'X-Board-Key': 'wrong' }),
+    await onRequest({ request: new Request('https://daetotyoma.com/admin/versions/minion2-nas', { method: 'PUT', body: '{}' }), env: { ADMIN_KV: kv() } }),
+  ]) {
+    assert.equal(res.status, 401);
+    assert.doesNotMatch(await res.text(), /VERSIONS_KEY|BOARD_KEY|DASHBOARD_PASSWORD|Cloudflare|Settings|Variables/);
+  }
+  // тот же ключ в заголовке проходит проверку (дальше — воркер go, которого в тесте нет)
+  assert.notEqual((await put('https://daetotyoma.com/admin/versions/minion2-nas', { 'X-Board-Key': env.VERSIONS_KEY })).status, 401);
+});
