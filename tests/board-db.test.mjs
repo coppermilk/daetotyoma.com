@@ -106,6 +106,22 @@ test('задача ответом в треде: на доске, в очере�
   assert.deepEqual(await ids(env, { kind: 'task', archived: '1' }), [sub.id], 'и видна в архиве');
 });
 
+test('архив: убирает руководство — руководитель отдела, ceo и Тёма; работник и независимая проверка — нет (#107 → #113)', { skip }, async () => {
+  const env = await freshEnv();
+  const t = await post(env, { text: 'задача, которую заменили', kind: 'task' });
+  const as = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
+  for (const id of ['marketer', 'security']) {
+    const r = await archive(env, t.id, { reason: 'заменена → #9', board: 'admin', actor_id: id }, as(id));
+    assert.deepEqual([r.status, r.body.error], [403, 'В архив убирает и возвращает руководство: руководитель отдела, ceo или Тёма'], id);
+  }
+  for (const id of ['ceo', 'director', 'admin']) {
+    const r = await archive(env, t.id, { reason: 'заменена → #9', board: 'admin', actor_id: id }, as(id));
+    assert.deepEqual([r.status, r.body.note?.archived], [200, true], `${id} убирает`);
+    const back = await archive(env, t.id, { archived: false, board: 'admin', actor_id: id }, as(id));
+    assert.deepEqual([back.status, back.body.note?.archived], [200, false], `${id} возвращает`);
+  }
+});
+
 test('архив: с причиной уходит из списка, тред открыт, обратно возвращается', { skip }, async () => {
   const env = await freshEnv();
   const old = await post(env, { text: 'старая формулировка задачи', kind: 'task' });

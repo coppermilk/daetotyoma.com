@@ -71,7 +71,7 @@ test('board_status и board_archive: approved/rejected и архив — тол�
   }
   assert.equal(worker.calls.length, 1, 'запрещённое до воркера не доходит');
   const no = await run('board_archive', worker.ctx, { id: 7, reason: 'не нужна' });
-  assert.match(no.error, /тимлид или Тёма/);
+  assert.match(no.error, /руководство/);
 
   const director = fakeCtx(ROLES.director);
   assert.equal((await run('board_status', director.ctx, { id: 7, status: 'approved' })).ok, true);
@@ -84,6 +84,9 @@ test('board_status и board_archive: approved/rejected и архив — тол�
   assert.equal((await run('board_status', ceo.ctx, { id: 7, status: 'approved' })).ok, true, 'ceo доходит до воркера: тот решит, чья это задача');
   assert.equal((await run('board_plan', ceo.ctx, { id: 7, due: '2026-12-01', expect: '' })).ok, true);
   assert.deepEqual([ceo.calls[1].path, ceo.calls[1].body.due, ceo.calls[1].body.expect], ['/api/board/7/plan', '2026-12-01', '']);
+  // вышестоящее руководство убирает задачи в архив (решение 25.11.2026): ceo — как руководитель отдела
+  assert.equal((await run('board_archive', ceo.ctx, { id: 7, reason: 'заменена → #9' })).ok, true, 'ceo убирает в архив');
+  assert.deepEqual([ceo.calls[2].path, ceo.calls[2].body.actor_id], ['/api/board/7/archive', 'ceo']);
 });
 
 test('team_hire и team_update — только владелец; team_state уходит воркеру с ролью', async () => {

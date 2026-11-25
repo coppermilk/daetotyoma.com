@@ -7,7 +7,7 @@
 import { call, socialUrl, goUrl, workerProblem, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS } from "./team.mjs";
-import { RIGHTS } from "../../shared/org.mjs";
+import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED } from "../../shared/org.mjs";
 import { wakeRows } from "./wake.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
 
@@ -55,12 +55,13 @@ const actorBody = (ctx) => ({ actor_id: ctx.role?.id || "" });
 /** Голосующий для доски — agent:<id роли>; без роли голосовать нельзя. */
 const agentVoter = (ctx) => (ctx.role?.id || ctx.role?.name ? `agent:${[...String(ctx.role.id || ctx.role.name)].slice(0, 60).join("")}` : null);
 const NO_ROLE = "Нужна роль из команды: пароль админки или токен роли (как нанять — docs/TEAM.md, раздел «Команда» админки)";
-/** Принимать и отклонять задачи, убирать в архив — тимлид и владелец (задачи самого тимлида принимает ceo или поставивший их руководитель: это решает воркер). */
+/** Принимать и отклонять задачи — тимлид, ceo и владелец (чья задача — решает воркер: задачи тимлида принимает ceo или поставивший их руководитель).
+ *  Убирать в архив — руководство (shared/org.mjs → mayArchive: Тёма, ceo, руководители отделов). */
 const REVIEW = ["approved", "rejected"];
 const mayReview = (ctx) => ["owner", "lead", "ceo"].includes(ctx.role?.kind);
 const REVIEW_ONLY = "Принимать и отклонять задачи может только тимлид (роль lead) или Тёма; задачи тимлида — ceo или поставивший их руководитель";
-const mayArchive = (ctx) => ["owner", "lead"].includes(ctx.role?.kind);
-const ARCHIVE_ONLY = "Убирать в архив и возвращать может только тимлид или Тёма";
+const mayArchive = (ctx) => kindMayArchive(ctx.role?.kind);
+const ARCHIVE_ONLY = ARCHIVE_DENIED;
 async function boardAction(ctx, id, action, body) {
   const n = Number(id);
   if (!(n > 0)) return fail("Нужен id заметки");
@@ -557,7 +558,7 @@ export const COMMANDS = [
   },
   {
     name: "board_archive", title: "Убрать заметку в архив", scope: "write",
-    description: "Убрать заметку или задачу в архив с причиной — «сделано», «не нужна», «заменена → #номер», «дубль #номер» — или вернуть (archived=false). Ничего не удаляется: тред открывается по номеру, список архива — board archived=only. Убирает и возвращает тимлид или Тёма.",
+    description: "Убрать заметку или задачу в архив с причиной — «сделано», «не нужна», «заменена → #номер», «дубль #номер» — или вернуть (archived=false). Ничего не удаляется: тред открывается по номеру, список архива — board archived=only. Убирает и возвращает руководство: руководитель отдела, ceo или Тёма.",
     input: { type: "object", required: ["id"], properties: { id: { type: "integer" }, archived: { type: "boolean", default: true }, reason: { type: "string", description: "Причина, до 200 символов; нужна, когда убираем" } } },
     run: (ctx, input = {}) => {
       if (!mayArchive(ctx)) return fail(ARCHIVE_ONLY);
