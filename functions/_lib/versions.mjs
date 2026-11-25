@@ -52,13 +52,13 @@ const STATE = { ok: ["в порядке", "up"], failed: ["не удался", "
 const commitLink = (p, sha) => (sha && p.repo ? `<a href="https://github.com/${esc(p.repo)}/commit/${esc(sha)}" target="_blank" rel="noopener">${esc(short(sha))} ${ARROW}</a>` : esc(short(sha)));
 
 /** Строка для «Обзора»: «версии: 5 проектов в порядке» или «версии: minion2 на NAS — откат 22.11.2026, 10:44 …». */
-/** Пометка о ключе отчётов: v.report_key === false — секрет BOARD_KEY в Pages не задан, отчёты NAS и Windows отвергаются (401). */
-export const KEY_MISSING = "секрет BOARD_KEY в Pages не задан — отчёты NAS и Windows отвергаются (401): Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production → BOARD_KEY (Secret, то же значение, что в key_file на NAS и VERSIONS_KEY на Windows), затем Deployments → Retry deployment";
+/** Пометка о ключе отчётов: v.report_key === false — секрет VERSIONS_KEY в Pages не задан, отчёты NAS и Windows отвергаются (401). */
+export const KEY_MISSING = "секрет VERSIONS_KEY в Pages не задан — отчёты NAS и Windows отвергаются (401): Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production → VERSIONS_KEY (Secret, то же значение, что в key_file на NAS и VERSIONS_KEY на Windows), затем Deployments → Retry deployment";
 export const keyNote = (v) => (v && v.report_key === false ? KEY_MISSING : "");
 
 export function versionsLine(v) {
   if (!v) return "";
-  const key = keyNote(v) ? `; <span class="down">ключ отчётов BOARD_KEY не задан</span>` : "";
+  const key = keyNote(v) ? `; <span class="down">ключ отчётов VERSIONS_KEY не задан</span>` : "";
   if (!v.problems.length) return `версии: ${fmtN(v.total)} проектов в порядке${key}`;
   return `версии: <span class="down">${v.problems.map((p) => `${esc(p.name)} — ${esc(STATE[p.state]?.[0] || p.state)} (${esc(p.note)})`).join("; ")}</span>${key}`;
 }

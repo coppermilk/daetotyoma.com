@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "prebuild": "node scripts/fetch-feeds.mjs",
+    "site": "node scripts/site-gen.mjs",
+    "wake:tokens": "node scripts/wake-tokens.mjs",
+    "prebuild": "node scripts/site-gen.mjs && node scripts/fetch-feeds.mjs",
     "build": "astro build",
     "postbuild": "node scripts/truth-check.mjs",
     "truth": "node scripts/truth-check.mjs",

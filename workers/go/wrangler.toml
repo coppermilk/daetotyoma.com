@@ -28,32 +28,25 @@ routes = [
   # Любое слово впереди кода (amazon.daetotyoma.com/e3cs, podcast.daetotyoma.com/n23x885, кириллица через punycode): wildcard-маршрут.
   # Ему нужна DNS-запись «*» (A 192.0.2.1, Proxied) — её заводит Тёма в Cloudflare, wrangler для маршрутов DNS не создаёт.
   # Маршрут ловит ВСЕ поддомены зоны, и явные тоже: сайт (link., www.) и воркер фидов (social.) воркер отдаёт их origin'у как есть
-  # (PASS_HOSTS). Новый поддомен другого сервиса — обязательно туда, иначе вместо него будет отвечать сокращатель.
+  # (SERVICE_SUBDOMAINS в shared/site.mjs). Новый поддомен другого сервиса — обязательно туда, иначе вместо него будет отвечать сокращатель.
   { pattern = "*.daetotyoma.com/*", zone_name = "daetotyoma.com" },
 ]
 
 [triggers]
-# 02:30 — чистка записей о попытках входа (переходы не удаляются никогда), затем архив посещаемости сайта. Один cron на всё:
+# Каждые 15 минут — обход будильника ролей (wake.mjs: просроченное, сданное без приёмки, дожим отложенных сигналов). В 02:30 UTC, как раньше,
+# тем же кроном — чистка записей о попытках входа (переходы не удаляются никогда), затем архив посещаемости сайта. Один cron на всё:
 # бесплатный план Workers — не больше 5 кронов на аккаунт вместе с воркером social (у него три).
-crons = ["30 2 * * *"]
+crons = ["*/15 * * * *"]
 
 [vars]
-SITE_URL = "https://daetotyoma.com"
-SOCIAL_URL = "https://social.daetotyoma.com"   # фиды роликов: названия для имён ссылок и кнопка «Завести ссылки на все видео»
-# Публичный вид имени ролика: https://tiktok.daetotyoma.com/n23x885 (домены выше). Принимается любое слово впереди кода и голый код.
-# Домен — то же, что в data/links.json → short_links.
-LINK_DOMAIN = "daetotyoma.com"
-PASS_HOSTS = "link,www,social"   # поддомены других сервисов (Pages, воркер social): wildcard-маршрут пропускает их как есть, а не обрабатывает
+# Адреса сайта и воркеров, домен ссылок, поддомены сервисов (PASS_HOSTS) и профили соцсетей — не здесь: их единственный источник shared/site.mjs
+# (из data/links.json), воркер собирает их в бандл. Здесь только то, чего нигде больше нет.
 # Архив посещаемости сайта (src/traffic.mjs): site tag Web Analytics сайта Pages (daetotyoma-com.pages.dev + daetotyoma.com).
 # Это НЕ токен маячка со страниц (56b5…): по токену GraphQL отдаёт пусто. Site tag — последняя часть адреса страницы
 # Web Analytics → сайт → Manage site (…/web-analytics/edit/<site tag>) или поле site_tag в API rum/site_info.
 # Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в настройках воркера вместе с секретом
 # CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.
 CF_SITE_TAG = "6d29808ecdb24557acfb0841c27219ef"
-# Постоянные имена для соцсетей и профилей (те же адреса, что в data/links.json сайта): go.daetotyoma.com/tiktok, /telegram,
-# /youtube, /letterboxd — сайт ведёт на соцсети через них с меткой ?s=страница, и переходы с сайта видны в разделе «Ссылки».
-# Имя из списка заводится само при первом переходе. Сменился адрес профиля — поправить здесь и в data/links.json.
-PROFILES = "tiktok=https://www.tiktok.com/@da_eto_tyoma;telegram=https://t.me/da_eto_tyoma;youtube=https://www.youtube.com/@da_eto_tyoma;letterboxd=https://letterboxd.com/film/yeah-its-inosuke/"
 
 # База переходов: Cloudflare → Storage & Databases → D1 → Create → имя daetotyoma-go; id базы вписать сюда.
 # Таблицы воркер создаёт сам при первом запросе.
@@ -62,10 +55,4 @@ binding = "DB"
 database_name = "daetotyoma-go"
 database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
 
-# Секреты воркера (Settings → Variables and Secrets): DASHBOARD_PASSWORD — пароль админки (тот же, что у social.daetotyoma.com),
-# API_TOKEN — токен для ботов, создающих ссылки через POST /api/links (длинная случайная строка);
-# VISITOR_SALT — обязательная соль кода человека на сутки (длинная случайная строка, никогда не меняется и нигде больше не
-# используется): без неё переходы и события пишутся без кода человека, доска агентов не принимает заметки, а /api/behavior и
-# /api/stats отвечают с warning;
-# CF_API_TOKEN — API-токен Cloudflare с правами Account Analytics: Read и Zone Analytics: Read (зона daetotyoma.com) для архива
-# посещаемости; FEED_TOKEN — только если фиды social закрыты таким же секретом (пока нет).
+# Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).

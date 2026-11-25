@@ -2,7 +2,7 @@
 // и 23.11.2026: один агент не подпишется другим, запись — только роли из команды, принимает работу тимлид. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveRole, canReview, OWNER, forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
+import { resolveRole, canReview, OWNER, forgetRoles, bearerOf, refusalOf, REFUSALS } from '../functions/_lib/mcp-tokens.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 
 const ROLES = { ceo: { id: 'ceo', name: 'ceo', kind: 'ceo', state: 'active' }, director: { id: 'director', name: 'директор', kind: 'lead', state: 'active' }, marketer: { id: 'marketer', name: 'маркетолог', kind: 'worker', state: 'paused', pause_note: 'два прогона пусто' } };
@@ -90,8 +90,19 @@ test('team_hire и team_update — только владелец; team_state у�
   const dir = fakeCtx(ROLES.director);
   dir.ctx.callGo = async (path, init) => { dir.calls.push({ path, body: JSON.parse(init.body) }); return { ok: true, status: 200, data: { role: { id: 'marketer', name: 'маркетолог', state: 'paused' } } }; };
   assert.match((await run('team_hire', dir.ctx, { id: 'seo', name: 'сеошник' })).error, /только Тёма/);
-  assert.match((await run('team_update', dir.ctx, { id: 'seo', zone: 'x' })).error, /только Тёма/);
+  assert.match((await run('team_update', dir.ctx, { id: 'seo', phase: 2 })).error, /только Тёма/);
   assert.equal((await run('team_state', dir.ctx, { id: 'marketer', action: 'pause', note: 'пусто два прогона' })).ok, true);
   assert.deepEqual([dir.calls[0].path, dir.calls[0].body.actor_id, dir.calls[0].body.note], ['/api/team/marketer/pause', 'director', 'пусто два прогона']);
   assert.match((await run('team_state', dir.ctx, { id: 'Bad Id', action: 'pause' })).error, /латиница/);
+});
+
+test('разбор Bearer терпим к пробелам и двойному «Bearer»; причина 401 словами', async () => {
+  assert.deepEqual([bearerOf('Bearer tok-d  '), bearerOf('Bearer Bearer tok-d'), bearerOf('Basic abc'), bearerOf(''), bearerOf('Bearer')], ['tok-d', 'tok-d', null, null, null]);
+  forgetRoles();
+  assert.equal((await resolveRole({}, fakeGo(), 'Bearer Bearer dt_ceo')).id, 'ceo', 'секрет окружения со словом Bearer внутри всё равно входит');
+  assert.equal(refusalOf('Basic abc'), REFUSALS.not_bearer);
+  assert.equal(refusalOf(''), REFUSALS.not_bearer);
+  assert.equal(refusalOf('Bearer dt_x'), REFUSALS.unknown_token);
+  assert.match(REFUSALS.not_bearer, /Basic/);
+  assert.match(REFUSALS.unknown_token, /новый токен/);
 });

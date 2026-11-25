@@ -58,10 +58,10 @@
   let dragged = null;
   let stale = false;
   let last = Date.now();
-  async function refresh() {
+  async function refresh(quiet = false) {
     if (dragged) { stale = true; return; }
     try {
-      const res = await fetch(`${location.pathname}?view=staff`, { credentials: "same-origin", headers: { Accept: "text/html" } });
+      const res = await fetch(`${location.pathname}?${cfg.query || "view=staff"}`, { credentials: "same-origin", headers: { Accept: "text/html" } });
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const next = doc.getElementById("og");
@@ -69,7 +69,7 @@
       root.innerHTML = next.innerHTML;
       last = Date.now();
     } catch {
-      toast("Граф не обновить — перезагрузи страницу.", null, true);
+      if (!quiet) toast("Граф не обновить — перезагрузи страницу.", null, true);
     }
   }
 
@@ -100,7 +100,7 @@
     panel.removeAttribute("id");
     openModal(panel, { label: panel.querySelector(".og-ph")?.textContent || "Карточка роли" });
   }
-  // Карточка или найм — та же серверная разметка (#og-panel страницы ?view=staff&role=… или &add=…), в окне
+  // Карточка роли, найм или карточка отдела — та же серверная разметка (#og-panel страницы ?view=staff&role=…, &add=…, &deptcard=… или &deptnew=1), в окне
   async function showFrom(href) {
     try {
       const res = await fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" } });
@@ -124,8 +124,8 @@
       if (add) { e.preventDefault(); showFrom(add.href); }
       return;
     }
-    const a = el?.closest("a.og-open, a.og-add, a.kb-new-btn");
-    if (!a || !/[?&](role|add)=/.test(a.href)) return;
+    const a = el?.closest("a.og-open, a.og-add, a.og-dlink, a.kb-new-btn");
+    if (!a || !/[?&](role|add|deptcard|deptnew)=/.test(a.href)) return;
     e.preventDefault();
     opener = a;
     showFrom(a.href);
@@ -144,11 +144,12 @@
     const copyBtn = (el) => h("button", { class: "kb-btn", type: "button", onclick: (e) => copy(el, e.currentTarget) }, "скопировать");
     openModal(h("div", { class: "og-panel" },
       h("h2", { class: "og-ph" }, `Роль «${role.name}»: токен`),
+      h("p", { class: "muted" }, "id роли: ", h("span", { class: "og-id" }, role.id), " — по нему её находят на доске и в тегах «для-…»."),
       h("p", { class: "muted" }, "Токен показывается один раз — больше его никто не увидит, в базе только хэш. Потерян — «новый токен» в карточке роли."),
       tokenEl, copyBtn(tokenEl),
       h("h3", null, "Куда его положить"),
       h("ol", { class: "muted" },
-        h("li", null, `Создать запланированную задачу для этой роли (расписание — как в карточке: ${role.schedule || "по решению Тёмы"}).`),
+        h("li", null, "Создать запланированную задачу для этой роли; расписание, зона и метрика — в промпте задачи (сайт их не хранит)."),
         h("li", null, "В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — токен выше."),
         h("li", null, "Промпт задачи — ниже, можно как есть.")),
       promptEl, copyBtn(promptEl),
@@ -264,4 +265,6 @@
   const wake = () => { if (!document.hidden && Date.now() - last > 30_000 && !dragged && overlay.hidden) refresh(); };
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("focus", wake);
+  // Зелёная точка «на связи» живёт пять минут: пока вкладка на виду и ничего не открыто, граф тихо обновляется раз в минуту
+  setInterval(() => { if (!document.hidden && !dragged && overlay.hidden) refresh(true); }, 60_000);
 })();

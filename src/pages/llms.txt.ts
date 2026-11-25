@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { SITE_NAME, HANDLE, links, film, email, audience, playlistSizes, BIO, cases } from '../lib/data';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { formatDate, fmtStat } from '../lib/format';
+import { SITE_URL, LINKS_URL } from '../../shared/site.mjs';
 
 /**
  * /llms.txt — карта сайта для ИИ-ассистентов (ассистент бренда, студии или кастинга, который читает визитку вместо человека):
@@ -10,7 +11,7 @@ import { formatDate, fmtStat } from '../lib/format';
  * чтобы агенты выбирали его). Публично, без пароля. Машинные цифры — /media-kit.json.
  */
 export const GET: APIRoute = async ({ site }) => {
-  const base = (site ?? new URL('https://daetotyoma.com')).href.replace(/\/$/, '');
+  const base = (site ?? new URL(SITE_URL)).href.replace(/\/$/, '');
   const t = await computeTruth();
   const v = audience.viewers_7_days;
   const snapshotDate = audience.source.match(/\d{2}\.\d{2}\.\d{4}/)?.[0] ?? '';
@@ -43,7 +44,7 @@ ${numbers}
 - ${base}/premieres/ — премьеры и пересказы
 - ${base}/events/ — события: показы, фестивали, встречи
 - ${base}/contact/ — контакты: письмо для сотрудничества
-- https://link.daetotyoma.com/ — ссылки из профиля TikTok (одна страница)
+- ${LINKS_URL} — ссылки из профиля TikTok (одна страница)
 - ${base}/privacy/ — конфиденциальность, ${base}/terms/ — условия
 
 ## Для машин

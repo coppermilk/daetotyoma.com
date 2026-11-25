@@ -49,7 +49,7 @@ test('teamLine: числа для «Обзора», пауза красным', 
 test('цифры роли; токен показывается с промптом; меню без «Публичной»', () => {
   const roles = [
     { id: 'admin', name: 'админ', kind: 'owner', state: 'active', stats: {} },
-    { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', state: 'active', schedule: 'вт и пт', zone: 'операционка', metric: 'до main', has_token: true, stats: { done: 3, approved: 2, returned: 1, returned_twice: 0, queue: 2, queue_runs: 5, last_report: '2026-11-23T08:00:00Z', tasks_for_owner: 1 } },
+    { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', state: 'active', has_token: true, last_seen_at: '2026-11-23T20:00:00Z', stats: { done: 3, approved: 2, returned: 1, returned_twice: 0, queue: 2, queue_runs: 5, last_report: '2026-11-23T08:00:00Z', tasks_for_owner: 1 } },
     { id: 'marketer', name: '<b>маркетолог</b>', kind: 'worker', reports_to: 'director', state: 'paused', paused_at: '2026-11-22T10:00:00Z', paused_by: 'ceo', pause_note: 'два прогона <пусто>', has_token: true, stats: { done: 0, returned_twice: 1 } },
     { id: 'mail', name: 'почта', kind: 'human', state: 'active', has_token: false, stats: {} },
   ];
@@ -60,9 +60,26 @@ test('цифры роли; токен показывается с промпто
   assert.ok(roleNumbers(roles[2], 30).includes('повторно 1'));
   assert.equal(roleNumbers(roles[3], 30), '', 'у людей цифр нет');
   assert.equal(roleNumbers(roles[0], 30), '', 'у владельца тоже');
+  assert.ok(roleNumbers(roles[1], 30).includes('вход по токену:'), 'у директора виден вход по токену');
+  assert.ok(roleNumbers(roles[2], 30).includes('после выдачи токена входа не было'), 'у маркетолога без входа — пометка');
   const tok = tokenHtml({ role: roles[1], token: 'dt_secret' });
+  assert.ok(tok.includes('<code class="og-id">director</code>'), 'в окне токена виден id роли');
   assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('assignee=director') && tok.includes('один раз'));
   assert.ok(tokenPrompt({ role: roles[1] }).includes('assignee=director') && !tokenPrompt({ role: roles[1] }).includes('dt_secret'), 'в промпт токен не попадает');
   const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');
-  assert.deepEqual([team.name, team.sub], ['Команда', undefined]);
+  assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].name], ['Команда', undefined, '/admin/dashboard/', 'Обзор'], '«Команда» — первая вкладка, «Обзор» за ней');
+});
+
+test('команда team — источник истины о структуре: отделы, роли и права по видам (rights) отдаёт она, а не регламент', async () => {
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  const { RIGHTS } = await import('../shared/org.mjs');
+  const team = COMMANDS.find((c) => c.name === 'team');
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', dept: 'site', reports_to: 'strateg', state: 'active' }];
+  const ctx = { role: { id: 'site-lead' }, callGo: async (path) => ({ ok: true, status: 200, data: path.startsWith('/api/team') ? { roles, departments: [{ id: 'site', name: 'Сайт' }] } : { notes: [] } }) };
+  const r = await team.run(ctx, {});
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.data.rights, RIGHTS, 'права по видам — из shared/org.mjs, те же, по которым проверяет воркер');
+  assert.equal(r.data.me.id, 'site-lead');
+  assert.deepEqual(r.data.departments, [{ id: 'site', name: 'Сайт' }], 'отделы — из базы воркера');
+  assert.ok(team.description.includes('Источник истины о структуре') && team.description.includes('rights'));
 });

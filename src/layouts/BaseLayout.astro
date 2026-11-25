@@ -12,6 +12,7 @@ import { SITE_NAME, TITLE_PREFIX, HOME_TITLE, analyticsToken, verification } fro
 import { GO_URL } from '../lib/golinks';
 import { websiteNode, personNode, profilePageNode, graph } from '../lib/seo';
 import { computeTruth } from '../lib/truth';
+import { SITE_URL } from '../../shared/site.mjs';
 
 /**
  * Общий каркас страницы: head с SEO и OG, шапка и футер.
@@ -27,7 +28,7 @@ interface Props {
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
 }
 const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp } = Astro.props;
-const site = Astro.site ?? new URL('https://daetotyoma.com');
+const site = Astro.site ?? new URL(SITE_URL);
 const path = Astro.url.pathname;
 // Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «da_eto_tyoma - Страница», как в эталоне
 const fullTitle = path === '/' ? HOME_TITLE : `${TITLE_PREFIX} - ${title}`;

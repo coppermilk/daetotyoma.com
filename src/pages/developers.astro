@@ -1,35 +1,16 @@
 ---
 import { CSS, header } from '../../functions/_lib/html.mjs'; // общие шапка и стили админки: страница — раздел «Документация»
 import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // реестр команд: таблица строится из него при сборке
+import { mirrorDocs } from '../lib/docs'; // документы из RESOURCES: markdown → HTML (общий модуль зеркала)
+import DocMirror from '../components/DocMirror.astro';
 
 /**
  * Документация для разработчиков и ИИ-агентов (/developers/): зеркало markdown из репозитория, а не отдельный текст (решение Тёмы:
- * один источник истины). Разделы — файлы из RESOURCES реестра в том же порядке, что получают агенты MCP (`resources/read`), плюс
- * таблица реестра команд из кода. Руками здесь ничего не пишется: меняется документ — меняется страница. В меню сайта страницы нет,
- * для поисковиков закрыта; ссылка — раздел «Документация» админки.
+ * один источник истины). Разделы — открытые файлы из RESOURCES реестра в том же порядке, что получают агенты MCP (`resources/read`;
+ * разметку делают src/lib/docs.ts и src/components/DocMirror.astro), плюс таблица реестра команд из кода. Руками здесь ничего не
+ * пишется: меняется документ — меняется страница. В меню сайта страницы нет, для поисковиков закрыта; ссылка — раздел «Документация» админки.
  */
-const files = import.meta.glob<{ compiledContent: () => Promise<string>; getHeadings: () => { depth: number; slug: string; text: string }[] }>(
-  ['../../docs/*.md', '../../workers/*/README.md'],
-);
-const docs = await Promise.all(
-  // internal — только для ролей команды через MCP (регламент docs/TEAM.md): на публичной странице не показывается
-  (RESOURCES as { uri: string; key: string; file: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map(async (r) => {
-    const mod = files[`../../${r.file}`];
-    if (!mod) throw new Error(`/developers/: документа ${r.file} из RESOURCES нет в репозитории`);
-    const m = await mod();
-    const headings = m.getHeadings();
-    const h1 = headings.find((h) => h.depth === 1);
-    // Заголовки документа на уровень ниже заголовка страницы; id с префиксом ключа, чтобы «Деплой» двух README не совпали
-    const html = (await m.compiledContent())
-      .replace(/<h([1-5])([^>]*)\sid="([^"]*)"/g, (_, d, attrs, id) => `<h${Number(d) + 1}${attrs} id="${r.key}-${id}"`)
-      .replace(/<h([1-5])>/g, (_, d) => `<h${Number(d) + 1}>`)
-      .replace(/<\/h([1-5])>/g, (_, d) => `</h${Number(d) + 1}>`)
-      .replace(/<table>/g, '<div class="scroll wide" tabindex="0"><table>')
-      .replace(/<\/table>/g, '</table></div>')
-      .replace(/<pre>/g, '<pre tabindex="0">'); // код и таблицы листаются вбок — доступны с клавиатуры
-    return { ...r, html, title: h1?.text || r.title, toc: headings.filter((h) => h.depth === 2).map((h) => ({ ...h, slug: `${r.key}-${h.slug}` })) };
-  }),
-);
+const docs = await mirrorDocs('public', '/developers/'); // внутренние документы (регламент команды) — во вкладке «Регламент» админки
 const scopeName = (s: string) => (s === 'read' ? 'чтение' : s === 'write' ? 'запись' : 'только админка');
 const params = (c: { input?: { properties?: Record<string, unknown> } }) => Object.keys(c.input?.properties || {});
 ---
@@ -44,99 +25,39 @@ const params = (c: { input?: { properties?: Record<string, unknown> } }) => Obje
   <body>
     <Fragment set:html={header('/developers/')} />
     <main>
-  <article class="doc">
-    <header class="head">
-      <p class="kicker">Документация · для разработчиков и ИИ-агентов</p>
-      <h1>Как устроен сайт для машин</h1>
-      <p class="lead">
-        Эти разделы — документы из репозитория сайта как есть: те же файлы читают ИИ-агенты через ресурсы MCP, таблица команд
-        строится из реестра при сборке. Три входа: MCP-сервер и JSON-команды для ИИ-маркетологов, публичные <code>llms.txt</code>
-        и медиакит для ассистентов брендов, сервис коротких ссылок с API для ботов.
+  <DocMirror docs={docs} after="mcp" afterToc={{ href: '#registry', text: 'Реестр команд: инструменты, ресурсы, промпты' }}>
+    <p class="kicker" slot="head">Документация · для разработчиков и ИИ-агентов</p>
+    <h1 slot="head">Как устроен сайт для машин</h1>
+    <p class="lead" slot="head">
+      Эти разделы — документы из репозитория сайта как есть: те же файлы читают ИИ-агенты через ресурсы MCP, таблица команд
+      строится из реестра при сборке. Три входа: MCP-сервер и JSON-команды для ИИ-маркетологов, публичные <code>llms.txt</code>
+      и медиакит для ассистентов брендов, сервис коротких ссылок с API для ботов.
+    </p>
+    <section id="registry" slot="after">
+      <h2>Реестр команд: инструменты, ресурсы, промпты</h2>
+      <p>
+        Из <code>functions/_lib/commands.mjs</code> на момент сборки сайта. Одна команда — три представления: страница админки,
+        <code>GET /admin/api/&lt;команда&gt;</code> под паролем и инструмент MCP. Право <code>read</code> видит только чтение,
+        <code>write</code> — ещё и запись; <code>delete_link</code> агентам недоступна.
       </p>
-      <nav class="toc" aria-label="Оглавление">
-        <ol>
-          {docs.map((d) => (
-            <li>
-              <a href={`#${d.key}`}>{d.title}</a>
-              {d.toc.length > 0 && <ol>{d.toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ol>}
-              {d.key === 'mcp' && <ol><li><a href="#registry">Реестр команд: инструменты, ресурсы, промпты</a></li></ol>}
-            </li>
+      <div class="scroll wide" tabindex="0"><table>
+        <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
+        <tbody>
+          {COMMANDS.map((c) => (
+            <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{params(c).join(', ') || '—'}</td><td>{scopeName(c.scope)}</td></tr>
           ))}
-        </ol>
-      </nav>
-    </header>
-
-    {docs.map((d) => (
-      <>
-        <section id={d.key} class="md">
-          <p class="kicker"><code>{d.file}</code> · ресурс MCP <code>{d.uri}</code></p>
-          <Fragment set:html={d.html} />
-        </section>
-        {d.key === 'mcp' && (
-          <section id="registry">
-            <h2>Реестр команд: инструменты, ресурсы, промпты</h2>
-            <p>
-              Из <code>functions/_lib/commands.mjs</code> на момент сборки сайта. Одна команда — три представления: страница админки,
-              <code>GET /admin/api/&lt;команда&gt;</code> под паролем и инструмент MCP. Право <code>read</code> видит только чтение,
-              <code>write</code> — ещё и запись; <code>delete_link</code> агентам недоступна.
-            </p>
-            <div class="scroll wide" tabindex="0"><table>
-              <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
-              <tbody>
-                {COMMANDS.map((c) => (
-                  <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{params(c).join(', ') || '—'}</td><td>{scopeName(c.scope)}</td></tr>
-                ))}
-              </tbody>
-            </table></div>
-            <h3>Ресурсы</h3>
-            <ul>
-              {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
-            </ul>
-            <h3>Промпты</h3>
-            <ul>
-              {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
-            </ul>
-          </section>
-        )}
-      </>
-    ))}
-  </article>
+        </tbody>
+      </table></div>
+      <h3>Ресурсы</h3>
+      <ul>
+        {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
+      </ul>
+      <h3>Промпты</h3>
+      <ul>
+        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
+      </ul>
+    </section>
+  </DocMirror>
     </main>
   </body>
 </html>
-
-<style is:global>
-  .doc { display: flex; flex-direction: column; gap: 40px; max-width: 920px; min-width: 0; }
-  .head .kicker { margin: 0; }
-  h1 { margin: 6px 0 0; }
-  .lead { margin-top: 12px; font-size: 16px; }
-  h2 { font-size: 20px; margin: 0 0 4px; scroll-margin-top: 24px; }
-  h3 { font-size: 16px; color: var(--ink); margin: 16px 0 4px; scroll-margin-top: 24px; }
-  h4 { font-size: 15px; color: var(--ink); margin: 12px 0 2px; }
-  section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  section > * { min-width: 0; max-width: 100%; }
-  section.md .kicker { margin: 0 0 -4px; }
-  p { margin: 0; }
-  ul, ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
-  li > p { display: inline; }
-  li > pre { margin-top: 6px; }
-  /* Имена команд и адреса в таблицах не ломаем по буквам: таблицы листаются вбок (.scroll.wide) */
-  .doc table td:first-child code, #registry table td:first-child { white-space: nowrap; }
-  .doc table td { min-width: 0; }
-  /* длинные адреса и имена в тексте переносятся где угодно, иначе на 390px появляется горизонтальная прокрутка */
-  .md p code, .md li code { overflow-wrap: anywhere; }
-  .toc { margin-top: 18px; padding: 14px 18px; border: 1px solid var(--line2); border-radius: 8px; background: var(--white); }
-  .toc ol { gap: 3px; font-size: 14px; }
-  .toc ol ol { margin: 3px 0 6px; padding-left: 1.2em; font-size: 13px; }
-  .toc a { color: var(--ink); text-decoration: none; }
-  .toc a:hover { color: var(--red); text-decoration: underline; }
-  .doc pre { margin: 2px 0; padding: 12px 14px; word-break: normal; overflow-x: auto; font-size: 13px; line-height: 1.5; }
-  .doc pre code { background: transparent; padding: 0; font-size: inherit; white-space: pre; }
-  .doc table { font-size: 14px; }
-  .doc blockquote { margin: 0; padding: 0 0 0 14px; border-left: 3px solid var(--slot); color: var(--muted); }
-  @media (max-width: 700px) {
-    .doc { gap: 28px; }
-    /* широким таблицам документов — место для колонок, иначе строки вытягиваются в столбик; листаются вбок */
-    .md .scroll.wide table { min-width: 680px; }
-  }
-</style>

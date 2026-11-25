@@ -4,6 +4,7 @@
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { esc, when, shell } from "./html.mjs";
+import { SITE_URL } from "../../shared/site.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
 
 // Те же числа, что LIMITS в воркере: тексты подсказок и ранняя проверка, чтобы не ходить к воркеру зря
@@ -15,7 +16,7 @@ export const STATUS_NAMES = { open: "открыта", doing: "в работе", 
 export const NEXT = { open: ["doing", "done", "rejected"], doing: ["open", "done", "rejected"], done: ["approved", "rejected", "doing"], approved: ["open"], rejected: ["open"] };
 export const BOARDS = { admin: { id: "admin", title: "Команда", base: "/admin/dashboard", limits: LIMITS.admin, open: false } };
 export const MAX_BODY = 64 * 1024;
-const SITE = "https://daetotyoma.com";
+const SITE = SITE_URL;
 
 // ---------- разбор заметки из запроса ----------
 
@@ -112,10 +113,10 @@ export function prefers(request, url) {
 export function helpText(boardId = "admin", origin = SITE) {
   const b = BOARDS[boardId] || BOARDS.admin, base = `${origin}${b.base}`, l = b.limits;
   return `Доска команды «Да это Тёма» · ${base} (под паролем админки; агенты — через MCP ${origin}/mcp по токену роли)
-Цепочка: Тёма (админ) → ceo → тимлид («директор») → работники; контролёры отдельно. Подпись ставит сервер по роли — чужим именем не написать.
-Задача (kind=task) всегда кому-то: assignee — id роли по цепочке или admin (задача Тёме, level: urgent | week | someday, выполнимая за 5 минут).
+Команда по отделам (Штаб, Доход, Аудитория, Контент, Сайт): задачи ставят вниз по подчинению и Тёме; Тёме подчиняется только Стратег-CEO; у каждого отдела один руководитель, он — под ceo, роли отдела — под ним; роли с независимой проверкой задач от ceo и руководителей не берут. Подпись ставит сервер по роли — чужим именем не написать.
+Задача (kind=task) всегда кому-то: assignee — id нанятой роли (роли «в плане» задач не получают) или admin (задача Тёме, level: urgent | week | someday, выполнимая за 5 минут).
 Текст задачи: ЧТО (одно действие) / ЗАЧЕМ (метрика · база · цель · проверка ДД.ММ) / ГОТОВО, КОГДА (→ поле expect); срок проверки — due ГГГГ-ММ-ДД; metric — «метрика · база · цель»; estimate — оценка «2 прогона» или «3 ч». Без них задача работнику не ставится.
-Статусы: open → doing → done (исполнитель) → approved | rejected (тимлид; задачи тимлида — ceo); rejected считается возвратом. Архив — тимлид или Тёма, с причиной.
+Статусы: open → doing → done (тот, кому поставлена) → approved | rejected (её начальник: руководитель отдела, у руководителей — ceo, у ceo — Тёма); rejected считается возвратом. Архив — руководитель или Тёма, с причиной.
 Инструменты MCP: team (штат, таймлайн, задачи Тёме), board, board_post, board_status, board_plan, board_vote, board_archive; регламент — ресурс team://rules.
 В браузере: форма «Написать» внизу, кнопки статусов и «срок/ожидание» в треде, «Штат» — пауза, токен, найм (только Тёма).
 Читать как текст: ${base}.txt · JSON: ${base}.json · Markdown: ${base}.md · Atom: ${base}/feed.xml · тред: ${base}/<id>; фильтры ?kind=task&status=open&assignee=marketer&tag=seo&sort=top|new|active&limit=50&since=2026-11-20; архив — ?archived=1.

@@ -8,11 +8,9 @@ import { links } from './data';
  * (src/lib/shorts.ts); подписчики и просмотры — в единый источник истины (src/lib/truth.ts). Источники, при сборке, по порядку:
  *  - фид воркера social.daetotyoma.com (`src/data/youtube.json`, пишет scripts/fetch-feeds.mjs в prebuild): все видео
  *    канала с просмотрами и длительностью, подписчики канала — ключ API не нужен;
- *  - YouTube Data API v3, если задан ключ `YOUTUBE_API_KEY` (переменная сборки на хостинге): все видео канала
- *    (плейлисты UULF… и UUSH…) с просмотрами и статистика канала (подписчики, просмотры, число видео);
  *  - иначе RSS плейлиста (15 последних видео с просмотрами), запасной вариант — фид всех загрузок.
  * Id канала — из data/links.json, из кэша или со страницы канала по хендлу. Удачный ответ кэшируется в data/youtube.json;
- * без сети берётся кэш; без канала и кэша блок на странице не показывается. Ключ в репозиторий не попадает.
+ * без сети берётся кэш; без канала и кэша блок на странице не показывается.
  */
 export interface YtVideo {
   id: string;
@@ -27,7 +25,7 @@ export interface YtVideo {
 }
 
 export interface YtChannel { subscribers: number | null; views: number | null; videos: number | null }
-interface Cache { fetched?: string; channelId?: string; source?: 'worker' | 'api' | 'rss'; channel?: YtChannel; videos?: YtVideo[]; shorts?: YtVideo[] }
+interface Cache { fetched?: string; channelId?: string; source?: 'worker' | 'rss'; channel?: YtChannel; videos?: YtVideo[]; shorts?: YtVideo[] }
 
 /** Фид YouTube от воркера social.daetotyoma.com: src/data/youtube.json (в .gitignore), пишет scripts/fetch-feeds.mjs. */
 export interface WorkerYouTube {
@@ -42,9 +40,6 @@ type Kind = 'long' | 'shorts'; // длинные видео (плейлист UU
 const CACHE = path.join(process.cwd(), 'data', 'youtube.json');
 const WORKER_FEED = path.join(process.cwd(), 'src', 'data', 'youtube.json');
 const TIMEOUT = 10_000;
-const API_KEY = (process.env.YOUTUBE_API_KEY || '').trim();
-const API_BASE = (process.env.YOUTUBE_API_BASE || 'https://www.googleapis.com/youtube/v3').replace(/\/$/, '');
-const MAX_VIDEOS = 500; // больше одного канала Тёмы не понадобится; квота API: ~25 запросов на такую сборку
 
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
@@ -69,72 +64,6 @@ function parseFeed(xml: string): YtVideo[] {
 }
 
 const num = (v: unknown): number | null => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
-
-/** Длительность ISO 8601 (PT1H2M3S) в секундах. */
-function isoSeconds(d: string | undefined): number {
-  const m = (d ?? '').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
-  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
-}
-
-/**
- * YouTube Data API v3: статистика канала и все длинные видео с просмотрами. Плейлист UULF… (длинные загрузки) API
- * обычно принимает; если нет — берём все загрузки UU… и отсеиваем ролики до 3 минут (Shorts).
- */
-async function fetchViaApi(channel: string, kind: Kind = 'long'): Promise<{ channel: YtChannel; videos: YtVideo[] }> {
-  const api = async (resource: string, params: Record<string, string>) => {
-    const res = await fetch(`${API_BASE}/${resource}?${new URLSearchParams({ ...params, key: API_KEY })}`, { signal: AbortSignal.timeout(TIMEOUT) });
-    if (!res.ok) throw new Error(`${resource}: HTTP ${res.status}`);
-    return res.json();
-  };
-  const ch = await api('channels', { part: 'statistics', id: channel });
-  const st = ch.items?.[0]?.statistics ?? {};
-  const stats: YtChannel = { subscribers: num(st.subscriberCount), views: num(st.viewCount), videos: num(st.videoCount) };
-
-  const ids: string[] = [];
-  const listPlaylist = async (playlistId: string) => {
-    let pageToken = '';
-    do {
-      const page = await api('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...(pageToken ? { pageToken } : {}) });
-      for (const item of page.items ?? []) {
-        const id = item.contentDetails?.videoId;
-        if (id && /^[\w-]{11}$/.test(id) && !ids.includes(id)) ids.push(id);
-      }
-      pageToken = page.nextPageToken ?? '';
-    } while (pageToken && ids.length < MAX_VIDEOS);
-  };
-  const prefix = kind === 'long' ? 'UULF' : 'UUSH';
-  let exactPlaylist = true;
-  try {
-    await listPlaylist(prefix + channel.slice(2));
-  } catch (e) {
-    console.warn(`[youtube] плейлист ${prefix} недоступен (${(e as Error).message}), беру все загрузки и делю по длительности`);
-    exactPlaylist = false;
-    await listPlaylist('UU' + channel.slice(2));
-  }
-
-  const videos: YtVideo[] = [];
-  for (let i = 0; i < ids.length; i += 50) {
-    const page = await api('videos', { part: 'snippet,statistics,contentDetails', id: ids.slice(i, i + 50).join(',') });
-    for (const v of page.items ?? []) {
-      if (!exactPlaylist) {
-        const short = isoSeconds(v.contentDetails?.duration) <= 180; // без точного плейлиста: Shorts — до 3 минут
-        if (kind === 'long' ? short : !short) continue;
-      }
-      videos.push({
-        id: v.id,
-        title: v.snippet?.title ?? '',
-        published: v.snippet?.publishedAt ?? '',
-        views: num(v.statistics?.viewCount),
-        url: `https://www.youtube.com/watch?v=${v.id}`,
-        thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
-        seconds: isoSeconds(v.contentDetails?.duration) || null,
-        likes: num(v.statistics?.likeCount),
-        comments: num(v.statistics?.commentCount),
-      });
-    }
-  }
-  return { channel: stats, videos };
-}
 
 /** Фид воркера, если шаг сборки его положил и он не пустой (для /admin/ и loadKind). */
 export function workerFeed(): WorkerYouTube | null {
@@ -172,7 +101,7 @@ function writeCache(data: Cache) {
 }
 
 const configuredUrl = (links.youtube?.url || '').trim();
-const configuredId = (process.env.YOUTUBE_CHANNEL || links.youtube?.channel_id || '').trim();
+const configuredId = (links.youtube?.channel_id || '').trim();
 
 /** Адрес канала для кнопки «Канал на YouTube». */
 export const youtubeUrl = configuredUrl || (configuredId ? `https://www.youtube.com/channel/${configuredId}` : '');
@@ -184,9 +113,8 @@ async function resolveChannelId(): Promise<string> {
   const cached = readCache().channelId;
   if (cached) return cached;
   if (!configuredUrl) return '';
-  const pageUrl = process.env.YOUTUBE_PAGE || configuredUrl;
   try {
-    const res = await fetch(pageUrl, {
+    const res = await fetch(configuredUrl, {
       headers: { 'accept-language': 'ru,en;q=0.8', cookie: 'SOCS=CAI; CONSENT=YES+' },
       signal: AbortSignal.timeout(TIMEOUT),
     });
@@ -200,8 +128,8 @@ async function resolveChannelId(): Promise<string> {
 }
 
 const memo: Partial<Record<Kind, Promise<YtVideo[]>>> = {};
-/** Какой путь дал видео в этой сборке: фид воркера, Data API по ключу, RSS или кэш data/youtube.json (раздел «Фиды» админки). */
-export type YtSource = 'worker' | 'api' | 'rss' | 'cache';
+/** Какой путь дал видео в этой сборке: фид воркера, RSS или кэш data/youtube.json (раздел «Фиды» админки). */
+export type YtSource = 'worker' | 'rss' | 'cache';
 let usedSource: YtSource | null = null;
 export const youtubeSource = (): YtSource | null => usedSource;
 
@@ -209,7 +137,7 @@ export const youtubeSource = (): YtSource | null => usedSource;
 const topByViews = (videos: YtVideo[], limit: number) =>
   [...videos].sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, limit);
 
-/** Все видео одного вида: фид воркера, иначе API (если есть ключ), иначе RSS (15 последних), иначе кэш. Результат кэшируется в data/youtube.json. */
+/** Все видео одного вида: фид воркера, иначе RSS (15 последних), иначе кэш. Результат кэшируется в data/youtube.json. */
 function loadKind(kind: Kind): Promise<YtVideo[]> {
   memo[kind] ??= (async () => {
     const key = kind === 'long' ? 'videos' : 'shorts';
@@ -246,27 +174,11 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
       return cached;
     };
     if (!channel) return fallback();
-    if (API_KEY) {
-      try {
-        const { channel: stats, videos } = await fetchViaApi(channel, kind);
-        if (videos.length) {
-          writeCache({ channelId: channel, source: 'api', channel: stats, [key]: videos });
-          console.log(`[youtube] API: ${videos.length} видео (${kind}), подписчиков ${stats.subscribers ?? '?'}`);
-          usedSource = 'api';
-          return videos;
-        }
-        console.warn(`[youtube] API не вернул видео (${kind}), пробую RSS`);
-      } catch (e) {
-        console.warn(`[youtube] API недоступен: ${(e as Error).message} — пробую RSS`);
-      }
-    }
     const prefix = kind === 'long' ? 'UULF' : 'UUSH';
-    const feeds = kind === 'long' && process.env.YOUTUBE_FEED
-      ? [process.env.YOUTUBE_FEED]
-      : [
-          `https://www.youtube.com/feeds/videos.xml?playlist_id=${prefix}${channel.replace(/^UC/, '')}`,
-          ...(kind === 'long' ? [`https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`] : []),
-        ];
+    const feeds = [
+      `https://www.youtube.com/feeds/videos.xml?playlist_id=${prefix}${channel.replace(/^UC/, '')}`,
+      ...(kind === 'long' ? [`https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`] : []),
+    ];
     for (const url of feeds) {
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });

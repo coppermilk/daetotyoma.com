@@ -1,35 +1,35 @@
 {
- "as_of": "2026-11-23T03:01:07.156Z",
+ "as_of": "2026-11-24T03:00:52.420Z",
  "stale": false,
  "followers": {
-  "total": 32409,
+  "total": 32416,
   "by": {
-   "tiktok": 18972,
+   "tiktok": 18977,
    "youtube": 10900,
-   "instagram": 961,
-   "pinterest": 1289,
+   "instagram": 962,
+   "pinterest": 1290,
    "telegram": 287
   }
  },
  "views": {
-  "all_time": 11359341,
+  "all_time": 11365680,
   "by": {
-   "tiktok": 9406743,
-   "youtube": 1122403,
-   "instagram": 830195
+   "tiktok": 9408809,
+   "youtube": 1125195,
+   "instagram": 831676
   },
-  "year": 6645327,
+  "year": 6651318,
   "year_by": {
-   "tiktok": 5227817,
-   "youtube": 595840,
-   "instagram": 821670,
+   "tiktok": 5229788,
+   "youtube": 598394,
+   "instagram": 823136,
    "pinterest": 0
   }
  },
  "engagement_year": {
-  "likes": 747502,
-  "shares": 90788,
-  "comments": 4788,
+  "likes": 748132,
+  "shares": 90865,
+  "comments": 4795,
   "videos": 286
  },
  "videos": {
@@ -45,31 +45,31 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 396339
+    "views": 396478
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 383944
+    "views": 383967
    },
    "7580035271505349910": {
     "net": "tiktok",
     "title": "«А почему мне до сих пор не принесли сумку?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
-    "views": 158912
+    "views": 158913
    },
    "7620482691514879254": {
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 104854
+    "views": 104856
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 542227
+    "views": 542396
    }
   }
  },
@@ -110,36 +110,36 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-11-23T17:00:30.491Z",
+   "fetched_at": "2026-11-24T03:00:52.420Z",
    "items": 180
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-11-23T18:00:47.035Z",
+   "fetched_at": "2026-11-24T03:20:58.652Z",
    "items": 182
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-11-23T17:00:56.296Z",
+   "fetched_at": "2026-11-24T03:01:19.977Z",
    "items": 161
   },
   {
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-11-23T17:01:15.294Z",
+   "fetched_at": "2026-11-24T03:10:57.483Z",
    "items": 50
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-11-23T03:01:07.156Z",
-   "items": 162
+   "fetched_at": "2026-11-24T03:01:41.914Z",
+   "items": 163
   }
  ],
  "definitions": {

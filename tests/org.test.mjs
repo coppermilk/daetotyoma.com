@@ -2,8 +2,11 @@
 // Решающие проверки круга и увольнения — в воркере (tests/board-db.test.mjs); здесь чистая логика и то, что видит Тёма.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { descendants, wouldCycle, bossProblem, bossOptions, buildTree } from '../shared/org.mjs';
-import { orgSection, orgInner, rolePanel, hirePanel, ORG_CSS } from '../functions/_lib/org.mjs';
+import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, kindFor, RIGHTS, hired, isLive, LIVE_MS } from '../shared/org.mjs';
+import { POLICY } from '../workers/go/src/wake.mjs';
+import { orgSection, orgInner, rolePanel, hirePanel, deptPanel, staffFilters, ORG_CSS } from '../functions/_lib/org.mjs';
+import { headBar } from '../functions/_lib/kanban.mjs';
+import { DEPARTMENTS, CHART } from './fixtures/team.mjs'; // тестовый состав: в коде сайта отделов и схемы нет
 
 const R = (id, kind, reports_to, extra = {}) => ({ id, name: id, kind, reports_to: reports_to ?? null, state: 'active', has_token: kind !== 'human' && kind !== 'owner', stats: {}, ...extra });
 const roles = [
@@ -29,9 +32,18 @@ test('начальник: почему нельзя и кого предлага
   assert.match(bossProblem(roles, 'marketer', 'mail'), /человек/);
   assert.match(bossProblem(roles, 'marketer', 'marketer'), /самой себе/);
   assert.match(bossProblem(roles, 'ceo', 'seo'), /круг/);
-  // в списке начальников нет самой роли, её подчинённых, людей и расставшихся
-  assert.deepEqual(bossOptions(roles, 'director').map((r) => r.id), ['admin', 'ceo', 'security'].filter((id) => id !== 'x'));
-  assert.deepEqual(bossOptions(roles, null).map((r) => r.id).sort(), ['admin', 'ceo', 'director', 'marketer', 'security', 'seo']);
+  // правило 24.11.2026: Тёме подчиняется только ceo, руководитель отдела — только ceo, ceo — только Тёме; без ceo в команде — на Тёму
+  assert.match(bossProblem(roles, 'marketer', 'admin'), /только ceo/);
+  assert.match(bossProblem(roles, 'director', 'security'), /Руководитель отдела подчиняется только ceo/);
+  assert.match(bossProblem(roles, 'ceo', 'security'), /ceo подчиняется только Тёме/);
+  assert.equal(bossProblem(roles, 'ceo', 'admin'), null);
+  assert.equal(bossProblem(roles.filter((r) => r.id !== 'ceo'), 'marketer', 'admin'), null, 'ceo нет — вешаем на Тёму');
+  assert.equal(bossProblem(roles, 'new', 'director', { kind: 'worker' }), null, 'новая роль (ещё не в списке) — по своему виду');
+  assert.match(bossProblem(roles, 'new', 'admin', { kind: 'lead' }), /только ceo/);
+  // в списке начальников нет самой роли, её подчинённых, людей, расставшихся и тех, кого правило не пускает
+  assert.deepEqual(bossOptions(roles, 'director').map((r) => r.id), ['ceo']);
+  assert.deepEqual(bossOptions(roles, null).map((r) => r.id).sort(), ['ceo', 'director', 'marketer', 'security', 'seo']);
+  assert.deepEqual(bossOptions(roles, 'ceo').map((r) => r.id), ['admin']);
 });
 
 test('дерево: от владельца вниз, расставшиеся отдельно, потерянные — на корень', () => {
@@ -51,14 +63,14 @@ test('дерево: от владельца вниз, расставшиеся �
 });
 
 test('граф: узлы, плюс, флаги; владельца не таскают, у людей нет плюса; имена экранированы', () => {
-  const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' ? { ...r, name: '<i>маркетолог</i>', state: 'paused', stats: { queue: 3 } } : r.id === 'seo' ? { ...r, has_token: false, state: 'trial' } : r)) } });
+  const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' ? { ...r, name: '<i>маркетолог</i>', state: 'paused', stats: { queue: 3 } } : r.id === 'seo' ? { ...r, has_token: false } : r)) } });
   assert.equal((html.match(/class="og-node /g) || []).length, 7, 'живые роли; расставшиеся — в списке');
-  assert.ok(html.includes('id="og"') && html.includes('class="og-tree"') && html.includes('data-cfg="{&quot;base&quot;:&quot;/admin/dashboard&quot;}"'));
+  assert.ok(html.includes('id="og"') && html.includes('class="og-tree"') && html.includes('data-cfg="{&quot;base&quot;:&quot;/admin/dashboard&quot;,&quot;query&quot;:&quot;view=staff&quot;}"'));
   assert.ok(!/id="r-admin"[^>]*draggable/.test(html), 'владельца не перетаскивают');
   assert.ok(/id="r-ceo"[^>]*draggable="true"/.test(html) && html.includes('data-boss="director"'));
   assert.ok(html.includes('href="/admin/dashboard?view=staff&amp;add=ceo#og-panel"') && !html.includes('add=mail'), 'у людей «+» нет');
   assert.ok(html.includes('&lt;i&gt;маркетолог&lt;/i&gt;') && !html.includes('<i>маркетолог'), 'имена экранированы');
-  assert.ok(html.includes('og-st bad">пауза') && html.includes('og-st warn">испытание') && html.includes('без токена') && html.includes('очередь 3'));
+  assert.ok(html.includes('og-st bad">пауза') && !html.includes('испытание') && html.includes('без токена') && html.includes('очередь 3'));
   assert.ok(html.includes('Расстались · 1') && html.includes('не тянет'));
   assert.ok(html.includes('на паузе') && html.includes('без токена: 1'), 'строка состояния');
   assert.ok(html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
@@ -71,16 +83,17 @@ test('карточка роли: правка, токен, пауза, увол�
   const t = { days: 30, roles };
   const html = rolePanel({ t, roles, base: '/admin/dashboard', id: 'director' });
   assert.ok(html.includes('id="og-panel"') && html.includes('data-mode="role"'));
-  assert.ok(html.includes('action="/admin/dashboard/team/director/update"') && html.includes('name="reports_to"') && html.includes('name="zone"') && html.includes('name="kind"'));
+  assert.ok(html.includes('action="/admin/dashboard/team/director/update"') && html.includes('name="reports_to"') && !html.includes('name="zone"') && !html.includes('name="metric"') && !html.includes('name="schedule"') && html.includes('name="dept"') && html.includes('name="mode"') && html.includes('name="leads"') && !html.includes('name="kind"'), 'права — галочками, без поля «вид»');
+  assert.ok(!/>(контролёр|тимлид|работник)</.test(html) && !/[Ии]сполнител/.test(html), 'ярлыков вида в карточке нет');
   // начальник — без самой роли и её подчинённых
   const sel = html.match(/<select name="reports_to">([\s\S]*?)<\/select>/)[1];
-  assert.ok(sel.includes('value="ceo" selected') && sel.includes('value="admin"') && !sel.includes('value="marketer"') && !sel.includes('value="director"') && !sel.includes('value="mail"') && !sel.includes('value="old"'));
+  assert.ok(sel.includes('value="ceo" selected') && !sel.includes('value="admin"') && !sel.includes('value="marketer"') && !sel.includes('value="director"') && !sel.includes('value="mail"') && !sel.includes('value="old"'), 'руководителю — только ceo');
   assert.ok(html.includes('action="/admin/dashboard/team/director/rotate"') && html.includes('data-confirm="Старый токен') && html.includes('новый токен'));
   assert.ok(html.includes('action="/admin/dashboard/team/director/pause"') && html.includes('action="/admin/dashboard/team/director/fire"') && html.includes('подчинённые (2) перейдут к «ceo»'));
   assert.ok(html.includes('data-add') && html.includes('add=director'));
-  // без токена — «выдать токен» без вопроса; на паузе — «снять паузу»; на испытании — «испытание пройдено»
-  const noTok = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, has_token: false, state: 'trial' } : r)), base: '/admin/dashboard', id: 'seo' });
-  assert.ok(noTok.includes('выдать токен') && !/rotate"[^>]*data-confirm/.test(noTok) && noTok.includes('/team/seo/confirm'));
+  // без токена — «выдать токен» без вопроса; на паузе — «снять паузу»; испытательного срока нет — и кнопки «испытание пройдено» тоже
+  const noTok = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, has_token: false } : r)), base: '/admin/dashboard', id: 'seo' });
+  assert.ok(noTok.includes('выдать токен') && !/rotate"[^>]*data-confirm/.test(noTok) && !noTok.includes('/confirm') && !noTok.includes('испытани'));
   const paused = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, state: 'paused', pause_note: 'два прогона <пусто>' } : r)), base: '/admin/dashboard', id: 'seo' });
   assert.ok(paused.includes('/team/seo/resume') && !paused.includes('/team/seo/pause') && paused.includes('два прогона &lt;пусто&gt;'));
   // человек: токена и паузы нет, плюса нет
@@ -90,16 +103,155 @@ test('карточка роли: правка, токен, пауза, увол�
   const owner = rolePanel({ t, roles, base: '/admin/dashboard', id: 'admin' });
   assert.ok(!owner.includes('<form') && owner.includes('вершина штата') && owner.includes('data-add'));
   const gone = rolePanel({ t, roles, base: '/admin/dashboard', id: 'old' });
-  assert.ok(!gone.includes('<form') && gone.includes('наймите роль заново'));
+  assert.ok(!gone.includes('<form') && gone.includes('добавьте роль заново'));
   assert.ok(rolePanel({ t, roles, base: '/admin/dashboard', id: 'zzz' }).includes('Нет такой роли'));
 });
 
-test('найм: форма под выбранным узлом, начальник по умолчанию — выбранный; без такого — Тёма', () => {
+test('найм: форма под выбранным узлом, начальник по умолчанию — выбранный; без такого — ceo', () => {
   const html = hirePanel({ roles, base: '/admin/dashboard', boss: 'director' });
   assert.ok(html.includes('action="/admin/dashboard/hire"') && html.includes('под «director»') && html.includes('value="director" selected'));
   const sel = html.match(/<select name="reports_to">([\s\S]*?)<\/select>/)[1];
   assert.ok(!sel.includes('value="mail"') && !sel.includes('value="old"'), 'ни людей, ни расставшихся');
-  assert.ok(hirePanel({ roles, base: '/admin/dashboard', boss: 'mail' }).includes('value="admin" selected'), 'под человека нельзя — предлагается Тёма');
+  assert.ok(hirePanel({ roles, base: '/admin/dashboard', boss: 'mail' }).includes('value="ceo" selected'), 'под человека нельзя — предлагается ceo');
+  assert.ok(hirePanel({ roles: roles.filter((r) => r.id !== 'ceo'), base: '/admin/dashboard', boss: 'mail' }).includes('value="admin" selected'), 'без ceo — Тёма');
   assert.ok(orgSection({ t: { roles }, add: 'ceo' }).includes('id="og-panel"') && orgSection({ t: { roles }, role: 'ceo' }).includes('data-mode="role"'));
   assert.ok(!orgSection({ t: { roles } }).includes('id="og-panel"'), 'без выбора панели нет');
+});
+
+test('отделы: граф ветвится по отделам, роли в плане приглушены, фильтры и бейджи А/Ч/Ф; слов «контролёр/тимлид/работник» нет', () => {
+  const chart = CHART.map((r) => ({ ...r, state: 'planned', has_token: false, stats: {} }));
+  const all = [R('admin', 'owner', null, { mode: 'human' }), R('mail', 'human', 'admin', { mode: 'human' }), ...chart.map((r) => (r.id === 'analyst' ? { ...r, state: 'active', has_token: true } : r))];
+  const T = (roles) => ({ days: 30, roles, departments: DEPARTMENTS }); // отделы приходят из базы (team → departments)
+  const html = orgSection({ t: T(all) });
+  assert.equal((html.match(/class="og-dept"/g) || []).length, DEPARTMENTS.length + 1, 'пять отделов под ceo плюс «Без отдела» для почты на Тёме');
+  assert.ok(/<li class="og-hub">[^]*id="r-strateg"[^]*<ul class="og-depts">/.test(html), 'отделы ветвятся под Стратегом-CEO');
+  assert.ok(html.includes('<b>Без отдела</b>'));
+  for (const d of DEPARTMENTS) assert.ok(html.includes(`<b>${d.name}</b>`), d.name);
+  assert.ok(html.includes('og-node k-worker st-planned') && html.includes('>в плане</span>') && !html.includes('m-agent') && html.includes('>Ф2<') && html.includes('>Ф3<'), 'агентам бейдж «кто делает» не рисуется');
+  assert.ok(html.includes('m-human" title="человек">Ч<') && !html.includes('>А+Ч<'), 'Ч — только у почты; в схеме людей нет');
+  assert.ok(orgSection({ t: T([...all, R('mix', 'worker', 'strateg', { mode: 'mixed' })]) }).includes('>А+Ч<'), 'бейдж «вместе» остаётся для роли с таким режимом');
+  // схемы команды в коде нет — и кнопок «Завести схему» / «Подтянуть по схеме» тоже
+  assert.ok(!html.includes('og-import') && !html.includes('схему') && !html.includes('по схеме'), 'кнопок схемы нет');
+  assert.ok(!html.includes('по Тиньков') && !/mentor/.test(html), '«чей метод» на сайте нет (24.11.2026): это дело промптов');
+  assert.ok(html.includes('нанято <b>2</b>') && html.includes(`в плане <b>${CHART.length - 1}</b>`), 'строка состояния: нанято (почта и аналитик) и в плане');
+  assert.ok(!html.includes('без токена: '), 'у ролей в плане нет пометки «без токена»');
+  assert.ok(html.includes('?view=staff&amp;dept=audience"') && html.includes('?view=staff&amp;phase=1"') && html.includes('?view=staff&amp;planned=0"'), 'чипы отделов, фазы и «в плане» — ссылки');
+  // ярлыков вида нет ни в бейджах, ни в подсказках (названия ролей из схемы Тёмы — «Финконтролёр», «Тимлид сайта» — его слова, остаются)
+  assert.ok(!/og-sub">[^<]*(контролёр|тимлид|работник)/.test(html) && !/[Ии]сполнител/.test(html) && !/>(контролёр|тимлид|работник|владелец)</.test(html), 'ярлыков вида в интерфейсе нет');
+  // фильтры: только Аудитория; только Ф1; без «в плане»
+  const onlyAud = orgSection({ t: T(all), filters: staffFilters(new URLSearchParams('dept=audience'), DEPARTMENTS) });
+  assert.equal((onlyAud.match(/class="og-dept"/g) || []).length, 1);
+  assert.ok(onlyAud.includes('id="r-analyst"') && !onlyAud.includes('id="r-strateg"'));
+  const f1 = orgSection({ t: T(all), filters: staffFilters(new URLSearchParams('phase=1')) });
+  assert.ok(f1.includes('id="r-strateg"') && !f1.includes('id="r-merch"'), 'Ф2 скрыта');
+  const noPlan = orgSection({ t: T(all), filters: staffFilters(new URLSearchParams('planned=0')) });
+  assert.ok(noPlan.includes('id="r-analyst"') && !noPlan.includes('id="r-strateg"') && noPlan.includes('&quot;query&quot;:&quot;view=staff&amp;planned=0&quot;'), 'в плане скрыты, запрос для обновления графа сохраняет фильтр');
+  assert.deepEqual(staffFilters(new URLSearchParams('dept=zzz&phase=9')), { dept: '', phase: 0, planned: true });
+  // карточка роли в плане: главная кнопка «нанять», токена и паузы нет; человеку — просто «нанять»
+  const planned = rolePanel({ t: T(all), roles: all, base: '/admin/dashboard', id: 'strateg' });
+  assert.ok(planned.includes('action="/admin/dashboard/team/strateg/activate"') && planned.includes('Нанять и выдать токен') && !planned.includes('/team/strateg/rotate') && !planned.includes('/team/strateg/pause') && planned.includes('убрать из плана'));
+  assert.ok(planned.includes('Права: ' + RIGHTS.ceo) && planned.includes('Штаб') && !planned.includes('Чей метод'), 'в карточке нет поля «чей метод»');
+  const withHuman = [...all, R('courier', 'human', 'content-head', { mode: 'human', state: 'planned', dept: 'content', has_token: false })];
+  const human = rolePanel({ t: T(withHuman), roles: withHuman, base: '/admin/dashboard', id: 'courier' });
+  assert.ok(human.includes('/team/courier/activate') && human.includes('>Нанять</button>') && !human.includes('выдать токен'), 'человека без токена нанимают без токена');
+  const agent = rolePanel({ t: T(all), roles: all, base: '/admin/dashboard', id: 'editor' });
+  assert.ok(agent.includes('Нанять и выдать токен'), 'агент в плане: найм с токеном');
+  // форма добавления: без поля «вид», с отделом, фазой, «кто делает», галочками прав и «пока в план»
+  const hire = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin' });
+  assert.ok(hire.includes('name="dept"') && hire.includes('name="phase"') && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && !hire.includes('name="mentor"') && !hire.includes('name="kind"'));
+  // начальником роль в плане быть может (структура — план); Тёма новой роли не предлагается, пока в команде есть ceo
+  assert.equal(bossProblem(all, 'analyst', 'audience-head'), null);
+  assert.ok(bossOptions(all, null).some((r) => r.id === 'audience-head') && bossOptions(all, null).some((r) => r.id === 'analyst') && !bossOptions(all, null).some((r) => r.kind === 'owner'));
+  // у отдела один руководитель: роли отдела — только под него, второго не завести; руководитель — только под ceo
+  assert.deepEqual([deptHead(all, 'audience')?.id, deptHead(all, 'hq')?.id, deptHead(all, 'revenue')?.id, deptHead(all, 'content')?.id, deptHead(all, 'site')?.id, deptHead(all, 'none')], ['audience-head', 'strateg', 'revenue-head', 'content-head', 'site-lead', null]);
+  assert.match(bossProblem(all, 'analyst', 'strateg'), /все подчиняются его руководителю — «Руководитель аудитории»/);
+  assert.deepEqual(bossOptions(all, 'analyst').map((r) => r.id), ['audience-head']);
+  assert.deepEqual(bossOptions(all, 'site-security').map((r) => r.id), ['site-lead'], 'независимая проверка в графе — под руководителем отдела');
+  assert.deepEqual(bossOptions(all, 'audience-head').map((r) => r.id), ['strateg']);
+  assert.match(headProblem(all, 'x', { kind: 'lead', dept: 'audience' }), /уже есть руководитель — «Руководитель аудитории»/);
+  assert.equal(headProblem(all, 'audience-head', { kind: 'lead', dept: 'audience' }), null, 'сам себе не мешает');
+  assert.equal(headProblem(all, 'x', { kind: 'worker', dept: 'audience' }), null);
+  assert.deepEqual([defaultBoss(all, { kind: 'worker', dept: 'content' }), defaultBoss(all, { kind: 'lead', dept: 'ops' }), defaultBoss(all, { kind: 'worker' }), defaultBoss(all, 'ceo')], ['content-head', 'strateg', 'strateg', 'admin']);
+  for (const r of CHART) assert.equal(bossProblem(all, r.id, r.reports_to), null, `тестовый состав по правилу: ${r.id}`);
+  for (const d of DEPARTMENTS) assert.ok(deptHead(all, d.id), `у отдела ${d.id} есть руководитель`);
+  // в форме найма под ролью отдела предлагается руководитель её отдела, отдел — её
+  const underAnalyst = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'analyst', departments: DEPARTMENTS });
+  assert.ok(underAnalyst.includes('value="audience-head" selected') && underAnalyst.includes('<option value="audience" selected') && !underAnalyst.includes('<option value="analyst"'), 'начальники в форме — только руководители');
+  assert.deepEqual([kindFor({ mode: 'agent', leads: true }), kindFor({ mode: 'agent', controls: true }), kindFor({ mode: 'human', leads: true }), kindFor({ mode: 'mixed' }), kindFor({ kind: 'ceo' })], ['lead', 'controller', 'human', 'worker', 'ceo']);
+  assert.ok(hired({ state: 'active' }) && !hired({ state: 'planned' }) && !hired({ state: 'fired' }));
+  // отделы — только из базы: чужой список — чипы и ветви по нему; пустой отдел тоже виден, в шапке — «+ роль» и «править»
+  const custom = [{ id: 'sales', name: 'Продажи', note: 'сделки', sort: 5 }, { id: 'hq', name: 'Штаб', note: '', sort: 10 }];
+  const own = orgSection({ t: { days: 30, roles: all, departments: custom } });
+  assert.ok(own.includes('>Продажи <span class="n">0</span>') && own.includes('<b>Штаб</b>') && !own.includes('<b>Доход</b>') && own.includes('<b>Без отдела</b>'), 'отделы — из базы, роли без известного отдела — в «Без отдела»');
+  assert.ok(/data-dept="sales"[^]*<b>Продажи<\/b> <small>сделки<\/small>[^]*пусто/.test(own), 'только что заведённый пустой отдел виден в графе');
+  assert.ok(own.includes('href="/admin/dashboard?view=staff&amp;add=strateg&amp;in=sales#og-panel"') && own.includes('href="/admin/dashboard?view=staff&amp;deptcard=sales#og-panel"'), '«+ роль» в отдел (под ceo, пока нет руководителя) и «править»');
+  assert.ok(own.includes('href="/admin/dashboard?view=staff&amp;add=strateg&amp;in=hq#og-panel"'), 'в Штабе «+ роль» — под его руководителя (ceo)');
+  assert.ok(!orgSection({ t: { days: 30, roles: all, departments: custom }, filters: staffFilters(new URLSearchParams('dept=hq'), custom) }).includes('data-dept="sales"'), 'фильтр отдела прячет и пустые чужие');
+  // «+ роль» в отдел: форма найма с этим отделом и его начальником
+  const into = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'strateg', dept: 'sales', departments: custom });
+  assert.ok(into.includes('<option value="sales" selected') && into.includes('value="strateg" selected'));
+  // карточка отдела: правка, состав, «+ роль в отдел»; убрать — только пустой
+  const card = orgSection({ t: { days: 30, roles: all, departments: custom }, deptcard: 'sales' });
+  assert.ok(card.includes('data-mode="dept"') && card.includes('action="/admin/dashboard/dept/sales/update"') && card.includes('value="Продажи"') && card.includes('value="сделки"') && card.includes('name="sort"'));
+  assert.ok(card.includes('action="/admin/dashboard/dept/sales/remove"') && card.includes('data-confirm="Убрать отдел «Продажи»?') && card.includes('add=strateg&amp;in=sales#og-panel" data-add'), 'пустой — можно убрать; «+ роль в отдел» — в окне');
+  const busy = deptPanel({ roles: all, base: '/admin/dashboard', departments: custom, id: 'hq' });
+  assert.ok(!busy.includes('dept/hq/remove') && busy.includes('сначала переведите роли') && busy.includes('руководитель: Стратег-CEO'), 'отдел с ролями не убрать: сказано, что делать');
+  assert.ok(deptPanel({ roles: all, base: '/admin/dashboard', departments: custom, id: 'zzz' }).includes('Нет такого отдела'));
+  const fresh = orgSection({ t: { days: 30, roles: all, departments: custom }, deptnew: true });
+  assert.ok(fresh.includes('Новый отдел') && fresh.includes('action="/admin/dashboard/dept"') && fresh.includes('name="id" required') && fresh.includes('name="name" required') && fresh.includes('name="note"'));
+  assert.ok(headBar('/admin/dashboard', 'staff').includes('href="/admin/dashboard?view=staff&amp;deptnew=1#og-panel">+ Отдел</a>') && !headBar('/admin/dashboard', 'board').includes('+ Отдел'), '«+ Отдел» — в шапке «Штата»');
+  assert.ok(hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin', departments: custom }).includes('<option value="sales">Продажи</option>'));
+  assert.deepEqual(staffFilters(new URLSearchParams('dept=sales'), custom).dept, 'sales');
+  // схемы команды в коде нет: пустой штат — пустой граф без кнопки «завести схему»; отделы заводятся «+ Отдел»
+  assert.ok(!orgInner([R('admin', 'owner'), R('ceo', 'ceo', 'admin')]).includes('/team/import') && !orgInner(all).includes('/team/import'));
+});
+
+test('id роли заметен: чип на узле графа, в заголовке карточки, в списке «расстались»; мелкой строки с id нет', () => {
+  const html = orgSection({ t: { days: 30, roles } });
+  for (const r of roles.filter((x) => x.state !== 'fired')) {
+    assert.ok(new RegExp(`id="r-${r.id}"[^]*?<span class="og-sub"><span class="og-id"[^>]*>${r.id}</span>`).test(html), `у узла ${r.id} чип с id`);
+  }
+  assert.ok(html.includes('<span class="og-id"') && html.includes('· <span class="og-id"') && /Расстались[^]*og-id[^>]*>old</.test(html), 'расставшиеся тоже с чипом');
+  const panel = rolePanel({ t: { days: 30, roles }, roles, base: '/admin/dashboard', id: 'director' });
+  assert.ok(/<h2 class="og-ph">[^]*<span class="og-id"[^>]*>director<\/span><\/h2>/.test(panel), 'id в заголовке карточки');
+  assert.ok(!/ id director/.test(panel) && !/id director ·/.test(panel), 'из мелкой строки id убран — он только в чипе');
+  assert.ok(ORG_CSS.includes('.og-id{') && /user-select:all/.test(ORG_CSS), 'чип стилизован и выделяется целиком');
+});
+
+test('линии графа: у последнего узла ветки вертикаль одна (правая половина без своей левой границы, угол сдвинут на столбец остальных)', () => {
+  assert.ok(/\.og-tree li:last-child::after\{border-left:0\}/.test(ORG_CSS), 'двойной линии и выступа над скруглением быть не должно');
+  assert.ok(/\.og-tree li:last-child::before\{right:calc\(50% - 1px\);width:calc\(50% \+ 1px\);border-right:/.test(ORG_CSS), 'падение у последнего узла — в том же столбце, что у остальных');
+});
+
+test('отделов и схемы команды в коде нет: всё заводится в «Штате», команды MCP не держат списка отделов', async () => {
+  const org = await import('../shared/org.mjs');
+  for (const name of ['DEPARTMENTS', 'DEPT_IDS', 'deptName', 'CHART', 'RETIRED_BY_CHART']) assert.ok(!(name in org), `shared/org.mjs снова экспортирует ${name}`);
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  assert.ok(!COMMANDS.some((c) => c.name === 'team_import'), 'команды «завести схему» нет');
+  for (const c of COMMANDS) assert.ok(!c.input?.properties?.dept?.enum, `${c.name}: список отделов в схеме входа — отделы живут в базе`);
+  const team = await import('../workers/go/src/team.mjs');
+  assert.deepEqual(team.DEFAULT_ROLES.map((r) => r.id), ['admin', 'mail'], 'новая база — только системные роли');
+  assert.ok(!('seedDepts' in team) && !('importChart' in team));
+});
+
+test('на связи: зелёная точка у агента, входившего по токену за последние пять минут', () => {
+  const now = Date.parse('2026-11-24T12:00:00Z');
+  const ago = (ms) => new Date(now - ms).toISOString();
+  const agent = (extra = {}) => R('marketer', 'worker', 'director', { last_seen_at: ago(60_000), ...extra });
+  assert.equal(LIVE_MS, POLICY.runningMs, 'то же окно, что у будильника: пока роль на связи, её не будят');
+  assert.ok(isLive(agent(), now) && isLive(agent({ last_seen_at: ago(LIVE_MS - 1) }), now));
+  assert.ok(!isLive(agent({ last_seen_at: ago(LIVE_MS) }), now) && !isLive(agent({ last_seen_at: ago(3_600_000) }), now), 'давно не заходила — не на связи');
+  assert.ok(!isLive(agent({ last_seen_at: null }), now) && !isLive(agent({ last_seen_at: 'не дата' }), now) && !isLive(null, now), 'нет входа или мусор — не на связи');
+  assert.ok(!isLive(agent({ last_seen_at: new Date(now + 3_600_000).toISOString() }), now), 'время «из будущего» (часы разошлись) — не на связи');
+  for (const extra of [{ state: 'paused' }, { state: 'planned' }, { state: 'fired' }, { has_token: false }, { kind: 'human' }, { kind: 'owner' }, { mode: 'human' }]) {
+    assert.ok(!isLive(agent(extra), now), `не на связи: ${JSON.stringify(extra)}`);
+  }
+
+  const seen = new Date(Date.now() - 30_000).toISOString();
+  const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' || r.id === 'mail' ? { ...r, last_seen_at: seen } : r)) } });
+  assert.equal((html.match(/class="og-live"/g) || []).length, 1, 'точка одна: у агента; человеку она не положена');
+  assert.ok(/id="r-marketer"/.test(html) && /class="og-node k-worker st-active live"/.test(html), 'узел помечен классом live');
+  assert.ok(html.includes('role="img" aria-label="на связи"') && html.includes('title="на связи: вход по токену в '), 'не только цвет: подпись для читалок и подсказка с временем');
+  assert.ok(!orgSection({ t: { days: 30, roles } }).includes('og-live"'), 'без входа по токену точки нет');
+  assert.ok(ORG_CSS.includes('.og-live{') && ORG_CSS.includes('prefers-reduced-motion'), 'стиль точки, анимация гасится');
 });

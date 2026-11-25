@@ -3,6 +3,50 @@
 // у роли один начальник, цикла нет, наверху владелец. Права на доске от графа не зависят — они идут по виду роли (docs/TEAM.md).
 
 const alive = (r) => !!r && r.state !== "fired";
+/** Нанята ли роль: живая и не «в плане» (planned — есть в схеме, но ещё не нанята: без токена, задачи ей не ставят). */
+export const hired = (r) => alive(r) && r.state !== "planned";
+
+/** Окно «на связи»: агент входил на сайт по своему токену не раньше этого времени назад — его сессия, видимо, ещё идёт. То же окно,
+ *  что POLICY.runningMs в workers/go/src/wake.mjs (будильник не будит роль, пока она на связи); тест держит их равными. */
+export const LIVE_MS = 5 * 60_000;
+/** Роль на связи: нанятый агент с токеном, чей последний вход по токену (last_seen_at) был в пределах LIVE_MS. Людям, роли «в плане»,
+ *  на паузе и без токена — никогда. now — для тестов. */
+export function isLive(r, now = Date.now()) {
+  if (!r || r.state !== "active" || !r.has_token || r.kind === "human" || r.kind === "owner" || r.mode === "human" || !r.last_seen_at) return false;
+  const age = now - Date.parse(r.last_seen_at);
+  return Number.isFinite(age) && age > -60_000 && age < LIVE_MS; // чуть вперёд — расхождение часов, не «на связи»
+}
+
+// ---------- отделы — только данные ----------
+// Списка отделов и «схемы команды» в коде нет (решение Тёмы 24.11.2026: «департаменты полностью настраиваемые и конструируемые с
+// админки»): отделы живут в базе воркера go (team_depts), роли — в team_roles; заводятся и правятся в «Штате», наружу их отдаёт
+// команда team (departments, roles). Здесь — только правила, которые от состава не зависят.
+
+/** Кто делает работу роли: агент, человек или вместе ([А] / [Ч] / [А+Ч] в схеме Тёмы). */
+export const MODES = ["agent", "human", "mixed"];
+export const MODE_NAMES = { agent: "агент", human: "человек", mixed: "вместе" };
+export const MODE_SHORT = { agent: "А", human: "Ч", mixed: "А+Ч" };
+export const PHASES = [1, 2, 3];
+
+/** Права роли словами, без ярлыков («контролёр», «тимлид», «работник» — спорные слова, решение Тёмы 24.11.2026). Внутри код
+ *  по-прежнему живёт на kind: это только текст для интерфейса и документов. */
+export const RIGHTS = {
+  owner: "владелец: последнее слово, нанимает и увольняет",
+  ceo: "единственный, кто подчиняется Тёме: под ним все отделы; ставит задачи руководителям и ролям без руководителя, его задачи принимает только Тёма",
+  lead: "руководитель отдела (у отдела он один): ставит задачи ролям отдела и принимает их работу, сам подчиняется ceo",
+  worker: "делает работу в своей зоне, отчёт числами",
+  controller: "независимая проверка: в графе под руководителем отдела, но ни ceo, ни руководители ей задач не ставят, на паузу ставит только Тёма",
+  human: "человек без токена: задачи ему ставят, отвечает через Тёму или письмом",
+};
+/** Вид для прав из простых ответов формы: кто делает + две галочки («ставит задачи другим», «независимая проверка»). */
+export function kindFor({ mode = "agent", leads = false, controls = false, kind = "" } = {}) {
+  if (kind === "ceo" || kind === "owner") return kind; // только из схемы или базы: формой не назначаются
+  if (mode === "human") return "human";
+  if (controls) return "controller";
+  if (leads) return "lead";
+  return "worker";
+}
+
 const byId = (roles) => new Map((roles || []).map((r) => [r.id, r]));
 
 /** Все, кто ниже роли id по цепочке reports_to (прямые и через других), без неё самой. Расстались — тоже считаются: цикл не должен
@@ -23,22 +67,60 @@ export function descendants(roles, id) {
 /** Если назначить начальником роли id роль boss, получится цикл: boss — это сама роль или кто-то из её подчинённых. */
 export const wouldCycle = (roles, id, boss) => !!id && !!boss && (boss === id || descendants(roles, id).has(boss));
 
-/** Почему роль boss не может быть начальником роли id; null — может. Тексты идут в ответ 400 и в подсказки админки. */
-export function bossProblem(roles, id, boss) {
-  const m = byId(roles), b = m.get(boss), me = m.get(id);
+/** Почему роль boss не может быть начальником роли id; null — может. Тексты идут в ответ 400 и в подсказки админки.
+ *  Правило Тёмы 24.11.2026: Тёме подчиняется только ceo; у каждого отдела один руководитель (ceo или lead этого отдела), он
+ *  подчиняется только ceo; все остальные роли отдела — своему руководителю, а пока его нет — ceo. Роли без отдела — под ceo или под
+ *  любым руководителем (люди без отдела, как почта, могут и на Тёме). Пока ceo в команде нет, роли вешаются на Тёму. me — сама роль
+ *  (для найма, когда её ещё нет в списке, передаётся { kind, dept }). Роль «в плане» начальником быть может: структура — тоже план. */
+export function bossProblem(roles, id, boss, me = null) {
+  const m = byId(roles), b = m.get(boss);
+  me = me || m.get(id) || null;
   if (!boss) return "У роли должен быть начальник";
   if (!b) return `Начальника ${boss} нет в команде`;
   if (b.state === "fired") return `«${b.name}» расстались с командой — начальником не назначить`;
   if (b.kind === "human") return `«${b.name}» — человек без токена, начальником не бывает`;
   if (boss === id) return "Роль не может подчиняться самой себе";
   if (descendants(roles, id).has(boss)) return `Так получится круг: «${b.name}» уже подчиняется «${me?.name || id}» (прямо или через других)`;
+  const ceo = ceoOf(roles, id);
+  if (me?.kind === "ceo") return b.kind === "owner" ? null : "ceo подчиняется только Тёме";
+  if (me?.kind === "lead") {
+    if (ceo) return b.kind === "ceo" ? null : `Руководитель отдела подчиняется только ceo («${ceo.name}»)`;
+    return b.kind === "owner" ? null : "Руководитель отдела подчиняется ceo, а пока ceo нет — Тёме";
+  }
+  const head = deptHead(roles, me?.dept, id);
+  if (head) return boss === head.id ? null : `В отделе «${me?.dept_name || me?.dept}» все подчиняются его руководителю — «${head.name}»`;
+  if (me?.dept) {
+    if (ceo) return b.kind === "ceo" ? null : `У отдела «${me?.dept_name || me.dept}» пока нет руководителя: его роли подчиняются ceo («${ceo.name}»)`;
+    return b.kind === "owner" ? null : "Пока у отдела нет руководителя, а в команде нет ceo, роли отдела подчиняются Тёме";
+  }
+  if (b.kind === "owner" && ceo && me?.kind !== "human") return `Тёме подчиняется только ceo («${ceo.name}»): остальные — под ceo или под руководителем отдела`;
   return null;
+}
+/** Почему роль не может быть руководителем своего отдела (руководитель у отдела один); null — может. */
+export function headProblem(roles, id, me) {
+  if (!me || (me.kind !== "lead" && me.kind !== "ceo") || !me.dept) return null;
+  const other = deptHead(roles, me.dept, id);
+  return other ? `В отделе «${me.dept_name || me.dept}» уже есть руководитель — «${other.name}»: руководитель у отдела один` : null;
+}
+/** Руководитель отдела: живая роль отдела с правами ceo или lead (кроме самой роли id); нанятый важнее «в плане». */
+export const deptHead = (roles, dept, id = null) => (dept ? (roles || []).filter((r) => alive(r) && r.dept === dept && (r.kind === "ceo" || r.kind === "lead") && r.id !== id).sort((a, b) => Number(hired(b)) - Number(hired(a)))[0] || null : null);
+/** Действующий ceo (не расстались), кроме самой роли id; нанятый важнее «в плане». */
+export const ceoOf = (roles, id = null) => (roles || []).filter((r) => r.kind === "ceo" && alive(r) && r.id !== id).sort((a, b) => Number(hired(b)) - Number(hired(a)))[0] || null;
+/** Начальник по правилу для роли me ({ id, kind, dept }; строка — kind): ceo — Тёма; руководитель — ceo; роль отдела — руководитель
+ *  отдела, без него — ceo; без отдела — ceo. Нет ceo — Тёма. */
+export function defaultBoss(roles, me = "worker") {
+  if (typeof me === "string") me = { kind: me };
+  const owner = (roles || []).find((r) => r.kind === "owner")?.id || null;
+  if (me.kind === "ceo") return owner;
+  const ceo = ceoOf(roles, me.id);
+  if (me.kind === "lead") return ceo?.id || owner;
+  return deptHead(roles, me.dept, me.id)?.id || ceo?.id || owner;
 }
 
 /** Кого можно предложить в начальники роли id: живые не-люди, не она сама и не её подчинённые. */
-export function bossOptions(roles, id) {
+export function bossOptions(roles, id, me = null) {
   const below = descendants(roles, id);
-  return (roles || []).filter((r) => alive(r) && r.kind !== "human" && r.id !== id && !below.has(r.id));
+  return (roles || []).filter((r) => alive(r) && r.kind !== "human" && r.id !== id && !below.has(r.id) && !bossProblem(roles, id, r.id, me));
 }
 
 const ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, human: 5 };

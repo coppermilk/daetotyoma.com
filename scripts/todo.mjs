@@ -53,7 +53,6 @@ for (const route of ROUTES) {
 
 const totalBrackets = pages.reduce((n, p) => n + [...p.brackets.values()].reduce((a, b) => a + b, 0), 0);
 const totalSlots = pages.reduce((n, p) => n + p.slots.length, 0);
-const today = new Date().toLocaleDateString('ru-RU');
 const linksJson = JSON.parse(fs.readFileSync(path.join(root, 'data', 'links.json'), 'utf8'));
 const youtubeNote = linksJson.youtube?.channel_id || linksJson.youtube?.url
   ? ''
@@ -61,7 +60,7 @@ const youtubeNote = linksJson.youtube?.channel_id || linksJson.youtube?.url
 
 let md = `# Что осталось заполнить
 
-Файл собран командой \`npm run todo\` из готового сайта (${today}). После правок на страницах запустите её снова — руками не править.
+Файл собран командой \`npm run todo\` из готового сайта. После правок на страницах запустите её снова — руками не править.
 
 Всего мест в скобках: ${totalBrackets}. Пустых фото-слотов: ${totalSlots}.
 

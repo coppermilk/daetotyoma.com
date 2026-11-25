@@ -1,6 +1,7 @@
 // Общие кусочки админки daetotyoma.com/admin (Cloudflare Pages Functions, см. functions/admin/[[path]].js):
 // оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
 
+import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
@@ -25,18 +26,20 @@ export const countryName = (code) => {
 // Разделы админки в два уровня: раздел → подразделы. Шапка (header) и стили (CSS) одни на всё: функции рисуют их при запросе,
 // страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
+  { href: "/admin/dashboard/", name: "Команда" }, // первой (решение Тёмы 24.11.2026): команда — главное в админке
   { href: "/admin/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
-  { href: "/admin/dashboard/", name: "Команда" },
   { href: "/admin/versions/", name: "Версии" },
-  { href: "/developers/", name: "Документация" },
+  // «Все документы» — каждый markdown репозитория под паролем, «Для машин» — открытая /developers/ (решение 24.11.2026: все документы зеркалом на сайте)
+  { href: "/admin/docs/", name: "Документация", sub: [["/admin/docs/", "Все документы"], ["/developers/", "Для машин"]] },
 ];
 const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
-/** Раздел и подраздел по адресу: раздел — по префиксу (кроме «Обзора», у него только корень), подраздел — самый длинный подходящий префикс. */
+/** Раздел и подраздел по адресу: раздел — по префиксу своего адреса или подраздела (кроме «Обзора», у него только корень; /developers/ —
+ *  подраздел «Документации»), подраздел — самый длинный подходящий префикс. */
 export function sectionOf(current) {
   const cur = norm(current);
-  const section = SECTIONS.find((s) => s.href !== "/admin/" && cur.startsWith(s.href)) || SECTIONS[0];
+  const section = SECTIONS.find((s) => s.href !== "/admin/" && [s.href, ...(s.sub || []).map(([h]) => h)].some((h) => cur.startsWith(h))) || SECTIONS.find((s) => s.href === "/admin/");
   const sub = (section.sub || []).filter(([href]) => cur.startsWith(href)).sort((a, b) => b[0].length - a[0].length)[0] || null;
   return { section, sub };
 }
@@ -200,8 +203,9 @@ export const denied = (env) => env.DASHBOARD_PASSWORD
 
 // ---------- воркеры ----------
 
-export const socialUrl = (env) => (env.SOCIAL_URL || "https://social.daetotyoma.com").replace(/\/$/, "");
-export const goUrl = (env) => (env.GO_URL || "https://go.daetotyoma.com").replace(/\/$/, "");
+// Адреса воркеров — из shared/site.mjs (data/links.json). SOCIAL_URL и GO_URL в .dev.vars — только чтобы локальная админка ходила в локальные воркеры
+export const socialUrl = (env) => (env?.SOCIAL_URL || SOCIAL_URL).replace(/\/$/, "");
+export const goUrl = (env) => (env?.GO_URL || GO_URL).replace(/\/$/, "");
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
 

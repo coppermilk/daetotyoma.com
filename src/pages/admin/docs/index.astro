@@ -1,0 +1,34 @@
+---
+import { CSS, header } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки
+import { mirrorAll } from '../../../lib/docs';
+import DocMirror from '../../../components/DocMirror.astro';
+
+/**
+ * «Документация» → «Все документы» (/admin/docs/): каждый markdown репозитория как есть — ресурсы MCP первыми в порядке реестра, затем
+ * остальные (AGENTS.md, README, DEPLOY, SECRETS, SECURITY, DECISIONS, TODO…) — решение 24.11.2026 «все документы — зеркалом на сайте».
+ * Под паролем: здесь есть имена секретов и устройство защиты, которых на открытых страницах не называют. Руками ничего не пишется.
+ */
+const docs = await mirrorAll('/admin/docs/');
+---
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Все документы — админка daetotyoma.com</title>
+    <meta name="description" content="Все документы репозитория сайта как есть." />
+    <Fragment set:html={`<style>${CSS}</style>`} />
+  </head>
+  <body>
+    <Fragment set:html={header('/admin/docs/')} />
+    <main>
+      <DocMirror docs={docs}>
+        <h1 slot="head">Все документы</h1>
+        <p class="lead" slot="head">
+          Документы репозитория как есть: сначала те, что отдаёт агентам MCP, затем остальные. Обновляются с каждой сборкой сайта; правятся
+          в самих файлах.
+        </p>
+      </DocMirror>
+    </main>
+  </body>
+</html>

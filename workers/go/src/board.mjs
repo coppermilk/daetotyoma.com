@@ -6,6 +6,7 @@
 // заметки людей (Тёма под паролем, письма на board@) помечены human=1, агент не напишет от имени человека или другой роли.
 // Входы: /api/board* под паролем (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками) и письмо на board@
 // (handleEmail → роль «почта»). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
+import { wakeAfter } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 
 export const BOARD_SCHEMA = [
@@ -235,10 +236,11 @@ export async function createNote(env, input, client) {
   const human = actor.kind === "owner" || actor.kind === "human" ? 1 : 0;
   if (note.kind === "task") {
     // задача всегда кому-то: вниз по цепочке или Тёме (тогда с уровнем срочности)
-    if (!note.assignee) return { status: 400, body: { error: "У задачи должен быть исполнитель (assignee): кому по цепочке — ceo → тимлиду, тимлид → работнику — или admin, если это задача Тёме" } };
+    if (!note.assignee) return { status: 400, body: { error: "У задачи должен быть исполнитель (assignee): кому по цепочке — ceo → тимлиду, тимлид → работнику или тимлиду другого отдела — или admin, если это задача Тёме" } };
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
-    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — только тимлиду, тимлид — работникам, остальные — только Тёме (assignee: admin)` } };
+    if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята: задачу ей не поставить — сначала «нанять» в «Штате»` } };
+    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — тимлидам и работникам без руководителя, тимлид — работникам и тимлидам других отделов, остальные — только Тёме (assignee: admin)` } };
     if (target.kind === "owner" && !note.level) note.level = "week"; // задача Тёме без приоритета — «на неделе»; остальным приоритет не обязателен
     const need = planNeeds(note, target.kind);
     if (need) return { status: 400, body: { error: need } };
@@ -312,7 +314,7 @@ export async function setStatus(env, id, body, client) {
   if (gate.error) return gate.error;
   const actor = gate.actor;
   const target = cur.assignee ? await getRole(env, cur.assignee) : null;
-  const why = mayTransition(actor, { assignee: cur.assignee, assignee_kind: target?.kind || null, status: from }, to);
+  const why = mayTransition(actor, { assignee: cur.assignee, assignee_kind: target?.kind || null, status: from, poster: cur.role }, to);
   if (why) return { status: 403, body: { error: why } };
   const by = actor.name;
   const sets = ["status = ?", "updated_at = ?"], args = [to, iso(Date.now())];
@@ -338,6 +340,7 @@ export async function setPlan(env, id, body) {
   if (f.assignee !== undefined && f.assignee) {
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
+    if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята` } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»` } };
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
@@ -400,7 +403,7 @@ export async function archive(env, id, body, client) {
 
 // ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide|archive (под паролем, см. api() в index.mjs) ----------
 
-export async function handleBoard(request, env, url, parts) {
+export async function handleBoard(request, env, url, parts, ctx = null) {
   const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;
   if (parts.length === 2) {
     if (url.searchParams.get("board") === "public") return json(GONE.body, GONE.status);
@@ -409,6 +412,7 @@ export async function handleBoard(request, env, url, parts) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: 'Нужен JSON: {"board": "public", "text": "…", "author": "…", "kind": "note"}' }, 400);
     const r = await createNote(env, body, clientOf(request, body));
+    wakeAfter(ctx, env, { action: "create", body, result: r }); // доска будит того, кому теперь ходить (wake.mjs); ответ не ждёт
     return json(r.body, r.status);
   }
   if (!Number.isInteger(id) || id <= 0 || parts.length > 4) return json({ error: "not found" }, 404);
@@ -421,6 +425,7 @@ export async function handleBoard(request, env, url, parts) {
   const body = (await request.json().catch(() => null)) || {};
   const client = clientOf(request, body);
   const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "plan" ? await setPlan(env, id, body) : action === "hide" ? await hide(env, id, body) : action === "archive" ? await archive(env, id, body, client) : null;
+  if (r && (action === "status" || action === "plan")) wakeAfter(ctx, env, { action, body, result: r });
   return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
 }
 

@@ -4,14 +4,14 @@
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
-//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом BOARD_KEY — отчёт деплоя
+//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя
 //   /admin/dashboard/            Команда: доска-канбан, штат-граф (пауза, найм с токеном), архив — под паролем; агенты ходят через MCP
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
-// Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, *.json, *.csv) отдаются после пароля через ASSETS.
+// Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, rules/, docs/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
@@ -23,7 +23,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 
-const STATIC = /^\/(analytics\/videos|feeds\/posts|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js)(\/.*)?$/;
+const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код
@@ -47,13 +47,13 @@ export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const sub = path.slice("/admin".length) || "/";
-  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом BOARD_KEY,
-  // ключ только в заголовке (X-Board-Key или Bearer), до общего пароля — тот же ключ, что у доски команды; остальное в «Версиях» — под паролем
+  // Отчёт о версии от скриптов деплоя (NAS, Windows): PUT|POST /admin/versions/<project> с ключом VERSIONS_KEY,
+  // ключ только в заголовке (X-Board-Key или Bearer), до общего пароля; остальное в «Версиях» — под паролем
   const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
-  // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ BOARD_KEY на доску не действует)
+  // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
   if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
   const ctx = context(env, request);
   const { host, social } = ctx;
@@ -181,7 +181,7 @@ async function proxy(env, url, filename) {
 const reportKey = (request) => request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
 async function versionReport(request, env, url, project) {
   const key = reportKey(request);
-  const keyOk = !!(env.BOARD_KEY && key && safeEqual(key, env.BOARD_KEY));
+  const keyOk = !!(env.VERSIONS_KEY && key && safeEqual(key, env.VERSIONS_KEY));
   const isAdmin = authorized(env, request);
   // Отказ называет причину, но не имена секретов и не настройки сайта: их видит любой. Не задан ли ключ на сайте — пишет
   // страница «Версии» админки (keyNote); счётчик перебора (10 с IP — час) остаётся.

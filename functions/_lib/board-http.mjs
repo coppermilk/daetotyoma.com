@@ -1,6 +1,6 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
-// статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|confirm|rotate>.
+// статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|rotate|activate|update>.
 // Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), архив (?view=archive); ленты в
 // браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
 // Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
@@ -9,8 +9,9 @@ import { text, redirect, foreignForm } from "./html.mjs";
 import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
-import { orgSection, ORG_CSS } from "./org.mjs";
-import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS } from "./kanban.mjs";
+import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
+import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH } from "./kanban.mjs";
+import { WAKE_CSS } from "./wake.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
 
@@ -26,8 +27,8 @@ const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.s
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
 const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" defer></script>`;
-// Штат: те же стили окон и тоста плюс граф; свой скрипт (перетаскивание, карточка окном, токен)
-const STAFF_HEAD = `<style>${KANBAN_CSS}${ORG_CSS}</style><script src="/admin/staff.js" defer></script>`;
+// Штат: те же стили окон и тоста плюс граф и блок «Подключение» карточки; свой скрипт (перетаскивание, карточка окном, токен)
+const STAFF_HEAD = `<style>${KANBAN_CSS}${ORG_CSS}${WAKE_CSS}</style><script src="/admin/staff.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
 const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level"];
 
@@ -66,12 +67,14 @@ export async function boardAdmin(request, env, url, sub = "") {
   };
   /** Доска, таймлайн со штатом и архив: задачи — одной выборкой (kind=task, до 500, с оценёнными вниз тоже), отдельной от ленты. */
   const view = async (which) => {
-    const t = await team();
+    // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
+    const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
+    const [t, wk] = await Promise.all([team(), roleQ ? run("wake", ctx, { id: roleQ }) : null]);
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: (url.searchParams.get("role") || "").toLowerCase(), add: (url.searchParams.get("add") || "").toLowerCase() })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
@@ -84,7 +87,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };
@@ -107,14 +110,42 @@ export async function boardAdmin(request, env, url, sub = "") {
   const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
-    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, zone: f.zone, metric: f.metric, schedule: f.schedule, trial_runs: Number(f.trial_runs ?? 3) });
+    const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, dept: f.dept, phase: f.phase, mode: f.mode, leads: f.leads, controls: f.controls, planned: f.planned });
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json", { status: 201 });
     if (!r.data.token) return staffBack(r.summary);
     return respond(shell({ title: `Роль ${r.data.role.name}: токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "/admin/dashboard/" }), "html", { status: 201 });
   }
-  const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|confirm|rotate|update)$/);
+  // Проверка пуска роли: POST /wake/<id роли>/test — настоящий ручной запуск её рутины (одна сессия), только Тёма. Назад — в карточку этой роли
+  const wt = s.match(/^\/wake\/([a-z][a-z0-9_-]{1,31})\/test$/);
+  if (wt && method === "POST") {
+    const r = await run("wake_test", ctx, { id: wt[1] });
+    const note = r.ok ? r.summary : r.error;
+    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wt[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, result: r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
+  // Адрес рутины роли: POST /wake/<id>/routine { routine } — id trig_… или ссылка; пусто — вернуть стартовый. Только Тёма (команда team_update).
+  // Назад — в карточку этой роли
+  const wr = s.match(/^\/wake\/([a-z][a-z0-9_-]{1,31})\/routine$/);
+  if (wr && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("team_update", ctx, { id: wr[1], routine: String(f.routine ?? "") });
+    forgetRoles();
+    const note = r.ok ? (r.data.role.routine ? `${r.data.role.name}: адрес рутины сохранён` : `${r.data.role.name}: адрес рутины — стартовый`) : r.error;
+    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wr[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
+  // Отделы: POST /dept (завести), POST /dept/<id>/update, POST /dept/<id>/remove — только Тёма
+  const dm = s.match(/^\/dept(?:\/([a-z][a-z0-9_-]{1,31})\/(update|remove))?$/);
+  if (dm && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("team_dept", ctx, dm[1] ? { action: dm[2], id: dm[1], name: f.name, note: f.note, sort: f.sort } : { action: "add", id: f.id, name: f.name, note: f.note });
+    forgetRoles();
+    if (!r.ok) return teamFail(r.error);
+    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
+  }
+  const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|rotate|activate|update)$/);
   if (tm && method === "POST") {
     const f = await fieldsOf(request);
     const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: f.note });
@@ -182,7 +213,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
     return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);
   }
-  if (fmt === "html") return view(viewOf(url));
+  if (fmt === "html") return url.searchParams.get("view") === "rules" ? redirect(RULES_PATH) : view(viewOf(url)); // регламент — страница сборки
   const r = await run("board", ctx, { ...filtersOf(url), limit: Number(url.searchParams.get("limit")) || 100, all: url.searchParams.get("all") === "1" });
   if (!r.ok) return fail(r.error, 502);
   return render(r.data, null);

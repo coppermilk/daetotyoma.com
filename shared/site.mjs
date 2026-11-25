@@ -1,0 +1,32 @@
+// Один источник адресов и имён сайта — для сайта, функций Pages, воркеров go и social, сборки и скриптов.
+// Всё берётся из data/links.json (его правит Тёма): домен ссылок, адрес сокращателя, профили соцсетей. Остальное выводится из них:
+// сайт — https://<домен>, воркер фидов — https://social.<домен>, страница ссылок из профиля — https://link.<домен>/.
+// В переменных Cloudflare, в wrangler.toml и в коде этих значений больше нет: новый домен или профиль — правка data/links.json
+// (docs/SECRETS.md, «Один источник»). Секретов здесь нет и быть не может.
+// Поля data/links.json сюда попадают через shared/links.gen.mjs (npm run site): сборщик Pages Functions не читает JSON с атрибутом импорта.
+import raw from "./links.gen.mjs";
+
+const clean = (v) => String(v ?? "").trim();
+
+/** Домен сайта и коротких ссылок (daetotyoma.com): по нему же узнают «свои» адреса в постах и поддомены ссылок. */
+export const LINK_DOMAIN = clean(raw.domain).toLowerCase();
+/** Сайт (Cloudflare Pages), без косой черты в конце. */
+export const SITE_URL = `https://${LINK_DOMAIN}`;
+/** Сокращатель (воркер go). */
+export const GO_URL = clean(raw.go).replace(/\/+$/, "");
+/** Поддомены сервисов зоны (кроме go и коротких ссылок): страница ссылок, алиас сайта, воркер фидов. Новый поддомен сервиса — сюда
+ *  и передеплоить воркер go: wildcard-маршрут `*.<домен>/*` ловит все поддомены, и без этой записи вместо сервиса ответит сокращатель. */
+export const SERVICE_SUBDOMAINS = Object.freeze({ links: "link", site: "www", social: "social" });
+/** Те же поддомены списком: воркер go отдаёт их origin'у как есть и не занимает под короткие имена. */
+export const PASS_HOSTS = new Set(Object.values(SERVICE_SUBDOMAINS));
+/** Воркер фидов сетей (воркер social). */
+export const SOCIAL_URL = `https://${SERVICE_SUBDOMAINS.social}.${LINK_DOMAIN}`;
+/** Страница ссылок из профиля TikTok (Pages, поддомен link.). */
+export const LINKS_URL = `https://${SERVICE_SUBDOMAINS.links}.${LINK_DOMAIN}/`;
+/** Канал Telegram без адреса и @: da_eto_tyoma. */
+export const TELEGRAM_CHANNEL = clean(raw.telegram).replace(/^https?:\/\/t\.me\//, "").replace(/^@/, "").replace(/\/.*$/, "");
+/** Профили, на которые сайт ведёт через go.<домен>/<имя>: имя → адрес. Пустые адреса не попадают. */
+export const PROFILES = Object.freeze(Object.fromEntries(
+  Object.entries({ tiktok: raw.tiktok, telegram: raw.telegram, youtube: raw.youtube, letterboxd: raw.letterboxd })
+    .map(([name, url]) => [name, clean(url)]).filter(([, url]) => url),
+));

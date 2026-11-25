@@ -39,15 +39,17 @@ npx wrangler secret put YOUTUBE_CLIENT_ID
 npx wrangler secret put YOUTUBE_CLIENT_SECRET
 npx wrangler secret put INSTAGRAM_APP_ID
 npx wrangler secret put INSTAGRAM_APP_SECRET
+npx wrangler secret put PINTEREST_APP_ID
+npx wrangler secret put PINTEREST_APP_SECRET
 npx wrangler secret put DASHBOARD_PASSWORD     # тот же, что у проекта Pages и воркера go
 npx wrangler secret put DEPLOY_HOOK_URL        # Pages → Settings → Builds & deployments → Deploy hooks
 npx wrangler deploy
 ```
 
-`PINTEREST_APP_ID` и `PINTEREST_APP_SECRET` — только если Pinterest понадобится. `routes` с `custom_domain = true` создаёт запись
+`PINTEREST_APP_ID` и `PINTEREST_APP_SECRET` нужны обе вместе. `routes` с `custom_domain = true` создаёт запись
 `social.daetotyoma.com` в DNS. Проверка: `https://social.daetotyoma.com/status`. Без командной строки: Workers & Pages → Create →
 Import a repository, корневая папка `workers/social`, deploy command `npx wrangler deploy`; секреты — Settings → Variables and Secrets.
-Переменные `wrangler.toml`: `SITE_URL`, `SELF_URL`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`, `TELEGRAM_CHANNEL`, `FRESH_*`.
+Переменные `wrangler.toml`: `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`, `TELEGRAM_PAGES`, `FRESH_*`. Адрес сайта и воркера, домен ссылок и канал Telegram в переменные не выносятся: их выводит `shared/site.mjs` из `data/links.json`. Единый список секретов — `docs/SECRETS.md`.
 
 ## Что завести в сетях
 
@@ -68,7 +70,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
 - YouTube: refresh-токен Google без срока, пока его не отозвать.
 - Instagram: системный токен Unified login без срока; если Meta его отозвала — снова `/login/instagram`. Если профиль и публикации
   приходят, а на insights (просмотры рилсов, охват, демография) Meta отвечает `(#10) Application does not have permission for this
-  action` (так 23.11.2026) — у токена нет права `instagram_manage_insights`: проверить права и уведомления приложения на
+  action` — у токена нет права `instagram_manage_insights`: проверить права и уведомления приложения на
   developers.facebook.com (Data Use Checkup, конфигурация Unified login), снова `/login/instagram`, затем «Обновить». Права токена
   (`debug_token`) воркер кладёт в статус сети (`scopes`), подсказка словами — в «Фидах».
 - Pinterest: access на 30 дней (продлевается), refresh на год.
@@ -80,10 +82,10 @@ Import a repository, корневая папка `workers/social`, deploy comman
   просмотрами, старее — по `data-before` ссылки «ещё»); разбор — `parseTelegramPage` в `src/lib.mjs`, тот же у `scripts/telegram.mjs`
   сайта, тест — `tests/telegram.test.mjs` на снимке страницы; для тестов адрес подменяется `TELEGRAM_BASE`. У поста полный `text`
   (без тегов), `html` (только `a[href] b i u s code pre blockquote br`, никаких onclick/style — в страницы вставлять лишь
-  экранированным) и `links`: `{ href, text, kind: text | preview | button, short }`, где `short` — ссылка ведёт на `LINK_DOMAIN`
-  (`daetotyoma.com`) или его поддомен, то есть уже трекабельная. Упоминания `@имя` и хештеги в `links` не попадают.
+  экранированным) и `links`: `{ href, text, kind: text | preview | button, short }`, где `short` — ссылка ведёт на домен ссылок
+  (`LINK_DOMAIN` в `shared/site.mjs`, `daetotyoma.com`) или его поддомен, то есть уже трекабельная. Упоминания `@имя` и хештеги в `links` не попадают.
 - **История**: после каждой удачной синхронизации — `{ d, n, v }` (день, подписчики, сумма просмотров роликов фида) в `<platform>:history`; оба числа — `historyPoint` из `shared/metrics.mjs` в корне репозитория (единый источник истины: те же формулы у сайта и админки, `docs/ANALYTICS.md`).
-- **Просмотры Instagram** приходят только из insights (`igInsights`: пакеты по 25 роликов, у 100 свежих, один повтор при сбое пакета). Итог — в фиде `insights: { asked, got, errors }`. Если просмотров нет ни у одного ролика, а в прошлом фиде они были (23.11.2026 так молча пропали все рилсы с сайта), синхронизация считается неудачной: прошлый фид и история остаются, статус сети — `ok: false, error: "insights: …"` с ответом Graph API, запись в журнале; при части роликов без просмотров или ошибках инсайтов аккаунта — `warning`. Первая синхронизация без просмотров сохраняется с предупреждением.
+- **Просмотры Instagram** приходят только из insights (`igInsights`: пакеты по 25 роликов, у 100 свежих, один повтор при сбое пакета). Итог — в фиде `insights: { asked, got, errors }`. Если просмотров нет ни у одного ролика, а в прошлом фиде они были, синхронизация считается неудачной: прошлый фид и история остаются, статус сети — `ok: false, error: "insights: …"` с ответом Graph API, запись в журнале; при части роликов без просмотров или ошибках инсайтов аккаунта — `warning`. Первая синхронизация без просмотров сохраняется с предупреждением.
 - **Журнал** (`sync:log`, `/log.json`): пишется в `setStatus` при каждой синхронизации, в `freshCheck` (только когда нашлись ролики или была ошибка) и в `triggerDeploy`; старые записи вытесняются после 300. Пустые ежечасные проверки журнал не засоряют.
 - **Кнопка «Обновить»** (`POST /refresh`): синхронизация идёт под `ctx.waitUntil`, поэтому доходит до конца и записывает статус, журнал и `refresh:last`, даже если функция сайта перестала ждать ответа (у неё таймаут 90 с); отказы (пароль, origin, лимит попыток) тоже попадают в журнал как `refresh`.
 
@@ -91,7 +93,6 @@ Import a repository, корневая папка `workers/social`, deploy comman
 
 После 10 неверных паролей с одного IP `/login/*`, `/refresh`, `/youtube/analytics.json` и `/instagram/account.json` отвечают 429 на час.
 Счётчик — в кэше Cloudflare дата-центра, а не в KV: перебор с пула адресов не тратит суточную квоту записей KV, от которой зависят
-фиды и токены (сетевой лимит на 401 — правило WAF Rate limiting, `docs/SECURITY.md`). Фиды и `/status` открыты по решению Тёмы;
-закрыть — секрет `FEED_TOKEN` (тогда нужен `Authorization: Bearer` или пароль, ответ с `Cache-Control: private`; сборка шлёт токен из
-`SOCIAL_FEED_TOKEN`). Формы `/refresh` принимаются только от функции сайта (сервер-сервер) и same-origin; same-site (любой поддомен
+фиды и токены (сетевой лимит на 401 — правило WAF Rate limiting, `docs/SECURITY.md`). Фиды и `/status` открыты по решению Тёмы
+(данные публичные; закрытое — только по паролю админки). Формы `/refresh` принимаются только от функции сайта (сервер-сервер) и same-origin; same-site (любой поддомен
 зоны) не пускается. Страницы воркера — без скриптов (CSP `default-src 'none'`), `noindex`, `X-Frame-Options: DENY`.

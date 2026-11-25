@@ -13,13 +13,27 @@ const TTL = 60_000;
  * Кто за токеном: { id, name, kind, state, right } или null — роль по токену через POST /api/team/whois. callGo(path, init) — вызов
  * воркера go под паролем админки (context().callGo). Уволенная роль — null (токен погашен); пауза — right "read" (писать нельзя).
  */
+/** Токен из заголовка Authorization: «Bearer <токен>», терпимо к хвостовым пробелам и случайному второму «Bearer» (так бывает, когда
+ *  в секрет окружения вписали значение вместе со словом). null — заголовка нет или он не Bearer (например Basic — пароль админки). */
+export function bearerOf(header) {
+  const m = String(header || "").trim().match(/^Bearer\s+(?:Bearer\s+)?(\S+)\s*$/i);
+  return m ? m[1] : null;
+}
+/** Почему вход не удался — для текста 401. Чужому ничего лишнего: роли не называются. Облачная сессия агента подменяет Authorization
+ *  секретом окружения, так что этот текст — единственное, по чему агент поймёт, что в окружении лежит не то (24.11.2026). */
+export const REFUSALS = {
+  not_bearer: "Нужен токен роли: заголовок Authorization: Bearer <токен>. Пришёл не Bearer (например Basic — это пароль админки, MCP его не принимает): секрет окружения для daetotyoma.com должен быть типа Bearer, значение — только токен, без слова Bearer и пробелов",
+  unknown_token: "Токен роли не найден: роль уволена или ей выдан новый токен («новый токен» в «Штате» гасит старый, копировать его нужно один раз). Проверьте значение секрета окружения; в «Штате» видно, когда роль входила по токену в последний раз",
+};
+export const refusalOf = (header) => (bearerOf(header) ? REFUSALS.unknown_token : REFUSALS.not_bearer);
+
 export async function resolveRole(env, callGo, header) {
-  const m = String(header || "").match(/^Bearer\s+(\S+)$/i);
-  if (!m) return null;
-  const key = m[1];
+  const token = bearerOf(header);
+  if (!token) return null;
+  const key = token;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.who;
-  const role = await askRole(callGo, { token: m[1] });
+  const role = await askRole(callGo, { token });
   let who = role ? { ...role, right: "write" } : null;
   if (who && who.state === "paused") who = { ...who, right: "read" };
   cache.set(key, { at: Date.now(), who });
@@ -33,5 +47,5 @@ async function askRole(callGo, body) {
 /** Сбросить кэш ролей (после найма, паузы, увольнения в этом же изоляте). */
 export const forgetRoles = () => cache.clear();
 
-/** Принимать и отклонять задачи, убирать в архив: тимлид и владелец. Задачи самого тимлида принимает ceo (проверяет воркер). */
+/** Принимать и отклонять задачи, убирать в архив: тимлид и владелец. Задачи самого тимлида принимает ceo или поставивший их руководитель (проверяет воркер). */
 export const canReview = (who) => !!who && (who.kind === "lead" || who.kind === "owner");
