@@ -19,7 +19,7 @@ const dist = path.join(root, 'dist');
 const outDir = process.env.SHOTS_DIR || path.join(root, '.shots');
 fs.mkdirSync(outDir, { recursive: true });
 
-const ROUTES = ['/', '/content/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/404.html', '/privacy/', '/terms/'];
+const ROUTES = ['/', '/content/', '/backstage/', '/collabs/', '/premieres/', '/events/', '/links/', '/acting/', '/contact/', '/404.html', '/privacy/', '/terms/', '/impressum/'];
 const only = process.argv.slice(2);
 const routes = ROUTES.filter((r) => !only.length || only.includes(r)).filter((r) => fs.existsSync(r.endsWith('.html') ? path.join(dist, r) : path.join(dist, r, 'index.html')));
 const nameOf = (route) => (route === '/' ? 'home' : route.replace(/^\/|\/$|\.html$/g, '').replace(/\//g, '-'));
