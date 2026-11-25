@@ -9,6 +9,8 @@ import Cta from '../components/Cta.astro';
 import { formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { resolveAsset } from '../lib/images';
+import { links } from '../lib/data';
+import { track, REFERRER } from '../lib/track';
 
 const portrait = resolveAsset('assets/photos/portrait.jpg');
 // Цифры — только из единого источника истины (src/lib/truth.ts): те же, что в llms.txt, медиаките, JSON-LD и админке
@@ -30,7 +32,12 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
       <p class="tagline">Пишу скетчи, играю в них все&nbsp;роли&nbsp;— и&nbsp;иногда снимаюсь в&nbsp;настоящем кино.</p>
       <p class="lead">Я из Вены и превращаюсь в кого попало: в Снейпа, Дамблдора, Миранду Пристли и Воланда с Бегемотом. Каждый скетч сам придумываю, снимаю, играю и монтирую, поэтому в титрах всегда одно имя.</p>
       <p class="lead">Здесь — лучшие скетчи по любимым вселенным, пересказы фильмов за минуту, закулисье и короткий метр «Yeah, It’s Inosuke», где мне досталась главная роль. Спасибо, что заглянули!</p>
-      <a class="explore" href="/content/">Смотреть скетчи <Arrow /></a>
+      <div class="hero-actions">
+        <a class="explore" href="/content/">Смотреть скетчи <Arrow /></a>
+        {/* Вторая дорога с первого экрана — в канал (#292). Без хвоста ?s= (решение Тёмы, docs/DECISIONS.md): метку «home»
+            сокращатель ставит по referrer, а эту кнопку от подвала маячок отличает по подписи. */}
+        <a class="tg" href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Мой Telegram — «{links.telegram_name}» <Arrow /></a>
+      </div>
       {numbers && <p class="numbers">{numbers}</p>}
       {numbers && truth.as_of && <p class="numbers-date">по данным соцсетей на {formatDate(truth.as_of)}</p>}
     </div>
@@ -104,8 +111,8 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
   .tagline { font-weight: 800; font-size: 22px; line-height: 1.4; color: var(--red); }
   .lead { font-size: 18px; line-height: 1.65; color: var(--body); }
   /* Как у magicbymikaila.com: текстовая ссылка вместо кнопки и серая строка с цифрами */
+  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
   .explore {
-    align-self: flex-start;
     font-family: var(--font-text);
     font-weight: 700;
     font-size: 14px;
@@ -117,6 +124,23 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
   }
   .explore:hover,
   .explore:focus-visible { color: var(--red); }
+  .tg {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 22px;
+    background: var(--telegram);
+    color: var(--white);
+    font-family: var(--font-text);
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .tg:hover,
+  .tg:focus-visible { background: var(--red); color: var(--white); }
   .numbers { font-size: 16px; line-height: 1.5; color: var(--muted); }
   .numbers-date { margin-top: -10px; font-size: 13px; color: var(--muted); }
 
