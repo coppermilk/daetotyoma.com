@@ -1,0 +1,10 @@
+---
+/**
+ * Адрес почты текстом без JS: Cloudflare Email Obfuscation не трогает то, что между <!--email_off--> и <!--/email_off-->
+ * (иначе вместо адреса «[email protected]» и /cdn-cgi/l/email-protection). Astro выкидывает комментарии из шаблона, поэтому
+ * метки выводятся через set:html — постоянные строки, без пользовательских данных (задача #224).
+ */
+const OFF = '<!--email_off-->';
+const ON = '<!--/email_off-->';
+---
+<Fragment set:html={OFF} /><slot /><Fragment set:html={ON} />

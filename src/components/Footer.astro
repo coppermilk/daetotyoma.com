@@ -1,5 +1,6 @@
 ---
 import Icon from './Icon.astro';
+import EmailOff from './EmailOff.astro';
 import HandNote from './HandNote.astro';
 import { links, email, HANDLE } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
@@ -11,7 +12,7 @@ import { track, REFERRER } from '../lib/track';
     <a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
     <a href="/contact/" aria-label="Написать мне письмо"><Icon name="mail" /></a>
   </div>
-  <p class="meta">{HANDLE} · {email.filled ? <a href={email.href}>{email.display}</a> : email.display}</p>
+  <p class="meta">{HANDLE} · <EmailOff>{email.filled ? <a href={email.href}>{email.display}</a> : email.display}</EmailOff></p>
   <a href="#top" class="top">↑ Наверх</a>
   <p class="legal"><a href="/privacy/">Конфиденциальность</a> · <a href="/terms/">Условия</a></p>
 </footer>
