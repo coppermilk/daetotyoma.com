@@ -419,6 +419,13 @@ export const COMMANDS = [
     run: (ctx) => ctx.callSocial("/youtube/analytics.json").then((r) => (r.ok && r.data ? ok(r.data) : r.status === 404 ? fail("YouTube ещё не подключён к воркеру фидов") : fromSocial(r))),
   },
   {
+    name: "autocomment", title: "Автокомментарий", scope: "read",
+    description: "Автокомментарий канала под новым роликом (YouTube, Instagram) из воркера фидов, только просмотр: банк вопросов (рамка, сколько вопросов, через сколько дней можно повторить), по каждой сети — подключена ли, включён ли флаг enabled, есть ли у токена право на комментарий, сколько роликов уже с комментарием, и пробное решение по последнему ролику: ролик, действие (dry-run или skip), причина, номер вопроса и текст. Ничего не публикует и журнал не пишет.",
+    input: { type: "object", properties: {} },
+    run: (ctx) => ctx.callSocial("/autocomment.json").then(fromSocial),
+    summary: (d) => Object.entries(d.networks || {}).map(([p, n]) => `${NET_NAMES[p] || p}: ${!n.connected ? "не подключена" : n.error ? `ошибка — ${n.error}` : n.preview ? `${n.preview.action} — ${n.preview.reason}` : "роликов нет"}`).join("; ") || "сетей нет",
+  },
+  {
     name: "telegram", title: "Telegram", scope: "read",
     description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
     input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 1000, default: 50, description: "Сколько последних постов отдать" }, links: { type: "boolean", default: false, description: "Только посты с нетрекабельными ссылками" } } },

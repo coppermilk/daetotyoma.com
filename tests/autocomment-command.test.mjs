@@ -1,0 +1,32 @@
+// Команда autocomment реестра (#357): только чтение, зовёт /autocomment.json воркера фидов без log=1, ответ — как есть.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { command } from '../functions/_lib/commands.mjs';
+
+const SAMPLE = {
+  generated_at: '2026-11-25T13:00:00.000Z', frame: 'а вы как думаете: {q}', questions: 12, repeat_days: 30,
+  networks: {
+    youtube: { connected: true, enabled: false, can_comment: false, commented: 0, used: {}, preview: { video: { id: 'abc' }, action: 'dry-run', reason: 'выключено: enabled.youtube = false в data/comment-bank.json', question: 1, text: 'а вы как думаете: …' } },
+    instagram: { connected: false },
+  },
+};
+
+test('autocomment: есть в реестре, право read, зовёт /autocomment.json и отдаёт ответ как есть', async () => {
+  const c = command('autocomment');
+  assert.ok(c, 'команда autocomment в COMMANDS');
+  assert.equal(c.scope, 'read');
+  const calls = [];
+  const ctx = { callSocial: async (path, init) => { calls.push({ path, init }); return { ok: true, status: 200, data: SAMPLE }; } };
+  const r = await c.run(ctx, {});
+  assert.deepEqual(calls.map((x) => x.path), ['/autocomment.json'], 'без log=1: журнал не пишем');
+  assert.equal(calls[0].init, undefined, 'только GET');
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.data, SAMPLE);
+  assert.equal(c.summary(r.data), 'YouTube: dry-run — выключено: enabled.youtube = false в data/comment-bank.json; Instagram: не подключена');
+});
+
+test('autocomment: ошибка воркера — через fromSocial (ok: false с текстом)', async () => {
+  const r = await command('autocomment').run({ callSocial: async () => ({ ok: false, status: 401, data: null }) }, {});
+  assert.equal(r.ok, false);
+  assert.ok(typeof r.error === 'string' && r.error.length > 0);
+});
