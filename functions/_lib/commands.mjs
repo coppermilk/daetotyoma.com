@@ -541,7 +541,7 @@ export const COMMANDS = [
   },
   {
     name: "board_status", title: "Статус задачи", scope: "write",
-    description: "Перевести задачу (kind=task): open → doing | done | rejected; doing → open | done | rejected; done → approved | rejected | doing; approved и rejected → open. В работу (doing) и в сделанные (done) переводит исполнитель задачи; принимает (approved) и отклоняет (rejected) только тимлид (роль lead) или Тёма, задачи самого тимлида — ceo. Каждое rejected считается возвратом (returns) — дважды возвращённое видно в штате.",
+    description: "Перевести задачу (kind=task): open → doing | done | rejected; doing → open | done | rejected; done → approved | rejected | doing; approved и rejected → open. В работу (doing) и в сделанные (done) переводит исполнитель задачи; принимает (approved) и отклоняет (rejected) только тимлид (роль lead) или Тёма, задачи самого тимлида — ceo. Задачи Тёмы (assignee=admin) двигает в любую колонку и руководство — ceo и тимлиды. Каждое rejected считается возвратом (returns) — дважды возвращённое видно в штате.",
     input: { type: "object", required: ["id", "status"], properties: { id: { type: "integer" }, status: { type: "string", enum: BOARD_STATUSES } } },
     run: (ctx, input = {}) => {
       if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
