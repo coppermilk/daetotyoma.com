@@ -8,6 +8,7 @@
 // (handleEmail → роль «почта»). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
+import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -392,7 +393,7 @@ export async function archive(env, id, body, client) {
   const at = iso(Date.now());
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
-  if (!(gate.actor.kind === "owner" || gate.actor.kind === "lead")) return { status: 403, body: { error: "В архив убирает тимлид или Тёма" } };
+  if (!mayArchive(gate.actor.kind)) return { status: 403, body: { error: ARCHIVE_DENIED } };
   if (body?.archived === false || body?.archived === "0" || body?.archived === 0) {
     await env.DB.prepare("UPDATE board_notes SET archived_at = NULL, archived_by = NULL, archive_note = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
   } else {
