@@ -12,6 +12,7 @@ import { SITE_URL } from '../lib/golinks';
 // Страница для профиля TikTok, живёт на link.daetotyoma.com (решение Тёмы: одна версия, без шапки и меню сайта — это не
 // «параллельный сайт», а список ссылок; на сайт ведёт кнопка «Сайт»). На основном домене /links/ редиректит сюда
 // (functions/links/index.js). Ссылки на сайт абсолютные: на поддомене корень — это сама страница.
+// Порядок и цвета кнопок — ТЗ #242: Telegram первым (цель команды — люди в канале), сети в своих цветах, свои кнопки белые.
 // Аватар — тот же портрет, что в кружке на главной (решение Тёмы 23.11.2026: «наилучшую для этого места аву»).
 const avatar = resolveAsset('assets/photos/portrait.jpg');
 ---
@@ -30,14 +31,14 @@ const avatar = resolveAsset('assets/photos/portrait.jpg');
     <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>да, это тёма!</HandNote>
     <p class="lead">Скетчи, фильм, Telegram и почта для сотрудничества — всё, где я есть, собрано ниже.</p>
     <nav aria-label="Ссылки" class="list">
-      <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" dark external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
-      <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
-      <LinkButton href={track(links.youtube.url)} referrerpolicy={REFERRER} icon="youtube" title="YouTube" external>{HANDLE}</LinkButton>
-      <LinkButton href={track(links.instagram)} referrerpolicy={REFERRER} icon="instagram" title="Instagram" external>{HANDLE}</LinkButton>
-      <LinkButton href={track(links.pinterest)} referrerpolicy={REFERRER} icon="pinterest" title="Pinterest" external>{HANDLE}</LinkButton>
-      <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={`«${film.title}»`} external>мой фильм на Letterboxd</LinkButton>
+      <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" brand="telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
+      <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" brand="tiktok" external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
+      <LinkButton href={track(links.youtube.url)} referrerpolicy={REFERRER} icon="youtube" title="YouTube" brand="youtube" external>{HANDLE}</LinkButton>
+      <LinkButton href={track(links.instagram)} referrerpolicy={REFERRER} icon="instagram" title="Instagram" brand="instagram" external>{HANDLE}</LinkButton>
+      <LinkButton href={track(links.pinterest)} referrerpolicy={REFERRER} icon="pinterest" title="Pinterest" brand="pinterest" external>{HANDLE}</LinkButton>
+      <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={`«${film.title}»`} brand="letterboxd" external>мой фильм на Letterboxd</LinkButton>
       <LinkButton href={`${SITE_URL}/`} icon="globe" title="Сайт">скетчи, коллаборации, контакты</LinkButton>
-      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title="Сотрудничество и реклама">{email.display}</LinkButton>
+      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title="Сотрудничество и реклама" brand="accent">{email.display}</LinkButton>
     </nav>
     <div class="bye"><HandNote size={30} rotate={-3} scale={false}>спасибо, что вы тут ~тёма</HandNote></div>
   </div>
