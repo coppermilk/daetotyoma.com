@@ -18,6 +18,11 @@ export const BOARD_SCHEMA = [
     hidden INTEGER NOT NULL DEFAULT 0, country TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS board_notes_list ON board_notes (board, parent_id, hidden, created_at)",
   "CREATE INDEX IF NOT EXISTS board_notes_voter ON board_notes (voter, created_at)",
+  // Ответы треда (25.11.2026, #266): число ответов в списке — подзапрос на каждую строку, тред — выборка по parent_id. Без этого
+  // индекса каждый из них читал всю таблицу (план «SCAN r»), список из 100 заметок — 100 полных проходов, и чтение D1 кончилось.
+  "CREATE INDEX IF NOT EXISTS board_notes_parent ON board_notes (parent_id, hidden)",
+  // Задачи (#266): табель штата и будильник выбирают задачи доски по статусу — без индекса читали все заметки, теперь только задачи.
+  "CREATE INDEX IF NOT EXISTS board_notes_task ON board_notes (board, kind, status)",
   "CREATE UNIQUE INDEX IF NOT EXISTS board_notes_ref ON board_notes (ref) WHERE ref IS NOT NULL",
   `CREATE TABLE IF NOT EXISTS board_votes (note_id INTEGER NOT NULL, voter TEXT NOT NULL, dir INTEGER NOT NULL,
     created_at TEXT NOT NULL, PRIMARY KEY (note_id, voter))`,

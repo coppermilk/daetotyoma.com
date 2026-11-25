@@ -4,7 +4,7 @@
 // MCP-инструмент — два представления одной команды: роутер functions/admin/[[path]].js превращает маршрут в команду и отдаёт
 // результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
 // тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
-import { call, socialUrl, goUrl, workerProblem, GO_NAME, SOCIAL_NAME } from "./html.mjs";
+import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS } from "./team.mjs";
 import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED } from "../../shared/org.mjs";
@@ -18,7 +18,7 @@ export const clampDays = (d) => { const n = Number(d) || 30; return PERIOD_DAYS.
 const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
 const ok = (data) => ({ ok: true, data });
 const fail = (error, data = null) => ({ ok: false, error, data });
-const fromGo = (r) => (r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 ? r.data.error : workerProblem(r, GO_NAME), r.data));
+const fromGo = (r) => (r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 && !platformLimit(r) ? r.data.error : workerProblem(r, GO_NAME), r.data));
 const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : fail(workerProblem(r, SOCIAL_NAME), r.data));
 
 /** Контекст исполнения команды: запросы к воркерам под паролем админки, JSON сборки сайта, окружение. */

@@ -1,0 +1,85 @@
+// Чтение D1 доской (#266, 25.11.2026): список и тред не читают всю таблицу board_notes. SQL берётся из настоящих listNotes и thread
+// (workers/go/src/board.mjs), план — EXPLAIN QUERY PLAN на схеме BOARD_SCHEMA в node:sqlite. Плюс: админка отличает замок перебора
+// от лимита Cloudflare (functions/_lib/html.mjs → workerProblem). Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BOARD_SCHEMA, BOARD_EXTRA, listNotes, thread } from '../workers/go/src/board.mjs';
+import { workerProblem, platformLimit, LOCK_ERROR } from '../functions/_lib/html.mjs';
+
+const sqlite = await import('node:sqlite').catch(() => null);
+const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
+
+/** База со схемой доски и D1 понарошку, который запоминает каждый SQL; plan(sql) — EXPLAIN QUERY PLAN одной строкой на шаг. */
+function recorder() {
+  const db = new sqlite.DatabaseSync(':memory:');
+  for (const s of BOARD_SCHEMA) db.exec(s);
+  for (const c of BOARD_EXTRA) db.exec(`ALTER TABLE board_notes ADD COLUMN ${c}`);
+  const seen = [];
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => { seen.push(sql); return db.prepare(sql).get(...args) ?? null; },
+    all: async () => { seen.push(sql); return { results: db.prepare(sql).all(...args) }; },
+  });
+  const plan = (sql) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...Array((sql.match(/\?/g) || []).length).fill(null)).map((p) => p.detail).join('\n');
+  return { env: { DB: { prepare: (sql) => stmt(sql) } }, db, seen, plan };
+}
+
+for (const [name, params] of [
+  ['список задач роли (MCP board kind=task assignee)', 'board=admin&kind=task&assignee=astro-dev'],
+  ['доска-канбан (kind=task, limit 500, all)', 'board=admin&kind=task&limit=500&all=1'],
+  ['список по умолчанию', 'board=admin'],
+]) {
+  test(`${name}: ответы считаются по индексу board_notes_parent, без SCAN r`, { skip }, async () => {
+    const r = recorder();
+    await listNotes(r.env, new URLSearchParams(params));
+    assert.equal(r.seen.length, 1);
+    const plan = r.plan(r.seen[0]);
+    assert.match(plan, /SEARCH r USING COVERING INDEX board_notes_parent/);
+    assert.doesNotMatch(plan, /SCAN r\b/);
+    assert.doesNotMatch(plan, /SCAN n\b/);
+  });
+}
+
+test('тред: заметка и её ответы — по board_notes_parent, без полного прохода', { skip }, async () => {
+  const r = recorder();
+  r.db.exec("INSERT INTO board_notes (board, text, voter, created_at, updated_at) VALUES ('admin', 'корень', 'agent:t', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z')");
+  r.db.exec("INSERT INTO board_notes (board, parent_id, text, voter, created_at, updated_at) VALUES ('admin', 1, 'ответ', 'agent:t', '2026-11-25T00:01:00Z', '2026-11-25T00:01:00Z')");
+  const t = await thread(r.env, 1, new URLSearchParams());
+  assert.equal(t.replies.length, 1);
+  assert.equal(t.note.replies, 1);
+  const replies = r.seen.find((s) => s.includes('WHERE n.parent_id = ?'));
+  assert.ok(replies, 'thread выбирает ответы по parent_id');
+  assert.match(r.plan(replies), /SEARCH n USING INDEX board_notes_parent/);
+  for (const s of r.seen) { assert.doesNotMatch(r.plan(s), /SCAN r\b/, s); assert.doesNotMatch(r.plan(s), /SCAN n\b/, s); }
+});
+
+test('workerProblem: 429 с телом замка — про неверные попытки входа', () => {
+  const t = workerProblem({ status: 429, data: { error: LOCK_ERROR } }, 'go');
+  assert.match(t, /неверных попыток входа/);
+  assert.doesNotMatch(t, /лимит Cloudflare/);
+});
+
+test('workerProblem: 429 без тела замка — лимит Cloudflare с кодом ответа, не пароль', () => {
+  for (const data of [null, { error: 'rate limited' }, {}]) {
+    const t = workerProblem({ status: 429, data }, 'go');
+    assert.match(t, /упёрлись в лимит Cloudflare \(запросы или чтение D1\), это не пароль/);
+    assert.match(t, /429/);
+    assert.doesNotMatch(t, /неверных попыток/);
+  }
+});
+
+test('workerProblem: ошибка D1 в ответе 5xx — тоже лимит, а не пароль', () => {
+  const r = { status: 500, data: { error: 'D1_ERROR: Exceeded maximum rows read' } };
+  assert.equal(platformLimit(r), true);
+  const t = workerProblem(r, 'go');
+  assert.match(t, /лимит Cloudflare/);
+  assert.match(t, /500/);
+  assert.match(workerProblem({ status: 500, data: null }, 'go'), /не пароль/);
+  assert.equal(platformLimit({ status: 401, data: null }), false);
+});
+
+test('тело замка в админке совпадает с tooMany() воркера go', () => {
+  const src = readFileSync(new URL('../workers/go/src/index.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes(`json({ error: "${LOCK_ERROR}" }, 429`), 'tooMany() отвечает другим телом — поправьте LOCK_ERROR в functions/_lib/html.mjs');
+});
