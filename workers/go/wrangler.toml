@@ -3,13 +3,10 @@ name = "daetotyoma-go"
 main = "src/index.mjs"
 compatibility_date = "2025-09-01"
 
-# Перед деплоем — коммит и время сборки в src/build-info.mjs для /version.json («Версии» в админке сайта); вне CI остаются null
-[build]
-command = "node ../../scripts/build-info.mjs src/build-info.mjs"
-
-[version_metadata]
-binding = "CF_VERSION_METADATA"
-workers_dev = false
+# Ключи верхнего уровня — ДО первой таблицы ([build] и ниже): в TOML всё после заголовка таблицы принадлежит ей, и wrangler не видит
+# workers_dev, keep_vars и routes под [version_metadata]. Так было до 25.11.2026: деплой оставлял включённым адрес *.workers.dev
+# и не трогал домены (tests/wrangler-toplevel.test.mjs держит порядок).
+workers_dev = false   # адреса *.workers.dev (рабочий и превью) выключены, docs/DEPLOY.md: воркер отвечает только на своих доменах ниже
 keep_vars = true   # переменные, заданные в панели Cloudflare (CF_ACCOUNT_ID, CF_ZONE_ID), деплой не стирает
 
 # Домены воркера: go.daetotyoma.com — общий; tiktok./youtube./instagram./pinterest. — слово-подсказка перед кодом ролика
@@ -31,6 +28,13 @@ routes = [
   # (SERVICE_SUBDOMAINS в shared/site.mjs). Новый поддомен другого сервиса — обязательно туда, иначе вместо него будет отвечать сокращатель.
   { pattern = "*.daetotyoma.com/*", zone_name = "daetotyoma.com" },
 ]
+
+# Перед деплоем — коммит и время сборки в src/build-info.mjs для /version.json («Версии» в админке сайта); вне CI остаются null
+[build]
+command = "node ../../scripts/build-info.mjs src/build-info.mjs"
+
+[version_metadata]
+binding = "CF_VERSION_METADATA"
 
 [triggers]
 # Каждые 15 минут — обход будильника ролей (wake.mjs: просроченное, сданное без приёмки, дожим отложенных сигналов). В 02:30 UTC, как раньше,
