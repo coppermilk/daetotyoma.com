@@ -27,6 +27,6 @@ export const LINKS_URL = `https://${SERVICE_SUBDOMAINS.links}.${LINK_DOMAIN}/`;
 export const TELEGRAM_CHANNEL = clean(raw.telegram).replace(/^https?:\/\/t\.me\//, "").replace(/^@/, "").replace(/\/.*$/, "");
 /** Профили, на которые сайт ведёт через go.<домен>/<имя>: имя → адрес. Пустые адреса не попадают. */
 export const PROFILES = Object.freeze(Object.fromEntries(
-  Object.entries({ tiktok: raw.tiktok, telegram: raw.telegram, youtube: raw.youtube, letterboxd: raw.letterboxd })
+  Object.entries({ tiktok: raw.tiktok, telegram: raw.telegram, youtube: raw.youtube, instagram: raw.instagram, pinterest: raw.pinterest, letterboxd: raw.letterboxd })
     .map(([name, url]) => [name, clean(url)]).filter(([, url]) => url),
 ));

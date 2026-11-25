@@ -126,7 +126,7 @@ test('shared/site.mjs выводит всё из data/links.json, а сайт As
   assert.equal(site.LINKS_URL, `https://link.${site.LINK_DOMAIN}/`);
   assert.match(site.GO_URL, /^https:\/\/go\./);
   assert.equal(site.TELEGRAM_CHANNEL, 'da_eto_tyoma');
-  for (const name of ['tiktok', 'telegram', 'youtube', 'letterboxd']) assert.match(site.PROFILES[name] || '', /^https:\/\//, `профиль ${name}`);
+  for (const name of ['tiktok', 'telegram', 'youtube', 'instagram', 'pinterest', 'letterboxd']) assert.match(site.PROFILES[name] || '', /^https:\/\//, `профиль ${name}`);
   assert.ok(Object.isFrozen(site.PROFILES));
   assert.match(read('astro.config.mjs'), /site:\s*SITE_URL/);
 });

@@ -122,8 +122,8 @@
 
 ## Постоянные имена для соцсетей (профили)
 
-Профили (`PROFILES` в `shared/site.mjs`) собираются из `data/links.json` — поля `tiktok`, `telegram`, `youtube.url`, `letterboxd`; переменной в Cloudflare нет. Они задают имена `tiktok`, `telegram`, `youtube`,
-`letterboxd`. Публично это корень поддомена — `telegram.daetotyoma.com` (поддомены профилей объявлены custom domains воркера),
+Профили (`PROFILES` в `shared/site.mjs`) собираются из `data/links.json` — поля `tiktok`, `telegram`, `youtube.url`, `instagram`, `pinterest`, `letterboxd`; переменной в Cloudflare нет. Они задают имена `tiktok`, `telegram`, `youtube`,
+`instagram`, `pinterest`, `letterboxd`. Публично это корень поддомена — `telegram.daetotyoma.com` (поддомены профилей объявлены custom domains воркера),
 работает и `go.daetotyoma.com/telegram`. Сайт ведёт на соцсети через них без хвостов (`src/lib/track.ts`, решение Тёмы «тут должна
 быть сокращённая ссылка»): с какой страницы нажали, воркер узнаёт по referrer (`placementOf`: `link.daetotyoma.com` → `links`,
 `/contact/` → `contact`, главная → `home`; у ссылок сайта стоит `referrerpolicy=no-referrer-when-downgrade`), и в «Ссылках» видно,

@@ -20,6 +20,8 @@ const PROFILES: Record<string, string> = {
   tiktok: linksJson.tiktok,
   telegram: linksJson.telegram,
   youtube: linksJson.youtube.url,
+  instagram: linksJson.instagram,
+  pinterest: linksJson.pinterest,
   letterboxd: linksJson.letterboxd || filmJson.letterboxd || '',
 };
 const profileByUrl = new Map(Object.entries(PROFILES).filter(([, u]) => u).map(([slug, u]) => [norm(u), slug]));
