@@ -41,7 +41,8 @@ test('снимок фидов: в топе есть instagram, youtube и pinter
   for (const p of ['instagram', 'youtube', 'pinterest']) assert.ok(nets(top).has(p), `нет ${p} в ${[...nets(top)]}`);
   const pin = top.find((t) => t.item.platform === 'pinterest').item;
   assert.equal(pin.id, '1010354497683331321'); // самый свежий пин-видео (23.11.2026), его скетча в топе нет
-  assert.equal(pin.embed, 'https://assets.pinterest.com/ext/embed.html?id=1010354497683331321');
+  assert.equal(pin.embed, ''); // без iframe Pinterest: карточка с обложкой и ссылкой
+  assert.equal(pin.cover, null); // в снимке картинок нет; в сборке — /images/pinterest/<id>.webp
   assert.equal(pin.views, 0); // просмотров у пинов нет — на странице их не выводим
   assert.equal(top.at(-1).item.platform, 'pinterest'); // последнее место
 });

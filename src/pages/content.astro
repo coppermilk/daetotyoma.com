@@ -8,6 +8,8 @@ import Button from '../components/Button.astro';
 import Divider from '../components/Divider.astro';
 import Cta from '../components/Cta.astro';
 import Arrow from '../components/Arrow.astro';
+import Icon from '../components/Icon.astro';
+import PinCard from '../components/PinCard.astro';
 import { links, videos } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts, PLATFORM_NAMES } from '../lib/shorts';
@@ -21,13 +23,13 @@ const youtube = await fetchLongVideos(LONG);
 
 // Короткие: общий топ TikTok + YouTube Shorts + Instagram — самые популярные по просмотрам среди всех сетей, один скетч
 // один раз (src/lib/shorts.ts, настройки в data/platforms.json); пока фидов нет (локально) — ручной список data/videos.json.
-// Pinterest — плеером пина или, если пин — копия скетча из топа, ссылкой под плеером этого скетча (короткая ссылка сети).
+// Pinterest — карточкой пина 9:16 (обложка, play, значок; по нажатию — пин по короткой ссылке, без iframe: PinCard.astro)
+// или, если пин — копия скетча из топа, ссылкой со значком под плеером этого скетча (короткая ссылка сети).
 const ranked = await rankShorts();
-const shorts: { platform: string; id: string; title: string; url: string; embed: string; pin?: string | null }[] = ranked.items.length
+const shorts: { platform: string; id: string; title: string; url: string; embed: string; pin?: string | null; cover?: string | null }[] = ranked.items.length
   ? ranked.items
   : videos.slice(0, 10).map((v) => ({ platform: 'tiktok', id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
-const pinHref = (s: (typeof shorts)[number]) =>
-  s.platform === 'pinterest' ? track(s.url) : s.pin ? track(`https://www.pinterest.com/pin/${s.pin}/`) : null;
+const pinHref = (s: (typeof shorts)[number]) => (s.pin ? track(`https://www.pinterest.com/pin/${s.pin}/`) : null);
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
 ---
 <BaseLayout
@@ -59,12 +61,13 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     <SectionLabel title="Короткий формат" />
     <div class="shorts">
       {shorts.map((s) => {
+        if (s.platform === 'pinterest') return <PinCard href={track(s.url)} title={s.title} cover={s.cover} width={367} referrer={REFERRER} />;
         const pin = pinHref(s);
         const player = <Player src={s.embed} title={`${PLATFORM_NAMES[s.platform] ?? s.platform}: ${s.title}`} width={367} />;
         return pin ? (
           <figure class="short">
             {player}
-            <figcaption><a href={pin} referrerpolicy={REFERRER} target="_blank" rel="noopener">Pinterest <Arrow /></a></figcaption>
+            <figcaption><a href={pin} referrerpolicy={REFERRER} target="_blank" rel="noopener"><Icon name="pinterest" size={20} /> Pinterest <Arrow /></a></figcaption>
           </figure>
         ) : player;
       })}
@@ -100,7 +103,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   .shorts > :global(*) { max-width: 100%; }
   .short { display: flex; flex-direction: column; gap: 10px; margin: 0; width: 100%; max-width: 367px; justify-self: center; }
   .short figcaption { text-align: center; font-size: 0.95rem; }
-  .short a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 12px 8px; }
+  .short a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; gap: 6px; padding: 12px 8px; }
   .short a:hover { color: var(--red); }
   .all { display: flex; justify-content: center; }
   .all-end { margin: 0 0 72px; }

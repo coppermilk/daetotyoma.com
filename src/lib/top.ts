@@ -50,7 +50,10 @@ export function pinMatcher(boards: PinBoard[], dedupeDays: number): (key: string
 export const firstPublished = (s: Short): string | null =>
   [s, ...s.copies].map((c) => c.published).filter((d): d is string => !!d).sort()[0] ?? null;
 
-/** Пин в формате записи топа: плеер Pinterest, без просмотров (их у пинов нет). */
+/**
+ * Пин в формате записи топа: без плеера и без просмотров (их у пинов нет). Embed Pinterest не встаёт в кадр 9:16 без
+ * полос прокрутки, поэтому на «Контенте» пин — карточка 9:16 с обложкой с сайта (cover) и ссылкой на пин (PinCard.astro).
+ */
 export function pinShort(pin: Pin): Short {
   return {
     platform: 'pinterest',
@@ -68,18 +71,20 @@ export function pinShort(pin: Pin): Short {
     published: pin.created_at,
     duration: null,
     url: pin.url || `https://www.pinterest.com/pin/${pin.id}/`,
-    embed: `https://assets.pinterest.com/ext/embed.html?id=${pin.id}`,
+    embed: '',
+    cover: pin.image?.src ?? null,
     score: 0,
     also: [],
     copies: [],
   };
 }
 
-/** Какой пин представляет Pinterest в топе: самый свежий created_at среди пинов-видео, а если видео нет — среди всех. */
+/** Какой пин представляет Pinterest в топе: самый свежий created_at среди пинов-видео (сначала с обложкой), а если видео нет — среди всех. */
 export function choosePin(boards: PinBoard[]): Pin | null {
   const all = boards.flatMap((b) => b.pins);
   const videos = all.filter((p) => p.is_video);
-  const fresh = (list: Pin[]) => [...list].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id.localeCompare(a.id))[0] ?? null;
+  // Пин с обложкой на сайте (fetch-feeds скачал картинку) — раньше пина без неё: карточке без обложки нечего показать
+  const fresh = (list: Pin[]) => [...list].sort((a, b) => Number(!!b.image?.src) - Number(!!a.image?.src) || (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id.localeCompare(a.id))[0] ?? null;
   return fresh(videos.length ? videos : all);
 }
 
