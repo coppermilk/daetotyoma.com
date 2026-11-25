@@ -87,3 +87,11 @@ test('ссылки превью и кнопок — только http(s): javasc
   assert.deepEqual(parseTelegramPage(block('javascript:alert(1)'), 'c').posts[0].links, []);
   assert.deepEqual(parseTelegramPage(block('https://example.com/p'), 'c').posts[0].links.map((l) => [l.href, l.kind]), [['https://example.com/p', 'preview']]);
 });
+
+test('название канала на сайте — как в Telegram («подвал Тёмы»), без латинских букв внутри русских слов', () => {
+  const title = html.match(/tgme_widget_message_author_name" dir="auto">([^<]+)</)?.[1];
+  const links = JSON.parse(fs.readFileSync(new URL('../data/links.json', import.meta.url), 'utf8'));
+  assert.equal(title, 'подвал Тёмы', 'снимок канала: название');
+  assert.equal(links.telegram_name, title, 'подвал сайта, «Ссылки» и выгрузка канала берут data/links.json — там то же название');
+  for (const w of links.telegram_name.match(/\p{L}+/gu)) assert.ok(!(/\p{Script=Cyrillic}/u.test(w) && /\p{Script=Latin}/u.test(w)), `«${w}»: латинская буква в русском слове`);
+});
