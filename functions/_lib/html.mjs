@@ -209,10 +209,19 @@ export const goUrl = (env) => (env?.GO_URL || GO_URL).replace(/\/$/, "");
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
 
+/** Тело ответа замка перебора у воркера go (tooMany() в workers/go/src/index.mjs). */
+export const LOCK_ERROR = "too many attempts";
+const D1_ERROR_RE = /\bD1\b|D1_|SQLITE_|exceeded|limit/i;
+/** Ответ — лимит платформы, а не замок: 429 без тела замка или ошибка базы D1 в тексте ответа. */
+export const platformLimit = (r) => (r.status === 429 && r.data?.error !== LOCK_ERROR) || (r.status >= 500 && D1_ERROR_RE.test(String(r.data?.error || "")));
 /** Почему воркер не ответил как надо — человеческим языком, для сообщений админки. r — результат call(). */
 export function workerProblem(r, worker) {
   if (r.status === 401) return `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`;
-  if (r.status === 429) return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
+  // Замок перебора — только 429 с телом tooMany() воркера go ({ error: "too many attempts" }). Остальное 429 и ошибки базы — лимиты
+  // Cloudflare (запросы воркера за сутки, чтение D1): пароль тут ни при чём, и советовать его менять — уводить не туда (#262, #266).
+  if (r.status === 429 && r.data?.error === LOCK_ERROR) return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
+  if (platformLimit(r)) return `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`;
+  if (r.status >= 500 && !r.data) return `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`;
   if (r.status === 503) return `${worker}: ${r.data?.error || "не настроен"}`;
   if (r.status === 404) return `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`;
   return `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`;
