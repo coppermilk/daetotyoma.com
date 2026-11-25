@@ -717,7 +717,7 @@ export const COMMANDS = [
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",
-    description: "Удалить имя короткой ссылки; её переходы остаются в архиве (переходы не удаляются никогда). Только кнопка админки: агентам недоступно.",
+    description: "Удалить имя короткой ссылки; её переходы остаются в архиве (удаляет их только срок хранения — 48 месяцев, суммы по дням без срока). Только кнопка админки: агентам недоступно.",
     input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
     run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
     summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted}; её переходы остались в архиве`,

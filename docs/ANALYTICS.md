@@ -23,7 +23,7 @@ IP и User-Agent), поэтому «людей» за период — сумм�
 Cloudflare Web Analytics этого не даёт (ни событий, ни людей), поэтому `BaseLayout` подключает `public/t.js` с адресом
 `GO_URL/api/events` в `data-endpoint`. Без куки, без localStorage и без отпечатка устройства; уважает Do Not Track и Global
 Privacy Control; роботы не считаются (по User-Agent и по отсутствию Accept-Language — правило `workers/go/src/bots.mjs`, общее с переходами по ссылкам). События (таблица `events` в D1 воркера go, `workers/go/src/behavior.mjs`;
-записи не удаляются):
+записи хранятся 48 месяцев, затем удаляются; суммы по дням — без срока, `workers/go/src/retention.mjs`):
 
 - `view` — страница открыта; вместе с ним хвост адреса (`?s=…`, `utm_*` → `campaign`) и экран с плотностью (`screen`);
 - `click` — нажатие на ссылку, кнопку или раскрывашку: подпись (aria-label или текст) и адрес;

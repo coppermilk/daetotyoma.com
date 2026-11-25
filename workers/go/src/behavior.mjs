@@ -2,10 +2,12 @@
 // маячок сайта public/t.js шлёт сюда события — просмотр страницы (view), нажатие на ссылку или кнопку (click), уход со
 // страницы (leave: активное время в миллисекундах и глубина прокрутки в процентах) и досмотр ролика в плеере (play: рубеж
 // 0/25/50/75/100 %). Без куки и без отпечатка устройства: человек — тот же код на сутки, что и у переходов по коротким ссылкам
-// (хеш соли, дня, IP и User-Agent), IP и User-Agent целиком не хранятся. Записи, как и переходы, не удаляются.
+// (хеш соли, дня, IP и User-Agent), IP и User-Agent целиком не хранятся. Записи, как и переходы, хранятся 48 месяцев, затем
+// сворачиваются в суммы по дням (retention.mjs): итоги, «по дням» и страницы долгих периодов складывают сырые строки и суммы.
 // Раздел «Поведение» админки читает GET /api/behavior (через реестр команд сайта).
 import { SITE_URL, LINK_DOMAIN } from "../../../shared/site.mjs";
 import { overRate } from "./rate.mjs";
+import { eventDaysSince } from "./retention.mjs";
 
 export const BEHAVIOR_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, visitor TEXT, host TEXT, path TEXT, type TEXT NOT NULL, target TEXT, url TEXT, value INTEGER, ref TEXT, country TEXT, device TEXT, os TEXT, browser TEXT, session TEXT, campaign TEXT, app TEXT, city TEXT, region TEXT, tz TEXT, lang TEXT, screen TEXT)",
@@ -153,11 +155,22 @@ async function sitePaths(env) {
  * битые адреса, ролики на сайте, люди. Время на странице — максимум из событий leave одной загрузки (session); визит — просмотры
  * одного человека с паузой не больше 30 минут.
  */
+/** Страницы периода: сырые строки плюс суммы удалённых дней (те же host и path), снова по убыванию просмотров, 60 первых. */
+function mergePages(rows, old) {
+  if (!old?.length) return rows;
+  const by = new Map(rows.map((r) => [pageKey(r), { ...r }]));
+  for (const p of old) { const k = pageKey(p), o = by.get(k) || { host: p.host, path: p.path, views: 0, visitors: 0 }; o.views += p.views || 0; o.visitors += p.visitors || 0; by.set(k, o); }
+  return [...by.values()].sort((a, b) => b.views - a.views).slice(0, 60);
+}
+
 export async function behaviorStats(env, days = 30) {
   const since = new Date(Date.now() - Math.min(Math.max(days, 1), 3660) * 86_400_000).toISOString();
   const all = (sql, ...args) => env.DB.prepare(sql).bind(since, ...args).all().then((r) => r.results);
   const domain = LINK_DOMAIN;
-  const totals = await env.DB.prepare("SELECT SUM(type='view') AS views, COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS visitors, SUM(type='click') AS clicks, COUNT(DISTINCT CASE WHEN type='view' THEN session END) AS loads FROM events WHERE ts >= ?").bind(since).first();
+  const raw = await env.DB.prepare("SELECT SUM(type='view') AS views, COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS visitors, SUM(type='click') AS clicks, COUNT(DISTINCT CASE WHEN type='view' THEN session END) AS loads FROM events WHERE ts >= ?").bind(since).first();
+  const old = await eventDaysSince(env.DB, since); // дни старше 48 месяцев — суммами (retention.mjs)
+  const sum = (k) => (raw?.[k] || 0) + (old.totals?.[k] || 0);
+  const totals = { views: sum("views"), visitors: sum("visitors"), clicks: sum("clicks"), loads: sum("loads") };
   // уход со страницы: по загрузке — максимум активного времени и глубины прокрутки
   const leaves = await all("SELECT host, path, session, visitor, MAX(value) AS v, MAX(CAST(target AS INTEGER)) AS scroll FROM events WHERE type='leave' AND ts >= ? AND session IS NOT NULL GROUP BY session");
   const times = leaves.map((l) => l.v).filter((v) => v != null);
@@ -185,8 +198,9 @@ export async function behaviorStats(env, days = 30) {
   const visitsSummary = { count: visits.length, bounce: visits.length ? visits.filter((v) => v.depth === 1).length / visits.length : null, pages_avg: avg(visits.map((v) => v.depth)), time_avg_ms: avg(visitTimes), time_median_ms: median(visitTimes), entry: topOf(entry), exit: topOf(exit), paths: topOf(paths, 20) };
 
   // страницы
-  const pagesRaw = await all("SELECT host, path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors FROM events WHERE type='view' AND ts >= ? GROUP BY host, path ORDER BY views DESC LIMIT 60");
+  const pagesRaw = mergePages(await all("SELECT host, path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors FROM events WHERE type='view' AND ts >= ? GROUP BY host, path ORDER BY views DESC LIMIT 60"), old.pages);
   const clicksByPage = new Map((await all("SELECT host, path, COUNT(*) AS n FROM events WHERE type='click' AND ts >= ? GROUP BY host, path")).map((r) => [pageKey(r), r.n]));
+  for (const p of old.pages) if (p.clicks) clicksByPage.set(pageKey(p), (clicksByPage.get(pageKey(p)) || 0) + p.clicks);
   const pages = pagesRaw.map((p) => {
     const k = pageKey(p), t = byPageTime.get(k) || { times: [], scroll: [] };
     return { page: k, views: p.views, visitors: p.visitors, clicks: clicksByPage.get(k) || 0, avg_ms: avg(t.times), median_ms: median(t.times), measured: t.times.length, scroll50: t.scroll.length ? t.scroll.filter((s) => s >= 50).length / t.scroll.length : null };
@@ -238,7 +252,8 @@ export async function behaviorStats(env, days = 30) {
   for (const p of plays) { const o = byVideo.get(p.target) || { video: p.target, starts: 0, visitors: new Set(), reached: [], pages: new Map() }; o.starts++; o.visitors.add(p.visitor); o.reached.push(p.reached || 0); const k = pageKey(p); o.pages.set(k, (o.pages.get(k) || 0) + 1); byVideo.set(p.target, o); }
   const videos = [...byVideo.values()].map((o) => ({ video: o.video, starts: o.starts, visitors: o.visitors.size, q25: o.reached.filter((r) => r >= 25).length / o.starts, q50: o.reached.filter((r) => r >= 50).length / o.starts, q75: o.reached.filter((r) => r >= 75).length / o.starts, done: o.reached.filter((r) => r >= 100).length / o.starts, pages: topOf(o.pages, 3) })).sort((a, b) => b.starts - a.starts).slice(0, 60);
 
-  const by_day = (await all("SELECT date(ts, '+1 hour') AS d, SUM(type='view') AS n, COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS u FROM events WHERE ts >= ? GROUP BY d ORDER BY d")).map((r) => ({ d: r.d, n: r.n, u: r.u }));
+  const by_day = [...old.by_day, ...(await all("SELECT date(ts, '+1 hour') AS d, SUM(type='view') AS n, COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS u FROM events WHERE ts >= ? GROUP BY d ORDER BY d"))]
+    .reduce((m, r) => { const o = m.get(r.d) || { d: r.d, n: 0, u: 0 }; o.n += r.n || 0; o.u += r.u || 0; return m.set(r.d, o); }, new Map());
   const group = (col, limit = 12) => all(`SELECT ${col} AS key, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM events WHERE type='view' AND ts >= ? AND ${col} IS NOT NULL GROUP BY key ORDER BY n DESC LIMIT ${limit}`);
   const timeByVisitor = new Map();
   for (const l of leaves) if (l.visitor && l.v != null) timeByVisitor.set(l.visitor, (timeByVisitor.get(l.visitor) || 0) + l.v);
@@ -247,7 +262,7 @@ export async function behaviorStats(env, days = 30) {
   return {
     days, since,
     totals: { views: totals?.views || 0, visitors: totals?.visitors || 0, clicks: totals?.clicks || 0, loads: totals?.loads || 0, measured: times.length, avg_ms: avg(times), median_ms: median(times), scroll50: leaves.length ? leaves.filter((l) => l.scroll != null && l.scroll >= 50).length / leaves.filter((l) => l.scroll != null).length || 0 : null },
-    visits: visitsSummary, by_day, pages, buttons, goals, via_links, not_found, videos,
+    visits: visitsSummary, by_day: [...by_day.values()].sort((a, b) => (a.d < b.d ? -1 : 1)), pages, buttons, goals, via_links, not_found, videos,
     by_ref: await group("ref"), by_app: await group("app"), by_campaign: await group("campaign"), by_country: await group("country"), by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
     by_device: await group("device"), by_browser: await group("browser"), by_lang: await group("lang"), by_screen: await group("screen"), people,
   };
