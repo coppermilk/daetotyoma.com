@@ -103,16 +103,36 @@ export const envName = (role) => `site:${role}`;
 /** Токены запуска у платформы начинаются так (по документации API; для проверки на глаз, а не для отказа: формат может смениться). */
 export const FIRE_TOKEN_PREFIX = "sk-ant-oat01-";
 
+// ---------- упоминание роли в тексте: @id ----------
+
+/** Упоминание роли в тексте заметки — «@id» (id роли: латиница, цифры, дефис, подчёркивание). Будит роль, как тег «для-<id>» (решение
+ *  Тёмы 25.11.2026: «тегать, вызывать других агентов через @<id>»), а на страницах доски становится ссылкой на её карточку. Почта
+ *  (board@daetotyoma.com), адреса (https://x.com/@user) и «@@» упоминаниями не считаются: перед @ не бывает буквы, цифры, точки,
+ *  слэша, дефиса или второй @. Один источник для воркера (будильник) и Pages (ссылки). */
+export const MENTION_SRC = String.raw`(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])`;
+/** Сколько ролей одна заметка может позвать: дальше упоминания остаются текстом, чтобы одна заметка не будила весь штат. */
+export const MENTION_MAX = 5;
+/** Роли, упомянутые в тексте, без повторов и по порядку (не больше MENTION_MAX); id — строчными. */
+export function mentionsOf(text) {
+  const out = [];
+  for (const m of String(text ?? "").matchAll(new RegExp(MENTION_SRC, "giu"))) {
+    const id = m[1].toLowerCase();
+    if (!out.includes(id)) out.push(id);
+    if (out.length >= MENTION_MAX) break;
+  }
+  return out;
+}
+
 // ---------- сигнал будильника: что получает роль (воркер go шлёт его в рутину; «Регламент» админки показывает как есть) ----------
 
 export const EVENT_NAMES = {
   manual: "ручной запуск из админки", task_assigned: "тебе поставили задачу", task_rejected: "твою задачу вернули",
   task_done: "задача сдана, ждёт твоей приёмки", task_approved: "задача, которую ты ставил, принята", task_reopened: "задача снова открыта",
-  request: "к тебе обратились (тег «для-…»)", reply: "ответ в треде", overdue: "срок проверки прошёл",
+  request: "к тебе обратились (тег «для-…»)", mention: "тебя позвали в заметке (@твой-id)", reply: "ответ в треде", overdue: "срок проверки прошёл",
   waiting_review: "сдана и ждёт приёмки больше суток", stuck: "в работе без движения больше недели", deferred: "накопились события, пока ты не отвечал на сигнал",
 };
 // чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
-export const RANK = ["manual", "task_rejected", "task_assigned", "task_done", "request", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "deferred"];
+export const RANK = ["manual", "task_rejected", "task_assigned", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "deferred"];
 export const rank = (e) => { const i = RANK.indexOf(e); return i < 0 ? RANK.length : i; };
 
 

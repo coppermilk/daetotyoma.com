@@ -181,14 +181,36 @@ export function tagClause(raw) {
  *  Задача, поставленная ответом в треде (тимлид раскладывает задачу на работника), — такая же задача: она на доске-канбан и в очереди
  *  исполнителя (assignee=…), её тред — корень (parent_id). Без этого её видел только тред, а очередь роли была пуста (#111, 25.11.2026).
  *  Убранное в архив в список не попадает: archived=1 — только архив, archived=all — всё вместе. */
+/** Поиск по доске (решение Тёмы 25.11.2026): запрос → слова; заметка подходит, если в ней есть каждое слово — без учёта регистра, «ё» = «е».
+ *  «#123» — номер заметки (или ссылка на него в тексте), «@id» — роль: автор, исполнитель или упомянутая в тексте. Ищется текст, «готово,
+ *  когда», метрика, теги, подпись автора и исполнитель. SQLite без ICU не умеет регистр кириллицы, поэтому сравнение — здесь, в коде.
+ *  Окончания: у слова от шести букв последние две не учитываются («автокомментарий» находит «автокомментария», «роликов» — «ролик»);
+ *  короткие слова ищутся как есть, чтобы «ролик» не находил «роли». */
+const fold = (s) => String(s ?? "").toLowerCase().replace(/ё/g, "е");
+export function searchTerms(raw) {
+  return [...new Set(fold(String(raw ?? "").slice(0, 200)).split(/\s+/).map((t) => t.trim()).filter(Boolean))].slice(0, 8);
+}
+export function matchesSearch(n, terms) {
+  const hay = fold([n.text, n.expect, n.metric, Array.isArray(n.tags) ? n.tags.join(" ") : n.tags, n.author, n.assignee, n.role].filter(Boolean).join(" \n "));
+  return terms.every((t) => {
+    const id = t.match(/^#(\d{1,9})$/);
+    if (id) return n.id === Number(id[1]) || new RegExp(`#${id[1]}(?!\\d)`).test(hay);
+    const who = t.match(/^@([a-z][a-z0-9_-]{1,31})$/);
+    if (who) return n.role === who[1] || n.assignee === who[1] || hay.includes(t);
+    return hay.includes([...t].length >= 6 ? [...t].slice(0, -2).join("") : t);
+  });
+}
+const SEARCH_SCAN = 5000; // сколько последних заметок просматривает поиск: доска растёт на десятки в день
+
 export async function listNotes(env, params) {
   const board = boardOf(params.get("board"));
   const moderation = params.get("moderation") === "1", all = params.get("all") === "1";
   const where = ["n.board = ?"], args = [board];
   if (!moderation) where.push("n.hidden = 0");
   if (!all) where.push(`(n.ups - n.downs) > ${HIDE_BELOW}`);
-  const parent = Number(params.get("parent")) || 0;
-  if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else where.push("(n.parent_id IS NULL OR n.kind = 'task')");
+  const parent = Number(params.get("parent")) || 0, terms = searchTerms(params.get("q"));
+  // поиск идёт и по ответам: нашлось в треде — значит, нашлось
+  if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else if (!terms.length) where.push("(n.parent_id IS NULL OR n.kind = 'task')");
   const archived = params.get("archived");
   if (!parent && archived !== "all") where.push(archived === "1" ? "n.archived_at IS NOT NULL" : "n.archived_at IS NULL");
   const kind = params.get("kind"), status = params.get("status");
@@ -205,6 +227,11 @@ export async function listNotes(env, params) {
   const sort = params.get("sort");
   const order = sort === "top" ? "(n.ups - n.downs) DESC, n.created_at DESC" : sort === "active" ? "n.updated_at DESC" : parent ? "n.created_at ASC" : "n.created_at DESC";
   const limit = Math.min(Math.max(Number(params.get("limit")) || 100, 1), 500);
+  if (terms.length) {
+    const scanned = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, SEARCH_SCAN).all()).results.map(shape);
+    const found = scanned.filter((n) => matchesSearch(n, terms));
+    return { board, sort: sort === "top" || sort === "active" ? sort : "new", q: terms.join(" "), found: found.length, notes: found.slice(0, limit), next: null, limits: LIMITS[board] };
+  }
   const rows = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, limit).all()).results;
   const notes = rows.map(shape);
   return { board, sort: sort === "top" || sort === "active" ? sort : "new", notes, next: rows.length === limit && !sort ? rows.at(-1).created_at : null, limits: LIMITS[board] };

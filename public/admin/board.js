@@ -75,7 +75,8 @@
 
   // Свежая доска с сервера: подменяем только содержимое #kb (окна и набранный в них текст остаются)
   async function refresh(focusId) {
-    if (dragged) { stale = true; return; }
+    // тащат карточку или набирают поиск — обновим потом, иначе пропадёт набранное
+    if (dragged || document.activeElement?.closest?.(".kb-search")) { stale = true; return; }
     try {
       const url = new URL(location.href);
       url.searchParams.delete("msg");
@@ -212,7 +213,7 @@
     const kinds = cfg.replyKinds || ["note", "report", "question"], names = cfg.kindNames || {};
     const list = h("ol", { class: "kb-replies", "aria-live": "polite" });
     const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
-    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос", "aria-label": "Ответ в тред" });
+    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос; @id роли — позвать её", "aria-label": "Ответ в тред" });
     const kind = h("select", { "aria-label": "Вид ответа" }, kinds.map((k) => h("option", { value: k }, names[k] || k)));
     const btn = h("button", { class: "kb-save", type: "button" }, "Ответить");
     const note = h("p", { class: "kb-err", role: "alert" });
@@ -412,6 +413,10 @@
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     if (over !== col) { clearOver(); col.classList.add("over"); over = col; }
+  });
+  root.addEventListener("focusout", (e) => {
+    const from = e.target instanceof Element ? e.target.closest(".kb-search") : null;
+    if (stale && from && !(e.relatedTarget instanceof Element && from.contains(e.relatedTarget))) { stale = false; refresh(); }
   });
   root.addEventListener("dragleave", (e) => { if (!root.contains(e.relatedTarget)) clearOver(); });
   root.addEventListener("drop", (e) => {

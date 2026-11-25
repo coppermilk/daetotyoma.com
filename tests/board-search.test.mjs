@@ -1,0 +1,120 @@
+// Поиск по доске и «@id» в тексте (решение Тёмы 25.11.2026): разбор упоминаний (shared/wake.mjs), будильник по упоминанию
+// (workers/go/src/wake.mjs), поиск воркера на настоящем SQLite (workers/go/src/board.mjs), строка поиска и «ещё нашлось» на канбане,
+// упоминание ссылкой на карточку роли. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mentionsOf, MENTION_MAX, EVENT_NAMES, RANK } from '../shared/wake.mjs';
+import { eventsFor } from '../workers/go/src/wake.mjs';
+import { BOARD_SCHEMA, BOARD_EXTRA, createNote, listNotes, searchTerms, matchesSearch } from '../workers/go/src/board.mjs';
+import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
+import { linkify } from '../functions/_lib/board.mjs';
+import { kanban, kanbanInner } from '../functions/_lib/kanban.mjs';
+import { boardAdmin } from '../functions/_lib/board-http.mjs';
+
+test('@id в тексте: роли по порядку, без повторов, не больше пяти; почта, адреса и «@@» — не упоминания', () => {
+  assert.deepEqual(mentionsOf('@astro-dev посмотри, и @Site-Lead тоже. @astro-dev'), ['astro-dev', 'site-lead']);
+  assert.deepEqual(mentionsOf('пиши на board@daetotyoma.com, профиль https://x.com/@user, @@x, @a, @ab-'), []);
+  assert.deepEqual(mentionsOf('(@strateg) «@analyst»'), ['strateg', 'analyst']);
+  assert.equal(mentionsOf('@a1 @a2 @a3 @a4 @a5 @a6 @a7').length, MENTION_MAX);
+  assert.ok(EVENT_NAMES.mention && RANK.indexOf('mention') === RANK.indexOf('request') + 1, 'в сигнале упоминание — сразу после обращения тегом');
+});
+
+const R = (id, kind = 'worker', extra = {}) => [id, { id, name: id, kind, state: 'active', mode: kind === 'owner' ? 'human' : 'agent', reports_to: null, last_seen_at: null, ...extra }];
+const roles = new Map([R('admin', 'owner'), R('ceo', 'ceo'), R('site-lead', 'lead'), R('astro-dev'), R('analyst'), R('sleeper', 'worker', { state: 'paused' })]);
+const evs = (ev) => eventsFor(ev, roles).map((e) => `${e.role}:${e.event}:${e.note}`).sort();
+
+test('будильник: упомянутую роль будят; в ответе — сигналом на тред; автор, Тёма и роль на паузе — нет', () => {
+  const note = { id: 50, kind: 'note', parent_id: null, role: 'admin', tags: [], level: null, text: '@astro-dev и @analyst, гляньте; @admin @sleeper @nobody' };
+  assert.deepEqual(evs({ action: 'create', note, actor: 'admin' }), ['analyst:mention:50', 'astro-dev:mention:50']);
+  const root = { id: 110, kind: 'task', role: 'ceo', assignee: 'site-lead', level: null };
+  const reply = { id: 120, kind: 'report', parent_id: 110, role: 'site-lead', tags: [], level: null, text: 'сделал, @astro-dev проверь; @site-lead — это я' };
+  assert.deepEqual(evs({ action: 'create', note: reply, root, actor: 'site-lead' }), ['astro-dev:mention:110', 'ceo:reply:110'], 'сигнал ведёт в тред; себя не будят');
+  assert.deepEqual(evs({ action: 'status', note: { ...reply, kind: 'task', status: 'done', assignee: 'analyst' }, actor: 'analyst', prev: 'doing' }).filter((e) => e.includes('mention')), [], 'смена статуса упоминаний не рассылает');
+});
+
+test('упоминание на странице — ссылка на карточку роли; адреса, номера и почта — как раньше', () => {
+  const html = linkify('@astro-dev глянь #111 и https://x.com/@user; почта board@daetotyoma.com', '/admin/dashboard');
+  assert.ok(html.startsWith('<a class="mention" href="/admin/dashboard?view=staff&amp;role=astro-dev#og-panel" title="роль astro-dev: карточка в «Штате»">@astro-dev</a>'));
+  assert.ok(html.includes('<a href="/admin/dashboard/111">#111</a>') && html.includes('<a href="https://x.com/@user" target="_blank" rel="noopener noreferrer">https://x.com/@user</a>') && html.includes('board@daetotyoma.com') && !html.includes('role=daetotyoma'));
+});
+
+test('поиск: все слова без учёта регистра, «ё» = «е», #номер целиком, @роль — автор, исполнитель или упомянутая', () => {
+  const n = { id: 111, text: 'Разработчику сайта · раскладка #110\nЧТО: автокомментарий, ещё @site-lead', expect: 'PR зелёный', metric: '', tags: ['seo'], author: 'Тимлид сайта', assignee: 'astro-dev', role: 'site-lead' };
+  const hit = (q) => matchesSearch(n, searchTerms(q));
+  assert.deepEqual(['раскладка', 'ЕЩЕ Автокомментарий', 'зеленый pr', '#110', '#111', '@astro-dev', '@site-lead', 'seo тимлид'].map(hit), Array(8).fill(true));
+  assert.deepEqual(['#11', '@strateg', 'раскладка нет-такого'].map(hit), [false, false, false]);
+  assert.deepEqual(['автокомментариям', 'раскладки', 'разработчик'].map(hit), [true, true, true], 'окончания длинных слов не мешают');
+  assert.equal(matchesSearch({ id: 1, text: 'роли штата' }, searchTerms('ролик')), false, 'короткое слово — как есть');
+  assert.deepEqual(searchTerms('  а  б а '), ['а', 'б']);
+});
+
+const sqlite = await import('node:sqlite').catch(() => null);
+const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
+function d1() {
+  const db = new sqlite.DatabaseSync(':memory:');
+  const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), first: async () => db.prepare(sql).get(...args) ?? null, all: async () => ({ results: db.prepare(sql).all(...args) }), run: async () => { const r = db.prepare(sql).run(...args); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } }; } });
+  return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); } };
+}
+
+test('воркер: поиск идёт и по ответам, с фильтрами, found — сколько всего; без q список как раньше', { skip }, async () => {
+  const env = { DB: d1() };
+  await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA].map((s) => env.DB.prepare(s)));
+  for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
+  await seedTeam(env);
+  await hire(env, { id: 'ceo', name: 'ceo', kind: 'ceo', reports_to: 'admin', mode: 'agent' }, 'тест');
+  await hire(env, { id: 'lead', name: 'руководитель', kind: 'lead', reports_to: 'ceo', mode: 'agent' }, 'тест');
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const post = async (actor, body) => { const r = await createNote(env, { board: 'admin', actor_id: actor, ...body }, { ip: '', ua: '', country: null, voter: `agent:${actor}` }); if (!r.body.note) throw new Error(r.body.error); return r.body.note; };
+  const task = await post('ceo', { text: 'Автокомментарий под роликом', kind: 'task', assignee: 'lead', due: day, expect: 'готово', metric: 'м · 1 · 2', estimate: '2 прогона' });
+  const reply = await post('lead', { text: 'Ёлки, банк ещё не утверждён — жду @ceo', kind: 'report', parent: task.id });
+  await post('lead', { text: 'Отчёт недели без поиска', kind: 'report' });
+  const ids = async (p) => (await listNotes(env, new URLSearchParams({ board: 'admin', ...p }))).notes.map((n) => n.id);
+  assert.deepEqual(await ids({ q: 'ЕЛКИ банк' }), [reply.id], 'ответ находится, хоть в списке ответов нет');
+  assert.deepEqual(await ids({ q: '@ceo' }), [reply.id, task.id], 'роль: упомянута в ответе и автор задачи');
+  assert.deepEqual(await ids({ q: '@ceo', kind: 'task' }), [task.id], 'фильтры работают и с поиском');
+  assert.deepEqual(await ids({ q: `#${task.id}` }), [task.id]);
+  const r = await listNotes(env, new URLSearchParams({ board: 'admin', q: 'отчёт', limit: '1' }));
+  assert.deepEqual([r.q, r.found, r.notes.length], ['отчет', 1, 1]);
+  assert.ok(!(await ids({})).includes(reply.id), 'без поиска ответы по-прежнему только в треде');
+});
+
+const ROLES = [{ id: 'admin', name: 'Тёма', kind: 'owner', state: 'active' }, { id: 'lead', name: 'руководитель', kind: 'lead', state: 'active' }];
+const card = (o) => ({ board: 'admin', kind: 'task', status: 'open', parent_id: null, author: 'ceo', role: 'ceo', human: false, assignee: 'lead', due: null, level: null, expect: null, metric: null, estimate: null, returns: 0, tags: [], created_at: '2026-11-24T10:00:00Z', updated_at: '2026-11-24T10:00:00Z', replies: 0, archived: false, ...o });
+
+test('канбан: строка поиска сохраняет фильтры, «сбросить», «ничего не нашлось», ещё нашлось — со ссылкой прямо на ответ', () => {
+  const also = [{ id: 120, kind: 'report', parent_id: 110, author: 'руководитель', created_at: '2026-11-25T07:00:00Z', text: 'Ёлки, банк <b>ещё</b> не утверждён' }, { id: 90, kind: 'task', parent_id: null, archived: true, author: 'ceo', created_at: '2026-11-20T07:00:00Z', text: 'старая' }];
+  const k = kanban([card({ id: 110, text: 'Автокомментарий' })], { roles: ROLES, who: 'lead', q: 'банк', also });
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.ok(html.includes('<form class="kb-search" method="get" action="/admin/dashboard" role="search"><input type="search" name="q" value="банк"') && html.includes('<input type="hidden" name="who" value="lead">'));
+  assert.ok(html.includes('<a class="kb-f" href="/admin/dashboard?who=lead">✕ сбросить</a>'), 'сбросить — только поиск, исполнитель остаётся');
+  assert.ok(html.includes('href="/admin/dashboard?q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск');
+  assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 2 — <a href="#kb-also">'));
+  assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#n120">#120</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· в архиве'));
+  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
+  const none = kanbanInner({ k: kanban([], { roles: ROLES, q: 'нет такого' }), roles: ROLES });
+  assert.ok(none.includes('Ничего не нашлось.') && !none.includes('kb-also'));
+  assert.ok(!kanbanInner({ k: kanban([], { roles: ROLES }), roles: ROLES }).includes('kb-found'), 'без поиска строки «нашлось» нет');
+});
+
+test('страница доски с ?q= просит у воркера найденные задачи и всё остальное найденное', async () => {
+  const asked = [], real = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const url = new URL(String(u));
+    asked.push(url.pathname + url.search);
+    if (url.pathname === '/api/team') return new Response(JSON.stringify({ days: 30, roles: ROLES.map((r) => ({ ...r, stats: {} })), timeline: { today: '2026-11-25', buckets: {}, counts: {} }, owner: { groups: {}, counts: {} } }), { headers: { 'content-type': 'application/json' } });
+    if (url.pathname === '/api/board') {
+      const q = url.searchParams.get('q'), kind = url.searchParams.get('kind'), arch = url.searchParams.get('archived');
+      const notes = !q ? [] : kind === 'task' ? [card({ id: 110, text: 'Автокомментарий: банк' })] : [card({ id: 110, text: 'Автокомментарий: банк' }), { ...card({ id: 120, kind: 'report', status: null, parent_id: 110, text: 'банк не утверждён' }) }];
+      return new Response(JSON.stringify({ board: 'admin', notes: arch === '1' ? [] : notes, q, found: notes.length }), { headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
+  };
+  try {
+    const url = new URL('https://daetotyoma.com/admin/dashboard?q=%D0%B1%D0%B0%D0%BD%D0%BA');
+    const html = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html', 'sec-fetch-site': 'same-origin' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '')).text();
+    assert.ok(asked.some((a) => a.includes('kind=task') && a.includes('q=%D0%B1%D0%B0%D0%BD%D0%BA')), 'задачи доски — с поиском');
+    assert.ok(asked.some((a) => !a.includes('kind=') && a.includes('archived=all') && a.includes('q=')), 'и всё остальное найденное — с архивом');
+    assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 1') && html.includes('href="/admin/dashboard/110#n120">#120</a>'), 'задача на доске не дублируется внизу');
+  } finally { globalThis.fetch = real; }
+});
