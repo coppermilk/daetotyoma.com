@@ -1,0 +1,137 @@
+// Табель «Команда» → «Время»: воркер считает, когда роли работали, по часам суток по Вене (workers/go/src/timesheet.mjs), страница и
+// команда team_time показывают это квадратами, как клетки вклада на GitHub (functions/_lib/timesheet.mjs). Только факт из базы.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { teamTime, viennaHourOf, TIME_DAYS } from '../workers/go/src/timesheet.mjs';
+import { BOARD_SCHEMA, BOARD_EXTRA } from '../workers/go/src/board.mjs';
+import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, setState } from '../workers/go/src/team.mjs';
+import { WAKE_SCHEMA } from '../workers/go/src/wake.mjs';
+import { timeModel, timeBody, timeSummary, levelOf, ranges, TIME_CSS, TIME_DAYS as PAGE_DAYS } from '../functions/_lib/timesheet.mjs';
+import { VIEWS } from '../functions/_lib/kanban.mjs';
+import { COMMANDS } from '../functions/_lib/commands.mjs';
+import { boardAdmin } from '../functions/_lib/board-http.mjs';
+
+const sqlite = await import('node:sqlite').catch(() => null);
+const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
+function d1() {
+  const db = new sqlite.DatabaseSync(':memory:');
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => { const r = db.prepare(sql).run(...args); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } }; },
+  });
+  return { db, prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); } };
+}
+async function freshEnv() {
+  const DB = d1(), env = { DB };
+  await DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA, ...WAKE_SCHEMA].map((s) => DB.prepare(s)));
+  for (const col of BOARD_EXTRA) await DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  for (const col of TEAM_EXTRA) await DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
+  await seedTeam(env);
+  for (const r of [{ id: 'ceo', name: 'ceo', kind: 'ceo', reports_to: 'admin' }, { id: 'dev', name: 'разработчик', kind: 'worker', reports_to: 'ceo' }, { id: 'night', name: 'ночной', kind: 'worker', reports_to: 'ceo' }, { id: 'gone', name: 'ушедший', kind: 'worker', reports_to: 'ceo' }]) {
+    const h = await hire(env, { ...r, mode: 'agent' }, 'тест'); if (h.status !== 201) throw new Error(`hire ${r.id}: ${h.body?.error}`);
+  }
+  await setState(env, 'gone', 'fire', { note: 'тест' });
+  return env;
+}
+const note = (env, role, at) => env.DB.db.prepare("INSERT INTO board_notes (board, kind, author, text, tags, source, voter, created_at, updated_at, role, human) VALUES ('admin', 'note', ?, 'заметка', '', 'post', ?, ?, ?, ?, 0)").run(role, `agent:${role}`, at, at, role);
+const NOW = Date.parse('2026-11-25T09:30:00Z'); // 10:30 по Вене (зима, UTC+1)
+
+test('часы — по Вене: зимой UTC+1, летом UTC+2', () => {
+  assert.equal(viennaHourOf('2026-11-25T06:57:51Z'), 7);
+  assert.equal(viennaHourOf(Date.parse('2026-07-01T06:00:00Z')), 8);
+  assert.equal(viennaHourOf('2026-11-25T23:10:00Z'), 0, 'за полночь — следующий час суток');
+  assert.deepEqual(TIME_DAYS, PAGE_DAYS, 'периоды воркера и страницы — одни и те же');
+});
+
+test('воркер: заметки, голоса и запуски по часам Вены за период; без плана, уволенных и людей без токена', { skip }, async () => {
+  const env = await freshEnv();
+  note(env, 'ceo', '2026-11-25T06:15:00Z'); // 07 по Вене
+  note(env, 'ceo', '2026-11-24T06:40:00Z'); // 07, вчера
+  note(env, 'dev', '2026-11-25T08:05:00Z'); // 09
+  note(env, 'night', '2026-11-24T22:30:00Z'); // 23
+  note(env, 'admin', '2026-11-25T07:00:00Z'); // Тёма, 08
+  note(env, 'dev', '2026-11-10T08:05:00Z'); // за пределами 7 дней
+  env.DB.db.prepare("INSERT INTO board_votes (note_id, voter, dir, created_at) VALUES (1, 'agent:dev', 1, ?)").run('2026-11-25T08:20:00Z');
+  env.DB.db.prepare("INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES ('dev', 'task_assigned', 3, ?, 'sent', 200, ''), ('dev', 'reply', 3, ?, 'deferred', null, '')").run(Date.parse('2026-11-25T08:00:00Z'), Date.parse('2026-11-25T08:10:00Z'));
+  const t = await teamTime(env, 7, NOW);
+  assert.deepEqual([t.days, t.tz, t.now_hour], [7, 'Europe/Vienna', 10]);
+  const by = Object.fromEntries(t.roles.map((r) => [r.id, r]));
+  assert.deepEqual(Object.keys(by).sort(), ['admin', 'ceo', 'dev', 'night'], 'уволенный и почта (человек без токена) в табель не попадают');
+  assert.deepEqual([by.ceo.actions[7], by.ceo.total, by.ceo.active_hours, by.ceo.active_days], [2, 2, 1, 2]);
+  assert.deepEqual([by.dev.notes[9], by.dev.votes[9], by.dev.actions[9], by.dev.total], [1, 1, 2, 2], 'старая заметка вне периода не считается, голос считается');
+  assert.deepEqual([by.dev.wakes[9], by.dev.woken], [1, 1], 'запуск будильника — только удачный (sent), отложенный — нет');
+  assert.equal(by.night.actions[23], 1);
+  assert.equal(by.admin.actions[8], 1, 'Тёма тоже в табеле — по его заметкам');
+  assert.equal((await teamTime(env, 30, NOW)).roles.find((r) => r.id === 'dev').total, 3, 'за 30 дней видна и старая');
+  assert.equal((await teamTime(env, 99, NOW)).days, 7, 'чужой период — неделя');
+  const day = await teamTime(env, 1, NOW);
+  assert.equal(day.roles.find((r) => r.id === 'ceo').total, 1, 'за сутки — только сегодняшняя');
+});
+
+test('id time, depts и whois ролям не выдаются: это адреса API команды', { skip }, async () => {
+  const env = await freshEnv();
+  for (const id of ['time', 'depts', 'whois']) assert.equal((await hire(env, { id, name: `роль ${id}`, kind: 'worker', reports_to: 'ceo', mode: 'agent' }, 'тест')).status, 400, id);
+});
+
+const role = (id, actions, o = {}) => ({ id, name: id, kind: 'worker', state: 'active', mode: 'agent', has_token: true, last_seen_at: null, actions: Object.assign(Array(24).fill(0), actions), wakes: Array(24).fill(0), total: Object.values(actions).reduce((s, n) => s + n, 0), woken: 0, active_hours: Object.keys(actions).length, active_days: 1, ...o });
+
+test('модель: уровни как на GitHub, ночная смена — в конце, покрытие, пробелы через полночь, пик, кто на связи', () => {
+  assert.deepEqual([levelOf(0, 8), levelOf(1, 8), levelOf(2, 8), levelOf(5, 8), levelOf(8, 8), levelOf(3, 0)], [0, 1, 1, 3, 4, 0]);
+  assert.deepEqual(ranges((h) => h >= 22 || h < 2), [[22, 2]], 'через полночь — одним отрезком');
+  assert.deepEqual(ranges(() => true), [[0, 24]]);
+  const now = Date.parse('2026-11-25T09:30:00Z');
+  const m = timeModel({ days: 7, now_hour: 10, roles: [
+    role('night', { 23: 2, 0: 1 }),
+    role('morning', { 7: 4, 8: 8 }, { last_seen_at: new Date(now - 60_000).toISOString() }),
+    role('idle', {}, { has_token: false }),
+    role('day', { 8: 1, 12: 2 }, { last_seen_at: new Date(now - 3 * 3_600_000).toISOString() }),
+  ] }, now);
+  assert.deepEqual(m.rows.map((r) => r.id), ['morning', 'day', 'night', 'idle'], 'по первому рабочему часу от утра; без дел — в конце');
+  assert.deepEqual(m.rows[0].levels.slice(7, 9), [2, 4]);
+  assert.deepEqual([m.coverage[8], m.covered, m.peak, m.peak_n], [2, 5, 8, 2]);
+  assert.deepEqual(m.gaps, [[1, 7], [9, 12], [13, 23]]);
+  assert.deepEqual(m.live.map((r) => r.id), ['morning'], 'на связи — входила по токену последние 5 минут');
+  assert.deepEqual(m.rows.map((r) => r.status), ['на связи', 'вход 3 ч назад', 'входов по токену не было', 'без токена']);
+  const s = timeSummary(m);
+  assert.match(s, /за 7 дней: работали 3 из 4 ролей, 18 действий на доске/);
+  assert.match(s, /покрытие 5 из 24 ч \(никого: 01:00–07:00, 09:00–12:00, 13:00–23:00\); пик 08:00–09:00 — 2 роли; на связи: morning/);
+  assert.match(timeSummary(timeModel({ days: 1, roles: [] })), /за сутки: работали 0 из 0 ролей.*сейчас никто не на связи/);
+});
+
+test('разметка: чужое имя экранировано, без скриптов, периоды, текущий час, телефон — имя над строкой', () => {
+  const m = timeModel({ days: 30, now_hour: 9, roles: [role('x', { 9: 3 }, { name: '<b>злой</b><script>alert(1)</script>' })] });
+  const html = timeBody({ m });
+  assert.ok(!html.includes('<b>злой') && html.includes('&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;'), 'имя роли — только текстом');
+  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'без скриптов и обработчиков (CSP)');
+  assert.ok(html.includes('href="/admin/dashboard?view=time&amp;days=30" class="cur" aria-current="true">30 дней</a>') && html.includes('href="/admin/dashboard?view=time">7 дней</a>'));
+  assert.equal(html.split('class="ts-c l4 now"').length - 1, 1, 'самый яркий квадрат — в текущем часе, с рамкой');
+  assert.ok(html.includes('title="&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;alert(1)&lt;/script&gt; · 09:00–10:00: 3 действия"'));
+  assert.ok(html.includes('class="ts-n zero') && html.includes('сколько работало'), 'строка покрытия с пустыми часами');
+  assert.ok(TIME_CSS.includes('--c:12px') && /max-width:600px\)\{\.ts-card\{--c:11px;--g:2px\}\.ts-row\{grid-template-columns:repeat\(24,var\(--c\)\)\}\.ts-who\{grid-column:1\/-1;order:-1/.test(TIME_CSS), 'квадраты маленькие, как на GitHub; на телефоне имя над строкой');
+  assert.ok(timeBody({ m: timeModel({ roles: [] }) }).includes('В штате пока никого'));
+});
+
+test('вкладка «Время» и команда team_time: в навигации, только чтение, страница со своим CSP', async () => {
+  assert.deepEqual(VIEWS.map((v) => v[0]), ['board', 'staff', 'time', 'rules']);
+  const c = COMMANDS.find((x) => x.name === 'team_time');
+  assert.ok(c && c.scope === 'read' && c.input.properties.days.enum.join() === '1,7,30');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const p = new URL(String(u)).pathname;
+    if (p === '/api/team/time') return new Response(JSON.stringify({ days: 7, tz: 'Europe/Vienna', since: '', generated_at: '', now_hour: 10, roles: [role('dev', { 9: 2 })] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
+  };
+  try {
+    const url = new URL('https://daetotyoma.com/admin/dashboard?view=time');
+    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '');
+    const html = await res.text();
+    assert.equal(res.status, 200);
+    assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
+    assert.ok(html.includes('aria-current="page">Время</a>') && html.includes('class="ts-row" role="img" aria-label="dev: работала в 09:00–10:00"'));
+    globalThis.fetch = async () => new Response('x', { status: 503 });
+    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '')).text();
+    assert.ok(down.includes('Табель не получен'), 'воркер не ответил — сказано на самой странице');
+  } finally { globalThis.fetch = real; }
+});
