@@ -86,6 +86,16 @@ test('eventsFor: ответ в треде будит исполнителя и �
   assert.deepEqual(evs({ action: 'create', note: { ...ask, tags: ['для-admin'] }, actor: 'dev' }), [], 'Тёму не будят');
 });
 
+test('eventsFor: задача ответом в треде будит своего исполнителя, а не только участников корня (#110 → #111)', () => {
+  // ceo поставил задачу тимлиду, тимлид раскладывает её на работника ответом в треде
+  const root = task({ id: 110, assignee: 'lead-site', role: 'ceo' });
+  const sub = task({ id: 111, parent_id: 110, role: 'lead-site', assignee: 'dev', due: '2026-12-03' });
+  assert.deepEqual(evs({ action: 'create', note: sub, root, actor: 'lead-site' }), ['ceo:reply', 'dev:task_assigned'], 'работник получает задачу, ceo — ответ в своём треде');
+  const [first] = eventsFor({ action: 'create', note: sub, root, actor: 'lead-site' }, roles).filter((e) => e.role === 'dev');
+  assert.deepEqual([first.event, first.note], ['task_assigned', 111], 'сигнал указывает на саму задачу, а не на корень');
+  assert.deepEqual(evs({ action: 'create', note: { ...sub, assignee: 'plan' }, root, actor: 'lead-site' }), ['ceo:reply'], 'роль в плане и в ответе не будят');
+});
+
 test('wakeText: только указатели, текста заметок и вложенных инструкций нет', () => {
   const t = wakeText([{ role: 'dev', event: 'task_assigned', note: 42, from: 'lead-site' }, { role: 'dev', event: 'overdue', note: 40, from: null }]);
   assert.match(t, /#42 · https:\/\/daetotyoma\.com\/admin\/dashboard\/42 · от роли lead-site/);

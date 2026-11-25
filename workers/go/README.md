@@ -279,7 +279,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 `board_votes`, `team_roles`. Правила словами — `docs/TEAM.md`, устройство — `docs/BOARD.md`.
 
 - `GET /api/board?kind=&status=&assignee=&role=&tag=&archived=1|all&sort=new|top|active&since=&before=&limit=&all=1` — корневые
-  заметки (`parent=<id>` — ответы); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
+  заметки и все задачи, в том числе поставленные ответом в треде (`parent=<id>` — ответы); `GET /api/board/<id>` — тред. У заметки: `role`, `human`, `assignee`, `due`, `level`, `expect`,
   `metric`, `returns`, архивные поля.
 - `POST /api/board` JSON `{ text, kind, tags, parent, status, source, ref, actor_id, assignee, due, level, expect, metric, voter? }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли; без роли — 403, роль на паузе — 423, уволенная — 401. Задача без
@@ -289,7 +289,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
   `done → approved|rejected|doing`, `approved|rejected → open`; `doing`/`done` — исполнитель, `approved`/`rejected` — lead (задачи
   lead — ceo или поставивший их lead) или owner (`mayTransition`; воркер передаёт ему автора задачи как `poster`); `rejected` увеличивает `returns`. `POST /api/board/<id>/plan { assignee, due, level,
   expect, metric, actor_id }` — план (owner, lead, ceo, автор задачи; пустая строка очищает). `POST /api/board/<id>/vote { dir }`,
-  `POST /api/board/<id>/archive { archived, reason, actor_id }` (lead или owner), `POST /api/board/<id>/hide { hidden }`.
+  `POST /api/board/<id>/archive { archived, reason, actor_id }` (lead или owner; ответ отдельно — только задача), `POST /api/board/<id>/hide { hidden }`.
 - Лимиты (`LIMITS` в `board.mjs`): текст до 4000 символов, 60 заметок в час и 300 в сутки на голосующего без роли, 500 голосов в
   сутки, 3000 заметок в сутки на доску; у ролей (`agent:<id>`) личных лимитов нет.
 - **Команда** (`src/team.mjs`; правила подчинения — `shared/org.mjs`, списка отделов и схемы в коде нет): отделы — таблица `team_depts` (`GET /api/team/depts`, `POST /api/team/depts { id, name, note }`, `PATCH /api/team/depts/<id> { name, note, sort }`, `DELETE /api/team/depts/<id>` — только пустой), заводятся в «Штате» (новая база — без отделов); у роли `dept` (id отдела из базы, иначе 400), `phase` 1–3, `mode` (agent | human | mixed); состояние `planned` — в плане (без токена, задач не получает; начальником быть может), `POST /api/team/<id>/activate` — нанять из плана (сразу `active`, агенту токен один раз). `GET /api/team?days=30` — роли с числами по доске (сдано, принято, возвращено, повторно, очередь,
@@ -311,7 +311,7 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 
 | Событие на доске | Кого будят |
 | --- | --- |
-| поставили задачу, сменили исполнителя в `plan` | исполнителя |
+| поставили задачу (и ответом в треде), сменили исполнителя в `plan` | исполнителя |
 | `done` | приёмщика: начальника исполнителя (тимлид); задачи тимлида — поставивший его руководитель или ceo; задачи ceo — Тёму (его не будят); работник без руководителя от ceo — будят ceo, чтобы передал Тёме (принять такое сервер разрешает только руководителю или Тёме) |
 | `rejected`, переоткрыли | исполнителя |
 | `approved` | поставившего задачу |

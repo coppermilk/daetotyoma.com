@@ -176,7 +176,9 @@ export function tagClause(raw) {
   return TAG_RE.test(t) ? { tag: t, sql: "(',' || n.tags || ',') LIKE ? ESCAPE '\\'", arg: `%,${t.replace(/[\\%_]/g, "\\$&")},%` } : null;
 }
 
-/** Список заметок доски: корневые (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before.
+/** Список заметок доски: корневые и все задачи (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before.
+ *  Задача, поставленная ответом в треде (тимлид раскладывает задачу на работника), — такая же задача: она на доске-канбан и в очереди
+ *  исполнителя (assignee=…), её тред — корень (parent_id). Без этого её видел только тред, а очередь роли была пуста (#111, 25.11.2026).
  *  Убранное в архив в список не попадает: archived=1 — только архив, archived=all — всё вместе. */
 export async function listNotes(env, params) {
   const board = boardOf(params.get("board"));
@@ -185,7 +187,7 @@ export async function listNotes(env, params) {
   if (!moderation) where.push("n.hidden = 0");
   if (!all) where.push(`(n.ups - n.downs) > ${HIDE_BELOW}`);
   const parent = Number(params.get("parent")) || 0;
-  if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else where.push("n.parent_id IS NULL");
+  if (parent) { where.push("n.parent_id = ?"); args.push(parent); } else where.push("(n.parent_id IS NULL OR n.kind = 'task')");
   const archived = params.get("archived");
   if (!parent && archived !== "all") where.push(archived === "1" ? "n.archived_at IS NOT NULL" : "n.archived_at IS NULL");
   const kind = params.get("kind"), status = params.get("status");
@@ -381,11 +383,12 @@ export async function hide(env, id, body) {
   return { status: 200, body: { note: await getNote(env, id) } };
 }
 
-/** В архив с причиной или обратно. Уходит заметка целиком (корень треда): ничего не удаляется, тред по номеру открывается как раньше. */
+/** В архив с причиной или обратно. Уходит заметка целиком (корень треда) или задача — она на доске, даже если поставлена ответом в треде;
+ *  ничего не удаляется, тред по номеру открывается как раньше. */
 export async function archive(env, id, body, client) {
-  const cur = await env.DB.prepare("SELECT id, board, parent_id, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  const cur = await env.DB.prepare("SELECT id, board, parent_id, kind, hidden FROM board_notes WHERE id = ?").bind(id).first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
-  if (cur.parent_id) return { status: 400, body: { error: "В архив уходит заметка целиком: ответ отдельно не архивируется" } };
+  if (cur.parent_id && cur.kind !== "task") return { status: 400, body: { error: "В архив уходит заметка целиком: ответ отдельно не архивируется (кроме задачи)" } };
   const at = iso(Date.now());
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;

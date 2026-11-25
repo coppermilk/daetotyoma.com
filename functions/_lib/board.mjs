@@ -171,7 +171,9 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
   const current = "/admin/dashboard/";
   const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml">`;
   const n = thread.note;
-  const body = `<h1>${esc(b.title)} · #${n.id}</h1><p class="muted"><a href="${b.base}">← к доске</a></p>
+  // задача, поставленная ответом в треде: её обсуждение — в корне, туда же уходят ответы с этой страницы
+  const from = Number(n.parent_id) > 0 ? ` · поставлена в треде <a href="${b.base}/${Number(n.parent_id)}">#${Number(n.parent_id)}</a>` : "";
+  const body = `<h1>${esc(b.title)} · #${n.id}</h1><p class="muted"><a href="${b.base}">← к доске</a>${from}</p>
 ${noteCard(n, b, { thread: true, canArchive, roles, today })}
 ${thread.replies.length ? `<h2>${thread.replies.length} ${plural(thread.replies.length, "ответ", "ответа", "ответов")}</h2>${thread.replies.map((r) => noteCard(r, b, { inThread: true, roles, today })).join("")}` : ""}
 ${writeForm(b, { parent: n.id })}`;

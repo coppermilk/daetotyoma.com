@@ -113,7 +113,9 @@ export function eventsFor(ev, byId) {
   };
   const isTask = (x) => x?.kind === "task";
   if (action === "create") {
-    if (isTask(n) && !n.parent_id) add(n.assignee, "task_assigned");
+    // Задача будит исполнителя всегда, и когда её поставили ответом в треде: тимлид раскладывает задачу ceo на работника прямо в треде
+    // (#110 → #111, 25.11.2026), а раньше будился только корень — сигнал уходил поставившим корень, а работник спал до просрочки.
+    if (isTask(n)) add(n.assignee, "task_assigned");
     if (n.parent_id && root) {
       if (isTask(root)) {
         if (actor && actor === root.assignee) { add(root.role, "reply", root); add(acceptorOf(byId, root), "reply", root); }

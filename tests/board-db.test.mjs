@@ -83,6 +83,29 @@ test('список: фильтр по целому тегу на настоящ�
   assert.deepEqual(await ids(env, { tag: 'для_тёмы' }), [c.id], '«_» в теге — буква, а не маска');
 });
 
+test('задача ответом в треде: на доске, в очереди исполнителя и уходит в архив отдельно (#110 → #111)', { skip }, async () => {
+  const env = await freshEnv();
+  const root = await createNote(env, { board: 'admin', actor_id: 'ceo', text: 'задача тимлиду', kind: 'task', assignee: 'director', due: FUTURE, expect: 'готово', metric: 'м · 1 · 2', estimate: '2 прогона' }, { ...DIRECTOR, voter: 'agent:ceo' });
+  assert.equal(root.status, 201, root.body.error);
+  const sub = await post(env, { text: 'раскладка на работника', kind: 'task', parent: root.body.note.id });
+  const note = await post(env, { text: 'принял, в работе', kind: 'report', parent: root.body.note.id });
+  assert.equal(sub.parent_id, root.body.note.id, 'задача-ответ остаётся в треде');
+  assert.deepEqual(await ids(env, { kind: 'task' }), [root.body.note.id, sub.id], 'задача-ответ — на доске рядом с корнем');
+  assert.deepEqual(await ids(env, { assignee: 'marketer' }), [sub.id], 'и в очереди исполнителя');
+  assert.deepEqual(await ids(env, {}), [root.body.note.id, sub.id], 'обычный ответ в список не выходит, задача — выходит');
+  assert.ok(!(await ids(env, {})).includes(note.id));
+  const t = await thread(env, root.body.note.id, new URLSearchParams({ board: 'admin' }));
+  assert.deepEqual(t.replies.map((r) => r.id), [sub.id, note.id], 'в треде — по порядку, как раньше');
+
+  const st = await setStatus(env, sub.id, { status: 'doing', board: 'admin', actor_id: 'marketer' }, AGENT);
+  assert.equal(st.status, 200, st.body.error);
+  assert.equal((await archive(env, note.id, { reason: 'дубль', board: 'admin', actor_id: 'director' }, DIRECTOR)).status, 400, 'обычный ответ отдельно не архивируется');
+  const a = await archive(env, sub.id, { reason: 'не нужна', board: 'admin', actor_id: 'director' }, DIRECTOR);
+  assert.deepEqual([a.status, a.body.note?.archived], [200, true], 'задача-ответ архивируется сама');
+  assert.deepEqual(await ids(env, { kind: 'task' }), [root.body.note.id]);
+  assert.deepEqual(await ids(env, { kind: 'task', archived: '1' }), [sub.id], 'и видна в архиве');
+});
+
 test('архив: с причиной уходит из списка, тред открыт, обратно возвращается', { skip }, async () => {
   const env = await freshEnv();
   const old = await post(env, { text: 'старая формулировка задачи', kind: 'task' });
