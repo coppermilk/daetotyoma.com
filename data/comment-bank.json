@@ -5,8 +5,8 @@
   "frame": "объясни тёме 🤔 {q} — лучшее объяснение закреплю",
   "repeat_days": 30,
   "enabled": {
-    "youtube": false,
-    "instagram": false
+    "youtube": true,
+    "instagram": true
   },
   "questions": [
     { "n": 1, "q": "что тут вообще произошло?" },

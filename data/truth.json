@@ -2,34 +2,34 @@
  "as_of": "2026-11-25T03:00:51.198Z",
  "stale": false,
  "followers": {
-  "total": 32426,
+  "total": 32427,
   "by": {
    "tiktok": 18982,
    "youtube": 10900,
-   "instagram": 964,
+   "instagram": 965,
    "pinterest": 1293,
    "telegram": 287
   }
  },
  "views": {
-  "all_time": 11376927,
+  "all_time": 11378132,
   "by": {
    "tiktok": 9414210,
    "youtube": 1127570,
-   "instagram": 835147
+   "instagram": 836352
   },
-  "year": 6662263,
+  "year": 6663461,
   "year_by": {
    "tiktok": 5235004,
    "youtube": 600652,
-   "instagram": 826607,
+   "instagram": 827805,
    "pinterest": 0
   }
  },
  "engagement_year": {
-  "likes": 749721,
-  "shares": 91032,
-  "comments": 4814,
+  "likes": 749833,
+  "shares": 91046,
+  "comments": 4816,
   "videos": 286
  },
  "videos": {
@@ -124,7 +124,7 @@
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-11-25T03:01:11.435Z",
+   "fetched_at": "2026-11-25T11:06:23.354Z",
    "items": 161
   },
   {
