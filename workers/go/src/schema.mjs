@@ -41,6 +41,18 @@ export const LATE_COLUMNS = {
 /** Индексы на поздних колонках: создаются после ALTER, иначе на старой базе CREATE INDEX упал бы раньше, чем колонка появилась. */
 export const LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)", ...BOARD_LATE_INDEXES];
 
+/** Отпечаток текста схемы: FNV-1a по JSON + длина. Нужен, чтобы не гонять миграцию на каждом холодном старте воркера, когда база уже
+ *  на этой схеме. Считается из самих определений, поэтому меняется сам, когда меняются они, — помнить о нём руками не нужно. */
+export function fingerprint(parts) {
+  const text = JSON.stringify(parts);
+  let h = 0x811c9dc5;
+  for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+  return `${h.toString(16).padStart(8, "0")}-${text.length}`;
+}
+/** Всё, что migrate() делает с таблицами: таблицы и индексы, поздние колонки, их индексы, правки данных. */
+export const SCHEMA_VERSION = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
+const VERSION_KEY = "schema:version"; // строка таблицы meta (она создаётся в SCHEMA, traffic.mjs)
+
 const DUPLICATE_COLUMN = /duplicate column name/i;
 
 /** Добавить колонку, если её нет. «Уже есть» — норма (новая база); любая другая ошибка — сломанная миграция, она падает с контекстом. */
@@ -53,12 +65,30 @@ export async function addColumn(db, table, column) {
   }
 }
 
-/** Привести базу к схеме: таблицы и индексы, поздние колонки, их индексы, правки данных, начальный состав. Повторяемо. */
+/** База уже на этой схеме? Нет таблицы meta (самая старая база) или записи с нужным отпечатком — нет. Любая другая ошибка (сбой D1) идёт
+ *  наверх: полная миграция на больной базе только добавила бы ей запросов. */
+async function schemaCurrent(db) {
+  try {
+    const row = await db.prepare("SELECT v FROM meta WHERE k = ?").bind(VERSION_KEY).first();
+    return row?.v === SCHEMA_VERSION;
+  } catch (err) {
+    if (/no such table/i.test(String(err?.message))) return false;
+    throw err;
+  }
+}
+
+/** Привести базу к схеме: таблицы и индексы, поздние колонки, их индексы, правки данных, начальный состав. Повторяемо.
+ *  Таблицы, колонки, индексы и правки (всё, что в SCHEMA_VERSION) идут только пока база не на этой версии: иначе каждый холодный старт
+ *  воркера гонял бы ~40 запросов, из них 37 заведомо падают с «duplicate column». Проверки данных идут всегда — по запросу на каждую. */
 export async function migrate(env) {
-  await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
-  for (const [table, columns] of Object.entries(LATE_COLUMNS)) for (const column of columns) await addColumn(env.DB, table, column);
-  for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
-  for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
+  if (!(await schemaCurrent(env.DB))) {
+    await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+    for (const [table, columns] of Object.entries(LATE_COLUMNS)) for (const column of columns) await addColumn(env.DB, table, column);
+    for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
+    for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
+    // последним: сорвалось на полпути — отпечатка нет, и следующий запуск начнёт заново
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(VERSION_KEY, SCHEMA_VERSION).run();
+  }
   await backfillTaskNo(env.DB); // номера задач №N (#384): старым задачам — по порядку, без дыр; потом — пусто
   await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
 }

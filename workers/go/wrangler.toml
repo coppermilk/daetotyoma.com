@@ -57,3 +57,19 @@ database_name = "daetotyoma-go"
 database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
 
 # Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).
+
+# Логи и «Issues» (Cloudflare → воркер → Observability): без них при сбое остаётся только «код 1101» без текста ошибки. Включены в панели
+# 25.11.2026; блок здесь, чтобы деплой из git их не сбрасывал (тест tests/go-migrate-fast.test.mjs держит его). Traces выключены.
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true
+
+[observability.issue_detection]
+enabled = true
