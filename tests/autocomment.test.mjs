@@ -12,19 +12,20 @@ const iso = (ms) => new Date(ms).toISOString();
 const video = (id, hoursAgo = 1) => ({ id, published_at: iso(NOW - hoursAgo * 3600_000), url: `https://www.youtube.com/shorts/${id}` });
 const on = { ...BANK, enabled: { youtube: true, instagram: true } };
 
-test('банк: утверждённые 38 вопросов из #112 без 20 и 33, номера уникальны, публикация выключена в обеих сетях', () => {
+test('банк: утверждённые 38 вопросов из #112 без 20 и 33, номера уникальны, публикация включена в обеих сетях (ок Тёмы, #296, #300)', () => {
   const ns = BANK.questions.map((x) => x.n);
   assert.equal(ns.length, 38);
   assert.equal(new Set(ns).size, 38);
   assert.ok(!ns.includes(20) && !ns.includes(33));
-  assert.deepEqual(BANK.enabled, { youtube: false, instagram: false });
+  assert.deepEqual(BANK.enabled, { youtube: true, instagram: true });
   assert.equal(BANK.repeat_days, 30);
   assert.match(BANK.frame, /^объясни тёме 🤔 \{q\} — лучшее объяснение закреплю$/);
   assert.equal(commentText(BANK, BANK.questions[0]), 'объясни тёме 🤔 что тут вообще произошло? — лучшее объяснение закреплю');
 });
 
 test('выключенный флаг → пробный режим, ничего не публикуется (даже с правом)', () => {
-  const d = decide({ network: 'youtube', bank: BANK, video: video('a'), canComment: true, now: NOW });
+  const off = { ...BANK, enabled: { youtube: false, instagram: false } };
+  const d = decide({ network: 'youtube', bank: off, video: video('a'), canComment: true, now: NOW });
   assert.equal(d.action, 'dry-run');
   assert.match(d.reason, /enabled\.youtube = false/);
   assert.equal(d.question.n, 1);
