@@ -113,3 +113,14 @@ test('две истории итога сливаются по времени: �
   assert.equal(readReports(merged).packages.get('1-a').mode, 'on');
   assert.equal(readReports(mergeReportHistory([], [])).reported_at, null);
 });
+
+test('tgedit: воркер без /api/inbox (окно между деплоями) не роняет команду — итог берётся из отчётов версий', { skip }, async () => {
+  const { pages, go } = await stack();
+  const noInbox = async (req) => (new URL(req.url).pathname.startsWith('/api/inbox') ? new Response('{"error":"not found"}', { status: 404 }) : go(req));
+  await withGo(noInbox, async () => {
+    const { run, context } = await import('../functions/_lib/commands.mjs');
+    const t = await run('tgedit', context(pages, new Request('https://daetotyoma.com/admin/api/tgedit')));
+    assert.equal(t.ok, true, t.error);
+    assert.equal(t.data.feed.packages.length, 1);
+  });
+});

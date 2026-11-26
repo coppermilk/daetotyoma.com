@@ -278,8 +278,9 @@ export const COMMANDS = [
       const [feed, r, m] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`), ctx.callGo(`/api/inbox/${REPORT_KIND}?limit=50`)]);
       if (!feed) return fail("фид /tgedit.json сборки не прочитан");
       if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
-      if (!m.ok) return fail(workerProblem(m, GO_NAME), { feed });
-      return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], m.data?.history || []))));
+      // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
+      const inbox = m.ok ? m.data?.history || [] : [];
+      return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
     },
     summary: (d) => `ждут движка ${d.feed.packages.length} пакетов; выполнено правок ${d.archive.length}, пропущено ${d.skipped.length}${d.lost ? `; итог потерян: ${d.lost}` : ""}${d.reported_at ? ` (итог движка от ${d.reported_at})` : " (итога движка ещё не было)"}`,
   },
