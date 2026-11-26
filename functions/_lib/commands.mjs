@@ -481,7 +481,7 @@ export const COMMANDS = [
   },
   {
     name: "telegram", title: "Telegram", scope: "read",
-    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
+    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами, реакциями (reactions: total, paid — платные звёздами, by — по эмодзи) и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
     input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 1000, default: 50, description: "Сколько последних постов отдать" }, links: { type: "boolean", default: false, description: "Только посты с нетрекабельными ссылками" } } },
     run: (ctx, input = {}) => ctx.callSocial("/telegram/feed.json").then((r) => {
       if (!(r.ok && r.data)) return r.status === 404 ? fail("Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)") : fromSocial(r);

@@ -103,7 +103,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
   (Meta снимает метрики без предупреждения).
 - **Telegram без входа**: `tgFeed` читает `TELEGRAM_PAGES` страниц `t.me/s/<канал>` (по умолчанию 10 ≈ 200 постов; подписчики, посты с
   просмотрами, старее — по `data-before` ссылки «ещё»); разбор — `parseTelegramPage` в `src/lib.mjs`, тот же у `scripts/telegram.mjs`
-  сайта, тест — `tests/telegram.test.mjs` на снимке страницы; для тестов адрес подменяется `TELEGRAM_BASE`. У поста полный `text`
+  сайта, тест — `tests/telegram.test.mjs` на снимке страницы; реакции поста — `parseTgReactions` в том же проходе (`reactions: { total, paid, by: [{ emoji, count, custom_emoji_id? }] }`, платные — в `paid` и `total`, без блока — нули), тест — `tests/telegram-reactions.test.mjs`; для тестов адрес подменяется `TELEGRAM_BASE`. У поста полный `text`
   (без тегов), `html` (только `a[href] b i u s code pre blockquote br`, никаких onclick/style — в страницы вставлять лишь
   экранированным) и `links`: `{ href, text, kind: text | preview | button, short }`, где `short` — ссылка ведёт на домен ссылок
   (`LINK_DOMAIN` в `shared/site.mjs`, `daetotyoma.com`) или его поддомен, то есть уже трекабельная. Упоминания `@имя` и хештеги в `links` не попадают.

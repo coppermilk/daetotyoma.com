@@ -253,7 +253,27 @@ export function tgRich(fragment, { linkDomain = "daetotyoma.com" } = {}) {
   return { text, html, links };
 }
 
-/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, text/html/links, фото, видео, просмотры как на странице) и адрес
+/** Реакции поста из блока tgme_widget_message_reactions: { total, paid, by: [{ emoji, count, custom_emoji_id? }] }. Платные
+ *  (tgme_reaction_paid, звёзды) — в paid и в total, в by не идут; кастомная реакция — с custom_emoji_id (символ-заменитель в emoji).
+ *  Нет блока — нули, а не null: «реакций нет» тоже ответ. Счётчики «1.2K» — через tgNumber. */
+export function parseTgReactions(block) {
+  const out = { total: 0, paid: 0, by: [] };
+  const box = String(block ?? "").match(/<div class="tgme_widget_message_reactions[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+  if (!box) return out;
+  for (const m of box.matchAll(/<span class="(tgme_reaction\b[^"]*)"[^>]*>([\s\S]*?)<\/span>(?=\s*(?:<span class="tgme_reaction|$))/g)) {
+    const inner = m[2];
+    const count = tgNumber(stripTags(inner.replace(/<b>[\s\S]*?<\/b>/g, "")));
+    if (count == null) continue;
+    out.total += count;
+    if (/\btgme_reaction_paid\b/.test(m[1])) { out.paid += count; continue; }
+    const id = inner.match(/\b(?:data-custom-emoji-id|emoji-id)="(\d+)"/)?.[1];
+    const emoji = decodeEntities(stripTags(inner.match(/<b>([\s\S]*?)<\/b>/)?.[1] ?? "")).trim();
+    out.by.push(id ? { emoji, count, custom_emoji_id: id } : { emoji, count });
+  }
+  return out;
+}
+
+/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, text/html/links, фото, видео, просмотры как на странице, реакции — parseTgReactions) и адрес
  *  страницы «ещё» (постарее). Та же логика у scripts/telegram.mjs сайта (он импортирует эту функцию). opts.linkDomain — домен
  *  коротких ссылок для флага short. */
 export function parseTelegramPage(html, channel, opts = {}) {
@@ -282,7 +302,8 @@ export function parseTelegramPage(html, channel, opts = {}) {
     const photos = [...block.matchAll(/tgme_widget_message_photo_wrap[^>]*style="[^"]*background-image:url\('([^']+)'\)/g)].map((p) => p[1]);
     const video = /tgme_widget_message_video/.test(block);
     const views = block.match(/<span class="tgme_widget_message_views">([^<]+)<\/span>/)?.[1] ?? "";
-    posts.push({ id, date, text, html: rich, links, photos, video, views, url: `https://t.me/${channel}/${id}` });
+    const reactions = parseTgReactions(block);
+    posts.push({ id, date, text, html: rich, links, photos, video, views, reactions, url: `https://t.me/${channel}/${id}` });
   }
   // «Ещё» (постарее): на странице t.me надёжен только data-before — href у этой ссылки бывает и до class, и после, и без него
   const before = html.match(/tme_messages_more[^>]*data-before="(\d+)"/)?.[1] ?? html.match(/data-before="(\d+)"[^>]*tme_messages_more/)?.[1];
