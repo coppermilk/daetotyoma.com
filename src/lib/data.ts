@@ -14,8 +14,9 @@ import subtitlesJson from '../../data/subtitles/index.json';
 export interface Video { playlist: string; title: string; tiktok_id: string; url: string; embed: string }
 
 export const videos: Video[] = videosJson.videos;
-/** Ролик-пример «Продукт в скетче» на «Коллаборациях»: id по сетям, без цифр (просмотры — truth.videos.collabs). */
-export interface CollabVideo { title: string; tiktok_id: string; youtube_id?: string; instagram_id?: string }
+/** Ролик-пример «Продукт в скетче» на «Коллаборациях»: ключ скетча «название|день» (src/lib/best.ts → sketchRef), без id сетей
+ *  и цифр — сеть, плеер и просмотры выбирает сборка (truth.videos.collabs). */
+export interface CollabVideo { title: string; sketch: string }
 export const collabVideos: CollabVideo[] = videosJson.collabs ?? [];
 export const playlistSizes: Record<string, number> = videosJson.playlists_size;
 export const audience = audienceJson;

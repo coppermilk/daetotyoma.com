@@ -56,9 +56,11 @@ if (!F.total) {
   has(collabs, `have ${fmtStatEn(F.total)} followers`, "collabs (In English)");
   // Форматы на странице — те же, что в медиаките (общий модуль src/lib/mediakit.ts)
   for (const f of kit?.formats ?? []) has(collabs, f.title, "collabs (Форматы)");
-  // «Продукт в скетче»: подпись каждого ролика — просмотры суммарно по сетям из truth.videos.collabs
+  // «Продукт в скетче»: плеер — копия, выбранная bestCopy (truth.videos.collabs → embed), подпись — просмотры суммарно по сетям;
+  // скетч без плеера на страницу не выходит
   for (const [id, c] of Object.entries(truth.videos.collabs ?? {})) {
-    if (c.views != null) has(collabs, `${fmtStat(c.views)} просмотров`, `collabs (Продукт в скетче ${id})`);
+    if (c.embed) has(collabs, `src="${c.embed.replace(/&/g, "&amp;")}`, `collabs (плеер ${c.net} в Продукте в скетче ${id})`);
+    if (c.embed && c.views != null) has(collabs, `${fmtStat(c.views)} просмотров`, `collabs (Продукт в скетче ${id})`);
     must(Object.values(c.by ?? {}).reduce((s, n) => s + n, 0) === (c.views ?? 0) || !Object.keys(c.by ?? {}).length, "truth.json videos.collabs", `${id}: сумма по сетям ≠ views`);
   }
   const hunger = truth.videos.featured?.["7634568393722498326"];

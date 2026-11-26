@@ -35,9 +35,12 @@ const stats4 = has
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
 const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
-// «Продукт в скетче» (задача №121, просьба Тёмы): ролики — data/videos.json → collabs, нативный плеер TikTok
-// (Player.astro); подпись — название и просмотры суммарно по сетям из истины (truth.videos.collabs).
-const productVideos = collabVideos.map((v) => ({ ...v, views: truth.videos.collabs?.[v.tiktok_id]?.views ?? null }));
+// «Продукт в скетче» (задачи №121, №167, просьба Тёмы): скетчи — data/videos.json → collabs (ключ скетча); плеер — копия с
+// наибольшими просмотрами, та же функция, что у «Контента» (src/lib/best.ts → bestCopy), нативный плеер сети (Player.astro);
+// подпись — название и просмотры суммарно по сетям из истины (truth.videos.collabs). Без плеера скетч не показываем.
+const productVideos = collabVideos
+  .map((v) => ({ ...v, ...truth.videos.collabs?.[v.sketch], title: v.title }))
+  .filter((v): v is typeof v & { embed: string; net: string } => !!v.embed && !!v.net);
 // «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
 // Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation
 // декодирует адрес обратно в mailto: до клика (проверено в #132).
@@ -88,7 +91,7 @@ const stats3 = [
       <div class="product">
         {productVideos.map((v) => (
           <figure class="sketch">
-            <Player src={`https://www.tiktok.com/player/v1/${v.tiktok_id}?rel=0`} title={`TikTok: ${v.title}`} />
+            <Player src={v.embed} title={`${NETWORKS[v.net as keyof typeof NETWORKS]?.name ?? v.net}: ${v.title}`} />
             <figcaption><b>{v.title}</b>{v.views != null && <span>{fmtStat(v.views)} просмотров</span>}</figcaption>
           </figure>
         ))}
@@ -129,7 +132,7 @@ const stats3 = [
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
   .formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; max-width: 1000px; width: 100%; margin: 0 auto; }
-  .product { display: grid; grid-template-columns: repeat(2, minmax(0, 325px)); justify-content: center; gap: 36px 40px; }
+  .product { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 325px)); justify-content: center; gap: 36px 40px; }
   .sketch { display: flex; flex-direction: column; gap: 12px; margin: 0; width: 100%; max-width: 325px; justify-self: center; }
   .sketch figcaption { display: flex; flex-direction: column; gap: 4px; text-align: center; color: var(--body); overflow-wrap: anywhere; }
   .sketch figcaption b { font-size: 17px; }

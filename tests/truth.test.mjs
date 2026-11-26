@@ -62,16 +62,16 @@ test('просмотры скетча суммарно по сетям: TikTok �
   assert.deepEqual(sketchViews({ tiktok: '1' }, { tiktok: null }), { total: null, by: {} }, 'нигде нет — null, не ноль');
 });
 
-test('структура: ролики «Продукт в скетче» — id по сетям в data/videos.json без цифр, на странице — из truth', () => {
+test('структура: ролики «Продукт в скетче» — ключ скетча в data/videos.json без id сетей и цифр, на странице — из truth', () => {
   const videos = JSON.parse(fs.readFileSync(new URL('../data/videos.json', import.meta.url), 'utf8'));
   assert.ok(Array.isArray(videos.collabs) && videos.collabs.length >= 1);
   for (const v of videos.collabs) {
-    assert.match(v.tiktok_id, /^\d{15,20}$/);
-    assert.ok(!('views' in v), 'просмотры не хранятся в данных');
+    assert.match(v.sketch, /^.+\|\d{4}-\d{2}-\d{2}$/, 'ключ скетча «название|день» (src/lib/best.ts → sketchRef)');
+    assert.ok(!('views' in v) && !('tiktok_id' in v), 'ни просмотров, ни id сети в данных: копию выбирает bestCopy');
   }
   const page = fs.readFileSync(new URL('../src/pages/collabs.astro', import.meta.url), 'utf8');
   assert.match(page, /truth\.videos\.collabs/);
-  assert.match(page, /<Player /, 'только Player.astro: нативный плеер сети');
+  assert.match(page, /<Player src=\{v\.embed\}/, 'только Player.astro: нативный плеер выбранной сети');
   assert.ok(!/<iframe/.test(page));
 });
 

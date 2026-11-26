@@ -1,0 +1,637 @@
+{
+ "set": "core by @da_eto_tyoma",
+ "source": "файл Тёмы 26.11.2026 (доска, задача №174)",
+ "count": 69,
+ "fields": {
+  "n": "номер в наборе",
+  "id": "custom_emoji_id",
+  "fallback": "глиф для клиентов без премиума (назначен автором набора произвольно — смысл не по нему)",
+  "name_ru": "что нарисовано",
+  "best_use": "когда ставить",
+  "tone": "тон из правил набора или null, если правила его не называют",
+  "category": "категория набора; в файле Тёмы по эмодзи не размечена — null"
+ },
+ "emoji": [
+  {
+   "n": 1,
+   "id": "5350278023763486068",
+   "fallback": "❣",
+   "name_ru": "Человек в маске (круг)",
+   "best_use": "Интрига",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 2,
+   "id": "5350506017807428551",
+   "fallback": "❤️",
+   "name_ru": "Человек в маске (квадрат)",
+   "best_use": "То же",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 3,
+   "id": "5413397065008981625",
+   "fallback": "🤭",
+   "name_ru": "Щенок хихикает",
+   "best_use": "Мягкий смех",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 4,
+   "id": "5413842126700060975",
+   "fallback": "🤍",
+   "name_ru": "Кремовое сердце на ладони",
+   "best_use": "Признание в тёплых чувствах",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 5,
+   "id": "5413441397661409586",
+   "fallback": "🐰",
+   "name_ru": "Сердце с обнимающимися кроликами",
+   "best_use": "Объятия",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 6,
+   "id": "5458580949891589643",
+   "fallback": "🤩",
+   "name_ru": "Сердце и смущённое личико",
+   "best_use": "Ответ на комплимент",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 7,
+   "id": "5461051092957700947",
+   "fallback": "🤝",
+   "name_ru": "Сердце с рукопожатием",
+   "best_use": "Договорённость",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 8,
+   "id": "5461072816902285831",
+   "fallback": "🤩",
+   "name_ru": "Жемчужное сердце",
+   "best_use": "Универсальное тёплое завершение сообщения",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 9,
+   "id": "5458670315276116087",
+   "fallback": "🤍",
+   "name_ru": "Белое сердце на ладони",
+   "best_use": "Забота",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 10,
+   "id": "5458472746780502747",
+   "fallback": "🤩",
+   "name_ru": "Сердце, которое бережно держат",
+   "best_use": "Бережность",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 11,
+   "id": "5458884526770005216",
+   "fallback": "🤍",
+   "name_ru": "Сердце и ручка",
+   "best_use": "Письма",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 12,
+   "id": "5460719040446112893",
+   "fallback": "💔",
+   "name_ru": "Разбитое сердце",
+   "best_use": "Грусть",
+   "tone": "sad",
+   "category": null
+  },
+  {
+   "n": 13,
+   "id": "5413562666063011740",
+   "fallback": "🤲",
+   "name_ru": "Ладони со вспышкой",
+   "best_use": "Браво",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 14,
+   "id": "5411480594766930183",
+   "fallback": "⤵️",
+   "name_ru": "Закрученная стрелка вниз",
+   "best_use": "Указание на ссылку",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 15,
+   "id": "5413654578363147718",
+   "fallback": "📤",
+   "name_ru": "Бежевая метка локации",
+   "best_use": "Адрес",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 16,
+   "id": "5411144114144060909",
+   "fallback": "📜",
+   "name_ru": "Календарь с галочкой",
+   "best_use": "Дата события",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 17,
+   "id": "5413389329772882840",
+   "fallback": "📡",
+   "name_ru": "Тонкие искорки",
+   "best_use": "Лёгкий декор у заголовков",
+   "tone": "decor",
+   "category": null
+  },
+  {
+   "n": 18,
+   "id": "5413534783135328121",
+   "fallback": "🪽",
+   "name_ru": "Самолёт",
+   "best_use": "Поездка",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 19,
+   "id": "5413520944750699320",
+   "fallback": "😈",
+   "name_ru": "Босс в чёрном (Дьявол носит Prada)",
+   "best_use": "Холодное «это всё»",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 20,
+   "id": "5411456122043279250",
+   "fallback": "⚜️",
+   "name_ru": "Мрачный персонаж в чёрном (Снегг)",
+   "best_use": "Сарказм",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 21,
+   "id": "5411094739200024561",
+   "fallback": "🌟",
+   "name_ru": "Золотые блёстки-звёзды",
+   "best_use": "Праздник",
+   "tone": "decor",
+   "category": null
+  },
+  {
+   "n": 22,
+   "id": "5411262178500059433",
+   "fallback": "🤩",
+   "name_ru": "Двойная шеврон-стрелка »",
+   "best_use": "Маркер пункта списка",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 23,
+   "id": "5413855058846591572",
+   "fallback": "👁‍🗨",
+   "name_ru": "P.S",
+   "best_use": "Постскриптум в конце поста или сообщения",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 24,
+   "id": "5411491272055627986",
+   "fallback": "⬇️",
+   "name_ru": "Розовая стрелка вниз",
+   "best_use": "Призыв перейти по ссылке или нажать кнопку ниже",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 25,
+   "id": "5413360514837294426",
+   "fallback": "📓",
+   "name_ru": "Логотип Instagram",
+   "best_use": "Упоминание Instagram",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 26,
+   "id": "5413417191225730755",
+   "fallback": "🤩",
+   "name_ru": "Логотип TikTok",
+   "best_use": "Упоминание TikTok",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 27,
+   "id": "5411591928909176934",
+   "fallback": "📕",
+   "name_ru": "Логотип YouTube",
+   "best_use": "Упоминание YouTube",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 28,
+   "id": "5413801882856500991",
+   "fallback": "🤩",
+   "name_ru": "Логотип Pinterest",
+   "best_use": "Упоминание Pinterest",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 29,
+   "id": "5413747010354323321",
+   "fallback": "🐈",
+   "name_ru": "Котёнок стоит на задних лапках",
+   "best_use": "Милая просьба",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 30,
+   "id": "5411498427471143544",
+   "fallback": "🤩",
+   "name_ru": "Рыжий кот-чертёнок с молитвенными руками",
+   "best_use": "Просьба с подвохом",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 31,
+   "id": "5413789513350685479",
+   "fallback": "🤩",
+   "name_ru": "Кот с пустым взглядом",
+   "best_use": "Неловкая тишина",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 32,
+   "id": "5413369766196848984",
+   "fallback": "🤩",
+   "name_ru": "Кот с жёлтой ладонью у мордочки",
+   "best_use": "Неловкость",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 33,
+   "id": "5413808716149467908",
+   "fallback": "🤩",
+   "name_ru": "Хомяк с розой",
+   "best_use": "Комплимент",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 34,
+   "id": "5413476955695656097",
+   "fallback": "🎀",
+   "name_ru": "Пушистая кошка с бантиком",
+   "best_use": "Милота",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 35,
+   "id": "5413511100685658345",
+   "fallback": "🐱",
+   "name_ru": "Кот-ангел",
+   "best_use": "«Я ни при чём»",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 36,
+   "id": "5411601227513372931",
+   "fallback": "🎮",
+   "name_ru": "Щенок с игровой консолью",
+   "best_use": "Игры",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 37,
+   "id": "5413883646148912907",
+   "fallback": "🐰",
+   "name_ru": "Кролик крупным планом",
+   "best_use": "Пристальный взгляд",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 38,
+   "id": "5413583732877598843",
+   "fallback": "😛",
+   "name_ru": "Белый кот с высунутым языком",
+   "best_use": "Дразнилка",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 39,
+   "id": "5413607647255504180",
+   "fallback": "🤩",
+   "name_ru": "Котёнок с большими глазами",
+   "best_use": "Невинный взгляд",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 40,
+   "id": "5413333370643981198",
+   "fallback": "🤩",
+   "name_ru": "Кот с бумагой",
+   "best_use": "Читаю новости",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 41,
+   "id": "5413742303070168248",
+   "fallback": "🤩",
+   "name_ru": "Кот-хакер «OKAK»",
+   "best_use": "Ироничное «окак»",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 42,
+   "id": "5411473808718601558",
+   "fallback": "🤩",
+   "name_ru": "Маленький стоящий зверёк",
+   "best_use": "Ожидание",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 43,
+   "id": "5413410581271061413",
+   "fallback": "😎",
+   "name_ru": "Кот в солнечных очках",
+   "best_use": "Уверенность",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 44,
+   "id": "5413353836163146946",
+   "fallback": "🥲",
+   "name_ru": "Плачущий хомяк с розой",
+   "best_use": "Трогательная грусть",
+   "tone": "sad",
+   "category": null
+  },
+  {
+   "n": 45,
+   "id": "5411280187297931169",
+   "fallback": "🤩",
+   "name_ru": "Кот в очках с iPhone",
+   "best_use": "Телефон",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 46,
+   "id": "5411477429376035850",
+   "fallback": "☺️",
+   "name_ru": "Кот с румянцем",
+   "best_use": "Смущение",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 47,
+   "id": "5413485442551031270",
+   "fallback": "📚",
+   "name_ru": "Рука с электронной книгой",
+   "best_use": "Чтение",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 48,
+   "id": "5413756540886754414",
+   "fallback": "🦋",
+   "name_ru": "Голубая бабочка",
+   "best_use": "Мечтательное настроение",
+   "tone": "decor",
+   "category": null
+  },
+  {
+   "n": 49,
+   "id": "5411611771658085309",
+   "fallback": "🗡",
+   "name_ru": "Зелёный световой меч",
+   "best_use": "Фандом «Звёздных войн»",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 50,
+   "id": "5411600755066968790",
+   "fallback": "🗡",
+   "name_ru": "Красный световой меч",
+   "best_use": "Тёмная сторона",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 51,
+   "id": "5413595874750148652",
+   "fallback": "💬",
+   "name_ru": "Красные речевые облачка",
+   "best_use": "Приглашение к обсуждению",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 52,
+   "id": "5411431249887670112",
+   "fallback": "📍",
+   "name_ru": "Красная метка на карте",
+   "best_use": "Конкретная точка на карте",
+   "tone": "functional",
+   "category": null
+  },
+  {
+   "n": 53,
+   "id": "5413525682099627661",
+   "fallback": "💔",
+   "name_ru": "Chanel, золотой круг",
+   "best_use": "Упоминание Chanel",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 54,
+   "id": "5413787855493311811",
+   "fallback": "👕",
+   "name_ru": "Louis Vuitton",
+   "best_use": "Упоминание Louis Vuitton",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 55,
+   "id": "5411133449740262948",
+   "fallback": "👕",
+   "name_ru": "Chanel, белый монохром",
+   "best_use": "Минималистичный Chanel",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 56,
+   "id": "5460785663978810377",
+   "fallback": "🤩",
+   "name_ru": "Тянущиеся руки",
+   "best_use": "Близость",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 57,
+   "id": "5467826000140216585",
+   "fallback": "😁",
+   "name_ru": "Смеющийся пёс",
+   "best_use": "Хохот",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 58,
+   "id": "5469994692336723547",
+   "fallback": "☺️",
+   "name_ru": "Зверёк с поднятыми руками",
+   "best_use": "Радость",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 59,
+   "id": "5469997728878603330",
+   "fallback": "🐰",
+   "name_ru": "Коричневый кролик (силуэт)",
+   "best_use": "Милота",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 60,
+   "id": "5469977293424205956",
+   "fallback": "😫",
+   "name_ru": "Усталый серый кот",
+   "best_use": "Усталость",
+   "tone": "sad",
+   "category": null
+  },
+  {
+   "n": 61,
+   "id": "5469747074587207219",
+   "fallback": "🚶‍♂️",
+   "name_ru": "Мультяшный человечек уходит",
+   "best_use": "«Ухожу»",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 62,
+   "id": "5470079333257224410",
+   "fallback": "😼",
+   "name_ru": "Спокойный серый кот",
+   "best_use": "«Я всё знаю»",
+   "tone": "funny_ironic",
+   "category": null
+  },
+  {
+   "n": 63,
+   "id": "5224181713848019823",
+   "fallback": "✨",
+   "name_ru": "Большая золотая звезда со вспышкой",
+   "best_use": "Главный акцент",
+   "tone": "decor",
+   "category": null
+  },
+  {
+   "n": 64,
+   "id": "5224478319994514987",
+   "fallback": "✨",
+   "name_ru": "Золотая звезда с пылью",
+   "best_use": "Загадать желание",
+   "tone": "decor",
+   "category": null
+  },
+  {
+   "n": 65,
+   "id": "5224382211511331609",
+   "fallback": "🤩",
+   "name_ru": "Два туза пик",
+   "best_use": "Удача",
+   "tone": null,
+   "category": null
+  },
+  {
+   "n": 66,
+   "id": "5226574856740446057",
+   "fallback": "🙏",
+   "name_ru": "Сложенные руки в сердечках",
+   "best_use": "Благодарность",
+   "tone": "warm",
+   "category": null
+  },
+  {
+   "n": 67,
+   "id": "5224323233020422096",
+   "fallback": "🌟",
+   "name_ru": "Рассыпанные мелкие звёздочки",
+   "best_use": "Лёгкий фоновый декор",
+   "tone": "decor",
+   "category": null
+  },
+  {
+   "n": 68,
+   "id": "5224245932199028676",
+   "fallback": "🐈",
+   "name_ru": "Белый котёнок мяукает",
+   "best_use": "Милая просьба внимания",
+   "tone": "cute",
+   "category": null
+  },
+  {
+   "n": 69,
+   "id": "5226960961415457708",
+   "fallback": "🌟",
+   "name_ru": "Череп",
+   "best_use": "«Я умер от смеха»",
+   "tone": null,
+   "category": null
+  }
+ ]
+}

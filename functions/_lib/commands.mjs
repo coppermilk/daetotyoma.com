@@ -844,6 +844,9 @@ export const RESOURCES = [
     description: "Доска команды Тёмы: устройство (воркер go, D1), заметки и задачи с исполнителем, сроком и ожиданием, статусы и возвраты, голоса, архив, где это в админке и в MCP. Публичной доски больше нет." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",
     description: "Как подключиться, права токенов, где список инструментов, ресурсов и промптов, что спросить у агента, ограничения и приватность." },
+  // справочник премиум-эмодзи — для ролей канала (№174): внутренний, на /developers/ брендам не нужен
+  { uri: "docs://tg-emoji", name: "tg-emoji", key: "tg-emoji", file: "docs/TG-EMOJI.md", mimeType: "text/markdown", title: "Премиум-эмодзи Тёмы для Telegram", internal: true,
+    description: "Набор «core by @da_eto_tyoma», 69 эмодзи: id, запасной глиф, что нарисовано, когда ставить и тон; правила подбора (сколько на сообщение, одно сердце, мемы только в неформальном) и вставка <tg-emoji emoji-id=\"ID\">глиф</tg-emoji>. Данные — data/tg-emoji/core.json." },
   { uri: "docs://golinks", name: "golinks", key: "golinks", file: "workers/go/README.md", mimeType: "text/markdown", title: "Короткие ссылки go.daetotyoma.com",
     description: "Сервис коротких ссылок: что происходит при переходе и что о нём записывается, одна ссылка на одно видео и имена ссылок, API для ботов с примерами, архив посещаемости и события маячка (так считают links, link, clicks, traffic, behavior)." },
   { uri: "docs://social", name: "social", key: "social", file: "workers/social/README.md", mimeType: "text/markdown", title: "Воркер фидов social.daetotyoma.com",
