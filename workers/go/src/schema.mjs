@@ -7,6 +7,7 @@ import { TRAFFIC_SCHEMA } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA } from "./behavior.mjs";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, backfillTaskNo } from "./board.mjs";
 import { VERSIONS_SCHEMA } from "./versions.mjs";
+import { INBOX_SCHEMA } from "./inbox.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam } from "./team.mjs";
 import { WAKE_SCHEMA } from "./wake.mjs";
 import { AUTH_FAIL_SCHEMA } from "./gate.mjs";
@@ -24,6 +25,7 @@ export const SCHEMA = [
   ...BEHAVIOR_SCHEMA,
   ...BOARD_SCHEMA,
   ...VERSIONS_SCHEMA,
+  ...INBOX_SCHEMA,
   ...TEAM_SCHEMA,
   ...WAKE_SCHEMA,
   ...RETENTION_SCHEMA,

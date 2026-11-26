@@ -1,5 +1,6 @@
 {
  "auth_fail": ["ip", "n", "until", "at"],
+ "inbox": ["id", "kind", "project", "host", "body", "sent_at", "received_at", "client_ip"],
  "board_notes": ["id", "board", "parent_id", "kind", "status", "author", "text", "tags", "assignee", "done_by", "approved_by", "source", "voter", "ref", "ups", "downs", "hidden", "country", "created_at", "updated_at"],
  "board_votes": ["note_id", "voter", "dir", "created_at"],
  "board_wakes": ["id", "role", "event", "note_id", "at", "state", "http", "detail"],

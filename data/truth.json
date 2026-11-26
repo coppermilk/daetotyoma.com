@@ -30,15 +30,15 @@
   "likes": 751541,
   "shares": 91226,
   "comments": 4828,
-  "videos": 286
+  "videos": 318
  },
  "videos": {
-  "total": 573,
+  "total": 704,
   "by": {
    "tiktok": 180,
    "youtube": 182,
    "instagram": 161,
-   "pinterest": 50
+   "pinterest": 181
   },
   "featured": {
    "7634568393722498326": {
@@ -141,8 +141,8 @@
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-11-26T13:23:28.701Z",
-   "items": 50
+   "fetched_at": "2026-11-26T14:36:49.565Z",
+   "items": 181
   },
   {
    "net": "telegram",
