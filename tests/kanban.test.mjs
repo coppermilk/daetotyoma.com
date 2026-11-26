@@ -595,7 +595,7 @@ test('начало работы: на карточке «с ДД.ММ», пок�
   const k = kanban([task({ start: '2026-11-28' }), task({ start: '2026-11-23' }), task({ start: '2026-11-28', status: 'doing' })], { now: NOW, roles: ROLES });
   const html = kanbanInner({ k, roles: ROLES });
   assert.equal(html.split('class="kb-badge kb-start"').length - 1, 1, 'только у открытой задачи, чей день ещё не настал');
-  assert.ok(html.includes('title="Начало работы 2026-11-28: до этого дня задача не будит исполнителя">с 28.11</span>'));
+  assert.ok(html.includes('title="Начало работы 28.11: исполнитель получит сигнал взяться за задачу в этот день, не раньше">с 28.11</span>'), 'подсказка — понятным языком, дата как на значке');
   assert.ok(html.includes('&quot;start&quot;:&quot;2026-11-28&quot;'), 'окно задачи получает начало в данных карточки');
   assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start"'), 'форма без скриптов — поле «Начало работы»');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');

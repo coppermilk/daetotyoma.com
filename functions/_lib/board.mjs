@@ -231,7 +231,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   // шапка в две строки: кто, что, когда — и отдельно факты (кому, срок, возвраты, теги, кто сделал и решил, архив)
   const facts = [
     n.assignee ? `кому → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : "",
-    n.start ? (today && n.start > today ? `<span title="до этого дня задача не будит исполнителя">начало ${esc(n.start)}</span>` : `начало ${esc(n.start)}`) : "",
+    n.start ? (today && n.start > today ? `<span title="Исполнитель получит сигнал взяться за задачу в этот день, не раньше">начало ${esc(n.start)}</span>` : `начало ${esc(n.start)}`) : "",
     due,
     n.returns ? `<span class="down">возвратов ${n.returns}</span>` : "",
     n.tags?.length ? n.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join(" ") : "",

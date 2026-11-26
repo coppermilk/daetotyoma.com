@@ -525,7 +525,7 @@
       fldGroup("Приоритет", fPrio.el),
       fldGroup("Колонка", fCol.el),
       fldGroup("Срок проверки", h("div", { class: "kb-chiprow" }, fDueChips.el, fDue)),
-      fld("Начало работы (необязательно)", fStart, h("small", { class: "kb-hint-n" }, "До этого дня задача не будит исполнителя")),
+      fld("Начало работы (необязательно)", fStart, h("small", { class: "kb-hint-n" }, "В этот день исполнитель получит сигнал взяться за задачу. Пусто — сигнал придёт сразу.")),
       isNew ? fldGroup("Теги", fTags.el) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "kb-chips" }, d.tags.map((t) => h("span", { class: "kb-tg ro-tg" }, `#${t}`)))) : null),
       fld("Метрика · база · цель", fMetric),
       fldGroup("Оценка", h("div", { class: "kb-chiprow" }, estChips.el, fEst)),
@@ -543,7 +543,7 @@
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
       role ? h("span", { class: "tc kb-chip" }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
-      d.start && d.start > today ? h("span", { class: "kb-st mute", title: "До этого дня задача не будит исполнителя" }, `начало ${d.start}`) : null,
+      d.start && d.start > today ? h("span", { class: "kb-st mute", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `начало ${d.start}`) : null,
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;
     const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
