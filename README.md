@@ -14,6 +14,7 @@ npm test             # склейка роликов в скетчи на сни
 npm run audit        # доступность (axe-core) и валидность HTML (html-validate) по dist/
 npm run shots        # снимки страниц на 1440 и 390 + проверки (прокрутка, alt, ссылки, meta, скобки)
 npm run todo         # собрать docs/TODO.md: что осталось заполнить
+npm run subs         # субтитры роликов с NAS → data/subtitles/ (на компьютере Тёмы; docs/SUBTITLES.md)
 npm run og           # public/og.jpg из логотипа        npm run icons      # фавиконы и иконки из логотипа
 npm run contact-art  # картинка «Контактов» из исходника  npm run showreel   # перекодировать шоурил (ffmpeg)
 npm run immich       # поиск фото Тёмы в Immich           npm run telegram   # выгрузить посты канала (не в git)
@@ -41,6 +42,7 @@ npm run immich       # поиск фото Тёмы в Immich           npm run 
 | `docs/FEEDS.md` | фиды сетей от воркера до страниц, форматы, история подписчиков |
 | `docs/ANALYTICS.md` | что меряем и где смотреть, маячок, архив Cloudflare, что ещё можно вытащить |
 | `docs/ANNOUNCE.md` | склейка роликов в скетчи, имена ссылок, фид постов для постера |
+| `docs/SUBTITLES.md` | текст роликов: где взять, формат, синхронизация с NAS (`npm run subs`), дыры |
 | `docs/DEPLOY.md` | Cloudflare: сборка, домены, воркеры, DNS, что должно быть в аккаунте |
 | `docs/SECURITY.md` | что сделано по безопасности и что нужно от Тёмы |
 | `docs/BOARD.md` | доска команды: заметки и задачи с исполнителем, сроком и ожиданием, статусы и возвраты; регламент людей — `docs/TEAM.md` (внутренний, ресурс MCP) |

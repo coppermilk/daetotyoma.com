@@ -8,6 +8,7 @@ import audienceJson from '../../data/audience.json';
 import filmJson from '../../data/film.json';
 import linksJson from '../../data/links.json';
 import casesJson from '../../data/cases.json';
+import subtitlesJson from '../../data/subtitles/index.json';
 
 /** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
 export interface Video { playlist: string; title: string; tiktok_id: string; url: string; embed: string }
@@ -20,6 +21,8 @@ export const playlistSizes: Record<string, number> = videosJson.playlists_size;
 export const audience = audienceJson;
 export const film = filmJson;
 export const links = linksJson;
+/** Индекс субтитров роликов (data/subtitles/index.json, пишет scripts/subtitles.mjs); разбор файлов и привязка к скетчам — src/lib/subtitles.ts. */
+export const subtitlesIndex = subtitlesJson;
 
 /** Кейс коллаборации: настоящий проект со слов Тёмы (data/cases.json). photo и video необязательны. */
 export interface Case { partner: string; project: string; year: number; text: string; fact: string; photo?: string; video?: string }

@@ -1,5 +1,6 @@
 import { allSketches, PLATFORM_NAMES, type Platform, type Short } from './shorts';
 import { shortLinks, sourceKey } from './golinks';
+import { subtitleForSketch, summaryOf, type SubtitleSummary } from './subtitles';
 
 /**
  * Данные для раздела «Видео» админки и выгрузок /admin/videos.csv и /admin/videos.json: один скетч = одна строка, копии
@@ -39,6 +40,7 @@ export interface SketchRow {
   comments: number;
   shares: number;
   er: number | null;             // лайки / просмотры
+  subtitles: SubtitleSummary | null; // текст ролика (data/subtitles/): есть ли, откуда, сколько реплик и слов, адреса .vtt/.srt
 }
 
 export const cleanTitle = (t: string) => t.replace(/#\S+/g, '').replace(/@\S+/g, '').replace(/\s+/g, ' ').trim() || t.trim();
@@ -103,6 +105,7 @@ export function sketchRows(): Promise<SketchRow[]> {
         comments,
         shares,
         er: views > 0 ? likes / views : null,
+        subtitles: (() => { const e = subtitleForSketch(by); return e ? summaryOf(e) : null; })(),
       };
     });
   });
@@ -111,7 +114,7 @@ export function sketchRows(): Promise<SketchRow[]> {
 
 /** CSV для Excel и Google Таблиц: BOM, разделитель «;», числа без форматирования. */
 export function rowsCsv(rows: SketchRow[]): string {
-  const cols = ['название', 'рубрика', 'тип', 'дата', 'длительность_с', 'хештеги', 'сети', 'просмотры_всего', 'лайки_всего', 'комментарии_всего', 'репосты_всего', 'вовлечённость'];
+  const cols = ['название', 'рубрика', 'тип', 'дата', 'длительность_с', 'хештеги', 'сети', 'просмотры_всего', 'лайки_всего', 'комментарии_всего', 'репосты_всего', 'вовлечённость', 'субтитры_слов'];
   for (const p of PLATFORM_ORDER) {
     const n = PLATFORM_NAMES[p];
     cols.push(`${n}_просмотры`, `${n}_лайки`, `${n}_комментарии`, `${n}_репосты`, `${n}_сохранения`, `${n}_дата`, `${n}_ссылка`, `${n}_короткая_ссылка`, `${n}_переходы`);
@@ -124,7 +127,7 @@ export function rowsCsv(rows: SketchRow[]): string {
   const lines = [cols.join(';')];
   for (const r of rows) {
     const vals: unknown[] = [r.title, r.series, r.kind === 'long' ? 'длинное' : 'короткое', r.published?.slice(0, 10), r.duration, r.tags.map((t) => `#${t}`).join(' '),
-      r.platforms.map((p) => PLATFORM_NAMES[p]).join(' '), r.views, r.likes, r.comments, r.shares, r.er == null ? '' : (r.er * 100).toFixed(2).replace('.', ',')];
+      r.platforms.map((p) => PLATFORM_NAMES[p]).join(' '), r.views, r.likes, r.comments, r.shares, r.er == null ? '' : (r.er * 100).toFixed(2).replace('.', ','), r.subtitles?.words ?? ''];
     for (const p of PLATFORM_ORDER) {
       const b = r.by[p];
       vals.push(b?.views, b?.likes, b?.comments, b?.shares, b?.saved, b?.published?.slice(0, 10), b?.url, b?.short, b?.short_clicks);

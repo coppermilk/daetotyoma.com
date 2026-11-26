@@ -63,6 +63,7 @@ Cloudflare или CI.
 | `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID` | переменная | да | Facebook Login for Business и id аккаунта (не секреты), `wrangler.toml` |
 | `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` | переменная | да | окна публикаций для опроса свежих роликов, `wrangler.toml` |
 | `TELEGRAM_PAGES` | переменная | нет | сколько страниц канала читать назад, `wrangler.toml` |
+| `CAPTIONS_PER_RUN` | переменная | нет | сколько роликов YouTube проверять на субтитры за ночь (по умолчанию 15, не больше 22), `docs/SUBTITLES.md` |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для тестов и разработки |
 | `SOCIAL` | привязка | да | KV `daetotyoma-social`: токены сетей, фиды, журнал |
 | `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |
@@ -75,6 +76,7 @@ Cloudflare или CI.
 | `ANNOUNCE_PREVIOUS` | локально | нет | файл прошлого фида постов вместо `/admin/posts.json` |
 | `IMMICH_URL`, `IMMICH_KEY` | локально | нет | `.immich.env`: поиск фото и выгрузка альбома |
 | `SHOTS_DIR` | локально | нет | куда `npm run shots` кладёт снимки |
+| `FILMCRAFT_ROOT` | локально | нет | `.nas.env` на компьютере Тёмы: корень папок FilmCraft на NAS для `npm run subs` (субтитры роликов, `docs/SUBTITLES.md`) |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для `npm run telegram` |
 | `CF_PAGES_BRANCH`, `CF_PAGES_COMMIT_SHA`, `GITHUB_REF_NAME`, `GITHUB_SHA`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` | платформа | нет | ветка и коммит сборки для `/version.json` |
 

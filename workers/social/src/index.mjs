@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, PIN_STATS_DAYS, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, PIN_STATS_DAYS, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -455,6 +455,10 @@ const YT_TOKEN = "https://oauth2.googleapis.com/token";
 const YT_API = "https://www.googleapis.com/youtube/v3";
 const YT_ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports";
 const YT_SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"];
+// Субтитры (captions.list и captions.download) Google отдаёт только с правом youtube.force-ssl — тем же, что нужно автокомментарию:
+// его даёт вход /login/youtube?comments=1. Оно необязательное: фид его не требует (scopeOk — только YT_SCOPES); без него
+// ytCaptionsSync пишет в статус «нет права» и ничего не тратит.
+const YT_CAPTIONS_SCOPE = COMMENT_SCOPES.youtube;
 const YT_MAX_VIDEOS = 500; // сколько загрузок разбирать (по 50 за запрос)
 const YT_RETENTION_VIDEOS = 6; // кривые удержания у стольких свежих публикаций
 const YT_DAYS = 90; // дневной график
@@ -595,6 +599,58 @@ async function ytFeed(env, tokens) {
   return { fetched_at: new Date().toISOString(), channel, items: publicItems };
 }
 
+// ---------- субтитры YouTube: текст роликов для сайта, когда его нет с NAS (docs/SUBTITLES.md) ----------
+// Ключ KV youtube:captions — { fetched_at, status, items: { <id ролика>: { status, checked_at, track_id, kind, language, updated, vtt } } };
+// наружу — /youtube/captions.json (как фиды — открыто), только публичные ролики из youtube:feed. За запуск —
+// CAPTIONS_PER_RUN роликов (по умолчанию 15): два запроса на ролик укладываются в лимит подзапросов запуска, 250 единиц квоты на ролик —
+// в дневные 10 000. Бекфил всего канала идёт сам за пару недель, дальше — только новые и свежие.
+async function ytCaptionsSync(env) {
+  const at = new Date().toISOString();
+  const prev = (await kvGet(env, "youtube:captions")) || { items: {} };
+  const save = (status, items = prev.items) => kvPut(env, "youtube:captions", { fetched_at: at, status: { at, ...status }, items });
+  let tokens = await kvGet(env, "youtube:tokens");
+  if (!tokens) return save({ ok: false, error: "YouTube не подключён: откройте /login/youtube" });
+  if (!String(tokens.scope || "").includes(YT_CAPTIONS_SCOPE)) return save({ ok: false, error: "Нет права на субтитры (youtube.force-ssl): откройте /login/youtube?comments=1 и разрешите доступ" });
+  const feed = await kvGet(env, "youtube:feed");
+  const videos = feed?.items || [];
+  const queue = captionQueue(videos, prev, Date.now(), { limit: Math.min(Math.max(Number(env.CAPTIONS_PER_RUN) || 15, 1), 22) });
+  const items = { ...prev.items };
+  const counts = { checked: 0, ok: 0, none: 0, error: 0 };
+  try {
+    tokens = await ytRefreshIfNeeded(env, tokens);
+  } catch (err) {
+    return save({ ok: false, error: err.message });
+  }
+  for (const v of queue) {
+    counts.checked++;
+    const was = items[v.id] || {};
+    try {
+      const list = await ytGet(tokens.access_token, `${YT_API}/captions`, { part: "snippet", videoId: v.id });
+      const track = pickCaptionTrack(list.items);
+      if (!track) { items[v.id] = { status: "none", checked_at: at }; counts.none++; continue; }
+      const sn = track.snippet;
+      // та же дорожка без изменений — не скачиваем заново
+      if (was.status === "ok" && was.track_id === track.id && was.updated === sn.lastUpdated) { items[v.id] = { ...was, checked_at: at }; counts.ok++; continue; }
+      const res = await fetch(`${YT_API}/captions/${encodeURIComponent(track.id)}?tfmt=vtt`, { headers: { Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`captions.download ${res.status}${res.status === 403 ? " (дорожка закрыта для скачивания)" : ""}`);
+      const vtt = (await res.text()).slice(0, 400_000);
+      items[v.id] = { status: "ok", checked_at: at, track_id: track.id, kind: String(sn.trackKind || "").toLowerCase(), language: sn.language || null, updated: sn.lastUpdated || null, vtt };
+      counts.ok++;
+    } catch (err) {
+      // квота кончилась — дальше в этом запуске смысла нет
+      items[v.id] = { ...was, status: was.status === "ok" ? "ok" : "error", checked_at: at, error: String(err.message).slice(0, 300) };
+      counts.error++;
+      if (/quota/i.test(err.message)) break;
+    }
+  }
+  // ролики, которых больше нет в публичном фиде (удалены, закрыты), не отдаём и не храним
+  const live = new Set(videos.map((v) => v.id));
+  for (const id of Object.keys(items)) if (!live.has(id)) delete items[id];
+  const ready = Object.values(items).filter((x) => x.status === "ok").length;
+  await save({ ok: counts.error === 0 || counts.ok > 0, ...counts, ready, videos: videos.length, waiting: videos.length - ready }, items);
+  return { ok: true, ...counts, ready };
+}
+
 async function ytAnalytics(token, channel, items) {
   const end = Date.now() - DAY; // за сегодня данных ещё нет
   const endDate = ymd(end);
@@ -687,6 +743,7 @@ const dashDenied = (env) =>
 // запуска (event.scheduledTime).
 const NIGHTLY_CRON = "0,10,20 3 * * *";
 const NIGHTLY_GROUPS = { 0: ["tiktok", "instagram", "telegram"], 10: ["pinterest"], 20: ["youtube"] };
+const NIGHTLY_CAPTIONS = 10; // субтитры YouTube — в запуске 03:10 (там только Pinterest): у него свой лимит подзапросов, фид YouTube уже со вчерашней ночи
 const NIGHTLY_LAST = 20;
 // Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
 // каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
@@ -1045,6 +1102,7 @@ export default {
       out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)" };
       out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
       out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
+      out.captions = (await kvGet(env, "youtube:captions"))?.status || null; // последний сбор субтитров YouTube (ytCaptionsSync)
       // Цифры по тем же формулам, что на сайте (shared/metrics.mjs): подписчики и просмотры каждого фида на момент его синхронизации
       out.metrics = {};
       for (const p of NETWORK_IDS) {
@@ -1092,6 +1150,13 @@ export default {
       const analytics = await kvGet(env, "youtube:analytics");
       return analytics ? json(analytics) : json({ error: "not connected" }, 404);
     }
+    // Субтитры публичных роликов YouTube (ytCaptionsSync): как фиды — открыто (FEED_TOKEN убран 24.11.2026)
+    if (head === "youtube" && tail === "captions.json") {
+      const caps = await kvGet(env, "youtube:captions");
+      if (!caps) return json({ error: "not synced" }, 404);
+      const items = Object.fromEntries(Object.entries(caps.items || {}).filter(([, x]) => x.status === "ok").map(([id, { error, ...x }]) => [id, x]));
+      return json({ fetched_at: caps.fetched_at, status: caps.status, items }, 200, { "Cache-Control": "public, max-age=300" });
+    }
     // Закрытые инсайты аккаунта Instagram (демография подписчиков, охват, клики по ссылке в био): только с паролем, как у YouTube
     if (head === "instagram" && tail === "account.json") {
       const gate = await dashGate(env, request);
@@ -1128,6 +1193,7 @@ export default {
       const minute = new Date(event.scheduledTime).getUTCMinutes();
       const group = (event.cron === NIGHTLY_CRON && NIGHTLY_GROUPS[minute]) || PLATFORMS;
       for (const p of group) await syncPlatform(env, p, "daily");
+      if (event.cron !== NIGHTLY_CRON || minute === NIGHTLY_CAPTIONS) await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
       if (group === PLATFORMS || minute === NIGHTLY_LAST) {
         const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
         if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
