@@ -848,6 +848,9 @@ export const RESOURCES = [
   // справочник премиум-эмодзи — для ролей канала (№174): внутренний, на /developers/ брендам не нужен
   { uri: "docs://tg-emoji", name: "tg-emoji", key: "tg-emoji", file: "docs/TG-EMOJI.md", mimeType: "text/markdown", title: "Премиум-эмодзи Тёмы для Telegram", internal: true,
     description: "Набор «core by @da_eto_tyoma», 69 эмодзи карточками: id, запасной глиф, название, вид, категория, намерения, когда ставить, когда не ставить, пример и тон; указатель «намерение → номера»; правила подбора (сколько на сообщение, одно сердце, мемы только в неформальном) и вставка <tg-emoji emoji-id=\"ID\">глиф</tg-emoji>. Данные — data/tg-emoji/core.json." },
+  // живой текст — правила голоса против «нейропочерка» для ролей канала и страниц (№192): внутренний, на /developers/ брендам не нужен
+  { uri: "docs://live-text", name: "live-text", key: "live-text", file: "docs/LIVE-TEXT.md", mimeType: "text/markdown", title: "Живой текст: за что читатели не любят нейротексты", internal: true,
+    description: "Для всех, кто пишет голосом Тёмы (посты и закрепы Telegram, приветствия юзербота, тексты страниц): 13 признаков нейротекста по числу источников, чем заменить каждый на примерах из постов Тёмы, признаки нашего канала, проверка перед отправкой и как мерить пост реакциями через 24 ч." },
   { uri: "docs://golinks", name: "golinks", key: "golinks", file: "workers/go/README.md", mimeType: "text/markdown", title: "Короткие ссылки go.daetotyoma.com",
     description: "Сервис коротких ссылок: что происходит при переходе и что о нём записывается, одна ссылка на одно видео и имена ссылок, API для ботов с примерами, архив посещаемости и события маячка (так считают links, link, clicks, traffic, behavior)." },
   { uri: "docs://social", name: "social", key: "social", file: "workers/social/README.md", mimeType: "text/markdown", title: "Воркер фидов social.daetotyoma.com",
