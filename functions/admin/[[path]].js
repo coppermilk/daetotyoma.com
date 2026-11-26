@@ -1,5 +1,6 @@
 // Админка daetotyoma.com/admin — три раздела и обзор (Cloudflare Pages Functions, работает вместе со статическим сайтом):
-//   /admin/                      Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
+//   /admin/                      открывает «Команду» (302 на /admin/dashboard/): главное в админке (решение Тёмы 26.11.2026)
+//   /admin/overview/             Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
 //   /admin/feeds/                Фиды: все фиды одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — фид постов (статика сборки);
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
@@ -100,7 +101,9 @@ export async function onRequest({ request, env }) {
     if (!c || c.scope !== "read") return new Response(JSON.stringify({ error: "нет такой команды чтения" }), { status: 404, headers: JSON_HEADERS });
     return asJson(await run(c.name, ctx, Object.fromEntries(url.searchParams)));
   }
-  if (sub === "/") {
+  // Вход в админку — «Команда» (решение Тёмы 26.11.2026); «Обзор» переехал на /admin/overview/. ?msg= и прочий запрос доска понимает сама
+  if (sub === "/") return new Response(null, { status: 302, headers: { Location: `/admin/dashboard/${url.search}`, "Cache-Control": "no-store" } });
+  if (sub === "/overview") {
     const [f, g, v, t] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx), run("team", ctx)]);
     return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, t: t.ok ? t.data : null, msg });
   }
@@ -166,7 +169,7 @@ export async function onRequest({ request, env }) {
     if (!r.ok) return page("Ссылки", `<h1>Такой ссылки нет</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/links/">Ко всем ссылкам</a></p>`, { current: "/admin/analytics/links/", status: 404 });
     return linkDetail({ d: r.data, host });
   }
-  return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">К обзору</a></p>`, { status: 404 });
+  return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">В админку</a></p>`, { status: 404 });
 }
 
 /** Потоковая выгрузка CSV из воркера go (не команда: большой файл отдаётся как есть, без разбора). */

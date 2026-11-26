@@ -27,7 +27,7 @@ export const countryName = (code) => {
 // страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
   { href: "/admin/dashboard/", name: "Команда" }, // первой (решение Тёмы 24.11.2026): команда — главное в админке
-  { href: "/admin/", name: "Обзор" },
+  { href: "/admin/overview/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
   { href: "/admin/versions/", name: "Версии" },
@@ -35,11 +35,11 @@ export const SECTIONS = [
   { href: "/admin/docs/", name: "Документация", sub: [["/admin/docs/", "Все документы"], ["/developers/", "Для машин"]] },
 ];
 const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
-/** Раздел и подраздел по адресу: раздел — по префиксу своего адреса или подраздела (кроме «Обзора», у него только корень; /developers/ —
- *  подраздел «Документации»), подраздел — самый длинный подходящий префикс. */
+/** Раздел и подраздел по адресу: раздел — по префиксу своего адреса или подраздела (/developers/ — подраздел «Документации»; что не узнали —
+ *  «Команда», главный раздел), подраздел — самый длинный подходящий префикс. */
 export function sectionOf(current) {
   const cur = norm(current);
-  const section = SECTIONS.find((s) => s.href !== "/admin/" && [s.href, ...(s.sub || []).map(([h]) => h)].some((h) => cur.startsWith(h))) || SECTIONS.find((s) => s.href === "/admin/");
+  const section = SECTIONS.find((s) => [s.href, ...(s.sub || []).map(([h]) => h)].some((h) => cur.startsWith(h))) || SECTIONS[0];
   const sub = (section.sub || []).filter(([href]) => cur.startsWith(href)).sort((a, b) => b[0].length - a[0].length)[0] || null;
   return { section, sub };
 }
@@ -51,7 +51,7 @@ export function header(current = "/admin/") {
   const { section, sub } = sectionOf(current);
   const nav = SECTIONS.map((s) => `<a href="${s.href}"${s === section ? ' class="cur" aria-current="page"' : ""}>${s.name}</a>`).join("");
   const subNav = section.sub ? `<nav class="sub" aria-label="Подразделы">${section.sub.map(([href, name]) => `<a href="${href}"${sub && href === sub[0] ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>` : "";
-  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка<i>_</i></a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
+  return `<header class="top"><a class="brand" href="/admin/dashboard/">да это Тёма · админка<i>_</i></a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
 }
 
 /** Шапка публичной доски агентов (daetotyoma.com/dashboard): без админского меню, с форматами и ссылкой на сайт. */
