@@ -2,6 +2,7 @@
 // Сканеры, загрузчики ссылок и прокси предпросмотра живут на серверах хостингов и облаков; люди с телефона приходят из сетей
 // операторов. Выборка clicks 20–25.11.2026 (1000 строк): из 461 «перехода людей» 339 — из сетей ниже (#420, №105).
 // Номер — из request.cf.asn; имя в комментарии — cf.asOrganization из тех же строк clicks (Cloudflare берёт его из реестров RIR).
+// Сеть, которую по номеру не закрыть (транзит, где и обычные клиенты), — по имени организации: HOSTING_ORGS.
 // Не входят: сети операторов связи и домашних провайдеров, Cloudflare (WARP) и Akamai 36183 (iCloud Private Relay) — за ними люди.
 // Тест — tests/bots.test.mjs; описание поля `bot` — README воркера.
 export const HOSTING_ASNS = new Set([
@@ -40,6 +41,7 @@ export const HOSTING_ASNS = new Set([
   36352, // HostPapa
   51430, // AltusHost
   201814, // MEVSPACE
+  202448, // MVPS LTD
   34343, // Eweka
   400529, // Infraly
   // сканеры интернета и прокси предпросмотра
@@ -52,5 +54,13 @@ export const HOSTING_ASNS = new Set([
   62041, // Telegram (предпросмотр ссылок)
 ]);
 
-/** true — номер сети принадлежит хостингу, облаку или сканеру; пустой и нечисловой номер — нет (решают другие правила). */
-export const hostingAsn = (asn) => HOSTING_ASNS.has(Number(asn));
+// Подстроки имени сети (cf.asOrganization, без учёта регистра). AS3356 — транзит Lumen: номер общий с обычными клиентами,
+// а сканер приходит под именем «Palo Alto Networks, Inc» (Chrome 79/83, Даллас, 5 переходов за 11 с 26.11.2026, #564, №130).
+export const HOSTING_ORGS = ["palo alto networks"];
+
+/** true — сеть хостинга, облака или сканера: по номеру (cf.asn) или по имени (cf.asOrganization); пустые — нет (решают другие правила). */
+export const hostingNet = (asn, org) => {
+  if (HOSTING_ASNS.has(Number(asn))) return true;
+  const name = String(org ?? "").toLowerCase();
+  return name !== "" && HOSTING_ORGS.some((part) => name.includes(part));
+};
