@@ -4,6 +4,7 @@ import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
 import StatCard from '../components/StatCard.astro';
 import Cta from '../components/Cta.astro';
+import Button from '../components/Button.astro';
 import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
 import EmailOff from '../components/EmailOff.astro';
@@ -54,6 +55,11 @@ const stats3 = [
   <PageIntro title="Коллаборации" note="ваш продукт тоже может попасть в хогвартс">
     Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии! Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч.
   </PageIntro>
+
+  {/* Вторая «Написать мне» — в первом экране (задача №126 по №122): та же ссылка writeHref и та же кнопка, что у нижней. */}
+  <div class="write-top">
+    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+  </div>
 
   <section class="block">
     <SectionLabel title="Кто смотрит" kicker={statsKicker} />
@@ -116,6 +122,7 @@ const stats3 = [
 </BaseLayout>
 
 <style>
+  .write-top { display: flex; justify-content: center; margin: 8px 0 0; }
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
   .stats { display: grid; gap: 28px 24px; }
   .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }
