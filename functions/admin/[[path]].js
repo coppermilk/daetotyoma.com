@@ -15,6 +15,7 @@
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, rules/, docs/, *.json, *.csv) отдаются после пароля через ASSETS.
+import { touchAdmin } from "../_lib/presence.mjs";
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
@@ -60,6 +61,7 @@ export async function onRequest({ request, env }) {
   if (message && (request.method === "PUT" || request.method === "POST")) return inboxReport(request, env, message[1], message[2]);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
+  await touchAdmin(env, request); // «Тёма в админке»: зелёная точка у роли admin (functions/_lib/presence.mjs)
   // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
   if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
   const ctx = context(env, request);

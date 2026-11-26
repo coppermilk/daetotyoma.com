@@ -9,10 +9,12 @@ export const hired = (r) => alive(r) && r.state !== "planned";
 /** Окно «на связи»: агент входил на сайт по своему токену не раньше этого времени назад — его сессия, видимо, ещё идёт. То же окно,
  *  что POLICY.runningMs в workers/go/src/wake.mjs (будильник не будит роль, пока она на связи); тест держит их равными. */
 export const LIVE_MS = 5 * 60_000;
-/** Роль на связи: нанятый агент с токеном, чей последний вход по токену (last_seen_at) был в пределах LIVE_MS. Людям, роли «в плане»,
+/** Роль на связи: нанятый агент с токеном, чей последний вход по токену (last_seen_at) был в пределах LIVE_MS, — и владелец (Тёма),
+ *  открывавший админку по паролю в те же пять минут (воркер go отмечает его в POST /api/team/presence). Остальным людям, ролям «в плане»,
  *  на паузе и без токена — никогда. now — для тестов. */
 export function isLive(r, now = Date.now()) {
-  if (!r || r.state !== "active" || !r.has_token || r.kind === "human" || r.kind === "owner" || r.mode === "human" || !r.last_seen_at) return false;
+  if (!r || r.state !== "active" || !r.last_seen_at) return false;
+  if (r.kind !== "owner" && (!r.has_token || r.kind === "human" || r.mode === "human")) return false;
   const age = now - Date.parse(r.last_seen_at);
   return Number.isFinite(age) && age > -60_000 && age < LIVE_MS; // чуть вперёд — расхождение часов, не «на связи»
 }

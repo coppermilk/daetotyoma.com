@@ -237,7 +237,7 @@ test('отделов и схемы команды в коде нет: всё з�
   assert.ok(!('seedDepts' in team) && !('importChart' in team));
 });
 
-test('на связи: зелёная точка у агента, входившего по токену за последние пять минут', () => {
+test('на связи: зелёная точка у агента по токену и у владельца в админке — за последние пять минут', () => {
   const now = Date.parse('2026-11-24T12:00:00Z');
   const ago = (ms) => new Date(now - ms).toISOString();
   const agent = (extra = {}) => R('marketer', 'worker', 'director', { last_seen_at: ago(60_000), ...extra });
@@ -246,13 +246,20 @@ test('на связи: зелёная точка у агента, входивш
   assert.ok(!isLive(agent({ last_seen_at: ago(LIVE_MS) }), now) && !isLive(agent({ last_seen_at: ago(3_600_000) }), now), 'давно не заходила — не на связи');
   assert.ok(!isLive(agent({ last_seen_at: null }), now) && !isLive(agent({ last_seen_at: 'не дата' }), now) && !isLive(null, now), 'нет входа или мусор — не на связи');
   assert.ok(!isLive(agent({ last_seen_at: new Date(now + 3_600_000).toISOString() }), now), 'время «из будущего» (часы разошлись) — не на связи');
-  for (const extra of [{ state: 'paused' }, { state: 'planned' }, { state: 'fired' }, { has_token: false }, { kind: 'human' }, { kind: 'owner' }, { mode: 'human' }]) {
+  for (const extra of [{ state: 'paused' }, { state: 'planned' }, { state: 'fired' }, { has_token: false }, { kind: 'human' }, { mode: 'human' }]) {
     assert.ok(!isLive(agent(extra), now), `не на связи: ${JSON.stringify(extra)}`);
   }
+  // владелец (Тёма) — без токена: его присутствие отмечает вход в админку по паролю (POST /api/team/presence), окно то же
+  const owner = (extra = {}) => ({ id: 'admin', name: 'админ', kind: 'owner', mode: 'human', state: 'active', has_token: false, last_seen_at: ago(60_000), ...extra });
+  assert.ok(isLive(owner(), now), 'владелец, открывавший админку минуту назад, — на связи, токен не нужен');
+  assert.ok(!isLive(owner({ last_seen_at: ago(LIVE_MS) }), now) && !isLive(owner({ last_seen_at: null }), now) && !isLive(owner({ state: 'fired' }), now), 'давно не заходил, не заходил, расстались — не на связи');
+  assert.ok(!isLive({ ...owner(), kind: 'human', id: 'mail' }, now), 'другим людям (почта) точка не положена');
 
   const seen = new Date(Date.now() - 30_000).toISOString();
   const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' || r.id === 'mail' ? { ...r, last_seen_at: seen } : r)) } });
-  assert.equal((html.match(/class="av md[^"]*\bon\b/g) || []).length, 1, 'точка одна — на аватарке агента; человеку она не положена');
+  assert.equal((html.match(/class="av md[^"]*\bon\b/g) || []).length, 1, 'точка одна — на аватарке агента; почте (человеку без входа) она не положена');
+  const withOwner = orgSection({ t: { days: 30, roles: roles.map((r) => (r.kind === 'owner' ? { ...r, last_seen_at: seen } : r)) } });
+  assert.ok(/id="r-admin"[^]*?class="av md top on"/.test(withOwner) && withOwner.includes('на связи: в админке с '), 'у владельца точка на чёрной плитке, подсказка — про админку, а не токен');
   assert.ok(/id="r-marketer"/.test(html) && /class="og-node k-worker st-active live"/.test(html), 'узел помечен классом live');
   assert.ok(html.includes('<span class="sr-only"> (на связи)</span>') && html.includes('на связи: вход по токену в '), 'не только цвет: текст для читалок и подсказка с временем');
   assert.ok(!/class="av md[^"]*\bon\b/.test(orgSection({ t: { days: 30, roles } })), 'без входа по токену точки нет');
