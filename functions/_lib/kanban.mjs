@@ -246,7 +246,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
 <div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></div>
 <h3 class="kb-title"${shownTitle !== c.title ? ` title="${esc(c.title)}"` : ""}>${esc(shownTitle)}</h3>
 ${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known, roles).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.waits ? `<span class="kb-badge kb-start" title="Начало работы ${esc(c.start)}: до этого дня задача не будит исполнителя">с ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}</span>` : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+<div class="kb-meta">${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.waits ? `<span class="kb-badge kb-start" title="Начало работы ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}: исполнитель получит сигнал взяться за задачу в этот день, не раньше">с ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}</span>` : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
@@ -328,7 +328,7 @@ const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590"
 
 /** Форма новой задачи без скриптов: коротко (обязательно) и подробно (необязательно); исполнитель обязателен всегда. С включённым
  *  скриптом вместо неё открывается окно «+ Задача». */
-export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "" }) {
+export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "", today = "" }) {
   const who = assignable(roles, null), pre = defaultAssignee(roles);
   return `<details class="card kb-new"><summary>+ Новая задача</summary>
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
@@ -336,8 +336,8 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = 
 <label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
 <label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
 <div class="row"><label>Кому (обязательно)<select name="assignee" required>${pre ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${who.map((r) => `<option value="${esc(r.id)}"${r.id === pre ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
+<label>Начало работы<input type="date" name="start"${today ? ` value="${esc(today)}"` : ""} title="Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня."></label>
 <label>Срок проверки<input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}></label>
-<label>Начало работы (необязательно)<input type="date" name="start" title="До этого дня задача не будит исполнителя"></label>
 <label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
 <details class="task-fields"><summary>Для работника: готово когда, метрика, оценка (обязательно работникам)</summary>
 <label>Готово, когда<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
@@ -351,7 +351,7 @@ export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "
   // срок новой задачи по умолчанию — завтра (по Вене, как «сегодня» доски)
   const tomorrow = k.today ? tomorrowOf(k.today) : "";
   const cfg = esc(JSON.stringify(boardConfig({ roles, base, tomorrow })));
-  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles, tomorrow })}
+  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles, tomorrow, today: k.today || "" })}
 <div id="kb" data-base="${base}" data-cfg="${cfg}">${kanbanInner({ k, base, roles })}</div>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }

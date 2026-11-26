@@ -493,17 +493,39 @@
     const baseLevel = d.level || (isNew ? "" : cfg.prio[d.priority].level);
     const fPrio = chipPick({ label: "Приоритет", value: patch.level ?? baseLevel, options: [...(isNew ? [{ value: "", text: "по умолчанию" }] : []), ...levels] });
     const fCol = chipPick({ label: "Колонка", value: d.column, options: cols.map((c) => ({ value: c.id, text: c.name })) });
-    // Срок: быстрые чипы от даты доски и своя дата рядом; чипы и поле всегда показывают одно и то же
+    // Начало работы, потом срок (решение Тёмы 26.11.2026: «логично начало работы ставить дефолтом сегодня а уже после сроки проверки»).
+    // Начало: у новой задачи — сегодня; до этого дня задача не будит исполнителя, пусто или сегодня — будит сразу.
     const today = shiftDay(cfg.tomorrow, -1);
+    // просто дата, без быстрых кнопок (Тёма: «начало работы просто число, без кнопок»)
+    const fStart = h("input", { type: "date", class: "kb-date" });
+    fStart.value = patch.start ?? (isNew ? today : d.start || "");
+    // Срок: быстрые чипы считаются от начала работы (без начала или с прошедшим — от сегодня) и своя дата рядом; чипы и поле показывают одно и то же
+    const DUE_STEPS = [0, 1, 3, 7, 14];
+    const daysFrom = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+    const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today);
     const fDue = h("input", { type: "date", class: "kb-date", "aria-label": "Своя дата срока" });
     fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // у новой задачи срок по умолчанию — завтра
-    const dueOptions = [["сегодня", 0], ["завтра", 1], ["через 3 дня", 3], ["через неделю", 7], ["через 2 недели", 14]]
-      .map(([text, n]) => ({ value: shiftDay(today, n), text })).filter((o) => o.value);
-    const fDueChips = chipPick({ label: "Срок проверки", toggle: true, value: fDue.value, options: dueOptions, onchange: (v) => { fDue.value = v; } });
+    const dueChips = () => {
+      const from = dueFrom(), later = from !== today;
+      const names = later ? ["в день начала", "через день", "через 3 дня", "через неделю", "через 2 недели"] : ["сегодня", "завтра", "через 3 дня", "через неделю", "через 2 недели"];
+      const options = DUE_STEPS.map((n, i) => ({ value: shiftDay(from, n), text: names[i] })).filter((o) => o.value);
+      return chipPick({ label: "Срок проверки", toggle: true, value: fDue.value, options, onchange: (v) => { fDue.value = v; } });
+    };
+    let fDueChips = dueChips();
+    const dueRow = h("div", { class: "kb-chiprow" }, fDueChips.el, fDue);
     fDue.addEventListener("input", () => { fDueChips.value = fDue.value; });
-    // начало работы (необязательно): до этого дня задача не будит исполнителя; пусто — будит сразу, как раньше
-    const fStart = h("input", { type: "date", class: "kb-date", "aria-label": "Начало работы" });
-    fStart.value = patch.start ?? (d.start || "");
+    // сдвинули начало — срок, выбранный чипом («через неделю»), едет вместе с ним; своя дата остаётся как есть
+    let lastFrom = dueFrom();
+    function startMoved() {
+      const from = dueFrom(), off = fDue.value ? daysFrom(lastFrom, fDue.value) : null;
+      if (from === lastFrom) return;
+      if (off != null && DUE_STEPS.includes(off) && fDueChips.value) fDue.value = shiftDay(from, off);
+      lastFrom = from;
+      const next = dueChips();
+      dueRow.replaceChild(next.el, fDueChips.el);
+      fDueChips = next;
+    }
+    fStart.addEventListener("input", startMoved);
     const fTags = isNew ? tagInput({ suggest: popularTags() }) : null;
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;
@@ -524,8 +546,8 @@
       fldGroup("Кому (обязательно)", fWho.el, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
       fldGroup("Приоритет", fPrio.el),
       fldGroup("Колонка", fCol.el),
-      fldGroup("Срок проверки", h("div", { class: "kb-chiprow" }, fDueChips.el, fDue)),
-      fld("Начало работы (необязательно)", fStart, h("small", { class: "kb-hint-n" }, "До этого дня задача не будит исполнителя")),
+      fld("Начало работы", fStart, h("small", { class: "kb-hint-n" }, "Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня.")),
+      fldGroup("Срок проверки", dueRow),
       isNew ? fldGroup("Теги", fTags.el) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "kb-chips" }, d.tags.map((t) => h("span", { class: "kb-tg ro-tg" }, `#${t}`)))) : null),
       fld("Метрика · база · цель", fMetric),
       fldGroup("Оценка", h("div", { class: "kb-chiprow" }, estChips.el, fEst)),
@@ -543,7 +565,7 @@
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
       role ? h("span", { class: "tc kb-chip" }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
-      d.start && d.start > today ? h("span", { class: "kb-st mute", title: "До этого дня задача не будит исполнителя" }, `начало ${d.start}`) : null,
+      d.start && d.start > today ? h("span", { class: "kb-st mute", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `начало ${d.start}`) : null,
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;
     const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
