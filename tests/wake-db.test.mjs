@@ -241,3 +241,34 @@ test('адрес рутины меняется в карточке роли: н�
     } finally { ROUTINES.growth = old; }
   } finally { t.restore(); }
 });
+
+test('№160 на настоящей базе: две записи доски подряд — один запуск; ответ в треде, где роль лишь автор, — копилка до её запуска', { skip }, async () => {
+  const env = await freshEnv(), t = rig();
+  try {
+    // тимлид ставит две задачи работнику подряд: два waitUntil идут одновременно, место в журнале берёт один (INSERT … WHERE NOT EXISTS)
+    const notes = [];
+    for (const text of ['Первая', 'Вторая']) {
+      const body = { board: 'admin', actor_id: 'director', text, kind: 'task', assignee: 'marketer', ...PLAN };
+      const r = await createNote(env, body, CLIENT('director')); assert.equal(r.status, 201, r.body.error);
+      notes.push(r.body.note); wakeAfter(t.ctx, env, { action: 'create', body, result: r });
+    }
+    await t.settle();
+    assert.deepEqual(woken(t.calls), ['mkt000'], 'одна сессия, а не две');
+    const log = (await env.DB.prepare("SELECT state, detail FROM board_wakes WHERE role = 'marketer' ORDER BY id").all()).results;
+    assert.deepEqual(log.map((x) => x.state), ['sent', 'deferred']);
+    assert.match(log[1].detail, /параллельный сигнал/);
+    // работник отвечает в треде вопроса ceo — ceo лишь автор: запуска нет, строка в копилке
+    await env.DB.prepare('DELETE FROM board_wakes').run(); t.calls.length = 0;
+    const ask = (await createNote(env, { board: 'admin', actor_id: 'ceo', text: 'Как дела с каналом?', kind: 'question' }, CLIENT('ceo'))).body.note;
+    const body = { board: 'admin', actor_id: 'marketer', text: 'Канал заведён', kind: 'report', parent: ask.id };
+    const r = await createNote(env, body, CLIENT('marketer')); assert.equal(r.status, 201, r.body.error);
+    wakeAfter(t.ctx, env, { action: 'create', body, result: r }); await t.settle();
+    assert.deepEqual(woken(t.calls), []);
+    assert.deepEqual((await env.DB.prepare("SELECT role, state, note_id FROM board_wakes").all()).results.map((x) => ({ ...x })), [{ role: 'ceo', state: 'held', note_id: ask.id }]);
+    // следующий настоящий повод для ceo — запуск, в тексте и копилка
+    const req = await createNote(env, { board: 'admin', actor_id: 'growth', text: 'Заявка', kind: 'question', tags: 'заявка, для-ceo' }, CLIENT('growth'));
+    wakeAfter(t.ctx, env, { action: 'create', body: {}, result: req }); await t.settle();
+    assert.deepEqual(woken(t.calls), ['ceo000']);
+    assert.match(t.calls[0].body.text, new RegExp(`ответ в треде · #${ask.id}`));
+  } finally { t.restore(); }
+});

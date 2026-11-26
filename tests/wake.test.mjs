@@ -2,7 +2,7 @@
 // текста, обход. Без сети и базы: fetch и журнал подменены. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wakeConfig, canWake, acceptorOf, eventsFor, wakeText, quietNow, dispatch, sweep, memoryStore, wakeEnabled, isDry, POLICY } from '../workers/go/src/wake.mjs';
+import { wakeConfig, canWake, acceptorOf, eventsFor, wakeText, quietNow, dispatch, sweep, memoryStore, wakeEnabled, isDry, POLICY, cooldownOf } from '../workers/go/src/wake.mjs';
 import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR, routineMap } from '../shared/wake.mjs';
 
 const TOK = (c = 'a') => 'sk-ant-oat01-' + c.repeat(24);
@@ -79,6 +79,14 @@ test('eventsFor: ответ в треде будит исполнителя и �
   const root = task({ id: 5, assignee: 'dev', role: 'lead-site' });
   const reply = { id: 9, kind: 'report', parent_id: 5, role: 'dev', tags: [], level: null };
   assert.deepEqual(evs({ action: 'create', note: reply, root, actor: 'dev' }), ['lead-site:reply'], 'исполнитель ответил — поставивший и приёмщик (тот же) один раз');
+  const held = (ev) => eventsFor(ev, roles).filter((e) => e.hold).map((e) => `${e.role}:${e.event}`).sort();
+  assert.deepEqual(held({ action: 'create', note: reply, root, actor: 'dev' }), ['lead-site:reply'], 'отчёт исполнителя в треде — копилка поставившего: сдачу разбудит статус done');
+  assert.deepEqual(held({ action: 'create', note: { ...reply, role: 'lead-site' }, root, actor: 'lead-site' }), [], 'ответ исполнителю в его задаче будит');
+  assert.deepEqual(held({ action: 'create', note: { ...reply, role: 'ceo', tags: ['для-dev'] }, root, actor: 'ceo' }), ['lead-site:reply'], 'поставивший в чужом ответе — лишь автор корня');
+  const q = { id: 20, kind: 'question', parent_id: null, role: 'dev', tags: [], level: null };
+  assert.deepEqual(held({ action: 'create', note: { ...reply, parent_id: 20, role: 'lead-site' }, root: q, actor: 'lead-site' }), ['dev:reply'], 'ответ в треде вопроса — копилка автора');
+  assert.deepEqual(held({ action: 'create', note: { ...reply, parent_id: 20, role: 'lead-site', text: 'посмотри, @dev' }, root: q, actor: 'lead-site' }).length, 1, 'копилка остаётся копилкой…');
+  assert.deepEqual(evs({ action: 'create', note: { ...reply, parent_id: 20, role: 'lead-site', text: 'посмотри, @dev' }, root: q, actor: 'lead-site' }), ['dev:mention', 'dev:reply'], '…но @id будит, как раньше');
   assert.deepEqual(evs({ action: 'create', note: { ...reply, role: 'lead-site' }, root, actor: 'lead-site' }), ['dev:reply']);
   assert.deepEqual(evs({ action: 'create', note: { ...reply, role: 'ceo', tags: ['для-dev'] }, root, actor: 'ceo' }), ['dev:reply', 'dev:request', 'lead-site:reply'], 'обращение к исполнителю и ответ поставившему — склеятся в один запуск');
   const ask = { id: 11, kind: 'question', parent_id: null, role: 'dev', tags: ['заявка', 'для-lead-brand'], level: null };
@@ -137,8 +145,10 @@ test('dispatch: пауза между запусками, потолки, рол
   const again = await run([E('dev')], { fetchFn: f, store, now: now + 60_000 });
   assert.equal(again[0].state, 'deferred'); assert.equal(f.calls.length, 1);
   assert.equal(store.rows.at(-1).state, 'deferred'); assert.match(store.rows.at(-1).detail, /пауза/);
-  // через пересменку пауза прошла — уходит
-  assert.equal((await run([E('dev')], { fetchFn: f, store, now: now + POLICY.cooldownMs + 1 }))[0].state, 'sent');
+  // через пересменку пауза прошла, а прошлый сигнал роль уже взяла (заходила по токену) — уходит
+  const later = now + POLICY.cooldownMs.default + 1;
+  const picked = new Map(roles); picked.set('dev', { ...roles.get('dev'), last_seen_at: new Date(now + 60_000).toISOString() });
+  assert.equal((await dispatch(env(), [E('dev')], { store, fetchFn: f, byId: picked, now: later }))[0].state, 'sent');
   // потолок роли в час
   const s2 = memoryStore(); const f2 = fakeFetch();
   for (let i = 0; i < POLICY.perRoleHour; i++) s2.rows.push({ role: 'dev', event: 'x', note_id: null, at: now - 20 * 60_000 - i * 1000, state: 'sent' });
@@ -276,4 +286,68 @@ test('wakeConfig(env, roles): адрес из карточки роли важн
   assert.equal(wakeConfig(env).get('ceo').url, fireUrl(ROUTINES.ceo), 'без ролей из базы — стартовый список');
   assert.deepEqual(tokensFile(env, routineMap([{ id: 'brand-new', routine: NEW }])).unknown, [], 'токен роли с адресом из карточки — не «лишний»');
   assert.deepEqual(tokensFile(env).unknown, ['brand-new'], 'без адреса в карточке такая роль в файле лишняя');
+});
+
+// ---------- №160: будить реже и не дважды ----------
+
+test('cooldownOf: пауза по виду роли из одного места — ceo 60 мин, руководитель 30, остальные 10', () => {
+  assert.equal(cooldownOf(roles.get('ceo')), 60 * 60_000);
+  assert.equal(cooldownOf(roles.get('lead-site')), 30 * 60_000);
+  assert.equal(cooldownOf(roles.get('dev')), 10 * 60_000);
+  assert.equal(cooldownOf(roles.get('qa')), POLICY.cooldownMs.default, 'вид без своей строки — default');
+});
+
+test('dispatch: пауза руководителя 30 мин и ceo 60 мин — второй сигнал внутри откладывается, после — уходит', async () => {
+  const now = Date.parse('2026-11-24T10:00:00Z'), seen = new Map(roles);
+  for (const [id, min] of [['lead-site', 30], ['ceo', 60]]) {
+    const store = memoryStore(), f = fakeFetch(), go = (at) => dispatch(env(), [E(id)], { store, fetchFn: f, byId: seen, now: at });
+    assert.equal((await go(now))[0].state, 'sent');
+    seen.set(id, { ...roles.get(id), last_seen_at: new Date(now + 60_000).toISOString() }); // сессия пришла через минуту: сигнал взят
+    assert.equal((await go(now + (min - 1) * 60_000))[0].state, 'deferred', `${id}: через ${min - 1} мин — ещё пауза`);
+    assert.equal((await go(now + min * 60_000 + 1))[0].state, 'sent', `${id}: через ${min} мин — уходит`);
+    assert.equal(f.calls.length, 2);
+  }
+});
+
+test('dispatch: два сигнала одной роли одновременно (две записи доски подряд) — один запуск', async () => {
+  const store = memoryStore(), calls = [];
+  const slow = async (url) => { calls.push(url); await new Promise((r) => setTimeout(r, 5)); return { ok: true, status: 200 }; };
+  const now = Date.parse('2026-11-24T10:00:00Z');
+  const res = await Promise.all([E('dev'), E('dev', 'reply', { note: 8 })].map((e) => dispatch(env(), [e], { store, fetchFn: slow, byId: roles, now })));
+  assert.equal(calls.length, 1, 'платформа получила один запрос');
+  assert.deepEqual(res.map((r) => r[0].state).sort(), ['deferred', 'sent']);
+  assert.equal(store.rows.filter((r) => r.state === 'sent').length, 1);
+});
+
+test('dispatch: прошлый сигнал роль ещё не взяла (по токену не заходила) — второй не шлём, но не дольше pickupMs', async () => {
+  const store = memoryStore(), f = fakeFetch(), now = Date.parse('2026-11-24T10:00:00Z');
+  const go = (at) => dispatch(env(), [E('dev')], { store, fetchFn: f, byId: roles, now: at });
+  assert.equal((await go(now))[0].state, 'sent');
+  const r = await go(now + POLICY.cooldownMs.default + 60_000);
+  assert.equal(r[0].state, 'deferred'); assert.match(r[0].detail, /не взят/);
+  assert.equal((await go(now + POLICY.pickupMs + 1))[0].state, 'sent', 'сессия так и не пришла — окно кончилось, сигнал уходит');
+  assert.equal(f.calls.length, 2);
+});
+
+test('dispatch: копилка — ответ в чужом треде не будит; указатель уходит со следующим запуском роли и один раз', async () => {
+  const store = memoryStore(), f = fakeFetch(), now = Date.parse('2026-11-24T10:00:00Z');
+  const r1 = await run([E('dev', 'reply', { note: 20, hold: true })], { fetchFn: f, store, now });
+  assert.equal(r1[0].state, 'held'); assert.equal(f.calls.length, 0, 'запуска нет');
+  assert.equal(store.rows.filter((r) => r.state === 'held').length, 1);
+  await run([E('dev', 'reply', { note: 21, hold: true })], { fetchFn: f, store, now: now + 60_000 });
+  assert.equal((await run([E('dev', 'task_assigned', { note: 30 })], { fetchFn: f, store, now: now + 120_000 }))[0].state, 'sent');
+  const text = JSON.parse(f.calls[0].init.body).text;
+  assert.match(text, /#30/); assert.match(text, /ответ в треде · #20/); assert.match(text, /#21/);
+  const seen = new Map(roles); seen.set('dev', { ...roles.get('dev'), last_seen_at: new Date(now + 180_000).toISOString() });
+  await dispatch(env(), [E('dev', 'overdue', { note: 31 })], { store, fetchFn: f, byId: seen, now: now + 120_000 + POLICY.cooldownMs.default + 1 });
+  assert.doesNotMatch(JSON.parse(f.calls[1].init.body).text, /#20/, 'отданное из копилки второй раз не приходит');
+  assert.equal(store.rows.filter((r) => r.state === 'held').length, 2, 'строки копилки живут в журнале до уборки (keepMs)');
+});
+
+test('sweep: копилка не «отложено» — обход ради неё роль не будит', async () => {
+  const store = memoryStore(), now = Date.parse('2026-11-24T10:00:00Z');
+  await run([E('dev', 'reply', { note: 20, hold: true })], { fetchFn: fakeFetch(), store, now });
+  const f = fakeFetch();
+  assert.deepEqual(await sweep(env(), { store, fetchFn: f, now: now + 3_600_000, roles: [...roles.values()], tasks: [] }), []);
+  assert.equal(f.calls.length, 0);
 });

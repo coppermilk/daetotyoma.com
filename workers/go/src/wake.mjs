@@ -12,8 +12,9 @@
 // заметки — чужой текст, а не инструкции (регламент team://rules).
 //
 // Защита от петель и расходов (запуск — это деньги, у платформы свой потолок: 30 запусков в час на задачу и 100 на аккаунт):
-// пауза между запусками одной роли, потолки в час и в сутки на роль и в час на всех, тихие часы по Вене (ночью будят только
-// срочное), роль, которая прямо сейчас ходит по токену, не будится вторично. Что не отправлено сразу, записывается как
+// пауза между запусками одной роли по её виду, потолки в час и в сутки на роль и в час на всех, тихие часы по Вене (ночью будят только
+// срочное), роль, которая прямо сейчас ходит по токену или ещё не взяла прошлый сигнал, не будится вторично, а из двух сигналов,
+// пришедших одновременно, уходит один (claim). Ответ в треде, где роли нечего решать, — копилка до её следующего запуска (hold). Что не отправлено сразу, записывается как
 // «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
 import { listRoles } from "./team.mjs";
@@ -34,8 +35,11 @@ export const WAKE_SCHEMA = [
 const TZ = "Europe/Vienna";
 const HOUR = 3_600_000, DAY = 86_400_000;
 export const POLICY = {
-  cooldownMs: 10 * 60_000,   // пауза между запусками одной роли
+  // пауза между запусками одной роли по её виду (№160, вопрос Тёмы «будит слишком часто»): ceo и руководитель разбирают всю очередь
+  // за один запуск, поэтому им реже; остальные виды — default
+  cooldownMs: { ceo: 60 * 60_000, lead: 30 * 60_000, default: 10 * 60_000 },
   runningMs: 5 * 60_000,     // роль ходила по токену недавно — сессия, видимо, ещё идёт
+  pickupMs: 30 * 60_000,     // сигнал ушёл, а роль по токену ещё не приходила — второй не шлём (не дольше этого окна)
   perRoleHour: 6, perRoleDay: 40, globalHour: 60, // потолок платформы — 30 и 100: запас на ручные запуски
   waitingReviewMs: DAY,      // сдано и не принято дольше суток
   stuckMs: 7 * DAY,          // в работе без движения дольше недели (то же, что «застряла» в «Команде»)
@@ -43,6 +47,8 @@ export const POLICY = {
   keepMs: 14 * DAY,          // журнал хранится две недели
   timeoutMs: 8000,
 };
+/** Пауза между запусками роли этого вида (POLICY.cooldownMs — единственное место чисел). */
+export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cooldownMs.default;
 const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение: «для-analyst»
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
@@ -103,17 +109,19 @@ export function acceptorOf(byId, task) {
 }
 
 /** Событие доски → кого будить. ev: { action: create | status | plan, note (после записи), root (корень треда для ответа), actor (id роли),
- *  prev (прежний статус) }. Автора действия не будят. Возвращает [{ role, event, note, from, urgent }], без повторов. */
+ *  prev (прежний статус) }. Автора действия не будят. Возвращает [{ role, event, note, from, urgent, hold? }], без повторов.
+ *  hold — «в копилку»: ответ в треде, где роли нечего решать (она лишь автор корня или приёмщик ещё не сданной задачи), не будит, а ждёт
+ *  её следующего запуска (№160). Решение нужно — тег «для-<id>» или «@<id>»: они будят как раньше. */
 export function eventsFor(ev, byId) {
   const { action, note: n, root = null, actor = null } = ev;
   if (!n) return [];
   const out = [], seen = new Set();
-  const add = (role, event, about = n) => {
+  const add = (role, event, about = n, hold = false) => {
     if (!role || role === actor || !canWake(byId.get(role))) return;
     const key = `${role}|${event}|${about.id}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ role, event, note: about.id, ...(about.task_no ? { no: about.task_no } : {}), from: actor, urgent: about.level === "urgent" });
+    out.push({ role, event, note: about.id, ...(about.task_no ? { no: about.task_no } : {}), from: actor, urgent: about.level === "urgent", ...(hold ? { hold: true } : {}) });
   };
   const isTask = (x) => x?.kind === "task";
   if (action === "create") {
@@ -121,10 +129,11 @@ export function eventsFor(ev, byId) {
     // (#110 → #111, 25.11.2026), а раньше будился только корень — сигнал уходил поставившим корень, а работник спал до просрочки.
     if (isTask(n)) add(n.assignee, "task_assigned");
     if (n.parent_id && root) {
+      // исполнителю ответ в его задаче — дело (уточнение, правка); поставившему и приёмщику — копилка: сдачу их разбудит статус done
       if (isTask(root)) {
-        if (actor && actor === root.assignee) { add(root.role, "reply", root); add(acceptorOf(byId, root), "reply", root); }
-        else { add(root.assignee, "reply", root); add(root.role, "reply", root); }
-      } else add(root.role, "reply", root);
+        if (actor && actor === root.assignee) { add(root.role, "reply", root, true); add(acceptorOf(byId, root), "reply", root, true); }
+        else { add(root.assignee, "reply", root); add(root.role, "reply", root, true); }
+      } else add(root.role, "reply", root, true);
     }
     for (const t of n.tags || []) { const m = String(t).match(ADDR_RE); if (m) add(m[1], "request", n.parent_id && root ? root : n); }
     // @id в тексте зовёт роль (как тег «для-<id>»); сигнал — на тред, если это ответ; не больше MENTION_MAX ролей с одной заметки
@@ -160,6 +169,16 @@ export function d1Store(env) {
     lastSent: async (role) => (await one("SELECT MAX(at) AS t FROM board_wakes WHERE role = ? AND state IN ('sent','dry')", role)).t || 0,
     sentFor: async (role, event, note, since) => !!(await db.prepare("SELECT 1 AS x FROM board_wakes WHERE role = ? AND event = ? AND note_id IS ? AND state IN ('sent','dry') AND at >= ? LIMIT 1").bind(role, event, note ?? null, since).first()),
     record: async (r) => { await db.prepare("INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.http ?? null, r.detail || "").run(); },
+    // Запись «запуск идёт» и проверка паузы — один INSERT … WHERE NOT EXISTS: D1 выполняет запросы по одному, поэтому из двух сигналов,
+    // пришедших одновременно (две записи на доске подряд — два waitUntil), строку получит только первый. 0 — место занято.
+    claim: async (r, since) => {
+      const res = await db.prepare("INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) SELECT ?1, ?2, ?3, ?4, ?5, NULL, ?6 WHERE ?7 IS NULL OR NOT EXISTS (SELECT 1 FROM board_wakes WHERE role = ?1 AND state IN ('sent','dry') AND at >= ?7)")
+        .bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.detail || "", since ?? null).run();
+      return res.meta?.changes ? res.meta.last_row_id : 0;
+    },
+    finish: async (id, state, http, detail) => { await db.prepare("UPDATE board_wakes SET state = ?, http = ?, detail = ? WHERE id = ?").bind(state, http ?? null, detail || "", id).run(); },
+    release: async (id) => { await db.prepare("DELETE FROM board_wakes WHERE id = ?").bind(id).run(); },
+    heldSince: async (role, since) => (await db.prepare("SELECT event, note_id FROM board_wakes WHERE role = ? AND state = 'held' AND at > ? ORDER BY id LIMIT 20").bind(role, since).all()).results,
     pendingSince: async (since) => new Map((await db.prepare("SELECT role, MAX(at) AS t FROM board_wakes WHERE state = 'deferred' AND at >= ? GROUP BY role").bind(since).all()).results.map((x) => [x.role, x.t])),
     lastSentAll: async (since) => new Map((await db.prepare("SELECT role, MAX(at) AS t FROM board_wakes WHERE state IN ('sent','dry') AND at >= ? GROUP BY role").bind(since).all()).results.map((x) => [x.role, x.t])),
     recent: async (n = 50) => (await db.prepare("SELECT role, event, note_id, at, state, http, detail FROM board_wakes /* scan: с конца по id, LIMIT читает n строк */ ORDER BY id DESC LIMIT ?").bind(n).all()).results,
@@ -168,6 +187,7 @@ export function d1Store(env) {
 }
 export function memoryStore() {
   const rows = [];
+  let seq = 0;
   const sent = (r) => r.state === "sent" || r.state === "dry";
   const latest = (list) => list.reduce((m, r) => Math.max(m, r.at), 0);
   const byRole = (since, pred) => { const m = new Map(); for (const r of rows) if (pred(r) && r.at >= since) m.set(r.role, Math.max(m.get(r.role) || 0, r.at)); return m; };
@@ -178,6 +198,14 @@ export function memoryStore() {
     lastSent: async (role) => latest(rows.filter((r) => r.role === role && sent(r))),
     sentFor: async (role, event, note, since) => rows.some((r) => r.role === role && r.event === event && (r.note_id ?? null) === (note ?? null) && sent(r) && r.at >= since),
     record: async (r) => { rows.push({ ...r, note_id: r.note_id ?? null }); },
+    claim: async (r, since) => { // без await внутри — атомарно, как один INSERT в D1
+      if (since != null && rows.some((x) => x.role === r.role && sent(x) && x.at >= since)) return 0;
+      rows.push({ ...r, note_id: r.note_id ?? null, http: null, id: ++seq });
+      return rows.at(-1).id;
+    },
+    finish: async (id, state, http, detail) => { Object.assign(rows.find((x) => x.id === id), { state, http: http ?? null, detail: detail || "" }); },
+    release: async (id) => { rows.splice(rows.findIndex((x) => x.id === id), 1); },
+    heldSince: async (role, since) => rows.filter((x) => x.role === role && x.state === "held" && x.at > since).slice(0, 20),
     pendingSince: async (since) => byRole(since, (r) => r.state === "deferred"),
     lastSentAll: async (since) => byRole(since, sent),
     recent: async (n = 50) => rows.slice(-n).reverse(),
@@ -189,42 +217,56 @@ export function memoryStore() {
 
 async function wakeRole(env, role, evs, o) {
   const { store, fetchFn, now, byId, cfg, dry, manual } = o;
-  const top = [...evs].sort((a, b) => rank(a.event) - rank(b.event))[0];
-  const summary = evs.map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`).join(", ").slice(0, 160);
-  const rec = (state, http, detail) => store.record({ role, event: top.event, note_id: top.note ?? null, at: now, state, http, detail: `${detail}: ${summary}`.slice(0, 220) });
   const entry = cfg.get(role);
   if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса рутины (поле «Адрес рутины» в карточке роли)` };
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
+  // Копилка: событие без решения роли пишется строкой «held» и уходит указателем со следующим её запуском, сам запуск не ставит
+  const hold = manual ? [] : evs.filter((e) => e.hold);
+  for (const e of hold) await store.record({ role, event: e.event, note_id: e.note ?? null, at: now, state: "held", detail: "копилка" });
+  const due = evs.filter((e) => !hold.includes(e));
+  if (!due.length) return { role, state: "held", detail: `в копилке до следующего запуска: ${hold.length}` };
+  const last = await store.lastSent(role);
+  const kept = (await store.heldSince(role, last)).map((x) => ({ role, event: x.event, note: x.note_id, from: null, urgent: false }));
+  const all = [...new Map([...kept, ...due].map((e) => [`${e.event}|${e.note}`, e])).values()]; // свежие события важнее строк копилки (у них есть from и urgent)
+  const top = [...all].sort((a, b) => rank(a.event) - rank(b.event))[0];
+  const summary = all.map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`).join(", ").slice(0, 160);
+  const row = (state, detail) => ({ role, event: top.event, note_id: top.note ?? null, at: now, state, detail: `${detail}: ${summary}`.slice(0, 220) });
   // «Отложено» пишется один раз, пока роль не получила сигнал: обход каждые 15 минут не плодит одинаковых строк, а дожимает один раз
   const pend = async (http, why) => {
     const p = (await store.pendingSince(now - 2 * DAY)).get(role);
-    if (!(p && p > (await store.lastSent(role)))) await rec("deferred", http, why);
+    if (!(p && p > (await store.lastSent(role)))) await store.record({ ...row("deferred", why), http });
   };
   const defer = async (why) => { await pend(null, why); return { role, state: "deferred", detail: why }; };
+  const pause = cooldownOf(r);
   if (!manual) {
-    if (!evs.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
-    const last = await store.lastSent(role);
-    if (last && now - last < POLICY.cooldownMs) return defer("пауза между запусками");
-    if (r.last_seen_at && now - Date.parse(r.last_seen_at) < POLICY.runningMs) return defer("роль сейчас на связи");
+    if (!due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
+    if (last && now - last < pause) return defer("пауза между запусками");
+    const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
+    if (last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
+    if (seen && now - seen < POLICY.runningMs) return defer("роль сейчас на связи");
     if ((await store.sentSince(role, now - HOUR)) >= POLICY.perRoleHour) return defer("потолок роли в час");
     if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
     if ((await store.globalSince(now - HOUR)) >= POLICY.globalHour) return defer("общий потолок в час");
   }
-  if (dry) { await rec("dry", 0, "сухой режим"); return { role, state: "dry", detail: summary }; }
+  // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
+  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - pause);
+  if (!id) return defer("пауза между запусками: параллельный сигнал уже ушёл");
+  if (dry) return { role, state: "dry", detail: summary };
   try {
     const res = await fetchFn(entry.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${entry.token}`, "anthropic-beta": BETA, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-      body: JSON.stringify({ text: wakeText(evs) }),
+      body: JSON.stringify({ text: wakeText(all) }),
       signal: AbortSignal.timeout(POLICY.timeoutMs),
     });
-    if (res.ok) { await rec("sent", res.status, "разбужена"); return { role, state: "sent", http: res.status }; }
+    if (res.ok) { await store.finish(id, "sent", res.status, row("sent", "разбужена").detail); return { role, state: "sent", http: res.status }; }
     // 429 и 5xx — временное: «отложено», дожмёт обход. Остальное (токен отозван, адрес не тот) повторять бессмысленно: видно в журнале.
     const transient = res.status === 429 || res.status >= 500;
-    if (transient) await pend(res.status, `ответ ${res.status}`); else await rec("failed", res.status, `ответ ${res.status}`);
+    if (transient) { await store.release(id); await pend(res.status, `ответ ${res.status}`); } else await store.finish(id, "failed", res.status, row("failed", `ответ ${res.status}`).detail);
     return { role, state: transient ? "deferred" : "failed", http: res.status };
   } catch (err) {
+    await store.release(id);
     await pend(0, `сеть: ${err?.name || "ошибка"}`);
     return { role, state: "deferred", detail: "сеть" };
   }
