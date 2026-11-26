@@ -1,5 +1,6 @@
 // Админка daetotyoma.com/admin — три раздела и обзор (Cloudflare Pages Functions, работает вместе со статическим сайтом):
-//   /admin/                      Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
+//   /admin/                      открывает «Команду» (302 на /admin/dashboard/): главное в админке (решение Тёмы 26.11.2026)
+//   /admin/overview/             Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
 //   /admin/feeds/                Фиды: все фиды одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — фид постов (статика сборки);
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
@@ -23,7 +24,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 
-const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|subtitles\.json|subtitles)(\/.*)?$/;
+const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код
@@ -102,7 +103,9 @@ export async function onRequest({ request, env }) {
     if (!c || c.scope !== "read") return new Response(JSON.stringify({ error: "нет такой команды чтения" }), { status: 404, headers: JSON_HEADERS });
     return asJson(await run(c.name, ctx, Object.fromEntries(url.searchParams)));
   }
-  if (sub === "/") {
+  // Вход в админку — «Команда» (решение Тёмы 26.11.2026); «Обзор» переехал на /admin/overview/. ?msg= и прочий запрос доска понимает сама
+  if (sub === "/") return new Response(null, { status: 302, headers: { Location: `/admin/dashboard/${url.search}`, "Cache-Control": "no-store" } });
+  if (sub === "/overview") {
     const [f, g, v, t] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx), run("team", ctx)]);
     return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, t: t.ok ? t.data : null, msg });
   }
@@ -168,7 +171,7 @@ export async function onRequest({ request, env }) {
     if (!r.ok) return page("Ссылки", `<h1>Такой ссылки нет</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/links/">Ко всем ссылкам</a></p>`, { current: "/admin/analytics/links/", status: 404 });
     return linkDetail({ d: r.data, host });
   }
-  return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">К обзору</a></p>`, { status: 404 });
+  return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">В админку</a></p>`, { status: 404 });
 }
 
 /** Потоковая выгрузка CSV из воркера go (не команда: большой файл отдаётся как есть, без разбора). */

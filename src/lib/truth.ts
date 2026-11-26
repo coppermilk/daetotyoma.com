@@ -10,11 +10,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { summarize, itemsOf, incomplete, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
+import { summarize, itemsOf, sketchViews, incomplete, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
 import type { WorkerYouTube } from './youtube';
 import { loadTikTok, loadInstagram, loadPinterest, loadTelegram } from './feeds';
 import { workerFeed, fetchLongAll, fetchShorts, cachedYouTube } from './youtube';
-import { audience, links, videos as featuredList } from './data';
+import { audience, links, videos as featuredList, collabVideos } from './data';
 
 export interface TruthSource { net: string; name: string; kind: 'video' | 'channel'; fetched_at: string | null; items: number }
 /** Форма сводки summarize() из shared/metrics.mjs (модуль без типов — описываем здесь). */
@@ -26,6 +26,8 @@ interface Summary {
   videos: { total: number; by: Record<string, number> };
 }
 export interface Featured { net: string; title: string; url: string | null; views: number | null }
+/** Ролик-пример «Коллабораций»: просмотры суммарно по сетям (shared/metrics.mjs → sketchViews), by — по каждой сети. */
+export interface CollabTruth { title: string; views: number | null; by: Record<string, number> }
 export interface Truth {
   generated_at: string;
   as_of: string | null;                 // самый старый из фидов, попавших в сборку
@@ -33,7 +35,7 @@ export interface Truth {
   followers: { total: number; by: Record<string, number> };
   views: { all_time: number; by: Record<string, number>; year: number; year_by: Record<string, number> };
   engagement_year: { likes: number; shares: number; comments: number; videos: number };
-  videos: { total: number; by: Record<string, number>; featured: Record<string, Featured> };
+  videos: { total: number; by: Record<string, number>; featured: Record<string, Featured>; collabs?: Record<string, CollabTruth> };
   demographics: { source: string; as_of: string | null; viewers_7_days: typeof audience.viewers_7_days; followers: typeof audience.followers; traffic: typeof audience.traffic; posting: string };
   profiles: Record<string, string>;      // адреса профилей по сетям (Instagram — из фида, остальные — data/links.json)
   sources: TruthSource[];
@@ -97,10 +99,17 @@ async function compute(): Promise<Truth> {
   const featured: Record<string, Featured> = {};
   const ttItems = itemsOf('tiktok', tt) as Array<{ id: string; views: number | null }>;
   for (const v of featuredList) featured[v.tiktok_id] = { net: 'tiktok', title: v.title, url: v.url, views: ttItems.find((i) => i.id === v.tiktok_id)?.views ?? snap?.videos.featured?.[v.tiktok_id]?.views ?? null };
+  // Ролики-примеры «Коллабораций» (data/videos.json → collabs): просмотры суммарно по сетям; ролика нет в фидах — из снимка
+  const collabs: Record<string, CollabTruth> = {};
+  for (const v of collabVideos) {
+    const sv = sketchViews({ tiktok: v.tiktok_id, youtube: v.youtube_id, instagram: v.instagram_id }, { tiktok: tt, youtube: yt, instagram: ig }) as { total: number | null; by: Record<string, number> };
+    const old = snap?.videos.collabs?.[v.tiktok_id];
+    collabs[v.tiktok_id] = sv.total != null ? { title: v.title, views: sv.total, by: sv.by } : { title: v.title, views: old?.views ?? null, by: old?.by ?? {} };
+  }
   const truth: Truth = {
     generated_at: new Date().toISOString(), as_of: s.as_of, stale: false,
     followers: s.followers, views: s.views, engagement_year: s.engagement_year,
-    videos: { total: s.videos.total, by: s.videos.by, featured },
+    videos: { total: s.videos.total, by: s.videos.by, featured, collabs },
     demographics: demographics(), profiles: profilesOf(ig?.user?.username), sources: s.sources, definitions: DEFINITIONS,
   };
   writeSnapshot(truth);

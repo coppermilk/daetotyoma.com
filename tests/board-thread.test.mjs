@@ -1,0 +1,155 @@
+// Страница треда (просьба Тёмы 26.11.2026: «читать очень неудобно, нужно навести порядок»): аватарка автора, абзацы и подписи полей,
+// правка плана под раскрывашкой, подзадача свёрнутой строкой, «Ход треда», кнопки словами. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { boardHtml, linkify, mentionList } from '../functions/_lib/board.mjs';
+import { roleColor, boardConfig } from '../functions/_lib/kanban.mjs';
+
+const ROLES = [
+  { id: 'admin', name: 'Тёма', kind: 'owner', state: 'active' },
+  { id: 'director', name: 'директор', kind: 'lead', state: 'active' },
+  { id: 'marketer', name: 'маркетолог', kind: 'worker', state: 'active' },
+];
+const ROOT = { id: 5, board: 'admin', kind: 'task', status: 'doing', parent_id: null, author: 'директор', role: 'director', human: false, assignee: 'marketer', due: '2026-11-30', level: null, expect: 'пост вышел', metric: null, estimate: null, returns: 0, score: 0, created_at: '2026-11-23T10:00:00Z', text: 'ЧТО: выложить пост\nЗАЧЕМ: охват <b>x</b>\n\nВторой абзац, ПРИМЕЧАНИЕ: не метка\nГОТОВО, КОГДА: вышел', tags: [] };
+const reply = (id, o = {}) => ({ ...ROOT, id, kind: 'note', status: null, parent_id: 5, assignee: null, expect: null, due: null, author: 'маркетолог', role: 'marketer', created_at: `2026-11-23T1${id % 10}:00:00Z`, text: `ответ номер ${id}\nвторая строка`, ...o });
+const page = (replies = [], extra = {}) => boardHtml({ thread: { note: ROOT, replies, refs: {} }, roles: ROLES, canArchive: true, today: '2026-11-23', ...extra });
+
+test('аватарка автора: цвет роли, человек без роли — цвет Тёмы, неизвестный — серый; первая буква подписи', () => {
+  const html = page([reply(50, { role: 'director', author: 'директор' }), reply(51, { role: null, human: true, author: 'админ' }), reply(52, { role: null, human: false, author: 'письмо' })]);
+  assert.ok(html.includes(`<span class="note-av" style="--c:${roleColor('director')}" aria-hidden="true">Д</span>`), 'у роли — её цвет и буква');
+  assert.ok(html.includes(`<span class="note-av" style="--c:${roleColor('admin')}" aria-hidden="true">А</span>`), 'человек без роли — цвет Тёмы');
+  assert.ok(html.includes('<span class="note-av" style="--c:#8b949e" aria-hidden="true">П</span>'), 'без роли и не человек — серый');
+});
+
+test('текст: абзацы по пустым строкам, подписи полей («ЧТО:», «ГОТОВО, КОГДА:») выделены, чужая разметка экранирована', () => {
+  const html = page();
+  assert.ok(html.includes('<p class="note-text"><b class="fld">ЧТО:</b> выложить пост<br><b class="fld">ЗАЧЕМ:</b> охват &lt;b&gt;x&lt;/b&gt;</p>'), 'первый абзац — строки через <br>, подписи полей жирным');
+  assert.ok(html.includes('<p class="note-text">Второй абзац, ПРИМЕЧАНИЕ: не метка<br><b class="fld">ГОТОВО, КОГДА:</b> вышел</p>'), 'подпись — только в начале строки; второй абзац — отдельный <p>');
+  const table = boardHtml({ thread: { note: { ...ROOT, text: 'Итоги\n\n| а | б |\n|---|---|\n| 1 | 2 |\n\nконец' }, replies: [] }, roles: ROLES });
+  assert.ok(table.includes('<div class="note-text"><div class="scroll"><table class="md">') && table.includes('<p class="note-text">конец</p>'), 'таблица — блоком, абзацы вокруг — как раньше');
+});
+
+test('правка плана и архива — под раскрывашкой, «вернуть из архива» — на виду, у ответов формы нет', () => {
+  const html = page([reply(50)]);
+  const edit = html.match(/<details class="note-edit">.*?<\/details>/s)?.[0] || '';
+  assert.ok(edit.includes('action="/admin/dashboard/5/plan"') && edit.includes('action="/admin/dashboard/5/archive"') && edit.includes('<summary>Править: кому, срок, план, архив</summary>'), 'план и архив внутри раскрывашки');
+  assert.equal(html.split('class="note-edit"').length - 1, 1, 'раскрывашка одна — у самой задачи');
+  const arch = boardHtml({ thread: { note: { ...ROOT, status: 'open', archived: true, archive_note: 'не нужна', archived_by: 'админ' }, replies: [] }, canArchive: true, roles: ROLES });
+  assert.ok(arch.includes('action="/admin/dashboard/5/unarchive"') && !arch.includes('class="note-edit"'), 'у архивной — «вернуть из архива» без раскрывашки');
+  assert.ok(!boardHtml({ thread: { note: ROOT, replies: [] }, canArchive: false, roles: ROLES }).includes('/archive"'), 'без права архива формы нет, правка плана остаётся');
+});
+
+test('кнопки перехода — словами действия, статус — в подсказке', () => {
+  const html = page();
+  for (const [to, label] of [['open', 'Вернуть в бэклог'], ['done', 'Готово — на проверку'], ['rejected', 'Отклонить']]) assert.ok(html.includes(`action="/admin/dashboard/5/status/${to}"><button type="submit" class="light" title="Статус станет «`) && html.includes(`>${label}</button>`), label);
+  assert.ok(!html.includes('→ открыта') && !html.includes('→ в работе'), 'стрелок с названием статуса нет');
+});
+
+test('подзадача в треде — свёрнутой карточкой: заголовок и факты, текст по нажатию; ответ — обычной', () => {
+  const sub = { ...ROOT, id: 60, task_no: 9, parent_id: 5, status: 'approved', author: 'директор', text: 'ЧТО: сделать блок на /collabs/\nЗАЧЕМ: письма' };
+  const html = page([sub, reply(61)]);
+  const card = html.match(/<article class="card note st-approved" id="n60" data-kind="task">.*?<\/article>/s)?.[0] || '';
+  assert.ok(card.includes('<div class="note-title">сделать блок на /collabs/</div>') && card.includes('<details class="note-more"><summary>текст и план задачи</summary>'), 'заголовок виден, текст свёрнут');
+  assert.ok(card.includes('<b class="fld">ЗАЧЕМ:</b> письма'), 'текст внутри раскрывашки на месте');
+  const rep = html.match(/<article class="card note reply" id="r61" data-kind="note">.*?<\/article>/s)?.[0] || '';
+  assert.ok(rep && !rep.includes('note-more') && rep.includes('ответ номер 61'), 'ответ не сворачивается');
+});
+
+test('«Ход треда»: от четырёх сообщений, строка на сообщение со ссылкой; короткий тред — без него; к форме — «ответить ↓»', () => {
+  const four = [reply(50), reply(51, { kind: 'report' }), { ...ROOT, id: 60, task_no: 9, parent_id: 5, text: 'ЧТО: подзадача' }, reply(52)];
+  const html = page(four);
+  const outline = html.match(/<details class="outline" open>.*?<\/details>/s)?.[0] || '';
+  assert.ok(outline.includes('<summary>Ход треда: 4 сообщения</summary>') && outline.includes('href="#r50"') && outline.includes('href="#r51"') && outline.includes('href="#n60"') && outline.includes('href="#r52"'), 'ссылки на ответы и на подзадачу');
+  assert.ok(outline.includes('<b>маркетолог</b> · отчёт') && outline.includes('№9 задача') && outline.includes('ответ номер 50'), 'кто, вид и начало текста');
+  assert.ok(outline.includes('href="#r52">к последнему ↓</a>') && outline.includes('href="#reply">ответить ↓</a>'), 'к последнему и к форме');
+  assert.ok(html.includes('class="card write" id="reply"') && html.includes('<a href="#reply">ответить ↓</a>'), 'у формы якорь, под заголовком — ссылка на неё');
+  assert.ok(!page([reply(50), reply(51), reply(52)]).includes('class="outline"'), 'у трёх сообщений оглавления нет');
+  assert.ok(!page().includes('class="outline"') && !page().includes('<h2>'), 'у задачи без ответов — тоже');
+});
+
+test('шапка: первая строка — кто и когда, вторая — факты (кому, срок, возвраты, теги, сделал, решил); счёт без значения — 0', () => {
+  const html = boardHtml({ thread: { note: { ...ROOT, score: undefined, returns: 2, tags: ['seo'], done_by: 'маркетолог', approved_by: 'директор' }, replies: [] }, roles: ROLES, today: '2026-11-23' });
+  assert.ok(html.includes('<span class="muted note-facts">кому → маркетолог · срок 2026-11-30 · <span class="down">возвратов 2</span> · <span class="chip">#seo</span> · сделал маркетолог · решил директор</span>'), 'факты — отдельной строкой');
+  assert.ok(html.includes('<b class="score">0</b>') && !html.includes('undefined'), 'нет счёта — нуль, а не «undefined»');
+  assert.ok(html.includes('<div class="thread">') && html.includes('<div class="note-foot">'), 'колонка треда и подвал карточки с голосами');
+});
+
+// ---- объём треда и упоминания (просьба Тёмы 26.11.2026): «@id» — чип с аватаркой, подсказка по «@», рельса и дни ----
+const MN = '/admin/dashboard';
+const chip = (id, name, letter) => `<a class="mention mn-chip" href="${MN}?view=staff&amp;role=${id}#og-panel" title="@${id} · карточка роли в «Штате»"><span class="note-av sm" style="--c:${roleColor(id)}" aria-hidden="true">${letter}</span>${name}</a>`;
+
+test('«@id» известной роли — чип «аватарка + имя»; неизвестный id, адрес почты и текст без справочника — как раньше', () => {
+  const out = linkify('позови @marketer, @Director и @ghost; пиши a@marketer.com', MN, null, ROLES);
+  assert.ok(out.includes(chip('marketer', 'маркетолог', 'М')), 'роль из справочника — чип с её цветом и первой буквой имени');
+  assert.ok(out.includes(chip('director', 'директор', 'Д')), 'регистр в тексте не мешает: @Director → роль director');
+  assert.ok(out.includes('<a class="mention" href="/admin/dashboard?view=staff&amp;role=ghost#og-panel" title="роль ghost: карточка в «Штате»">@ghost</a>'), 'неизвестный id — ссылка «@id», как раньше');
+  assert.ok(out.includes('a@marketer.com') && !out.includes('role=marketer#og-panel">a@'), 'адрес почты упоминанием не считается');
+  assert.ok(linkify('@marketer', MN).includes('>@marketer</a>') && !linkify('@marketer', MN).includes('mn-chip'), 'без справочника ролей — ссылка «@id»');
+  const evil = linkify('@x1', MN, null, [{ id: 'x1', name: '<img src=x onerror=1>', kind: 'worker' }]);
+  assert.ok(!evil.includes('<img') && evil.includes('&lt;img src=x onerror=1&gt;'), 'имя роли экранируется');
+});
+
+test('тред: ответы на «рельсе» по дням, вид ответа — в data-kind, «@id» в тексте — чипом; в тексте заметки остаётся «@id»', () => {
+  const html = page([reply(50), reply(51, { kind: 'report', created_at: '2026-11-23T18:00:00Z' }), reply(52, { text: 'ответ @director: готово', created_at: '2026-11-24T09:00:00Z' })]);
+  assert.ok(html.includes('<div class="replies">') && html.includes('data-kind="report"'), 'ответы в одном блоке-рельсе, вид — атрибутом');
+  assert.deepEqual([...html.matchAll(/<div class="day-sep" role="separator"><span>([^<]+)<\/span><\/div>/g)].map((m) => m[1]), ['23 ноября', '24 ноября'], 'разделитель — при смене дня, не перед каждым ответом');
+  assert.ok(html.includes(`ответ ${chip('director', 'директор', 'Д')}: готово`), 'упоминание в ответе — чипом с аватаркой');
+  assert.equal(page([]).includes('class="replies"'), false, 'без ответов блока нет');
+});
+
+test('форма ответа: у поля список ролей для «@» (без уволенных), скрипт один и внешний', () => {
+  const roles = [...ROLES, { id: 'gone', name: 'бывший', kind: 'worker', state: 'fired' }, { id: 'soon', name: 'будущий', kind: 'worker', state: 'planned' }];
+  const html = page([], { roles });
+  const attr = html.match(/<textarea name="text"[^>]*data-mentions="([^"]*)"/)?.[1] || '';
+  const list = JSON.parse(attr.replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  assert.deepEqual(list.map((r) => r.id), ['admin', 'director', 'marketer', 'soon'], 'уволенных нет, запланированная есть (в подсказке её скрывает скрипт)');
+  assert.equal(list[0].human, true, 'Тёма — человек');
+  assert.equal(list[1].color, roleColor('director'), 'цвет аватарки — тот же, что у автора в треде');
+  assert.equal(list.find((r) => r.id === 'soon').state, 'planned');
+  assert.ok(html.includes('<script src="/admin/mention.js" defer></script>'));
+  assert.deepEqual(mentionList(ROLES).map((r) => r.name), ['Тёма', 'директор', 'маркетолог']);
+  assert.deepEqual(boardConfig({ roles }).mentions.map((r) => r.id), ['admin', 'director', 'marketer', 'soon'], 'окну задачи на доске — тот же список в настройках');
+});
+
+test('public/admin/mention.js: «@» в начале слова, не в адресе почты; поиск по id и имени; без разметки из чужого текста', () => {
+  const js = readFileSync(new URL('../public/admin/mention.js', import.meta.url), 'utf8');
+  const TOKEN = new Function(`return ${js.match(/const TOKEN = (\/.*\/u);/)[1]}`)();
+  const q = (text) => TOKEN.exec(text)?.[2];
+  assert.equal(q('Привет, @'), '', 'просто «@» — весь список');
+  assert.equal(q('Привет, @раз'), 'раз', 'часть имени кириллицей');
+  assert.equal(q('(@ana'), 'ana', 'после скобки');
+  assert.equal(q('@dev'), 'dev', 'в начале поля');
+  assert.equal(q('строка\n@aud'), 'aud', 'в начале строки');
+  assert.equal(q('test@dev'), undefined, 'адрес почты — не упоминание');
+  assert.equal(q('@dev готово'), undefined, 'после пробела курсор уже не в упоминании');
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|eval\(|new Function|document\.write/.test(js), 'чужое имя не становится разметкой');
+  assert.ok(/aria-activedescendant/.test(js) && /"listbox"/.test(js) && /"Escape"/.test(js) && /setRangeText/.test(js), 'список доступен с клавиатуры и читалкам, вставка — «@id »');
+  const board = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(board.includes('function inline(') && board.includes('tyomaMention?.attach(text,') && board.includes('tyomaMention?.attach(fDetails,'), 'в окне задачи: чипы в ответах и подсказка в двух полях');
+});
+
+// ---- ссылки в окне задачи (просьба Тёмы 26.11.2026: «ссылки в тредах должны быть тапабельны») ----
+// Разбор текста в public/admin/board.js — чистая функция между маркерами; правила те же, что у linkify на странице треда.
+const tokens = (() => {
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  const src = js.slice(js.indexOf('// <tokens>'), js.indexOf('// </tokens>'));
+  return new Function(`${src}; return tokens;`)();
+})();
+const kinds = (text) => tokens(text).filter((k) => k.t !== 'text').map((k) => `${k.t}:${k.v}`);
+const rebuilt = (text) => tokens(text).map((k) => (k.t === 'text' ? k.v : k.raw)).join('');
+
+test('окно задачи: адреса, «№N», «#id» — ссылки; хвостовая пунктуация, «PR #7», адрес почты и чужие схемы — нет', () => {
+  assert.deepEqual(kinds('смотри https://a.b/c?d=1, и (https://x.y/z). ок'), ['url:https://a.b/c?d=1', 'url:https://x.y/z'], 'запятая, скобка и точка в адрес не входят');
+  assert.deepEqual(kinds('https://en.wikipedia.org/wiki/Foo_(bar)'), ['url:https://en.wikipedia.org/wiki/Foo_(bar)'], 'парная скобка — часть адреса');
+  assert.deepEqual(kinds('javascript:alert(1) data:text/html,x ftp://x.y/z https:// https:///a'), [], 'только http(s) с хостом; прочие схемы — текст');
+  assert.deepEqual(kinds('см. №121 и № 5, задача #475.'), ['no:121', 'no:5', 'id:475'], '«№ N» с пробелом тоже, «#475.» — без точки');
+  assert.deepEqual(kinds('PR #7, #8 и #9 но #10'), ['id:10'], 'номера pull request ссылками не становятся');
+  assert.deepEqual(kinds('a#12 &#39; x№5 #'), [], 'решётка внутри слова, сущность и «№» внутри слова — не ссылки');
+  assert.deepEqual(kinds('@dev, пиши a@dev.com и @Site-Lead!'), ['mention:dev', 'mention:site-lead'], 'упоминание — без адреса почты, регистр приводится');
+  for (const text of ['смотри https://a.b/c?d=1, и (https://x.y/z). ок', 'PR #7, №121, @dev.\nстрока https://at.pinterest.com/pin/1/ — конец', '']) assert.equal(rebuilt(text), text, 'текст ни теряется, ни меняется');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('target: "_blank", rel: "noopener noreferrer"') && js.includes('richText(d.details)') && js.includes('inline(d.expect)'), 'чужие адреса — в новой вкладке без opener; подробности и «готово, когда» разбираются тем же');
+  const text = js.slice(js.indexOf('// <tokens>'), js.indexOf('// ---------- тред задачи в окне'));
+  assert.ok(text.includes('function richText(') && !/innerHTML|insertAdjacentHTML|outerHTML/.test(text), 'разбор текста: чужой текст не становится разметкой (innerHTML остаётся только в обновлении доски с сервера)');
+});

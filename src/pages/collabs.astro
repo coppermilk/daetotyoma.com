@@ -4,10 +4,12 @@ import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
 import StatCard from '../components/StatCard.astro';
 import Cta from '../components/Cta.astro';
+import Button from '../components/Button.astro';
 import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
 import EmailOff from '../components/EmailOff.astro';
-import { HANDLE, audience, cases, email } from '../lib/data';
+import Player from '../components/Player.astro';
+import { HANDLE, audience, cases, email, emailEn, collabVideos } from '../lib/data';
 import { statsMonth, formatDate, fmtStat, fmtStatEn } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
 import { mediaKitFormats } from '../lib/mediakit';
@@ -33,6 +35,9 @@ const stats4 = has
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
 const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
+// «Продукт в скетче» (задача №121, просьба Тёмы): ролики — data/videos.json → collabs, плеер TikTok обложкой (iframe только по
+// нажатию, Player.astro); подпись — название и просмотры суммарно по сетям из истины (truth.videos.collabs).
+const productVideos = collabVideos.map((v) => ({ ...v, views: truth.videos.collabs?.[v.tiktok_id]?.views ?? null }));
 // «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
 // Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation
 // декодирует адрес обратно в mailto: до клика (проверено в #132).
@@ -50,6 +55,11 @@ const stats3 = [
   <PageIntro title="Коллаборации" note="ваш продукт тоже может попасть в хогвартс">
     Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии! Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч.
   </PageIntro>
+
+  {/* Вторая «Написать мне» — в первом экране (задача №126 по №122): та же ссылка writeHref и та же кнопка, что у нижней. */}
+  <div class="write-top">
+    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+  </div>
 
   <section class="block">
     <SectionLabel title="Кто смотрит" kicker={statsKicker} />
@@ -72,6 +82,20 @@ const stats3 = [
     </div>
   </section>
 
+  {productVideos.length > 0 && (
+    <section class="block">
+      <SectionLabel title="Продукт в скетче" />
+      <div class="product">
+        {productVideos.map((v) => (
+          <figure class="sketch">
+            <Player src={`https://www.tiktok.com/player/v1/${v.tiktok_id}?rel=0`} title={`TikTok: ${v.title}`} />
+            <figcaption><b>{v.title}</b>{v.views != null && <span>{fmtStat(v.views)} просмотров</span>}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  )}
+
   {caseMain && (
     <section class="block">
       <SectionLabel title="Кейс" kicker={String(caseMain.year)} />
@@ -86,7 +110,7 @@ const stats3 = [
       I'm Tyoma ({HANDLE}), a comedy sketch creator, actor and cosplayer from Vienna.
       {has && <> My videos got {fmtStatEn(truth.views.year)} views in the last 365 days on {listNetworks(truth, 'views', 'and')}, and I have {fmtStatEn(truth.followers.total)} followers.</>}
       {caseMain && caseMain.partner === 'Wiener Linien' && <> My animation for Wiener Linien was shown on Vienna's public transport screens in {caseMain.year}.</>}
-      {email.filled && <> Write to me: <EmailOff><a href={email.href}>{email.display}</a></EmailOff></>}
+      {email.filled && <> Write to me: <EmailOff><a href={emailEn}>{email.display}</a></EmailOff></>}
     </p>
   </section>
 
@@ -98,12 +122,18 @@ const stats3 = [
 </BaseLayout>
 
 <style>
+  .write-top { display: flex; justify-content: center; margin: 8px 0 0; }
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
   .stats { display: grid; gap: 28px 24px; }
   .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
   .formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; max-width: 1000px; width: 100%; margin: 0 auto; }
+  .product { display: grid; grid-template-columns: repeat(2, minmax(0, 325px)); justify-content: center; gap: 36px 40px; }
+  .sketch { display: flex; flex-direction: column; gap: 12px; margin: 0; width: 100%; max-width: 325px; justify-self: center; }
+  .sketch figcaption { display: flex; flex-direction: column; gap: 4px; text-align: center; color: var(--body); overflow-wrap: anywhere; }
+  .sketch figcaption b { font-size: 17px; }
+  .sketch figcaption span { font-size: 15px; color: var(--muted); }
   .note a { color: var(--ink); overflow-wrap: anywhere; }
   .pitch a { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
   .pitch { max-width: 760px; margin: 0 auto; text-align: center; font-size: 18px; line-height: 1.6; color: var(--body); }
@@ -115,6 +145,7 @@ const stats3 = [
     .block { gap: 20px; margin: 16px 0 48px; }
     .stats-main, .stats-3 { gap: 20px 16px; }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .product { grid-template-columns: minmax(0, 325px); gap: 28px; }
     .pitch { font-size: 17px; }
   }
 </style>

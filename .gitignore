@@ -18,6 +18,7 @@ src/data/youtube.json
 src/data/telegram.json
 src/data/youtube-captions.json
 public/images/pinterest/
+public/images/covers/
 workers/*/node_modules/
 workers/*/.wrangler/
 workers/*/.dev.vars

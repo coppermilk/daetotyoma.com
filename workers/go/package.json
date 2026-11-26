@@ -6,8 +6,5 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "check": "wrangler deploy --dry-run --outdir /tmp/daetotyoma-go-check"
-  },
-  "dependencies": {
-    "postal-mime": "^2.4.3"
   }
 }

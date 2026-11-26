@@ -18,7 +18,7 @@
   команды не действует), необязательный `GITHUB_TOKEN` (Secret: чтение приватного репозитория для строки «в main на GitHub»). По желанию
   binding KV `ADMIN_KV` → `daetotyoma-social` (общий счётчик неверных паролей). Больше ничего: адреса сайта и воркеров здесь не задаются,
   они выводятся из `data/links.json`. Полный список секретов и настроек всех трёх частей — `docs/SECRETS.md`.
-- Email Routing: правило `board@daetotyoma.com` → Send to a Worker → `daetotyoma-go` (письма людей → доска команды от роли «почта», `workers/go/README.md`).
+- Email Routing: правило для доски больше не нужно — удалить правило можно, воркер go письма отклоняет (решение Тёмы 26.11.2026).
 - Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации фидов).
 - Web Analytics: Settings → Metrics → Enabled; site tag сайта Pages — значение `CF_SITE_TAG` в `workers/go/wrangler.toml`.
 
@@ -70,7 +70,8 @@
 | `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
-| `https://daetotyoma.com/admin/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на «Команду» (`/admin/dashboard/`) |
+| `https://daetotyoma.com/admin/overview/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
 | `https://daetotyoma.com/dashboard` | 404: публичной доски нет |
 | `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Штат» (граф ролей), архив |
 | `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |

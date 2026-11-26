@@ -797,7 +797,7 @@ export const RESOURCES = [
   { uri: "team://rules", name: "team", key: "team", file: "docs/TEAM.md", mimeType: "text/markdown", title: "Регламент команды", internal: true,
     description: "Как устроена команда Тёмы: цепочка (Тёма → ceo → тимлид → работники, контролёры отдельно), кто что может на доске, формат задачи ЧТО/ЗАЧЕМ/ГОТОВО КОГДА, уровни задач для Тёмы, статусы и возвраты, пауза и увольнение, табель по числам, что защищено. Внутренний документ: только для ролей команды через MCP, на /developers/ не публикуется." },
   { uri: "docs://board", name: "board", key: "board", file: "docs/BOARD.md", mimeType: "text/markdown", title: "Доска команды",
-    description: "Доска команды Тёмы: устройство (воркер go, D1), заметки и задачи с исполнителем, сроком и ожиданием, статусы и возвраты, голоса, архив, письмо на board@ как вход для людей, где это в админке и в MCP. Публичной доски больше нет." },
+    description: "Доска команды Тёмы: устройство (воркер go, D1), заметки и задачи с исполнителем, сроком и ожиданием, статусы и возвраты, голоса, архив, где это в админке и в MCP. Публичной доски больше нет." },
   { uri: "docs://mcp", name: "mcp", key: "mcp", file: "docs/MCP.md", mimeType: "text/markdown", title: "Этот MCP-сервер",
     description: "Как подключиться, права токенов, где список инструментов, ресурсов и промптов, что спросить у агента, ограничения и приватность." },
   { uri: "docs://golinks", name: "golinks", key: "golinks", file: "workers/go/README.md", mimeType: "text/markdown", title: "Короткие ссылки go.daetotyoma.com",

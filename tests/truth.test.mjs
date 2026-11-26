@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { followersOf, viewsAllTime, yearOf, itemsOf, historyPoint, summarize, incomplete, fmtStat, fmtStatEn, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
+import { followersOf, viewsAllTime, yearOf, itemsOf, sketchViews, historyPoint, summarize, incomplete, fmtStat, fmtStatEn, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
 
 const F = JSON.parse(fs.readFileSync(new URL('./fixtures/feeds.json', import.meta.url), 'utf8'));
 const NOW = Date.parse('2026-11-20T12:00:00Z');
@@ -51,6 +51,28 @@ test('точка истории воркера и сводка по всем ф�
   assert.equal(s.as_of, [F.tiktok, F.youtube, F.instagram, F.telegram].map((f) => f.fetched_at).sort()[0], 'дата — самый старый фид');
   assert.deepEqual(s.sources.map((x) => x.net), ['tiktok', 'youtube', 'instagram', 'telegram']);
   assert.equal(s.engagement_year.videos, 9);
+});
+
+test('просмотры скетча суммарно по сетям: TikTok и YouTube по id, Instagram по шорткоду из адреса', () => {
+  const ids = { tiktok: F.tiktok.videos[0].id, youtube: F.youtube.items[0].id, instagram: 'Df7fziwE-_k' };
+  const sv = sketchViews(ids, F);
+  assert.deepEqual(sv.by, { tiktok: 9286, youtube: 3294, instagram: 4818 });
+  assert.equal(sv.total, 9286 + 3294 + 4818);
+  assert.deepEqual(sketchViews({ tiktok: F.tiktok.videos[0].id, youtube: 'нет-такого' }, F), { total: 9286, by: { tiktok: 9286 } }, 'нет в сети — сеть не считается');
+  assert.deepEqual(sketchViews({ tiktok: '1' }, { tiktok: null }), { total: null, by: {} }, 'нигде нет — null, не ноль');
+});
+
+test('структура: ролики «Продукт в скетче» — id по сетям в data/videos.json без цифр, на странице — из truth', () => {
+  const videos = JSON.parse(fs.readFileSync(new URL('../data/videos.json', import.meta.url), 'utf8'));
+  assert.ok(Array.isArray(videos.collabs) && videos.collabs.length >= 1);
+  for (const v of videos.collabs) {
+    assert.match(v.tiktok_id, /^\d{15,20}$/);
+    assert.ok(!('views' in v), 'просмотры не хранятся в данных');
+  }
+  const page = fs.readFileSync(new URL('../src/pages/collabs.astro', import.meta.url), 'utf8');
+  assert.match(page, /truth\.videos\.collabs/);
+  assert.match(page, /<Player /, 'только Player.astro: обложка, iframe по нажатию');
+  assert.ok(!/<iframe/.test(page));
 });
 
 test('форматирование: честное округление, одно на всех', () => {

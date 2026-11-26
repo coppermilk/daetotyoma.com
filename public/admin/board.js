@@ -209,9 +209,95 @@
     openMenu(anchor, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => archiveTask(task, r));
   }
 
-  // ---------- тред задачи в окне: ответы и форма ответа ----------
+  // ---------- ссылки и «@id» в тексте: адреса, «№N», «#id» — ссылки, «@id» известной роли — чип «аватарка + имя» ----------
+  // Те же правила, что на странице треда (linkify в functions/_lib/board.mjs): только http(s), хвостовая пунктуация и непарная «)» в адрес
+  // не входят, «PR #7» не ссылка, адрес почты не упоминание. В тексте остаётся то, что написано (по «@id» воркер будит роль); чужой текст
+  // собирается только из DOM-узлов, разметкой не становится. Разбор — чистая функция между маркерами (её проверяет npm test).
+  // <tokens>
+  const LINK = /(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])|(?<![\p{L}\p{N}_])№\s?(\d{1,9})(?![\p{L}\p{N}_])/giu;
+  function trimUrl(url) {
+    let u = url;
+    for (;;) {
+      const last = u.slice(-1);
+      if (/[.,;:!?»'*]/.test(last)) u = u.slice(0, -1);
+      else if (last === ")" && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1);
+      else break;
+    }
+    return u;
+  }
+  function tokens(text) {
+    const src = String(text), out = [];
+    let at = 0;
+    for (const m of src.matchAll(LINK)) {
+      let t, v, end = m.index + m[0].length;
+      if (m[1]) {
+        const u = trimUrl(m[1]);
+        if (!/^https?:\/\/[^/?#]/i.test(u)) continue;
+        t = "url"; v = u; end = m.index + u.length;
+      } else if (m[2]) { t = "id"; v = m[2]; }
+      else if (m[3]) { t = "mention"; v = m[3].toLowerCase(); }
+      else { t = "no"; v = m[4]; }
+      if (m.index > at) out.push({ t: "text", v: src.slice(at, m.index) });
+      out.push({ t, v, raw: src.slice(m.index, end) });
+      at = end;
+    }
+    if (at < src.length) out.push({ t: "text", v: src.slice(at) });
+    return out;
+  }
+  // </tokens>
+  const mentionRoles = new Map((cfg.mentions || []).map((r) => [r.id, r]));
+  const sameSite = (href) => { try { const u = new URL(href); return u.host === location.host && u.pathname.startsWith("/admin/"); } catch { return false; } };
+  function inline(text) {
+    return tokens(text).map((k) => {
+      if (k.t === "text") return document.createTextNode(k.v);
+      if (k.t === "url") return h("a", sameSite(k.v) ? { href: k.v } : { href: k.v, target: "_blank", rel: "noopener noreferrer" }, k.raw);
+      if (k.t === "id") return h("a", { href: `${base}/${k.v}`, title: `#${k.v}` }, k.raw);
+      if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
+      const r = mentionRoles.get(k.v);
+      if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
+      const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(r.name || k.v)][0]?.toUpperCase() || "?");
+      av.style.setProperty("--c", r.color || "#8b949e");
+      return h("a", { class: "mention mn-chip", href: `${base}?view=staff&role=${k.v}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av, r.name || k.v);
+    });
+  }
+
+  // Аватарка автора ответа: цвет его роли (человек без роли — цвет Тёмы), первая буква подписи
+  function avatarOf(n) {
+    const r = mentionRoles.get(n.role) || (n.human ? mentionRoles.get("admin") : null);
+    const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(n.author || "?")][0]?.toUpperCase() || "?");
+    av.style.setProperty("--c", r?.color || "#8b949e");
+    return av;
+  }
+
+  // ---------- текст ответа: обычные строки как есть, таблицы Markdown — таблицей ----------
+  // Агенты присылают отчёты таблицами («| бренд | контакт |» и строка «|---|---|»): в окне они читаются таблицей, а не рядом палок.
+  // Всё собирается из DOM-узлов и textContent — чужой текст ни разу не становится разметкой.
+  function richText(text) {
+    const lines = String(text).split("\n"), out = [];
+    const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+    const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
+    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    let buf = [];
+    const flush = () => { if (buf.length) { out.push(...inline(buf.join("\n"))); buf = []; } };
+    for (let i = 0; i < lines.length; i++) {
+      if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
+        flush();
+        const head = cells(lines[i]), rows = [];
+        let j = i + 2;
+        while (j < lines.length && isRow(lines[j])) rows.push(cells(lines[j++]));
+        out.push(h("div", { class: "scroll" }, h("table", { class: "kb-tbl" }, h("thead", null, h("tr", null, head.map((c) => h("th", null, c)))), h("tbody", null, rows.map((r) => h("tr", null, r.map((c) => h("td", null, c))))))));
+        i = j - 1;
+      } else buf.push(lines[i]);
+    }
+    flush();
+    return out;
+  }
+
+  // ---------- тред задачи в окне: последние ответы и форма ответа ----------
   // Тред — корень: у задачи, поставленной ответом в треде, это тред, где её поставили (thread в данных карточки). Ответы читаются тем же
   // адресом, что у страницы треда (.json), пишутся туда же, куда форма «Ответить» (/<id>/reply); чужой текст — только textContent.
+  // В окне — последние три ответа, остальные по кнопке «Показать все»: тред из 30+ сообщений не должен прятать саму задачу.
+  const PREVIEW = 3, LONG_REPLY = 700;
   function threadBlock(d) {
     const id = d.thread || d.id;
     // тред на странице: корень-задача — по номеру /task/<№>, иначе /<id>; читаем .json по id — тот же тред
@@ -219,25 +305,38 @@
     const kinds = cfg.replyKinds || ["note", "report", "question"], names = cfg.kindNames || {};
     const list = h("ol", { class: "kb-replies", "aria-live": "polite" });
     const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
-    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос; @id роли — позвать её", "aria-label": "Ответ в тред" });
+    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос; «@» — позвать роль", "aria-label": "Ответ в тред" });
+    window.tyomaMention?.attach(text, () => cfg.mentions || []);
     const kind = h("select", { "aria-label": "Вид ответа" }, kinds.map((k) => h("option", { value: k }, names[k] || k)));
     const btn = h("button", { class: "kb-save", type: "button" }, "Ответить");
     const note = h("p", { class: "kb-err", role: "alert" });
+    const showAll = h("button", { class: "linkbtn kb-showall", type: "button", hidden: true });
+    let all = [], expanded = false;
     const when = (iso) => { try { return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" }); } catch { return ""; } };
-    const item = (n) => h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
-      // номер — у задачи; ответ, который не задача, — ссылка «ответ» на якорь в треде (#341), тот же адрес, что на странице треда
-      h("div", { class: "who" }, n.kind === "task" ? h("a", { href: n.task_no ? urls.task(n.task_no) : urls.thread(n.id) }, n.task_no ? `№${n.task_no}` : `#${n.id}`) : h("a", { href: `${threadUrl}#r${n.id}` }, "ответ"),
-        ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
-      h("div", { class: "txt" }, n.text));
+    const item = (n) => {
+      const long = String(n.text || "").length > LONG_REPLY, body = h("div", { class: `txt${long ? " clamp" : ""}` }, richText(n.text || ""));
+      return h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
+        // номер — у задачи; ответ, который не задача, — ссылка «ответ» на якорь в треде (#341), тот же адрес, что на странице треда
+        h("div", { class: "who" }, avatarOf(n), n.kind === "task" ? h("a", { href: n.task_no ? urls.task(n.task_no) : urls.thread(n.id) }, n.task_no ? `№${n.task_no}` : `#${n.id}`) : h("a", { href: `${threadUrl}#r${n.id}` }, "ответ"),
+          ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
+        body,
+        long ? h("button", { class: "linkbtn", type: "button", onclick: (e) => { const open = body.classList.toggle("clamp"); e.currentTarget.textContent = open ? "показать полностью" : "свернуть"; } }, "показать полностью") : null);
+    };
+    function paint(focusId) {
+      const items = expanded || all.length <= PREVIEW ? all : all.slice(-PREVIEW);
+      list.replaceChildren(...items.map(item));
+      showAll.hidden = all.length <= PREVIEW;
+      showAll.textContent = expanded ? "Показать только последние" : `Показать все ${all.length}`;
+      count.textContent = all.length ? `· ответов ${all.length}` : "· ответов пока нет";
+      if (focusId) list.querySelector(`#kb-r${focusId}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+    showAll.addEventListener("click", () => { expanded = !expanded; paint(); });
     async function load(focusId) {
       try {
         const res = await fetch(`${urls.thread(id)}.json`, { credentials: "same-origin", headers: { Accept: "application/json" } });
         const data = await res.json();
-        const replies = Array.isArray(data?.replies) ? data.replies : [];
-        list.replaceChildren(...replies.map(item));
-        count.textContent = replies.length ? `· ответов ${replies.length}` : "· ответов пока нет";
-        const el = focusId ? list.querySelector(`#kb-r${focusId}`) : list.lastElementChild;
-        el?.scrollIntoView?.({ block: "nearest" });
+        all = Array.isArray(data?.replies) ? data.replies : [];
+        paint(focusId);
       } catch { count.textContent = "· ответы не загрузились — открой тред"; }
     }
     btn.addEventListener("click", async () => {
@@ -255,18 +354,26 @@
       finally { btn.disabled = false; }
     });
     load();
-    return h("section", { class: "kb-thread", "aria-label": `Тред ${threadName}` },
-      h("h3", null, id === d.id ? "Тред" : `Тред ${threadName}`, count, h("a", { href: threadUrl }, "открыть тред")),
+    const sec = h("section", { class: "kb-thread", "aria-label": `Тред ${threadName}` },
+      h("h3", null, id === d.id ? "Тред" : `Тред ${threadName}`, count, h("a", { href: threadUrl }, "открыть страницей")),
       list,
+      showAll,
       h("div", { class: "kb-reply" }, text, kind, btn),
       note);
+    sec.focusReply = () => text.focus({ preventScroll: true });
+    return sec;
   }
 
-  // ---------- окно правки / новой задачи ----------
+  // ---------- окно задачи / новой задачи ----------
+  // Одно окно справа: сверху — что за задача и что с ней делать (кнопки следующего шага), ниже — подробности и тред, в самом низу
+  // под раскрывашкой — правка плана. Закрывается крестиком, Esc и щелчком по затемнению; всегда открывается сверху.
   let opener = null;
+  const NOW_LABELS = { doing: "Взять в работу", done: "Готово — на проверку", approved: "Принять", rejected: "Отклонить", open: "Вернуть в бэклог" };
+  const NOW_MAIN = { open: "done", doing: "done", done: "approved", rejected: "open", approved: "open" };
   function closeEditor() {
     overlay.hidden = true;
     overlay.replaceChildren();
+    document.documentElement.classList.remove("kb-lock");
     opener?.focus?.({ preventScroll: true });
     opener = null;
   }
@@ -280,6 +387,7 @@
 
     const fTitle = isNew ? h("input", { maxlength: "140", minlength: "3", placeholder: "Одно действие: что нужно сделать" }) : null;
     const fDetails = isNew ? h("textarea", { rows: "3", maxlength: "3800", placeholder: "Зачем, метрика, как проверить (необязательно)" }) : null;
+    if (fDetails) window.tyomaMention?.attach(fDetails, () => cfg.mentions || []);
     const fExpect = h("input", { maxlength: "300", placeholder: "Что увидит тот, кто проверяет" });
     fExpect.value = patch.expect ?? d.expect;
     const known = roles.has(d.assignee) || !d.assignee;
@@ -295,7 +403,7 @@
     const fCol = h("select", null, cols.map((c) => h("option", { value: c.id }, c.name)));
     fCol.value = d.column;
     const fDue = h("input", { type: "date" });
-    fDue.value = patch.due ?? d.due;
+    fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // у новой задачи срок по умолчанию — завтра
     const fTags = isNew ? h("input", { placeholder: "через запятую: minion2, telegram" }) : null;
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;
@@ -306,27 +414,58 @@
     const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
     const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
 
-    const frm = h("form", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": isNew ? "Новая задача" : `Задача ${lbl(d)}`, novalidate: true },
-      h("h2", null, isNew ? "Новая задача" : `Задача ${lbl(d)}`),
-      isNew ? fld("Коротко — заголовок карточки", fTitle) : h("div", { class: "kb-fld" }, h("span", null, "Что нужно сделать"), h("div", { class: "ro" }, d.title),
-        h("small", null, "Текст задачи записан в доску и не меняется — правятся план, адресат, срок и приоритет. Спор и уточнения — в треде.")),
-      isNew ? fld("Подробно (необязательно)", fDetails) : (d.details ? h("div", { class: "kb-fld" }, h("span", null, "Подробно"), h("div", { class: "ro" }, d.details)) : null),
+    // поля плана: у новой задачи — прямо в окне, у существующей — под раскрывашкой «Изменить»
+    const planFields = [
+      isNew ? fld("Коротко — заголовок карточки", fTitle) : null,
+      isNew ? fld("Подробно (необязательно)", fDetails) : null,
       fld("Готово, когда", fExpect),
       fld("Кому (обязательно)", fWho, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
       h("div", { class: "kb-two" }, fld("Приоритет", fPrio), fld("Колонка", fCol)),
       h("div", { class: "kb-two" }, fld("Срок проверки", fDue), isNew ? fld("Теги", fTags) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "ro" }, d.tags.map((t) => `#${t}`).join(" "))) : h("div"))),
       h("div", { class: "kb-two" }, fld("Метрика · база · цель", fMetric), fld("Оценка", fEst)),
       h("small", { class: "muted" }, "Работнику обязательны «готово, когда», срок (до 60 дней), метрика и оценка; Тёме — только «готово, когда»."),
-      err,
-      thread,
+    ];
+
+    // что делать дальше: кнопки переходов из машины воркера (cfg.moves), главный шаг — первым и цветным
+    const steps = isNew ? [] : (cfg.moves?.[d.status] || []).slice().sort((a, b) => (b === NOW_MAIN[d.status]) - (a === NOW_MAIN[d.status]));
+    const nowBtns = steps.map((s, i) => h("button", { class: i === 0 ? "kb-save" : "kb-btn", type: "button", onclick: () => {
+      closeEditor();
+      go(async () => { await send(urls.status(d.id, s)); toast(`${lbl(d)}: ${NOW_LABELS[s] || s}`); }, d.id);
+    } }, NOW_LABELS[s] || s));
+    const role = roles.get(d.assignee);
+    const facts = isNew ? null : h("div", { class: "kb-facts" },
+      h("span", { class: "kb-st" }, `${colName(d.column)}`),
+      role ? h("span", { class: "kb-chip", style: `--c:${role.color}` }, dot(role.color, role.name), role.name) : h("span", { class: "kb-chip bad" }, "кому?"),
+      h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
+      d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
+    const longDetails = !isNew && d.details && d.details.length > 900;
+    const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
+    const body = h("div", { class: "kb-mb" },
+      isNew ? planFields : [
+        h("p", { class: "kb-ttl" }, d.title),
+        facts,
+        d.expect ? h("div", { class: "kb-expect" }, h("b", null, "Готово, когда"), inline(d.expect)) : null,
+        nowBtns.length ? h("div", { class: "kb-now", role: "group", "aria-label": "Следующий шаг" }, nowBtns) : null,
+        detailsBox ? h("div", { class: "kb-sec" }, h("h3", null, "Подробности"), detailsBox, longDetails ? h("button", { class: "linkbtn", type: "button", onclick: (e) => { const open = detailsBox.classList.toggle("kb-clamp"); e.currentTarget.textContent = open ? "показать полностью" : "свернуть"; } }, "показать полностью") : null) : null,
+        thread,
+        h("details", { class: "kb-plan", open: !!hint?.error || !d.assignee || !known }, h("summary", null, "Изменить: кому, срок, приоритет, колонка, план"),
+          h("p", { class: "muted" }, "Текст задачи записан в доску и не меняется — правятся план, адресат, срок и приоритет. Спор и уточнения — в треде."),
+          planFields),
+      ]);
+    const foot = h("div", { class: "kb-mf" }, err,
       h("div", { class: "kb-mbtns" },
         isNew ? null : h("button", { class: "linkbtn", type: "button", onclick: (e) => openMenu(e.currentTarget, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => { closeEditor(); archiveTask(d, r); }) }, "в архив"),
-        h("button", { class: "kb-btn", type: "button", onclick: closeEditor }, "Отмена"),
+        h("button", { class: "kb-btn", type: "button", onclick: closeEditor }, isNew ? "Отмена" : "Закрыть"),
         save));
+    const closeX = h("button", { class: "kb-x", type: "button", "aria-label": "Закрыть", title: "Закрыть (Esc)", onclick: closeEditor }, "×");
+
+    const frm = h("form", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": isNew ? "Новая задача" : `Задача ${lbl(d)}`, novalidate: true },
+      h("div", { class: "kb-mh" }, h("div", null, h("h2", null, isNew ? "Новая задача" : `Задача ${lbl(d)}`), isNew ? null : h("p", { class: "sub" }, [d.from ? `поставил: ${d.from}` : "", d.thread_no && d.thread_no !== d.no ? `в треде №${d.thread_no}` : ""].filter(Boolean).join(" · ") || null)), closeX),
+      body, foot);
 
     frm.addEventListener("keydown", (e) => {
       if (e.key !== "Tab") return;
-      const f = [...frm.querySelectorAll("input,select,textarea,button,a[href]")].filter((x) => !x.disabled && x.offsetParent !== null);
+      const f = [...frm.querySelectorAll("input,select,textarea,button,a[href],summary")].filter((x) => !x.disabled && x.offsetParent !== null);
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
@@ -336,7 +475,7 @@
       err.textContent = "";
       const who = fWho.value;
       if (isNew && fTitle.value.trim().length < 3) { err.textContent = "Напиши, что нужно сделать (не короче трёх букв)."; fTitle.focus(); return; }
-      if (!who) { err.textContent = "Выбери, кому: на этой доске у каждой задачи есть адресат"; fWho.focus(); return; }
+      if (!who) { err.textContent = "Выбери, кому: на этой доске у каждой задачи есть адресат"; frm.querySelector(".kb-plan")?.setAttribute("open", ""); fWho.focus(); return; }
       save.disabled = true;
       try {
         const col = cols.find((c) => c.id === fCol.value);
@@ -366,7 +505,12 @@
     });
     overlay.replaceChildren(frm);
     overlay.hidden = false;
-    (isNew ? fTitle : !d.assignee || !known ? fWho : fExpect).focus();
+    document.documentElement.classList.add("kb-lock");
+    body.scrollTop = 0;
+    // фокус — на главный шаг (или на поле, которое надо заполнить), без прокрутки: окно всегда открывается сверху
+    const first = isNew ? fTitle : !d.assignee || !known ? fWho : hint?.thread ? null : frm.querySelector(".kb-now button") || closeX;
+    first?.focus({ preventScroll: true });
+    if (hint?.thread && thread) { thread.scrollIntoView({ block: "start" }); thread.focusReply(); }
   }
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closeEditor(); });
   if (newBtn) { newBtn.hidden = false; newBtn.addEventListener("click", () => openEditor(null)); }
@@ -391,7 +535,18 @@
     const card = el.closest(".kb-card");
     const task = card && taskOf(card);
     if (!task) return;
-    if (el.closest(".kb-prio")) { e.preventDefault(); pickPriority(task, el.closest(".kb-prio")); }
+    if (el.closest(".kb-more-btn")) {
+      e.preventDefault();
+      const anchor = el.closest(".kb-more-btn");
+      openMenu(anchor, [["edit", "Открыть и править"], ["prio", "Сменить приоритет…"], ["who", "Сменить исполнителя…"], ["arch", "В архив…"]].map(([value, label]) => ({ label, color: "#8b949e", on: false, value })), (v) => {
+        if (v === "edit") openEditor(task);
+        else if (v === "prio") pickPriority(task, anchor);
+        else if (v === "who") pickAssignee(task, anchor);
+        else pickArchive(task, anchor);
+      });
+    }
+    else if (el.closest('[data-open="thread"]')) { e.preventDefault(); openEditor(task, { thread: true }); }
+    else if (el.closest(".kb-prio")) { e.preventDefault(); pickPriority(task, el.closest(".kb-prio")); }
     else if (el.closest(".kb-who > summary")) { e.preventDefault(); pickAssignee(task, el.closest("summary")); }
     else if (el.closest(".kb-arch > summary")) { e.preventDefault(); pickArchive(task, el.closest("summary")); }
     else if (el.closest(".kb-title")) openEditor(task);

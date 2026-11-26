@@ -54,29 +54,69 @@ function pinImage(media) {
 }
 
 /**
- * Фид Pinterest для сайта.
- * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins }.
+ * Разбор ответа GET /pins/{id}/analytics (Pinterest API v5, схема PinAnalyticsResponse): { all: { summary_metrics: { IMPRESSION,
+ * SAVE, PIN_CLICK, OUTBOUND_CLICK, VIDEO_MRC_VIEW, … } за запрошенный период, daily_metrics: [{ date, data_status, metrics }],
+ * lifetime_metrics: { TOTAL_COMMENTS, TOTAL_REACTIONS } } } → { impressions, saves, clicks, outbound_clicks, video_views }.
+ * Цифры периода — summary_metrics, без них — сумма дневных; lifetime_metrics в схеме только про комментарии и реакции, поэтому
+ * его пустой или «чужой» объект больше не заслоняет итоги (из-за этого было got 0 при errors []). null — ни одной нужной цифры.
  */
-/**
- * Разбор ответа GET /pins/{id}/analytics (Pinterest API v5): { all: { lifetime_metrics: { IMPRESSION, SAVE, PIN_CLICK,
- * OUTBOUND_CLICK, VIDEO_MRC_VIEW, … }, daily_metrics: [{ metrics }] } } → { impressions, saves, clicks, outbound_clicks, video_views }.
- * Если итогов нет, складываются дневные. null — ответ без чисел.
- */
+const PIN_KEYS = { impressions: "IMPRESSION", saves: "SAVE", clicks: "PIN_CLICK", outbound_clicks: "OUTBOUND_CLICK", video_views: "VIDEO_MRC_VIEW" };
+const pinNum = (v) => (v == null || v === "" || Number.isNaN(+v) ? null : Math.round(+v));
+const pinPick = (m, keys) => Object.fromEntries(Object.entries(keys).map(([k, ks]) => [k, [ks].flat().map((x) => pinNum(m?.[x])).find((v) => v != null) ?? null]));
+const hasNumber = (o) => Object.values(o).some((v) => v != null);
+
 export function pinStats(resp) {
-  const all = resp?.all || resp || {};
-  let m = all.lifetime_metrics || all.summary_metrics || null;
-  if (!m && Array.isArray(all.daily_metrics)) {
-    m = {};
-    for (const d of all.daily_metrics) for (const [k, v] of Object.entries(d?.metrics || {})) m[k] = (m[k] || 0) + (Number(v) || 0);
+  const all = resp?.all || resp?.ALL || resp || {};
+  if (all.summary_metrics && typeof all.summary_metrics === "object") {
+    const s = pinPick(all.summary_metrics, PIN_KEYS);
+    if (hasNumber(s)) return s;
   }
-  if (!m || !Object.keys(m).length) return null;
-  const num = (k) => (m[k] == null || m[k] === "" || Number.isNaN(+m[k]) ? null : Math.round(+m[k]));
-  return { impressions: num("IMPRESSION"), saves: num("SAVE"), clicks: num("PIN_CLICK"), outbound_clicks: num("OUTBOUND_CLICK"), video_views: num("VIDEO_MRC_VIEW") };
+  if (Array.isArray(all.daily_metrics)) {
+    const m = {};
+    for (const d of all.daily_metrics) for (const [k, v] of Object.entries(d?.metrics || {})) if (pinNum(v) != null) m[k] = (m[k] || 0) + +v;
+    const s = pinPick(m, PIN_KEYS);
+    if (hasNumber(s)) return s;
+  }
+  const s = pinPick(all.lifetime_metrics, PIN_KEYS); // на случай, если Pinterest всё же положит итоги сюда
+  return hasNumber(s) ? s : null;
+}
+
+/**
+ * Цифры пина из поля pin_metrics списка пинов (GET /boards/{id}/pins?pin_metrics=true): { "90d": { impression, save, pin_click,
+ * clickthrough, video_mrc_view? }, lifetime_metrics: { … } } — за 90 дней, без отдельного запроса на пин. Запасной источник,
+ * когда /pins/{id}/analytics пуст или не спрошен (лимит подзапросов воркера). null — цифр нет.
+ */
+export function pinMetrics90d(pinMetrics) {
+  const m = pinMetrics?.["90d"];
+  if (!m || typeof m !== "object") return null;
+  const s = pinPick(m, { impressions: ["impression", "IMPRESSION"], saves: ["save", "SAVE"], clicks: ["pin_click", "PIN_CLICK"], outbound_clicks: ["clickthrough", "outbound_click", "OUTBOUND_CLICK"], video_views: ["video_mrc_view", "video_view", "VIDEO_MRC_VIEW"] });
+  return hasNumber(s) ? s : null;
+}
+
+/** Ответ /pins/{id}/analytics пришёл 200, но без цифр: короткое описание формы для errors (ключи и статусы дней, без значений). */
+export function pinEmptyReason(resp) {
+  const all = resp?.all || resp?.ALL || null;
+  if (!resp || typeof resp !== "object" || !Object.keys(resp).length) return "200 без чисел: пустой ответ";
+  if (!all) return `200 без чисел: ключи ответа ${Object.keys(resp).slice(0, 6).join(",")}`;
+  const keys = (o) => (o && typeof o === "object" ? `{${Object.keys(o).slice(0, 6).join(",")}}` : String(o));
+  const statuses = [...new Set((all.daily_metrics || []).map((d) => d?.data_status).filter(Boolean))].join(",");
+  return `200 без чисел: summary ${keys(all.summary_metrics)}, lifetime ${keys(all.lifetime_metrics)}, дней ${(all.daily_metrics || []).length}${statuses ? ` (${statuses})` : ""}`;
 }
 
 export const PIN_STATS_DAYS = 90; // окно аналитики пинов: Pinterest отдаёт не больше 90 дней за запрос
 
-/** statsById — { [pinId]: результат pinStats } для свежих пинов (аналитика за PIN_STATS_DAYS дней); у остальных stats: null. */
+/**
+ * Фид Pinterest для сайта.
+ * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins }.
+
+ * statsById — { [pinId]: результат pinStats } для свежих пинов (аналитика за PIN_STATS_DAYS дней); у остальных — pin_metrics["90d"]
+ * из списка пинов, если Pinterest его отдал; иначе stats: null.
+ */
+const pinStatsOf = (p, statsById) => {
+  const s = statsById[String(p.id)] || pinMetrics90d(p.pin_metrics);
+  return s ? { ...s, days: PIN_STATS_DAYS } : null;
+};
+
 export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {}) {
   return {
     fetched_at: new Date().toISOString(),
@@ -99,7 +139,7 @@ export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {
           created_at: p.created_at || null,
           image: pinImage(p.media),
           is_video: String(p.media?.media_type || "").toLowerCase().includes("video"),
-          stats: statsById[String(p.id)] ? { ...statsById[String(p.id)], days: PIN_STATS_DAYS } : null,
+          stats: pinStatsOf(p, statsById),
         }))
         .filter((p) => p.image),
     })),

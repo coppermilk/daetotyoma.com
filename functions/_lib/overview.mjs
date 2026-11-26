@@ -8,7 +8,7 @@ import { teamLine } from "./team.mjs";
 import { delta, kpi, line } from "./ui.mjs";
 
 export function overviewPage({ f, g, v = null, t = null, msg }) {
-  const current = "/admin/";
+  const current = "/admin/overview/";
   const T = g?.totals || {};
   const nets = (g?.networks || []).filter((n) => n.followers != null);
   const viewsTotal = T.views ?? null; // единый источник истины сборки, не своя сумма

@@ -19,8 +19,9 @@
 import { syncTraffic, readTraffic } from "./traffic.mjs";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
-import { handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
+import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
+import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions } from "./versions.mjs";
 import { handleTeam } from "./team.mjs";
@@ -192,8 +193,9 @@ export async function logClick(env, request, slug) {
   const accept = acceptLanguages(request.headers.get("accept-language"));
   const lang = accept[0]?.slice(0, 12) || null;
   const langs = accept.slice(0, 3).join(",").slice(0, 40) || null;
-  // правило — bots.mjs; сверх 60 переходов в минуту с одного адреса — тоже робот: строка пишется (переходы не теряются), но с bot=1
-  const bot = botOf(ua, request.headers.get("accept-language")) || ((await overRate(request, "clicks")) ? 1 : 0);
+  // правило — bots.mjs; переход из сети хостинга (hosting.mjs) и сверх 60 переходов в минуту с одного адреса — тоже робот:
+  // строка пишется (переходы не теряются), но с bot=1
+  const bot = botOf(ua, request.headers.get("accept-language")) || (hostingNet(cf.asn, cf.asOrganization) ? 1 : 0) || ((await overRate(request, "clicks")) ? 1 : 0);
   const visitor = bot ? null : await visitorOf(env, request, ua);
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
     .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, bot,
@@ -761,64 +763,80 @@ async function exportCsv(env, slug) {
   return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug.replace(/[^a-z0-9/-]/g, "") : ""}.csv"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 
+async function route(request, env, ctx) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
+  // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
+  const host = url.hostname.toLowerCase();
+  const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
+  // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер фидов (social.).
+  // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
+  // другого сервиса — сразу в SERVICE_SUBDOMAINS (shared/site.mjs), иначе вместо него отвечает сокращатель (так 20.11.2026 пропал
+  // social.daetotyoma.com и сайт собрался без фидов TikTok и Instagram).
+  if (word && PASS_HOSTS.has(word)) return fetch(request);
+  if (path === "/") {
+    // Корень поддомена-слова: имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который
+    // заводится при первом переходе; иначе — главная сайта.
+    if (word && rootWord(env, word)) {
+      await ensureSchema(env);
+      if ((await getLink(env, word)) || (profileUrl(word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
+    }
+    return Response.redirect(`${SITE_URL}/`, 302);
+  }
+  if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
+  if (path === "/favicon.ico") return new Response(null, { status: 204 });
+  if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
+  // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
+  if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
+  if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);
+  if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
+  // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
+  // PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
+  let slug = path.slice(1).toLowerCase();
+  const parts = slug.split("/");
+  const code = parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1]) ? parts[1] : parts.length === 1 && CODE_RE.test(parts[0]) ? parts[0] : null;
+  // чужой адрес в поддоменной форме: amazon.daetotyoma.com/e3cs или go.daetotyoma.com/amazon/e3cs → имя amazon-e3cs (слово — подсказка)
+  const foreign = parts.length === 2 && WORD_RE.test(parts[0]) && FOREIGN_CODE_RE.test(parts[1]) ? { word: parts[0], code: parts[1] }
+    : parts.length === 1 && word && WORD_RE.test(word) && FOREIGN_CODE_RE.test(parts[0]) ? { word, code: parts[0] } : null;
+  if (!isSlug(slug) && !code && !foreign) return notFound(env);
+  await ensureSchema(env);
+  if (!(isSlug(slug) && (await getLink(env, slug)))) {
+    if (isSlug(slug) && profileUrl(slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
+    else if (code) slug = (await findByCode(env, code)) || (await resolveVideoSlug(env, code).catch(() => null)) || slug;
+    if (foreign && (!isSlug(slug) || !(await getLink(env, slug)))) {
+      const exact = `${foreign.word}-${foreign.code}`;
+      slug = (await getLink(env, exact)) ? exact : (await env.DB.prepare("SELECT slug FROM links WHERE slug LIKE ?").bind(`%-${foreign.code}`).first())?.slug || slug;
+    }
+    if (!isSlug(slug) || !(await getLink(env, slug))) return notFound(env);
+  }
+  return redirect(request, env, ctx, slug);
+}
+
+/** Необработанное исключение (сбой базы на холодном старте, обрыв origin у проходного поддомена) — 503 с Retry-After и строка в Workers Logs,
+ *  а не код 1101 без текста. В тексте ответа нет «D1», «limit» и «exceeded»: админка (workerProblem → platformLimit) приняла бы такой ответ за
+ *  лимит Cloudflare и увела бы не туда. */
+const UNAVAILABLE = "Временный сбой воркера: повторите через несколько секунд, причина записана в Workers Logs воркера.";
+
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "") || "/";
-    // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
-    // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
-    const host = url.hostname.toLowerCase();
-    const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
-    // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер фидов (social.).
-    // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
-    // другого сервиса — сразу в SERVICE_SUBDOMAINS (shared/site.mjs), иначе вместо него отвечает сокращатель (так 20.11.2026 пропал
-    // social.daetotyoma.com и сайт собрался без фидов TikTok и Instagram).
-    if (word && PASS_HOSTS.has(word)) return fetch(request);
-    if (path === "/") {
-      // Корень поддомена-слова: имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который
-      // заводится при первом переходе; иначе — главная сайта.
-      if (word && rootWord(env, word)) {
-        await ensureSchema(env);
-        if ((await getLink(env, word)) || (profileUrl(word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
-      }
-      return Response.redirect(`${SITE_URL}/`, 302);
+    try {
+      return await route(request, env, ctx);
+    } catch (err) {
+      const { pathname } = new URL(request.url);
+      console.error(`go: ${request.method} ${pathname}: ${err?.stack || err?.message || err}`);
+      const retry = { "Retry-After": "5" };
+      return pathname === "/api" || pathname.startsWith("/api/") ? json({ error: UNAVAILABLE }, 503, retry) : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
     }
-    if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
-    if (path === "/favicon.ico") return new Response(null, { status: 204 });
-    if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
-    // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
-    if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
-    if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);
-    if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
-    // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
-    // PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
-    let slug = path.slice(1).toLowerCase();
-    const parts = slug.split("/");
-    const code = parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1]) ? parts[1] : parts.length === 1 && CODE_RE.test(parts[0]) ? parts[0] : null;
-    // чужой адрес в поддоменной форме: amazon.daetotyoma.com/e3cs или go.daetotyoma.com/amazon/e3cs → имя amazon-e3cs (слово — подсказка)
-    const foreign = parts.length === 2 && WORD_RE.test(parts[0]) && FOREIGN_CODE_RE.test(parts[1]) ? { word: parts[0], code: parts[1] }
-      : parts.length === 1 && word && WORD_RE.test(word) && FOREIGN_CODE_RE.test(parts[0]) ? { word, code: parts[0] } : null;
-    if (!isSlug(slug) && !code && !foreign) return notFound(env);
-    await ensureSchema(env);
-    if (!(isSlug(slug) && (await getLink(env, slug)))) {
-      if (isSlug(slug) && profileUrl(slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
-      else if (code) slug = (await findByCode(env, code)) || (await resolveVideoSlug(env, code).catch(() => null)) || slug;
-      if (foreign && (!isSlug(slug) || !(await getLink(env, slug)))) {
-        const exact = `${foreign.word}-${foreign.code}`;
-        slug = (await getLink(env, exact)) ? exact : (await env.DB.prepare("SELECT slug FROM links WHERE slug LIKE ?").bind(`%-${foreign.code}`).first())?.slug || slug;
-      }
-      if (!isSlug(slug) || !(await getLink(env, slug))) return notFound(env);
-    }
-    return redirect(request, env, ctx, slug);
   },
 
   // По расписанию, один cron в 02:30 (бесплатный план Workers: не больше 5 кронов на аккаунт вместе с воркером social):
   // сначала старые записи о попытках входа, затем срок хранения (переходы и события старше 48 месяцев → суммы по дням), затем архив посещаемости сайта
   // за последние дни (traffic.mjs). Сбой одного шага не мешает другому.
-  // Письмо на board@daetotyoma.com (правило Email Routing «Send to a Worker» → этот воркер): заметка на публичной доске агентов
-  async email(message, env, ctx) {
-    await ensureSchema(env);
-    await handleEmail(message, env).catch((err) => { try { message.setReject(`board: ${err?.message || "error"}`); } catch { /* уже отвечено */ } });
+  // Почта на доску выключена (решение Тёмы 26.11.2026, #609): любое письмо, если правило Email Routing ещё ведёт сюда, отклоняется
+  // сразу — без разбора и без записи в D1.
+  async email(message) {
+    message.setReject("mailbox closed");
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {

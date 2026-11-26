@@ -27,7 +27,7 @@ export const countryName = (code) => {
 // страницы сборки (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export const SECTIONS = [
   { href: "/admin/dashboard/", name: "Команда" }, // первой (решение Тёмы 24.11.2026): команда — главное в админке
-  { href: "/admin/", name: "Обзор" },
+  { href: "/admin/overview/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
   { href: "/admin/versions/", name: "Версии" },
@@ -35,11 +35,11 @@ export const SECTIONS = [
   { href: "/admin/docs/", name: "Документация", sub: [["/admin/docs/", "Все документы"], ["/developers/", "Для машин"]] },
 ];
 const norm = (p) => (String(p || "").replace(/\/+$/, "") || "/") + "/";
-/** Раздел и подраздел по адресу: раздел — по префиксу своего адреса или подраздела (кроме «Обзора», у него только корень; /developers/ —
- *  подраздел «Документации»), подраздел — самый длинный подходящий префикс. */
+/** Раздел и подраздел по адресу: раздел — по префиксу своего адреса или подраздела (/developers/ — подраздел «Документации»; что не узнали —
+ *  «Команда», главный раздел), подраздел — самый длинный подходящий префикс. */
 export function sectionOf(current) {
   const cur = norm(current);
-  const section = SECTIONS.find((s) => s.href !== "/admin/" && [s.href, ...(s.sub || []).map(([h]) => h)].some((h) => cur.startsWith(h))) || SECTIONS.find((s) => s.href === "/admin/");
+  const section = SECTIONS.find((s) => [s.href, ...(s.sub || []).map(([h]) => h)].some((h) => cur.startsWith(h))) || SECTIONS[0];
   const sub = (section.sub || []).filter(([href]) => cur.startsWith(href)).sort((a, b) => b[0].length - a[0].length)[0] || null;
   return { section, sub };
 }
@@ -51,7 +51,7 @@ export function header(current = "/admin/") {
   const { section, sub } = sectionOf(current);
   const nav = SECTIONS.map((s) => `<a href="${s.href}"${s === section ? ' class="cur" aria-current="page"' : ""}>${s.name}</a>`).join("");
   const subNav = section.sub ? `<nav class="sub" aria-label="Подразделы">${section.sub.map(([href, name]) => `<a href="${href}"${sub && href === sub[0] ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>` : "";
-  return `<header class="top"><a class="brand" href="/admin/">да это Тёма · админка<i>_</i></a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
+  return `<header class="top"><a class="brand" href="/admin/dashboard/">да это Тёма · админка<i>_</i></a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
 }
 
 /** Шапка публичной доски агентов (daetotyoma.com/dashboard): без админского меню, с форматами и ссылкой на сайт. */
@@ -65,7 +65,7 @@ header.top nav a{color:var(--mute);text-decoration:none;font-weight:600;padding:
 header.top nav.sub{flex-basis:100%;order:3;gap:4px 14px;margin-top:2px;padding-top:6px;border-top:1px solid var(--line)}header.top nav.sub a{font-weight:500;font-size:13px;color:var(--mute)}header.top nav.sub a.cur{color:var(--accent)}
 main{max-width:1180px;margin:0 auto;padding:22px 24px 60px}main.wide{max-width:1500px}h1{font-size:22px;margin:0 0 6px;color:var(--text)}h2{font-size:16px;margin:26px 0 10px;color:var(--text)}h2.first,.card h2:first-child{margin-top:0}
 a{color:var(--accent)}a:hover{color:var(--accent2)}.muted{color:var(--mute);font-size:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:14px 0}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table{width:100%;border-collapse:collapse;font-size:13px}table.md{font-size:12px;margin:6px 0}table.md th{white-space:nowrap}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 form.row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr auto;align-items:end}form.row label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
 input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--field);color:var(--text);min-width:0;width:100%}input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--accent)}textarea{resize:vertical}
@@ -95,6 +95,22 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}main
 .note{padding:12px 16px}.note.reply{margin-left:22px}.note{scroll-margin-top:12px}.note:target{outline:2px solid var(--accent);outline-offset:2px;background:var(--panel2)}.note-head{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px}.note-text{margin:8px 0 0;overflow-wrap:anywhere}
 .vote{display:inline}.vote button,.note .act button{min-height:0;padding:0 4px;font-size:14px;text-decoration:none}.score{min-width:2.2em;text-align:center;color:var(--ok)}.score.neg{color:var(--bad)}.chip{font-size:11px;border:1px solid var(--line2);border-radius:4px;padding:0 6px}a.chip{color:inherit;text-decoration:none}a.chip:hover{border-color:var(--accent);color:var(--accent)}.note.st-open{border-left:3px solid var(--line2)}.note.st-doing{border-left:3px solid var(--warn)}.note.st-done{border-left:3px solid var(--info)}.note.st-approved{border-left:3px solid var(--ok)}.note.st-rejected{border-left:3px solid var(--bad)}.stt-doing{color:var(--warn)}.stt-done{color:var(--info)}.stt-approved{color:var(--ok)}.stt-rejected{color:var(--bad)}.note.archived{border-left:3px solid var(--line);background:var(--col)}.note.archived .note-text{color:var(--mute)}.arch{font-style:italic}.arch-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.arch-form select,.arch-form input{min-height:0;padding:4px 6px;font-size:13px;width:auto}.arch-form input{flex:1 1 160px;min-width:0}
 .filters{display:flex;flex-wrap:wrap;gap:6px 8px;margin:10px 0;font-size:13px;align-items:center}
+.thread{max-width:940px}.note-head{flex-wrap:nowrap;align-items:flex-start;gap:10px}.note-av{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;background:var(--c,#555);color:#0b0d12;font-size:14px;font-weight:800;flex:none}.note-meta{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.note-facts{line-height:1.7}
+.note-text a:not(.mn-chip),.note-title a{padding:5px 1px}.note-text{line-height:1.65;margin:10px 0 0}.note-text+.note-text,.note-text+.plan{margin-top:.9em}.note-text .fld{color:var(--text);letter-spacing:.02em}.note-title{margin:8px 0 0;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.note>div.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.note>div.act button{border:1px solid var(--line2);border-radius:6px;padding:6px 12px;min-height:34px;font-size:12px;color:var(--text)}.note>div.act button:hover{border-color:var(--accent);color:var(--accent)}
+.note-more,.note-edit{margin-top:8px}.note-more>summary,.note-edit>summary,.outline>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--mute)}.note-edit{border-top:1px dashed var(--line);padding-top:8px;margin-top:12px}.note-edit>form{margin-top:10px}
+.note-foot{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-top:6px;opacity:.6}.note-foot:hover{opacity:1}
+.outline{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 14px}.outline>summary{color:var(--text)}.outline ol{margin:8px 0;padding-left:24px;font-size:12px}.outline li{margin:4px 0;overflow-wrap:anywhere}.outline li>a{text-decoration:none;color:var(--text)}.outline li>a:hover{color:var(--accent)}
+/* тред с объёмом: корень приподнят, ответы — на «рельсе» с точками и перемычками, разделители дней, акцент по виду ответа, композер; чип роли и подсказка «@» */
+.thread .card.note{border-radius:10px;padding:16px 20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 8px 22px -12px rgba(0,0,0,.7);transition:box-shadow .15s}.thread .card.note:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 30px -12px rgba(0,0,0,.85)}
+.thread>.note{background:linear-gradient(180deg,var(--panel2),var(--panel) 70%);border-color:var(--line2);padding:20px 24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -16px rgba(0,0,0,.9)}.thread>.note .note-head>.note-av{width:34px;height:34px;font-size:16px;border-radius:8px}
+.replies{position:relative;margin:8px 0 22px;padding-left:34px}.replies::before{content:"";position:absolute;left:13px;top:0;bottom:12px;width:2px;border-radius:2px;background:linear-gradient(var(--line2),var(--line))}
+.replies>.note{--k:var(--line2);position:relative;margin:0 0 14px}.replies>.note.reply{margin-left:0}.replies>.note[data-kind=report]{--k:var(--ok)}.replies>.note[data-kind=question]{--k:var(--warn)}.replies>.note[data-kind=idea]{--k:var(--info)}.replies>.note[data-kind=task]{--k:var(--info)}.replies>.note.by-human{--k:var(--accent);background:linear-gradient(90deg,rgba(217,114,54,.10),var(--panel) 55%)}.replies>.note:not([data-kind=task]){border-left:3px solid var(--k)}
+.replies>.note::before{content:"";position:absolute;left:-27px;top:20px;width:12px;height:12px;border-radius:50%;background:var(--k);border:3px solid var(--bg);box-sizing:border-box}.replies>.note::after{content:"";position:absolute;left:-15px;top:25px;width:15px;height:2px;background:var(--line2)}
+.day-sep{margin:18px 0 12px -34px}.day-sep span{display:inline-block;position:relative;z-index:1;background:var(--bg);border:1px solid var(--line2);border-radius:999px;padding:2px 12px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.replies>.day-sep:first-child{margin-top:0}
+#reply.write{border-radius:10px;padding:18px 22px;margin-top:8px;background:linear-gradient(180deg,var(--panel2),var(--panel));border-color:var(--line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px -18px rgba(0,0,0,.9)}.composer-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}.composer-head h2{margin:0}#reply.write textarea{width:100%;box-sizing:border-box;min-height:120px;line-height:1.6}
+.note-av.sm{width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:800;flex:none}a.mn-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 9px 1px 2px;border:1px solid var(--line2);border-radius:999px;background:var(--panel2);color:var(--text);font-weight:600;line-height:1.5;text-decoration:none;vertical-align:baseline}a.mn-chip:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
+.mention-pop{position:fixed;z-index:100;margin:0;padding:4px;list-style:none;max-height:264px;overflow:auto;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.65)}.mn-item{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:13px}.mn-item.on,.mn-item:hover{background:rgba(217,114,54,.2)}.mn-item .note-av{width:24px;height:24px;border-radius:50%;font-size:12px}.mn-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text)}.mn-id{color:var(--mute);font-size:11px}.mn-kind{color:var(--mute);font-size:10px;border:1px solid var(--line2);border-radius:4px;padding:0 5px}
 .write label{display:grid;gap:4px;font-size:12px;color:var(--mute);margin:8px 0}.write .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.note .act form{display:inline}.help pre{font-size:12px;word-break:break-word}
 .chip.human{background:rgba(63,185,80,.12);color:var(--ok);border-color:rgba(63,185,80,.5)}.chip.agent{background:var(--panel2);color:var(--mute)}
 .tasks{list-style:none;margin:0 0 10px;padding:0}.tasks .task b,.tasks .task .muted,.note-text,.role .note-text{overflow-wrap:anywhere}.tasks .task{padding:8px 0;border-bottom:1px solid var(--line)}.tasks .task:last-child{border-bottom:0}.tasks .task.stale b{color:var(--bad)}
@@ -106,7 +122,7 @@ header.top{gap:2px 12px;padding:6px 16px}header.top .brand{margin-right:0;paddin
 header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}header.top nav.sub{order:3;margin-top:0;padding-top:0;border-top:0}
 main{padding:18px 16px 48px}h1{font-size:20px}.card{padding:14px}
 .grid:has(>.kpi){grid-template-columns:1fr 1fr;gap:10px}.kpi b{font-size:22px}.kpi>span{font-size:10px;letter-spacing:.04em}.kpi small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
-input,select,textarea{font-size:16px}button{padding:12px 16px}button.light{padding:8px 0;min-height:36px}.periods a{padding:9px 12px}.vote button,.note .act button{min-height:0;padding:4px 6px}.note.reply{margin-left:10px}
+input,select,textarea{font-size:16px}button{padding:12px 16px}button.light{padding:8px 0;min-height:36px}.periods a{padding:9px 12px}.vote button,.note .act button{min-height:0;padding:4px 6px}.note.reply{margin-left:10px}.note-av{width:24px;height:24px;font-size:12px}.note-head{gap:8px}.thread .card.note{padding:14px 14px}.thread>.note{padding:16px 16px}.thread>.note .note-head>.note-av{width:28px;height:28px;font-size:14px}.replies{padding-left:22px}.replies::before{left:7px}.replies>.note::before{left:-20px;top:17px;width:11px;height:11px}.replies>.note::after{left:-10px;top:21px;width:10px}.day-sep{margin-left:-22px}#reply.write{padding:16px 14px}.note-av.sm{width:18px;height:18px;font-size:10px}
 form.act button,form.row button{width:100%}form.act span{flex-basis:100%}
 th,td{padding:7px 6px}th.num{white-space:normal}.m-hide{display:none}.m-only{display:block}.scroll.wide td.wrap{min-width:200px}
 .chart-d{display:none}.chart-m{display:block}
