@@ -1,8 +1,9 @@
 import announceJson from '../../data/announce.json';
 import platformsJson from '../../data/platforms.json';
-import { allSketches, shortName, titleKey, type Short } from './shorts';
+import { allSketches, shortName, type Short } from './shorts';
+import { pinMatcher } from './top';
 import type { ClusterReport } from './cluster';
-import { loadInstagram, loadPinterest, loadTikTok, type Pin } from './feeds';
+import { loadInstagram, loadPinterest, loadTikTok } from './feeds';
 import { cleanTitle } from './admin';
 import { hashName, sourceKey, videoLink, SITE_URL } from './golinks';
 import fs from 'node:fs';
@@ -32,29 +33,9 @@ export interface Post {
 
 const cfg = announceJson as { platforms: Net[]; wait_hours: number; shorts_only: boolean; max_duration_sec: number; cover_from: Net[] };
 const DEDUPE_DAYS = platformsJson.shorts.dedupe_days ?? 14;
-const DAY = 86_400_000;
 
-/** Пины по ключу названия: пин считается копией скетча, если название совпадает и дата в пределах dedupe_days. */
-function pinIndex(): (key: string, published: string | null) => Pin | null {
-  const byKey = new Map<string, Pin[]>();
-  for (const b of loadPinterest()?.boards ?? []) {
-    for (const pin of b.pins) {
-      const key = titleKey(pin.title || pin.description);
-      if (key.length < 4) continue;
-      byKey.set(key, [...(byKey.get(key) ?? []), pin]);
-    }
-  }
-  return (key, published) => {
-    const list = byKey.get(key);
-    if (!list?.length) return null;
-    if (!published) return list[0];
-    const t = Date.parse(published);
-    const near = list
-      .filter((p) => !p.created_at || Math.abs(Date.parse(p.created_at) - t) <= DEDUPE_DAYS * DAY)
-      .sort((a, b) => Math.abs(Date.parse(a.created_at ?? published) - t) - Math.abs(Date.parse(b.created_at ?? published) - t));
-    return near[0] ?? null;
-  };
-}
+/** Пин — копия скетча по названию и дате (dedupe_days): общее правило с топом «Контента», src/lib/top.ts. */
+const pinIndex = () => pinMatcher(loadPinterest()?.boards ?? [], DEDUPE_DAYS);
 
 let memo: Promise<Post[]> | null = null;
 

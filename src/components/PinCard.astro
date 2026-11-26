@@ -1,0 +1,60 @@
+---
+/**
+ * Пин Pinterest в топе «Контента» — кадр 9:16 того же размера, что плееры соседей (Player.astro): обложка пина с сайта
+ * (public/images/pinterest/<id>.webp, scripts/fetch-feeds.mjs), кнопка play по центру и значок Pinterest в углу внутри
+ * кадра. Встроенный плеер Pinterest (assets.pinterest.com/ext/embed.html) в 9:16 не встаёт — полосы прокрутки и белая
+ * рамка, — поэтому iframe нет: вся карточка — ссылка на пин по короткой ссылке pinterest.daetotyoma.com, открывается по
+ * нажатию, до нажатия к Pinterest запросов нет. Просмотров у пинов нет — их не выводим.
+ */
+import Icon from './Icon.astro';
+interface Props { href: string; title: string; cover?: string | null; width?: number; referrer?: string }
+const { href, title, cover, width = 325, referrer } = Astro.props;
+---
+<a class="pin" href={href} target="_blank" rel="noopener" referrerpolicy={referrer as any} style={`--w: ${width}px`} aria-label={`Pinterest: ${title}`}>
+  {cover && <img src={cover} alt={title} loading="lazy" decoding="async" />}
+  <span class="play" aria-hidden="true"><Icon name="play" size={30} /></span>
+  <span class="net" aria-hidden="true"><Icon name="pinterest" size={22} /></span>
+</a>
+
+<style>
+  .pin {
+    position: relative;
+    display: block;
+    width: 100%;
+    max-width: var(--w);
+    aspect-ratio: 9 / 16;
+    margin: 0 auto;
+    overflow: hidden;
+    background: var(--ink);
+    color: var(--cream);
+  }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .play {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 68px;
+    height: 68px;
+    margin: -34px 0 0 -34px;
+    display: grid;
+    place-items: center;
+    padding-left: 4px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: rgb(28 21 23 / 0.72);
+    transition: background 0.15s;
+  }
+  .net {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgb(28 21 23 / 0.72);
+  }
+  .pin:hover .play, .pin:focus-visible .play { background: var(--red); }
+  .pin:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+</style>
