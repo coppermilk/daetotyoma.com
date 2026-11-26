@@ -284,7 +284,7 @@ export const ORG_CSS = `
 .og-node{position:relative;display:flex;flex-direction:column;gap:3px;width:172px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 28px 6px 9px;cursor:grab;text-align:left}
 .og-node:hover{border-color:var(--line2)}.og-node.k-owner{cursor:default}
 .og-node.st-planned{opacity:.55;border-style:dashed}.og-node.st-planned .av{opacity:1}.og-node.st-planned:hover{opacity:.9}
-.og-open{display:flex;align-items:center;gap:6px;color:var(--text);font-weight:700;font-size:13px;text-decoration:none;min-width:0}.og-open:hover{color:var(--text);text-decoration:underline}.og-name{overflow-wrap:break-word;hyphens:auto}
+.og-open{display:flex;align-items:center;gap:6px;color:var(--text);font-weight:700;font-size:13px;text-decoration:none;min-width:0}.og-open:hover{color:var(--text)}.og-open:hover .og-name{text-decoration:underline}.og-name{overflow-wrap:break-word;hyphens:auto}
 .og-who{font-size:10px;color:var(--mute);overflow-wrap:anywhere}
 .og-sub{display:flex;flex-wrap:wrap;gap:3px 5px;align-items:center;font-size:10px;color:var(--mute)}
 .og-id{font-size:11px;font-weight:700;line-height:1.5;color:var(--text);border:1px solid var(--line2);background:var(--panel2);border-radius:4px;padding:0 6px;letter-spacing:.2px;overflow-wrap:anywhere;user-select:all;cursor:text}
