@@ -16,7 +16,7 @@ export function tgeditPage({ t, msg, error = "" }) {
   const current = "/admin/versions/";
   const intro = `<h1>Правки канала</h1><p class="muted">Фид <a href="/tgedit.json">/tgedit.json</a> без выполненного; итог движка minion2 приходит через nas-update. JSON — <a href="/admin/api/tgedit">/admin/api/tgedit</a>.</p>`;
   if (!t) return page("Правки канала", `${intro}<p class="msg">${esc(error || "Итог не получен.")}</p>`, { current, msg });
-  const head = `<p>Ждут движка: <b>${t.feed.packages.length}</b> пакетов · выполнено правок: <b>${t.archive.length}</b> · пропущено: <b>${t.skipped.length}</b> · итог движка: ${t.reported_at ? when(t.reported_at) : "ещё не приходил"}</p>`;
+  const head = `<p>Ждут движка: <b>${t.feed.packages.length}</b> пакетов · выполнено правок: <b>${t.archive.length}</b> · пропущено: <b>${t.skipped.length}</b> · итог движка: ${t.reported_at ? when(t.reported_at) : "ещё не приходил"}${t.lost ? ` · <span class="down">итог потерян: <b>${t.lost}</b></span>` : ""}</p>${t.lost ? `<p class="muted">Движок вытеснил старые пакеты из итога, а отчёты, где они были, ушли из истории версий (50 строк): эти пакеты снова в фиде, движок их не применит (apply_once), но в архиве их нет.</p>` : ""}`;
   const dry = t.dry.length ? `<h2>Только сухой прогон</h2><p class="muted">${t.dry.map((d) => esc(d.package)).join(", ")} — в фиде, движок применит их в режиме on.</p>` : "";
   return page("Правки канала", `${intro}${head}<h2>Пропущено и с ошибкой</h2><p class="muted">Движок к ним не вернётся: поправить — новым пакетом.</p>${table(t.skipped, true)}<h2>Выполнено</h2><p class="muted">«Было» — для отката; полный снимок поста до правки — в журнале движка на NAS.</p>${table(t.archive, false)}${dry}`, { current, msg });
 }

@@ -248,7 +248,7 @@ export const COMMANDS = [
   },
   {
     name: "tgedit", title: "Правки канала", scope: "read",
-    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry). Итог движок пишет на NAS, nas-update пересылает его в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
+    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Итог движок пишет на NAS, nas-update пересылает его в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
     input: { type: "object", properties: {} },
     run: async (ctx) => {
       const [feed, r] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`)]);
@@ -256,7 +256,7 @@ export const COMMANDS = [
       if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
       return ok(splitFeed(feed, readReports(r.data?.history || [])));
     },
-    summary: (d) => `ждут движка ${d.feed.packages.length} пакетов; выполнено правок ${d.archive.length}, пропущено ${d.skipped.length}${d.reported_at ? ` (итог движка от ${d.reported_at})` : " (итога движка ещё не было)"}`,
+    summary: (d) => `ждут движка ${d.feed.packages.length} пакетов; выполнено правок ${d.archive.length}, пропущено ${d.skipped.length}${d.lost ? `; итог потерян: ${d.lost}` : ""}${d.reported_at ? ` (итог движка от ${d.reported_at})` : " (итога движка ещё не было)"}`,
   },
   {
     name: "growth", title: "Рост", scope: "read",
