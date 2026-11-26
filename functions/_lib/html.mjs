@@ -118,11 +118,11 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}main
 .task-fields{margin:8px 0}.task-fields summary{cursor:pointer;color:var(--mute)}
 @media(max-width:760px){form.row{grid-template-columns:1fr}.write .row{grid-template-columns:1fr}.plan-form label{flex-basis:100%}}
 /* единая аватарка и чип команды (логика и правила — tchip.mjs): квадрат с радиусом 28%, цвет отдела тонирует плитку, зелёный круг — «на связи» */
-.av{--c:#8b949e;position:relative;display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:24px;height:24px;border-radius:7px;border:1px solid color-mix(in srgb,var(--c) 42%,transparent);background:color-mix(in srgb,var(--c) 16%,#11151c);color:var(--c);font:800 11px/1 var(--mono);letter-spacing:-.02em;user-select:none}
-.av.xs{width:16px;height:16px;border-radius:4.5px;font-size:9px;letter-spacing:0}.av.lg{width:32px;height:32px;border-radius:9px;font-size:13px}
-.av.top{border-color:rgba(177,173,166,.35);background:linear-gradient(135deg,#353637,#1e1f1f)}
-.av.planned{opacity:.55;border-style:dashed}.av.paused{opacity:.55}.av.fired{opacity:.5}.av.ghost{border-color:color-mix(in srgb,var(--bad) 65%,transparent)}
-.av.on::after{content:"";position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px var(--ring,var(--panel))}.av.xs.on::after{width:7px;height:7px}.av.lg.on::after{width:10px;height:10px}
+.av{--c:#8b949e;position:relative;display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:24px;height:24px;border-radius:7px;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);background:color-mix(in srgb,var(--c) 16%,#0a0c12);color:var(--c);font:800 11px/1 var(--mono);letter-spacing:-.02em;user-select:none;box-shadow:0 0 10px color-mix(in srgb,var(--c) 40%,transparent),inset 0 0 6px color-mix(in srgb,var(--c) 22%,transparent)}
+.av.xs{width:16px;height:16px;border-radius:4.5px;font-size:9px;letter-spacing:0;box-shadow:none}.av.lg{width:32px;height:32px;border-radius:9px;font-size:13px}
+.av.top{border-color:#6b7280;background:linear-gradient(135deg,#2a2c33,#0b0c10)}
+.av.planned{opacity:.55;border-style:dashed}.av.paused{opacity:.55}.av.fired{opacity:.5;box-shadow:none;filter:grayscale(1)}.av.ghost{border-color:#ff4d6d;box-shadow:0 0 9px rgba(255,77,109,.35)}.av.xs.ghost{box-shadow:none}
+.av.on::after{content:"";position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;background:#39ff88;box-shadow:0 0 0 2px var(--ring,var(--panel)),0 0 8px #39ff88}.av.xs.on::after{width:7px;height:7px;box-shadow:0 0 0 2px var(--ring,var(--panel))}.av.lg.on::after{width:10px;height:10px}
 .tc{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;padding:2px 9px 2px 2px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2);color:var(--text);font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;text-decoration:none;vertical-align:baseline}.tc.md{padding-right:10px;font-size:13px}.tc-n{min-width:0;overflow-wrap:anywhere}
 a.tc:hover,summary.tc:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}.tc.bad{padding-left:9px;border-style:dashed;border-color:color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
 @media(max-width:600px){
