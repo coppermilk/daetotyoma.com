@@ -23,7 +23,7 @@ const youtube = await fetchLongVideos(LONG);
 
 // Короткие: общий топ TikTok + YouTube Shorts + Instagram — самые популярные по просмотрам среди всех сетей, один скетч
 // один раз (src/lib/shorts.ts, настройки в data/platforms.json); пока фидов нет (локально) — ручной список data/videos.json.
-// Pinterest — карточкой пина 9:16 (обложка, play, значок; по нажатию — пин по короткой ссылке, без iframe: PinCard.astro)
+// Pinterest — карточкой пина 9:16 (обложка и значок; по нажатию — пин по короткой ссылке, без iframe: PinCard.astro)
 // или, если пин — копия скетча из топа, ссылкой со значком под плеером этого скетча (короткая ссылка сети).
 const ranked = await rankShorts();
 const shorts: { platform: string; id: string; title: string; url: string; embed: string; pin?: string | null; cover?: string | null }[] = ranked.items.length

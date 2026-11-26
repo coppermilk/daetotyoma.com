@@ -2,8 +2,7 @@
 // Шаг сборки (prebuild, на Cloudflare Pages и локально): фиды всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
 // TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
 // Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
-// (у Pinterest ссылки временные), обложки роликов под плееры — в public/images/covers/<сеть>-<id>.webp (Player.astro: до нажатия
-// на странице только обложка с нашего сайта, ни одного запроса к сетям). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
+// (у Pinterest ссылки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
 // Адрес воркера — SOCIAL_URL из shared/site.mjs (data/links.json); фиды открытые, ключей не нужно. Что с данными делают страницы —
 // src/lib/feeds.ts и docs/FEEDS.md.
 import fs from "node:fs/promises";
@@ -13,9 +12,6 @@ import { SOCIAL_URL } from "../shared/site.mjs";
 const BASE = SOCIAL_URL;
 const DATA_DIR = path.resolve("src/data");
 const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300 };
-// Обложки плееров: самые смотрибельные ролики каждой сети (в топ «Контента» попадают только они), ролики-кейсы из
-// data/videos.json (события, коллаборации) и все длинные видео YouTube; уже скачанные — кэш сборки.
-const COVER = { dir: path.resolve("public/images/covers"), width: 720, quality: 72, top: 40 };
 const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
 
 const log = (...a) => console.log("[feeds]", ...a);
@@ -144,43 +140,3 @@ for (const platform of FEEDS) {
   }
 }
 
-// ---------- обложки роликов под плееры (Player.astro) ----------
-async function saveCovers() {
-  let sharp;
-  try { sharp = (await import("sharp")).default; } catch { warn("пакет sharp не установлен — обложки роликов не скачаны"); return; }
-  const read = async (p) => { try { return JSON.parse(await fs.readFile(path.join(DATA_DIR, `${p}.json`), "utf8")); } catch { return null; } };
-  const views = (x) => Number(x?.views) || 0;
-  const byViews = (list) => [...list].sort((a, b) => views(b) - views(a));
-  let cases = [];
-  try { const vj = JSON.parse(await fs.readFile(path.resolve("data/videos.json"), "utf8")); cases = [...vj.videos, ...(vj.collabs ?? [])].map((v) => String(v.tiktok_id)); } catch { /* без кейсов */ }
-  const want = new Map(); // ключ сеть-id → адрес картинки
-  const add = (net, id, url) => { if (id && url && /^https:\/\//.test(url) && !want.has(`${net}-${id}`)) want.set(`${net}-${id}`, url); };
-  const tt = (await read("tiktok"))?.videos ?? [];
-  for (const v of tt.filter((v) => cases.includes(String(v.id)))) add("tiktok", v.id, v.cover);
-  for (const v of byViews(tt).slice(0, COVER.top)) add("tiktok", v.id, v.cover);
-  for (const i of byViews((await read("instagram"))?.items ?? []).slice(0, COVER.top)) add("instagram", i.shortcode, i.thumbnail);
-  const yt = (await read("youtube"))?.items ?? [];
-  const ytCover = (i) => i.thumbnail || `https://i.ytimg.com/vi/${i.id}/hqdefault.jpg`;
-  for (const i of yt.filter((i) => !i.short)) add("youtube", i.id, ytCover(i));
-  for (const i of byViews(yt.filter((i) => i.short)).slice(0, COVER.top)) add("youtube", i.id, ytCover(i));
-  if (!want.size) return;
-  await fs.mkdir(COVER.dir, { recursive: true });
-  let fetched = 0, cached = 0, failed = 0;
-  const queue = [...want];
-  const worker = async () => {
-    for (let job = queue.shift(); job; job = queue.shift()) {
-      const [key, url] = job;
-      const file = path.join(COVER.dir, `${key}.webp`);
-      if (await fs.stat(file).then(() => true, () => false)) { cached++; continue; }
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize({ width: COVER.width, withoutEnlargement: true }).webp({ quality: COVER.quality }).toFile(file);
-        fetched++;
-      } catch (err) { failed++; if (failed <= 5) warn(`обложка ${key}: ${err.message}`); }
-    }
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
-  log(`обложки роликов: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего ${want.size}`);
-}
-await saveCovers();

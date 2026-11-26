@@ -75,8 +75,6 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     <script type="application/ld+json" set:html={structured} />
     {/* Маячок поведения (public/t.js): просмотры, нажатия, время на странице — в воркер go, без куки; см. docs/ANALYTICS.md */}
     <script is:inline defer src="/t.js" data-endpoint={`${GO_URL}/api/events`}></script>
-    {/* Плееры по нажатию (Player.astro): до нажатия обложка, iframe сети — только после клика */}
-    <script is:inline defer src="/player.js"></script>
     {analyticsToken && (
       <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analyticsToken })}></script>
     )}
