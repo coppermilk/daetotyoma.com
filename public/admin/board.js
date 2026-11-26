@@ -341,7 +341,7 @@
     const fCol = h("select", null, cols.map((c) => h("option", { value: c.id }, c.name)));
     fCol.value = d.column;
     const fDue = h("input", { type: "date" });
-    fDue.value = patch.due ?? d.due;
+    fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // у новой задачи срок по умолчанию — завтра
     const fTags = isNew ? h("input", { placeholder: "через запятую: minion2, telegram" }) : null;
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;

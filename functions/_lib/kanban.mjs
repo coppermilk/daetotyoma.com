@@ -101,6 +101,8 @@ export function resolveAssignee(value, roles = []) {
 }
 
 /** Срок словами: просрочено на N дн. · сегодня · завтра · до ДД.ММ; late — просрочен, soon — в ближайшие три дня. */
+/** Следующий день после «сегодня» (YYYY-MM-DD): срок новой задачи по умолчанию. Считаем от даты, а не от +24 часов: в день перевода часов сутки длятся 23 или 25 часов. */
+export const tomorrowOf = (day) => new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 export function dueInfo(due, today, status = "open") {
   if (!due) return null;
   const n = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
@@ -316,9 +318,9 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
 }
 
 /** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
-export function boardConfig({ roles = [], base = "/admin/dashboard" }) {
+export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = "" }) {
   return {
-    base, roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
+    base, tomorrow, roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
     cols: COLUMNS.map((c) => ({ id: c.id, name: c.name, drop: c.drop, statuses: c.statuses })),
     prio: Object.fromEntries(Object.entries(PRIORITY_NAMES).map(([n, label]) => [n, { label, level: PRIORITY_LEVELS[n], color: PRIORITY_COLORS[n] }])),
     statusNames: STATUS_NAMES, kindNames: KIND_NAMES, replyKinds: REPLY_KINDS,
@@ -328,7 +330,7 @@ const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590"
 
 /** Форма новой задачи без скриптов: коротко (обязательно) и подробно (необязательно); исполнитель обязателен всегда. С включённым
  *  скриптом вместо неё открывается окно «+ Задача». */
-export function newTaskForm({ base = "/admin/dashboard", roles = [] }) {
+export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "" }) {
   const who = assignable(roles, null);
   return `<details class="card kb-new"><summary>+ Новая задача</summary>
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
@@ -336,7 +338,7 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [] }) {
 <label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
 <label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
 <div class="row"><label>Кому (обязательно)<select name="assignee" required><option value="" selected disabled>выбери исполнителя</option>${who.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
-<label>Срок проверки<input type="date" name="due"></label>
+<label>Срок проверки<input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}></label>
 <label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
 <details class="task-fields"><summary>Для работника: готово когда, метрика, оценка (обязательно работникам)</summary>
 <label>Готово, когда<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
@@ -347,8 +349,10 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [] }) {
 
 /** Страница-доска целиком (тело main). */
 export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "" }) {
-  const cfg = esc(JSON.stringify(boardConfig({ roles, base })));
-  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles })}
+  // срок новой задачи по умолчанию — завтра (по Вене, как «сегодня» доски)
+  const tomorrow = k.today ? tomorrowOf(k.today) : "";
+  const cfg = esc(JSON.stringify(boardConfig({ roles, base, tomorrow })));
+  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles, tomorrow })}
 <div id="kb" data-base="${base}" data-cfg="${cfg}">${kanbanInner({ k, base, roles })}</div>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
