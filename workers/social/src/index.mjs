@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, PIN_STATS_DAYS, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, PIN_STATS_DAYS, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -398,29 +398,50 @@ async function pinFeed(token) {
   const get = (path, params = {}) => fetchJson(`${PIN_API}/${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
   const user = await get("user_account");
   const boards = (await get("boards", { page_size: String(PIN_MAX_BOARDS) })).items || [];
-  const pinsByBoard = {};
+  const pinsByBoard = {}, errors = [];
   for (const b of boards.slice(0, PIN_MAX_BOARDS)) {
-    pinsByBoard[b.id] = (await get(`boards/${b.id}/pins`, { page_size: String(PIN_MAX_PINS) })).items || [];
+    // pin_metrics=true: цифры за 90 дней у каждого пина прямо в списке — без отдельного запроса (запасной источник для stats).
+    // Откажет Pinterest в этом параметре — ошибка в errors, список берётся как раньше, без цифр: фид из-за неё не падает
+    const params = { page_size: String(PIN_MAX_PINS) };
+    let list;
+    try {
+      list = await get(`boards/${b.id}/pins`, { ...params, pin_metrics: "true" });
+    } catch (err) {
+      errors.push(`pin_metrics: ${err.message}`);
+      list = await get(`boards/${b.id}/pins`, params);
+    }
+    pinsByBoard[b.id] = list.items || [];
   }
   // Аналитика свежих пинов: показы, сохранения, клики, видео-просмотры за PIN_STATS_DAYS дней — для «Роликов» админки.
   // Ошибки не глотаются: собираются в feed.analytics.errors (журнал и «Фиды» их покажут)
   const fresh = Object.values(pinsByBoard).flat().filter((p) => p.id).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, PIN_ANALYTICS_PINS);
   const day = (d) => new Date(d).toISOString().slice(0, 10);
   const end = Date.now(), start = end - (PIN_STATS_DAYS - 1) * 86_400_000;
-  const statsById = {}, errors = [];
+  const statsById = {};
+  let asked = 0;
   for (const p of fresh) {
+    asked++;
     try {
       const r = await get(`pins/${p.id}/analytics`, { start_date: day(start), end_date: day(end), metric_types: "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,VIDEO_MRC_VIEW" });
       const s = pinStats(r);
       if (s) statsById[String(p.id)] = s;
+      else errors.push(`/v5/pins/…/analytics: ${pinEmptyReason(r)}`); // 200 без цифр — тоже в errors, с формой ответа
     } catch (err) {
       errors.push(err.message);
+      // Лимит подзапросов воркера (бесплатный план — 50 на вызов, «Обновить все» тратит его на все сети): дальше спрашивать бесполезно
+      if (/too many subrequests/i.test(err.message)) break;
     }
   }
   const feed = normalizePinterest(user, boards, pinsByBoard, statsById);
   const counts = new Map();
   for (const e of errors) counts.set(e, (counts.get(e) || 0) + 1);
-  feed.analytics = { asked: fresh.length, got: Object.keys(statsById).length, days: PIN_STATS_DAYS, errors: [...counts].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)) };
+  const pins = feed.boards.flatMap((b) => b.pins);
+  feed.analytics = {
+    asked, got: Object.keys(statsById).length, days: PIN_STATS_DAYS,
+    with_stats: pins.filter((p) => p.stats).length, // с цифрами в фиде из любого источника (analytics или pin_metrics списка)
+    from_list: pins.filter((p) => p.stats && !statsById[p.id]).length, // из них — только из pin_metrics списка
+    errors: [...counts].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)),
+  };
   return feed;
 }
 
@@ -749,7 +770,7 @@ async function syncPlatform(env, platform, source) {
     const feed = await adapter.feed(tokens, env);
     const warnings = [];
     let scopes = null;
-    if (platform === "pinterest" && feed.analytics && feed.analytics.asked && !feed.analytics.got) {
+    if (platform === "pinterest" && feed.analytics && feed.analytics.asked && !feed.analytics.got && !feed.analytics.with_stats) {
       warnings.push(`аналитика пинов: ни у одного из ${feed.analytics.asked} нет цифр${feed.analytics.errors.length ? ` — ${feed.analytics.errors.join("; ")}` : ""}`);
     }
     if (platform === "instagram") {

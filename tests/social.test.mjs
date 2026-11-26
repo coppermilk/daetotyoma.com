@@ -2,7 +2,7 @@
 // Чистые функции из workers/social/src/lib.mjs. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, normalizePinterest } from '../workers/social/src/lib.mjs';
+import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, pinMetrics90d, pinEmptyReason, normalizePinterest } from '../workers/social/src/lib.mjs';
 
 const media = [{ id: '1' }, { id: '2' }, { id: '3' }];
 const okBody = (views) => JSON.stringify({ data: [{ name: 'views', values: [{ value: views }] }, { name: 'likes', total_value: { value: 5 } }] });
@@ -63,10 +63,28 @@ test('Pinterest: разбор аналитики пина — итоги, дне
     { impressions: 15, saves: 1, clicks: null, outbound_clicks: null, video_views: null });
   assert.equal(pinStats({ all: {} }), null);
   assert.equal(pinStats(null), null);
+  // Схема PinAnalyticsResponse: цифры периода — summary_metrics; lifetime_metrics — только комментарии и реакции (или пуст)
+  // и раньше заслонял итоги: так 25.11 вышло «asked 25 · got 0 · errors []»
+  assert.deepEqual(pinStats({ all: { lifetime_metrics: {}, summary_metrics: { IMPRESSION: 240, SAVE: 20, PIN_CLICK: 37, OUTBOUND_CLICK: 20, VIDEO_MRC_VIEW: 20, SAVE_RATE: 0.18 }, daily_metrics: [] } }),
+    { impressions: 240, saves: 20, clicks: 37, outbound_clicks: 20, video_views: 20 });
+  assert.deepEqual(pinStats({ all: { lifetime_metrics: { TOTAL_COMMENTS: 2, TOTAL_REACTIONS: 5 }, daily_metrics: [{ data_status: 'READY', metrics: { IMPRESSION: 7, VIDEO_MRC_VIEW: 3 } }, { data_status: 'PROCESSING', metrics: {} }] } }),
+    { impressions: 7, saves: null, clicks: null, outbound_clicks: null, video_views: 3 }, 'без summary — сумма дневных, lifetime не заслоняет');
+  assert.equal(pinStats({ all: { lifetime_metrics: { TOTAL_COMMENTS: 2 }, summary_metrics: {}, daily_metrics: [{ data_status: 'BEFORE_PIN_CREATED', metrics: {} }] } }), null, 'пусто — null');
+  assert.match(pinEmptyReason({ all: { lifetime_metrics: {}, summary_metrics: {}, daily_metrics: [{ data_status: 'BEFORE_PIN_CREATED' }, { data_status: 'READY' }] } }),
+    /^200 без чисел: summary \{\}, lifetime \{\}, дней 2 \(BEFORE_PIN_CREATED,READY\)$/);
+  assert.equal(pinEmptyReason({}), '200 без чисел: пустой ответ');
+  // pin_metrics списка пинов (boards/{id}/pins?pin_metrics=true) — запасной источник за 90 дней
+  assert.deepEqual(pinMetrics90d({ '90d': { pin_click: 7, impression: 2, clickthrough: 3 }, lifetime_metrics: { impression: 9 } }),
+    { impressions: 2, saves: null, clicks: 7, outbound_clicks: 3, video_views: null });
+  assert.equal(pinMetrics90d({ '90d': {} }), null);
+  assert.equal(pinMetrics90d(null), null);
   const feed = normalizePinterest({ username: 'u', follower_count: 1, monthly_views: 2 }, [{ id: 'b', name: 'B' }],
     { b: [{ id: '1', title: 'x', media: { media_type: 'video', images: { '600x': { url: 'https://i/1.jpg', width: 600, height: 900 } } } }] },
     { 1: { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4 } });
   const pin = feed.boards[0].pins[0];
   assert.equal(pin.is_video, true);
   assert.deepEqual(pin.stats, { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4, days: 90 });
+  const fromList = normalizePinterest(null, [{ id: 'b', name: 'B' }],
+    { b: [{ id: '2', title: 'y', pin_metrics: { '90d': { impression: 50, save: 1 } }, media: { images: { '600x': { url: 'https://i/2.jpg' } } } }] }, {});
+  assert.deepEqual(fromList.boards[0].pins[0].stats, { impressions: 50, saves: 1, clicks: null, outbound_clicks: null, video_views: null, days: 90 }, 'без analytics — pin_metrics списка');
 });

@@ -74,3 +74,14 @@ test('без фида Pinterest топ прежний; выбор пина — �
   const mixed = still.map((p, i) => (i === 2 ? { ...p, is_video: true } : p));
   assert.equal(choosePin([{ ...pins.boards[0], pins: mixed }]).id, still[2].id);
 });
+
+test('выбор пина по числу: видео-просмотры за 90 дней, без них — показы; без цифр — самый свежий', () => {
+  const base = pins.boards[0].pins.map((p) => ({ ...p, is_video: true, stats: null }));
+  const fresh = choosePin([{ ...pins.boards[0], pins: base }]).id;
+  const withNums = base.map((p, i) => (i === 1 ? { ...p, stats: { impressions: 10, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 900, days: 90 } }
+    : i === 2 ? { ...p, stats: { impressions: 5000, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 100, days: 90 } } : p));
+  assert.equal(choosePin([{ ...pins.boards[0], pins: withNums }]).id, base[1].id, 'больше видео-просмотров, а не больше показов и не свежее');
+  const onlyImpr = base.map((p, i) => (i === 2 ? { ...p, stats: { impressions: 70, saves: null, clicks: null, outbound_clicks: null, video_views: null, days: 90 } } : p));
+  assert.equal(choosePin([{ ...pins.boards[0], pins: onlyImpr }]).id, base[2].id, 'без видео-просмотров — по показам');
+  assert.equal(choosePin([{ ...pins.boards[0], pins: base }]).id, fresh, 'без цифр — как раньше, самый свежий');
+});
