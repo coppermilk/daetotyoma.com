@@ -17,9 +17,9 @@ const page = (replies = [], extra = {}) => boardHtml({ thread: { note: ROOT, rep
 
 test('аватарка автора: цвет отдела роли и две буквы; человек без роли — чёрная плитка админа; подпись без роли — серая', () => {
   const html = page([reply(50, { role: 'director', author: 'директор' }), reply(51, { role: null, human: true, author: 'админ' }), reply(52, { role: null, human: false, author: 'письмо' })]);
-  assert.ok(html.includes('<span class="av md" style="--c:#b1ada6" aria-hidden="true">ДИ</span>'), 'у роли — цвет её отдела (Штаб) и две буквы имени');
-  assert.ok(html.includes('<span class="av lg" style="--c:#b1ada6" aria-hidden="true">ДИ</span>'), 'у задачи в шапке треда — крупная аватарка');
-  assert.ok(html.includes('<span class="av md top" style="--c:#b1ada6" aria-hidden="true">ТЁ</span>'), 'человек без роли — Тёма: чёрная плитка админа');
+  assert.ok(html.includes('<span class="av md" style="--c:#c9d1e0" aria-hidden="true">ДИ</span>'), 'у роли — цвет её отдела (Штаб) и две буквы имени');
+  assert.ok(html.includes('<span class="av lg" style="--c:#c9d1e0" aria-hidden="true">ДИ</span>'), 'у задачи в шапке треда — крупная аватарка');
+  assert.ok(html.includes('<span class="av md top" style="--c:#d8dde8" aria-hidden="true">ТЁ</span>'), 'человек без роли — Тёма: чёрная плитка админа');
   assert.ok(html.includes('<span class="av md" style="--c:#8b949e" aria-hidden="true">ПИ</span>'), 'без роли и не человек — серая плитка с буквами подписи');
   assert.ok(!html.includes('note-av'), 'старых аватарок в треде нет');
 });
@@ -83,8 +83,8 @@ const chip = (id, name, letter, color) => `<a class="tc" href="${MN}?view=staff&
 
 test('«@id» известной роли — чип «аватарка + имя»; неизвестный id, адрес почты и текст без справочника — как раньше', () => {
   const out = linkify('позови @marketer, @Director и @ghost; пиши a@marketer.com', MN, null, ROLES);
-  assert.ok(out.includes(chip('marketer', 'маркетолог', 'М', '#c96fc6')), 'роль из справочника — чип: квадрат цвета отдела, рамка нейтральная');
-  assert.ok(out.includes(chip('director', 'директор', 'Д', '#b1ada6')), 'регистр в тексте не мешает: @Director → роль director');
+  assert.ok(out.includes(chip('marketer', 'маркетолог', 'М', '#e66bff')), 'роль из справочника — чип: квадрат цвета отдела, рамка нейтральная');
+  assert.ok(out.includes(chip('director', 'директор', 'Д', '#c9d1e0')), 'регистр в тексте не мешает: @Director → роль director');
   assert.ok(out.includes('<a class="mention" href="/admin/dashboard?view=staff&amp;role=ghost#og-panel" title="роль ghost: карточка в «Штате»">@ghost</a>'), 'неизвестный id — ссылка «@id», как раньше');
   assert.ok(out.includes('a@marketer.com') && !out.includes('role=marketer#og-panel">a@'), 'адрес почты упоминанием не считается');
   assert.ok(linkify('@marketer', MN).includes('>@marketer</a>') && !linkify('@marketer', MN).includes('class="tc"'), 'без справочника ролей — ссылка «@id»');
@@ -96,7 +96,7 @@ test('тред: ответы на «рельсе» по дням, вид отв�
   const html = page([reply(50), reply(51, { kind: 'report', created_at: '2026-11-23T18:00:00Z' }), reply(52, { text: 'ответ @director: готово', created_at: '2026-11-24T09:00:00Z' })]);
   assert.ok(html.includes('<div class="replies">') && html.includes('data-kind="report"'), 'ответы в одном блоке-рельсе, вид — атрибутом');
   assert.deepEqual([...html.matchAll(/<div class="day-sep" role="separator"><span>([^<]+)<\/span><\/div>/g)].map((m) => m[1]), ['23 ноября', '24 ноября'], 'разделитель — при смене дня, не перед каждым ответом');
-  assert.ok(html.includes(`ответ ${chip('director', 'директор', 'Д', '#b1ada6')}: готово`), 'упоминание в ответе — чипом с аватаркой');
+  assert.ok(html.includes(`ответ ${chip('director', 'директор', 'Д', '#c9d1e0')}: готово`), 'упоминание в ответе — чипом с аватаркой');
   assert.equal(page([]).includes('class="replies"'), false, 'без ответов блока нет');
 });
 
@@ -107,7 +107,7 @@ test('форма ответа: у поля список ролей для «@» 
   const list = JSON.parse(attr.replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
   assert.deepEqual(list.map((r) => r.id), ['admin', 'director', 'marketer', 'soon'], 'уволенных нет, запланированная есть (в подсказке её скрывает скрипт)');
   assert.equal(list[0].human, true, 'Тёма — человек');
-  assert.deepEqual([list[1].color, list[1].glyph, list[1].top], ['#b1ada6', 'ДИ', false], 'цвет и буквы — те же, что у автора в треде');
+  assert.deepEqual([list[1].color, list[1].glyph, list[1].top], ['#c9d1e0', 'ДИ', false], 'цвет и буквы — те же, что у автора в треде');
   assert.deepEqual([list[0].glyph, list[0].top], ['ТЁ', true], 'Тёма — чёрная плитка');
   assert.equal(list.find((r) => r.id === 'soon').state, 'planned');
   assert.ok(html.includes('<script src="/admin/mention.js" defer></script>'));

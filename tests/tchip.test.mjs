@@ -36,7 +36,7 @@ test('буквы не повторяются на всём тестовом шт
 });
 
 test('цвет: отделы из Fragment, админ и CEO — одна чёрная плитка, уволенная и роль без отдела — нейтральные', () => {
-  assert.deepEqual(DEPT_TONES, { hq: '#b1ada6', revenue: '#cbaa40', audience: '#c96fc6', content: '#7495f8', site: '#5cb0ca' });
+  assert.deepEqual(DEPT_TONES, { hq: '#c9d1e0', revenue: '#ffc933', audience: '#e66bff', content: '#5b8cff', site: '#2fd0ff' });
   for (const d of DEPARTMENTS) assert.ok(DEPT_TONES[d.id], `у отдела ${d.id} есть цвет`);
   assert.equal(new Set(Object.values(DEPT_TONES)).size, 5, 'цвета отделов разные');
   for (const c of Object.values(DEPT_TONES)) assert.ok(!['#3fb950', '#ff6b6b', '#d97236'].includes(c), 'зелёный, красный и оранжевый — не цвета людей');
@@ -52,8 +52,8 @@ test('цвет: отделы из Fragment, админ и CEO — одна чё�
 
 test('разметка аватарки: размеры, одна буква на xs, состояния, точка «на связи», чужое имя экранируется', () => {
   const l = look(agent(), NOW);
-  assert.equal(av(l, 'md'), '<span class="av md on" style="--c:#c96fc6" aria-hidden="true">АН</span>');
-  assert.equal(av(l, 'xs'), '<span class="av xs on" style="--c:#c96fc6" aria-hidden="true">А</span>', 'на xs — одна буква');
+  assert.equal(av(l, 'md'), '<span class="av md on" style="--c:#e66bff" aria-hidden="true">АН</span>');
+  assert.equal(av(l, 'xs'), '<span class="av xs on" style="--c:#e66bff" aria-hidden="true">А</span>', 'на xs — одна буква');
   assert.ok(av(look(ADMIN), 'lg').startsWith('<span class="av lg top"'));
   assert.ok(av(look(agent({ state: 'planned', last_seen_at: null }), NOW)).includes('class="av md planned"'));
   assert.ok(av(look(agent({ state: 'paused' }), NOW)).includes('class="av md paused"') && !av(look(agent({ state: 'paused' }), NOW)).includes(' on'), 'на паузе — не на связи');
@@ -83,7 +83,8 @@ test('автор записи: роль из «Штата», человек бе
 
 test('стили: один квадрат с радиусом, круг — только у точки; старых плиток в общем CSS нет', () => {
   assert.ok(/\.av\{[^}]*border-radius:7px/.test(CSS) && /\.av\.xs\{[^}]*border-radius:4\.5px/.test(CSS) && /\.av\.lg\{[^}]*border-radius:9px/.test(CSS), 'три размера, радиус ≈28%');
-  assert.ok(/\.av\.on::after\{[^}]*border-radius:50%[^}]*var\(--ok\)/.test(CSS) && !/animation/.test(CSS.match(/\.av\.on::after\{[^}]*\}/)[0]), 'точка зелёная, круглая, без анимации');
-  assert.ok(/\.av\.top\{[^}]*#353637,#1e1f1f/.test(CSS), 'чёрная плитка админа и CEO');
+  assert.ok(/\.av\.on::after\{[^}]*border-radius:50%[^}]*#39ff88/.test(CSS) && !/animation/.test(CSS.match(/\.av\.on::after\{[^}]*\}/)[0]), 'точка неоново-зелёная, круглая, без анимации');
+  assert.ok(/\.av\{[^}]*box-shadow:0 0 10px/.test(CSS) && /\.av\.xs\{[^}]*box-shadow:none/.test(CSS), 'свечение у md и lg, у xs плоская плитка');
+  assert.ok(/\.av\.top\{[^}]*#2a2c33,#0b0c10/.test(CSS), 'чёрная плитка админа и CEO');
   assert.ok(!CSS.includes('.note-av') && !CSS.includes('mn-chip'), 'старые аватарки убраны');
 });

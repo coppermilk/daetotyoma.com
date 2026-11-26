@@ -161,7 +161,7 @@ test('рендер: заголовок и подробности раздель�
 test('страница доски отдаёт скрипту настройки: исполнители с цветом без людей-почты и уволенных, переходы, колонки, приоритеты, причины архива', () => {
   const html = kanbanBody({ k: kanban([task({})], { now: NOW, roles: ROLES, archived: 3 }), roles: ROLES });
   const cfg = JSON.parse(html.match(/id="kb" data-base="[^"]*" data-cfg="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
-  assert.deepEqual(cfg.roles.map((r) => [r.id, r.kind, r.color]), [['admin', 'человек', '#b1ada6'], ['director', 'агент', '#8b949e'], ['marketer', 'агент', '#8b949e']]);
+  assert.deepEqual(cfg.roles.map((r) => [r.id, r.kind, r.color]), [['admin', 'человек', '#d8dde8'], ['director', 'агент', '#8b949e'], ['marketer', 'агент', '#8b949e']]);
   assert.equal(cfg.roles[0].owner, true);
   assert.deepEqual(cfg.cols.map((c) => c.id), ['backlog', 'doing', 'review', 'done']);
   assert.deepEqual(Object.entries(cfg.prio).map(([n, p]) => [n, p.level]), [['1', 'urgent'], ['2', 'week'], ['3', 'normal'], ['4', 'someday']]);
@@ -548,7 +548,7 @@ test('плашка «от кого»: цвет отдела роли автор�
   const bySite = all.match(/<span class="kb-from" title="Поставил: сайт">.*?сайт<\/span><\/span>/)?.[0] || '';
   const byDir = all.match(/<span class="kb-from" title="Поставил: директор">.*?директор<\/span><\/span>/)?.[0] || '';
   const byMail = all.match(/<span class="kb-from" title="Поставил человек: письмо">.*?письмо<\/span><\/span>/)?.[0] || '';
-  assert.ok(byDir.includes('<span class="av xs" style="--c:#b1ada6"') && byDir.includes('>Д</span><span class="tc-n">директор') && !byDir.includes('#8b949e'), 'у роли — цвет её отдела (Штаб) и буква имени');
+  assert.ok(byDir.includes('<span class="av xs" style="--c:#c9d1e0"') && byDir.includes('>Д</span><span class="tc-n">директор') && !byDir.includes('#8b949e'), 'у роли — цвет её отдела (Штаб) и буква имени');
   assert.ok(byMail.includes('class="av xs top"') && byMail.includes('>Т</span><span class="tc-n">письмо'), 'человек без роли — Тёма: чёрная плитка, как в треде');
   assert.ok(bySite.includes('<span class="av xs" style="--c:#8b949e"') && bySite.includes('>С</span><span class="tc-n">сайт'), 'без роли и не человек — серая плашка');
   assert.ok(!/<span class="kb-from"[^>]*>[^]*?<summary/.test(byDir), 'плашка автора — не кнопка смены исполнителя');
