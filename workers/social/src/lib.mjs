@@ -449,3 +449,10 @@ export function captionQueue(videos, state, now = Date.now(), { limit = 15, rece
   const failed = videos.filter((v) => items[v.id]?.status === "error" && !fresh(v) && stale(items[v.id])).sort(byNew);
   return [...never, ...retry, ...failed].slice(0, limit);
 }
+
+/** Замок кнопки «Обновить»: те же сети уже синхронизировали меньше минуты назад. Другую сеть замок не держит — новые ролики
+ *  YouTube и Instagram приходят от IFTTT с разницей в секунды (№184), и второй не должен ждать ежечасной проверки. */
+export function refreshBusy(last, targets, now = Date.now()) {
+  if (!last || !(now - Date.parse(last.at) < 60_000)) return false;
+  return targets.every((p) => (last.targets || []).includes(p));
+}

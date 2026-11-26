@@ -1,5 +1,6 @@
 // Общий канал NAS → сайт (№170): входящие воркера go (workers/go/src/inbox.mjs), вход по ключу на Pages
-// (PUT /admin/versions/<project>/<вид>, команда inbox_report) и итог редактора канала из входящих (команда tgedit).
+// (PUT /admin/versions/<project>/<вид>, команда inbox_report) и итог редактора канала из входящих (команда tgedit);
+// события IFTTT (№184): письмо (mail-in) и новый ролик (video-new) своим ключом.
 // Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ const skip = sqlite ? false : 'в этой версии Node нет node:sqlite'
 const { migratedEnv } = sqlite ? await import('./setup/d1.mjs') : {};
 
 const KEY = 'k'.repeat(32);
+const IFTTT = 'i'.repeat(32);
 const REPORT = { v: 1, generated_at: '2026-11-26T14:25:00Z', packages: [{ id: '576-viewer-pin', mode: 'on', at: '2026-11-26T11:46:00Z', items: [[0, 'pin_new', 'applied']] }] };
 
 /** Pages и воркер go в одном процессе: fetch функций уходит прямо в handleInbox / versions на тестовой базе. */
@@ -28,7 +30,7 @@ async function stack() {
   const assets = { fetch: async (u) => (new URL(u).pathname === '/tgedit.json'
     ? Response.json({ version: 1, rules: {}, packages: [{ id: '576-viewer-pin', author: 'site-lead', why: 'закреп', edits: [{ post: 0, action: 'pin_new', new: 'привет' }] }] })
     : new Response('', { status: 404 })) };
-  const pages = { VERSIONS_KEY: KEY, DASHBOARD_PASSWORD: 'p'.repeat(24), ADMIN_KV: kv(), GO_URL: 'https://go.test', ASSETS: assets };
+  const pages = { VERSIONS_KEY: KEY, IFTTT_KEY: IFTTT, DASHBOARD_PASSWORD: 'p'.repeat(24), ADMIN_KV: kv(), GO_URL: 'https://go.test', ASSETS: assets };
   return { env, pages, go };
 }
 
@@ -68,7 +70,7 @@ test('вход снаружи: без ключа 401, неизвестный в�
       assert.match((await res.json()).error, /emoji-catalog/);
     });
   } finally { console.warn = warn; }
-  assert.ok(warned.some((m) => /inbox: отвергнут неизвестный вид emoji-catalog/.test(m)), warned.join('\n'));
+  assert.ok(warned.some((m) => /inbox: отвергнут вид emoji-catalog/.test(m)), warned.join('\n'));
 });
 
 test('новый вид сообщения проходит NAS → сайт строкой в INBOX_KINDS — без правки маршрутов, команд и conf', { skip }, async () => {
@@ -123,4 +125,97 @@ test('tgedit: воркер без /api/inbox (окно между деплоям
     assert.equal(t.ok, true, t.error);
     assert.equal(t.data.feed.packages.length, 1);
   });
+});
+
+// ---------- IFTTT (№184) ----------
+const ifttt = (onRequest, pages, kind, body, headers = { 'X-Board-Key': IFTTT }, waitUntil) =>
+  onRequest({ request: new Request(`https://daetotyoma.com/admin/versions/ifttt/${kind}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ body }) }), env: pages, waitUntil });
+
+test('IFTTT: письмо с ключом — 201 и в базе только домен, без адреса, имени, темы и текста', { skip }, async () => {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const { env, pages, go } = await stack();
+  await withGo(go, async () => {
+    const res = await ifttt(onRequest, pages, 'mail-in', { v: 1, from: '"Анна Бренд" <anna.k@Brand-Agency.co.uk>', subject: 'Коллаборация', body: 'текст письма' });
+    assert.equal(res.status, 201);
+    const { run, context } = await import('../functions/_lib/commands.mjs');
+    const hist = (await run('inbox', context(pages, new Request('https://daetotyoma.com/admin/api/inbox')), { kind: 'mail-in' })).data.history;
+    assert.deepEqual(hist.map((m) => m.body), [{ v: 1, domain: 'brand-agency.co.uk' }]);
+  });
+  const raw = JSON.stringify((await env.DB.prepare('SELECT * FROM inbox').all()).results);
+  assert.doesNotMatch(raw, /anna|Анна|Коллаборация|текст письма/, 'адрес, имя, тема и текст не попадают в базу');
+});
+
+test('IFTTT: без ключа и с ключом в адресе — 401, ключ IFTTT на чужой вид и на отчёт версии — отказ, ключ NAS на вид IFTTT — 422', { skip }, async () => {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const { pages, go } = await stack();
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    await withGo(go, async () => {
+      const mail = { v: 1, from: 'a@b.com' };
+      assert.equal((await ifttt(onRequest, pages, 'mail-in', mail, {})).status, 401);
+      const inQuery = await onRequest({ request: new Request(`https://daetotyoma.com/admin/versions/ifttt/mail-in?key=${IFTTT}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: mail }) }), env: pages });
+      assert.equal(inQuery.status, 401, 'ключ только в заголовке');
+      assert.equal((await ifttt(onRequest, pages, REPORT_KIND, REPORT)).status, 422, 'ключ IFTTT не пишет итог редактора канала');
+      assert.equal((await ifttt(onRequest, pages, 'mail-in', mail, { 'X-Board-Key': KEY })).status, 422, 'ключ NAS не пишет письма');
+      const version = await onRequest({ request: new Request('https://daetotyoma.com/admin/versions/minion2-nas', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Board-Key': IFTTT }, body: '{"event":"deploy"}' }), env: pages });
+      assert.equal(version.status, 401, 'ключ IFTTT не пишет отчёты версий');
+      const { run, context } = await import('../functions/_lib/commands.mjs');
+      const asRole = await run('inbox_report', context(pages, new Request('https://daetotyoma.com/mcp'), { actor: 'mcp' }), { project: 'ifttt', kind: 'mail-in', body: mail, sender: 'ifttt' });
+      assert.equal(asRole.data.code, 422, 'токен роли не записывает письмо, даже назвав себя ifttt');
+    });
+  } finally { console.warn = warn; }
+});
+
+test('IFTTT: письмо без адреса — 400, тело длиннее 2000 знаков — 413, больше 30 писем за час — 429', { skip }, async () => {
+  assert.equal(validateMessage({ body: { v: 1, from: 'без собаки' } }, 'ifttt', 'mail-in', 'ifttt').status, 400);
+  assert.equal(validateMessage({ body: { v: 1, from: 'a@b.com', pad: 'x'.repeat(2000) } }, 'ifttt', 'mail-in', 'ifttt').status, 413);
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const { pages, go } = await stack();
+  await withGo(go, async () => {
+    for (let n = 0; n < INBOX_KINDS['mail-in'].perHour; n++) assert.equal((await ifttt(onRequest, pages, 'mail-in', { v: 1, from: `x${n}@b.com` })).status, 201);
+    assert.equal((await ifttt(onRequest, pages, 'mail-in', { v: 1, from: 'y@b.com' })).status, 429);
+  });
+});
+
+test('IFTTT: новый ролик — пересборка своей сети в фоне; второй той же сети за 10 минут — без неё, другой сети — с ней', { skip }, async () => {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const { pages, go } = await stack();
+  pages.SOCIAL_URL = 'https://social.test';
+  const refreshed = [], background = [];
+  const both = async (req) => {
+    if (new URL(req.url).host !== 'social.test') return go(req);
+    refreshed.push((await req.formData()).get('platform'));
+    return Response.json({ ok: true, message: 'ок' });
+  };
+  await withGo(both, async () => {
+    const send = async (network) => {
+      const res = await ifttt(onRequest, pages, 'video-new', { v: 1, network }, undefined, (p) => background.push(p));
+      assert.equal(res.status, 201);
+      return (await res.json()).message.refresh;
+    };
+    assert.deepEqual([await send('YouTube'), await send('youtube'), await send('instagram')], [true, false, true]);
+    await Promise.all(background);
+    assert.equal(validateMessage({ body: { v: 1, network: 'vk' } }, 'ifttt', 'video-new', 'ifttt').status, 400);
+  });
+  assert.deepEqual(refreshed, ['youtube', 'instagram']);
+});
+
+test('IFTTT: пересборок по новым роликам не больше 12 в сутки — даже если сети разные и ключ утёк', { skip }, async () => {
+  const { env } = await stack();
+  const { recordMessage } = await import('../workers/go/src/inbox.mjs');
+  const { perDay } = INBOX_KINDS['video-new'].refresh;
+  const old = new Date(Date.now() - 20 * 60_000).toISOString(); // старше 10 минут: замок сети уже не держит
+  for (let n = 0; n < perDay; n++) await env.DB.prepare("INSERT INTO inbox (kind, project, body, received_at) VALUES ('video-new', 'ifttt', ?1, ?2)").bind(JSON.stringify({ v: 1, network: 'tiktok', refresh: true }), old).run();
+  const m = validateMessage({ body: { v: 1, network: 'youtube' } }, 'ifttt', 'video-new', 'ifttt').message;
+  assert.equal((await recordMessage(env, m)).refresh, false);
+});
+
+test('письма за период: считаются по received_at, домены по числу, counted_since — самое старое в истории', async () => {
+  const { mailCount } = await import('../functions/_lib/commands.mjs');
+  const now = Date.parse('2026-11-26T12:00:00Z');
+  const h = [['2026-11-26T10:00:00Z', 'gmail.com'], ['2026-11-22T10:00:00Z', 'brand.com'], ['2026-11-20T10:00:00Z', 'gmail.com'], ['2026-11-10T10:00:00Z', 'old.com']]
+    .map(([received_at, domain]) => ({ received_at, body: { v: 1, domain } }));
+  assert.deepEqual(mailCount(h, 7, now), { source: 'IFTTT', letters: 3, by_domain: { 'gmail.com': 2, 'brand.com': 1 }, counted_since: '2026-11-10T10:00:00Z' });
+  assert.equal(mailCount([], 7, now).counted_since, null);
 });

@@ -46,6 +46,16 @@ export function context(env, request, extra = {}) {
 }
 
 const text = (s) => String(s ?? "").trim();
+// Письма на почту сайта — главная цель воронки: их считает апплет IFTTT (вид mail-in во входящих воркера go, №184)
+const MAIL_KIND = "mail-in";
+/** Письма за days дней из истории вида mail-in (новые сверху): сколько и с каких доменов; counted_since — самое старое в истории. */
+export function mailCount(history, days, now = Date.now()) {
+  const from = new Date(now - days * 86_400_000).toISOString();
+  const rows = history.filter((m) => m.received_at >= from);
+  const by_domain = {};
+  for (const m of rows) by_domain[m.body?.domain] = (by_domain[m.body?.domain] || 0) + 1;
+  return { source: "IFTTT", letters: rows.length, by_domain, counted_since: history.at(-1)?.received_at ?? null };
+}
 const lower = (s) => text(s).toLowerCase();
 // ---------- доска агентов: команды ходят в /api/board* воркера go (workers/go/src/board.mjs) ----------
 const BOARD_KINDS = ["note", "task", "idea", "report", "question"];
@@ -265,7 +275,9 @@ export const COMMANDS = [
       const project = lower(input.project), kind = lower(input.kind);
       if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return fail("project: буквы, цифры, точка, дефис, до 40 символов (например minion2-nas)", { code: 400 });
       if (!/^[a-z0-9-]{1,32}$/.test(kind)) return fail("kind: строчные латинские буквы, цифры и дефис, до 32 знаков", { code: 400 });
-      const r = await ctx.callGo(`/api/inbox/${project}/${kind}`, { method: "PUT", headers: { "Content-Type": "application/json", ...clientHeaders(ctx) }, body: JSON.stringify({ body: input.body, host: input.host, sent_at: input.sent_at }) });
+      // отправитель — только по ключу входа (ctx.actor), не из тела: иначе токен роли записал бы письмо за IFTTT
+      const sender = ctx.actor === "ifttt" ? "ifttt" : "machine";
+      const r = await ctx.callGo(`/api/inbox/${project}/${kind}`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Inbox-Sender": sender, ...clientHeaders(ctx) }, body: JSON.stringify({ body: input.body, host: input.host, sent_at: input.sent_at }) });
       return r.ok && r.data?.message ? ok({ ...r.data, code: r.status }) : fail(r.data?.error || workerProblem(r, GO_NAME), { ...(r.data || {}), code: r.status || 502 });
     },
     summary: (d) => `Принято: ${d.message.project} · ${d.message.kind} · ${d.message.size} знаков`,
@@ -327,15 +339,17 @@ export const COMMANDS = [
   },
   {
     name: "site", title: "Сайт", scope: "read",
-    description: "Всё о сайте за период одним вызовом: поведение людей по своему маячку (визиты, цели, страницы, кнопки, ролики, срезы, люди), архив Cloudflare (сеть и Web Analytics) и клики по ссылке в био Instagram для воронки. То же, что behavior и traffic вместе; ошибка одной части не роняет другую.",
+    description: "Всё о сайте за период одним вызовом: поведение людей по своему маячку (визиты, цели, страницы, кнопки, ролики, срезы, люди), архив Cloudflare (сеть и Web Analytics), клики по ссылке в био Instagram для воронки и письма на почту сайта (mail: сколько пришло за период и с каких доменов — по апплету IFTTT, вид mail-in во входящих; counted_since — с какого письма в истории считаем). То же, что behavior и traffic вместе; ошибка одной части не роняет другую.",
     input: { type: "object", properties: { ...DAYS } },
     run: async (ctx, input = {}) => {
       const days = clampDays(input.days);
-      const [b, t, ig] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo), ctx.callSocial("/instagram/account.json")]);
+      const [b, t, ig, mail] = await Promise.all([ctx.callGo(`/api/behavior?days=${days}`).then(fromGo), ctx.callGo(`/api/traffic?days=${days}`).then(fromGo), ctx.callSocial("/instagram/account.json"),
+        ctx.callGo(`/api/inbox/${MAIL_KIND}?limit=500`).then(fromGo)]);
       if (!b.ok && !t.ok) return fail(b.error);
       const acc = ig.ok ? ig.data?.account : null; // клики по ссылке в био Instagram — верх воронки «площадки → сайт»
       return ok({ days, behavior: b.ok ? b.data : null, behavior_error: b.ok ? null : b.error, traffic: t.ok ? t.data : null, traffic_error: t.ok ? null : t.error,
-        instagram: acc ? { since: acc.since, until: acc.until, website_clicks: acc.totals?.website_clicks ?? null, profile_views: acc.totals?.profile_views ?? null } : null });
+        instagram: acc ? { since: acc.since, until: acc.until, website_clicks: acc.totals?.website_clicks ?? null, profile_views: acc.totals?.profile_views ?? null } : null,
+        mail: mail.ok ? mailCount(mail.data.history || [], days) : null, mail_error: mail.ok ? null : mail.error });
     },
   },
   // ---------- чтение ----------

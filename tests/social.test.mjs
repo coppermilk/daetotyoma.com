@@ -149,3 +149,15 @@ test('Pinterest: видео-просмотры в просмотры — тол�
   assert.deepEqual(itemsOf('pinterest', feed).map((x) => x.views), [null]);
   assert.equal(summarize({ pinterest: feed }).views.by.pinterest, undefined, 'при выключенном флаге у Pinterest нет просмотров в истине');
 });
+
+test('замок «Обновить»: те же сети за минуту — заняты, другая сеть или через минуту — нет (№184)', async () => {
+  const { refreshBusy } = await import('../workers/social/src/lib.mjs');
+  const now = Date.parse('2026-11-26T16:21:00Z');
+  const last = { at: '2026-11-26T16:20:30Z', targets: ['youtube'] };
+  assert.equal(refreshBusy(last, ['youtube'], now), true);
+  assert.equal(refreshBusy(last, ['instagram'], now), false, 'Instagram через 30 с после YouTube не ждёт ежечасной проверки');
+  assert.equal(refreshBusy(last, ['youtube', 'instagram'], now), false);
+  assert.equal(refreshBusy({ at: '2026-11-26T16:20:30Z', targets: ['tiktok', 'youtube', 'instagram', 'pinterest'] }, ['instagram'], now), true, '«все» держит и одну сеть');
+  assert.equal(refreshBusy(last, ['youtube'], now + 60_000), false);
+  assert.equal(refreshBusy(null, ['youtube'], now), false);
+});
