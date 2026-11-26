@@ -82,6 +82,8 @@ const isHuman = (r) => r.kind === "owner" || r.kind === "human";
 /** Кто делает — по mode роли (агент · человек · вместе); role — отдел, а не ярлык вида (спорные слова убраны, решение Тёмы 24.11.2026). */
 export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: r.dept_name || "", color: roleColor(r.id), owner: r.kind === "owner", dept: r.dept || null });
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
+/** Цвет плашки «от кого», если автор — не роль доски (человек писал письмом, подпись без роли). */
+const FROM_COLOR = "#8b949e";
 const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
 /** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
 const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.state !== "planned" && r.kind !== "human") || r.id === current);
@@ -229,6 +231,11 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const chip = info
     ? `<summary class="kb-chip" style="--c:${info.color}" title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить.">${dot(info.color, info.name)}${esc(info.name)}</summary>`
     : `<summary class="kb-chip bad" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
+  // от кого — такая же плашка с цветной аватаркой, как у исполнителя, но без выбора: цвет — по роли автора, у людей без роли (почта) серая
+  const author = c.from_role ? roles.find((r) => r.id === c.from_role) : null;
+  const fromChip = c.from
+    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span><span class="kb-chip" style="--c:${author ? roleColor(author.id) : FROM_COLOR}">${dot(author ? roleColor(author.id) : FROM_COLOR, c.from)}${esc(c.from)}</span></span>`
+    : "";
   const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
   const at = COLUMNS.findIndex((x) => x.id === c.column);
@@ -240,7 +247,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
 <div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></div>
 <h3 class="kb-title"${shownTitle !== c.title ? ` title="${esc(c.title)}"` : ""}>${esc(shownTitle)}</h3>
 ${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${c.from ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}">от ${esc(c.from)} →</span>` : ""}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+<div class="kb-meta">${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
@@ -393,7 +400,7 @@ a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover
 .kb-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
 .kb-who{display:inline-block}.kb-who>summary{list-style:none}.kb-who>summary::-webkit-details-marker,.kb-arch>summary::-webkit-details-marker{display:none}
 .kb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--panel));border-radius:5px;padding:0 6px 0 2px;font-weight:700;font-size:11px;line-height:18px;cursor:pointer;font-family:inherit}.kb-chip .kb-dot{width:14px;height:14px;font-size:9px}.kb-chip.bad{--c:#ff6b6b;padding-left:8px}.kb-chip:hover{background:color-mix(in srgb,var(--c) 22%,var(--panel))}span.kb-chip{cursor:default}
-.kb-from{font-size:11px;color:var(--mute);overflow-wrap:anywhere}
+.kb-from{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--mute);max-width:100%}.kb-from .kb-chip{min-width:0;overflow-wrap:anywhere}.kb-to{color:var(--mute);font-size:11px}
 .kb-due{font-size:11px;border-radius:4px;padding:0 6px;background:var(--panel2);color:var(--mute)}.kb-due.soon{background:rgba(227,179,65,.15);color:#e3b341}.kb-due.late{background:rgba(255,107,107,.15);color:#ff8d8d}
 .kb-badge{font-size:11px;border-radius:4px;padding:1px 6px;background:var(--panel2);color:var(--mute);text-decoration:none}.kb-badge.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.kb-badge.human{background:rgba(63,185,80,.12);color:var(--ok)}
 .kb-arch{margin-left:auto}.kb-arch>summary{display:inline-block}.js .kb-arch{display:none}
