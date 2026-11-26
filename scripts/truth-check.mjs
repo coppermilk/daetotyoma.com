@@ -27,6 +27,7 @@ const home = read("index.html");
 const collabs = read("collabs/index.html");
 const llms = read("llms.txt");
 const kit = parse("media-kit.json");
+const kitPage = read("media-kit/index.html");
 const data = parse("admin/data.json");
 const videosPage = read("admin/analytics/videos/index.html");
 
@@ -84,6 +85,17 @@ if (!F.total) {
     must(kit.highlights?.[0]?.startsWith(`${fmtStat(V.year)} просмотров`) && kit.highlights?.[1]?.startsWith(`${fmtStat(F.total)} подписчиков`), "media-kit.json highlights", "цифры не совпадают");
     must(same(kit.profiles, truth.profiles), "media-kit.json", "profiles ≠ truth");
   }
+
+  // /media-kit/ (по-английски, для людей, №183): те же числа, что в media-kit.json, форматы и кейс из его en, JSON медиакитом не назван
+  has(kitPage, `>${fmtStatEn(V.year)}</b>`, "media-kit (views 365 days)");
+  has(kitPage, `>${fmtStatEn(F.total)}</b>`, "media-kit (followers)");
+  has(kitPage, `>${truth.demographics.viewers_7_days.age_18_34}</b>`, "media-kit (18–34)");
+  has(kitPage, `>${truth.demographics.viewers_7_days.female}</b>`, "media-kit (women)");
+  for (const f of kit?.en?.formats ?? []) has(kitPage, f.title.replace(/&/g, "&amp;"), "media-kit (Formats)");
+  const hungerEn = truth.videos.featured?.["7634568393722498326"];
+  if (hungerEn?.views != null) has(kitPage, `(${fmtStatEn(hungerEn.views)} views)`, "media-kit (Formats, число ролика-кейса)");
+  has(collabs, 'href="/media-kit/"', "collabs (ссылка Media kit (EN))");
+  must(collabs != null && !/[Мм]едиакит[^<]{0,40}media-kit\.json/.test(collabs), "collabs", "JSON назван медиакитом");
 
   // Админка: сборочный JSON несёт ту же истину, сети берут подписчиков и просмотры из неё
   if (data) {

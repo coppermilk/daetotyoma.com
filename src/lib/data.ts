@@ -26,7 +26,7 @@ export const links = linksJson;
 export const subtitlesIndex = subtitlesJson;
 
 /** Кейс коллаборации: настоящий проект со слов Тёмы (data/cases.json). photo и video необязательны. */
-export interface Case { partner: string; project: string; year: number; text: string; fact: string; photo?: string; video?: string }
+export interface Case { partner: string; project: string; year: number; text: string; fact: string; fact_en: string; photo?: string; video?: string }
 export const cases: Case[] = casesJson.cases;
 
 export const SITE_NAME = 'Да это Тёма';

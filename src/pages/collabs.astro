@@ -9,6 +9,7 @@ import FeatureCard from '../components/FeatureCard.astro';
 import CaseRow from '../components/CaseRow.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Player from '../components/Player.astro';
+import Arrow from '../components/Arrow.astro';
 import { HANDLE, audience, cases, email, emailEn, collabVideos } from '../lib/data';
 import { statsMonth, formatDate, fmtStat, fmtStatEn } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
@@ -62,6 +63,7 @@ const stats3 = [
   {/* Вторая «Написать мне» — в первом экране (задача №126 по №122): та же ссылка writeHref и та же кнопка, что у нижней. */}
   <div class="write-top">
     <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+    <a class="kit-link" href="/media-kit/">Media kit (EN) <Arrow /></a>
   </div>
 
   <section class="block">
@@ -103,7 +105,7 @@ const stats3 = [
     <section class="block">
       <SectionLabel title="Кейс" kicker={String(caseMain.year)} />
       <CaseRow title={`${caseMain.partner} — ${caseMain.project}`}>{caseMain.text}</CaseRow>
-      <p class="note"><a href="/media-kit.json">Медиакит для брендов и агентов — /media-kit.json</a></p>
+      <p class="note small">Данные для агентств и ИИ (JSON) — <a href="/media-kit.json">/media-kit.json</a></p>
     </section>
   )}
 
@@ -125,7 +127,10 @@ const stats3 = [
 </BaseLayout>
 
 <style>
-  .write-top { display: flex; justify-content: center; margin: 8px 0 0; }
+  .write-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin: 8px 0 0; }
+  .kit-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+  .kit-link:hover, .kit-link:focus-visible { color: var(--red); }
+  .note.small { font-size: 13px; }
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
   .stats { display: grid; gap: 28px 24px; }
   .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }

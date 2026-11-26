@@ -93,7 +93,7 @@ Web Analytics включается переключателем в проект�
   команды реестра берут подписчики и просмотры только из него, живое из воркера — только статусы и демография с их датами.
 - **Проверка** — `scripts/truth-check.mjs` (`postbuild`, значит и на Cloudflare Pages; отдельно `npm run truth`): сверяет с
   `dist/truth.json` главную (строка цифр и JSON-LD `InteractionCounter` по сетям, включая Telegram), «Коллаборации» (карточки и
-  число ролика-кейса), `llms.txt`, `media-kit.json`, `/admin/data.json`, итог «Роликов» и снимок. Расхождение роняет сборку.
+  число ролика-кейса), `llms.txt`, `media-kit.json` и страницу `/media-kit/` (те же числа по-английски), `/admin/data.json`, итог «Роликов» и снимок. Расхождение роняет сборку.
   Структурный тест в `tests/truth.test.mjs` запрещает читать поля подписчиков фидов и `data/audience.json` мимо `truth`.
 - **Правило**: новая цифра на странице = новое поле `Truth` + строка в `truth-check.mjs` + тест формулы на `tests/fixtures/feeds.json`.
   `data/audience.json` хранит только демографию с датой, `data/videos.json` — только id и адреса роликов-кейсов.

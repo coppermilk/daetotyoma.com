@@ -26,8 +26,9 @@ interface Props {
   noindex?: boolean;                       // для 404
   jsonLd?: Record<string, unknown>[];      // дополнительные узлы JSON-LD со страницы (например, Movie на «Актёрстве»)
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
+  lang?: 'ru' | 'en';                      // язык страницы (/media-kit/ — по-английски); шапка и футер остаются русскими
 }
-const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp } = Astro.props;
+const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru' } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const path = Astro.url.pathname;
 // Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «da_eto_tyoma - Страница», как в эталоне
@@ -42,7 +43,7 @@ const profiles: Record<string, { name: string; url: string }> = truth.profiles.i
 const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { profiles, followers }), ...(path === '/' ? [profilePageNode(site)] : []), ...jsonLd])).replace(/</g, '\\u003c');
 ---
 <!doctype html>
-<html lang="ru">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -60,7 +61,7 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     <meta name="theme-color" content="#F6F1E9" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
-    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:locale" content={lang === 'en' ? 'en_US' : 'ru_RU'} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical.href} />
