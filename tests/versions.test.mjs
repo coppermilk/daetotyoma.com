@@ -92,3 +92,9 @@ test('отчёт о версии снаружи: ключ только в заг
   // тот же ключ в заголовке проходит проверку (дальше — воркер go, которого в тесте нет)
   assert.notEqual((await put('https://daetotyoma.com/admin/versions/minion2-nas', { 'X-Board-Key': env.VERSIONS_KEY })).status, 401);
 });
+
+test('оценка: heartbeat_hours 0 — отчёты только по событию, молчание не stale', () => {
+  const last = { project: 'ev', event: 'heartbeat', ok: true, reported_at: '2026-01-01T00:00:00Z' };
+  assert.equal(assess({ id: 'ev', heartbeat_hours: 0 }, last, null, Date.parse('2026-11-26T00:00:00Z')).state, 'ok');
+  assert.equal(assess({ id: 'ev' }, last, null, Date.parse('2026-11-26T00:00:00Z')).state, 'stale');
+});

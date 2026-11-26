@@ -27,7 +27,7 @@ export function assess(project, last, live, now = Date.now(), upstream = null) {
   }
   if (!last) return { state: "unknown", note: "отчётов ещё не было" };
   if (deploy && !deploy.ok) return { state: "failed", note: `${EVENT_NAMES[deploy.event] || deploy.event} ${when(deploy.reported_at)}: ${deploy.message || "не удался"}` };
-  if (now - Date.parse(last.reported_at) > limit) return { state: "stale", note: `последний отчёт ${when(last.reported_at)} — давно, проект молчит` };
+  if (limit > 0 && now - Date.parse(last.reported_at) > limit) return { state: "stale", note: `последний отчёт ${when(last.reported_at)} — давно, проект молчит` };
   if (!last.ok) return { state: "failed", note: `${EVENT_NAMES[last.event] || last.event} ${when(last.reported_at)}: ${last.message || "ошибка"}` };
   return behind(last.commit) || { state: "ok", note: `${EVENT_NAMES[last.event] || last.event} ${when(last.reported_at)}${last.message ? `: ${last.message}` : ""}` };
 }

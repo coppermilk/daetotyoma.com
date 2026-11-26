@@ -1,0 +1,22 @@
+// Раздел «Правки канала» админки (/admin/tgedit/): архив выполненного движком и пропущенное с причиной — представление команды
+// tgedit реестра (commands.mjs). Тексты пакетов — чужой ввод: на страницу только через esc.
+import { esc, when, page } from "./html.mjs";
+
+const ACTION_NAMES = { edit: "правка текста", link: "адрес ссылки", delete: "удаление", desc: "описание канала", pin_new: "новый закреп" };
+const where = (post) => (post === 0 ? "канал" : `пост ${post}`);
+const texts = (r) => [r.old ? `<div class="muted">было: ${esc(r.old)}</div>` : "", r.new ? `<div>стало: ${esc(r.new)}</div>` : ""].join("");
+
+function table(rows, withReason) {
+  if (!rows.length) return `<p class="muted">Пусто.</p>`;
+  const body = rows.map((r) => `<tr><td class="when">${r.at ? when(r.at) : "—"}</td><td><b>${esc(r.package)}</b><br>${esc(where(r.post))} · ${esc(ACTION_NAMES[r.action] || r.action)}${withReason ? `<br><span class="down">${esc(r.status)}${r.reason ? `: ${esc(r.reason)}` : ""}</span>` : ""}</td><td class="m-hide">${texts(r)}</td></tr>`).join("");
+  return `<div class="card scroll wide"><table><tr><th>Когда</th><th>Что</th><th class="m-hide">Текст</th></tr>${body}</table></div>`;
+}
+
+export function tgeditPage({ t, msg, error = "" }) {
+  const current = "/admin/versions/";
+  const intro = `<h1>Правки канала</h1><p class="muted">Фид <a href="/tgedit.json">/tgedit.json</a> без выполненного; итог движка minion2 приходит через nas-update. JSON — <a href="/admin/api/tgedit">/admin/api/tgedit</a>.</p>`;
+  if (!t) return page("Правки канала", `${intro}<p class="msg">${esc(error || "Итог не получен.")}</p>`, { current, msg });
+  const head = `<p>Ждут движка: <b>${t.feed.packages.length}</b> пакетов · выполнено правок: <b>${t.archive.length}</b> · пропущено: <b>${t.skipped.length}</b> · итог движка: ${t.reported_at ? when(t.reported_at) : "ещё не приходил"}</p>`;
+  const dry = t.dry.length ? `<h2>Только сухой прогон</h2><p class="muted">${t.dry.map((d) => esc(d.package)).join(", ")} — в фиде, движок применит их в режиме on.</p>` : "";
+  return page("Правки канала", `${intro}${head}<h2>Пропущено и с ошибкой</h2><p class="muted">Движок к ним не вернётся: поправить — новым пакетом.</p>${table(t.skipped, true)}<h2>Выполнено</h2><p class="muted">«Было» — для отката; полный снимок поста до правки — в журнале движка на NAS.</p>${table(t.archive, false)}${dry}`, { current, msg });
+}

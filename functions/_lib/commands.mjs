@@ -11,6 +11,7 @@ import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED } from "../../shar
 import { wakeRows } from "./wake.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
+import { readReports, splitFeed, REPORT_PROJECT } from "../../shared/tgedit.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -244,6 +245,18 @@ export const COMMANDS = [
       return r.ok && r.data?.report ? ok({ ...r.data, code: r.status }) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `Записано: ${d.report.project} · ${d.report.event}${d.report.commit ? ` · ${String(d.report.commit).slice(0, 7)}` : ""}${d.report.ok ? "" : " · не удался"}`,
+  },
+  {
+    name: "tgedit", title: "Правки канала", scope: "read",
+    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry). Итог движок пишет на NAS, nas-update пересылает его в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const [feed, r] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`)]);
+      if (!feed) return fail("фид /tgedit.json сборки не прочитан");
+      if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
+      return ok(splitFeed(feed, readReports(r.data?.history || [])));
+    },
+    summary: (d) => `ждут движка ${d.feed.packages.length} пакетов; выполнено правок ${d.archive.length}, пропущено ${d.skipped.length}${d.reported_at ? ` (итог движка от ${d.reported_at})` : " (итога движка ещё не было)"}`,
   },
   {
     name: "growth", title: "Рост", scope: "read",
