@@ -70,7 +70,8 @@
 | `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
-| `https://daetotyoma.com/admin/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на «Команду» (`/admin/dashboard/`) |
+| `https://daetotyoma.com/admin/overview/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
 | `https://daetotyoma.com/dashboard` | 404: публичной доски нет |
 | `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Штат» (граф ролей), архив |
 | `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
