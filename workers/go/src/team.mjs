@@ -159,6 +159,19 @@ export async function whois(env, token) {
   return shape(r);
 }
 
+/** Присутствие владельца: Тёма открыл страницу админки по паролю (Pages зовёт POST /api/team/presence). Отмечается last_seen_at
+ *  только у роли kind = owner (не у переданного id: чужую роль «на связь» так не поставить), не чаще раза в минуту. Агентов отмечает
+ *  whois по токену; «на связи» у владельца считает isLive (shared/org.mjs) по тем же пяти минутам. */
+export async function touchOwner(env) {
+  const r = await env.DB.prepare("SELECT * FROM team_roles WHERE kind = 'owner' AND state != 'fired' LIMIT 1").first();
+  if (!r) return { ok: false, error: "нет роли владельца" };
+  if (!r.last_seen_at || Date.now() - Date.parse(r.last_seen_at) > 60_000) {
+    r.last_seen_at = iso();
+    await env.DB.prepare("UPDATE team_roles SET last_seen_at = ? WHERE id = ?").bind(r.last_seen_at, r.id).run().catch(() => {});
+  }
+  return { ok: true, id: r.id, last_seen_at: r.last_seen_at };
+}
+
 // ---------- цепочка: чистые правила, их же проверяют тесты ----------
 
 /** Подчинённые роли (без учёта пауз): кому эта роль может ставить задачи. owner — всем; ceo — тимлидам и работникам без руководителя;
@@ -386,6 +399,12 @@ export async function handleTeam(request, env, url, parts) {
   if (sub === "time") {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     return json(await teamTime(env, Number(url.searchParams.get("days")) || 7));
+  }
+  // Присутствие владельца: POST /api/team/presence без тела — отметка «Тёма в админке» (точка «на связи» у роли admin)
+  if (sub === "presence") {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const r = await touchOwner(env);
+    return json(r, r.ok ? 200 : 404);
   }
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);

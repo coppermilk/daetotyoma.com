@@ -72,7 +72,7 @@ function nodeHtml(r, { base, parent }) {
   const sub = "";
   // «На связи» — зелёная точка на аватарке (одна на всех экранах): роль входила на сайт по токену за последние 5 минут (shared/org.mjs, isLive)
   const l = look(r), live = l.live;
-  const seen = live ? ` · на связи: вход по токену в ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}` : "";
+  const seen = live ? ` · на связи: ${r.kind === "owner" ? "в админке с" : "вход по токену в"} ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}` : "";
   return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}${live ? " live" : ""}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
 <a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}${seen}">${av(l, "md")}<span class="og-name">${esc(r.name)}</span>${live ? '<span class="sr-only"> (на связи)</span>' : ""}</a>
 ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(r)}${flags}</span>
