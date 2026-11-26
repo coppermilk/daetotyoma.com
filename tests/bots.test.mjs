@@ -1,7 +1,8 @@
-// Правило «кто робот» воркера go (workers/go/src/bots.mjs): по User-Agent и по отсутствию Accept-Language. Запуск: npm test.
+// Правило «кто робот» воркера go (workers/go/src/bots.mjs): по User-Agent, по отсутствию Accept-Language и по сети хостинга (ASN). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { botOf, acceptLanguages, BOT_RE } from '../workers/go/src/bots.mjs';
+import { hostingAsn } from '../workers/go/src/hosting.mjs';
 
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
 const TIKTOK_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_34.5.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/ru Region/AT';
@@ -32,4 +33,18 @@ test('botOf: робот без Accept-Language — сканер под видо�
   assert.equal(botOf(CHROME, ''), 1);
   assert.equal(botOf(CHROME, undefined), 1);
   assert.equal(botOf('', ''), 1, 'пустой User-Agent и без языка — робот');
+});
+
+// Сети дата-центров (workers/go/src/hosting.mjs): ASN из выборки clicks 20–25.11.2026, №105
+test('hostingAsn: хостинги и облака — робот', () => {
+  for (const asn of [14061, 209413, 396982, 16509, 24940, 16276, 18779, 135377, 51167, 62041]) assert.equal(hostingAsn(asn), true, `AS${asn}`);
+  assert.equal(hostingAsn('14061'), true, 'номер строкой — как число');
+});
+
+test('hostingAsn: домашние и мобильные провайдеры, WARP и Private Relay — не хостинг', () => {
+  for (const asn of [8412, 8447, 3320, 25255, 13335, 36183]) assert.equal(hostingAsn(asn), false, `AS${asn}`);
+});
+
+test('hostingAsn: нет номера — решают другие правила', () => {
+  for (const asn of [null, undefined, 0, '', 'abc']) assert.equal(hostingAsn(asn), false, String(asn));
 });

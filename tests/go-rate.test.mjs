@@ -1,4 +1,4 @@
-// Частота переходов с одного адреса (workers/go/src/rate.mjs → logClick в index.mjs): сверх 60 в минуту с одного cf-connecting-ip
+// Частота переходов с одного адреса и сеть хостинга по ASN (hosting.mjs) (workers/go/src/rate.mjs → logClick в index.mjs): сверх 60 в минуту с одного cf-connecting-ip
 // строка перехода пишется с bot=1 (переходы не теряются), редирект 302 — как всегда. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,4 +60,16 @@ test('overRate: счётчики событий и переходов разны
   assert.equal(await overRate(r, 'clicks', 3, t), true);
   assert.equal(await overRate(r, 'events', 3, t), false, 'маячок не делит счётчик с переходами');
   assert.equal(await overRate(r, 'clicks', 3, t + 60_000), false, 'следующая минута');
+});
+
+test('переходы: из сети хостинга (cf.asn) — bot=1, из сети домашнего провайдера — человек', async () => {
+  store.clear();
+  const { rows, env } = fakeEnv();
+  const withAsn = (ip, asn) => Object.defineProperty(req(ip), 'cf', { value: { asn, asOrganization: 'test', country: 'AT' } });
+  for (const [ip, asn] of [['192.0.2.10', 14061], ['192.0.2.11', 8412]]) {
+    const waits = [];
+    assert.equal((await redirect(withAsn(ip, asn), env, { waitUntil: (p) => waits.push(p) }, 'abc')).status, 302);
+    await Promise.all(waits);
+  }
+  assert.deepEqual(rows.map((r) => [r.asn, r.bot]), [[14061, 1], [8412, 0]], 'строка из хостинга пишется, но роботом');
 });
