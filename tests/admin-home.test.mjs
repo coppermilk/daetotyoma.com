@@ -41,3 +41,27 @@ test('/admin/ после пароля перенаправляет на «Ком
     assert.ok(html.includes('<a href="/admin/overview/" class="cur" aria-current="page">Обзор</a>') && html.indexOf('>Команда</a>') < html.indexOf('>Обзор</a>'), 'в меню «Обзор» подчёркнут, «Команда» первая');
   });
 });
+
+// Скрипты админки (public/admin/*.js) отдаёт роутер после пароля по списку STATIC: новый файл без строки в списке на боевом сайте
+// отвечает 404 (так не открывалась подсказка «@», mention.js). Здесь — каждый файл папки: пароль нужен, дальше — отдача из ASSETS.
+test('каждый скрипт в public/admin/ отдаётся роутером после пароля, а без пароля — 401', async () => {
+  const { readdirSync } = await import('node:fs');
+  const files = readdirSync(new URL('../public/admin/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  assert.ok(files.includes('board.js') && files.includes('mention.js') && files.includes('staff.js'), 'в папке ожидаемые скрипты');
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const asked = [];
+  const env = {
+    DASHBOARD_PASSWORD: PASSWORD, ADMIN_KV: { get: async () => null, put: async () => {} },
+    ASSETS: { fetch: async (req) => { asked.push(new URL(req.url).pathname); return new Response('// скрипт', { status: 200, headers: { 'content-type': 'text/javascript' } }); } },
+  };
+  for (const f of files) {
+    const path = `/admin/${f}`;
+    const anon = await onRequest({ request: new Request(`https://daetotyoma.com${path}`), env });
+    assert.equal(anon.status, 401, `${f}: без пароля — 401`);
+    const res = await onRequest({ request: new Request(`https://daetotyoma.com${path}`, { headers: auth }), env });
+    assert.equal(res.status, 200, `${f}: после пароля отдаётся (в списке STATIC роутера есть строка для файла)`);
+    assert.equal(res.headers.get('content-type'), 'text/javascript');
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.ok(asked.includes(path), `${f}: взят из ASSETS`);
+  }
+});
