@@ -1,0 +1,172 @@
+{
+ "_help": "Три страницы GET /v5/boards/{id}/pins?pin_metrics=true с bookmark (форма API v5, числа выдуманы для теста): 5 пинов, третья страница — последняя (bookmark null), на ней пин 1010354497667136634 «Бедный дракончик» без lifetime_metrics. tests/social.test.mjs.",
+ "pages": [
+  {
+   "items": [
+    {
+     "id": "1010354497600000001",
+     "title": "Если бы я учился в Хогвартсе",
+     "description": "",
+     "created_at": "2026-11-20T10:00:00",
+     "media": {
+      "media_type": "video",
+      "images": {
+       "600x": {
+        "url": "https://i.pinimg.com/600x/1.jpg",
+        "width": 600,
+        "height": 1067
+       }
+      }
+     },
+     "pin_metrics": {
+      "90d": {
+       "impression": 101,
+       "save": 1,
+       "pin_click": 2,
+       "clickthrough": 0
+      },
+      "lifetime_metrics": {
+       "impression": 1001,
+       "save": 11,
+       "pin_click": 20,
+       "clickthrough": 1,
+       "reaction": 3,
+       "comment": 1
+      }
+     }
+    },
+    {
+     "id": "1010354497600000002",
+     "title": "Злодей на кассе",
+     "description": "",
+     "created_at": "2026-11-01T10:00:00",
+     "media": {
+      "media_type": "video",
+      "images": {
+       "600x": {
+        "url": "https://i.pinimg.com/600x/2.jpg",
+        "width": 600,
+        "height": 1067
+       }
+      }
+     },
+     "pin_metrics": {
+      "90d": {
+       "impression": 102,
+       "save": 2,
+       "pin_click": 2,
+       "clickthrough": 0
+      },
+      "lifetime_metrics": {
+       "impression": 1002,
+       "save": 12,
+       "pin_click": 20,
+       "clickthrough": 1,
+       "reaction": 3,
+       "comment": 1
+      }
+     }
+    }
+   ],
+   "bookmark": "bm-page-2"
+  },
+  {
+   "items": [
+    {
+     "id": "1010354497600000003",
+     "title": "Свидание с вампиром",
+     "description": "",
+     "created_at": "2026-06-01T10:00:00",
+     "media": {
+      "media_type": "video",
+      "images": {
+       "600x": {
+        "url": "https://i.pinimg.com/600x/3.jpg",
+        "width": 600,
+        "height": 1067
+       }
+      }
+     },
+     "pin_metrics": {
+      "90d": {
+       "impression": 103,
+       "save": 3,
+       "pin_click": 2,
+       "clickthrough": 0
+      },
+      "lifetime_metrics": {
+       "impression": 1003,
+       "save": 13,
+       "pin_click": 20,
+       "clickthrough": 1,
+       "reaction": 3,
+       "comment": 1
+      }
+     }
+    },
+    {
+     "id": "1010354497600000004",
+     "title": "Мама и TikTok",
+     "description": "",
+     "created_at": "2026-04-10T14:32:09",
+     "media": {
+      "media_type": "image",
+      "images": {
+       "600x": {
+        "url": "https://i.pinimg.com/600x/4.jpg",
+        "width": 600,
+        "height": 1067
+       }
+      }
+     },
+     "pin_metrics": {
+      "90d": {
+       "impression": 104,
+       "save": 4,
+       "pin_click": 2,
+       "clickthrough": 0
+      },
+      "lifetime_metrics": {
+       "impression": 1004,
+       "save": 14,
+       "pin_click": 20,
+       "clickthrough": 1,
+       "reaction": 3,
+       "comment": 1
+      }
+     }
+    }
+   ],
+   "bookmark": "bm-page-3"
+  },
+  {
+   "items": [
+    {
+     "id": "1010354497667136634",
+     "title": "Бедный дракончик",
+     "description": "",
+     "created_at": "2025-03-15T09:00:00",
+     "media": {
+      "media_type": "video",
+      "images": {
+       "600x": {
+        "url": "https://i.pinimg.com/600x/0.jpg",
+        "width": 600,
+        "height": 1067
+       }
+      }
+     },
+     "pin_metrics": {
+      "90d": {
+       "impression": 100,
+       "save": 0,
+       "pin_click": 2,
+       "clickthrough": 0
+      }
+     }
+    }
+   ],
+   "bookmark": null
+  }
+ ]
+}

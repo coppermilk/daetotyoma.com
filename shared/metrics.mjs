@@ -19,6 +19,16 @@ export const NETWORKS = {
   telegram: { name: "Telegram", kind: "channel" },
 };
 export const NETWORK_IDS = Object.keys(NETWORKS);
+
+/**
+ * Флаг (одно место): входят ли видео-просмотры пинов Pinterest (stats.video_views, окно 90 дней до stats.as_of) в просмотры —
+ * скетча (/admin/videos.json → by.pinterest.views), сети и всей истины. Сейчас false: правило 2 AGENTS.md — Pinterest в просмотры
+ * не входит; включается отдельным PR после правки правила Тёмой. Показы (impressions) в просмотры не идут никогда.
+ */
+export const PINTEREST_VIEWS = false;
+
+/** Видео-просмотры пина для сумм просмотров: при выключенном флаге — null (в суммы не идут). */
+export const pinViews = (pin, on = PINTEREST_VIEWS) => (on ? num(pin?.stats?.video_views) : null);
 export const YEAR_MS = 365 * 86_400_000;
 
 const num = (v) => (v == null || v === "" || Number.isNaN(+v) ? null : +v);
@@ -36,7 +46,7 @@ export function itemsOf(net, feed) {
   if (net === "tiktok") return (feed.videos || []).map((v) => ({ id: String(v.id), views: num(v.views ?? v.view_count), likes: num(v.likes ?? v.like_count), comments: num(v.comments ?? v.comment_count), shares: num(v.shares ?? v.share_count), at: isoOf(v.created_at ?? v.create_time), title: v.title ?? "", url: v.url ?? v.share_url ?? null }));
   if (net === "youtube") return (feed.items || []).map((i) => ({ id: String(i.id), views: num(i.views), likes: num(i.likes), comments: num(i.comments), shares: null, at: isoOf(i.published_at ?? i.published), title: i.title ?? "", url: i.url ?? null }));
   if (net === "instagram") return (feed.items || []).map((i) => ({ id: String(i.id), views: num(i.views), likes: num(i.likes), comments: num(i.comments), shares: num(i.shares), at: isoOf(i.timestamp), title: i.title ?? "", url: i.permalink ?? null }));
-  if (net === "pinterest") return (feed.boards || []).flatMap((b) => b.pins || []).map((p) => ({ id: String(p.id), views: null, likes: null, comments: null, shares: null, at: isoOf(p.created_at), title: p.title ?? "", url: p.url ?? null }));
+  if (net === "pinterest") return (feed.boards || []).flatMap((b) => b.pins || []).map((p) => ({ id: String(p.id), views: pinViews(p), likes: null, comments: null, shares: null, at: isoOf(p.created_at), title: p.title ?? "", url: p.url ?? null }));
   if (net === "telegram") return (feed.posts || []).map((p) => ({ id: String(p.id), views: num(p.views), likes: null, comments: null, shares: null, at: isoOf(p.date), title: "", url: p.url ?? null }));
   return [];
 }

@@ -345,7 +345,7 @@ export const COMMANDS = [
   },
   {
     name: "video", title: "Один скетч", scope: "read",
-    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link).",
+    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети (в том числе id пина Pinterest) или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link). Пин, подклеенный к скетчу, — в by.pinterest с причиной (match); пин без скетча — сам пин и почему не подклеен (reason).",
     input: { type: "object", properties: { id: { type: "string", description: "Код ссылки, id ролика или название" } }, required: ["id"] },
     run: async (ctx, { id } = {}) => {
       const j = await ctx.assets("/admin/videos.json");
@@ -364,6 +364,12 @@ export const COMMANDS = [
           if (lower(b.id) === key || (key.length > 6 && lower(b.url).includes(key))) return withLinks(r);
           if (/^[a-z0-9]{6,12}$/.test(key) && (await linkCode(sourceOf(platform, b))) === key) return withLinks(r, { link_code: key, link_platform: platform });
         }
+      }
+      // id или адрес пина Pinterest, который не подклеен к скетчу (by.pinterest есть только у подклеенных): пин и почему не подклеен
+      const pin = (j.pins || []).find((p) => lower(p.id) === key || (key.length > 6 && lower(p.url).includes(key)));
+      if (pin) {
+        const row = pin.sketch && (j.videos || []).find((r) => r.key === pin.sketch.key && r.by?.pinterest?.id === pin.id);
+        return row ? withLinks(row) : ok({ pin, sketch: null, reason: pin.sketch_reason });
       }
       return fail(`Скетч «${text(id)}» не найден`);
     },

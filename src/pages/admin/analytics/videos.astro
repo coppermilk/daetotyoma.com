@@ -61,7 +61,7 @@ for (const r of rows) if (r.series) seriesCounts.set(r.series, (seriesCounts.get
 const seriesOptions = [...seriesCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
 const years = [...new Set(rows.map((r) => r.year).filter(Boolean))].sort().reverse();
 const inAll = rows.filter((r) => r.platforms.length === PLATFORM_ORDER.length).length;
-const missing = (p: Platform) => rows.filter((r) => r.kind === 'short' && !r.platforms.includes(p)).length;
+const missing = (p: (typeof PLATFORM_ORDER)[number]) => rows.filter((r) => r.kind === 'short' && !r.platforms.includes(p)).length;
 const truth = await computeTruth(); // итог просмотров — из единого источника истины, не своя сумма
 const totalViews = truth.views.all_time;
 
@@ -248,11 +248,11 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
 
     {pin && (
       <>
-        <h2 id="pinterest">Pinterest: свежие пины</h2>
+        <h2 id="pinterest">Pinterest: пины</h2>
         <p class="muted pin-note">
           Другая величина, поэтому отдельно: Pinterest считает <strong>показы</strong> пина (impressions) в ленте и поиске, а не просмотры ролика, —
-          в общую таблицу, топ «Контента» и просмотры на сайте они не входят. Аналитика есть только у {pin.analytics?.asked ?? pins.length} самых свежих
-          пинов из {pin.user?.pins ?? '—'}, за последние {pin.analytics?.days ?? 90} дней; подписчиков {n(truth.followers.by.pinterest ?? null)} (из истины), показов профиля за 30 дней {n(pin.user?.monthly_views)}.
+          в общую таблицу, топ «Контента» и просмотры на сайте они не входят. Цифры за {pin.analytics?.days ?? 90} дней есть у {pins.length}
+          пинов из {pin.analytics?.pins ?? pin.user?.pins ?? '—'}, видео-просмотры — у {pin.analytics?.from_analytics ?? '—'} (по {pin.analytics?.asked ?? 25} пинов за прогон, дата замера — у пина); подписчиков {n(truth.followers.by.pinterest ?? null)} (из истины), показов профиля за 30 дней {n(pin.user?.monthly_views)}.
           {pin.analytics && pin.analytics.errors.length > 0 && <> Ошибки Pinterest: {pin.analytics.errors.join('; ')}.</>}
         </p>
         {pins.length > 0 ? (

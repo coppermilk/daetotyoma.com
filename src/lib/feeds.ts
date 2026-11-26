@@ -85,7 +85,7 @@ export interface TgFeed {
   history?: HistoryPoint[];
 }
 
-// ---------- Pinterest (не подключён, код спит; решение Тёмы) ----------
+// ---------- Pinterest (воркер social: все пины всех досок, аналитика — docs/FEEDS.md) ----------
 export interface Pin {
   id: string;
   title: string;
@@ -95,8 +95,10 @@ export interface Pin {
   created_at: string | null;
   image: { url: string; width: number | null; height: number | null; src?: string | null } | null; // src — адрес webp на сайте
   is_video?: boolean;
-  /** Аналитика пина за days дней (у 25 свежих): показы, сохранения, клики, переходы по ссылке, видео-просмотры; null — не спрашивали */
-  stats?: { impressions: number | null; saves: number | null; clicks: number | null; outbound_clicks: number | null; video_views: number | null; days: number } | null;
+  /** Аналитика пина за days (90) дней до as_of (period "90d"): показы, сохранения, клики, переходы по ссылке, видео-просмотры; null — цифр нет */
+  stats?: { impressions: number | null; saves: number | null; clicks: number | null; outbound_clicks: number | null; video_views: number | null; days: number; period?: '90d'; as_of?: string } | null;
+  /** За всё время (pin_metrics → lifetime_metrics списка; видео-просмотров за всё время в API нет); null — Pinterest не отдал */
+  lifetime?: { impressions: number | null; saves: number | null; clicks: number | null; outbound_clicks: number | null; reactions: number | null; comments: number | null; period: 'lifetime' } | null;
 }
 export interface PinBoard { id: string; name: string; description: string; pin_count: number | null; url: string | null; pins: Pin[] }
 export interface PinFeed {
@@ -105,7 +107,7 @@ export interface PinFeed {
   boards: PinBoard[];
   history?: HistoryPoint[];
   /** Итог аналитики пинов воркера: у скольких спросили, у скольких получили, окно в днях, ошибки Pinterest */
-  analytics?: { asked: number; got: number; days: number; errors: string[] };
+  analytics?: { asked: number; got: number; days: number; errors: string[]; pins?: number; pages?: number; more?: boolean; with_stats?: number; from_analytics?: number; from_list?: number; with_lifetime?: number };
 }
 
 const read = <T>(name: string): T | null => {

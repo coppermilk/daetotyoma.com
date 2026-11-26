@@ -104,22 +104,74 @@ export function pinEmptyReason(resp) {
 }
 
 export const PIN_STATS_DAYS = 90; // окно аналитики пинов: Pinterest отдаёт не больше 90 дней за запрос
+export const PIN_PAGE_SIZE = 250; // наибольший page_size списков API v5 (boards, boards/{id}/pins)
+export const PIN_MAX_PAGES = 20; // страниц на один список: 20 × 250 = 5000 пинов доски — с запасом, но не бесконечно
+
+/**
+ * Все страницы списка API v5 по bookmark: get(path, params) → { items, bookmark }. Следующая страница — тот же запрос с bookmark
+ * из ответа, пока он есть (или до maxPages). → { items, pages, more } — more: bookmark остался (упёрлись в maxPages).
+ */
+export async function pinPages(get, path, params = {}, maxPages = PIN_MAX_PAGES) {
+  const items = [];
+  let bookmark = null, pages = 0;
+  do {
+    const r = await get(path, bookmark ? { ...params, bookmark } : params);
+    items.push(...(r?.items || []));
+    pages++;
+    bookmark = r?.bookmark || null;
+  } while (bookmark && pages < maxPages);
+  return { items, pages, more: !!bookmark };
+}
+
+/**
+ * Цифры пина за всё время из pin_metrics списка (lifetime_metrics): показы, сохранения, клики, переходы, реакции, комментарии.
+ * Pinterest отдаёт их у пинов с 20.03.2023 (раньше — только у видео и Idea-пинов); видео-просмотров за всё время в API нет.
+ * null — цифр нет.
+ */
+export function pinLifetime(pinMetrics) {
+  const m = pinMetrics?.lifetime_metrics;
+  if (!m || typeof m !== "object") return null;
+  const s = pinPick(m, { impressions: ["impression", "IMPRESSION"], saves: ["save", "SAVE"], clicks: ["pin_click", "PIN_CLICK"], outbound_clicks: ["clickthrough", "outbound_click", "OUTBOUND_CLICK"], reactions: ["reaction", "TOTAL_REACTIONS"], comments: ["comment", "TOTAL_COMMENTS"] });
+  return hasNumber(s) ? { ...s, period: "lifetime" } : null;
+}
+
+/**
+ * Очередь аналитики пинов (GET /pins/{id}/analytics, по запросу на пин) на один прогон: сначала пины без цифр в кэше (свежие
+ * первыми), потом свежие пины (моложе recentDays) с цифрами старше суток, потом остальные — у кого цифры самые старые. За
+ * несколько ночей цифры есть у всех пинов, а лимит подзапросов одного вызова воркера (50) не превышается.
+ * pins — [{ id, created_at }], cache — { [id]: { as_of } }.
+ */
+export function pinAnalyticsQueue(pins, cache = {}, limit = 25, now = Date.now(), recentDays = 14) {
+  const DAY = 86_400_000;
+  const byNew = (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  const asOf = (p) => Date.parse(cache[String(p.id)]?.as_of || 0) || 0;
+  const never = pins.filter((p) => !cache[String(p.id)]).sort(byNew);
+  const recent = pins.filter((p) => cache[String(p.id)] && now - (Date.parse(p.created_at || 0) || 0) < recentDays * DAY && now - asOf(p) >= DAY).sort(byNew);
+  const rest = pins.filter((p) => cache[String(p.id)] && !recent.includes(p)).sort((a, b) => asOf(a) - asOf(b) || byNew(a, b));
+  return [...never, ...recent, ...rest].slice(0, Math.max(0, limit));
+}
 
 /**
  * Фид Pinterest для сайта.
- * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins }.
-
- * statsById — { [pinId]: результат pinStats } для свежих пинов (аналитика за PIN_STATS_DAYS дней); у остальных — pin_metrics["90d"]
- * из списка пинов, если Pinterest его отдал; иначе stats: null.
+ * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins } (все страницы).
+ * statsById — { [pinId]: результат pinStats + as_of } — аналитика за PIN_STATS_DAYS дней до as_of (кэш воркера: за ночь
+ * спрашивается часть пинов, pinAnalyticsQueue); у остальных — pin_metrics["90d"] списка. stats.period — "90d" (окно), lifetime —
+ * цифры за всё время из pin_metrics списка (period "lifetime"), если Pinterest их отдал; иначе null.
  */
-const pinStatsOf = (p, statsById) => {
-  const s = statsById[String(p.id)] || pinMetrics90d(p.pin_metrics);
-  return s ? { ...s, days: PIN_STATS_DAYS } : null;
+const pinStatsOf = (p, statsById, today) => {
+  const cached = statsById[String(p.id)];
+  if (cached) {
+    const { as_of, ...s } = cached;
+    return { ...s, days: PIN_STATS_DAYS, period: "90d", as_of: as_of || today };
+  }
+  const s = pinMetrics90d(p.pin_metrics);
+  return s ? { ...s, days: PIN_STATS_DAYS, period: "90d", as_of: today } : null;
 };
 
-export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {}) {
+export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {}, now = Date.now()) {
+  const today = new Date(now).toISOString().slice(0, 10);
   return {
-    fetched_at: new Date().toISOString(),
+    fetched_at: new Date(now).toISOString(),
     user: user
       ? { username: user.username || null, followers: user.follower_count ?? null, monthly_views: user.monthly_views ?? null, pins: user.pin_count ?? null, boards: user.board_count ?? null }
       : null,
@@ -139,7 +191,8 @@ export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {
           created_at: p.created_at || null,
           image: pinImage(p.media),
           is_video: String(p.media?.media_type || "").toLowerCase().includes("video"),
-          stats: pinStatsOf(p, statsById),
+          stats: pinStatsOf(p, statsById, today),
+          lifetime: pinLifetime(p.pin_metrics),
         }))
         .filter((p) => p.image),
     })),

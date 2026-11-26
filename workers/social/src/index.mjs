@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, PIN_STATS_DAYS, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -26,9 +26,7 @@ const IG_MAX_MEDIA = 200;      // сколько постов забирать
 const IG_MAX_INSIGHTS = 100; // у скольких свежих роликов спрашивать просмотры (пакетами по 50, один запрос на пакет)
 const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
-const PIN_MAX_BOARDS = 25;
-const PIN_MAX_PINS = 50;
-const PIN_ANALYTICS_PINS = 25; // у стольких самых свежих пинов спрашивается аналитика (по одному запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней)
+const PIN_ANALYTICS_PINS = 25; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней); очередь — pinAnalyticsQueue, цифры копятся в KV pinterest:analytics
 const DAY = 86_400_000;
 
 const redirectUri = (platform) => `${SOCIAL_URL}/callback/${platform}`; // адреса обратного вызова записаны в приложениях сетей — всегда адрес воркера
@@ -394,37 +392,42 @@ async function pinRefreshIfNeeded(env, tokens) {
   return fresh;
 }
 
-async function pinFeed(token) {
+// Все доски и все пины каждой доски — по страницам (bookmark, по PIN_PAGE_SIZE), с pin_metrics: 90 дней и lifetime прямо в
+// списке. Видео-просмотры есть только в pins/{id}/analytics (окно до 90 дней): за прогон — PIN_ANALYTICS_PINS пинов по очереди
+// pinAnalyticsQueue, цифры копятся в KV pinterest:analytics (as_of — день замера), так за несколько ночей цифры есть у всех.
+async function pinFeed(token, env = null) {
   const get = (path, params = {}) => fetchJson(`${PIN_API}/${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
+  const page = { page_size: String(PIN_PAGE_SIZE) };
   const user = await get("user_account");
-  const boards = (await get("boards", { page_size: String(PIN_MAX_BOARDS) })).items || [];
+  const boardList = await pinPages(get, "boards", page);
+  const boards = boardList.items;
   const pinsByBoard = {}, errors = [];
-  for (const b of boards.slice(0, PIN_MAX_BOARDS)) {
-    // pin_metrics=true: цифры за 90 дней у каждого пина прямо в списке — без отдельного запроса (запасной источник для stats).
+  let pages = boardList.pages, more = boardList.more;
+  for (const b of boards) {
+    // pin_metrics=true: цифры за 90 дней и за всё время у каждого пина прямо в списке — без отдельного запроса.
     // Откажет Pinterest в этом параметре — ошибка в errors, список берётся как раньше, без цифр: фид из-за неё не падает
-    const params = { page_size: String(PIN_MAX_PINS) };
     let list;
     try {
-      list = await get(`boards/${b.id}/pins`, { ...params, pin_metrics: "true" });
+      list = await pinPages(get, `boards/${b.id}/pins`, { ...page, pin_metrics: "true" });
     } catch (err) {
       errors.push(`pin_metrics: ${err.message}`);
-      list = await get(`boards/${b.id}/pins`, params);
+      list = await pinPages(get, `boards/${b.id}/pins`, page);
     }
-    pinsByBoard[b.id] = list.items || [];
+    pinsByBoard[b.id] = list.items;
+    pages += list.pages;
+    more ||= list.more;
   }
-  // Аналитика свежих пинов: показы, сохранения, клики, видео-просмотры за PIN_STATS_DAYS дней — для «Роликов» админки.
-  // Ошибки не глотаются: собираются в feed.analytics.errors (журнал и «Фиды» их покажут)
-  const fresh = Object.values(pinsByBoard).flat().filter((p) => p.id).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, PIN_ANALYTICS_PINS);
+  const all = [...new Map(Object.values(pinsByBoard).flat().filter((p) => p.id).map((p) => [String(p.id), p])).values()];
+  const cache = (env && (await kvGet(env, "pinterest:analytics"))?.items) || {};
   const day = (d) => new Date(d).toISOString().slice(0, 10);
   const end = Date.now(), start = end - (PIN_STATS_DAYS - 1) * 86_400_000;
-  const statsById = {};
-  let asked = 0;
-  for (const p of fresh) {
+  let asked = 0, got = 0;
+  for (const p of pinAnalyticsQueue(all, cache, PIN_ANALYTICS_PINS, end)) {
     asked++;
     try {
       const r = await get(`pins/${p.id}/analytics`, { start_date: day(start), end_date: day(end), metric_types: "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,VIDEO_MRC_VIEW" });
       const s = pinStats(r);
-      if (s) statsById[String(p.id)] = s;
+      if (s) { cache[String(p.id)] = { ...s, as_of: day(end) }; got++; }
       else errors.push(`/v5/pins/…/analytics: ${pinEmptyReason(r)}`); // 200 без цифр — тоже в errors, с формой ответа
     } catch (err) {
       errors.push(err.message);
@@ -432,14 +435,21 @@ async function pinFeed(token) {
       if (/too many subrequests/i.test(err.message)) break;
     }
   }
-  const feed = normalizePinterest(user, boards, pinsByBoard, statsById);
+  // В кэше — только пины, что есть в фиде (удалённый пин уходит из кэша; список неполный — ничего не чистим)
+  const ids = new Set(all.map((p) => String(p.id)));
+  const kept = more ? cache : Object.fromEntries(Object.entries(cache).filter(([id]) => ids.has(id)));
+  if (env) await kvPut(env, "pinterest:analytics", { updated_at: new Date(end).toISOString(), items: kept });
+  const feed = normalizePinterest(user, boards, pinsByBoard, kept, end);
   const counts = new Map();
   for (const e of errors) counts.set(e, (counts.get(e) || 0) + 1);
   const pins = feed.boards.flatMap((b) => b.pins);
   feed.analytics = {
-    asked, got: Object.keys(statsById).length, days: PIN_STATS_DAYS,
-    with_stats: pins.filter((p) => p.stats).length, // с цифрами в фиде из любого источника (analytics или pin_metrics списка)
-    from_list: pins.filter((p) => p.stats && !statsById[p.id]).length, // из них — только из pin_metrics списка
+    asked, got, days: PIN_STATS_DAYS,
+    pins: pins.length, pages, more, // пинов в фиде, страниц списков за прогон; more — упёрлись в предел страниц
+    with_stats: pins.filter((p) => p.stats).length, // с цифрами за 90 дней из любого источника (analytics сейчас или раньше, pin_metrics списка)
+    from_analytics: pins.filter((p) => kept[p.id]).length, // из них — из pins/{id}/analytics (в том числе прошлых ночей, as_of у пина)
+    from_list: pins.filter((p) => p.stats && !kept[p.id]).length, // только из pin_metrics списка (без видео-просмотров)
+    with_lifetime: pins.filter((p) => p.lifetime).length, // с цифрами за всё время (lifetime_metrics списка)
     errors: [...counts].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)),
   };
   return feed;
@@ -756,7 +766,7 @@ const HOURLY_CRON = "0 * * * *";
 const adapters = {
   tiktok: { authorizeUrl: ttAuthorizeUrl, exchange: ttExchange, refresh: ttRefreshIfNeeded, feed: (t) => ttFeed(t.access_token), owner: (t) => t.open_id, scopeOk: (t) => t.scope.includes("video.list") },
   instagram: { authorizeUrl: igAuthorizeUrl, exchange: igExchange, refresh: igRefreshIfNeeded, feed: (t, env) => igFeed(env, t), owner: (t) => t.user_id, scopeOk: () => true },
-  pinterest: { authorizeUrl: pinAuthorizeUrl, exchange: pinExchange, refresh: pinRefreshIfNeeded, feed: (t) => pinFeed(t.access_token), owner: async (t) => (await pinFeed(t.access_token)).user?.username || "pinterest", scopeOk: () => true },
+  pinterest: { authorizeUrl: pinAuthorizeUrl, exchange: pinExchange, refresh: pinRefreshIfNeeded, feed: (t, env) => pinFeed(t.access_token, env), owner: async (t) => (await pinFeed(t.access_token)).user?.username || "pinterest", scopeOk: () => true },
   youtube: { authorizeUrl: ytAuthorizeUrl, exchange: ytExchange, refresh: ytRefreshIfNeeded, feed: (t, env) => ytFeed(env, t), owner: (t) => t.channel_id, scopeOk: (t) => YT_SCOPES.every((s) => t.scope.includes(s)) },
 };
 const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
