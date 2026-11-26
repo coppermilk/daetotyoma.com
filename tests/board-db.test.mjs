@@ -423,3 +423,24 @@ test('испытательного срока нет: старые роли «н
   assert.deepEqual(states, { ceo: 'active', director: 'active', marketer: 'active' });
   assert.ok(!(await listRoles(env)).some((r) => r.state === 'trial' || 'trial_until' in r), 'ни состояния trial, ни поля trial_until наружу');
 });
+
+test('присутствие владельца: POST /api/team/presence отмечает last_seen_at только у роли owner, не чаще раза в минуту', { skip }, async () => {
+  const { touchOwner } = await import('../workers/go/src/team.mjs');
+  const env = await freshEnv();
+  assert.equal((await getRole(env, 'admin')).last_seen_at, null, 'пока в админку не входили — отметки нет');
+  const first = await touchOwner(env);
+  assert.deepEqual([first.ok, first.id], [true, 'admin']);
+  const saved = (await getRole(env, 'admin')).last_seen_at;
+  assert.ok(saved && Math.abs(Date.now() - Date.parse(saved)) < 5000, 'отметка — текущее время');
+  await touchOwner(env);
+  assert.equal((await getRole(env, 'admin')).last_seen_at, saved, 'чаще раза в минуту запись не меняется');
+  await env.DB.prepare("UPDATE team_roles SET last_seen_at = ? WHERE id = 'admin'").bind(new Date(Date.now() - 120_000).toISOString()).run();
+  await touchOwner(env);
+  assert.ok(Date.now() - Date.parse((await getRole(env, 'admin')).last_seen_at) < 5000, 'через минуту отметка обновляется');
+  const seo = await hire(env, { id: 'seo', name: 'сеошник', kind: 'ceo', reports_to: 'admin', zone: 'поиск' }, 'админ');
+  assert.equal(seo.status, 201, JSON.stringify(seo.body));
+  await touchOwner(env);
+  assert.equal((await getRole(env, 'seo')).last_seen_at, null, 'агентов отмечает только вход по токену (whois), не присутствие владельца');
+  await env.DB.prepare("UPDATE team_roles SET state = 'fired' WHERE id = 'admin'").run();
+  assert.equal((await touchOwner(env)).ok, false, 'без действующего владельца отмечать некого');
+});

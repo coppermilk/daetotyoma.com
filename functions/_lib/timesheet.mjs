@@ -43,7 +43,7 @@ export function timeModel(data, now = Date.now()) {
   const coverage = Array.from({ length: 24 }, (_, h) => roles.filter((r) => r.actions[h] > 0).length);
   const rows = roles.map((r) => {
     const l = look(r, now), live = l.live;
-    const status = r.kind === "owner" ? "по доске" : live ? "на связи" : r.last_seen_at ? `вход ${ago(r.last_seen_at, now)}` : r.has_token ? "входов по токену не было" : "без токена";
+    const status = live ? "на связи" : r.kind === "owner" ? "по доске" : r.last_seen_at ? `вход ${ago(r.last_seen_at, now)}` : r.has_token ? "входов по токену не было" : "без токена";
     return { ...r, live, status, levels: r.actions.map((n) => levelOf(n, max)), first: firstHour(r.actions), look: l, color: l.color };
   }).sort((a, b) => a.first - b.first || b.total - a.total || String(a.name).localeCompare(String(b.name), "ru"));
   const covered = coverage.filter((n) => n > 0).length;
