@@ -44,10 +44,9 @@
   "collabs_source": "Ролики-примеры «Продукт в скетче» на «Коллаборациях» (задача №121): id по сетям, без цифр — просмотры суммарно по сетям считает сборка (src/lib/truth.ts, videos.collabs). Заменить ролик — поменять строку здесь.",
   "collabs": [
     {
-      "title": "часть 1",
-      "tiktok_id": "7693199980521098518",
-      "youtube_id": "ttAXyKAC-1w",
-      "instagram_id": "DeHZYnuGky0"
+      "title": "Бедный дракончик",
+      "tiktok_id": "7541047676293434646",
+      "youtube_id": "g1uZuHOQ1W4"
     }
   ]
 }
