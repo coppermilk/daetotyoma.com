@@ -10,7 +10,7 @@ import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom, isReply, noteHref, taskNo, taskHref } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
-import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH } from "./kanban.mjs";
+import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
 import { WAKE_CSS } from "./wake.mjs";
 import { timeModel, timeBody, TIME_CSS } from "./timesheet.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
@@ -25,6 +25,12 @@ const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${en
 const VIEW_IDS = ["board", "staff", "time", "archive"];
 /** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
 const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
+/** Режим доски: ?scope=me|agents|all. Без него — «Мне» (то, что ждёт Тёму); конкретный исполнитель, отдел и поиск открывают всю доску. */
+const scopeOf = (url) => {
+  const s = url.searchParams.get("scope");
+  if (s === "me" || s === "agents" || s === "all") return s;
+  return whoOf(url) || url.searchParams.get("dept") || url.searchParams.get("q") ? "all" : "me";
+};
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
 const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" defer></script>`;
@@ -109,7 +115,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error, refs: r.ok ? r.data.refs : null }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", scope: scopeOf(url), doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN, departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error });
     }
     return respond(shell({ title, body, current: "/admin/dashboard/", msg, head }), "html");
   };

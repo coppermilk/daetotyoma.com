@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, roleColor, boardConfig, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
+import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, roleColor, boardConfig, shortTitle, estimateMinutes, headBar, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
 import { LEVELS } from '../functions/_lib/team.mjs';
-import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
+import { NEXT, noteFromRequest, mdBody } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -399,4 +399,111 @@ test('канбан по отделам: чипы отделов, фильтр ?d
   assert.ok(html.includes('class="kb-f kb-dept"') && html.includes('href="/admin/dashboard?dept=audience"') && html.includes('Аудитория <span class="n">2</span>'));
   const cfg = boardConfig({ roles: R2 });
   assert.ok(cfg.roles.some((r) => r.id === 'analyst' && r.kind === 'агент' && r.role === 'Аудитория') && !cfg.roles.some((r) => r.id === 'strateg'), 'роль в плане не предлагается, подпись чипа — отдел');
+});
+
+// ---------- «Мне / Агентам / Все», спокойная карточка, окно справа ----------
+
+test('заголовок для показа: адресат в начале («Тимлиду сайта · …», «Тёма, …») не повторяется на карточке', () => {
+  assert.equal(shortTitle('Тимлиду сайта · правка пути бренда к письму', { name: 'Тимлид сайта' }), 'Правка пути бренда к письму');
+  assert.equal(shortTitle('Руководителю аудитории · узкое место недели', { name: 'Руководитель аудитории' }), 'Узкое место недели');
+  assert.equal(shortTitle('Разработчику · раскладка №122 (от Руководителя дохода)', { name: 'Разработчик Astro' }), 'Раскладка №122 (от Руководителя дохода)');
+  assert.equal(shortTitle('Тёма, 5 минут: токен для движка правок канала.', { owner: true }), '5 минут: токен для движка правок канала.');
+  assert.equal(shortTitle('Для Тёмы · чистка канала одним пакетом (№92, №93).', { owner: true }), 'Чистка канала одним пакетом (№92, №93).');
+  assert.equal(shortTitle('Выложить пост · потом ещё одно дело', { name: 'Маркетолог' }), 'Выложить пост · потом ещё одно дело', 'не адресат — не режем');
+  assert.equal(shortTitle('Тимлиду · ок', { name: 'Тимлид сайта' }), 'Тимлиду · ок', 'остаток слишком короткий — не режем');
+  assert.equal(shortTitle('Тимлиду сайта · правка пути бренда', {}), 'Тимлиду сайта · правка пути бренда', 'исполнитель неизвестен — не режем');
+  assert.equal(shortTitle('Тёмный режим для админки', { owner: true }), 'Тёмный режим для админки', 'слово на «Тём…» — не обращение');
+  assert.equal(shortTitle('Ответить на письмо', { owner: true }), 'Ответить на письмо');
+});
+
+test('оценка в минутах: «5 мин», «1,5 ч»; «2 прогона» и пустое — нет числа', () => {
+  assert.deepEqual(['5 мин', '30 мин', '3 ч', '1,5 ч', '2 прогона', '', null].map(estimateMinutes), [5, 30, 180, 90, null, null, null]);
+});
+
+test('режимы доски: «Мне» — задачи владельца, «Агентам» — остальные с исполнителем; исполнитель и отдел главнее; без ролей — всё', () => {
+  const t = [task({ assignee: 'admin', estimate: '5 мин' }), task({ assignee: 'admin', status: 'doing', estimate: '10 мин', level: 'urgent' }), task({ assignee: 'admin', status: 'done' }),
+    task({ assignee: 'marketer' }), task({ assignee: null }), task({ assignee: 'admin', status: 'approved', updated_at: '2026-11-22T10:00:00Z' })];
+  const shown = (k) => k.columns.flatMap((c) => c.cards).length;
+  const me = kanban(t, { now: NOW, roles: ROLES, scope: 'me' });
+  assert.deepEqual([me.scope, shown(me)], ['me', 4], 'три открытых и одна принятая задача Тёмы');
+  assert.deepEqual(me.scopes, { me: 3, agents: 1, all: 5 }, 'числа переключателя — по незавершённому, от режима не зависят');
+  assert.deepEqual(me.mine, { count: 2, urgent: 1, overdue: 0, minutes: 15, unestimated: 0 }, '«ждёт меня» — то, что надо сделать самому: открытые и в работе, без сданных на проверку');
+  assert.equal(shown(kanban(t, { now: NOW, roles: ROLES, scope: 'agents' })), 1, 'агентам — с исполнителем-не-владельцем, без «никому»');
+  assert.equal(shown(kanban(t, { now: NOW, roles: ROLES, scope: 'all' })), 6);
+  assert.equal(shown(kanban(t, { now: NOW, roles: ROLES })), 6, 'без режима — вся доска (так работала доска раньше)');
+  const who = kanban(t, { now: NOW, roles: ROLES, scope: 'me', who: 'marketer' });
+  assert.deepEqual([who.scope, shown(who)], ['all', 1], 'выбранный исполнитель главнее режима');
+  assert.equal(kanban(t, { now: NOW, roles: ROLES, scope: 'me', dept: 'none' }).scope, 'all', 'отдел — тоже');
+  assert.deepEqual([kanban(t, { now: NOW, scope: 'me' }).scope, shown(kanban(t, { now: NOW, scope: 'me' }))], ['all', 6], 'воркер не ответил (ролей нет) — «Мне» не определить, показываем всё');
+});
+
+test('«Сделано» показывает последние пять; остальное — «Показать ещё N», счётчик колонки полный', () => {
+  const many = Array.from({ length: 8 }, (_, i) => task({ status: 'approved', updated_at: `2026-11-22T10:0${i}:00Z` }));
+  const k = kanban(many, { now: NOW });
+  const done = k.columns[3];
+  assert.deepEqual([DONE_SHOWN, done.cards.length, done.total, done.more, k.counts.done, k.approved_all, k.doneAll], [5, 5, 8, 3, 8, 8, false]);
+  assert.equal(done.cards[0].id, many[7].id, 'свежие сверху');
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.ok(html.includes('Показать ещё 3') && html.includes('href="/admin/dashboard?scope=all&amp;done=all"') && html.includes('<span class="kb-count">8</span>'));
+  const all = kanban(many, { now: NOW, doneLimit: Infinity });
+  assert.deepEqual([all.columns[3].cards.length, all.doneAll], [8, true]);
+  assert.ok(kanbanInner({ k: all, roles: ROLES }).includes('Свернуть до 5') && !kanbanInner({ k: all, roles: ROLES }).includes('Показать ещё'));
+});
+
+test('доска: переключатель режимов, строка «ждёт меня», в «Мне» нет тега исполнителя, «⋯» на карточке, «всё в архив» только на полной доске', () => {
+  const t = [task({ assignee: 'admin', estimate: '5 мин', text: 'ЧТО: Тёма, ответить на письмо' }), task({ assignee: 'marketer' }), task({ assignee: 'marketer', status: 'approved', updated_at: '2026-11-22T10:00:00Z' })];
+  const me = kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
+  assert.ok(me.includes('class="kb-f kb-seg on" href="/admin/dashboard?scope=me" data-scope="me"') && me.includes('href="/admin/dashboard?scope=agents" data-scope="agents"') && me.includes('href="/admin/dashboard?scope=all" data-scope="all"'), 'три режима, текущий отмечен');
+  assert.ok(me.includes('<b>1</b> задача ждёт тебя') && me.includes('оценка ≈ 5 мин') && me.includes('class="kb-cols kb-cols-me"'));
+  assert.ok(!me.includes('<details class="kb-who">'), 'в «Мне» все задачи свои — тег исполнителя не нужен');
+  assert.ok(me.includes('<h3 class="kb-title" title="Тёма, ответить на письмо">Ответить на письмо</h3>'), 'без обращения в заголовке; полный текст — в подсказке');
+  assert.ok(me.includes('class="kb-more-btn"') && me.includes('class="kb-arch"'), '«⋯» для скрипта, а форма «в архив» остаётся для работы без него');
+  assert.ok(!me.includes('всё в архив'), 'в режиме «Мне» массового архива нет: он забирает принятое со всей доски');
+  assert.ok(me.includes('Тебе сейчас ничего не нужно делать') === false);
+  const all = kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, scope: 'all' }), roles: ROLES });
+  assert.ok(all.includes('всё в архив (1)') && all.includes('<details class="kb-filters">') && !all.includes('<details class="kb-filters" open>'), 'на полной доске есть массовый архив; фильтры по ролям свёрнуты');
+  assert.ok(all.includes('<details class="kb-who">'), 'в «Все» тег исполнителя на месте');
+  assert.ok(kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, who: 'marketer' }), roles: ROLES }).includes('<details class="kb-filters" open>'), 'выбран исполнитель — фильтры раскрыты');
+  const none = kanbanInner({ k: kanban([task({ assignee: 'marketer' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
+  assert.ok(none.includes('Тебе сейчас ничего не нужно делать ✓'), 'пустое «Мне» — спокойное «ничего не нужно»');
+  assert.ok(all.includes('в колонках:') === false && me.includes('в колонках:'), 'при фильтре в строке состояния — сколько показано из всей доски');
+  assert.ok(!/<script/i.test(me + all) && !/\son[a-z]+=/i.test(me + all));
+});
+
+test('шапка «Команды»: «Архив» только у доски и самого архива, на «Штате», «Времени» и «Регламенте» кнопки нет', () => {
+  for (const v of ['staff', 'time', 'rules']) assert.ok(!headBar('/admin/dashboard', v).includes('Архив'), v);
+  for (const v of ['board', 'archive']) assert.ok(headBar('/admin/dashboard', v, { archived: 4 }).includes('Архив (4)'), v);
+});
+
+test('страница «Команда»: без параметров — «Мне», ?scope= — режим, исполнитель, отдел и поиск открывают всю доску', async () => {
+  const notes = [task({ status: 'open', assignee: 'marketer' }), task({ status: 'doing', assignee: 'admin' }), task({ status: 'open', assignee: null })];
+  await withBoard(notes, async ({ hit }) => {
+    const cards = async (path) => (await (await hit(path)).text()).split('class="kb-card ').length - 1;
+    assert.equal(await cards(''), 1, 'по умолчанию — «Мне»: одна задача Тёмы');
+    assert.equal(await cards('?scope=me'), 1);
+    assert.equal(await cards('?scope=agents'), 1);
+    assert.equal(await cards('?scope=all'), 3);
+    assert.equal(await cards('?who=marketer'), 1, 'исполнитель — вся доска с фильтром, а не «Мне»');
+    assert.equal(await cards('?q=задача'), 3, 'поиск идёт по всей доске');
+    const html = await (await hit('')).text();
+    assert.ok(html.includes('data-scope="me"') && html.includes('kb-seg on') && html.includes('<b>1</b> задача ждёт тебя'));
+  });
+});
+
+test('таблицы Markdown в тредах — таблицей, остальной текст как был; ячейки экранированы', () => {
+  const html = '&lt;b&gt;Отчёт&lt;/b&gt;\n| Бренд | Контакт |\n|---|---|\n| Flo &amp; Co | <a href="/x">№5</a> |\nконец';
+  const out = mdBody(html);
+  assert.ok(out.includes('<table class="md"><thead><tr><th>Бренд</th><th>Контакт</th></tr></thead><tbody><tr><td>Flo &amp; Co</td><td><a href="/x">№5</a></td></tr></tbody></table>') && out.startsWith('&lt;b&gt;Отчёт&lt;/b&gt;<div class="scroll">') && out.endsWith('</div>конец'));
+  assert.equal(mdBody('строка\nвторая'), 'строка<br>вторая', 'без таблицы — как раньше: переводы строк в <br>');
+  assert.equal(mdBody('| не таблица |\nтекст'), '| не таблица |<br>текст', 'одна строка с палками без разделителя — не таблица');
+});
+
+test('окно задачи (public/admin/board.js): справа, с крестиком, сверху; в треде последние ответы и «Показать все»; таблицы без innerHTML; «⋯» и ответы открывают окно', () => {
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('class: "kb-x"') && js.includes('"aria-label": "Закрыть"') && js.includes('body.scrollTop = 0'), 'крестик и открытие сверху');
+  assert.ok(js.includes('PREVIEW = 3') && js.includes('Показать все ${all.length}') && js.includes('Показать только последние'), 'тред: последние три и «Показать все»');
+  assert.ok(js.includes('function richText') && js.includes('h("table"') && !/innerHTML\s*=\s*[^n]/.test(js.replace('root.innerHTML = next.innerHTML', '')), 'таблицы строятся из узлов');
+  assert.ok(js.includes('".kb-more-btn"') && js.includes("[data-open=\"thread\"]") && js.includes('hint?.thread'), '«⋯» и «ответов N» открывают окно');
+  assert.ok(js.includes('cfg.moves') && js.includes('Готово — на проверку'), 'кнопки следующего шага — из машины переходов');
+  assert.ok(boardConfig({ roles: ROLES }).moves.open.includes('done') && boardConfig({ roles: ROLES }).moveLabels.done === 'на ревью', 'скрипт получает переходы карточки');
 });
