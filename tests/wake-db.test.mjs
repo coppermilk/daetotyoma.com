@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, setStatus, setPlan } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
-import { WAKE_SCHEMA, wakeAfter, sweep, handleWake } from '../workers/go/src/wake.mjs';
+import { WAKE_SCHEMA, wakeAfter, sweep, handleWake, dispatch, d1Store } from '../workers/go/src/wake.mjs';
 import { updateRole, getRole } from '../workers/go/src/team.mjs';
 import { ROUTINES, TOKENS_VAR } from '../shared/wake.mjs';
 
@@ -240,4 +240,26 @@ test('адрес рутины меняется в карточке роли: н�
       const res = await manual('growth'); assert.equal(res.state, 'skipped'); assert.match(res.detail, /Адрес рутины/);
     } finally { ROUTINES.growth = old; }
   } finally { t.restore(); }
+});
+
+test('бронь запуска на настоящей базе: два события одной роли, пока летит первый запрос, — одна сессия; копилка уходит со следующим (№160)', { skip }, async () => {
+  const env = await freshEnv(), store = d1Store(env);
+  let release; const gate = new Promise((r) => { release = r; });
+  const calls = [];
+  const slow = async (url, init) => { calls.push(JSON.parse(init.body).text); await gate; return { ok: true, status: 200 }; };
+  const now = Date.now(), ev = (note, event) => [{ role: 'marketer', event, note, from: 'director', urgent: false }];
+  const a = dispatch(env, ev(1, 'task_assigned'), { store, fetchFn: slow, now });
+  const b = dispatch(env, ev(2, 'mention'), { store, fetchFn: slow, now: now + 500 });
+  await new Promise((r) => setImmediate(r)); release();
+  const states = (await Promise.all([a, b])).map((r) => r[0].state).sort();
+  assert.deepEqual(states, ['held', 'sent']);
+  assert.equal(calls.length, 1);
+  const log = (await env.DB.prepare('SELECT state, http FROM board_wakes ORDER BY id').all()).results;
+  assert.deepEqual(log.map((x) => x.state).sort(), ['held', 'sent']);
+  assert.equal(log.find((x) => x.state === 'sent').http, 200, 'бронь дописана итогом запроса');
+  // пауза работника прошла — следующий сигнал несёт и копилку (#2)
+  const f2 = async (url, init) => { calls.push(JSON.parse(init.body).text); return { ok: true, status: 200 }; };
+  const r = await dispatch(env, ev(3, 'task_rejected'), { store, fetchFn: f2, now: now + 11 * 60_000 });
+  assert.equal(r[0].state, 'sent');
+  assert.match(calls[1], /#3/); assert.match(calls[1], /#2/);
 });
