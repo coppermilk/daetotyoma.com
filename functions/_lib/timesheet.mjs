@@ -4,8 +4,7 @@
 // Только факт из базы (воркер go, src/timesheet.mjs → команда team_time); плана смен на сайте нет: расписание роли живёт в промпте
 // её задачи (решение Тёмы 24.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
 import { esc } from "./html.mjs";
-import { isLive } from "../../shared/org.mjs";
-import { roleColor } from "./kanban.mjs";
+import { av, chip, look } from "./tchip.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
 const DAYS_LABEL = { 1: "сутки", 7: "7 дней", 30: "30 дней" };
@@ -43,9 +42,9 @@ export function timeModel(data, now = Date.now()) {
   const max = Math.max(0, ...roles.flatMap((r) => r.actions));
   const coverage = Array.from({ length: 24 }, (_, h) => roles.filter((r) => r.actions[h] > 0).length);
   const rows = roles.map((r) => {
-    const live = isLive(r, now);
+    const l = look(r, now), live = l.live;
     const status = r.kind === "owner" ? "по доске" : live ? "на связи" : r.last_seen_at ? `вход ${ago(r.last_seen_at, now)}` : r.has_token ? "входов по токену не было" : "без токена";
-    return { ...r, live, status, levels: r.actions.map((n) => levelOf(n, max)), first: firstHour(r.actions), color: roleColor(r.id) };
+    return { ...r, live, status, levels: r.actions.map((n) => levelOf(n, max)), first: firstHour(r.actions), look: l, color: l.color };
   }).sort((a, b) => a.first - b.first || b.total - a.total || String(a.name).localeCompare(String(b.name), "ru"));
   const covered = coverage.filter((n) => n > 0).length;
   const gaps = covered ? ranges((h) => coverage[h] === 0) : [];
@@ -69,7 +68,7 @@ export function timeSummary(m) {
 /** Разметка вкладки: сводка, табель, легенда. base — адрес «Команды». */
 export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
   const daysNav = `<nav class="ts-days" aria-label="Период">${TIME_DAYS.map((d) => `<a href="${base}?view=time${d === 7 ? "" : `&amp;days=${d}`}"${d === m.days ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
-  const chips = (list) => list.map((r) => `<span class="ts-chip"><i class="ts-dot" style="--c:${r.color}"></i>${esc(r.name)}</span>`).join("");
+  const chips = (list) => list.map((r) => chip(r.look, r.name)).join("");
   const nowH = m.now_hour;
   const cards = `<div class="ts-sum">
 <div class="card kpi"><span>Сейчас на связи</span><b>${m.live.length}<small> из ${m.rows.length}</small></b>${m.live.length ? `<div class="ts-chips">${chips(m.live)}</div>` : '<small>никто не входил по токену последние 5 минут</small>'}</div>
@@ -81,7 +80,7 @@ export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
     const active = r.actions.map((n, h) => (n ? h : null)).filter((h) => h != null);
     const label = `${r.name}: ${active.length ? `работала в ${ranges((h) => r.actions[h] > 0).map(span).join(", ")}` : "за период на доске ничего"}`;
     const cells = r.levels.map((l, h) => `<i class="ts-c l${l}${h === nowH ? " now" : ""}" title="${esc(`${r.name} · ${span([h, h + 1])}: ${r.actions[h]} ${plural(r.actions[h], "действие", "действия", "действий")}${r.wakes[h] ? `, будильник ${r.wakes[h]}` : ""}`)}"></i>`).join("");
-    return `<div class="ts-row${r.total ? "" : " idle"}" role="img" aria-label="${esc(label)}">${cells}<span class="ts-who"><i class="ts-av${r.live ? " live" : ""}" style="--c:${r.color}">${esc([...String(r.name || "?")][0]?.toUpperCase() || "?")}</i><span class="ts-name"><b>${esc(r.name)}</b><em>${r.total} · ${r.active_hours} ч</em></span><span class="ts-st${r.live ? " on" : ""}">${esc(KIND_LABEL[r.kind] || r.kind)} · ${esc(r.status)}</span></span></div>`;
+    return `<div class="ts-row${r.total ? "" : " idle"}" role="img" aria-label="${esc(label)}">${cells}<span class="ts-who">${av(r.look, "md")}<span class="ts-name"><b>${esc(r.name)}</b><em>${r.total} · ${r.active_hours} ч</em></span><span class="ts-st${r.live ? " on" : ""}">${esc(KIND_LABEL[r.kind] || r.kind)} · ${esc(r.status)}</span></span></div>`;
   };
   const cov = `<div class="ts-row ts-cov" role="img" aria-label="${esc(`Сколько ролей работало в каждый час: ${m.coverage.join(", ")}`)}">${m.coverage.map((n, h) => `<i class="ts-n${n ? "" : " zero"}${h === nowH ? " now" : ""}" title="${esc(`${span([h, h + 1])}: ${n} ${plural(n, "роль", "роли", "ролей")}`)}">${n || ""}</i>`).join("")}<span class="ts-who"><b>сколько работало</b></span></div>`;
   const legend = `<p class="ts-legend"><span>меньше</span>${[0, 1, 2, 3, 4].map((l) => `<i class="ts-c l${l}"></i>`).join("")}<span>больше</span><span class="ts-sep">рамка — текущий час (Вена)</span></p>`;
@@ -95,8 +94,7 @@ export const TIME_CSS = `
 .ts-top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin:6px 0 4px}.ts-top p{margin:0;max-width:78ch}
 .ts-days{display:flex;gap:6px}.ts-days a{font-size:12px;font-weight:600;text-decoration:none;color:var(--mute);border:1px solid var(--line2);border-radius:5px;padding:4px 10px;min-height:30px;display:inline-flex;align-items:center}.ts-days a.cur{color:var(--accent);border-color:var(--accent)}.ts-days a:hover{color:var(--text)}
 .ts-sum{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}.ts-sum .card{margin:8px 0 0}.ts-sum small{display:block;margin-top:4px;line-height:1.4}.ts-sum b small{display:inline;font-size:13px}.ts-warn{color:var(--warn)!important}
-.ts-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.ts-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;border:1px solid var(--line2);border-radius:999px;padding:1px 8px 1px 6px}
-.ts-dot{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+.ts-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .ts-card{--c:12px;--g:3px;overflow:hidden}
 .ts-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:0 0 12px;font-size:11px;color:var(--mute)}.ts-legend span{margin:0 4px}.ts-legend .ts-sep{margin-left:14px}
 .ts-grid{display:grid;gap:4px}
@@ -109,8 +107,7 @@ export const TIME_CSS = `
 .ts-row.idle .ts-who{opacity:.55}
 .ts-who{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;padding-left:12px;min-width:0;font-size:12px}
 .ts-head .ts-who,.ts-cov .ts-who{display:block;color:var(--mute);font-size:11px}.ts-cov .ts-who b{font-weight:600}
-.ts-av{grid-row:span 2;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--panel))}
-.ts-av.live{box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--ok)}
+.ts-who .av{grid-row:span 2}
 .ts-name{display:flex;gap:6px;align-items:baseline;min-width:0}.ts-name b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ts-name em{font-style:normal;font-size:11px;color:var(--mute);white-space:nowrap}
 .ts-st{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ts-st.on{color:var(--ok)}
 .ts-cov{border-top:1px solid var(--line);padding-top:6px;margin-top:2px}.ts-n{display:block;width:var(--c);height:var(--c);font-style:normal;font-size:9px;line-height:var(--c);text-align:center;color:var(--ok);font-variant-numeric:tabular-nums}.ts-n.zero{background:rgba(227,179,65,.14);border-radius:2px}

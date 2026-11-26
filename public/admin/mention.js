@@ -15,7 +15,13 @@
     if (text != null) e.textContent = text;
     return e;
   };
-  const initial = (name) => [...String(name || "?")][0]?.toUpperCase() || "?";
+  // та же аватарка, что на сервере (functions/_lib/tchip.mjs): цвет, буквы, состояние и «на связи» приходят готовыми в списке ролей
+  const avatar = (r) => {
+    const a = el("span", ["av", "md", r.top && "top", ["planned", "paused"].includes(r.state) && r.state, r.live && "on"].filter(Boolean).join(" "), r.glyph || "?");
+    a.style.setProperty("--c", r.color || "#8b949e");
+    a.setAttribute("aria-hidden", "true");
+    return a;
+  };
 
   // Сколько совпало: 0 — начало id, 1 — начало слова в имени, 2 — где-то внутри; null — не подходит. Звать можно только действующих.
   function rank(r, q) {
@@ -107,10 +113,7 @@
         const li = el("li", "mn-item");
         li.id = `${uid}-${i}`;
         li.setAttribute("role", "option");
-        const av = el("span", "note-av sm", initial(r.name));
-        av.style.setProperty("--c", r.color || "#8b949e");
-        av.setAttribute("aria-hidden", "true");
-        li.append(av, el("span", "mn-name", r.name || r.id), el("span", "mn-id", `@${r.id}`), el("span", "mn-kind", r.human ? "человек" : "агент"));
+        li.append(avatar(r), el("span", "mn-name", r.name || r.id), el("span", "mn-id", `@${r.id}`), el("span", "mn-kind", r.human ? "человек" : "агент"));
         li.addEventListener("click", () => pick(i));
         return li;
       }));

@@ -46,7 +46,14 @@
   const lblOf = (data) => (data && data.task_no ? `№${data.task_no}` : `#${data && data.id}`);
   const colName = (id) => cols.find((c) => c.id === id)?.name || id;
   const taskOf = (card) => { try { return JSON.parse(card.dataset.task); } catch { return null; } };
-  const dot = (color, name) => h("span", { class: "kb-dot", style: `--c:${color}`, "aria-hidden": "true" }, [...String(name || "?")][0]?.toUpperCase() || "?");
+  // Аватарка команды — та же, что на сервере (functions/_lib/tchip.mjs): цвет, буквы, состояние и «на связи» приходят готовыми в cfg.roles / cfg.mentions
+  const av = (r, size = "xs") => h("span", { class: ["av", size, r.top && "top", r.state, r.ghost && "ghost", r.live && "on"].filter(Boolean).join(" "), style: `--c:${r.color || "#8b949e"}`, "aria-hidden": "true" }, size === "xs" ? [...String(r.glyph || "?")][0] : r.glyph || "?");
+  // подпись без роли (письмо): серая плитка, буквы по тому же правилу — первые буквы двух слов или первые две буквы слова
+  const guestAv = (name, size = "xs") => {
+    const w = (String(name || "").match(/\p{L}+/gu) || []).filter((x) => !["по", "и", "на", "в", "с", "к", "у", "о", "а", "за", "для", "из", "от", "до"].includes(x.toLowerCase()));
+    const g = (w[1] ? [...w[0]][0] + [...w[1]][0] : w[0] ? [...w[0]].slice(0, 2).join("") : "?").toUpperCase();
+    return av({ glyph: g, color: "#8b949e" }, size);
+  };
 
   // ---------- чипы вместо выпадающих списков ----------
   // Выбор одного из немногих — ряд чипов. Под чипом настоящая радиокнопка: Tab, стрелки и экранные читалки работают сами,
@@ -75,7 +82,7 @@
       inputs.push(input);
       box.append(h("label", { class: "kb-pick", title: o.title || null },
         input,
-        h("span", { class: "kb-pc", style: o.color ? `--c:${o.color}` : null }, o.color && o.dot ? dot(o.color, o.text) : null, o.text)));
+        h("span", { class: "kb-pc", style: o.color ? `--c:${o.color}` : null }, o.look ? av(o.look) : null, o.text)));
     }
     api.value = value;
     return api;
@@ -202,7 +209,7 @@
     menuFrom = anchor.closest(".kb-card") || anchor;
     const m = h("div", { class: "kb-menu", role: "menu" });
     for (const it of items) {
-      m.append(h("button", { class: `kb-mi${it.on ? " on" : ""}`, type: "button", role: "menuitem", style: `--c:${it.color}`, onclick: () => { closeMenu(); pick(it.value); } }, h("span", { class: "sw" }), it.label, it.on ? " ✓" : ""));
+      m.append(h("button", { class: `kb-mi${it.on ? " on" : ""}`, type: "button", role: "menuitem", style: `--c:${it.color}`, onclick: () => { closeMenu(); pick(it.value); } }, it.look ? av(it.look) : h("span", { class: "sw" }), it.label, it.on ? " ✓" : ""));
     }
     m.addEventListener("keydown", (e) => {
       const list = [...m.querySelectorAll(".kb-mi")], i = list.indexOf(document.activeElement);
@@ -274,7 +281,7 @@
     });
   }
   function pickAssignee(task, anchor) {
-    openMenu(anchor, [...roles.values()].map((r) => ({ label: r.name, color: r.color, on: r.id === task.assignee, value: r.id })), (id) => {
+    openMenu(anchor, [...roles.values()].map((r) => ({ label: r.name, color: r.color, look: r, on: r.id === task.assignee, value: r.id })), (id) => {
       if (id === task.assignee) return;
       quickPlan(task, { assignee: id }, `${lbl(task)}: кому — ${roles.get(id)?.name || id}`);
     });
@@ -335,18 +342,14 @@
       if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
       const r = mentionRoles.get(k.v);
       if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
-      const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(r.name || k.v)][0]?.toUpperCase() || "?");
-      av.style.setProperty("--c", r.color || "#8b949e");
-      return h("a", { class: "mention mn-chip", href: `${base}?view=staff&role=${k.v}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av, r.name || k.v);
+      return h("a", { class: "tc", href: `${base}?view=staff&role=${k.v}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
     });
   }
 
-  // Аватарка автора ответа: цвет его роли (человек без роли — цвет Тёмы), первая буква подписи
+  // Аватарка автора ответа: его роль из «Штата» (человек без роли — админ), подпись без роли — серая плитка
   function avatarOf(n) {
     const r = mentionRoles.get(n.role) || (n.human ? mentionRoles.get("admin") : null);
-    const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(n.author || "?")][0]?.toUpperCase() || "?");
-    av.style.setProperty("--c", r?.color || "#8b949e");
-    return av;
+    return r ? av(r) : guestAv(n.author);
   }
 
   // ---------- текст ответа: обычные строки как есть, таблицы Markdown — таблицей ----------
@@ -482,7 +485,7 @@
     for (const r of roles.values()) { const k = r.role || ""; if (!byDept.has(k)) byDept.set(k, []); byDept.get(k).push(r); }
     const whoOptions = [
       ...(!known ? [{ group: "не в штате" }, { value: d.assignee, text: `${d.assignee} (нет в штате)` }] : []),
-      ...[...byDept].flatMap(([dept, list]) => [dept ? { group: dept } : null, ...list.map((r) => ({ value: r.id, text: r.name, color: r.color, dot: true, title: `${r.name} · ${r.kind}${r.role ? `, ${r.role}` : ""}` }))].filter(Boolean)),
+      ...[...byDept].flatMap(([dept, list]) => [dept ? { group: dept } : null, ...list.map((r) => ({ value: r.id, text: r.name, color: r.color, look: r, title: `${r.name} · ${r.kind}${r.role ? `, ${r.role}` : ""}` }))].filter(Boolean)),
     ];
     const fWho = chipPick({ label: "Кому", options: whoOptions, value: patch.assignee ?? d.assignee, onchange: () => { err.textContent = ""; } });
     const levels = [1, 2, 3, 4].map((n) => ({ value: cfg.prio[n].level, text: `P${n} · ${cfg.prio[n].label}`, color: cfg.prio[n].color }));
@@ -533,7 +536,7 @@
     const role = roles.get(d.assignee);
     const facts = isNew ? null : h("div", { class: "kb-facts" },
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
-      role ? h("span", { class: "kb-chip", style: `--c:${role.color}` }, dot(role.color, role.name), role.name) : h("span", { class: "kb-chip bad" }, "кому?"),
+      role ? h("span", { class: "tc kb-chip" }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;

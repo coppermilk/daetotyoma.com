@@ -6,7 +6,8 @@
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, roleColor, mentionList } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, mentionList } from "./board.mjs";
+import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES } from "../../shared/org.mjs";
 
@@ -70,15 +71,11 @@ export function estimateMinutes(est) {
 }
 
 // ---------- исполнители: имя, цвет, «человек/агент» ----------
-// цвет роли — в board.mjs (его же берёт страница треда); здесь реэкспорт для штата и времени
-export { roleColor };
+// цвет, буквы и «на связи» роли — в tchip.mjs (одни на доску, тред, штат и время); здесь они кладутся в roleInfo для скрипта доски
 const isHuman = (r) => r.kind === "owner" || r.kind === "human";
 /** Кто делает — по mode роли (агент · человек · вместе); role — отдел, а не ярлык вида (спорные слова убраны, решение Тёмы 24.11.2026). */
-export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: r.dept_name || "", color: roleColor(r.id), owner: r.kind === "owner", dept: r.dept || null });
+export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: r.dept_name || "", ...look(r), owner: r.kind === "owner", dept: r.dept || null });
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
-/** Цвет плашки «от кого», если автор — не роль доски (человек писал письмом, подпись без роли). */
-const FROM_COLOR = "#8b949e";
-const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
 /** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
 const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.state !== "planned" && r.kind !== "human") || r.id === current);
 
@@ -208,7 +205,6 @@ export const headBar = (base, active, { archived = null } = {}) => {
 };
 
 const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
-const dot = (color, name) => `<span class="kb-dot" style="--c:${color}" aria-hidden="true">${initial(name)}</span>`;
 
 function cardHtml(c, { base, roles, known = null, scope = "" }) {
   // действия — по id (/<id>/status/…), открыть — по номеру задачи /task/<№> (#384)
@@ -225,12 +221,11 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
     c.estimate ? "" : '<label>Оценка (работнику)<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label>',
   ].join("");
   const chip = info
-    ? `<summary class="kb-chip" style="--c:${info.color}" title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить.">${dot(info.color, info.name)}${esc(info.name)}</summary>`
-    : `<summary class="kb-chip bad" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
-  // от кого — такая же плашка с цветной аватаркой, как у исполнителя, но без выбора: цвет — по роли автора, у людей без роли (почта) серая
-  const author = c.from_role ? roles.find((r) => r.id === c.from_role) : null;
+    ? tcChip(info, info.name, { tag: "summary", cls: "kb-chip", attrs: ` title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить."` })
+    : `<summary class="tc bad kb-chip" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
+  // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая
   const fromChip = c.from
-    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span><span class="kb-chip" style="--c:${author ? roleColor(author.id) : FROM_COLOR}">${dot(author ? roleColor(author.id) : FROM_COLOR, c.from)}${esc(c.from)}</span></span>`
+    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${tcChip(lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles), c.from, { cls: "kb-chip" })}</span>`
     : "";
   const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
@@ -253,6 +248,7 @@ const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 6
 
 /** Всё, что JS обновляет без перезагрузки (#kb): режим «Мне / Агентам / Все», строка состояния, фильтры, колонки. */
 export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
+  const lookById = (id, name) => { const r = roles.find((x) => x.id === id); return r ? look(r) : guestLook(name); };
   const t = k.totals;
   // Адрес доски с нужными фильтрами. Режим (scope) пишем всегда, пока не выбран конкретный исполнитель или отдел: «пустой» адрес — это
   // «Мне» (решает страница), а «Все» должно быть явным. &amp; — потому что адрес идёт в атрибут.
@@ -276,7 +272,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
   const chip = (id, label, n, role, extra = "") => {
     const cur = k.who === id;
-    return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${link({ who: cur ? "" : id, scope: "all" })}" data-who="${esc(id)}"${cur ? ' aria-current="true"' : ""}>${role ? dot(roleColor(role), label) : ""}${esc(label)} <span class="n">${n}</span></a>`;
+    return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${link({ who: cur ? "" : id, scope: "all" })}" data-who="${esc(id)}"${cur ? ' aria-current="true"' : ""}>${role ? av(lookById(role, label), "xs") : ""}${esc(label)} <span class="n">${n}</span></a>`;
   };
   const deptChip = (d) => { const cur = k.dept === d.id; return `<a class="kb-f kb-dept${cur ? " cur" : ""}" href="${link({ dept: cur ? "" : d.id, scope: "all" })}"${cur ? ' aria-current="true"' : ""}>${esc(d.name)} <span class="n">${d.count}</span></a>`; };
   const deptRow = k.depts?.length ? `<div class="kb-people kb-depts" role="group" aria-label="Фильтр по отделу">${k.depts.map(deptChip).join("")}</div>` : "";
@@ -284,7 +280,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const maxLoad = Math.max(1, ...(k.load || []).map((p) => p.count));
   const loadChip = (p) => {
     const cur = k.who === p.id, tip = `${p.name}: в бэклоге ${p.backlog} · в процессе ${p.doing} · на ревью ${p.review}. ${cur ? "Нажми ещё раз — показать всех." : "Нажми — показать только его задачи."}`;
-    return `<a class="kb-f kb-ld${cur ? " cur" : ""}" href="${link({ who: cur ? "" : p.id, scope: "all" })}" data-who="${esc(p.id)}" style="--p:${Math.round((p.count / maxLoad) * 100)}%" title="${esc(tip)}"${cur ? ' aria-current="true"' : ""}>${dot(roleColor(p.id), p.name)}${esc(p.name)} <span class="n">${p.count}</span></a>`;
+    return `<a class="kb-f kb-ld${cur ? " cur" : ""}" href="${link({ who: cur ? "" : p.id, scope: "all" })}" data-who="${esc(p.id)}" style="--p:${Math.round((p.count / maxLoad) * 100)}%" title="${esc(tip)}"${cur ? ' aria-current="true"' : ""}>${av(lookById(p.id, p.name), "xs")}${esc(p.name)} <span class="n">${p.count}</span></a>`;
   };
   const busy = (k.load || []).filter((p) => p.count || p.id === k.who), free = (k.load || []).filter((p) => !p.count && p.id !== k.who);
   const loadRow = busy.length || free.length
@@ -361,7 +357,7 @@ export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], erro
 ${rows.map((n) => {
     const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;
     return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${noteHref(base, n, known)}">${esc(noteLabel(n))}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known, roles)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
-<span class="kb-chipbox">${info ? `<span class="kb-chip" style="--c:${info.color}">${dot(info.color, info.name)}${esc(info.name)}</span>` : '<span class="kb-chip bad">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
+<span class="kb-chipbox">${info ? tcChip(info, info.name, { cls: "kb-chip" }) : '<span class="tc bad kb-chip">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
 ${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">вернуть</button>')}</div>`;
   }).join("") || '<p class="kb-empty">В архиве пусто.</p>'}`;
 }
@@ -380,7 +376,6 @@ a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover
 .kb-filters{margin:0 0 10px}.kb-filters>summary{font-size:12px;font-weight:600;color:var(--mute)}.kb-filters .kb-people{margin-top:8px}
 .kb-me{margin:0 0 10px;font-size:14px;color:var(--text)}.kb-me b{color:var(--accent);font-size:16px}.kb-me .pr{color:var(--accent);font-weight:700}.kb-me .bad{color:var(--bad)}.kb-people{display:flex;flex-wrap:wrap;gap:6px}.kb-hint{margin:0 0 10px;font-size:12px;color:var(--mute)}
 .kb-f{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:2px 9px 2px 3px;font-weight:600;font-size:12px;color:var(--text);text-decoration:none;min-height:26px}.kb-f:first-child{padding-left:9px}.kb-f .n{color:var(--mute)}.kb-f:hover{border-color:#566074;color:var(--text)}.kb-f.cur{border-color:var(--accent);background:rgba(217,114,54,.14)}.kb-f.cur .n{color:var(--text)}.kb-f.warn{color:var(--warn);padding-left:9px}
-.kb-dot{width:16px;height:16px;border-radius:4px;display:inline-grid;place-items:center;color:#0b0d12;font-size:10px;font-weight:800;flex:none;background:var(--c,#555)}
 .kb-cols{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}.kb-cols-me{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}
 .kb-col{background:var(--col);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}.kb-col.over{border-color:var(--accent)}.kb-col.over .kb-list{outline:1px dashed var(--accent);outline-offset:2px;background:rgba(217,114,54,.06)}
 .kb-col-h{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 10px}.kb-col-h h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
@@ -397,7 +392,7 @@ a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover
 .kb-long{margin:0 0 4px}.kb-long summary{font-size:12px;color:var(--mute);font-weight:600}.kb-detail{margin:6px 0;font-size:12px;overflow-wrap:anywhere;color:var(--text)}.kb-long .muted{margin:4px 0;overflow-wrap:anywhere}
 .kb-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
 .kb-who{display:inline-block}.kb-who>summary{list-style:none}.kb-who>summary::-webkit-details-marker,.kb-arch>summary::-webkit-details-marker{display:none}
-.kb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--panel));border-radius:5px;padding:0 6px 0 2px;font-weight:700;font-size:11px;line-height:18px;cursor:pointer;font-family:inherit}.kb-chip .kb-dot{width:14px;height:14px;font-size:9px}.kb-chip.bad{--c:#ff6b6b;padding-left:8px}.kb-chip:hover{background:color-mix(in srgb,var(--c) 22%,var(--panel))}span.kb-chip{cursor:default}
+.kb-chip{cursor:pointer}span.kb-chip{cursor:default}
 .kb-from{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--mute);max-width:100%}.kb-from .kb-chip{min-width:0;overflow-wrap:anywhere}.kb-to{color:var(--mute);font-size:11px}
 .kb-due{font-size:11px;border-radius:4px;padding:0 6px;background:var(--panel2);color:var(--mute)}.kb-due.soon{background:rgba(227,179,65,.15);color:#e3b341}.kb-due.late{background:rgba(255,107,107,.15);color:#ff8d8d}
 .kb-badge{font-size:11px;border-radius:4px;padding:1px 6px;background:var(--panel2);color:var(--mute);text-decoration:none}.kb-badge.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.kb-badge.human{background:rgba(63,185,80,.12);color:var(--ok)}
@@ -427,15 +422,15 @@ a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover
 .kb-mbtns{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px}.kb-mbtns .linkbtn{margin-right:auto;font-size:13px}
 .kb-btn{border:1px solid var(--line2);background:var(--panel);color:var(--text);padding:7px 14px;border-radius:6px;font-weight:600}.kb-btn:hover{background:var(--panel2);border-color:#566074}
 .kb-menu{position:fixed;z-index:30;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:4px;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
-.kb-mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--text);padding:7px 10px;border-radius:5px;font-size:13px;font-weight:500;cursor:pointer}.kb-mi:hover,.kb-mi:focus-visible{background:var(--panel2);outline:none}.kb-mi.on{font-weight:700}.kb-mi .sw{width:10px;height:10px;border-radius:2px;background:var(--c);flex:none}
+.kb-mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--text);padding:7px 10px;border-radius:5px;font-size:13px;font-weight:500;cursor:pointer}.kb-mi:hover,.kb-mi:focus-visible{background:var(--panel2);outline:none}.kb-mi.on{font-weight:700}.kb-mi .sw{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
 #kb-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:#0b0d12;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}#kb-toast.bad{background:#ff6b6b}#kb-toast .linkbtn{color:#0b0d12;font-weight:700;font-size:13px;margin-left:12px}
 /* чипы в окне задачи: настоящие радиокнопки под видом чипов, выбранный — залит цветом (цвет роли или приоритета, иначе акцент) */
 .kb-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.kb-chips[hidden]{display:none}.kb-chips-g{flex:0 0 100%;margin:6px 0 -2px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}.kb-chips-g:first-child{margin-top:0}
 .kb-chiprow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .kb-fld .kb-pick{position:relative;display:inline-flex;margin:0;max-width:100%;cursor:pointer}.kb-fld .kb-pick input,.kb-reply .kb-pick input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none}
-.kb-pc{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:var(--text);font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;transition:background .12s,border-color .12s}.kb-pc .kb-dot{width:18px;height:18px;margin-left:-6px}
+.kb-pc{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:var(--text);font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;transition:background .12s,border-color .12s}.kb-pc .av{margin-left:-5px}
 .kb-pick:hover .kb-pc{border-color:#566074;background:var(--panel2)}
-.kb-pick input:checked+.kb-pc{background:var(--c,var(--accent));border-color:var(--c,var(--accent));color:#0b0d12;font-weight:700}.kb-pick input:checked+.kb-pc .kb-dot{background:#0b0d12;color:var(--c,var(--accent))}
+.kb-pick input:checked+.kb-pc{background:var(--c,var(--accent));border-color:var(--c,var(--accent));color:#0b0d12;font-weight:700}.kb-pick input:checked+.kb-pc .av{background:#0b0d12;border-color:#0b0d12}
 .kb-pick input:focus-visible+.kb-pc{outline:2px solid var(--text);outline-offset:2px}
 .kb-fld .kb-date{width:auto;flex:0 0 auto;min-height:32px;padding:3px 8px;font-size:13px}.kb-fld .kb-chiprow>input:not(.kb-date){flex:1 1 140px;width:auto;min-height:32px;padding:3px 8px;font-size:13px}
 .kb-tagbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:38px;padding:4px 6px;border:1px solid var(--line2);border-radius:6px;background:var(--field);cursor:text}.kb-tagbox:focus-within{border-color:var(--accent);outline:1px solid var(--accent)}

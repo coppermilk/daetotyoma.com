@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, roleColor, boardConfig, shortTitle, estimateMinutes, headBar, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
+import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
 import { LEVELS } from '../functions/_lib/team.mjs';
 import { NEXT, noteFromRequest, mdBody } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
@@ -129,7 +129,7 @@ test('карточка задачи, поставленной в треде: о�
   assert.deepEqual([k.columns[0].cards[0].from, k.columns[0].cards[0].parent], ['директор', 110]);
   assert.equal(k.columns[0].cards[1].from, 'Тёма', 'без подписи — имя роли автора');
   const html = kanbanInner({ k, roles: ROLES });
-  assert.ok(html.includes('<span class="kb-by">от</span><span class="kb-chip" style="--c:') && html.includes('</span>директор</span></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
+  assert.ok(html.includes('<span class="kb-by">от</span><span class="tc kb-chip"><span class="av xs"') && html.includes('<span class="tc-n">директор</span></span></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
   assert.equal(html.split('>по #').length - 1, 1, 'у корневой задачи ссылки на тред нет');
 });
 
@@ -142,10 +142,10 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('готово, когда: вышел'));
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
-  assert.ok(html.includes('data-who="marketer"') && html.includes('kb-dot'), 'чипы исполнителей с цветной меткой');
-  assert.ok(/<summary class="kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*">[^<]*<[^>]*>[^<]*<\/[^>]*>маркетолог<\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
-  assert.ok(html.includes('style="--c:#3fb950"'), 'маркетолог — зелёный, как в образце');
-  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><span class="kb-chip" style="--c:') && html.includes('директор</span></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой');
+  assert.ok(html.includes('data-who="marketer"') && html.includes('class="av xs"'), 'чипы исполнителей с аватаркой отдела');
+  assert.ok(/<summary class="tc kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*"><span class="av xs"[^>]*>[^<]*<\/span><span class="tc-n">маркетолог<\/span><\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
+  assert.ok(html.includes('class="av xs" style="--c:#8b949e"'), 'роль без отдела — нейтральная плитка (цвета по отделам — в tests/tchip.test.mjs)');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><span class="tc kb-chip"><span class="av xs"') && html.includes('директор</span></span></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
@@ -161,7 +161,7 @@ test('рендер: заголовок и подробности раздель�
 test('страница доски отдаёт скрипту настройки: исполнители с цветом без людей-почты и уволенных, переходы, колонки, приоритеты, причины архива', () => {
   const html = kanbanBody({ k: kanban([task({})], { now: NOW, roles: ROLES, archived: 3 }), roles: ROLES });
   const cfg = JSON.parse(html.match(/id="kb" data-base="[^"]*" data-cfg="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
-  assert.deepEqual(cfg.roles.map((r) => [r.id, r.kind, r.color]), [['admin', 'человек', '#d97236'], ['director', 'агент', '#58a6ff'], ['marketer', 'агент', '#3fb950']]);
+  assert.deepEqual(cfg.roles.map((r) => [r.id, r.kind, r.color]), [['admin', 'человек', '#b1ada6'], ['director', 'агент', '#8b949e'], ['marketer', 'агент', '#8b949e']]);
   assert.equal(cfg.roles[0].owner, true);
   assert.deepEqual(cfg.cols.map((c) => c.id), ['backlog', 'doing', 'review', 'done']);
   assert.deepEqual(Object.entries(cfg.prio).map(([n, p]) => [n, p.level]), [['1', 'urgent'], ['2', 'week'], ['3', 'normal'], ['4', 'someday']]);
@@ -169,8 +169,9 @@ test('страница доски отдаёт скрипту настройки
   assert.ok(html.includes('Архив (3)') && html.includes('<b>3</b> в архиве'), 'число архива — во вкладке и в строке состояния');
   assert.ok(html.includes('class="kb-new-btn" hidden') && html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
-  assert.equal(roleColor('security'), '#f778ba');
-  assert.equal(roleColor('новый'), roleColor('новый'), 'у новой роли цвет стабильный');
+  const dir = cfg.roles.find((r) => r.id === 'director'), adm = cfg.roles.find((r) => r.id === 'admin');
+  assert.deepEqual([dir.glyph, dir.top, dir.live], ['ДИ', false, false], 'роль для скрипта доски: буквы, не «верх» штата, не «на связи»');
+  assert.deepEqual([adm?.glyph, adm?.top], ['ТЁ', true], 'админ — чёрная плитка');
 });
 
 test('форма новой задачи: коротко обязательно, подробно нет, исполнитель обязателен и без пустого выбора, уволенные и люди не предлагаются', () => {
@@ -540,13 +541,16 @@ test('загрузка агентов: бэклог + в процессе на �
   assert.ok(!kanbanInner({ k: kanban(tasks, { now: NOW, roles: [] }), roles: [] }).includes('class="kb-load"'), 'без списка ролей строки нет');
 });
 
-test('плашка «от кого»: цвет по роли автора, у автора без роли доски — серая; в режиме «Мне» без стрелки к исполнителю', () => {
-  const dir = task({ author: 'директор', role: 'director' }), mail = task({ author: 'письмо', role: null, human: true, assignee: 'admin' });
-  const all = kanbanInner({ k: kanban([dir, mail], { now: NOW, roles: ROLES, scope: 'all' }), roles: ROLES });
+test('плашка «от кого»: цвет отдела роли автора, человек без роли — админ, подпись без роли — серая; в режиме «Мне» без стрелки к исполнителю', () => {
+  const dir = task({ author: 'директор', role: 'director' }), mail = task({ author: 'письмо', role: null, human: true, assignee: 'admin' }), site = task({ author: 'сайт', role: null, human: false });
+  const R = ROLES.map((r) => (r.id === 'director' ? { ...r, dept: 'hq' } : r));
+  const all = kanbanInner({ k: kanban([dir, mail, site], { now: NOW, roles: R, scope: 'all' }), roles: R });
+  const bySite = all.match(/<span class="kb-from" title="Поставил: сайт">.*?сайт<\/span><\/span>/)?.[0] || '';
   const byDir = all.match(/<span class="kb-from" title="Поставил: директор">.*?директор<\/span><\/span>/)?.[0] || '';
   const byMail = all.match(/<span class="kb-from" title="Поставил человек: письмо">.*?письмо<\/span><\/span>/)?.[0] || '';
-  assert.ok(byDir.includes('<span class="kb-dot"') && byDir.includes('>Д</span>директор') && !byDir.includes('#8b949e'), 'у роли — её цвет и первая буква имени');
-  assert.ok(byMail.includes('--c:#8b949e') && byMail.includes('>П</span>письмо'), 'без роли — серая плашка');
+  assert.ok(byDir.includes('<span class="av xs" style="--c:#b1ada6"') && byDir.includes('>Д</span><span class="tc-n">директор') && !byDir.includes('#8b949e'), 'у роли — цвет её отдела (Штаб) и буква имени');
+  assert.ok(byMail.includes('class="av xs top"') && byMail.includes('>Т</span><span class="tc-n">письмо'), 'человек без роли — Тёма: чёрная плитка, как в треде');
+  assert.ok(bySite.includes('<span class="av xs" style="--c:#8b949e"') && bySite.includes('>С</span><span class="tc-n">сайт'), 'без роли и не человек — серая плашка');
   assert.ok(!/<span class="kb-from"[^>]*>[^]*?<summary/.test(byDir), 'плашка автора — не кнопка смены исполнителя');
   const me = kanbanInner({ k: kanban([task({ assignee: 'admin' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(me.includes('class="kb-from"') && !me.includes('class="kb-to"'), 'в «Мне» плашка автора есть, стрелки без исполнителя нет');
