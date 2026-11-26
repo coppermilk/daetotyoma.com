@@ -1,10 +1,10 @@
 {
- "as_of": "2026-11-26T13:22:53.232Z",
+ "as_of": "2026-11-26T13:23:09.931Z",
  "stale": false,
  "followers": {
-  "total": 32446,
+  "total": 32448,
   "by": {
-   "tiktok": 18994,
+   "tiktok": 18996,
    "youtube": 10900,
    "instagram": 970,
    "pinterest": 1295,
@@ -12,30 +12,30 @@
   }
  },
  "views": {
-  "all_time": 11389365,
+  "all_time": 11390388,
   "by": {
-   "tiktok": 9419997,
+   "tiktok": 9421020,
    "youtube": 1129568,
    "instagram": 839800
   },
-  "year": 6674061,
+  "year": 6674998,
   "year_by": {
-   "tiktok": 5240544,
+   "tiktok": 5241481,
    "youtube": 602302,
    "instagram": 831215,
    "pinterest": 0
   }
  },
  "engagement_year": {
-  "likes": 751541,
-  "shares": 91226,
-  "comments": 4828,
-  "videos": 318
+  "likes": 751783,
+  "shares": 91241,
+  "comments": 4835,
+  "videos": 319
  },
  "videos": {
-  "total": 704,
+  "total": 705,
   "by": {
-   "tiktok": 180,
+   "tiktok": 181,
    "youtube": 182,
    "instagram": 161,
    "pinterest": 181
@@ -45,7 +45,7 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 397803
+    "views": 397844
    },
    "7631970817374440726": {
     "net": "tiktok",
@@ -63,13 +63,13 @@
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 104882
+    "views": 104887
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 542625
+    "views": 542643
    }
   },
   "collabs": {
@@ -99,9 +99,9 @@
    },
    "часть 1|2026-10-05": {
     "title": "часть 1",
-    "views": 23581,
+    "views": 23591,
     "by": {
-     "tiktok": 17681,
+     "tiktok": 17691,
      "instagram": 2637,
      "youtube": 3263
     },
@@ -149,8 +149,8 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-11-26T13:22:53.232Z",
-   "items": 180
+   "fetched_at": "2026-11-26T17:00:29.373Z",
+   "items": 181
   },
   {
    "net": "youtube",

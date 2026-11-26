@@ -5,13 +5,42 @@
 // Новый вид сообщения = строка в INBOX_KINDS (PR в этот репозиторий) и запись файла в контейнере (PR в minion2) — без правки
 // conf и nas-update. Неизвестный вид — 422 и строка в журнал воркера: отправитель видит отказ в своём логе, мы — в Workers Logs.
 
-/** Разрешённые виды: о чём сообщение и сколько последних хранить. Имя вида — ^[a-z0-9-]{1,32}$, как файл <вид>.json в outbox. */
+/** Разрешённые виды: о чём сообщение и сколько последних хранить. Имя вида — ^[a-z0-9-]{1,32}$, как файл <вид>.json в outbox.
+ *  sender — чьим ключом вид пишется: machine (VERSIONS_KEY, NAS и Windows) по умолчанию или ifttt (IFTTT_KEY, апплеты IFTTT, №184);
+ *  ключ одного отправителя на виды другого не действует (422). limit — свой предел тела; perHour — сколько сообщений вида в час
+ *  (сверх — 429); clean — что из тела вообще попадает в базу (остальное отбрасывается до записи); refresh — пересборка по событию. */
 export const INBOX_KINDS = {
   "tgedit-report": {
     about: "итог редактора канала minion2 (tgedit_report.json): какие пакеты /tgedit.json движок прошёл и что в них применено, пропущено, упало",
     history: 50,
   },
+  "mail-in": {
+    about: "новое письмо на почту сайта (апплет IFTTT): только время и домен отправителя — без адреса, темы и текста",
+    history: 500, sender: "ifttt", limit: 2000, perHour: 30, clean: mailIn,
+  },
+  "video-new": {
+    about: "новый ролик в TikTok, YouTube или Instagram (апплет IFTTT): синхронизировать эту сеть и пересобрать сайт",
+    history: 200, sender: "ifttt", limit: 2000, perHour: 30, clean: videoNew,
+    // утёкший ключ не должен стать потоком деплоев: одна сеть — не чаще раза в 10 минут, все вместе — не больше 12 в сутки
+    refresh: { everyMs: 10 * 60_000, perDay: 12 },
+  },
 };
+export const SENDERS = ["machine", "ifttt"];
+export const VIDEO_NETWORKS = ["tiktok", "youtube", "instagram"];
+
+/** Письмо: из поля from («Имя <a@b.com>» или a@b.com) остаётся только домен в нижнем регистре; адрес и всё остальное — нет. */
+function mailIn(body) {
+  const domain = String(body.from ?? "").match(/@([^\s<>@"'(),;]+)/)?.[1]?.toLowerCase().replace(/\.+$/, "");
+  if (!domain || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return { error: "body.from: адрес отправителя (из него сайт берёт только домен)" };
+  return { body: { v: BODY_VERSION, domain } };
+}
+
+function videoNew(body) {
+  const network = String(body.network ?? "").trim().toLowerCase();
+  if (!VIDEO_NETWORKS.includes(network)) return { error: `body.network: одна из ${VIDEO_NETWORKS.join(", ")}` };
+  return { body: { v: BODY_VERSION, network } };
+}
+
 export const KIND_RE = /^[a-z0-9-]{1,32}$/;
 const PROJECT_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 /** Предел тела в знаках JSON.stringify (единицы UTF-16) — столько же проверяет nas-update до отправки (report.py, OUTBOX_LIMIT). */
@@ -29,31 +58,52 @@ const line = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, 
 const isoOrNull = (v) => { const t = Date.parse(v ?? ""); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** Разбор входящего { host, sent_at, body }: { ok: true, message } или { ok: false, status, error } (422 — вид не разрешён). */
-export function validateMessage(input, project, kind) {
+/** Разбор входящего { host, sent_at, body } от отправителя sender: { ok: true, message } или { ok: false, status, error }
+ *  (422 — вид не разрешён или пишется ключом другого отправителя). */
+export function validateMessage(input, project, kind, sender = "machine") {
   const p = String(project ?? "").toLowerCase();
   if (!PROJECT_RE.test(p)) return { ok: false, status: 400, error: "project: буквы, цифры, точка, дефис, подчёркивание, до 40 символов" };
   if (!KIND_RE.test(String(kind ?? ""))) return { ok: false, status: 400, error: "вид: строчные латинские буквы, цифры и дефис, до 32 знаков" };
-  if (!Object.hasOwn(INBOX_KINDS, kind)) return { ok: false, status: 422, error: `вид ${kind} сайт не принимает: разрешены ${Object.keys(INBOX_KINDS).join(", ")} (новый вид — PR в сайт, INBOX_KINDS)` };
+  const allowed = Object.keys(INBOX_KINDS).filter((k) => (INBOX_KINDS[k].sender || "machine") === sender);
+  if (!allowed.includes(kind)) return { ok: false, status: 422, error: `вид ${kind} этим ключом не принимается: разрешены ${allowed.join(", ") || "никакие"} (новый вид — PR в сайт, INBOX_KINDS)` };
+  const k = INBOX_KINDS[kind];
   const src = isPlainObject(input) ? input : {};
   if (!isPlainObject(src.body)) return { ok: false, status: 400, error: "body: объект JSON — содержимое файла <вид>.json" };
   if (src.body.v !== BODY_VERSION) return { ok: false, status: 400, error: `body.v: ${BODY_VERSION}` };
-  const body = JSON.stringify(src.body);
-  if (body.length > BODY_LIMIT) return { ok: false, status: 413, error: `body: ${body.length} знаков, можно до ${BODY_LIMIT}` };
-  return { ok: true, message: { kind, project: p, host: line(src.host, 60), body, sent_at: isoOrNull(src.sent_at) } };
+  const raw = JSON.stringify(src.body), limit = k.limit || BODY_LIMIT;
+  if (raw.length > limit) return { ok: false, status: 413, error: `body: ${raw.length} знаков, можно до ${limit}` };
+  const cleaned = k.clean ? k.clean(src.body) : { body: src.body };
+  if (cleaned.error) return { ok: false, status: 400, error: cleaned.error };
+  return { ok: true, message: { kind, project: p, host: line(src.host, 60), body: JSON.stringify(cleaned.body), sent_at: isoOrNull(src.sent_at) } };
 }
 
 const row = (r) => r && ({ id: r.id, kind: r.kind, project: r.project, host: r.host, body: JSON.parse(r.body), sent_at: r.sent_at, received_at: r.received_at });
 
-/** Запись сообщения и обрезка истории вида до INBOX_KINDS[kind].history (по kind — индекс inbox_kind). */
+const ago = (now, ms) => new Date(now - ms).toISOString();
+const HOUR = 3600_000, DAY = 24 * HOUR;
+
+/** Запись сообщения и обрезка истории вида до INBOX_KINDS[kind].history (по kind — индекс inbox_kind). Одним оператором, чтобы
+ *  параллельные запросы не обошли пределы: perHour (сверх — null, вызывающий отвечает 429) и решение о пересборке refresh —
+ *  в тело пишется refresh: true, если по этой сети за everyMs пересборки не было и за сутки их меньше perDay. */
 export async function recordMessage(env, m, clientIp = null) {
-  const received_at = new Date().toISOString();
+  const now = Date.now(), received_at = new Date(now).toISOString();
+  const k = INBOX_KINDS[m.kind], r = k.refresh;
   const saved = await env.DB.prepare(
-    "INSERT INTO inbox (kind, project, host, body, sent_at, received_at, client_ip) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id",
-  ).bind(m.kind, m.project, m.host, m.body, m.sent_at, received_at, clientIp).first();
-  const keep = INBOX_KINDS[m.kind].history;
-  await env.DB.prepare(`DELETE FROM inbox WHERE kind = ?1 AND id <= (SELECT id FROM inbox WHERE kind = ?1 ORDER BY id DESC LIMIT 1 OFFSET ${keep})`).bind(m.kind).run();
-  return { id: saved.id, kind: m.kind, project: m.project, host: m.host, sent_at: m.sent_at, received_at, size: m.body.length };
+    `INSERT INTO inbox (kind, project, host, body, sent_at, received_at, client_ip)
+     SELECT ?1, ?2, ?3, CASE WHEN ?8 IS NULL THEN ?4 ELSE json_set(?4, '$.refresh', CASE
+       WHEN NOT EXISTS (SELECT 1 FROM inbox WHERE kind = ?1 AND received_at >= ?8 AND json_extract(body, '$.refresh') = 1
+         AND json_extract(body, '$.network') = json_extract(?4, '$.network'))
+       AND (SELECT COUNT(*) FROM inbox WHERE kind = ?1 AND received_at >= ?9 AND json_extract(body, '$.refresh') = 1) < ?10
+       THEN json('true') ELSE json('false') END) END, ?5, ?6, ?7
+     WHERE ?11 IS NULL OR (SELECT COUNT(*) FROM inbox WHERE kind = ?1 AND received_at >= ?12) < ?11
+     RETURNING id, body`,
+  ).bind(m.kind, m.project, m.host, m.body, m.sent_at, received_at, clientIp, r ? ago(now, r.everyMs) : null, ago(now, DAY), r?.perDay ?? 0,
+    k.perHour ?? null, ago(now, HOUR)).first();
+  if (!saved) return null;
+  await env.DB.prepare(`DELETE FROM inbox WHERE kind = ?1 AND id <= (SELECT id FROM inbox WHERE kind = ?1 ORDER BY id DESC LIMIT 1 OFFSET ${k.history})`).bind(m.kind).run();
+  const body = JSON.parse(saved.body);
+  return { id: saved.id, kind: m.kind, project: m.project, host: m.host, sent_at: m.sent_at, received_at, size: saved.body.length,
+    ...(r ? { network: body.network, refresh: body.refresh === true } : {}) };
 }
 
 export async function messageHistory(env, kind, limit) {
@@ -77,10 +127,14 @@ export async function handleInbox(request, env, url, parts) {
   }
   if (request.method !== "PUT" && request.method !== "POST") return json({ error: "method" }, 405);
   if (parts.length !== 4) return json({ error: "PUT /api/inbox/<project>/<вид>" }, 400);
-  const v = validateMessage(await request.json().catch(() => null), parts[2], parts[3]);
+  // отправителя называет функция сайта по ключу, которым пришёл запрос (X-Inbox-Sender); сюда пускает только она (доступ api())
+  const sender = SENDERS.includes(request.headers.get("x-inbox-sender")) ? request.headers.get("x-inbox-sender") : "machine";
+  const v = validateMessage(await request.json().catch(() => null), parts[2], parts[3], sender);
   if (!v.ok) {
-    if (v.status === 422) console.warn(`go: inbox: отвергнут неизвестный вид ${parts[3]} от ${String(parts[2]).slice(0, 40)}`);
+    if (v.status === 422) console.warn(`go: inbox: отвергнут вид ${parts[3]} от ${String(parts[2]).slice(0, 40)} (${sender})`);
     return json({ error: v.error }, v.status);
   }
-  return json({ ok: true, message: await recordMessage(env, v.message, request.headers.get("cf-connecting-ip")) }, 201);
+  const message = await recordMessage(env, v.message, request.headers.get("cf-connecting-ip"));
+  if (!message) return json({ error: `вид ${v.message.kind}: не больше ${INBOX_KINDS[v.message.kind].perHour} сообщений в час` }, 429);
+  return json({ ok: true, message }, 201);
 }

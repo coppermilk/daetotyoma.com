@@ -47,7 +47,7 @@ const FORMS = [
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const sub = path.slice("/admin".length) || "/";
@@ -55,9 +55,10 @@ export async function onRequest({ request, env }) {
   // ключ только в заголовке (X-Board-Key или Bearer), до общего пароля; остальное в «Версиях» — под паролем
   const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
-  // Сообщение с машины по общему каналу (№170): PUT /admin/versions/<project>/<вид> тем же ключом — nas-update шлёт файлы outbox
+  // Сообщение во входящие (№170, №184): PUT /admin/versions/<project>/<вид> — nas-update шлёт файлы outbox ключом VERSIONS_KEY,
+  // апплеты IFTTT — ключом IFTTT_KEY (только виды IFTTT: письмо, новый ролик)
   const message = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})\/([a-z0-9-]{1,32})$/);
-  if (message && (request.method === "PUT" || request.method === "POST")) return inboxReport(request, env, message[1], message[2]);
+  if (message && (request.method === "PUT" || request.method === "POST")) return inboxReport(request, env, message[1], message[2], waitUntil);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
   // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
@@ -194,17 +195,19 @@ async function proxy(env, url, filename) {
 // ---------- отчёт о версии по ключу: PUT|POST /admin/versions/<project> ----------
 // Ключ только в заголовке: адрес с ключом остаётся в истории браузера и логах прокси.
 const reportKey = (request) => request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
-/** Пропуск по ключу отчётов или паролю админки: { blocked } — ответ-отказ, иначе { isAdmin }. */
-async function reportAccess(request, env) {
-  const key = reportKey(request);
-  const keyOk = !!(env.VERSIONS_KEY && key && safeEqual(key, env.VERSIONS_KEY));
+/** Ключи входа и отправитель, которого каждый называет во входящих: машины (NAS, Windows) или апплеты IFTTT. */
+const reportKeys = (env) => ({ VERSIONS_KEY: [env.VERSIONS_KEY, "machine"], IFTTT_KEY: [env.IFTTT_KEY, "ifttt"] });
+/** Пропуск по ключу из names или паролю админки: { blocked } — ответ-отказ, иначе { isAdmin, sender } (пароль — как машина). */
+async function reportAccess(request, env, names = ["VERSIONS_KEY"]) {
+  const key = reportKey(request), keys = reportKeys(env);
+  const sender = key ? names.map((name) => keys[name]).find(([value]) => value && safeEqual(key, value))?.[1] ?? null : null;
   const isAdmin = authorized(env, request);
   // Отказ называет причину, но не имена секретов и не настройки сайта: их видит любой. Не задан ли ключ на сайте — пишет
   // страница «Версии» админки (keyNote); счётчик перебора (10 с IP — час) остаётся.
   const why = key ? "Ключ отчётов не принят: проверьте, что на NAS или Windows тот же ключ, что на сайте (без пробелов и переносов); если ключ верный — загляните в «Версии» админки"
     : "Отчёт о версии: нужен ключ (заголовок X-Board-Key или Authorization: Bearer) или пароль админки";
   const deny = () => text(why, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
-  return { blocked: await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key)), isAdmin };
+  return { blocked: await throttle(env, request, () => isAdmin || !!sender, deny, () => !!(request.headers.get("authorization") || key)), isAdmin, sender: sender || "machine" };
 }
 
 async function versionReport(request, env, url, project) {
@@ -220,12 +223,16 @@ async function versionReport(request, env, url, project) {
   return new Response(JSON.stringify(r.ok ? { ok: true, ...r.data } : { ok: false, error: r.error }, null, 1), { status: r.ok ? 201 : r.error?.includes("project:") || r.error?.includes("event:") ? 400 : 502, headers: JSON_HEADERS });
 }
 
-// Тело — JSON { host, sent_at, body }; ответ воркера (201, 400, 413, 422) уходит отправителю как есть: nas-update пишет его в журнал
-async function inboxReport(request, env, project, kind) {
-  const { blocked, isAdmin } = await reportAccess(request, env);
+// Тело — JSON { host, sent_at, body }; ответ воркера (201, 400, 413, 422, 429) уходит отправителю как есть: nas-update и IFTTT
+// пишут его в свой журнал. Новый ролик, по которому воркер разрешил пересборку (refresh), синхронизирует свою сеть в фоне:
+// IFTTT ждёт ответа секунды, синхронизация идёт до 90 с.
+async function inboxReport(request, env, project, kind, waitUntil) {
+  const { blocked, isAdmin, sender } = await reportAccess(request, env, ["VERSIONS_KEY", "IFTTT_KEY"]);
   if (blocked) return blocked;
   const input = await request.json().catch(() => null);
-  const ctx = context(env, request, { actor: isAdmin ? "admin" : "key" });
+  const ctx = context(env, request, { actor: isAdmin ? "admin" : sender === "ifttt" ? "ifttt" : "key" });
   const r = await run("inbox_report", ctx, { ...(input && typeof input === "object" && !Array.isArray(input) ? input : {}), project, kind });
+  const m = r.ok ? r.data.message : null;
+  if (m?.refresh && waitUntil) waitUntil(run("refresh", ctx, { platform: m.network }));
   return new Response(JSON.stringify(r.ok ? { ok: true, ...r.data } : { ok: false, error: r.error }, null, 1), { status: r.ok ? 201 : r.data?.code || 502, headers: JSON_HEADERS });
 }

@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -1083,7 +1083,7 @@ export default {
       const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
       if (!targets.length) return refused("platform", 400);
       const last = await kvGet(env, "refresh:last");
-      if (last && Date.now() - Date.parse(last.at) < 60_000) return json({ ok: true, message: `Обновление уже запускали меньше минуты назад (${last.at}) — подождите; итог будет в журнале.` });
+      if (refreshBusy(last, targets)) return json({ ok: true, message: `Обновление уже запускали меньше минуты назад (${last.at}) — подождите; итог будет в журнале.` });
       const at = new Date().toISOString();
       await kvPut(env, "refresh:last", { at, targets, results: null, deployed: null });
       // Синхронизация идёт под ctx.waitUntil: если сайт перестал ждать ответа (у его функции таймаут), работа всё равно
