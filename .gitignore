@@ -17,6 +17,7 @@ src/data/pinterest.json
 src/data/youtube.json
 src/data/telegram.json
 public/images/pinterest/
+public/images/covers/
 workers/*/node_modules/
 workers/*/.wrangler/
 workers/*/.dev.vars

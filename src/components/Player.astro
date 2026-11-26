@@ -1,35 +1,111 @@
 ---
 /**
- * Оригинальный плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px
- * или 16:9 до 560px, как встроенные плееры у magicbymikaila.com. По решению Тёмы — только настоящие плееры, без
- * постеров и кнопок поверх: iframe грузится лениво, когда кадр долистали до экрана.
+ * Плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px или 16:9 до 560px,
+ * как встроенные плееры у magicbymikaila.com. Правка Тёмы «/content/ подгружается медленно» (№110, #469): до нажатия в HTML
+ * нет iframe — только обложка ролика с нашего сайта (src/lib/covers.ts, скачивает сборка) с кнопкой play по центру и значком
+ * сети в углу внутри кадра, как у PinCard.astro; нет обложки — тёмный кадр с play и названием. Ни одного запроса к сетям до
+ * нажатия. По нажатию внешний скрипт public/player.js ставит на место обложки оригинальный iframe того же адреса (с autoplay,
+ * где сеть его понимает: TikTok и YouTube). Без JS карточка — обычная ссылка на ролик по короткой ссылке (track()).
  */
+import Icon from './Icon.astro';
+import { coverFor } from '../lib/covers';
+import { track, REFERRER } from '../lib/track';
+import links from '../../data/links.json';
+
 interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string }
 const { src, title, ratio = '9/16', width = ratio === '9/16' ? 325 : 560, class: className } = Astro.props;
 const allow = src.includes('youtube')
   ? 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
   : 'autoplay; fullscreen; encrypted-media; picture-in-picture';
 // Досмотр роликов на сайте (docs/ANALYTICS.md): маячок public/t.js слушает postMessage плееров TikTok и YouTube и пишет рубежи
-// 0/25/50/75/100 % под ключом data-video «сеть:id»; YouTube шлёт события только с enablejsapi=1. У Instagram такого API нет.
+// 0/25/50/75/100 % под ключом data-video «сеть:id» (его переносит на iframe public/player.js); YouTube шлёт события только с
+// enablejsapi=1. У Instagram такого API нет.
 const tt = src.match(/tiktok\.com\/player\/v1\/(\d+)/);
 const yt = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/);
 const ig = src.match(/instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/);
+const net = tt ? 'tiktok' : yt ? 'youtube' : ig ? 'instagram' : null;
 const video = tt ? `tiktok:${tt[1]}` : yt ? `youtube:${yt[1]}` : ig ? `instagram:${ig[1]}` : undefined;
-const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}enablejsapi=1` : src;
+const withParam = (u: string, k: string, v: string) => (new RegExp(`[?&]${k}=`).test(u) ? u : `${u}${u.includes('?') ? '&' : '?'}${k}=${v}`);
+let frameSrc = yt ? withParam(src, 'enablejsapi', '1') : src;
+if (tt || yt) frameSrc = withParam(frameSrc, 'autoplay', '1');
+const page = tt
+  ? `${links.tiktok.replace(/\/+$/, '')}/video/${tt[1]}`
+  : yt ? `https://www.youtube.com/watch?v=${yt[1]}`
+  : ig ? `https://www.instagram.com/reel/${ig[1]}/`
+  : src;
+const cover = coverFor(video);
+const name = title.replace(/^[^:]{1,20}:\s*/, '');
 ---
-<div class:list={['player', className]} style={`--w: ${width}px; --ratio: ${ratio}`}>
-  <iframe src={frameSrc} title={title} loading="lazy" allow={allow} allowfullscreen data-video={video}></iframe>
-</div>
+<a
+  class:list={['player', className]}
+  href={track(page)}
+  target="_blank"
+  rel="noopener"
+  referrerpolicy={REFERRER}
+  style={`--w: ${width}px; --ratio: ${ratio}`}
+  aria-label={`Смотреть — ${title}`}
+  data-src={frameSrc}
+  data-allow={allow}
+  data-title={title}
+  data-video={video}
+>
+  {cover ? <img src={cover} alt={title} loading="lazy" decoding="async" /> : <span class="name">{name}</span>}
+  <span class="play" aria-hidden="true"><Icon name="play" size={30} /></span>
+  {net && <span class="net" aria-hidden="true"><Icon name={net} size={22} /></span>}
+</a>
 
 <style>
   .player {
     position: relative;
+    display: block;
     width: 100%;
     max-width: var(--w);
     aspect-ratio: var(--ratio);
     margin: 0 auto;
     overflow: hidden;
     background: var(--ink);
+    color: var(--cream);
+    text-decoration: none;
   }
-  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  img, .player :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  img { object-fit: cover; }
+  .name {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    top: 24px;
+    font-family: var(--font-text);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .play {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 68px;
+    height: 68px;
+    margin: -34px 0 0 -34px;
+    display: grid;
+    place-items: center;
+    padding-left: 4px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: rgb(28 21 23 / 0.72);
+    transition: background 0.15s;
+  }
+  .net {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgb(28 21 23 / 0.72);
+  }
+  a.player:hover .play, a.player:focus-visible .play { background: var(--red); }
+  a.player:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 </style>
