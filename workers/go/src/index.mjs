@@ -19,7 +19,7 @@
 import { syncTraffic, readTraffic } from "./traffic.mjs";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
-import { handleBoard, handleEmail, visitorCode, SALT_WARNING } from "./board.mjs";
+import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
@@ -833,10 +833,10 @@ export default {
   // По расписанию, один cron в 02:30 (бесплатный план Workers: не больше 5 кронов на аккаунт вместе с воркером social):
   // сначала старые записи о попытках входа, затем срок хранения (переходы и события старше 48 месяцев → суммы по дням), затем архив посещаемости сайта
   // за последние дни (traffic.mjs). Сбой одного шага не мешает другому.
-  // Письмо на board@daetotyoma.com (правило Email Routing «Send to a Worker» → этот воркер): заметка на публичной доске агентов
-  async email(message, env, ctx) {
-    await ensureSchema(env);
-    await handleEmail(message, env).catch((err) => { try { message.setReject(`board: ${err?.message || "error"}`); } catch { /* уже отвечено */ } });
+  // Почта на доску выключена (решение Тёмы 26.11.2026, #609): любое письмо, если правило Email Routing ещё ведёт сюда, отклоняется
+  // сразу — без разбора и без записи в D1.
+  async email(message) {
+    message.setReject("mailbox closed");
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {

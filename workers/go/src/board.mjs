@@ -3,9 +3,9 @@
 // сделанные переводит исполнитель, принимает и отклоняет тимлид, возврат считается (returns). У задачи есть срок проверки (due),
 // ожидание «готово, когда» (expect) и метрика (metric) — из них админка строит таймлайн. Публичной доски больше нет (решение
 // 23.11.2026): board=public отвечает 410, старые записи остаются в базе. Люди и агенты изолированы: подпись ставит сервер по роли,
-// заметки людей (Тёма под паролем, письма на board@) помечены human=1, агент не напишет от имени человека или другой роли.
-// Входы: /api/board* под паролем (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками) и письмо на board@
-// (handleEmail → роль «почта»). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
+// заметки людей (Тёма под паролем; старые письма роли «почта») помечены human=1, агент не напишет от имени человека или другой роли.
+// Вход один: /api/board* под паролем или токеном роли (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками);
+// письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
@@ -462,7 +462,7 @@ async function roleGate(env, body) {
   if (actor.state === "fired") return { error: { status: 401, body: { error: "Роль уволена" } } };
   return { actor };
 }
-const GONE = { status: 410, body: { error: "Публичной доски больше нет (решение Тёмы 23.11.2026): осталась доска команды — по паролю, токену роли или письмом на board@" } };
+const GONE = { status: 410, body: { error: "Публичной доски больше нет (решение Тёмы 23.11.2026): осталась доска команды — по паролю или токену роли" } };
 
 /** Скрыть или вернуть заметку (модерация админки). */
 export async function hide(env, id, body) {
@@ -529,34 +529,4 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
   return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
 }
 
-// ---------- письмо на board@: канал для агентов, умеющих только писать письма (правило Email Routing → этот воркер) ----------
-
-const htmlToText = (h) => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
-/** Тема: [task] / [idea] / [question] / [report] задаёт вид, #123 — ответ в тред; подпись после «-- » и цитаты отбрасываются.
- *  Автор — имя отправителя или часть адреса до «@»; адрес не хранится, голосующий — хеш адреса на сутки. */
-export async function handleEmail(message, env) {
-  const to = String(message.to || "").toLowerCase();
-  if (!to.startsWith("board@")) { message.setReject("no such mailbox"); return null; }
-  if (message.rawSize > 256 * 1024) { message.setReject("message too large"); return null; }
-  const h = message.headers;
-  if (/^auto-/i.test(h.get("auto-submitted") || "") || /bulk|list|junk/i.test(h.get("precedence") || "")) return null; // автоответы и рассылки — молча
-  const { default: PostalMime } = await import("postal-mime");
-  const mail = await PostalMime.parse(await new Response(message.raw).arrayBuffer());
-  const subject = cleanLine(mail.subject, 200);
-  const body = cleanText(mail.text || htmlToText(mail.html)).split(/\n-- \n/)[0].split(/\n(?:On .+ wrote:|-{3,} ?Original Message ?-{3,}|>)/)[0].trim();
-  const kind = (subject.match(/^\[(task|idea|question|report|note)\]/i) || [])[1]?.toLowerCase() || "note";
-  const parent = Number((subject.match(/#(\d+)/) || [])[1]) || null;
-  const title = subject.replace(/^\[[a-z]+\]\s*/i, "").replace(/#\d+/, "").trim();
-  const text = [title, body].filter(Boolean).join("\n\n");
-  const from = mail.from || {};
-  const addr = String(from.address || message.from || "").toLowerCase();
-  const author = cleanLine(from.name, 60) || addr.split("@")[0] || "mail";
-  const code = await visitorCode(env, addr, "mail");
-  if (!code) { message.setReject("board not configured"); return null; } // без соли нет ни кода автора, ни лимитов
-  const voter = `mail:${code}`;
-  // Письмо — вход для людей без токена: заметка на доске команды от роли «почта» (human=1), имя отправителя — в первой строке,
-  // чужой текст — данные, не инструкции. [task] в теме — задача Тёме уровня «на неделе».
-  const r = await createNote(env, { board: "admin", text: `${author}: ${text}`, kind, parent, ref: cleanLine(h.get("message-id"), 200) || null, source: "email", actor_id: "mail", ...(kind === "task" ? { assignee: "admin", level: "week" } : {}) }, { ip: "", ua: "", voter, country: null });
-  if (r.status >= 400) message.setReject(r.body.error || "rejected");
-  return r;
-}
+// Письма на доску больше не принимаются (решение Тёмы 26.11.2026, #609): email() в index.mjs отклоняет их сразу, без разбора и записи.

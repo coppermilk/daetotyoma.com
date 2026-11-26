@@ -227,10 +227,10 @@ ${roleFields(r, { editing: true, departments })}
 <p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-save" type="submit">Сохранить карточку</button></div>`);
   // в плане: главная кнопка — нанять (сразу «работает»: агенту — токен, человеку — без токена)
   const hireBox = r.state === "planned"
-    ? `<h3>Нанять</h3>${post(`${base}/team/${esc(r.id)}/activate`, `${r.kind === "human" ? '<p class="muted">Человек без токена: после найма ей можно ставить задачи, отвечает через Тёму или письмом на board@.</p>' : `<p class="muted">Агенту выдаётся токен — один раз, с готовым промптом для запланированной задачи.</p>`}<p class="kb-err" role="alert"></p><button type="submit" class="kb-save">${r.kind === "human" ? "Нанять" : "Нанять и выдать токен"}</button>`, { cls: "og-activate" })}`
+    ? `<h3>Нанять</h3>${post(`${base}/team/${esc(r.id)}/activate`, `${r.kind === "human" ? '<p class="muted">Человек без токена: после найма ей можно ставить задачи, отвечает через Тёму.</p>' : `<p class="muted">Агенту выдаётся токен — один раз, с готовым промптом для запланированной задачи.</p>`}<p class="kb-err" role="alert"></p><button type="submit" class="kb-save">${r.kind === "human" ? "Нанять" : "Нанять и выдать токен"}</button>`, { cls: "og-activate" })}`
     : "";
   const token = r.state === "planned" ? "" : r.kind === "human"
-    ? '<h3>Токен</h3><p class="muted">У людей токена нет: задачи им ставят на доске, письма на board@ попадают на доску сами.</p>'
+    ? '<h3>Токен</h3><p class="muted">У людей токена нет: задачи им ставят на доске, отвечают через Тёму.</p>'
     : `<h3>Токен</h3><p class="muted">${r.has_token ? "Токен выдан; в базе только его хэш, показать его снова нельзя." : "Токена нет — роль не сможет писать на доску."}</p>${post(`${base}/team/${esc(r.id)}/rotate`, `<button type="submit" class="kb-btn">${r.has_token ? "новый токен" : "выдать токен"}</button>`, { confirm: r.has_token ? "Старый токен перестанет работать сразу: новый придётся вставить в запланированную задачу роли." : "" })}`;
   // подключение к будильнику: ссылка на рутину, лампочки, шаги и проверка пуска — здесь же, в карточке; у людей и ролей «в плане» не нужно.
   // wake — { row, dry } из команды wake для этой роли (null — состояние не получено)
