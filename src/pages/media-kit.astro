@@ -1,0 +1,134 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Button from '../components/Button.astro';
+import EmailOff from '../components/EmailOff.astro';
+import { email, emailEn } from '../lib/data';
+import { fmtStatEn } from '../lib/format';
+import { NETWORKS } from '../lib/truth';
+import { mediaKit } from '../lib/mediakit';
+import { SITE_URL } from '../../shared/site.mjs';
+
+// /media-kit/ — медиакит для людей (бренды, агентства): один экран по-английски, печатается в PDF (Ctrl+P, @media print).
+// Задача №183: все числа — из того же mediaKit(), что отдаёт /media-kit.json (src/lib/mediakit.ts → единый источник истины
+// src/lib/truth.ts); на странице ничего руками. Сверяет scripts/truth-check.mjs. Тексты по-английски — media-kit.json → en.
+const kit = await mediaKit((Astro.site ?? new URL(SITE_URL)).href.replace(/\/$/, ''));
+const a = kit.audience;
+const d = kit.demographics;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dateEn = (iso: string | null | undefined) => {
+  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '';
+};
+const names = (by: Record<string, number> = {}) => {
+  const n = Object.keys(by).map((net) => NETWORKS[net as keyof typeof NETWORKS]?.name ?? net);
+  return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0] ?? '';
+};
+const feedsNote = (by: Record<string, number> = {}) => (a ? `${names(by)} · as of ${dateEn(a.as_of)}` : '');
+const studioNote = `TikTok Studio, viewers in the last 7 days · as of ${dateEn(d.as_of)}`;
+const numbers = [
+  ...(a
+    ? [
+        { value: fmtStatEn(a.views_last_365_days.total), label: 'views in the last 365 days', source: feedsNote(a.views_last_365_days.by_network) },
+        { value: fmtStatEn(a.followers.total), label: 'followers across social networks', source: feedsNote(a.followers.by_network) },
+      ]
+    : []),
+  { value: d.viewers_7_days.age_18_34, label: 'of viewers are 18–34', source: studioNote },
+  { value: d.viewers_7_days.female, label: 'of viewers are women', source: studioNote },
+];
+const caseMain = kit.en.cases.find((c) => c.partner === 'Wiener Linien') ?? null;
+const write = email.filled ? emailEn : '/contact/';
+---
+<BaseLayout
+  title="Media kit"
+  description={`Media kit of Tyoma (${kit.handle}): Russian-language comedy sketches from Vienna — reach, audience, formats and a case. Prints to PDF.`}
+  lang="en"
+>
+  <article class="kit">
+    <header class="head">
+      <h1>Tyoma <span>{kit.handle}</span></h1>
+      <p class="where">Vienna · Russian-language comedy sketches</p>
+      <p class="what">{kit.en.what}</p>
+    </header>
+
+    <section class="numbers" aria-label="Audience">
+      {numbers.map((n) => (
+        <div class="num">
+          <b>{n.value}</b>
+          <span>{n.label}</span>
+          <small>{n.source}</small>
+        </div>
+      ))}
+    </section>
+
+    <section class="formats" aria-label="Formats">
+      <h2>Formats</h2>
+      <ul>
+        {kit.en.formats.map((f) => <li><b>{f.title}</b> {f.text}</li>)}
+      </ul>
+    </section>
+
+    {caseMain && (
+      <section class="case" aria-label="Case">
+        <h2>Case · {caseMain.year}</h2>
+        <p>{caseMain.summary.charAt(0).toUpperCase() + caseMain.summary.slice(1)}</p>
+      </section>
+    )}
+
+    <footer class="contact">
+      <EmailOff>
+        <Button href={write}>{email.filled ? email.display : 'Write to me'}</Button>
+      </EmailOff>
+      <p class="built">Numbers from the site build of {dateEn(kit.generated_at)} · data for agencies and AI: <a href="/media-kit.json">/media-kit.json</a></p>
+    </footer>
+  </article>
+</BaseLayout>
+
+<style>
+  .kit { max-width: 860px; margin: 24px auto 64px; display: flex; flex-direction: column; gap: 32px; color: var(--body); }
+  .head { text-align: center; display: flex; flex-direction: column; gap: 8px; }
+  h1 { font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.15; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+  h1 span { display: block; font-size: 20px; color: var(--red); margin-top: 6px; }
+  .where { margin: 0; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .what { margin: 0 auto; max-width: 680px; font-size: 18px; line-height: 1.55; }
+  .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+  .num { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+  .num b { font-family: var(--font-display); font-weight: 800; font-size: 34px; line-height: 1.1; color: var(--ink); }
+  .num span { font-size: 15px; line-height: 1.4; }
+  .num small { font-size: 12px; line-height: 1.35; color: var(--muted); }
+  h2 { font-family: var(--font-display); font-weight: 800; font-size: 16px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); margin: 0 0 12px; text-align: center; }
+  .formats ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
+  .formats li { font-size: 15px; line-height: 1.5; }
+  .formats li b, .case b { display: block; color: var(--ink); }
+  .case p { margin: 0 auto; max-width: 680px; text-align: center; font-size: 16px; line-height: 1.5; }
+  .contact { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+  .built { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .built a { color: var(--ink); }
+
+  @media (max-width: 900px) {
+    .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .kit { gap: 24px; margin: 16px auto 48px; }
+    h1 { font-size: 30px; }
+    .what { font-size: 16px; }
+    .num b { font-size: 28px; }
+    .formats ul { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* Печать в PDF: один лист A4, без шапки и подвала сайта, кнопка — текстом с адресом */
+  @media print {
+    @page { size: A4; margin: 14mm; }
+    :global(.header), :global(.footer), :global(.skip) { display: none !important; }
+    :global(body) { background: #fff; }
+    :global(main.container) { padding: 0; max-width: none; }
+    .kit { margin: 0; gap: 18px; max-width: none; }
+    h1 { font-size: 30px; }
+    .what { font-size: 14px; }
+    .numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .num b { font-size: 26px; }
+    .formats ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+    .formats li, .case p { font-size: 12.5px; }
+    .contact :global(.btn) { background: none; color: var(--ink); padding: 0; min-height: 0; border: 2px solid var(--ink); padding: 8px 16px; }
+    .kit, .num, .formats li { break-inside: avoid; }
+  }
+</style>

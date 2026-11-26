@@ -155,3 +155,18 @@ test('структура: postbuild сверяет выходы с truth.json', 
   assert.equal(pkg.scripts.postbuild, 'node scripts/truth-check.mjs');
   assert.ok(fs.existsSync(path.join(ROOT, 'src/pages/truth.json.ts')));
 });
+
+test('структура: /media-kit/ и /media-kit.json — один сборщик mediaKit(), на странице ни одного числа руками (№183)', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'src/pages/media-kit.astro'), 'utf8');
+  const json = fs.readFileSync(path.join(ROOT, 'src/pages/media-kit.json.ts'), 'utf8');
+  assert.match(page, /await mediaKit\(/);
+  assert.match(json, /await mediaKit\(/);
+  assert.ok(!/computeTruth/.test(page), 'страница берёт числа только из mediaKit(), не считает истину сама');
+  const tpl = page.split('---')[2] ?? '';
+  assert.ok(!/\d[\d\s.,]*\s*(K|M|%|views|followers)/.test(tpl.replace(/<style>[\s\S]*<\/style>/, '')), 'в разметке нет чисел аудитории руками');
+  const cases = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/cases.json'), 'utf8')).cases;
+  assert.ok(cases.every((c) => c.fact_en), 'у каждого кейса есть fact_en для /media-kit/');
+  const collabs = fs.readFileSync(path.join(ROOT, 'src/pages/collabs.astro'), 'utf8');
+  assert.match(collabs, /href="\/media-kit\/"/);
+  assert.ok(!/[Мм]едиакит[^<]{0,60}\/media-kit\.json/.test(collabs.split('---')[2]), 'JSON на «Коллаборациях» медиакитом не называется');
+});
