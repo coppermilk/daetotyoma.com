@@ -1,15 +1,19 @@
 {
  "set": "core by @da_eto_tyoma",
- "source": "файл Тёмы 26.11.2026 (доска, задача №174)",
+ "source": "файл Тёмы 26.11.2026 (доска, задачи №174 и №182, тред #777)",
  "count": 69,
  "fields": {
   "n": "номер в наборе",
   "id": "custom_emoji_id",
   "fallback": "глиф для клиентов без премиума (назначен автором набора произвольно — смысл не по нему)",
-  "name_ru": "что нарисовано",
+  "name_ru": "название",
+  "visual": "что нарисовано (вид)",
+  "category": "категория набора",
+  "intents": "намерения — по ним собран указатель «намерение → номера» в docs/TG-EMOJI.md",
   "best_use": "когда ставить",
-  "tone": "тон из правил набора или null, если правила его не называют",
-  "category": "категория набора; в файле Тёмы по эмодзи не размечена — null"
+  "avoid_when": "когда не ставить",
+  "example": "пример; {e} — место эмодзи",
+  "tone": "тон из правил набора или null, если правила его не называют"
  },
  "emoji": [
   {
@@ -17,621 +21,1221 @@
    "id": "5350278023763486068",
    "fallback": "❣",
    "name_ru": "Человек в маске (круг)",
-   "best_use": "Интрига",
-   "tone": null,
-   "category": null
+   "visual": "Брюнет в чёрной маске на глазах задумчиво держит руку у подбородка, красный фон, круглая обложка.",
+   "category": "characters_fandom",
+   "intents": [
+    "mystery",
+    "irony",
+    "flirt"
+   ],
+   "best_use": "Интрига, «я что-то задумал», ироничное «хм, подозрительно», загадочный флирт.",
+   "avoid_when": "Серьёзные, грустные или официальные темы.",
+   "example": "Кажется, я знаю, кто съел последний кусок {e}",
+   "tone": null
   },
   {
    "n": 2,
    "id": "5350506017807428551",
    "fallback": "❤️",
    "name_ru": "Человек в маске (квадрат)",
-   "best_use": "То же",
-   "tone": null,
-   "category": null
+   "visual": "Тот же брюнет в маске у подбородка на красном квадратном фоне — квадратная версия №1.",
+   "category": "characters_fandom",
+   "intents": [
+    "mystery",
+    "irony",
+    "flirt"
+   ],
+   "best_use": "То же, что №1; взаимозаменяем, выбирай любой для разнообразия.",
+   "avoid_when": "Серьёзные, грустные или официальные темы.",
+   "example": "У меня есть один план {e}",
+   "tone": null
   },
   {
    "n": 3,
    "id": "5413397065008981625",
    "fallback": "🤭",
    "name_ru": "Щенок хихикает",
-   "best_use": "Мягкий смех",
-   "tone": "cute",
-   "category": null
+   "visual": "Золотистый щенок с закрытыми глазами прикрывает рот лапкой — смеётся и стесняется одновременно.",
+   "category": "animals_memes",
+   "intents": [
+    "giggle",
+    "shy",
+    "cute",
+    "joy"
+   ],
+   "best_use": "Мягкий смех, «хи-хи», смущённая радость, реакция на комплимент или шутку.",
+   "avoid_when": "Насмешка над чужим горем, злая ирония.",
+   "example": "Ты это правда при всех сказал? {e}",
+   "tone": "cute"
   },
   {
    "n": 4,
    "id": "5413842126700060975",
    "fallback": "🤍",
    "name_ru": "Кремовое сердце на ладони",
-   "best_use": "Признание в тёплых чувствах",
-   "tone": "warm",
-   "category": null
+   "visual": "Кремовое сердце лежит на раскрытой ладони — жест «дарю».",
+   "category": "hearts",
+   "intents": [
+    "love",
+    "gift",
+    "care",
+    "tenderness"
+   ],
+   "best_use": "Признание в тёплых чувствах, забота, «это тебе от меня», дружеская любовь.",
+   "avoid_when": "Холодные деловые сообщения.",
+   "example": "Держи, это тебе за поддержку {e}",
+   "tone": "warm"
   },
   {
    "n": 5,
    "id": "5413441397661409586",
    "fallback": "🐰",
    "name_ru": "Сердце с обнимающимися кроликами",
-   "best_use": "Объятия",
-   "tone": "warm",
-   "category": null
+   "visual": "Белое сердце, внутри два обнимающихся кролика.",
+   "category": "hearts",
+   "intents": [
+    "tenderness",
+    "hug",
+    "friendship",
+    "cozy"
+   ],
+   "best_use": "Объятия, уют, нежная дружба, «обнимаю», пожелание спокойной ночи.",
+   "avoid_when": "Формальная переписка, конфликт.",
+   "example": "Обнимаю тебя крепко {e}",
+   "tone": "warm"
   },
   {
    "n": 6,
    "id": "5458580949891589643",
    "fallback": "🤩",
    "name_ru": "Сердце и смущённое личико",
-   "best_use": "Ответ на комплимент",
-   "tone": null,
-   "category": null
+   "visual": "Кремовое сердце, перед ним смущённый смайл с рукой у рта и большими глазами, рядом крошечное белое сердечко.",
+   "category": "hearts",
+   "intents": [
+    "shy",
+    "touched",
+    "tenderness",
+    "blush"
+   ],
+   "best_use": "Ответ на комплимент, «ой, мне приятно», трогательное смущение.",
+   "avoid_when": "Сильная грусть, злость.",
+   "example": "Ой, ты меня растрогал {e}",
+   "tone": null
   },
   {
    "n": 7,
    "id": "5461051092957700947",
    "fallback": "🤝",
    "name_ru": "Сердце с рукопожатием",
-   "best_use": "Договорённость",
-   "tone": "warm",
-   "category": null
+   "visual": "Кремовое сердце, на нём рукопожатие.",
+   "category": "hearts",
+   "intents": [
+    "support",
+    "agreement",
+    "trust",
+    "partnership"
+   ],
+   "best_use": "Договорённость, поддержка, «я с тобой», дружеская верность.",
+   "avoid_when": "Романтическое признание: больше про доверие, чем про страсть.",
+   "example": "Договорились, я с тобой {e}",
+   "tone": "warm"
   },
   {
    "n": 8,
    "id": "5461072816902285831",
    "fallback": "🤩",
    "name_ru": "Жемчужное сердце",
-   "best_use": "Универсальное тёплое завершение сообщения",
-   "tone": "warm",
-   "category": null
+   "visual": "Глянцевое перламутрово-белое сердце без деталей.",
+   "category": "hearts",
+   "intents": [
+    "love",
+    "pure",
+    "neutral",
+    "elegant"
+   ],
+   "best_use": "Универсальное тёплое завершение сообщения, чистая нежность, «с любовью».",
+   "avoid_when": "Ситуации, где нужен конкретный жест (подарок, объятие) — для них есть №4, №5, №9.",
+   "example": "Спасибо тебе за всё {e}",
+   "tone": "warm"
   },
   {
    "n": 9,
    "id": "5458670315276116087",
    "fallback": "🤍",
    "name_ru": "Белое сердце на ладони",
-   "best_use": "Забота",
-   "tone": "warm",
-   "category": null
+   "visual": "Белое сердце на раскрытой ладони, снизу.",
+   "category": "hearts",
+   "intents": [
+    "care",
+    "gratitude",
+    "gift",
+    "support"
+   ],
+   "best_use": "Забота, предложение помощи, «берегу тебя», благодарность без пафоса.",
+   "avoid_when": "Резкие или ироничные реплики.",
+   "example": "Если что, я рядом {e}",
+   "tone": "warm"
   },
   {
    "n": 10,
    "id": "5458472746780502747",
    "fallback": "🤩",
    "name_ru": "Сердце, которое бережно держат",
-   "best_use": "Бережность",
-   "tone": "warm",
-   "category": null
+   "visual": "Белое сердце, к нему сбоку бережно прикасается рука.",
+   "category": "hearts",
+   "intents": [
+    "care",
+    "tenderness",
+    "protect"
+   ],
+   "best_use": "Бережность, «я о тебе забочусь», тихая нежность.",
+   "avoid_when": "Шутки, мемные ответы.",
+   "example": "Я это сохраню {e}",
+   "tone": "warm"
   },
   {
    "n": 11,
    "id": "5458884526770005216",
    "fallback": "🤍",
    "name_ru": "Сердце и ручка",
-   "best_use": "Письма",
-   "tone": "warm",
-   "category": null
+   "visual": "Кремовое сердце, рука пишет по нему ручкой.",
+   "category": "hearts",
+   "intents": [
+    "writing",
+    "love",
+    "sincere",
+    "creative"
+   ],
+   "best_use": "Письма, стихи, тексты «от сердца», подписи, посты о творчестве.",
+   "avoid_when": "Короткие бытовые реакции.",
+   "example": "Написал это от души {e}",
+   "tone": "warm"
   },
   {
    "n": 12,
    "id": "5460719040446112893",
    "fallback": "💔",
    "name_ru": "Разбитое сердце",
-   "best_use": "Грусть",
-   "tone": "sad",
-   "category": null
+   "visual": "Белое сердце с трещиной посередине.",
+   "category": "hearts",
+   "intents": [
+    "sadness",
+    "heartbreak",
+    "disappointment"
+   ],
+   "best_use": "Грусть, разочарование, расставание, «мне больно».",
+   "avoid_when": "Весёлый тон, шутки. Для драматической иронии лучше мем с хомяком (№44).",
+   "example": "Билеты на концерт закончились {e}",
+   "tone": "sad"
   },
   {
    "n": 13,
    "id": "5413562666063011740",
    "fallback": "🤲",
    "name_ru": "Ладони со вспышкой",
-   "best_use": "Браво",
-   "tone": null,
-   "category": null
+   "visual": "Две ладони вместе, между ними яркая вспышка света — похоже на аплодисменты или благословение.",
+   "category": "hands",
+   "intents": [
+    "applause",
+    "gratitude",
+    "magic",
+    "praise"
+   ],
+   "best_use": "Браво, «спасибо огромное», благословение, восхищение результатом.",
+   "avoid_when": "Серьёзные неприятные новости.",
+   "example": "Это было невероятно, браво {e}",
+   "tone": null
   },
   {
    "n": 14,
    "id": "5411480594766930183",
    "fallback": "⤵️",
    "name_ru": "Закрученная стрелка вниз",
-   "best_use": "Указание на ссылку",
-   "tone": "functional",
-   "category": null
+   "visual": "Бежевая закрученная петлёй стрелка, указывающая вниз.",
+   "category": "text_markers",
+   "intents": [
+    "pointing_down",
+    "decor",
+    "cta"
+   ],
+   "best_use": "Указание на ссылку, кнопку или текст ниже; декоративный разделитель.",
+   "avoid_when": "Когда нужна стрелка вправо или вверх.",
+   "example": "Всё подробности ниже {e}",
+   "tone": "functional"
   },
   {
    "n": 15,
    "id": "5413654578363147718",
    "fallback": "📤",
    "name_ru": "Бежевая метка локации",
-   "best_use": "Адрес",
-   "tone": "functional",
-   "category": null
+   "visual": "Бежевый маркер геолокации в мягкой эстетике.",
+   "category": "icons_objects",
+   "intents": [
+    "location",
+    "address",
+    "aesthetic"
+   ],
+   "best_use": "Адрес, место встречи, «где», эстетичные подписи к местам. Для литерального «точка на карте» подходит №52.",
+   "avoid_when": "Нужна яркая метка на карте — лучше №52.",
+   "example": "Встречаемся тут {e}",
+   "tone": "functional"
   },
   {
    "n": 16,
    "id": "5411144114144060909",
    "fallback": "📜",
    "name_ru": "Календарь с галочкой",
-   "best_use": "Дата события",
-   "tone": "functional",
-   "category": null
+   "visual": "Бежевый календарь, на нём отмечена дата галочкой в круге.",
+   "category": "icons_objects",
+   "intents": [
+    "date",
+    "schedule",
+    "confirmed",
+    "aesthetic"
+   ],
+   "best_use": "Дата события, запись подтверждена, дедлайн, «внесла в календарь».",
+   "avoid_when": "Расплывчатые сроки без даты.",
+   "example": "{e} Встреча 5 декабря подтверждена",
+   "tone": "functional"
   },
   {
    "n": 17,
    "id": "5413389329772882840",
    "fallback": "📡",
    "name_ru": "Тонкие искорки",
-   "best_use": "Лёгкий декор у заголовков",
-   "tone": "decor",
-   "category": null
+   "visual": "Три четырёхконечные звёздочки в тонком бежевом контуре.",
+   "category": "sparkles_stars",
+   "intents": [
+    "decor",
+    "aesthetic",
+    "magic",
+    "subtle"
+   ],
+   "best_use": "Лёгкий декор у заголовков, минималистичная «магия», чистота.",
+   "avoid_when": "Когда нужен яркий праздничный акцент (для него есть №21, №63).",
+   "example": "{e} Новая коллекция {e}",
+   "tone": "decor"
   },
   {
    "n": 18,
    "id": "5413534783135328121",
    "fallback": "🪽",
    "name_ru": "Самолёт",
-   "best_use": "Поездка",
-   "tone": null,
-   "category": null
+   "visual": "Серебристый самолёт, словно усыпанный блёстками.",
+   "category": "icons_objects",
+   "intents": [
+    "travel",
+    "flight",
+    "trip"
+   ],
+   "best_use": "Поездка, перелёт, «улетаю», планы отпуска.",
+   "avoid_when": "Любые не связанные с путешествием темы.",
+   "example": "Завтра улетаю в Вену {e}",
+   "tone": null
   },
   {
    "n": 19,
    "id": "5413520944750699320",
    "fallback": "😈",
    "name_ru": "Босс в чёрном (Дьявол носит Prada)",
-   "best_use": "Холодное «это всё»",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Женщина с серебристо-седыми волосами в чёрном пальто, в руках журнал. Фолбэк 😈 намекает на образ из «Дьявол носит Prada».",
+   "category": "characters_fandom",
+   "intents": [
+    "boss_energy",
+    "fashion",
+    "irony",
+    "judgment"
+   ],
+   "best_use": "Холодное «это всё», надменная оценка, модная ирония, «я тут главная».",
+   "avoid_when": "Настоящая критика реальных людей; грубость.",
+   "example": "Твой шарф? Это всё. {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 20,
    "id": "5411456122043279250",
    "fallback": "⚜️",
    "name_ru": "Мрачный персонаж в чёрном (Снегг)",
-   "best_use": "Сарказм",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Нарисованный мужчина с длинными тёмными волосами в чёрной одежде сидит, скрестив руки. Фолбэк ⚜️; образ похож на Северуса Снегга.",
+   "category": "characters_fandom",
+   "intents": [
+    "fandom_hp",
+    "deadpan",
+    "sarcasm",
+    "stoic"
+   ],
+   "best_use": "Сарказм, «мне совершенно всё равно», поттерианские отсылки, сухой ответ.",
+   "avoid_when": "Когда нужна радость или тепло.",
+   "example": "Опять опоздала? Прекрасно. {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 21,
    "id": "5411094739200024561",
    "fallback": "🌟",
    "name_ru": "Золотые блёстки-звёзды",
-   "best_use": "Праздник",
-   "tone": "decor",
-   "category": null
+   "visual": "Россыпь золотых звёзд разного размера.",
+   "category": "sparkles_stars",
+   "intents": [
+    "sparkle",
+    "celebration",
+    "praise",
+    "achievement"
+   ],
+   "best_use": "Праздник, комплимент, достижение, «вау», украшение конца сообщения.",
+   "avoid_when": "Грустные и серьёзные темы.",
+   "example": "У тебя получилось {e}",
+   "tone": "decor"
   },
   {
    "n": 22,
    "id": "5411262178500059433",
    "fallback": "🤩",
    "name_ru": "Двойная шеврон-стрелка »",
-   "best_use": "Маркер пункта списка",
-   "tone": "functional",
-   "category": null
+   "visual": "Бежево-розовая двойная стрелка вправо (»).",
+   "category": "text_markers",
+   "intents": [
+    "list_bullet",
+    "quote_marker",
+    "next"
+   ],
+   "best_use": "Маркер пункта списка, начало цитаты или тезиса. В постах про Шкаф стоит перед каждой строкой списка.",
+   "avoid_when": "Эмоциональная реакция: это типографика, а не чувство.",
+   "example": "{e} Первый пункт\n{e} Второй пункт",
+   "tone": "functional"
   },
   {
    "n": 23,
    "id": "5413855058846591572",
    "fallback": "👁‍🗨",
    "name_ru": "P.S",
-   "best_use": "Постскриптум в конце поста или сообщения",
-   "tone": "functional",
-   "category": null
+   "visual": "Розовая надпись «P.S» в рукописном стиле.",
+   "category": "text_markers",
+   "intents": [
+    "postscript",
+    "afterthought",
+    "emphasis"
+   ],
+   "best_use": "Постскриптум в конце поста или сообщения, «кстати, ещё одно».",
+   "avoid_when": "Начало сообщения; текст без основной части.",
+   "example": "{e} Завтра выложу продолжение",
+   "tone": "functional"
   },
   {
    "n": 24,
    "id": "5411491272055627986",
    "fallback": "⬇️",
    "name_ru": "Розовая стрелка вниз",
-   "best_use": "Призыв перейти по ссылке или нажать кнопку ниже",
-   "tone": "functional",
-   "category": null
+   "visual": "Розовая рукописная стрелка, изогнутая и направленная вниз.",
+   "category": "text_markers",
+   "intents": [
+    "pointing_down",
+    "cta",
+    "cute"
+   ],
+   "best_use": "Призыв перейти по ссылке или нажать кнопку ниже, милая подводка.",
+   "avoid_when": "Если ниже ничего нет.",
+   "example": "Ссылка тут {e}",
+   "tone": "functional"
   },
   {
    "n": 25,
    "id": "5413360514837294426",
    "fallback": "📓",
    "name_ru": "Логотип Instagram",
-   "best_use": "Упоминание Instagram",
-   "tone": null,
-   "category": null
+   "visual": "Контур логотипа Instagram, бежевый с узором.",
+   "category": "social_logos",
+   "intents": [
+    "instagram",
+    "social",
+    "link"
+   ],
+   "best_use": "Упоминание Instagram, Reels, ссылка на профиль.",
+   "avoid_when": "Любые не связанные с Instagram темы.",
+   "example": "{e} Новые Reels в профиле",
+   "tone": null
   },
   {
    "n": 26,
    "id": "5413417191225730755",
    "fallback": "🤩",
    "name_ru": "Логотип TikTok",
-   "best_use": "Упоминание TikTok",
-   "tone": null,
-   "category": null
+   "visual": "Бежевый логотип TikTok (нота в виде буквы).",
+   "category": "social_logos",
+   "intents": [
+    "tiktok",
+    "social",
+    "link"
+   ],
+   "best_use": "Упоминание TikTok, ссылка на аккаунт, трендовые видео.",
+   "avoid_when": "Любые не связанные с TikTok темы.",
+   "example": "{e} Новое видео уже вышло",
+   "tone": null
   },
   {
    "n": 27,
    "id": "5411591928909176934",
    "fallback": "📕",
    "name_ru": "Логотип YouTube",
-   "best_use": "Упоминание YouTube",
-   "tone": null,
-   "category": null
+   "visual": "Бежевая кнопка YouTube с треугольником воспроизведения.",
+   "category": "social_logos",
+   "intents": [
+    "youtube",
+    "social",
+    "link",
+    "video"
+   ],
+   "best_use": "Упоминание YouTube, ролик, ссылка на канал.",
+   "avoid_when": "Любые не связанные с YouTube темы.",
+   "example": "{e} Ролик выйдет в 18:00",
+   "tone": null
   },
   {
    "n": 28,
    "id": "5413801882856500991",
    "fallback": "🤩",
    "name_ru": "Логотип Pinterest",
-   "best_use": "Упоминание Pinterest",
-   "tone": null,
-   "category": null
+   "visual": "Оливково-зелёный круг с буквой P — логотип Pinterest.",
+   "category": "social_logos",
+   "intents": [
+    "pinterest",
+    "social",
+    "inspiration",
+    "link"
+   ],
+   "best_use": "Упоминание Pinterest, ссылка на борд, референсы.",
+   "avoid_when": "Любые не связанные с Pinterest темы.",
+   "example": "{e} Референсы лежат на борде",
+   "tone": null
   },
   {
    "n": 29,
    "id": "5413747010354323321",
    "fallback": "🐈",
    "name_ru": "Котёнок стоит на задних лапках",
-   "best_use": "Милая просьба",
-   "tone": "cute",
-   "category": null
+   "visual": "Рыжий котёнок стоит на задних лапках, лапки вперёд.",
+   "category": "animals_memes",
+   "intents": [
+    "cute",
+    "begging",
+    "waiting",
+    "hello"
+   ],
+   "best_use": "Милая просьба, ожидание, нежное «ну пожалуйста», дружеское приветствие.",
+   "avoid_when": "Серьёзные темы.",
+   "example": "Можно мне ещё серию? {e}",
+   "tone": "cute"
   },
   {
    "n": 30,
    "id": "5411498427471143544",
    "fallback": "🤩",
    "name_ru": "Рыжий кот-чертёнок с молитвенными руками",
-   "best_use": "Просьба с подвохом",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Рыжий кот с красными рожками, руки сложены в молитвенном жесте.",
+   "category": "animals_memes",
+   "intents": [
+    "mischief",
+    "begging",
+    "irony",
+    "plea"
+   ],
+   "best_use": "Просьба с подвохом, «ну пожалуйста, я всё равно сделаю по-своему», озорное «прошу».",
+   "avoid_when": "Искренняя просьба о помощи.",
+   "example": "Пожалуйста, не смотри эту серию без меня {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 31,
    "id": "5413789513350685479",
    "fallback": "🤩",
    "name_ru": "Кот с пустым взглядом",
-   "best_use": "Неловкая тишина",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Размытая, пикселизированная мордочка светлого кота с абсолютно невыразительным взглядом.",
+   "category": "memes",
+   "intents": [
+    "deadpan",
+    "blank",
+    "confusion",
+    "cringe"
+   ],
+   "best_use": "Неловкая тишина, «я не понимаю, что сейчас было», пустая реакция на странное сообщение.",
+   "avoid_when": "Эмоциональные, тёплые ситуации.",
+   "example": "Он прислал мне это в 3 часа ночи {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 32,
    "id": "5413369766196848984",
    "fallback": "🤩",
    "name_ru": "Кот с жёлтой ладонью у мордочки",
-   "best_use": "Неловкость",
-   "tone": null,
-   "category": null
+   "visual": "Кот, возле его морды жёлтая пиксельная ладонь (как эмодзи-рука).",
+   "category": "memes",
+   "intents": [
+    "awkward",
+    "shy",
+    "oops",
+    "giggle"
+   ],
+   "best_use": "Неловкость, «ой», тихий смешок, лёгкая паника.",
+   "avoid_when": "Серьёзные темы.",
+   "example": "Кажется, я отправила не тому человеку {e}",
+   "tone": null
   },
   {
    "n": 33,
    "id": "5413808716149467908",
    "fallback": "🤩",
    "name_ru": "Хомяк с розой",
-   "best_use": "Комплимент",
-   "tone": null,
-   "category": null
+   "visual": "Круглая зверюшка (хомяк) держит в жёлтой ручке красную розу.",
+   "category": "memes",
+   "intents": [
+    "romantic",
+    "gift",
+    "apology",
+    "compliment"
+   ],
+   "best_use": "Комплимент, романтический жест, извинение с цветком, «это тебе».",
+   "avoid_when": "Деловой тон.",
+   "example": "Ты сегодня прекрасно выглядишь {e}",
+   "tone": null
   },
   {
    "n": 34,
    "id": "5413476955695656097",
    "fallback": "🎀",
    "name_ru": "Пушистая кошка с бантиком",
-   "best_use": "Милота",
-   "tone": "cute",
-   "category": null
+   "visual": "Белая пушистая кошка с розовым бантом на голове.",
+   "category": "animals_memes",
+   "intents": [
+    "cute",
+    "girly",
+    "soft",
+    "compliment"
+   ],
+   "best_use": "Милота, девичья нежность, комплимент образу, «котик-принцесса».",
+   "avoid_when": "Строгая официальная переписка.",
+   "example": "Сегодня я в розовом настроении {e}",
+   "tone": "cute"
   },
   {
    "n": 35,
    "id": "5413511100685658345",
    "fallback": "🐱",
    "name_ru": "Кот-ангел",
-   "best_use": "«Я ни при чём»",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Рыжий котёнок с нимбом над головой, лапки раскинуты в стороны.",
+   "category": "animals_memes",
+   "intents": [
+    "innocent",
+    "irony",
+    "cute"
+   ],
+   "best_use": "«Я ни при чём», показная невинность, ироничное «я святой».",
+   "avoid_when": "Когда нужна настоящая искренность.",
+   "example": "Я вообще ничего не трогал {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 36,
    "id": "5411601227513372931",
    "fallback": "🎮",
    "name_ru": "Щенок с игровой консолью",
-   "best_use": "Игры",
-   "tone": "cute",
-   "category": null
+   "visual": "Кремовый пушистый щенок держит портативную консоль с голубым экраном.",
+   "category": "animals_memes",
+   "intents": [
+    "gaming",
+    "cute",
+    "chill",
+    "busy"
+   ],
+   "best_use": "Игры, «я занят», залип в консоль, лёгкий отдых.",
+   "avoid_when": "Рабочие запросы.",
+   "example": "Не пиши мне до уровня 20 {e}",
+   "tone": "cute"
   },
   {
    "n": 37,
    "id": "5413883646148912907",
    "fallback": "🐰",
    "name_ru": "Кролик крупным планом",
-   "best_use": "Пристальный взгляд",
-   "tone": "cute",
-   "category": null
+   "visual": "Морда коричневого кролика с пухлыми щёчками, вплотную к камере.",
+   "category": "animals_memes",
+   "intents": [
+    "deadpan",
+    "cute",
+    "surprise_blank",
+    "staring"
+   ],
+   "best_use": "Пристальный взгляд, «серьёзно?», милая озадаченность.",
+   "avoid_when": "Драматические сообщения.",
+   "example": "Ты видела цены? {e}",
+   "tone": "cute"
   },
   {
    "n": 38,
    "id": "5413583732877598843",
    "fallback": "😛",
    "name_ru": "Белый кот с высунутым языком",
-   "best_use": "Дразнилка",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Белый кот высунул язык, мордочка вполоборота.",
+   "category": "memes",
+   "intents": [
+    "playful",
+    "mischief",
+    "teasing"
+   ],
+   "best_use": "Дразнилка, «бе-бе», лёгкое подшучивание.",
+   "avoid_when": "Серьёзные и грустные ситуации.",
+   "example": "А вот и не угадал {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 39,
    "id": "5413607647255504180",
    "fallback": "🤩",
    "name_ru": "Котёнок с большими глазами",
-   "best_use": "Невинный взгляд",
-   "tone": "cute",
-   "category": null
+   "visual": "Серо-белый котёнок с большими глазами смотрит снизу вверх.",
+   "category": "animals_memes",
+   "intents": [
+    "begging",
+    "innocent",
+    "cute",
+    "plea"
+   ],
+   "best_use": "Невинный взгляд, «ну пожалуйста», «что? я?».",
+   "avoid_when": "Агрессивные темы.",
+   "example": "Можно я ещё посплю? {e}",
+   "tone": "cute"
   },
   {
    "n": 40,
    "id": "5413333370643981198",
    "fallback": "🤩",
    "name_ru": "Кот с бумагой",
-   "best_use": "Читаю новости",
-   "tone": null,
-   "category": null
+   "visual": "Рыжий кот лапой держит лист бумаги или газету.",
+   "category": "memes",
+   "intents": [
+    "news",
+    "reading",
+    "curiosity",
+    "gossip"
+   ],
+   "best_use": "Читаю новости, изучаю документ, «о, сплетни».",
+   "avoid_when": "Эмоциональные реакции.",
+   "example": "Читаю расписание на неделю {e}",
+   "tone": null
   },
   {
    "n": 41,
    "id": "5413742303070168248",
    "fallback": "🤩",
    "name_ru": "Кот-хакер «OKAK»",
-   "best_use": "Ироничное «окак»",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Кот в чёрном капюшоне со светящимися глазами и подписью «OKAK».",
+   "category": "memes",
+   "intents": [
+    "irony",
+    "hacker",
+    "ok",
+    "mystery"
+   ],
+   "best_use": "Ироничное «окак», «ну ладно», хакерская, таинственная подача.",
+   "avoid_when": "Искренняя поддержка.",
+   "example": "Ну окак {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 42,
    "id": "5411473808718601558",
    "fallback": "🤩",
    "name_ru": "Маленький стоящий зверёк",
-   "best_use": "Ожидание",
-   "tone": null,
-   "category": null
+   "visual": "Маленький серый зверёк стоит, руки опущены; смайл мелкий и, вероятно, анимированный.",
+   "category": "memes",
+   "intents": [
+    "waiting",
+    "cute",
+    "deadpan"
+   ],
+   "best_use": "Ожидание, тихое присутствие, «я просто здесь».",
+   "avoid_when": "Эмоциональные моменты.",
+   "example": "Жду, пока ты ответишь {e}",
+   "tone": null
   },
   {
    "n": 43,
    "id": "5413410581271061413",
    "fallback": "😎",
    "name_ru": "Кот в солнечных очках",
-   "best_use": "Уверенность",
-   "tone": null,
-   "category": null
+   "visual": "Бело-рыжий кот в чёрных очках, уверенный взгляд.",
+   "category": "animals_memes",
+   "intents": [
+    "cool",
+    "confident",
+    "flex",
+    "success"
+   ],
+   "best_use": "Уверенность, «всё под контролем», хвастовство, крутой выход.",
+   "avoid_when": "Сочувствие, грусть.",
+   "example": "Я сдал экзамен {e}",
+   "tone": null
   },
   {
    "n": 44,
    "id": "5413353836163146946",
    "fallback": "🥲",
    "name_ru": "Плачущий хомяк с розой",
-   "best_use": "Трогательная грусть",
-   "tone": "sad",
-   "category": null
+   "visual": "Хомяк с блестящими слезами в глазах, держит красную розу.",
+   "category": "memes",
+   "intents": [
+    "sadness",
+    "touched",
+    "romantic",
+    "plea"
+   ],
+   "best_use": "Трогательная грусть, «я плачу, но улыбаюсь», безответная любовь, мольба.",
+   "avoid_when": "Шутки без драматизма; серьёзное горе.",
+   "example": "Он не ответил на моё сообщение {e}",
+   "tone": "sad"
   },
   {
    "n": 45,
    "id": "5411280187297931169",
    "fallback": "🤩",
    "name_ru": "Кот в очках с iPhone",
-   "best_use": "Телефон",
-   "tone": null,
-   "category": null
+   "visual": "Кот в круглых чёрных очках держит телефон с тройной камерой.",
+   "category": "memes",
+   "intents": [
+    "tech_phone",
+    "cool",
+    "flex",
+    "selfie"
+   ],
+   "best_use": "Телефон, фото, «пишу тебе», крутой образ, обновление гаджета.",
+   "avoid_when": "Темы без связи с технологиями или фото.",
+   "example": "Я купил новый телефон {e}",
+   "tone": null
   },
   {
    "n": 46,
    "id": "5411477429376035850",
    "fallback": "☺️",
    "name_ru": "Кот с румянцем",
-   "best_use": "Смущение",
-   "tone": "cute",
-   "category": null
+   "visual": "Крупный план кота с розовыми щёчками и блестящими глазами.",
+   "category": "animals_memes",
+   "intents": [
+    "shy",
+    "blush",
+    "cute",
+    "touched"
+   ],
+   "best_use": "Смущение, умиление, «кавай», благодарность за комплимент.",
+   "avoid_when": "Резкие или официальные ответы.",
+   "example": "Мне так приятно {e}",
+   "tone": "cute"
   },
   {
    "n": 47,
    "id": "5413485442551031270",
    "fallback": "📚",
    "name_ru": "Рука с электронной книгой",
-   "best_use": "Чтение",
-   "tone": null,
-   "category": null
+   "visual": "Рука держит белую электронную книгу Kindle.",
+   "category": "icons_objects",
+   "intents": [
+    "reading",
+    "book",
+    "study"
+   ],
+   "best_use": "Чтение, книги, рекомендации, «читаю прямо сейчас».",
+   "avoid_when": "Темы не про чтение.",
+   "example": "Сегодня читаю до ночи {e}",
+   "tone": null
   },
   {
    "n": 48,
    "id": "5413756540886754414",
    "fallback": "🦋",
    "name_ru": "Голубая бабочка",
-   "best_use": "Мечтательное настроение",
-   "tone": "decor",
-   "category": null
+   "visual": "Светящаяся сине-фиолетовая бабочка.",
+   "category": "sparkles_stars",
+   "intents": [
+    "dreamy",
+    "aesthetic",
+    "lightness",
+    "transformation"
+   ],
+   "best_use": "Мечтательное настроение, весна, лёгкость, перемены.",
+   "avoid_when": "Агрессивные и деловые темы.",
+   "example": "Всё будет легко {e}",
+   "tone": "decor"
   },
   {
    "n": 49,
    "id": "5411611771658085309",
    "fallback": "🗡",
    "name_ru": "Зелёный световой меч",
-   "best_use": "Фандом «Звёздных войн»",
-   "tone": null,
-   "category": null
+   "visual": "Зелёный световой меч (Звёздные войны).",
+   "category": "characters_fandom",
+   "intents": [
+    "fandom_scifi",
+    "light_side",
+    "fight",
+    "geek"
+   ],
+   "best_use": "Фандом «Звёздных войн», светлая сторона, шуточная дуэль, «да пребудет с тобой».",
+   "avoid_when": "Не связанные с фандомом темы.",
+   "example": "Да пребудет с тобой сила {e}",
+   "tone": null
   },
   {
    "n": 50,
    "id": "5411600755066968790",
    "fallback": "🗡",
    "name_ru": "Красный световой меч",
-   "best_use": "Тёмная сторона",
-   "tone": null,
-   "category": null
+   "visual": "Красный световой меч (Звёздные войны).",
+   "category": "characters_fandom",
+   "intents": [
+    "fandom_scifi",
+    "dark_side",
+    "rivalry",
+    "geek"
+   ],
+   "best_use": "Тёмная сторона, шуточная угроза, соперничество в стиле ситхов.",
+   "avoid_when": "Всерьёз агрессивные ситуации.",
+   "example": "Переходи на тёмную сторону {e}",
+   "tone": null
   },
   {
    "n": 51,
    "id": "5413595874750148652",
    "fallback": "💬",
    "name_ru": "Красные речевые облачка",
-   "best_use": "Приглашение к обсуждению",
-   "tone": "functional",
-   "category": null
+   "visual": "Два красных контурных облачка диалога с линиями текста.",
+   "category": "icons_objects",
+   "intents": [
+    "chat",
+    "comments",
+    "discussion"
+   ],
+   "best_use": "Приглашение к обсуждению, «пишите в комментариях», упоминание чата.",
+   "avoid_when": "Когда не нужен ответ.",
+   "example": "{e} Что думаете? Пишите в комментариях",
+   "tone": "functional"
   },
   {
    "n": 52,
    "id": "5411431249887670112",
    "fallback": "📍",
    "name_ru": "Красная метка на карте",
-   "best_use": "Конкретная точка на карте",
-   "tone": "functional",
-   "category": null
+   "visual": "Красный маркер над синей складкой карты.",
+   "category": "icons_objects",
+   "intents": [
+    "location",
+    "map",
+    "travel",
+    "route"
+   ],
+   "best_use": "Конкретная точка на карте, маршрут, «мы тут», направление поездки.",
+   "avoid_when": "Эстетичные подписи — для них мягче №15.",
+   "example": "{e} Встречаемся у вокзала",
+   "tone": "functional"
   },
   {
    "n": 53,
    "id": "5413525682099627661",
    "fallback": "💔",
    "name_ru": "Chanel, золотой круг",
-   "best_use": "Упоминание Chanel",
-   "tone": null,
-   "category": null
+   "visual": "Золотые переплетённые буквы CC на чёрном круге с тонким ободком.",
+   "category": "social_logos",
+   "intents": [
+    "luxury",
+    "fashion",
+    "brand",
+    "elegance"
+   ],
+   "best_use": "Упоминание Chanel, стильный образ, люксовая эстетика.",
+   "avoid_when": "Темы без связи с модой.",
+   "example": "Сегодня в стиле Chanel {e}",
+   "tone": null
   },
   {
    "n": 54,
    "id": "5413787855493311811",
    "fallback": "👕",
    "name_ru": "Louis Vuitton",
-   "best_use": "Упоминание Louis Vuitton",
-   "tone": null,
-   "category": null
+   "visual": "Белая монограмма LV на тёмном фоне.",
+   "category": "social_logos",
+   "intents": [
+    "luxury",
+    "fashion",
+    "brand"
+   ],
+   "best_use": "Упоминание Louis Vuitton, люкс, «дорого-богато».",
+   "avoid_when": "Серьёзные деловые темы без связи с модой.",
+   "example": "Новая сумка от {e}",
+   "tone": null
   },
   {
    "n": 55,
    "id": "5411133449740262948",
    "fallback": "👕",
    "name_ru": "Chanel, белый монохром",
-   "best_use": "Минималистичный Chanel",
-   "tone": null,
-   "category": null
+   "visual": "Белые переплетённые буквы CC на тёмном фоне.",
+   "category": "social_logos",
+   "intents": [
+    "luxury",
+    "fashion",
+    "brand",
+    "minimal"
+   ],
+   "best_use": "Минималистичный Chanel, строгая люксовая подпись.",
+   "avoid_when": "Темы без связи с модой.",
+   "example": "Подпись в стиле {e}",
+   "tone": null
   },
   {
    "n": 56,
    "id": "5460785663978810377",
    "fallback": "🤩",
    "name_ru": "Тянущиеся руки",
-   "best_use": "Близость",
-   "tone": null,
-   "category": null
+   "visual": "Две руки с тонкими пальцами тянутся друг к другу, почти касаясь.",
+   "category": "hands",
+   "intents": [
+    "tenderness",
+    "connection",
+    "romantic",
+    "delicate"
+   ],
+   "best_use": "Близость, нежность, «давай встретимся», тихий романтичный жест.",
+   "avoid_when": "Грубые шутки.",
+   "example": "Я тянусь к тебе {e}",
+   "tone": null
   },
   {
    "n": 57,
    "id": "5467826000140216585",
    "fallback": "😁",
    "name_ru": "Смеющийся пёс",
-   "best_use": "Хохот",
-   "tone": null,
-   "category": null
+   "visual": "Рыжий пёс с закрытыми глазами и широко открытым ртом — хохочет.",
+   "category": "animals_memes",
+   "intents": [
+    "laughter",
+    "joy",
+    "fun"
+   ],
+   "best_use": "Хохот, «ржу», весёлая реакция на шутку.",
+   "avoid_when": "Серьёзные и печальные темы.",
+   "example": "Я не могу, это так смешно {e}",
+   "tone": null
   },
   {
    "n": 58,
    "id": "5469994692336723547",
    "fallback": "☺️",
    "name_ru": "Зверёк с поднятыми руками",
-   "best_use": "Радость",
-   "tone": null,
-   "category": null
+   "visual": "Маленький пушистый зверёк с поднятыми лапками, словно ликует или танцует.",
+   "category": "memes",
+   "intents": [
+    "cheering",
+    "joy",
+    "dancing",
+    "celebration"
+   ],
+   "best_use": "Радость, «ура», праздник, танец.",
+   "avoid_when": "Грустные темы.",
+   "example": "Ура, пятница! {e}",
+   "tone": null
   },
   {
    "n": 59,
    "id": "5469997728878603330",
    "fallback": "🐰",
    "name_ru": "Коричневый кролик (силуэт)",
-   "best_use": "Милота",
-   "tone": null,
-   "category": null
+   "visual": "Коричневая мордочка животного, похожего на кролика, с вырезанным контуром.",
+   "category": "animals_memes",
+   "intents": [
+    "cute",
+    "cozy",
+    "deadpan"
+   ],
+   "best_use": "Милота, уют, спокойная реакция.",
+   "avoid_when": "Эмоциональные ситуации.",
+   "example": "Ем морковку, не мешай {e}",
+   "tone": null
   },
   {
    "n": 60,
    "id": "5469977293424205956",
    "fallback": "😫",
    "name_ru": "Усталый серый кот",
-   "best_use": "Усталость",
-   "tone": "sad",
-   "category": null
+   "visual": "Размытая серая кошачья мордочка с прищуренными глазами — изображает усталость или недовольство.",
+   "category": "memes",
+   "intents": [
+    "sleepy_tired",
+    "annoyed",
+    "stress",
+    "overwhelmed"
+   ],
+   "best_use": "Усталость, «не могу», раздражение, перегруз.",
+   "avoid_when": "Радостные и торжественные моменты.",
+   "example": "Понедельник снова наступил {e}",
+   "tone": "sad"
   },
   {
    "n": 61,
    "id": "5469747074587207219",
    "fallback": "🚶‍♂️",
    "name_ru": "Мультяшный человечек уходит",
-   "best_use": "«Ухожу»",
-   "tone": null,
-   "category": null
+   "visual": "Мультяшный мужчина в тёмно-зелёном пальто сутулится и уходит.",
+   "category": "characters_fandom",
+   "intents": [
+    "leaving",
+    "irony",
+    "exit",
+    "bye"
+   ],
+   "best_use": "«Ухожу», «я пошёл», демонстративный выход из разговора.",
+   "avoid_when": "Тёплое прощание: он звучит иронично.",
+   "example": "Ладно, я пошёл {e}",
+   "tone": null
   },
   {
    "n": 62,
    "id": "5470079333257224410",
    "fallback": "😼",
    "name_ru": "Спокойный серый кот",
-   "best_use": "«Я всё знаю»",
-   "tone": "funny_ironic",
-   "category": null
+   "visual": "Серый кот сидит в комнате, самодовольное спокойное выражение.",
+   "category": "memes",
+   "intents": [
+    "smug",
+    "calm",
+    "deadpan",
+    "unbothered"
+   ],
+   "best_use": "«Я всё знаю», самодовольное спокойствие, ироничная невозмутимость.",
+   "avoid_when": "Сочувствие, срочные вопросы.",
+   "example": "Я предупреждала {e}",
+   "tone": "funny_ironic"
   },
   {
    "n": 63,
    "id": "5224181713848019823",
    "fallback": "✨",
    "name_ru": "Большая золотая звезда со вспышкой",
-   "best_use": "Главный акцент",
-   "tone": "decor",
-   "category": null
+   "visual": "Крупная золотая звезда, вокруг неё расходятся золотые искры.",
+   "category": "sparkles_stars",
+   "intents": [
+    "celebration",
+    "highlight",
+    "praise",
+    "magic"
+   ],
+   "best_use": "Главный акцент, «лучше всех», праздник, важный пункт.",
+   "avoid_when": "Мелкий декор: для него есть №17, №67.",
+   "example": "Главная новость {e}",
+   "tone": "decor"
   },
   {
    "n": 64,
    "id": "5224478319994514987",
    "fallback": "✨",
    "name_ru": "Золотая звезда с пылью",
-   "best_use": "Загадать желание",
-   "tone": "decor",
-   "category": null
+   "visual": "Золотая звезда, вокруг рассыпана золотая пыль.",
+   "category": "sparkles_stars",
+   "intents": [
+    "magic",
+    "wish",
+    "sparkle",
+    "dreamy"
+   ],
+   "best_use": "Загадать желание, волшебство, мягкий праздничный акцент.",
+   "avoid_when": "Грустные и деловые темы.",
+   "example": "Загадай желание {e}",
+   "tone": "decor"
   },
   {
    "n": 65,
    "id": "5224382211511331609",
    "fallback": "🤩",
    "name_ru": "Два туза пик",
-   "best_use": "Удача",
-   "tone": null,
-   "category": null
+   "visual": "Две игральные карты — тузы пик.",
+   "category": "icons_objects",
+   "intents": [
+    "luck",
+    "gamble",
+    "mystery",
+    "game"
+   ],
+   "best_use": "Удача, «козырь в рукаве», карточные игры, судьба, азарт.",
+   "avoid_when": "Темы без игры или риска.",
+   "example": "У меня есть козырь {e}",
+   "tone": null
   },
   {
    "n": 66,
    "id": "5226574856740446057",
    "fallback": "🙏",
    "name_ru": "Сложенные руки в сердечках",
-   "best_use": "Благодарность",
-   "tone": "warm",
-   "category": null
+   "visual": "Молитвенно сложенные ладони в окружении белых сердечек.",
+   "category": "hands",
+   "intents": [
+    "gratitude",
+    "love",
+    "plea",
+    "blessing"
+   ],
+   "best_use": "Благодарность, «пожалуйста», тёплая просьба, пожелание добра.",
+   "avoid_when": "Резкие, саркастичные ответы.",
+   "example": "Спасибо тебе огромное {e}",
+   "tone": "warm"
   },
   {
    "n": 67,
    "id": "5224323233020422096",
    "fallback": "🌟",
    "name_ru": "Рассыпанные мелкие звёздочки",
-   "best_use": "Лёгкий фоновый декор",
-   "tone": "decor",
-   "category": null
+   "visual": "Мелкие бежево-золотые звёзды, разбросанные по пространству.",
+   "category": "sparkles_stars",
+   "intents": [
+    "decor",
+    "subtle",
+    "aesthetic"
+   ],
+   "best_use": "Лёгкий фоновый декор, оформление абзаца или подписи.",
+   "avoid_when": "Основная эмоция сообщения.",
+   "example": "Спокойной ночи {e}",
+   "tone": "decor"
   },
   {
    "n": 68,
    "id": "5224245932199028676",
    "fallback": "🐈",
    "name_ru": "Белый котёнок мяукает",
-   "best_use": "Милая просьба внимания",
-   "tone": "cute",
-   "category": null
+   "visual": "Крошечный белый котёнок с открытым ртом, мяукает.",
+   "category": "animals_memes",
+   "intents": [
+    "cute",
+    "plea",
+    "attention",
+    "cry"
+   ],
+   "best_use": "Милая просьба внимания, «мяу», «помоги», трогательный плач.",
+   "avoid_when": "Серьёзные и официальные темы.",
+   "example": "Мяу, а где мой ужин? {e}",
+   "tone": "cute"
   },
   {
    "n": 69,
    "id": "5226960961415457708",
    "fallback": "🌟",
    "name_ru": "Череп",
-   "best_use": "«Я умер от смеха»",
-   "tone": null,
-   "category": null
+   "visual": "Реалистичный костяной череп.",
+   "category": "icons_objects",
+   "intents": [
+    "death_humor",
+    "laughter",
+    "spooky",
+    "halloween"
+   ],
+   "best_use": "«Я умер от смеха», мрачный юмор, Хэллоуин, memento mori.",
+   "avoid_when": "Разговоры о настоящих утратах, болезнях и смерти.",
+   "example": "Я не могу, я умерла {e}",
+   "tone": null
   }
  ]
 }
