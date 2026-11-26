@@ -29,7 +29,7 @@ const firstLine = (t, n = 100) => { const s = String(t || "").split("\n")[0].rep
 
 /** Задача доски → строка таймлайна. */
 export const STUCK_DAYS = 7; // в работе дольше — «застряла»: доска толкает, а не ждёт
-export const item = (n) => ({ id: n.id, task_no: n.task_no ?? null, title: firstLine(n.text), status: n.status, assignee: n.assignee ?? null, author: n.author, role: n.role ?? null, human: !!n.human, due: n.due ?? null, level: n.level ?? null, expect: n.expect ?? null, metric: n.metric ?? null, estimate: n.estimate ?? null, returns: n.returns || 0, created_at: n.created_at, updated_at: n.updated_at, replies: n.replies || 0 });
+export const item = (n) => ({ id: n.id, task_no: n.task_no ?? null, title: firstLine(n.text), status: n.status, assignee: n.assignee ?? null, author: n.author, role: n.role ?? null, human: !!n.human, due: n.due ?? null, start: n.start ?? null, level: n.level ?? null, expect: n.expect ?? null, metric: n.metric ?? null, estimate: n.estimate ?? null, returns: n.returns || 0, created_at: n.created_at, updated_at: n.updated_at, replies: n.replies || 0 });
 
 /**
  * Корзины таймлайна по задачам доски (kind=task, не в архиве). Открытые: просрочено (due < сегодня), сейчас (status doing),

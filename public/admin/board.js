@@ -470,9 +470,10 @@
     closeMenu();
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const isNew = !task;
-    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", level: "", priority: 3, column: "backlog", assignee: "", tags: [] };
+    // у новой задачи «Кому» по умолчанию — ceo (cfg.assignee считает сервер: defaultAssignee в kanban.mjs), выбор можно сменить
+    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", start: "", level: "", priority: 3, column: "backlog", assignee: roles.has(cfg.assignee) ? cfg.assignee : "", tags: [] };
     const patch = hint?.patch || {};
-    const start = { assignee: d.assignee, level: d.level, expect: d.expect, due: d.due, metric: d.metric, estimate: d.estimate, column: d.column };
+    const start = { assignee: d.assignee, level: d.level, expect: d.expect, due: d.due, start: d.start || "", metric: d.metric, estimate: d.estimate, column: d.column };
 
     const fTitle = isNew ? h("input", { maxlength: "140", minlength: "3", placeholder: "Одно действие: что нужно сделать" }) : null;
     const fDetails = isNew ? h("textarea", { rows: "3", maxlength: "3800", placeholder: "Зачем, метрика, как проверить (необязательно)" }) : null;
@@ -500,6 +501,9 @@
       .map(([text, n]) => ({ value: shiftDay(today, n), text })).filter((o) => o.value);
     const fDueChips = chipPick({ label: "Срок проверки", toggle: true, value: fDue.value, options: dueOptions, onchange: (v) => { fDue.value = v; } });
     fDue.addEventListener("input", () => { fDueChips.value = fDue.value; });
+    // начало работы (необязательно): до этого дня задача не будит исполнителя; пусто — будит сразу, как раньше
+    const fStart = h("input", { type: "date", class: "kb-date", "aria-label": "Начало работы" });
+    fStart.value = patch.start ?? (d.start || "");
     const fTags = isNew ? tagInput({ suggest: popularTags() }) : null;
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;
@@ -521,6 +525,7 @@
       fldGroup("Приоритет", fPrio.el),
       fldGroup("Колонка", fCol.el),
       fldGroup("Срок проверки", h("div", { class: "kb-chiprow" }, fDueChips.el, fDue)),
+      fld("Начало работы (необязательно)", fStart, h("small", { class: "kb-hint-n" }, "До этого дня задача не будит исполнителя")),
       isNew ? fldGroup("Теги", fTags.el) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "kb-chips" }, d.tags.map((t) => h("span", { class: "kb-tg ro-tg" }, `#${t}`)))) : null),
       fld("Метрика · база · цель", fMetric),
       fldGroup("Оценка", h("div", { class: "kb-chiprow" }, estChips.el, fEst)),
@@ -538,6 +543,7 @@
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
       role ? h("span", { class: "tc kb-chip" }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
+      d.start && d.start > today ? h("span", { class: "kb-st mute", title: "До этого дня задача не будит исполнителя" }, `начало ${d.start}`) : null,
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;
     const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
@@ -577,18 +583,19 @@
       const who = fWho.value;
       if (isNew && fTitle.value.trim().length < 3) { err.textContent = "Напиши, что нужно сделать (не короче трёх букв)."; fTitle.focus(); return; }
       if (!who) { err.textContent = "Выбери, кому: на этой доске у каждой задачи есть адресат"; frm.querySelector(".kb-plan")?.setAttribute("open", ""); fWho.focus(); return; }
+      if (fStart.value && fDue.value && fStart.value > fDue.value) { err.textContent = "Начало работы позже срока проверки: сдвинь срок или начало"; frm.querySelector(".kb-plan")?.setAttribute("open", ""); fStart.focus(); return; }
       save.disabled = true;
       try {
         const col = cols.find((c) => c.id === fCol.value);
         if (isNew) {
           const data = await enqueue(async () => {
-            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value || null }));
+            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, start: fStart.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value || null }));
             if (col && col.id !== "backlog") await moveTo({ id: r.id, status: "open", column: "backlog" }, col.id, true);
             return r;
           });
           toast(`Создана ${lblOf(data)}`);
         } else {
-          const next = { assignee: who, level: fPrio.value, expect: fExpect.value.trim(), due: fDue.value, metric: fMetric.value.trim(), estimate: fEst.value.trim() };
+          const next = { assignee: who, level: fPrio.value, expect: fExpect.value.trim(), due: fDue.value, start: fStart.value, metric: fMetric.value.trim(), estimate: fEst.value.trim() };
           const was = { ...start, level: baseLevel };
           const body = {};
           for (const [k, v] of Object.entries(next)) if (v !== (was[k] ?? "")) body[k] = v;

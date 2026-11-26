@@ -444,3 +444,24 @@ test('присутствие владельца: POST /api/team/presence отм�
   await env.DB.prepare("UPDATE team_roles SET state = 'fired' WHERE id = 'admin'").run();
   assert.equal((await touchOwner(env)).ok, false, 'без действующего владельца отмечать некого');
 });
+
+test('начало работы (start): хранится у задачи, не позже срока и не дальше 60 дней, правка плана меняет и убирает его и говорит, что поменялось', { skip }, async () => {
+  const env = await freshEnv();
+  const t = await post(env, { text: 'с началом через два дня', kind: 'task', start: day(2) });
+  assert.equal(t.start, day(2), 'start в ответе и в базе');
+  const plain = await post(env, { text: 'без начала', kind: 'task' });
+  assert.equal(plain.start, null, 'необязательное поле: без него — null');
+  const late = await createNote(env, { board: 'admin', actor_id: 'director', text: 'начало позже срока', kind: 'task', assignee: 'marketer', due: FUTURE, start: day(7), expect: 'готово', metric: 'м · 1 · 2', estimate: '1' }, DIRECTOR);
+  assert.deepEqual([late.status, /позже срока проверки/.test(late.body.error)], [400, true]);
+  const far = await createNote(env, { board: 'admin', actor_id: 'director', text: 'Тёме через сто дней', kind: 'task', assignee: 'admin', start: day(100), expect: 'готово' }, DIRECTOR);
+  assert.deepEqual([far.status, /дальше 60 дней/.test(far.body.error)], [400, true], 'горизонт тот же, что у срока, и у задач Тёме без срока');
+  const junk = await createNote(env, { board: 'admin', actor_id: 'director', text: 'мусор в дате', kind: 'task', assignee: 'marketer', due: FUTURE, start: 'завтра', expect: 'готово', metric: 'м · 1 · 2', estimate: '1' }, DIRECTOR);
+  assert.deepEqual([junk.status, /start — начало работы/.test(junk.body.error)], [400, true]);
+  const moved = await setPlan(env, t.id, { board: 'admin', actor_id: 'director', start: day(0), due: FUTURE, expect: 'готово' });
+  assert.equal(moved.status, 200, moved.body.error);
+  assert.deepEqual([moved.body.note.start, moved.body.changed], [day(0), ['start']], 'форма шлёт весь план, а поменялось только начало');
+  const cleared = await setPlan(env, t.id, { board: 'admin', actor_id: 'director', start: '' });
+  assert.deepEqual([cleared.body.note.start, cleared.body.changed], [null, ['start']], 'пустая строка убирает начало');
+  assert.equal((await setPlan(env, t.id, { board: 'admin', actor_id: 'director', start: FUTURE2 })).status, 400, 'правка не может увести начало за срок');
+  assert.deepEqual((await setPlan(env, plain.id, { board: 'admin', actor_id: 'director', due: FUTURE })).body.changed, [], 'ничего не поменялось — пустой список');
+});

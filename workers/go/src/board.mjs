@@ -36,7 +36,10 @@ export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_not
   // Номер задачи (#384, решение Тёмы в #383): свой сквозной ряд №1, №2, … у задач доски, отдельный от id (id общий с ответами и
   // заметками — между соседними задачами были «дыры»). Выдаётся при создании задачи как MAX+1 по доске, не меняется и не
   // переиспользуется (задачи не удаляются — только архив); старые задачи нумерует backfillTaskNo по created_at, id.
-  "task_no INTEGER"];
+  "task_no INTEGER",
+  // Начало работы (решение Тёмы 26.11.2026): необязательная дата ГГГГ-ММ-ДД (день по Вене). До неё задача не будит исполнителя,
+  // в сам день её будит обход будильника (wake.mjs → sweep, событие task_started)
+  "start TEXT"];
 /** Индексы на поздних колонках доски (schema.mjs → LATE_INDEXES, после ALTER): номер задачи уникален на доске, по нему же — MAX+1 и поиск задачи по №. */
 export const BOARD_LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS board_notes_task_no ON board_notes (board, task_no)"];
 /** Бэкфилл номеров: задачи без task_no (до #384 — все, включая архив, скрытые и задачи-ответы) получают номера после MAX своей
@@ -129,13 +132,17 @@ export function validate(input, board = "public") {
   // поля плана (только у задач): кому, срок проверки, уровень для Тёмы, «готово, когда», метрика
   const plan = planFields(input);
   if (!plan.ok) return plan;
-  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, level: null, expect: null, metric: null, estimate: null }) } };
+  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, start: null, level: null, expect: null, metric: null, estimate: null }) } };
 }
 /** Задача без срока, ожидания и метрики не создаётся (решение Тёмы 23.11.2026: доска должна толкать на продуктивность).
  *  Работнику: due не раньше сегодня и не дальше MAX_DUE_DAYS, expect и metric обязательны. Тёме: expect обязателен (level — уровень срочности). */
 export const MAX_DUE_DAYS = 60;
 export function planNeeds(note, targetKind, today = new Date().toISOString().slice(0, 10)) {
   if (!note.expect) return "У задачи нужно «ГОТОВО, КОГДА» (expect): что увидит тот, кто проверяет";
+  // начало работы необязательно, но не позже срока проверки и не дальше того же горизонта, что у срока
+  if (note.start && note.due && note.start > note.due) return `Начало работы ${note.start} позже срока проверки ${note.due} — сдвиньте срок или начало`;
+  const horizon = new Date(Date.parse(today) + MAX_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  if (note.start && note.start > horizon) return `Начало работы дальше ${MAX_DUE_DAYS} дней (${note.start}) — не дальше ${horizon}`;
   if (targetKind === "owner") return null;
   if (!note.due) return `У задачи нужен срок проверки (due, ГГГГ-ММ-ДД, не дальше ${MAX_DUE_DAYS} дней): без срока задача не ставится`;
   if (note.due < today) return `Срок проверки ${note.due} уже прошёл — поставьте дату не раньше ${today}`;
@@ -150,6 +157,7 @@ export function planFields(input) {
   const f = {};
   if (input?.assignee !== undefined) { const a = String(input.assignee ?? "").trim().toLowerCase(); if (a && !ROLE_ID_RE.test(a)) return bad("assignee — id роли из команды (например director, marketer, admin)"); f.assignee = a || null; }
   if (input?.due !== undefined) { const d = dueOf(input.due); if (d === undefined) return bad("due — дата проверки в виде ГГГГ-ММ-ДД"); f.due = d; }
+  if (input?.start !== undefined) { const d = dueOf(input.start); if (d === undefined) return bad("start — начало работы в виде ГГГГ-ММ-ДД (до этого дня задача не будит исполнителя)"); f.start = d; }
   if (input?.level !== undefined) { const l = String(input.level ?? "").trim().toLowerCase(); if (l && !LEVELS.includes(l)) return bad(`level — ${LEVELS.join(", ")} (срочно, на неделе, обычная, когда-нибудь)`); f.level = l || null; }
   if (input?.expect !== undefined) { const e = cleanLine(input.expect, PLAN_LIMITS.expect); f.expect = e || null; }
   if (input?.metric !== undefined) { const m = cleanLine(input.metric, PLAN_LIMITS.metric); f.metric = m || null; }
@@ -188,7 +196,7 @@ const shape = (r) => ({
   tags: r.tags ? r.tags.split(",").filter(Boolean) : [], source: r.source, created_at: r.created_at, updated_at: r.updated_at,
   ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0, task_no: r.task_no ?? null,
   assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
-  role: r.role ?? null, human: !!r.human, due: r.due ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0, estimate: r.estimate ?? null,
+  role: r.role ?? null, human: !!r.human, due: r.due ?? null, start: r.start ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0, estimate: r.estimate ?? null,
   archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
 const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
@@ -362,9 +370,9 @@ export async function createNote(env, input, client) {
   }
   const at = iso(now);
   // номер задачи — MAX+1 по доске в том же INSERT (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет
-  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, task_no) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END)")
+  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, task_no) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END)")
     .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at,
-      actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null, note.estimate ?? null).run();
+      actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null).run();
   const id = r.meta?.last_row_id;
   if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
   return { status: 201, body: { note: await getNote(env, id) } };
@@ -417,7 +425,7 @@ export async function setStatus(env, id, body, client) {
   return { status: 200, body: { note: await getNote(env, id), from } };
 }
 
-/** План задачи: исполнитель, срок проверки, уровень, «готово, когда», метрика. Меняют владелец, тимлид, ceo и автор задачи. */
+/** План задачи: исполнитель, срок проверки, начало работы, уровень, «готово, когда», метрика. Меняют владелец, тимлид, ceo и автор задачи. */
 export async function setPlan(env, id, body) {
   const cur = await env.DB.prepare("SELECT id, board, kind, hidden, role, assignee FROM board_notes WHERE id = ?").bind(id).first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
@@ -437,16 +445,18 @@ export async function setPlan(env, id, body) {
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
   // итоговый план после правки не должен потерять срок, ожидание и метрику
-  const full = await env.DB.prepare("SELECT assignee, due, level, expect, metric, estimate FROM board_notes WHERE id = ?").bind(id).first();
+  const full = await env.DB.prepare("SELECT assignee, due, start, level, expect, metric, estimate FROM board_notes WHERE id = ?").bind(id).first();
   const merged = { ...full, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) };
   const targetKind = merged.assignee ? (await getRole(env, merged.assignee))?.kind : null;
   if (targetKind) { const need = planNeeds(merged, targetKind); if (need) return { status: 400, body: { error: need } }; }
   const sets = [], args = [];
-  for (const k of ["assignee", "due", "level", "expect", "metric", "estimate"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
-  if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, level, expect, metric или estimate" } };
+  for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
+  if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, start, level, expect, metric или estimate" } };
   sets.push("updated_at = ?"); args.push(iso(Date.now()));
   await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
-  return { status: 200, body: { note: await getNote(env, id) } };
+  // какие поля правка на самом деле поменяла (форма шлёт весь план): будильнику — чтобы перенос начала работы будил один раз
+  const changed = Object.keys(f).filter((k) => f[k] !== undefined && (f[k] ?? null) !== (full?.[k] ?? null));
+  return { status: 200, body: { note: await getNote(env, id), changed } };
 }
 
 /** Роль вызывающего: actor_id (id роли). Входа по подписи (старые именованные токены MCP) больше нет. */

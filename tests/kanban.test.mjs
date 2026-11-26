@@ -129,7 +129,7 @@ test('карточка задачи, поставленной в треде: о�
   assert.deepEqual([k.columns[0].cards[0].from, k.columns[0].cards[0].parent], ['директор', 110]);
   assert.equal(k.columns[0].cards[1].from, 'Тёма', 'без подписи — имя роли автора');
   const html = kanbanInner({ k, roles: ROLES });
-  assert.ok(html.includes('<span class="kb-by">от</span><span class="tc kb-chip"><span class="av xs"') && html.includes('<span class="tc-n">директор</span></span></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
+  assert.ok(html.includes('<span class="kb-by">от</span><a class="tc kb-chip" href="/admin/dashboard?view=staff&amp;role=director#og-panel"') && html.includes('<span class="tc-n">директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
   assert.equal(html.split('>по #').length - 1, 1, 'у корневой задачи ссылки на тред нет');
 });
 
@@ -145,7 +145,7 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('data-who="marketer"') && html.includes('class="av xs"'), 'чипы исполнителей с аватаркой отдела');
   assert.ok(/<summary class="tc kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*"><span class="av xs"[^>]*>[^<]*<\/span><span class="tc-n">маркетолог<\/span><\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('class="av xs" style="--c:#8b949e"'), 'роль без отдела — нейтральная плитка (цвета по отделам — в tests/tchip.test.mjs)');
-  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><span class="tc kb-chip"><span class="av xs"') && html.includes('директор</span></span></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" href="/admin/dashboard?view=staff&amp;role=director#og-panel" draggable="false" title="директор · карточка роли в «Штате»"><span class="av xs"') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
@@ -545,13 +545,15 @@ test('плашка «от кого»: цвет отдела роли автор�
   const dir = task({ author: 'директор', role: 'director' }), mail = task({ author: 'письмо', role: null, human: true, assignee: 'admin' }), site = task({ author: 'сайт', role: null, human: false });
   const R = ROLES.map((r) => (r.id === 'director' ? { ...r, dept: 'hq' } : r));
   const all = kanbanInner({ k: kanban([dir, mail, site], { now: NOW, roles: R, scope: 'all' }), roles: R });
-  const bySite = all.match(/<span class="kb-from" title="Поставил: сайт">.*?сайт<\/span><\/span>/)?.[0] || '';
-  const byDir = all.match(/<span class="kb-from" title="Поставил: директор">.*?директор<\/span><\/span>/)?.[0] || '';
-  const byMail = all.match(/<span class="kb-from" title="Поставил человек: письмо">.*?письмо<\/span><\/span>/)?.[0] || '';
+  const bySite = all.match(/<span class="kb-from" title="Поставил: сайт">.*?сайт<\/span><\/span><\/span>/)?.[0] || '';
+  const byDir = all.match(/<span class="kb-from" title="Поставил: директор">.*?директор<\/span><\/a><\/span>/)?.[0] || '';
+  const byMail = all.match(/<span class="kb-from" title="Поставил человек: письмо">.*?письмо<\/span><\/span><\/span>/)?.[0] || '';
   assert.ok(byDir.includes('<span class="av xs" style="--c:#c9d1e0"') && byDir.includes('>Д</span><span class="tc-n">директор') && !byDir.includes('#8b949e'), 'у роли — цвет её отдела (Штаб) и буква имени');
   assert.ok(byMail.includes('class="av xs top"') && byMail.includes('>Т</span><span class="tc-n">письмо'), 'человек без роли — Тёма: чёрная плитка, как в треде');
   assert.ok(bySite.includes('<span class="av xs" style="--c:#8b949e"') && bySite.includes('>С</span><span class="tc-n">сайт'), 'без роли и не человек — серая плашка');
   assert.ok(!/<span class="kb-from"[^>]*>[^]*?<summary/.test(byDir), 'плашка автора — не кнопка смены исполнителя');
+  assert.ok(byDir.includes('<a class="tc kb-chip" href="/admin/dashboard?view=staff&amp;role=director#og-panel" draggable="false"'), 'роль из «Штата» — чип ссылкой на её карточку');
+  assert.ok(!bySite.includes('<a ') && !byMail.includes('<a '), 'автор без роли в «Штате» (сайт, письмо) — чип без ссылки: карточки нет');
   const me = kanbanInner({ k: kanban([task({ assignee: 'admin' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(me.includes('class="kb-from"') && !me.includes('class="kb-to"'), 'в «Мне» плашка автора есть, стрелки без исполнителя нет');
 });
@@ -571,4 +573,42 @@ test('срок новой задачи по умолчанию — завтра:
   assert.ok(body.includes(`value="${tomorrowOf(today)}"`) && body.includes(`&quot;tomorrow&quot;:&quot;${tomorrowOf(today)}&quot;`), 'страница доски: дата завтра по «сегодня» доски, в форме и в настройках');
   const js = (await import('node:fs')).readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due)'), 'у новой задачи окно подставляет завтра, у существующей — её срок');
+});
+
+test('новая задача: «Кому» по умолчанию — ceo, в форме без скриптов и в окне; нет ceo (расстались, «в плане») — выбор пустой', async () => {
+  const { defaultAssignee } = await import('../functions/_lib/kanban.mjs');
+  const R = [...ROLES, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'active' }];
+  assert.equal(defaultAssignee(R), 'strateg');
+  assert.equal(defaultAssignee(ROLES), '', 'ceo нет — пусто');
+  assert.equal(defaultAssignee(R.map((r) => (r.kind === 'ceo' ? { ...r, state: 'fired' } : r))), '', 'с ceo расстались — пусто');
+  assert.equal(defaultAssignee(R.map((r) => (r.kind === 'ceo' ? { ...r, state: 'planned' } : r))), '', 'ceo «в плане» — задачу не поставить, пусто');
+  const f = newTaskForm({ roles: R });
+  assert.ok(f.includes('<option value="strateg" selected>Стратег</option>') && !f.includes('выбери исполнителя'), 'форма без скриптов: ceo выбран, пустого выбора нет');
+  assert.ok(f.includes('<option value="admin">Тёма</option>') && f.includes('<option value="marketer">'), 'остальные исполнители остаются в списке');
+  assert.equal(boardConfig({ roles: R }).assignee, 'strateg', 'окну скрипта исполнитель по умолчанию приходит в настройках');
+  assert.equal(boardConfig({ roles: ROLES }).assignee, '');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('assignee: roles.has(cfg.assignee) ? cfg.assignee : ""'), 'окно «+ Задача» подставляет ceo из настроек');
+});
+
+test('начало работы: на карточке «с ДД.ММ», пока день не настал; поле в форме без скриптов, в окне и в форме плана треда; разбор формы передаёт start', async () => {
+  const k = kanban([task({ start: '2026-11-28' }), task({ start: '2026-11-23' }), task({ start: '2026-11-28', status: 'doing' })], { now: NOW, roles: ROLES });
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.equal(html.split('class="kb-badge kb-start"').length - 1, 1, 'только у открытой задачи, чей день ещё не настал');
+  assert.ok(html.includes('title="Начало работы 2026-11-28: до этого дня задача не будит исполнителя">с 28.11</span>'));
+  assert.ok(html.includes('&quot;start&quot;:&quot;2026-11-28&quot;'), 'окно задачи получает начало в данных карточки');
+  assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start"'), 'форма без скриптов — поле «Начало работы»');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('start: fStart.value || null') && js.includes('start: fStart.value, metric'), 'окно шлёт начало при создании и при правке плана');
+  assert.ok(js.includes('fStart.value > fDue.value'), 'окно не даёт поставить начало позже срока');
+  const { noteFromRequest, validate } = await import('../functions/_lib/board.mjs');
+  const req = new Request('https://daetotyoma.com/admin/dashboard', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ kind: 'task', title: 'позже', assignee: 'marketer', due: '2026-12-05', start: '2026-12-01' }).toString() });
+  const { note } = await noteFromRequest(req, new URL(req.url));
+  assert.equal(validate(note).note.start, '2026-12-01');
+  assert.match(validate({ ...note, start: '2026-12-09' }).error, /позже срока проверки/, 'та же проверка, что у воркера, до похода к нему');
+  const { boardHtml, boardTxt } = await import('../functions/_lib/board.mjs');
+  const t = task({ start: '2026-11-28', due: '2026-12-01', score: 0 });
+  const page = boardHtml({ thread: { note: t, replies: [] }, roles: ROLES, today: '2026-11-26' });
+  assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 2026-11-28</span>'), 'тред: начало в фактах и в форме плана');
+  assert.match(boardTxt({ data: { notes: [t] } }), /· начало 2026-11-28 · срок/, 'агенту в тексте доски — начало рядом со сроком');
 });

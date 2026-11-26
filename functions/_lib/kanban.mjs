@@ -9,7 +9,7 @@ import { esc } from "./html.mjs";
 import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, mentionList } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
-import { MODE_NAMES } from "../../shared/org.mjs";
+import { MODE_NAMES, ceoOf } from "../../shared/org.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
  *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
@@ -78,6 +78,9 @@ export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NA
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 /** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
 const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.state !== "planned" && r.kind !== "human") || r.id === current);
+/** Исполнитель новой задачи по умолчанию — ceo (решение Тёмы 26.11.2026: «при создании задания дефолт будет сео»): он раскладывает
+ *  задачу дальше. Нет ceo, которому можно поставить (расстались, «в плане»), — выбор пустой, как раньше. Выбор можно сменить. */
+export const defaultAssignee = (roles) => { const c = ceoOf(roles); return c && assignable(roles, null).some((r) => r.id === c.id) ? c.id : ""; };
 
 /** Исполнитель задачи как роль. У старых задач (до правила «исполнитель — id роли») он записан словом: «админ», «Admin» — такое
  *  узнаём по id или имени роли без учёта регистра; что не узнали — считается «без исполнителя» (legacy хранит слово, чтобы
@@ -158,6 +161,8 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
       id: n.id, no: taskNo(n) || null, title: titleOf(n.text), details: detailsOf(n.text), status, column: col.id, priority,
       assignee: who1.id, assignee_name: who1.id ? roleName(roles, who1.id) : "", legacy: who1.legacy, level: LEVELS.includes(n.level) ? n.level : null,
       due: n.due || null, due_text: due?.txt || "", due_cls: due?.cls || "", overdue: !!due?.late,
+      // начало работы: до этого дня задача не будит исполнителя (решение Тёмы 26.11.2026); на карточке — «с ДД.ММ», пока день не настал
+      start: n.start || null, waits: !!(n.start && n.start > today && status === "open"),
       expect: n.expect || null, metric: n.metric || null, estimate: n.estimate || null, returns: n.returns || 0, replies: n.replies || 0,
       tags: Array.isArray(n.tags) ? n.tags.slice(0, 8) : [], human: !!n.human, author: n.author || "", age_days: age,
       // от кого: подпись, которую поставил сервер по роли (чужим именем не написать); поставлена ответом в треде — номер треда
@@ -223,9 +228,12 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const chip = info
     ? tcChip(info, info.name, { tag: "summary", cls: "kb-chip", attrs: ` title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить."` })
     : `<summary class="tc bad kb-chip" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
-  // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая
+  // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая.
+  // Роль есть в «Штате» — чип ссылкой на её карточку (решение Тёмы 26.11.2026: «кликаешь на чип — открывается карточка сотрудника»)
+  const fromRole = c.from_role && (roles || []).some((r) => r.id === c.from_role) ? c.from_role : "";
+  const fromLook = lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles);
   const fromChip = c.from
-    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${tcChip(lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles), c.from, { cls: "kb-chip" })}</span>`
+    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${base}?view=staff&amp;role=${esc(encodeURIComponent(fromRole))}#og-panel" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { cls: "kb-chip" })}</span>`
     : "";
   const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
@@ -233,12 +241,12 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const arrow = (s) => { const i = COLUMNS.findIndex((x) => x.drop === s); return i < 0 || i === at ? ["", ""] : i < at ? ["← ", ""] : ["", " →"]; };
   const moves = MOVES[c.status].map((s) => { const [l, r] = arrow(s); return form(`${to}/status/${s}${back}`, `<button type="submit" class="kb-mv mv-${s}">${l}${MOVE_LABELS[s]}${r}</button>`); }).join("");
   const arch = `<details class="kb-arch"><summary class="linkbtn">в архив</summary>${form(`${to}/archive${back}`, `<label>Причина<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button>`, "kb-inline")}</details>`;
-  const task = { id: c.id, from: c.from || "", title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags, thread: c.parent || c.id, replies: c.replies, no: c.no, thread_no: c.parent ? taskNo(known?.get(c.parent)) || null : c.no };
+  const task = { id: c.id, from: c.from || "", title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", start: c.start || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags, thread: c.parent || c.id, replies: c.replies, no: c.no, thread_no: c.parent ? taskNo(known?.get(c.parent)) || null : c.no };
   return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="${label} ${esc(shownTitle)}">
 <div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></div>
 <h3 class="kb-title"${shownTitle !== c.title ? ` title="${esc(c.title)}"` : ""}>${esc(shownTitle)}</h3>
 ${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known, roles).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+<div class="kb-meta">${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.waits ? `<span class="kb-badge kb-start" title="Начало работы ${esc(c.start)}: до этого дня задача не будит исполнителя">с ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}</span>` : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
@@ -310,7 +318,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
 /** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
 export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = "" }) {
   return {
-    base, tomorrow, roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
+    base, tomorrow, assignee: defaultAssignee(roles), roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
     cols: COLUMNS.map((c) => ({ id: c.id, name: c.name, drop: c.drop, statuses: c.statuses })),
     prio: Object.fromEntries(Object.entries(PRIORITY_NAMES).map(([n, label]) => [n, { label, level: PRIORITY_LEVELS[n], color: PRIORITY_COLORS[n] }])),
     statusNames: STATUS_NAMES, kindNames: KIND_NAMES, replyKinds: REPLY_KINDS, mentions: mentionList(roles),
@@ -321,14 +329,15 @@ const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590"
 /** Форма новой задачи без скриптов: коротко (обязательно) и подробно (необязательно); исполнитель обязателен всегда. С включённым
  *  скриптом вместо неё открывается окно «+ Задача». */
 export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "" }) {
-  const who = assignable(roles, null);
+  const who = assignable(roles, null), pre = defaultAssignee(roles);
   return `<details class="card kb-new"><summary>+ Новая задача</summary>
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
 <input type="hidden" name="kind" value="task">
 <label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
 <label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
-<div class="row"><label>Кому (обязательно)<select name="assignee" required><option value="" selected disabled>выбери исполнителя</option>${who.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
+<div class="row"><label>Кому (обязательно)<select name="assignee" required>${pre ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${who.map((r) => `<option value="${esc(r.id)}"${r.id === pre ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
 <label>Срок проверки<input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}></label>
+<label>Начало работы (необязательно)<input type="date" name="start" title="До этого дня задача не будит исполнителя"></label>
 <label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
 <details class="task-fields"><summary>Для работника: готово когда, метрика, оценка (обязательно работникам)</summary>
 <label>Готово, когда<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
@@ -414,7 +423,7 @@ a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover
 .kb-now{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.kb-now .kb-save{min-height:38px}.kb-now .kb-btn{min-height:38px}
 .kb-sec{margin:0 0 14px}.kb-sec>h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}.kb-clamp{max-height:15em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}.kb-sec .ro{padding:8px 10px;border:1px dashed var(--line2);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .kb-plan{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 14px;background:var(--col)}.kb-plan[open]{padding-bottom:12px}.kb-plan>summary{font-size:13px}.kb-plan .kb-fld{margin-top:10px}
-.kb-fld{display:block;margin-bottom:12px}.kb-fld>span{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-bottom:4px}.kb-fld small{display:block;color:var(--warn);font-size:12px;margin-top:3px}.kb-fld .ro{padding:8px 10px;border:1px dashed var(--line2);border-radius:6px;color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap}
+.kb-fld{display:block;margin-bottom:12px}.kb-fld>span{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-bottom:4px}.kb-fld small{display:block;color:var(--warn);font-size:12px;margin-top:3px}.kb-fld small.kb-hint-n{color:var(--mute)}.kb-fld .ro{padding:8px 10px;border:1px dashed var(--line2);border-radius:6px;color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap}
 .kb-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.kb-err{color:#ff8d8d;font-size:13px;font-weight:600;min-height:18px;margin:0 0 8px}
 .kb-thread{border-top:1px solid var(--line);margin:14px 0 0;padding-top:12px}.kb-thread h3{margin:0 0 8px;font-size:13px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.kb-thread h3 a{font-weight:400;font-size:12px;color:var(--mute)}
 .kb-replies{list-style:none;margin:0 0 10px;padding:0}.kb-replies li{border-left:2px solid var(--line2);padding:4px 0 4px 10px;margin-bottom:8px}.kb-replies li.me{border-color:var(--accent)}.kb-replies .who{font-size:11px;color:var(--mute)}.kb-replies .txt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin-top:2px}.kb-replies .txt.clamp{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent)}.kb-replies .txt a:not(.mn-chip),.ro a:not(.mn-chip),.kb-expect a:not(.mn-chip){padding:5px 1px}.kb-replies .txt .scroll{white-space:normal;margin:6px 0}.kb-replies table{font-size:12px}.kb-thread .kb-showall{margin:0 0 10px}

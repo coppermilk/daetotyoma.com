@@ -351,3 +351,38 @@ test('sweep: копилка не «отложено» — обход ради н
   assert.deepEqual(await sweep(env(), { store, fetchFn: f, now: now + 3_600_000, roles: [...roles.values()], tasks: [] }), []);
   assert.equal(f.calls.length, 0);
 });
+
+test('начало работы: задача с start в будущем не будит исполнителя — ни при создании, ни при смене исполнителя; ответ ему — в копилку', () => {
+  const today = '2026-11-26';
+  const later = task({ assignee: 'dev', role: 'lead-site', start: '2026-11-28' });
+  assert.deepEqual(evs({ action: 'create', note: later, actor: 'lead-site', today }), [], 'поставили с началом послезавтра — тишина');
+  assert.deepEqual(evs({ action: 'create', note: { ...later, start: today }, actor: 'lead-site', today }), ['dev:task_assigned'], 'начало сегодня — будит сразу');
+  assert.deepEqual(evs({ action: 'create', note: { ...later, start: '2026-11-20' }, actor: 'lead-site', today }), ['dev:task_assigned'], 'начало в прошлом — как без него');
+  assert.deepEqual(evs({ action: 'plan', note: later, actor: 'lead-site', assigneeGiven: true, today }), [], 'сменили исполнителя у не начатой задачи — не будит');
+  assert.deepEqual(evs({ action: 'plan', note: { ...later, start: today }, actor: 'lead-site', startGiven: true, today }), ['dev:task_assigned'], 'перенесли начало на сегодня — будит сейчас');
+  assert.deepEqual(evs({ action: 'plan', note: { ...later, start: today, status: 'doing' }, actor: 'lead-site', startGiven: true, today }), [], 'уже в работе — перенос начала не будит');
+  assert.deepEqual(evs({ action: 'plan', note: { ...later, start: today }, actor: 'lead-site', today }), [], 'правка плана без переноса начала — не будит');
+  const reply = { id: 9, kind: 'note', parent_id: 7, role: 'lead-site', tags: [], level: null };
+  const held = eventsFor({ action: 'create', note: reply, root: later, actor: 'lead-site', today }, roles);
+  assert.deepEqual(held.map((e) => [e.role, e.event, !!e.hold]), [['dev', 'reply', true]], 'уточнение в треде не начатой задачи — в копилку исполнителя');
+  assert.deepEqual(evs({ action: 'create', note: { ...reply, text: 'глянь, @dev' }, root: later, actor: 'lead-site', today }), ['dev:mention', 'dev:reply'], 'явный вызов @id будит, как раньше');
+});
+
+test('sweep: в день начала работы будит исполнителя «сегодня начало работы» — один раз и только если задачу поставили раньше этого дня', async () => {
+  const now = Date.parse('2026-11-28T08:00:00Z'); // 09:00 по Вене
+  const T = (o) => ({ role: 'lead-site', assignee: 'dev', status: 'open', due: '2026-12-05', level: null, created_at: '2026-11-26T10:00:00Z', updated_at: '2026-11-26T10:00:00Z', ...o });
+  const f = fakeFetch(), store = memoryStore();
+  const tasks = [T({ id: 31, task_no: 12, start: '2026-11-28' }), T({ id: 32, start: '2026-11-29' }), T({ id: 33, start: '2026-11-28', created_at: '2026-11-28T07:00:00Z' }), T({ id: 34, start: '2026-11-28', status: 'doing' })];
+  const res = await sweep(env(), { store, fetchFn: f, now, roles: [...roles.values()], tasks });
+  assert.deepEqual(res.map((r) => `${r.role}:${r.state}`), ['dev:sent']);
+  const text = JSON.parse(f.calls[0].init.body).text;
+  assert.match(text, /сегодня начало работы по твоей задаче · №12/);
+  assert.doesNotMatch(text, /#32|#33|#34/, 'завтрашнюю, поставленную сегодня и уже взятую в работу — не трогает');
+  assert.deepEqual(await sweep(env(), { store, fetchFn: fakeFetch(), now: now + 3_600_000, roles: [...roles.values()], tasks }), [], 'через час — без повтора');
+  const st = memoryStore(); st.rows.push({ role: 'dev', event: 'task_assigned', note_id: 31, at: now - 3_600_000, state: 'sent' });
+  assert.deepEqual(await sweep(env(), { store: st, fetchFn: fakeFetch(), now, roles: [...roles.values()], tasks: tasks.slice(0, 1) }), [], 'начало перенесли на сегодня правкой — уже разбудили, второго сигнала нет');
+  const quiet = env({ WAKE_QUIET: '23-7' });
+  assert.deepEqual(await sweep(quiet, { store: memoryStore(), fetchFn: fakeFetch(), now: Date.parse('2026-11-27T22:30:00Z'), roles: [...roles.values()], tasks: tasks.slice(0, 1) }), [], '23:30 по Вене накануне — день начала ещё не настал');
+  const early = await sweep(quiet, { store: memoryStore(), fetchFn: fakeFetch(), now: Date.parse('2026-11-27T23:30:00Z'), roles: [...roles.values()], tasks: tasks.slice(0, 1) });
+  assert.deepEqual(early.map((r) => r.state), ['deferred'], 'полночь по Вене: день начала настал, но тихие часы — сигнал ждёт утра');
+});
