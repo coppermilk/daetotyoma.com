@@ -41,7 +41,8 @@ test('снимок фидов: в топе есть instagram, youtube и pinter
   for (const p of ['instagram', 'youtube', 'pinterest']) assert.ok(nets(top).has(p), `нет ${p} в ${[...nets(top)]}`);
   const pin = top.find((t) => t.item.platform === 'pinterest').item;
   assert.equal(pin.id, '1010354497683331321'); // самый свежий пин-видео (23.11.2026), его скетча в топе нет
-  assert.equal(pin.embed, ''); // без iframe Pinterest: карточка с обложкой и ссылкой
+  assert.equal(pin.embed, ''); // адрес виджета строит страница (pinEmbedUrl)
+  assert.equal(pin.video, true); // пин-видео — на «Контенте» виджет пина Pinterest (Player.astro)
   assert.equal(pin.cover, null); // в снимке картинок нет; в сборке — /images/pinterest/<id>.webp
   assert.equal(pin.views, 0); // просмотров у пинов нет — на странице их не выводим
   assert.equal(top.at(-1).item.platform, 'pinterest'); // последнее место
@@ -56,6 +57,16 @@ test('пин подклеен к скетчу из топа — отдельно
   const host = top.find((t) => t.pin);
   assert.equal(host.pin, draco.pins[0].id);
   assert.equal(titleKey(host.item.title), titleKey(draco.pins[0].title));
+});
+
+test('лучший пин — копия скетча из топа, есть пин скетча вне топа: своё место ему, ссылки у скетча нет (№157)', () => {
+  const draco = pins.boards[0].pins.filter((p) => p.title.startsWith('Драко'));
+  const other = pins.boards[0].pins.find((p) => p.id === '1010354497683331321'); // его скетча в топе нет
+  // пин Драко лучше по числу, без правила он встал бы ссылкой у скетча
+  const board = { ...pins.boards[0], pins: [{ ...draco[0], stats: { video_views: 10 ** 6 } }, { ...other, stats: { video_views: 1 } }] };
+  const top = pickTop(sketches(items), ['tiktok', 'youtube', 'instagram'], cfg, [board]);
+  assert.equal(top.find((t) => t.item.platform === 'pinterest')?.item.id, other.id);
+  assert.ok(!top.some((t) => t.pin), 'Pinterest — одно место');
 });
 
 test('полный топ: пин вытесняет последнее место сети, у которой мест больше одного', () => {

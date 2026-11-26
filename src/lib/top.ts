@@ -51,8 +51,8 @@ export const firstPublished = (s: Short): string | null =>
   [s, ...s.copies].map((c) => c.published).filter((d): d is string => !!d).sort()[0] ?? null;
 
 /**
- * Пин в формате записи топа: без плеера и без просмотров (их у пинов нет). Embed Pinterest не встаёт в кадр 9:16 без
- * полос прокрутки, поэтому на «Контенте» пин — карточка 9:16 с обложкой с сайта (cover) и ссылкой на пин (PinCard.astro).
+ * Пин в формате записи топа: без просмотров (их у пинов нет). Пин-видео (video) «Контент» показывает официальным виджетом
+ * пина в кадре ровно его размера (Player.astro, решение Тёмы 26.11), пин-картинку — карточкой 9:16 с обложкой (cover) и ссылкой (PinCard.astro).
  */
 export function pinShort(pin: Pin): Short {
   return {
@@ -72,6 +72,7 @@ export function pinShort(pin: Pin): Short {
     duration: null,
     url: pin.url || `https://www.pinterest.com/pin/${pin.id}/`,
     embed: '',
+    video: !!pin.is_video,
     cover: pin.image?.src ?? null,
     score: 0,
     also: [],
@@ -171,12 +172,17 @@ export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, 
   }
 
   // Pinterest: просмотры пинов — аналитика за 90 дней, а не за всё время, как у сетей, поэтому min_one_share к нему неприменимо.
-  // Пин выбирает choosePin (пин-видео с наибольшим числом, без цифр — самый свежий). Подклеен к скетчу, который уже в топе, — отдельного места нет: Pinterest представлен ссылкой у этого
-  // скетча. Иначе пин занимает последнее место сети, у которой мест больше одного (или свободное, если топ не полон).
+  // Пин выбирает choosePin (пин-видео с наибольшим числом, без цифр — самый свежий) среди пинов, чей скетч не в топе, и он занимает
+  // последнее место сети, у которой мест больше одного (или свободное, если топ не полон). Все пины — копии скетчей из топа —
+  // отдельного места нет: Pinterest представлен ссылкой у скетча лучшего пина.
+  // Своё место — пину, чей скетч ещё не в топе (choosePin среди них: на «Контенте» пин-видео — виджет Pinterest, решение Тёмы
+  // 26.11, №157); только если все пины — копии скетчей из топа, Pinterest — ссылкой у лучшего из них.
   if (cfg.min_one_per_network && limit > 0 && pins.some((b) => b.pins.length)) {
-    const pin = choosePin(pins);
+    const match = pinMatcher(pins, cfg.dedupe_days ?? 14);
+    const hosted = new Set(choices.map((c) => match(c.anchor.key, firstPublished(c.anchor))?.id).filter(Boolean));
+    const free = pins.map((b) => ({ ...b, pins: b.pins.filter((p) => !hosted.has(p.id)) }));
+    const pin = choosePin(free.some((b) => b.pins.length) ? free : pins);
     if (pin) {
-      const match = pinMatcher(pins, cfg.dedupe_days ?? 14);
       const host = choices.find((c) => match(c.anchor.key, firstPublished(c.anchor))?.id === pin.id);
       if (host) host.pin = pin.id;
       else if (choices.length < limit || dropLast()) {
