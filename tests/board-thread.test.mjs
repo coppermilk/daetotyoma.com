@@ -126,5 +126,30 @@ test('public/admin/mention.js: «@» в начале слова, не в адр�
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|eval\(|new Function|document\.write/.test(js), 'чужое имя не становится разметкой');
   assert.ok(/aria-activedescendant/.test(js) && /"listbox"/.test(js) && /"Escape"/.test(js) && /setRangeText/.test(js), 'список доступен с клавиатуры и читалкам, вставка — «@id »');
   const board = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
-  assert.ok(board.includes('withMentions') && board.includes('tyomaMention?.attach(text,') && board.includes('tyomaMention?.attach(fDetails,'), 'в окне задачи: чипы в ответах и подсказка в двух полях');
+  assert.ok(board.includes('function inline(') && board.includes('tyomaMention?.attach(text,') && board.includes('tyomaMention?.attach(fDetails,'), 'в окне задачи: чипы в ответах и подсказка в двух полях');
+});
+
+// ---- ссылки в окне задачи (просьба Тёмы 26.11.2026: «ссылки в тредах должны быть тапабельны») ----
+// Разбор текста в public/admin/board.js — чистая функция между маркерами; правила те же, что у linkify на странице треда.
+const tokens = (() => {
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  const src = js.slice(js.indexOf('// <tokens>'), js.indexOf('// </tokens>'));
+  return new Function(`${src}; return tokens;`)();
+})();
+const kinds = (text) => tokens(text).filter((k) => k.t !== 'text').map((k) => `${k.t}:${k.v}`);
+const rebuilt = (text) => tokens(text).map((k) => (k.t === 'text' ? k.v : k.raw)).join('');
+
+test('окно задачи: адреса, «№N», «#id» — ссылки; хвостовая пунктуация, «PR #7», адрес почты и чужие схемы — нет', () => {
+  assert.deepEqual(kinds('смотри https://a.b/c?d=1, и (https://x.y/z). ок'), ['url:https://a.b/c?d=1', 'url:https://x.y/z'], 'запятая, скобка и точка в адрес не входят');
+  assert.deepEqual(kinds('https://en.wikipedia.org/wiki/Foo_(bar)'), ['url:https://en.wikipedia.org/wiki/Foo_(bar)'], 'парная скобка — часть адреса');
+  assert.deepEqual(kinds('javascript:alert(1) data:text/html,x ftp://x.y/z https:// https:///a'), [], 'только http(s) с хостом; прочие схемы — текст');
+  assert.deepEqual(kinds('см. №121 и № 5, задача #475.'), ['no:121', 'no:5', 'id:475'], '«№ N» с пробелом тоже, «#475.» — без точки');
+  assert.deepEqual(kinds('PR #7, #8 и #9 но #10'), ['id:10'], 'номера pull request ссылками не становятся');
+  assert.deepEqual(kinds('a#12 &#39; x№5 #'), [], 'решётка внутри слова, сущность и «№» внутри слова — не ссылки');
+  assert.deepEqual(kinds('@dev, пиши a@dev.com и @Site-Lead!'), ['mention:dev', 'mention:site-lead'], 'упоминание — без адреса почты, регистр приводится');
+  for (const text of ['смотри https://a.b/c?d=1, и (https://x.y/z). ок', 'PR #7, №121, @dev.\nстрока https://at.pinterest.com/pin/1/ — конец', '']) assert.equal(rebuilt(text), text, 'текст ни теряется, ни меняется');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('target: "_blank", rel: "noopener noreferrer"') && js.includes('richText(d.details)') && js.includes('inline(d.expect)'), 'чужие адреса — в новой вкладке без opener; подробности и «готово, когда» разбираются тем же');
+  const text = js.slice(js.indexOf('// <tokens>'), js.indexOf('// ---------- тред задачи в окне'));
+  assert.ok(text.includes('function richText(') && !/innerHTML|insertAdjacentHTML|outerHTML/.test(text), 'разбор текста: чужой текст не становится разметкой (innerHTML остаётся только в обновлении доски с сервера)');
 });
