@@ -46,6 +46,50 @@ export function pinMatcher(boards: PinBoard[], dedupeDays: number): (key: string
   };
 }
 
+/** Скетч, к которому подклеен пин, и почему (поле sketch у пина в /admin/data.json и by.pinterest.match в /admin/videos.json). */
+export interface PinSketch { key: string; title: string; published: string | null; delta_days: number | null; reason: string }
+
+/**
+ * Пин → скетч по тому же правилу, что pinMatcher (название + время): для каждого скетча берётся ближайший по дате пин с тем же
+ * ключом названия в пределах dedupeDays; пин, который достался двум скетчам, остаётся у ближайшего. sketch — скетч и причина
+ * совпадения (ключ, разница в днях, окно); null — не подклеен, тогда reason говорит почему (короткое название, нет скетча с
+ * таким названием или дата дальше окна).
+ */
+export function pinSketches(
+  boards: PinBoard[],
+  sketches: { key: string; title: string; published: string | null }[],
+  dedupeDays: number,
+): Map<string, { sketch: PinSketch | null; reason: string }> {
+  const match = pinMatcher(boards, dedupeDays);
+  const best = new Map<string, PinSketch>();
+  const keys = new Map<string, { title: string; published: string | null }[]>();
+  for (const s of sketches) {
+    if (s.key.length < 4) continue;
+    keys.set(s.key, [...(keys.get(s.key) ?? []), s]);
+    const pin = match(s.key, s.published);
+    if (!pin) continue;
+    const delta = pin.created_at && s.published ? Math.round((Date.parse(pin.created_at) - Date.parse(s.published)) / DAY) : null;
+    const prev = best.get(pin.id);
+    if (prev && Math.abs(prev.delta_days ?? 0) <= Math.abs(delta ?? 0)) continue;
+    const when = delta == null ? 'дата неизвестна' : `пин ${delta >= 0 ? 'через' : 'за'} ${Math.abs(delta)} дн. от публикации скетча`;
+    best.set(pin.id, { key: s.key, title: s.title, published: s.published, delta_days: delta, reason: `название «${s.key}» + время: ${when} (окно ±${dedupeDays} дн.)` });
+  }
+  const out = new Map<string, { sketch: PinSketch | null; reason: string }>();
+  for (const pin of boards.flatMap((b) => b.pins)) {
+    const sk = best.get(pin.id);
+    if (sk) { out.set(pin.id, { sketch: sk, reason: sk.reason }); continue; }
+    const key = titleKey(pin.title || pin.description);
+    const same = keys.get(key);
+    const reason = key.length < 4 ? 'название пина короче 4 знаков — не клеится'
+      : !same ? `нет скетча с названием «${key}»`
+      : same.some((x) => !pin.created_at || !x.published || Math.abs(Date.parse(pin.created_at) - Date.parse(x.published)) <= dedupeDays * DAY)
+        ? `название «${key}» и время совпали, но к скетчу ближе по времени другой пин`
+      : `название «${key}» совпало, но время нет: пин ${pin.created_at?.slice(0, 10) ?? 'без даты'}, скетч ${same.map((x) => x.published?.slice(0, 10) ?? 'без даты').join(', ')} (окно ±${dedupeDays} дн.)`;
+    out.set(pin.id, { sketch: null, reason });
+  }
+  return out;
+}
+
 /** Самая ранняя публикация среди копий скетча — от неё подклеивается пин (как у «Постов»). */
 export const firstPublished = (s: Short): string | null =>
   [s, ...s.copies].map((c) => c.published).filter((d): d is string => !!d).sort()[0] ?? null;

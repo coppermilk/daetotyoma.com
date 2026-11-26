@@ -1,13 +1,17 @@
 import { allSketches, PLATFORM_NAMES, type Platform, type Short } from './shorts';
 import { shortLinks, sourceKey } from './golinks';
 import { subtitleForSketch, summaryOf, type SubtitleSummary } from './subtitles';
+import { loadPinterest, type Pin } from './feeds';
+import { firstPublished, pinSketches, type PinSketch } from './top';
+import { pinViews } from '../../shared/metrics.mjs';
+import platformsJson from '../../data/platforms.json';
 
 /**
  * Данные для раздела «Видео» админки и выгрузок /admin/videos.csv и /admin/videos.json: один скетч = одна строка, копии
  * в сетях собраны вместе (склейка — src/lib/shorts.ts), цифры по каждой сети и суммарно, хештеги, рубрика
  * (название, которое повторяется у нескольких выпусков, например «Если бы я учился в Хогвартсе»).
  */
-export const PLATFORM_ORDER: Platform[] = ['tiktok', 'youtube', 'instagram'];
+export const PLATFORM_ORDER: Exclude<Platform, 'pinterest'>[] = ['tiktok', 'youtube', 'instagram'];
 
 export interface PlatformStat {
   id: string;
@@ -23,6 +27,23 @@ export interface PlatformStat {
   short?: string | null;        // короткая ссылка go.daetotyoma.com на этот ролик, если воркер go её завёл
   short_clicks?: number | null; // переходов по ней
 }
+/** Пин Pinterest, подклеенный к скетчу (by.pinterest): views — видео-просмотры только при флаге PINTEREST_VIEWS (shared/metrics.mjs), иначе null. */
+export interface PinStat {
+  id: string;
+  url: string;
+  title: string;
+  views: number | null;
+  published: string | null;
+  is_video: boolean;
+  stats: Pin['stats'] | null;       // 90 дней до stats.as_of: показы, сохранения, клики, переходы, видео-просмотры
+  lifetime: Pin['lifetime'] | null; // за всё время (без видео-просмотров)
+  match: string;                    // почему пин — копия этого скетча (название + время)
+  short?: string | null;
+  short_clicks?: number | null;
+}
+/** Пин в /admin/videos.json → pins: все пины всех досок, у каждого — скетч и причина (или почему не подклеен). */
+export interface PinRow { id: string; url: string; title: string; board: string; created_at: string | null; is_video: boolean; stats: Pin['stats'] | null; lifetime: Pin['lifetime'] | null; sketch: PinSketch | null; sketch_reason: string }
+
 export interface SketchRow {
   key: string;
   title: string;                 // без хештегов
@@ -33,8 +54,8 @@ export interface SketchRow {
   year: string;
   duration: number | null;
   best: Platform;                // где больше всего просмотров
-  platforms: Platform[];
-  by: Partial<Record<Platform, PlatformStat>>;
+  platforms: Exclude<Platform, 'pinterest'>[]; // сети склейки; пин скетча — by.pinterest
+  by: Partial<Record<Exclude<Platform, 'pinterest'>, PlatformStat>> & { pinterest?: PinStat };
   views: number;
   likes: number;
   comments: number;
@@ -54,9 +75,34 @@ function mode(values: string[]): string {
 }
 
 let memo: Promise<SketchRow[]> | null = null;
+let pinMemo: Promise<{ rows: PinRow[]; bySketch: Map<string, Pin> }> | null = null;
+const DEDUPE_DAYS = platformsJson.shorts.dedupe_days ?? 14;
+const sketchId = (key: string, published: string | null) => `${key}|${published ?? ''}`;
+
+/** Пины всех досок → скетч по правилу pinMatcher (название + время, src/lib/top.ts); bySketch — пин скетча по ключу и дате. */
+export function pinRows(): Promise<{ rows: PinRow[]; bySketch: Map<string, Pin> }> {
+  pinMemo ??= allSketches().then(({ sketches }) => {
+    const boards = loadPinterest()?.boards ?? [];
+    const list = sketches.map((s) => ({ key: s.key, title: cleanTitle(s.title), published: firstPublished(s) }));
+    const match = pinSketches(boards, list, DEDUPE_DAYS);
+    const bySketch = new Map<string, Pin>();
+    const rows: PinRow[] = [];
+    const seen = new Set<string>();
+    for (const b of boards) for (const pin of b.pins) {
+      if (seen.has(pin.id)) continue;
+      seen.add(pin.id);
+      const m = match.get(pin.id);
+      if (m?.sketch) bySketch.set(sketchId(m.sketch.key, m.sketch.published), pin);
+      rows.push({ id: pin.id, url: pin.url, title: pin.title || pin.description, board: b.name, created_at: pin.created_at, is_video: !!pin.is_video,
+        stats: pin.stats ?? null, lifetime: pin.lifetime ?? null, sketch: m?.sketch ?? null, sketch_reason: m?.reason ?? '' });
+    }
+    return { rows, bySketch };
+  });
+  return pinMemo;
+}
 
 export function sketchRows(): Promise<SketchRow[]> {
-  memo ??= Promise.all([allSketches(), shortLinks()]).then(([{ sketches }, go]) => {
+  memo ??= Promise.all([allSketches(), shortLinks(), pinRows()]).then(([{ sketches }, go, pins]) => {
     const byKey = new Map<string, Short[]>();
     for (const s of sketches) if (s.key.length >= 4) byKey.set(s.key, [...(byKey.get(s.key) ?? []), s]);
     const series = new Map<string, string>();
@@ -64,11 +110,13 @@ export function sketchRows(): Promise<SketchRow[]> {
 
     return sketches.map((s): SketchRow => {
       const all = [s, ...s.copies];
-      const by: Partial<Record<Platform, PlatformStat>> = {};
+      const by: SketchRow['by'] = {};
       for (const c of all) {
-        const prev = by[c.platform];
+        if (c.platform === 'pinterest') continue; // пины в склейку не идут: пин скетча — ниже, по названию и времени
+        const net = c.platform;
+        const prev = by[net];
         if (!prev) {
-          by[c.platform] = { id: c.id, url: c.url, title: c.title, views: c.views, likes: c.likes, comments: c.comments, shares: c.shares, saved: c.saved, published: c.published, duration: c.duration };
+          by[net] = { id: c.id, url: c.url, title: c.title, views: c.views, likes: c.likes, comments: c.comments, shares: c.shares, saved: c.saved, published: c.published, duration: c.duration };
         } else { // повтор в той же сети — складываем
           prev.views += c.views;
           prev.likes = add(prev.likes, c.likes);
@@ -82,7 +130,14 @@ export function sketchRows(): Promise<SketchRow[]> {
         const l = go.get(sourceKey(p, by[p]!.id, by[p]!.url));
         if (l) { by[p]!.short = l.short; by[p]!.short_clicks = l.clicks; }
       }
-      const views = all.reduce((n, c) => n + c.views, 0);
+      const pin = pins.bySketch.get(sketchId(s.key, firstPublished(s)));
+      const pinRow = pin ? pins.rows.find((r) => r.id === pin.id) : null;
+      if (pin && pinRow?.sketch) {
+        const l = go.get(sourceKey('pinterest', pin.id, pin.url));
+        by.pinterest = { id: pin.id, url: pin.url, title: pin.title || pin.description, views: pinViews(pin), published: pin.created_at, is_video: !!pin.is_video,
+          stats: pin.stats ?? null, lifetime: pin.lifetime ?? null, match: pinRow.sketch.reason, ...(l ? { short: l.short, short_clicks: l.clicks } : {}) };
+      }
+      const views = all.reduce((n, c) => n + c.views, 0) + (by.pinterest?.views ?? 0); // видео-просмотры пина — только при флаге PINTEREST_VIEWS
       const likes = all.reduce((n, c) => n + (c.likes ?? 0), 0);
       const comments = all.reduce((n, c) => n + (c.comments ?? 0), 0);
       const shares = all.reduce((n, c) => n + (c.shares ?? 0), 0);

@@ -11,7 +11,10 @@ import { SOCIAL_URL } from "../shared/site.mjs";
 
 const BASE = SOCIAL_URL;
 const DATA_DIR = path.resolve("src/data");
-const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300 };
+// covers — обложки качаются только у стольких самых свежих пинов (как было до полного фида: 50 свежих), у остальных image.src
+// null, если файла ещё нет: на сайте показывается один пин (топ «Контента», пин-видео — виджетом без обложки), а 180+ обложек по
+// 1200px раздули бы сборку; уже скачанные остаются из кэша
+const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300, covers: 50 };
 const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
 
 const log = (...a) => console.log("[feeds]", ...a);
@@ -58,8 +61,17 @@ const tiktokData = (feed) => {
 
 // ---------- Pinterest: картинки пинов скачать, сжать в webp, подставить адрес на сайте; уже скачанные — кэш сборки ----------
 async function savePinImages(feed) {
-  const pins = (feed.boards || []).flatMap((b) => (b.pins || []).filter((p) => p.image?.url));
-  if (!pins.length) return;
+  const all = (feed.boards || []).flatMap((b) => (b.pins || []).filter((p) => p.image?.url));
+  if (!all.length) return;
+  const fresh = new Set([...new Set(all.map((p) => String(p.id)))].map((id) => all.find((p) => String(p.id) === id))
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, PIN.covers).map((p) => String(p.id)));
+  const exists = async (p) => fs.stat(path.join(PIN.dir, `${p.id}.webp`)).then(() => true, () => false);
+  const pins = [];
+  let skipped = 0;
+  for (const p of all) {
+    if (fresh.has(String(p.id)) || (await exists(p))) pins.push(p);
+    else { p.image.src = null; skipped++; }
+  }
   let sharp;
   try { sharp = (await import("sharp")).default; } catch { warn("пакет sharp не установлен — пины не скачаны"); return; }
   await fs.mkdir(PIN.dir, { recursive: true });
@@ -80,7 +92,7 @@ async function savePinImages(feed) {
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
-  log(`пины: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего ${pins.length}`);
+  log(`пины: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, без обложки (не из ${PIN.covers} свежих) ${skipped}, всего ${all.length}`);
 }
 
 // ---------- инсайты аккаунта Instagram: закрытый адрес воркера под паролем админки (его же сборка использует для постов и ссылок) ----------

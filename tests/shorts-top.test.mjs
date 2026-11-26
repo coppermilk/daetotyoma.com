@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { clusterItems } from '../src/lib/cluster.ts';
-import { pickTop, choosePin, titleKey } from '../src/lib/top.ts';
+import { pickTop, choosePin, titleKey, pinSketches } from '../src/lib/top.ts';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
 const feeds = read('./fixtures/feeds.json');
@@ -95,4 +95,24 @@ test('выбор пина по числу: видео-просмотры за 90
   const onlyImpr = base.map((p, i) => (i === 2 ? { ...p, stats: { impressions: 70, saves: null, clicks: null, outbound_clicks: null, video_views: null, days: 90 } } : p));
   assert.equal(choosePin([{ ...pins.boards[0], pins: onlyImpr }]).id, base[2].id, 'без видео-просмотров — по показам');
   assert.equal(choosePin([{ ...pins.boards[0], pins: base }]).id, fresh, 'без цифр — как раньше, самый свежий');
+});
+
+test('пин → скетч (поле sketch): название + время, как pinMatcher; без совпадения — причина', () => {
+  const pin = (id, title, created_at) => ({ id, title, description: '', link: null, url: `https://www.pinterest.com/pin/${id}/`, created_at, image: null, is_video: true });
+  const boards = [{ id: 'b', name: 'Скетчи', description: '', pin_count: 4, url: null, pins: [
+    pin('1', 'Бедный дракончик #shorts', '2025-03-15T09:00:00Z'), pin('2', 'Злодей на кассе', '2026-11-01T10:00:00Z'),
+    pin('3', 'Злодей на кассе', '2026-01-01T10:00:00Z'), pin('4', 'Ой', '2026-11-01T10:00:00Z'),
+  ] }];
+  const sketches = [
+    { key: titleKey('Бедный дракончик'), title: 'Бедный дракончик', published: '2025-03-13T18:00:00Z' },
+    { key: titleKey('Злодей на кассе'), title: 'Злодей на кассе', published: '2026-10-30T17:00:00Z' },
+  ];
+  const m = pinSketches(boards, sketches, 14);
+  assert.equal(m.get('1').sketch.title, 'Бедный дракончик');
+  assert.equal(m.get('1').sketch.delta_days, 2);
+  assert.match(m.get('1').reason, /^название «бедный дракончик» \+ время: пин через 2 дн\. от публикации скетча \(окно ±14 дн\.\)$/);
+  assert.equal(m.get('2').sketch.title, 'Злодей на кассе');
+  assert.equal(m.get('3').sketch, null, 'тот же ключ, но дата вне окна');
+  assert.match(m.get('3').reason, /совпало, но время нет: пин 2026-01-01, скетч 2026-10-30/);
+  assert.match(m.get('4').reason, /короче 4 знаков/);
 });

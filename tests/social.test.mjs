@@ -2,7 +2,9 @@
 // Чистые функции из workers/social/src/lib.mjs. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, pinMetrics90d, pinEmptyReason, normalizePinterest } from '../workers/social/src/lib.mjs';
+import fs from 'node:fs';
+import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, pinMetrics90d, pinEmptyReason, normalizePinterest, pinPages, pinLifetime, pinAnalyticsQueue, PIN_PAGE_SIZE } from '../workers/social/src/lib.mjs';
+import { pinViews, itemsOf, summarize, PINTEREST_VIEWS } from '../shared/metrics.mjs';
 
 const media = [{ id: '1' }, { id: '2' }, { id: '3' }];
 const okBody = (views) => JSON.stringify({ data: [{ name: 'views', values: [{ value: views }] }, { name: 'likes', total_value: { value: 5 } }] });
@@ -80,11 +82,70 @@ test('Pinterest: разбор аналитики пина — итоги, дне
   assert.equal(pinMetrics90d(null), null);
   const feed = normalizePinterest({ username: 'u', follower_count: 1, monthly_views: 2 }, [{ id: 'b', name: 'B' }],
     { b: [{ id: '1', title: 'x', media: { media_type: 'video', images: { '600x': { url: 'https://i/1.jpg', width: 600, height: 900 } } } }] },
-    { 1: { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4 } });
+    { 1: { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4, as_of: '2026-11-20' } }, Date.parse('2026-11-26T03:10:00Z'));
   const pin = feed.boards[0].pins[0];
   assert.equal(pin.is_video, true);
-  assert.deepEqual(pin.stats, { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4, days: 90 });
+  assert.deepEqual(pin.stats, { impressions: 9, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 4, days: 90, period: '90d', as_of: '2026-11-20' }, 'кэш аналитики — с датой замера');
+  assert.equal(pin.lifetime, null);
   const fromList = normalizePinterest(null, [{ id: 'b', name: 'B' }],
-    { b: [{ id: '2', title: 'y', pin_metrics: { '90d': { impression: 50, save: 1 } }, media: { images: { '600x': { url: 'https://i/2.jpg' } } } }] }, {});
-  assert.deepEqual(fromList.boards[0].pins[0].stats, { impressions: 50, saves: 1, clicks: null, outbound_clicks: null, video_views: null, days: 90 }, 'без analytics — pin_metrics списка');
+    { b: [{ id: '2', title: 'y', pin_metrics: { '90d': { impression: 50, save: 1 } }, media: { images: { '600x': { url: 'https://i/2.jpg' } } } }] }, {}, Date.parse('2026-11-26T03:10:00Z'));
+  assert.deepEqual(fromList.boards[0].pins[0].stats, { impressions: 50, saves: 1, clicks: null, outbound_clicks: null, video_views: null, days: 90, period: '90d', as_of: '2026-11-26' }, 'без analytics — pin_metrics списка');
+});
+
+// Полный фид Pinterest (просьба Тёмы 26.11, №156/№164): все страницы списка по bookmark, lifetime из pin_metrics, очередь аналитики
+const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/pinterest-pages.json', import.meta.url), 'utf8'));
+
+test('Pinterest: пагинация по bookmark — все три страницы, параметры повторяются, bookmark передаётся', async () => {
+  const calls = [];
+  const get = async (path, params) => { calls.push({ path, params }); return fixture.pages[calls.length - 1]; };
+  const r = await pinPages(get, 'boards/b/pins', { page_size: String(PIN_PAGE_SIZE), pin_metrics: 'true' });
+  assert.equal(r.items.length, 5, 'до: первая страница — 2 пина; после: все 5');
+  assert.equal(r.pages, 3);
+  assert.equal(r.more, false);
+  assert.deepEqual(calls.map((c) => c.params.bookmark ?? null), [null, 'bm-page-2', 'bm-page-3']);
+  assert.ok(calls.every((c) => c.params.page_size === '250' && c.params.pin_metrics === 'true'));
+  assert.ok(r.items.some((p) => p.id === '1010354497667136634'), 'пин «Бедный дракончик» с третьей страницы в фиде');
+  // предел страниц: дальше не идём, more = true
+  const capped = await pinPages(async () => ({ items: [{ id: 'x' }], bookmark: 'again' }), 'boards', {}, 4);
+  assert.deepEqual([capped.items.length, capped.pages, capped.more], [4, 4, true]);
+});
+
+test('Pinterest: нормализованный фид — у всех пинов stats за 90 дней, lifetime где Pinterest отдал', async () => {
+  let i = 0;
+  const { items } = await pinPages(async () => fixture.pages[i++], 'boards/b/pins');
+  const feed = normalizePinterest({ username: 'u' }, [{ id: 'b', name: 'Скетчи', pin_count: 5 }], { b: items }, {}, Date.parse('2026-11-26T03:10:00Z'));
+  const pins = feed.boards[0].pins;
+  assert.equal(pins.length, 5);
+  assert.ok(pins.every((p) => p.stats?.period === '90d' && p.stats.days === 90));
+  assert.deepEqual(pins[0].lifetime, { impressions: 1001, saves: 11, clicks: 20, outbound_clicks: 1, reactions: 3, comments: 1, period: 'lifetime' });
+  assert.equal(pins.find((p) => p.id === '1010354497667136634').lifetime, null, 'без lifetime_metrics — null, а не нули');
+  assert.equal(pinLifetime({ lifetime_metrics: {} }), null);
+});
+
+test('Pinterest: очередь аналитики — сначала без цифр (свежие первыми), потом свежие со вчерашними цифрами, потом самые старые', () => {
+  const now = Date.parse('2026-11-26T03:10:00Z');
+  const pins = [
+    { id: 'old-cached', created_at: '2025-01-01' }, { id: 'never-new', created_at: '2026-11-25' }, { id: 'never-old', created_at: '2025-05-01' },
+    { id: 'recent-stale', created_at: '2026-11-20' }, { id: 'recent-fresh', created_at: '2026-11-21' }, { id: 'mid-cached', created_at: '2026-03-01' },
+  ];
+  const cache = { 'old-cached': { as_of: '2026-11-10' }, 'recent-stale': { as_of: '2026-11-24' }, 'recent-fresh': { as_of: '2026-11-26' }, 'mid-cached': { as_of: '2026-11-20' } };
+  assert.deepEqual(pinAnalyticsQueue(pins, cache, 10, now).map((p) => p.id), ['never-new', 'never-old', 'recent-stale', 'old-cached', 'mid-cached', 'recent-fresh']);
+  assert.deepEqual(pinAnalyticsQueue(pins, cache, 2, now).map((p) => p.id), ['never-new', 'never-old'], 'не больше limit за прогон');
+  // 181 пин, по 25 за ночь: за 8 ночей цифры у всех
+  const many = Array.from({ length: 181 }, (_, k) => ({ id: String(k), created_at: new Date(now - k * 86_400_000).toISOString() }));
+  const c = {};
+  let nights = 0;
+  while (Object.keys(c).length < many.length && nights < 20) { for (const p of pinAnalyticsQueue(many, c, 25, now + nights * 86_400_000)) c[p.id] = { as_of: new Date(now + nights * 86_400_000).toISOString().slice(0, 10) }; nights++; }
+  assert.equal(nights, 8);
+});
+
+test('Pinterest: видео-просмотры в просмотры — только за флагом, показы — никогда', () => {
+  assert.equal(PINTEREST_VIEWS, false, 'правило 2 AGENTS.md: пока Pinterest в просмотры не входит');
+  const pin = { id: '1', stats: { impressions: 900, video_views: 40 } };
+  assert.equal(pinViews(pin), null);
+  assert.equal(pinViews(pin, true), 40);
+  assert.equal(pinViews({ stats: { impressions: 900, video_views: null } }, true), null, 'показы не подставляются вместо видео-просмотров');
+  const feed = { fetched_at: '2026-11-26T00:00:00Z', user: { followers: 10 }, boards: [{ pins: [pin] }] };
+  assert.deepEqual(itemsOf('pinterest', feed).map((x) => x.views), [null]);
+  assert.equal(summarize({ pinterest: feed }).views.by.pinterest, undefined, 'при выключенном флаге у Pinterest нет просмотров в истине');
 });
