@@ -1,35 +1,35 @@
 {
- "as_of": "2026-11-26T03:00:54.358Z",
+ "as_of": "2026-11-26T08:53:06.536Z",
  "stale": false,
  "followers": {
-  "total": 32442,
+  "total": 32444,
   "by": {
-   "tiktok": 18992,
+   "tiktok": 18991,
    "youtube": 10900,
-   "instagram": 970,
-   "pinterest": 1294,
-   "telegram": 286
+   "instagram": 971,
+   "pinterest": 1295,
+   "telegram": 287
   }
  },
  "views": {
-  "all_time": 11386415,
+  "all_time": 11387765,
   "by": {
-   "tiktok": 9418462,
-   "youtube": 1129456,
-   "instagram": 838497
+   "tiktok": 9419120,
+   "youtube": 1129504,
+   "instagram": 839141
   },
-  "year": 6671197,
+  "year": 6672529,
   "year_by": {
-   "tiktok": 5239049,
-   "youtube": 602206,
-   "instagram": 829942,
+   "tiktok": 5239702,
+   "youtube": 602241,
+   "instagram": 830586,
    "pinterest": 0
   }
  },
  "engagement_year": {
-  "likes": 751004,
-  "shares": 91169,
-  "comments": 4824,
+  "likes": 751257,
+  "shares": 91200,
+  "comments": 4827,
   "videos": 286
  },
  "videos": {
@@ -45,13 +45,13 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 397716
+    "views": 397750
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 383983
+    "views": 383986
    },
    "7580035271505349910": {
     "net": "tiktok",
@@ -69,25 +69,17 @@
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 542600
+    "views": 542606
    }
   },
   "collabs": {
-   "7495655087243529494": {
-    "title": "Если бы я учился в Хогвартсе",
-    "views": 55356,
+   "7693199980521098518": {
+    "title": "часть 1",
+    "views": 23565,
     "by": {
-     "tiktok": 29838,
-     "youtube": 25518
-    }
-   },
-   "7641250545340091670": {
-    "title": "Чупа-Чупс вкусный",
-    "views": 31236,
-    "by": {
-     "tiktok": 23451,
-     "youtube": 3556,
-     "instagram": 4229
+     "tiktok": 17667,
+     "youtube": 3263,
+     "instagram": 2635
     }
    }
   }
@@ -129,35 +121,35 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-11-26T03:00:54.358Z",
+   "fetched_at": "2026-11-26T08:53:06.536Z",
    "items": 180
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-11-26T03:20:54.496Z",
+   "fetched_at": "2026-11-26T08:54:01.365Z",
    "items": 182
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-11-26T03:01:18.525Z",
+   "fetched_at": "2026-11-26T08:53:32.834Z",
    "items": 161
   },
   {
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-11-26T03:10:54.905Z",
+   "fetched_at": "2026-11-26T08:53:53.542Z",
    "items": 50
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-11-26T03:01:36.425Z",
+   "fetched_at": "2026-11-26T08:54:07.337Z",
    "items": 163
   }
  ],
