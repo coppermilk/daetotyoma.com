@@ -18,7 +18,7 @@
   команды не действует), необязательный `GITHUB_TOKEN` (Secret: чтение приватного репозитория для строки «в main на GitHub»). По желанию
   binding KV `ADMIN_KV` → `daetotyoma-social` (общий счётчик неверных паролей). Больше ничего: адреса сайта и воркеров здесь не задаются,
   они выводятся из `data/links.json`. Полный список секретов и настроек всех трёх частей — `docs/SECRETS.md`.
-- Email Routing: правило `board@daetotyoma.com` → Send to a Worker → `daetotyoma-go` (письма людей → доска команды от роли «почта», `workers/go/README.md`).
+- Email Routing: правило для доски больше не нужно — удалить правило можно, воркер go письма отклоняет (решение Тёмы 26.11.2026).
 - Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации фидов).
 - Web Analytics: Settings → Metrics → Enabled; site tag сайта Pages — значение `CF_SITE_TAG` в `workers/go/wrangler.toml`.
 
