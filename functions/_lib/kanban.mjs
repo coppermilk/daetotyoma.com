@@ -120,7 +120,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
   const byStatus = (s) => cols.find((c) => c.statuses.includes(s));
-  const people = new Map(), totals = { backlog: 0, doing: 0, review: 0, done: 0 };
+  const people = new Map(), loadBy = new Map(), totals = { backlog: 0, doing: 0, review: 0, done: 0 };
   let unassigned = 0, approvedAll = 0, hiddenDone = 0, urgent = 0;
   // Режим доски: «Мне» (задачи людей-владельцев), «Агентам» (всё остальное с исполнителем), «Все». Конкретный исполнитель или отдел
   // (who, dept) главнее режима: это уже «Все» с фильтром. Без списка ролей «Мне» не определить — тогда всё.
@@ -135,8 +135,12 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
     totals[col.id]++;
     if (status === "approved") approvedAll++;
     else {
-      if (who1.id) people.set(who1.id, (people.get(who1.id) || 0) + 1);
-      else unassigned++;
+      if (who1.id) {
+        people.set(who1.id, (people.get(who1.id) || 0) + 1);
+        const l = loadBy.get(who1.id) || { backlog: 0, doing: 0, review: 0 };
+        l[col.id]++;
+        loadBy.set(who1.id, l);
+      } else unassigned++;
       if (priority === 1) urgent++;
       scopes.all++;
       if (who1.id && owners.has(who1.id)) {
@@ -178,9 +182,15 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
   counts.open = totals.backlog + totals.doing + totals.review;
   counts.overdue = cols.flatMap((c) => (c.id === "done" ? [] : c.cards)).filter((x) => x.overdue).length;
   const list = [...people].map(([id, count]) => ({ id, name: roleName(roles, id), count, dept: roles.find((r) => r.id === id)?.dept || null })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
+  // Загрузка агентов — для строки над доской: сколько задач на ком (бэклог + в процессе; «ревью» ждёт приёмки, это не работа агента).
+  // Считается по всей доске, режим и фильтры не влияют; показываем живых агентов (не людей) и выбранную роль.
+  const isAgent = (r) => !isHuman(r) && r.state !== "fired" && r.state !== "planned";
+  const loadIds = new Set([...roles.filter(isAgent).map((r) => r.id), ...[...loadBy.keys()].filter((id) => { const r = roles.find((x) => x.id === id); return r && !isHuman(r); }), ...(who && who !== "none" && roles.some((r) => r.id === who) ? [who] : [])]);
+  const load = [...loadIds].map((id) => { const l = loadBy.get(id) || { backlog: 0, doing: 0, review: 0 }; return { id, name: roleName(roles, id), ...l, count: l.backlog + l.doing }; })
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
   const deptCounts = (departments || []).map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
   // поиск (?q=): задачи уже отобраны воркером; also — что ещё нашлось вне доски: ответы, заметки, отчёты и задачи в архиве
-  return { today, who, dept, scope: mode, scopes, mine, doneAll: !Number.isFinite(doneLimit), depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [],
+  return { today, who, dept, scope: mode, scopes, mine, load, doneAll: !Number.isFinite(doneLimit), depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [],
     // номера для ссылок в текстах (#384): задачи доски и refs воркера — «#<id>» задачи показывается «№N», ответа — «ответ»
     known: knownOf(refs, [...(tasks || []), ...(Array.isArray(also) ? also : [])]) };
 }
@@ -274,13 +284,22 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   };
   const deptChip = (d) => { const cur = k.dept === d.id; return `<a class="kb-f kb-dept${cur ? " cur" : ""}" href="${link({ dept: cur ? "" : d.id, scope: "all" })}"${cur ? ' aria-current="true"' : ""}>${esc(d.name)} <span class="n">${d.count}</span></a>`; };
   const deptRow = k.depts?.length ? `<div class="kb-people kb-depts" role="group" aria-label="Фильтр по отделу">${k.depts.map(deptChip).join("")}</div>` : "";
-  const peopleRow = k.people.length ? `<div class="kb-people" role="group" aria-label="Фильтр по тому, кому поставлена задача">${k.people.map((p) => chip(p.id, p.name, p.count, p.id)).join("")}</div>` : "";
+  // Загрузка агентов — строка над доской: у кого сколько задач (бэклог + в процессе), полоска — доля от самого загруженного; нажатие — только его задачи
+  const maxLoad = Math.max(1, ...(k.load || []).map((p) => p.count));
+  const loadChip = (p) => {
+    const cur = k.who === p.id, tip = `${p.name}: в бэклоге ${p.backlog} · в процессе ${p.doing} · на ревью ${p.review}. ${cur ? "Нажми ещё раз — показать всех." : "Нажми — показать только его задачи."}`;
+    return `<a class="kb-f kb-ld${cur ? " cur" : ""}" href="${link({ who: cur ? "" : p.id, scope: "all" })}" data-who="${esc(p.id)}" style="--p:${Math.round((p.count / maxLoad) * 100)}%" title="${esc(tip)}"${cur ? ' aria-current="true"' : ""}>${dot(roleColor(p.id), p.name)}${esc(p.name)} <span class="n">${p.count}</span></a>`;
+  };
+  const busy = (k.load || []).filter((p) => p.count || p.id === k.who), free = (k.load || []).filter((p) => !p.count && p.id !== k.who);
+  const loadRow = busy.length || free.length
+    ? `<div class="kb-load" role="group" aria-label="Загрузка агентов: сколько задач на каждом, бэклог плюс в процессе"><span class="kb-load-h">Загрузка агентов <span class="muted">бэклог + в процессе</span></span>${busy.map(loadChip).join("")}${free.length ? `<span class="kb-idle" title="Нет задач в бэклоге и в процессе">свободны: ${free.slice(0, 6).map((p) => esc(p.name)).join(", ")}${free.length > 6 ? ` и ещё ${free.length - 6}` : ""}</span>` : ""}</div>`
+    : "";
   // роли и отделы — под раскрывашкой: когда нужен конкретный человек. Пока фильтр включён, она открыта и показывает, что выбрано
-  const filters = deptRow || peopleRow ? `<details class="kb-filters"${k.who && k.who !== "none" || k.dept ? " open" : ""}><summary>Фильтры: роль, отдел</summary>${deptRow}${peopleRow}</details>` : "";
+  const filters = deptRow ? `<details class="kb-filters"${k.dept ? " open" : ""}><summary>Фильтр по отделу</summary>${deptRow}</details>` : "";
   const warn = k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : "";
   const mine = k.mine, mineLine = k.scope === "me"
     ? `<p class="kb-me" role="status">${mine.count ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · оценка ≈ ${fmtMin(mine.minutes)}${mine.unestimated ? ` (у ${mine.unestimated} оценки нет)` : ""}` : ""}${mine.urgent ? ` · срочных: <span class="pr">${mine.urgent}</span>` : ""}${mine.overdue ? ` · <span class="bad">просрочено ${mine.overdue}</span>` : ""}` : "Тебе сейчас ничего не нужно делать ✓"}</p>` : "";
-  const bar = `<div class="kb-bar"><div class="kb-scope" role="group" aria-label="Что показать">${seg("me", "Мне", k.scopes.me)}${seg("agents", "Агентам", k.scopes.agents)}${seg("all", "Все", k.scopes.all)}${warn}</div>${search}</div>${filters}${mineLine}
+  const bar = `<div class="kb-bar"><div class="kb-scope" role="group" aria-label="Что показать">${seg("me", "Мне", k.scopes.me)}${seg("agents", "Агентам", k.scopes.agents)}${seg("all", "Все", k.scopes.all)}${warn}</div>${search}</div>${loadRow}${filters}${mineLine}
 <p class="kb-hint">Тащи карточку в другую колонку · ⋯ на карточке — действия · клавиши: Enter — открыть, a — в архив, Shift+←/→ — в соседнюю колонку</p>`;
   const cols = k.columns.map((col) => {
     // «всё в архив» забирает принятые со всей доски, поэтому показываем его только на полной доске: число в кнопке совпадает с тем, что видно
@@ -359,6 +378,7 @@ export const KANBAN_CSS = `
 .kb-also{margin-top:18px}.kb-also h2{font-size:14px;margin:0 0 8px}.kb-also ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.kb-also li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--panel)}.kb-also li b{grid-column:2;font-size:13px;font-weight:600;overflow-wrap:anywhere}.kb-also .muted{font-size:11px}
 a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover{text-decoration:underline}
 .kb-bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:10px}.kb-scope{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.kb-seg{min-height:34px;padding:4px 14px!important;font-size:13px}.kb-seg.on{background:var(--accent);border-color:var(--accent);color:#0b0d12}.kb-seg.on .n,.kb-seg.on:hover{color:#0b0d12}.kb-seg.on:hover{border-color:var(--accent2)}
+.kb-load{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.kb-load-h{font-size:12px;font-weight:700;color:var(--text);margin-right:2px}.kb-load-h .muted{font-weight:400}.kb-ld{position:relative;overflow:hidden}.kb-ld::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:var(--p,0%);background:var(--accent)}.kb-idle{font-size:12px;color:var(--mute)}
 .kb-filters{margin:0 0 10px}.kb-filters>summary{font-size:12px;font-weight:600;color:var(--mute)}.kb-filters .kb-people{margin-top:8px}
 .kb-me{margin:0 0 10px;font-size:14px;color:var(--text)}.kb-me b{color:var(--accent);font-size:16px}.kb-me .pr{color:var(--accent);font-weight:700}.kb-me .bad{color:var(--bad)}.kb-people{display:flex;flex-wrap:wrap;gap:6px}.kb-hint{margin:0 0 10px;font-size:12px;color:var(--mute)}
 .kb-f{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:2px 9px 2px 3px;font-weight:600;font-size:12px;color:var(--text);text-decoration:none;min-height:26px}.kb-f:first-child{padding-left:9px}.kb-f .n{color:var(--mute)}.kb-f:hover{border-color:#566074;color:var(--text)}.kb-f.cur{border-color:var(--accent);background:rgba(217,114,54,.14)}.kb-f.cur .n{color:var(--text)}.kb-f.warn{color:var(--warn);padding-left:9px}
