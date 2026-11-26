@@ -541,3 +541,20 @@ test('плашка «от кого»: цвет по роли автора, у а
   const me = kanbanInner({ k: kanban([task({ assignee: 'admin' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(me.includes('class="kb-from"') && !me.includes('class="kb-to"'), 'в «Мне» плашка автора есть, стрелки без исполнителя нет');
 });
+
+test('срок новой задачи по умолчанию — завтра: от даты доски, через конец месяца и года и перевод часов; в форме без скриптов и в окне', async () => {
+  const { tomorrowOf, newTaskForm, boardConfig, kanbanBody } = await import('../functions/_lib/kanban.mjs');
+  assert.equal(tomorrowOf('2026-11-26'), '2026-11-27');
+  assert.equal(tomorrowOf('2026-11-30'), '2026-12-01', 'через конец месяца');
+  assert.equal(tomorrowOf('2026-12-31'), '2027-01-01', 'через конец года');
+  assert.equal(tomorrowOf('2026-10-25'), '2026-10-26', 'в день перевода часов (25-часовые сутки) — всё равно следующий день');
+  assert.equal(tomorrowOf('2026-03-29'), '2026-03-30', 'и 23-часовые сутки');
+  assert.ok(newTaskForm({ roles: ROLES, tomorrow: '2026-11-27' }).includes('<input type="date" name="due" value="2026-11-27">'), 'форма без скриптов — с датой завтра');
+  assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="due">'), 'без даты — пустое поле, как раньше');
+  assert.equal(boardConfig({ roles: ROLES, tomorrow: '2026-11-27' }).tomorrow, '2026-11-27', 'окну скрипта дата приходит в настройках');
+  const body = kanbanBody({ k: kanban([task()], { now: NOW, roles: ROLES }), roles: ROLES });
+  const today = kanban([task()], { now: NOW, roles: ROLES }).today;
+  assert.ok(body.includes(`value="${tomorrowOf(today)}"`) && body.includes(`&quot;tomorrow&quot;:&quot;${tomorrowOf(today)}&quot;`), 'страница доски: дата завтра по «сегодня» доски, в форме и в настройках');
+  const js = (await import('node:fs')).readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due)'), 'у новой задачи окно подставляет завтра, у существующей — её срок');
+});
