@@ -18,7 +18,7 @@ test('каждый ресурс MCP — существующий markdown с з�
     assert.ok(/^## /m.test(text), `${r.file}: нет ни одного раздела «## …» для оглавления`);
     // docs://<ключ> у всех, кроме внутреннего регламента команды: его адрес team://rules знают промпты ролей
     if (r.key === 'team') assert.equal(r.uri, 'team://rules');
-    else { assert.match(r.uri, /^docs:\/\/[a-z]+$/); assert.equal(r.key, r.uri.slice('docs://'.length)); }
+    else { assert.match(r.uri, /^docs:\/\/[a-z]+(-[a-z]+)*$/); assert.equal(r.key, r.uri.slice('docs://'.length)); }
     assert.ok(r.title && r.description.length > 40, `${r.uri}: нужны title и описание для агента`);
   }
   assert.equal(new Set(RESOURCES.map((r) => r.key)).size, RESOURCES.length, 'ключи ресурсов уникальны');
