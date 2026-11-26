@@ -9,7 +9,7 @@ import { esc } from "./html.mjs";
 import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, mentionList } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
-import { MODE_NAMES } from "../../shared/org.mjs";
+import { MODE_NAMES, ceoOf } from "../../shared/org.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
  *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
@@ -78,6 +78,9 @@ export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NA
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 /** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
 const assignable = (roles, current) => (roles || []).filter((r) => (r.state !== "fired" && r.state !== "planned" && r.kind !== "human") || r.id === current);
+/** Исполнитель новой задачи по умолчанию — ceo (решение Тёмы 26.11.2026: «при создании задания дефолт будет сео»): он раскладывает
+ *  задачу дальше. Нет ceo, которому можно поставить (расстались, «в плане»), — выбор пустой, как раньше. Выбор можно сменить. */
+export const defaultAssignee = (roles) => { const c = ceoOf(roles); return c && assignable(roles, null).some((r) => r.id === c.id) ? c.id : ""; };
 
 /** Исполнитель задачи как роль. У старых задач (до правила «исполнитель — id роли») он записан словом: «админ», «Admin» — такое
  *  узнаём по id или имени роли без учёта регистра; что не узнали — считается «без исполнителя» (legacy хранит слово, чтобы
@@ -223,9 +226,12 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const chip = info
     ? tcChip(info, info.name, { tag: "summary", cls: "kb-chip", attrs: ` title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить."` })
     : `<summary class="tc bad kb-chip" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
-  // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая
+  // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая.
+  // Роль есть в «Штате» — чип ссылкой на её карточку (решение Тёмы 26.11.2026: «кликаешь на чип — открывается карточка сотрудника»)
+  const fromRole = c.from_role && (roles || []).some((r) => r.id === c.from_role) ? c.from_role : "";
+  const fromLook = lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles);
   const fromChip = c.from
-    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${tcChip(lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles), c.from, { cls: "kb-chip" })}</span>`
+    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${base}?view=staff&amp;role=${esc(encodeURIComponent(fromRole))}#og-panel" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { cls: "kb-chip" })}</span>`
     : "";
   const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
@@ -310,7 +316,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
 /** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
 export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = "" }) {
   return {
-    base, tomorrow, roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
+    base, tomorrow, assignee: defaultAssignee(roles), roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
     cols: COLUMNS.map((c) => ({ id: c.id, name: c.name, drop: c.drop, statuses: c.statuses })),
     prio: Object.fromEntries(Object.entries(PRIORITY_NAMES).map(([n, label]) => [n, { label, level: PRIORITY_LEVELS[n], color: PRIORITY_COLORS[n] }])),
     statusNames: STATUS_NAMES, kindNames: KIND_NAMES, replyKinds: REPLY_KINDS, mentions: mentionList(roles),
@@ -321,13 +327,13 @@ const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590"
 /** Форма новой задачи без скриптов: коротко (обязательно) и подробно (необязательно); исполнитель обязателен всегда. С включённым
  *  скриптом вместо неё открывается окно «+ Задача». */
 export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "" }) {
-  const who = assignable(roles, null);
+  const who = assignable(roles, null), pre = defaultAssignee(roles);
   return `<details class="card kb-new"><summary>+ Новая задача</summary>
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
 <input type="hidden" name="kind" value="task">
 <label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
 <label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
-<div class="row"><label>Кому (обязательно)<select name="assignee" required><option value="" selected disabled>выбери исполнителя</option>${who.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
+<div class="row"><label>Кому (обязательно)<select name="assignee" required>${pre ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${who.map((r) => `<option value="${esc(r.id)}"${r.id === pre ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
 <label>Срок проверки<input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}></label>
 <label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
 <details class="task-fields"><summary>Для работника: готово когда, метрика, оценка (обязательно работникам)</summary>

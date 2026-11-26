@@ -470,7 +470,8 @@
     closeMenu();
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const isNew = !task;
-    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", level: "", priority: 3, column: "backlog", assignee: "", tags: [] };
+    // у новой задачи «Кому» по умолчанию — ceo (cfg.assignee считает сервер: defaultAssignee в kanban.mjs), выбор можно сменить
+    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", level: "", priority: 3, column: "backlog", assignee: roles.has(cfg.assignee) ? cfg.assignee : "", tags: [] };
     const patch = hint?.patch || {};
     const start = { assignee: d.assignee, level: d.level, expect: d.expect, due: d.due, metric: d.metric, estimate: d.estimate, column: d.column };
 
