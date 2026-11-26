@@ -17,6 +17,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "todo": "node scripts/todo.mjs",
+    "emoji": "node scripts/tg-emoji.mjs",
     "og": "node scripts/og.mjs",
     "shots": "node scripts/shots.mjs",
     "immich": "node scripts/immich.mjs",
