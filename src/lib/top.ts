@@ -79,13 +79,21 @@ export function pinShort(pin: Pin): Short {
   };
 }
 
-/** Какой пин представляет Pinterest в топе: самый свежий created_at среди пинов-видео (сначала с обложкой), а если видео нет — среди всех. */
+/** Число пина для топа: видео-просмотры за окно аналитики (stats.days, 90 дней), без них — показы; null — цифр нет. */
+export const pinScore = (p: Pin): number | null => p.stats?.video_views ?? p.stats?.impressions ?? null;
+
+/**
+ * Какой пин представляет Pinterest в топе: среди пинов-видео (а если видео нет — среди всех) сначала с обложкой на сайте, затем
+ * по числу pinScore (видео-просмотры, без них — показы за 90 дней из аналитики воркера), а у пинов без цифр — самый свежий created_at.
+ */
 export function choosePin(boards: PinBoard[]): Pin | null {
   const all = boards.flatMap((b) => b.pins);
   const videos = all.filter((p) => p.is_video);
   // Пин с обложкой на сайте (fetch-feeds скачал картинку) — раньше пина без неё: карточке без обложки нечего показать
-  const fresh = (list: Pin[]) => [...list].sort((a, b) => Number(!!b.image?.src) - Number(!!a.image?.src) || (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id.localeCompare(a.id))[0] ?? null;
-  return fresh(videos.length ? videos : all);
+  const best = (list: Pin[]) => [...list].sort((a, b) => Number(!!b.image?.src) - Number(!!a.image?.src)
+    || (pinScore(b) ?? -1) - (pinScore(a) ?? -1)
+    || (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id.localeCompare(a.id))[0] ?? null;
+  return best(videos.length ? videos : all);
 }
 
 export interface TopConfig {
@@ -162,8 +170,8 @@ export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, 
     choices.sort((x, y) => y.anchor.score - x.anchor.score || y.anchor.views - x.anchor.views);
   }
 
-  // Pinterest: просмотров у пинов нет, поэтому min_one_share к нему неприменимо. Пин выбирает choosePin (самый свежий
-  // пин-видео). Подклеен к скетчу, который уже в топе, — отдельного места нет: Pinterest представлен ссылкой у этого
+  // Pinterest: просмотры пинов — аналитика за 90 дней, а не за всё время, как у сетей, поэтому min_one_share к нему неприменимо.
+  // Пин выбирает choosePin (пин-видео с наибольшим числом, без цифр — самый свежий). Подклеен к скетчу, который уже в топе, — отдельного места нет: Pinterest представлен ссылкой у этого
   // скетча. Иначе пин занимает последнее место сети, у которой мест больше одного (или свободное, если топ не полон).
   if (cfg.min_one_per_network && limit > 0 && pins.some((b) => b.pins.length)) {
     const pin = choosePin(pins);
