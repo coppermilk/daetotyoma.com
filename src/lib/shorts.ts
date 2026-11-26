@@ -44,6 +44,7 @@ export interface Short {
   duration: number | null; // секунды, если сеть их отдаёт (TikTok, YouTube)
   url: string;             // страница ролика в соцсети
   embed: string;           // адрес плеера (у пина Pinterest пусто: плеера нет, карточка — обложка со ссылкой)
+  video?: boolean;         // только пин Pinterest: пин-видео — на «Контенте» виджет пина (Player.astro), иначе карточка
   cover?: string | null;   // только пин Pinterest: обложка на сайте (public/images/pinterest/<id>.webp, fetch-feeds)
   score: number;           // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
   also: Platform[];        // где ещё выложен этот скетч

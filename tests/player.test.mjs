@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const read = (p) => fs.readFileSync(p, 'utf8');
-const HOSTS = /^https:\/\/www\.(tiktok\.com\/player\/v1|youtube-nocookie\.com\/embed|instagram\.com\/(reels?|p|tv))\//;
+const HOSTS = /^https:\/\/(www\.(tiktok\.com\/player\/v1|youtube-nocookie\.com\/embed|instagram\.com\/(reels?|p|tv))\/|assets\.pinterest\.com\/ext\/embed\.html\?id=\d+$)/;
 
 test('Player.astro — нативный iframe сети, без обложки, кнопки play и скрипта «плеер по нажатию»', () => {
   const player = read('src/components/Player.astro').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -41,4 +41,27 @@ test('в собранных страницах: iframe = число плееро
   for (const p of ['content/index.html', 'events/index.html', 'collabs/index.html']) {
     assert.ok(count[p] > 0, `${p}: нет ни одного плеера`);
   }
+});
+
+// Видео Pinterest (решение Тёмы 26.11, №157): официальный виджет пина только iframe'ом — в CSP один новый домен в frame-src,
+// script-src не расширен (без pinit.js), кадр ровно размера виджета и scrolling="no" — без полос прокрутки.
+test('Player.astro рисует виджет пина Pinterest; в CSP assets.pinterest.com только в frame-src, ровно один раз', () => {
+  const player = read('src/components/Player.astro');
+  assert.match(player, /assets\\\.pinterest\\\.com\\\/ext\\\/embed\\\.html/);
+  assert.match(player, /scrolling=\{pin \? 'no'/);
+  assert.match(read('src/lib/feeds.ts'), /pinEmbedUrl = \(id: string\) => `https:\/\/assets\.pinterest\.com\/ext\/embed\.html\?id=/);
+  const csp = (read('public/_headers').match(/Content-Security-Policy: (.+)/) || [])[1] || '';
+  const dirs = Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  assert.deepEqual(dirs['frame-src'], ['https://www.tiktok.com', 'https://www.youtube-nocookie.com', 'https://www.instagram.com', 'https://assets.pinterest.com']);
+  assert.equal((csp.match(/pinterest/g) || []).length, 1, 'Pinterest в CSP — один раз, только frame-src');
+  assert.ok(!/pinit\.js/.test(read('src/pages/content.astro')) && !dirs['script-src'].some((h) => /pinterest/.test(h)), 'без pinit.js');
+});
+
+test('на собранном «Контенте» пин-видео — виджет Pinterest (только после npm run build)', { skip: fs.existsSync(path.join(dist, 'content/index.html')) ? false : 'нет dist' }, () => {
+  const html = read(path.join(dist, 'content/index.html'));
+  const pins = html.match(/<iframe\b[^>]*src="https:\/\/assets\.pinterest\.com\/ext\/embed\.html\?id=\d+"[^>]*>/g) || [];
+  // пин подклеен к скетчу из топа (top.ts) — тогда он ссылкой под плеером скетча, а не вторым видео того же скетча
+  const hosted = /<figcaption><a href="[^"]*pinterest[^"]*"/.test(html);
+  assert.ok(pins.length >= 1 || hosted, 'нет ни виджета пина Pinterest, ни ссылки на пин под скетчем');
+  for (const fr of pins) assert.match(fr, /scrolling="no"/);
 });

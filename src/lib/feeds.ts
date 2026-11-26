@@ -130,6 +130,8 @@ export const loadTelegram = (): TgFeed | null => read<TgFeed>('telegram');
 
 /** Адрес встраивания рилса/поста Instagram (плеер Instagram в iframe). */
 export const igEmbedUrl = (item: IgItem) => (item.shortcode ? `https://www.instagram.com/${item.type === 'REELS' ? 'reel' : 'p'}/${item.shortcode}/embed/` : null);
+/** Официальный виджет пина Pinterest (только iframe, без pinit.js) — его рисует Player.astro в кадре ровно под размер виджета. */
+export const pinEmbedUrl = (id: string) => `https://assets.pinterest.com/ext/embed.html?id=${encodeURIComponent(id)}`;
 
 const normTag = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
 /** Ролик из фида TikTok в формате записи data/videos.json (для «Событий»). */

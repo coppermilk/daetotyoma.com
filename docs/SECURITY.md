@@ -9,7 +9,7 @@
   Cloudflare. `.dev.vars`, `.immich.env`, `.wrangler/`, выгрузки Telegram — в `.gitignore`. Репозиторий приватный.
 - **CSP** в `public/_headers`: скрипты только свои плюс `static.cloudflareinsights.com` для Web Analytics (`script-src`; поэтому `assetsInlineLimit: 0`, никаких инлайновых скриптов и
   обработчиков), стили свои плюс `'unsafe-inline'` (CSS-переменные в атрибутах), картинки свои (+ `i.ytimg.com`), iframe только
-  `www.tiktok.com`, `www.youtube-nocookie.com`, `www.instagram.com`, `connect-src` — свой домен, `go.daetotyoma.com` (маячок) и
+  `www.tiktok.com`, `www.youtube-nocookie.com`, `www.instagram.com`, `assets.pinterest.com` (виджет пина на «Контенте», без pinit.js), `connect-src` — свой домен, `go.daetotyoma.com` (маячок) и
   `cloudflareinsights.com`; `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`; HSTS с preload, nosniff, Referrer-Policy,
   Permissions-Policy, COOP. Функции админки ставят свою строгую CSP, статические страницы админки — `STATIC_ADMIN_CSP`.
 - **Админка** одна, под паролем `DASHBOARD_PASSWORD` (Basic, сравнение постоянным временем); формы принимаются только со своих
