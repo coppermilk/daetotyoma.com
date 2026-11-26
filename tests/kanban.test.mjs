@@ -386,6 +386,16 @@ test('скрипт доски: внешний файл, роутер отдаё�
   assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
 });
 
+test('окно задачи: «Кому», приоритет, колонка, срок, оценка, теги и вид ответа — чипы, а не выпадающие списки', () => {
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../functions/_lib/kanban.mjs', import.meta.url), 'utf8');
+  assert.ok(!/h\("select"/.test(js), 'в скрипте доски выпадающих списков не осталось');
+  for (const field of ['"Кому"', '"Приоритет"', '"Колонка"', '"Срок проверки"', '"Оценка"', '"Вид ответа"']) assert.ok(js.includes(`chipPick({ label: ${field}`), `${field} — чипы`);
+  assert.ok(js.includes('tagInput(') && js.includes('type: "radio"'), 'теги — чипы, выбор — настоящие радиокнопки');
+  assert.ok(css.includes('.kb-pick input:checked+.kb-pc') && css.includes('.kb-pick input:focus-visible+.kb-pc'), 'выбранный чип залит, у фокуса есть кольцо');
+  assert.ok(!/\.kb-pick[^{]*\{[^}]*display:none/.test(css), 'радиокнопка не скрыта через display:none — иначе пропадёт с клавиатуры');
+});
+
 test('канбан по отделам: чипы отделов, фильтр ?dept=, роли в плане не назначаются', () => {
   const R2 = [...ROLES, { id: 'analyst', name: 'Аналитик', kind: 'worker', state: 'active', dept: 'audience', dept_name: 'Аудитория', mode: 'agent', reports_to: 'admin' }, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'planned', dept: 'hq', mode: 'agent', reports_to: 'admin' }];
   const t = [task({ assignee: 'analyst' }), task({ assignee: 'analyst' }), task({ assignee: 'marketer' })];

@@ -48,6 +48,86 @@
   const taskOf = (card) => { try { return JSON.parse(card.dataset.task); } catch { return null; } };
   const dot = (color, name) => h("span", { class: "kb-dot", style: `--c:${color}`, "aria-hidden": "true" }, [...String(name || "?")][0]?.toUpperCase() || "?");
 
+  // ---------- чипы вместо выпадающих списков ----------
+  // Выбор одного из немногих — ряд чипов. Под чипом настоящая радиокнопка: Tab, стрелки и экранные читалки работают сами,
+  // а значение читается как у <select>: pick.value. toggle: true — повторное нажатие снимает выбор (для необязательных полей).
+  let pickSeq = 0;
+  function chipPick({ label, options, value = "", toggle = false, onchange = null, cls = "" }) {
+    const name = `kb-pick-${++pickSeq}`;
+    const box = h("div", { class: `kb-chips${cls ? ` ${cls}` : ""}`, role: "radiogroup", "aria-label": label });
+    const inputs = [];
+    let wasOn = false;
+    const api = {
+      el: box,
+      get value() { return inputs.find((i) => i.checked)?.value ?? ""; },
+      set value(v) { for (const i of inputs) i.checked = i.value === String(v ?? ""); },
+      focus() { (inputs.find((i) => i.checked) || inputs[0])?.focus({ preventScroll: true }); },
+    };
+    const emit = () => onchange?.(api.value);
+    for (const o of options) {
+      if (o.group) { box.append(h("span", { class: "kb-chips-g" }, o.group)); continue; }
+      const input = h("input", { type: "radio", name, value: o.value });
+      input.addEventListener("change", emit);
+      if (toggle) {
+        input.addEventListener("pointerdown", () => { wasOn = input.checked; });
+        input.addEventListener("click", () => { if (wasOn) { input.checked = false; wasOn = false; emit(); } });
+      }
+      inputs.push(input);
+      box.append(h("label", { class: "kb-pick", title: o.title || null },
+        input,
+        h("span", { class: "kb-pc", style: o.color ? `--c:${o.color}` : null }, o.color && o.dot ? dot(o.color, o.text) : null, o.text)));
+    }
+    api.value = value;
+    return api;
+  }
+  // Подпись и чипы одним блоком (не <label>: иначе нажатие по подписи выбрало бы первый чип)
+  const fldGroup = (label, el, note) => h("div", { class: "kb-fld", role: "group" }, h("span", null, label), el, note || null);
+  // Сдвиг даты ГГГГ-ММ-ДД на n дней: в UTC, чтобы перевод часов не сдвигал сутки
+  const shiftDay = (iso, n) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    if (!m) return "";
+    const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
+    return t.toISOString().slice(0, 10);
+  };
+
+  // Теги чипами: ввод + Enter, пробел или запятая закрывают тег, Backspace в пустом поле убирает последний; частые теги доски — подсказкой
+  function tagInput({ max = 8, suggest = [] }) {
+    const tags = [];
+    const input = h("input", { class: "kb-taginp", maxlength: "30", placeholder: "тег и Enter", "aria-label": "Теги" });
+    const box = h("div", { class: "kb-tagbox" }, input);
+    const sug = h("div", { class: "kb-chips kb-sug", role: "group", "aria-label": "Частые теги" });
+    const tagEl = (t) => h("span", { class: "kb-tg" }, `#${t}`, h("button", { type: "button", "aria-label": `Убрать тег ${t}`, onclick: () => { tags.splice(tags.indexOf(t), 1); render(); input.focus({ preventScroll: true }); } }, "×"));
+    function render() {
+      for (const n of box.querySelectorAll(".kb-tg")) n.remove();
+      for (const t of tags) box.insertBefore(tagEl(t), input);
+      const free = suggest.filter((s) => !tags.includes(s));
+      sug.replaceChildren(...free.map((s) => h("button", { class: "kb-sg", type: "button", onclick: () => { add(s); input.focus({ preventScroll: true }); } }, `+ ${s}`)));
+      sug.hidden = !free.length || tags.length >= max;
+      input.hidden = tags.length >= max;
+    }
+    function add(raw) {
+      const t = String(raw).replace(/^#/, "").trim();
+      if (!t || tags.includes(t) || tags.length >= max) return;
+      tags.push(t);
+      render();
+    }
+    const flush = () => { for (const p of input.value.split(/[,\s]+/)) add(p); input.value = ""; };
+    input.addEventListener("input", () => {
+      if (!/[,\s]/.test(input.value)) return;
+      const parts = input.value.split(/[,\s]+/);
+      input.value = parts.pop();
+      for (const p of parts) add(p);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); flush(); }
+      else if (e.key === "Backspace" && !input.value && tags.length) { tags.pop(); render(); }
+    });
+    input.addEventListener("blur", flush);
+    box.addEventListener("mousedown", (e) => { if (e.target === box) { e.preventDefault(); input.focus(); } });
+    render();
+    return { el: h("div", null, box, sug), get value() { flush(); return tags.join(","); } };
+  }
+
   // Запрос к тем же адресам, что у форм, но с ответом JSON: сервер отдаёт { ok, … } или { ok: false, error }
   async function send(action, body) {
     const res = await fetch(action, {
@@ -307,7 +387,7 @@
     const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
     const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос; «@» — позвать роль", "aria-label": "Ответ в тред" });
     window.tyomaMention?.attach(text, () => cfg.mentions || []);
-    const kind = h("select", { "aria-label": "Вид ответа" }, kinds.map((k) => h("option", { value: k }, names[k] || k)));
+    const kind = chipPick({ label: "Вид ответа", cls: "kb-kinds", value: kinds[0], options: kinds.map((k) => ({ value: k, text: names[k] || k })) });
     const btn = h("button", { class: "kb-save", type: "button" }, "Ответить");
     const note = h("p", { class: "kb-err", role: "alert" });
     const showAll = h("button", { class: "linkbtn kb-showall", type: "button", hidden: true });
@@ -358,7 +438,7 @@
       h("h3", null, id === d.id ? "Тред" : `Тред ${threadName}`, count, h("a", { href: threadUrl }, "открыть страницей")),
       list,
       showAll,
-      h("div", { class: "kb-reply" }, text, kind, btn),
+      h("div", { class: "kb-reply" }, text, kind.el, btn),
       note);
     sec.focusReply = () => text.focus({ preventScroll: true });
     return sec;
@@ -377,6 +457,12 @@
     opener?.focus?.({ preventScroll: true });
     opener = null;
   }
+  // самые частые теги задач на доске — подсказка чипами в новой задаче
+  function popularTags(limit = 8) {
+    const n = new Map();
+    for (const card of document.querySelectorAll(".kb-card")) for (const t of taskOf(card)?.tags || []) n.set(t, (n.get(t) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru")).slice(0, limit).map(([t]) => t);
+  }
   function openEditor(task, hint) {
     closeMenu();
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -391,24 +477,33 @@
     const fExpect = h("input", { maxlength: "300", placeholder: "Что увидит тот, кто проверяет" });
     fExpect.value = patch.expect ?? d.expect;
     const known = roles.has(d.assignee) || !d.assignee;
-    const fWho = h("select", { required: true },
-      h("option", { value: "", disabled: true, selected: true }, "— выбери, кому —"),
-      !known ? h("option", { value: d.assignee }, `${d.assignee} (нет в штате)`) : null,
-      [...roles.values()].map((r) => h("option", { value: r.id }, `${r.name} · ${r.kind}, ${r.role}`)));
-    fWho.value = patch.assignee ?? d.assignee;
-    const levels = [1, 2, 3, 4].map((n) => [cfg.prio[n].level, `P${n} · ${cfg.prio[n].label}`]);
-    const fPrio = h("select", null, isNew ? h("option", { value: "" }, "по умолчанию") : null, levels.map(([v, label]) => h("option", { value: v }, label)));
+    // Кому — чипы агентов по отделам: цвет и буква роли те же, что на карточках доски
+    const byDept = new Map();
+    for (const r of roles.values()) { const k = r.role || ""; if (!byDept.has(k)) byDept.set(k, []); byDept.get(k).push(r); }
+    const whoOptions = [
+      ...(!known ? [{ group: "не в штате" }, { value: d.assignee, text: `${d.assignee} (нет в штате)` }] : []),
+      ...[...byDept].flatMap(([dept, list]) => [dept ? { group: dept } : null, ...list.map((r) => ({ value: r.id, text: r.name, color: r.color, dot: true, title: `${r.name} · ${r.kind}${r.role ? `, ${r.role}` : ""}` }))].filter(Boolean)),
+    ];
+    const fWho = chipPick({ label: "Кому", options: whoOptions, value: patch.assignee ?? d.assignee, onchange: () => { err.textContent = ""; } });
+    const levels = [1, 2, 3, 4].map((n) => ({ value: cfg.prio[n].level, text: `P${n} · ${cfg.prio[n].label}`, color: cfg.prio[n].color }));
     const baseLevel = d.level || (isNew ? "" : cfg.prio[d.priority].level);
-    fPrio.value = patch.level ?? baseLevel;
-    const fCol = h("select", null, cols.map((c) => h("option", { value: c.id }, c.name)));
-    fCol.value = d.column;
-    const fDue = h("input", { type: "date" });
+    const fPrio = chipPick({ label: "Приоритет", value: patch.level ?? baseLevel, options: [...(isNew ? [{ value: "", text: "по умолчанию" }] : []), ...levels] });
+    const fCol = chipPick({ label: "Колонка", value: d.column, options: cols.map((c) => ({ value: c.id, text: c.name })) });
+    // Срок: быстрые чипы от даты доски и своя дата рядом; чипы и поле всегда показывают одно и то же
+    const today = shiftDay(cfg.tomorrow, -1);
+    const fDue = h("input", { type: "date", class: "kb-date", "aria-label": "Своя дата срока" });
     fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // у новой задачи срок по умолчанию — завтра
-    const fTags = isNew ? h("input", { placeholder: "через запятую: minion2, telegram" }) : null;
+    const dueOptions = [["сегодня", 0], ["завтра", 1], ["через 3 дня", 3], ["через неделю", 7], ["через 2 недели", 14]]
+      .map(([text, n]) => ({ value: shiftDay(today, n), text })).filter((o) => o.value);
+    const fDueChips = chipPick({ label: "Срок проверки", toggle: true, value: fDue.value, options: dueOptions, onchange: (v) => { fDue.value = v; } });
+    fDue.addEventListener("input", () => { fDueChips.value = fDue.value; });
+    const fTags = isNew ? tagInput({ suggest: popularTags() }) : null;
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;
     const fEst = h("input", { maxlength: "20", placeholder: "2 прогона · 3 ч" });
     fEst.value = patch.estimate ?? d.estimate;
+    const estChips = chipPick({ label: "Оценка", toggle: true, value: fEst.value, options: ["5 мин", "15 мин", "30 мин", "1 ч", "2 ч", "3 ч"].map((v) => ({ value: v, text: v })), onchange: (v) => { fEst.value = v; } });
+    fEst.addEventListener("input", () => { estChips.value = fEst.value.trim(); });
     const err = h("p", { class: "kb-err", role: "alert" }, hint?.error || "");
     const thread = isNew ? null : threadBlock(d);
     const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
@@ -419,10 +514,13 @@
       isNew ? fld("Коротко — заголовок карточки", fTitle) : null,
       isNew ? fld("Подробно (необязательно)", fDetails) : null,
       fld("Готово, когда", fExpect),
-      fld("Кому (обязательно)", fWho, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
-      h("div", { class: "kb-two" }, fld("Приоритет", fPrio), fld("Колонка", fCol)),
-      h("div", { class: "kb-two" }, fld("Срок проверки", fDue), isNew ? fld("Теги", fTags) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "ro" }, d.tags.map((t) => `#${t}`).join(" "))) : h("div"))),
-      h("div", { class: "kb-two" }, fld("Метрика · база · цель", fMetric), fld("Оценка", fEst)),
+      fldGroup("Кому (обязательно)", fWho.el, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
+      fldGroup("Приоритет", fPrio.el),
+      fldGroup("Колонка", fCol.el),
+      fldGroup("Срок проверки", h("div", { class: "kb-chiprow" }, fDueChips.el, fDue)),
+      isNew ? fldGroup("Теги", fTags.el) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "kb-chips" }, d.tags.map((t) => h("span", { class: "kb-tg ro-tg" }, `#${t}`)))) : null),
+      fld("Метрика · база · цель", fMetric),
+      fldGroup("Оценка", h("div", { class: "kb-chiprow" }, estChips.el, fEst)),
       h("small", { class: "muted" }, "Работнику обязательны «готово, когда», срок (до 60 дней), метрика и оценка; Тёме — только «готово, когда»."),
     ];
 
@@ -481,7 +579,7 @@
         const col = cols.find((c) => c.id === fCol.value);
         if (isNew) {
           const data = await enqueue(async () => {
-            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value.split(/[,\s]+/).map((s) => s.replace(/^#/, "").trim()).filter(Boolean).slice(0, 8).join(",") || null }));
+            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value || null }));
             if (col && col.id !== "backlog") await moveTo({ id: r.id, status: "open", column: "backlog" }, col.id, true);
             return r;
           });
