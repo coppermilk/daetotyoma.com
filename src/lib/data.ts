@@ -47,7 +47,7 @@ const EMAIL_PLACEHOLDER = '[почта для сотрудничества]';
  * Адрес mailto: с готовыми темой и телом письма (data/links.json → mail): почта открывается уже с вопросами, на которые
  * нужно ответить, — брендам проще написать, а Тёме проще ответить. Пробелы кодируем как %20 («+» почтовые клиенты не понимают).
  */
-type MailKind = 'collab' | 'sketch' | 'casting' | 'manager';
+type MailKind = 'collab' | 'collab_en' | 'sketch' | 'casting' | 'manager';
 export const mailto = (addr: string, kind: MailKind = 'collab') => {
   const preset = links.mail?.[kind];
   const params = new URLSearchParams();
@@ -60,6 +60,8 @@ export const mailto = (addr: string, kind: MailKind = 'collab') => {
 export const email = isPlaceholder(links.email)
   ? { filled: false, display: EMAIL_PLACEHOLDER, href: 'mailto:' }
   : { filled: true, display: links.email, href: mailto(links.email, 'collab') };
+/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab_en). */
+export const emailEn = email.filled ? mailto(links.email, 'collab_en') : email.href;
 
 export const videoById = (id: string): Video => {
   const v = videos.find((x) => x.tiktok_id === id);
