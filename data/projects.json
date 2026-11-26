@@ -1,5 +1,5 @@
 {
- "_help": "Проекты для раздела «Версии» админки (команда versions). live — адрес /version.json для живого опроса (только то, что видно из облака); без live проект только присылает отчёты (deploy/report-version.* в minion2) на PUT /admin/versions/<id> с ключом VERSIONS_KEY. heartbeat_hours — через сколько часов без отчёта проект считается «устаревшим»; repo — для ссылок на коммиты.",
+ "_help": "Проекты для раздела «Версии» админки (команда versions). live — адрес /version.json для живого опроса (только то, что видно из облака); без live проект только присылает отчёты (deploy/report-version.* в minion2) на PUT /admin/versions/<id> с ключом VERSIONS_KEY. heartbeat_hours — через сколько часов без отчёта проект считается «устаревшим» (0 — отчёты только по событию, молчание не проблема); repo — для ссылок на коммиты.",
  "projects": [
   {
    "id": "daetotyoma-site",
@@ -31,6 +31,14 @@
    "where": "Synology, docker compose под nas-update",
    "deploy": "nas-update каждые 5 минут: политика compose, снапшот, откат; отчёт шлёт сам nas-update ([report] в apps/minion2.conf)",
    "heartbeat_hours": 30,
+   "repo": "coppermilk/minion2"
+  },
+  {
+   "id": "minion2-tgedit",
+   "name": "Редактор канала: итог движка",
+   "where": "Synology, юзербот minion2 → nas-update",
+   "deploy": "не деплоится: nas-update пересылает tgedit_report.json, когда он изменился (relay_file); разбор — /admin/tgedit/",
+   "heartbeat_hours": 0,
    "repo": "coppermilk/minion2"
   },
   {

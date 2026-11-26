@@ -54,3 +54,76 @@ export function buildFeed(files) {
   if (errs.length) throw new Error(`фид редактора: ${errs.join('; ')}`);
   return { version: 1, rules: RULES, packages };
 }
+
+// ---------- что движок уже сделал: итог из отчётов версий проекта REPORT_PROJECT ----------
+// Движок пишет на NAS tgedit_report.json (свёртка своего журнала, minions/userbot/core/tgedit.py → summary), nas-update пересылает
+// его, когда он изменился, в details отчёта версий этого проекта (relay_file в [report]). Пакет, пройденный в режиме on, движок
+// больше не тронет (apply_once), поэтому из фида он уходит целиком: выполненные правки — в архив админки, пропущенные и
+// упавшие — отдельным списком с причиной (поправить — новым пакетом).
+
+export const REPORT_PROJECT = 'minion2-tgedit';
+export const STATUSES = ['applied', 'skipped', 'error', 'dry_ok'];
+export const UNREPORTED = 'нет в отчёте движка';
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const short = (s, n = 200) => String(s ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').slice(0, n);
+
+/** Один пакет из отчёта движка или null, если он не по схеме (чужой ввод: всё проверяется, лишнее отбрасывается). */
+function reportedPackage(p) {
+  if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !ID.test(p.id) || !['on', 'dry'].includes(p.mode)) return null;
+  const items = (Array.isArray(p.items) ? p.items : []).flatMap((it) => {
+    if (!Array.isArray(it) || !Number.isInteger(it[0]) || !ACTIONS.includes(it[1]) || !STATUSES.includes(it[2])) return [];
+    return [{ post: it[0], action: it[1], status: it[2], reason: short(it[3], 80) }];
+  });
+  return { id: p.id, mode: p.mode, at: ISO.test(p.at) ? p.at : null, items, refused: typeof p.refused === 'string' && p.refused ? short(p.refused) : null };
+}
+
+/** Итог движка из истории отчётов (новые сверху): по пакету берётся самый свежий отчёт, где он есть.
+ *  Отчёт без нашей схемы пропускается. → { reported_at, packages: Map id → пакет } */
+export function readReports(history = []) {
+  const packages = new Map();
+  let reportedAt = null;
+  for (const row of history) {
+    const d = row?.details;
+    if (!d || typeof d !== 'object' || d.v !== 1 || !Array.isArray(d.packages)) continue;
+    reportedAt ??= row.reported_at ?? null;
+    for (const p of d.packages.map(reportedPackage)) if (p && !packages.has(p.id)) packages.set(p.id, p);
+  }
+  return { reported_at: reportedAt, packages };
+}
+
+/** Сопоставить итоги с правками пакета по порядку: post и action совпадают, каждая правка — один раз (у поста бывает две
+ *  правки одного вида, движок отчитывается о них в порядке пакета). Пакет, отвергнутый целиком, — все правки skipped. */
+function matchEdits(pkg, rep) {
+  if (rep.refused) return pkg.edits.map((e) => ({ edit: e, status: 'skipped', reason: rep.refused }));
+  const used = new Set();
+  const out = [];
+  for (const it of rep.items) {
+    const i = pkg.edits.findIndex((e, n) => !used.has(n) && e.post === it.post && e.action === it.action);
+    if (i < 0) continue;
+    used.add(i);
+    out.push({ edit: pkg.edits[i], status: it.status, reason: it.reason });
+  }
+  // правки, о которых движок не отчитался (пакет правили после прохода, отчёт обрезан), — не теряются, а видны пропущенными
+  pkg.edits.forEach((e, n) => { if (!used.has(n)) out.push({ edit: e, status: 'skipped', reason: UNREPORTED }); });
+  return out;
+}
+
+/** Делит фид по итогу движка: пакеты, пройденные on, уходят из фида; их правки — в архив (applied) или в skipped (с причиной).
+ *  → { feed, archive, skipped, dry, reported_at }; feed — тот же формат version 1 плюс skipped и reported_at. */
+export function splitFeed(feed, reports) {
+  const archive = [], skipped = [], dry = [], packages = [];
+  for (const pkg of feed.packages) {
+    const rep = reports.packages.get(pkg.id);
+    if (!rep || rep.mode !== 'on') {
+      if (rep) dry.push({ package: pkg.id, at: rep.at, items: rep.items });
+      packages.push(pkg);
+      continue;
+    }
+    for (const { edit, status, reason } of matchEdits(pkg, rep)) {
+      const row = { package: pkg.id, at: rep.at, post: edit.post, action: edit.action, status, reason, old: edit.old ?? null, new: edit.new ?? null };
+      (status === 'applied' ? archive : skipped).push(row);
+    }
+  }
+  const publicSkip = skipped.map(({ package: p, at, post, action, status, reason }) => ({ package: p, at, post, action, status, reason }));
+  return { feed: { ...feed, packages, skipped: publicSkip, reported_at: reports.reported_at }, archive, skipped, dry, reported_at: reports.reported_at };
+}

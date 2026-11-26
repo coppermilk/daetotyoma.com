@@ -5,6 +5,7 @@
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
+//   /admin/tgedit/               Правки канала: архив выполненного движком minion2 и пропущенное с причиной (команда tgedit)
 //   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя
 //   /admin/dashboard/            Команда: доска-канбан, штат-граф (пауза, найм с токеном), архив — под паролем; агенты ходят через MCP
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
@@ -23,6 +24,7 @@ import { sitePage, visitorPage, trafficCsv } from "../_lib/site.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
+import { tgeditPage } from "../_lib/tgedit.mjs";
 
 const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -122,6 +124,10 @@ export async function onRequest({ request, env }) {
   if (sub === "/versions") {
     const r = await run("versions", ctx);
     return versionsPage({ v: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/tgedit") {
+    const r = await run("tgedit", ctx);
+    return tgeditPage({ t: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
   const hist = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (hist) {
