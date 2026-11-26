@@ -109,3 +109,15 @@ test('разбор Bearer терпим к пробелам и двойному �
   assert.match(REFUSALS.not_bearer, /Basic/);
   assert.match(REFUSALS.unknown_token, /новый токен/);
 });
+
+test('начало работы: board_post и board_plan передают start воркеру, схема MCP его описывает', async () => {
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  const post = COMMANDS.find((c) => c.name === 'board_post'), plan = COMMANDS.find((c) => c.name === 'board_plan');
+  assert.ok(post.input.properties.start && plan.input.properties.start, 'поле start в обеих схемах');
+  assert.match(post.description, /start — начало работы/, 'агент из описания знает, что до start задача его не будит');
+  const { ctx, calls } = fakeCtx(ROLES.director);
+  assert.equal((await run('board_post', ctx, { text: 'ЧТО: позже', kind: 'task', assignee: 'marketer', due: '2026-12-05', start: '2026-12-01', expect: 'есть', metric: 'м' })).ok, true);
+  assert.equal(calls[0].body.start, '2026-12-01');
+  assert.equal((await run('board_plan', ctx, { id: 7, start: '' })).ok, true);
+  assert.deepEqual([calls[1].path, calls[1].body.start], ['/api/board/7/plan', ''], 'пустая строка уходит как «убрать начало»');
+});

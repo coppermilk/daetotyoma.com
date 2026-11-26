@@ -126,13 +126,13 @@ export function mentionsOf(text) {
 // ---------- сигнал будильника: что получает роль (воркер go шлёт его в рутину; «Регламент» админки показывает как есть) ----------
 
 export const EVENT_NAMES = {
-  manual: "ручной запуск из админки", task_assigned: "тебе поставили задачу", task_rejected: "твою задачу вернули",
+  manual: "ручной запуск из админки", task_assigned: "тебе поставили задачу", task_started: "сегодня начало работы по твоей задаче", task_rejected: "твою задачу вернули",
   task_done: "задача сдана, ждёт твоей приёмки", task_approved: "задача, которую ты ставил, принята", task_reopened: "задача снова открыта",
   request: "к тебе обратились (тег «для-…»)", mention: "тебя позвали в заметке (@твой-id)", reply: "ответ в треде", overdue: "срок проверки прошёл",
   waiting_review: "сдана и ждёт приёмки больше суток", stuck: "в работе без движения больше недели", deferred: "накопились события, пока ты не отвечал на сигнал",
 };
 // чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
-export const RANK = ["manual", "task_rejected", "task_assigned", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "deferred"];
+export const RANK = ["manual", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "deferred"];
 export const rank = (e) => { const i = RANK.indexOf(e); return i < 0 ? RANK.length : i; };
 
 

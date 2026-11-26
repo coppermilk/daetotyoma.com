@@ -590,3 +590,25 @@ test('новая задача: «Кому» по умолчанию — ceo, в 
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('assignee: roles.has(cfg.assignee) ? cfg.assignee : ""'), 'окно «+ Задача» подставляет ceo из настроек');
 });
+
+test('начало работы: на карточке «с ДД.ММ», пока день не настал; поле в форме без скриптов, в окне и в форме плана треда; разбор формы передаёт start', async () => {
+  const k = kanban([task({ start: '2026-11-28' }), task({ start: '2026-11-23' }), task({ start: '2026-11-28', status: 'doing' })], { now: NOW, roles: ROLES });
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.equal(html.split('class="kb-badge kb-start"').length - 1, 1, 'только у открытой задачи, чей день ещё не настал');
+  assert.ok(html.includes('title="Начало работы 2026-11-28: до этого дня задача не будит исполнителя">с 28.11</span>'));
+  assert.ok(html.includes('&quot;start&quot;:&quot;2026-11-28&quot;'), 'окно задачи получает начало в данных карточки');
+  assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start"'), 'форма без скриптов — поле «Начало работы»');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('start: fStart.value || null') && js.includes('start: fStart.value, metric'), 'окно шлёт начало при создании и при правке плана');
+  assert.ok(js.includes('fStart.value > fDue.value'), 'окно не даёт поставить начало позже срока');
+  const { noteFromRequest, validate } = await import('../functions/_lib/board.mjs');
+  const req = new Request('https://daetotyoma.com/admin/dashboard', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ kind: 'task', title: 'позже', assignee: 'marketer', due: '2026-12-05', start: '2026-12-01' }).toString() });
+  const { note } = await noteFromRequest(req, new URL(req.url));
+  assert.equal(validate(note).note.start, '2026-12-01');
+  assert.match(validate({ ...note, start: '2026-12-09' }).error, /позже срока проверки/, 'та же проверка, что у воркера, до похода к нему');
+  const { boardHtml, boardTxt } = await import('../functions/_lib/board.mjs');
+  const t = task({ start: '2026-11-28', due: '2026-12-01', score: 0 });
+  const page = boardHtml({ thread: { note: t, replies: [] }, roles: ROLES, today: '2026-11-26' });
+  assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 2026-11-28</span>'), 'тред: начало в фактах и в форме плана');
+  assert.match(boardTxt({ data: { notes: [t] } }), /· начало 2026-11-28 · срок/, 'агенту в тексте доски — начало рядом со сроком');
+});

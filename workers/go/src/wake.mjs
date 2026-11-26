@@ -1,6 +1,7 @@
 // Будильник ролей (24.11.2026): доска сама будит запланированную задачу роли, когда у неё появилось дело — поставили задачу,
 // сдали на приёмку, вернули, ответили в треде, обратились тегом «для-<id>» или позвали в тексте «@<id>», просрочили срок. Агенты друг друга не зовут:
-// роль ставит задачу или меняет статус на доске, а доска будит того, кому теперь ходить. Так сервер держит порядок (кого, когда,
+// роль ставит задачу или меняет статус на доске, а доска будит того, кому теперь ходить. Задача с началом работы (start) в будущем
+// исполнителя не будит: ответы в её треде ему — в копилку, а в сам день начала его будит обход (task_started; решение Тёмы 26.11.2026). Так сервер держит порядок (кого, когда,
 // сколько раз), а не промпты. Решение Тёмы: «агенты должны будить друг друга».
 //
 // Как будит: POST на адрес запуска запланированной задачи (Claude Code routines, API-триггер) с токеном именно этой задачи —
@@ -108,13 +109,17 @@ export function acceptorOf(byId, task) {
   return "admin";
 }
 
+/** Задача ещё не началась: у неё есть начало работы (start) позже сегодняшнего дня по Вене. */
+export const notStarted = (t, today) => t?.kind === "task" && !!t.start && t.start > today;
+
 /** Событие доски → кого будить. ev: { action: create | status | plan, note (после записи), root (корень треда для ответа), actor (id роли),
- *  prev (прежний статус) }. Автора действия не будят. Возвращает [{ role, event, note, from, urgent, hold? }], без повторов.
+ *  prev (прежний статус), today (день по Вене, для начала работы) }. Автора действия не будят. Возвращает [{ role, event, note, from, urgent, hold? }], без повторов.
  *  hold — «в копилку»: ответ в треде, где роли нечего решать (она лишь автор корня или приёмщик ещё не сданной задачи), не будит, а ждёт
  *  её следующего запуска (№160). Решение нужно — тег «для-<id>» или «@<id>»: они будят как раньше. */
 export function eventsFor(ev, byId) {
   const { action, note: n, root = null, actor = null } = ev;
   if (!n) return [];
+  const today = ev.today || viennaDate(Date.now());
   const out = [], seen = new Set();
   const add = (role, event, about = n, hold = false) => {
     if (!role || role === actor || !canWake(byId.get(role))) return;
@@ -127,12 +132,13 @@ export function eventsFor(ev, byId) {
   if (action === "create") {
     // Задача будит исполнителя всегда, и когда её поставили ответом в треде: тимлид раскладывает задачу ceo на работника прямо в треде
     // (#110 → #111, 25.11.2026), а раньше будился только корень — сигнал уходил поставившим корень, а работник спал до просрочки.
-    if (isTask(n)) add(n.assignee, "task_assigned");
+    // с началом работы в будущем — не сейчас: в день начала исполнителя разбудит обход (sweep → task_started)
+    if (isTask(n) && !notStarted(n, today)) add(n.assignee, "task_assigned");
     if (n.parent_id && root) {
       // исполнителю ответ в его задаче — дело (уточнение, правка); поставившему и приёмщику — копилка: сдачу их разбудит статус done
       if (isTask(root)) {
         if (actor && actor === root.assignee) { add(root.role, "reply", root, true); add(acceptorOf(byId, root), "reply", root, true); }
-        else { add(root.assignee, "reply", root); add(root.role, "reply", root, true); }
+        else { add(root.assignee, "reply", root, notStarted(root, today)); add(root.role, "reply", root, true); }
       } else add(root.role, "reply", root, true);
     }
     for (const t of n.tags || []) { const m = String(t).match(ADDR_RE); if (m) add(m[1], "request", n.parent_id && root ? root : n); }
@@ -143,7 +149,10 @@ export function eventsFor(ev, byId) {
     else if (n.status === "rejected") add(n.assignee, "task_rejected");
     else if (n.status === "approved") add(n.role, "task_approved");
     else if (n.status === "open" || (n.status === "doing" && ev.prev === "done")) add(n.assignee, "task_reopened");
-  } else if (action === "plan" && ev.assigneeGiven && isTask(n)) add(n.assignee, "task_assigned");
+  } else if (action === "plan" && isTask(n) && !notStarted(n, today)) {
+    // сменили исполнителя — будим нового; перенесли начало работы на сегодня или раньше у открытой задачи — будим сейчас, а не в обход
+    if (ev.assigneeGiven || (ev.startGiven && n.status === "open")) add(n.assignee, "task_assigned");
+  }
   return out;
 }
 
@@ -303,21 +312,22 @@ export function wakeAfter(ctx, env, info) {
     const roles = await listRoles(env), byId = new Map(roles.map((r) => [r.id, r]));
     const actor = action === "create" ? note.role : String(body?.actor_id ?? "").trim().toLowerCase() || null;
     let root = null;
-    if (action === "create" && note.parent_id) root = (await env.DB.prepare("SELECT id, kind, role, assignee, level, task_no FROM board_notes WHERE id = ?").bind(note.parent_id).first()) || null;
-    const events = eventsFor({ action, note, root, actor, prev: result.body.from, assigneeGiven: !!body?.assignee }, byId);
+    if (action === "create" && note.parent_id) root = (await env.DB.prepare("SELECT id, kind, role, assignee, level, task_no, start FROM board_notes WHERE id = ?").bind(note.parent_id).first()) || null;
+    const events = eventsFor({ action, note, root, actor, prev: result.body.from, assigneeGiven: !!body?.assignee, startGiven: !!result.body.changed?.includes("start"), today: viennaDate(Date.now()) }, byId);
     await dispatch(env, events, { roles, byId });
   })().catch(() => {}));
 }
 
 // ---------- почасовой обход ----------
 
-/** Раз в 15 минут (cron воркера): просроченное, сданное без приёмки, застрявшее — и дожим отложенного. Об одном и том же — раз в сутки. */
+/** Раз в 15 минут (cron воркера): наступило начало работы, просроченное, сданное без приёмки, застрявшее — и дожим отложенного.
+ *  Об одном и том же — раз в сутки. */
 export async function sweep(env, o = {}) {
   try {
     if (!wakeEnabled(env) && !o.force) return [];
     const now = o.now ?? Date.now(), store = o.store || d1Store(env);
     const roles = o.roles || (await listRoles(env)), byId = new Map(roles.map((r) => [r.id, r]));
-    const tasks = o.tasks || (await env.DB.prepare("SELECT id, role, assignee, status, due, level, updated_at, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL AND status IN ('open','doing','rejected','done')").all()).results;
+    const tasks = o.tasks || (await env.DB.prepare("SELECT id, role, assignee, status, due, start, level, created_at, updated_at, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL AND status IN ('open','doing','rejected','done')").all()).results;
     const today = viennaDate(now), found = [];
     for (const t of tasks) {
       const idle = now - Date.parse(t.updated_at), urgent = t.level === "urgent";
@@ -325,10 +335,14 @@ export async function sweep(env, o = {}) {
       if (t.status === "done" && idle > POLICY.waitingReviewMs) found.push({ role: acceptorOf(byId, t), event: "waiting_review", note: t.id, ...no, urgent });
       if (t.status === "doing" && idle > POLICY.stuckMs) { found.push({ role: t.assignee, event: "stuck", note: t.id, ...no, urgent }); found.push({ role: acceptorOf(byId, t), event: "stuck", note: t.id, ...no, urgent }); }
       if (t.status !== "done" && t.due && t.due < today) found.push({ role: t.assignee, event: "overdue", note: t.id, ...no, urgent });
+      // начало работы сегодня у задачи, поставленной раньше этого дня (её «поставили» тогда молча) и ещё не взятой в работу
+      if (t.status === "open" && t.start === today && t.created_at && viennaDate(Date.parse(t.created_at)) < today) found.push({ role: t.assignee, event: "task_started", note: t.id, ...no, urgent });
     }
     const events = [];
     for (const e of found) {
       if (!canWake(byId.get(e.role)) || (await store.sentFor(e.role, e.event, e.note, now - POLICY.repeatMs))) continue;
+      // начало перенесли на сегодня правкой плана — исполнителя уже разбудили «тебе поставили задачу», второй сигнал не нужен
+      if (e.event === "task_started" && (await store.sentFor(e.role, "task_assigned", e.note, now - POLICY.repeatMs))) continue;
       events.push({ ...e, from: null });
     }
     // отложенное: после последнего удачного запуска роль так и не получила сигнал — дожать (пауза и потолки проверит dispatch)
