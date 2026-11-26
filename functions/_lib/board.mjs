@@ -7,21 +7,13 @@ import { esc, when, shell } from "./html.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
+import { av, chip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 
 // Те же числа, что LIMITS в воркере: тексты подсказок и ранняя проверка, чтобы не ходить к воркеру зря
 export const LIMITS = { admin: { text: 4000, author: 60, tags: 8, perHour: 60, perDay: 300, votesPerDay: 500 } };
 export const KINDS = ["note", "task", "idea", "report", "question"];
 export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
 export const KIND_NAMES = { note: "заметка", task: "задача", idea: "идея", report: "отчёт", question: "вопрос" };
-// Цвет роли: заданные для давних ролей, остальным — по id из палитры (одинаков на доске, в «Штате» и в треде)
-const COLORS = { admin: "#d97236", ceo: "#b392f0", director: "#58a6ff", marketer: "#3fb950", security: "#f778ba" };
-const PALETTE = ["#79c0ff", "#56d364", "#ffa657", "#d2a8ff", "#ff7b72", "#e3b341", "#39c5cf", "#f778ba"];
-export function roleColor(id) {
-  if (COLORS[id]) return COLORS[id];
-  let h = 0;
-  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PALETTE[h % PALETTE.length];
-}
 export const STATUS_NAMES = { open: "открыта", doing: "в работе", done: "сделана", approved: "принята", rejected: "отклонена" };
 export const NEXT = { open: ["doing", "done", "rejected"], doing: ["open", "done", "rejected"], done: ["approved", "rejected", "doing"], approved: ["open"], rejected: ["open"] };
 export const BOARDS = { admin: { id: "admin", title: "Команда", base: "/admin/dashboard", limits: LIMITS.admin, open: false } };
@@ -161,7 +153,7 @@ const linkOf = (origin, b, n, known = null) => `${origin}${noteHref(b.base, n, k
 const firstLine = (t, n = 80) => cut(String(t).split("\n")[0].trim(), n);
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
 /** Роли для подсказки «@» и чипов в окне задачи: id, имя, цвет аватарки, человек ли, состояние (звать можно только действующих). */
-export const mentionList = (roles) => (roles || []).filter((r) => r.state !== "fired").map((r) => ({ id: r.id, name: r.name || r.id, color: roleColor(r.id), human: r.kind === "owner" || r.kind === "human" || r.mode === "human", state: r.state || "active" }));
+export const mentionList = (roles) => (roles || []).filter((r) => r.state !== "fired").map((r) => { const { glyph, color, top, live } = look(r); return { id: r.id, name: r.name || r.id, glyph, color, top, live, human: r.kind === "owner" || r.kind === "human" || r.mode === "human", state: r.state || "active" }; });
 
 /** Адреса и номера заметок в уже экранированном тексте (esc) — ссылки, за один проход: «#153» внутри адреса (…/dashboard/#153) не
  *  становится второй ссылкой. Только http:// и https://; прочие схемы (javascript:, data:) остаются текстом. Хвостовая пунктуация
@@ -194,7 +186,7 @@ export const linkify = (html, base, known = null, roles = null) => html.replace(
   if (who) {
     // «@id» известной роли — чип «аватарка + имя» (в тексте заметки остаётся «@id»: по нему будится роль); неизвестный id — ссылкой, как раньше
     const rid = who.toLowerCase(), r = roles?.find((x) => x.id === rid), href = `${base}?view=staff&amp;role=${rid}#og-panel`;
-    if (r) return `<a class="mention mn-chip" href="${href}" title="@${rid} · карточка роли в «Штате»"><span class="note-av sm" style="--c:${roleColor(rid)}" aria-hidden="true">${initial(r.name)}</span>${esc(r.name)}</a>`;
+    if (r) return chip(look(r), r.name, { tag: "a", attrs: ` href="${href}" title="@${rid} · карточка роли в «Штате»"` });
     return `<a class="mention" href="${href}" title="роль ${rid}: карточка в «Штате»">@${who}</a>`;
   }
   const href = trimUrl(url);
@@ -258,7 +250,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   const body = `${noteText(linkify(esc(n.text), base, known, roles))}${plan}`;
   // задача, поставленная в этом треде, — свёрнутой строкой: заголовок и факты, текст по нажатию (полностью — на её странице)
   const content = compact ? `<div class="note-title">${linkify(esc(lead(n.text, 160)), base, known, roles)}</div><details class="note-more"><summary>текст и план задачи</summary>${body}</details>` : body;
-  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}" data-kind="${esc(n.kind)}"><div class="note-head">${avatar(n)}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
+  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}" data-kind="${esc(n.kind)}"><div class="note-head">${avatar(n, roles, thread ? "lg" : "md")}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
 }
 // абзац или (если в тексте таблица, а <div> внутри <p> нельзя) блок
 // Текст заметки для чтения: абзацы — по пустым строкам, строки внутри — через <br>; подписи полей вида «ЧТО:», «ГОТОВО, КОГДА:» в начале строки
@@ -270,9 +262,8 @@ const noteText = (html) => String(html).split(/\n{2,}/).map((blk) => blk.replace
 }).join("") || '<p class="note-text"></p>';
 // Заголовок для строки хода треда и для свёрнутой задачи: первая строка без «ЧТО:», не длиннее len знаков
 const lead = (text, len = 110) => { const l = String(text).split("\n").map((x) => x.replace(/^\s*ЧТО:\s*/i, "").trim()).find(Boolean) || ""; return l.length > len ? `${l.slice(0, len - 1).trimEnd()}…` : l; };
-const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
-/** Аватарка автора: цвет роли (у человека без роли — цвет Тёмы, у остальных без роли серый), первая буква подписи. */
-const avatar = (n) => { const c = n.role ? roleColor(n.role) : n.human ? roleColor("admin") : "#8b949e"; return `<span class="note-av" style="--c:${c}" aria-hidden="true">${initial(n.author)}</span>`; };
+/** Аватарка автора: роль из «Штата» (цвет отдела), человек без роли — админ, подпись без роли — серая, неизвестная роль — «?». */
+const avatar = (n, roles, size) => av(lookForAuthor(n, roles), size);
 // Что делает кнопка перехода: словами действия, а не «→ открыта» (то же, что в окне задачи на доске)
 const STEP_LABELS = { open: "Вернуть в бэклог", doing: "Взять в работу", done: "Готово — на проверку", approved: "Принять", rejected: "Отклонить" };
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
@@ -283,7 +274,7 @@ export const REPLY_KINDS = KINDS.filter((k) => k !== "task");
 function writeForm(b, { parent, roles = [] }) {
   const me = (roles || []).find((r) => r.id === "admin");
   return `<form method="post" action="${b.base}/${parent}/reply" class="card write" id="reply">
-<div class="composer-head"><span class="note-av" style="--c:${roleColor("admin")}" aria-hidden="true">${initial(me?.name || "админ")}</span><h2 class="first">Ответить</h2></div>
+<div class="composer-head">${me ? av(look(me), "md") : av({ ...guestLook("админ"), top: true }, "md")}<h2 class="first">Ответить</h2></div>
 <label>Текст<textarea name="text" rows="5" maxlength="${b.limits.text}" required data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="отчёт с числами, вопрос, решение… «@» — позвать роль"></textarea></label>
 <div class="row"><label>Вид<select name="kind">${REPLY_KINDS.map((k) => `<option value="${k}">${KIND_NAMES[k]}</option>`).join("")}</select></label>
 <label>Теги<input name="tags" placeholder="рост, seo, tiktok"></label></div>

@@ -12,16 +12,14 @@ import { esc, when } from "./html.mjs";
 import { wakeBlock } from "./wake.mjs";
 import { buildTree, bossOptions, defaultBoss, deptHead, hired, isLive, LIVE_MS, MODES, MODE_NAMES, MODE_SHORT, PHASES, RIGHTS } from "../../shared/org.mjs";
 import { roleNumbers } from "./team.mjs";
-import { roleColor } from "./kanban.mjs";
+import { av, look } from "./tchip.mjs";
 
 const alive = (r) => r.state !== "fired";
 const isHuman = (r) => r.kind === "human" || r.kind === "owner";
 const modeOf = (r) => r.mode || (isHuman(r) ? "human" : "agent");
 const hasToken = (r) => !isHuman(r) && r.state !== "planned";
-const initial = (name) => esc([...String(name || "?")][0]?.toUpperCase() || "?");
-const dot = (r) => `<span class="kb-dot" style="--c:${roleColor(r.id)}" aria-hidden="true">${initial(r.name)}</span>`;
 /** id роли — заметным чипом: по нему роль находят на доске, в задачах, в тегах «для-…» и в настройке будильника. */
-const idChip = (r) => `<span class="og-id" style="--c:${roleColor(r.id)}" title="id роли: по нему её находят на доске, в задачах и в тегах «для-…»">${esc(r.id)}</span>`;
+const idChip = (r) => `<span class="og-id" title="id роли: по нему её находят на доске, в задачах и в тегах «для-…»">${esc(r.id)}</span>`;
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
 const stateText = (r) => r.state === "planned" ? "в плане — ещё не нанята" : r.state === "paused" ? `пауза с ${when(r.paused_at)}${r.paused_by ? ` (${r.paused_by})` : ""}${r.pause_note ? `: ${r.pause_note}` : ""}`
@@ -72,13 +70,13 @@ function nodeHtml(r, { base, parent }) {
   ].join("");
   const root = r.kind === "owner";
   const sub = "";
-  // Лампочка «на связи»: зелёная точка у «+» — роль входила на сайт по токену за последние 5 минут (shared/org.mjs, isLive)
-  const live = isLive(r);
-  const lamp = live ? `<span class="og-live" role="img" aria-label="на связи" title="на связи: вход по токену в ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}"></span>` : "";
-  return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}${live ? " live" : ""}" style="--c:${roleColor(r.id)}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
-<a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}">${dot(r)}<span class="og-name">${esc(r.name)}</span></a>
+  // «На связи» — зелёная точка на аватарке (одна на всех экранах): роль входила на сайт по токену за последние 5 минут (shared/org.mjs, isLive)
+  const l = look(r), live = l.live;
+  const seen = live ? ` · на связи: вход по токену в ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}` : "";
+  return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}${live ? " live" : ""}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
+<a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}${seen}">${av(l, "md")}<span class="og-name">${esc(r.name)}</span>${live ? '<span class="sr-only"> (на связи)</span>' : ""}</a>
 ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(r)}${flags}</span>
-${lamp}${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
+${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
 }
 
 /** Дерево от Тёмы вниз: под Тёмой ceo (.og-hub), под ним ветви — отделы: подчинённые собраны по отделам в блоки .og-dept (заголовок, нанято / в плане),
@@ -209,7 +207,7 @@ export function rolePanel({ t, roles, base, id, wake = null }) {
   const tree = buildTree(roles), boss = roles.find((x) => x.id === tree.parent.get(r.id));
   const kids = (tree.kids.get(r.id) || []).length;
   const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", r.phase ? `Ф${r.phase}` : "", stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : ""].filter(Boolean).map(esc).join(" · ");
-  const head = `<h2 class="og-ph">${dot(r)}${esc(r.name)}${modeBadge(r)}${idChip(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
+  const head = `<h2 class="og-ph">${av(look(r), "lg")}${esc(r.name)}${modeBadge(r)}${idChip(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
   const nums = roleNumbers(r, t?.days ?? 30);
   const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;
   const addBtn = r.kind !== "human" && hired(r) ? `<a class="kb-btn" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" data-add>+ роль под этой</a>` : "";
@@ -283,26 +281,24 @@ export const ORG_CSS = `
 .og-dbox>ul{padding-top:14px}.og-dbox>ul::before{display:none}.og-dbox>ul>li:first-child::after,.og-dbox>ul>li:last-child::before{border-top:1px solid var(--line2)}
 .og-tree{min-width:0;max-width:100%}.og-tree>li{width:100%}
 }
-.og-node{position:relative;display:flex;flex-direction:column;gap:3px;width:172px;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--c);border-radius:6px;padding:6px 28px 6px 9px;cursor:grab;text-align:left}
-.og-node:hover{border-color:var(--line2);border-top-color:var(--c)}.og-node.k-owner{cursor:default;background:color-mix(in srgb,var(--c) 10%,var(--panel))}
-.og-node.st-planned{opacity:.55;border-style:dashed;border-top-style:solid}.og-node.st-planned:hover{opacity:.9}
+.og-node{position:relative;display:flex;flex-direction:column;gap:3px;width:172px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 28px 6px 9px;cursor:grab;text-align:left}
+.og-node:hover{border-color:var(--line2)}.og-node.k-owner{cursor:default}
+.og-node.st-planned{opacity:.55;border-style:dashed}.og-node.st-planned .av{opacity:1}.og-node.st-planned:hover{opacity:.9}
 .og-open{display:flex;align-items:center;gap:6px;color:var(--text);font-weight:700;font-size:13px;text-decoration:none;min-width:0}.og-open:hover{color:var(--text);text-decoration:underline}.og-name{overflow-wrap:break-word;hyphens:auto}
 .og-who{font-size:10px;color:var(--mute);overflow-wrap:anywhere}
 .og-sub{display:flex;flex-wrap:wrap;gap:3px 5px;align-items:center;font-size:10px;color:var(--mute)}
-.og-id{font-size:11px;font-weight:700;line-height:1.5;color:var(--text);border:1px solid var(--c,var(--line2));background:color-mix(in srgb,var(--c,var(--line2)) 14%,transparent);border-radius:4px;padding:0 6px;letter-spacing:.2px;overflow-wrap:anywhere;user-select:all;cursor:text}
+.og-id{font-size:11px;font-weight:700;line-height:1.5;color:var(--text);border:1px solid var(--line2);background:var(--panel2);border-radius:4px;padding:0 6px;letter-spacing:.2px;overflow-wrap:anywhere;user-select:all;cursor:text}
 .og-ph .og-id{font-size:12px;margin-left:2px}
 .og-st{font-size:10px;border-radius:4px;padding:0 5px;background:var(--panel2);color:var(--mute)}.og-st.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.og-st.warn{background:rgba(227,179,65,.15);color:#e3b341}
 .og-queue{text-decoration:none}.og-queue:hover,.og-queue:focus-visible{color:var(--text);background:rgba(217,114,54,.22);text-decoration:underline}
 .og-st.mode{font-weight:700;color:var(--text)}.og-st.m-human{background:rgba(63,185,80,.18)}.og-st.m-mixed{background:rgba(121,192,255,.18)}.og-st.ph{border:1px solid var(--line2);background:none}.og-st.plan{background:rgba(139,148,158,.18)}
 .og-add{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:5px;border:1px solid var(--line2);color:var(--mute);display:grid;place-items:center;font-size:15px;line-height:1;text-decoration:none}.og-add:hover{border-color:var(--accent);color:var(--accent)}
-.og-live{position:absolute;right:-4px;top:-4px;width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px var(--bg);pointer-events:none;animation:og-live 2.4s ease-in-out infinite}
-@keyframes og-live{0%,100%{opacity:1}50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.og-live{animation:none}}
-.og-node.st-paused{border-style:dashed;border-top-style:solid}.og-node.drag{opacity:.35}
+.og-node.st-paused{border-style:dashed}.og-node.drag{opacity:.35}
 .og-tree.moving .og-node.ok{outline:1px dashed var(--accent);outline-offset:2px;background:rgba(217,114,54,.1)}.og-tree.moving .og-node.no:not(.drag){opacity:.45}.og-tree.moving .og-node.ok.over{outline-style:solid;background:rgba(217,114,54,.2)}
 .og-fired{margin:10px 0;font-size:12px;color:var(--mute)}.og-fired summary{cursor:pointer;font-weight:600}.og-fired ul{margin:6px 0 0;padding-left:18px}
 .og-import{margin:12px 0}.og-import p{margin:0 0 8px}
 .og-depts-box{margin:12px 0;font-size:13px}.og-depts-box summary{cursor:pointer;font-weight:700}.og-dlist{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px}.og-drow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.og-drow form{flex:1 1 320px}.og-drow input{flex:1 1 120px;width:auto}.og-drow .og-sort{flex:0 0 64px}.og-dnew{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.og-dnew .kb-fld{flex:1 1 160px;margin:0}
-.og-panel{margin:14px 0}.og-ph{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}.og-ph .kb-dot{width:20px;height:20px;font-size:12px}.og-ph .og-st{font-size:11px}.og-pm{margin:0 0 6px;overflow-wrap:break-word}
+.og-panel{margin:14px 0}.og-ph{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}.og-ph .og-st{font-size:11px}.og-pm{margin:0 0 6px;overflow-wrap:break-word}
 .og-panel h3{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}.og-zone{margin:6px 0;overflow-wrap:break-word}.og-nums{margin:0 0 4px}
 .og-rights{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.kb-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer}.kb-chk input{margin-top:3px;width:auto;min-height:0}.kb-chk small{display:block;color:var(--mute)}
 .og-states{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.og-states form,.og-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}.og-inline input{flex:1 1 180px;width:auto}

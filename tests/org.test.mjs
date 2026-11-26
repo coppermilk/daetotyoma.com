@@ -218,6 +218,7 @@ test('id роли заметен: чип на узле графа, в загол
   assert.ok(/<h2 class="og-ph">[^]*<span class="og-id"[^>]*>director<\/span><\/h2>/.test(panel), 'id в заголовке карточки');
   assert.ok(!/ id director/.test(panel) && !/id director ·/.test(panel), 'из мелкой строки id убран — он только в чипе');
   assert.ok(ORG_CSS.includes('.og-id{') && /user-select:all/.test(ORG_CSS), 'чип стилизован и выделяется целиком');
+  assert.ok(!/<span class="og-id" style=/.test(html), 'id роли — нейтральная рамка: цвет только у квадрата аватарки');
 });
 
 test('линии графа: у последнего узла ветки вертикаль одна (правая половина без своей левой границы, угол сдвинут на столбец остальных)', () => {
@@ -251,9 +252,9 @@ test('на связи: зелёная точка у агента, входивш
 
   const seen = new Date(Date.now() - 30_000).toISOString();
   const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' || r.id === 'mail' ? { ...r, last_seen_at: seen } : r)) } });
-  assert.equal((html.match(/class="og-live"/g) || []).length, 1, 'точка одна: у агента; человеку она не положена');
+  assert.equal((html.match(/class="av md[^"]*\bon\b/g) || []).length, 1, 'точка одна — на аватарке агента; человеку она не положена');
   assert.ok(/id="r-marketer"/.test(html) && /class="og-node k-worker st-active live"/.test(html), 'узел помечен классом live');
-  assert.ok(html.includes('role="img" aria-label="на связи"') && html.includes('title="на связи: вход по токену в '), 'не только цвет: подпись для читалок и подсказка с временем');
-  assert.ok(!orgSection({ t: { days: 30, roles } }).includes('og-live"'), 'без входа по токену точки нет');
-  assert.ok(ORG_CSS.includes('.og-live{') && ORG_CSS.includes('prefers-reduced-motion'), 'стиль точки, анимация гасится');
+  assert.ok(html.includes('<span class="sr-only"> (на связи)</span>') && html.includes('на связи: вход по токену в '), 'не только цвет: текст для читалок и подсказка с временем');
+  assert.ok(!/class="av md[^"]*\bon\b/.test(orgSection({ t: { days: 30, roles } })), 'без входа по токену точки нет');
+  assert.ok(!html.includes('og-live') && !ORG_CSS.includes('og-live') && !ORG_CSS.includes('kb-dot'), 'отдельной лампы и старой плитки нет: точка — часть аватарки (html.mjs)');
 });
