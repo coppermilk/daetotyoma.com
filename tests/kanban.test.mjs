@@ -612,3 +612,20 @@ test('начало работы: на карточке «с ДД.ММ», пок�
   assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 2026-11-28</span>'), 'тред: начало в фактах и в форме плана');
   assert.match(boardTxt({ data: { notes: [t] } }), /· начало 2026-11-28 · срок/, 'агенту в тексте доски — начало рядом со сроком');
 });
+
+test('начало работы по умолчанию — сегодня и стоит перед сроком; быстрые сроки окна считаются от дня начала (решение Тёмы 26.11.2026)', async () => {
+  const f = newTaskForm({ roles: ROLES, today: '2026-11-26', tomorrow: '2026-11-27' });
+  assert.ok(f.includes('<input type="date" name="start" value="2026-11-26"'), 'форма без скриптов: начало — сегодня');
+  assert.ok(f.indexOf('name="start"') < f.indexOf('name="due"'), 'сначала начало работы, потом срок проверки');
+  assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start" title='), 'без даты доски — пустое поле, как раньше');
+  const body = kanbanBody({ k: kanban([task()], { now: NOW, roles: ROLES }), roles: ROLES });
+  assert.ok(body.includes(`name="start" value="${kanban([task()], { now: NOW, roles: ROLES }).today}"`), 'страница доски передаёт форме «сегодня» доски');
+  const { boardHtml } = await import('../functions/_lib/board.mjs');
+  const page = boardHtml({ thread: { note: task({ start: '2026-11-28', due: '2026-12-01', score: 0 }), replies: [] }, roles: ROLES, today: '2026-11-26' });
+  assert.ok(page.indexOf('name="start"') < page.indexOf('name="due"'), 'в плане треда — тот же порядок');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('fStart.value = patch.start ?? (isNew ? today : d.start || "")'), 'окно: у новой задачи начало — сегодня, у старой — её');
+  assert.ok(js.indexOf('fldGroup("Начало работы"') < js.indexOf('fldGroup("Срок проверки"'), 'окно: начало перед сроком');
+  assert.ok(js.includes('const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today)') && js.includes('"в день начала"'), 'быстрые сроки — от дня начала, подписи меняются');
+  assert.ok(js.includes('fDue.value = shiftDay(from, off)'), 'срок, выбранный чипом, едет вместе с началом');
+});
