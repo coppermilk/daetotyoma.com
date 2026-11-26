@@ -78,17 +78,25 @@ function reportedPackage(p) {
 }
 
 /** Итог движка из истории отчётов (новые сверху): по пакету берётся самый свежий отчёт, где он есть.
- *  Отчёт без нашей схемы пропускается. → { reported_at, packages: Map id → пакет } */
+ *  Отчёт без нашей схемы пропускается. lost — сколько пакетов движок вытеснил из свежего итога (dropped: старые, чтобы
+ *  влезть в 3900 знаков) и ни один отчёт в истории их уже не помнит: такой пакет молча вернулся бы в фид, поэтому
+ *  потеря видна числом. → { reported_at, packages: Map id → пакет, lost } */
 export function readReports(history = []) {
   const packages = new Map();
-  let reportedAt = null;
+  let reportedAt = null, dropped = 0, inLatest = 0;
   for (const row of history) {
     const d = row?.details;
     if (!d || typeof d !== 'object' || d.v !== 1 || !Array.isArray(d.packages)) continue;
+    const latest = reportedAt === null;
     reportedAt ??= row.reported_at ?? null;
     for (const p of d.packages.map(reportedPackage)) if (p && !packages.has(p.id)) packages.set(p.id, p);
+    if (latest) {
+      dropped = Number.isInteger(d.dropped) && d.dropped > 0 ? d.dropped : 0;
+      inLatest = packages.size;
+    }
   }
-  return { reported_at: reportedAt, packages };
+  // вытеснены всегда самые старые, значит пакеты, которые помнят только старые отчёты, — из числа вытесненных
+  return { reported_at: reportedAt, packages, lost: Math.max(0, dropped - (packages.size - inLatest)) };
 }
 
 /** Сопоставить итоги с правками пакета по порядку: post и action совпадают, каждая правка — один раз (у поста бывает две
@@ -109,7 +117,7 @@ function matchEdits(pkg, rep) {
 }
 
 /** Делит фид по итогу движка: пакеты, пройденные on, уходят из фида; их правки — в архив (applied) или в skipped (с причиной).
- *  → { feed, archive, skipped, dry, reported_at }; feed — тот же формат version 1 плюс skipped и reported_at. */
+ *  → { feed, archive, skipped, dry, reported_at, lost }; feed — тот же формат version 1 плюс skipped, reported_at и lost. */
 export function splitFeed(feed, reports) {
   const archive = [], skipped = [], dry = [], packages = [];
   for (const pkg of feed.packages) {
@@ -125,5 +133,6 @@ export function splitFeed(feed, reports) {
     }
   }
   const publicSkip = skipped.map(({ package: p, at, post, action, status, reason }) => ({ package: p, at, post, action, status, reason }));
-  return { feed: { ...feed, packages, skipped: publicSkip, reported_at: reports.reported_at }, archive, skipped, dry, reported_at: reports.reported_at };
+  const lost = reports.lost ?? 0;
+  return { feed: { ...feed, packages, skipped: publicSkip, reported_at: reports.reported_at, lost }, archive, skipped, dry, reported_at: reports.reported_at, lost };
 }

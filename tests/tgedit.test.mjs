@@ -103,3 +103,18 @@ test('итог движка: свежий отчёт главнее старог
   const bad = readReports([row([{ id: '1-test', mode: 'on', items: [[5, 'rewrite', 'applied'], ['5', 'edit', 'applied'], [5, 'edit', 'won']] }])]);
   assert.deepEqual(bad.packages.get('1-test').items, []);
 });
+
+test('итог движка: пакет, выпавший из всех 50 отчётов истории, считается потерянным', () => {
+  const old = { ...ok, id: '1-old' }, fresh = { ...ok, id: '2-fresh' };
+  const feed = buildFeed({ '1-old.json': old, '2-fresh.json': fresh });
+  // движок вытеснил старый пакет из свежего итога (dropped: 1), а отчёт, где он был, уже ушёл за 50 строк истории
+  const lost = splitFeed(feed, readReports([row([{ ...onPass(fresh) }]), row([{ ...onPass(fresh) }])].map((r) => ({ ...r, details: { ...r.details, dropped: 1 } }))));
+  assert.equal(lost.lost, 1);
+  assert.equal(lost.feed.lost, 1, 'видно и в публичном фиде');
+  assert.deepEqual(lost.feed.packages.map((p) => p.id), ['1-old'], 'пакет вернулся в фид — и это видно числом');
+  // пока старый отчёт с пакетом в истории — итог не потерян
+  const kept = readReports([{ ...row([onPass(fresh)]), details: { ...row([onPass(fresh)]).details, dropped: 1 } }, row([onPass(old)], '2026-11-26T11:00:00.000Z')]);
+  assert.equal(kept.lost, 0);
+  assert.equal(readReports([row([onPass(fresh)])]).lost, 0, 'без dropped потерь нет');
+  assert.equal(readReports([{ ...row([]), details: { ...row([]).details, dropped: 'много' } }]).lost, 0, 'чужой dropped отбрасывается');
+});
