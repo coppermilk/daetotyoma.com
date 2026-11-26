@@ -35,8 +35,8 @@ const stats4 = has
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
 const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
-// «Продукт в скетче» (задача №121, просьба Тёмы): ролики — data/videos.json → collabs, плеер TikTok обложкой (iframe только по
-// нажатию, Player.astro); подпись — название и просмотры суммарно по сетям из истины (truth.videos.collabs).
+// «Продукт в скетче» (задача №121, просьба Тёмы): ролики — data/videos.json → collabs, нативный плеер TikTok
+// (Player.astro); подпись — название и просмотры суммарно по сетям из истины (truth.videos.collabs).
 const productVideos = collabVideos.map((v) => ({ ...v, views: truth.videos.collabs?.[v.tiktok_id]?.views ?? null }));
 // «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
 // Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation

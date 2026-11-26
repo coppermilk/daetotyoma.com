@@ -71,7 +71,7 @@ test('структура: ролики «Продукт в скетче» — id
   }
   const page = fs.readFileSync(new URL('../src/pages/collabs.astro', import.meta.url), 'utf8');
   assert.match(page, /truth\.videos\.collabs/);
-  assert.match(page, /<Player /, 'только Player.astro: обложка, iframe по нажатию');
+  assert.match(page, /<Player /, 'только Player.astro: нативный плеер сети');
   assert.ok(!/<iframe/.test(page));
 });
 
