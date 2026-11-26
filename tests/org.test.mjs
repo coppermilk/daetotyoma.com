@@ -71,6 +71,8 @@ test('граф: узлы, плюс, флаги; владельца не таск
   assert.ok(html.includes('href="/admin/dashboard?view=staff&amp;add=ceo#og-panel"') && !html.includes('add=mail'), 'у людей «+» нет');
   assert.ok(html.includes('&lt;i&gt;маркетолог&lt;/i&gt;') && !html.includes('<i>маркетолог'), 'имена экранированы');
   assert.ok(html.includes('og-st bad">пауза') && !html.includes('испытание') && html.includes('без токена') && html.includes('очередь 3'));
+  assert.ok(html.includes('<a class="og-st og-queue" href="/admin/dashboard?who=marketer" draggable="false"') && html.includes('>очередь 3</a>'), 'очередь — ссылка на доску с фильтром по исполнителю');
+  assert.ok(!html.includes('?who=ceo'), 'нет очереди — нет ссылки');
   assert.ok(html.includes('Расстались · 1') && html.includes('не тянет'));
   assert.ok(html.includes('на паузе') && html.includes('без токена: 1'), 'строка состояния');
   assert.ok(html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
