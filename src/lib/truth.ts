@@ -15,6 +15,8 @@ import type { WorkerYouTube } from './youtube';
 import { loadTikTok, loadInstagram, loadPinterest, loadTelegram } from './feeds';
 import { workerFeed, fetchLongAll, fetchShorts, cachedYouTube } from './youtube';
 import { audience, links, videos as featuredList, collabVideos } from './data';
+import { allSketches } from './shorts';
+import { findSketch } from './best';
 
 export interface TruthSource { net: string; name: string; kind: 'video' | 'channel'; fetched_at: string | null; items: number }
 /** Форма сводки summarize() из shared/metrics.mjs (модуль без типов — описываем здесь). */
@@ -26,8 +28,9 @@ interface Summary {
   videos: { total: number; by: Record<string, number> };
 }
 export interface Featured { net: string; title: string; url: string | null; views: number | null }
-/** Ролик-пример «Коллабораций»: просмотры суммарно по сетям (shared/metrics.mjs → sketchViews), by — по каждой сети. */
-export interface CollabTruth { title: string; views: number | null; by: Record<string, number> }
+/** Ролик-пример «Коллабораций» (ключ — data/videos.json → collabs.sketch): просмотры суммарно по сетям (shared/metrics.mjs →
+ *  sketchViews), by — по каждой сети; net, id, url, embed — копия, которую показывает плеер (src/lib/best.ts → bestCopy, как «Контент»). */
+export interface CollabTruth { title: string; views: number | null; by: Record<string, number>; net: string | null; id: string | null; url: string | null; embed: string | null }
 export interface Truth {
   generated_at: string;
   as_of: string | null;                 // самый старый из фидов, попавших в сборку
@@ -99,12 +102,22 @@ async function compute(): Promise<Truth> {
   const featured: Record<string, Featured> = {};
   const ttItems = itemsOf('tiktok', tt) as Array<{ id: string; views: number | null }>;
   for (const v of featuredList) featured[v.tiktok_id] = { net: 'tiktok', title: v.title, url: v.url, views: ttItems.find((i) => i.id === v.tiktok_id)?.views ?? snap?.videos.featured?.[v.tiktok_id]?.views ?? null };
-  // Ролики-примеры «Коллабораций» (data/videos.json → collabs): просмотры суммарно по сетям; ролика нет в фидах — из снимка
+  // Ролики-примеры «Коллабораций» (data/videos.json → collabs): скетч по ключу из общей склейки; показывается копия, которую
+  // выбрала bestCopy (та же, что на «Контенте»), просмотры — суммарно по сетям; скетча нет в фидах — из снимка
   const collabs: Record<string, CollabTruth> = {};
+  const { sketches } = await allSketches();
   for (const v of collabVideos) {
-    const sv = sketchViews({ tiktok: v.tiktok_id, youtube: v.youtube_id, instagram: v.instagram_id }, { tiktok: tt, youtube: yt, instagram: ig }) as { total: number | null; by: Record<string, number> };
-    const old = snap?.videos.collabs?.[v.tiktok_id];
-    collabs[v.tiktok_id] = sv.total != null ? { title: v.title, views: sv.total, by: sv.by } : { title: v.title, views: old?.views ?? null, by: old?.by ?? {} };
+    const sk = findSketch(sketches, v.sketch);
+    const old = snap?.videos.collabs?.[v.sketch];
+    if (!sk) {
+      console.warn(`[truth] «Продукт в скетче»: скетча «${v.sketch}» нет в склейке — ${old ? 'из снимка data/truth.json' : 'без плеера и цифр'}`);
+      collabs[v.sketch] = old ?? { title: v.title, views: null, by: {}, net: null, id: null, url: null, embed: null };
+      continue;
+    }
+    const ids: Record<string, string> = {};
+    for (const c of [sk, ...sk.copies]) ids[c.platform] ??= c.id; // по одной копии на сеть: повторы (перезаливы) идут в copies последними
+    const sv = sketchViews(ids, { tiktok: tt, youtube: yt, instagram: ig }) as { total: number | null; by: Record<string, number> };
+    collabs[v.sketch] = { title: v.title, views: sv.total ?? old?.views ?? null, by: sv.total != null ? sv.by : old?.by ?? {}, net: sk.platform, id: sk.id, url: sk.url, embed: sk.embed };
   }
   const truth: Truth = {
     generated_at: new Date().toISOString(), as_of: s.as_of, stale: false,

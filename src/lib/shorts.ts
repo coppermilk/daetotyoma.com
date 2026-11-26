@@ -4,6 +4,7 @@ import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } fr
 import { hashName, sourceKey } from './golinks';
 import { loadTikTok, loadInstagram, loadPinterest, igEmbedUrl } from './feeds';
 import { pickTop, titleKey } from './top';
+import { bestCopy } from './best';
 import { viewsOf, carryViews, readIgViews, writeIgViews } from './igviews';
 import { fetchLongAll, fetchShorts } from './youtube';
 
@@ -202,7 +203,7 @@ export const shortName = (s: Short) => hashName(sourceKey(s.platform, s.id, s.ur
 /**
  * Склейка копий — общий модуль src/lib/cluster.ts (правило в docs/ANNOUNCE.md), конфиг data/platforms.json → merge,
  * ручные правки data/merge_overrides.json. Длинные видео YouTube в склейке не участвуют. Представитель скетча — копия с
- * наибольшими просмотрами (она и будет «оригиналом» в топе «Контента»); остальные в copies: сначала по одной на сеть,
+ * наибольшими просмотрами (bestCopy, src/lib/best.ts) (она и будет «оригиналом» в топе «Контента»); остальные в copies: сначала по одной на сеть,
  * потом повторы в той же сети (перезаливы).
  */
 function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
@@ -219,7 +220,8 @@ function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
     const members = g.ids.map((id) => byId.get(id)!).filter(Boolean);
     const repeats = new Set(g.repeats);
     const main = members.filter((m) => !repeats.has(shortName(m)));
-    const best = [...main].sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a))[0] ?? members[0]!;
+    // Какую копию показывать — общая функция с «Коллаборациями» (src/lib/best.ts): больше просмотров, при равенстве — лайков
+    const best = bestCopy(main) ?? members[0]!;
     best.copies = [...main.filter((m) => m !== best), ...members.filter((m) => repeats.has(shortName(m)))];
     best.also = [...new Set(best.copies.map((c) => c.platform).filter((p) => p !== best.platform))];
     sketches.push(best);
