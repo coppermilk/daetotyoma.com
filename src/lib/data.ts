@@ -13,6 +13,9 @@ import casesJson from '../../data/cases.json';
 export interface Video { playlist: string; title: string; tiktok_id: string; url: string; embed: string }
 
 export const videos: Video[] = videosJson.videos;
+/** Ролик-пример «Продукт в скетче» на «Коллаборациях»: id по сетям, без цифр (просмотры — truth.videos.collabs). */
+export interface CollabVideo { title: string; tiktok_id: string; youtube_id?: string; instagram_id?: string }
+export const collabVideos: CollabVideo[] = videosJson.collabs ?? [];
 export const playlistSizes: Record<string, number> = videosJson.playlists_size;
 export const audience = audienceJson;
 export const film = filmJson;

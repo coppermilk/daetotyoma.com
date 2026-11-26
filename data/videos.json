@@ -40,5 +40,20 @@
       "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
       "embed": "https://www.tiktok.com/player/v1/7689118367789108502"
     }
+  ],
+  "collabs_source": "Ролики-примеры «Продукт в скетче» на «Коллаборациях» (задача №121): id по сетям, без цифр — просмотры суммарно по сетям считает сборка (src/lib/truth.ts, videos.collabs). Заменить ролик — поменять строку здесь.",
+  "collabs": [
+    {
+      "title": "Если бы я учился в Хогвартсе",
+      "tiktok_id": "7495655087243529494",
+      "youtube_id": "KZcuS0c0JFE",
+      "instagram_id": "DIttdwthcP4"
+    },
+    {
+      "title": "Чупа-Чупс вкусный",
+      "tiktok_id": "7641250545340091670",
+      "youtube_id": "C7PCoJGiMuQ",
+      "instagram_id": "DYfE8jXk_Bi"
+    }
   ]
 }

@@ -56,6 +56,11 @@ if (!F.total) {
   has(collabs, `have ${fmtStatEn(F.total)} followers`, "collabs (In English)");
   // Форматы на странице — те же, что в медиаките (общий модуль src/lib/mediakit.ts)
   for (const f of kit?.formats ?? []) has(collabs, f.title, "collabs (Форматы)");
+  // «Продукт в скетче»: подпись каждого ролика — просмотры суммарно по сетям из truth.videos.collabs
+  for (const [id, c] of Object.entries(truth.videos.collabs ?? {})) {
+    if (c.views != null) has(collabs, `${fmtStat(c.views)} просмотров`, `collabs (Продукт в скетче ${id})`);
+    must(Object.values(c.by ?? {}).reduce((s, n) => s + n, 0) === (c.views ?? 0) || !Object.keys(c.by ?? {}).length, "truth.json videos.collabs", `${id}: сумма по сетям ≠ views`);
+  }
   const hunger = truth.videos.featured?.["7634568393722498326"];
   // Ролики-примеры с «Коллабораций» сняты (решение Тёмы 23.11.2026); число ролика-кейса сверяется только в медиаките.
   if (hunger?.views != null) { must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }
