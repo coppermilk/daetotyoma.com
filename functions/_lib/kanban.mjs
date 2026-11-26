@@ -6,7 +6,7 @@
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, roleColor } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, roleColor, mentionList } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES } from "../../shared/org.mjs";
 
@@ -242,7 +242,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="${label} ${esc(shownTitle)}">
 <div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></div>
 <h3 class="kb-title"${shownTitle !== c.title ? ` title="${esc(c.title)}"` : ""}>${esc(shownTitle)}</h3>
-${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
+${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known, roles).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
 <div class="kb-meta">${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
@@ -317,7 +317,7 @@ export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = 
     base, tomorrow, roles: assignable(roles, null).map(roleInfo), next: NEXT, moves: MOVES, moveLabels: MOVE_LABELS, reasons: ARCHIVE_REASONS,
     cols: COLUMNS.map((c) => ({ id: c.id, name: c.name, drop: c.drop, statuses: c.statuses })),
     prio: Object.fromEntries(Object.entries(PRIORITY_NAMES).map(([n, label]) => [n, { label, level: PRIORITY_LEVELS[n], color: PRIORITY_COLORS[n] }])),
-    statusNames: STATUS_NAMES, kindNames: KIND_NAMES, replyKinds: REPLY_KINDS,
+    statusNames: STATUS_NAMES, kindNames: KIND_NAMES, replyKinds: REPLY_KINDS, mentions: mentionList(roles),
   };
 }
 const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590" };
@@ -330,7 +330,7 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = 
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
 <input type="hidden" name="kind" value="task">
 <label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
-<label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
+<label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
 <div class="row"><label>Кому (обязательно)<select name="assignee" required><option value="" selected disabled>выбери исполнителя</option>${who.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
 <label>Срок проверки<input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}></label>
 <label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
@@ -360,7 +360,7 @@ export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], erro
 <p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла.</p>
 ${rows.map((n) => {
     const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;
-    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${noteHref(base, n, known)}">${esc(noteLabel(n))}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
+    return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${noteHref(base, n, known)}">${esc(noteLabel(n))}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known, roles)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
 <span class="kb-chipbox">${info ? `<span class="kb-chip" style="--c:${info.color}">${dot(info.color, info.name)}${esc(info.name)}</span>` : '<span class="kb-chip bad">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
 ${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">вернуть</button>')}</div>`;
   }).join("") || '<p class="kb-empty">В архиве пусто.</p>'}`;
@@ -423,7 +423,7 @@ a.mention{font-weight:600;text-decoration:none;color:var(--info)}a.mention:hover
 .kb-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.kb-err{color:#ff8d8d;font-size:13px;font-weight:600;min-height:18px;margin:0 0 8px}
 .kb-thread{border-top:1px solid var(--line);margin:14px 0 0;padding-top:12px}.kb-thread h3{margin:0 0 8px;font-size:13px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.kb-thread h3 a{font-weight:400;font-size:12px;color:var(--mute)}
 .kb-replies{list-style:none;margin:0 0 10px;padding:0}.kb-replies li{border-left:2px solid var(--line2);padding:4px 0 4px 10px;margin-bottom:8px}.kb-replies li.me{border-color:var(--accent)}.kb-replies .who{font-size:11px;color:var(--mute)}.kb-replies .txt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin-top:2px}.kb-replies .txt.clamp{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent)}.kb-replies .txt .scroll{white-space:normal;margin:6px 0}.kb-replies table{font-size:12px}.kb-thread .kb-showall{margin:0 0 10px}
-.kb-reply{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.kb-reply textarea{grid-column:1/-1;width:100%;box-sizing:border-box}.kb-reply select{min-height:36px}
+.kb-replies .who .note-av.sm{display:inline-grid;vertical-align:middle;margin-right:6px}.kb-reply{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.kb-reply textarea{grid-column:1/-1;width:100%;box-sizing:border-box}.kb-reply select{min-height:36px}
 .kb-mbtns{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px}.kb-mbtns .linkbtn{margin-right:auto;font-size:13px}
 .kb-btn{border:1px solid var(--line2);background:var(--panel);color:var(--text);padding:7px 14px;border-radius:6px;font-weight:600}.kb-btn:hover{background:var(--panel2);border-color:#566074}
 .kb-menu{position:fixed;z-index:30;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:4px;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.5)}

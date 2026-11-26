@@ -33,7 +33,7 @@ const scopeOf = (url) => {
 };
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
-const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/board.js" defer></script>`;
+const PAGE_HEAD = `<style>${KANBAN_CSS}</style><script src="/admin/mention.js" defer></script><script src="/admin/board.js" defer></script>`;
 // Штат: те же стили окон и тоста плюс граф и блок «Подключение» карточки; свой скрипт (перетаскивание, карточка окном, токен)
 const STAFF_HEAD = `<style>${KANBAN_CSS}${ORG_CSS}${WAKE_CSS}</style><script src="/admin/staff.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
