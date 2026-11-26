@@ -110,7 +110,7 @@ test('канбан: строка поиска сохраняет фильтры,
   const html = kanbanInner({ k, roles: ROLES });
   assert.ok(html.includes('<form class="kb-search" method="get" action="/admin/dashboard" role="search"><input type="search" name="q" value="банк"') && html.includes('<input type="hidden" name="who" value="lead">'));
   assert.ok(html.includes('<a class="kb-f" href="/admin/dashboard?who=lead">✕ сбросить</a>'), 'сбросить — только поиск, исполнитель остаётся');
-  assert.ok(html.includes('href="/admin/dashboard?q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск');
+  assert.ok(html.includes('href="/admin/dashboard?scope=all&amp;q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск (снять роль — это «Все» с тем же поиском)');
   assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 3 — <a href="#kb-also">'));
   assert.ok(html.includes('<span class="arch">в архиве: дубль &lt;#90&gt;</span>'), 'причина архива видна и экранирована');
   assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#r120">ответ</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· <span class="arch">в архиве: без причины</span>'));

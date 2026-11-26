@@ -186,6 +186,31 @@ export const linkify = (html, base, known = null) => html.replace(LINK_RE, (m, u
   return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
 });
 
+/** Тело заметки для страницы: строки через <br>, таблицы Markdown (строка «| а | б |» и под ней разделитель «|---|---|») — таблицей.
+ *  Принимает текст, уже прошедший esc() и linkify(): ячейки остаются экранированными, разметку из чужого текста не получить. Агенты
+ *  присылают отчёты таблицами, и без этого в треде видны «|---|---|» и палки. */
+export function mdBody(html) {
+  const lines = String(html).split("\n");
+  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+  const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  const out = [];
+  let buf = [];
+  const flush = () => { if (buf.length) { out.push(buf.join("<br>")); buf = []; } };
+  for (let i = 0; i < lines.length; i++) {
+    if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
+      flush();
+      const head = cells(lines[i]), rows = [];
+      let j = i + 2;
+      while (j < lines.length && isRow(lines[j])) rows.push(cells(lines[j++]));
+      out.push(`<div class="scroll"><table class="md"><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      i = j - 1;
+    } else buf.push(lines[i]);
+  }
+  flush();
+  return out.join("");
+}
+
 /** Карточка заметки: роль автора (человек или агент), исполнитель, срок, уровень, «готово, когда», метрика, возвраты; кнопки —
  *  статусы по машине переходов и форма плана в треде (права проверяет воркер). Текст — только экранированный. */
 function noteCard(n, b, { thread = false, inThread = false, canArchive = false, roles = [], today = "", known = null } = {}) {
@@ -201,8 +226,10 @@ function noteCard(n, b, { thread = false, inThread = false, canArchive = false, 
   const arch = !canArchive || !thread ? "" : n.archived
     ? `<form method="post" action="${base}/${id}/unarchive" class="act"><button type="submit" class="light">вернуть из архива</button></form>`
     : `<form method="post" action="${base}/${id}/archive" class="act arch-form"><label>В архив <select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button></form>`;
-  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}"><div class="note-head">${vote}${meta}</div><p class="note-text">${linkify(esc(n.text), base, known).replace(/\n/g, "<br>")}</p>${plan}${status}${planForm}${arch}</article>`;
+  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}"><div class="note-head">${vote}${meta}</div>${noteText(linkify(esc(n.text), base, known))}${plan}${status}${planForm}${arch}</article>`;
 }
+// абзац или (если в тексте таблица, а <div> внутри <p> нельзя) блок
+const noteText = (html) => { const b = mdBody(html); return b.includes("<table") ? `<div class="note-text">${b}</div>` : `<p class="note-text">${b}</p>`; };
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
 /** Виды ответа из браузера: задача без исполнителя и плана не записалась бы — новые задачи ставятся на доске («+ Задача»). */
