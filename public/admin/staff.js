@@ -87,7 +87,9 @@
   function openModal(content, { lock = false, label = "Окно" } = {}) {
     if (!opener && document.activeElement instanceof HTMLElement) opener = document.activeElement;
     const box = h("div", { class: "kb-modal", role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" },
-      lock ? null : h("button", { class: "og-modal-x", type: "button", "aria-label": "Закрыть", onclick: () => closeModal() }, "×"), content);
+      lock ? null : h("button", { class: "og-modal-x", type: "button", "aria-label": "Закрыть", onclick: () => closeModal() }, "×"),
+      // .kb-modal — правая панель с overflow:hidden (PR #75): отступы и прокрутку даёт только обёртка .kb-mb, как в board.js
+      h("div", { class: "kb-mb" }, content));
     overlay.replaceChildren(box);
     overlay.hidden = false;
     locked = lock;
