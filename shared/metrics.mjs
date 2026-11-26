@@ -41,6 +41,22 @@ export function itemsOf(net, feed) {
   return [];
 }
 
+/**
+ * Просмотры одного скетча суммарно по сетям (ролики-примеры «Коллабораций», data/videos.json → collabs): ids — { tiktok, youtube,
+ * instagram }, у Instagram — шорткод из адреса рилса или id. by — только сети, где ролик нашёлся с просмотрами; total — их сумма,
+ * null — ни в одной сети не нашёлся.
+ */
+export function sketchViews(ids, feeds) {
+  const by = {};
+  for (const [net, id] of Object.entries(ids || {})) {
+    if (!id) continue;
+    const item = itemsOf(net, feeds?.[net]).find((i) => i.id === String(id) || (net === "instagram" && i.url?.includes(`/${id}/`)));
+    if (item?.views != null) by[net] = item.views;
+  }
+  const nets = Object.keys(by);
+  return { total: nets.length ? nets.reduce((s, n) => s + by[n], 0) : null, by };
+}
+
 /** Подписчики сети из её фида (null — в фиде нет). */
 export function followersOf(net, feed) {
   if (!feed) return null;

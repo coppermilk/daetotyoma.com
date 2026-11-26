@@ -128,7 +128,7 @@ async function saveCovers() {
   const views = (x) => Number(x?.views) || 0;
   const byViews = (list) => [...list].sort((a, b) => views(b) - views(a));
   let cases = [];
-  try { cases = JSON.parse(await fs.readFile(path.resolve("data/videos.json"), "utf8")).videos.map((v) => String(v.tiktok_id)); } catch { /* без кейсов */ }
+  try { const vj = JSON.parse(await fs.readFile(path.resolve("data/videos.json"), "utf8")); cases = [...vj.videos, ...(vj.collabs ?? [])].map((v) => String(v.tiktok_id)); } catch { /* без кейсов */ }
   const want = new Map(); // ключ сеть-id → адрес картинки
   const add = (net, id, url) => { if (id && url && /^https:\/\//.test(url) && !want.has(`${net}-${id}`)) want.set(`${net}-${id}`, url); };
   const tt = (await read("tiktok"))?.videos ?? [];
