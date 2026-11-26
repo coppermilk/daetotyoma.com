@@ -496,11 +496,9 @@
     // Начало работы, потом срок (решение Тёмы 26.11.2026: «логично начало работы ставить дефолтом сегодня а уже после сроки проверки»).
     // Начало: у новой задачи — сегодня; до этого дня задача не будит исполнителя, пусто или сегодня — будит сразу.
     const today = shiftDay(cfg.tomorrow, -1);
-    const fStart = h("input", { type: "date", class: "kb-date", "aria-label": "Своя дата начала" });
+    // просто дата, без быстрых кнопок (Тёма: «начало работы просто число, без кнопок»)
+    const fStart = h("input", { type: "date", class: "kb-date" });
     fStart.value = patch.start ?? (isNew ? today : d.start || "");
-    const startOptions = [["сегодня", 0], ["завтра", 1], ["через 3 дня", 3], ["через неделю", 7]]
-      .map(([text, n]) => ({ value: shiftDay(today, n), text })).filter((o) => o.value);
-    const fStartChips = chipPick({ label: "Начало работы", toggle: true, value: fStart.value, options: startOptions, onchange: (v) => { fStart.value = v; startMoved(); } });
     // Срок: быстрые чипы считаются от начала работы (без начала или с прошедшим — от сегодня) и своя дата рядом; чипы и поле показывают одно и то же
     const DUE_STEPS = [0, 1, 3, 7, 14];
     const daysFrom = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -527,7 +525,7 @@
       dueRow.replaceChild(next.el, fDueChips.el);
       fDueChips = next;
     }
-    fStart.addEventListener("input", () => { fStartChips.value = fStart.value; startMoved(); });
+    fStart.addEventListener("input", startMoved);
     const fTags = isNew ? tagInput({ suggest: popularTags() }) : null;
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;
@@ -548,7 +546,7 @@
       fldGroup("Кому (обязательно)", fWho.el, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
       fldGroup("Приоритет", fPrio.el),
       fldGroup("Колонка", fCol.el),
-      fldGroup("Начало работы", h("div", { class: "kb-chiprow" }, fStartChips.el, fStart), h("small", { class: "kb-hint-n" }, "Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня.")),
+      fld("Начало работы", fStart, h("small", { class: "kb-hint-n" }, "Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня.")),
       fldGroup("Срок проверки", dueRow),
       isNew ? fldGroup("Теги", fTags.el) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "kb-chips" }, d.tags.map((t) => h("span", { class: "kb-tg ro-tg" }, `#${t}`)))) : null),
       fld("Метрика · база · цель", fMetric),

@@ -625,7 +625,8 @@ test('начало работы по умолчанию — сегодня и с
   assert.ok(page.indexOf('name="start"') < page.indexOf('name="due"'), 'в плане треда — тот же порядок');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('fStart.value = patch.start ?? (isNew ? today : d.start || "")'), 'окно: у новой задачи начало — сегодня, у старой — её');
-  assert.ok(js.indexOf('fldGroup("Начало работы"') < js.indexOf('fldGroup("Срок проверки"'), 'окно: начало перед сроком');
+  assert.ok(js.indexOf('fld("Начало работы", fStart') < js.indexOf('fldGroup("Срок проверки"'), 'окно: начало перед сроком');
+  assert.ok(!js.includes('fStartChips'), 'начало работы — просто дата, без быстрых кнопок');
   assert.ok(js.includes('const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today)') && js.includes('"в день начала"'), 'быстрые сроки — от дня начала, подписи меняются');
   assert.ok(js.includes('fDue.value = shiftDay(from, off)'), 'срок, выбранный чипом, едет вместе с началом');
 });
