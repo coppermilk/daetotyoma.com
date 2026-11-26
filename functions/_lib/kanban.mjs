@@ -6,7 +6,7 @@
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, roleColor } from "./board.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES } from "../../shared/org.mjs";
 
@@ -70,14 +70,8 @@ export function estimateMinutes(est) {
 }
 
 // ---------- исполнители: имя, цвет, «человек/агент» ----------
-const COLORS = { admin: "#d97236", ceo: "#b392f0", director: "#58a6ff", marketer: "#3fb950", security: "#f778ba" };
-const PALETTE = ["#79c0ff", "#56d364", "#ffa657", "#d2a8ff", "#ff7b72", "#e3b341", "#39c5cf", "#f778ba"];
-export function roleColor(id) {
-  if (COLORS[id]) return COLORS[id];
-  let h = 0;
-  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PALETTE[h % PALETTE.length];
-}
+// цвет роли — в board.mjs (его же берёт страница треда); здесь реэкспорт для штата и времени
+export { roleColor };
 const isHuman = (r) => r.kind === "owner" || r.kind === "human";
 /** Кто делает — по mode роли (агент · человек · вместе); role — отдел, а не ярлык вида (спорные слова убраны, решение Тёмы 24.11.2026). */
 export const roleInfo = (r) => ({ id: r.id, name: r.name, kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент", role: r.dept_name || "", color: roleColor(r.id), owner: r.kind === "owner", dept: r.dept || null });
