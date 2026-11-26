@@ -2,8 +2,9 @@
 // правка плана под раскрывашкой, подзадача свёрнутой строкой, «Ход треда», кнопки словами. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardHtml } from '../functions/_lib/board.mjs';
-import { roleColor } from '../functions/_lib/kanban.mjs';
+import { readFileSync } from 'node:fs';
+import { boardHtml, linkify, mentionList } from '../functions/_lib/board.mjs';
+import { roleColor, boardConfig } from '../functions/_lib/kanban.mjs';
 
 const ROLES = [
   { id: 'admin', name: 'Тёма', kind: 'owner', state: 'active' },
@@ -48,10 +49,10 @@ test('кнопки перехода — словами действия, ста�
 test('подзадача в треде — свёрнутой карточкой: заголовок и факты, текст по нажатию; ответ — обычной', () => {
   const sub = { ...ROOT, id: 60, task_no: 9, parent_id: 5, status: 'approved', author: 'директор', text: 'ЧТО: сделать блок на /collabs/\nЗАЧЕМ: письма' };
   const html = page([sub, reply(61)]);
-  const card = html.match(/<article class="card note st-approved" id="n60">.*?<\/article>/s)?.[0] || '';
+  const card = html.match(/<article class="card note st-approved" id="n60" data-kind="task">.*?<\/article>/s)?.[0] || '';
   assert.ok(card.includes('<div class="note-title">сделать блок на /collabs/</div>') && card.includes('<details class="note-more"><summary>текст и план задачи</summary>'), 'заголовок виден, текст свёрнут');
   assert.ok(card.includes('<b class="fld">ЗАЧЕМ:</b> письма'), 'текст внутри раскрывашки на месте');
-  const rep = html.match(/<article class="card note reply" id="r61">.*?<\/article>/s)?.[0] || '';
+  const rep = html.match(/<article class="card note reply" id="r61" data-kind="note">.*?<\/article>/s)?.[0] || '';
   assert.ok(rep && !rep.includes('note-more') && rep.includes('ответ номер 61'), 'ответ не сворачивается');
 });
 
@@ -72,4 +73,58 @@ test('шапка: первая строка — кто и когда, втора
   assert.ok(html.includes('<span class="muted note-facts">кому → маркетолог · срок 2026-11-30 · <span class="down">возвратов 2</span> · <span class="chip">#seo</span> · сделал маркетолог · решил директор</span>'), 'факты — отдельной строкой');
   assert.ok(html.includes('<b class="score">0</b>') && !html.includes('undefined'), 'нет счёта — нуль, а не «undefined»');
   assert.ok(html.includes('<div class="thread">') && html.includes('<div class="note-foot">'), 'колонка треда и подвал карточки с голосами');
+});
+
+// ---- объём треда и упоминания (просьба Тёмы 26.11.2026): «@id» — чип с аватаркой, подсказка по «@», рельса и дни ----
+const MN = '/admin/dashboard';
+const chip = (id, name, letter) => `<a class="mention mn-chip" href="${MN}?view=staff&amp;role=${id}#og-panel" title="@${id} · карточка роли в «Штате»"><span class="note-av sm" style="--c:${roleColor(id)}" aria-hidden="true">${letter}</span>${name}</a>`;
+
+test('«@id» известной роли — чип «аватарка + имя»; неизвестный id, адрес почты и текст без справочника — как раньше', () => {
+  const out = linkify('позови @marketer, @Director и @ghost; пиши a@marketer.com', MN, null, ROLES);
+  assert.ok(out.includes(chip('marketer', 'маркетолог', 'М')), 'роль из справочника — чип с её цветом и первой буквой имени');
+  assert.ok(out.includes(chip('director', 'директор', 'Д')), 'регистр в тексте не мешает: @Director → роль director');
+  assert.ok(out.includes('<a class="mention" href="/admin/dashboard?view=staff&amp;role=ghost#og-panel" title="роль ghost: карточка в «Штате»">@ghost</a>'), 'неизвестный id — ссылка «@id», как раньше');
+  assert.ok(out.includes('a@marketer.com') && !out.includes('role=marketer#og-panel">a@'), 'адрес почты упоминанием не считается');
+  assert.ok(linkify('@marketer', MN).includes('>@marketer</a>') && !linkify('@marketer', MN).includes('mn-chip'), 'без справочника ролей — ссылка «@id»');
+  const evil = linkify('@x1', MN, null, [{ id: 'x1', name: '<img src=x onerror=1>', kind: 'worker' }]);
+  assert.ok(!evil.includes('<img') && evil.includes('&lt;img src=x onerror=1&gt;'), 'имя роли экранируется');
+});
+
+test('тред: ответы на «рельсе» по дням, вид ответа — в data-kind, «@id» в тексте — чипом; в тексте заметки остаётся «@id»', () => {
+  const html = page([reply(50), reply(51, { kind: 'report', created_at: '2026-11-23T18:00:00Z' }), reply(52, { text: 'ответ @director: готово', created_at: '2026-11-24T09:00:00Z' })]);
+  assert.ok(html.includes('<div class="replies">') && html.includes('data-kind="report"'), 'ответы в одном блоке-рельсе, вид — атрибутом');
+  assert.deepEqual([...html.matchAll(/<div class="day-sep" role="separator"><span>([^<]+)<\/span><\/div>/g)].map((m) => m[1]), ['23 ноября', '24 ноября'], 'разделитель — при смене дня, не перед каждым ответом');
+  assert.ok(html.includes(`ответ ${chip('director', 'директор', 'Д')}: готово`), 'упоминание в ответе — чипом с аватаркой');
+  assert.equal(page([]).includes('class="replies"'), false, 'без ответов блока нет');
+});
+
+test('форма ответа: у поля список ролей для «@» (без уволенных), скрипт один и внешний', () => {
+  const roles = [...ROLES, { id: 'gone', name: 'бывший', kind: 'worker', state: 'fired' }, { id: 'soon', name: 'будущий', kind: 'worker', state: 'planned' }];
+  const html = page([], { roles });
+  const attr = html.match(/<textarea name="text"[^>]*data-mentions="([^"]*)"/)?.[1] || '';
+  const list = JSON.parse(attr.replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  assert.deepEqual(list.map((r) => r.id), ['admin', 'director', 'marketer', 'soon'], 'уволенных нет, запланированная есть (в подсказке её скрывает скрипт)');
+  assert.equal(list[0].human, true, 'Тёма — человек');
+  assert.equal(list[1].color, roleColor('director'), 'цвет аватарки — тот же, что у автора в треде');
+  assert.equal(list.find((r) => r.id === 'soon').state, 'planned');
+  assert.ok(html.includes('<script src="/admin/mention.js" defer></script>'));
+  assert.deepEqual(mentionList(ROLES).map((r) => r.name), ['Тёма', 'директор', 'маркетолог']);
+  assert.deepEqual(boardConfig({ roles }).mentions.map((r) => r.id), ['admin', 'director', 'marketer', 'soon'], 'окну задачи на доске — тот же список в настройках');
+});
+
+test('public/admin/mention.js: «@» в начале слова, не в адресе почты; поиск по id и имени; без разметки из чужого текста', () => {
+  const js = readFileSync(new URL('../public/admin/mention.js', import.meta.url), 'utf8');
+  const TOKEN = new Function(`return ${js.match(/const TOKEN = (\/.*\/u);/)[1]}`)();
+  const q = (text) => TOKEN.exec(text)?.[2];
+  assert.equal(q('Привет, @'), '', 'просто «@» — весь список');
+  assert.equal(q('Привет, @раз'), 'раз', 'часть имени кириллицей');
+  assert.equal(q('(@ana'), 'ana', 'после скобки');
+  assert.equal(q('@dev'), 'dev', 'в начале поля');
+  assert.equal(q('строка\n@aud'), 'aud', 'в начале строки');
+  assert.equal(q('test@dev'), undefined, 'адрес почты — не упоминание');
+  assert.equal(q('@dev готово'), undefined, 'после пробела курсор уже не в упоминании');
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|eval\(|new Function|document\.write/.test(js), 'чужое имя не становится разметкой');
+  assert.ok(/aria-activedescendant/.test(js) && /"listbox"/.test(js) && /"Escape"/.test(js) && /setRangeText/.test(js), 'список доступен с клавиатуры и читалкам, вставка — «@id »');
+  const board = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(board.includes('withMentions') && board.includes('tyomaMention?.attach(text,') && board.includes('tyomaMention?.attach(fDetails,'), 'в окне задачи: чипы в ответах и подсказка в двух полях');
 });

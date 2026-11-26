@@ -160,6 +160,8 @@ export const knownOf = (refs, notes = []) => {
 const linkOf = (origin, b, n, known = null) => `${origin}${noteHref(b.base, n, known)}`;
 const firstLine = (t, n = 80) => cut(String(t).split("\n")[0].trim(), n);
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
+/** Роли для подсказки «@» и чипов в окне задачи: id, имя, цвет аватарки, человек ли, состояние (звать можно только действующих). */
+export const mentionList = (roles) => (roles || []).filter((r) => r.state !== "fired").map((r) => ({ id: r.id, name: r.name || r.id, color: roleColor(r.id), human: r.kind === "owner" || r.kind === "human" || r.mode === "human", state: r.state || "active" }));
 
 /** Адреса и номера заметок в уже экранированном тексте (esc) — ссылки, за один проход: «#153» внутри адреса (…/dashboard/#153) не
  *  становится второй ссылкой. Только http:// и https://; прочие схемы (javascript:, data:) остаются текстом. Хвостовая пунктуация
@@ -186,10 +188,15 @@ function trimUrl(url) {
 const isAdmin = (href) => { try { const u = new URL(unesc(href)); return u.host === ADMIN_HOST && u.pathname.startsWith("/admin/"); } catch { return false; } };
 // known — номера страницы (id → заметка или ссылка из refs воркера): старый текст в базе не переписывается (#384), но «#<id>» задачи
 // показывается ссылкой «№N», ответа — ссылкой «ответ» к якорю в треде; неизвестный номер — «#<id>» на /<id>, а там 302
-export const linkify = (html, base, known = null) => html.replace(LINK_RE, (m, url, id, who, no) => {
+export const linkify = (html, base, known = null, roles = null) => html.replace(LINK_RE, (m, url, id, who, no) => {
   if (id) { const n = known?.get(Number(id)); return n ? `<a href="${noteHref(base, n, known)}" title="#${id}">${noteLabel(n)}</a>` : `<a href="${base}/${id}">#${id}</a>`; }
   if (no) return `<a href="${taskHref(base, no)}">№${no}</a>`;
-  if (who) return `<a class="mention" href="${base}?view=staff&amp;role=${who.toLowerCase()}#og-panel" title="роль ${who.toLowerCase()}: карточка в «Штате»">@${who}</a>`;
+  if (who) {
+    // «@id» известной роли — чип «аватарка + имя» (в тексте заметки остаётся «@id»: по нему будится роль); неизвестный id — ссылкой, как раньше
+    const rid = who.toLowerCase(), r = roles?.find((x) => x.id === rid), href = `${base}?view=staff&amp;role=${rid}#og-panel`;
+    if (r) return `<a class="mention mn-chip" href="${href}" title="@${rid} · карточка роли в «Штате»"><span class="note-av sm" style="--c:${roleColor(rid)}" aria-hidden="true">${initial(r.name)}</span>${esc(r.name)}</a>`;
+    return `<a class="mention" href="${href}" title="роль ${rid}: карточка в «Штате»">@${who}</a>`;
+  }
   const href = trimUrl(url);
   if (!/^https?:\/\/[^/?#]/i.test(href)) return m;
   return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
@@ -235,7 +242,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
     n.tags?.length ? n.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join(" ") : "",
     n.done_by ? `сделал ${esc(n.done_by)}` : "",
     n.approved_by ? `решил ${esc(n.approved_by)}` : "",
-    n.archived ? `<span class="arch">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : "",
+    n.archived ? `<span class="arch">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known, roles)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : "",
   ].filter(Boolean);
   const meta = `<span class="muted"><a href="${href}">${esc(noteLabel(n))}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${n.kind === "task" ? "от " : ""}${who} · ${esc(when(n.created_at))}</span>${facts.length ? `<span class="muted note-facts">${facts.join(" · ")}</span>` : ""}`;
   const plan = n.kind === "task" && (n.expect || n.metric || n.estimate) ? `<div class="muted plan">${[n.expect ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
@@ -248,10 +255,10 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   // правка плана и архив — под раскрывашкой (раньше шесть полей стояли открытыми между задачей и ответами); «вернуть из архива» — на виду
   const editForms = `${planForm}${n.archived ? "" : arch}`;
   const edit = editForms ? `<details class="note-edit"><summary>Править: кому, срок, план${arch && !n.archived ? ", архив" : ""}</summary>${editForms}</details>` : "";
-  const body = `${noteText(linkify(esc(n.text), base, known))}${plan}`;
+  const body = `${noteText(linkify(esc(n.text), base, known, roles))}${plan}`;
   // задача, поставленная в этом треде, — свёрнутой строкой: заголовок и факты, текст по нажатию (полностью — на её странице)
-  const content = compact ? `<div class="note-title">${linkify(esc(lead(n.text, 160)), base, known)}</div><details class="note-more"><summary>текст и план задачи</summary>${body}</details>` : body;
-  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}"><div class="note-head">${avatar(n)}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
+  const content = compact ? `<div class="note-title">${linkify(esc(lead(n.text, 160)), base, known, roles)}</div><details class="note-more"><summary>текст и план задачи</summary>${body}</details>` : body;
+  return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}" data-kind="${esc(n.kind)}"><div class="note-head">${avatar(n)}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
 }
 // абзац или (если в тексте таблица, а <div> внутри <p> нельзя) блок
 // Текст заметки для чтения: абзацы — по пустым строкам, строки внутри — через <br>; подписи полей вида «ЧТО:», «ГОТОВО, КОГДА:» в начале строки
@@ -273,10 +280,11 @@ const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; retu
 /** Виды ответа из браузера: задача без исполнителя и плана не записалась бы — новые задачи ставятся на доске («+ Задача»). */
 export const REPLY_KINDS = KINDS.filter((k) => k !== "task");
 /** Форма ответа в треде: отчёт с числами, вопрос, решение. Новые задачи ставятся на доске («+ Задача»), а не здесь. */
-function writeForm(b, { parent }) {
+function writeForm(b, { parent, roles = [] }) {
+  const me = (roles || []).find((r) => r.id === "admin");
   return `<form method="post" action="${b.base}/${parent}/reply" class="card write" id="reply">
-<h2 class="first">Ответить</h2>
-<label>Текст<textarea name="text" rows="4" maxlength="${b.limits.text}" required placeholder="отчёт с числами, вопрос, решение… @id роли — позвать её"></textarea></label>
+<div class="composer-head"><span class="note-av" style="--c:${roleColor("admin")}" aria-hidden="true">${initial(me?.name || "админ")}</span><h2 class="first">Ответить</h2></div>
+<label>Текст<textarea name="text" rows="5" maxlength="${b.limits.text}" required data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="отчёт с числами, вопрос, решение… «@» — позвать роль"></textarea></label>
 <div class="row"><label>Вид<select name="kind">${REPLY_KINDS.map((k) => `<option value="${k}">${KIND_NAMES[k]}</option>`).join("")}</select></label>
 <label>Теги<input name="tags" placeholder="рост, seo, tiktok"></label></div>
 <div class="act"><button type="submit">Отправить</button><span class="muted">подпись — админ (человек) · до ${b.limits.text} символов</span></div></form>`;
@@ -287,7 +295,7 @@ function writeForm(b, { parent }) {
 export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "" }) {
   const b = BOARDS.admin;
   const current = "/admin/dashboard/";
-  const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml">`;
+  const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml"><script src="/admin/mention.js" defer></script>`;
   const n = thread.note;
   // задача, поставленная ответом в треде: её обсуждение — в корне, туда же уходят ответы с этой страницы
   // номера этого треда и тех, на кого ссылаются тексты (refs воркера): «#339» про ответ отсюда ведёт к якорю, про задачу — «№N»
@@ -304,10 +312,18 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
   const outline = thread.replies.length >= 4
     ? `<details class="outline" open><summary>Ход треда: ${thread.replies.length} ${plural(thread.replies.length, "сообщение", "сообщения", "сообщений")}</summary><ol>${thread.replies.map((r) => `<li><a href="#${anchorOf(r)}"><span class="muted">${esc(day(r.created_at))}</span> <b>${esc(r.author || "—")}</b> · ${esc(r.kind === "task" ? `${noteLabel(r)} задача` : KIND_NAMES[r.kind] || r.kind)}</a> <span class="muted">${esc(lead(r.text, 90))}</span></li>`).join("")}</ol><a class="muted" href="#${anchorOf(thread.replies[thread.replies.length - 1])}">к последнему ↓</a> · <a class="muted" href="#reply">ответить ↓</a></details>`
     : "";
+  // ответы — по порядку, с разделителем при смене дня («26 ноября»): длинный тред читается как переписка, а не как ровная стопка карточек
+  const dayKey = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
+  let prevDay = "";
+  const replyList = thread.replies.map((r) => {
+    const k = dayKey(r.created_at), sep = k !== prevDay ? `<div class="day-sep" role="separator"><span>${esc(when(r.created_at, { day: "numeric", month: "long" }))}</span></div>` : "";
+    prevDay = k;
+    return `${sep}${noteCard(r, b, { inThread: r.kind !== "task", compact: r.kind === "task", roles, today, known })}`;
+  }).join("");
   const body = `<div class="thread"><h1>${esc(b.title)} · ${esc(label)}</h1><p class="muted"><a href="${b.base}">← к доске</a>${from} · <a href="#reply">ответить ↓</a></p>
 ${noteCard(n, b, { thread: true, canArchive, roles, today, known })}
-${thread.replies.length ? `<h2>${count}</h2>${outline}${thread.replies.map((r) => noteCard(r, b, { inThread: r.kind !== "task", compact: r.kind === "task", roles, today, known })).join("")}` : ""}
-${writeForm(b, { parent: n.id })}</div>`;
+${thread.replies.length ? `<h2>${count}</h2>${outline}<div class="replies">${replyList}</div>` : ""}
+${writeForm(b, { parent: n.id, roles })}</div>`;
   return shell({ title: `${b.title} · ${label}`, body, current, msg, head });
 }
 

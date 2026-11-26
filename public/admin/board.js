@@ -209,6 +209,33 @@
     openMenu(anchor, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => archiveTask(task, r));
   }
 
+  // ---------- «@id» известной роли — чип «аватарка + имя»; в тексте остаётся «@id», по нему воркер будит роль ----------
+  const mentionRoles = new Map((cfg.mentions || []).map((r) => [r.id, r]));
+  const MENTION = /(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])/giu;
+  function withMentions(text) {
+    const out = [];
+    let at = 0;
+    for (const m of String(text).matchAll(MENTION)) {
+      const id = m[1].toLowerCase(), r = mentionRoles.get(id);
+      if (!r) continue; // неизвестный id остаётся текстом
+      if (m.index > at) out.push(document.createTextNode(text.slice(at, m.index)));
+      const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(r.name || id)][0]?.toUpperCase() || "?");
+      av.style.setProperty("--c", r.color || "#8b949e");
+      out.push(h("a", { class: "mention mn-chip", href: `${base}?view=staff&role=${id}#og-panel`, title: `@${id} · карточка роли в «Штате»` }, av, r.name || id));
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) out.push(document.createTextNode(text.slice(at)));
+    return out;
+  }
+
+  // Аватарка автора ответа: цвет его роли (человек без роли — цвет Тёмы), первая буква подписи
+  function avatarOf(n) {
+    const r = mentionRoles.get(n.role) || (n.human ? mentionRoles.get("admin") : null);
+    const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(n.author || "?")][0]?.toUpperCase() || "?");
+    av.style.setProperty("--c", r?.color || "#8b949e");
+    return av;
+  }
+
   // ---------- текст ответа: обычные строки как есть, таблицы Markdown — таблицей ----------
   // Агенты присылают отчёты таблицами («| бренд | контакт |» и строка «|---|---|»): в окне они читаются таблицей, а не рядом палок.
   // Всё собирается из DOM-узлов и textContent — чужой текст ни разу не становится разметкой.
@@ -218,7 +245,7 @@
     const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
     const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
     let buf = [];
-    const flush = () => { if (buf.length) { out.push(document.createTextNode(buf.join("\n"))); buf = []; } };
+    const flush = () => { if (buf.length) { out.push(...withMentions(buf.join("\n"))); buf = []; } };
     for (let i = 0; i < lines.length; i++) {
       if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
         flush();
@@ -245,7 +272,8 @@
     const kinds = cfg.replyKinds || ["note", "report", "question"], names = cfg.kindNames || {};
     const list = h("ol", { class: "kb-replies", "aria-live": "polite" });
     const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
-    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос; @id роли — позвать её", "aria-label": "Ответ в тред" });
+    const text = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Ответ в тред: решение, уточнение, вопрос; «@» — позвать роль", "aria-label": "Ответ в тред" });
+    window.tyomaMention?.attach(text, () => cfg.mentions || []);
     const kind = h("select", { "aria-label": "Вид ответа" }, kinds.map((k) => h("option", { value: k }, names[k] || k)));
     const btn = h("button", { class: "kb-save", type: "button" }, "Ответить");
     const note = h("p", { class: "kb-err", role: "alert" });
@@ -256,7 +284,7 @@
       const long = String(n.text || "").length > LONG_REPLY, body = h("div", { class: `txt${long ? " clamp" : ""}` }, richText(n.text || ""));
       return h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
         // номер — у задачи; ответ, который не задача, — ссылка «ответ» на якорь в треде (#341), тот же адрес, что на странице треда
-        h("div", { class: "who" }, n.kind === "task" ? h("a", { href: n.task_no ? urls.task(n.task_no) : urls.thread(n.id) }, n.task_no ? `№${n.task_no}` : `#${n.id}`) : h("a", { href: `${threadUrl}#r${n.id}` }, "ответ"),
+        h("div", { class: "who" }, avatarOf(n), n.kind === "task" ? h("a", { href: n.task_no ? urls.task(n.task_no) : urls.thread(n.id) }, n.task_no ? `№${n.task_no}` : `#${n.id}`) : h("a", { href: `${threadUrl}#r${n.id}` }, "ответ"),
           ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`),
         body,
         long ? h("button", { class: "linkbtn", type: "button", onclick: (e) => { const open = body.classList.toggle("clamp"); e.currentTarget.textContent = open ? "показать полностью" : "свернуть"; } }, "показать полностью") : null);
@@ -326,6 +354,7 @@
 
     const fTitle = isNew ? h("input", { maxlength: "140", minlength: "3", placeholder: "Одно действие: что нужно сделать" }) : null;
     const fDetails = isNew ? h("textarea", { rows: "3", maxlength: "3800", placeholder: "Зачем, метрика, как проверить (необязательно)" }) : null;
+    if (fDetails) window.tyomaMention?.attach(fDetails, () => cfg.mentions || []);
     const fExpect = h("input", { maxlength: "300", placeholder: "Что увидит тот, кто проверяет" });
     fExpect.value = patch.expect ?? d.expect;
     const known = roles.has(d.assignee) || !d.assignee;

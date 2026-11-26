@@ -109,7 +109,8 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.ok(!html.includes('<script>alert'), 'скрипт экранирован');
   assert.ok(html.includes('&lt;script&gt;') && html.includes('&lt;img'), 'как текст');
   assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes('<h1>Команда · #1</h1>'));
-  assert.ok(!/<script/i.test(html), 'на странице нет скриптов (CSP)');
+  assert.deepEqual(html.match(/<script\b[^>]*>/gi), ['<script src="/admin/mention.js" defer>'], 'на странице один скрипт — внешний (подсказка «@»), встроенных нет (CSP)');
+  assert.ok(!/<script\b[^>]*>\s*[^<\s]/i.test(html), 'внутри тега script ничего нет');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
   assert.ok(html.includes('→ маркетолог') && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
   assert.ok(!html.includes('/dashboard/public') && !html.includes('X-Board-Key'), 'публичной доски и ключа нет');
