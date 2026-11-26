@@ -24,6 +24,7 @@ import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions } from "./versions.mjs";
+import { handleInbox } from "./inbox.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -716,6 +717,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "wake") return handleWake(request, env, url, parts);
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
+  // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
+  if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
   if (parts[1] === "team") return handleTeam(request, env, url, parts);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);

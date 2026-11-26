@@ -6,7 +6,8 @@
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /admin/tgedit/               Правки канала: архив выполненного движком minion2 и пропущенное с причиной (команда tgedit)
-//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя
+//   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя;
+//                                PUT /admin/versions/<project>/<вид> тем же ключом — сообщение с машины во входящие (команды inbox, inbox_report)
 //   /admin/dashboard/            Команда: доска-канбан, штат-граф (пауза, найм с токеном), архив — под паролем; агенты ходят через MCP
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
@@ -54,6 +55,9 @@ export async function onRequest({ request, env }) {
   // ключ только в заголовке (X-Board-Key или Bearer), до общего пароля; остальное в «Версиях» — под паролем
   const report = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (report && (request.method === "PUT" || request.method === "POST")) return versionReport(request, env, url, report[1]);
+  // Сообщение с машины по общему каналу (№170): PUT /admin/versions/<project>/<вид> тем же ключом — nas-update шлёт файлы outbox
+  const message = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})\/([a-z0-9-]{1,32})$/);
+  if (message && (request.method === "PUT" || request.method === "POST")) return inboxReport(request, env, message[1], message[2]);
   const blocked = await gate(env, request);
   if (blocked) return blocked;
   // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
@@ -190,7 +194,8 @@ async function proxy(env, url, filename) {
 // ---------- отчёт о версии по ключу: PUT|POST /admin/versions/<project> ----------
 // Ключ только в заголовке: адрес с ключом остаётся в истории браузера и логах прокси.
 const reportKey = (request) => request.headers.get("x-board-key") || (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
-async function versionReport(request, env, url, project) {
+/** Пропуск по ключу отчётов или паролю админки: { blocked } — ответ-отказ, иначе { isAdmin }. */
+async function reportAccess(request, env) {
   const key = reportKey(request);
   const keyOk = !!(env.VERSIONS_KEY && key && safeEqual(key, env.VERSIONS_KEY));
   const isAdmin = authorized(env, request);
@@ -199,7 +204,11 @@ async function versionReport(request, env, url, project) {
   const why = key ? "Ключ отчётов не принят: проверьте, что на NAS или Windows тот же ключ, что на сайте (без пробелов и переносов); если ключ верный — загляните в «Версии» админки"
     : "Отчёт о версии: нужен ключ (заголовок X-Board-Key или Authorization: Bearer) или пароль админки";
   const deny = () => text(why, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
-  const blocked = await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key));
+  return { blocked: await throttle(env, request, () => isAdmin || keyOk, deny, () => !!(request.headers.get("authorization") || key)), isAdmin };
+}
+
+async function versionReport(request, env, url, project) {
+  const { blocked, isAdmin } = await reportAccess(request, env);
   if (blocked) return blocked;
   let body = {};
   const ct = request.headers.get("content-type") || "";
@@ -209,4 +218,14 @@ async function versionReport(request, env, url, project) {
   const ctx = context(env, request, { actor: isAdmin ? "admin" : "key" });
   const r = await run("version_report", ctx, { ...body, project });
   return new Response(JSON.stringify(r.ok ? { ok: true, ...r.data } : { ok: false, error: r.error }, null, 1), { status: r.ok ? 201 : r.error?.includes("project:") || r.error?.includes("event:") ? 400 : 502, headers: JSON_HEADERS });
+}
+
+// Тело — JSON { host, sent_at, body }; ответ воркера (201, 400, 413, 422) уходит отправителю как есть: nas-update пишет его в журнал
+async function inboxReport(request, env, project, kind) {
+  const { blocked, isAdmin } = await reportAccess(request, env);
+  if (blocked) return blocked;
+  const input = await request.json().catch(() => null);
+  const ctx = context(env, request, { actor: isAdmin ? "admin" : "key" });
+  const r = await run("inbox_report", ctx, { ...(input && typeof input === "object" && !Array.isArray(input) ? input : {}), project, kind });
+  return new Response(JSON.stringify(r.ok ? { ok: true, ...r.data } : { ok: false, error: r.error }, null, 1), { status: r.ok ? 201 : r.data?.code || 502, headers: JSON_HEADERS });
 }

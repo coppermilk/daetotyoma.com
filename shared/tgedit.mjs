@@ -62,6 +62,9 @@ export function buildFeed(files) {
 // упавшие — отдельным списком с причиной (поправить — новым пакетом).
 
 export const REPORT_PROJECT = 'minion2-tgedit';
+// Общий канал NAS → сайт (№170): движок кладёт тот же итог в outbox/tgedit-report.json, nas-update шлёт его во входящие
+// сайта (workers/go/src/inbox.mjs). Пока NAS не переключён, итог идёт и старым путём (отчёты версий REPORT_PROJECT); читаются оба.
+export const REPORT_KIND = 'tgedit-report';
 export const STATUSES = ['applied', 'skipped', 'error', 'dry_ok'];
 export const UNREPORTED = 'нет в отчёте движка';
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -75,6 +78,12 @@ function reportedPackage(p) {
     return [{ post: it[0], action: it[1], status: it[2], reason: short(it[3], 80) }];
   });
   return { id: p.id, mode: p.mode, at: ISO.test(p.at) ? p.at : null, items, refused: typeof p.refused === 'string' && p.refused ? short(p.refused) : null };
+}
+
+/** Обе истории итога в одну, новые сверху: строки входящих { body, received_at } — в вид строк отчётов версий { details, reported_at }. */
+export function mergeReportHistory(versions = [], inbox = []) {
+  const rows = [...versions, ...inbox.map((m) => ({ details: m?.body, reported_at: m?.received_at ?? null }))];
+  return rows.sort((a, b) => String(b?.reported_at ?? '').localeCompare(String(a?.reported_at ?? '')));
 }
 
 /** Итог движка из истории отчётов (новые сверху): по пакету берётся самый свежий отчёт, где он есть.

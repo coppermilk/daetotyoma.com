@@ -397,6 +397,28 @@ Letterboxd, ролик по короткой ссылке, со «Ссылок»
 с ключом `VERSIONS_KEY` — так NAS и Windows из minion2 сообщают о себе (`docs/ADMIN.md`, раздел «Версии проектов»). `/version.json` —
 коммит и время сборки самого воркера (`src/build-info.mjs`, пишется перед деплоем).
 
+## Входящие с машин
+
+Общий канал NAS → сайт (№170): контейнер кладёт `<вид>.json` в свою папку outbox, nas-update (root, ключ сайта у него, в
+`[report]` одна строка `outbox_dir`) пересылает файл, когда меняется его смысл (`generated_at` в отпечаток не входит), на
+`PUT https://daetotyoma.com/admin/versions/<project>/<вид>` с ключом `VERSIONS_KEY` — функция сайта передаёт его сюда.
+
+- Таблица `inbox` в D1: `kind`, `project`, `host`, `body` (JSON), `sent_at`, `received_at`; на вид хранится `history` последних
+  (индекс `inbox_kind`).
+- `GET /api/inbox` — все разрешённые виды с последним сообщением; `GET /api/inbox/<вид>?limit=` — история вида, новые сверху;
+  `PUT|POST /api/inbox/<project>/<вид>` с JSON `{ host, sent_at, body }` — запись (доступ как у остальных `/api/*`).
+- Формат: `body` — объект JSON с `v: 1`, до 16 000 знаков (`BODY_LIMIT`); вид — `^[a-z0-9-]{1,32}$`. Ответы: 201 — записано;
+  400 — не по формату; 413 — длиннее предела; **422 — вид не разрешён** (и строка `go: inbox: отвергнут неизвестный вид …` в
+  Workers Logs). Отправитель видит ответ в своём журнале.
+- Разрешённые виды — только `INBOX_KINDS` в `src/inbox.mjs` (`about`, `history`). **Новый вид сообщения = строка там (PR в сайт)
+  + запись файла в контейнере (PR в minion2)**; conf на NAS и nas-update не меняются.
+
+| Вид | Кто пишет | Кто читает |
+| --- | --- | --- |
+| `tgedit-report` | движок tgedit minion2 (`outbox/tgedit-report.json`, тот же итог, что `tgedit_report.json`) | команда `tgedit` (`/tgedit.json`, «Правки канала») — вместе со старым путём через отчёты версий `minion2-tgedit`, пока NAS не переключён |
+
+Читают входящие команды `inbox` и `tgedit` реестра; пишет — `inbox_report`.
+
 ## Деплой
 
 1. Cloudflare → Storage & Databases → **D1** → Create database → имя `daetotyoma-go`. Скопировать **Database ID** в `wrangler.toml`

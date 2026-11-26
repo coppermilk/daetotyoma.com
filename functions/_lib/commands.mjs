@@ -11,7 +11,7 @@ import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED } from "../../shar
 import { wakeRows } from "./wake.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
-import { readReports, splitFeed, REPORT_PROJECT } from "../../shared/tgedit.mjs";
+import { readReports, splitFeed, mergeReportHistory, REPORT_PROJECT, REPORT_KIND } from "../../shared/tgedit.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -247,14 +247,40 @@ export const COMMANDS = [
     summary: (d) => `Записано: ${d.report.project} · ${d.report.event}${d.report.commit ? ` · ${String(d.report.commit).slice(0, 7)}` : ""}${d.report.ok ? "" : " · не удался"}`,
   },
   {
+    name: "inbox", title: "Входящие с машин", scope: "read",
+    description: "Сообщения, которые машины (NAS) шлют сайту по общему каналу: контейнер кладёт <вид>.json в свою папку outbox, nas-update пересылает файл, когда меняется его смысл. Без kind — все разрешённые виды (kind, about, сколько хранится) с последним сообщением каждого; с kind — история вида, новые сверху (project, host, body — содержимое файла, sent_at, received_at). Новый вид — PR в сайт (INBOX_KINDS в workers/go/src/inbox.mjs).",
+    input: { type: "object", properties: { kind: { type: "string", description: "вид сообщения, например tgedit-report" }, limit: { type: "integer", description: "Сколько последних (по умолчанию 20)", default: 20 } } },
+    run: async (ctx, input = {}) => {
+      const kind = lower(input.kind);
+      if (kind && !/^[a-z0-9-]{1,32}$/.test(kind)) return fail("kind: строчные латинские буквы, цифры и дефис, до 32 знаков");
+      return fromGo(await ctx.callGo(kind ? `/api/inbox/${kind}?limit=${Math.min(Math.max(Number(input.limit) || 20, 1), 50)}` : "/api/inbox"));
+    },
+    summary: (d) => (d.kinds ? d.kinds.map((k) => `${k.kind}: ${k.latest ? `последнее ${k.latest.received_at}` : "ещё не приходило"}`).join("; ") : `${d.kind}: ${d.history?.length ?? 0} сообщений`),
+  },
+  {
+    name: "inbox_report", title: "Сообщение с машины", scope: "write",
+    description: "Записать сообщение во входящие сайта: project — откуда (id проекта, например minion2-nas), kind — вид из разрешённых (команда inbox), body — объект JSON с v: 1 (содержимое файла <вид>.json), host, sent_at. Неизвестный вид — отказ 422. Снаружи — PUT /admin/versions/<project>/<вид> с ключом X-Board-Key (так шлёт nas-update).",
+    input: { type: "object", required: ["project", "kind", "body"], properties: { project: { type: "string" }, kind: { type: "string" }, body: { type: "object" }, host: { type: "string" }, sent_at: { type: "string" } } },
+    run: async (ctx, input = {}) => {
+      const project = lower(input.project), kind = lower(input.kind);
+      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return fail("project: буквы, цифры, точка, дефис, до 40 символов (например minion2-nas)", { code: 400 });
+      if (!/^[a-z0-9-]{1,32}$/.test(kind)) return fail("kind: строчные латинские буквы, цифры и дефис, до 32 знаков", { code: 400 });
+      const r = await ctx.callGo(`/api/inbox/${project}/${kind}`, { method: "PUT", headers: { "Content-Type": "application/json", ...clientHeaders(ctx) }, body: JSON.stringify({ body: input.body, host: input.host, sent_at: input.sent_at }) });
+      return r.ok && r.data?.message ? ok({ ...r.data, code: r.status }) : fail(r.data?.error || workerProblem(r, GO_NAME), { ...(r.data || {}), code: r.status || 502 });
+    },
+    summary: (d) => `Принято: ${d.message.project} · ${d.message.kind} · ${d.message.size} знаков`,
+  },
+  {
     name: "tgedit", title: "Правки канала", scope: "read",
-    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Итог движок пишет на NAS, nas-update пересылает его в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
+    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Итог движок пишет на NAS, nas-update пересылает его во входящие сайта (вид ${REPORT_KIND}, команда inbox) и, пока NAS не переключён, в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const [feed, r] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`)]);
+      const [feed, r, m] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`), ctx.callGo(`/api/inbox/${REPORT_KIND}?limit=50`)]);
       if (!feed) return fail("фид /tgedit.json сборки не прочитан");
       if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
-      return ok(splitFeed(feed, readReports(r.data?.history || [])));
+      // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
+      const inbox = m.ok ? m.data?.history || [] : [];
+      return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
     },
     summary: (d) => `ждут движка ${d.feed.packages.length} пакетов; выполнено правок ${d.archive.length}, пропущено ${d.skipped.length}${d.lost ? `; итог потерян: ${d.lost}` : ""}${d.reported_at ? ` (итог движка от ${d.reported_at})` : " (итога движка ещё не было)"}`,
   },
