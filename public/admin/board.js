@@ -209,23 +209,56 @@
     openMenu(anchor, (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })), (r) => archiveTask(task, r));
   }
 
-  // ---------- «@id» известной роли — чип «аватарка + имя»; в тексте остаётся «@id», по нему воркер будит роль ----------
-  const mentionRoles = new Map((cfg.mentions || []).map((r) => [r.id, r]));
-  const MENTION = /(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])/giu;
-  function withMentions(text) {
-    const out = [];
-    let at = 0;
-    for (const m of String(text).matchAll(MENTION)) {
-      const id = m[1].toLowerCase(), r = mentionRoles.get(id);
-      if (!r) continue; // неизвестный id остаётся текстом
-      if (m.index > at) out.push(document.createTextNode(text.slice(at, m.index)));
-      const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(r.name || id)][0]?.toUpperCase() || "?");
-      av.style.setProperty("--c", r.color || "#8b949e");
-      out.push(h("a", { class: "mention mn-chip", href: `${base}?view=staff&role=${id}#og-panel`, title: `@${id} · карточка роли в «Штате»` }, av, r.name || id));
-      at = m.index + m[0].length;
+  // ---------- ссылки и «@id» в тексте: адреса, «№N», «#id» — ссылки, «@id» известной роли — чип «аватарка + имя» ----------
+  // Те же правила, что на странице треда (linkify в functions/_lib/board.mjs): только http(s), хвостовая пунктуация и непарная «)» в адрес
+  // не входят, «PR #7» не ссылка, адрес почты не упоминание. В тексте остаётся то, что написано (по «@id» воркер будит роль); чужой текст
+  // собирается только из DOM-узлов, разметкой не становится. Разбор — чистая функция между маркерами (её проверяет npm test).
+  // <tokens>
+  const LINK = /(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])|(?<![\p{L}\p{N}_])№\s?(\d{1,9})(?![\p{L}\p{N}_])/giu;
+  function trimUrl(url) {
+    let u = url;
+    for (;;) {
+      const last = u.slice(-1);
+      if (/[.,;:!?»'*]/.test(last)) u = u.slice(0, -1);
+      else if (last === ")" && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1);
+      else break;
     }
-    if (at < text.length) out.push(document.createTextNode(text.slice(at)));
+    return u;
+  }
+  function tokens(text) {
+    const src = String(text), out = [];
+    let at = 0;
+    for (const m of src.matchAll(LINK)) {
+      let t, v, end = m.index + m[0].length;
+      if (m[1]) {
+        const u = trimUrl(m[1]);
+        if (!/^https?:\/\/[^/?#]/i.test(u)) continue;
+        t = "url"; v = u; end = m.index + u.length;
+      } else if (m[2]) { t = "id"; v = m[2]; }
+      else if (m[3]) { t = "mention"; v = m[3].toLowerCase(); }
+      else { t = "no"; v = m[4]; }
+      if (m.index > at) out.push({ t: "text", v: src.slice(at, m.index) });
+      out.push({ t, v, raw: src.slice(m.index, end) });
+      at = end;
+    }
+    if (at < src.length) out.push({ t: "text", v: src.slice(at) });
     return out;
+  }
+  // </tokens>
+  const mentionRoles = new Map((cfg.mentions || []).map((r) => [r.id, r]));
+  const sameSite = (href) => { try { const u = new URL(href); return u.host === location.host && u.pathname.startsWith("/admin/"); } catch { return false; } };
+  function inline(text) {
+    return tokens(text).map((k) => {
+      if (k.t === "text") return document.createTextNode(k.v);
+      if (k.t === "url") return h("a", sameSite(k.v) ? { href: k.v } : { href: k.v, target: "_blank", rel: "noopener noreferrer" }, k.raw);
+      if (k.t === "id") return h("a", { href: `${base}/${k.v}`, title: `#${k.v}` }, k.raw);
+      if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
+      const r = mentionRoles.get(k.v);
+      if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
+      const av = h("span", { class: "note-av sm", "aria-hidden": "true" }, [...String(r.name || k.v)][0]?.toUpperCase() || "?");
+      av.style.setProperty("--c", r.color || "#8b949e");
+      return h("a", { class: "mention mn-chip", href: `${base}?view=staff&role=${k.v}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av, r.name || k.v);
+    });
   }
 
   // Аватарка автора ответа: цвет его роли (человек без роли — цвет Тёмы), первая буква подписи
@@ -245,7 +278,7 @@
     const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
     const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
     let buf = [];
-    const flush = () => { if (buf.length) { out.push(...withMentions(buf.join("\n"))); buf = []; } };
+    const flush = () => { if (buf.length) { out.push(...inline(buf.join("\n"))); buf = []; } };
     for (let i = 0; i < lines.length; i++) {
       if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
         flush();
@@ -406,12 +439,12 @@
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;
-    const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, d.details) : null;
+    const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
     const body = h("div", { class: "kb-mb" },
       isNew ? planFields : [
         h("p", { class: "kb-ttl" }, d.title),
         facts,
-        d.expect ? h("div", { class: "kb-expect" }, h("b", null, "Готово, когда"), d.expect) : null,
+        d.expect ? h("div", { class: "kb-expect" }, h("b", null, "Готово, когда"), inline(d.expect)) : null,
         nowBtns.length ? h("div", { class: "kb-now", role: "group", "aria-label": "Следующий шаг" }, nowBtns) : null,
         detailsBox ? h("div", { class: "kb-sec" }, h("h3", null, "Подробности"), detailsBox, longDetails ? h("button", { class: "linkbtn", type: "button", onclick: (e) => { const open = detailsBox.classList.toggle("kb-clamp"); e.currentTarget.textContent = open ? "показать полностью" : "свернуть"; } }, "показать полностью") : null) : null,
         thread,
