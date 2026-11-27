@@ -44,7 +44,7 @@ test('в собранных страницах: iframe = число плееро
 });
 
 // Видео Pinterest (решение Тёмы 26.11, №157): официальный виджет пина только iframe'ом — в CSP один новый домен в frame-src,
-// script-src не расширен (без pinit.js), кадр ровно размера виджета и scrolling="no" — без полос прокрутки.
+// script-src не расширен (без pinit.js), scrolling="no" — без полос прокрутки.
 test('Player.astro рисует виджет пина Pinterest; в CSP assets.pinterest.com только в frame-src, ровно один раз', () => {
   const player = read('src/components/Player.astro');
   assert.match(player, /assets\\\.pinterest\\\.com\\\/ext\\\/embed\\\.html/);
@@ -64,4 +64,17 @@ test('на собранном «Контенте» пин-видео — вид�
   const hosted = /<figcaption><a href="[^"]*pinterest[^"]*"/.test(html);
   assert.ok(pins.length >= 1 || hosted, 'нет ни виджета пина Pinterest, ни ссылки на пин под скетчем');
   for (const fr of pins) assert.match(fr, /scrolling="no"/);
+});
+
+// Пин в сетке «Контента» — тот же прямоугольник, что соседние плееры (№244): кадр 9:16 шириной width, как у всех, а виджет
+// родного размера PIN_W × PIN_H уменьшен до высоты кадра; литерал в atan2 обязан совпадать с PIN_H.
+test('Player.astro: кадр пина 9:16 той же ширины, виджет уменьшен по высоте кадра на PIN_H', () => {
+  const player = read('src/components/Player.astro');
+  const pinH = (player.match(/const PIN_H = (\d+);/) || [])[1];
+  assert.ok(pinH, 'PIN_H объявлен');
+  assert.match(player, new RegExp(`scale\\(tan\\(atan2\\(100cqh, ${pinH}px\\)\\)\\)`), 'scale = высота кадра / PIN_H');
+  assert.match(player, /\.player\.pinterest \{ container-type: size;/);
+  assert.ok(!/aspect-ratio: auto|height: var\(--h\)/.test(player), 'у пина нет своего размера кадра');
+  assert.match(player, /style=\{`--w: \$\{width\}px; --ratio: \$\{ratio\}/, 'ширина и пропорция кадра — общие для всех плееров');
+  assert.match(read('src/pages/content.astro'), /<Player src=\{pinEmbedUrl\(s\.id\)\}[^>]*width=\{367\}/, 'пин той же ширины 367, что соседние плееры');
 });

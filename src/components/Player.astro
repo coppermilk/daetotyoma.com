@@ -3,9 +3,11 @@
  * Оригинальный плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px
  * или 16:9 до 560px, как встроенные плееры у magicbymikaila.com. По решению Тёмы — только настоящие плееры, без
  * постеров и кнопок поверх: iframe грузится лениво, когда кадр долистали до экрана.
- * Пин-видео Pinterest — официальный виджет пина (assets.pinterest.com/ext/embed.html?id=<pin>, без pinit.js): он не тянется
- * под 9:16, поэтому кадр — ровно его размер (PIN_W × PIN_H, как в коде встраивания Pinterest), scrolling="no" и без фона —
- * так нет ни полос прокрутки, ни рамки.
+ * Пин-видео Pinterest — официальный виджет пина (assets.pinterest.com/ext/embed.html?id=<pin>, без pinit.js): внутри он
+ * фиксированного размера (PIN_W × PIN_H, как в коде встраивания Pinterest) и не тянется под 9:16. Поэтому кадр у пина тот же,
+ * что у соседних плееров (ширина width, 9:16), а виджет в нём целиком уменьшен по высоте кадра и стоит по центру:
+ * scale = высота кадра / PIN_H (container query + tan(atan2()) — CSS без скриптов), scrolling="no" и без фона — ни полос
+ * прокрутки, ни рамки, ни вылезания за кадр.
  */
 interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string }
 const PIN_W = 345;
@@ -23,7 +25,7 @@ const ig = src.match(/instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/);
 const video = tt ? `tiktok:${tt[1]}` : yt ? `youtube:${yt[1]}` : ig ? `instagram:${ig[1]}` : pin ? `pinterest:${pin[1]}` : undefined;
 const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}enablejsapi=1` : src;
 ---
-<div class:list={['player', { pinterest: pin }, className]} style={pin ? `--w: ${PIN_W}px; --h: ${PIN_H}px` : `--w: ${width}px; --ratio: ${ratio}`}>
+<div class:list={['player', { pinterest: pin }, className]} style={`--w: ${width}px; --ratio: ${ratio}${pin ? `; --pin-w: ${PIN_W}px; --pin-h: ${PIN_H}px` : ''}`}>
   <iframe src={frameSrc} title={title} loading="lazy" allow={allow} allowfullscreen data-video={video} scrolling={pin ? 'no' : undefined}></iframe>
 </div>
 
@@ -37,7 +39,17 @@ const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?'
     overflow: hidden;
     background: var(--ink);
   }
-  /* Виджет Pinterest — фиксированного размера: кадр ровно под него, без тёмного фона вокруг */
-  .player.pinterest { width: min(100%, var(--w)); aspect-ratio: auto; height: var(--h); background: transparent; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Виджет Pinterest: кадр — тот же прямоугольник 9:16, что у соседей, без тёмного фона; виджет родного размера уменьшен
+     до высоты кадра (100cqh / PIN_H) и выровнен по центру. Запасной scale(0.85) — для браузеров без tan(atan2()); 714px в
+     atan2 — это PIN_H литералом: с var() неподдерживаемое значение не откатилось бы на запасное, а сбросило бы transform. */
+  .player.pinterest { container-type: size; background: transparent; }
+  .player.pinterest iframe {
+    inset: 0 auto auto 50%;
+    width: var(--pin-w);
+    height: var(--pin-h);
+    transform-origin: top center;
+    transform: translateX(-50%) scale(0.85);
+    transform: translateX(-50%) scale(tan(atan2(100cqh, 714px)));
+  }
 </style>
