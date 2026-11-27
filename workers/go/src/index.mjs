@@ -27,6 +27,7 @@ import { handleVersions } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleWake, sweep } from "./wake.mjs";
+import { checkTelegramReactions } from "./tgreact.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
 import { migrate } from "./schema.mjs";
@@ -847,6 +848,8 @@ export default {
       // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
       await sweep(env).catch(logError("крон: будильник"));
       const at = new Date(event.scheduledTime ?? Date.now());
+      // раз в час (первый запуск часа): посты канала с 0 реакций через 24 ч → заметка для-audience-head (tgreact.mjs)
+      if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
       await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
