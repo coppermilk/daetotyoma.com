@@ -298,7 +298,7 @@ export const COMMANDS = [
   },
   {
     name: "growth", title: "Рост", scope: "read",
-    description: "Подписчики и суммарные просмотры по сетям во времени: точки по дням из синхронизаций воркера (до двух лет), приросты за 7, 30 и 90 дней по каждой сети и всего, плюс подписчики, охват и клики по ссылке в био Instagram по дням из инсайтов аккаунта. Главные цифры для отчёта о росте.",
+    description: "Подписчики и суммарные просмотры по сетям во времени: точки по дням из синхронизаций воркера (до двух лет), приросты за 7, 30 и 90 дней по каждой сети и всего, плюс подписчики, охват и клики по ссылке в био Instagram по дням из инсайтов аккаунта; pinterest — показы, сохранения, клики и переходы пинов за 90 дней (d90) и за всё время (lifetime), отдельно от просмотров (видео-просмотры пинов уже в просмотрах). Главные цифры для отчёта о росте.",
     input: { type: "object", properties: { days: { type: "integer", description: "Сколько последних дней истории отдать (по умолчанию 90, до 730)", default: 90 } } },
     run: async (ctx, input = {}) => {
       const days = Math.min(Math.max(Number(input.days) || 90, 1), 730);
@@ -317,7 +317,7 @@ export const COMMANDS = [
         growth: Object.fromEntries(GROWTH_DAYS.map((d) => { const parts = networks.filter((n) => n.growth[d].followers != null); return [d, parts.length ? { followers: parts.reduce((s, n) => s + n.growth[d].followers, 0), networks: parts.map((n) => n.id) } : null]; })),
       };
       const a = ig.ok && ig.data?.account ? ig.data.account : null;
-      return ok({ days, built_at: data.builtAt ?? null, truth_as_of: truth?.as_of ?? null, stale: truth?.stale ?? null, totals, networks, instagram_account: a ? { since: a.since, until: a.until, daily: a.daily, totals: a.totals, errors: a.errors } : null });
+      return ok({ days, built_at: data.builtAt ?? null, truth_as_of: truth?.as_of ?? null, stale: truth?.stale ?? null, totals, networks, pinterest: truth?.pinterest ?? null, instagram_account: a ? { since: a.since, until: a.until, daily: a.daily, totals: a.totals, errors: a.errors } : null });
     },
   },
   {
@@ -355,11 +355,11 @@ export const COMMANDS = [
   // ---------- чтение ----------
   {
     name: "overview", title: "Обзор", scope: "read",
-    description: "Состояние фидов соцсетей (живое, из воркера), последняя проверка свежих роликов и сводка последней сборки сайта: ролики и подписчики по сетям, топ коротких видео на «Контенте», из чего сложились цифры главной.",
+    description: "Состояние фидов соцсетей (живое, из воркера), последняя проверка свежих роликов и сводка последней сборки сайта: ролики и подписчики по сетям, топ коротких видео на «Контенте», из чего сложились цифры главной; pinterest — показы, сохранения, клики и переходы пинов за 90 дней и за всё время, отдельно от просмотров.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
       const [statuses, data] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.assets("/admin/data.json")]);
-      return ok({ statuses, data, worker_alive: !!statuses });
+      return ok({ statuses, pinterest: data?.truth?.pinterest ?? null, data, worker_alive: !!statuses });
     },
   },
   {
