@@ -89,6 +89,8 @@ if (!F.total) {
   // /media-kit/ (по-английски, для людей, №183): те же числа, что в media-kit.json, форматы и кейс из его en, JSON медиакитом не назван
   has(kitPage, `>${fmtStatEn(V.year)}</b>`, "media-kit (views 365 days)");
   has(kitPage, `>${fmtStatEn(F.total)}</b>`, "media-kit (followers)");
+  if (truth.engagement_year.videos) has(kitPage, `views on ${truth.engagement_year.videos} videos posted in the last 365 days`, "media-kit (роликов за 365 дней)");
+  has(kitPage, ">of TikTok viewers are 18–34<", "media-kit (подпись 18–34: TikTok)");
   has(kitPage, `>${truth.demographics.viewers_7_days.age_18_34}</b>`, "media-kit (18–34)");
   has(kitPage, `>${truth.demographics.viewers_7_days.female}</b>`, "media-kit (women)");
   for (const f of kit?.en?.formats ?? []) has(kitPage, f.title.replace(/&/g, "&amp;"), "media-kit (Formats)");
