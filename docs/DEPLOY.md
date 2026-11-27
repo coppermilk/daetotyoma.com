@@ -78,7 +78,7 @@
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Версии» в админке сверяют их с отчётами NAS и Windows |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
-| `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), Ctrl+P — один лист A4 |
+| `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), без русского меню и подвала сайта (сверху «← daetotyoma.com», подвал по-английски), под числами — сети со ссылками на профили; Ctrl+P — один лист A4 |
 
 ## Поиск: Search Console и Вебмастер
 

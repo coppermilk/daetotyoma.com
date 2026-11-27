@@ -26,6 +26,15 @@ interface Summary {
   views: { all_time: number; by: Record<string, number>; year: number; year_by: Record<string, number> };
   engagement_year: { likes: number; shares: number; comments: number; videos: number };
   videos: { total: number; by: Record<string, number> };
+  pinterest: PinterestTruth | null;
+}
+/** Охват Pinterest (shared/metrics.mjs → pinterestStats): не просмотры, в суммы просмотров не входит. d90 — окно 90 дней до замера
+ *  у каждого пина (from/to — даты замеров), lifetime — за всё время; pins — у скольких пинов есть цифры. */
+type Num = number | null;
+export interface PinterestTruth {
+  total_pins: number;
+  d90: { period: '90d'; days: number; from: string | null; to: string | null; pins: number; impressions: Num; saves: Num; clicks: Num; outbound_clicks: Num; video_views: Num } | null;
+  lifetime: { period: 'lifetime'; pins: number; impressions: Num; saves: Num; clicks: Num; outbound_clicks: Num; reactions: Num; comments: Num } | null;
 }
 export interface Featured { net: string; title: string; url: string | null; views: number | null }
 /** Ролик-пример «Коллабораций» (ключ — data/videos.json → collabs.sketch): просмотры суммарно по сетям (shared/metrics.mjs →
@@ -39,6 +48,7 @@ export interface Truth {
   views: { all_time: number; by: Record<string, number>; year: number; year_by: Record<string, number> };
   engagement_year: { likes: number; shares: number; comments: number; videos: number };
   videos: { total: number; by: Record<string, number>; featured: Record<string, Featured>; collabs?: Record<string, CollabTruth> };
+  pinterest?: PinterestTruth | null;     // показы, сохранения, клики пинов — отдельно от просмотров
   demographics: { source: string; as_of: string | null; viewers_7_days: typeof audience.viewers_7_days; followers: typeof audience.followers; traffic: typeof audience.traffic; posting: string };
   profiles: Record<string, string>;      // адреса профилей по сетям (Instagram — из фида, остальные — data/links.json)
   sources: TruthSource[];
@@ -52,6 +62,7 @@ const profilesOf = (igUser: string | null | undefined): Record<string, string> =
   if (links.tiktok) p.tiktok = links.tiktok;
   if (links.youtube?.url) p.youtube = links.youtube.url;
   if (igUser) p.instagram = `https://www.instagram.com/${igUser}/`;
+  if (links.pinterest) p.pinterest = links.pinterest;
   if (links.telegram) p.telegram = links.telegram;
   return p;
 };
@@ -96,7 +107,7 @@ async function compute(): Promise<Truth> {
       return { ...snap, generated_at: new Date().toISOString(), stale: true, demographics: demographics(), profiles: snap.profiles ?? profilesOf(null) };
     }
     console.warn('[truth] фидов нет и снимка data/truth.json нет — цифр на сайте не будет');
-    return { generated_at: new Date().toISOString(), as_of: null, stale: true, followers: { total: 0, by: {} }, views: { all_time: 0, by: {}, year: 0, year_by: {} }, engagement_year: { likes: 0, shares: 0, comments: 0, videos: 0 }, videos: { total: 0, by: {}, featured: {} }, demographics: demographics(), profiles: profilesOf(null), sources: [], definitions: DEFINITIONS };
+    return { generated_at: new Date().toISOString(), as_of: null, stale: true, followers: { total: 0, by: {} }, views: { all_time: 0, by: {}, year: 0, year_by: {} }, engagement_year: { likes: 0, shares: 0, comments: 0, videos: 0 }, videos: { total: 0, by: {}, featured: {} }, pinterest: null, demographics: demographics(), profiles: profilesOf(null), sources: [], definitions: DEFINITIONS };
   }
   // Ролики-кейсы со страниц (data/videos.json: только id, название, адрес) — их просмотры из фида по id
   const featured: Record<string, Featured> = {};
@@ -122,7 +133,7 @@ async function compute(): Promise<Truth> {
   const truth: Truth = {
     generated_at: new Date().toISOString(), as_of: s.as_of, stale: false,
     followers: s.followers, views: s.views, engagement_year: s.engagement_year,
-    videos: { total: s.videos.total, by: s.videos.by, featured, collabs },
+    videos: { total: s.videos.total, by: s.videos.by, featured, collabs }, pinterest: s.pinterest,
     demographics: demographics(), profiles: profilesOf(ig?.user?.username), sources: s.sources, definitions: DEFINITIONS,
   };
   writeSnapshot(truth);
