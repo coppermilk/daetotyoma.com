@@ -26,6 +26,7 @@ export const PROFILES: Record<string, { name: string; url: string } | undefined>
   tiktok: links.tiktok ? { name: 'TikTok', url: links.tiktok } : undefined,
   youtube: links.youtube?.url ? { name: 'YouTube', url: links.youtube.url } : undefined,
   telegram: links.telegram ? { name: 'Telegram', url: links.telegram } : undefined,
+  pinterest: links.pinterest ? { name: 'Pinterest', url: links.pinterest } : undefined,
 };
 
 /** Person с профилями (sameAs) и числом подписчиков по сетям (InteractionCounter) — это читают поисковики и ИИ-агенты.

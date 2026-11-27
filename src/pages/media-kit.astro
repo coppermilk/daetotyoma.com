@@ -9,6 +9,7 @@ import { mediaKit } from '../lib/mediakit';
 import { SITE_URL } from '../../shared/site.mjs';
 
 // /media-kit/ — медиакит для людей (бренды, агентства): один экран по-английски, печатается в PDF (Ctrl+P, @media print).
+// Без русской шапки и подвала сайта (chrome={false}): сверху «← daetotyoma.com», подвал свой, по-английски (№207).
 // Задача №183: все числа — из того же mediaKit(), что отдаёт /media-kit.json (src/lib/mediakit.ts → единый источник истины
 // src/lib/truth.ts); на странице ничего руками. Сверяет scripts/truth-check.mjs. Тексты по-английски — media-kit.json → en.
 const kit = await mediaKit((Astro.site ?? new URL(SITE_URL)).href.replace(/\/$/, ''));
@@ -25,16 +26,28 @@ const names = (by: Record<string, number> = {}) => {
 };
 const feedsNote = (by: Record<string, number> = {}) => (a ? `${names(by)} · as of ${dateEn(a.as_of)}` : '');
 const studioNote = `TikTok Studio, viewers in the last 7 days · as of ${dateEn(d.as_of)}`;
+const videosYear = a?.views_last_365_days.videos ?? 0;
 const numbers = [
   ...(a
     ? [
-        { value: fmtStatEn(a.views_last_365_days.total), label: 'views in the last 365 days', source: feedsNote(a.views_last_365_days.by_network) },
+        {
+          value: fmtStatEn(a.views_last_365_days.total),
+          label: `views on ${videosYear ? `${videosYear} ` : ''}videos posted in the last 365 days`,
+          source: feedsNote(a.views_last_365_days.by_network),
+        },
         { value: fmtStatEn(a.followers.total), label: 'followers across social networks', source: feedsNote(a.followers.by_network) },
       ]
     : []),
-  { value: d.viewers_7_days.age_18_34, label: 'of viewers are 18–34', source: studioNote },
-  { value: d.viewers_7_days.female, label: 'of viewers are women', source: studioNote },
+  { value: d.viewers_7_days.age_18_34, label: 'of TikTok viewers are 18–34', source: studioNote },
+  { value: d.viewers_7_days.female, label: 'of TikTok viewers are women', source: studioNote },
 ];
+// Строка сетей под числами (№207): сети из audience.followers.by_network в порядке истины, ссылка — из profiles;
+// сеть без адреса в profiles — текстом, без ссылки. В печати рядом с именем — адрес без https://.
+const networks = Object.keys(a?.followers.by_network ?? {}).map((net) => {
+  const url = kit.profiles[net] ?? null;
+  return { name: NETWORKS[net as keyof typeof NETWORKS]?.name ?? net, url, bare: url?.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') ?? null };
+});
+const kitJson = `${kit.site.replace(/\/$/, '')}/media-kit.json`;
 const caseMain = kit.en.cases.find((c) => c.partner === 'Wiener Linien') ?? null;
 const write = email.filled ? emailEn : '/contact/';
 ---
@@ -42,7 +55,10 @@ const write = email.filled ? emailEn : '/contact/';
   title="Media kit"
   description={`Media kit of Tyoma (${kit.handle}): Russian-language comedy sketches from Vienna — reach, audience, formats and a case. Prints to PDF.`}
   lang="en"
+  chrome={false}
 >
+  <div class="frame">
+  <nav class="back" aria-label="Site"><a href="/">← daetotyoma.com</a></nav>
   <article class="kit">
     <header class="head">
       <h1>Tyoma <span>{kit.handle}</span></h1>
@@ -59,6 +75,14 @@ const write = email.filled ? emailEn : '/contact/';
         </div>
       ))}
     </section>
+
+    {networks.length > 0 && (
+      <ul class="nets" aria-label="Networks">
+        {networks.map((n) => (
+          <li>{n.url ? <a href={n.url} rel="me noopener">{n.name}</a> : n.name}{n.bare && <span class="print-url"> {n.bare}</span>}</li>
+        ))}
+      </ul>
+    )}
 
     <section class="formats" aria-label="Formats">
       <h2>Formats</h2>
@@ -78,12 +102,31 @@ const write = email.filled ? emailEn : '/contact/';
       <EmailOff>
         <Button href={write}>{email.filled ? email.display : 'Write to me'}</Button>
       </EmailOff>
-      <p class="built">Numbers from the site build of {dateEn(kit.generated_at)} · data for agencies and AI: <a href="/media-kit.json">/media-kit.json</a></p>
+      <p class="built">Numbers from the site build of {dateEn(kit.generated_at)} · data for agencies and AI: <a href="/media-kit.json">{kitJson}</a></p>
     </footer>
   </article>
+  <footer class="foot">
+    <a href={kit.profiles.tiktok ?? '/'}>{kit.handle}</a>
+    {email.filled && <a href={write}>{email.display}</a>}
+    <a href="/privacy/">Privacy</a>
+    <a href="/impressum/">Impressum</a>
+  </footer>
+  </div>
 </BaseLayout>
 
 <style>
+  /* Своя рамка вместо шапки и подвала сайта (chrome={false}, №207): бренд видит английскую страницу без русского меню */
+  .frame { max-width: 860px; margin: 0 auto; padding: 0 var(--gutter); }
+  .back { padding-top: 16px; font-size: 14px; font-weight: 700; }
+  .back a { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+  .back a:hover { color: var(--red); }
+  .nets { list-style: none; margin: -8px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; font-size: 15px; font-weight: 700; }
+  .nets a { color: var(--ink); display: inline-flex; align-items: center; min-height: 44px; }
+  .nets a:hover { color: var(--red); }
+  .print-url { display: none; }
+  .foot { border-top: 1px solid var(--slot); padding: 20px 0 32px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; font-size: 14px; color: var(--muted); }
+  .foot a { color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+  .foot a:hover { color: var(--red); }
   .kit { max-width: 860px; margin: 24px auto 64px; display: flex; flex-direction: column; gap: 32px; color: var(--body); }
   .head { text-align: center; display: flex; flex-direction: column; gap: 8px; }
   h1 { font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.15; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
@@ -118,9 +161,12 @@ const write = email.filled ? emailEn : '/contact/';
   /* Печать в PDF: один лист A4, без шапки и подвала сайта, кнопка — текстом с адресом */
   @media print {
     @page { size: A4; margin: 14mm; }
-    :global(.header), :global(.footer), :global(.skip) { display: none !important; }
     :global(body) { background: #fff; }
-    :global(main.container) { padding: 0; max-width: none; }
+    .frame { padding: 0; max-width: none; }
+    .back, .foot { display: none; }
+    .nets { margin: 0; gap: 2px 16px; font-size: 11.5px; }
+    .nets a { min-height: 0; text-decoration: none; }
+    .print-url { display: inline; font-weight: 400; color: var(--muted); }
     .kit { margin: 0; gap: 18px; max-width: none; }
     h1 { font-size: 30px; }
     .what { font-size: 14px; }

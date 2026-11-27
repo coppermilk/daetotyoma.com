@@ -62,6 +62,7 @@ const profilesOf = (igUser: string | null | undefined): Record<string, string> =
   if (links.tiktok) p.tiktok = links.tiktok;
   if (links.youtube?.url) p.youtube = links.youtube.url;
   if (igUser) p.instagram = `https://www.instagram.com/${igUser}/`;
+  if (links.pinterest) p.pinterest = links.pinterest;
   if (links.telegram) p.telegram = links.telegram;
   return p;
 };

@@ -16,7 +16,7 @@ import { SITE_URL } from '../../shared/site.mjs';
 
 /**
  * Общий каркас страницы: head с SEO и OG, шапка и футер.
- * chrome={false} — для страницы «Ссылки», у которой нет шапки, футера и контейнера 1200px.
+ * chrome={false} — для страниц «Ссылки» и /media-kit/, у которых нет шапки, футера и контейнера 1200px.
  */
 interface Props {
   title: string;          // название страницы, префикс «da_eto_tyoma - » добавляется здесь
@@ -26,7 +26,7 @@ interface Props {
   noindex?: boolean;                       // для 404
   jsonLd?: Record<string, unknown>[];      // дополнительные узлы JSON-LD со страницы (например, Movie на «Актёрстве»)
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
-  lang?: 'ru' | 'en';                      // язык страницы (/media-kit/ — по-английски); шапка и футер остаются русскими
+  lang?: 'ru' | 'en';                      // язык страницы (/media-kit/ — по-английски, без шапки и футера: chrome={false})
 }
 const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru' } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
