@@ -168,6 +168,7 @@
   "tiktok": "https://www.tiktok.com/@da_eto_tyoma",
   "youtube": "https://www.youtube.com/@da_eto_tyoma",
   "instagram": "https://www.instagram.com/da_eto_tyoma/",
+  "pinterest": "https://at.pinterest.com/da_eto_tyoma/",
   "telegram": "https://t.me/da_eto_tyoma"
  },
  "sources": [
@@ -203,7 +204,7 @@
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-11-27T03:01:25.357Z",
+   "fetched_at": "2026-11-27T08:57:22.450Z",
    "items": 161
   }
  ],
