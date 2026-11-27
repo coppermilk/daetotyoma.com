@@ -49,6 +49,17 @@ test('заметка для-audience-head один раз на пост', { skip
   assert.equal(n.author, 'Доска');
   assert.ok(n.tags.includes('для-audience-head'));
   assert.ok(n.text.includes('Пост 1'));
-  const down = await checkTelegramReactions(env, { fetchFn: async () => new Response('x', { status: 502 }), now: AT });
-  assert.deepEqual(down, [], 'фид недоступен — ни заметки, ни исключения');
+});
+
+test('фид недоступен: ни заметки, ни исключения, строка в журнале воркера', async () => {
+  const logged = [], orig = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const env = { DB: { prepare: () => { throw new Error('в базу не ходим'); } } };
+    assert.deepEqual(await checkTelegramReactions(env, { fetchFn: async () => new Response('x', { status: 502 }), now: AT }), []);
+    assert.deepEqual(await checkTelegramReactions(env, { fetchFn: async () => new Response('не json', { status: 200 }), now: AT }), []);
+  } finally { console.error = orig; }
+  assert.equal(logged.length, 2);
+  assert.ok(logged[0].includes('go: реакции канала: фид 502'), logged[0]);
+  assert.ok(logged[1].startsWith('go: реакции канала:'), logged[1]);
 });

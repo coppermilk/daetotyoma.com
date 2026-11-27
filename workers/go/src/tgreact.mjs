@@ -43,7 +43,10 @@ export async function checkTelegramReactions(env, o = {}) {
   try {
     const fetchFn = o.fetchFn || fetch, now = o.now ?? Date.now();
     const res = await fetchFn(`${SOCIAL_URL}/telegram/feed.json`, { signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      console.error(`go: реакции канала: фид ${res.status}`);
+      return [];
+    }
     const feed = await res.json();
     const created = [];
     for (const p of zeroReactionPosts(feed)) {
