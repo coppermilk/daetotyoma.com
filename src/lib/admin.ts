@@ -27,7 +27,7 @@ export interface PlatformStat {
   short?: string | null;        // короткая ссылка go.daetotyoma.com на этот ролик, если воркер go её завёл
   short_clicks?: number | null; // переходов по ней
 }
-/** Пин Pinterest, подклеенный к скетчу (by.pinterest): views — видео-просмотры только при флаге PINTEREST_VIEWS (shared/metrics.mjs), иначе null. */
+/** Пин Pinterest, подклеенный к скетчу (by.pinterest): views — видео-просмотры за 90 дней (флаг PINTEREST_VIEWS в shared/metrics.mjs включён), null — у пина их нет. */
 export interface PinStat {
   id: string;
   url: string;
@@ -137,7 +137,7 @@ export function sketchRows(): Promise<SketchRow[]> {
         by.pinterest = { id: pin.id, url: pin.url, title: pin.title || pin.description, views: pinViews(pin), published: pin.created_at, is_video: !!pin.is_video,
           stats: pin.stats ?? null, lifetime: pin.lifetime ?? null, match: pinRow.sketch.reason, ...(l ? { short: l.short, short_clicks: l.clicks } : {}) };
       }
-      const views = all.reduce((n, c) => n + c.views, 0) + (by.pinterest?.views ?? 0); // видео-просмотры пина — только при флаге PINTEREST_VIEWS
+      const views = all.reduce((n, c) => n + c.views, 0) + (by.pinterest?.views ?? 0); // видео-просмотры пина (флаг PINTEREST_VIEWS)
       const likes = all.reduce((n, c) => n + (c.likes ?? 0), 0);
       const comments = all.reduce((n, c) => n + (c.comments ?? 0), 0);
       const shares = all.reduce((n, c) => n + (c.shares ?? 0), 0);
