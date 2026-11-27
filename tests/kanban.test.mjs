@@ -54,7 +54,7 @@ test('колонки: бэклог, в процессе, ревью, сдела�
   ];
   const k = kanban(t, { now: NOW, roles: ROLES });
   assert.deepEqual(k.columns.map((c) => [c.id, c.cards.length]), [['backlog', 2], ['doing', 1], ['review', 1], ['done', 1]]);
-  assert.deepEqual(k.counts, { backlog: 2, doing: 1, review: 1, done: 1, open: 4, overdue: 0 });
+  assert.deepEqual(k.counts, { backlog: 2, doing: 1, review: 1, done: 1, open: 4, overdue: 0, scheduled: 0 });
   assert.equal(k.columns[0].cards.find((c) => c.status === 'rejected').returns, 1);
 });
 
@@ -595,7 +595,7 @@ test('начало работы: на карточке «с ДД.ММ», пок�
   const k = kanban([task({ start: '2026-11-28' }), task({ start: '2026-11-23' }), task({ start: '2026-11-28', status: 'doing' })], { now: NOW, roles: ROLES });
   const html = kanbanInner({ k, roles: ROLES });
   assert.equal(html.split('class="kb-badge kb-start"').length - 1, 1, 'только у открытой задачи, чей день ещё не настал');
-  assert.ok(html.includes('title="Начало работы 28.11: исполнитель получит сигнал взяться за задачу в этот день, не раньше">с 28.11</span>'), 'подсказка — понятным языком, дата как на значке');
+  assert.ok(html.includes('title="Начало работы 28.11: исполнитель получит сигнал взяться за задачу в этот день, не раньше">запланирована · 28.11</span>'), 'подсказка — понятным языком, дата как на значке');
   assert.ok(html.includes('&quot;start&quot;:&quot;2026-11-28&quot;'), 'окно задачи получает начало в данных карточки');
   assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start"'), 'форма без скриптов — поле «Начало работы»');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
@@ -629,4 +629,19 @@ test('начало работы по умолчанию — сегодня и с
   assert.ok(!js.includes('fStartChips'), 'начало работы — просто дата, без быстрых кнопок');
   assert.ok(js.includes('const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today)') && js.includes('"в день начала"'), 'быстрые сроки — от дня начала, подписи меняются');
   assert.ok(js.includes('fDue.value = shiftDay(from, off)'), 'срок, выбранный чипом, едет вместе с началом');
+});
+
+test('запланированные задачи отличаются от обычных: пунктирная карточка, значок «запланирована · ДД.ММ», в бэклоге — после готовых, по дню начала; счётчик в строке состояния (решение Тёмы 27.11.2026)', () => {
+  const ready = task({ level: 'someday' }), later = task({ start: '2026-11-30', level: 'urgent' }), sooner = task({ start: '2026-11-25', level: 'week' }), started = task({ start: '2026-11-23' });
+  const k = kanban([later, ready, sooner, started], { now: NOW, roles: ROLES });
+  const backlog = k.columns.find((c) => c.id === 'backlog');
+  assert.deepEqual(backlog.cards.map((c) => c.id), [started.id, ready.id, sooner.id, later.id], 'сначала готовые к работе (по приоритету), потом запланированные — по дню начала, даже срочная');
+  assert.equal(k.counts.scheduled, 2);
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.equal(html.split(' sched" id="t').length - 1, 2, 'класс sched — только у двух запланированных карточек');
+  assert.ok(html.includes(`sched" id="t${later.id}"`) && !html.includes(`sched" id="t${started.id}"`), 'день начала настал — обычная карточка');
+  assert.ok(html.includes('<span class="kb-sched-n">запланировано 2</span>'), 'в строке состояния — сколько запланировано');
+  assert.ok(html.includes('.kb-card.sched{border-style:dashed') === false, 'стили — в CSS страницы, не в карточке');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('h("span", { class: "kb-st kb-sched"') && js.includes('`запланирована · ${d.start.slice(8, 10)}.${d.start.slice(5, 7)}`'), 'в окне задачи — тот же значок');
 });
