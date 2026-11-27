@@ -63,7 +63,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     <SectionLabel title="Короткий формат" />
     <div class="shorts">
       {shorts.map((s) => {
-        if (s.platform === 'pinterest' && s.video) return <Player src={pinEmbedUrl(s.id)} title={`Pinterest: ${s.title}`} />;
+        if (s.platform === 'pinterest' && s.video) return <Player src={pinEmbedUrl(s.id)} title={`Pinterest: ${s.title}`} width={367} />;
         if (s.platform === 'pinterest') return <PinCard href={track(s.url)} title={s.title} cover={s.cover} width={367} referrer={REFERRER} />;
         const pin = pinHref(s);
         const player = <Player src={s.embed} title={`${PLATFORM_NAMES[s.platform] ?? s.platform}: ${s.title}`} width={367} />;
@@ -104,7 +104,6 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     gap: 36px 40px;
   }
   .shorts > :global(*) { max-width: 100%; }
-  .shorts > :global(.player.pinterest) { justify-self: center; }
   .short { display: flex; flex-direction: column; gap: 10px; margin: 0; width: 100%; max-width: 367px; justify-self: center; }
   .short figcaption { text-align: center; font-size: 0.95rem; }
   .short a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; gap: 6px; padding: 12px 8px; }
