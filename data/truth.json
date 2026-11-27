@@ -12,18 +12,19 @@
   }
  },
  "views": {
-  "all_time": 11395462,
+  "all_time": 11555464,
   "by": {
    "tiktok": 9423125,
    "youtube": 1130999,
-   "instagram": 841338
+   "instagram": 841338,
+   "pinterest": 160002
   },
-  "year": 6680324,
+  "year": 6840326,
   "year_by": {
    "tiktok": 5243478,
    "youtube": 603605,
    "instagram": 833241,
-   "pinterest": 0
+   "pinterest": 160002
   }
  },
  "engagement_year": {
@@ -112,6 +113,31 @@
    }
   }
  },
+ "pinterest": {
+  "total_pins": 182,
+  "d90": {
+   "period": "90d",
+   "days": 90,
+   "from": "2026-11-26",
+   "to": "2026-11-27",
+   "pins": 178,
+   "impressions": 885838,
+   "saves": 18559,
+   "clicks": 148416,
+   "outbound_clicks": 362,
+   "video_views": 160002
+  },
+  "lifetime": {
+   "period": "lifetime",
+   "pins": 178,
+   "impressions": 6340092,
+   "saves": 78038,
+   "clicks": 1082231,
+   "outbound_clicks": 3331,
+   "reactions": 44467,
+   "comments": 1242
+  }
+ },
  "demographics": {
   "source": "TikTok Studio @da_eto_tyoma, снято 17.11.2026",
   "as_of": "2026-11-17",
@@ -142,7 +168,6 @@
   "tiktok": "https://www.tiktok.com/@da_eto_tyoma",
   "youtube": "https://www.youtube.com/@da_eto_tyoma",
   "instagram": "https://www.instagram.com/da_eto_tyoma/",
-  "pinterest": "https://at.pinterest.com/da_eto_tyoma/",
   "telegram": "https://t.me/da_eto_tyoma"
  },
  "sources": [
@@ -184,7 +209,8 @@
  ],
  "definitions": {
   "followers": "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
-  "views_all_time": "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида",
+  "views_all_time": "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида плюс видео-просмотры пинов Pinterest за 90 дней до замера",
+  "pinterest": "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90) и за всё время (lifetime); в просмотры не входят",
   "views_year": "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
   "engagement_year": "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
   "demographics": "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров"
