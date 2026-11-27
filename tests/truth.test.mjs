@@ -152,7 +152,7 @@ test('структура: ручные данные без чисел аудит
 
 test('структура: postbuild сверяет выходы с truth.json', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts.postbuild, 'node scripts/truth-check.mjs');
+  assert.match(pkg.scripts.postbuild, /^node scripts\/truth-check\.mjs(?: && |$)/);
   assert.ok(fs.existsSync(path.join(ROOT, 'src/pages/truth.json.ts')));
 });
 
