@@ -7,6 +7,6 @@ export default {
   "tiktok": "https://www.tiktok.com/@da_eto_tyoma",
   "youtube": "https://www.youtube.com/@da_eto_tyoma",
   "instagram": "https://www.instagram.com/da_eto_tyoma/",
-  "pinterest": "https://at.pinterest.com/da_eto_tyoma/",
+  "pinterest": "https://www.pinterest.com/da_eto_tyoma/",
   "letterboxd": "https://letterboxd.com/film/yeah-its-inosuke/"
 };
