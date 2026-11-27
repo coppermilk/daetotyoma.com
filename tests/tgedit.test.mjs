@@ -118,3 +118,48 @@ test('итог движка: пакет, выпавший из всех 50 от�
   assert.equal(readReports([row([onPass(fresh)])]).lost, 0, 'без dropped потерь нет');
   assert.equal(readReports([{ ...row([]), details: { ...row([]).details, dropped: 'много' } }]).lost, 0, 'чужой dropped отбрасывается');
 });
+
+// ---------- пакет В3: реплика из ролика и вопрос под названием автопоста ----------
+import { checkQuotePackage, quoteOf } from '../shared/tgedit.mjs';
+
+const TAG = '<tg-emoji emoji-id="5413595874750148652">💬</tg-emoji>';
+const v3 = (edit = {}, why = 'В3 · ролик yt-abc · проверка') => ({ id: '9-v3', author: 'audience-head', why,
+  edits: [{ post: 9, action: 'edit', old: 'Название ролика', new: `Название ролика\n\n«в шортах, а не в чёртах»\n${TAG} вы бы поверили? да / нет`, ...edit }] });
+const ASR = 'В каких чёртах? Я сказал: в шортах, а не\nв чёртах. Я молча.';
+
+test('В3: пакет по шаблону проходит, реплика сверяется через границу реплик', () => {
+  assert.deepEqual(quoteOf(v3()), { video: 'yt-abc', quote: 'в шортах, а не в чёртах', question: `${TAG} вы бы поверили? да / нет` });
+  assert.deepEqual(checkQuotePackage(v3(), ASR), []);
+  assert.deepEqual(checkPackage(v3(), '9-v3.json'), []);
+});
+
+test('В3: реплики нет в расшифровке дословно — ошибка', () => {
+  assert.match(checkQuotePackage(v3(), 'В шортах, а не в чертах.').join(), /нет в расшифровке ролика yt-abc/);
+});
+
+test('В3: без премиум-эмодзи в вопросе пакет не проходит и в фид не попадает', () => {
+  const bare = v3({ new: 'Название ролика\n\n«в шортах, а не в чёртах»\n💬 вы бы поверили? да / нет' });
+  assert.equal(quoteOf(bare), null);
+  assert.ok(checkPackage(bare, '9-v3.json').length);
+  assert.throws(() => buildFeed({ '9-v3.json': bare }));
+});
+
+test('В3: old с эмодзи автопоста не проходит — движок пропустил бы правку как protected', () => {
+  const p = v3({ old: '👁‍🗨 Название ролика ⬇️', new: `👁‍🗨 Название ролика ⬇️\n\n«в шортах, а не в чёртах»\n${TAG} вы бы поверили? да / нет` });
+  assert.match(checkPackage(p, '9-v3.json').join(), /без эмодзи/);
+});
+
+test('В3: кнопки «Посмотреть» и строка сотрудничества не трогаются', () => {
+  const p = v3({ old: 'Посмотреть', new: `Посмотреть\n\n«в шортах, а не в чёртах»\n${TAG} вы бы поверили? да / нет` });
+  assert.match(checkPackage(p, '9-v3.json').join(), /Посмотреть/);
+});
+
+test('В3: шаблон строгий — меняется только дописанное после названия, вопрос со знаком «?», ролик в why', () => {
+  const bad = (p) => assert.ok(checkPackage(p, '9-v3.json').length, JSON.stringify(p));
+  bad(v3({ new: `Другое название\n\n«в шортах, а не в чёртах»\n${TAG} вы бы поверили? да / нет` }));
+  bad(v3({ new: `Название ролика\n\n«в шортах, а не в чёртах»\n${TAG} вы бы поверили` }));
+  bad(v3({ new: `Название ролика\n\nв шортах, а не в чёртах\n${TAG} вы бы поверили? да / нет` }));
+  bad(v3({}, 'реплика из ролика'));
+  bad({ ...v3(), edits: [...v3().edits, { post: 9, action: 'delete' }] });
+  assert.deepEqual(checkPackage({ ...v3(), id: '9-reply' }, '9-reply.json'), [], 'шаблон В3 — только у пакетов -v3');
+});
