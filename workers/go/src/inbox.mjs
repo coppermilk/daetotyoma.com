@@ -52,7 +52,7 @@ function tgComments(body) {
   if (typeof body.discussion !== "boolean") return { error: "body.discussion: true или false — есть ли у канала чат обсуждения" };
   const posts = isPlainObject(body.posts) ? Object.entries(body.posts) : null;
   if (!posts || posts.length > TG_COMMENTS_POSTS) return { error: `body.posts: объект { "<id поста>": число комментариев }, до ${TG_COMMENTS_POSTS} постов` };
-  const bad = posts.find(([id, n]) => !/^[1-9]\d{0,9}$/.test(id) || !Number.isInteger(n) || n < 0);
+  const bad = posts.find(([id, n]) => !/^[1-9]\d{0,9}$/.test(id) || !Number.isSafeInteger(n) || n < 0);
   if (bad) return { error: `body.posts: ${bad[0]} → ${JSON.stringify(bad[1])}: ключ — id поста, значение — целое ≥ 0` };
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), discussion: body.discussion, posts: Object.fromEntries(posts) } };
 }

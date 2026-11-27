@@ -24,15 +24,18 @@ const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : fail(workerProblem(r, S
 
 // Счёт комментариев под постами канала шлёт юзербот minion2 во входящие (вид tg-comments): на t.me/s/ его нет.
 const TG_COMMENTS = "tg-comments";
-/** Последний tg-comments → { counts: { id: число } | null, source: { discussion, counted_at, received_at, posts, note } }; note — почему
- *  у постов null (счёт не приходил, у канала нет чата обсуждения, входящие недоступны), иначе null. */
+/** Последний tg-comments → { counts: { id: число } | null, source: { discussion, changed_at, received_at, posts, note } }; note — почему
+ *  у постов null (счёт не приходил, у канала нет чата обсуждения, входящие недоступны), иначе null.
+ *  changed_at — когда счёт последний раз ИЗМЕНИЛСЯ, а не когда его читали: nas-update шлёт файл, только когда изменились числа
+ *  (generated_at в его отпечаток не входит), поэтому тихий канал и упавший юзербот выглядят здесь одинаково — жив ли счётчик,
+ *  видно по heartbeat minion2-nas в versions. */
 function commentCounts(inbox) {
-  const none = (note, extra = {}) => ({ counts: null, source: { discussion: null, counted_at: null, received_at: null, posts: 0, ...extra, note } });
+  const none = (note, extra = {}) => ({ counts: null, source: { discussion: null, changed_at: null, received_at: null, posts: 0, ...extra, note } });
   if (!(inbox?.ok && inbox.data)) return none(`входящие воркера go недоступны (${workerProblem(inbox || {}, GO_NAME)}), счёт комментариев не прочитан`);
   const last = inbox.data.history?.[0];
   if (!last) return none("счёт комментариев с NAS ещё не приходил: его пишет юзербот minion2 (outbox/tg-comments.json), пересылает nas-update");
-  const { discussion, generated_at: counted_at = null, posts = {} } = last.body || {};
-  const meta = { discussion, counted_at, received_at: last.received_at };
+  const { discussion, generated_at: changed_at = null, posts = {} } = last.body || {};
+  const meta = { discussion, changed_at, received_at: last.received_at };
   if (!discussion) return none("у канала нет чата обсуждения или комментарии выключены: считать нечего", meta);
   return { counts: posts, source: { ...meta, posts: Object.keys(posts).length, note: null } };
 }
@@ -555,7 +558,7 @@ export const COMMANDS = [
   },
   {
     name: "telegram", title: "Telegram", scope: "read",
-    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами, реакциями (reactions: total, paid — платные звёздами, by — по эмодзи), комментариями (comments — число из счёта юзербота minion2 во входящих tg-comments: на публичной странице его нет; null — пост вне счёта, причина, discussion и время счёта — в comments_source) и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов, комментариев (null — счёта нет).",
+    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами, реакциями (reactions: total, paid — платные звёздами, by — по эмодзи), комментариями (comments — число из счёта юзербота minion2 во входящих tg-comments: на публичной странице его нет; null — пост вне счёта; причина, discussion и changed_at — когда счёт последний раз изменился (файл шлют только при изменении; жив ли счётчик — heartbeat minion2-nas в versions) — в comments_source) и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов, комментариев (null — счёта нет).",
     input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 1000, default: 50, description: "Сколько последних постов отдать" }, links: { type: "boolean", default: false, description: "Только посты с нетрекабельными ссылками" } } },
     run: async (ctx, input = {}) => {
       const [r, inbox] = await Promise.all([ctx.callSocial("/telegram/feed.json"), ctx.callGo(`/api/inbox/${TG_COMMENTS}?limit=1`)]);
@@ -569,7 +572,7 @@ export const COMMANDS = [
         comments: counts ? all.reduce((n, p) => n + (p.comments ?? 0), 0) : null };
       return ok({ ...r.data, posts, totals, comments_source: source });
     },
-    summary: (d) => `Постов ${d.totals.posts}, ссылок ${d.totals.links}, из них не на daetotyoma.com — ${d.totals.untracked}`,
+    summary: (d) => `Постов ${d.totals.posts}, ссылок ${d.totals.links}, из них не на daetotyoma.com — ${d.totals.untracked}, комментариев ${d.totals.comments ?? "нет данных"}`,
   },
   {
     name: "instagram_account", title: "Аккаунт Instagram", scope: "read",
