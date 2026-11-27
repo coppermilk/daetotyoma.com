@@ -10,7 +10,7 @@ import { estimateParts } from "./board.mjs";
 import { parseRoutine } from "../../../shared/wake.mjs";
 import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
-import { isAgentHirer, agentHireProblem, ownerHireTask } from "./hiring.mjs";
+import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -307,7 +307,15 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
       // агент нанимает только по обоснованию; токен не выдаётся — его выдаёт Тёма в «Штате», когда подключает рутину
       const check = await agentHireProblem(env, actor, role, note);
       if (check.error) return bad(check.error, check.status);
-      await env.DB.prepare("UPDATE team_roles SET state = 'active', token_hash = NULL, last_seen_at = NULL, hired_by = ?, hired_at = ?, hire_note = ?, updated_at = ? WHERE id = ?").bind(hiredBy, at, check.note.id, at, id).run();
+      // проверки повторены в самом UPDATE: два одновременных найма (ceo и hr, или один activate дважды) не проходят лимит оба
+      const won = await env.DB.prepare(`UPDATE team_roles SET state = 'active', token_hash = NULL, last_seen_at = NULL, hired_by = ?1, hired_at = ?2, hire_note = ?3, updated_at = ?2
+        WHERE id = ?4 AND state = 'planned' AND NOT EXISTS (SELECT 1 FROM team_roles WHERE hire_note = ?3)
+          AND (SELECT COUNT(*) FROM team_roles r JOIN team_roles b ON b.id = r.hired_by WHERE b.kind != 'owner' AND r.hired_at >= ?5) < ?6`)
+        .bind(hiredBy, at, check.note.id, id, new Date(Date.parse(at) - HIRE_RULES.windowMs).toISOString(), HIRE_RULES.perWindow).run();
+      if (!won.meta?.changes) {
+        const lost = (await getRole(env, id))?.state !== "planned" ? { error: "Роль уже нанята", status: 409 } : await agentHireProblem(env, actor, role, note);
+        return bad(lost.error || "Найм не прошёл: другая роль нанимала в ту же секунду — повторите", lost.status || 409); // тот же ответ, что дала бы проверка после чужого найма
+      }
       const hired = await getRole(env, id);
       const task = await ownerHireTask(env, actor, hired, check.note.id);
       return { status: 200, body: { role: hired, token: null, owner_task: task.body?.note ?? null, ...(task.body?.note ? {} : { owner_task_error: task.body?.error || `задача Тёме не поставлена (${task.status})` }) } };

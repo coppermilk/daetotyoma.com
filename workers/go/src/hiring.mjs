@@ -80,6 +80,8 @@ export async function agentHireProblem(env, actor, target, rawNote, now = Date.n
   const replies = (await env.DB.prepare("SELECT id, tags, text FROM board_notes WHERE parent_id = ? AND hidden = 0").bind(id).all()).results;
   const objection = replies.find(isObjection);
   if (objection) return { status: 403, error: `На обоснование #${id} есть возражение «${OBJECTION_TAG}» (#${objection.id}): найм решает Тёма` };
+  const used = await env.DB.prepare("SELECT id FROM team_roles WHERE hire_note = ?").bind(id).first();
+  if (used) return { status: 403, error: `По обоснованию #${id} уже нанята ${used.id}: одно обоснование — один найм` };
   const recent = await env.DB.prepare("SELECT r.id FROM team_roles r JOIN team_roles b ON b.id = r.hired_by WHERE b.kind != 'owner' AND r.hired_at >= ?").bind(new Date(now - HIRE_RULES.windowMs).toISOString()).all();
   if (recent.results.length >= HIRE_RULES.perWindow) return { status: 403, error: `За 7 дней агенты уже наняли: ${recent.results.map((r) => r.id).join(", ")}. Не больше ${HIRE_RULES.perWindow} агентского найма в неделю — следующий решает Тёма` };
   return { note };

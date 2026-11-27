@@ -158,3 +158,30 @@ test('через 14 дней — один сигнал нанявшему про
   await run(now + 21 * HOUR); // обычное напоминание повторилось бы через 20 ч, проверка найма — нет
   assert.equal(await store.sentFor('strateg', 'hire_check', 9, now + HOUR), false, 'второго сигнала нет');
 });
+
+test('два одновременных найма агентами: проходит один, второй — 403 «уже наняли», Тёме одна задача', { skip }, async () => {
+  const env = await freshEnv();
+  assert.equal((await hire(env, { id: 'hr', name: 'Кадры', kind: 'worker', reports_to: 'strateg', mode: 'agent' }, 'тест')).status, 201);
+  const byCeo = await note(env), byHr = await note(env, { role: 'hr' }); // заметки заранее: оба activate стартуют в одном такте
+  const [a, b] = await Promise.all([activate(env, 'analyst-2', 'strateg', byCeo), activate(env, 'scout', 'hr', byHr)]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 403], `${a.body.error || ''} ${b.body.error || ''}`);
+  const lost = a.status === 403 ? a : b;
+  assert.match(lost.body.error, /уже наняли/);
+  const tasks = await env.DB.prepare("SELECT id FROM board_notes WHERE kind = 'task' AND assignee = 'admin'").all();
+  assert.equal(tasks.results.length, 1, 'задача Тёме — только за прошедший найм');
+});
+
+test('одну роль двумя одновременными activate не нанять дважды', { skip }, async () => {
+  const env = await freshEnv();
+  const good = await note(env);
+  const [a, b] = await Promise.all([activate(env, 'analyst-2', 'strateg', good), activate(env, 'analyst-2', 'strateg', good)]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+});
+
+test('одно обоснование — один найм', { skip }, async () => {
+  const env = await freshEnv();
+  const good = await note(env);
+  assert.equal((await activate(env, 'analyst-2', 'strateg', good)).status, 200);
+  await env.DB.prepare("UPDATE team_roles SET hired_at = ? WHERE id = 'analyst-2'").bind(new Date(Date.now() - 8 * DAY).toISOString()).run(); // лимит недели прошёл
+  assert.match((await activate(env, 'scout', 'strateg', good)).body.error, new RegExp(`#${good} уже нанята analyst-2`));
+});
