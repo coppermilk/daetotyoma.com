@@ -390,6 +390,11 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `tgedit-report` (история 50) | движок tgedit minion2 (`outbox/tgedit-report.json`) | команда `tgedit` (`/tgedit.json`, «Правки канала»); она же читает отчёты версий проекта `minion2-tgedit` |
 | `mail-in` (история 500) | апплет IFTTT «новое письмо» | команда `site`, поле `mail` |
 | `video-new` (история 200) | апплеты IFTTT «новый ролик» TikTok, YouTube, Instagram | функция сайта: синхронизация сети и пересборка (команда `refresh`) |
+| `tg-comments` (история 50) | юзербот minion2 (`outbox/tg-comments.json`, раз в 30 минут по последним 30 постам) | команда `telegram`: поле `comments` у поста, `comments_source`, `totals.comments` |
+
+- **`tg-comments`** — `{"v": 1, "generated_at", "discussion": true | false, "posts": {"<id поста>": <комментариев>}}`. До записи
+  остаются только эти поля; `posts` — до 100 постов, ключ — id, значение — целое ≥ 0, иначе `400` с причиной. Пост без комментариев
+  (выключены, нет чата обсуждения) в `posts` не попадает; `discussion: false` — ни один пост их не принимает.
 
 ### События IFTTT
 

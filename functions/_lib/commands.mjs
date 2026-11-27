@@ -22,6 +22,21 @@ const fail = (error, data = null) => ({ ok: false, error, data });
 const fromGo = (r) => (r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 && !platformLimit(r) ? r.data.error : workerProblem(r, GO_NAME), r.data));
 const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : fail(workerProblem(r, SOCIAL_NAME), r.data));
 
+// Счёт комментариев под постами канала шлёт юзербот minion2 во входящие (вид tg-comments): на t.me/s/ его нет.
+const TG_COMMENTS = "tg-comments";
+/** Последний tg-comments → { counts: { id: число } | null, source: { discussion, counted_at, received_at, posts, note } }; note — почему
+ *  у постов null (счёт не приходил, у канала нет чата обсуждения, входящие недоступны), иначе null. */
+function commentCounts(inbox) {
+  const none = (note, extra = {}) => ({ counts: null, source: { discussion: null, counted_at: null, received_at: null, posts: 0, ...extra, note } });
+  if (!(inbox?.ok && inbox.data)) return none(`входящие воркера go недоступны (${workerProblem(inbox || {}, GO_NAME)}), счёт комментариев не прочитан`);
+  const last = inbox.data.history?.[0];
+  if (!last) return none("счёт комментариев с NAS ещё не приходил: его пишет юзербот minion2 (outbox/tg-comments.json), пересылает nas-update");
+  const { discussion, generated_at: counted_at = null, posts = {} } = last.body || {};
+  const meta = { discussion, counted_at, received_at: last.received_at };
+  if (!discussion) return none("у канала нет чата обсуждения или комментарии выключены: считать нечего", meta);
+  return { counts: posts, source: { ...meta, posts: Object.keys(posts).length, note: null } };
+}
+
 /** Контекст исполнения команды: запросы к воркерам под паролем админки, JSON сборки сайта, окружение. */
 export function context(env, request, extra = {}) {
   const go = goUrl(env), social = socialUrl(env), origin = new URL(request.url).origin;
@@ -540,17 +555,20 @@ export const COMMANDS = [
   },
   {
     name: "telegram", title: "Telegram", scope: "read",
-    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами, реакциями (reactions: total, paid — платные звёздами, by — по эмодзи) и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов.",
+    description: "Канал Telegram из воркера фидов (публичная веб-версия, без входа): подписчики сейчас и по дням, посты с датой, полным текстом, html с форматированием, просмотрами, реакциями (reactions: total, paid — платные звёздами, by — по эмодзи), комментариями (comments — число из счёта юзербота minion2 во входящих tg-comments: на публичной странице его нет; null — пост вне счёта, причина, discussion и время счёта — в comments_source) и ссылками — у каждой href, подпись, откуда (kind: text — из текста, preview — карточка под постом, button — инлайн-кнопка) и short: ведёт ли на daetotyoma.com (трекабельная). links=true — только посты, где есть ссылки не на daetotyoma.com: то, что менять на короткие. В ответе totals: постов всего, отдано, ссылок, нетрекабельных адресов, комментариев (null — счёта нет).",
     input: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 1000, default: 50, description: "Сколько последних постов отдать" }, links: { type: "boolean", default: false, description: "Только посты с нетрекабельными ссылками" } } },
-    run: (ctx, input = {}) => ctx.callSocial("/telegram/feed.json").then((r) => {
+    run: async (ctx, input = {}) => {
+      const [r, inbox] = await Promise.all([ctx.callSocial("/telegram/feed.json"), ctx.callGo(`/api/inbox/${TG_COMMENTS}?limit=1`)]);
       if (!(r.ok && r.data)) return r.status === 404 ? fail("Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)") : fromSocial(r);
-      const all = r.data.posts || [];
+      const { counts, source } = commentCounts(inbox);
+      const all = (r.data.posts || []).map((p) => ({ ...p, comments: counts?.[p.id] ?? null }));
       const untracked = (p) => (p.links || []).filter((l) => !l.short);
       const limit = Math.min(Math.max(Math.round(Number(input.limit) || 50), 1), 1000);
       const posts = (input.links ? all.filter((p) => untracked(p).length) : all).slice(0, limit);
-      const totals = { posts: all.length, returned: posts.length, links: all.reduce((n, p) => n + (p.links || []).length, 0), untracked: new Set(all.flatMap((p) => untracked(p).map((l) => l.href))).size };
-      return ok({ ...r.data, posts, totals });
-    }),
+      const totals = { posts: all.length, returned: posts.length, links: all.reduce((n, p) => n + (p.links || []).length, 0), untracked: new Set(all.flatMap((p) => untracked(p).map((l) => l.href))).size,
+        comments: counts ? all.reduce((n, p) => n + (p.comments ?? 0), 0) : null };
+      return ok({ ...r.data, posts, totals, comments_source: source });
+    },
     summary: (d) => `Постов ${d.totals.posts}, ссылок ${d.totals.links}, из них не на daetotyoma.com — ${d.totals.untracked}`,
   },
   {

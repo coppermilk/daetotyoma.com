@@ -24,6 +24,10 @@ export const INBOX_KINDS = {
     // утёкший ключ не должен стать потоком деплоев: одна сеть — не чаще раза в 10 минут, все вместе — не больше 12 в сутки
     refresh: { everyMs: 10 * 60_000, perDay: 12 },
   },
+  "tg-comments": {
+    about: "комментарии под последними постами канала (юзербот minion2, outbox/tg-comments.json): discussion — есть ли у канала чат обсуждения, posts — id поста → число комментариев",
+    history: 50, clean: tgComments,
+  },
 };
 export const SENDERS = ["machine", "ifttt"];
 export const VIDEO_NETWORKS = ["tiktok", "youtube", "instagram"];
@@ -39,6 +43,18 @@ function videoNew(body) {
   const network = String(body.network ?? "").trim().toLowerCase();
   if (!VIDEO_NETWORKS.includes(network)) return { error: `body.network: одна из ${VIDEO_NETWORKS.join(", ")}` };
   return { body: { v: BODY_VERSION, network } };
+}
+
+/** Счёт комментариев: публичная страница t.me/s/ его не показывает, юзербот видит его у каждого поста (Telethon, replies).
+ *  В базу — только discussion и posts { "<id поста>": целое ≥ 0 }; число постов — не больше TG_COMMENTS_POSTS. */
+export const TG_COMMENTS_POSTS = 100;
+function tgComments(body) {
+  if (typeof body.discussion !== "boolean") return { error: "body.discussion: true или false — есть ли у канала чат обсуждения" };
+  const posts = isPlainObject(body.posts) ? Object.entries(body.posts) : null;
+  if (!posts || posts.length > TG_COMMENTS_POSTS) return { error: `body.posts: объект { "<id поста>": число комментариев }, до ${TG_COMMENTS_POSTS} постов` };
+  const bad = posts.find(([id, n]) => !/^[1-9]\d{0,9}$/.test(id) || !Number.isInteger(n) || n < 0);
+  if (bad) return { error: `body.posts: ${bad[0]} → ${JSON.stringify(bad[1])}: ключ — id поста, значение — целое ≥ 0` };
+  return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), discussion: body.discussion, posts: Object.fromEntries(posts) } };
 }
 
 export const KIND_RE = /^[a-z0-9-]{1,32}$/;
