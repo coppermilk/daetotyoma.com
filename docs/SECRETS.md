@@ -40,7 +40,7 @@ Cloudflare или CI.
 | Имя | Вид | Обязателен | Для чего |
 | --- | --- | --- | --- |
 | `DASHBOARD_PASSWORD` | секрет | да | пароль админки: вход в `/api/*` (HTTP Basic, имя любое); им же ходят сайт, сборка и боты |
-| `VISITOR_SALT` | секрет | да | соль кода человека на сутки; без неё коды не считаются, доска не принимает письма и заметки |
+| `VISITOR_SALT` | секрет | да | соль кода человека на сутки; без неё коды не считаются, доска не принимает заметки |
 | `CF_API_TOKEN` | секрет | нет | архив посещаемости: права Account Analytics · Read и Zone Analytics · Read |
 | `CF_ACCOUNT_ID`, `CF_ZONE_ID` | переменная | нет | идентификаторы аккаунта и зоны (не секреты), задаются в панели; `keep_vars` не даёт деплою их стереть |
 | `CF_SITE_TAG` | переменная | нет | site tag Web Analytics сайта, `wrangler.toml` |
@@ -100,14 +100,15 @@ Cloudflare или CI.
 
 Если что-то из этого осталось в панели Cloudflare, это мусор: код его не читает, удалить. Тест не даёт вернуть их в код.
 
-- `ROLE_WAKE` — прежний JSON `{роль: {url, token}}` с адресами и токенами; заменён файлом `WAKE_TOKENS` (только токены: адреса задач лежат в репозитории).
-- `WAKE_TOKEN_<ID РОЛИ>` — секрет на каждую роль (24.11.2026, в Cloudflare не заводился); заменён одним файлом `WAKE_TOKENS`.
+- `ROLE_WAKE` — JSON `{роль: {url, token}}` с адресами и токенами; вместо него файл `WAKE_TOKENS` (только токены: адреса задач лежат в репозитории).
+- `WAKE_TOKEN_<ID РОЛИ>` — секрет на каждую роль; вместо них один файл `WAKE_TOKENS`.
+- `MCP_TOKENS` — запасной вход в MCP у Pages; входят только токены ролей из «Штата».
 - `API_TOKEN`, `GO_API_TOKEN` — токен для ботов воркера go; сборка и боты ходят по паролю админки.
 - `FEED_TOKEN`, `SOCIAL_FEED_TOKEN` — закрытие фидов social; фиды открыты, данные публичные.
 - `YOUTUBE_API_KEY`, `YOUTUBE_API_BASE`, `YOUTUBE_CHANNEL`, `YOUTUBE_PAGE`, `YOUTUBE_FEED` — второй источник данных YouTube и скрытые подмены: данные даёт воркер social, канал — `data/links.json`.
-- `BOARD_KEY` — прежнее имя `VERSIONS_KEY` (ключ отчётов о версиях); переименован 24.11.2026, потому что к доске команды ключ отношения не имеет.
+- `BOARD_KEY` — другое имя `VERSIONS_KEY` (ключ отчётов о версиях): к доске команды ключ отношения не имеет.
 - `SOCIAL_FEED_URL`, `TIKTOK_FEED_URL` — подмена адресов фидов; адрес воркера — `shared/site.mjs`.
-- `SITE_URL`, `LINK_DOMAIN`, `PASS_HOSTS`, `PROFILES`, `SELF_URL`, `TELEGRAM_CHANNEL` — повторяли `data/links.json`; теперь их выводит `shared/site.mjs`.
+- `SITE_URL`, `LINK_DOMAIN`, `PASS_HOSTS`, `PROFILES`, `SELF_URL`, `TELEGRAM_CHANNEL` — повторяли `data/links.json`; их выводит `shared/site.mjs`.
 
 Отдельно, не по именам: `VERSIONS_KEY` бывает только у сайта на Pages (воркеры go и social его не читают); `ADMIN_KV` у Pages смотрит
 на хранилище KV с именем `SOCIAL` (отдельной привязки `SOCIAL` у Pages нет); `SOCIAL_URL` у воркера go нет.
