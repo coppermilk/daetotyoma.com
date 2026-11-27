@@ -20,6 +20,7 @@
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
 import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
+import { roleRuns } from "./runs.mjs";
 import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
@@ -385,7 +386,7 @@ export async function sweep(env, o = {}) {
   } catch (err) { return [{ state: "error", detail: String(err?.message || err).slice(0, 120) }]; }
 }
 
-// ---------- HTTP: GET /api/wake (состояние и журнал), POST /api/wake/<роль> (проверить подключение вручную) ----------
+// ---------- HTTP: GET /api/wake (состояние и журнал), GET /api/wake/runs?role=<id> (запуски роли), POST /api/wake/<роль> (проверить подключение вручную) ----------
 
 /** Что воркер знает о подключении ролей, без самих токенов: есть ли токен у роли, похож ли он на токен запуска
  *  (префикс платформы; не похож — скорее всего вставили не тот), и чем кончился последний настоящий запуск роли (rows — журнал от новых
@@ -402,6 +403,11 @@ export async function handleWake(request, env, url, parts) {
   if (parts.length === 2 && request.method === "GET") {
     const roles = await listRoles(env), rows = await store.recent(300);
     return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), policy: POLICY, ...wakeStatus(wakeConfig(env, roles), rows, tokensFile(env, routineMap(roles))), recent: rows.slice(0, 50) });
+  }
+  // последние запуски роли для её карточки в «Штате» (runs.mjs): GET /api/wake/runs?role=<id>
+  if (parts.length === 3 && parts[2] === "runs" && request.method === "GET") {
+    const r = await roleRuns(env, String(url.searchParams.get("role") || "").trim().toLowerCase());
+    return r ? json(r) : json({ error: "id роли: латиница, цифры, дефис" }, 400);
   }
   if (parts.length === 3 && request.method === "POST") {
     const role = String(parts[2]).toLowerCase();

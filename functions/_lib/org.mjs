@@ -10,6 +10,7 @@
 // (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
 import { esc, when } from "./html.mjs";
 import { wakeBlock } from "./wake.mjs";
+import { EVENT_NAMES } from "../../shared/wake.mjs";
 import { buildTree, bossOptions, defaultBoss, deptHead, hired, isLive, LIVE_MS, MODES, MODE_NAMES, MODE_SHORT, PHASES, RIGHTS } from "../../shared/org.mjs";
 import { roleNumbers } from "./team.mjs";
 import { av, look } from "./tchip.mjs";
@@ -200,7 +201,44 @@ ${remove}
 <div class="kb-mbtns">${close}<a class="kb-btn" href="${base}?view=staff&amp;add=${esc(addUnder(roles, d.id))}&amp;in=${esc(d.id)}#og-panel" data-add>+ роль в отдел</a></div>`, "dept");
 }
 
-export function rolePanel({ t, roles, base, id, wake = null }) {
+// ---------- как работает роль (#663): памятка, запуски, неделя, следующий catchup, найм ----------
+
+const vt = (iso) => when(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const bytes = (o) => new TextEncoder().encode(JSON.stringify(o)).length;
+const kb = (n) => `${(n / 1024).toFixed(1).replace(".", ",")} КБ`;
+const fmt1 = (x) => String(x).replace(".", ",");
+const evName = (e) => esc(EVENT_NAMES[e.event] || e.event || "—");
+const evAddr = (e, base) => (e.no ? ` <a href="${base}/task/${e.no}">№${e.no}</a>` : e.id ? ` <a href="${base}/${e.id}">#${e.id}</a>` : "");
+
+/** Блоки карточки роли о том, как она работает. work — { catchup, runs, errors } из команд catchup и runs (null — не запрашивали). */
+export function workBlocks(r, work, { base, roles = [], now = Date.now() } = {}) {
+  if (!work) return "";
+  const cu = work.catchup, rn = work.runs;
+  const lastRun = rn?.last_run_at || null;
+  const memo = cu?.memo || null;
+  const stale = memo && lastRun && Date.parse(memo.updated_at) < Date.parse(lastRun);
+  const memoHtml = !cu ? '<p class="muted">Памятка не получена.</p>'
+    : memo ? `<p class="muted og-pm">обновлена ${esc(vt(memo.updated_at))}${stale ? ` · <span class="og-st bad">не обновлена после запуска ${esc(vt(lastRun))}</span>` : ""}</p><div class="og-memo">${esc(memo.text)}</div>`
+    : `<p class="muted">Памятки нет${lastRun ? ` · <span class="og-st bad">не обновлена: последний запуск ${esc(vt(lastRun))}</span>` : ""}. Роль пишет её командой memo в конце запуска.</p>`;
+  const runsHtml = !rn ? '<p class="muted">Запуски не получены.</p>'
+    : rn.runs.length ? `<ul class="og-runs">${rn.runs.map((x) => `<li class="${x.actions ? "" : "empty"}"><span class="og-rt">${esc(vt(x.at))}</span><span class="og-ra">${x.actions ? `${x.actions} ${plural(x.actions, "действие", "действия", "действий")}` : "пустой запуск"}${x.double ? ' · <span class="og-st bad">двойной</span>' : ""}</span><span class="og-re">${x.events.map((e) => `${evName(e)}${evAddr(e, base)}`).join(" · ")}</span></li>`).join("")}</ul>${rn.more ? `<p class="muted">и ещё ${rn.more} за ${rn.days} дн.</p>` : ""}`
+    : `<p class="muted">За ${rn.days} дн. будильник роль не запускал.</p>`;
+  const w = rn?.week;
+  const weekHtml = w ? `<div class="og-kpis"><span><b>${w.runs}</b> запусков</span><span><b>${w.actions}</b> действий</span><span><b>${w.per_run == null ? "—" : fmt1(w.per_run)}</b> на запуск</span><span${w.doubles ? ' class="bad"' : ""}><b>${w.doubles}</b> двойных</span><span${w.empty ? ' class="warn"' : ""}><b>${w.empty}</b> пустых</span></div><p class="muted og-pm">запуск — удачный сигнал будильника, действия — заметки и голоса роли (как в «Время»); двойной — второй запуск раньше чем через ${Math.round((rn.double_ms || 0) / 60000)} мин</p>` : '<p class="muted">Нет данных.</p>';
+  const cuHtml = cu ? `<details class="og-next"><summary>ответ catchup: ${kb(bytes(cu))} · очередь ${cu.counts.queue}, на приёмку ${cu.counts.review}, ответов ${cu.counts.replies}, событий ${cu.counts.events} · с ${esc(vt(cu.since))}</summary><pre class="og-json">${esc(JSON.stringify(cu, null, 1))}</pre></details>` : '<p class="muted">Ответ catchup не получен.</p>';
+  // найм агентом (№150): кто нанял, обоснование и день проверки МЕТРИКИ — считает воркер (runs.mjs → hire)
+  const h = rn?.hire, hirer = h ? roles.find((x) => x.id === h.by) : null;
+  const hireHtml = h?.by_agent
+    ? `<p>Наняла роль ${esc(hirer?.name || h.by)} ${esc(vt(h.at))}${h.note ? ` · обоснование <a href="${base}/${h.note}">#${h.note}</a>` : ""} · проверка МЕТРИКИ ${esc(when(h.check_at, { day: "2-digit", month: "2-digit", year: "numeric" }))}${Date.parse(h.check_at) < now ? " (срок прошёл)" : ""}</p>`
+    : "";
+  const err = (work.errors || []).filter(Boolean);
+  return `${err.length ? `<p class="msg">${err.map(esc).join(" · ")}</p>` : ""}<h3>Памятка роли</h3>${memoHtml}
+<h3>Последние запуски</h3>${runsHtml}
+<h3>За ${rn?.days || 7} дней</h3>${weekHtml}
+<h3>Что роль увидит в следующем запуске</h3>${cuHtml}${hireHtml ? `<h3>Найм агентом</h3>${hireHtml}` : ""}`;
+}
+
+export function rolePanel({ t, roles, base, id, wake = null, work = null }) {
   const departments = t?.departments || [];
   const r = roles.find((x) => x.id === id);
   if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
@@ -238,20 +276,21 @@ ${roleFields(r, { editing: true, departments })}
     r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type="submit" class="kb-btn">снять паузу</button>') : r.kind === "human" ? "" : post(`${base}/team/${esc(r.id)}/pause`, '<input name="note" maxlength="300" required placeholder="причина: числа и что должно измениться" aria-label="Причина паузы"><button type="submit" class="kb-btn">пауза</button>', { cls: "og-inline" }),
   ].join("");
   const fire = post(`${base}/team/${esc(r.id)}/fire`, `<input name="note" maxlength="300" placeholder="причина (по желанию)" aria-label="Причина"><button type="submit" class="kb-btn danger">${r.state === "planned" ? "убрать из плана" : "расстаться"}</button>`, { confirm: r.state === "planned" ? `Убрать «${r.name}» из плана: роль уйдёт в «расстались»${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}.` : `Расстаться с «${r.name}»: токен погаснет сразу${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}. История задач и подписей останется.`, cls: "og-inline" });
+  const workHtml = r.state === "planned" || r.kind === "human" ? "" : workBlocks(r, work, { base, roles });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
-${hireBox}<h3>Карточка</h3>${edit}
+${workHtml}${hireBox}<h3>Карточка</h3>${edit}
 ${token}${wakeHtml}
 ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}</div>` : ""}${fire}
 <div class="kb-mbtns">${close}${addBtn}</div>`, "role");
 }
 
 /** Секция «Штат» целиком: чипы и граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
-export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", into = "", deptcard = "", deptnew = false, filters = { dept: "", phase: 0, planned: true }, wake = null }) {
+export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", into = "", deptcard = "", deptnew = false, filters = { dept: "", phase: 0, planned: true }, wake = null, work = null }) {
   if (!t) return '<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>';
   const roles = t.roles || [];
   const departments = t.departments || [];
   const panel = deptnew || deptcard ? deptPanel({ roles, base, departments, id: deptnew ? "" : deptcard })
-    : add ? hirePanel({ roles, base, boss: add, dept: into, departments }) : role ? rolePanel({ t, roles, base, id: role, wake }) : "";
+    : add ? hirePanel({ roles, base, boss: add, dept: into, departments }) : role ? rolePanel({ t, roles, base, id: role, wake, work }) : "";
   return `<section id="staff" class="og-wrap"><div id="og" data-cfg="${esc(JSON.stringify({ base, query: staffHref("", filters).replace(/^\?/, "").replace(/&amp;/g, "&") }))}">${orgInner(roles, base, filters, departments)}</div>${panel}</section>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
@@ -302,6 +341,10 @@ export const ORG_CSS = `
 .og-panel h3{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}.og-zone{margin:6px 0;overflow-wrap:break-word}.og-nums{margin:0 0 4px}
 .og-rights{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.kb-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer}.kb-chk input{margin-top:3px;width:auto;min-height:0}.kb-chk small{display:block;color:var(--mute)}
 .og-states{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.og-states form,.og-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}.og-inline input{flex:1 1 180px;width:auto}
+.og-memo{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px}
+.og-runs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12px}.og-runs li{display:flex;flex-wrap:wrap;gap:2px 10px;padding:4px 0;border-bottom:1px solid var(--line)}.og-runs li.empty{color:var(--mute)}.og-rt{font-weight:700;min-width:84px}.og-ra{min-width:90px}.og-re{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.og-kpis{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.og-kpis b{font-size:16px}.og-kpis .bad b{color:var(--bad)}.og-kpis .warn b{color:var(--warn)}
+.og-next summary{cursor:pointer;font-size:13px;overflow-wrap:anywhere}.og-json{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:420px;overflow:auto;background:var(--field);border:1px solid var(--line2);border-radius:6px;padding:8px;font-size:11px;margin:6px 0}
 .og-activate{border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:0 0 6px}
 .og-panel form+form{margin-top:8px}.kb-btn.danger{color:var(--bad);border-color:var(--bad)}.kb-btn.danger:hover{background:rgba(255,107,107,.12)}a.kb-btn{display:inline-flex;align-items:center;text-decoration:none}
 .og-sure{margin:6px 0 0;font-size:12px;color:var(--warn);flex-basis:100%}.og-tok{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;background:var(--field);border:1px solid var(--line2);border-radius:6px;padding:10px;font-size:12px;margin:6px 0}

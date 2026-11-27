@@ -93,12 +93,14 @@ export async function boardAdmin(request, env, url, sub = "") {
     }
     // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
     const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
-    const [t, wk] = await Promise.all([team(), roleQ ? run("wake", ctx, { id: roleQ }) : null]);
+    // и блоки «как работает роль» (#663): памятка и «что увидит в следующем запуске» — команда catchup для этой роли (без отметки
+    // «прочитано до»: смотрит Тёма), запуски за 7 дней — команда runs
+    const [t, wk, cu, rn] = await Promise.all([team(), ...(roleQ ? [run("wake", ctx, { id: roleQ }), run("catchup", ctx, { role: roleQ }), run("runs", ctx, { role: roleQ })] : [])]);
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, work: roleQ ? { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
