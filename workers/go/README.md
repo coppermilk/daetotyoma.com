@@ -280,7 +280,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 - Роль: `id` (`^[a-z][a-z0-9_-]{1,31}$`; `depts`, `whois`, `time` заняты), `name` (подпись, уникальна), `kind` (`owner`, `human`,
   `ceo`, `lead`, `worker`, `controller`), `reports_to`, `dept` (id отдела из базы, иначе `400`), `phase` 1–3, `mode` (`agent`, `human`,
   `mixed`), `state` (`planned` — в плане, без токена и задач; `active`; `paused`; `fired`), `routine` (адрес рутины), `has_token`,
-  `last_seen_at`, поля паузы.
+  `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
 - `POST /api/team { id, name, kind | leads, controls, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
@@ -293,7 +293,14 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.
 - `POST /api/team/<id>/pause|resume|fire|rotate|activate { note, actor_id }`: пауза (причина обязательна; owner — любому, ceo — lead
   и worker; `mayPause`), снятие паузы, увольнение (токен гаснет, подчинённые переходят к ближайшему живому начальнику — `moved`,
-  `moved_to`), новый токен, найм из плана (токен один раз). Всё, кроме паузы, — только owner; роль owner не трогается, у human нет паузы и токена.
+  `moved_to`), новый токен, найм из плана (токен один раз). Всё, кроме паузы и найма, — только owner; роль owner не трогается, у human нет паузы и токена.
+- Найм из плана агентом — ceo или роль `hr` (`src/hiring.mjs`, `HIRE_RULES`): только `mode: agent`; в `note` — id обоснования
+  (report с тегом `найм` того же автора, старше 24 ч, строки НАГРУЗКА с ≥5 номерами задач, ПОЧЕМУ НЕ ДРУГИЕ, МЕТРИКА и ИЗДЕРЖКА с
+  числами); без ответа «против-найма» с числом в его треде; не больше одного агентского найма за 7 дней; одно обоснование — один найм;
+  иначе `403` с причиной. Лимит недели, «одно обоснование — один найм» и `state = 'planned'` повторены в самом `UPDATE`: из двух
+  одновременных наймов проходит один, второй получает тот же `403` (или `409` «Роль уже нанята»), задача Тёме ставится только за
+  прошедший. Такой найм идёт без токена (`token: null`; токен выдаёт Тёма — `rotate`), пишет `hired_by`, `hired_at`, `hire_note` и
+  ставит Тёме задачу `someday` в треде обоснования (`owner_task`).
 - Отделы: `GET /api/team/depts`, `POST /api/team/depts { id, name, note }`, `PATCH /api/team/depts/<id> { name, note, sort }`,
   `DELETE /api/team/depts/<id>` (только без живых ролей, иначе `409`).
 - `GET /api/team/time?days=1|7|30` (по умолчанию 7) — табель `src/timesheet.mjs`: для нанятых ролей, кроме людей без токена, по часам
@@ -323,6 +330,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | обход: `done` дольше суток | приёмщика (`waiting_review`) |
 | обход: `doing` без движения дольше 7 дней | исполнителя и приёмщика (`stuck`) |
 | обход: `due` прошёл, задача не `done` | исполнителя (`overdue`) |
+| обход: 14 дней с найма агентом (`hireChecks`, окно 2 дня) | нанявшего (`hire_check`), один раз |
 | обход: сегодня `start` открытой задачи, поставленной раньше этого дня | исполнителя (`task_started`); уже будили `task_assigned` за 20 ч — нет |
 
 Будят только роли `ceo`, `lead`, `worker`, `controller` в состоянии `active` и с `mode` не `human`; автор действия себя не будит.

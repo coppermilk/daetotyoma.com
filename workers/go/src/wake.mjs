@@ -19,6 +19,7 @@
 // «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
 import { listRoles } from "./team.mjs";
+import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
@@ -338,9 +339,12 @@ export async function sweep(env, o = {}) {
       // начало работы сегодня у задачи, поставленной раньше этого дня (её «поставили» тогда молча) и ещё не взятой в работу
       if (t.status === "open" && t.start === today && t.created_at && viennaDate(Date.parse(t.created_at)) < today) found.push({ role: t.assignee, event: "task_started", note: t.id, ...no, urgent });
     }
+    found.push(...hireChecks(roles, byId, now)); // через 14 дней после найма агентом — нанявшему проверить МЕТРИКУ (hiring.mjs)
     const events = [];
     for (const e of found) {
-      if (!canWake(byId.get(e.role)) || (await store.sentFor(e.role, e.event, e.note, now - POLICY.repeatMs))) continue;
+      // проверку найма шлём один раз за всё её окно, остальное — не чаще раза в сутки
+      const since = now - (e.event === "hire_check" ? HIRE_RULES.checkWindowMs : POLICY.repeatMs);
+      if (!canWake(byId.get(e.role)) || (await store.sentFor(e.role, e.event, e.note, since))) continue;
       // начало перенесли на сегодня правкой плана — исполнителя уже разбудили «тебе поставили задачу», второй сигнал не нужен
       if (e.event === "task_started" && (await store.sentFor(e.role, "task_assigned", e.note, now - POLICY.repeatMs))) continue;
       events.push({ ...e, from: null });

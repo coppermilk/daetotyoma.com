@@ -767,8 +767,8 @@ export const COMMANDS = [
   },
   {
     name: "team_state", title: "Нанять, пауза, увольнение, токен роли", scope: "write",
-    description: "Состояние роли: activate — нанять роль из плана (сразу «работает»: агенту и «вместе» — токен один раз, человеку — без токена); pause (нужна причина note: числа и что должно измениться) — Тёма любому, ceo только руководителям отделов и их людям; resume (снять паузу), fire (расстаться — токен гаснет сразу), rotate (новый токен, показывается один раз) — только Тёма. Пауза запирает запись роли на доске и в MCP (423).",
-    input: { type: "object", required: ["id", "action"], properties: { id: { type: "string", description: "id роли" }, action: { type: "string", enum: ["activate", "pause", "resume", "fire", "rotate"] }, note: { type: "string", description: "Причина (для pause обязательна, для fire по желанию)" } } },
+    description: "Состояние роли: activate — нанять роль из плана (сразу «работает»: агенту и «вместе» — токен один раз, человеку — без токена). Нанимает Тёма; ceo и роль hr — только агента и только по обоснованию: note = id заметки kind=report с тегом «найм» своего авторства, старше 24 ч, со строками НАГРУЗКА (≥5 номеров задач), ПОЧЕМУ НЕ ДРУГИЕ, МЕТРИКА, ИЗДЕРЖКА; без возражения «против-найма» в треде; не больше одного агентского найма за 7 дней (docs/TEAM.md, «Найм агентами»). Агенту токен не выдаётся — его выдаёт Тёма в «Штате»; Тёме ставится задача «когда-нибудь»; pause (нужна причина note: числа и что должно измениться) — Тёма любому, ceo только руководителям отделов и их людям; resume (снять паузу), fire (расстаться — токен гаснет сразу), rotate (новый токен, показывается один раз) — только Тёма. Пауза запирает запись роли на доске и в MCP (423).",
+    input: { type: "object", required: ["id", "action"], properties: { id: { type: "string", description: "id роли" }, action: { type: "string", enum: ["activate", "pause", "resume", "fire", "rotate"] }, note: { type: "string", description: "Причина (для pause обязательна, для fire по желанию); для activate агентом — id заметки-обоснования" } } },
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx); if (no) return no;
       const id = String(input.id || "").trim().toLowerCase();
@@ -776,7 +776,7 @@ export const COMMANDS = [
       const r = await ctx.callGo(`/api/team/${id}/${input.action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: input.note, ...actorBody(ctx) }) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
-    summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", токен выдан" : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
+    summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", токен выдан" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin",
