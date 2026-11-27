@@ -131,6 +131,10 @@ test('shared/site.mjs выводит всё из data/links.json, а сайт As
   assert.match(read('astro.config.mjs'), /site:\s*SITE_URL/);
 });
 
+test('профиль Pinterest — международный www.pinterest.com, не страновой поддомен (at., de., …; №242)', () => {
+  assert.equal(new URL(site.PROFILES.pinterest).hostname, 'www.pinterest.com');
+});
+
 test('адреса сайта и воркеров не записаны руками в коде: только shared/site.mjs и data/links.json', () => {
   const HOSTS = [/https:\/\/social\.daetotyoma\.com/, /https:\/\/go\.daetotyoma\.com/, /https:\/\/link\.daetotyoma\.com/];
   const files = sources('functions', 'workers/go/src', 'workers/social/src', 'shared').filter((f) => f !== 'shared/site.mjs' && f !== 'shared/links.gen.mjs');
