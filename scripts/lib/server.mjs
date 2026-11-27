@@ -1,31 +1,18 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { HTML_TYPE, patternRe, parseHeaders } from './charset.mjs';
 
-const types = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.xml': 'application/xml', '.txt': 'text/plain', '.json': 'application/json',
-  '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+// Двоичные типы — для локального просмотра; текстовые (с charset) берутся из правил _headers, как на Pages (scripts/lib/charset.mjs)
+const BINARY_TYPES = {
+  '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.ico': 'image/x-icon', '.mp4': 'video/mp4',
 };
 
-/** Правила из dist/_headers (формат Cloudflare Pages): путь, под ним заголовки с отступом; «*» в конце пути — любой хвост. */
-function loadHeaderRules(dist) {
-  const file = path.join(dist, '_headers');
-  if (!fs.existsSync(file)) return [];
-  const rules = [];
-  let current = null;
-  for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, '').trimEnd();
-    if (!line.trim()) continue;
-    if (!/^\s/.test(line)) { current = { pattern: line.trim(), headers: {} }; rules.push(current); }
-    else if (current) { const m = line.trim().match(/^([^:]+):\s*(.*)$/); if (m) current.headers[m[1].toLowerCase()] = m[2]; }
-  }
-  return rules;
-}
-const matches = (pattern, p) => pattern.endsWith('*') ? p.startsWith(pattern.slice(0, -1)) : pattern === p;
+/** Правила из dist/_headers (формат Cloudflare Pages); нет файла — правил нет. */
+const loadHeaderRules = (dist) => { const file = path.join(dist, '_headers'); return fs.existsSync(file) ? parseHeaders(fs.readFileSync(file, 'utf8')) : []; };
 
-/** Простой статический сервер для dist/: как отдаст любой хостинг (папка → index.html, 404 → 404.html, заголовки из _headers). */
+/** Простой статический сервер для dist/: как отдаст любой хостинг (папка → index.html, 404 → 404.html, заголовки из _headers по шаблонам Pages). */
 export function serveDist(dist) {
   const rules = loadHeaderRules(dist);
   const server = http.createServer((req, res) => {
@@ -35,9 +22,10 @@ export function serveDist(dist) {
     let status = 200;
     if (!fs.existsSync(file)) { file = path.join(dist, '404.html'); status = 404; }
     if (!fs.existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
-    const extra = {};
-    for (const r of rules) if (matches(r.pattern, p)) Object.assign(extra, r.headers);
-    res.writeHead(status, { 'content-type': types[path.extname(file)] || 'application/octet-stream', ...extra });
+    const ext = path.extname(file);
+    const headers = { 'content-type': ext === '.html' ? HTML_TYPE : BINARY_TYPES[ext] || 'application/octet-stream' };
+    for (const r of rules) if (patternRe(r.pattern).test(p)) for (const [name, value] of r.headers) headers[name] = value;
+    res.writeHead(status, headers);
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => {

@@ -12,6 +12,15 @@
   футера, с кнопкой на сайт; `/links/` на основном домене — 301 туда, `functions/links/index.js`; корень `link.` подменяет
   `functions/index.js`). HTTPS и «Always Use HTTPS» включены.
 - Заголовки — `public/_headers` (кэш `/_astro/` на год, CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy); админка ставит свои.
+- **Кодировка ответов.** Pages отдаёт файл из `dist` со своим типом: `text/*` — с `charset=utf-8`, а JSON, XML, манифест, SVG и JS —
+  без него, и телефон показывает кириллицу кракозябрами; заголовок из `Response` эндпоинта Astro в статическую сборку не попадает.
+  Поэтому правило одно, по расширению, а не по файлам: блок `/*.<расширение>` с `Content-Type: <тип>; charset=utf-8` в `public/_headers`
+  на каждый текстовый тип из `TEXT_TYPES` (`scripts/lib/charset.mjs` — там же двоичные расширения). HTML правилом не накрыть
+  (адреса «/папка/»), его Pages отдаёт с charset сам. Второй `Content-Type` на тот же путь нельзя: Pages склеит значения через
+  запятую. Проверка сборки — `scripts/charset-check.mjs` в `postbuild` (и `npm run charset`): каждому текстовому файлу `dist` — ровно
+  один такой тип, тело читается как UTF-8 без кракозябр (UTF-8, прочитанный как latin-1), новое расширение без класса в `charset.mjs` роняет сборку. Живьём —
+  `npm run charset:live` (ниже, «Проверка после деплоя»). Функции (админка, MCP, `/tgedit.json`) и воркеры ставят тип с charset в
+  своём `Response` сами.
 - Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
   функции ходят в воркеры, а сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `VERSIONS_KEY` (Secret;
   обязателен, если NAS и Windows шлют отчёты в «Версии» — без него они получают 401, а страница «Версии» пишет об этом красным; на доску
@@ -77,6 +86,7 @@
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Версии» в админке сверяют их с отчётами NAS и Windows |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
+| `npm run charset:live` (из корня репозитория) | «ок»: карта сайта, все её страницы, текстовые файлы `public/` и эндпоинты `src/pages/*.<ext>.ts` — тип с `charset=utf-8`, тело в UTF-8. Выход 1 — список адресов; запускавший пишет `version_report` (сайт, `event=error`, первая строка списка) |
 | `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), без русского меню и подвала сайта (сверху «← daetotyoma.com», подвал по-английски), под числами — сети со ссылками на профили; Ctrl+P — один лист A4 |
 
 ## Поиск: Search Console и Вебмастер
