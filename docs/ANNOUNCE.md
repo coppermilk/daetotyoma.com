@@ -7,7 +7,7 @@
 ## Фид
 
 `https://daetotyoma.com/admin/posts.json` — под паролем админки (Basic, имя любое), пересобирается при каждой сборке сайта.
-Та же копия открыто, без пароля — `https://daetotyoma.com/posts.json` (`src/pages/posts.json.ts`, `noindex`): её читает юзербот
+Та же копия открыто, без пароля — `https://daetotyoma.com/posts.json` (`src/pages/posts.json.ts`, `noindex` — строкой в `public/_headers`): её читает юзербот
 `minion2` (движок `grid`), которому ключ сайта не выдаётся; в ней только то, что и так в канале.
 Только готовые посты, новые сверху, без служебных полей:
 
