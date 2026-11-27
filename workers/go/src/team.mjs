@@ -29,7 +29,10 @@ export const TEAM_SCHEMA = [
 export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "mode TEXT", "mentor TEXT", "routine TEXT",
   // найм из плана (26.11.2026, #661): кто нанял (id роли), когда и по какой заметке-обоснованию — по ним считаются агентские наймы
   // за 7 дней и будится нанявший через 14 дней (hiring.mjs)
-  "hired_by TEXT", "hired_at TEXT", "hire_note INTEGER"];
+  "hired_by TEXT", "hired_at TEXT", "hire_note INTEGER",
+  // catchup (№151, catchup.mjs): когда роль последний раз спросила «что изменилось» и до какого времени она это прочитала
+  // (сдвигается её первым действием на доске после catchup)
+  "catchup_at TEXT", "read_until TEXT"];
 /** Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
  *  просто работают. В старых базах колонка trial_until осталась, но не читается. Запрос повторяемый: ensureSchema гоняет его на каждом старте. */
 export const TEAM_FIXUPS = ["UPDATE team_roles SET state = 'active' WHERE state = 'trial'"];

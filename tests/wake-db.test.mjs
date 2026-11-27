@@ -59,7 +59,7 @@ test('цепочка на настоящей базе: поставили → с
     let r = await createNote(env, body, CLIENT('ceo')); assert.equal(r.status, 201, r.body.error);
     wakeAfter(t.ctx, env, { action: 'create', body, result: r }); await t.settle();
     assert.deepEqual(woken(t.calls), ['dir000']);
-    assert.match(t.calls[0].body.text, new RegExp(`№${r.body.note.task_no} · https://daetotyoma.com/admin/dashboard/task/${r.body.note.task_no}`), 'задача — своим номером №N и адресом /task/N (#384)');
+    assert.match(t.calls[0].body.text, new RegExp(`№${r.body.note.task_no} \\(#${r.body.note.id}\\) · https://daetotyoma.com/admin/dashboard/task/${r.body.note.task_no}`), 'задача — своим номером №N и адресом /task/N (#384)');
     assert.doesNotMatch(t.calls[0].body.text, /телеграм-канал/, 'текста заметки в запуске нет');
     const lead = r.body.note;
     // тимлид → работнику
@@ -274,8 +274,8 @@ test('№160 на настоящей базе: две записи доски п
     await t.settle();
     assert.deepEqual(woken(t.calls), ['mkt000'], 'одна сессия, а не две');
     const log = (await env.DB.prepare("SELECT state, detail FROM board_wakes WHERE role = 'marketer' ORDER BY id").all()).results;
-    assert.deepEqual(log.map((x) => x.state), ['sent', 'deferred']);
-    assert.match(log[1].detail, /параллельный сигнал/);
+    assert.deepEqual(log.map((x) => x.state), ['sent', 'held', 'deferred'], 'отложенная вторая задача — в копилке: следующий сигнал назовёт её адрес');
+    assert.match(log[2].detail, /параллельный сигнал/);
     // работник отвечает в треде вопроса ceo — ceo лишь автор: запуска нет, строка в копилке
     await env.DB.prepare('DELETE FROM board_wakes').run(); t.calls.length = 0;
     const ask = (await createNote(env, { board: 'admin', actor_id: 'ceo', text: 'Как дела с каналом?', kind: 'question' }, CLIENT('ceo'))).body.note;

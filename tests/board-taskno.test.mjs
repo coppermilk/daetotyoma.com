@@ -105,7 +105,7 @@ test('админка: задача — «№N» и /task/N, ответ — «о�
   assert.ok(boardTxt({ data: { notes: [T] } }).includes('№52 (#341) · задача'), 'в тексте для агентов — №N и id');
   assert.ok(boardMd({ data: { notes: [T] } }).includes('**[№52](https://daetotyoma.com/admin/dashboard/task/52)**'), 'Markdown — №N');
   assert.ok(boardAtom({ data: { notes: [T] } }).includes('<title>№52 · ЧТО: задача</title><link href="https://daetotyoma.com/admin/dashboard/task/52"/>'), 'Atom — №N');
-  assert.match(wakeText([{ role: 'dev', event: 'task_assigned', note: 341, no: 52, from: 'site-lead' }]), /№52 · https:\/\/daetotyoma\.com\/admin\/dashboard\/task\/52 · от роли site-lead/, 'будильник — ссылка на /task/N');
+  assert.match(wakeText([{ role: 'dev', event: 'task_assigned', note: 341, no: 52, from: 'site-lead' }]), /№52 \(#341\) · https:\/\/daetotyoma\.com\/admin\/dashboard\/task\/52 · от роли site-lead/, 'будильник — ссылка на /task/N');
   assert.deepEqual([noteRef({ no: 5, id: 9 }), noteRef({ id: 9 }), noteRef({})], [{ path: 'task/5', label: '№5' }, { path: '9', label: '#9' }, null], 'MCP: no главнее id, id тоже работает');
 });
 

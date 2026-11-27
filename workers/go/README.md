@@ -264,11 +264,21 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 - `POST /api/board/<id>/vote { dir: up|down|none }` — один голос на заметку от голосующего; `POST /api/board/<id>/archive { archived,
   reason, actor_id }` — в архив с причиной (до 200 знаков) или обратно; кто — `mayArchive` (`shared/org.mjs`); ответ отдельно не
   архивируется, кроме задачи; `POST /api/board/<id>/hide { hidden }` — скрыть или вернуть.
+- `POST /api/board/memo { text, actor_id, role? }` — памятка роли (`src/catchup.mjs`): одна заметка `kind: note` с `ref: memo:<id>`
+  и тегами `памятка`, `памятка-<id>` (если влезает в 24 знака); правка меняет текст той же заметки (`200`, новая — `201`), 3–1500 знаков.
+  Пишет только сама роль: `role`, отличный от `actor_id`, — `403`; без роли — `403`, пауза — `423`. `ref` с `memo:` у `POST /api/board` — `400`.
+- `GET /api/board/catchup?role=<id>[&mark=1]` — что изменилось для роли с `team_roles.read_until` (нет — за сутки): `memo`, `queue`
+  (задачи роли не `done`: №, статус, первая строка, срок, `overdue`), `review` (сданное, где приёмщик — она, `acceptorOf`), `handed`
+  (сданное ею), `replies` (ответы не её в тредах её задач, задач от неё и её корневых заметок за 30 дней: начало текста до 120 знаков),
+  `events` (журнал будильника роли без `deferred`), `counts`; у каждого списка `items` и `more`. Ответ не больше 8000 байт
+  (`CATCHUP_BUDGET`): лишнее уходит в `more`, памятка не режется. `mark=1` пишет `catchup_at`; любая удачная запись роли на доске
+  (заметка, статус, план, голос, архив, памятка) после этого ставит `read_until = catchup_at` (`markRead`). Нет роли — `404`.
 - Лимиты (`LIMITS.admin`): текст 3–4000 символов, до 8 тегов (`^[\p{L}\p{N}_-]{1,24}$`), 60 заметок в час и 300 в сутки на голосующего
   без роли, 500 голосов в сутки, 3000 заметок в сутки на доску; превышение — `429 { error, retry_after }`. Голосующий `agent:<…>`
   личных лимитов не имеет.
 - Индексы: `board_notes_list`, `board_notes_voter`, `board_notes_parent (parent_id, hidden)` — число ответов и тред,
-  `board_notes_task (board, kind, status)` — табель и будильник, `board_notes_ref`, `board_notes_task_no`; план запросов проверяет
+  `board_notes_task (board, kind, status)` — табель и будильник, `board_notes_ref`, `board_notes_task_no`, `board_notes_role (role,
+  created_at)` — свои треды роли для catchup; план запросов проверяет
   `tests/board-index.test.mjs`.
 
 ## Команда
@@ -280,7 +290,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 - Роль: `id` (`^[a-z][a-z0-9_-]{1,31}$`; `depts`, `whois`, `time` заняты), `name` (подпись, уникальна), `kind` (`owner`, `human`,
   `ceo`, `lead`, `worker`, `controller`), `reports_to`, `dept` (id отдела из базы, иначе `400`), `phase` 1–3, `mode` (`agent`, `human`,
   `mixed`), `state` (`planned` — в плане, без токена и задач; `active`; `paused`; `fired`), `routine` (адрес рутины), `has_token`,
-  `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования).
+  `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования), `catchup_at` и
+  `read_until` (catchup: когда роль спросила и до какого времени прочитала).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
 - `POST /api/team { id, name, kind | leads, controls, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
@@ -312,8 +323,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 дело; очередь на доске — источник правды, расписание роли — страховка. Как роли пользуются сигналом — `docs/TEAM.md`, «Будильник».
 
 **Как будит.** `POST` на `https://api.anthropic.com/v1/claude_code/routines/<trig>/fire` с токеном запуска этой рутины (Bearer,
-заголовок `anthropic-beta`), тело `{"text": …}` (`wakeText` в `shared/wake.mjs`) — только указатели: события, номера заметок, ссылки
-на треды, роль-автор; текста заметок нет. События одной роли склеиваются в один запуск. Таймаут 8 с.
+заголовок `anthropic-beta`), тело `{"text": …}` (`wakeText` в `shared/wake.mjs`) — только указатели: вид события, №задачи и
+`#id`, ссылка на тред, время по Вене, роль-автор (Тёма — «от Тёмы»); текста заметок нет. До 20 событий (`WAKE_LIST_MAX`), самое
+важное первым, остальное — строкой «…и ещё N». События одной роли склеиваются в один запуск. Таймаут 8 с.
 
 | Событие | Кого будят (`event`) |
 | --- | --- |
@@ -335,7 +347,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 
 Будят только роли `ceo`, `lead`, `worker`, `controller` в состоянии `active` и с `mode` не `human`; автор действия себя не будит.
 Обход об одном и том же (роль, событие, заметка) напоминает не чаще раза в 20 ч. **Копилка** (`held`): строка в журнале, запуск не
-ставит; до 20 таких строк уходят указателями со следующим запуском роли.
+ставит; до 100 таких строк уходят указателями со следующим запуском роли (номер задачи — из `board_notes`). Отложенное событие
+(пауза, тихие часы, потолок, сбой отправки) тоже ложится в копилку, поэтому дожим «отложено» приходит со своими событиями и адресами;
+одно и то же (событие, заметка) в копилке до запуска лежит один раз.
 
 **Защита** (`POLICY`; ручной запуск её пропускает), не отправленное сразу — `deferred`:
 - тихие часы по Вене `WAKE_QUIET` (по умолчанию `23-7`, `off` — выключить): ночью — только `urgent`;

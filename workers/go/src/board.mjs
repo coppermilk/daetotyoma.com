@@ -9,6 +9,7 @@
 import { wakeAfter } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
+import { catchup, saveMemo, markRead } from "./catchup.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -41,7 +42,9 @@ export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_not
   // в сам день её будит обход будильника (wake.mjs → sweep, событие task_started)
   "start TEXT"];
 /** Индексы на поздних колонках доски (schema.mjs → LATE_INDEXES, после ALTER): номер задачи уникален на доске, по нему же — MAX+1 и поиск задачи по №. */
-export const BOARD_LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS board_notes_task_no ON board_notes (board, task_no)"];
+export const BOARD_LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS board_notes_task_no ON board_notes (board, task_no)",
+  // свои корневые заметки роли — треды, ответы в которых отдаёт catchup (catchup.mjs, №151)
+  "CREATE INDEX IF NOT EXISTS board_notes_role ON board_notes (role, created_at)"];
 /** Бэкфилл номеров: задачи без task_no (до #384 — все, включая архив, скрытые и задачи-ответы) получают номера после MAX своей
  *  доски по порядку created_at, id — без дыр. Повторяемо: когда пронумеровано всё, первый запрос ничего не находит и UPDATE не идёт.
  *  Возвращает, сколько задач пронумеровано. */
@@ -348,6 +351,8 @@ export async function createNote(env, input, client) {
   }
   const voter = await voterOf(env, client);
   if (!voter) return NOT_CONFIGURED;
+  // ref памятки занят под памятку роли (catchup.mjs): обычной заметкой её не занять и не перехватить
+  if (note.ref && note.ref.startsWith("memo:")) return { status: 400, body: { error: "ref «memo:…» — памятка роли: она пишется командой memo" } };
   if (note.ref) {
     const same = await env.DB.prepare("SELECT id FROM board_notes WHERE ref = ?").bind(note.ref).first();
     if (same) return { status: 200, body: { note: await getNote(env, same.id), existing: true } };
@@ -514,6 +519,22 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (!tid) return json({ error: "Нет задачи с таким номером" }, 404);
     parts = [parts[0], parts[1], String(tid), ...parts.slice(4)];
   }
+  // памятка и «что изменилось с прошлого запуска» (№151): POST /api/board/memo, GET /api/board/catchup?role=<id>[&mark=1]
+  if (parts[2] === "memo" && parts.length === 3) {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const body = (await request.json().catch(() => null)) || {};
+    const gate = await roleGate(env, body);
+    if (gate.error) return json(gate.error.body, gate.error.status);
+    const r = await saveMemo(env, body, gate.actor);
+    if (r.status < 300) await markRead(env, gate.actor.id);
+    return json(r.body, r.status);
+  }
+  if (parts[2] === "catchup" && parts.length === 3) {
+    if (request.method !== "GET") return json({ error: "method" }, 405);
+    const role = String(url.searchParams.get("role") || "").trim().toLowerCase();
+    const r = role ? await catchup(env, role, { mark: url.searchParams.get("mark") === "1" }) : null;
+    return r ? json(r) : json({ error: "Нет такой роли" }, 404);
+  }
   const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;
   if (parts.length === 2) {
     if (url.searchParams.get("board") === "public") return json(GONE.body, GONE.status);
@@ -522,6 +543,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: 'Нужен JSON: {"board": "public", "text": "…", "author": "…", "kind": "note"}' }, 400);
     const r = await createNote(env, body, clientOf(request, body));
+    if (r.status < 300 && !r.body?.existing) await markRead(env, String(body.actor_id ?? "").trim().toLowerCase());
     wakeAfter(ctx, env, { action: "create", body, result: r }); // доска будит того, кому теперь ходить (wake.mjs); ответ не ждёт
     return json(r.body, r.status);
   }
@@ -535,6 +557,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
   const body = (await request.json().catch(() => null)) || {};
   const client = clientOf(request, body);
   const r = action === "vote" ? await vote(env, id, body, client) : action === "status" ? await setStatus(env, id, body, client) : action === "plan" ? await setPlan(env, id, body) : action === "hide" ? await hide(env, id, body) : action === "archive" ? await archive(env, id, body, client) : null;
+  if (r && r.status < 300 && action !== "hide") await markRead(env, String(body.actor_id ?? "").trim().toLowerCase()); // первое действие после catchup — «прочитано до»
   if (r && (action === "status" || action === "plan")) wakeAfter(ctx, env, { action, body, result: r });
   return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
 }

@@ -55,6 +55,8 @@ const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
 const WAKEABLE_STATES = new Set(["active"]);
+/** Сколько строк копилки роль получает одним запуском (сигнал перечисляет WAKE_LIST_MAX, остальное — числом). */
+const HELD_MAX = 100;
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 
 // ---------- чистые правила ----------
@@ -188,14 +190,22 @@ export function d1Store(env) {
     },
     finish: async (id, state, http, detail) => { await db.prepare("UPDATE board_wakes SET state = ?, http = ?, detail = ? WHERE id = ?").bind(state, http ?? null, detail || "", id).run(); },
     release: async (id) => { await db.prepare("DELETE FROM board_wakes WHERE id = ?").bind(id).run(); },
-    heldSince: async (role, since) => (await db.prepare("SELECT event, note_id FROM board_wakes WHERE role = ? AND state = 'held' AND at > ? ORDER BY id LIMIT 20").bind(role, since).all()).results,
+    heldSince: async (role, since) => (await db.prepare(`SELECT event, note_id, at FROM board_wakes WHERE role = ? AND state = 'held' AND at > ? ORDER BY id LIMIT ${HELD_MAX}`).bind(role, since).all()).results,
+    // номера задач для указателей копилки (в журнале — только id заметки): по первичному ключу, не больше HELD_MAX
+    taskNos: async (ids) => {
+      const list = [...new Set(ids.filter((x) => Number.isInteger(x)))].slice(0, HELD_MAX);
+      if (!list.length) return new Map();
+      const rows = (await db.prepare(`SELECT id, task_no FROM board_notes WHERE id IN (${list.map(() => "?").join(",")})`).bind(...list).all()).results;
+      return new Map(rows.filter((r) => r.task_no).map((r) => [r.id, r.task_no]));
+    },
     pendingSince: async (since) => new Map((await db.prepare("SELECT role, MAX(at) AS t FROM board_wakes WHERE state = 'deferred' AND at >= ? GROUP BY role").bind(since).all()).results.map((x) => [x.role, x.t])),
     lastSentAll: async (since) => new Map((await db.prepare("SELECT role, MAX(at) AS t FROM board_wakes WHERE state IN ('sent','dry') AND at >= ? GROUP BY role").bind(since).all()).results.map((x) => [x.role, x.t])),
     recent: async (n = 50) => (await db.prepare("SELECT role, event, note_id, at, state, http, detail FROM board_wakes /* scan: с конца по id, LIMIT читает n строк */ ORDER BY id DESC LIMIT ?").bind(n).all()).results,
     prune: async (before) => { await db.prepare("DELETE FROM board_wakes WHERE at < ?").bind(before).run(); },
   };
 }
-export function memoryStore() {
+/** nos — Map(id заметки → №задачи): то, что в D1 берётся из board_notes. */
+export function memoryStore(nos = new Map()) {
   const rows = [];
   let seq = 0;
   const sent = (r) => r.state === "sent" || r.state === "dry";
@@ -215,7 +225,8 @@ export function memoryStore() {
     },
     finish: async (id, state, http, detail) => { Object.assign(rows.find((x) => x.id === id), { state, http: http ?? null, detail: detail || "" }); },
     release: async (id) => { rows.splice(rows.findIndex((x) => x.id === id), 1); },
-    heldSince: async (role, since) => rows.filter((x) => x.role === role && x.state === "held" && x.at > since).slice(0, 20),
+    heldSince: async (role, since) => rows.filter((x) => x.role === role && x.state === "held" && x.at > since).slice(0, HELD_MAX),
+    taskNos: async (ids) => new Map(ids.filter((id) => nos.has(id)).map((id) => [id, nos.get(id)])),
     pendingSince: async (since) => byRole(since, (r) => r.state === "deferred"),
     lastSentAll: async (since) => byRole(since, sent),
     recent: async (n = 50) => rows.slice(-n).reverse(),
@@ -231,14 +242,30 @@ async function wakeRole(env, role, evs, o) {
   if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса рутины (поле «Адрес рутины» в карточке роли)` };
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
-  // Копилка: событие без решения роли пишется строкой «held» и уходит указателем со следующим её запуском, сам запуск не ставит
+  // Копилка: событие без решения роли пишется строкой «held» и уходит указателем со следующим её запуском, сам запуск не ставит.
+  // Туда же — события, которые сейчас отложены (пауза, тихие часы, потолок): сигнал «отложено» потом придёт с ними, а не пустым (№151)
+  const last = await store.lastSent(role);
+  const heldRows = await store.heldSince(role, last);
+  const inHeld = new Set(heldRows.map((x) => `${x.event}|${x.note_id ?? null}`));
+  const keep = async (list, detail) => {
+    for (const e of list) {
+      const key = `${e.event}|${e.note ?? null}`;
+      if (e.event === "deferred" || e.event === "manual" || inHeld.has(key)) continue; // указатель «отложено» сам по себе событием не копится
+      inHeld.add(key);
+      await store.record({ role, event: e.event, note_id: e.note ?? null, at: now, state: "held", detail });
+    }
+  };
   const hold = manual ? [] : evs.filter((e) => e.hold);
-  for (const e of hold) await store.record({ role, event: e.event, note_id: e.note ?? null, at: now, state: "held", detail: "копилка" });
+  await keep(hold, "копилка");
   const due = evs.filter((e) => !hold.includes(e));
   if (!due.length) return { role, state: "held", detail: `в копилке до следующего запуска: ${hold.length}` };
-  const last = await store.lastSent(role);
-  const kept = (await store.heldSince(role, last)).map((x) => ({ role, event: x.event, note: x.note_id, from: null, urgent: false }));
-  const all = [...new Map([...kept, ...due].map((e) => [`${e.event}|${e.note}`, e])).values()]; // свежие события важнее строк копилки (у них есть from и urgent)
+  const held = hold.length ? await store.heldSince(role, last) : heldRows; // с только что положенным в копилку
+  const nos = await store.taskNos(held.map((x) => x.note_id));
+  const kept = held.map((x) => ({ role, event: x.event, note: x.note_id, ...(nos.get(x.note_id) ? { no: nos.get(x.note_id) } : {}), at: x.at, from: null, urgent: false }));
+  // свежие события важнее строк копилки (у них есть from и urgent); «отложено» без адреса не нужно, когда есть сами события
+  const fresh = due.map((e) => ({ ...e, at: e.at ?? now }));
+  let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}`, e])).values()];
+  if (all.some((e) => e.event !== "deferred")) all = all.filter((e) => e.event !== "deferred");
   const top = [...all].sort((a, b) => rank(a.event) - rank(b.event))[0];
   const summary = all.map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`).join(", ").slice(0, 160);
   const row = (state, detail) => ({ role, event: top.event, note_id: top.note ?? null, at: now, state, detail: `${detail}: ${summary}`.slice(0, 220) });
@@ -247,7 +274,7 @@ async function wakeRole(env, role, evs, o) {
     const p = (await store.pendingSince(now - 2 * DAY)).get(role);
     if (!(p && p > (await store.lastSent(role)))) await store.record({ ...row("deferred", why), http });
   };
-  const defer = async (why) => { await pend(null, why); return { role, state: "deferred", detail: why }; };
+  const defer = async (why) => { await keep(due, `отложено: ${why}`); await pend(null, why); return { role, state: "deferred", detail: why }; };
   const pause = cooldownOf(r);
   if (!manual) {
     if (!due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
@@ -273,10 +300,11 @@ async function wakeRole(env, role, evs, o) {
     if (res.ok) { await store.finish(id, "sent", res.status, row("sent", "разбужена").detail); return { role, state: "sent", http: res.status }; }
     // 429 и 5xx — временное: «отложено», дожмёт обход. Остальное (токен отозван, адрес не тот) повторять бессмысленно: видно в журнале.
     const transient = res.status === 429 || res.status >= 500;
-    if (transient) { await store.release(id); await pend(res.status, `ответ ${res.status}`); } else await store.finish(id, "failed", res.status, row("failed", `ответ ${res.status}`).detail);
+    if (transient) { await store.release(id); await keep(due, `отложено: ответ ${res.status}`); await pend(res.status, `ответ ${res.status}`); } else await store.finish(id, "failed", res.status, row("failed", `ответ ${res.status}`).detail);
     return { role, state: transient ? "deferred" : "failed", http: res.status };
   } catch (err) {
     await store.release(id);
+    await keep(due, "отложено: сеть");
     await pend(0, `сеть: ${err?.name || "ошибка"}`);
     return { role, state: "deferred", detail: "сеть" };
   }
