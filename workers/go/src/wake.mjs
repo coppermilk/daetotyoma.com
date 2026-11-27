@@ -313,7 +313,7 @@ export function wakeAfter(ctx, env, info) {
     const actor = action === "create" ? note.role : String(body?.actor_id ?? "").trim().toLowerCase() || null;
     let root = null;
     if (action === "create" && note.parent_id) root = (await env.DB.prepare("SELECT id, kind, role, assignee, level, task_no, start FROM board_notes WHERE id = ?").bind(note.parent_id).first()) || null;
-    const events = eventsFor({ action, note, root, actor, prev: result.body.from, assigneeGiven: !!body?.assignee, startGiven: !!result.body.changed?.includes("start"), today: viennaDate(Date.now()) }, byId);
+    const events = eventsFor({ action, note, root, actor, prev: result.body.from, assigneeGiven: !!result.body.changed?.includes("assignee"), startGiven: !!result.body.changed?.includes("start"), today: viennaDate(Date.now()) }, byId);
     await dispatch(env, events, { roles, byId });
   })().catch(() => {}));
 }
