@@ -37,6 +37,7 @@ export function checkPackage(pkg, file = '') {
     if (e.action === 'delete') deletes++;
   });
   if (deletes > RULES.max_deletes) at(`удалений ${deletes}, можно не больше ${RULES.max_deletes}`);
+  if (QUOTE_ID.test(pkg.id)) errs.push(...checkQuotePackage(pkg));
   return errs;
 }
 
@@ -144,4 +145,45 @@ export function splitFeed(feed, reports) {
   const publicSkip = skipped.map(({ package: p, at, post, action, status, reason }) => ({ package: p, at, post, action, status, reason }));
   const lost = reports.lost ?? 0;
   return { feed: { ...feed, packages, skipped: publicSkip, reported_at: reports.reported_at, lost }, archive, skipped, dry, reported_at: reports.reported_at, lost };
+}
+
+// ---------- пакет В3: реплика из ролика и вопрос под названием автопоста (№204, docs/FEEDS.md) ----------
+// Расшифровки в момент поста нет, поэтому реплику и вопрос дописывает пакет, когда у ролика появился текст. Дописывают ПОСЛЕ
+// названия, а не вместо строки «👁‍🗨 … ⬇️»: эмодзи автопоста — премиум, движок их не трогает (PROTECTED), и правка, чей old
+// задевает эмодзи, пропускается. Поэтому old — только название, без эмодзи. Сверка реплики с расшифровкой — при сборке
+// (src/pages/tgedit.json.ts): тексты YouTube есть только там.
+
+/** id пакета В3: номер поста и -v3. */
+export const QUOTE_ID = /^\d+-v3$/;
+const QUOTE_WHY = /^В3 · ролик (\S+) · /;
+const QUOTE_TAIL = /^\n\n«([^«»\n]+)»\n(<tg-emoji emoji-id="\d{1,20}">[^<>]{1,16}<\/tg-emoji> [^\n<>]*\?[^\n<>]*)$/;
+const EMOJI_GLYPH = /\p{Extended_Pictographic}/u;
+const BUTTONS = /Посмотреть|сотрудничество/;
+/** Сплошной текст для сверки «дословно»: пробелы и переносы — один пробел. */
+const flat = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+/** Что дописывает пакет В3: { video, quote, question } или null, если пакет не В3 или не по шаблону. */
+export function quoteOf(pkg) {
+  const video = QUOTE_ID.test(pkg?.id ?? '') && String(pkg?.why ?? '').match(QUOTE_WHY)?.[1];
+  const e = pkg?.edits?.length === 1 ? pkg.edits[0] : null;
+  if (!video || e?.action !== 'edit' || !e.old || !e.new?.startsWith(e.old)) return null;
+  const m = e.new.slice(e.old.length).match(QUOTE_TAIL);
+  return m ? { video, quote: m[1], question: m[2] } : null;
+}
+
+/** Проверяет пакет В3 по шаблону; transcript — сплошной текст расшифровки ролика (null — не сверять). → список ошибок.
+ *  @param {any} pkg
+ *  @param {string | null} [transcript] */
+export function checkQuotePackage(pkg, transcript = null) {
+  const at = (m) => `${pkg?.id ?? 'пакет'}: ${m}`;
+  if (!QUOTE_WHY.test(String(pkg?.why ?? ''))) return [at('why начинается с «В3 · ролик <id из subtitles> · »')];
+  if (pkg.edits?.length !== 1 || pkg.edits[0].action !== 'edit') return [at('ровно одна правка edit')];
+  const { old = '', new: next = '' } = pkg.edits[0];
+  const errs = [];
+  if (EMOJI_GLYPH.test(old)) errs.push(at('old — только название, без эмодзи: эмодзи автопоста премиум, движок их не трогает'));
+  if (BUTTONS.test(old) || BUTTONS.test(next)) errs.push(at('кнопки «Посмотреть» и строка сотрудничества не трогаются'));
+  const q = quoteOf(pkg);
+  if (!q) return [...errs, at('new — old, пустая строка, «реплика», строка «<tg-emoji …>…</tg-emoji> вопрос?»')];
+  if (transcript !== null && !flat(transcript).includes(flat(q.quote))) errs.push(at(`реплики «${q.quote}» нет в расшифровке ролика ${q.video}`));
+  return errs;
 }
