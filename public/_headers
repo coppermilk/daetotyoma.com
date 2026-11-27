@@ -22,6 +22,8 @@
   X-Robots-Tag: noindex, nofollow
 /developers/*
   X-Robots-Tag: noindex, nofollow
+/posts.json
+  X-Robots-Tag: noindex, nofollow
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
