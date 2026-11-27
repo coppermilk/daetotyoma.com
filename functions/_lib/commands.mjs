@@ -768,6 +768,20 @@ export const COMMANDS = [
     summary: (d) => `памятка записана: ${[...String(d.memo.text)].length} знаков, ${d.memo.updated_at}`,
   },
   {
+    name: "runs", title: "Запуски роли", scope: "read",
+    description: "Последние запуски роли по журналу будильника за 7 дней (их же показывает карточка роли в «Штате»): до 10 запусков, новые сверху — время, по какому сигналу (events: вид, id заметки, № задачи), сколько действий на доске сделано до следующего запуска (actions = заметки + голоса, как в team_time; 0 — пустой запуск), double — второй запуск раньше чем через 5 минут после прошлого. week — запусков, действий, действий на запуск, двойных и пустых за 7 дней. Роль смотрит свои, Тёма — любой роли (role).",
+    input: { type: "object", properties: { role: { type: "string", description: "id роли — только для Тёмы; роль получает свои" } } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const want = text(input.role).toLowerCase() || ctx.role.id;
+      if (want !== ctx.role.id && ctx.role.kind !== "owner") return fail("Запуски другой роли смотрит только Тёма: роль получает свои (без role)");
+      const r = await ctx.callGo(`/api/wake/runs?role=${encodeURIComponent(want)}`);
+      if (r.status === 405 || (r.status === 404 && r.data?.error === "not found")) return fail("Воркер go ещё не знает /api/wake/runs: дождитесь деплоя воркера");
+      return fromGo(r);
+    },
+    summary: (d) => `${d.role} за ${d.days} дн.: запусков ${d.week.runs}, действий ${d.week.actions}${d.week.per_run != null ? ` (${String(d.week.per_run).replace(".", ",")} на запуск)` : ""}, двойных ${d.week.doubles}, пустых ${d.week.empty}`,
+  },
+  {
     name: "team_time", title: "Табель: когда роли работали", scope: "read",
     description: "Табель команды по часам суток (время Вены) за сутки, 7 или 30 дней: для каждой нанятой роли — сколько она сделала на доске в каждый час (actions = заметки notes + голоса votes), удачные запуски будильника по часам (wakes), в скольких часах и днях работала (active_hours, active_days), на связи ли сейчас (live: входила по токену последние 5 минут) и когда входила последний раз. Сверху — сколько ролей работало в каждый час (coverage), часы, когда не работал никто (gaps), пик. Только факт из базы; плана смен на сайте нет — расписание роли в промпте её задачи. Та же страница — «Команда» → «Время».",
     input: { type: "object", properties: { days: { type: "integer", enum: TIME_DAYS, default: 7 } } },
