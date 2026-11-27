@@ -18,7 +18,7 @@
   команды не действует), необязательный `GITHUB_TOKEN` (Secret: чтение приватного репозитория для строки «в main на GitHub»). По желанию
   binding KV `ADMIN_KV` → `daetotyoma-social` (общий счётчик неверных паролей). Больше ничего: адреса сайта и воркеров здесь не задаются,
   они выводятся из `data/links.json`. Полный список секретов и настроек всех трёх частей — `docs/SECRETS.md`.
-- Email Routing: правило для доски больше не нужно — удалить правило можно, воркер go письма отклоняет (решение Тёмы 26.11.2026).
+- Email Routing: правило для доски не нужно — воркер go письма отклоняет.
 - Deploy hook один; его адрес — в секрете `DEPLOY_HOOK_URL` воркера social (пересборка после синхронизации фидов).
 - Web Analytics: Settings → Metrics → Enabled; site tag сайта Pages — значение `CF_SITE_TAG` в `workers/go/wrangler.toml`.
 
@@ -29,10 +29,9 @@
 - Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Cron `*/15 * * * *` (каждые 15 минут — обход будильника ролей; суточная работа — только в 02:30 UTC).
 - Переменные из `wrangler.toml`: `CF_SITE_TAG`; только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`,
   `VISITOR_SALT` (обязателен: соль кода человека на сутки, длинная случайная строка; без неё коды не считаются и доска команды не
-  принимает письма и заметки), `CF_API_TOKEN` (Custom token только с правами Account Analytics · Read и Zone Analytics · Read),
+  принимает заметки), `CF_API_TOKEN` (Custom token только с правами Account Analytics · Read и Zone Analytics · Read),
   `WAKE_TOKENS` (необязателен: один JSON-файл с токенами запуска рутин всех ролей, образец — `wake-tokens.example.json`; адреса
-  рутин хранятся в карточках ролей в «Штате» (стартовые — в репозитории, `shared/wake.mjs`); `workers/go/README.md` → «Будильник ролей»; без них будильник молчит, доска работает
-  как раньше; переменные `WAKE_DRY_RUN`, `WAKE_QUIET` — там же). Адреса, домен ссылок и профили соцсетей в переменные не выносятся:
+  рутин хранятся в карточках ролей в «Штате» (стартовые — в репозитории, `shared/wake.mjs`); `workers/go/README.md` → «Будильник ролей»; без них будильник молчит, доска работает; переменные `WAKE_DRY_RUN`, `WAKE_QUIET` — там же). Адреса, домен ссылок и профили соцсетей в переменные не выносятся:
   их выводит `shared/site.mjs` из `data/links.json`. Локально в `.dev.vars` ещё `DEV=1`, чтобы маячок принимал события с `localhost`.
 - **Wildcard и поддомены сервисов.** Маршрут `*.daetotyoma.com/*` ловит все поддомены зоны; ему нужна одна DNS-запись, которую wrangler
   не создаёт: тип A, имя `*`, адрес `192.0.2.1`, Proxy включён. Поддомены других сервисов (`link`, `www` — сайт, `social` — воркер фидов)
@@ -53,7 +52,7 @@
 
 `daetotyoma.com`, `www`, `link` → проект Pages; `go`, `tiktok`, `youtube`, `instagram`, `pinterest`, `telegram`, `letterboxd`, `social` —
 записи воркеров (создают деплои); `*` → A `192.0.2.1`; почта — MX `route1/2/3.mx.cloudflare.net`, TXT SPF, DKIM/DMARC (Email Routing:
-`hello@`, `casting@`, `pr@` → личная почта Тёмы). Записи на прежние хостинги и тестовые имена — мусор.
+`hello@`, `casting@`, `pr@` → личная почта Тёмы). Другие записи (хостинги, тестовые имена) — мусор.
 
 ## Что никогда не трогать
 
@@ -78,7 +77,7 @@
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Версии» в админке сверяют их с отчётами NAS и Windows |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
-| `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), Ctrl+P — один лист A4 |
+| `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), без русского меню и подвала сайта (сверху «← daetotyoma.com», подвал по-английски), под числами — сети со ссылками на профили; Ctrl+P — один лист A4 |
 
 ## Поиск: Search Console и Вебмастер
 
