@@ -106,6 +106,12 @@ if (!F.total) {
     }
   }
   has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/analytics/videos"); // KPI «Просмотров всего» (у тега атрибуты Astro)
+  // Pinterest (решение Тёмы 26.11.2026): в просмотрах — только видео-просмотры пинов, равные сумме d90.video_views; показы — отдельно
+  const P = truth.pinterest;
+  if (P?.d90) {
+    must((V.by.pinterest ?? null) === (P.d90.video_views ?? null), "truth.json pinterest", `views.by.pinterest ${V.by.pinterest ?? null} ≠ d90.video_views ${P.d90.video_views ?? null}`);
+    if (P.d90.impressions != null) has(videosPage, `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`, "admin/analytics/videos (показы Pinterest из truth.pinterest)");
+  }
 }
 
 // Снимок в репозитории — последняя известная истина (без generated_at; при stale снимок и есть источник)

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, pinMetrics90d, pinEmptyReason, normalizePinterest, pinPages, pinLifetime, pinAnalyticsQueue, PIN_PAGE_SIZE } from '../workers/social/src/lib.mjs';
-import { pinViews, itemsOf, summarize, PINTEREST_VIEWS } from '../shared/metrics.mjs';
+import { pinViews, itemsOf, summarize, pinterestStats, PINTEREST_VIEWS } from '../shared/metrics.mjs';
 
 const media = [{ id: '1' }, { id: '2' }, { id: '3' }];
 const okBody = (views) => JSON.stringify({ data: [{ name: 'views', values: [{ value: views }] }, { name: 'likes', total_value: { value: 5 } }] });
@@ -139,15 +139,25 @@ test('Pinterest: очередь аналитики — сначала без ц�
   assert.equal(nights, 8);
 });
 
-test('Pinterest: видео-просмотры в просмотры — только за флагом, показы — никогда', () => {
-  assert.equal(PINTEREST_VIEWS, false, 'правило 2 AGENTS.md: пока Pinterest в просмотры не входит');
-  const pin = { id: '1', stats: { impressions: 900, video_views: 40 } };
-  assert.equal(pinViews(pin), null);
-  assert.equal(pinViews(pin, true), 40);
-  assert.equal(pinViews({ stats: { impressions: 900, video_views: null } }, true), null, 'показы не подставляются вместо видео-просмотров');
-  const feed = { fetched_at: '2026-11-26T00:00:00Z', user: { followers: 10 }, boards: [{ pins: [pin] }] };
-  assert.deepEqual(itemsOf('pinterest', feed).map((x) => x.views), [null]);
-  assert.equal(summarize({ pinterest: feed }).views.by.pinterest, undefined, 'при выключенном флаге у Pinterest нет просмотров в истине');
+test('Pinterest: видео-просмотры входят в просмотры (решение Тёмы 26.11, №196), показы — никогда', () => {
+  assert.equal(PINTEREST_VIEWS, true, 'DECISIONS 26.11.2026: аналитика Pinterest входит в общую аналитику сайта');
+  const pin = { id: '1', stats: { impressions: 900, saves: 7, clicks: 30, outbound_clicks: 2, video_views: 40, as_of: '2026-11-26' } };
+  assert.equal(pinViews(pin), 40);
+  assert.equal(pinViews(pin, false), null, 'выключенный флаг убирает просмотры пинов');
+  assert.equal(pinViews({ stats: { impressions: 900, video_views: null } }), null, 'показы не подставляются вместо видео-просмотров');
+  const quiet = { id: '2', stats: { impressions: 100, saves: 1, clicks: 3, outbound_clicks: 0, video_views: null, as_of: '2026-11-24' }, lifetime: { impressions: 5000, saves: 20, clicks: 90, outbound_clicks: 4, reactions: 11, comments: 1 } };
+  const bare = { id: '3' };
+  const feed = { fetched_at: '2026-11-26T00:00:00Z', user: { followers: 10 }, boards: [{ pins: [pin, quiet] }, { pins: [bare] }] };
+  assert.deepEqual(itemsOf('pinterest', feed).map((x) => x.views), [40, null, null]);
+  const s = summarize({ pinterest: feed });
+  assert.equal(s.views.by.pinterest, 40, 'в истине у Pinterest только видео-просмотры, не показы');
+  assert.equal(s.views.all_time, 40);
+  assert.deepEqual(s.pinterest, pinterestStats(feed), 'охват Pinterest — отдельным полем сводки');
+  assert.deepEqual(s.pinterest.d90, { period: '90d', days: 90, from: '2026-11-24', to: '2026-11-26', pins: 2, impressions: 1000, saves: 8, clicks: 33, outbound_clicks: 2, video_views: 40 });
+  assert.deepEqual(s.pinterest.lifetime, { period: 'lifetime', pins: 1, impressions: 5000, saves: 20, clicks: 90, outbound_clicks: 4, reactions: 11, comments: 1 });
+  assert.equal(s.pinterest.total_pins, 3);
+  assert.equal(pinterestStats({ boards: [{ pins: [bare] }] }), null, 'нет цифр ни у одного пина — null');
+  assert.equal(pinterestStats(null), null);
 });
 
 test('замок «Обновить»: те же сети за минуту — заняты, другая сеть или через минуту — нет (№184)', async () => {

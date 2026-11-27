@@ -22,13 +22,40 @@ export const NETWORK_IDS = Object.keys(NETWORKS);
 
 /**
  * Флаг (одно место): входят ли видео-просмотры пинов Pinterest (stats.video_views, окно 90 дней до stats.as_of) в просмотры —
- * скетча (/admin/videos.json → by.pinterest.views), сети и всей истины. Сейчас false: правило 2 AGENTS.md — Pinterest в просмотры
- * не входит; включается отдельным PR после правки правила Тёмой. Показы (impressions) в просмотры не идут никогда.
+ * скетча (/admin/videos.json → by.pinterest.views), сети и всей истины. Включён: решение Тёмы 26.11.2026 (docs/DECISIONS.md) —
+ * аналитика Pinterest входит в общую аналитику сайта. Показы (impressions), сохранения и клики в просмотры не идут никогда —
+ * они отдельным полем истины (pinterestStats → truth.pinterest).
  */
-export const PINTEREST_VIEWS = false;
+export const PINTEREST_VIEWS = true;
 
 /** Видео-просмотры пина для сумм просмотров: при выключенном флаге — null (в суммы не идут). */
 export const pinViews = (pin, on = PINTEREST_VIEWS) => (on ? num(pin?.stats?.video_views) : null);
+
+const PIN_D90 = ["impressions", "saves", "clicks", "outbound_clicks", "video_views"];
+const PIN_LIFE = ["impressions", "saves", "clicks", "outbound_clicks", "reactions", "comments"];
+/**
+ * Охват Pinterest отдельно от просмотров: суммы по всем пинам всех досок — d90 (stats: окно 90 дней до as_of, у каждого пина своя
+ * дата замера; from/to — самая ранняя и поздняя) и lifetime (за всё время, без видео-просмотров). pins — у скольких пинов цифры
+ * есть; null — фида нет или ни у одного пина цифр нет.
+ */
+export function pinterestStats(feed) {
+  const pins = (feed?.boards || []).flatMap((b) => b.pins || []);
+  const block = (src, keys) => {
+    const have = pins.filter((p) => p?.[src]);
+    if (!have.length) return null;
+    const out = { pins: have.length };
+    for (const k of keys) out[k] = have.some((p) => num(p[src][k]) != null) ? sum(have, (p) => p[src][k]) : null;
+    return out;
+  };
+  const d90 = block("stats", PIN_D90), lifetime = block("lifetime", PIN_LIFE);
+  if (!d90 && !lifetime) return null;
+  const dates = pins.map((p) => p?.stats?.as_of).filter(Boolean).sort();
+  return {
+    total_pins: pins.length,
+    d90: d90 ? { period: "90d", days: 90, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null, ...d90 } : null,
+    lifetime: lifetime ? { period: "lifetime", ...lifetime } : null,
+  };
+}
 export const YEAR_MS = 365 * 86_400_000;
 
 const num = (v) => (v == null || v === "" || Number.isNaN(+v) ? null : +v);
@@ -120,6 +147,7 @@ export function summarize(feeds, now = Date.now()) {
     views: { all_time: Object.values(viewsBy).reduce((s, n) => s + n, 0), by: viewsBy, year: year.views, year_by: Object.fromEntries(Object.entries(yearBy).map(([k, y]) => [k, y.views])) },
     engagement_year: { likes: year.likes, shares: year.shares, comments: year.comments, videos: year.videos },
     videos: { total: Object.values(videosBy).reduce((s, n) => s + n, 0), by: videosBy },
+    pinterest: pinterestStats(feeds?.pinterest),
   };
 }
 
@@ -139,7 +167,8 @@ export function incomplete(summary, snapshot) {
 /** Словами — как считается каждая цифра (для truth.json, llms.txt и медиакита). */
 export const DEFINITIONS = {
   followers: "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
-  views_all_time: "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида",
+  views_all_time: "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида плюс видео-просмотры пинов Pinterest за 90 дней до замера",
+  pinterest: "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90) и за всё время (lifetime); в просмотры не входят",
   views_year: "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
   engagement_year: "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
   demographics: "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров",
