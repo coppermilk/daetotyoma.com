@@ -10,6 +10,7 @@ import { estimateParts } from "./board.mjs";
 import { parseRoutine } from "../../../shared/wake.mjs";
 import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
+import { isAgentHirer, agentHireProblem, ownerHireTask } from "./hiring.mjs";
 
 export const TEAM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, reports_to TEXT,
@@ -25,7 +26,10 @@ export const TEAM_SCHEMA = [
  *  dept, phase, mode — схема команды по отделам (24.11.2026): отдел, фаза Ф1–Ф3, кто делает (agent | human | mixed); колонка mentor
  *  осталась в базе пустой — «чей метод» на сайте убран (24.11.2026: это дело промптов); routine — адрес запланированной задачи роли
  *  (trig_…), вписанный в карточке: важнее стартового из shared/wake.mjs, пусто — берётся стартовый. */
-export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "mode TEXT", "mentor TEXT", "routine TEXT"];
+export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "mode TEXT", "mentor TEXT", "routine TEXT",
+  // найм из плана (26.11.2026, #661): кто нанял (id роли), когда и по какой заметке-обоснованию — по ним считаются агентские наймы
+  // за 7 дней и будится нанявший через 14 дней (hiring.mjs)
+  "hired_by TEXT", "hired_at TEXT", "hire_note INTEGER"];
 /** Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
  *  просто работают. В старых базах колонка trial_until осталась, но не читается. Запрос повторяемый: ensureSchema гоняет его на каждом старте. */
 export const TEAM_FIXUPS = ["UPDATE team_roles SET state = 'active' WHERE state = 'trial'"];
@@ -73,6 +77,7 @@ const shape = (r) => r && ({
   dept: r.dept ?? null, phase: r.phase ?? null, mode: r.mode || (r.kind === "human" || r.kind === "owner" ? "human" : "agent"),
   has_token: !!r.token_hash, state: r.state, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
   last_seen_at: r.last_seen_at ?? null, routine: r.routine ?? null, created_at: r.created_at, updated_at: r.updated_at,
+  hired_by: r.hired_by ?? null, hired_at: r.hired_at ?? null, hire_note: r.hire_note ?? null,
 });
 
 // ---------- отделы ----------
@@ -205,6 +210,8 @@ export function mayTransition(actor, note, to) {
   if (to === "open") return mine || actor.kind === "lead" ? null : "вернуть в открытые может исполнитель или тимлид";
   return null;
 }
+/** Нанять из плана: Тёма — любого; ceo и роль hr — только агента и только по обоснованию (проверки — hiring.mjs, при самом найме). */
+export const mayActivate = (actor) => !!actor && (actor.kind === "owner" || isAgentHirer(actor));
 /** Пауза: владелец — любому, кроме себя; ceo — тимлиду и работникам (контролёры ему не подчиняются). Снимает паузу только владелец. */
 export function mayPause(actor, target, action) {
   if (!actor || !target || target.kind === "owner" || target.kind === "human") return false;
@@ -268,8 +275,9 @@ export async function hire(env, input, by) {
   return { status: 201, body: { role: await getRole(env, r.id), token, by } };
 }
 
-/** pause | resume | fire | rotate | activate (нанять из плана). Проверку «кто может» делает вызывающий (mayPause). */
-export async function setState(env, id, action, { by = "", note = "" } = {}) {
+/** pause | resume | fire | rotate | activate (нанять из плана). Проверку «кто может» делает вызывающий (mayPause, mayActivate).
+ *  actor — роль, которая действует: найм агентом (ceo, hr) проходит проверки hiring.mjs и идёт без токена. */
+export async function setState(env, id, action, { by = "", note = "", actor = null } = {}) {
   const role = await getRole(env, id);
   if (!role) return bad("Нет такой роли", 404);
   if (role.kind === "owner") return bad("Владельца не трогаем");
@@ -294,9 +302,19 @@ export async function setState(env, id, action, { by = "", note = "" } = {}) {
   } else if (action === "activate") {
     // нанять роль из плана: сразу «работает»; агенту и «вместе» — токен (один раз), человеку — без токена
     if (role.state !== "planned") return bad("Роль уже нанята", 409);
-    if (role.kind === "human") { await env.DB.prepare("UPDATE team_roles SET state = 'active', updated_at = ? WHERE id = ?").bind(at, id).run(); return { status: 200, body: { role: await getRole(env, id) } }; }
+    const hiredBy = actor?.id || null;
+    if (actor && actor.kind !== "owner") {
+      // агент нанимает только по обоснованию; токен не выдаётся — его выдаёт Тёма в «Штате», когда подключает рутину
+      const check = await agentHireProblem(env, actor, role, note);
+      if (check.error) return bad(check.error, check.status);
+      await env.DB.prepare("UPDATE team_roles SET state = 'active', token_hash = NULL, last_seen_at = NULL, hired_by = ?, hired_at = ?, hire_note = ?, updated_at = ? WHERE id = ?").bind(hiredBy, at, check.note.id, at, id).run();
+      const hired = await getRole(env, id);
+      const task = await ownerHireTask(env, actor, hired, check.note.id);
+      return { status: 200, body: { role: hired, token: null, owner_task: task.body?.note ?? null, ...(task.body?.note ? {} : { owner_task_error: task.body?.error || `задача Тёме не поставлена (${task.status})` }) } };
+    }
+    if (role.kind === "human") { await env.DB.prepare("UPDATE team_roles SET state = 'active', hired_by = ?, hired_at = ?, updated_at = ? WHERE id = ?").bind(hiredBy, at, at, id).run(); return { status: 200, body: { role: await getRole(env, id) } }; }
     const token = newToken();
-    await env.DB.prepare("UPDATE team_roles SET state = 'active', token_hash = ?, last_seen_at = NULL, updated_at = ? WHERE id = ?").bind(await tokenHash(token), at, id).run();
+    await env.DB.prepare("UPDATE team_roles SET state = 'active', token_hash = ?, last_seen_at = NULL, hired_by = ?, hired_at = ?, updated_at = ? WHERE id = ?").bind(await tokenHash(token), hiredBy, at, at, id).run();
     return { status: 200, body: { role: await getRole(env, id), token } };
   } else if (action === "rotate") {
     if (role.kind === "human") return bad("У людей токена нет");
@@ -423,7 +441,8 @@ export async function handleTeam(request, env, url, parts) {
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json({ error: "Нет такой роли" }, 404);
-  if (["fire", "rotate", "activate"].includes(action) ? !(actor && actor.kind === "owner") : !mayPause(actor, target, action)) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только руководителям отделов и их людям" : action === "resume" ? "Снимает паузу только Тёма" : "Нанимать, увольнять и менять токен может только Тёма" }, 403);
-  const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note });
+  const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? !!(actor && actor.kind === "owner") : mayPause(actor, target, action);
+  if (!allowed) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только руководителям отделов и их людям" : action === "resume" ? "Снимает паузу только Тёма" : action === "activate" ? "Нанимают Тёма, ceo и роль hr (агенты — только агентов и по обоснованию)" : "Увольнять и менять токен может только Тёма" }, 403);
+  const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note, actor });
   return json(r.body ?? { error: r.error }, r.status ?? 400);
 }
