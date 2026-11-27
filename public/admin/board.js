@@ -565,7 +565,7 @@
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
       role ? h("span", { class: "tc kb-chip" }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
-      d.start && d.start > today ? h("span", { class: "kb-st mute", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `начало ${d.start}`) : null,
+      d.start && d.start > today ? h("span", { class: "kb-st kb-sched", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `запланирована · ${d.start.slice(8, 10)}.${d.start.slice(5, 7)}`) : null,
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;
     const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
