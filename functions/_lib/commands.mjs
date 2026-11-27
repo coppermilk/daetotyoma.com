@@ -364,7 +364,7 @@ export const COMMANDS = [
   },
   {
     name: "videos", title: "Видео", scope: "read",
-    description: "Все скетчи из TikTok, YouTube и Instagram на момент сборки сайта: один скетч — одна строка, копии по сетям вместе, просмотры и лайки по каждой сети и суммарно, хештеги, рубрика, год, длительность, короткие ссылки. Фильтры по подстроке, сети, году, виду; сортировка по просмотрам.",
+    description: "Все скетчи из TikTok, YouTube и Instagram на момент сборки сайта: один скетч — одна строка, копии по сетям вместе, просмотры и лайки по каждой сети и суммарно, хештеги, рубрика, год, длительность, короткие ссылки. Фильтры по подстроке, сети, году, виду; сортировка по просмотрам. no_text: true — у скетча нет расшифровки речи: о содержании по названию и тегам не судят.",
     input: { type: "object", properties: {
       q: { type: "string", description: "Подстрока названия или хештега" },
       platform: { type: "string", enum: ["tiktok", "youtube", "instagram"], description: "Только скетчи, которые есть в этой сети" },
@@ -380,12 +380,12 @@ export const COMMANDS = [
         && (!input.platform || (r.platforms || []).includes(input.platform)) && (!input.year || r.year === Number(input.year)) && (!input.kind || r.kind === input.kind));
       rows = rows.slice().sort((a, b) => (b.views || 0) - (a.views || 0));
       const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 1000);
-      return ok({ generated_at: j.generated_at, total: j.count, matched: rows.length, videos: rows.slice(0, limit) });
+      return ok({ generated_at: j.generated_at, total: j.count, matched: rows.length, videos: rows.slice(0, limit).map((r) => ({ ...r, no_text: !r.subtitles })) });
     },
   },
   {
     name: "video", title: "Один скетч", scope: "read",
-    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети (в том числе id пина Pinterest) или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link). Пин, подклеенный к скетчу, — в by.pinterest с причиной (match); пин без скетча — сам пин и почему не подклеен (reason).",
+    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети (в том числе id пина Pinterest) или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link). Пин, подклеенный к скетчу, — в by.pinterest с причиной (match); пин без скетча — сам пин и почему не подклеен (reason). transcript — расшифровка речи; нет её — transcript: null и no_text: true (о содержании не судят).",
     input: { type: "object", properties: { id: { type: "string", description: "Код ссылки, id ролика или название" } }, required: ["id"] },
     run: async (ctx, { id } = {}) => {
       const j = await ctx.assets("/admin/videos.json");
@@ -395,7 +395,8 @@ export const COMMANDS = [
       const withLinks = async (r, extra = {}) => {
         const links = {};
         for (const [platform, b] of Object.entries(r.by || {})) if (b) links[platform] = `${platform}/${await linkCode(sourceOf(platform, b))}`;
-        return ok({ ...r, links, transcript: await transcriptOf(ctx, r), ...extra });
+        const transcript = await transcriptOf(ctx, r);
+        return ok({ ...r, links, transcript, no_text: transcript == null, ...extra });
       };
       for (const r of j.videos || []) {
         if (lower(r.title) === key) return withLinks(r);
