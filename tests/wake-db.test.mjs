@@ -149,6 +149,25 @@ test('смена исполнителя через план будит ново�
   } finally { t.restore(); }
 });
 
+test('план с тем же исполнителем (форма шлёт план целиком) не будит; смена исполнителя — будит только нового', { skip }, async () => {
+  const env = await freshEnv(), t = rig();
+  try {
+    const task = (await createNote(env, { board: 'admin', actor_id: 'director', text: 'Задача', kind: 'task', assignee: 'marketer', ...PLAN }, CLIENT('director'))).body.note;
+    await env.DB.prepare('DELETE FROM board_wakes').run();
+    let body = { actor_id: 'director', assignee: 'marketer', due: day(6) };
+    const same = await setPlan(env, task.id, body);
+    assert.equal(same.status, 200, same.body.error);
+    assert.deepEqual(same.body.changed, ['due']);
+    wakeAfter(t.ctx, env, { action: 'plan', body, result: same }); await t.settle();
+    assert.deepEqual(woken(t.calls), [], 'тот же исполнитель и новый срок — сигналов 0');
+    body = { actor_id: 'director', assignee: 'growth', due: day(6) };
+    const moved = await setPlan(env, task.id, body);
+    assert.equal(moved.status, 200, moved.body.error);
+    wakeAfter(t.ctx, env, { action: 'plan', body, result: moved }); await t.settle();
+    assert.deepEqual(woken(t.calls), ['grw000'], 'сменили исполнителя — один сигнал новому');
+  } finally { t.restore(); }
+});
+
 test('сухой режим и журнал: GET /api/wake без токенов; ручной запуск POST /api/wake/<роль>', { skip }, async () => {
   const env = await freshEnv({ WAKE_DRY_RUN: '1' }), t = rig();
   try {
