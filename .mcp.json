@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "daetotyoma": {
-      "type": "http",
-      "url": "https://daetotyoma.com/mcp"
-    }
-  }
-}
