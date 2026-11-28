@@ -52,7 +52,7 @@
 ## Воркер `daetotyoma-social` (фиды сетей)
 
 - Custom domain `social.daetotyoma.com`; binding KV `SOCIAL` → `daetotyoma-social` (токены, фиды, история — **не трогать**).
-- Кроны `0,10,20 3 * * *`, `*/5 15-20 * * 1,4`, `0 * * * *`. Аккаунт на платном плане Workers: до 1000 кронов на аккаунт, сейчас их
+- Кроны `0 3 * * *` (ночь одним запуском), `*/5 15-20 * * 1,4`, `0 * * * *`. Аккаунт на платном плане Workers: до 1000 кронов на аккаунт, сейчас их
   четыре (go 1 + social 3).
 - Переменные из `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`,
   `TELEGRAM_PAGES`. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `PINTEREST_APP_ID`,
