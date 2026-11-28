@@ -148,7 +148,7 @@ const modeOptions = MODES.map((m) => [m, `${MODE_NAMES[m]} (${MODE_SHORT[m]})`])
 /** Права словами: кому можно ставить задачи и кто принимает — вместо ярлыков вида. */
 const rightsLine = (r) => esc(RIGHTS[r.kind] || "");
 
-/** Общие поля карточки: отдел, фаза, кто делает, права галочками. Зона, метрика, расписание и метод — в промпте задачи, не на сайте (24.11.2026). */
+/** Общие поля карточки: отдел, фаза, кто делает, права галочками. Зона, метрика, расписание и метод — в брифе роли (briefBlock; решение 28.11.2026). */
 function roleFields(r = {}, { editing = false, departments = [] } = {}) {
   const mode = modeOf(r.kind ? r : { ...r, kind: "worker" });
   const fixedKind = r.kind === "ceo" || r.kind === "owner";
@@ -263,6 +263,18 @@ function skillsBlock(r, pool, base) {
 ${post(`${base}/team/${esc(r.id)}/skills`, `<div class="og-rights">${boxes}</div><p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-save" type="submit">Сохранить скиллы</button></div>`)}`;
 }
 
+/** Бриф роли (решение Тёмы 28.11.2026: инструкция рутины у всех ролей одна, своё роль берёт из брифа в catchup): зона, метрика,
+ *  расписание и особые правила текстом; правит только Тёма (команда team_brief), прежние версии — ниже под «Прежние версии».
+ *  brief — { brief, history } из команды role_brief (null — не получено). Форма уходит на POST /team/<id>/brief. */
+function briefBlock(r, data, base) {
+  const cur = data?.brief || null, hist = data?.history || [];
+  const meta = cur?.at ? `<p class="muted">${[...String(cur.text)].length} знаков · ${esc(cur.by || "—")}, ${esc(when(cur.at))}. Роль получает его в catchup каждого запуска.</p>`
+    : `<p class="muted">Брифа нет: роль работает только по задачам доски и просит бриф задачей Тёме.</p>`;
+  const form = post(`${base}/team/${esc(r.id)}/brief`, `<textarea name="text" rows="14" maxlength="12000" spellcheck="true" aria-label="Бриф роли ${esc(r.name)}" placeholder="ЗОНА — делаешь сам: …&#10;МЕТРИКА: …&#10;РАСПИСАНИЕ: …">${esc(cur?.text || "")}</textarea><p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-save" type="submit">Сохранить бриф</button></div>`);
+  const old = hist.length ? `<details class="og-bh"><summary>Прежние версии (${hist.length})</summary><ol class="og-oal">${hist.map((h) => `<li class="og-oa"><b>${esc(when(h.at))}</b> · ${esc(h.by || "—")} · ${h.chars} знаков<pre class="og-bt">${esc(h.text)}</pre></li>`).join("")}</ol></details>` : "";
+  return `<h3>Бриф роли</h3><p class="muted">Зона, метрика, расписание и особые правила — то, чем роль отличается от других; общие правила — в инструкции рутины и регламенте. Правит только Тёма, Стратег предлагает правку задачей.</p>${data === null ? '<p class="msg">Бриф не получен — обновите страницу.</p>' : `${meta}${form}${old}`}`;
+}
+
 export function rolePanel({ t, roles, base, id, wake = null, work = null, oauth = undefined }) {
   const departments = t?.departments || [];
   const r = roles.find((x) => x.id === id);
@@ -304,6 +316,7 @@ ${roleFields(r, { editing: true, departments })}
   const workHtml = r.state === "planned" || r.kind === "human" ? "" : workBlocks(r, work, { base, roles });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
 ${workHtml}${hireBox}<h3>Карточка</h3>${edit}
+${r.kind === "human" ? "" : briefBlock(r, work ? work.brief ?? null : null, base)}
 ${r.kind === "human" ? "" : skillsBlock(r, t?.skill_pool || [], base)}
 ${token}${wakeHtml}${oauth === undefined || r.state === "planned" || r.kind === "human" ? "" : oauthBlock({ grants: oauth, id: r.id, base })}
 ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}</div>` : ""}${fire}
@@ -324,7 +337,8 @@ export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", 
 /** Только содержимое карточки/найма — для окна скрипта (страница та же, берётся #og-panel). */
 export const orgPanelFor = { hire: hirePanel, role: rolePanel, dept: deptPanel };
 
-export const ORG_CSS = `.og-oal{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px}.og-oa{border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}.og-oa.off{opacity:.6}.og-oa form{margin-top:6px}
+export const ORG_CSS = `.og-panel textarea[name=text]{width:100%;box-sizing:border-box;min-height:12em;font:inherit;font-size:13px;line-height:1.45}.og-bh{margin:8px 0}.og-bh summary{cursor:pointer}.og-bt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 0 0;max-height:18em;overflow:auto}
+.og-oal{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px}.og-oa{border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}.og-oa.off{opacity:.6}.og-oa form{margin-top:6px}
 
 .og-wrap{margin:6px 0 14px}.og-scroll{overflow-x:auto;padding:4px 2px 10px}.og-bar{margin:6px 0 10px}
 .og-tree,.og-tree ul{list-style:none;margin:0;padding:0}.og-tree li{position:relative}

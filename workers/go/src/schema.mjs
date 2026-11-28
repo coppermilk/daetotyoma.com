@@ -9,6 +9,7 @@ import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, backfillTaskNo } from ".
 import { VERSIONS_SCHEMA } from "./versions.mjs";
 import { INBOX_SCHEMA } from "./inbox.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam } from "./team.mjs";
+import { BRIEF_SEED, BRIEF_SEED_AT, BRIEF_SEED_BY } from "./briefs-seed.mjs";
 import { WAKE_SCHEMA } from "./wake.mjs";
 import { AUTH_FAIL_SCHEMA } from "./gate.mjs";
 import { RETENTION_SCHEMA } from "./retention.mjs";
@@ -56,7 +57,7 @@ export function fingerprint(parts) {
   return `${h.toString(16).padStart(8, "0")}-${text.length}`;
 }
 /** Всё, что migrate() делает с таблицами: таблицы и индексы, поздние колонки, их индексы, правки данных. */
-export const SCHEMA_VERSION = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
+export const SCHEMA_VERSION = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, BRIEF_SEED]);
 const VERSION_KEY = "schema:version"; // строка таблицы meta (она создаётся в SCHEMA, traffic.mjs)
 
 const DUPLICATE_COLUMN = /duplicate column name/i;
@@ -92,6 +93,8 @@ export async function migrate(env) {
     for (const [table, columns] of Object.entries(LATE_COLUMNS)) for (const column of columns) await addColumn(env.DB, table, column);
     for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
     for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
+    // брифы ролей из инструкций их рутин (briefs-seed.mjs) — только тем, у кого брифа ещё нет; правленое Тёмой не трогается
+    for (const [id, text] of Object.entries(BRIEF_SEED)) await env.DB.prepare("UPDATE team_roles SET brief = ?1, brief_by = ?2, brief_at = ?3 WHERE id = ?4 AND brief IS NULL").bind(text, BRIEF_SEED_BY, BRIEF_SEED_AT, id).run();
     // последним: сорвалось на полпути — отпечатка нет, и следующий запуск начнёт заново
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(VERSION_KEY, SCHEMA_VERSION).run();
   }
