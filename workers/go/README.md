@@ -102,7 +102,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 **Профили.** `PROFILES` (`shared/site.mjs`, из полей `tiktok`, `telegram`, `youtube.url`, `instagram`, `pinterest`, `letterboxd` в
 `data/links.json`) дают имена `tiktok`, `telegram`, `youtube`, `instagram`, `pinterest`, `letterboxd`; ссылка заводится при первом
 переходе. Адрес профиля всегда из `PROFILES`: сменили его в `data/links.json` — при первом переходе после деплоя строка в базе
-переписывается на новый адрес (имя, заметка, дата и переходы те же, `create_link` руками не нужен). Публично — корень поддомена (`telegram.daetotyoma.com`, поддомены профилей — custom domains воркера). Сайт ведёт на соцсети
+переписывается на новый адрес (имя, заметка, дата и переходы те же, `create_link` руками не нужен; не удалась запись — переход всё равно на новый адрес, сбой в логе, строку перепишет следующий переход). Публично — корень поддомена (`telegram.daetotyoma.com`, поддомены профилей — custom domains воркера). Сайт ведёт на соцсети
 через них без хвостов (`src/lib/track.ts`, `referrerpolicy=no-referrer-when-downgrade`), страница сайта попадает в `campaign` по referrer.
 
 ## API

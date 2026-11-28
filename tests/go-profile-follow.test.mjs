@@ -55,3 +55,20 @@ test('адрес совпадает с PROFILES → строка не переп
   assert.equal((await visit(env, 'https://go.daetotyoma.com/revolut')).headers.get('location'), 'https://revolut.me/x');
   assert.deepEqual(writes, []);
 });
+
+test('запись в базу не удалась → всё равно 302 на адрес из PROFILES, а строку обновит следующий переход', { skip }, async () => {
+  const env = await envWithStaleProfile('pinterest', OLD);
+  env.DB.batch = async () => { throw new Error('D1_ERROR: database is locked'); };
+  const errors = [];
+  const realError = console.error;
+  console.error = (msg) => errors.push(String(msg));
+  try {
+    const res = await visit(env, 'https://pinterest.daetotyoma.com/');
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), new URL(PROFILES.pinterest).href);
+  } finally {
+    console.error = realError;
+  }
+  assert.ok(errors.some((e) => e.includes('pinterest') && e.includes('database is locked')), 'сбой записи в логе с именем и причиной');
+  assert.equal(env.DB.raw.prepare('SELECT url FROM links WHERE slug = ?').get('pinterest').url, OLD, 'строка не тронута');
+});

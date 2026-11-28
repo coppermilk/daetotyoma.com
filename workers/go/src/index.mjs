@@ -213,10 +213,16 @@ async function linkTarget(env, slug) {
   const stored = await getLink(env, slug);
   const want = profileUrl(slug);
   if (!stored || !want || stored === new URL(want).href) return stored;
-  const row = await env.DB.prepare("SELECT note FROM links WHERE slug = ?").bind(slug).first();
-  const r = await createLink(env, { url: want, slug, note: row?.note || `Профиль: ${slug}` });
-  if (r.error) throw new Error(`профиль ${slug}: не обновить адрес на ${want}: ${r.error}`);
-  return r.url;
+  // Человек уходит на верный профиль в любом случае: сбой записи — в лог, строку обновит следующий переход
+  const fail = logError(`профиль ${slug}: не обновить адрес на ${want}`);
+  try {
+    const row = await env.DB.prepare("SELECT note FROM links WHERE slug = ?").bind(slug).first();
+    const r = await createLink(env, { url: want, slug, note: row?.note || `Профиль: ${slug}` });
+    if (r.error) fail(r.error);
+  } catch (err) {
+    fail(err);
+  }
+  return want;
 }
 
 export async function redirect(request, env, ctx, slug) {
