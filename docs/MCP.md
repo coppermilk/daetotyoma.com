@@ -1,51 +1,77 @@
 # MCP для ИИ-маркетологов
 
 Решения Тёмы: «все инструменты аналитики должны быть доступны как MCP для ИИ-маркетологов» и «и MCP, и админка стучатся в один
-реестр команд, чтобы не делать две параллельные реализации». Сервер — `functions/mcp.js` в том же проекте Cloudflare Pages, что
-админка, адрес `https://daetotyoma.com/mcp`. Инструменты — `COMMANDS` из `functions/_lib/commands.mjs`, ресурсы — `RESOURCES`,
+реестр команд, чтобы не делать две параллельные реализации». Сервер — `functions/mcp.js` (вход) и `functions/_lib/mcp-server.mjs`
+(сервер на официальном SDK) в том же проекте Cloudflare Pages, что админка, адрес `https://daetotyoma.com/mcp`. Инструменты — `COMMANDS` из `functions/_lib/commands.mjs`, ресурсы — `RESOURCES`,
 промпты — `PROMPTS`. Добавил команду в реестр — она появилась и в админке (страница, `/admin/api/<команда>`), и у агентов.
 Этот документ и README воркеров — единственное описание; `/developers/` показывает их как есть, а таблицу реестра строит из кода при сборке.
 
 ## Транспорт
 
-Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, ответ `application/json`. Сессий (`Mcp-Session-Id`) и потока SSE
-нет, `GET /mcp` → 405. Уведомления → 202 без тела. CORS открыт: токен в заголовке, кук нет.
+Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, ответ `application/json`. Сессий (`Mcp-Session-Id`) нет,
+`GET /mcp` → 405. Уведомления → 202 без тела. CORS открыт: токен в заголовке, кук нет.
+
+**Протокол — официальный SDK.** Решение Тёмы «на основе гитхаба с MCP, чтобы всё было готовое»: протокол делает пакет
+`@modelcontextprotocol/server` (код репозитория `modelcontextprotocol/typescript-sdk`), версия закреплена точно в `package.json` и
+`package-lock.json`. Наш код — тонкая прослойка из двух частей:
+- `functions/mcp.js` — входная дверь: Origin, вход по токену, счётчик перебора, 401 с адресом входа и понятный отказ, если команда
+  есть, но роли недоступна (пауза, «только Тёме», право);
+- `functions/_lib/mcp-server.mjs` — сервер SDK на каждый запрос под вошедшего: инструменты по его праву, документы, промпты и скиллы
+  из реестра.
+
+Обновить SDK — сменить номер версии, `npm install`, `npm test` и проверка официальными клиентами (раздел «Подключение»).
 
 **Две эпохи протокола на одном адресе.** Решение Тёмы «сразу на последнюю версию» выполнено как сервер обеих эпох: только новая
-версия отрезала бы всех нынешних клиентов. Эпоху задаёт сам запрос (`functions/_lib/mcp-protocol.mjs`).
+версия отрезала бы всех нынешних клиентов. Эпоху задаёт сам запрос, разбирает её SDK.
 
 - **Новая — `2026-07-28`.** В `params._meta` есть `io.modelcontextprotocol/protocolVersion`.
-  - Рукопожатия нет. Сведения о сервере отдаёт `server/discover`: `supportedVersions` (все версии ниже), `capabilities` (`tools`,
-    `resources`, `prompts`) и `instructions` — та же инструкция, что `initialize` у старых клиентов.
-  - У результата есть `resultType: "complete"` и `_meta["io.modelcontextprotocol/serverInfo"]`.
-  - Подсказки кэша, `cacheScope` везде `"private"`: `server/discover` и `tools/list` — `ttlMs` 60 000 (список зависит от права и
-    паузы роли); `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list` — `ttlMs` 3 600 000.
-  - **Заголовки сверяются с телом.** `MCP-Protocol-Version` — с версией в `_meta`, `Mcp-Method` — с `method`. Для `tools/call`,
-    `prompts/get` и `resources/read` ещё `Mcp-Name` — с `params.name` / `params.uri`; значение `=?base64?…?=` раскодируется. Нет
-    заголовка или не совпал → `400` и `-32020`.
-  - Незнакомая версия → `400` и `-32022` с `data: { supported, requested }`. Нет
-    `_meta["io.modelcontextprotocol/clientCapabilities"]` → `400` и `-32602`. Пакет сообщений → `400`.
-  - Неизвестный метод → HTTP `404` и `-32601`; так же `initialize`, `ping` и `logging/setLevel`, которых в этой версии нет
-    (ответ называет, что вместо них). «Нет ресурса» → `-32602`.
+  - Рукопожатия нет. Сведения о сервере отдаёт `server/discover`:
+    - `supportedVersions` — только новые версии: старые договариваются через `initialize`;
+    - `capabilities` — `tools`, `resources`, `prompts` и расширение скиллов;
+    - `instructions` — та же инструкция, что `initialize` у старых клиентов.
+  - У результата есть `resultType: "complete"` и `_meta["io.modelcontextprotocol/serverInfo"]` с иконками сайта.
+  - Ответ — JSON; поток SSE включается, только если сервер шлёт что-то до результата.
+  - Подсказки кэша, `cacheScope` везде `"private"`:
+    - `server/discover` и `tools/list` — `ttlMs` 60 000: список зависит от права и паузы роли;
+    - `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`, скиллы — `ttlMs` 3 600 000.
+  - **Заголовки сверяются с телом.**
+    - `MCP-Protocol-Version` — с версией в `_meta`, `Mcp-Method` — с `method`.
+    - Для `tools/call`, `prompts/get` и `resources/read` ещё `Mcp-Name` — с `params.name` / `params.uri`; значение `=?base64?…?=`
+      раскодируется.
+    - Нет заголовка или не совпал → `400` и `-32020`.
+  - **Ошибки:**
+    - незнакомая версия → `400` и `-32022` с `data: { supported, requested }`;
+    - нет `_meta["io.modelcontextprotocol/clientCapabilities"]` → `400` и `-32602`;
+    - пакет сообщений → `400`;
+    - неизвестный метод → HTTP `404` и `-32601`; так же `initialize`, `ping` и `logging/setLevel`, которых в этой версии нет.
 - **Старая — `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`.** Без `_meta`-версии.
-  - `initialize` договаривается о версии: незнакомая → `2025-11-25`. `ping` работает, пакеты принимаются, «нет ресурса» → `-32002`.
-  - Ответы без `resultType` и подсказок кэша.
-  - Заголовок `MCP-Protocol-Version` с незнакомой версией → `400` и `-32022`. Заголовок `2026-07-28` без `_meta` → `400` и `-32020`.
+  - `initialize` договаривается о версии: незнакомая → `2025-11-25`. `ping` работает, пакеты принимаются.
+  - Ответы — JSON, как до SDK, без `resultType` и подсказок кэша.
+  - Транспорт SDK требует `Accept: application/json, text/event-stream`. Дверь дописывает его сама: агенты рутин ходят curl'ом
+    без `Accept`, и ответ им всё равно JSON.
+  - Заголовок `MCP-Protocol-Version` с незнакомой версией → `400` со списком версий в тексте. Заголовок `2026-07-28` без `_meta` →
+    `400` и `-32602`.
+- **«Нет ресурса»** → `-32602` в обеих эпохах. Это код 2026-07-28; старый код `-32002` клиенты принимают как запасной.
 - **Origin.** Пустой (серверные клиенты), `https://…` и `http://localhost` / `127.0.0.1` — можно; `null` и прочее — `403`. Вход
   только по Bearer без кук, так что подмена адреса (DNS-rebinding) публичному серверу не грозит. Правило закрывает требование
   спецификации, не мешая браузерным клиентам.
 - **Чего нет и почему:**
-  - `subscriptions/listen` — списки не меняются на лету, `listChanged` не объявлен;
-  - вопросы посреди работы (MRTR, elicitation) — роли работают без человека, канал к Тёме — доска;
-  - логирование — устарело в 2026-07-28;
-  - расширение задач (`io.modelcontextprotocol/tasks`) — пока команды укладываются в 25 секунд воркеров.
+  - **событий об изменении списков нет.** SDK объявляет `listChanged` и обслуживает `subscriptions/listen`, но инструменты,
+    документы и скиллы меняются только с деплоем;
+  - **вопросов посреди работы (MRTR, elicitation) нет** — ни одна команда их пока не задаёт;
+  - **логирования нет** — оно устарело в 2026-07-28;
+  - **расширения задач (`io.modelcontextprotocol/tasks`) нет** — пока команды укладываются в 25 секунд воркеров.
 - **«initialize» в инструкциях роли** (`MCP_INSTRUCTIONS`, шаблон промпта) значит «подключение». У новых клиентов инструкция
   приходит из `server/discover`, порядок старта тот же.
 - **Как отказаться от старой эпохи.** Когда SDK по умолчанию перейдут на новую версию, а Claude Code и claude.ai начнут слать
-  `_meta`, старую эпоху убирает одна правка в `mcp-protocol.mjs` (`LEGACY`) и тесты `tests/mcp-protocol.test.mjs`.
+  `_meta`, старую эпоху убирает одна правка в `serve` (`functions/_lib/mcp-server.mjs`: все запросы — в `createMcpHandler` с
+  `legacy: "reject"`) и тесты `tests/mcp-protocol.test.mjs`.
 
-Методы: `server/discover` (новая эпоха), `initialize` и `ping` (старая), `tools/list`, `tools/call`, `resources/list`,
-`resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get`, `skills/list`, `skills/get` (расширение скиллов, ниже).
+Методы:
+- `server/discover` — новая эпоха;
+- `initialize` и `ping` — старая;
+- в обеих: `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`,
+  `prompts/get`, `skills/list`, `skills/get` (расширение скиллов, ниже).
 
 `tools/call`:
 - `content[0].text` — резюме команды (если есть) и JSON ответа;
@@ -175,7 +201,9 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
   - **Правка доктрины** — правка `skills/<имя>/SKILL.md` через PR; роль получит новый текст со следующей сборкой (хеш в записи
     сменится). Копия в аккаунте Claude — личная копия Тёмы, роли её не читают.
 - **Адреса** — `skill://<имя>/SKILL.md` и `skill://<имя>/references/<ключ>.md`, читаются через `resources/read`. В `resources/list` их нет:
-  там те же документы под своими адресами.
+  там те же документы под своими адресами. В `resources/templates/list` — шаблон `skill://{+path}`: так адреса объявляет расширение SDK.
+- **Кто отдаёт.** Расширение скиллов SDK (`SkillsExtension`) с нашим источником `skillSource` (`functions/_lib/mcp-server.mjs`):
+  записи и файлы собирает `functions/_lib/skills.mjs`, изоляция по роли — там же, SDK отдаёт только то, что видит вызывающий.
 - **`skills/list`** — записи: `uri`, `frontmatter` (`name`, `description`) и полный список файлов с `digest` (`sha256:` от байтов
   UTF-8) и `size` (в байтах). Клиент сверяет их при чтении, поэтому смену текста видит сам, без `rules_hash`.
   **`skills/get { uri }`** — одна запись; неизвестный скилл → `-32602`.

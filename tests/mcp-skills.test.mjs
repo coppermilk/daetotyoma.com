@@ -1,4 +1,4 @@
-// Скиллы MCP (расширение io.modelcontextprotocol/skills; functions/_lib/skills.mjs, functions/mcp.js; решение Тёмы 28.11.2026
+// Скиллы MCP (расширение io.modelcontextprotocol/skills; functions/_lib/skills.mjs, functions/_lib/mcp-server.mjs; решение Тёмы 28.11.2026
 // «реализуй современный MCP»): список SKILLS из реестра, записи с хешами и размерами, чтение файлов, skills/get, обе эпохи протокола.
 // Запуск: npm test.
 import { test, beforeEach } from 'node:test';
@@ -119,7 +119,8 @@ test('skills/get: известный — та же запись, что в сп�
   assert.equal((await modern('skills/get', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32602);
   assert.equal((await legacy('skills/get', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32602);
   assert.equal((await modern('resources/read', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32602);
-  assert.equal((await legacy('resources/read', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32002);
+  // файлы скиллов отдаёт расширение SDK: «нет такого» — -32602 и в старой эпохе (общие ресурсы там — -32002, клиенты принимают оба)
+  assert.equal((await legacy('resources/read', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32602);
 });
 
 test('расширение объявлено в обеих эпохах: server/discover и initialize; старая эпоха отдаёт тот же список без полей кэша', async () => {
@@ -166,7 +167,7 @@ test('изоляция по роли: скилл роли видит она и �
   for (const [method, params] of [['skills/get', { uri }], ['resources/read', { uri }]]) {
     assert.equal((await modern(method, params)).body.error.code, -32602, `чужой ${method} — как несуществующий`);
   }
-  assert.equal((await legacy('resources/read', { uri })).body.error.code, -32002);
+  assert.equal((await legacy('resources/read', { uri })).body.error.code, -32602);
   const owner = visibleSkills(await buildSkills(docs, roleSkills), OWNER).entries.map((s) => s.frontmatter.name);
   assert.deepEqual(owner, SKILLS.map((s) => s.name), 'Тёма видит все');
 });

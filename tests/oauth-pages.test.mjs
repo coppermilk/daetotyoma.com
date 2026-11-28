@@ -168,7 +168,7 @@ test('/mcp: без токена — 401 с resource_metadata; владелец �
   const owner = await fullLogin('admin');
   const ownerTools = (await (await rpc(owner.tokens.access_token, 'tools/list')).json()).result.tools.map((t) => t.name);
   for (const n of ['team_hire', 'delete_link', 'oauth_grants', 'oauth_revoke', 'board_post', 'overview']) assert.ok(ownerTools.includes(n), n);
-  const init = await (await rpc(owner.tokens.access_token, 'initialize', { protocolVersion: '2025-06-18' })).json();
+  const init = await (await rpc(owner.tokens.access_token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })).json();
   assert.match(init.result.instructions, /от имени Тёмы — владельца/);
   const lead = await fullLogin('site-lead');
   const leadTools = (await (await rpc(lead.tokens.access_token, 'tools/list')).json()).result.tools.map((t) => t.name);
