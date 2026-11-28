@@ -67,7 +67,7 @@ export function classify(body, headers) {
 }
 
 /** Подсказки кэша (CacheableResult): ответы под токеном — private; список инструментов зависит от права и паузы роли — минута. */
-const TTL = { "server/discover": 60_000, "tools/list": 60_000, "resources/list": 3_600_000, "resources/templates/list": 3_600_000, "prompts/list": 3_600_000, "resources/read": 3_600_000 };
+const TTL = { "server/discover": 60_000, "tools/list": 60_000, "resources/list": 3_600_000, "resources/templates/list": 3_600_000, "prompts/list": 3_600_000, "resources/read": 3_600_000, "skills/list": 3_600_000, "skills/get": 3_600_000 };
 export const cacheHints = (method) => (method in TTL ? { ttlMs: TTL[method], cacheScope: "private" } : {});
 
 /** Результат новой эпохи: resultType, кто ответил (serverInfo в _meta) и подсказки кэша. */
@@ -75,8 +75,11 @@ export function stamp(result, method) {
   return { ...result, resultType: "complete", _meta: { ...(result._meta || {}), [`${KEY}serverInfo`]: SERVER }, ...cacheHints(method) };
 }
 
-/** server/discover: версии, возможности (списки не меняются на лету — без listChanged и subscribe) и инструкция для модели. */
-export const discoverResult = (instructions) => ({ supportedVersions: SUPPORTED, capabilities: { tools: {}, resources: {}, prompts: {} }, instructions });
+/** Расширения сервера: скиллы (functions/_lib/skills.mjs) без resources/directory/read — файлы скилла перечислены в его записи. */
+export const EXTENSIONS = { "io.modelcontextprotocol/skills": {} };
+
+/** server/discover: версии, возможности (списки не меняются на лету — без listChanged и subscribe), расширения и инструкция для модели. */
+export const discoverResult = (instructions) => ({ supportedVersions: SUPPORTED, capabilities: { tools: {}, resources: {}, prompts: {}, extensions: EXTENSIONS }, instructions });
 
 /** Методы, которых в 2026-07-28 нет: ответ называет, что вместо них. */
 export const GONE = {

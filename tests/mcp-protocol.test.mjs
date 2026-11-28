@@ -95,7 +95,7 @@ test('server/discover: версии, возможности, инструкци�
   assert.equal(r.status, 200);
   const d = r.body.result;
   assert.deepEqual(d.supportedVersions, SUPPORTED);
-  assert.deepEqual(d.capabilities, { tools: {}, resources: {}, prompts: {} });
+  assert.deepEqual(d.capabilities, { tools: {}, resources: {}, prompts: {}, extensions: { 'io.modelcontextprotocol/skills': {} } });
   assert.match(d.instructions, /Ваша роль — «Аналитик»/);
   assert.deepEqual([d.resultType, d.ttlMs, d.cacheScope], ['complete', 60_000, 'private']);
   assert.equal(d._meta['io.modelcontextprotocol/serverInfo'].name, 'daetotyoma');
