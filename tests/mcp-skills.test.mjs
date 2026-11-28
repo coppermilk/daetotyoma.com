@@ -4,12 +4,18 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import { migratedEnv } from './setup/d1.mjs';
 import { handleTeam, tokenHash } from '../workers/go/src/team.mjs';
 import { onRequest as mcp } from '../functions/mcp.js';
 import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { SKILLS, RESOURCES, PROMPTS } from '../functions/_lib/commands.mjs';
-import { NAME_RE, DESCRIPTION_MAX, SKILLS_EXTENSION, buildSkills } from '../functions/_lib/skills.mjs';
+import { NAME_RE, DESCRIPTION_MAX, SKILLS_EXTENSION, buildSkills, visibleSkills, parseFrontmatter, skillsHint } from '../functions/_lib/skills.mjs';
+import { OWNER } from '../functions/_lib/mcp-tokens.mjs';
+
+const OPEN = SKILLS.filter((s) => !s.for).map((s) => s.name);
+/** Скиллы ролей из skills/ — так, как их кладёт сборка (src/pages/admin/skills.json.ts). */
+const roleSkills = { generated_at: 'r1', skills: Object.fromEntries(SKILLS.filter((s) => s.file).map((s) => [s.name, { file: s.file, text: fs.readFileSync(new URL(`../${s.file}`, import.meta.url), 'utf8') }])) };
 
 const ORIGIN = 'https://daetotyoma.com';
 const GO = 'https://go.test';
@@ -31,23 +37,24 @@ beforeEach(async () => {
   goEnv.DASHBOARD_PASSWORD = 'pw';
   const at = new Date().toISOString();
   await goEnv.DB.prepare("INSERT INTO team_roles (id, name, kind, state, token_hash, created_at, updated_at) VALUES ('analyst', 'Аналитик', 'worker', 'active', ?1, ?2, ?2)").bind(await tokenHash('dt_analyst'), at).run();
+  await goEnv.DB.prepare("INSERT INTO team_roles (id, name, kind, state, token_hash, created_at, updated_at) VALUES ('strateg', 'Стратег-CEO', 'ceo', 'active', ?1, ?2, ?2)").bind(await tokenHash('dt_strateg'), at).run();
   docs = { generated_at: `t-${Math.random()}`, docs: Object.fromEntries(RESOURCES.map((r) => [r.key, { text: `# ${r.title}\n\nТекст «${r.key}» — ёжик.\n` }])) };
   env = {
     DASHBOARD_PASSWORD: 'pw', GO_URL: GO,
     ADMIN_KV: { get: async () => null, put: async () => {} },
-    ASSETS: { fetch: async () => new Response(JSON.stringify(docs), { headers: { 'Content-Type': 'application/json' } }) },
+    ASSETS: { fetch: async (u) => new Response(JSON.stringify(new URL(String(u.url ?? u)).pathname === '/admin/skills.json' ? roleSkills : docs), { headers: { 'Content-Type': 'application/json' } }) },
   };
   forgetRoles();
 });
 
-async function modern(method, params = {}) {
+async function modern(method, params = {}, token = 'dt_analyst') {
   const name = method === 'resources/read' ? params.uri : params.name;
-  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer dt_analyst', 'MCP-Protocol-Version': V, 'Mcp-Method': method, ...(name ? { 'Mcp-Name': name } : {}) };
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'MCP-Protocol-Version': V, 'Mcp-Method': method, ...(name ? { 'Mcp-Name': name } : {}) };
   const res = await mcp({ request: new Request(`${ORIGIN}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { ...params, _meta: META } }) }), env });
   return { status: res.status, body: await res.json() };
 }
-async function legacy(method, params = {}) {
-  const res = await mcp({ request: new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer dt_analyst' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), env });
+async function legacy(method, params = {}, token = 'dt_analyst') {
+  const res = await mcp({ request: new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), env });
   return { status: res.status, body: await res.json() };
 }
 const sha = (text) => `sha256:${createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex')}`;
@@ -62,7 +69,8 @@ test('реестр SKILLS: имена по Agent Skills, без повторов
   assert.equal(new Set(SKILLS.map((s) => s.name)).size, SKILLS.length);
   for (const s of SKILLS) {
     assert.match(s.name, NAME_RE, s.name);
-    assert.ok(!!s.prompt !== !!s.resource, `${s.name}: источник — промпт или ресурс, один`);
+    assert.equal([s.prompt, s.resource, s.file].filter(Boolean).length, 1, `${s.name}: источник — промпт, ресурс или файл, один`);
+    if (s.file) continue; // файлы skills/ проверяет следующий тест
     const src = s.prompt ? PROMPTS.find((p) => p.name === s.prompt) : RESOURCES.find((r) => r.key === s.resource);
     assert.ok(src, `${s.name}: нет источника`);
     assert.ok(src.description.length <= DESCRIPTION_MAX, `${s.name}: описание длиннее ${DESCRIPTION_MAX}`);
@@ -75,7 +83,8 @@ test('skills/list (новая эпоха): записи с фронтматте�
   assert.equal(r.status, 200);
   const { skills, resultType, ttlMs, cacheScope } = r.body.result;
   assert.deepEqual([resultType, ttlMs, cacheScope], ['complete', 3_600_000, 'private']);
-  assert.deepEqual(skills.map((s) => s.frontmatter.name), SKILLS.map((s) => s.name));
+  assert.deepEqual(skills.map((s) => s.frontmatter.name), OPEN, 'роль без своих скиллов видит только общие');
+  assert.ok(skills.every((s) => !('for' in s)), 'кому виден скилл — наружу не уходит');
   for (const s of skills) {
     assert.equal(s.uri, `skill://${s.frontmatter.name}/SKILL.md`, 'последний сегмент пути — имя скилла');
     assert.equal(s.resources[0].uri, s.uri, 'SKILL.md — в списке файлов');
@@ -121,13 +130,54 @@ test('расширение объявлено в обеих эпохах: server
   assert.deepEqual(init.capabilities.extensions, { [SKILLS_EXTENSION]: {} });
   const old = (await legacy('skills/list')).body.result;
   assert.equal(old.ttlMs, undefined);
-  assert.equal(old.skills.length, SKILLS.length);
+  assert.equal(old.skills.length, OPEN.length);
 });
 
 test('ограничения спецификации: не больше 512 файлов и 16 МиБ на скилл', async () => {
-  const { entries } = await buildSkills(docs);
+  const { entries } = await buildSkills(docs, roleSkills);
   for (const s of entries) {
     assert.ok(s.resources.length <= 512);
     assert.ok(s.resources.reduce((a, f) => a + f.size, 0) <= 16 * 1024 * 1024);
   }
+});
+
+test('скиллы ролей в skills/: SKILL.md с фронтматтером name и description, имя — как папка и запись реестра, кому — роли', () => {
+  const files = SKILLS.filter((s) => s.file);
+  assert.ok(files.length >= 6);
+  for (const s of files) {
+    assert.equal(s.file, `skills/${s.name}/SKILL.md`, `${s.name}: файл — skills/<имя>/SKILL.md`);
+    const fm = parseFrontmatter(roleSkills.skills[s.name].text);
+    assert.ok(fm, `${s.file}: фронтматтер — строки «ключ: значение», значение в двойных кавычках JSON`);
+    assert.equal(fm.name, s.name);
+    assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: описание`);
+    assert.ok(Array.isArray(s.for) && s.for.length && s.for.every((id) => /^[a-z][a-z0-9_-]{1,31}$/.test(id)), `${s.name}: for — id ролей`);
+  }
+});
+
+test('изоляция по роли: скилл роли видит она и Тёма; другой роли он не виден ни в списке, ни в get, ни в чтении', async () => {
+  const mine = (await modern('skills/list', {}, 'dt_strateg')).body.result.skills.map((s) => s.frontmatter.name);
+  assert.deepEqual(mine, [...OPEN, 'tinkov-management'], 'Стратегу — общие и Тинькова, чужих доктрин нет');
+  const uri = 'skill://tinkov-management/SKILL.md';
+  const read = await modern('resources/read', { uri }, 'dt_strateg');
+  const entry = (await modern('skills/get', { uri }, 'dt_strateg')).body.result.skill;
+  assert.equal(entry.resources[0].digest, sha(read.body.result.contents[0].text), 'хеш — от текста файла как есть');
+  assert.equal(read.body.result.contents[0].text, roleSkills.skills['tinkov-management'].text);
+  assert.deepEqual(entry.frontmatter, parseFrontmatter(roleSkills.skills['tinkov-management'].text));
+  for (const [method, params] of [['skills/get', { uri }], ['resources/read', { uri }]]) {
+    assert.equal((await modern(method, params)).body.error.code, -32602, `чужой ${method} — как несуществующий`);
+  }
+  assert.equal((await legacy('resources/read', { uri })).body.error.code, -32002);
+  const owner = visibleSkills(await buildSkills(docs, roleSkills), OWNER).entries.map((s) => s.frontmatter.name);
+  assert.deepEqual(owner, SKILLS.map((s) => s.name), 'Тёма видит все');
+});
+
+test('инструкция сервера: роли — её скиллы и правило не грузить скиллы аккаунта; Тёме — все, без правила', async () => {
+  const strateg = (await modern('server/discover', {}, 'dt_strateg')).body.result.instructions;
+  assert.match(strateg, /Скилл твоей роли: tinkov-management\./);
+  assert.match(strateg, /anthropic-skills.*не загружай/);
+  const analyst = (await modern('server/discover')).body.result.instructions;
+  assert.ok(!analyst.includes('tinkov-management'), 'чужой скилл в инструкции не назван');
+  assert.match(analyst, /не загружай/);
+  const owner = skillsHint(OWNER);
+  assert.ok(owner.includes('mitnick-privacy') && !owner.includes('не загружай'));
 });

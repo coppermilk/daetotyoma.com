@@ -83,9 +83,9 @@ test('зеркала документов: /developers/, «Регламент» 
 
 test('«Все документы» — действительно все: каждый markdown репозитория попадает в зеркало', () => {
   const lib = read('src/lib/docs.ts');
-  const patterns = ['../../docs/*.md', '../../workers/*/README.md', '../../AGENTS.md', '../../README.md'];
+  const patterns = ['../../docs/*.md', '../../workers/*/README.md', '../../AGENTS.md', '../../README.md', '../../skills/*/SKILL.md'];
   for (const p of patterns) assert.ok(lib.includes(`'${p}'`), `зеркало берёт ${p}`);
-  const covered = (f) => /^docs\/[^/]+\.md$/.test(f) || /^workers\/[^/]+\/README\.md$/.test(f) || f === 'AGENTS.md' || f === 'README.md';
+  const covered = (f) => /^docs\/[^/]+\.md$/.test(f) || /^workers\/[^/]+\/README\.md$/.test(f) || /^skills\/[^/]+\/SKILL\.md$/.test(f) || f === 'AGENTS.md' || f === 'README.md';
   const skip = new Set(['node_modules', 'dist', '.astro', '.git', '.wrangler']);
   const walk = (dir) => fs.readdirSync(new URL(dir || './', root), { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? (skip.has(e.name) ? [] : walk(`${dir}${e.name}/`)) : e.name.endsWith('.md') ? [`${dir}${e.name}`] : []);

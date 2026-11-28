@@ -93,6 +93,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 | `functions/` | админка: роутер `admin/[[path]].js`, рендереры и реестр `_lib/`; «Команда» — `_lib/board*.mjs` + `_lib/team.mjs` (корзины таймлайна и задачи Тёме для `team`/MCP, цифры роли, токен) + `_lib/org.mjs` (граф штата; скрипты `public/admin/board.js` и `staff.js`, дерево и правила подчинения — `shared/org.mjs`; `docs/BOARD.md`, регламент `docs/TEAM.md`), роль по токену `_lib/mcp-tokens.mjs`; `mcp.js`; `index.js` + `links/index.js` (link.daetotyoma.com) |
 | `workers/social/` | фиды сетей, токены, кроны, Telegram без входа, инсайты Instagram, история подписчиков |
 | `workers/go/` | короткие ссылки, события маячка, архив посещаемости, доска команды и роли с токенами (`board.mjs`, `team.mjs`: цепочка, пауза, найм), будильник ролей (`wake.mjs`), версии проектов (`versions.mjs`) |
+| `skills/` | скиллы ролей: `<имя>/SKILL.md` — доктрины, которые MCP отдаёт только ролям из `for` в `SKILLS` реестра (`docs/MCP.md`, «Скиллы»); единственный источник, в инструкции рутин не вклеиваются |
 | `tests/` | склейка на снимке фидов, разбор Telegram, доска и команда (цепочка, найм, таймлайн), будильник (`wake*.test.mjs`), документы для `/developers/` и MCP, истина (`truth.test.mjs`: формулы и запрет цифр мимо `truth`); `docs/` — документация (ниже) |
 
 ## Команды

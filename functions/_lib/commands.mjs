@@ -1008,6 +1008,9 @@ export const PROMPTS = [
  * промпты и ресурсы, в виде скиллов — агент видит название и описание и подгружает текст, только когда он нужен. Новых текстов здесь
  * нет: SKILL.md = фронтматтер (name — имя скилла, description — описание промпта или ресурса) + текст промпта или документа;
  * refs — справочники references/<ключ>.md из RESOURCES. Файлы собирает functions/_lib/skills.mjs, отдаёт functions/mcp.js.
+ * Скиллы ролей (решение Тёмы 28.11.2026 «изоляция скиллов по роли, сразу два варианта»): file — SKILL.md из папки skills/ репозитория
+ * как есть (доктрины, раньше вклеенные целиком в инструкции рутин), for — id ролей, которым сервер его отдаёт; остальным он не виден
+ * ни в skills/list, ни в skills/get, ни в resources/read. Тёма (владелец) видит все. Без for — скилл общий.
  */
 export const SKILLS = [
   { name: "weekly-report", prompt: "weekly_report", refs: ["analytics"] },
@@ -1016,6 +1019,12 @@ export const SKILLS = [
   { name: "live-text", resource: "live-text" },
   { name: "tg-emoji", resource: "tg-emoji" },
   { name: "team-rules", resource: "team" },
+  { name: "tinkov-management", file: "skills/tinkov-management/SKILL.md", for: ["strateg"] },
+  { name: "clean-code-martin", file: "skills/clean-code-martin/SKILL.md", for: ["architect"] },
+  { name: "mitnick-privacy", file: "skills/mitnick-privacy/SKILL.md", for: ["site-security"] },
+  { name: "audience-hound", file: "skills/audience-hound/SKILL.md", for: ["channel-scout"] },
+  { name: "bernays-audience-head", file: "skills/bernays-audience-head/SKILL.md", for: ["audience-head"] },
+  { name: "call-saul-lawyer", file: "skills/call-saul-lawyer/SKILL.md", for: ["lawyer"] },
 ];
 
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
