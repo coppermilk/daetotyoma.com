@@ -113,6 +113,10 @@ export function acceptorOf(byId, task) {
   return "admin";
 }
 
+/** До какого времени роль уже прочитала доску: «прочитано до» (read_until — catchup, после которого роль действовала; catchup.mjs).
+ *  Копилка и «отложено» не старше этой отметки — уже показаны ей в catchup и сигналом не повторяются (№252: пустые запуски). */
+export const readAt = (role) => (role?.read_until ? Date.parse(role.read_until) || 0 : 0);
+
 /** Задача ещё не началась: у неё есть начало работы (start) позже сегодняшнего дня по Вене. */
 export const notStarted = (t, today) => t?.kind === "task" && !!t.start && t.start > today;
 
@@ -244,9 +248,10 @@ async function wakeRole(env, role, evs, o) {
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
   // Копилка: событие без решения роли пишется строкой «held» и уходит указателем со следующим её запуском, сам запуск не ставит.
-  // Туда же — события, которые сейчас отложены (пауза, тихие часы, потолок): сигнал «отложено» потом придёт с ними, а не пустым (№151)
-  const last = await store.lastSent(role);
-  const heldRows = await store.heldSince(role, last);
+  // Туда же — события, которые сейчас отложены (пауза, тихие часы, потолок): сигнал «отложено» потом придёт с ними, а не пустым (№151).
+  // Копилка берётся с последнего сигнала или с «прочитано до», что позже: прочитанное в catchup второй раз не приходит (№252)
+  const last = await store.lastSent(role), heldFrom = Math.max(last, readAt(r));
+  const heldRows = await store.heldSince(role, heldFrom);
   const inHeld = new Set(heldRows.map((x) => `${x.event}|${x.note_id ?? null}`));
   const keep = async (list, detail) => {
     for (const e of list) {
@@ -260,13 +265,15 @@ async function wakeRole(env, role, evs, o) {
   await keep(hold, "копилка");
   const due = evs.filter((e) => !hold.includes(e));
   if (!due.length) return { role, state: "held", detail: `в копилке до следующего запуска: ${hold.length}` };
-  const held = hold.length ? await store.heldSince(role, last) : heldRows; // с только что положенным в копилку
+  const held = hold.length ? await store.heldSince(role, heldFrom) : heldRows; // с только что положенным в копилку
   const nos = await store.taskNos(held.map((x) => x.note_id));
   const kept = held.map((x) => ({ role, event: x.event, note: x.note_id, ...(nos.get(x.note_id) ? { no: nos.get(x.note_id) } : {}), at: x.at, from: null, urgent: false }));
   // свежие события важнее строк копилки (у них есть from и urgent); «отложено» без адреса не нужно, когда есть сами события
   const fresh = due.map((e) => ({ ...e, at: e.at ?? now }));
   let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}`, e])).values()];
   if (all.some((e) => e.event !== "deferred")) all = all.filter((e) => e.event !== "deferred");
+  // дожим «отложено», а роль после последнего сигнала сама прочитала доску (запуск по расписанию, вручную) и непрочитанного нет — будить не с чем
+  else if (!manual && readAt(r) > last) return { role, state: "skipped", detail: "отложенное роль уже прочитала (catchup)" };
   const top = [...all].sort((a, b) => rank(a.event) - rank(b.event))[0];
   const summary = all.map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`).join(", ").slice(0, 160);
   const row = (state, detail) => ({ role, event: top.event, note_id: top.note ?? null, at: now, state, detail: `${detail}: ${summary}`.slice(0, 220) });
@@ -380,7 +387,8 @@ export async function sweep(env, o = {}) {
     }
     // отложенное: после последнего удачного запуска роль так и не получила сигнал — дожать (пауза и потолки проверит dispatch)
     const pending = await store.pendingSince(now - 2 * DAY), sent = await store.lastSentAll(now - 2 * DAY);
-    for (const [role, t] of pending) if (!(sent.get(role) > t) && !events.some((e) => e.role === role)) events.push({ role, event: "deferred", note: null, from: null, urgent: false });
+    // …и не прочитала сама после того, как его отложили (read_until): иначе запуск пустой (№252)
+    for (const [role, t] of pending) if (!(sent.get(role) > t) && !(readAt(byId.get(role)) >= t) && !events.some((e) => e.role === role)) events.push({ role, event: "deferred", note: null, from: null, urgent: false });
     await store.prune(now - POLICY.keepMs);
     return await dispatch(env, events, { ...o, store, roles, byId, now });
   } catch (err) { return [{ state: "error", detail: String(err?.message || err).slice(0, 120) }]; }
