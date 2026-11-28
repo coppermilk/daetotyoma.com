@@ -386,3 +386,37 @@ test('sweep: в день начала работы будит исполните
   const early = await sweep(quiet, { store: memoryStore(), fetchFn: fakeFetch(), now: Date.parse('2026-11-27T23:30:00Z'), roles: [...roles.values()], tasks: tasks.slice(0, 1) });
   assert.deepEqual(early.map((r) => r.state), ['deferred'], 'полночь по Вене: день начала настал, но тихие часы — сигнал ждёт утра');
 });
+
+// ---------- №252: прочитанное роль не будит второй раз (read_until — «прочитано до» после catchup, catchup.mjs) ----------
+const readBy = (id, iso) => { const m = new Map(roles); m.set(id, { ...roles.get(id), read_until: iso }); return m; };
+
+test('sweep: «отложено» старше «прочитано до» роли не дожимается — роль уже видела его в catchup; новее — дожимается', async () => {
+  const now = Date.parse('2026-11-24T10:00:00Z'), deferredAt = now - 3_600_000;
+  const stale = () => { const st = memoryStore(); st.rows.push({ role: 'dev', event: 'reply', note_id: 9, at: deferredAt, state: 'held' }, { role: 'dev', event: 'reply', note_id: 9, at: deferredAt, state: 'deferred' }); return st; };
+  const go = (byId) => { const f = fakeFetch(); return sweep(env(), { store: stale(), fetchFn: f, now, roles: [...byId.values()], tasks: [] }).then((r) => ({ r, calls: f.calls.length })); };
+  const read = await go(readBy('dev', new Date(deferredAt + 60_000).toISOString()));
+  assert.deepEqual(read.r, []); assert.equal(read.calls, 0, 'прочитал после отложенного — запуска нет');
+  const unread = await go(readBy('dev', new Date(deferredAt - 60_000).toISOString()));
+  assert.deepEqual(unread.r.map((x) => x.state), ['sent'], 'читал до — отложенное не потеряно');
+});
+
+test('dispatch: копилка не старше «прочитано до» в сигнал не идёт; новая — идёт; дожим без непрочитанного — пропуск', async () => {
+  const now = Date.parse('2026-11-24T10:00:00Z'), store = memoryStore(), f = fakeFetch();
+  await run([E('dev', 'reply', { note: 20, hold: true })], { fetchFn: f, store, now });
+  await run([E('dev', 'mention', { note: 21, hold: true })], { fetchFn: f, store, now: now + 2 * 60_000 });
+  const byId = readBy('dev', new Date(now + 60_000).toISOString()); // catchup между #20 и #21, потом действие
+  await dispatch(env(), [E('dev', 'task_assigned', { note: 30 })], { store, fetchFn: f, byId, now: now + 5 * 60_000 });
+  const text = JSON.parse(f.calls[0].init.body).text;
+  assert.match(text, /#30/); assert.match(text, /#21/);
+  assert.doesNotMatch(text, /#20/, 'прочитанное в catchup второй раз не приходит');
+  // роль сама прочитала доску после сигнала, а обход дожимает «отложено» — будить не с чем
+  const later = now + 5 * 60_000 + POLICY.cooldownMs.default + 1;
+  const res = await dispatch(env(), [{ role: 'dev', event: 'deferred', note: null, from: null, urgent: false }], { store, fetchFn: f, byId: readBy('dev', new Date(later - 1000).toISOString()), now: later });
+  assert.equal(res[0].state, 'skipped'); assert.equal(f.calls.length, 1);
+});
+
+test('№252 не трогает «ответ исполнителю задачи будит сразу»: свежий reply уходит, даже если роль только что читала доску', async () => {
+  const now = Date.parse('2026-11-24T10:00:00Z'), f = fakeFetch();
+  const res = await dispatch(env(), [E('dev', 'reply', { note: 7 })], { store: memoryStore(), fetchFn: f, byId: readBy('dev', new Date(now - 20 * 60_000).toISOString()), now });
+  assert.equal(res[0].state, 'sent'); assert.equal(f.calls.length, 1);
+});

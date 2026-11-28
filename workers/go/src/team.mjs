@@ -79,7 +79,7 @@ const shape = (r) => r && ({
   id: r.id, name: r.name, kind: r.kind, reports_to: r.reports_to ?? null,
   dept: r.dept ?? null, phase: r.phase ?? null, mode: r.mode || (r.kind === "human" || r.kind === "owner" ? "human" : "agent"),
   has_token: !!r.token_hash, state: r.state, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
-  last_seen_at: r.last_seen_at ?? null, routine: r.routine ?? null, created_at: r.created_at, updated_at: r.updated_at,
+  last_seen_at: r.last_seen_at ?? null, read_until: r.read_until ?? null, routine: r.routine ?? null, created_at: r.created_at, updated_at: r.updated_at,
   hired_by: r.hired_by ?? null, hired_at: r.hired_at ?? null, hire_note: r.hire_note ?? null,
 });
 
