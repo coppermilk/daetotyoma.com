@@ -112,6 +112,72 @@ test('catchup: размер ответа роли с полной очередь
   assert.ok(c.replies.items.every((x) => [...x.text].length <= 120), 'из ответа — только начало текста');
 });
 
+const wakeRow = (env, role, event, noteId, at) => env.DB.prepare("INSERT INTO board_wakes (role, event, note_id, at, state) VALUES (?, ?, ?, ?, 'sent')").bind(role, event, noteId, at).run();
+/** Прогон роли: catchup с отметкой → первое действие на доске (памятка) → что показали. */
+async function runOnce(env, role, i) {
+  const c = (await api(env, `catchup?role=${role}&mark=1`)).body;
+  assert.equal((await api(env, 'memo', { actor_id: role, text: `прогон ${i}` })).status < 300, true);
+  return c;
+}
+
+test('catchup: события сверх лимита (20) не считаются прочитанными — хвост приходит следующим catchup (№257)', { skip }, async () => {
+  const env = await freshEnv();
+  const t0 = Date.now() - 3_600_000;
+  for (let i = 0; i < 25; i++) await wakeRow(env, 'astro-dev', 'reply', 1000 + i, t0 + i * 1000);
+  const first = await runOnce(env, 'astro-dev', 1);
+  assert.equal(first.events.items.length, 20);
+  assert.equal(first.events.more, 5);
+  assert.deepEqual(first.events.items.map((e) => e.id).slice(0, 2), [1000, 1001], 'от старых к новым: срезается самое новое');
+  assert.equal(first.next_since, new Date(t0 + 20 * 1000 - 1).toISOString(), 'отметка — перед первым непоказанным');
+  assert.match(first.note, /Показано не всё/);
+  assert.equal((await roleRow(env, 'astro-dev')).read_until, first.next_since);
+  const second = await runOnce(env, 'astro-dev', 2);
+  assert.deepEqual(second.events.items.map((e) => e.id), [1020, 1021, 1022, 1023, 1024], 'хвост — весь и без повторов');
+  assert.equal(second.events.more, 0);
+  assert.ok(!('next_since' in second) && second.since === first.next_since);
+});
+
+test('catchup: ответы сверх лимита (15) тоже не теряются; без среза отметка — время вызова', { skip }, async () => {
+  const env = await freshEnv();
+  const t = await post(env, 'site-lead', { kind: 'task', text: 'ЧТО: задача с длинным тредом', assignee: 'astro-dev', ...PLAN });
+  for (let i = 0; i < 18; i++) await post(env, 'site-lead', { kind: 'note', text: `уточнение ${i}`, parent: t.id });
+  const first = await runOnce(env, 'astro-dev', 1);
+  assert.equal(first.replies.items.length + first.replies.more, 18);
+  assert.ok(first.replies.more > 0 && first.next_since);
+  const shown = new Set(first.replies.items.map((r) => r.text));
+  const second = await runOnce(env, 'astro-dev', 2);
+  const all = new Set([...shown, ...second.replies.items.map((r) => r.text)]);
+  assert.equal(all.size, 18, 'каждый ответ показан хотя бы раз');
+  assert.equal(second.replies.more, 0);
+  assert.ok(!('next_since' in second));
+  assert.equal((await roleRow(env, 'astro-dev')).read_until, second.generated_at, 'всё влезло — прочитано до времени вызова');
+});
+
+test('catchup: срез бюджетом 8 КБ сдвигает отметку так же, как лимит списка', { skip }, async () => {
+  const env = await freshEnv();
+  const long = 'длинный ответ в треде, '.repeat(20);
+  const t = await post(env, 'site-lead', { kind: 'task', text: 'ЧТО: тред', assignee: 'astro-dev', ...PLAN });
+  for (let i = 0; i < 15; i++) await post(env, 'site-lead', { kind: 'note', text: `${i} ${long}`, parent: t.id });
+  for (let i = 0; i < 20; i++) await wakeRow(env, 'astro-dev', 'reply', 2000 + i, Date.now() - 600_000 + i);
+  await api(env, 'memo', { actor_id: 'astro-dev', text: 'п'.repeat(MEMO_MAX) });
+  await env.DB.prepare('UPDATE team_roles SET read_until = NULL, catchup_at = NULL WHERE id = ?').bind('astro-dev').run();
+  const c = (await api(env, 'catchup?role=astro-dev&mark=1')).body;
+  assert.ok(new TextEncoder().encode(JSON.stringify(c)).length <= 8000);
+  assert.ok(c.replies.more + c.events.more > 0, 'бюджет срезал списки');
+  assert.ok(c.next_since && Date.parse(c.next_since) < Date.parse(c.generated_at));
+  assert.equal((await roleRow(env, 'astro-dev')).catchup_at, c.next_since);
+});
+
+test('catchup: срез в первой миллисекунде после since не зацикливает отметку (ревью #1193, п.2)', { skip }, async () => {
+  const env = await freshEnv();
+  const since = new Date(Date.now() - 3_600_000).toISOString(), sinceMs = Date.parse(since);
+  await env.DB.prepare('UPDATE team_roles SET read_until = ?, catchup_at = NULL WHERE id = ?').bind(since, 'astro-dev').run();
+  for (let i = 0; i < 25; i++) await wakeRow(env, 'astro-dev', 'reply', 3000 + i, sinceMs + 1);
+  const c = await runOnce(env, 'astro-dev', 1);
+  assert.equal(c.events.more, 5, 'срез есть');
+  assert.ok(Date.parse((await roleRow(env, 'astro-dev')).read_until) > sinceMs, 'отметка сдвинулась вперёд');
+});
+
 const roles = new Map([
   ['site-lead', { id: 'site-lead', kind: 'lead', state: 'active', mode: 'agent', reports_to: 'strateg' }],
   ['astro-dev', { id: 'astro-dev', kind: 'worker', state: 'active', mode: 'agent', reports_to: 'site-lead', last_seen_at: null }],
