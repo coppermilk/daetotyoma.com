@@ -13,12 +13,13 @@ import {
   SCOPE, CODE_TTL_MS, ACCESS_TTL_MS, REFRESH_TTL_MS, VERIFIER_RE, CHALLENGE_RE,
   redirectAllowed, redirectHost, randomToken, s256,
 } from "../../../shared/oauth.mjs";
+import { LINK_DOMAIN } from "../../../shared/site.mjs";
 
 export const OWNER_ID = "admin";
 export const MAX_DCR_CLIENTS = 200; // регистрация открыта (её ждёт claude.ai), поэтому строк не больше этого: старые без подключений вытесняются
 export const KEEP_MS = 30 * 86_400_000; // отозванные, просроченные и неиспользованные записи живут 30 дней, затем уборка в 02:30
 export const REUSE_GRACE_MS = 2 * 60_000; // повтор старого refresh в пределах двух минут — сетевой повтор клиента, а не утечка
-export const CIMD_TTL_MS = 60 * 60_000; // документ клиента по адресу (CIMD) — кэш на час
+export const CIMD_TTL_MS = 60 * 60_000; // документ клиента по адресу (CIMD) — кэш на час, в базе — только после «Разрешить»
 const CIMD_MAX_BYTES = 16_384;
 
 export const OAUTH_SCHEMA = [
@@ -87,16 +88,41 @@ const clientShape = (r) => r && { id: r.id, kind: r.kind, name: r.name, redirect
 
 /** client_id — адрес https с путём: клиент по документу метаданных (CIMD). */
 export const isCimdId = (id) => {
-  try { const u = new URL(String(id)); return u.protocol === "https:" && u.pathname.length > 1 && !u.search && !u.hash && !u.username && !u.port && !/^[\d.]+$|^\[|^localhost$/i.test(u.hostname); } catch { return false; }
+  try {
+    const u = new URL(String(id)), host = u.hostname;
+    const own = host === LINK_DOMAIN || host.endsWith(`.${LINK_DOMAIN}`); // свою зону не качаем: воркер не ходит сам к себе и не служит разведчиком
+    return u.protocol === "https:" && u.pathname.length > 1 && !u.search && !u.hash && !u.username && !u.port && !own && !/^[\d.]+$|^\[|^localhost$/i.test(host);
+  } catch { return false; }
 };
 
-/** Документ клиента по адресу (CIMD): только https, без IP и localhost, 5 секунд, до 16 КБ, без редиректов; client_id — тот же адрес. */
+/** Тело ответа текстом, но не больше max байт: дальше чтение обрывается (null), чтобы чужой сервер не прокачал через воркер мегабайты. */
+async function readCapped(res, max) {
+  if (Number(res.headers.get("content-length")) > max) { await res.body?.cancel().catch(() => {}); return null; }
+  if (!res.body) return "";
+  const reader = res.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
+/** Документ клиента по адресу (CIMD): только https, без IP, localhost и своей зоны, 5 секунд, тело обрывается на 16 КБ, без редиректов; client_id — тот же адрес. */
 async function fetchCimd(id, fetcher) {
   let res;
-  try { res = await fetcher(id, { headers: { Accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(5_000) }); } catch (e) { return { error: `документ клиента не скачался: ${line(e?.message, 80)}` }; }
-  if (res.status !== 200) return { error: `документ клиента ответил ${res.status}` };
-  const text = await res.text().catch(() => "");
-  if (text.length > CIMD_MAX_BYTES) return { error: "документ клиента больше 16 КБ" };
+  const unavailable = { error: "документ клиента недоступен по этому адресу" }; // без статуса и текста ошибки: экран входа — не разведчик чужих адресов
+  try { res = await fetcher(id, { headers: { Accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(5_000) }); } catch { return unavailable; }
+  if (res.status !== 200) { await res.body?.cancel().catch(() => {}); return unavailable; }
+  const text = await readCapped(res, CIMD_MAX_BYTES).catch(() => undefined);
+  if (text === undefined) return unavailable;
+  if (text === null) return { error: "документ клиента больше 16 КБ" };
   let doc;
   try { doc = JSON.parse(text); } catch { return { error: "документ клиента — не JSON" }; }
   if (!doc || doc.client_id !== id) return { error: "client_id в документе не совпадает с его адресом" };
@@ -106,8 +132,12 @@ async function fetchCimd(id, fetcher) {
   return { doc: { name: line(doc.client_name, 100) || new URL(id).host, redirect_uris: doc.redirect_uris.slice(0, 10).map(String) } };
 }
 
-/** Клиент по client_id: зарегистрированный (DCR) или по адресу (CIMD, документ кэшируется на час). { client } или { error }. */
-export async function resolveClient(env, clientId, { now = Date.now(), fetcher = fetch } = {}) {
+/**
+ * Клиент по client_id: зарегистрированный (DCR) или по адресу (CIMD, документ кэшируется на час). { client } или { error }.
+ * Документ CIMD пишется в базу только с persist (код после «Разрешить») или поверх уже записанного: экран входа открыт без пароля,
+ * и без этого чужие адреса /c1, /c2… забили бы oauth_clients мимо MAX_DCR_CLIENTS.
+ */
+export async function resolveClient(env, clientId, { now = Date.now(), fetcher = fetch, persist = false } = {}) {
   const id = String(clientId || "");
   if (!id || id.length > 512) return { error: "нет client_id" };
   const row = await env.DB.prepare("SELECT * FROM oauth_clients WHERE id = ?").bind(id).first();
@@ -115,7 +145,7 @@ export async function resolveClient(env, clientId, { now = Date.now(), fetcher =
   if (!isCimdId(id)) return { error: "клиент не зарегистрирован: начните подключение заново" };
   const got = await fetchCimd(id, fetcher);
   if (got.error) return { error: got.error };
-  await env.DB.prepare(`INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, created_at, fetched_at) VALUES (?1, 'cimd', ?2, ?3, 'none', ?4, ?4)
+  if (persist || row) await env.DB.prepare(`INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, created_at, fetched_at) VALUES (?1, 'cimd', ?2, ?3, 'none', ?4, ?4)
     ON CONFLICT(id) DO UPDATE SET name = ?2, redirect_uris = ?3, fetched_at = ?4`).bind(id, got.doc.name, JSON.stringify(got.doc.redirect_uris), now).run();
   return { client: clientShape({ id, kind: "cimd", name: got.doc.name, redirect_uris: JSON.stringify(got.doc.redirect_uris), auth_method: "none" }) };
 }
@@ -153,7 +183,7 @@ async function principalOk(env, principal) {
 
 /** Код после «Разрешить» (пароль сайт уже проверил). Клиент, адрес возврата, PKCE и resource проверяются здесь же ещё раз. */
 export async function issueCode(env, input, { now = Date.now(), fetcher } = {}) {
-  const ok = await checkRedirect(env, input.client_id, input.redirect_uri, { now, fetcher });
+  const ok = await checkRedirect(env, input.client_id, input.redirect_uri, { now, fetcher, persist: true });
   if (ok.error) return err(400, "invalid_request", ok.error);
   if (input.code_challenge_method !== "S256" || !CHALLENGE_RE.test(String(input.code_challenge || ""))) return err(400, "invalid_request", "нужен PKCE: code_challenge с методом S256");
   if (!input.resource) return err(400, "invalid_target", "нет resource");

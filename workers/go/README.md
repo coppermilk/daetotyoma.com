@@ -331,7 +331,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 под паролем админки, зовёт их только сайт.
 
 - **Таблицы**:
-  - `oauth_clients` — клиенты: зарегистрированные (`dcr`) и кэш документов клиентов по адресу (`cimd`, на час);
+  - `oauth_clients` — клиенты: зарегистрированные (`dcr`) и кэш документов клиентов по адресу (`cimd`, на час; строка — только после выданного кода);
   - `oauth_codes` — коды входа: хеш, клиент, адрес возврата, `challenge` PKCE, `resource`, `principal`, срок 5 минут, `used`;
   - `oauth_grants` — подключения: `principal` (`admin` — Тёма-владелец, иначе id роли), `resource`, хеши access- и refresh-токена
     и их сроки (час и 90 дней от последнего обновления), предыдущий refresh, `pw` у владельца, `revoked_at`.
@@ -344,8 +344,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   - Клиентов DCR не больше 200: на месте самого старого без подключений встаёт новый.
 - `POST /api/oauth/client { client_id, redirect_uri }` → `{ client: { id, kind, name, redirect_host } }` или `400 { error }` — проверка
   для экрана входа.
-  - `client_id` — адрес https с путём (CIMD): документ скачивается за 5 секунд, до 16 КБ, без редиректов, только публичный клиент.
-    Его `client_id` должен совпасть с адресом.
+  - `client_id` — адрес https с путём (CIMD, не своя зона): документ скачивается за 5 секунд, без редиректов, тело обрывается на 16 КБ,
+    только публичный клиент. Его `client_id` должен совпасть с адресом. Проверка в базу не пишет — пишет `/api/oauth/code`.
 - `POST /api/oauth/code { client_id, redirect_uri, code_challenge, code_challenge_method: "S256", resource, principal }` → `{ code }`.
   Пароль проверил сайт. `principal` — `admin` или роль `active`/`paused`.
 - `POST /api/oauth/token { grant_type, code, code_verifier, redirect_uri, refresh_token, client_id, client_secret, resource }` —
