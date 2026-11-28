@@ -26,7 +26,7 @@ const IG_MAX_MEDIA = 200;      // сколько постов забирать
 const IG_MAX_INSIGHTS = 100; // у скольких свежих роликов спрашивать просмотры (пакетами по 50, один запрос на пакет)
 const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
-const PIN_ANALYTICS_PINS = 25; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней); очередь — pinAnalyticsQueue, цифры копятся в KV pinterest:analytics
+const PIN_ANALYTICS_PINS = 200; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней): сейчас пинов 182 — все каждую ночь; потолок — из-за trial access приложения Pinterest (у него свои лимиты API); очередь — pinAnalyticsQueue, цифры копятся в KV pinterest:analytics
 const DAY = 86_400_000;
 
 const redirectUri = (platform) => `${SOCIAL_URL}/callback/${platform}`; // адреса обратного вызова записаны в приложениях сетей — всегда адрес воркера
@@ -394,7 +394,7 @@ async function pinRefreshIfNeeded(env, tokens) {
 
 // Все доски и все пины каждой доски — по страницам (bookmark, по PIN_PAGE_SIZE), с pin_metrics: 90 дней и lifetime прямо в
 // списке. Видео-просмотры есть только в pins/{id}/analytics (окно до 90 дней): за прогон — PIN_ANALYTICS_PINS пинов по очереди
-// pinAnalyticsQueue, цифры копятся в KV pinterest:analytics (as_of — день замера), так за несколько ночей цифры есть у всех.
+// pinAnalyticsQueue (на платном плане Workers — все пины за ночь), цифры копятся в KV pinterest:analytics (as_of — день замера).
 async function pinFeed(token, env = null) {
   const get = (path, params = {}) => fetchJson(`${PIN_API}/${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
   const page = { page_size: String(PIN_PAGE_SIZE) };
@@ -612,8 +612,9 @@ async function ytFeed(env, tokens) {
 // ---------- субтитры YouTube: текст роликов для сайта, когда его нет с NAS (docs/SUBTITLES.md) ----------
 // Ключ KV youtube:captions — { fetched_at, status, items: { <id ролика>: { status, checked_at, track_id, kind, language, updated, vtt } } };
 // наружу — /youtube/captions.json (как фиды — открыто), только публичные ролики из youtube:feed. За запуск —
-// CAPTIONS_PER_RUN роликов (по умолчанию 15): два запроса на ролик укладываются в лимит подзапросов запуска, 250 единиц квоты на ролик —
-// в дневные 10 000. Бекфил всего канала идёт сам за пару недель, дальше — только новые и свежие.
+// CAPTIONS_PER_RUN роликов (по умолчанию 30, не больше 36). Потолок держит квота YouTube Data API, а не Cloudflare (на платном плане
+// Workers 10 000 подзапросов на запуск): 250 единиц на ролик (captions.list 50 + download 200), 36 роликов — 9 000 из дневных 10 000,
+// остальное — фид и дневные проверки свежих роликов. Бекфил всего канала идёт сам за неделю, дальше — только новые и свежие.
 async function ytCaptionsSync(env) {
   const at = new Date().toISOString();
   const prev = (await kvGet(env, "youtube:captions")) || { items: {} };
@@ -623,7 +624,7 @@ async function ytCaptionsSync(env) {
   if (!String(tokens.scope || "").includes(YT_CAPTIONS_SCOPE)) return save({ ok: false, error: "Нет права на субтитры (youtube.force-ssl): откройте /login/youtube?comments=1 и разрешите доступ" });
   const feed = await kvGet(env, "youtube:feed");
   const videos = feed?.items || [];
-  const queue = captionQueue(videos, prev, Date.now(), { limit: Math.min(Math.max(Number(env.CAPTIONS_PER_RUN) || 15, 1), 22) });
+  const queue = captionQueue(videos, prev, Date.now(), { limit: Math.min(Math.max(Number(env.CAPTIONS_PER_RUN) || 30, 1), 36) });
   const items = { ...prev.items };
   const counts = { checked: 0, ok: 0, none: 0, error: 0 };
   try {
@@ -747,14 +748,11 @@ const dashDenied = (env) =>
     : new Response("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
 // ---------- расписание ----------
-// У каждого запуска по расписанию свой лимит внешних запросов, поэтому сети разнесены по трём запускам (03:00, 03:10, 03:20 UTC);
-// последний просит сайт пересобраться, если хоть одна сеть обновилась за сутки. Три запуска — одно выражение cron: список минут
-// считается за один крон (так повелось с бесплатного плана Workers — 5 кронов на аккаунт; аккаунт теперь на платном, до 1000).
-// Группу выбирает минута запуска (event.scheduledTime).
-const NIGHTLY_CRON = "0,10,20 3 * * *";
-const NIGHTLY_GROUPS = { 0: ["tiktok", "instagram", "telegram"], 10: ["pinterest"], 20: ["youtube"] };
-const NIGHTLY_CAPTIONS = 10; // субтитры YouTube — в запуске 03:10 (там только Pinterest): у него свой лимит подзапросов, фид YouTube уже со вчерашней ночи
-const NIGHTLY_LAST = 20;
+// Ночь — один запуск в 03:00 UTC (решение Тёмы 28.11.2026: аккаунт на платном плане Workers, 10 000 подзапросов на запуск вместо 50,
+// 15 минут на ночной крон): все сети по очереди, затем субтитры YouTube (по свежему фиду), затем пересборка сайта, если хоть одна сеть
+// обновилась за сутки. До этого сети были разнесены по трём запускам (03:00, 03:10, 03:20) — из-за 50 подзапросов бесплатного плана.
+const NIGHTLY_CRON = "0 3 * * *";
+const NIGHTLY = ["tiktok", "instagram", "telegram", "pinterest", "youtube"];
 // Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
 // каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
 // сети и пересборка сайта, чтобы фид постов и «Контент» обновились через несколько минут после выхода ролика.
@@ -1199,15 +1197,11 @@ export default {
         return;
       }
       if (event.cron === HOURLY_CRON) { await freshCheck(env, "hourly"); return; }
-      // ночной запуск: сети по минуте; любой другой cron (например, ручной тест) — все сети и пересборка
-      const minute = new Date(event.scheduledTime).getUTCMinutes();
-      const group = (event.cron === NIGHTLY_CRON && NIGHTLY_GROUPS[minute]) || PLATFORMS;
-      for (const p of group) await syncPlatform(env, p, "daily");
-      if (event.cron !== NIGHTLY_CRON || minute === NIGHTLY_CAPTIONS) await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
-      if (group === PLATFORMS || minute === NIGHTLY_LAST) {
-        const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
-        if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
-      }
+      // ночной запуск — все сети, субтитры, пересборка; любой другой cron (например, ручной тест) — то же без Telegram
+      for (const p of event.cron === NIGHTLY_CRON ? NIGHTLY : PLATFORMS) await syncPlatform(env, p, "daily");
+      await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
+      const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
+      if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
     })());
   },
 };

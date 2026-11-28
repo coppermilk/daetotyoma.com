@@ -65,7 +65,7 @@ Cloudflare или CI.
 | `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID` | переменная | да | Facebook Login for Business и id аккаунта (не секреты), `wrangler.toml` |
 | `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` | переменная | да | окна публикаций для опроса свежих роликов, `wrangler.toml` |
 | `TELEGRAM_PAGES` | переменная | нет | сколько страниц канала читать назад, `wrangler.toml` |
-| `CAPTIONS_PER_RUN` | переменная | нет | сколько роликов YouTube проверять на субтитры за ночь (по умолчанию 15, не больше 22), `docs/SUBTITLES.md` |
+| `CAPTIONS_PER_RUN` | переменная | нет | сколько роликов YouTube проверять на субтитры за ночь (по умолчанию 30, не больше 36 — квота YouTube Data API), `docs/SUBTITLES.md` |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для тестов и разработки |
 | `SOCIAL` | привязка | да | KV `daetotyoma-social`: токены сетей, фиды, журнал |
 | `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |

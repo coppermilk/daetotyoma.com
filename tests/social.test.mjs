@@ -171,3 +171,15 @@ test('замок «Обновить»: те же сети за минуту — 
   assert.equal(refreshBusy(last, ['youtube'], now + 60_000), false);
   assert.equal(refreshBusy(null, ['youtube'], now), false);
 });
+
+test('ночь social — один запуск: крон в wrangler.toml тот же, что NIGHTLY_CRON в коде, и в нём все сети', async () => {
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(new URL('../workers/social/src/index.mjs', import.meta.url), 'utf8');
+  const toml = readFileSync(new URL('../workers/social/wrangler.toml', import.meta.url), 'utf8');
+  const nightly = /const NIGHTLY_CRON = "([^"]+)"/.exec(code)?.[1];
+  assert.equal(nightly, '0 3 * * *');
+  const crons = JSON.parse(/^crons = (\[.*\])$/m.exec(toml)[1]);
+  assert.ok(crons.includes(nightly), 'иначе ночной запуск пойдёт по запасной ветке (без Telegram)');
+  const nets = JSON.parse(/const NIGHTLY = (\[[^\]]+\])/.exec(code)[1]);
+  assert.deepEqual([...nets].sort(), ['instagram', 'pinterest', 'telegram', 'tiktok', 'youtube']);
+});
