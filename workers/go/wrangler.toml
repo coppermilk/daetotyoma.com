@@ -1,6 +1,6 @@
 # Воркер go.daetotyoma.com: короткие ссылки со статистикой переходов (см. README.md рядом).
 name = "daetotyoma-go"
-main = "src/index.mjs"
+main = "src/main.mjs"   # вход: обработчики из index.mjs и Workflow задач MCP (flow.mjs); у главного модуля — только default и класс
 compatibility_date = "2025-09-01"
 
 # Ключи верхнего уровня — ДО первой таблицы ([build] и ниже): в TOML всё после заголовка таблицы принадлежит ей, и wrangler не видит
@@ -59,6 +59,15 @@ CF_SITE_TAG = "6d29808ecdb24557acfb0841c27219ef"
 binding = "DB"
 database_name = "daetotyoma-go"
 database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
+
+# Задачи MCP (tasks.mjs, flow.mjs; решение Тёмы 28.11.2026 «Задачи с Workflows»): долгие команды сайта (refresh, traffic_sync, sync_links)
+# у клиента MCP, объявившего задачи, выполняет Workflow — без ожидания в запросе. Бесплатный план: 10 мс процессора на шаг (ожидание
+# сети не считается), 3000 шагов в день, итог хранится 3 дня. Workflow заводится сам при деплое; откат — убрать блок и
+# wrangler workflows delete daetotyoma-mcp-tasks.
+[[workflows]]
+name = "daetotyoma-mcp-tasks"
+binding = "MCP_TASKS"
+class_name = "McpTaskFlow"
 
 # Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).
 

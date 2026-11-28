@@ -125,7 +125,7 @@ test('skills/get: известный — та же запись, что в сп�
 
 test('расширение объявлено в обеих эпохах: server/discover и initialize; старая эпоха отдаёт тот же список без полей кэша', async () => {
   const d = (await modern('server/discover')).body.result;
-  assert.deepEqual(d.capabilities.extensions, { [SKILLS_EXTENSION]: {} });
+  assert.deepEqual(d.capabilities.extensions[SKILLS_EXTENSION], {});
   assert.match(d.instructions, /Скиллы сервера.*weekly-report.*team-rules/);
   const init = (await legacy('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'old', version: '1' } })).body.result;
   assert.deepEqual(init.capabilities.extensions, { [SKILLS_EXTENSION]: {} });

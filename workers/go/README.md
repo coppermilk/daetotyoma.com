@@ -367,6 +367,29 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   - клиенты без подключений, не входившие 30 дней.
 - Тесты: `tests/oauth.test.mjs` (воркер), `tests/oauth-pages.test.mjs` (сайт и `/mcp` вместе с воркером).
 
+## Задачи MCP на Workflows
+
+Долгие команды MCP сайта (`refresh`, `traffic_sync`, `sync_links`) у клиента протокола 2026-07-28, объявившего расширение
+`io.modelcontextprotocol/tasks`, не ждут ответа в запросе (решение Тёмы 28.11.2026 «Задачи с Workflows»; `src/tasks.mjs`,
+`src/flow.mjs`). Сайт заводит задачу здесь, Workflow `daetotyoma-mcp-tasks` (привязка `MCP_TASKS`, класс `McpTaskFlow`) делает тот же
+вызов воркера, что и обычная команда, клиент спрашивает статус. Как это видит клиент — `docs/MCP.md` («Задачи»). Адреса ниже — под
+паролем админки, зовёт их только сайт.
+
+- **Что можно вызвать** — только список `CALLS` в `tasks.mjs`: `POST /refresh` воркера social (без повторов: повтор пересобрал бы сайт
+  второй раз), `POST /api/sync` и `POST /api/traffic/sync[?backfill=1]` этого воркера (до двух повторов, только если воркер не ответил
+  или ответил 5xx). Другой адрес → `400`.
+- **Как выполняется.** Один шаг `step.do`: воркер go — через свой же обработчик, без сети; social — по его адресу с паролем, как ходит
+  сайт. Итог шага — сырой ответ `{ ok, status, data, error }`, оформляет его сайт тем же `task.finish`, что и обычный вызов.
+- **Таблица `mcp_tasks`**: `id` (`t_…`), `who` (id роли или `admin` — Тёма), `command`, `status` (`working`, `completed`, `failed`,
+  `cancelled`), `created_at`, `updated_at`, `expires_at`. Статус Workflow → статус задачи: `complete` → `completed`, `errored` →
+  `failed`, `terminated` → `cancelled`, остальное — `working`.
+- `POST /api/mcp-tasks { who, command, call }` → `201 { task }`; без привязки `MCP_TASKS` → `503` (сайт тогда выполняет команду сразу).
+- `GET /api/mcp-tasks/<id>?who=<кто>` → `{ task }`, у законченной ещё `output` (сырой ответ) или `error`.
+- `POST /api/mcp-tasks/<id>/cancel?who=<кто>` → `{ task }`: Workflow останавливается, статус `cancelled`; законченную отмена не меняет.
+- **Чужая задача — как несуществующая**: другой `who` или просроченная → `404`.
+- **Срок** — 3 дня, как хранение итога в Workflows. Строки старше срока удаляет ночной проход крона (02:30 UTC). Бесплатный план
+  Workflows: 10 мс процессора на шаг (ожидание сети не считается), время шага не ограничено, 3000 шагов в день.
+
 ## Будильник ролей
 
 `src/wake.mjs` (тесты `tests/wake*.test.mjs`): после записи на доске будит запланированную задачу (рутину) роли, у которой появилось
@@ -533,13 +556,15 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 деплоя) — `docs/DEPLOY.md`; все секреты и переменные — `docs/SECRETS.md`.
 
 1. D1: база `daetotyoma-go`, её Database ID — в `wrangler.toml` (`database_id`); таблицы воркер создаёт сам при первом запросе.
+   Вход воркера — `src/main.mjs` (обработчики `index.mjs` и класс Workflow `flow.mjs`): у главного модуля только `default` и класс,
+   остальное `index.mjs` экспортирует для тестов. Workflow `daetotyoma-mcp-tasks` деплой заводит сам по блоку `[[workflows]]`.
 2. `cd workers/go && npx wrangler deploy` или Workers & Pages → Import a repository: Root directory `workers/go`, build command
    пустая, deploy command `npx wrangler deploy`. Custom domains из `wrangler.toml` подключаются сами; запись `*` (A `192.0.2.1`,
    Proxied) заводится руками.
 3. Секреты и переменные по `docs/SECRETS.md` (раздел воркера go): пароль админки — тот же, что у сайта и social; соль кода человека
    обязательна и не меняется (смена даёт всем новые коды); архив посещаемости и будильник — по разделам выше.
 4. Крон `*/15 * * * *` из `wrangler.toml`: каждые 15 минут — обход будильника; раз в час — реакции постов канала; в 02:30 UTC — ещё чистка `auth_fail`, срок хранения и
-   архив посещаемости (сбой одного шага не мешает другим). Бесплатный план — 5 кронов на аккаунт вместе с social, поэтому у go один.
+   задач MCP старше 3 дней, архив посещаемости (сбой одного шага не мешает другим). Бесплатный план — 5 кронов на аккаунт вместе с social, поэтому у go один.
 5. Проверка: `https://daetotyoma.com/admin/analytics/links/` — создать ссылку, перейти, увидеть переход.
 
 `/version.json` берёт коммит из `src/build-info.mjs` (пишет `scripts/build-info.mjs` перед деплоем). Локально:

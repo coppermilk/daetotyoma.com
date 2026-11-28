@@ -49,6 +49,7 @@ Cloudflare или CI.
 | `WAKE_DRY_RUN`, `WAKE_QUIET` | переменная | нет | сухой режим будильника; тихие часы по Вене (`23-7`, `off`) |
 | `DEV` | локально | нет | `DEV=1` в `.dev.vars`: маячок принимает события с `localhost` |
 | `DB` | привязка | да | база D1 `daetotyoma-go` |
+| `MCP_TASKS` | привязка | нет | Workflow `daetotyoma-mcp-tasks` (`tasks.mjs`, `flow.mjs`, блок `[[workflows]]` в `wrangler.toml`): долгие команды MCP (`refresh`, `traffic_sync`, `sync_links`) у клиентов, объявивших задачи; нет привязки — команды выполняются сразу, как раньше |
 | `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |
 
 ## Воркер social (`workers/social/`)

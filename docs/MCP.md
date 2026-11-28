@@ -59,7 +59,6 @@ Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, 
   - **событий об изменении списков нет.** SDK объявляет `listChanged` и обслуживает `subscriptions/listen`, но инструменты,
     документы и скиллы меняются только с деплоем;
   - **логирования нет** — оно устарело в 2026-07-28;
-  - **расширения задач (`io.modelcontextprotocol/tasks`) нет** — пока команды укладываются в 25 секунд воркеров.
 - **«initialize» в инструкциях роли** (`MCP_INSTRUCTIONS`, шаблон промпта) значит «подключение». У новых клиентов инструкция
   приходит из `server/discover`, порядок старта тот же.
 - **Как отказаться от старой эпохи.** Когда SDK по умолчанию перейдут на новую версию, а Claude Code и claude.ai начнут слать
@@ -67,7 +66,7 @@ Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, 
   `legacy: "reject"`) и тесты `tests/mcp-protocol.test.mjs`.
 
 Методы:
-- `server/discover` — новая эпоха;
+- `server/discover` — новая эпоха, там же `tasks/get`, `tasks/update`, `tasks/cancel` (расширение задач, раздел «Задачи»);
 - `initialize` и `ping` — старая;
 - в обеих: `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`,
   `prompts/get`, `skills/list`, `skills/get` (расширение скиллов, ниже).
@@ -168,6 +167,28 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 
 Периоды `days`: 7, 30, 90, 365, 3660 (всё время); другое число округляется. «Людей» в поведении и переходах — код на сутки, суммы по
 дням. Те же команды чтения отдаёт админка как JSON: `GET /admin/api/<команда>?параметры` под паролем.
+
+### Задачи: долгие команды без ожидания
+
+Решение Тёмы «Задачи с Workflows». Три команды обращаются к другому сервису и бывают долгими: `refresh` (фиды и пересборка, до 1–3
+минут), `traffic_sync` и `sync_links`. У них в реестре поле `task`: `call` — какой вызов воркера сделать, `finish` — как оформить ответ.
+Обычный вызов и задача идут одной реализацией.
+
+- **Когда задача.** Клиент новой эпохи объявил в `_meta["io.modelcontextprotocol/clientCapabilities"].extensions` расширение
+  `io.modelcontextprotocol/tasks`. Сервер объявляет его в `server/discover`. Без расширения, в старой эпохе и если Workflow недоступен —
+  команда выполняется сразу, как раньше.
+- **Ответ `tools/call`** — `resultType: "task"`, `taskId` (`t_…`), `status: "working"`, `createdAt`, `lastUpdatedAt`, `ttlMs`
+  (3 дня), `pollIntervalMs` (5000). Вызов выполняет Workflow воркера go (`workers/go/README.md`, «Задачи MCP на Workflows»).
+- **`tasks/get { taskId }`** (заголовок `Mcp-Name` — `taskId`):
+  - пока идёт — `working`;
+  - `completed` — с `result`: тот же результат инструмента (резюме, JSON, `structuredContent`, `isError`), что дал бы обычный вызов;
+  - `failed` — с `error` (воркер не ответил и после повторов);
+  - `cancelled` — после отмены.
+- **`tasks/cancel { taskId }`** — остановить: `{}`, статус `cancelled`. **`tasks/update`** — `{}`: вопросов посреди задачи у нас нет,
+  ответы по спецификации принимаются и пропускаются.
+- **Чужая задача — как несуществующая.** Задача помнит, кто её завёл (роль или Тёма); другому `tasks/get` и `tasks/cancel` отвечают
+  `-32602` «нет такой задачи».
+- **Уведомлений о задачах** (`notifications/tasks`) нет: клиент спрашивает статус сам, раз в `pollIntervalMs`.
 
 ### Подтверждения необратимых команд
 
