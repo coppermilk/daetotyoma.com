@@ -6,8 +6,9 @@
 // Новая эпоха — createMcpHandler (ответ JSON, поток SSE — только когда сервер шлёт что-то до результата); старая — тот же сервер
 // поверх транспорта SDK без сессий с ответом JSON, как было до SDK (агенты рутин ходят curl'ом и SSE не ждут). Подробно —
 // docs/MCP.md («Транспорт»). Версии пакетов закреплены точно в package.json: обновление — смена номера и npm test.
-import { McpServer, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
+import { McpServer, ResourceTemplate, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
+import { registerAppTool, RESOURCE_MIME_TYPE, EXTENSION_ID as UI_EXTENSION } from "@modelcontextprotocol/ext-apps/server";
 import { COMMANDS, RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
@@ -169,6 +170,22 @@ function skillSource(ctx, who) {
   };
 }
 
+// ---------- Окна в чате (MCP Apps, расширение io.modelcontextprotocol/ui; решение Тёмы 28.11.2026 «Включить сейчас») ----------
+// У команды с полем app (growth, board, link) в tools/list есть _meta.ui.resourceUri: хост, который умеет окна (claude.ai, Claude
+// Desktop), читает ui://daetotyoma/<имя>.html и показывает итог инструмента окном; остальные видят обычный текст. HTML окна собирает
+// сборка сайта (src/pages/admin/mcp-apps.json.ts из src/mcp-apps/). Окна — шаблоном ресурса: в resources/list их нет, список у ролей
+// чистый. CSP хоста — по умолчанию (без сети и внешних файлов): данные окну даёт только хост.
+const uiUri = (name) => `ui://daetotyoma/${name}.html`;
+
+function registerWindows(server, ctx) {
+  server.server.registerCapabilities({ extensions: { [UI_EXTENSION]: {} } });
+  server.registerResource("windows", new ResourceTemplate("ui://daetotyoma/{name}.html", { list: undefined }), { title: "Окна в чате", description: "Окна инструментов growth, board и link для хостов MCP Apps", mimeType: RESOURCE_MIME_TYPE }, async (uri, vars) => {
+    const app = (await ctx.assets("/admin/mcp-apps.json"))?.apps?.[String(vars.name)];
+    if (!app) throw new ProtocolError(-32602, `Нет окна ${uri.href}`);
+    return { contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: app.html, _meta: { ui: { prefersBorder: true } } }] };
+  });
+}
+
 const promptSchema = (p) => ({
   type: "object",
   properties: Object.fromEntries((p.arguments || []).map((a) => [a.name, { type: "string", description: a.description }])),
@@ -181,7 +198,8 @@ export async function serverFor({ who, ctx }, era = "modern") {
   const codec = era === "modern" ? createRequestStateCodec({ key: await stateKey(ctx.env?.DASHBOARD_PASSWORD || ""), ttlSeconds: STATE_TTL_S, bind: (sctx) => `${principal}\0${sctx.mcpReq.method}` }) : null;
   const server = new McpServer(SERVER, { instructions: instructionsFor(ctx, who), cacheHints: CACHE, ...(codec ? { requestState: { verify: codec.verify } } : {}), inputRequired: { legacyShim: false } });
   for (const c of visible(who)) {
-    server.registerTool(c.name, {
+    const register = c.app ? (name, config, cb) => registerAppTool(server, name, { ...config, _meta: { ui: { resourceUri: uiUri(c.app) } } }, cb) : (name, config, cb) => server.registerTool(name, config, cb);
+    register(c.name, {
       title: c.title, description: c.description, inputSchema: fromJson(c.input),
       annotations: { title: c.title, readOnlyHint: c.scope === "read", destructiveHint: !!c.confirm, idempotentHint: c.scope === "read", openWorldHint: false },
     }, async (args, sctx) => {
@@ -212,6 +230,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
       (args) => ({ description: p.description, messages: [{ role: "user", content: { type: "text", text: p.text(args || {}) } }] }));
   }
   new SkillsExtension({ source: skillSource(ctx, who), cacheHint: HOUR, onWarning: () => {} }).attach(server);
+  registerWindows(server, ctx);
   return server;
 }
 
