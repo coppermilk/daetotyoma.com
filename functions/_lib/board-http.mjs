@@ -96,12 +96,12 @@ export async function boardAdmin(request, env, url, sub = "") {
     // и блоки «как работает роль» (#663): памятка и «что увидит в следующем запуске» — команда catchup для этой роли (без отметки
     // «прочитано до»: смотрит Тёма), запуски за 7 дней — команда runs
     // и подключения OAuth этой роли (у Тёмы — владельческие): команда oauth_grants
-    const [t, wk, cu, rn, oa] = await Promise.all([team(), ...(roleQ ? [run("wake", ctx, { id: roleQ }), run("catchup", ctx, { role: roleQ }), run("runs", ctx, { role: roleQ }), run("oauth_grants", ctx, { principal: roleQ })] : [])]);
+    const [t, wk, cu, rn, oa, br] = await Promise.all([team(), ...(roleQ ? [run("wake", ctx, { id: roleQ }), run("catchup", ctx, { role: roleQ }), run("runs", ctx, { role: roleQ }), run("oauth_grants", ctx, { principal: roleQ }), run("role_brief", ctx, { id: roleQ })] : [])]);
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, oauth: roleQ ? (oa?.ok ? oa.data.grants : null) : undefined, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, work: roleQ ? { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, oauth: roleQ ? (oa?.ok ? oa.data.grants : null) : undefined, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, work: roleQ ? { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, brief: br?.ok ? br.data : null, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
@@ -140,7 +140,7 @@ export async function boardAdmin(request, env, url, sub = "") {
   // Команда: найм, карточка и состояние ролей (только Тёма под паролем). Ошибка и успех возвращают в «Штат», а не на доску
   const staffBack = (msg) => redirect(`${b.base}?view=staff&msg=${encodeURIComponent(msg)}#staff`);
   const teamFail = (error) => (fmt === "html" ? staffBack(error) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status: 400 }));
-  const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ role: data.role, origin }) } : {}) });
+  const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token ? { prompt: tokenPrompt({ origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
     const r = await run("team_hire", ctx, { id: f.id, name: f.name, kind: f.kind, reports_to: f.reports_to, dept: f.dept, phase: f.phase, mode: f.mode, leads: f.leads, controls: f.controls, planned: f.planned });
@@ -168,6 +168,15 @@ export async function boardAdmin(request, env, url, sub = "") {
     const note = r.ok ? (r.data.role.routine ? `${r.data.role.name}: адрес рутины сохранён` : `${r.data.role.name}: адрес рутины — стартовый`) : r.error;
     if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wr[1]}&msg=${encodeURIComponent(note)}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
+  // Бриф роли: POST /team/<id>/brief { text } — текст целиком, пустой снимает (команда team_brief, только Тёма). Назад — в карточку роли
+  const bf = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/brief$/);
+  if (bf && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("team_brief", ctx, { id: bf[1], text: String(f.text ?? "") });
+    const note = r.ok ? r.summary : r.error;
+    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${bf[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role, brief: r.data.brief } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Скиллы роли: POST /team/<id>/skills { skill_<имя>: "1", … } — отмеченные галочки целиком заменяют список (команда team_skills).
   // Назад — в карточку этой роли

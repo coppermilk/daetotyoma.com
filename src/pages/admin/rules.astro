@@ -18,7 +18,7 @@ import DocMirror from '../../components/DocMirror.astro';
  */
 const ROLE = { id: '‹id роли›', name: '‹название роли›', kind: '‹права её вида — см. «Права по видам»›' };
 const docs = [
-  codeDoc('prompt', 'Промпт роли', 'functions/_lib/team.mjs', 'tokenPrompt: заготовка, её выдают при найме; в рутине роли — копия плюс зона, метрика, расписание', tokenPrompt({ role: ROLE })),
+  codeDoc('prompt', 'Инструкция рутины — одна на все роли', 'functions/_lib/team.mjs', 'tokenPrompt: инструкция рутины — одна на все роли (её же выдают при найме); своё — бриф и скиллы — роль берёт из catchup', tokenPrompt()),
   codeDoc('wake', 'Сигнал будильника', 'shared/wake.mjs', 'wakeText: так доска будит роль (образец на одно событие)', wakeText([{ role: ROLE.id, event: 'task_assigned', note: 'N', from: '‹id роли›', urgent: false }])),
   codeDoc('mcp', 'Инструкция MCP-сервера', 'functions/_lib/commands.mjs', 'MCP_INSTRUCTIONS: приходит при initialize, сервер дописывает роль токена', MCP_INSTRUCTIONS),
   codeDoc('rights', 'Права по видам', 'shared/org.mjs', 'RIGHTS: их же отдаёт команда team (поле rights), по ним же проверяет воркер', Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),

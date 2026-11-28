@@ -5,7 +5,7 @@
 // (Тёма под паролем; старые письма роли «почта») помечен human=1, агент не может писать от имени человека или другой роли.
 // Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 
-import { estimateParts } from "./board.mjs";
+import { estimateParts, cleanText } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
 import { parseRoutine } from "../../../shared/wake.mjs";
 import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor } from "../../../shared/org.mjs";
@@ -21,6 +21,10 @@ export const TEAM_SCHEMA = [
   // Отделы — только данные (решения Тёмы 24.11.2026: «выноси отделы в базу», «департаменты полностью настраиваемые и конструируемые
   // с админки»): заводятся, правятся и убираются в «Штате»; списка отделов в коде нет, новая база начинается без отделов
   "CREATE TABLE IF NOT EXISTS team_depts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, note TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  // Прежние версии брифа роли (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они специализируются по роли»):
+  // каждая правка кладёт сюда то, что было до неё; на роль хранится BRIEF_HISTORY последних
+  "CREATE TABLE IF NOT EXISTS team_briefs (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, text TEXT NOT NULL, by TEXT, at TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS team_briefs_role ON team_briefs (role, id)",
 ];
 /** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену;
  *  dept, phase, mode — схема команды по отделам (24.11.2026): отдел, фаза Ф1–Ф3, кто делает (agent | human | mixed); колонка mentor
@@ -35,7 +39,10 @@ export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "m
   "catchup_at TEXT", "read_until TEXT",
   // скиллы роли (решение Тёмы 28.11.2026 «точно не в коде», «руководить скиллами — команда админа и CEO»): JSON-массив имён скиллов
   // из skills/ репозитория, которые видит эта роль; кто и когда назначил последним. NULL — не назначали, [] — сняли все
-  "skills TEXT", "skills_by TEXT", "skills_at TEXT"];
+  "skills TEXT", "skills_by TEXT", "skills_at TEXT",
+  // бриф роли (решение Тёмы 28.11.2026): зона, метрика, расписание и особые правила роли — текстом; инструкция рутины у всех ролей одна
+  // (tokenPrompt v2), своё роль получает в catchup (поле brief). Правит только Тёма; кто и когда — brief_by, brief_at
+  "brief TEXT", "brief_by TEXT", "brief_at TEXT"];
 /** Правки данных при смене схемы (migrate, schema.mjs): повторяемые, каждая — только там, где ещё нечего портить.
  *  Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
  *  просто работают; в старых базах колонка trial_until осталась, но не читается.
@@ -91,7 +98,43 @@ const shape = (r) => r && ({
   last_seen_at: r.last_seen_at ?? null, read_until: r.read_until ?? null, routine: r.routine ?? null, created_at: r.created_at, updated_at: r.updated_at,
   hired_by: r.hired_by ?? null, hired_at: r.hired_at ?? null, hire_note: r.hire_note ?? null,
   skills: skillsOf(r.skills), skills_by: r.skills_by ?? null, skills_at: r.skills_at ?? null,
+  has_brief: !!r.brief, brief_by: r.brief_by ?? null, brief_at: r.brief_at ?? null,
 });
+
+// ---------- бриф роли ----------
+
+/** Предел брифа: самый длинный перенесённый из инструкции рутины — около 4 300 знаков; бриф читается в начале каждого запуска. */
+export const BRIEF_MAX = 12000;
+/** Сколько прежних версий брифа хранится на роль. */
+export const BRIEF_HISTORY = 20;
+/** Бриф роли: { text, by, at } или null (не задан). */
+export async function getBrief(env, id) {
+  const r = await env.DB.prepare("SELECT brief, brief_by, brief_at FROM team_roles WHERE id = ?").bind(id).first();
+  return r?.brief ? { text: r.brief, by: r.brief_by ?? null, at: r.brief_at ?? null } : null;
+}
+/** Прежние версии брифа, новые сверху: { id, text, by, at, chars }. */
+export async function briefHistory(env, id, limit = 10) {
+  const rows = (await env.DB.prepare("SELECT id, text, by, at FROM team_briefs WHERE role = ? ORDER BY id DESC LIMIT ?").bind(id, Math.min(Math.max(Number(limit) || 10, 1), BRIEF_HISTORY)).all()).results;
+  return rows.map((r) => ({ ...r, chars: chars(r.text) }));
+}
+/** Кто правит бриф: только Тёма (решение 28.11.2026: «ты; Стратег предлагает» — задачей Тёме с готовым текстом); не владельцу и не людям. */
+export const mayEditBrief = (actor, target) => !!actor && actor.kind === "owner" && !!target && target.state !== "fired" && target.kind !== "owner" && target.kind !== "human";
+/** Записать бриф роли целиком; прежний — в историю (последние BRIEF_HISTORY). Пустой текст снимает бриф. Права — mayEditBrief у вызывающего. */
+export async function setBrief(env, id, input, actor) {
+  const text = cleanText(input);
+  if (chars(text) > BRIEF_MAX) return bad(`Бриф не длиннее ${BRIEF_MAX} знаков (сейчас ${chars(text)})`);
+  const cur = await getBrief(env, id);
+  const raw = (await env.DB.prepare("SELECT brief FROM team_roles WHERE id = ?").bind(id).first())?.brief ?? null;
+  // тот же текст — без новой версии; снять ещё не заданный бриф — записать пустую строку (NULL — «не задавали», его заполнит перенос)
+  if (raw === text) return { status: 200, body: { role: await getRole(env, id), brief: cur, unchanged: true } };
+  const at = iso();
+  if (cur) {
+    await env.DB.prepare("INSERT INTO team_briefs (role, text, by, at) VALUES (?, ?, ?, ?)").bind(id, cur.text, cur.by, cur.at || at).run();
+    await env.DB.prepare("DELETE FROM team_briefs WHERE role = ?1 AND id NOT IN (SELECT id FROM team_briefs WHERE role = ?1 ORDER BY id DESC LIMIT ?2)").bind(id, BRIEF_HISTORY).run();
+  }
+  await env.DB.prepare("UPDATE team_roles SET brief = ?, brief_by = ?, brief_at = ?, updated_at = ? WHERE id = ?").bind(text, actor?.name || null, at, at, id).run(); // снятый бриф — пустая строка, не NULL: перенос из рутин его не вернёт
+  return { status: 200, body: { role: await getRole(env, id), brief: await getBrief(env, id) } };
+}
 
 // ---------- скиллы роли ----------
 
@@ -379,7 +422,7 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
-/** Правка карточки: начальник, подпись (имя), права, отдел, фаза, кто делает. Зона, метрика и расписание живут в промпте задачи, не на сайте (24.11.2026). */
+/** Правка карточки: начальник, подпись (имя), права, отдел, фаза, кто делает. Зона, метрика и расписание — в брифе роли (setBrief; решение 28.11.2026). */
 export async function updateRole(env, id, input) {
   const role = await getRole(env, id);
   if (!role) return bad("Нет такой роли", 404);
@@ -487,11 +530,23 @@ export async function handleTeam(request, env, url, parts) {
     const r = await updateRole(env, id, body);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
+  // Бриф роли: GET /api/team/<id>/brief — текущий и прежние версии (?history=N, до BRIEF_HISTORY); читать может любая роль (Pages)
+  if (action === "brief" && request.method === "GET") {
+    const role = await getRole(env, id);
+    if (!role) return json({ error: "Нет такой роли" }, 404);
+    return json({ role: id, brief: await getBrief(env, id), history: await briefHistory(env, id, url.searchParams.get("history") || 10) });
+  }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   // кто может: вызывающий (Pages) передаёт actor — роль, от имени которой действует; владелец — всё
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json({ error: "Нет такой роли" }, 404);
+  // Бриф роли: POST /api/team/<id>/brief { text, actor_id } — текст целиком, пустой снимает; правит только Тёма (mayEditBrief)
+  if (action === "brief") {
+    if (!mayEditBrief(actor, target)) return json({ error: ["owner", "human"].includes(target.kind) ? "Бриф — для ролей-агентов: владельцу и людям не нужен" : target.state === "fired" ? "С ролью расстались: бриф не правят" : "Бриф роли правит только Тёма; предложить правку — задачей Тёме с готовым текстом и числом-основанием" }, 403);
+    const r = await setBrief(env, id, body.text, actor);
+    return json(r.body ?? { error: r.error }, r.status ?? 400);
+  }
   // Скиллы роли: POST /api/team/<id>/skills { skills: [имя, …], actor_id } — полный новый список; назначают Тёма и ceo (mayAssignSkills)
   if (action === "skills") {
     if (!mayAssignSkills(actor, target)) return json({ error: target.state === "fired" ? "С ролью расстались: скиллы ей не назначают" : ["owner", "human"].includes(target.kind) ? "Скиллы — для ролей-агентов: владельцу и людям не назначаются" : "Скиллы назначают Тёма и ceo; ceo — руководителям и работникам, себе и независимой проверке — только Тёма" }, 403);

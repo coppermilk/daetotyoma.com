@@ -64,8 +64,12 @@ test('цифры роли; токен показывается с промпто
   assert.ok(roleNumbers(roles[2], 30).includes('после выдачи токена входа не было'), 'у маркетолога без входа — пометка');
   const tok = tokenHtml({ role: roles[1], token: 'dt_secret' });
   assert.ok(tok.includes('<code class="og-id">director</code>'), 'в окне токена виден id роли');
-  assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('assignee=director') && tok.includes('один раз'));
-  assert.ok(tokenPrompt({ role: roles[1] }).includes('assignee=director') && !tokenPrompt({ role: roles[1] }).includes('dt_secret'), 'в промпт токен не попадает');
+  assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('один раз') && tok.includes('Бриф роли'));
+  // инструкция рутины одна на все роли (решение Тёмы 28.11.2026): ни id, ни имени роли, ни токена; своё — бриф и скиллы из catchup
+  const p = tokenPrompt({ role: roles[1] });
+  assert.equal(p, tokenPrompt({ role: roles[2] }), 'текст одинаковый у всех ролей');
+  assert.ok(!p.includes('director') && !p.includes('директор') && !p.includes('dt_secret'), 'в инструкции нет роли и токена');
+  assert.ok(p.includes('brief') && p.includes('skills') && p.includes('Брифа нет'), 'своё роль берёт из catchup');
   const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');
   assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].name], ['Команда', undefined, '/admin/dashboard/', 'Обзор'], '«Команда» — первая вкладка, «Обзор» за ней');
 });

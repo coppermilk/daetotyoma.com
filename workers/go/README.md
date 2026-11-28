@@ -278,7 +278,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   непоказанного; тогда в ответе `next_since` с этим временем, и хвост приходит следующим catchup, а не считается прочитанным
   (`readCursor`); сигнал будильника его повторяет, только если строки копилки новее последнего сигнала (`wakeRole`). Отметка
   сдвигается хотя бы на 1 мс за `since`: срез в первой же миллисекунде не зацикливает catchup. Любая удачная запись роли на доске (заметка, статус, план, голос, архив, памятка) после
-  этого ставит `read_until = catchup_at` (`markRead`). Нет роли — `404`.
+  этого ставит `read_until = catchup_at` (`markRead`). `brief` — бриф роли `{ text, by, at }` или `null`, вне бюджета: он заменяет
+  своё в тексте рутины (инструкция у всех ролей одна). Нет роли — `404`.
 - Лимиты (`LIMITS.admin`): текст 3–4000 символов, до 8 тегов (`^[\p{L}\p{N}_-]{1,24}$`), 60 заметок в час и 300 в сутки на голосующего
   без роли, 500 голосов в сутки, 3000 заметок в сутки на доску; превышение — `429 { error, retry_after }`. Голосующий `agent:<…>`
   личных лимитов не имеет.
@@ -297,7 +298,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `ceo`, `lead`, `worker`, `controller`), `reports_to`, `dept` (id отдела из базы, иначе `400`), `phase` 1–3, `mode` (`agent`, `human`,
   `mixed`), `state` (`planned` — в плане, без токена и задач; `active`; `paused`; `fired`), `routine` (адрес рутины), `has_token`,
   `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования), `catchup_at` и
-  `read_until` (catchup: когда роль спросила и до какого времени прочитала), `skills` (скиллы ролей из `skills/`, которые роль видит
+  `read_until` (catchup: когда роль спросила и до какого времени прочитала), `has_brief`, `brief_by` и `brief_at` (бриф роли и кто,
+  когда его правил; текст — `/api/team/<id>/brief`), `skills` (скиллы ролей из `skills/`, которые роль видит
   по MCP), `skills_by` и `skills_at` (кто и когда назначил последним).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
@@ -306,6 +308,11 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   начальник ставится по правилу (`defaultBoss`); проверки `bossProblem`, `headProblem`; занятый id или подпись — `409`.
 - `PATCH /api/team/<id>` — карточка: `name`, `kind`, `reports_to`, `dept`, `phase`, `mode`, `routine` (`trig_…` или ссылка; пустая
   строка — стартовый адрес).
+- `GET /api/team/<id>/brief[?history=N]` — бриф роли `{ text, by, at }` (или `null`) и прежние версии `history` (новые сверху, до
+  20: `id`, `text`, `by`, `at`, `chars`) из таблицы `team_briefs`. `POST /api/team/<id>/brief { text, actor_id }` — бриф целиком
+  (до 12 000 знаков, переносы строк чистятся, как у заметок): прежний уходит в историю, на роль хранится 20 последних; пустой текст
+  снимает бриф (пустая строка, не `NULL`). Только owner (`mayEditBrief`), не владельцу, людям и уволенным — `403`. Перенос из
+  инструкций рутин 28.11.2026 (`src/briefs-seed.mjs`, миграция в `schema.mjs`) заполняет бриф только там, где он `NULL`.
 - `POST /api/team/<id>/skills { skills: [имя, …], actor_id }` — скиллы роли целиком (что не названо — снимается, `[]` — все; имена —
   как папки `skills/`, до 8; какие существуют, проверяет Pages по реестру). Owner — любой роли-агенту, ceo — lead и worker (не себе,
   не controller; `mayAssignSkills`), остальным и для owner, human, уволенных — `403`. Прежние назначения из реестра перенесены

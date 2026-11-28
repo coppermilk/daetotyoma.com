@@ -6,7 +6,7 @@
 // не влезло в лимит — отметка встаёт перед первым непоказанным (readCursor), и хвост приходит следующим catchup, а не теряется.
 // Памятка — одна заметка роли (kind=note, ref memo:<id>, теги «памятка» и «памятка-<id>»): пишет только сама роль, до MEMO_MAX знаков.
 // Устройство — docs/BOARD.md («Памятка и catchup»), API — workers/go/README.md.
-import { listRoles } from "./team.mjs";
+import { listRoles, getBrief } from "./team.mjs";
 import { acceptorOf, viennaDate } from "./wake.mjs";
 import { cleanText } from "./board.mjs";
 
@@ -115,6 +115,8 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
   until = Math.max(until, sinceMs + 1);
   if (mark && me.state === "active") await env.DB.prepare("UPDATE team_roles SET catchup_at = ? WHERE id = ?").bind(iso(until), roleId).run();
   out.note = noteFor(now, until);
+  // бриф роли — её инструкция (зона, метрика, расписание; решение Тёмы 28.11.2026): вне бюджета ответа, он заменяет текст рутины
+  out.brief = await getBrief(env, roleId);
   if (until < now) out.next_since = iso(until); else delete out.next_since;
   return out;
 }
