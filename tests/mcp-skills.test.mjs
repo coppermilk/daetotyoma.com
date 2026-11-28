@@ -10,7 +10,11 @@ import { handleTeam, tokenHash } from '../workers/go/src/team.mjs';
 import { onRequest as mcp } from '../functions/mcp.js';
 import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { SKILLS, RESOURCES, PROMPTS } from '../functions/_lib/commands.mjs';
-import { NAME_RE, DESCRIPTION_MAX, SKILLS_EXTENSION, buildSkills, visibleSkills, parseFrontmatter, skillsHint } from '../functions/_lib/skills.mjs';
+import { DESCRIPTION_MAX, SKILLS_EXTENSION, buildSkills, visibleSkills, skillsHint } from '../functions/_lib/skills.mjs';
+import { skillEntry } from '@modelcontextprotocol/server/ext/skills';
+
+/** Фронтматтер файла скилла так, как его проверяет и разбирает SDK (skillEntry: имя как папка, описание 1–1024). */
+const sdkFrontmatter = async (name, text) => (await skillEntry(name, { 'SKILL.md': text }, { baseUri: 'skill://' })).frontmatter;
 import { OWNER } from '../functions/_lib/mcp-tokens.mjs';
 
 const OPEN = SKILLS.filter((s) => !s.for).map((s) => s.name);
@@ -65,10 +69,11 @@ function frontmatterOf(text) {
   return Object.fromEntries(m[1].split('\n').map((line) => { const i = line.indexOf(': '); const v = line.slice(i + 2); return [line.slice(0, i), v.startsWith('"') ? JSON.parse(v) : v]; }));
 }
 
-test('реестр SKILLS: имена по Agent Skills, без повторов, источники и справочники есть, описания не длиннее 1024', () => {
+test('реестр SKILLS: имена по Agent Skills, без повторов, источники и справочники есть, описания не длиннее 1024', async () => {
   assert.equal(new Set(SKILLS.map((s) => s.name)).size, SKILLS.length);
+  const built = (await buildSkills(docs, roleSkills)).entries.map((e) => e.frontmatter.name);
+  assert.deepEqual(built, SKILLS.map((s) => s.name), 'каждый скилл проходит проверки SDK (имя, фронтматтер, описание) и попадает в список');
   for (const s of SKILLS) {
-    assert.match(s.name, NAME_RE, s.name);
     assert.equal([s.prompt, s.resource, s.file].filter(Boolean).length, 1, `${s.name}: источник — промпт, ресурс или файл, один`);
     if (s.file) continue; // файлы skills/ проверяет следующий тест
     const src = s.prompt ? PROMPTS.find((p) => p.name === s.prompt) : RESOURCES.find((r) => r.key === s.resource);
@@ -142,13 +147,12 @@ test('ограничения спецификации: не больше 512 ф�
   }
 });
 
-test('скиллы ролей в skills/: SKILL.md с фронтматтером name и description, имя — как папка и запись реестра, кому — роли', () => {
+test('скиллы ролей в skills/: SKILL.md с фронтматтером name и description, имя — как папка и запись реестра, кому — роли', async () => {
   const files = SKILLS.filter((s) => s.file);
   assert.ok(files.length >= 6);
   for (const s of files) {
     assert.equal(s.file, `skills/${s.name}/SKILL.md`, `${s.name}: файл — skills/<имя>/SKILL.md`);
-    const fm = parseFrontmatter(roleSkills.skills[s.name].text);
-    assert.ok(fm, `${s.file}: фронтматтер — строки «ключ: значение», значение в двойных кавычках JSON`);
+    const fm = await sdkFrontmatter(s.name, roleSkills.skills[s.name].text); // бросит, если файл не проходит проверки Agent Skills
     assert.equal(fm.name, s.name);
     assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: описание`);
     assert.ok(Array.isArray(s.for) && s.for.length && s.for.every((id) => /^[a-z][a-z0-9_-]{1,31}$/.test(id)), `${s.name}: for — id ролей`);
@@ -163,7 +167,7 @@ test('изоляция по роли: скилл роли видит она и �
   const entry = (await modern('skills/get', { uri }, 'dt_strateg')).body.result.skill;
   assert.equal(entry.resources[0].digest, sha(read.body.result.contents[0].text), 'хеш — от текста файла как есть');
   assert.equal(read.body.result.contents[0].text, roleSkills.skills['tinkov-management'].text);
-  assert.deepEqual(entry.frontmatter, parseFrontmatter(roleSkills.skills['tinkov-management'].text));
+  assert.deepEqual(entry.frontmatter, await sdkFrontmatter('tinkov-management', roleSkills.skills['tinkov-management'].text));
   for (const [method, params] of [['skills/get', { uri }], ['resources/read', { uri }]]) {
     assert.equal((await modern(method, params)).body.error.code, -32602, `чужой ${method} — как несуществующий`);
   }
