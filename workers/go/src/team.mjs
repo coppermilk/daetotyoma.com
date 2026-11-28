@@ -32,10 +32,19 @@ export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "m
   "hired_by TEXT", "hired_at TEXT", "hire_note INTEGER",
   // catchup (№151, catchup.mjs): когда роль последний раз спросила «что изменилось» и до какого времени она это прочитала
   // (сдвигается её первым действием на доске после catchup)
-  "catchup_at TEXT", "read_until TEXT"];
-/** Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
- *  просто работают. В старых базах колонка trial_until осталась, но не читается. Запрос повторяемый: ensureSchema гоняет его на каждом старте. */
-export const TEAM_FIXUPS = ["UPDATE team_roles SET state = 'active' WHERE state = 'trial'"];
+  "catchup_at TEXT", "read_until TEXT",
+  // скиллы роли (решение Тёмы 28.11.2026 «точно не в коде», «руководить скиллами — команда админа и CEO»): JSON-массив имён скиллов
+  // из skills/ репозитория, которые видит эта роль; кто и когда назначил последним. NULL — не назначали, [] — сняли все
+  "skills TEXT", "skills_by TEXT", "skills_at TEXT"];
+/** Правки данных при смене схемы (migrate, schema.mjs): повторяемые, каждая — только там, где ещё нечего портить.
+ *  Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
+ *  просто работают; в старых базах колонка trial_until осталась, но не читается.
+ *  Скиллы ролей переехали из реестра (поле for в SKILLS, functions/_lib/commands.mjs) в карточку роли 28.11.2026: те же назначения,
+ *  что были в коде, — только ролям, которым скиллы ещё не назначали (skills IS NULL); снятые («[]») не возвращаются. */
+export const TEAM_FIXUPS = ["UPDATE team_roles SET state = 'active' WHERE state = 'trial'",
+  ...[["strateg", "tinkov-management"], ["architect", "clean-code-martin"], ["site-security", "mitnick-privacy"], ["channel-scout", "audience-hound"],
+    ["audience-head", "bernays-audience-head"], ["lawyer", "call-saul-lawyer"]]
+    .map(([id, skill]) => `UPDATE team_roles SET skills = '${JSON.stringify([skill])}', skills_by = 'перенос из реестра', skills_at = '2026-11-28T00:00:00.000Z' WHERE id = '${id}' AND skills IS NULL`)];
 
 /** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
  *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник. */
@@ -81,7 +90,38 @@ const shape = (r) => r && ({
   has_token: !!r.token_hash, state: r.state, paused_at: r.paused_at ?? null, paused_by: r.paused_by ?? null, pause_note: r.pause_note ?? null,
   last_seen_at: r.last_seen_at ?? null, read_until: r.read_until ?? null, routine: r.routine ?? null, created_at: r.created_at, updated_at: r.updated_at,
   hired_by: r.hired_by ?? null, hired_at: r.hired_at ?? null, hire_note: r.hire_note ?? null,
+  skills: skillsOf(r.skills), skills_by: r.skills_by ?? null, skills_at: r.skills_at ?? null,
 });
+
+// ---------- скиллы роли ----------
+
+/** Имя скилла по Agent Skills: строчная латиница, цифры, дефис (как папка в skills/). Какие имена существуют, знает реестр Pages. */
+export const SKILL_NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+/** Больше доктрин одной роли не нужно: каждая — тысячи слов в начале запуска. */
+export const SKILLS_MAX = 8;
+/** Колонка skills → массив имён; битое значение — как «не назначали». */
+export function skillsOf(raw) {
+  if (raw == null || raw === "") return [];
+  try { const a = JSON.parse(raw); return Array.isArray(a) ? a.filter((s) => typeof s === "string" && SKILL_NAME_RE.test(s)) : []; } catch { return []; }
+}
+/** Кто назначает скиллы: Тёма — любой роли; ceo — руководителям и работникам. Себе ceo не назначает (его доктрину выбирает Тёма),
+ *  независимой проверке тоже (её не направляют ни ceo, ни руководители); людям и владельцу скиллы не нужны. */
+export function mayAssignSkills(actor, target) {
+  if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human") return false;
+  if (actor.kind === "owner") return true;
+  return actor.kind === "ceo" && actor.state === "active" && actor.id !== target.id && (target.kind === "lead" || target.kind === "worker");
+}
+/** Назначить роли её скиллы целиком (что не названо — снимается). Права проверяет вызывающий (mayAssignSkills). */
+export async function setSkills(env, id, input, actor) {
+  const list = Array.isArray(input) ? input : String(input ?? "").split(",");
+  const names = [...new Set(list.map((s) => String(s).trim().toLowerCase()).filter(Boolean))];
+  const badName = names.find((s) => !SKILL_NAME_RE.test(s));
+  if (badName) return bad(`Имя скилла «${line(badName, 64)}»: строчная латиница, цифры и дефис, как папка в skills/`);
+  if (names.length > SKILLS_MAX) return bad(`Скиллов у роли — не больше ${SKILLS_MAX}`);
+  const at = iso();
+  await env.DB.prepare("UPDATE team_roles SET skills = ?, skills_by = ?, skills_at = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(names), actor?.name || null, at, at, id).run();
+  return { status: 200, body: { role: await getRole(env, id) } };
+}
 
 // ---------- отделы ----------
 
@@ -452,6 +492,12 @@ export async function handleTeam(request, env, url, parts) {
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json({ error: "Нет такой роли" }, 404);
+  // Скиллы роли: POST /api/team/<id>/skills { skills: [имя, …], actor_id } — полный новый список; назначают Тёма и ceo (mayAssignSkills)
+  if (action === "skills") {
+    if (!mayAssignSkills(actor, target)) return json({ error: target.state === "fired" ? "С ролью расстались: скиллы ей не назначают" : ["owner", "human"].includes(target.kind) ? "Скиллы — для ролей-агентов: владельцу и людям не назначаются" : "Скиллы назначают Тёма и ceo; ceo — руководителям и работникам, себе и независимой проверке — только Тёма" }, 403);
+    const r = await setSkills(env, id, body.skills, actor);
+    return json(r.body ?? { error: r.error }, r.status ?? 400);
+  }
   const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? !!(actor && actor.kind === "owner") : mayPause(actor, target, action);
   if (!allowed) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только руководителям отделов и их людям" : action === "resume" ? "Снимает паузу только Тёма" : action === "activate" ? "Нанимают Тёма, ceo и роль hr (агенты — только агентов и по обоснованию)" : "Увольнять и менять токен может только Тёма" }, 403);
   const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note, actor });

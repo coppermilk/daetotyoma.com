@@ -17,7 +17,7 @@ import { skillEntry } from '@modelcontextprotocol/server/ext/skills';
 const sdkFrontmatter = async (name, text) => (await skillEntry(name, { 'SKILL.md': text }, { baseUri: 'skill://' })).frontmatter;
 import { OWNER } from '../functions/_lib/mcp-tokens.mjs';
 
-const OPEN = SKILLS.filter((s) => !s.for).map((s) => s.name);
+const OPEN = SKILLS.filter((s) => !s.file).map((s) => s.name);
 /** Скиллы ролей из skills/ — так, как их кладёт сборка (src/pages/admin/skills.json.ts). */
 const roleSkills = { generated_at: 'r1', skills: Object.fromEntries(SKILLS.filter((s) => s.file).map((s) => [s.name, { file: s.file, text: fs.readFileSync(new URL(`../${s.file}`, import.meta.url), 'utf8') }])) };
 
@@ -41,7 +41,8 @@ beforeEach(async () => {
   goEnv.DASHBOARD_PASSWORD = 'pw';
   const at = new Date().toISOString();
   await goEnv.DB.prepare("INSERT INTO team_roles (id, name, kind, state, token_hash, created_at, updated_at) VALUES ('analyst', 'Аналитик', 'worker', 'active', ?1, ?2, ?2)").bind(await tokenHash('dt_analyst'), at).run();
-  await goEnv.DB.prepare("INSERT INTO team_roles (id, name, kind, state, token_hash, created_at, updated_at) VALUES ('strateg', 'Стратег-CEO', 'ceo', 'active', ?1, ?2, ?2)").bind(await tokenHash('dt_strateg'), at).run();
+  // скиллы роли — в её карточке (колонка skills), не в реестре: Стратегу назначен Тинькова, как в бою после переноса
+  await goEnv.DB.prepare("INSERT INTO team_roles (id, name, kind, state, token_hash, skills, created_at, updated_at) VALUES ('strateg', 'Стратег-CEO', 'ceo', 'active', ?1, '[\"tinkov-management\"]', ?2, ?2)").bind(await tokenHash('dt_strateg'), at).run();
   docs = { generated_at: `t-${Math.random()}`, docs: Object.fromEntries(RESOURCES.map((r) => [r.key, { text: `# ${r.title}\n\nТекст «${r.key}» — ёжик.\n` }])) };
   env = {
     DASHBOARD_PASSWORD: 'pw', GO_URL: GO,
@@ -147,7 +148,7 @@ test('ограничения спецификации: не больше 512 ф�
   }
 });
 
-test('скиллы ролей в skills/: SKILL.md с фронтматтером name и description, имя — как папка и запись реестра, кому — роли', async () => {
+test('скиллы ролей в skills/: SKILL.md с фронтматтером name и description, имя — как папка и запись реестра; кому — не в реестре', async () => {
   const files = SKILLS.filter((s) => s.file);
   assert.ok(files.length >= 6);
   for (const s of files) {
@@ -155,7 +156,7 @@ test('скиллы ролей в skills/: SKILL.md с фронтматтером
     const fm = await sdkFrontmatter(s.name, roleSkills.skills[s.name].text); // бросит, если файл не проходит проверки Agent Skills
     assert.equal(fm.name, s.name);
     assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: описание`);
-    assert.ok(Array.isArray(s.for) && s.for.length && s.for.every((id) => /^[a-z][a-z0-9_-]{1,31}$/.test(id)), `${s.name}: for — id ролей`);
+    assert.equal(s.for, undefined, `${s.name}: кому виден — в карточке роли (team_skills), не в реестре`);
   }
 });
 

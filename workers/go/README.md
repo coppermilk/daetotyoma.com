@@ -297,7 +297,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `ceo`, `lead`, `worker`, `controller`), `reports_to`, `dept` (id отдела из базы, иначе `400`), `phase` 1–3, `mode` (`agent`, `human`,
   `mixed`), `state` (`planned` — в плане, без токена и задач; `active`; `paused`; `fired`), `routine` (адрес рутины), `has_token`,
   `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования), `catchup_at` и
-  `read_until` (catchup: когда роль спросила и до какого времени прочитала).
+  `read_until` (catchup: когда роль спросила и до какого времени прочитала), `skills` (скиллы ролей из `skills/`, которые роль видит
+  по MCP), `skills_by` и `skills_at` (кто и когда назначил последним).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
 - `POST /api/team { id, name, kind | leads, controls, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
@@ -305,6 +306,10 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   начальник ставится по правилу (`defaultBoss`); проверки `bossProblem`, `headProblem`; занятый id или подпись — `409`.
 - `PATCH /api/team/<id>` — карточка: `name`, `kind`, `reports_to`, `dept`, `phase`, `mode`, `routine` (`trig_…` или ссылка; пустая
   строка — стартовый адрес).
+- `POST /api/team/<id>/skills { skills: [имя, …], actor_id }` — скиллы роли целиком (что не названо — снимается, `[]` — все; имена —
+  как папки `skills/`, до 8; какие существуют, проверяет Pages по реестру). Owner — любой роли-агенту, ceo — lead и worker (не себе,
+  не controller; `mayAssignSkills`), остальным и для owner, human, уволенных — `403`. Прежние назначения из реестра перенесены
+  правкой `TEAM_FIXUPS` только ролям с пустым `skills` (`NULL`); снятые (`[]`) не возвращаются.
 - `POST /api/team/whois { token }` — роль по токену (уволенная — `404`); удачный вход пишет `last_seen_at` не чаще раза в минуту,
   новый токен его сбрасывает. `POST /api/team/presence` без тела — отметка `last_seen_at` у роли owner (Тёма открыл админку по паролю;
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.

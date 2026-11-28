@@ -252,6 +252,17 @@ export function oauthBlock({ grants, id, base }) {
   return `<h3>Подключения OAuth</h3>${live.length ? `<ul class="og-oal">${live.map(item).join("")}</ul>` : `<p class="muted">Живых подключений нет. ${esc(hint)}</p>`}${old.length ? `<details class="og-next"><summary>отключённые и истёкшие за 30 дней: ${old.length}</summary><ul class="og-oal">${old.map(item).join("")}</ul></details>` : ""}`;
 }
 
+/** Скиллы роли (команда team_skills; решение Тёмы 28.11.2026 «точно не в коде»): галочки по скиллам ролей из skills/ репозитория —
+ *  какие роль видит и читает в начале запуска; кто и когда назначил последним. Форма уходит на POST /team/<id>/skills. */
+function skillsBlock(r, pool, base) {
+  const mine = Array.isArray(r.skills) ? r.skills : [];
+  const by = r.skills_at ? `<p class="muted">Назначил: ${esc(r.skills_by || "—")}, ${esc(when(r.skills_at))}.</p>` : "";
+  if (!pool.length) return `<h3>Скиллы</h3><p class="muted">Скиллов ролей в сборке нет (папка skills/ репозитория).</p>`;
+  const boxes = pool.map((name) => check(`skill_${name}`, esc(name), mine.includes(name))).join("");
+  return `<h3>Скиллы</h3><p class="muted">Доктрины из папки skills/ репозитория: роль видит только отмеченные и читает их в начале запуска. Назначают Тёма и ceo (руководителям и работникам); текст скилла меняется только PR.</p>${by}
+${post(`${base}/team/${esc(r.id)}/skills`, `<div class="og-rights">${boxes}</div><p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-save" type="submit">Сохранить скиллы</button></div>`)}`;
+}
+
 export function rolePanel({ t, roles, base, id, wake = null, work = null, oauth = undefined }) {
   const departments = t?.departments || [];
   const r = roles.find((x) => x.id === id);
@@ -293,6 +304,7 @@ ${roleFields(r, { editing: true, departments })}
   const workHtml = r.state === "planned" || r.kind === "human" ? "" : workBlocks(r, work, { base, roles });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
 ${workHtml}${hireBox}<h3>Карточка</h3>${edit}
+${r.kind === "human" ? "" : skillsBlock(r, t?.skill_pool || [], base)}
 ${token}${wakeHtml}${oauth === undefined || r.state === "planned" || r.kind === "human" ? "" : oauthBlock({ grants: oauth, id: r.id, base })}
 ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}</div>` : ""}${fire}
 <div class="kb-mbtns">${close}${addBtn}</div>`, "role");
