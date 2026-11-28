@@ -104,5 +104,6 @@ export function skillsHint(who) {
   const own = SKILLS.filter((s) => isRoleSkill(s) && mayUse(s, who) && who?.kind !== "owner").map((s) => s.name);
   const base = `Скиллы сервера (расширение MCP skills: skills/list; без него — resources/read адреса skill://<имя>/SKILL.md): ${names.join(", ")}.`;
   if (who?.kind === "owner") return base;
-  return `${base}${own.length ? ` Скилл твоей роли: ${own.join(", ")}.` : ""} Скиллы аккаунта Claude (anthropic-skills:…) общие на все рутины и ролям команды не предназначены — не загружай их; твои скиллы — только эти.`;
+  // свои скиллы роли назначают Тёма и ceo в карточке (team_skills): подсказка велит прочитать их, чтобы новое назначение работало без правки промпта роли
+  return `${base}${own.length ? ` Скилл твоей роли: ${own.join(", ")}. Прочитай ${own.length > 1 ? "каждый" : "его"} до первого решения в запуске (resources/read skill://<имя>/SKILL.md): ${own.length > 1 ? "их" : "его"} назначили тебе в карточке роли; список — skills в ответе catchup.` : ""} Скиллы аккаунта Claude (anthropic-skills:…) общие на все рутины и ролям команды не предназначены — не загружай их; твои скиллы — только эти.`;
 }

@@ -103,7 +103,7 @@ test('MCP: ceo назначает руководителю скилл коман
   assert.match(call.content[0].text, /Тимлид сайта: скиллы — tinkov-management/);
   forgetRoles(); // в бою — кэш роли до минуты
   assert.ok((await listed('dt_site-lead')).includes('tinkov-management'));
-  assert.match((await modern('server/discover', {}, 'dt_site-lead')).instructions, /Скилл твоей роли: tinkov-management\./);
+  assert.match((await modern('server/discover', {}, 'dt_site-lead')).instructions, /Скилл твоей роли: tinkov-management\. Прочитай его до первого решения в запуске \(resources\/read skill:\/\/<имя>\/SKILL\.md\): его назначили тебе в карточке роли; список — skills в ответе catchup\./, 'назначение работает без правки промпта роли');
   const unknown = await modern('tools/call', { name: 'team_skills', arguments: { id: 'site-lead', skills: ['no-such'] } }, 'dt_strateg');
   assert.ok(unknown.isError && /Нет таких скиллов роли: no-such\. Есть: tinkov-management/.test(unknown.content[0].text));
   const worker = await modern('tools/call', { name: 'team_skills', arguments: { id: 'site-lead', skills: [] } }, 'dt_analyst');
