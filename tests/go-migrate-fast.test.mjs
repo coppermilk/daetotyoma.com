@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SCHEMA, LATE_COLUMNS, LATE_INDEXES, SCHEMA_VERSION, fingerprint, migrate } from '../workers/go/src/schema.mjs';
 import { TEAM_FIXUPS } from '../workers/go/src/team.mjs';
-import { BRIEF_SEED } from '../workers/go/src/briefs-seed.mjs';
 import worker from '../workers/go/src/index.mjs';
 import { migratedEnv } from './setup/d1.mjs';
 
@@ -45,14 +44,13 @@ test('другой отпечаток (схема изменилась или з
 });
 
 test('отпечаток считается из определений схемы и меняется вместе с ними', () => {
-  assert.equal(SCHEMA_VERSION, fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, BRIEF_SEED]));
+  assert.equal(SCHEMA_VERSION, fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]));
   assert.match(SCHEMA_VERSION, /^[0-9a-f]{8}-\d+$/);
-  const base = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, BRIEF_SEED]);
-  assert.notEqual(fingerprint([[...SCHEMA, 'CREATE TABLE x (a)'], LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, BRIEF_SEED]), base, 'новая таблица');
-  assert.notEqual(fingerprint([SCHEMA, { ...LATE_COLUMNS, links: [...LATE_COLUMNS.links, 'z TEXT'] }, LATE_INDEXES, TEAM_FIXUPS, BRIEF_SEED]), base, 'новая колонка');
-  assert.notEqual(fingerprint([SCHEMA, LATE_COLUMNS, [...LATE_INDEXES, 'CREATE INDEX i ON links (url)'], TEAM_FIXUPS, BRIEF_SEED]), base, 'новый индекс');
-  assert.notEqual(fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, [...TEAM_FIXUPS, 'UPDATE team_roles SET state = state'], BRIEF_SEED]), base, 'новая правка данных');
-  assert.notEqual(fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, { ...BRIEF_SEED, x: 'бриф' }]), base, 'перенос брифов');
+  const base = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
+  assert.notEqual(fingerprint([[...SCHEMA, 'CREATE TABLE x (a)'], LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]), base, 'новая таблица');
+  assert.notEqual(fingerprint([SCHEMA, { ...LATE_COLUMNS, links: [...LATE_COLUMNS.links, 'z TEXT'] }, LATE_INDEXES, TEAM_FIXUPS]), base, 'новая колонка');
+  assert.notEqual(fingerprint([SCHEMA, LATE_COLUMNS, [...LATE_INDEXES, 'CREATE INDEX i ON links (url)'], TEAM_FIXUPS]), base, 'новый индекс');
+  assert.notEqual(fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, [...TEAM_FIXUPS, 'UPDATE team_roles SET state = state']]), base, 'новая правка данных');
 });
 
 test('сбой D1 при проверке отпечатка не превращается в полную миграцию: ошибка идёт наверх одним запросом', async () => {
