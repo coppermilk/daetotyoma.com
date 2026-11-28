@@ -292,7 +292,8 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 - **Адреса** — `skill://<имя>/SKILL.md` и `skill://<имя>/references/<ключ>.md`, читаются через `resources/read`. В `resources/list` их нет:
   там те же документы под своими адресами. В `resources/templates/list` — шаблон `skill://{+path}`: так адреса объявляет расширение SDK.
 - **Кто отдаёт.** Расширение скиллов SDK (`SkillsExtension`) с нашим источником `skillSource` (`functions/_lib/mcp-server.mjs`):
-  записи и файлы собирает `functions/_lib/skills.mjs`, изоляция по роли — там же, SDK отдаёт только то, что видит вызывающий.
+  какие файлы у скилла и кому он виден — `functions/_lib/skills.mjs`, запись скилла (хеши, размеры, разбор фронтматтера, проверки
+  Agent Skills: имя как папка, описание до 1024) — `skillEntry` SDK; SDK отдаёт только то, что видит вызывающий.
 - **`skills/list`** — записи: `uri`, `frontmatter` (`name`, `description`) и полный список файлов с `digest` (`sha256:` от байтов
   UTF-8) и `size` (в байтах). Клиент сверяет их при чтении, поэтому смену текста видит сам, без `rules_hash`.
   **`skills/get { uri }`** — одна запись; неизвестный скилл → `-32602`.

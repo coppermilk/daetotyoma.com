@@ -28,7 +28,11 @@ export const SERVER = {
 const MINUTE = { ttlMs: 60_000, cacheScope: "private" }, HOUR = { ttlMs: 3_600_000, cacheScope: "private" };
 const CACHE = { "server/discover": MINUTE, "tools/list": MINUTE, "resources/list": HOUR, "resources/templates/list": HOUR, "prompts/list": HOUR, "resources/read": HOUR };
 
-/** Схема JSON из реестра в виде Standard Schema для SDK: SDK показывает её в tools/list как есть, проверку аргументов делает команда. */
+/**
+ * Схема JSON из реестра в виде Standard Schema для SDK: SDK показывает её в tools/list как есть, проверку аргументов делает команда.
+ * Не fromJsonSchema SDK намеренно: тот проверяет аргументы по схеме и отклонил бы то, что агенты шлют сейчас (числа строкой —
+ * days: "7"), а команды реестра такие значения приводят сами.
+ */
 const fromJson = (schema) => ({ "~standard": { version: 1, vendor: "daetotyoma", validate: (value) => ({ value }), jsonSchema: { input: () => schema, output: () => schema } } });
 
 /** Origin браузерного клиента (спецификация MCP: проверять, на чужой — 403): пустой, https и http на localhost — можно, null и прочее — нет. */
