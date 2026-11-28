@@ -13,8 +13,8 @@ export type Resource = { uri: string; key: string; file: string; title: string; 
 export type MirrorDoc = { key: string; file: string; title: string; uri?: string; via?: string; html: string; toc: { depth: number; slug: string; text: string }[] };
 type Md = { compiledContent: () => Promise<string>; getHeadings: () => { depth: number; slug: string; text: string }[] };
 
-/** Все markdown-документы репозитория: документация, README воркеров, правила для агентов в репозитории и README. */
-const files = import.meta.glob<Md>(['../../docs/*.md', '../../workers/*/README.md', '../../AGENTS.md', '../../README.md']);
+/** Все markdown-документы репозитория: документация, README воркеров, правила для агентов в репозитории, README и скиллы ролей (skills/). */
+const files = import.meta.glob<Md>(['../../docs/*.md', '../../workers/*/README.md', '../../AGENTS.md', '../../README.md', '../../skills/*/SKILL.md']);
 const RES = RESOURCES as Resource[];
 
 /** Какие ресурсы на какой странице: public — /developers/, internal — «Регламент» админки. */
@@ -51,7 +51,7 @@ export async function mirrorAll(page: string): Promise<MirrorDoc[]> {
   const keyOf = (f: string) => f.replace(/\.md$/i, '').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase();
   return Promise.all([
     ...RES.map(async (r) => ({ key: r.key, file: r.file, uri: r.uri, ...(await render(r.file, r.key, page)) })),
-    ...rest.map(async (f) => ({ key: keyOf(f), file: f, via: 'только в репозитории: агентам команды MCP его не отдаёт', ...(await render(f, keyOf(f), page)) })),
+    ...rest.map(async (f) => ({ key: keyOf(f), file: f, via: /^skills\//.test(f) ? 'скилл роли: MCP отдаёт его только ролям из SKILLS (functions/_lib/commands.mjs)' : 'только в репозитории: агентам команды MCP его не отдаёт', ...(await render(f, keyOf(f), page)) })),
   ]);
 }
 
