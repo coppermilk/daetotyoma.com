@@ -110,6 +110,9 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
   });
   let until = readCursor({ replies, events }, out, now);
   if (evRows.length === EVENT_ROWS) until = Math.min(until, evRows[EVENT_ROWS - 1].at - 1); // журнал дальше не читали
+  // срез в первой же миллисекунде после since (или бюджет срезал список до нуля) оставил бы отметку на месте — catchup зациклился бы;
+  // шаг в 1 мс теряет только непоказанное этой миллисекунды
+  until = Math.max(until, sinceMs + 1);
   if (mark && me.state === "active") await env.DB.prepare("UPDATE team_roles SET catchup_at = ? WHERE id = ?").bind(iso(until), roleId).run();
   out.note = noteFor(now, until);
   if (until < now) out.next_since = iso(until); else delete out.next_since;

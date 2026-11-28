@@ -168,6 +168,16 @@ test('catchup: срез бюджетом 8 КБ сдвигает отметку 
   assert.equal((await roleRow(env, 'astro-dev')).catchup_at, c.next_since);
 });
 
+test('catchup: срез в первой миллисекунде после since не зацикливает отметку (ревью #1193, п.2)', { skip }, async () => {
+  const env = await freshEnv();
+  const since = new Date(Date.now() - 3_600_000).toISOString(), sinceMs = Date.parse(since);
+  await env.DB.prepare('UPDATE team_roles SET read_until = ?, catchup_at = NULL WHERE id = ?').bind(since, 'astro-dev').run();
+  for (let i = 0; i < 25; i++) await wakeRow(env, 'astro-dev', 'reply', 3000 + i, sinceMs + 1);
+  const c = await runOnce(env, 'astro-dev', 1);
+  assert.equal(c.events.more, 5, 'срез есть');
+  assert.ok(Date.parse((await roleRow(env, 'astro-dev')).read_until) > sinceMs, 'отметка сдвинулась вперёд');
+});
+
 const roles = new Map([
   ['site-lead', { id: 'site-lead', kind: 'lead', state: 'active', mode: 'agent', reports_to: 'strateg' }],
   ['astro-dev', { id: 'astro-dev', kind: 'worker', state: 'active', mode: 'agent', reports_to: 'site-lead', last_seen_at: null }],
