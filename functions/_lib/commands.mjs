@@ -742,7 +742,8 @@ export const COMMANDS = [
       // отделы — только из базы воркера (решение Тёмы 24.11.2026: заводятся и правятся в «Штате», списка в коде нет)
       const departments = t.data.departments || [];
       // rights — что может каждый вид роли словами (shared/org.mjs, по ним же проверяет воркер): структуру и права агенты берут отсюда, регламент их не перечисляет
-      return ok({ days, generated_at: new Date().toISOString(), departments, roles, rights: RIGHTS, timeline: bucketize(tasks), owner: forOwner(tasks), me });
+      // skill_pool — скиллы ролей из skills/ репозитория: их назначают ролям Тёма и ceo (team_skills), у роли они — roles[].skills
+      return ok({ days, generated_at: new Date().toISOString(), departments, roles, rights: RIGHTS, skill_pool: roleSkillPool(), timeline: bucketize(tasks), owner: forOwner(tasks), me });
     },
     summary: (d) => `команда: ${d.roles.length} ролей; в работе ${d.timeline.counts.now}, просрочено ${d.timeline.counts.overdue}, для Тёмы срочно ${d.owner.counts.urgent}`,
   },
@@ -769,7 +770,8 @@ export const COMMANDS = [
       const body = docs?.docs?.[rules.key]?.text;
       const hash = body ? await rulesHash(body) : null;
       const sent = text(input.rules_hash);
-      return ok({ ...res.data, ...promptCheck(input.prompt_version), rules_hash: hash, ...(sent && hash ? { rules_changed: sent !== hash } : {}) });
+      // skills — скиллы, назначенные роли в её карточке: их читать до первого решения (resources/read skill://<имя>/SKILL.md)
+      return ok({ ...res.data, ...(own && ctx.role.kind !== "owner" ? { skills: roleSkillsOf(ctx.role) } : {}), ...promptCheck(input.prompt_version), rules_hash: hash, ...(sent && hash ? { rules_changed: sent !== hash } : {}) });
     },
     summary: (d) => `${d.prompt_outdated ? `${d.prompt_outdated}; ` : ""}${d.rules_changed ? `регламент изменился (${d.rules_hash}) — перечитай team://rules; ` : ""}с ${d.since}: очередь ${d.counts.queue} (просрочено ${d.counts.overdue}), на приёмку ${d.counts.review}, ответов ${d.counts.replies}, событий ${d.counts.events}${d.memo ? "" : "; памятки нет"}`,
   },
@@ -875,6 +877,22 @@ export const COMMANDS = [
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.role.name}: карточка обновлена`,
+  },
+  {
+    name: "team_skills", title: "Скиллы роли", scope: "write",
+    description: "Назначить роли её скиллы — доктрины из папки skills/ репозитория (какие есть — skill_pool в team, у кого какие — roles[].skills там же). Назначают Тёма (любой роли-агенту) и ceo (руководителям и работникам; себе и независимой проверке — только Тёма). skills — новый список целиком: что не названо, снимается; пустой список снимает все. Роль видит изменение в течение минуты: в skills/list, в инструкции сервера («Скилл твоей роли») и в catchup (skills). Тексты скиллов здесь не меняются — только PR в skills/.",
+    input: { type: "object", required: ["id", "skills"], properties: { id: { type: "string", description: "id роли" }, skills: { type: "array", items: { type: "string" }, description: "имена скиллов роли из skill_pool; [] — снять все" } } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const id = text(input.id).toLowerCase();
+      if (!id) return fail("id — роль, которой назначить скиллы");
+      const names = [...new Set((Array.isArray(input.skills) ? input.skills : String(input.skills ?? "").split(",")).map((x) => text(x).toLowerCase()).filter(Boolean))];
+      const pool = roleSkillPool(), unknown = names.filter((n) => !pool.includes(n));
+      if (unknown.length) return fail(`Нет таких скиллов роли: ${unknown.join(", ")}. Есть: ${pool.join(", ")}`);
+      const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/skills`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ skills: names, ...actorBody(ctx) }) });
+      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.role.name}: скиллы — ${d.role.skills.length ? d.role.skills.join(", ") : "не назначены"}`,
   },
   {
     name: "wake", title: "Подключение ролей к будильнику", scope: "admin",
@@ -1024,8 +1042,9 @@ export const PROMPTS = [
  * нет: SKILL.md = фронтматтер (name — имя скилла, description — описание промпта или ресурса) + текст промпта или документа;
  * refs — справочники references/<ключ>.md из RESOURCES. Файлы собирает functions/_lib/skills.mjs, отдаёт functions/mcp.js.
  * Скиллы ролей (решение Тёмы 28.11.2026 «изоляция скиллов по роли, сразу два варианта»): file — SKILL.md из папки skills/ репозитория
- * как есть (доктрины, раньше вклеенные целиком в инструкции рутин), for — id ролей, которым сервер его отдаёт; остальным он не виден
- * ни в skills/list, ни в skills/get, ни в resources/read. Тёма (владелец) видит все. Без for — скилл общий.
+ * как есть (доктрины, раньше вклеенные целиком в инструкции рутин). Кому какой скилл роли виден — не здесь, а в карточке роли в базе
+ * (решение Тёмы 28.11.2026 «точно не в коде»; назначают Тёма и ceo командой team_skills): остальным он не виден ни в skills/list,
+ * ни в skills/get, ни в resources/read. Тёма (владелец) видит все. Без file — скилл общий, его видят все.
  */
 export const SKILLS = [
   { name: "weekly-report", prompt: "weekly_report", refs: ["analytics"] },
@@ -1034,13 +1053,17 @@ export const SKILLS = [
   { name: "live-text", resource: "live-text" },
   { name: "tg-emoji", resource: "tg-emoji" },
   { name: "team-rules", resource: "team" },
-  { name: "tinkov-management", file: "skills/tinkov-management/SKILL.md", for: ["strateg"] },
-  { name: "clean-code-martin", file: "skills/clean-code-martin/SKILL.md", for: ["architect"] },
-  { name: "mitnick-privacy", file: "skills/mitnick-privacy/SKILL.md", for: ["site-security"] },
-  { name: "audience-hound", file: "skills/audience-hound/SKILL.md", for: ["channel-scout"] },
-  { name: "bernays-audience-head", file: "skills/bernays-audience-head/SKILL.md", for: ["audience-head"] },
-  { name: "call-saul-lawyer", file: "skills/call-saul-lawyer/SKILL.md", for: ["lawyer"] },
+  { name: "tinkov-management", file: "skills/tinkov-management/SKILL.md" },
+  { name: "clean-code-martin", file: "skills/clean-code-martin/SKILL.md" },
+  { name: "mitnick-privacy", file: "skills/mitnick-privacy/SKILL.md" },
+  { name: "audience-hound", file: "skills/audience-hound/SKILL.md" },
+  { name: "bernays-audience-head", file: "skills/bernays-audience-head/SKILL.md" },
+  { name: "call-saul-lawyer", file: "skills/call-saul-lawyer/SKILL.md" },
 ];
+/** Скиллы ролей, которые можно назначить (team_skills): имена записей SKILLS с file. */
+export const roleSkillPool = () => SKILLS.filter((s) => s.file).map((s) => s.name);
+/** Скиллы, назначенные роли в её карточке (поле skills из whois воркера go). */
+export const roleSkillsOf = (who) => (Array.isArray(who?.skills) ? who.skills : []);
 
 /**
  * Долгие команды (поле task: refresh, traffic_sync, sync_links): call(input) — какой вызов воркера сделать, finish(r, input) — как оформить

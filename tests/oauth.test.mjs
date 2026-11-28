@@ -189,7 +189,7 @@ test('кто за токеном: владелец, роль, пауза; про
   assert.equal((await whoisAccess(env, owner.t.access_token, 'https://preview.daetotyoma.pages.dev/mcp', { now })).status, 404, 'токен другого ресурса — не наш');
   assert.deepEqual((await whoisAccess(env, owner.t.access_token, RESOURCE, { now: now + ACCESS_TTL_MS + 1 })).body, { error: 'expired' });
   const lead = await login(env, { principal: 'site-lead', now });
-  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body.role, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', state: 'active', pause_note: null });
+  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body.role, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', state: 'active', pause_note: null, skills: [] });
   const paused = await login(env, { principal: 'designer', now });
   assert.equal((await whoisAccess(env, paused.t.access_token, RESOURCE, { now })).body.role.state, 'paused');
   await env.DB.prepare("UPDATE team_roles SET state = 'fired' WHERE id = 'site-lead'").run();
