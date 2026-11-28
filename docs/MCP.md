@@ -38,14 +38,14 @@ Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, 
   - `subscriptions/listen` — списки не меняются на лету, `listChanged` не объявлен;
   - вопросы посреди работы (MRTR, elicitation) — роли работают без человека, канал к Тёме — доска;
   - логирование — устарело в 2026-07-28;
-  - расширения скиллов и задач — следующими шагами.
+  - расширение задач (`io.modelcontextprotocol/tasks`) — пока команды укладываются в 25 секунд воркеров.
 - **«initialize» в инструкциях роли** (`MCP_INSTRUCTIONS`, шаблон промпта) значит «подключение». У новых клиентов инструкция
   приходит из `server/discover`, порядок старта тот же.
 - **Как отказаться от старой эпохи.** Когда SDK по умолчанию перейдут на новую версию, а Claude Code и claude.ai начнут слать
   `_meta`, старую эпоху убирает одна правка в `mcp-protocol.mjs` (`LEGACY`) и тесты `tests/mcp-protocol.test.mjs`.
 
 Методы: `server/discover` (новая эпоха), `initialize` и `ping` (старая), `tools/list`, `tools/call`, `resources/list`,
-`resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get`.
+`resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get`, `skills/list`, `skills/get` (расширение скиллов, ниже).
 
 `tools/call`:
 - `content[0].text` — резюме команды (если есть) и JSON ответа;
@@ -148,6 +148,30 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 правила подсчёта; те же файлы показывает `/developers/`. В сборку они попадают как `/admin/docs.json` (`src/pages/admin/docs.json.ts`),
 обновляются при каждой сборке. Тексты для Telegram — по docs://tg-emoji, голос Тёмы без «нейропочерка» — по docs://live-text. Промпты — готовые задания маркетологу (`PROMPTS`): недельный отчёт, разбор ролика, трекабельные ссылки
 в Telegram.
+
+## Скиллы
+
+Расширение MCP `io.modelcontextprotocol/skills` (решение Тёмы 28.11.2026 «реализуй современный MCP»). Скилл — сценарий работы, который
+клиент показывает модели названием и описанием, а текст подгружает, только когда он нужен. Claude Code скиллы понимает.
+
+- **Откуда тексты.** Список — `SKILLS` в реестре (`functions/_lib/commands.mjs`); новых текстов нет, файлы собирает
+  `functions/_lib/skills.mjs`:
+  - `SKILL.md` — фронтматтер (`name` — имя скилла, `description` — описание промпта или ресурса) и текст промпта или документа сборки;
+  - у скиллов из промптов — справочники `references/<ключ>.md`: документы из `RESOURCES` как есть, ссылки на них — относительные.
+- **Какие есть:** `weekly-report`, `video-review`, `telegram-relink` (промпты со справочниками), `live-text`, `tg-emoji`, `team-rules`
+  (документы).
+- **Адреса** — `skill://<имя>/SKILL.md` и `skill://<имя>/references/<ключ>.md`, читаются через `resources/read`. В `resources/list` их нет:
+  там те же документы под своими адресами.
+- **`skills/list`** — записи: `uri`, `frontmatter` (`name`, `description`) и полный список файлов с `digest` (`sha256:` от байтов
+  UTF-8) и `size` (в байтах). Клиент сверяет их при чтении, поэтому смену текста видит сам, без `rules_hash`.
+  **`skills/get { uri }`** — одна запись; неизвестный скилл → `-32602`.
+- **Объявление.** Расширение объявлено в `server/discover` (новая эпоха) и в `initialize` (`capabilities.extensions`, старая):
+  SDK v2 видит его в обеих. `resources/directory/read` нет (`directoryRead` не объявлен): файлы скилла перечислены в его записи.
+- **Подсказка в инструкции.** Инструкция сервера называет скиллы и адрес `skill://<имя>/SKILL.md` — клиент без расширения прочитает
+  их как обычные ресурсы.
+- **Кэш.** Как у ресурсов: `ttlMs` 3 600 000, `cacheScope: "private"`.
+- **Новый скилл** — строка в `SKILLS` с готовым промптом или ресурсом. Тест `tests/mcp-skills.test.mjs` проверит имя, описание,
+  хеши и размеры.
 
 ## Старт запуска роли: версия шаблона и хеш регламента
 

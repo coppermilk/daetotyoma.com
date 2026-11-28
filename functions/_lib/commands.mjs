@@ -1003,6 +1003,21 @@ export const PROMPTS = [
   },
 ];
 
+/**
+ * Скиллы MCP (расширение io.modelcontextprotocol/skills, решение Тёмы 28.11.2026 «реализуй современный MCP»): те же тексты, что
+ * промпты и ресурсы, в виде скиллов — агент видит название и описание и подгружает текст, только когда он нужен. Новых текстов здесь
+ * нет: SKILL.md = фронтматтер (name — имя скилла, description — описание промпта или ресурса) + текст промпта или документа;
+ * refs — справочники references/<ключ>.md из RESOURCES. Файлы собирает functions/_lib/skills.mjs, отдаёт functions/mcp.js.
+ */
+export const SKILLS = [
+  { name: "weekly-report", prompt: "weekly_report", refs: ["analytics"] },
+  { name: "video-review", prompt: "video_review", refs: ["analytics", "announce"] },
+  { name: "telegram-relink", prompt: "telegram_relink", refs: ["golinks"] },
+  { name: "live-text", resource: "live-text" },
+  { name: "tg-emoji", resource: "tg-emoji" },
+  { name: "team-rules", resource: "team" },
+];
+
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
 
 /** Выполнить команду: всегда { ok, data, error, summary }, исключения — тоже в error. */
