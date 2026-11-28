@@ -6,7 +6,7 @@
 // Новая эпоха — createMcpHandler (ответ JSON, поток SSE — только когда сервер шлёт что-то до результата); старая — тот же сервер
 // поверх транспорта SDK без сессий с ответом JSON, как было до SDK (агенты рутин ходят curl'ом и SSE не ждут). Подробно —
 // docs/MCP.md («Транспорт»). Версии пакетов закреплены точно в package.json: обновление — смена номера и npm test.
-import { McpServer, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
+import { McpServer, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec } from "@modelcontextprotocol/server";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { COMMANDS, RESOURCES, PROMPTS, run, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
@@ -57,6 +57,48 @@ export function instructionsFor(ctx, who) {
   return `${INSTRUCTIONS} ${skillsHint(who)} Ваша роль — «${ctx.role.name}» (${ctx.role.kind}): этим именем сервер сам подписывает заметки, голоса и статусы на доске.${ctx.paused != null ? ` Роль на паузе${ctx.paused ? `: ${ctx.paused}` : ""} — писать нельзя, пока Тёма не снимет паузу.` : ""}`;
 }
 
+// ---------- Подтверждения необратимых команд (вопрос посреди работы, MRTR; решение Тёмы 28.11.2026 «вопросы посредине работы») ----------
+// Команда с полем confirm в реестре (удалить ссылку, уволить роль, сменить токен, убрать отдел, отключить OAuth, пустить рутину) в новой
+// эпохе сначала отвечает вопросом «да / нет» (elicitation в форме) и подписанным requestState; выполняется только повтор с ответом «да».
+// Подпись — HMAC SDK (createRequestStateCodec) ключом из пароля админки с меткой: нового секрета нет. Состояние привязано к вызывающему,
+// команде и хешу аргументов и живёт 10 минут. Ответ «да» заполняет клиент: это защита от ошибки агента в честном клиенте (Claude Code,
+// claude.ai спрашивают человека), а не от чужого клиента — права всё равно режет сервер по токену. В старой эпохе вопросов посреди работы
+// нет (без сессии ответ некуда вернуть): команда выполняется как раньше, клиент спрашивает разрешение сам по destructiveHint.
+const CONFIRM_SCHEMA = { type: "object", properties: { confirm: { type: "boolean", title: "Да, выполнить", default: false } }, required: ["confirm"] };
+const STATE_TTL_S = 600;
+const encoder = new TextEncoder();
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+let keyMemo = null; // { password, key } — вывод ключа раз на изолят
+
+/** Ключ подписи requestState: HKDF-SHA256 из пароля админки с меткой назначения (32 байта — минимум SDK). */
+async function stateKey(password) {
+  if (keyMemo?.password === password) return keyMemo.key;
+  const base = await crypto.subtle.importKey("raw", encoder.encode(String(password)), "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: encoder.encode("daetotyoma"), info: encoder.encode("mcp-request-state") }, base, 256);
+  keyMemo = { password, key: new Uint8Array(bits) };
+  return keyMemo.key;
+}
+
+/** Хеш аргументов вызова: подтверждённый повтор должен нести те же аргументы, что и вопрос. */
+const argsDigest = async (name, args) => hex(await crypto.subtle.digest("SHA-256", encoder.encode(`${name}\0${JSON.stringify(args ?? {})}`)));
+
+/** Вопрос по команде с confirm: null — подтверждение не нужно (старая эпоха или безопасное действие), иначе ответ инструмента или undefined — выполнять. */
+async function confirmation(c, args, sctx, codec) {
+  const question = codec && c.confirm ? c.confirm(args || {}) : null;
+  if (!question) return undefined;
+  const digest = await argsDigest(c.name, args);
+  const state = sctx.mcpReq.requestState?.();
+  const answer = inputResponse(sctx.mcpReq.inputResponses, "confirm");
+  if (state?.tool === c.name && state.args === digest && answer.kind === "elicit") {
+    if (answer.action === "accept" && answer.content?.confirm === true) return undefined;
+    return { content: [{ type: "text", text: `Не выполнено: «${c.title}» не подтверждено (${answer.action === "accept" ? "ответ «нет»" : answer.action === "decline" ? "отказ" : "отмена"}).` }], isError: true };
+  }
+  return inputRequired({
+    inputRequests: { confirm: inputRequired.elicit({ message: question, requestedSchema: CONFIRM_SCHEMA }) },
+    requestState: await codec.mint({ tool: c.name, args: digest }, sctx),
+  });
+}
+
 const asObject = (d) => (d && typeof d === "object" && !Array.isArray(d) ? d : { value: d });
 
 /** tools/call: результат команды как текст (резюме + JSON) и structuredContent; ошибка команды — isError, а не ошибка протокола. */
@@ -88,14 +130,16 @@ const promptSchema = (p) => ({
   required: (p.arguments || []).filter((a) => a.required).map((a) => a.name),
 });
 
-/** Сервер под вошедшего: инструменты по его праву, документы, промпты и скиллы из реестра. */
-export function serverFor({ who, ctx }) {
-  const server = new McpServer(SERVER, { instructions: instructionsFor(ctx, who), cacheHints: CACHE });
+/** Сервер под вошедшего: инструменты по его праву, документы, промпты и скиллы из реестра; в новой эпохе — подтверждения. */
+export async function serverFor({ who, ctx }, era = "modern") {
+  const principal = who.id || who.kind || "mcp";
+  const codec = era === "modern" ? createRequestStateCodec({ key: await stateKey(ctx.env?.DASHBOARD_PASSWORD || ""), ttlSeconds: STATE_TTL_S, bind: (sctx) => `${principal}\0${sctx.mcpReq.method}` }) : null;
+  const server = new McpServer(SERVER, { instructions: instructionsFor(ctx, who), cacheHints: CACHE, ...(codec ? { requestState: { verify: codec.verify } } : {}), inputRequired: { legacyShim: false } });
   for (const c of visible(who)) {
     server.registerTool(c.name, {
       title: c.title, description: c.description, inputSchema: fromJson(c.input),
-      annotations: { title: c.title, readOnlyHint: c.scope === "read", destructiveHint: false, idempotentHint: c.scope === "read", openWorldHint: false },
-    }, (args) => callTool(c, ctx, args));
+      annotations: { title: c.title, readOnlyHint: c.scope === "read", destructiveHint: !!c.confirm, idempotentHint: c.scope === "read", openWorldHint: false },
+    }, async (args, sctx) => (await confirmation(c, args, sctx, codec)) ?? callTool(c, ctx, args));
   }
   for (const r of RESOURCES) {
     server.registerResource(r.name, r.uri, { title: r.title, description: r.description, mimeType: r.mimeType }, async () => {
@@ -111,12 +155,12 @@ export function serverFor({ who, ctx }) {
   return server;
 }
 
-const factory = ({ authInfo }) => serverFor(authInfo.extra);
+const factory = ({ authInfo, era }) => serverFor(authInfo.extra, era);
 const modern = createMcpHandler(factory, { legacy: "reject" });
 
 /** Старая эпоха: тот же сервер поверх транспорта SDK без сессий, ответ — JSON (не поток), как было до SDK. */
 async function legacy(request, options) {
-  const server = factory(options);
+  const server = await factory({ ...options, era: "legacy" });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {
