@@ -837,6 +837,7 @@ export const COMMANDS = [
         : await ctx.callGo(`/api/team/depts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: input.name, note: input.note, sort: input.sort }) });
       return r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
+    confirm: (input) => (input.action === "remove" ? `Убрать отдел ${String(input.id || "").trim().toLowerCase()}? Вернуть его можно только заново.` : null),
     summary: (d) => (d.removed ? `Отдел ${d.removed} убран` : `Отдел «${d.dept.name}» (${d.dept.id}) сохранён`),
   },
   {
@@ -849,6 +850,12 @@ export const COMMANDS = [
       if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id роли — латиница");
       const r = await ctx.callGo(`/api/team/${id}/${input.action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: input.note, ...actorBody(ctx) }) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    confirm: (input) => {
+      const id = String(input.id || "").trim().toLowerCase();
+      if (input.action === "fire") return `Уволить роль ${id}? Её токен погаснет сразу, вернуть роль — только новым наймом.`;
+      if (input.action === "rotate") return `Выдать роли ${id} новый токен? Старый перестанет работать сразу — окружение её рутины придётся перенастроить.`;
+      return null;
     },
     summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", токен выдан" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
   },
@@ -890,6 +897,7 @@ export const COMMANDS = [
       const r = await ctx.callGo(`/api/wake/${id}`, { method: "POST", timeoutMs: 15_000 });
       return r.data?.result ? ok(r.data.result) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
+    confirm: (input) => `Запустить рутину роли ${String(input.id || "").trim().toLowerCase()} сейчас? Это настоящая сессия в Claude Code — расход.`,
     summary: (d) => d.state === "sent" ? `${d.role}: запуск принят (HTTP ${d.http ?? 200}), сессия создана — смотрите её в Claude Code → рутина → History` : d.state === "failed" ? `${d.role}: платформа не приняла запуск (HTTP ${d.http ?? "—"}) — токен запуска отозван или выпущен для другой рутины` : `${d.role}: не запущено (${d.state})${d.detail ? ` — ${d.detail}` : ""}`,
   },
   {
@@ -916,6 +924,7 @@ export const COMMANDS = [
       const r = await ctx.callGo(`/api/oauth/grants/${id}/revoke`, { method: "POST" });
       return r.ok && r.data?.ok ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
+    confirm: (input) => `Отключить приложение OAuth ${String(input.id || "").trim()}? Его токены перестанут действовать, войти можно будет только заново паролем.`,
     summary: (d) => `Подключение ${d.id} отключено`,
   },
   {
@@ -923,6 +932,7 @@ export const COMMANDS = [
     description: "Удалить имя короткой ссылки; её переходы остаются в архиве (удаляет их только срок хранения — 48 месяцев, суммы по дням без срока). Только Тёма — кнопкой админки или в MCP со входом владельца через OAuth; агентам недоступно.",
     input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
     run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
+    confirm: (input) => `Удалить короткую ссылку ${lower(input.name)}? Переходы по ней перестанут работать, архив переходов останется.`,
     summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted}; её переходы остались в архиве`,
   },
 ];
