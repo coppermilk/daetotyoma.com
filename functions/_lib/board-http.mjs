@@ -95,12 +95,13 @@ export async function boardAdmin(request, env, url, sub = "") {
     const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
     // и блоки «как работает роль» (#663): памятка и «что увидит в следующем запуске» — команда catchup для этой роли (без отметки
     // «прочитано до»: смотрит Тёма), запуски за 7 дней — команда runs
-    const [t, wk, cu, rn] = await Promise.all([team(), ...(roleQ ? [run("wake", ctx, { id: roleQ }), run("catchup", ctx, { role: roleQ }), run("runs", ctx, { role: roleQ })] : [])]);
+    // и подключения OAuth этой роли (у Тёмы — владельческие): команда oauth_grants
+    const [t, wk, cu, rn, oa] = await Promise.all([team(), ...(roleQ ? [run("wake", ctx, { id: roleQ }), run("catchup", ctx, { role: roleQ }), run("runs", ctx, { role: roleQ }), run("oauth_grants", ctx, { principal: roleQ })] : [])]);
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, work: roleQ ? { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, oauth: roleQ ? (oa?.ok ? oa.data.grants : null) : undefined, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, work: roleQ ? { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
@@ -176,6 +177,15 @@ export async function boardAdmin(request, env, url, sub = "") {
     forgetRoles();
     if (!r.ok) return teamFail(r.error);
     return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
+  }
+  // Отключить подключение OAuth: POST /team/<id роли>/oauth/<id подключения>/revoke — команда oauth_revoke, только Тёма. Назад — в карточку
+  const om = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/oauth\/(g_[A-Za-z0-9_-]{6,20})\/revoke$/);
+  if (om && method === "POST") {
+    const r = await run("oauth_revoke", ctx, { id: om[2] });
+    forgetRoles(); // кэш ролей MCP: отключённый токен перестаёт пускать сразу в этом изоляте, в остальных — в течение минуты
+    const note = r.ok ? r.summary : r.error;
+    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${om[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, ...r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|rotate|activate|update)$/);
   if (tm && method === "POST") {

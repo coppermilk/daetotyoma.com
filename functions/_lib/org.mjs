@@ -238,7 +238,21 @@ export function workBlocks(r, work, { base, roles = [], now = Date.now() } = {})
 <h3>Что роль увидит в следующем запуске</h3>${cuHtml}${hireHtml ? `<h3>Найм агентом</h3>${hireHtml}` : ""}`;
 }
 
-export function rolePanel({ t, roles, base, id, wake = null, work = null }) {
+/**
+ * Подключения OAuth карточки (команда oauth_grants для этой роли; у Тёмы — его владельческие): приложение (имя — со слов приложения),
+ * хост возврата, когда подключено и последний вход, «отключить» (oauth_revoke). grants === null — список не получен.
+ */
+export function oauthBlock({ grants, id, base }) {
+  const hint = id === "admin"
+    ? "Приложение подключается к MCP сайта (адрес /mcp) и на экране входа выбирает «я сам»: все команды, включая найм и удаление ссылок. Смена пароля админки гасит все такие подключения."
+    : "Приложение подключается к MCP сайта (адрес /mcp) и на экране входа выбирает эту роль: её права и её подпись на доске. «Новый токен» роли подключения не трогает, «расстаться» — гасит.";
+  if (grants == null) return `<h3>Подключения OAuth</h3><p class="muted">Список не получен (воркер go не ответил).</p>`;
+  const live = grants.filter((g) => g.live), old = grants.filter((g) => !g.live);
+  const item = (g) => `<li class="og-oa${g.live ? "" : " off"}"><b>${esc(g.client_name)}</b> · ${esc(g.redirect_host)}<br><span class="muted">подключено ${esc(when(g.created_at))}${g.last_used_at ? ` · вход ${esc(when(g.last_used_at))}` : ""}${g.live ? "" : g.revoked_at ? ` · отключено ${esc(when(g.revoked_at))}` : " · истекло"}</span>${g.live ? post(`${base}/team/${esc(id)}/oauth/${esc(g.id)}/revoke`, '<button type="submit" class="kb-btn danger">отключить</button>', { confirm: `Отключить «${g.client_name}»: приложению придётся войти заново паролем админки.` }) : ""}</li>`;
+  return `<h3>Подключения OAuth</h3>${live.length ? `<ul class="og-oal">${live.map(item).join("")}</ul>` : `<p class="muted">Живых подключений нет. ${esc(hint)}</p>`}${old.length ? `<details class="og-next"><summary>отключённые и истёкшие за 30 дней: ${old.length}</summary><ul class="og-oal">${old.map(item).join("")}</ul></details>` : ""}`;
+}
+
+export function rolePanel({ t, roles, base, id, wake = null, work = null, oauth = undefined }) {
   const departments = t?.departments || [];
   const r = roles.find((x) => x.id === id);
   if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
@@ -250,7 +264,7 @@ export function rolePanel({ t, roles, base, id, wake = null, work = null }) {
   const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;
   const addBtn = r.kind !== "human" && hired(r) ? `<a class="kb-btn" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" data-add>+ роль под этой</a>` : "";
   if (r.kind === "owner") {
-    return panelWrap(`${head}<p class="muted">Тёма — вершина штата: его не переносят, не ставят на паузу и не увольняют. Токена нет — вход по паролю админки.</p><div class="kb-mbtns">${close}${addBtn}</div>`, "role");
+    return panelWrap(`${head}<p class="muted">Тёма — вершина штата: его не переносят, не ставят на паузу и не увольняют. Токена нет — вход по паролю админки.</p>${oauth === undefined ? "" : oauthBlock({ grants: oauth, id: r.id, base })}<div class="kb-mbtns">${close}${addBtn}</div>`, "role");
   }
   if (!alive(r)) {
     return panelWrap(`${head}${r.pause_note ? `<p class="og-zone">${esc(r.pause_note)}</p>` : ""}<p class="muted">С ролью расстались, токен погашен. Чтобы вернуть человека или агента, добавьте роль заново с новым id.</p><div class="kb-mbtns">${close}</div>`, "role");
@@ -279,18 +293,18 @@ ${roleFields(r, { editing: true, departments })}
   const workHtml = r.state === "planned" || r.kind === "human" ? "" : workBlocks(r, work, { base, roles });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
 ${workHtml}${hireBox}<h3>Карточка</h3>${edit}
-${token}${wakeHtml}
+${token}${wakeHtml}${oauth === undefined || r.state === "planned" || r.kind === "human" ? "" : oauthBlock({ grants: oauth, id: r.id, base })}
 ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}</div>` : ""}${fire}
 <div class="kb-mbtns">${close}${addBtn}</div>`, "role");
 }
 
 /** Секция «Штат» целиком: чипы и граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
-export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", into = "", deptcard = "", deptnew = false, filters = { dept: "", phase: 0, planned: true }, wake = null, work = null }) {
+export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", into = "", deptcard = "", deptnew = false, filters = { dept: "", phase: 0, planned: true }, wake = null, work = null, oauth = undefined }) {
   if (!t) return '<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>';
   const roles = t.roles || [];
   const departments = t.departments || [];
   const panel = deptnew || deptcard ? deptPanel({ roles, base, departments, id: deptnew ? "" : deptcard })
-    : add ? hirePanel({ roles, base, boss: add, dept: into, departments }) : role ? rolePanel({ t, roles, base, id: role, wake, work }) : "";
+    : add ? hirePanel({ roles, base, boss: add, dept: into, departments }) : role ? rolePanel({ t, roles, base, id: role, wake, work, oauth }) : "";
   return `<section id="staff" class="og-wrap"><div id="og" data-cfg="${esc(JSON.stringify({ base, query: staffHref("", filters).replace(/^\?/, "").replace(/&amp;/g, "&") }))}">${orgInner(roles, base, filters, departments)}</div>${panel}</section>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
@@ -298,7 +312,8 @@ export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", 
 /** Только содержимое карточки/найма — для окна скрипта (страница та же, берётся #og-panel). */
 export const orgPanelFor = { hire: hirePanel, role: rolePanel, dept: deptPanel };
 
-export const ORG_CSS = `
+export const ORG_CSS = `.og-oal{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px}.og-oa{border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}.og-oa.off{opacity:.6}.og-oa form{margin-top:6px}
+
 .og-wrap{margin:6px 0 14px}.og-scroll{overflow-x:auto;padding:4px 2px 10px}.og-bar{margin:6px 0 10px}
 .og-tree,.og-tree ul{list-style:none;margin:0;padding:0}.og-tree li{position:relative}
 .og-dbox{min-width:0}.og-dh{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:12px;color:var(--text);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2)}

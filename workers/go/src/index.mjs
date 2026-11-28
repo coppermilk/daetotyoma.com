@@ -26,6 +26,7 @@ import { overRate } from "./rate.mjs";
 import { handleVersions } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
 import { handleTeam } from "./team.mjs";
+import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -742,6 +743,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
   if (parts[1] === "team") return handleTeam(request, env, url, parts);
+  // Вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт под паролем) — oauth.mjs
+  if (parts[1] === "oauth") return handleOAuth(request, env, url, parts);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
@@ -855,7 +858,7 @@ export default {
   },
 
   // По расписанию, один cron в 02:30 (бесплатный план Workers: не больше 5 кронов на аккаунт вместе с воркером social):
-  // сначала старые записи о попытках входа, затем срок хранения (переходы и события старше 48 месяцев → суммы по дням), затем архив посещаемости сайта
+  // сначала старые записи о попытках входа и OAuth, затем срок хранения (переходы и события старше 48 месяцев → суммы по дням), затем архив посещаемости сайта
   // за последние дни (traffic.mjs). Сбой одного шага не мешает другому.
   // Почта на доску выключена (решение Тёмы 26.11.2026, #609): любое письмо, если правило Email Routing ещё ведёт сюда, отклоняется
   // сразу — без разбора и без записи в D1.
@@ -872,6 +875,7 @@ export default {
       if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
+      await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
       await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
       await syncTraffic(env).catch(logError("крон: архив посещаемости"));
     })().catch(logError("крон")));
