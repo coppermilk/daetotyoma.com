@@ -1,0 +1,62 @@
+// Шаблон промпта роли и старт запуска (№255): первая строка «шаблон vN», порядок initialize → catchup → тред в tokenPrompt и
+// MCP_INSTRUCTIONS, сверка версии и хеш регламента в ответе catchup (обёртка Pages, functions/_lib/commands.mjs). Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { tokenPrompt, PROMPT_VERSION, parsePromptVersion, promptCheck, rulesHash } from '../functions/_lib/team.mjs';
+import { COMMANDS, MCP_INSTRUCTIONS } from '../functions/_lib/commands.mjs';
+
+const ROLE = { id: 'astro-dev', name: 'Разработчик Astro', kind: 'worker', dept: 'site' };
+const before = (text, a, b) => text.indexOf(a) >= 0 && text.indexOf(b) > text.indexOf(a);
+
+test('tokenPrompt: первая строка — текущая версия шаблона, старт initialize → catchup → тред, регламент только при смене хеша', () => {
+  const p = tokenPrompt({ role: ROLE });
+  assert.equal(p.split('\n')[0], `шаблон v${PROMPT_VERSION}`);
+  assert.ok(Number.isInteger(PROMPT_VERSION) && PROMPT_VERSION >= 1);
+  assert.ok(before(p, 'initialize', 'catchup') && before(p, 'catchup', 'тред'), 'порядок initialize → catchup → тред');
+  assert.ok(!p.includes('tools/list'), 'tools/list больше не обязательный старт');
+  assert.ok(p.includes('prompt_version') && p.includes('rules_hash') && p.includes('хеш в ответе catchup изменился') && p.includes('иначе не читай'));
+  assert.ok(before(p, 'catchup', 'team://rules'), 'регламент — после catchup, по хешу');
+  assert.ok(/memo[^\n]*rules_hash/.test(p), 'в конце — памятка с хешем');
+});
+
+test('MCP_INSTRUCTIONS: тот же порядок старта, без tools/list → team://rules → team', () => {
+  assert.ok(before(MCP_INSTRUCTIONS, 'Запуск роли команды: initialize → catchup', 'тред, который назвал будильник'), 'порядок initialize → catchup → тред');
+  assert.ok(MCP_INSTRUCTIONS.includes('хеш в ответе catchup изменился') && MCP_INSTRUCTIONS.includes('иначе не читай'));
+  assert.ok(!MCP_INSTRUCTIONS.includes('tools/list'));
+});
+
+test('версия шаблона: разбор номера и строка «шаблон устарел»', () => {
+  assert.deepEqual([parsePromptVersion(3), parsePromptVersion('v3'), parsePromptVersion('шаблон v3'), parsePromptVersion(''), parsePromptVersion(undefined)], [3, 3, 3, null, null]);
+  assert.deepEqual(promptCheck(PROMPT_VERSION), { prompt_version: PROMPT_VERSION, prompt_outdated: null });
+  assert.deepEqual(promptCheck(undefined), { prompt_version: PROMPT_VERSION, prompt_outdated: null }, 'версию не передали — ни слова');
+  assert.equal(promptCheck(`v${PROMPT_VERSION + 5}`).prompt_outdated, `шаблон устарел: v${PROMPT_VERSION + 5} → v${PROMPT_VERSION}`);
+});
+
+test('rulesHash: короткий, стабильный, меняется при смене текста', async () => {
+  const a = await rulesHash('# Регламент команды\nтекст');
+  assert.match(a, /^[0-9a-f]{8}$/);
+  assert.equal(await rulesHash('# Регламент команды\nтекст'), a);
+  assert.notEqual(await rulesHash('# Регламент команды\nтекст.'), a);
+});
+
+test('catchup: отдаёт prompt_version, rules_hash от текста team://rules, «шаблон устарел» и rules_changed', async () => {
+  const catchup = COMMANDS.find((c) => c.name === 'catchup');
+  const RULES = '# Регламент команды\nправила';
+  const go = { role: 'astro-dev', since: '2026-11-27T00:00:00Z', memo: null, counts: { queue: 0, overdue: 0, review: 0, handed: 0, replies: 0, events: 0 } };
+  const ctx = { role: { id: 'astro-dev', kind: 'worker' }, callGo: async () => ({ ok: true, status: 200, data: go }), assets: async (p) => (p === '/admin/docs.json' ? { docs: { team: { uri: 'team://rules', text: RULES } } } : null) };
+  const hash = await rulesHash(RULES);
+  const old = await catchup.run(ctx, { prompt_version: 'v0', rules_hash: 'deadbeef' });
+  assert.ok(old.ok, old.error);
+  assert.equal(old.data.prompt_version, PROMPT_VERSION);
+  assert.equal(old.data.rules_hash, hash, 'хеш — от того же текста, что отдаёт resources/read');
+  assert.equal(old.data.prompt_outdated, `шаблон устарел: v0 → v${PROMPT_VERSION}`);
+  assert.equal(old.data.rules_changed, true);
+  assert.match(catchup.summary(old.data), /^шаблон устарел: v0 → v\d+; регламент изменился/);
+  const fresh = await catchup.run(ctx, { prompt_version: String(PROMPT_VERSION), rules_hash: hash });
+  assert.deepEqual([fresh.data.prompt_outdated, fresh.data.rules_changed], [null, false]);
+  assert.match(catchup.summary(fresh.data), /^с 2026-11-27/);
+  const first = await catchup.run(ctx, {});
+  assert.ok(!('rules_changed' in first.data) && first.data.rules_hash === hash, 'без хеша в памятке — просто текущий хеш');
+  const changed = await catchup.run({ ...ctx, assets: async () => ({ docs: { team: { text: RULES + '!' } } }) }, { rules_hash: hash });
+  assert.equal(changed.data.rules_changed, true, 'регламент поменялся — хеш другой');
+});

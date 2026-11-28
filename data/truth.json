@@ -1,36 +1,36 @@
 {
- "as_of": "2026-11-27T14:58:16.580Z",
+ "as_of": "2026-11-28T03:00:50.112Z",
  "stale": false,
  "followers": {
-  "total": 32463,
+  "total": 32467,
   "by": {
-   "tiktok": 19004,
+   "tiktok": 19005,
    "youtube": 10900,
-   "instagram": 975,
+   "instagram": 978,
    "pinterest": 1297,
    "telegram": 287
   }
  },
  "views": {
-  "all_time": 11584124,
+  "all_time": 11615746,
   "by": {
-   "tiktok": 9425287,
-   "youtube": 1131697,
-   "instagram": 843648,
-   "pinterest": 183492
+   "tiktok": 9427076,
+   "youtube": 1132291,
+   "instagram": 844917,
+   "pinterest": 211462
   },
-  "year": 6851938,
+  "year": 6855445,
   "year_by": {
-   "tiktok": 5245586,
-   "youtube": 604287,
-   "instagram": 835546,
+   "tiktok": 5247289,
+   "youtube": 604822,
+   "instagram": 836815,
    "pinterest": 166519
   }
  },
  "engagement_year": {
-  "likes": 753115,
-  "shares": 91384,
-  "comments": 4840,
+  "likes": 753598,
+  "shares": 91452,
+  "comments": 4841,
   "videos": 322
  },
  "videos": {
@@ -46,13 +46,13 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 398096
+    "views": 398227
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 384003
+    "views": 384004
    },
    "7580035271505349910": {
     "net": "tiktok",
@@ -64,22 +64,22 @@
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 104895
+    "views": 104897
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 542715
+    "views": 542750
    }
   },
   "collabs": {
    "бедный дракончик|2025-08-21": {
     "title": "Бедный дракончик",
-    "views": 172579,
+    "views": 172581,
     "by": {
      "tiktok": 146660,
-     "youtube": 25919
+     "youtube": 25921
     },
     "net": "tiktok",
     "id": "7541047676293434646",
@@ -100,11 +100,11 @@
    },
    "часть 1|2026-10-05": {
     "title": "часть 1",
-    "views": 23651,
+    "views": 23695,
     "by": {
-     "tiktok": 17739,
-     "instagram": 2645,
-     "youtube": 3267
+     "tiktok": 17779,
+     "instagram": 2647,
+     "youtube": 3269
     },
     "net": "tiktok",
     "id": "7693199980521098518",
@@ -119,13 +119,13 @@
    "period": "90d",
    "days": 90,
    "from": "2026-11-26",
-   "to": "2026-11-27",
+   "to": "2026-11-28",
    "pins": 178,
-   "impressions": 887322,
-   "saves": 18592,
-   "clicks": 148665,
-   "outbound_clicks": 363,
-   "video_views": 183492
+   "impressions": 883202,
+   "saves": 18536,
+   "clicks": 147842,
+   "outbound_clicks": 357,
+   "video_views": 211462
   },
   "lifetime": {
    "period": "lifetime",
@@ -134,7 +134,7 @@
    "saves": 78197,
    "clicks": 1083498,
    "outbound_clicks": 3333,
-   "reactions": 44487,
+   "reactions": 44531,
    "comments": 1242
   }
  },
@@ -176,35 +176,35 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-11-27T14:58:16.580Z",
+   "fetched_at": "2026-11-28T03:00:50.112Z",
    "items": 181
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-11-27T14:59:11.046Z",
+   "fetched_at": "2026-11-28T03:21:03.597Z",
    "items": 183
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-11-27T14:58:35.161Z",
+   "fetched_at": "2026-11-28T03:01:04.601Z",
    "items": 162
   },
   {
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-11-27T14:58:47.439Z",
+   "fetched_at": "2026-11-28T03:10:49.884Z",
    "items": 182
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-11-27T14:59:16.257Z",
+   "fetched_at": "2026-11-28T03:01:14.078Z",
    "items": 160
   }
  ],
