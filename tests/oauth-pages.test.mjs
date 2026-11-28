@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { migratedEnv } from './setup/d1.mjs';
 import { handleOAuth } from '../workers/go/src/oauth.mjs';
 import { handleTeam } from '../workers/go/src/team.mjs';
-import { handleOAuthHttp, wellKnown, consentPage, REGISTER_PER_MINUTE } from '../functions/_lib/oauth.mjs';
+import { handleOAuthHttp, wellKnown, consentPage, REGISTER_PER_MINUTE, AUTHORIZE_PER_MINUTE } from '../functions/_lib/oauth.mjs';
 import { onRequest as mcp } from '../functions/mcp.js';
 import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { s256 } from '../shared/oauth.mjs';
@@ -196,4 +196,16 @@ test('/mcp: погашенный токен OAuth — 401 invalid_token без �
 test('consentPage: адрес возврата приложения (cursor://) попадает в form-action схемой', () => {
   const res = consentPage({ p: { redirect_uri: 'cursor://anysphere.cursor-retrieval/oauth/cb' }, client: { name: 'Cursor', kind: 'dcr', redirect_host: 'cursor://anysphere.cursor-retrieval' }, origin: ORIGIN });
   assert.match(res.headers.get('content-security-policy'), /form-action 'self' cursor:;/);
+});
+
+test('экран входа: больше AUTHORIZE_PER_MINUTE в минуту с адреса — 429 до похода в воркер (GET и POST — один счётчик)', async () => {
+  const { body: c } = await register();
+  const p = await authParams(c.client_id);
+  const get = () => site(`/oauth/authorize?${form(p)}`, { headers: { 'cf-connecting-ip': '4.4.4.4' } });
+  for (let i = 0; i < AUTHORIZE_PER_MINUTE; i++) assert.equal((await get()).status, 200, String(i));
+  const over = await get();
+  assert.equal(over.status, 429);
+  assert.equal(over.headers.get('retry-after'), '60');
+  assert.equal((await approve(p, {}, { 'cf-connecting-ip': '4.4.4.4' })).status, 429);
+  assert.equal((await site(`/oauth/authorize?${form(p)}`, { headers: { 'cf-connecting-ip': '5.5.5.5' } })).status, 200, 'чужой адрес не задет');
 });

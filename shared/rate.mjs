@@ -1,6 +1,6 @@
 // Частота с одного адреса: счётчик за минуту в кэше Cloudflare дата-центра (без базы и без квот). Общий для воркера go — события маячка
 // (behavior.mjs: выше лимита — молча 204), переходы по коротким ссылкам (index.mjs: выше лимита — строка с bot=1, редирект как был) —
-// и сайта: регистрация клиентов OAuth (functions/oauth/: выше лимита — 429).
+// и сайта: регистрация клиентов OAuth и экран входа (functions/oauth/: выше лимита — 429).
 export const RATE_PER_MINUTE = 60;
 const rateKey = (prefix, ip, minute) => new Request(`https://${prefix}-rate.invalid/${encodeURIComponent(ip)}/${minute}`);
 /** true, если с этого cf-connecting-ip за текущую минуту под этим префиксом пришло больше limit запросов (этот — включительно). */

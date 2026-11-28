@@ -8,6 +8,7 @@ import { endpoints, canonicalResource, resourceMetadata, authServerMetadata, CHA
 import { overRate } from "../../shared/rate.mjs";
 
 export const REGISTER_PER_MINUTE = 10;
+export const AUTHORIZE_PER_MINUTE = 30; // экран входа открыт без пароля и для CIMD качает чужой адрес: частоту держим до похода в воркер
 const OWNER = "admin";
 const AGENT_KINDS = ["ceo", "lead", "worker", "controller"]; // на экране входа — роли агентов; владелец — отдельной строкой «я сам»
 const KIND_NAMES = { ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
@@ -48,6 +49,7 @@ export async function handleOAuthHttp(request, env, deps = {}) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (path === "/oauth/register") return request.method === "POST" ? registerClient(request, callGo) : json({ error: "method" }, 405, { Allow: "POST" });
   if (path === "/oauth/authorize") {
+    if ((request.method === "GET" || request.method === "POST") && (await overRate(request, "oauth-auth", AUTHORIZE_PER_MINUTE))) return errorPage("слишком много попыток входа с одного адреса, попробуйте через минуту", 429, { "Retry-After": "60" });
     if (request.method === "GET") return authorizeGet(url, url.searchParams, callGo);
     if (request.method === "POST") return authorizePost(request, env, url, callGo);
     return text("method", 405, { Allow: "GET, POST" });
@@ -185,14 +187,14 @@ const PAGE_CSS = `main.oauth{max-width:560px;padding:20px 16px 48px}.oauth h1{fo
 
 /** Документ экрана входа: без скриптов и меню админки, кадрировать нельзя, форма — на себя и на адрес возврата (иначе браузер
  *  по form-action не пустит редирект после формы). */
-function doc(title, body, { status = 200, formTarget = null } = {}) {
+function doc(title, body, { status = 200, formTarget = null, headers = {} } = {}) {
   const csp = `default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
   const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title><style>${CSS}${PAGE_CSS}</style></head>
 <body><header class="top"><span class="brand">да это Тёма · вход в MCP<i>_</i></span></header><main class="oauth">${body}</main></body></html>`;
-  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp } });
+  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp, ...headers } });
 }
-function errorPage(reason, status) {
-  return doc("Подключение не начато", `<h1>Подключение не начато</h1><p class="msg err">${esc(reason)}</p><p class="muted">Начните подключение в приложении заново. Как подключить — <a href="/developers/">/developers/</a>.</p>`, { status });
+function errorPage(reason, status, headers) {
+  return doc("Подключение не начато", `<h1>Подключение не начато</h1><p class="msg err">${esc(reason)}</p><p class="muted">Начните подключение в приложении заново. Как подключить — <a href="/developers/">/developers/</a>.</p>`, { status, headers });
 }
 /** Источник для form-action: origin https/http адреса возврата или схема приложения (cursor:). */
 function formTargetOf(uri) {

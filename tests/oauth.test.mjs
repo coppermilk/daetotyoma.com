@@ -97,7 +97,7 @@ test('экран входа: клиент и адрес возврата про�
   assert.match((await checkRedirect(env, 'dtcl_nope', CB)).error, /не зарегистрирован/);
 });
 
-test('клиент по адресу (CIMD): документ скачивается, client_id сверяется, кэш на час; IP и http — не скачиваются', async () => {
+test('клиент по адресу (CIMD): документ скачивается, client_id сверяется, без «Разрешить» не кэшируется; IP и http — не скачиваются', async () => {
   const env = await setup();
   const id = 'https://app.example/oauth/client.json';
   let calls = 0;
@@ -106,7 +106,7 @@ test('клиент по адресу (CIMD): документ скачивает
   const r = await checkRedirect(env, id, 'http://127.0.0.1:3000/callback', { fetcher });
   assert.equal(r.client.kind, 'cimd');
   await resolveClient(env, id, { fetcher });
-  assert.equal(calls, 1, 'второй раз — из кэша');
+  assert.equal(calls, 2, 'до кода в базе ничего нет — второй раз снова скачивается (кэш после «Разрешить» — тест Б1 ниже)');
   const liar = async () => new Response(JSON.stringify({ ...doc, client_id: 'https://other.example/c.json' }), { status: 200 });
   assert.match((await resolveClient(env, 'https://app2.example/c.json', { fetcher: liar })).error, /не совпадает/);
   const big = async () => new Response('x'.repeat(20_000), { status: 200 });
@@ -248,4 +248,44 @@ test('HTTP /api/oauth/*: регистрация 201, whois 401/404, список
   assert.equal((await call(`/api/oauth/grants/${grants[0].id}/revoke`, {})).status, 200);
   assert.equal((await call('/api/oauth/whois', { token: t.access_token, resource: RESOURCE })).status, 401);
   assert.equal((await call('/api/oauth/register', null, 'PUT')).status, 405);
+});
+
+// Б1 ревью #1205: CIMD без входа не должен ни качать без предела, ни писать в базу, ни подсказывать статус чужого адреса.
+const lazyBody = (total, chunk = 4096) => {
+  const seen = { bytes: 0 };
+  const body = new ReadableStream({
+    pull(ctl) { if (seen.bytes >= total) return ctl.close(); const n = Math.min(chunk, total - seen.bytes); seen.bytes += n; ctl.enqueue(new Uint8Array(n).fill(0x20)); },
+  });
+  return { body, seen };
+};
+
+test('CIMD: тело в 8 МБ обрывается на 16 КБ, а не скачивается целиком', async () => {
+  const env = await setup();
+  const { body, seen } = lazyBody(8 * 1024 * 1024);
+  const r = await resolveClient(env, 'https://big.example/c.json', { fetcher: async () => new Response(body, { status: 200 }) });
+  assert.match(r.error, /16 КБ/);
+  assert.ok(seen.bytes <= 16_384 + 4096 * 2, `прочитано ${seen.bytes} байт`);
+});
+
+test('CIMD: экран входа без «Разрешить» в базу не пишет — 250 чужих адресов дают 0 строк; после кода строка одна', async () => {
+  const env = await setup();
+  const fetcher = async (url) => new Response(JSON.stringify({ client_id: url, client_name: 'X', redirect_uris: [CB], token_endpoint_auth_method: 'none' }), { status: 200 });
+  for (let i = 0; i < 250; i++) assert.ok((await checkRedirect(env, `https://flood.example/c${i}`, CB, { fetcher })).client, String(i));
+  const rows = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE kind = 'cimd'").first()).n;
+  assert.equal(await rows(), 0);
+  const id = 'https://flood.example/c0';
+  const code = await issueCode(env, { client_id: id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE, principal: OWNER_ID }, { fetcher });
+  assert.equal(code.status, 200, JSON.stringify(code.body));
+  assert.equal(await rows(), 1);
+  const t = await token(env, { grant_type: 'authorization_code', code: code.body.code, client_id: id, redirect_uri: CB, code_verifier: VERIFIER, resource: RESOURCE }, { fetcher: async () => { throw new Error('из кэша'); } });
+  assert.equal(t.status, 200, JSON.stringify(t.body));
+});
+
+test('CIMD: свой домен не скачивается, статус чужого адреса в отказе не называется', async () => {
+  const env = await setup();
+  const never = async () => { throw new Error('не должен скачиваться'); };
+  for (const own of ['https://daetotyoma.com/c.json', 'https://go.daetotyoma.com/c.json', 'https://DaEtoTyoma.com/x']) assert.ok((await resolveClient(env, own, { fetcher: never })).error, own);
+  const r = await resolveClient(env, 'https://app.example/c.json', { fetcher: async () => new Response('', { status: 403 }) });
+  assert.ok(r.error);
+  assert.doesNotMatch(r.error, /403/);
 });
