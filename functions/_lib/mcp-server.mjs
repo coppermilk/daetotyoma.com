@@ -6,7 +6,8 @@
 // Новая эпоха — createMcpHandler (ответ JSON, поток SSE — только когда сервер шлёт что-то до результата); старая — тот же сервер
 // поверх транспорта SDK без сессий с ответом JSON, как было до SDK (агенты рутин ходят curl'ом и SSE не ждут). Подробно —
 // docs/MCP.md («Транспорт»). Версии пакетов закреплены точно в package.json: обновление — смена номера и npm test.
-import { McpServer, ResourceTemplate, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
+import * as z from "zod";
+import { McpServer, ResourceTemplate, completable, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { registerAppTool, RESOURCE_MIME_TYPE, EXTENSION_ID as UI_EXTENSION } from "@modelcontextprotocol/ext-apps/server";
 import { COMMANDS, RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
@@ -186,11 +187,41 @@ function registerWindows(server, ctx) {
   });
 }
 
-const promptSchema = (p) => ({
-  type: "object",
-  properties: Object.fromEntries((p.arguments || []).map((a) => [a.name, { type: "string", description: a.description }])),
-  required: (p.arguments || []).filter((a) => a.required).map((a) => a.name),
-});
+// ---------- Подсказки аргументов промптов (completion/complete) и прогресс долгих команд ----------
+/** Варианты аргумента промпта по началу ввода: периоды и лимиты — из описаний реестра, ролик — имена коротких ссылок роликов (команда links). */
+const COMPLETE = {
+  days: async () => ["7", "30", "90", "365"],
+  limit: async () => ["50", "100", "200"],
+  video: async (value, ctx) => {
+    const r = await run("links", ctx, { q: value || "", limit: 40 });
+    return (r.ok ? r.data?.links || [] : []).map((l) => l.slug).filter((slug) => slug.includes("/")).slice(0, 20);
+  },
+};
+
+/** Схема аргументов промпта для SDK: строки из реестра, у известных аргументов — подсказки по началу ввода. */
+function promptArgs(p, ctx) {
+  return z.object(Object.fromEntries((p.arguments || []).map((a) => {
+    const values = COMPLETE[a.name];
+    const base = z.string().describe(a.description);
+    // completable — у самой строки, .optional() — снаружи: SDK ищет подсказки у внутренней схемы
+    const field = values ? completable(base, async (value) => (await values(value, ctx)).filter((x) => a.name === "video" || String(x).startsWith(value || ""))) : base;
+    return [a.name, a.required ? field : field.optional()];
+  })));
+}
+
+/**
+ * Прогресс долгой команды (поле task), когда клиент дал progressToken и задачу не просил: «запущено» и «готово». В новой эпохе первое
+ * уведомление переводит ответ в поток SSE с keep-alive — долгий refresh не обрывается посредине; в старой эпохе (ответ JSON) их нет.
+ */
+async function withProgress(c, sctx, work) {
+  const token = sctx.mcpReq._meta?.progressToken;
+  if (!c.task || token == null) return work();
+  const say = (progress, message) => sctx.mcpReq.notify({ method: "notifications/progress", params: { progressToken: token, progress, total: 1, message } }).catch(() => {});
+  await say(0, `${c.title}: запущено`);
+  const result = await work();
+  await say(1, `${c.title}: готово`);
+  return result;
+}
 
 /** Сервер под вошедшего: инструменты по его праву, документы, промпты и скиллы из реестра; в новой эпохе — подтверждения. */
 export async function serverFor({ who, ctx }, era = "modern") {
@@ -209,7 +240,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
         const task = await startTask(c, ctx, args, principal);
         if (task) return task;
       }
-      return callTool(c, ctx, args);
+      return withProgress(c, sctx, () => callTool(c, ctx, args));
     });
   }
   if (codec) { // задачи — только в новой эпохе (расширение передаётся в _meta каждого запроса)
@@ -226,7 +257,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
     });
   }
   for (const p of PROMPTS) {
-    server.registerPrompt(p.name, { title: p.title, description: p.description, ...(p.arguments?.length ? { argsSchema: fromJson(promptSchema(p)) } : {}) },
+    server.registerPrompt(p.name, { title: p.title, description: p.description, ...(p.arguments?.length ? { argsSchema: promptArgs(p, ctx) } : {}) },
       (args) => ({ description: p.description, messages: [{ role: "user", content: { type: "text", text: p.text(args || {}) } }] }));
   }
   new SkillsExtension({ source: skillSource(ctx, who), cacheHint: HOUR, onWarning: () => {} }).attach(server);
