@@ -128,7 +128,7 @@ test('расширение объявлено в обеих эпохах: server
   assert.deepEqual(d.capabilities.extensions[SKILLS_EXTENSION], {});
   assert.match(d.instructions, /Скиллы сервера.*weekly-report.*team-rules/);
   const init = (await legacy('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'old', version: '1' } })).body.result;
-  assert.deepEqual(init.capabilities.extensions, { [SKILLS_EXTENSION]: {} });
+  assert.deepEqual(init.capabilities.extensions[SKILLS_EXTENSION], {});
   const old = (await legacy('skills/list')).body.result;
   assert.equal(old.ttlMs, undefined);
   assert.equal(old.skills.length, OPEN.length);
