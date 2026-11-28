@@ -13,3 +13,10 @@ test('.mcp.json: один сервер — MCP сайта по адресу из
   assert.deepEqual(mcpServers.daetotyoma, { type: 'http', url: `${SITE_URL}/mcp` });
   assert.ok(!/authorization|bearer|dt_|dto_|token/i.test(raw), 'токен роли подставляет окружение, в файле его быть не может');
 });
+
+test('.claude/settings.json: без вопроса — только инструменты сервера из .mcp.json (коннектор владельца по-прежнему спрашивает)', () => {
+  const settings = JSON.parse(readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
+  const { mcpServers } = JSON.parse(readFileSync(new URL('../.mcp.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(settings), ['permissions']);
+  assert.deepEqual(settings.permissions, { allow: Object.keys(mcpServers).map((name) => `mcp__${name}`) });
+});
