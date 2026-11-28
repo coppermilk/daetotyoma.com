@@ -205,9 +205,23 @@ export async function logClick(env, request, slug) {
     .run();
 }
 
+/**
+ * Куда ведёт имя. Профильное имя (есть в PROFILES, то есть в data/links.json) следует PROFILES, даже если в базе записан другой
+ * адрес: сменили профиль в links.json — строка обновляется при первом переходе, имя, дата и переходы те же, ручной create_link не нужен.
+ */
+async function linkTarget(env, slug) {
+  const stored = await getLink(env, slug);
+  const want = profileUrl(slug);
+  if (!stored || !want || stored === new URL(want).href) return stored;
+  const row = await env.DB.prepare("SELECT note FROM links WHERE slug = ?").bind(slug).first();
+  const r = await createLink(env, { url: want, slug, note: row?.note || `Профиль: ${slug}` });
+  if (r.error) throw new Error(`профиль ${slug}: не обновить адрес на ${want}: ${r.error}`);
+  return r.url;
+}
+
 export async function redirect(request, env, ctx, slug) {
   await ensureSchema(env);
-  const target = await getLink(env, slug);
+  const target = await linkTarget(env, slug);
   if (!target) return notFound(env);
   const to = new URL(target);
   for (const [k, v] of new URL(request.url).searchParams) to.searchParams.append(k, v); // ?utm… из короткой ссылки — дальше
