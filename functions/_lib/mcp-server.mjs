@@ -6,9 +6,9 @@
 // Новая эпоха — createMcpHandler (ответ JSON, поток SSE — только когда сервер шлёт что-то до результата); старая — тот же сервер
 // поверх транспорта SDK без сессий с ответом JSON, как было до SDK (агенты рутин ходят curl'ом и SSE не ждут). Подробно —
 // docs/MCP.md («Транспорт»). Версии пакетов закреплены точно в package.json: обновление — смена номера и npm test.
-import { McpServer, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec } from "@modelcontextprotocol/server";
+import { McpServer, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
-import { COMMANDS, RESOURCES, PROMPTS, run, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
+import { COMMANDS, RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 
@@ -101,13 +101,58 @@ async function confirmation(c, args, sctx, codec) {
 
 const asObject = (d) => (d && typeof d === "object" && !Array.isArray(d) ? d : { value: d });
 
-/** tools/call: результат команды как текст (резюме + JSON) и structuredContent; ошибка команды — isError, а не ошибка протокола. */
-export async function callTool(c, ctx, args) {
-  const r = await run(c.name, ctx, args && typeof args === "object" ? args : {});
+/** Ответ команды ({ ok, data, error, summary }) → результат инструмента: текст (резюме + JSON) и structuredContent; ошибка — isError. */
+function toolResult(c, r) {
   if (!r.ok) return { content: [{ type: "text", text: r.error || `${c.title}: не получилось` }], isError: true };
   const data = asObject(r.data);
   const json = JSON.stringify(data);
   return { content: [{ type: "text", text: r.summary ? `${r.summary}\n\n${json}` : json }], structuredContent: data };
+}
+
+/** tools/call: результат команды как текст (резюме + JSON) и structuredContent; ошибка команды — isError, а не ошибка протокола. */
+export async function callTool(c, ctx, args) {
+  return toolResult(c, await run(c.name, ctx, args && typeof args === "object" ? args : {}));
+}
+
+// ---------- Задачи (расширение io.modelcontextprotocol/tasks, решение Тёмы 28.11.2026 «Задачи с Workflows») ----------
+// Долгая команда (поле task в реестре: refresh, traffic_sync, sync_links) у клиента новой эпохи, объявившего задачи, не ждёт ответа:
+// воркер go заводит задачу и выполняет тот же вызов в Workflow (workers/go/src/tasks.mjs), клиент получает resultType "task" и спрашивает
+// tasks/get, итог оформляет тот же task.finish, что у обычного вызова. Чужая задача — «нет такой». Без расширения или без Workflow — сразу.
+export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
+const TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000, POLL_MS = 5000;
+const iso = (ms) => new Date(ms).toISOString();
+const taskOf = (t) => ({ taskId: t.id, status: t.status, createdAt: iso(t.created_at), lastUpdatedAt: iso(t.updated_at), ttlMs: TASK_TTL_MS, pollIntervalMs: POLL_MS });
+const anyParams = { "~standard": { version: 1, vendor: "daetotyoma", validate: (value) => ({ value: value && typeof value === "object" ? value : {} }) } };
+
+/** Объявил ли клиент задачи в этом запросе (новая эпоха: возможности приходят в _meta каждого запроса). */
+const wantsTasks = (sctx, server) => !!((sctx.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities())?.extensions?.[TASKS_EXTENSION]);
+
+/** Завести задачу у воркера go; null — Workflow недоступен (команда выполнится сразу). */
+async function startTask(c, ctx, args, principal) {
+  const r = await ctx.callGo("/api/mcp-tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ who: principal, command: c.name, call: c.task.call(args || {}) }) });
+  return r.status === 201 && r.data?.task ? { ...taskOf(r.data.task), resultType: "task" } : null;
+}
+
+/** Задача у воркера go по id — только своя; иначе -32602 «нет такой». */
+async function ownTask(ctx, principal, id, action = "") {
+  const path = `/api/mcp-tasks/${encodeURIComponent(String(id || ""))}${action ? `/${action}` : ""}?who=${encodeURIComponent(principal)}`;
+  const r = await ctx.callGo(path, action ? { method: "POST" } : {});
+  if (r.status === 404 || r.status === 400) throw new ProtocolError(-32602, `Нет такой задачи: ${id}`);
+  if (!r.data?.task) throw new ProtocolError(-32603, `Задачи недоступны: ${r.data?.error || `воркер go ответил ${r.status || "нет связи"}`}`);
+  return r.data.task;
+}
+
+/** tasks/get: статус; у законченной — результат инструмента (тот же task.finish и резюме, что у обычного вызова) или ошибка. */
+function taskView(t, ctx) {
+  const base = taskOf(t);
+  if (t.status === "failed") return { ...base, error: { code: -32603, message: t.error || "Шаг задачи не выполнен" } };
+  if (t.status !== "completed") return base;
+  const c = command(t.command);
+  if (!c?.task) return { ...base, result: { content: [{ type: "text", text: JSON.stringify(t.output ?? null) }] } };
+  const r = c.task.finish(t.output || { ok: false, status: 0, data: null, error: "итог задачи не сохранился" }, {});
+  let summary = "";
+  try { summary = r.ok && c.summary ? c.summary(r.data, ctx) : ""; } catch { summary = ""; }
+  return { ...base, result: toolResult(c, { ...r, summary }) };
 }
 
 /** Скиллы вызывающего для расширения SDK: общие и скиллы его роли (Тёма — все), чужие — как несуществующие. Сборка — раз на запрос. */
@@ -139,7 +184,22 @@ export async function serverFor({ who, ctx }, era = "modern") {
     server.registerTool(c.name, {
       title: c.title, description: c.description, inputSchema: fromJson(c.input),
       annotations: { title: c.title, readOnlyHint: c.scope === "read", destructiveHint: !!c.confirm, idempotentHint: c.scope === "read", openWorldHint: false },
-    }, async (args, sctx) => (await confirmation(c, args, sctx, codec)) ?? callTool(c, ctx, args));
+    }, async (args, sctx) => {
+      const asked = await confirmation(c, args, sctx, codec);
+      if (asked) return asked;
+      if (codec && c.task && wantsTasks(sctx, server)) {
+        const task = await startTask(c, ctx, args, principal);
+        if (task) return task;
+      }
+      return callTool(c, ctx, args);
+    });
+  }
+  if (codec) { // задачи — только в новой эпохе (расширение передаётся в _meta каждого запроса)
+    server.server.registerCapabilities({ extensions: { [TASKS_EXTENSION]: {} } });
+    server.server.setRequestHandler("tasks/get", { params: anyParams }, async (params) => taskView(await ownTask(ctx, principal, params.taskId), ctx));
+    // вопросов посреди задачи у нас нет: ответы на них по спецификации принимаются и пропускаются
+    server.server.setRequestHandler("tasks/update", { params: anyParams }, async (params) => { await ownTask(ctx, principal, params.taskId); return {}; });
+    server.server.setRequestHandler("tasks/cancel", { params: anyParams }, async (params) => { await ownTask(ctx, principal, params.taskId, "cancel"); return {}; });
   }
   for (const r of RESOURCES) {
     server.registerResource(r.name, r.uri, { title: r.title, description: r.description, mimeType: r.mimeType }, async () => {

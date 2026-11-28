@@ -27,6 +27,7 @@ import { handleVersions } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
+import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -745,6 +746,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "team") return handleTeam(request, env, url, parts);
   // Вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт под паролем) — oauth.mjs
   if (parts[1] === "oauth") return handleOAuth(request, env, url, parts);
+  // Задачи MCP на Workflows (tasks.mjs): POST /api/mcp-tasks, GET /api/mcp-tasks/<id>?who=, POST /api/mcp-tasks/<id>/cancel?who=
+  if (parts[1] === "mcp-tasks") return handleMcpTasks(request, env, url, parts);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
@@ -876,6 +879,7 @@ export default {
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
       await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
+      await purgeTasks(env).catch(logError("крон: чистка задач MCP")); // строки задач старше 3 дней (tasks.mjs)
       await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
       await syncTraffic(env).catch(logError("крон: архив посещаемости"));
     })().catch(logError("крон")));

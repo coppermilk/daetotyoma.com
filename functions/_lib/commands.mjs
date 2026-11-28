@@ -608,7 +608,7 @@ export const COMMANDS = [
     name: "sync_links", title: "Завести ссылки на все видео", scope: "write",
     description: "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Возвращает, сколько создано, обновлено, заменено и удалено.",
     input: { type: "object", properties: {} },
-    run: (ctx) => ctx.callGo("/api/sync", { method: "POST" }).then(fromGo),
+    task: { call: () => ({ worker: "go", method: "POST", path: "/api/sync" }), finish: fromGo },
     summary: (d) => {
       const dead = Object.entries(d.feeds || {}).filter(([, okk]) => !okk).map(([p]) => p);
       return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}`;
@@ -618,22 +618,24 @@ export const COMMANDS = [
     name: "refresh", title: "Обновить фиды и пересобрать сайт", scope: "write",
     description: "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
     input: { type: "object", properties: { platform: { type: "string", enum: ["all", "tiktok", "youtube", "instagram", "pinterest"], default: "all" } } },
-    run: (ctx, input = {}) => ctx.callSocial("/refresh", { method: "POST", body: new URLSearchParams({ platform: text(input.platform) || "all" }), timeoutMs: 90_000 }).then((r) => {
-      if (r.ok) return ok(r.data || { message: "Готово" });
-      // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
-      if (!r.status) return fail(`${SOCIAL_NAME} не ответил за 90 с (${r.error || "нет связи"}) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»`);
-      return fail(`${workerProblem(r, SOCIAL_NAME)}${r.data?.error ? ` — ${r.data.error}` : ""}`, r.data);
-    }),
+    task: {
+      call: (input) => ({ worker: "social", method: "POST", path: "/refresh", body: new URLSearchParams({ platform: text(input.platform) || "all" }).toString(), contentType: "application/x-www-form-urlencoded", timeoutMs: 90_000 }),
+      finish: (r) => {
+        if (r.ok) return ok(r.data || { message: "Готово" });
+        // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
+        if (!r.status) return fail(`${SOCIAL_NAME} не ответил вовремя (${r.error || "нет связи"}) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»`);
+        return fail(`${workerProblem(r, SOCIAL_NAME)}${r.data?.error ? ` — ${r.data.error}` : ""}`, r.data);
+      },
+    },
     summary: (d) => d?.message || "Готово",
   },
   {
     name: "traffic_sync", title: "Собрать архив посещаемости сейчас", scope: "write",
     description: "Забрать у Cloudflare статистику сайта в архив (сеть и Web Analytics), не дожидаясь ночного сбора: обычно последние 3 дня; backfill — перечитать всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года), например после смены CF_SITE_TAG. Ответ содержит warning, если Web Analytics не отдал ни одного дня.",
     input: { type: "object", properties: { backfill: { type: "boolean", default: false, description: "Перечитать всё окно, которое хранит Cloudflare: Web Analytics до 30 дней, сеть до года" } } },
-    run: async (ctx, input = {}) => {
-      const r = await ctx.callGo(`/api/traffic/sync${input.backfill ? "?backfill=1" : ""}`, { method: "POST" });
-      if (r.data?.at) return ok(r.data); // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
-      return fromGo(r);
+    task: {
+      call: (input) => ({ worker: "go", method: "POST", path: `/api/traffic/sync${input.backfill ? "?backfill=1" : ""}` }),
+      finish: (r) => (r.data?.at ? ok(r.data) : fromGo(r)), // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
     },
     summary: (d) => `${d.ok ? `Собрано${d.backfill ? " за всё окно" : ""}: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`}${d.warning ? ` — внимание: ${d.warning}` : ""}`,
   },
@@ -1036,6 +1038,16 @@ export const SKILLS = [
   { name: "bernays-audience-head", file: "skills/bernays-audience-head/SKILL.md", for: ["audience-head"] },
   { name: "call-saul-lawyer", file: "skills/call-saul-lawyer/SKILL.md", for: ["lawyer"] },
 ];
+
+/**
+ * Долгие команды (поле task: refresh, traffic_sync, sync_links): call(input) — какой вызов воркера сделать, finish(r, input) — как оформить
+ * его ответ. Обычный вызов — сразу; у клиента MCP, объявившего задачи, тот же вызов выполняет Workflow воркера go (workers/go/src/tasks.mjs),
+ * а finish применяется к итогу задачи (functions/_lib/mcp-server.mjs). Одна реализация на оба пути.
+ */
+export const callWorker = (ctx, spec) => (spec.worker === "social" ? ctx.callSocial : ctx.callGo)(spec.path, {
+  method: spec.method, ...(spec.body ? { body: spec.body, headers: { "Content-Type": spec.contentType } } : {}), ...(spec.timeoutMs ? { timeoutMs: spec.timeoutMs } : {}),
+});
+for (const c of COMMANDS) if (c.task && !c.run) c.run = (ctx, input = {}) => callWorker(ctx, c.task.call(input)).then((r) => c.task.finish(r, input));
 
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
 

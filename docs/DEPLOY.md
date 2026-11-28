@@ -35,7 +35,9 @@
 
 - Custom domains: `go.`, `tiktok.`, `youtube.`, `instagram.`, `pinterest.`, `telegram.`, `letterboxd.daetotyoma.com`; Route
   `*.daetotyoma.com/*`. wrangler создаёт домены и DNS сам при деплое; `workers.dev` выключен.
-- Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Cron `*/15 * * * *` (каждые 15 минут — обход будильника ролей; суточная работа — только в 02:30 UTC).
+- Binding D1 `DB` → база `daetotyoma-go` (переходы, события, архив; **не трогать и не удалять**). Workflow `daetotyoma-mcp-tasks`
+  (привязка `MCP_TASKS`, задачи MCP): заводится сам при деплое по `[[workflows]]` в `wrangler.toml`, руками ничего не нужно; откат —
+  убрать блок и `npx wrangler workflows delete daetotyoma-mcp-tasks`. Cron `*/15 * * * *` (каждые 15 минут — обход будильника ролей; суточная работа — только в 02:30 UTC).
 - Переменные из `wrangler.toml`: `CF_SITE_TAG`; только в панели (`keep_vars`): `CF_ACCOUNT_ID`, `CF_ZONE_ID`. Секреты: `DASHBOARD_PASSWORD`,
   `VISITOR_SALT` (обязателен: соль кода человека на сутки, длинная случайная строка; без неё коды не считаются и доска команды не
   принимает заметки), `CF_API_TOKEN` (Custom token только с правами Account Analytics · Read и Zone Analytics · Read),
