@@ -121,3 +121,26 @@ test('начало работы: board_post и board_plan передают start
   assert.equal((await run('board_plan', ctx, { id: 7, start: '' })).ok, true);
   assert.deepEqual([calls[1].path, calls[1].body.start], ['/api/board/7/plan', ''], 'пустая строка уходит как «убрать начало»');
 });
+
+test('resolveRole: токен OAuth (dto_) — владелец со всеми командами, роль по своим правам; погасший — expired, без счёта перебора', async () => {
+  forgetRoles();
+  const seen = [];
+  const go = async (path, init) => {
+    const body = JSON.parse(init.body); seen.push([path, body.resource]);
+    if (body.token === 'dto_owner') return { ok: true, status: 200, data: { owner: true, grant: { id: 'g_1', client_name: 'Claude', expires_at: Date.now() + 3_600_000 } } };
+    if (body.token === 'dto_paused') return { ok: true, status: 200, data: { role: { id: 'designer', name: 'Дизайнер', kind: 'worker', state: 'paused', pause_note: 'x' }, grant: { id: 'g_2', client_name: 'Claude' } } };
+    if (body.token === 'dto_old') return { ok: false, status: 401, data: { error: 'expired' } };
+    return { ok: false, status: 404, data: { error: 'unknown' } };
+  };
+  const owner = await resolveRole({}, go, 'Bearer dto_owner', { resource: 'https://daetotyoma.com/mcp' });
+  assert.deepEqual([owner.id, owner.kind, owner.right, owner.admin, owner.oauth.client], ['admin', 'owner', 'write', true, 'Claude']);
+  assert.deepEqual(seen[0], ['/api/oauth/whois', 'https://daetotyoma.com/mcp'], 'воркеру уходит и адрес MCP — токен привязан к нему');
+  const paused = await resolveRole({}, go, 'Bearer dto_paused');
+  assert.deepEqual([paused.id, paused.right, paused.admin], ['designer', 'read', undefined], 'роль через OAuth — не владелец, пауза — только чтение');
+  const old = await resolveRole({}, go, 'Bearer dto_old');
+  assert.deepEqual([old.expired, old.right], [true, null]);
+  assert.match(refusalOf('Bearer dto_old', old), /просрочен/);
+  assert.match(refusalOf('Bearer dto_nope', null), /Токен OAuth не найден/);
+  assert.equal(await resolveRole({}, go, 'Bearer dto_nope'), null);
+  assert.equal(canReview(owner), true);
+});

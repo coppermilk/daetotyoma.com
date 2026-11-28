@@ -893,8 +893,34 @@ export const COMMANDS = [
     summary: (d) => d.state === "sent" ? `${d.role}: запуск принят (HTTP ${d.http ?? 200}), сессия создана — смотрите её в Claude Code → рутина → History` : d.state === "failed" ? `${d.role}: платформа не приняла запуск (HTTP ${d.http ?? "—"}) — токен запуска отозван или выпущен для другой рутины` : `${d.role}: не запущено (${d.state})${d.detail ? ` — ${d.detail}` : ""}`,
   },
   {
+    name: "oauth_grants", title: "Подключения OAuth", scope: "admin",
+    description: "Только Тёма. Приложения, вошедшие в MCP через OAuth (claude.ai, Claude Desktop, Claude Code и др.): id подключения, имя приложения (со слов приложения), хост, куда вернулся вход (redirect_host), от чьего имени (principal: admin — Тёма-владелец, иначе id роли; principal_name), когда подключено, последний вход, до какого числа живёт refresh (refresh_expires), revoked_at и live. Живые сверху; отозванные видны 30 дней. Отключить — oauth_revoke. Без principal — все подключения.",
+    input: { type: "object", properties: { principal: { type: "string", description: "admin — подключения владельца, иначе id роли; пусто — все" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Подключения OAuth смотрит только Тёма");
+      const who = String(input.principal || "").trim().toLowerCase();
+      if (who && !/^[a-z][a-z0-9_-]{1,31}$/.test(who)) return fail("principal — admin или id роли");
+      const r = await ctx.callGo(`/api/oauth/grants${who ? `?principal=${encodeURIComponent(who)}` : ""}`);
+      return r.ok && Array.isArray(r.data?.grants) ? ok({ grants: r.data.grants, live: r.data.grants.filter((g) => g.live).length }) : fail(r.status === 404 ? "Воркер go ещё не знает /api/oauth: дождитесь деплоя воркера" : workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `подключений OAuth: ${d.live} живых из ${d.grants.length}`,
+  },
+  {
+    name: "oauth_revoke", title: "Отключить приложение OAuth", scope: "admin",
+    description: "Только Тёма: отключить подключение OAuth по id (из oauth_grants) — его access- и refresh-токены сразу перестают действовать (MCP узнаёт об этом в течение минуты), приложению придётся войти заново паролем админки. Токены ролей не трогает.",
+    input: { type: "object", required: ["id"], properties: { id: { type: "string", description: "id подключения из oauth_grants" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Отключает подключения только Тёма");
+      const id = String(input.id || "").trim();
+      if (!/^g_[A-Za-z0-9_-]{6,20}$/.test(id)) return fail("id подключения — из oauth_grants (g_…)");
+      const r = await ctx.callGo(`/api/oauth/grants/${id}/revoke`, { method: "POST" });
+      return r.ok && r.data?.ok ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `Подключение ${d.id} отключено`,
+  },
+  {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",
-    description: "Удалить имя короткой ссылки; её переходы остаются в архиве (удаляет их только срок хранения — 48 месяцев, суммы по дням без срока). Только кнопка админки: агентам недоступно.",
+    description: "Удалить имя короткой ссылки; её переходы остаются в архиве (удаляет их только срок хранения — 48 месяцев, суммы по дням без срока). Только Тёма — кнопкой админки или в MCP со входом владельца через OAuth; агентам недоступно.",
     input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
     run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
     summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted}; её переходы остались в архиве`,

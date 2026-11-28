@@ -12,6 +12,7 @@ import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam } from "./team.mjs";
 import { WAKE_SCHEMA } from "./wake.mjs";
 import { AUTH_FAIL_SCHEMA } from "./gate.mjs";
 import { RETENTION_SCHEMA } from "./retention.mjs";
+import { OAUTH_SCHEMA } from "./oauth.mjs";
 
 export const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 
@@ -29,6 +30,7 @@ export const SCHEMA = [
   ...TEAM_SCHEMA,
   ...WAKE_SCHEMA,
   ...RETENTION_SCHEMA,
+  ...OAUTH_SCHEMA,
 ];
 
 /** Колонки, появившиеся после первого выпуска таблицы: в старой базе их нет, migrate() добавляет. */

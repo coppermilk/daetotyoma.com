@@ -129,6 +129,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `GET /api/behavior?days=30`, `GET /api/behavior/visitor/<код>` | поведение по маячку | см. «Поведение на сайте» |
 | `POST /api/events` | события маячка, без пароля | `204` |
 | `/api/board…`, `/api/team…`, `/api/wake…` | доска, роли, будильник | см. ниже |
+| `/api/oauth…` | вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт) | см. «OAuth для MCP» |
 | `/api/versions…`, `/api/inbox…` | версии проектов, входящие | см. ниже |
 | `GET /version.json` | коммит и время сборки воркера, id версии Cloudflare (без пароля, CORS `*`) | JSON |
 
@@ -145,7 +146,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `/api/*` отвечает `429 { error: "too many attempts" }` час (`Retry-After: 3600`). Ключ — IP; у подзапросов сайта (Pages Functions
   админки и MCP) — `w:<зона>` из заголовка `CF-Worker`, если это зона сайта и `cf-connecting-ip` входит в диапазоны Cloudflare
   (`CLOUDFLARE_IPS`). Счётчик растёт одним `INSERT … ON CONFLICT … RETURNING`, параллельные попытки лимит не обходят. Таблица
-  `auth_fail` — единственное место с IP; крон удаляет записи старше двух часов. Только по телу `too many attempts` админка
+  `auth_fail` — единственное место с IP; крон удаляет записи старше двух часов (`oauth_*` IP не хранят). Только по телу `too many attempts` админка
   (`workerProblem` в `functions/_lib/html.mjs`) пишет про неверный пароль; любой другой `429` или ошибку D1 она называет лимитом Cloudflare.
 - Адрес назначения — только http или https; запросы к базе параметризованы; выводимое экранируется.
 - CSV: ячейки, начинающиеся с `=`, `+`, `-`, `@`, табуляции, получают апостроф; разделитель `;`, BOM, `nosniff` — метка и referrer
@@ -321,6 +322,50 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `DELETE /api/team/depts/<id>` (только без живых ролей, иначе `409`).
 - `GET /api/team/time?days=1|7|30` (по умолчанию 7) — табель `src/timesheet.mjs`: для нанятых ролей, кроме людей без токена, по часам
   суток по Вене — `notes`, `votes`, `wakes` (удачные запуски будильника), `actions` = заметки + голоса, `active_hours`, `active_days`.
+
+## OAuth для MCP
+
+Данные входа через OAuth в MCP сайта (решение Тёмы 28.11.2026; `src/oauth.mjs`). HTTP сервера авторизации — экран входа паролем
+админки, `/oauth/*`, `/.well-known/*` — живёт на сайте (`functions/_lib/oauth.mjs`), общие правила (список адресов возврата,
+канонический `resource`, PKCE, метаданные) — `shared/oauth.mjs`, как подключить клиента — `docs/MCP.md` («Доступ»). Адреса ниже —
+под паролем админки, зовёт их только сайт.
+
+- **Таблицы**:
+  - `oauth_clients` — клиенты: зарегистрированные (`dcr`) и кэш документов клиентов по адресу (`cimd`, на час);
+  - `oauth_codes` — коды входа: хеш, клиент, адрес возврата, `challenge` PKCE, `resource`, `principal`, срок 5 минут, `used`;
+  - `oauth_grants` — подключения: `principal` (`admin` — Тёма-владелец, иначе id роли), `resource`, хеши access- и refresh-токена
+    и их сроки (час и 90 дней от последнего обновления), предыдущий refresh, `pw` у владельца, `revoked_at`.
+
+  Токены и секреты клиентов — только SHA-256, как токены ролей; IP и User-Agent не хранятся.
+- `POST /api/oauth/register` (метаданные RFC 7591) → `201` с `client_id` (`dtcl_…`).
+  - Адреса возврата — только из списка `shared/oauth.mjs`, иначе `400 invalid_redirect_uri`.
+  - `token_endpoint_auth_method`: `none` — без секрета; `client_secret_post` и `client_secret_basic` (умолчание RFC) — секрет
+    `dts_…` один раз.
+  - Клиентов DCR не больше 200: на месте самого старого без подключений встаёт новый.
+- `POST /api/oauth/client { client_id, redirect_uri }` → `{ client: { id, kind, name, redirect_host } }` или `400 { error }` — проверка
+  для экрана входа.
+  - `client_id` — адрес https с путём (CIMD): документ скачивается за 5 секунд, до 16 КБ, без редиректов, только публичный клиент.
+    Его `client_id` должен совпасть с адресом.
+- `POST /api/oauth/code { client_id, redirect_uri, code_challenge, code_challenge_method: "S256", resource, principal }` → `{ code }`.
+  Пароль проверил сайт. `principal` — `admin` или роль `active`/`paused`.
+- `POST /api/oauth/token { grant_type, code, code_verifier, redirect_uri, refresh_token, client_id, client_secret, resource }` —
+  тело и статус RFC 6749.
+  - Код одноразовый; его повтор гасит выданное по нему подключение.
+  - refresh-токен меняется при каждом обновлении. Старый в первые две минуты — повтор клиента, позже — подключение гаснет целиком.
+- `POST /api/oauth/whois { token, resource }` — кто за access-токеном:
+  - `200 { grant, owner: true }` или `{ grant, role }`;
+  - `401 { error: "expired" | "revoked" }` — токен наш, но погас. Сайт не считает это перебором;
+  - `404` — не наш токен или чужой `resource`.
+
+  Подключение гаснет, если роль уволена или вне штата, а у владельца — если сменился `DASHBOARD_PASSWORD`.
+- `POST /api/oauth/revoke { token }` — отозвать по access или refresh (RFC 7009).
+- `GET /api/oauth/grants[?principal=]` — подключения для «Штата»: живые сверху, отозванные видны 30 дней.
+- `POST /api/oauth/grants/<id>/revoke` — отключить.
+- **Уборка** — в 02:30 (тот же крон). Удаляются:
+  - коды, просроченные больше суток;
+  - отозванные и истёкшие подключения старше 30 дней;
+  - клиенты без подключений, не входившие 30 дней.
+- Тесты: `tests/oauth.test.mjs` (воркер), `tests/oauth-pages.test.mjs` (сайт и `/mcp` вместе с воркером).
 
 ## Будильник ролей
 

@@ -15,5 +15,8 @@
  "team_depts": ["id", "name", "note", "sort", "created_at", "updated_at"],
  "team_roles": ["id", "name", "kind", "reports_to", "zone", "metric", "schedule", "token_hash", "state", "paused_at", "paused_by", "pause_note", "created_at", "updated_at"],
  "traffic_days": ["date", "zone", "rum", "fetched_at"],
- "versions": ["id", "project", "host", "event", "ok", "commit_sha", "prev_commit", "image", "version", "branch", "message", "details", "started_at", "finished_at", "reported_at", "client_ip"]
+ "versions": ["id", "project", "host", "event", "ok", "commit_sha", "prev_commit", "image", "version", "branch", "message", "details", "started_at", "finished_at", "reported_at", "client_ip"],
+ "oauth_clients": ["id", "kind", "name", "redirect_uris", "auth_method", "secret_hash", "created_at", "fetched_at", "last_used_at"],
+ "oauth_codes": ["hash", "client_id", "redirect_uri", "challenge", "resource", "principal", "expires_at", "used", "grant_id"],
+ "oauth_grants": ["id", "client_id", "client_name", "redirect_host", "principal", "resource", "access_hash", "access_expires", "refresh_hash", "prev_refresh_hash", "refresh_expires", "refreshed_at", "pw", "created_at", "last_used_at", "revoked_at"]
 }
