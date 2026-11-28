@@ -1,14 +1,12 @@
 // Бриф роли вместо своего текста в каждой рутине (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они
 // специализируются по роли»; бриф — в базе, правит только Тёма, Стратег предлагает): колонка brief и история team_briefs воркера go,
-// GET/POST /api/team/<id>/brief, перенос из инструкций рутин (briefs-seed.mjs, только ролям без брифа), бриф в catchup, команды
+// GET/POST /api/team/<id>/brief, бриф в catchup, команды
 // role_brief и team_brief, блок «Бриф роли» в «Штате». Запуск: npm test.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { migratedEnv } from './setup/d1.mjs';
 import { handleTeam, tokenHash, getBrief, BRIEF_MAX, BRIEF_HISTORY, mayEditBrief } from '../workers/go/src/team.mjs';
-import { migrate } from '../workers/go/src/schema.mjs';
 import { catchup } from '../workers/go/src/catchup.mjs';
-import { BRIEF_SEED, BRIEF_SEED_BY } from '../workers/go/src/briefs-seed.mjs';
 import { run, COMMANDS } from '../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../functions/_lib/team.mjs';
 import { rolePanel } from '../functions/_lib/org.mjs';
@@ -54,28 +52,6 @@ test('запись: текст целиком, кто и когда; прежн�
   assert.equal(cleared.body.role.has_brief, false);
   assert.equal((await api('POST', '/api/team/analyst/brief', { text: 'я'.repeat(BRIEF_MAX + 1), actor_id: 'admin' })).status, 400);
   assert.equal((await api('GET', '/api/team/nobody/brief')).status, 404);
-});
-
-test('перенос из инструкций рутин: только ролям без брифа; правленое и снятое Тёмой не трогается', async () => {
-  await api('POST', '/api/team/analyst/brief', { text: 'правка Тёмы', actor_id: 'admin' });
-  await api('POST', '/api/team/architect/brief', { text: '', actor_id: 'admin' });
-  env.DB.raw.prepare("DELETE FROM meta WHERE k = 'schema:version'").run(); // следующий деплой со сменой схемы
-  await migrate(env);
-  const strateg = await getBrief(env, 'strateg');
-  assert.equal(strateg.text, BRIEF_SEED.strateg);
-  assert.equal(strateg.by, BRIEF_SEED_BY);
-  assert.equal((await getBrief(env, 'analyst')).text, 'правка Тёмы');
-  assert.equal(await getBrief(env, 'architect'), null, 'снятый бриф не возвращается');
-});
-
-test('перенос: у каждой из 21 роли — своё без общего шаблона: зона и метрика есть, шаблона, токенов и общих правил нет', () => {
-  assert.equal(Object.keys(BRIEF_SEED).length, 21);
-  for (const [id, text] of Object.entries(BRIEF_SEED)) {
-    assert.ok(text.startsWith('Ты — ') && text.includes(`роль \`${id}\``), `${id}: первая строка — кто это`);
-    assert.ok(text.includes('ЗОНА') && text.includes('МЕТРИКА'), `${id}: зона и метрика`);
-    for (const bad of ['шаблон v', '\nКАЖДЫЙ ЗАПУСК\n', '\nПРАВИЛА\n', 'Bearer', 'skill://', 'dt_', 'Киев']) assert.ok(!text.includes(bad), `${id}: без «${bad}»`);
-    assert.ok([...text].length <= BRIEF_MAX, `${id}: не длиннее предела`);
-  }
 });
 
 test('catchup отдаёт бриф роли вне бюджета ответа', async () => {

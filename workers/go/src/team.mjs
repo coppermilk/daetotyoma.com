@@ -125,14 +125,14 @@ export async function setBrief(env, id, input, actor) {
   if (chars(text) > BRIEF_MAX) return bad(`Бриф не длиннее ${BRIEF_MAX} знаков (сейчас ${chars(text)})`);
   const cur = await getBrief(env, id);
   const raw = (await env.DB.prepare("SELECT brief FROM team_roles WHERE id = ?").bind(id).first())?.brief ?? null;
-  // тот же текст — без новой версии; снять ещё не заданный бриф — записать пустую строку (NULL — «не задавали», его заполнит перенос)
+  // тот же текст — без новой версии; снять ещё не заданный бриф — записать пустую строку (NULL — «не задавали»)
   if (raw === text) return { status: 200, body: { role: await getRole(env, id), brief: cur, unchanged: true } };
   const at = iso();
   if (cur) {
     await env.DB.prepare("INSERT INTO team_briefs (role, text, by, at) VALUES (?, ?, ?, ?)").bind(id, cur.text, cur.by, cur.at || at).run();
     await env.DB.prepare("DELETE FROM team_briefs WHERE role = ?1 AND id NOT IN (SELECT id FROM team_briefs WHERE role = ?1 ORDER BY id DESC LIMIT ?2)").bind(id, BRIEF_HISTORY).run();
   }
-  await env.DB.prepare("UPDATE team_roles SET brief = ?, brief_by = ?, brief_at = ?, updated_at = ? WHERE id = ?").bind(text, actor?.name || null, at, at, id).run(); // снятый бриф — пустая строка, не NULL: перенос из рутин его не вернёт
+  await env.DB.prepare("UPDATE team_roles SET brief = ?, brief_by = ?, brief_at = ?, updated_at = ? WHERE id = ?").bind(text, actor?.name || null, at, at, id).run(); // снятый бриф — пустая строка, не NULL: «сняли» отличается от «не задавали»
   return { status: 200, body: { role: await getRole(env, id), brief: await getBrief(env, id) } };
 }
 
