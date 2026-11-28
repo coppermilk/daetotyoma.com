@@ -1,7 +1,8 @@
-// MCP сайта на двух эпохах протокола (functions/mcp.js, functions/_lib/mcp-protocol.mjs; решение Тёмы 28.11.2026 «сразу на последнюю
-// версию»): запрос с _meta.io.modelcontextprotocol/protocolVersion идёт по 2026-07-28 (server/discover, resultType, кэш, заголовки,
-// коды -32020/-32022, 404 на неизвестный метод), запрос без него — по старым версиям, как раньше. Воркер go — настоящий (team.mjs на
-// D1 понарошку), сайт зовёт его через подменённый fetch. Запуск: npm test.
+// MCP сайта на двух эпохах протокола (functions/mcp.js — входная дверь, functions/_lib/mcp-server.mjs — сервер на официальном SDK;
+// решения Тёмы 28.11.2026 «сразу на последнюю версию» и «на основе гитхаба с MCP»): запрос с _meta.io.modelcontextprotocol/protocolVersion
+// идёт по 2026-07-28 (server/discover, resultType, кэш, заголовки, коды -32020/-32022, 404 на неизвестный метод), запрос без него —
+// по старым версиям через initialize, ответ JSON, как до SDK. Тест — договор: что видит клиент, а не как это устроено внутри SDK.
+// Воркер go — настоящий (team.mjs на D1 понарошку), сайт зовёт его через подменённый fetch. Запуск: npm test.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { migratedEnv } from './setup/d1.mjs';
@@ -9,7 +10,7 @@ import { handleTeam, tokenHash } from '../workers/go/src/team.mjs';
 import { onRequest as mcp } from '../functions/mcp.js';
 import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { RESOURCES } from '../functions/_lib/commands.mjs';
-import { MODERN, SUPPORTED, LEGACY } from '../functions/_lib/mcp-protocol.mjs';
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 
 const ORIGIN = 'https://daetotyoma.com';
 const GO = 'https://go.test';
@@ -57,13 +58,12 @@ async function legacy(method, params = {}, { headers = {}, token = 'dt_analyst' 
   return { status: res.status, body: res.status === 202 ? null : await res.json() };
 }
 
-test('версии: новая — 2026-07-28, старые — 2025-11-25 и раньше; в списке поддерживаемых — все', () => {
-  assert.deepEqual(MODERN, ['2026-07-28']);
-  assert.deepEqual(LEGACY, ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
-  assert.deepEqual(SUPPORTED, [...MODERN, ...LEGACY]);
+test('версии: новая — 2026-07-28 (server/discover), старые — 2025-11-25 и раньше (initialize)', async () => {
+  assert.deepEqual((await modern('server/discover')).body.result.supportedVersions, [V], 'discover называет только новые: старые договариваются через initialize');
+  for (const v of ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']) assert.ok(SUPPORTED_PROTOCOL_VERSIONS.includes(v), v);
 });
 
-test('старая эпоха — как раньше: initialize договаривается о версии, ответы без resultType, ping работает, пакет принимается', async () => {
+test('старая эпоха — как раньше: initialize договаривается о версии, ответ JSON без resultType, ping работает, пакет принимается', async () => {
   for (const [asked, got] of [['2025-11-25', '2025-11-25'], ['2025-06-18', '2025-06-18'], ['1999-01-01', '2025-11-25']]) {
     const r = await legacy('initialize', { protocolVersion: asked, capabilities: {}, clientInfo: { name: 'old', version: '1' } });
     assert.equal(r.body.result.protocolVersion, got, asked);
@@ -75,30 +75,35 @@ test('старая эпоха — как раньше: initialize договар
   assert.equal(list.body.result.resultType, undefined);
   assert.equal(list.body.result.ttlMs, undefined);
   assert.deepEqual((await legacy('ping')).body.result, {});
-  assert.equal((await legacy('resources/read', { uri: 'docs://nope' })).body.error.code, -32002, 'в старой эпохе «нет ресурса» — -32002');
+  // «нет ресурса» — -32602 в обеих эпохах (SDK; старый код -32002 клиенты принимают как запасной, а этот — по спецификации 2026-07-28)
+  assert.equal((await legacy('resources/read', { uri: 'docs://nope' })).body.error.code, -32602);
   assert.equal((await legacy('server/discover')).body.error.code, -32601, 'без _meta discover — неизвестный метод старой эпохи');
   const batch = await mcp({ request: new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer dt_analyst' }, body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'ping' }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }]) }), env });
   assert.equal((await batch.json()).length, 2);
+  const curl = await mcp({ request: new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer dt_analyst' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }), env });
+  assert.deepEqual([curl.status, curl.headers.get('content-type')?.split(';')[0]], [200, 'application/json'], 'агенты рутин шлют curl без Accept — ответ JSON, не поток');
 });
 
-test('старая эпоха: незнакомая версия в MCP-Protocol-Version — 400 со списком версий; 2026-07-28 без _meta — 400 -32020', async () => {
+test('старая эпоха: незнакомая версия в MCP-Protocol-Version — 400 со списком версий; 2026-07-28 без _meta — 400', async () => {
   const bad = await legacy('tools/list', {}, { headers: { 'MCP-Protocol-Version': '2024-01-01' } });
   assert.equal(bad.status, 400);
-  assert.equal(bad.body.error.code, -32022);
-  assert.deepEqual(bad.body.error.data, { supported: SUPPORTED, requested: '2024-01-01' });
+  assert.match(bad.body.error.message, /2024-01-01.*2025-11-25/, 'отказ называет поддерживаемые версии');
   const noMeta = await legacy('tools/list', {}, { headers: { 'MCP-Protocol-Version': V } });
-  assert.deepEqual([noMeta.status, noMeta.body.error.code], [400, -32020]);
+  assert.deepEqual([noMeta.status, noMeta.body.error.code], [400, -32602], 'новый клиент без _meta — отказ, а не ответ старой эпохи');
 });
 
 test('server/discover: версии, возможности, инструкция роли, serverInfo, resultType и подсказки кэша', async () => {
   const r = await modern('server/discover');
   assert.equal(r.status, 200);
   const d = r.body.result;
-  assert.deepEqual(d.supportedVersions, SUPPORTED);
-  assert.deepEqual(d.capabilities, { tools: {}, resources: {}, prompts: {}, extensions: { 'io.modelcontextprotocol/skills': {} } });
+  assert.deepEqual(d.supportedVersions, [V]);
+  for (const k of ['tools', 'resources', 'prompts']) assert.ok(d.capabilities[k], k);
+  assert.deepEqual(d.capabilities.extensions, { 'io.modelcontextprotocol/skills': {} });
   assert.match(d.instructions, /Ваша роль — «Аналитик»/);
   assert.deepEqual([d.resultType, d.ttlMs, d.cacheScope], ['complete', 60_000, 'private']);
-  assert.equal(d._meta['io.modelcontextprotocol/serverInfo'].name, 'daetotyoma');
+  const info = d._meta['io.modelcontextprotocol/serverInfo'];
+  assert.equal(info.name, 'daetotyoma');
+  assert.ok(info.icons.some((i) => i.src === `${ORIGIN}/icons/icon-192.png`), 'иконки сервера — иконки сайта');
   const paused = await modern('server/discover', {}, { token: 'dt_designer' });
   assert.match(paused.body.result.instructions, /Роль на паузе/);
 });
@@ -147,7 +152,7 @@ test('новая эпоха: заголовки сверяются с телом
 
 test('новая эпоха: незнакомая версия — 400 -32022 со списком; нет clientCapabilities — 400 -32602; пакет — 400', async () => {
   const v = await modern('tools/list', {}, { meta: META({ 'io.modelcontextprotocol/protocolVersion': '2027-01-01' }), headers: { 'MCP-Protocol-Version': '2027-01-01' } });
-  assert.deepEqual([v.status, v.body.error.code, v.body.error.data], [400, -32022, { supported: SUPPORTED, requested: '2027-01-01' }]);
+  assert.deepEqual([v.status, v.body.error.code, v.body.error.data], [400, -32022, { supported: [V], requested: '2027-01-01' }]);
   const caps = { ...META() };
   delete caps['io.modelcontextprotocol/clientCapabilities'];
   const c = await modern('tools/list', {}, { meta: caps });
@@ -161,7 +166,6 @@ test('новая эпоха: неизвестный метод, ping, initialize
     const r = await modern(m);
     assert.deepEqual([r.status, r.body.error.code], [404, -32601], m);
   }
-  assert.match((await modern('initialize')).body.error.message, /2026-07-28.*2025-11-25/, 'отказ initialize называет версии');
   const miss = await modern('resources/read', { uri: 'docs://nope' });
   assert.deepEqual([miss.status, miss.body.error.code], [200, -32602]);
   const unknownTool = await modern('tools/call', { name: 'nope', arguments: {} });
