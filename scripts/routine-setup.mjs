@@ -18,8 +18,10 @@ import { SITE_URL } from "../shared/site.mjs";
 export const SERVER_NAME = "daetotyoma";
 /** Правило разрешения: все инструменты этого сервера (права всё равно решает сервер по токену роли). */
 export const ALLOW_RULE = `mcp__${SERVER_NAME}`;
-/** Запись сервера: HTTP, адрес MCP сайта, заглушка вместо токена — её заменяет прокси окружения. */
-export const serverConfig = () => ({ type: "http", url: `${SITE_URL}/mcp`, headers: { Authorization: "Bearer dummy" } });
+/** Сколько Claude Code ждёт один вызов инструмента сайта, мс: вопрос на лету (ask) ждёт ответа другой роли до 540 с — с запасом. */
+export const TOOL_TIMEOUT_MS = 600_000;
+/** Запись сервера: HTTP, адрес MCP сайта, заглушка вместо токена — её заменяет прокси окружения; таймаут вызова — TOOL_TIMEOUT_MS. */
+export const serverConfig = () => ({ type: "http", url: `${SITE_URL}/mcp`, headers: { Authorization: "Bearer dummy" }, timeout: TOOL_TIMEOUT_MS });
 
 /** ~/.claude.json с сервером сайта; остальные ключи и серверы — как были. */
 export const withServer = (cfg = {}) => ({ ...cfg, mcpServers: { ...(cfg.mcpServers || {}), [SERVER_NAME]: serverConfig() } });

@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, statSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setup, withServer, withAllow, serverConfig, SERVER_NAME, ALLOW_RULE } from '../scripts/routine-setup.mjs';
+import { setup, withServer, withAllow, serverConfig, SERVER_NAME, ALLOW_RULE, TOOL_TIMEOUT_MS } from '../scripts/routine-setup.mjs';
 import { ROUTINE_SETUP_LINE, tokenPrompt, tokenHtml, transportOf, PROMPT_VERSION } from '../functions/_lib/team.mjs';
 import { SITE_URL } from '../shared/site.mjs';
 import { run } from '../functions/_lib/commands.mjs';
@@ -16,7 +16,8 @@ const home = () => mkdtempSync(join(tmpdir(), 'routine-setup-'));
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 
 test('сервер сайта: HTTP, адрес MCP из shared/site.mjs, вместо токена — заглушка для прокси', () => {
-  assert.deepEqual(serverConfig(), { type: 'http', url: `${SITE_URL}/mcp`, headers: { Authorization: 'Bearer dummy' } });
+  assert.deepEqual(serverConfig(), { type: 'http', url: `${SITE_URL}/mcp`, headers: { Authorization: 'Bearer dummy' }, timeout: 600_000 });
+  assert.ok(TOOL_TIMEOUT_MS / 1000 > 540, 'вызов ask ждёт до 540 с — таймаут клиента больше');
   assert.equal(ALLOW_RULE, `mcp__${SERVER_NAME}`);
   const src = readFileSync(new URL('../scripts/routine-setup.mjs', import.meta.url), 'utf8');
   assert.ok(!/dt_[A-Za-z0-9]{8,}|sk-ant-/.test(src), 'токенов в скрипте нет');

@@ -9,6 +9,7 @@
 import { listRoles, getBrief } from "./team.mjs";
 import { acceptorOf, viennaDate } from "./wake.mjs";
 import { cleanText } from "./board.mjs";
+import { pendingAsks } from "./ask.mjs";
 
 export const MEMO_MAX = 1500;
 /** Сколько строк каждого списка отдаёт catchup: остальное — числом (more), чтобы ответ ceo держался в ≤8 КБ. */
@@ -117,6 +118,9 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
   out.note = noteFor(now, until);
   // бриф роли — её инструкция (зона, метрика, расписание; решение Тёмы 28.11.2026): вне бюджета ответа, он заменяет текст рутины
   out.brief = await getBrief(env, roleId);
+  // вопросы на лету к этой роли без ответа (ask.mjs): спросивший ждёт — ответить первым; вне бюджета, их не больше двадцати
+  const asks = await pendingAsks(env, roleId, now);
+  if (asks.length) out.waiting_on_me = asks;
   if (until < now) out.next_since = iso(until); else delete out.next_since;
   return out;
 }

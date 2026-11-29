@@ -214,16 +214,19 @@ function promptArgs(p, ctx) {
 }
 
 /**
- * Прогресс долгой команды (поле task), когда клиент дал progressToken и задачу не просил: «запущено» и «готово». В новой эпохе первое
- * уведомление переводит ответ в поток SSE с keep-alive — долгий refresh не обрывается посредине; в старой эпохе (ответ JSON) их нет.
+ * Прогресс, когда клиент дал progressToken и задачу не просил. Долгая команда (поле task) — «запущено» и «готово»; любая команда может
+ * сама сказать, сколько прошло, через ctx.progress(progress, total, message) — так ждёт ответа ask. В новой эпохе первое уведомление
+ * переводит ответ в поток SSE с keep-alive — долгий вызов не обрывается посредине; в старой эпохе (ответ JSON) их нет.
  */
-async function withProgress(c, sctx, work) {
+async function withProgress(c, sctx, ctx, work) {
   const token = sctx.mcpReq._meta?.progressToken;
-  if (!c.task || token == null) return work();
-  const say = (progress, message) => sctx.mcpReq.notify({ method: "notifications/progress", params: { progressToken: token, progress, total: 1, message } }).catch(() => {});
-  await say(0, `${c.title}: запущено`);
-  const result = await work();
-  await say(1, `${c.title}: готово`);
+  if (token == null) return work(ctx);
+  const say = (progress, total, message) => sctx.mcpReq.notify({ method: "notifications/progress", params: { progressToken: token, progress, total, message } }).catch(() => {});
+  const withSay = { ...ctx, progress: say };
+  if (!c.task) return work(withSay);
+  await say(0, 1, `${c.title}: запущено`);
+  const result = await work(withSay);
+  await say(1, 1, `${c.title}: готово`);
   return result;
 }
 
@@ -244,7 +247,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
         const task = await startTask(c, ctx, args, principal);
         if (task) return task;
       }
-      return withProgress(c, sctx, () => callTool(c, ctx, args));
+      return withProgress(c, sctx, ctx, (runCtx) => callTool(c, runCtx, args));
     });
   }
   if (codec) { // задачи — только в новой эпохе (расширение передаётся в _meta каждого запроса)
