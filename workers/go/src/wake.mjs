@@ -285,15 +285,23 @@ async function wakeRole(env, role, evs, o) {
   };
   const defer = async (why) => { await keep(due, `отложено: ${why}`); await pend(null, why); return { role, state: "deferred", detail: why }; };
   const pause = cooldownOf(r);
-  // Вопрос на лету (ask.mjs): спросивший ждёт минуты — паузу между запусками, «сигнал не взят» и «на связи» он не ждёт (идущая сессия
-  // вопрос не увидит, пока сама не спросит catchup); тихие часы и потолки — как у всех. Два сигнала за POLICY.liveDedupMs — один запуск.
-  const live = due.some((e) => e.live);
+  // Вопрос на лету (ask.mjs): спросивший ждёт минуты — паузу между запусками и «сигнал не взят» он не ждёт; тихие часы и потолки —
+  // как у всех, два сигнала за POLICY.liveDedupMs — один запуск. Роль на связи второй сессией не будится: вопрос ей покажут в ответе
+  // сайта на следующий вызов идущей сессии (inflight; Pages — /api/board/ask/seen). Не откликнулась за ASK.deliverMs — спросивший
+  // будит её заново с force (ask.mjs → nudgeAsk): значит, сессия уже закончилась.
+  const live = due.some((e) => e.live), force = due.some((e) => e.force);
   if (!manual) {
     if (!due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
     if (!live && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
     if (!live && last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
-    if (!live && seen && now - seen < POLICY.runningMs) return defer("роль сейчас на связи");
+    if (seen && now - seen < POLICY.runningMs && !force) {
+      if (!live) return defer("роль сейчас на связи");
+      const ask = due.find((e) => e.live);
+      await keep(due.filter((e) => !e.live), "отложено: роль на связи");
+      await store.record({ role, event: ask.event, note_id: ask.note ?? null, at: now, state: "inflight", detail: "роль сейчас работает: вопрос покажут в ответе сайта её идущей сессии" });
+      return { role, state: "inflight", detail: "роль сейчас работает — вопрос покажут её идущей сессии" };
+    }
     if ((await store.sentSince(role, now - HOUR)) >= POLICY.perRoleHour) return defer("потолок роли в час");
     if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
     if ((await store.globalSince(now - HOUR)) >= POLICY.globalHour) return defer("общий потолок в час");
