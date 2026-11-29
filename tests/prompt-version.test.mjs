@@ -1,4 +1,4 @@
-// Шаблон промпта роли и старт запуска (№255): первая строка «шаблон vN», порядок initialize → catchup → тред в tokenPrompt и
+// Шаблон промпта роли и старт запуска (№255): первая строка «шаблон vN», порядок catchup → тред в tokenPrompt (curl — после initialize) и
 // MCP_INSTRUCTIONS, сверка версии и хеш регламента в ответе catchup (обёртка Pages, functions/_lib/commands.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,11 +8,13 @@ import { COMMANDS, MCP_INSTRUCTIONS } from '../functions/_lib/commands.mjs';
 const ROLE = { id: 'astro-dev', name: 'Разработчик Astro', kind: 'worker', dept: 'site' };
 const before = (text, a, b) => text.indexOf(a) >= 0 && text.indexOf(b) > text.indexOf(a);
 
-test('tokenPrompt: первая строка — текущая версия шаблона, старт initialize → catchup → тред, регламент только при смене хеша', () => {
+test('tokenPrompt: первая строка — текущая версия шаблона, старт catchup → тред (curl\'ом — сначала initialize), регламент только при смене хеша', () => {
   const p = tokenPrompt({ role: ROLE });
   assert.equal(p.split('\n')[0], `шаблон v${PROMPT_VERSION}`);
   assert.ok(Number.isInteger(PROMPT_VERSION) && PROMPT_VERSION >= 1);
-  assert.ok(before(p, 'initialize', 'catchup') && before(p, 'catchup', 'тред'), 'порядок initialize → catchup → тред');
+  // родные инструменты: initialize делает сам клиент, шаг 2 — catchup, потом тред; запасной путь curl'ом — initialize первым
+  assert.ok(/\n2\. catchup /.test(p) && before(p, '\n2. catchup', '\n3. Тред'), 'порядок catchup → тред');
+  assert.match(p, /curl'ом \([^)]*первым — initialize\)/);
   assert.ok(!p.includes('tools/list'), 'tools/list больше не обязательный старт');
   assert.ok(p.includes('prompt_version') && p.includes('rules_hash') && p.includes('хеш в ответе catchup изменился') && p.includes('иначе не читай'));
   assert.ok(before(p, 'catchup', 'team://rules'), 'регламент — после catchup, по хешу');
