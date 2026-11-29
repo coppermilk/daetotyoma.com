@@ -181,7 +181,7 @@ test('команда: цепочка — кто кому ставит задач
   assert.equal((await createNote(env, { board: 'public', text: 'публичная', actor_id: 'admin' }, by('admin'))).status, 410);
   // задача без исполнителя — нельзя; ceo работнику — можно (под ceo все отделы, 24.11.2026), контролёру — нельзя; ceo тимлиду — можно; работник Тёме — можно, уровень по умолчанию «на неделе»
   assert.match((await post('ceo', { text: 'ЧТО: задача', kind: 'task' })).body.error, /исполнитель/);
-  const PLAN = { due: '2026-11-28', expect: 'готово', metric: 'м · 1 · 2', estimate: '2 прогона' };
+  const PLAN = { due: FUTURE, expect: 'готово', metric: 'м · 1 · 2', estimate: '2 прогона' };
   assert.equal((await post('ceo', { text: 'ЧТО: задача', kind: 'task', assignee: 'marketer', ...PLAN })).status, 201);
   assert.equal((await post('ceo', { text: 'ЧТО: задача', kind: 'task', assignee: 'security', ...PLAN })).status, 403, 'независимая проверка задач от ceo не берёт');
   // без плана задача не создаётся: срок, «готово, когда», метрика; срок в прошлом или дальше 60 дней — тоже нет
