@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -26,7 +26,7 @@ const IG_MAX_MEDIA = 200;      // сколько постов забирать
 const IG_MAX_INSIGHTS = 100; // у скольких свежих роликов спрашивать просмотры (пакетами по 50, один запрос на пакет)
 const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
-const PIN_ANALYTICS_PINS = 200; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней): сейчас пинов 182 — все каждую ночь; потолок — из-за trial access приложения Pinterest (у него свои лимиты API); очередь — pinAnalyticsQueue, цифры копятся в KV pinterest:analytics
+const PIN_ANALYTICS_PINS = 80; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней). Потолок — лимит API приложения Pinterest в trial access: ночь 29.11.2026 упёрлась в «exceeded your rate limit» примерно на 85-м запросе подряд (из 182 пинов обновились 84). При 182 пинах каждый пин обновляется раз в 2–3 ночи; очередь — pinAnalyticsQueue (сначала без цифр, потом самые старые), цифры копятся в KV pinterest:analytics
 const DAY = 86_400_000;
 
 const redirectUri = (platform) => `${SOCIAL_URL}/callback/${platform}`; // адреса обратного вызова записаны в приложениях сетей — всегда адрес воркера
@@ -394,7 +394,7 @@ async function pinRefreshIfNeeded(env, tokens) {
 
 // Все доски и все пины каждой доски — по страницам (bookmark, по PIN_PAGE_SIZE), с pin_metrics: 90 дней и lifetime прямо в
 // списке. Видео-просмотры есть только в pins/{id}/analytics (окно до 90 дней): за прогон — PIN_ANALYTICS_PINS пинов по очереди
-// pinAnalyticsQueue (на платном плане Workers — все пины за ночь), цифры копятся в KV pinterest:analytics (as_of — день замера).
+// pinAnalyticsQueue (потолок — лимит API trial access Pinterest), цифры копятся в KV pinterest:analytics (as_of — день замера).
 async function pinFeed(token, env = null) {
   const get = (path, params = {}) => fetchJson(`${PIN_API}/${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
   const page = { page_size: String(PIN_PAGE_SIZE) };
@@ -431,8 +431,8 @@ async function pinFeed(token, env = null) {
       else errors.push(`/v5/pins/…/analytics: ${pinEmptyReason(r)}`); // 200 без цифр — тоже в errors, с формой ответа
     } catch (err) {
       errors.push(err.message);
-      // Лимит подзапросов воркера на вызов (на бесплатном плане было 50, на платном — 10 000; «Обновить все» тратит его на все сети): дальше спрашивать бесполезно
-      if (/too many subrequests/i.test(err.message)) break;
+      // Упёрлись в лимит (API Pinterest или подзапросов воркера): дальше спрашивать бесполезно — остальные пины придут следующей ночью
+      if (pinAnalyticsStop(err.message)) break;
     }
   }
   // В кэше — только пины, что есть в фиде (удалённый пин уходит из кэша; список неполный — ничего не чистим)

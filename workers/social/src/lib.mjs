@@ -135,6 +135,11 @@ export function pinLifetime(pinMetrics) {
   return hasNumber(s) ? { ...s, period: "lifetime" } : null;
 }
 
+/** Ошибка аналитики пина, после которой прогон останавливается: лимит API Pinterest («exceeded your rate limit», HTTP 429) или
+ *  лимит подзапросов воркера на вызов. Остальные пины очередь pinAnalyticsQueue отдаст следующей ночью; ошибки по отдельному пину
+ *  (нет доступа, сбой у Pinterest) прогон не останавливают. */
+export const pinAnalyticsStop = (message) => /rate limit|\b429\b|too many subrequests/i.test(String(message ?? ""));
+
 /**
  * Очередь аналитики пинов (GET /pins/{id}/analytics, по запросу на пин) на один прогон: сначала пины без цифр в кэше (свежие
  * первыми), потом свежие пины (моложе recentDays) с цифрами старше суток, потом остальные — у кого цифры самые старые. limit —
