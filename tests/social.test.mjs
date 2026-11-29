@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, pinMetrics90d, pinEmptyReason, normalizePinterest, pinPages, pinLifetime, pinAnalyticsQueue, PIN_PAGE_SIZE } from '../workers/social/src/lib.mjs';
+import { parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pinStats, pinMetrics90d, pinEmptyReason, normalizePinterest, pinPages, pinLifetime, pinAnalyticsQueue, pinAnalyticsStop, PIN_PAGE_SIZE } from '../workers/social/src/lib.mjs';
 import { pinViews, itemsOf, summarize, pinterestStats, PINTEREST_VIEWS } from '../shared/metrics.mjs';
 
 const media = [{ id: '1' }, { id: '2' }, { id: '3' }];
@@ -182,4 +182,9 @@ test('ночь social — один запуск: крон в wrangler.toml то�
   assert.ok(crons.includes(nightly), 'иначе ночной запуск пойдёт по запасной ветке (без Telegram)');
   const nets = JSON.parse(/const NIGHTLY = (\[[^\]]+\])/.exec(code)[1]);
   assert.deepEqual([...nets].sort(), ['instagram', 'pinterest', 'telegram', 'tiktok', 'youtube']);
+});
+
+test('аналитика пинов: прогон останавливается на лимите API Pinterest или подзапросов, но не на ошибке отдельного пина (ночь 29.11.2026)', () => {
+  for (const m of ['/v5/pins/1/analytics: You have exceeded your rate limit. Try again later.', 'HTTP 429 Too Many Requests', 'Too many subrequests.']) assert.ok(pinAnalyticsStop(m), m);
+  for (const m of ['/v5/pins/1/analytics: You are not permitted to access that resource.', '/v5/pins/1/analytics: Something went wrong on our end. Sorry about that.', '', undefined]) assert.ok(!pinAnalyticsStop(m), String(m));
 });
