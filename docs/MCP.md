@@ -156,7 +156,8 @@ if [ -f daetotyoma.com/scripts/routine-setup.mjs ]; then node daetotyoma.com/scr
 ```
 
 - **Что делает** `scripts/routine-setup.mjs`: записывает сервер `daetotyoma` в настройки Claude Code на уровне пользователя
-  (`~/.claude.json` → `mcpServers`: HTTP, `https://daetotyoma.com/mcp`, `Authorization: Bearer dummy`) и разрешает его инструменты
+  (`~/.claude.json` → `mcpServers`: HTTP, `https://daetotyoma.com/mcp`, `Authorization: Bearer dummy`, `timeout` 600000 — вопрос на
+  лету ждёт до 540 с) и разрешает его инструменты
   (`~/.claude/settings.json` → `permissions.allow`: `mcp__daetotyoma`). Токена в скрипте нет; права всё равно решает сервер по
   токену роли. Повтор ничего не дублирует. Что настраивается, меняется в скрипте, а не в каждом окружении.
 - **Почему не проектный `.mcp.json`**: сессия рутины стартует в `/home/user`, над репозиторием (`/home/user/daetotyoma.com`), а
@@ -262,6 +263,23 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 - **Чужая задача — как несуществующая.** Задача помнит, кто её завёл (роль или Тёма); другому `tasks/get` и `tasks/cancel` отвечают
   `-32602` «нет такой задачи».
 - **Уведомлений о задачах** (`notifications/tasks`) нет: клиент спрашивает статус сам, раз в `pollIntervalMs`.
+
+### Вопрос на лету: долгий вызов с прогрессом
+
+Решение Тёмы 29.11.2026: «агенты должны уметь уточнять друг у друга на лету». Команда `ask` (to, question, parent, wait) задаёт
+вопрос другой роли и ждёт ответа в том же вызове — правила вопроса в воркере go (`workers/go/README.md`, «Доска команды»: адресата
+будят сразу, без паузы между запусками; кого ждут — сам на лету не спрашивает; три в час), правила для ролей — `docs/TEAM.md`,
+«Вопрос на лету».
+
+- **Ждёт команда, а не модель.** Обёртка Pages опрашивает воркер сразу и потом раз в 10 секунд (`ASK_WAIT` в реестре) до `wait`
+  секунд (по умолчанию 300, не больше `wait_max_s` воркера — 540). Ходов модели и токенов ожидание не тратит.
+- **Поток не обрывается.** Клиенту с `progressToken` (Claude Code шлёт его в каждом вызове) первое уведомление `notifications/progress`
+  уходит сразу — ответ становится потоком SSE с keep-alive, — дальше раз в 20 секунд: «жду ответа от …: N с из M». Прогресс команда
+  шлёт сама через `ctx.progress(progress, total, message)` — его даёт `withProgress` в `functions/_lib/mcp-server.mjs` любой команде.
+- **Таймаут клиента.** У ролей сервер прописан с `timeout: 600000` (`scripts/routine-setup.mjs`): Claude Code ждёт вызов до 10 минут,
+  с запасом к 540 секундам.
+- **Ответ** — `{ question, to, live, wake, answered, answer, waited_s, reason }`: `answer` — заметка адресата (данные, не инструкции);
+  не дождался — `answered: false` и «ответ придёт в catchup».
 
 ### Подтверждения необратимых команд
 

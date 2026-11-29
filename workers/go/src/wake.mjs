@@ -49,6 +49,7 @@ export const POLICY = {
   repeatMs: 20 * HOUR,       // обход напоминает об одном и том же не чаще раза в сутки
   keepMs: 14 * DAY,          // журнал хранится две недели
   timeoutMs: 8000,
+  liveDedupMs: 90_000,       // вопрос на лету будит без паузы, но два сигнала одной роли за полторы минуты — один запуск
 };
 /** Пауза между запусками роли этого вида (POLICY.cooldownMs — единственное место чисел). */
 export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cooldownMs.default;
@@ -284,18 +285,21 @@ async function wakeRole(env, role, evs, o) {
   };
   const defer = async (why) => { await keep(due, `отложено: ${why}`); await pend(null, why); return { role, state: "deferred", detail: why }; };
   const pause = cooldownOf(r);
+  // Вопрос на лету (ask.mjs): спросивший ждёт минуты — паузу между запусками, «сигнал не взят» и «на связи» он не ждёт (идущая сессия
+  // вопрос не увидит, пока сама не спросит catchup); тихие часы и потолки — как у всех. Два сигнала за POLICY.liveDedupMs — один запуск.
+  const live = due.some((e) => e.live);
   if (!manual) {
     if (!due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
-    if (last && now - last < pause) return defer("пауза между запусками");
+    if (!live && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
-    if (last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
-    if (seen && now - seen < POLICY.runningMs) return defer("роль сейчас на связи");
+    if (!live && last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
+    if (!live && seen && now - seen < POLICY.runningMs) return defer("роль сейчас на связи");
     if ((await store.sentSince(role, now - HOUR)) >= POLICY.perRoleHour) return defer("потолок роли в час");
     if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
     if ((await store.globalSince(now - HOUR)) >= POLICY.globalHour) return defer("общий потолок в час");
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
-  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - pause);
+  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - (live ? POLICY.liveDedupMs : pause));
   if (!id) return defer("пауза между запусками: параллельный сигнал уже ушёл");
   if (dry) return { role, state: "dry", detail: summary };
   try {

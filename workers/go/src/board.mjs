@@ -10,6 +10,7 @@ import { wakeAfter } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
+import { handleAsk } from "./ask.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -202,7 +203,7 @@ const shape = (r) => ({
   role: r.role ?? null, human: !!r.human, due: r.due ?? null, start: r.start ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0, estimate: r.estimate ?? null,
   archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
-const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
+export const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
 const boardOf = (v) => (v === "public" ? "public" : "admin"); // без указания — доска команды; public осталась только в старых записях
 /** id задачи по её номеру №N на доске (#384); нет такой — null. */
 export async function idOfTaskNo(env, no, board = "admin") {
@@ -470,7 +471,7 @@ async function actorOf(env, body) {
   return id ? getRole(env, id) : null;
 }
 /** Проверка роли для записи: нет роли — 403, пауза — 423, уволена — 401. */
-async function roleGate(env, body) {
+export async function roleGate(env, body) {
   const actor = await actorOf(env, body);
   if (!actor) return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } } };
   if (actor.state === "paused") return { error: { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""}` } } };
@@ -529,6 +530,8 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (r.status < 300) await markRead(env, gate.actor.id);
     return json(r.body, r.status);
   }
+  // вопрос на лету (ask.mjs): POST /api/board/ask, GET /api/board/ask/<id>, GET /api/board/ask/pending?role=<id>
+  if (parts[2] === "ask") return handleAsk(request, env, url, parts, (body) => clientOf(request, body));
   if (parts[2] === "catchup" && parts.length === 3) {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     const role = String(url.searchParams.get("role") || "").trim().toLowerCase();
