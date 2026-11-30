@@ -216,3 +216,87 @@ test('MCP: ask с progressToken отвечает потоком — прогре
     assert.equal(result.structuredContent.answer.text, 'ответ на лету');
   } finally { globalThis.fetch = realFetch; }
 });
+
+// ---------- адресат сейчас работает: вопрос — в его идущую сессию, вторую не запускаем ----------
+
+const onAir = async (id) => env.DB.prepare('UPDATE team_roles SET last_seen_at = ? WHERE id = ?').bind(new Date().toISOString(), id).run();
+
+test('адресат на связи: второй сессией не будится (inflight), вопрос показывают его сессии и помечают «показан»', async () => {
+  await onAir('site-lead');
+  const r = await ask('analyst', 'site-lead', 'Срок №12 какой?');
+  assert.equal(r.body.wake.state, 'inflight');
+  assert.equal(r.body.waitable, true);
+  assert.deepEqual((await wakes('site-lead')).map((w) => w.state), ['inflight'], 'ни одного запуска');
+  const q = r.body.note.id;
+  let a = (await call('GET', `/api/board/ask/${q}`)).body;
+  assert.equal(a.delivery, 'inflight');
+  assert.equal(a.nudge_due, false, 'минута ещё не прошла');
+  const seen = await call('POST', '/api/board/ask/seen', { actor_id: 'site-lead' });
+  assert.deepEqual(seen.body.asks.map((x) => [x.id, x.from]), [[q, 'analyst']]);
+  assert.match(seen.body.asks[0].text, /Срок №12/);
+  await call('POST', '/api/board/ask/seen', { actor_id: 'site-lead' });
+  assert.equal((await wakes('site-lead')).filter((w) => w.state === 'shown').length, 1, '«показан» — один раз');
+  a = (await call('GET', `/api/board/ask/${q}`)).body;
+  assert.equal(a.delivery, 'shown');
+  assert.equal((await call('POST', `/api/board/ask/${q}/nudge`, { actor_id: 'analyst' })).body.nudged, false, 'показанный вопрос заново не будит');
+});
+
+test('идущая сессия не откликнулась за минуту — спросивший будит адресата новой (nudge, force); чужой — нельзя', async () => {
+  await onAir('site-lead');
+  const q = (await ask('analyst', 'site-lead', 'Чей PR?')).body.note.id;
+  await env.DB.prepare("UPDATE board_wakes SET at = ? WHERE role = 'site-lead' AND state = 'inflight'").bind(Date.now() - ASK.deliverMs - 1000).run();
+  assert.equal((await call('GET', `/api/board/ask/${q}`)).body.nudge_due, true);
+  assert.equal((await call('POST', `/api/board/ask/${q}/nudge`, { actor_id: 'strateg' })).status, 403);
+  const n = await call('POST', `/api/board/ask/${q}/nudge`, { actor_id: 'analyst' });
+  assert.equal(n.body.nudged, true);
+  assert.equal(n.body.wake.state, 'dry', 'на связи, но force — разбужен');
+  const a = (await call('GET', `/api/board/ask/${q}`)).body;
+  assert.equal(a.delivery, 'woken');
+  assert.equal(a.nudge_due, false);
+});
+
+test('команда ask: идущая сессия не увидела вопрос — один nudge, потом ждёт ответа новой сессии', async () => {
+  let t = 0, polls = 0, nudges = 0;
+  const ctx = {
+    role: { id: 'analyst', kind: 'worker', name: 'Аналитик' }, client: {}, now: () => t, sleep: async (ms) => { t += ms; }, progress: async () => {},
+    callGo: async (path) => {
+      if (path === '/api/board/ask') return { ok: true, status: 201, data: { note: { id: 5, parent_id: null }, live: true, waitable: true, wake: { state: 'inflight' }, wait_max_s: 540 } };
+      if (path.endsWith('/nudge')) { nudges++; return { ok: true, status: 200, data: { nudged: true, wake: { state: 'sent' } } }; }
+      polls++;
+      return { ok: true, status: 200, data: polls >= 10 ? { answered: true, answer: { id: 6 } } : { answered: false, nudge_due: polls >= 7 } };
+    },
+  };
+  const r = await run('ask', ctx, { to: 'site-lead', question: 'x' });
+  assert.equal(nudges, 1);
+  assert.equal(r.data.answered, true);
+  assert.equal(r.data.nudged, true);
+  assert.equal(r.data.wake.state, 'sent');
+});
+
+test('MCP: роль, которую ждут, видит вопрос в ответе на любой свой вызов — отдельной строкой; без вопросов строки нет', async () => {
+  forgetRoles();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const href = String(typeof input === 'string' ? input : input.url);
+    if (!href.startsWith(GO)) return realFetch(input, init);
+    const url = new URL(href), parts = url.pathname.split('/').filter(Boolean);
+    const req = new Request(url, { method: init.method || 'GET', headers: init.headers, body: init.body });
+    return parts[1] === 'board' ? handleBoard(req, env, url, parts) : handleTeam(req, env, url, parts);
+  };
+  try {
+    const V = '2026-07-28';
+    const META = { 'io.modelcontextprotocol/protocolVersion': V, 'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} };
+    const penv = { DASHBOARD_PASSWORD: 'pw', GO_URL: GO, ADMIN_KV: { get: async () => null, put: async () => {} }, ASSETS: { fetch: async () => new Response('{"docs":{}}', { headers: { 'Content-Type': 'application/json' } }) } };
+    const tool = async (token, name, args = {}) => (await (await mcp({ request: new Request('https://daetotyoma.com/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}`, 'MCP-Protocol-Version': V, 'Mcp-Method': 'tools/call', 'Mcp-Name': name }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: META } }) }), env: penv })).json()).result;
+    assert.equal((await tool('dt_site-lead', 'board', { limit: 1 })).content.length, 1, 'никто не ждёт — ответ как был');
+    await onAir('site-lead');
+    const q = (await ask('analyst', 'site-lead', 'Когда релиз?')).body.note.id;
+    const res = await tool('dt_site-lead', 'board', { limit: 1 });
+    assert.equal(res.content.length, 2);
+    assert.match(res.content[1].text, new RegExp(`^ТЕБЯ ЖДУТ НА ЛЕТУ: вопрос #${q} от роли analyst — «Когда релиз\\?»`));
+    assert.equal((await call('GET', `/api/board/ask/${q}`)).body.delivery, 'shown');
+    const answer = await tool('dt_site-lead', 'board_post', { text: 'в понедельник', parent: q });
+    assert.equal(answer.content.length, 1, 'ответил — строки больше нет');
+    assert.equal((await tool('dt_analyst', 'board', { limit: 1 })).content.length, 1, 'спросившего никто не ждёт');
+  } finally { globalThis.fetch = realFetch; }
+});

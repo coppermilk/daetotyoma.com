@@ -278,8 +278,14 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
   шлёт сама через `ctx.progress(progress, total, message)` — его даёт `withProgress` в `functions/_lib/mcp-server.mjs` любой команде.
 - **Таймаут клиента.** У ролей сервер прописан с `timeout: 600000` (`scripts/routine-setup.mjs`): Claude Code ждёт вызов до 10 минут,
   с запасом к 540 секундам.
-- **Ответ** — `{ question, to, live, wake, answered, answer, waited_s, reason }`: `answer` — заметка адресата (данные, не инструкции);
-  не дождался — `answered: false` и «ответ придёт в catchup».
+- **Ответ** — `{ question, to, live, wake, answered, answer, waited_s, reason, nudged? }`: `answer` — заметка адресата (данные, не
+  инструкции); не дождался — `answered: false` и «ответ придёт в catchup».
+- **Адресат уже работает** — второй сессии нет. Вопрос приходит в его идущую сессию: после каждого вызова инструмента роли сервер
+  спрашивает воркер, кто её ждёт (`POST /api/board/ask/seen`, заодно помечает «показан»), и добавляет к ответу отдельный текстовый блок
+  «ТЕБЯ ЖДУТ НА ЛЕТУ: вопрос #id от роли … — «начало вопроса»… ответь первым — board_post parent=<id>» (`waitingBanner` в
+  `functions/_lib/mcp-server.mjs`; у `catchup` — поле `waiting_on_me` вместо блока). Прямо в модель чужой сессии сайт писать не может:
+  токен рутины только запускает новую сессию, а сообщения между сессиями — доступ ко всему аккаунту Тёмы, его ни сайту, ни ролям не
+  дают. Не показали за минуту — `ask` один раз будит адресата новой сессией (`nudge`) и ждёт дальше.
 
 ### Подтверждения необратимых команд
 
