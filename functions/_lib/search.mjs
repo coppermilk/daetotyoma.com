@@ -52,7 +52,9 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
     if (!team.ok) out.push(block("Роли", null, failed("Роли", team.error)));
     else if (team.rows.length) out.push(block("Роли", team.rows.length, list(team.rows.slice(0, LIMIT).map((r) => `<li>${chip(look(r), r.name, { tag: "a", size: "md", attrs: ` href="${roleHref(r.id)}"` })} <span class="muted mono">${esc(r.id)}</span></li>`))));
   }
-  return `${head}${form}${out.join("") || empty(`По «${q}» ничего не нашлось`, "Проверьте написание или ищите по номеру задачи, названию скетча, имени ссылки, id роли.")}`;
+  // текст документов ищет сама «Документация» (указатель грузится там, по запросу): отсюда — ссылка с тем же запросом
+  const docs = `<p class="muted sr-docs"><a href="${href("system.docs")}?q=${encodeURIComponent(q)}">Искать «${esc(q)}» в документации</a></p>`;
+  return `${head}${form}${out.join("") || empty(`По «${q}» ничего не нашлось`, "Проверьте написание или ищите по номеру задачи, названию скетча, имени ссылки, id роли.")}${docs}`;
 }
 
 /** Страница поиска: команды запускаются параллельно, каждая — со своим исходом. */

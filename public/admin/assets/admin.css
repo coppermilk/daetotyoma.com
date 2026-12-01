@@ -1047,6 +1047,28 @@ a.kb-btn{display:inline-flex;align-items:center;text-decoration:none}
 }
 
 /* ===== Команда: доступы — матрица роль × команда (ac-) ===== */
+.dc-find{margin:var(--s2) 0 var(--s3);max-width:640px}
+.dc-find .fld{margin:0}
+.dc-find input{width:100%}
+.dc-group h2{margin-top:0}
+.dc-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.dc-list>li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:10px 0;border-top:1px solid var(--line);scroll-margin-top:80px}
+.dc-list>li:first-child{border-top:0}
+.dc-list>li:target{background:rgba(217,114,54,.1);box-shadow:-8px 0 0 rgba(217,114,54,.1),8px 0 0 rgba(217,114,54,.1)}
+.dc-t{font-weight:600;font-size:var(--fs);text-decoration:none;color:var(--text)}
+.dc-t:hover{color:var(--accent);text-decoration:underline}
+.dc-f{font-size:var(--fs-xs);overflow-wrap:anywhere}
+.dc-f code{font-size:var(--fs-xs)}
+.dc-toc summary{font-size:var(--fs-s);color:var(--mute);cursor:pointer;min-height:28px;display:inline-flex;align-items:center}
+.dc-toc ol{margin:4px 0 4px;padding-left:1.4em;font-size:var(--fs-s);columns:2;column-gap:var(--s4)}
+.dc-toc li{break-inside:avoid;padding:2px 0}
+.dc-results h2{margin:0 0 var(--s2)}
+.dc-hits{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.dc-hits li{display:grid;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+.dc-s{margin:2px 0 0;font-size:var(--fs-s);color:var(--mute);overflow-wrap:anywhere}
+.dc-s mark{background:rgba(217,114,54,.35);color:var(--text);border-radius:2px;padding:0 1px}
+.dc-next{display:flex;justify-content:space-between;gap:var(--s3);margin:var(--s4) 0 0;padding-top:var(--s3);border-top:1px solid var(--line);font-size:var(--fs-s);max-width:920px}
+.dc-next a{min-height:var(--tap);display:inline-flex;align-items:center}
 .ac-intro{max-width:86ch;margin:6px 0 4px}
 .ac-bar{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:flex-end;margin:var(--s2) 0}
 .ac-bar .fld{margin:0}
@@ -1114,6 +1136,10 @@ a.ac-h:hover .ac-vn{color:var(--accent)}
 .ac-legend dt{font-weight:600}
 .ac-legend dd{margin:0;color:var(--mute)}
 @media(max-width:600px){
+  .dc-toc ol{columns:1}
+  .dc-toc summary{min-height:var(--tap)}
+  .dc-toc li{padding:6px 0}
+  .dc-next{flex-direction:column}
   .ts-calls li{grid-template-columns:1fr}
   .ts-days a{min-height:var(--tap)}
   .ac-bar{flex-direction:column;align-items:stretch}

@@ -22,7 +22,7 @@ const docs = [
   codeDoc('wake', 'Сигнал будильника', 'shared/wake.mjs', 'wakeText: так доска будит роль (образец на одно событие)', wakeText([{ role: ROLE.id, event: 'task_assigned', note: 'N', from: '‹id роли›', urgent: false }])),
   codeDoc('mcp', 'Инструкция MCP-сервера', 'functions/_lib/commands.mjs', 'MCP_INSTRUCTIONS: приходит при initialize, сервер дописывает роль токена', MCP_INSTRUCTIONS),
   codeDoc('rights', 'Права по видам', 'shared/org.mjs', 'RIGHTS: их же отдаёт команда team (поле rights), по ним же проверяет воркер', Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
-  ...(await mirrorDocs('internal', '/admin/team/rules/')),
+  ...(await mirrorDocs('rules', '/admin/team/rules/')),
 ];
 ---
 <html lang="ru">
@@ -41,8 +41,9 @@ const docs = [
       <DocMirror docs={docs}>
         <p class="lead" slot="head">
           Всё, что получает агент команды, по порядку: промпт роли, сигнал будильника, инструкция MCP, права и регламент. Тексты взяты из
-          тех мест, откуда их отдаёт сервер, и обновляются с каждой сборкой сайта. Состав команды — в «Штате» (команда <code>team</code>),
-          описания инструментов — в «Документации».
+          тех мест, откуда их отдаёт сервер, и обновляются с каждой сборкой сайта. Состав команды — в «Штате», кто что может вызвать — в
+          «Доступах». Рабочие документы (живой текст, эмодзи Telegram, субтитры, описания инструментов) — в
+          <a href="/admin/system/docs/">«Документации»</a>.
         </p>
       </DocMirror>
     </main>

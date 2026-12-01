@@ -41,7 +41,7 @@ import { searchPage } from "../_lib/search.mjs";
 import { noteVisit } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
 
-const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|access\.js|autopost\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
+const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 /** Адреса видов «Команды»: путь после /admin → вид обработчика доски (board, staff, time, access, usage). */
 const TEAM_VIEWS = Object.fromEntries(Object.entries(VIEW_OF_PAGE).map(([id, view]) => [href(id).slice("/admin".length).replace(/\/$/, ""), view]));
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };

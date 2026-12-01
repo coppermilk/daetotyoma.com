@@ -1,34 +1,62 @@
 ---
 import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
-import { mirrorAll } from '../../../../lib/docs';
-import DocMirror from '../../../../components/DocMirror.astro';
+import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
 
 /**
- * «Документация» → «Все документы» (/admin/system/docs/): каждый markdown репозитория как есть — ресурсы MCP первыми в порядке реестра, затем
- * остальные (AGENTS.md, README, DEPLOY, SECRETS, SECURITY, DECISIONS, TODO…) — решение 24.11.2026 «все документы — зеркалом на сайте».
- * Под паролем: здесь есть имена секретов и устройство защиты, которых на открытых страницах не называют. Руками ничего не пишется.
+ * «Система» → «Документация» (/admin/system/docs/): каждый markdown репозитория — ресурсы MCP первыми в порядке реестра, затем скиллы
+ * ролей и остальные файлы — решение 24.11.2026 «все документы — зеркалом на сайте». Раньше это была одна страница на полмиллиона
+ * знаков без поиска; теперь здесь список с поиском по тексту (public/admin/docs.js, указатель — /admin/docs-index.json), а у каждого
+ * документа своя страница ([doc].astro). Под паролем: в документах есть устройство защиты, которого на открытых страницах не
+ * называют. Руками ничего не пишется.
  */
 const docs = await mirrorAll('/admin/system/docs/');
+const groups = docGroups(docs);
+const sections = docs.reduce((n, d) => n + d.toc.length, 0);
 ---
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Все документы — админка daetotyoma.com</title>
-    <meta name="description" content="Все документы репозитория сайта как есть." />
+    <title>Документация — админка daetotyoma.com</title>
+    <meta name="description" content="Все документы репозитория сайта: список с поиском, у каждого документа своя страница." />
     <Fragment set:html={HEAD_ASSETS} />
+    <script src="/admin/docs.js" defer></script>
   </head>
   <body>
     <Fragment set:html={header('system.docs')} />
     <main id="main">
-      <DocMirror docs={docs}>
-        <h1 slot="head">Все документы</h1>
-        <p class="lead" slot="head">
-          Документы репозитория как есть: сначала те, что отдаёт агентам MCP, затем остальные. Обновляются с каждой сборкой сайта; правятся
-          в самих файлах.
-        </p>
-      </DocMirror>
+      <div class="ph"><div><h1>Документация</h1>
+        <p class="lead">
+          Документы репозитория как есть: {docs.length} документов, {sections} разделов. Обновляются с каждой сборкой сайта; правятся в самих
+          файлах. Что получает агент команды при запуске — в <a href="/admin/team/rules/">«Правилах»</a>.
+        </p></div></div>
+      <form class="dc-find" role="search" action="/admin/system/docs/" method="get" data-docs-form>
+        <label class="fld"><span>Найти в документах</span>
+          <input type="search" name="q" placeholder="слово или фраза: будильник, секрет, склейка…" autocomplete="off" spellcheck="false" data-docs-find /></label>
+        <noscript><p class="muted">Поиск по тексту работает со скриптами; без них — список документов и их разделов ниже.</p></noscript>
+      </form>
+      <section class="dc-results" data-docs-results aria-live="polite" hidden></section>
+      <div data-docs-list>
+        {groups.map((g) => (
+          <section class="card dc-group" aria-label={g.title}>
+            <h2>{g.title} · {g.docs.length}</h2>
+            <ul class="dc-list">
+              {g.docs.map((d) => (
+                <li id={d.key} data-doc={d.key}>
+                  <a class="dc-t" href={docHref(d.key)}>{d.title}</a>
+                  <span class="muted dc-f"><code>{d.file}</code>{d.uri && <> · <code>{d.uri}</code></>}</span>
+                  {d.toc.length > 0 && (
+                    <details class="dc-toc"><summary>разделы · {d.toc.length}</summary>
+                      <ol>{d.toc.map((h) => <li><a href={`${docHref(d.key)}#${h.slug}`}>{h.text}</a></li>)}</ol>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </main>
     <Fragment set:html={bottomNav('system.docs')} />
   </body>

@@ -87,7 +87,7 @@ test('не ломать: вход — пароль и адреса Google до �
     assert.notEqual(google.status, 401, 'адрес входа Google отвечает до пароля (не настроен — своя страница, а не запрос пароля)');
     const logout = await hit('/admin/auth/logout', { method: 'POST', headers: { authorization: '' } });
     assert.notEqual(logout.status, 404, 'выход на своём адресе');
-    for (const f of ['data.json', 'videos.json', 'videos.csv', 'posts.json', 'links.json', 'audience.json', 'docs.json', 'subtitles.json', 'board.js', 'staff.js', 'mention.js', 'autopost.js']) {
+    for (const f of ['data.json', 'videos.json', 'videos.csv', 'posts.json', 'links.json', 'audience.json', 'docs.json', 'subtitles.json', 'docs-index.json', 'board.js', 'staff.js', 'mention.js', 'autopost.js', 'access.js', 'docs.js']) {
       assert.equal((await hit(`/admin/${f}`)).status, 200, `${f}: после пароля`);
       assert.equal((await hit(`/admin/${f}`, { headers: { authorization: '' } })).status, 401, `${f}: без пароля — 401`);
     }
