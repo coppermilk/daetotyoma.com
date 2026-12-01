@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REDIRECT_URI, acceptedEmail, handleGoogleLogin } from '../functions/_lib/google-login.mjs';
-import { SESSION_COOKIE, sign, readSession, allowedEmails } from '../functions/_lib/session.mjs';
+import { SESSION_COOKIE, sign, unsign, readSession, allowedEmails } from '../functions/_lib/session.mjs';
 import { authorized, gate } from '../functions/_lib/html.mjs';
 
 const PASSWORD = 'p'.repeat(24);
@@ -80,7 +80,9 @@ test('state не сошёлся, cookie state нет или подделана �
   const hit = (q, c) => handleGoogleLogin(req(`/admin/auth/google/callback?${q}`, c ? { cookie: c } : {}), e, '/auth/google/callback', { fetch: never });
   assert.equal((await hit(`code=abc&state=${state}x`, cookie)).status, 400);
   assert.equal((await hit(`code=abc&state=${state}`)).status, 400);
-  assert.equal((await hit(`code=abc&state=${state}`, cookie.replace(/.$/, (ch) => (ch === 'A' ? 'B' : 'A')))).status, 400);
+  const mid = cookie.length - 10;
+  const flipped = cookie.slice(0, mid) + (cookie[mid] === 'A' ? 'B' : 'A') + cookie.slice(mid + 1);
+  assert.equal((await hit(`code=abc&state=${state}`, flipped)).status, 400);
   assert.equal((await hit(`code=abc`, cookie)).status, 400);
 });
 
@@ -136,4 +138,13 @@ test('роутер админки: /admin/auth/google открыт до паро
   const res = await onRequest({ request: req('/admin/auth/google'), env: env() });
   assert.equal(res.status, 303);
   assert.match(res.headers.get('location'), /^https:\/\/accounts\.google\.com\//);
+});
+
+test('подпись только в канонической записи: младшие биты-заполнение последнего знака base64url не дают второй верной cookie', async () => {
+  const value = await sign(KEY, { sub: '1', email: ME, exp: now() + 600 });
+  assert.ok(await unsign(KEY, value));
+  // 32 байта HMAC = 43 знака; у последнего знака 2 младших бита — заполнение: соседний знак декодируется в те же байты
+  const last = value.at(-1);
+  const twin = value.slice(0, -1) + 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(last)) ^ 1];
+  assert.equal(await unsign(KEY, twin), undefined);
 });

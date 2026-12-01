@@ -2,11 +2,12 @@
 // Значение — «v1.<данные>.<подпись>»: данные — JSON { sub, email, exp } в base64url, подпись — HMAC-SHA256 секретом ADMIN_SESSION_KEY.
 // Подпись сверяет crypto.subtle.verify (сравнение за постоянное время). Сессия живёт не дольше SESSION_SECONDS и гаснет сразу,
 // если адрес убрали из ADMIN_GOOGLE_EMAILS: список читается на каждом запросе. Модуль без зависимостей от html.mjs — его зовёт authorized().
+import { b64url } from "../../shared/oauth.mjs";
+
 export const SESSION_COOKIE = "__Host-admin";
 export const SESSION_SECONDS = 12 * 3600;
 
 const enc = new TextEncoder();
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 export const encodeJson = (data) => b64url(enc.encode(JSON.stringify(data)));
 export const decodeJson = (s) => JSON.parse(new TextDecoder().decode(unb64url(s)));
@@ -24,7 +25,10 @@ export async function unsign(secret, value) {
   const m = /^(v1\.[A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(value || ""));
   if (!secret || !m) return undefined;
   try {
-    const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), unb64url(m[2]), enc.encode(m[1]));
+    const mac = unb64url(m[2]);
+    // Только каноническая запись: у последнего знака base64url младшие биты — заполнение, без проверки у подписи было бы несколько видов.
+    if (b64url(mac) !== m[2]) return undefined;
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), mac, enc.encode(m[1]));
     return ok ? decodeJson(m[1].slice(3)) : undefined;
   } catch { return undefined; }
 }

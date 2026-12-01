@@ -161,9 +161,12 @@ async function authorizePost(request, env, url, callGo) {
   if (f.get("action") !== "allow") return back(p, url.origin, { error: "access_denied", error_description: "Тёма отказал в доступе" });
   const principal = String(f.get("principal") || OWNER).toLowerCase();
   const password = String(f.get("password") || "");
-  // Пароль в форме или вход в админку (cookie Google, тот же authorized(), что у /admin)
-  const blocked = await throttle(env, request, async () => (!!env.DASHBOARD_PASSWORD && safeEqual(password, env.DASHBOARD_PASSWORD)) || authorized(env, request),
-    async () => consentPage({ p, client: c.client, roles: await agentRoles(callGo), origin: url.origin, principal, error: env.DASHBOARD_PASSWORD ? "Неверный пароль админки" : "Пароль админки на сайте не задан", status: 401 }),
+  // Пароль в форме или вход в админку (cookie Google, тот же authorized(), что у /admin). Токен владельца — только паролем:
+  // иначе чужая ссылка /oauth/authorize при открытой сессии выдала бы права владельца одним кликом (ревью site-security #1654).
+  const owner = principal === OWNER;
+  const blocked = await throttle(env, request, async () => (!!env.DASHBOARD_PASSWORD && safeEqual(password, env.DASHBOARD_PASSWORD)) || (!owner && authorized(env, request)),
+    async () => consentPage({ p, client: c.client, roles: await agentRoles(callGo), origin: url.origin, principal, signedIn: await authorized(env, request),
+      error: !env.DASHBOARD_PASSWORD ? "Пароль админки на сайте не задан" : owner && !password ? "Для «Я сам — владелец» нужен пароль админки" : "Неверный пароль админки", status: 401 }),
     () => true);
   if (blocked) return blocked;
   const r = await post(callGo, "/api/oauth/code", { client_id: p.client_id, redirect_uri: p.redirect_uri, code_challenge: p.code_challenge, code_challenge_method: p.code_challenge_method, resource: canonicalResource(p.resource, url.origin), principal });
@@ -215,7 +218,7 @@ ${error ? `<p class="msg err" role="alert">${esc(error)}</p>` : ""}
 <form method="post" action="/oauth/authorize">${hidden}
 <label>От чьего имени работает приложение<select name="principal">${options}</select></label>
 <ul><li>«Я сам» — все команды реестра, включая найм, увольнение и удаление ссылок; подпись на доске — «админ».</li><li>Роль — её права и её подпись на доске; роль на паузе только читает.</li><li>Отключить — «Команда» → «Штат» → карточка роли, блок «Подключения OAuth».</li></ul>
-${signedIn ? `<p class="muted">Вы вошли в админку — пароль не нужен.</p>` : `<label>Пароль админки<input type="password" name="password" autocomplete="current-password" required></label>`}
+${signedIn ? `<label>Пароль админки — только для «Я сам — владелец»; для роли агента хватает входа в админку<input type="password" name="password" autocomplete="current-password"></label>` : `<label>Пароль админки<input type="password" name="password" autocomplete="current-password" required></label>`}
 <div class="acts"><button type="submit" name="action" value="allow">Разрешить</button><button type="submit" class="light" name="action" value="deny" formnovalidate>Отказать</button></div>
 </form>`;
   return doc("Подключение к MCP", body, { status, formTarget: formTargetOf(p.redirect_uri) });
