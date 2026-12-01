@@ -131,16 +131,16 @@ export const readAt = (role) => (role?.read_until ? Date.parse(role.read_until) 
 /** Задача ещё не началась: у неё есть начало работы (start) позже сегодняшнего дня по Вене. */
 export const notStarted = (t, today) => t?.kind === "task" && !!t.start && t.start > today;
 
-/** Задачи, по которым роль ждёт других (№357): id задач, у которых прямым ответом в треде есть открытая задача (open или doing)
- *  другому исполнителю — Тёме (секрет, доступ, решение: регламент велит ставить ему задачу) или роли, на которую работу разложили.
- *  Отдельной пометки «жду» нет: ожидание видно по самой доске. */
+/** Задачи, по которым роль ждёт других (№357): id задач, в треде которых (ответы на доске — в один уровень, к корню: тред задачи —
+ *  её parent_id или она сама) есть открытая (open или doing) задача, которую поставил исполнитель этой задачи кому-то другому — Тёме
+ *  (секрет, доступ, решение: регламент велит ставить ему задачу) или роли, на которую он разложил работу. Отдельной пометки «жду» нет:
+ *  ожидание видно по самой доске. Две свои задачи в одном треде ждут вместе. */
 export function waitingOnOthers(tasks) {
-  const byId = new Map((tasks || []).map((t) => [t.id, t])), out = new Set();
-  for (const t of tasks || []) {
-    if (!t?.parent_id || !(t.status === "open" || t.status === "doing")) continue;
-    const parent = byId.get(t.parent_id);
-    if (t.assignee === "admin" || (parent && parent.assignee !== t.assignee)) out.add(t.parent_id);
-  }
+  const threadOf = (t) => t.parent_id || t.id;
+  const asks = new Set(); // «тред|кто поставил» у открытых задач, поставленных другому
+  for (const t of tasks || []) if (t && (t.status === "open" || t.status === "doing") && t.role && t.assignee && t.role !== t.assignee) asks.add(`${threadOf(t)}|${t.role}`);
+  const out = new Set();
+  for (const t of tasks || []) if (t?.assignee && asks.has(`${threadOf(t)}|${t.assignee}`)) out.add(t.id);
   return out;
 }
 /** Делаемые задачи роли (№357): её, open или doing, начало работы не позже сегодня по Вене, не ждут Тёму или другую роль (waitingOnOthers). Срочные первыми, потом по сроку. */

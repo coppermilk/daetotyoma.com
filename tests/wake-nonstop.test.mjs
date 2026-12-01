@@ -15,24 +15,27 @@ const T = (o) => ({ id: 1, kind: 'task', parent_id: null, role: 'lead-site', ass
 const NOW = Date.parse('2026-12-01T10:00:00Z'), TODAY = '2026-12-01';
 
 test('workable: open и doing, начало не позже сегодня; будущий start, сдано, чужое и ждущее Тёму или другую роль — нет; срочное первым', () => {
+  // ответы на доске — в один уровень: задача, поставленная «в треде задачи», получает parent_id корня треда
   const tasks = [
     T({ id: 1, level: 'week', due: '2026-12-02' }),
     T({ id: 2, level: 'urgent', due: '2026-12-05', status: 'doing' }),
     T({ id: 3, start: '2026-12-02' }),                        // начало завтра
     T({ id: 4, status: 'done' }),
     T({ id: 5, assignee: 'lead-site' }),
-    T({ id: 6, level: 'urgent' }),                            // ждёт Тёму: в треде задача ему
-    T({ id: 60, parent_id: 6, assignee: 'admin', role: 'dev' }),
-    T({ id: 7, level: 'urgent' }),                            // разложена на другую роль
+    T({ id: 6, parent_id: 100, level: 'urgent' }),            // ждёт Тёму: dev поставил ему задачу в том же треде
+    T({ id: 60, parent_id: 100, assignee: 'admin', role: 'dev' }),
+    T({ id: 7, level: 'urgent' }),                            // корень треда; dev разложил работу на ceo ответом в нём
     T({ id: 70, parent_id: 7, assignee: 'ceo', role: 'dev', status: 'doing' }),
-    T({ id: 8, level: 'urgent' }),                            // задача Тёме в треде уже сделана — не ждёт
-    T({ id: 80, parent_id: 8, assignee: 'admin', role: 'dev', status: 'done' }),
+    T({ id: 8, parent_id: 200, level: 'urgent' }),            // задача Тёме в треде уже сделана — не ждёт
+    T({ id: 80, parent_id: 200, assignee: 'admin', role: 'dev', status: 'done' }),
+    T({ id: 9, parent_id: 300, level: 'urgent', due: '2026-12-01' }), // в треде открытая задача Тёме, но её ставил не dev — не про него
+    T({ id: 90, parent_id: 300, assignee: 'admin', role: 'lead-site' }),
   ];
-  assert.deepEqual([...waitingOnOthers(tasks)].sort(), [6, 7]);
-  assert.deepEqual(workable('dev', tasks, TODAY).map((t) => t.id), [8, 2, 1], 'срочные по сроку, потом остальные');
+  assert.deepEqual([...waitingOnOthers(tasks)].sort((a, b) => a - b), [6, 7]);
+  assert.deepEqual(workable('dev', tasks, TODAY).map((t) => t.id), [9, 8, 2, 1], 'срочные по сроку, потом остальные');
   assert.deepEqual(workable('dev', [T({ start: TODAY })], TODAY).map((t) => t.id), [1], 'начало сегодня — делаемая');
   assert.equal(queueEvent('dev', [], TODAY), null, 'пустая очередь — не будим');
-  assert.deepEqual(queueEvent('dev', tasks, TODAY, true), { role: 'dev', event: 'queue', note: 8, no: 357, from: null, urgent: true, afterRun: true });
+  assert.deepEqual(queueEvent('dev', tasks, TODAY, true), { role: 'dev', event: 'queue', note: 9, no: 357, from: null, urgent: true, afterRun: true });
 });
 
 test('после памятки: роль «на связи» и пауза не мешают — будится сразу, один запуск; без делаемой задачи — нет', async () => {
