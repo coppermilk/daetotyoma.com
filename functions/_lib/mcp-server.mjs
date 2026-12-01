@@ -271,9 +271,10 @@ export async function serverFor({ who, ctx }, era = "modern") {
       if (asked) return asked;
       if (codec && c.task && wantsTasks(sctx, server)) {
         const task = await startTask(c, ctx, args, principal);
-        if (task) return task;
+        if (task) { countCall(ctx, c.name, principal, true); return task; } // вызов — запуск задачи; её итог видно в tasks/get
       }
-      const result = await withProgress(c, sctx, ctx, (runCtx) => callTool(c, runCtx, args));
+      let result;
+      try { result = await withProgress(c, sctx, ctx, (runCtx) => callTool(c, runCtx, args)); } catch (e) { countCall(ctx, c.name, principal, false); throw e; }
       countCall(ctx, c.name, principal, !result?.isError);
       const waiting = await waitingOn(ctx, who); // заодно помечает вопросы показанными; catchup и start и так отдают их в waiting_on_me
       if (!waiting.length || c.name === "catchup" || c.name === "start" || !Array.isArray(result?.content)) return result;

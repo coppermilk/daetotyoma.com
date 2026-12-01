@@ -1,0 +1,76 @@
+// «Команда» → «Табель» → «Вызовы» (задача №342, слова Тёмы в №269 п.6: «Счетчик статистики ВСЕГО, СТРАНИЦ кнопок, фидов, всех mcp
+// инсрументов, кто вызвал когда, автоматический поиск мертвых функций»). Три списка одной командой usage реестра:
+// вызовы каждого инструмента MCP за период (счётчик воркера go, workers/go/src/mcpcalls.mjs; инструменты без вызовов — нулями из
+// реестра), страницы и кнопки без нажатий за 30 дней (маячок, команда behavior: «знакомые» — те, что видели или нажимали хоть раз
+// за всё время, плюс страницы меню) и функции без вызовов (scripts/deadcode.mjs при сборке — только кандидаты, удалять задачей).
+import { esc } from "./html.mjs";
+
+export const USAGE_DAYS = [7, 30, 90];
+/** Окно «без нажатий» для страниц и кнопок и с чем сравниваем: всё время маячка (события хранятся 48 месяцев). */
+export const SITE_DAYS = 30;
+export const EVER_DAYS = 3660;
+
+const pageKey = (host, href) => `${host}${href}`.replace(/\/$/, "") || host;
+
+/** Счётчик воркера + список инструментов реестра → все инструменты (без вызовов — нулями), частые сверху; unused — имена без вызовов. */
+export function mcpUsage(stats, names) {
+  const seen = new Map((stats?.tools || []).map((t) => [t.tool, t]));
+  const tools = [...new Set([...names, ...seen.keys()])].map((tool) => {
+    const t = seen.get(tool);
+    return { tool, n: t?.n || 0, errors: t?.errors || 0, last_at: t?.last_at || null, actors: t?.actors || [], known: names.includes(tool) };
+  }).sort((a, b) => b.n - a.n || a.tool.localeCompare(b.tool));
+  return { days: stats?.days ?? null, since: stats?.since ?? null, total: stats?.total || 0, tools, called: tools.filter((t) => t.n).length, unused: tools.filter((t) => !t.n).map((t) => t.tool) };
+}
+
+/**
+ * Страницы и кнопки без нажатий за SITE_DAYS: recent и ever — ответы behavior за SITE_DAYS и за всё время, menu — пути меню сайта
+ * (shared/pages.mjs), host — домен сайта. Страница «мёртвая», если в recent у неё нет просмотров; кнопка — если её (страница, подпись,
+ * адрес) нет среди нажатий recent. Кнопки, которых не нажимали ни разу, маячок не знает: их здесь нет.
+ */
+export function siteUsage(recent, ever, { menu = [], host = "" } = {}) {
+  const viewed = new Set((recent?.pages || []).filter((p) => p.views > 0).map((p) => p.page));
+  const everViews = new Map((ever?.pages || []).map((p) => [p.page, p.views]));
+  const keys = [...new Set([...menu.filter((h) => h.startsWith("/")).map((h) => pageKey(host, h)), ...everViews.keys()])];
+  const pages = keys.filter((k) => !viewed.has(k)).map((page) => ({ page, views_ever: everViews.get(page) || 0 })).sort((a, b) => b.views_ever - a.views_ever || a.page.localeCompare(b.page));
+  const id = (b) => `${b.page}\0${b.target}\0${b.url}`;
+  const clicked = new Set((recent?.buttons || []).map(id));
+  const buttons = (ever?.buttons || []).filter((b) => !clicked.has(id(b))).map((b) => ({ page: b.page, target: b.target, url: b.url, clicks_ever: b.clicks }));
+  return { days: SITE_DAYS, pages, buttons, pages_known: keys.length, buttons_known: (ever?.buttons || []).length };
+}
+
+// ---------- разметка ----------
+
+const when = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : "—");
+const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id;
+const daysNav = (base, cur) => `<nav class="views tabel us-days" aria-label="Период вызовов">${USAGE_DAYS.map((d) => `<a href="${base}?view=usage&amp;days=${d}"${d === cur ? ' class="cur" aria-current="page"' : ""}>${d} дн.</a>`).join("")}</nav>`;
+const kpi = (n, label, cls = "") => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`;
+
+/** Разметка подраздела «Вызовы»: итоги, таблица инструментов MCP, страницы и кнопки без нажатий, кандидаты в мёртвый код. */
+export function usageBody({ d, base = "/admin/dashboard", roles = [], error = "" }) {
+  const msg = error ? `<p class="msg">${esc(error)}</p>` : "";
+  const intro = '<p class="muted tl-intro">Что из сделанного используют: инструменты MCP — кто и когда вызывал, страницы и кнопки сайта — без нажатий за 30 дней, функции кода — без вызовов. Это кандидаты, а не приговор: убрать — задачей после проверки.</p>';
+  if (!d) return `${msg}${intro}`;
+  const { mcp, site, code } = d;
+  const head = `${daysNav(base, mcp.days)}<div class="tl-kpis">${kpi(`${mcp.called} из ${mcp.tools.length}`, `инструментов MCP вызывали за ${mcp.days} дн.`)}${kpi(mcp.total, "вызовов всего")}${kpi(site ? site.pages.length + site.buttons.length : "—", `страниц и кнопок без нажатий за ${SITE_DAYS} дн.`, site?.pages.length ? " tl-warn" : "")}${kpi(code ? code.candidates.length : "—", "функций без вызовов")}</div>`;
+  const rows = mcp.tools.filter((t) => t.n).map((t) => `<tr><td><code>${esc(t.tool)}</code>${t.known ? "" : ' <small class="muted">нет в реестре</small>'}</td><td class="us-n">${t.n}${t.errors ? ` <small class="us-err">ошибок ${t.errors}</small>` : ""}</td><td data-l="последний">${when(t.last_at)}</td><td data-l="кто">${t.actors.map((a) => `${esc(roleName(roles, a.actor))} ${a.n}`).join(" · ") || "—"}</td></tr>`).join("");
+  const mcpTable = `<section class="card" aria-label="Вызовы инструментов MCP"><h2>Инструменты MCP за ${mcp.days} дн.${mcp.since ? ` <small class="muted">с ${esc(mcp.since)}, UTC</small>` : ""}</h2>${rows ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">инструмент</th><th scope="col">вызовов</th><th scope="col">последний</th><th scope="col">кто сколько</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
+${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p class="us-zero">${mcp.unused.map((n) => `<code>${esc(n)}</code>`).join(" ")}</p>` : ""}</section>`;
+  const siteBlock = site
+    ? `<section class="card" aria-label="Страницы и кнопки без нажатий"><h2>Сайт: без нажатий за ${SITE_DAYS} дн.</h2>
+<p class="muted">Знакомых страниц ${site.pages_known}, кнопок ${site.buttons_known} — те, что открывали или нажимали хоть раз за всё время, и страницы меню. Кнопку, которую не нажимали ни разу, маячок не знает.</p>
+<h3>Страницы без просмотров (${site.pages.length})</h3>${site.pages.length ? `<ul class="us-list">${site.pages.map((p) => `<li><code>${esc(p.page)}</code> <small class="muted">за всё время ${p.views_ever}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Таких нет.</p>'}
+<h3>Кнопки без нажатий (${site.buttons.length})</h3>${site.buttons.length ? `<ul class="us-list">${site.buttons.map((b) => `<li><b>${esc(b.target || "без подписи")}</b> <small class="muted">на ${esc(b.page)}${b.url ? ` → ${esc(b.url)}` : ""} · за всё время ${b.clicks_ever}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Таких нет.</p>'}</section>`
+    : `<p class="msg">${esc(d.site_error || "Поведение на сайте не получено")}</p>`;
+  const codeBlock = code
+    ? `<section class="card" aria-label="Функции без вызовов"><h2>Код: функции без вызовов (${code.candidates.length})</h2>
+<p class="muted">Поиск при сборке ${when(code.generated_at)}: файлов ${code.files}, экспортов ${code.exports}. Кандидат — экспорт, имени которого нет больше нигде в коде.</p>${code.candidates.length ? `<ul class="us-list">${code.candidates.map((c) => `<li><code>${esc(c.name)}</code> <small class="muted">${esc(c.file)}:${c.line}${c.tests ? ` · только в тестах (${c.tests})` : ""}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Кандидатов нет.</p>'}</section>`
+    : `<p class="msg">${esc(d.code_error || "Поиск по коду не получен")}</p>`;
+  return `${msg}${intro}${head}${mcpTable}${siteBlock}${codeBlock}`;
+}
+
+export const USAGE_CSS = `
+.us-days{margin-top:4px}
+.us-table .us-n{font-variant-numeric:tabular-nums;white-space:nowrap}.us-zero{font-size:12px;line-height:1.9;color:var(--mute);overflow-wrap:anywhere}.us-err{color:var(--bad)}
+.us-list{margin:4px 0 10px;padding-left:18px;font-size:13px}.us-list li{margin:2px 0;overflow-wrap:anywhere}
+.card h2{font-size:15px;margin:0 0 6px}.card h3{font-size:13px;margin:10px 0 4px}
+`;

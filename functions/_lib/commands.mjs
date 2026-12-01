@@ -15,6 +15,8 @@ import { readReports, splitFeed, mergeReportHistory, REPORT_PROJECT, REPORT_KIND
 import { PAGES, HIDEABLE, HIDDEN_KEY, cleanHidden, pagePath } from "../../shared/pages.mjs";
 import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
+import { mcpUsage, siteUsage, USAGE_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
+import { LINK_DOMAIN } from "../../shared/site.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -984,6 +986,26 @@ export const COMMANDS = [
       return ok({ generated_at: new Date().toISOString(), ...toolRequests(r.data.notes) });
     },
     summary: (d) => `заявок на инструменты ${d.total}: ждут ответа ${d.waiting}, с ответом ${d.answered}, закрыто ${d.closed}`,
+  },
+  {
+    name: "usage", title: "Что используется: MCP, страницы, кнопки, код", scope: "read",
+    description: `Что из сделанного используют (слова Тёмы 29.11, №269 п.6; задача №342). mcp — вызовы каждого инструмента MCP за days дней (${USAGE_DAYS.join(", ")}; по умолчанию 7; день — UTC): tools [{ tool, n, errors, last_at, actors: [{ actor — id роли или owner, n, last_at }] }], частые сверху, инструменты реестра без вызовов — с n=0; called — сколько вызывали, unused — имена без вызовов, total. site — страницы и кнопки без нажатий за ${SITE_DAYS} дней по маячку: pages [{ page, views_ever }] — страницы меню и все, что открывали хоть раз, без просмотров за ${SITE_DAYS} дней; buttons [{ page, target, url, clicks_ever }] — нажатые хоть раз, но не за ${SITE_DAYS} дней (не нажатых ни разу маячок не знает). code — функции без вызовов по статическому поиску при сборке (scripts/deadcode.mjs): candidates [{ file, name, line, tests — в скольких тестах имя есть }], files, exports. Всё — кандидаты, не приговор: удалять задачей. Та же страница — «Команда» → «Табель» → «Вызовы».`,
+    input: { type: "object", properties: { days: { type: "integer", enum: USAGE_DAYS, default: 7, description: "Период вызовов MCP в днях" } } },
+    run: async (ctx, input = {}) => {
+      const days = USAGE_DAYS.includes(Number(input.days)) ? Number(input.days) : 7;
+      const [calls, recent, ever, code] = await Promise.all([ctx.callGo(`/api/mcp-calls?days=${days}`).then(fromGo), ctx.callGo(`/api/behavior?days=${SITE_DAYS}`).then(fromGo), ctx.callGo(`/api/behavior?days=${EVER_DAYS}`).then(fromGo), ctx.assets("/admin/deadcode.json")]);
+      if (!calls.ok) return fail(calls.error === "not found" ? "Воркер go ещё не знает /api/mcp-calls: дождитесь деплоя воркера" : calls.error);
+      const siteOk = recent.ok && ever.ok;
+      return ok({
+        generated_at: new Date().toISOString(),
+        mcp: mcpUsage(calls.data, COMMANDS.map((c) => c.name)),
+        site: siteOk ? siteUsage(recent.data, ever.data, { menu: PAGES.map((p) => p.href), host: LINK_DOMAIN }) : null,
+        site_error: siteOk ? null : (recent.ok ? ever : recent).error,
+        code: code ? { generated_at: code.generated_at, files: code.files, exports: code.exports, candidates: code.candidates } : null,
+        code_error: code ? null : "В сборке сайта нет /admin/deadcode.json",
+      });
+    },
+    summary: (d) => `MCP за ${d.mcp.days} дн.: вызывали ${d.mcp.called} из ${d.mcp.tools.length} инструментов, вызовов ${d.mcp.total}; без нажатий за ${SITE_DAYS} дн.: ${d.site ? `страниц ${d.site.pages.length}, кнопок ${d.site.buttons.length}` : "нет данных"}; функций без вызовов: ${d.code ? d.code.candidates.length : "нет данных"}`,
   },
   {
     name: "team_hire", title: "Добавить роль", scope: "admin",
