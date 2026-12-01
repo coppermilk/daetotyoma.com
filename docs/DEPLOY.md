@@ -75,7 +75,8 @@
 Dependabot (`.github/dependabot.yml`): по понедельникам в 06:00 по Вене — PR с обновлениями npm в корне, `workers/go` и `workers/social`.
 MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и проверяется по `docs/MCP.md`, «Транспорт»; остальное — одним общим PR.
 Точные версии остаются точными (`versioning-strategy: increase`). Сливает тимлид сайта после зелёных `npm test` и `npm run check`;
-слияние в `main` — это деплой.
+слияние в `main` — это деплой. Мажор, который ломает peer другой зависимости (`npm ci` падает на ERESOLVE), — в `ignore` того же
+файла с причиной в комментарии; сейчас там `typescript` (мажоры — до поддержки в `@astrojs/check`).
 
 ## Что никогда не трогать
 
