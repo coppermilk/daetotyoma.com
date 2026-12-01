@@ -355,7 +355,7 @@ export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = 
     hints: TASK_HINTS, types: Object.entries(TYPE_NAMES).map(([value, text]) => ({ value: value === "task" ? "" : value, text })), tagLimit: LIMITS.admin.tags,
   };
 }
-const PRIORITY_COLORS = { 1: "#ff5a36", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // те же --bad, --warn, --mute и --ctl, что в admin.css
+const PRIORITY_COLORS = { 1: "#ff4d4d", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // те же --bad, --warn, --mute и --ctl, что в admin.css
 
 /** Правила плана задачи для подсказок формы — те же числа, что проверяет воркер go (workers/go/src/board.mjs: MAX_DUE_DAYS, оценка,
  *  длины полей); источник правды — воркер, здесь — чтобы нарушение было видно словами у поля до отправки (тест держит их равными). */
