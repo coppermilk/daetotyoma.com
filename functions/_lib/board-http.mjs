@@ -184,6 +184,16 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wr[1]}&msg=${encodeURIComponent(note)}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
+  // Расписание и модель роли: POST /wake/<id>/plan { cron, model } или { model_ok } — команда team_wake (права — в воркере go). Назад — в карточку роли
+  const wp = s.match(/^\/wake\/([a-z][a-z0-9_-]{1,31})\/plan$/);
+  if (wp && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("team_wake", ctx, f.model_ok ? { id: wp[1], model_ok: true } : { id: wp[1], cron: String(f.cron ?? ""), model: String(f.model ?? "") });
+    forgetRoles();
+    const note = r.ok ? r.summary : r.error;
+    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wp[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
   // Бриф роли: POST /team/<id>/brief { text } — текст целиком, пустой снимает (команда team_brief, только Тёма). Назад — в карточку роли
   const bf = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/brief$/);
   if (bf && method === "POST") {
