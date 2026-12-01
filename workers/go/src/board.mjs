@@ -7,7 +7,7 @@
 // Вход один: /api/board* под паролем или токеном роли (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками);
 // письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter, wakeAfterRun } from "./wake.mjs";
-import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
+import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { handleAsk } from "./ask.mjs";
@@ -343,7 +343,9 @@ export async function createNote(env, input, client) {
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
     if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята: задачу ей не поставить — сначала «нанять» в «Штате»` } };
-    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — тимлидам и работникам без руководителя, тимлид — работникам и тимлидам других отделов, остальные — только Тёме (assignee: admin)` } };
+    const viaBoss = target.kind === "owner" && ownerTaskViaBoss(actor, target);
+    if (viaBoss) return { status: 403, body: { error: viaBoss } };
+    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — тимлидам и работникам без руководителя, тимлид — работникам и тимлидам других отделов, остальные — только Тёме (assignee: admin), работник под руководителем — через него` } };
     if (target.kind === "owner" && !note.level) note.level = "week"; // задача Тёме без приоритета — «на неделе»; остальным приоритет не обязателен
     const need = planNeeds(note, target.kind);
     if (need) return { status: 400, body: { error: need } };
@@ -464,7 +466,7 @@ export async function setPlan(env, id, body) {
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
     if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята` } };
-    if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»` } };
+    if (!mayAssign(actor, target)) return { status: 403, body: { error: (target.kind === "owner" && ownerTaskViaBoss(actor, target)) || `${actor.name} не ставит задачи роли «${target.name}»` } };
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
   // итоговый план после правки не должен потерять срок, ожидание и метрику
