@@ -263,8 +263,8 @@ export async function serverFor({ who, ctx }, era = "modern") {
         if (task) return task;
       }
       const result = await withProgress(c, sctx, ctx, (runCtx) => callTool(c, runCtx, args));
-      const waiting = await waitingOn(ctx, who); // заодно помечает вопросы показанными; catchup и так отдаёт их в waiting_on_me
-      if (!waiting.length || c.name === "catchup" || !Array.isArray(result?.content)) return result;
+      const waiting = await waitingOn(ctx, who); // заодно помечает вопросы показанными; catchup и start и так отдают их в waiting_on_me
+      if (!waiting.length || c.name === "catchup" || c.name === "start" || !Array.isArray(result?.content)) return result;
       return { ...result, content: [...result.content, { type: "text", text: waitingBanner(waiting) }] };
     });
   }
