@@ -1,0 +1,139 @@
+// Вход в админку через Google (задача №332): cookie сессии с HMAC, state + PKCE, список адресов, пароль работает как раньше.
+// Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { REDIRECT_URI, acceptedEmail, handleGoogleLogin } from '../functions/_lib/google-login.mjs';
+import { SESSION_COOKIE, sign, readSession, allowedEmails } from '../functions/_lib/session.mjs';
+import { authorized, gate } from '../functions/_lib/html.mjs';
+
+const PASSWORD = 'p'.repeat(24);
+const KEY = 'k'.repeat(64);
+const ME = 'tema@example.com';
+const kv = () => { const m = new Map(); return { get: async (k) => (m.has(k) ? JSON.parse(m.get(k)) : null), put: async (k, v) => { m.set(k, v); } }; };
+const env = (extra = {}) => ({ DASHBOARD_PASSWORD: PASSWORD, GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'csecret', ADMIN_SESSION_KEY: KEY, ADMIN_GOOGLE_EMAILS: `${ME}, second@example.com`, ADMIN_KV: kv(), ...extra });
+const now = () => Math.floor(Date.now() / 1000);
+const req = (path, headers = {}, init = {}) => new Request(`https://daetotyoma.com${path}`, { headers, ...init });
+const withCookie = (path, cookie) => req(path, { cookie });
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const idToken = (claims) => `${b64url({ alg: 'RS256' })}.${b64url(claims)}.sig`;
+const claims = (over = {}) => ({ iss: 'https://accounts.google.com', aud: 'cid.apps.googleusercontent.com', sub: '1234', email: ME, email_verified: true, exp: now() + 300, ...over });
+const cookiesOf = (res) => res.headers.getSetCookie();
+
+/** Начать вход и вернуть state, verifier-cookie и адрес Google. */
+async function begin(e) {
+  const res = await handleGoogleLogin(req('/admin/auth/google'), e, '/auth/google');
+  const loc = new URL(res.headers.get('location'));
+  const cookie = cookiesOf(res).find((c) => c.startsWith('__Host-admin-google='));
+  return { res, loc, state: loc.searchParams.get('state'), cookie: cookie.split(';')[0] };
+}
+/** Ответ Google на код: подменяем токен-сервер. */
+const googleSays = (c) => async (url, init) => {
+  assert.equal(url, 'https://oauth2.googleapis.com/token');
+  assert.equal(new URLSearchParams(init.body).get('redirect_uri'), REDIRECT_URI);
+  assert.ok(new URLSearchParams(init.body).get('code_verifier'), 'PKCE: verifier уходит в обмен');
+  return new Response(JSON.stringify({ id_token: idToken(c) }), { headers: { 'Content-Type': 'application/json' } });
+};
+const finish = (e, state, cookie, c = claims()) => handleGoogleLogin(req(`/admin/auth/google/callback?code=abc&state=${state}`, { cookie }), e, '/auth/google/callback', { fetch: googleSays(c) });
+
+test('начало входа: PKCE S256, точный адрес возврата, state в подписанной cookie __Host- (Secure, HttpOnly, Lax)', async () => {
+  const { res, loc, cookie } = await begin(env());
+  assert.equal(res.status, 303);
+  assert.equal(loc.origin + loc.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(loc.searchParams.get('redirect_uri'), 'https://daetotyoma.com/admin/auth/google/callback');
+  assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
+  assert.match(loc.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(loc.searchParams.get('scope'), 'openid email');
+  const raw = cookiesOf(res)[0];
+  for (const flag of ['Path=/', 'Secure', 'HttpOnly', 'SameSite=Lax']) assert.ok(raw.includes(flag), `cookie state: ${flag}`);
+  assert.ok(cookie.length > 40);
+});
+
+test('свой аккаунт: cookie сессии на 12 часов, с ней gate пускает без пароля', async () => {
+  const e = env();
+  const { state, cookie } = await begin(e);
+  const res = await finish(e, state, cookie);
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/admin/');
+  const session = cookiesOf(res).find((c) => c.startsWith(`${SESSION_COOKIE}=`) && !c.includes('Max-Age=0'));
+  assert.ok(session.includes('Max-Age=43200') && session.includes('HttpOnly') && session.includes('Secure'));
+  assert.ok(cookiesOf(res).some((c) => c.startsWith('__Host-admin-google=;') && c.includes('Max-Age=0')), 'state одноразовый: cookie гасится');
+  const value = session.split(';')[0];
+  assert.equal(await gate(e, withCookie('/admin/', value)), null);
+  assert.equal(await authorized(e, withCookie('/oauth/authorize', value)), true, 'та же проверка для экрана входа MCP');
+});
+
+test('чужой аккаунт, неподтверждённая почта, чужой aud — 403 без cookie сессии', async () => {
+  for (const c of [claims({ email: 'stranger@example.com' }), claims({ email_verified: false }), claims({ email_verified: 'true' }), claims({ aud: 'other' }), claims({ iss: 'https://evil.example' }), claims({ exp: now() - 1 })]) {
+    const e = env();
+    const { state, cookie } = await begin(e);
+    const res = await finish(e, state, cookie, c);
+    assert.equal(res.status, 403, JSON.stringify(c));
+    assert.ok(!cookiesOf(res).some((x) => x.startsWith(`${SESSION_COOKIE}=`)));
+    assert.doesNotMatch(await res.text(), /stranger|example/, 'отказ без подробностей');
+  }
+});
+
+test('state не сошёлся, cookie state нет или подделана — 400, к Google не ходим', async () => {
+  const e = env();
+  const { state, cookie } = await begin(e);
+  const never = async () => { throw new Error('обмен кода не должен начаться'); };
+  const hit = (q, c) => handleGoogleLogin(req(`/admin/auth/google/callback?${q}`, c ? { cookie: c } : {}), e, '/auth/google/callback', { fetch: never });
+  assert.equal((await hit(`code=abc&state=${state}x`, cookie)).status, 400);
+  assert.equal((await hit(`code=abc&state=${state}`)).status, 400);
+  assert.equal((await hit(`code=abc&state=${state}`, cookie.replace(/.$/, (ch) => (ch === 'A' ? 'B' : 'A')))).status, 400);
+  assert.equal((await hit(`code=abc`, cookie)).status, 400);
+});
+
+test('подделанная, просроченная или чужим ключом подписанная cookie — 401; адрес убрали из списка — сессия гаснет', async () => {
+  const e = env();
+  const good = `${SESSION_COOKIE}=${await sign(KEY, { sub: '1', email: ME, exp: now() + 600 })}`;
+  assert.equal(await gate(e, withCookie('/admin/', good)), null);
+  const forged = `${SESSION_COOKIE}=${await sign('other-key', { sub: '1', email: ME, exp: now() + 600 })}`;
+  const expired = `${SESSION_COOKIE}=${await sign(KEY, { sub: '1', email: ME, exp: now() - 1 })}`;
+  const tooLong = `${SESSION_COOKIE}=${await sign(KEY, { sub: '1', email: ME, exp: now() + 13 * 3600 })}`;
+  const tampered = good.replace(/\.([A-Za-z0-9_-]+)\./, (m, body) => `.${Buffer.from(JSON.stringify({ sub: '1', email: 'x@y.z', exp: now() + 600 })).toString('base64url')}.`);
+  for (const c of [forged, expired, tooLong, tampered, `${SESSION_COOKIE}=garbage`]) assert.equal((await gate(e, withCookie('/admin/', c))).status, 401, c);
+  assert.equal((await gate(env({ ADMIN_GOOGLE_EMAILS: 'second@example.com' }), withCookie('/admin/', good))).status, 401);
+  assert.equal(await readSession(env({ ADMIN_SESSION_KEY: '' }), withCookie('/admin/', good)), undefined, 'без ключа сессий нет');
+});
+
+test('пароль работает как раньше; экран отказа — с кнопкой Google, без скриптов', async () => {
+  const e = env();
+  const basic = { authorization: `Basic ${Buffer.from(`tema:${PASSWORD}`).toString('base64')}` };
+  assert.equal(await gate(e, req('/admin/', basic)), null);
+  const denied = await gate(e, req('/admin/'));
+  assert.equal(denied.status, 401);
+  assert.match(denied.headers.get('www-authenticate'), /^Basic /, 'браузер по-прежнему спрашивает пароль');
+  const html = await denied.text();
+  assert.ok(html.includes('href="/admin/auth/google"') && html.includes('Войти через Google'));
+  assert.doesNotMatch(html, /<script/);
+  const plain = await gate({ DASHBOARD_PASSWORD: PASSWORD, ADMIN_KV: kv() }, req('/admin/'));
+  assert.equal(plain.status, 401);
+  assert.doesNotMatch(await plain.text(), /Google/, 'Google не настроен — кнопки нет');
+});
+
+test('вход не настроен — 503; выход только POST со своей страницы и гасит cookie', async () => {
+  const off = await handleGoogleLogin(req('/admin/auth/google'), { DASHBOARD_PASSWORD: PASSWORD }, '/auth/google');
+  assert.equal(off.status, 503);
+  assert.equal((await handleGoogleLogin(req('/admin/auth/logout'), env(), '/auth/logout')).status, 405);
+  const foreign = await handleGoogleLogin(req('/admin/auth/logout', { 'sec-fetch-site': 'cross-site' }, { method: 'POST' }), env(), '/auth/logout');
+  assert.equal(foreign.status, 403);
+  const out = await handleGoogleLogin(req('/admin/auth/logout', { 'sec-fetch-site': 'same-origin' }, { method: 'POST' }), env(), '/auth/logout');
+  assert.equal(out.status, 303);
+  assert.ok(cookiesOf(out).some((c) => c.startsWith(`${SESSION_COOKIE}=;`) && c.includes('Max-Age=0')));
+  assert.equal(await handleGoogleLogin(req('/admin/overview/'), env(), '/overview'), null, 'остальные адреса — дальше, к паролю');
+});
+
+test('список адресов: точные, в нижнем регистре, маски не действуют', () => {
+  assert.deepEqual(allowedEmails({ ADMIN_GOOGLE_EMAILS: ' Tema@Example.com ,*@example.com; bad, b@c.d' }), ['tema@example.com', 'b@c.d']);
+  const e = env();
+  assert.equal(acceptedEmail(e, claims({ email: 'TEMA@example.com' })), ME);
+  assert.equal(acceptedEmail(e, claims({ email: 'tema@example.com.evil' })), undefined);
+});
+
+test('роутер админки: /admin/auth/google открыт до пароля', async () => {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const res = await onRequest({ request: req('/admin/auth/google'), env: env() });
+  assert.equal(res.status, 303);
+  assert.match(res.headers.get('location'), /^https:\/\/accounts\.google\.com\//);
+});

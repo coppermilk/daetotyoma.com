@@ -2,6 +2,7 @@
 // оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
+import { readSession, googleReady } from "./session.mjs";
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
@@ -51,7 +52,7 @@ export function header(current = "/admin/") {
   const { section, sub } = sectionOf(current);
   const nav = SECTIONS.map((s) => `<a href="${s.href}"${s === section ? ' class="cur" aria-current="page"' : ""}>${s.name}</a>`).join("");
   const subNav = section.sub ? `<nav class="sub" aria-label="Подразделы">${section.sub.map(([href, name]) => `<a href="${href}"${sub && href === sub[0] ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>` : "";
-  return `<header class="top"><a class="brand" href="/admin/dashboard/">да это Тёма · админка<i>_</i></a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a>${subNav}</header>`;
+  return `<header class="top"><a class="brand" href="/admin/dashboard/">да это Тёма · админка<i>_</i></a><nav aria-label="Разделы админки">${nav}</nav><a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form>${subNav}</header>`;
 }
 
 /** Шапка публичной доски агентов (daetotyoma.com/dashboard): без админского меню, с форматами и ссылкой на сайт. */
@@ -60,7 +61,7 @@ export const CSS = `
 :root{color-scheme:dark;--bg:#0b0d12;--panel:#12151b;--panel2:#1a1f27;--text:#e6e8ec;--mute:#8b949e;--line:#262c36;--line2:#3a4250;--accent:#d97236;--accent2:#e8823f;--ok:#3fb950;--bad:#ff6b6b;--warn:#e3b341;--info:#58a6ff;--col:#0f1217;--field:#0d1117;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--cream:var(--bg);--white:var(--panel);--slot:var(--line);--ink:var(--text);--muted:var(--mute);--body:var(--text);--good:var(--ok);--red:var(--accent)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--body);font:14px/1.5 var(--mono)}
 header.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--bg)}
-header.top .brand{font-weight:700;font-size:17px;color:var(--text);text-decoration:none;margin-right:10px}header.top .brand i{font-style:normal;color:var(--accent)}header.top nav{display:flex;flex-wrap:wrap;gap:4px 14px}header.top .site{margin-left:auto}
+header.top .brand{font-weight:700;font-size:17px;color:var(--text);text-decoration:none;margin-right:10px}header.top .brand i{font-style:normal;color:var(--accent)}header.top nav{display:flex;flex-wrap:wrap;gap:4px 14px}header.top .site{margin-left:auto}header.top form.out{margin:0}
 header.top nav a{color:var(--mute);text-decoration:none;font-weight:600;padding:4px 0;border-bottom:2px solid transparent}header.top nav a.cur{color:var(--accent);border-color:var(--accent)}header.top nav a:hover{color:var(--text)}
 header.top nav.sub{flex-basis:100%;order:3;gap:4px 14px;margin-top:2px;padding-top:6px;border-top:1px solid var(--line)}header.top nav.sub a{font-weight:500;font-size:13px;color:var(--mute)}header.top nav.sub a.cur{color:var(--accent)}
 main{max-width:1180px;margin:0 auto;padding:22px 24px 60px}main.wide{max-width:1500px}h1{font-size:22px;margin:0 0 6px;color:var(--text)}h2{font-size:16px;margin:26px 0 10px;color:var(--text)}h2.first,.card h2:first-child{margin-top:0}
@@ -126,7 +127,7 @@ h1,.wrap,.share th:first-child,.share td:first-child{overflow-wrap:anywhere}main
 .tc{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;padding:2px 9px 2px 2px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2);color:var(--text);font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;text-decoration:none;vertical-align:baseline}.tc.md{padding-right:10px;font-size:13px}.tc-n{min-width:0;overflow-wrap:anywhere}
 a.tc:hover,summary.tc:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}.tc.bad{padding-left:9px;border-style:dashed;border-color:color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
 @media(max-width:600px){
-header.top{gap:2px 12px;padding:6px 16px}header.top .brand{margin-right:0;padding:8px 0}header.top .site{order:1;padding:8px 0}
+header.top{gap:2px 8px;padding:6px 16px}header.top .brand{margin-right:0;padding:8px 0}header.top .site{order:1;padding:8px 0}header.top form.out{order:1}
 header.top nav{order:2;flex-basis:100%;gap:0 2px;margin:0 -8px}header.top nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px}header.top nav.sub{order:3;margin-top:0;padding-top:0;border-top:0}
 main{padding:18px 16px 48px}h1{font-size:20px}.card{padding:14px}
 .grid:has(>.kpi){grid-template-columns:1fr 1fr;gap:10px}.kpi b{font-size:22px}.kpi>span{font-size:10px;letter-spacing:.04em}.kpi small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
@@ -179,7 +180,11 @@ export const safeEqual = (a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
   return diff === 0;
 };
-export function authorized(env, request) {
+/** Вход в админку: пароль (Basic) или cookie сессии Google (functions/_lib/google-login.mjs) — один вход для /admin, /admin/api и /oauth. */
+export async function authorized(env, request) {
+  return passwordOk(env, request) || !!(await readSession(env, request));
+}
+function passwordOk(env, request) {
   if (!env.DASHBOARD_PASSWORD) return false;
   const m = (request.headers.get("authorization") || "").match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
   if (!m) return false;
@@ -221,8 +226,13 @@ export async function throttle(env, request, check, deny, attempted = () => !!re
 /** Пароль админки: null — можно работать; иначе готовый ответ (401 или 429). */
 export const gate = (env, request) => throttle(env, request, () => authorized(env, request), () => denied(env));
 
-export const denied = (env) => env.DASHBOARD_PASSWORD
-  ? text("Нужен пароль админки (имя пользователя любое)", 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' })
+const BASIC = { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' };
+// Браузер сначала спрашивает пароль; «Отмена» показывает тело ответа — там кнопка входа через Google, если он настроен.
+const LOGIN_CSS = "main.login{max-width:520px;padding:32px 16px}.login .google{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 22px;border-radius:6px;background:var(--accent);color:#14100c;font-weight:700;text-decoration:none}";
+const loginPage = () => new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Вход — админка daetotyoma.com</title><style>${CSS}${LOGIN_CSS}</style></head>
+<body><header class="top"><span class="brand">да это Тёма · админка<i>_</i></span></header><main class="login"><h1>Вход в админку</h1><p><a class="google" href="/admin/auth/google">Войти через Google ${ARROW}</a></p><p class="muted">Или обновите страницу и введите пароль админки (имя пользователя любое).</p></main></body></html>`, { status: 401, headers: { ...HEADERS, ...BASIC } });
+export const denied = (env) => env.DASHBOARD_PASSWORD || googleReady(env)
+  ? (googleReady(env) ? loginPage() : text("Нужен пароль админки (имя пользователя любое)", 401, BASIC))
   : text("Пароль админки не задан. Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production: переменная DASHBOARD_PASSWORD (тот же пароль, что у воркеров). Pages применяет переменные только к новому деплою: после добавления нажмите Deployments → последний деплой → Retry deployment (или дождитесь следующей сборки).", 503);
 
 // ---------- воркеры ----------

@@ -15,7 +15,7 @@
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
-// проекта Pages); тем же паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
+// проекта Pages) или вход через Google из списка ADMIN_GOOGLE_EMAILS (/admin/auth/*, _lib/google-login.mjs); паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (analytics/videos/, feeds/posts/, rules/, docs/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { touchAdmin } from "../_lib/presence.mjs";
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
@@ -31,6 +31,7 @@ import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 import { tgeditPage } from "../_lib/tgedit.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
+import { handleGoogleLogin } from "../_lib/google-login.mjs";
 
 const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -65,6 +66,9 @@ export async function onRequest({ request, env, waitUntil }) {
   // апплеты IFTTT — ключом IFTTT_KEY (только виды IFTTT: письмо, новый ролик)
   const message = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})\/([a-z0-9-]{1,32})$/);
   if (message && (request.method === "PUT" || request.method === "POST")) return inboxReport(request, env, message[1], message[2], waitUntil);
+  // Вход через Google и выход (№332): до пароля — сюда приходят ещё без входа
+  const login = await handleGoogleLogin(request, env, sub);
+  if (login) return login;
   const blocked = await gate(env, request);
   if (blocked) return blocked;
   await touchAdmin(env, request); // «Тёма в админке»: зелёная точка у роли admin (functions/_lib/presence.mjs)
@@ -216,7 +220,7 @@ const reportKeys = (env) => ({ VERSIONS_KEY: [env.VERSIONS_KEY, "machine"], IFTT
 async function reportAccess(request, env, names = ["VERSIONS_KEY"]) {
   const key = reportKey(request), keys = reportKeys(env);
   const sender = key ? names.map((name) => keys[name]).find(([value]) => value && safeEqual(key, value))?.[1] ?? null : null;
-  const isAdmin = authorized(env, request);
+  const isAdmin = await authorized(env, request);
   // Отказ называет причину, но не имена секретов и не настройки сайта: их видит любой. Не задан ли ключ на сайте — пишет
   // страница «Версии» админки (keyNote); счётчик перебора (10 с IP — час) остаётся.
   const why = key ? "Ключ отчётов не принят: проверьте, что на NAS или Windows тот же ключ, что на сайте (без пробелов и переносов); если ключ верный — загляните в «Версии» админки"
