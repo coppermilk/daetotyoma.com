@@ -131,10 +131,11 @@ export const EVENT_NAMES = {
   request: "к тебе обратились (тег «для-…»)", mention: "тебя позвали в заметке (@твой-id)", reply: "ответ в треде", overdue: "срок проверки прошёл",
   waiting_review: "сдана и ждёт приёмки больше суток", stuck: "в работе без движения больше недели", deferred: "накопились события, пока ты не отвечал на сигнал",
   hire_check: "14 дней после найма: проверь МЕТРИКУ обоснования",
+  queue: "в твоей очереди есть задача в работу — продолжай с неё (запуск без простоя)",
   ask: "вопрос на лету: спросивший ждёт ответа в своём запуске — ответь первым и коротко, ответом в тред (board_post parent=#id)",
 };
 // чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
-export const RANK = ["manual", "ask", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "hire_check", "deferred"];
+export const RANK = ["manual", "ask", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "hire_check", "queue", "deferred"];
 export const rank = (e) => { const i = RANK.indexOf(e); return i < 0 ? RANK.length : i; };
 
 

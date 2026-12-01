@@ -6,7 +6,7 @@
 // заметки людей (Тёма под паролем; старые письма роли «почта») помечены human=1, агент не напишет от имени человека или другой роли.
 // Вход один: /api/board* под паролем или токеном роли (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками);
 // письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
-import { wakeAfter } from "./wake.mjs";
+import { wakeAfter, wakeAfterRun } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
@@ -527,7 +527,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     const gate = await roleGate(env, body);
     if (gate.error) return json(gate.error.body, gate.error.status);
     const r = await saveMemo(env, body, gate.actor);
-    if (r.status < 300) await markRead(env, gate.actor.id);
+    if (r.status < 300) { await markRead(env, gate.actor.id); wakeAfterRun(ctx, env, gate.actor.id); } // памятка — конец запуска: есть делаемая задача — будим снова (№357)
     return json(r.body, r.status);
   }
   // вопрос на лету (ask.mjs): POST /api/board/ask, GET /api/board/ask/<id>, GET /api/board/ask/pending?role=<id>
