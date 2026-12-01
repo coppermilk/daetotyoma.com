@@ -11,14 +11,15 @@ import { context, run } from "./commands.mjs";
 import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardMd, boardAtom, isReply, noteHref, taskNo, taskHref } from "./board.mjs";
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection } from "./org.mjs";
-import { kanban, kanbanBody, archiveBody, headBar, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
+import { kanban, kanbanBody, archiveBody, headBar, viewSwitch, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
 import { timeModel, timeBody, TIME_DAYS } from "./timesheet.mjs";
 import { accessModel, accessBody } from "./access.mjs";
 import { toolsBody } from "./tools.mjs";
 import { usageBody } from "./usage.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
-import { viewHref, href } from "./nav.mjs";
+import { viewHref, href, roleHref } from "./nav.mjs";
+import { roleBody, saveRoleTab } from "./role.mjs";
 
 const BASE = { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", Vary: "Accept" };
 // Скрипты — только внешним файлом с этого же адреса (public/admin/board.js), запросы — только на этот же адрес
@@ -57,7 +58,7 @@ const fieldsOf = async (request) => {
 };
 
 /** Доска команды для Тёмы под паролем админки (роутер уже проверил пароль). sub — хвост после /admin/dashboard. */
-export async function boardAdmin(request, env, url, sub = "", { view: fixedView = "" } = {}) {
+export async function boardAdmin(request, env, url, sub = "", { view: fixedView = "", role: roleId = "" } = {}) {
   const b = BOARDS.admin, method = request.method;
   if (!["GET", "HEAD", "POST", "PUT"].includes(method)) return respond(JSON.stringify({ error: "method" }), "json", { status: 405 });
   const ctx = context(env, request, { actor: "admin" });
@@ -109,7 +110,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     if (which === "tools") {
       // «Табель» → «Инструменты»: заявки ролей «нужен инструмент» (команда tool_requests, functions/_lib/tools.mjs), имена ролей — из team
       const [r, t] = await Promise.all([run("tool_requests", ctx), team()]);
-      const body = `${headBar(b.base, "tools")}${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Заявки не получены: ${r.error}` })}`;
+      const body = `${headBar(b.base, "tools")}<div class="kb-bar">${viewSwitch({ active: "tools" })}</div>${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Заявки не получены: ${r.error}` })}`;
       return respond(shell({ title: `${b.title} · инструменты`, body, current: "team.board", msg: url.searchParams.get("msg") || "" }), "html");
     }
     if (which === "usage") {
@@ -118,23 +119,37 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       const body = `${headBar(b.base, "usage")}${usageBody({ d: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Вызовы не получены: ${r.error}` })}`;
       return respond(shell({ title: `${b.title} · использование`, body, current: "system.usage", msg: url.searchParams.get("msg") || "" }), "html");
     }
-    // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
-    const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
-    // и блоки «как работает роль» (#663): памятка и «что увидит в следующем запуске» — команда catchup для этой роли (без отметки
-    // «прочитано до»: смотрит Тёма), запуски за 7 дней — команда runs
-    // и подключения OAuth этой роли (у Тёмы — владельческие): команда oauth_grants
-    const [t, wk, cu, rn, oa, br] = await Promise.all([team(), ...(roleQ ? [run("wake", ctx, { id: roleQ }), run("catchup", ctx, { role: roleQ }), run("runs", ctx, { role: roleQ }), run("oauth_grants", ctx, { principal: roleQ }), run("role_brief", ctx, { id: roleQ })] : [])]);
+    if (which === "role") {
+      // страница роли (/admin/team/staff/<id>/): штат и то, что нужно открытой вкладке, — параллельно; очередь роли — её задачи с доски
+      const rid = String(roleId || "").toLowerCase(), tab = url.searchParams.get("tab") || "now", all = tab === "all";
+      const need = (tabs) => all || tabs.includes(tab);
+      const [t, wk, cu, rn, br, oa, bd, sk] = await Promise.all([team(),
+        need(["launch"]) ? run("wake", ctx, { id: rid }) : null, need(["now", "instructions"]) ? run("catchup", ctx, { role: rid }) : null, run("runs", ctx, { role: rid }),
+        need(["instructions"]) ? run("role_brief", ctx, { id: rid }) : null, need(["launch"]) || rid === "admin" ? run("oauth_grants", ctx, { principal: rid }) : null,
+        run("board", ctx, { kind: "task", assignee: rid, limit: 200, all: true }), need(["instructions"]) ? ctx.assets("/admin/skills.json") : null]);
+      const r = (t?.roles || []).find((x) => x.id === rid);
+      const body = t ? roleBody({ t, roles: t.roles || [], base: b.base, id: rid, tab, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null,
+        work: { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, brief: br ? (br.ok ? br.data : null) : undefined, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) },
+        oauth: oa ? (oa.ok ? oa.data.grants : null) : undefined, tasks: bd.ok ? bd.data.notes || [] : null, skills: sk?.skills || null })
+        : '<p class="msg">Команда не получена: сервис доски не ответил. Обновите страницу.</p>';
+      return respond(shell({ title: r ? `${r.name} · штат` : "Нет такой роли", body, current: "team.staff", msg: url.searchParams.get("msg") || "" }), "html", { status: t && !r ? 404 : 200 });
+    }
+    const t = await team();
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
     let body, title = b.title, head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, role: roleQ, oauth: roleQ ? (oa?.ok ? oa.data.grants : null) : undefined, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null, work: roleQ ? { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, brief: br?.ok ? br.data : null, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) } : null, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
+      // только граф и форма найма или отдела под ним (ссылки ?add=<id>, ?deptcard=, ?deptnew=1; со скриптом — окном); карточка роли — своя страница
+      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
       title = `${b.title} · штат`;
       head = STAFF_HEAD;
     } else {
       // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
       // поиск (?q=): задачи на доске — отобранные воркером; рядом — что нашлось в ответах, заметках и архиве
       const q = which === "archive" ? "" : String(url.searchParams.get("q") || "").trim().slice(0, 200);
+      // «№390» в поиске доски — сразу тред задачи: у задач свой сквозной ряд номеров, «#N» остаётся номером заметки
+      const asNo = q.match(/^№\s*(\d{1,9})$/);
+      if (asNo) return redirect(`${b.base}/task/${asNo[1]}`);
       const [r, ar, found] = await Promise.all([
         run("board", ctx, which === "archive" ? { kind: "task", archived: "1", limit: 200, all: true } : { kind: "task", limit: 500, all: true, ...(q ? { q } : {}) }),
         which === "archive" ? null : run("board", ctx, { kind: "task", archived: "1", limit: 200, all: true }),
@@ -145,7 +160,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error, refs: r.ok ? r.data.refs : null }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", scope: scopeOf(url), doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN, departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", scope: scopeOf(url), doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN, departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error, openNew: url.searchParams.get("new") === "1" });
     }
     return respond(shell({ title, body, current: which === "staff" ? "team.staff" : "team.board", msg, head }), "html");
   };
@@ -184,7 +199,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
   if (wt && method === "POST") {
     const r = await run("wake_test", ctx, { id: wt[1] });
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${viewHref("staff", { role: wt[1], msg: note })}#og-panel`);
+    if (fmt === "html") return redirect(roleHref(wt[1], { tab: "launch", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, result: r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Адрес рутины роли: POST /wake/<id>/routine { routine } — id trig_… или ссылка; пусто — вернуть стартовый. Только Тёма (команда team_update).
@@ -195,7 +210,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const r = await run("team_update", ctx, { id: wr[1], routine: String(f.routine ?? "") });
     forgetRoles();
     const note = r.ok ? (r.data.role.routine ? `${r.data.role.name}: адрес рутины сохранён` : `${r.data.role.name}: адрес рутины — стартовый`) : r.error;
-    if (fmt === "html") return redirect(`${viewHref("staff", { role: wr[1], msg: note })}#og-panel`);
+    if (fmt === "html") return redirect(roleHref(wr[1], { tab: "launch", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Расписание и модель роли: POST /wake/<id>/plan { cron, model } или { model_ok } — команда team_wake (права — в воркере go). Назад — в карточку роли
@@ -205,8 +220,16 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const r = await run("team_wake", ctx, f.model_ok ? { id: wp[1], model_ok: true } : { id: wp[1], cron: String(f.cron ?? ""), model: String(f.model ?? "") });
     forgetRoles();
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${viewHref("staff", { role: wp[1], msg: note })}#og-panel`);
+    if (fmt === "html") return redirect(roleHref(wp[1], { tab: "launch", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
+  // Вкладка карточки роли одной кнопкой: POST /team/<id>/save/<instructions|launch> — меняется только изменённое (role.mjs, saveRoleTab)
+  const sv = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/save\/(instructions|launch)$/);
+  if (sv && method === "POST") {
+    const r = await saveRoleTab({ id: sv[1], tab: sv[2], f: await fieldsOf(request), ctx, run });
+    forgetRoles();
+    if (fmt === "html") return redirect(roleHref(sv[1], { tab: sv[2], msg: r.text }));
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: r.text } : { ok: false, error: r.text }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Бриф роли: POST /team/<id>/brief { text } — текст целиком, пустой снимает (команда team_brief, только Тёма). Назад — в карточку роли
   const bf = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/brief$/);
@@ -214,7 +237,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const f = await fieldsOf(request);
     const r = await run("team_brief", ctx, { id: bf[1], text: String(f.text ?? "") });
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${viewHref("staff", { role: bf[1], msg: note })}#og-panel`);
+    if (fmt === "html") return redirect(roleHref(bf[1], { tab: "instructions", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role, brief: r.data.brief } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Скиллы роли: POST /team/<id>/skills { skill_<имя>: "1", … } — отмеченные галочки целиком заменяют список (команда team_skills).
@@ -226,7 +249,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const r = await run("team_skills", ctx, { id: sk[1], skills });
     forgetRoles(); // кэш ролей MCP: новые скиллы видны сразу в этом изоляте, в остальных — в течение минуты
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${viewHref("staff", { role: sk[1], msg: note })}#og-panel`);
+    if (fmt === "html") return redirect(roleHref(sk[1], { tab: "instructions", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Отделы: POST /dept (завести), POST /dept/<id>/update, POST /dept/<id>/remove — только Тёма
@@ -244,7 +267,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const r = await run("oauth_revoke", ctx, { id: om[2] });
     forgetRoles(); // кэш ролей MCP: отключённый токен перестаёт пускать сразу в этом изоляте, в остальных — в течение минуты
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${viewHref("staff", { role: om[1], msg: note })}#og-panel`);
+    if (fmt === "html") return redirect(roleHref(om[1], { tab: "launch", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, ...r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|rotate|activate|update)$/);
@@ -252,12 +275,14 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const f = await fieldsOf(request);
     const r = tm[2] === "update" ? await run("team_update", ctx, { id: tm[1], ...f }) : await run("team_state", ctx, { id: tm[1], action: tm[2], note: f.note });
     forgetRoles();
-    if (!r.ok) return teamFail(r.error);
+    if (!r.ok) return fmt === "html" ? redirect(roleHref(tm[1], { tab: tm[2] === "update" ? "org" : "", msg: r.error })) : teamFail(r.error);
     if (r.data.token) {
       if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json");
       return respond(shell({ title: `Роль ${r.data.role.name}: новый токен`, body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }), current: "team.staff" }), "html");
     }
-    return fmt === "html" ? staffBack(r.summary) : respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
+    if (fmt !== "html") return respond(JSON.stringify({ ok: true, summary: r.summary, ...r.data }, null, 1), "json");
+    // карточка роли — своя страница: после правки, паузы и её снятия возвращаемся на неё; после расставания — в штат
+    return tm[2] === "fire" ? staffBack(r.summary) : redirect(roleHref(tm[1], { tab: tm[2] === "update" ? "org" : "", msg: r.summary }));
   }
 
   // Всё принятое — в архив (кнопка колонки «Сделано»): те же правила и причина «сделано», что у архива по одной; за раз до 100
@@ -324,6 +349,8 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
   }
   // вид задаёт адрес страницы (/admin/team/staff/ → staff); у доски ?view=archive|tools — её виды
   if (fmt === "html" && url.searchParams.get("view") === "rules") return redirect(RULES_PATH); // правила — страница сборки
+  // старый адрес карточки роли (?role=<id> у «Штата») — на её страницу
+  if (fmt === "html" && fixedView === "staff" && /^[a-z][a-z0-9_-]{1,31}$/.test(url.searchParams.get("role") || "")) return redirect(roleHref(url.searchParams.get("role"), { msg: url.searchParams.get("msg") || "" }));
   if (fmt === "html") return view(fixedView && fixedView !== "board" ? fixedView : ["archive", "tools"].includes(viewOf(url)) || !fixedView ? viewOf(url) : "board");
   const r = await run("board", ctx, { ...filtersOf(url), limit: Number(url.searchParams.get("limit")) || 100, all: url.searchParams.get("all") === "1" });
   if (!r.ok) return fail(r.error, 502);

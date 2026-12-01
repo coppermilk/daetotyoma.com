@@ -1,5 +1,5 @@
 // Карточка роли в «Штате» (№151, дополнение Тёмы #663): последние запуски роли по журналу будильника (workers/go/src/runs.mjs,
-// GET /api/wake/runs) на настоящем SQLite и блоки карточки (functions/_lib/org.mjs → workBlocks). Без node:sqlite тесты на базе пропускаются.
+// GET /api/wake/runs) на настоящем SQLite и вкладка «Сейчас» страницы роли (functions/_lib/role.mjs). Без node:sqlite тесты на базе пропускаются.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote } from '../workers/go/src/board.mjs';
@@ -7,7 +7,7 @@ import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.
 import { WAKE_SCHEMA, POLICY, handleWake } from '../workers/go/src/wake.mjs';
 import { roleRuns, runEvents, RUNS_MAX } from '../workers/go/src/runs.mjs';
 import { teamTime } from '../workers/go/src/timesheet.mjs';
-import { workBlocks, rolePanel } from '../functions/_lib/org.mjs';
+import { roleBody, runsByDay } from '../functions/_lib/role.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
@@ -105,7 +105,7 @@ test('команда runs: роль видит свои запуски, чужи
   assert.equal((await cmd.run({ role: { id: 'admin', kind: 'owner' }, callGo }, { role: 'strateg' })).data.role, 'strateg');
 });
 
-test('карточка роли: пять блоков — памятка (не обновлена), запуски, неделя, следующий catchup с размером, найм агентом; текст экранирован', () => {
+test('страница роли: памятка (не обновлена), запуски по дням, полоса цифр, следующий запуск с размером, найм агентом; текст экранирован', () => {
   const at = (m) => new Date(Date.UTC(2026, 10, 27, 12, m)).toISOString();
   const roles = [{ id: 'admin', name: 'Тёма', kind: 'owner', state: 'active' }, { id: 'strateg', name: 'Стратег', kind: 'ceo', state: 'active', reports_to: 'admin' }, { id: 'hr', name: 'HR', kind: 'worker', state: 'active', reports_to: 'strateg' }];
   const work = {
@@ -115,18 +115,23 @@ test('карточка роли: пять блоков — памятка (не 
       hire: { by: 'strateg', by_agent: true, at: at(0), note: 942, check_at: '2026-12-11T12:00:00.000Z' } },
     errors: [],
   };
-  const html = workBlocks(roles[2], work, { base: '/admin/dashboard', roles, now: Date.parse(at(40)) });
-  for (const h of ['Памятка роли', 'Последние запуски', 'За 7 дней', 'Что роль увидит в следующем запуске', 'Найм агентом']) assert.ok(html.includes(h), h);
+  const card = (w) => roleBody({ t: { roles }, roles, base: '/admin/dashboard', id: 'hr', work: w, tab: 'all', tasks: [], now: Date.parse(at(40)) });
+  const html = card(work);
+  for (const h of ['Памятка роли', 'Запуски по дням', 'Что роль увидит в следующем запуске', 'Найм агентом']) assert.ok(html.includes(h), h);
   assert.ok(html.includes('не обновлена'), 'памятка старше последнего запуска');
   assert.ok(html.includes('жду &lt;b&gt;ответа&lt;/b&gt;') && !html.includes('<b>ответа'), 'текст памятки экранирован');
   assert.ok(html.includes('пустой запуск') && html.includes('3 действия') && html.includes('двойной'));
   assert.ok(html.includes('href="/admin/dashboard/task/151"') && html.includes('href="/admin/dashboard/942"'));
-  assert.match(html, /ответ catchup: \d+,\d КБ/);
-  assert.ok(html.includes('11.12.2026'), 'дата проверки МЕТРИКИ');
-  const fresh = workBlocks(roles[2], { ...work, catchup: { ...work.catchup, memo: { ...work.catchup.memo, updated_at: at(35) } } }, { base: '/admin/dashboard', roles });
+  assert.match(html, /получит в начале запуска: \d+,\d КБ/);
+  assert.ok(html.includes('11.12.2026'), 'дата проверки метрики');
+  // запуски собраны по дням: «27.11: 2 запуска, 1 пустой, 1 двойной», номера задач — чипами
+  assert.deepEqual(runsByDay(work.runs.runs).map((d) => [d.day, d.runs, d.empty, d.doubles, d.actions]), [['2026-11-27', 2, 1, 1, 3]]);
+  assert.ok(/<b class="mono">27\.11<\/b>: 2 запуска, <span class="warn">1 пустой<\/span>, <span class="down">1 двойной<\/span>/.test(html) && html.includes('<a class="chip" href="/admin/dashboard/task/214">№214</a>'));
+  // полоса цифр: запусков и пустых за 7 дней, последний пуск
+  assert.ok(html.includes('class="rp-strip"') && html.includes('запусков за 7 дней') && html.includes('последний пуск'));
+  const fresh = card({ ...work, catchup: { ...work.catchup, memo: { ...work.catchup.memo, updated_at: at(35) } } });
   assert.ok(!fresh.includes('не обновлена'), 'обновлена после запуска — без пометки');
-  const byOwner = workBlocks(roles[2], { ...work, runs: { ...work.runs, hire: { ...work.runs.hire, by: 'admin', by_agent: false } } }, { base: '/admin/dashboard', roles });
+  const byOwner = card({ ...work, runs: { ...work.runs, hire: { ...work.runs.hire, by: 'admin', by_agent: false } } });
   assert.ok(!byOwner.includes('Найм агентом'), 'нанял Тёма — блока найма нет');
-  assert.equal(workBlocks(roles[2], null), '', 'не запрашивали — блоков нет');
-  assert.ok(rolePanel({ t: { roles }, roles, base: '/admin/dashboard', id: 'hr', work }).includes('Последние запуски'));
+  assert.ok(card(null).includes('Запуски не получены'), 'не получили — сказано словами, страница не падает');
 });

@@ -99,6 +99,9 @@ export async function onRequest({ request, env, waitUntil }) {
   }
   // Виды «Команды» на своих адресах: /admin/team/board|staff|activity|access/ и /admin/system/usage/ — тот же обработчик доски
   if (request.method === "GET" && TEAM_VIEWS[sub]) return boardAdmin(request, env, url, "", { view: TEAM_VIEWS[sub] });
+  // Карточка роли — своя страница: /admin/team/staff/<id роли>/ (role.mjs); записи по-прежнему идут на /admin/dashboard/team/<id>/…
+  const rolePage = request.method === "GET" && sub.match(/^\/team\/staff\/([a-z][a-z0-9_-]{1,31})$/);
+  if (rolePage) return boardAdmin(request, env, url, "", { view: "role", role: rolePage[1] });
   const ctx = context(env, request);
   const { host, social } = ctx;
 

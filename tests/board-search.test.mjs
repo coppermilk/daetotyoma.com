@@ -34,7 +34,7 @@ test('будильник: упомянутую роль будят; в отве�
 
 test('упоминание на странице — ссылка на карточку роли; адреса, номера и почта — как раньше', () => {
   const html = linkify('@astro-dev глянь #111 и https://x.com/@user; почта board@daetotyoma.com', '/admin/dashboard');
-  assert.ok(html.startsWith('<a class="mention" href="/admin/team/staff/?role=astro-dev#og-panel" title="роль astro-dev: карточка в «Штате»">@astro-dev</a>'));
+  assert.ok(html.startsWith('<a class="mention" href="/admin/team/staff/astro-dev/" title="роль astro-dev: карточка в «Штате»">@astro-dev</a>'));
   assert.ok(html.includes('<a href="/admin/dashboard/111">#111</a>') && html.includes('<a href="https://x.com/@user" target="_blank" rel="noopener noreferrer">https://x.com/@user</a>') && html.includes('board@daetotyoma.com') && !html.includes('role=daetotyoma'));
 });
 

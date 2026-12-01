@@ -92,6 +92,13 @@ export function viewHref(view, params = {}) {
   const s = q.toString();
   return `${href(MOVED_VIEWS[view] || "team.board")}${s ? `?${s}` : ""}`;
 }
+/** Адрес карточки роли — своя страница: roleHref("strateg", { tab: "launch" }) → /admin/team/staff/strateg/?tab=launch. */
+export function roleHref(id, params = {}) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return `${href("team.staff")}${encodeURIComponent(id)}/${s ? `?${s}` : ""}`;
+}
 /**
  * Куда переехал прежний адрес страницы: sub — путь после /admin без завершающего «/», params — запрос. null — адрес не переезжал.
  * Только для GET страницы: записи (POST, PUT) и форматы для машин (.json, .txt, .md, Atom) роутер сюда не отдаёт. Запрос
@@ -103,6 +110,7 @@ export function moved(sub, params = new URLSearchParams()) {
   if (sub === "/dashboard") {
     const view = Object.hasOwn(MOVED_VIEWS, rest.get("view")) ? rest.get("view") : rest.get("archived") === "1" ? "archive" : "board";
     rest.delete("view"); rest.delete("archived");
+    if (view === "staff" && /^[a-z][a-z0-9_-]{1,31}$/.test(rest.get("role") || "")) { const id = rest.get("role"); rest.delete("role"); return `${roleHref(id)}${tail()}`; }
     if (view === "archive" || view === "tools") { const q = new URLSearchParams({ view }); for (const [k, v] of rest) q.append(k, v); return `${href("team.board")}?${q}`; }
     return `${href(MOVED_VIEWS[view])}${tail()}`;
   }

@@ -3,7 +3,7 @@
 // скетчи по названию, короткие ссылки по имени, заметке и адресу, роли. Данные — команды реестра board, links, team и снимок
 // сборки /admin/videos.json; каждый блок получает своё сам: сбой одного не роняет страницу.
 import { esc, fmtN, page } from "./html.mjs";
-import { PAGES, SECTIONS, href, viewHref } from "./nav.mjs";
+import { PAGES, SECTIONS, href, viewHref, roleHref } from "./nav.mjs";
 import { sketchId } from "../../shared/sketch.mjs";
 import { empty, pageHead } from "./components.mjs";
 import { chip, look } from "./tchip.mjs";
@@ -50,7 +50,7 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
   }
   if (team) {
     if (!team.ok) out.push(block("Роли", null, failed("Роли", team.error)));
-    else if (team.rows.length) out.push(block("Роли", team.rows.length, list(team.rows.slice(0, LIMIT).map((r) => `<li>${chip(look(r), r.name, { tag: "a", size: "md", attrs: ` href="${viewHref("staff", { role: r.id })}#og-panel"` })} <span class="muted mono">${esc(r.id)}</span></li>`))));
+    else if (team.rows.length) out.push(block("Роли", team.rows.length, list(team.rows.slice(0, LIMIT).map((r) => `<li>${chip(look(r), r.name, { tag: "a", size: "md", attrs: ` href="${roleHref(r.id)}"` })} <span class="muted mono">${esc(r.id)}</span></li>`))));
   }
   return `${head}${form}${out.join("") || empty(`По «${q}» ничего не нашлось`, "Проверьте написание или ищите по номеру задачи, названию скетча, имени ссылки, id роли.")}`;
 }

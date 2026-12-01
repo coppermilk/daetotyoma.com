@@ -79,13 +79,13 @@ test('шапка: первая строка — кто и когда, втора
 
 // ---- объём треда и упоминания (просьба Тёмы 26.11.2026): «@id» — чип с аватаркой, подсказка по «@», рельса и дни ----
 const MN = '/admin/dashboard';
-const chip = (id, name, letter, color) => `<a class="tc" href="/admin/team/staff/?role=${id}#og-panel" title="@${id} · карточка роли в «Штате»"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
+const chip = (id, name, letter, color) => `<a class="tc" href="/admin/team/staff/${id}/" title="@${id} · карточка роли в «Штате»"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
 
 test('«@id» известной роли — чип «аватарка + имя»; неизвестный id, адрес почты и текст без справочника — как раньше', () => {
   const out = linkify('позови @marketer, @Director и @ghost; пиши a@marketer.com', MN, null, ROLES);
   assert.ok(out.includes(chip('marketer', 'маркетолог', 'М', '#e66bff')), 'роль из справочника — чип: квадрат цвета отдела, рамка нейтральная');
   assert.ok(out.includes(chip('director', 'директор', 'Д', '#c9d1e0')), 'регистр в тексте не мешает: @Director → роль director');
-  assert.ok(out.includes('<a class="mention" href="/admin/team/staff/?role=ghost#og-panel" title="роль ghost: карточка в «Штате»">@ghost</a>'), 'неизвестный id — ссылка «@id», как раньше');
+  assert.ok(out.includes('<a class="mention" href="/admin/team/staff/ghost/" title="роль ghost: карточка в «Штате»">@ghost</a>'), 'неизвестный id — ссылка «@id», как раньше');
   assert.ok(out.includes('a@marketer.com') && !out.includes('role=marketer#og-panel">a@'), 'адрес почты упоминанием не считается');
   assert.ok(linkify('@marketer', MN).includes('>@marketer</a>') && !linkify('@marketer', MN).includes('class="tc"'), 'без справочника ролей — ссылка «@id»');
   const evil = linkify('@x1', MN, null, [{ id: 'x1', name: '<img src=x onerror=1>', kind: 'worker' }]);

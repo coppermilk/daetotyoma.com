@@ -110,7 +110,7 @@ const OLD = [
   ['/admin/dashboard?view=archive', '/admin/team/board/?view=archive'],
   ['/admin/dashboard?view=tools', '/admin/team/board/?view=tools'],
   ['/admin/dashboard?view=staff', '/admin/team/staff/'],
-  ['/admin/dashboard?view=staff&role=strateg', '/admin/team/staff/?role=strateg'],
+  ['/admin/dashboard?view=staff&role=strateg', '/admin/team/staff/strateg/'],
   ['/admin/dashboard?view=time', '/admin/team/activity/'],
   ['/admin/dashboard?view=access', '/admin/team/access/'],
   ['/admin/dashboard?view=usage', '/admin/system/usage/'],
@@ -186,4 +186,32 @@ test('ссылки в разметке страниц ведут сразу на
   const OLD_HREF = /href="\/admin\/(overview|autopost|feeds|versions|pages|tgedit|rules|docs)\/|href="\/admin\/analytics\/(videos\/|")|href="\/admin\/dashboard(\/"|\?view=|")/;
   const bad = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'nav.mjs').filter((f) => OLD_HREF.test(fs.readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(bad, [], 'старые адреса страниц в ссылках: берите href(id) или viewHref() из nav.mjs');
+});
+
+test('страница роли: /admin/team/staff/<id>/ — своя страница с вкладками; старый адрес карточки (?role=) ведёт на неё; роли нет — 404', async () => {
+  const { roleHref } = await import('../functions/_lib/nav.mjs');
+  assert.equal(roleHref('ceo'), '/admin/team/staff/ceo/');
+  assert.equal(roleHref('ceo', { tab: 'launch' }), '/admin/team/staff/ceo/?tab=launch');
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const real = globalThis.fetch;
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', mode: 'human', state: 'active' }, { id: 'ceo', name: 'Стратег', kind: 'ceo', mode: 'agent', state: 'active', reports_to: 'admin', has_token: true, skills: [] }];
+  globalThis.fetch = async (input) => {
+    const u = new URL(typeof input === 'string' ? input : input.url);
+    if (u.pathname === '/api/team') return Response.json({ roles, departments: [], days: 30 });
+    return Response.json({});
+  };
+  const env = { DASHBOARD_PASSWORD: PASSWORD, GO_URL: 'https://go.test', SOCIAL_URL: 'https://social.test', ADMIN_KV: { get: async () => null, put: async () => {} }, ASSETS: { fetch: async () => new Response('{}', { status: 200 }) } };
+  const hit = (path) => onRequest({ request: new Request(`https://daetotyoma.com${path}`, { headers: { accept: 'text/html', 'sec-fetch-site': 'same-origin', ...auth } }), env });
+  try {
+    const page = await hit('/admin/team/staff/ceo/');
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes('Стратег') && html.includes('role="tablist"') || html.includes('class="tabs"'), 'страница роли с вкладками');
+    for (const tab of ['Сейчас', 'Инструкции', 'Запуск и доступ', 'Отдел и права']) assert.ok(html.includes(tab), tab);
+    assert.ok(/aria-current="page">Штат<\/a>/.test(html), 'в меню отмечен «Штат»');
+    for (const tab of ['instructions', 'launch', 'org']) assert.equal((await hit(`/admin/team/staff/ceo/?tab=${tab}`)).status, 200, tab);
+    const old = await hit('/admin/team/staff/?role=ceo');
+    assert.deepEqual([old.status, old.headers.get('location')], [303, '/admin/team/staff/ceo/']);
+    assert.equal((await hit('/admin/team/staff/nobody/')).status, 404, 'роли нет — 404, а не пустая страница');
+  } finally { globalThis.fetch = real; }
 });

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
+import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, viewSwitch, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
 import { LEVELS } from '../functions/_lib/team.mjs';
 import { NEXT, noteFromRequest, mdBody } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
@@ -129,7 +129,7 @@ test('карточка задачи, поставленной в треде: о�
   assert.deepEqual([k.columns[0].cards[0].from, k.columns[0].cards[0].parent], ['директор', 110]);
   assert.equal(k.columns[0].cards[1].from, 'Тёма', 'без подписи — имя роли автора');
   const html = kanbanInner({ k, roles: ROLES });
-  assert.ok(html.includes('<span class="kb-by">от</span><a class="tc kb-chip" href="/admin/team/staff/?role=director#og-panel"') && html.includes('<span class="tc-n">директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
+  assert.ok(html.includes('<span class="kb-by">от</span><a class="tc kb-chip" href="/admin/team/staff/director/"') && html.includes('<span class="tc-n">директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
   assert.equal(html.split('>по #').length - 1, 1, 'у корневой задачи ссылки на тред нет');
 });
 
@@ -145,7 +145,7 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('data-who="marketer"') && html.includes('class="av xs"'), 'чипы исполнителей с аватаркой отдела');
   assert.ok(/<summary class="tc kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*"><span class="av xs"[^>]*>[^<]*<\/span><span class="tc-n">маркетолог<\/span><\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('class="av xs" style="--c:#8b949e"'), 'роль без отдела — нейтральная плитка (цвета по отделам — в tests/tchip.test.mjs)');
-  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" href="/admin/team/staff/?role=director#og-panel" draggable="false" title="директор · карточка роли в «Штате»"><span class="av xs"') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" href="/admin/team/staff/director/" draggable="false" title="директор · карточка роли в «Штате»"><span class="av xs"') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
@@ -179,7 +179,44 @@ test('форма новой задачи: коротко обязательно,
   assert.ok(/name="title" required minlength="3" maxlength="140"/.test(f) && /<textarea name="details" rows="4"/.test(f) && !/name="details"[^>]*required/.test(f));
   assert.ok(/<select name="assignee" required><option value="" selected disabled>/.test(f));
   assert.ok(f.includes('<option value="admin">Тёма</option>') && f.includes('<option value="marketer">') && !f.includes('value="old"') && !f.includes('value="mail"'));
-  assert.ok(f.includes('name="kind" value="task"') && f.includes('action="/admin/dashboard?back=board"'));
+  assert.ok(f.includes('<option value="task" selected>') && f.includes('action="/admin/dashboard?back=board"'));
+});
+
+test('форма отвечает всем полям команды board_post: вид записи, тип, родитель, связи, теги; правила видны до отправки', async () => {
+  const { TASK_HINTS, assigneeGroups } = await import('../functions/_lib/kanban.mjs');
+  const { MAX_DUE_DAYS } = await import('../workers/go/src/board.mjs');
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  assert.equal(TASK_HINTS.maxDueDays, MAX_DUE_DAYS, 'подсказка срока — то же число, что проверяет воркер');
+  const f = newTaskForm({ roles: ROLES, today: '2026-12-01', tomorrow: '2026-12-02' });
+  const post = COMMANDS.find((c) => c.name === 'board_post').input.properties;
+  for (const field of ['kind', 'assignee', 'due', 'start', 'level', 'expect', 'metric', 'estimate', 'type', 'parent_no', 'related', 'tags']) {
+    assert.ok(post[field], `команда принимает ${field}`);
+    assert.ok(f.includes(`name="${field}"`), `в форме есть поле ${field}`);
+  }
+  for (const kind of ['task', 'note', 'idea', 'question']) assert.ok(f.includes(`<option value="${kind}"`), `что создаём: ${kind}`);
+  assert.ok(f.includes('<option value="epic">') && f.includes('<option value="defect">'), 'тип: эпик и дефект — при создании, а не только после');
+  assert.ok(f.includes('name="due" value="2026-12-02" min="2026-12-01" max="2027-01-30"'), 'срок: не раньше сегодня и не дальше 60 дней — правило в самом поле');
+  assert.ok(f.includes(`maxlength="${TASK_HINTS.expect}"`) && f.includes(`maxlength="${TASK_HINTS.metric}"`) && f.includes(`pattern="${TASK_HINTS.estimatePattern}"`));
+  assert.ok(new RegExp(`^${TASK_HINTS.estimatePattern}$`).test('2 прогона') && new RegExp(`^${TASK_HINTS.estimatePattern}$`).test('30 мин') && !new RegExp(`^${TASK_HINTS.estimatePattern}$`).test('скоро'));
+  assert.ok(f.includes('<optgroup label='), 'исполнители — группами по отделам');
+  assert.ok(assigneeGroups(ROLES).every(([, list]) => list.every((r) => r.state !== 'fired' && r.state !== 'planned')));
+  assert.ok(newTaskForm({ roles: ROLES, open: true }).includes('<details class="card kb-new" id="new" open>') && !f.includes('id="new" open'), '«+ Создать → Задача» открывает форму сразу');
+  const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
+  for (const part of ['label: "Что создаём"', 'label: "Тип"', 'fld("Часть задачи №", fParent', 'fld("Связана с №", fRelated', 'type: fType.value || null, parent_no: fParent.value.trim() || null, related: fRelated.value.trim() || null']) assert.ok(js.includes(part), `окно задачи: ${part}`);
+  assert.ok(js.includes('fieldError(fDue, `Срок дальше ${H.maxDueDays} дней') && js.includes('aria-invalid'), 'нарушение правила — словами рядом с полем до отправки');
+  assert.ok(js.includes('type: fType.value, parent_no: fParent.value.trim(), related:'), 'правка плана — тот же набор полей: форма и правка — один компонент');
+});
+
+test('эпики и подзадачи на доске: чип типа, «часть №N», у эпика — «подзадач 3 из 5» со списком', () => {
+  const epic = task({ type: 'epic', task_no: 500, text: 'ЧТО: эпик рефакторинга' });
+  const kids = [task({ parent_no: 500, task_no: 501, status: 'approved' }), task({ parent_no: 500, task_no: 502, status: 'done' }), task({ parent_no: 500, task_no: 503, status: 'doing' }), task({ parent_no: 500, task_no: 504, status: 'open', archived: true })];
+  const k = kanban([epic, ...kids], { roles: ROLES, scope: 'all', now: NOW });
+  const card = k.columns.flatMap((c) => c.cards).find((c) => c.no === 500);
+  assert.deepEqual([card.subtasks.done, card.subtasks.total], [2, 3], 'сделано — принятые и сданные; архивные не считаются');
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.ok(html.includes('подзадач 2 из 3</summary>') && html.includes('href="/admin/dashboard/task/501"') && html.includes('type-epic'));
+  assert.ok(html.includes('title="Часть задачи №500">часть №500</a>'), 'у подзадачи — ссылка на эпик');
+  assert.equal(k.columns.flatMap((c) => c.cards).find((c) => c.no === 501).subtasks, null, 'у обычной задачи счётчика нет');
 });
 
 test('страницы: архив с «вернуть», доска показывает ошибку воркера словами', () => {
@@ -439,7 +476,7 @@ test('режимы доски: «Мне» — задачи владельца, �
   const me = kanban(t, { now: NOW, roles: ROLES, scope: 'me' });
   assert.deepEqual([me.scope, shown(me)], ['me', 4], 'три открытых и одна принятая задача Тёмы');
   assert.deepEqual(me.scopes, { me: 3, agents: 1, all: 5 }, 'числа переключателя — по незавершённому, от режима не зависят');
-  assert.deepEqual(me.mine, { count: 2, urgent: 1, overdue: 0, minutes: 15, unestimated: 0 }, '«ждёт меня» — то, что надо сделать самому: открытые и в работе, без сданных на проверку');
+  assert.deepEqual(me.mine, { count: 2, urgent: 1, overdue: 0, minutes: 15, unestimated: 0, review: 1 }, '«ждёт меня» — то, что надо сделать самому: открытые и в работе, без сданных на проверку');
   assert.equal(shown(kanban(t, { now: NOW, roles: ROLES, scope: 'agents' })), 1, 'агентам — с исполнителем-не-владельцем, без «никому»');
   assert.equal(shown(kanban(t, { now: NOW, roles: ROLES, scope: 'all' })), 6);
   assert.equal(shown(kanban(t, { now: NOW, roles: ROLES })), 6, 'без режима — вся доска (так работала доска раньше)');
@@ -482,9 +519,13 @@ test('доска: переключатель режимов, строка «жд
   assert.ok(!/<script/i.test(me + all) && !/\son[a-z]+=/i.test(me + all));
 });
 
-test('шапка «Команды»: «Архив» только у доски и самого архива, на «Штате», «Времени» и «Регламенте» кнопки нет', () => {
-  for (const v of ['staff', 'time', 'rules']) assert.ok(!headBar('/admin/dashboard', v).includes('Архив'), v);
-  for (const v of ['board', 'archive']) assert.ok(headBar('/admin/dashboard', v, { archived: 4 }).includes('Архив (4)'), v);
+test('один переключатель вида доски: Мне · Агентам · Все · Заявки · Архив; на «Штате», «Активности» и «Правилах» его нет', () => {
+  for (const v of ['staff', 'time', 'rules', 'board', 'archive']) assert.ok(!/kb-arch-btn|kb-seg|Архив \(/.test(headBar('/admin/dashboard', v, { archived: 4 })), `${v}: в шапке видов нет`);
+  const sw = viewSwitch({ active: 'board', scope: 'me', counts: { me: 4, agents: 56, all: 65 }, archived: 4 });
+  assert.deepEqual([...sw.matchAll(/>(Мне|Агентам|Все|Заявки|Архив)[ <(]/g)].map((m) => m[1]), ['Мне', 'Агентам', 'Все', 'Заявки', 'Архив'], 'пять видов одним рядом');
+  assert.ok(sw.includes('class="kb-f kb-seg on" href="/admin/team/board/?scope=me" data-scope="me" aria-current="true">Мне <span class="n">4</span>') && sw.includes('Архив (4)') && sw.includes('href="/admin/team/board/?view=tools"'));
+  assert.ok(viewSwitch({ active: 'archive', archived: 7 }).includes('kb-view on" href="/admin/team/board/?view=archive" aria-current="page">Архив (7)</a>'), 'в архиве отмечен «Архив», режимы — ссылками назад на доску');
+  assert.equal((viewSwitch({ active: 'tools' }).match(/aria-current/g) || []).length, 1);
 });
 
 test('страница «Команда»: без параметров — «Мне», ?scope= — режим, исполнитель, отдел и поиск открывают всю доску', async () => {
@@ -553,7 +594,7 @@ test('плашка «от кого»: цвет отдела роли автор�
   assert.ok(byMail.includes('class="av xs top"') && byMail.includes('>Т</span><span class="tc-n">письмо'), 'человек без роли — Тёма: чёрная плитка, как в треде');
   assert.ok(bySite.includes('<span class="av xs" style="--c:#8b949e"') && bySite.includes('>С</span><span class="tc-n">сайт'), 'без роли и не человек — серая плашка');
   assert.ok(!/<span class="kb-from"[^>]*>[^]*?<summary/.test(byDir), 'плашка автора — не кнопка смены исполнителя');
-  assert.ok(byDir.includes('<a class="tc kb-chip" href="/admin/team/staff/?role=director#og-panel" draggable="false"'), 'роль из «Штата» — чип ссылкой на её карточку');
+  assert.ok(byDir.includes('<a class="tc kb-chip" href="/admin/team/staff/director/" draggable="false"'), 'роль из «Штата» — чип ссылкой на её карточку');
   assert.ok(!bySite.includes('<a ') && !byMail.includes('<a '), 'автор без роли в «Штате» (сайт, письмо) — чип без ссылки: карточки нет');
   const me = kanbanInner({ k: kanban([task({ assignee: 'admin' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(me.includes('class="kb-from"') && !me.includes('class="kb-to"'), 'в «Мне» плашка автора есть, стрелки без исполнителя нет');
@@ -626,7 +667,7 @@ test('начало работы по умолчанию — сегодня и с
   assert.ok(page.indexOf('name="start"') < page.indexOf('name="due"'), 'в плане треда — тот же порядок');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('fStart.value = patch.start ?? (isNew ? today : d.start || "")'), 'окно: у новой задачи начало — сегодня, у старой — её');
-  assert.ok(js.indexOf('fld("Начало работы", fStart') < js.indexOf('fldGroup("Срок проверки"'), 'окно: начало перед сроком');
+  assert.ok(js.indexOf('fld("Начало работы", fStart') > 0 && js.indexOf('fld("Начало работы", fStart') < js.indexOf('fldGroup(req("Срок проверки")'), 'окно: начало перед сроком');
   assert.ok(!js.includes('fStartChips'), 'начало работы — просто дата, без быстрых кнопок');
   assert.ok(js.includes('const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today)') && js.includes('"в день начала"'), 'быстрые сроки — от дня начала, подписи меняются');
   assert.ok(js.includes('fDue.value = shiftDay(from, off)'), 'срок, выбранный чипом, едет вместе с началом');

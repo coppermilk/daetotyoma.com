@@ -219,8 +219,12 @@ test('доска команды в браузере: запись от адми�
   assert.ok(!staff.includes('Для Тёмы') && !staff.includes('Таймлайн') && staff.includes('id="og"') && staff.includes('class="og-node') && staff.includes('<script src="/admin/staff.js" defer></script>') && !staff.includes('/admin/board.js') && !staff.includes('id="kb"'), 'штат — только граф со своим скриптом: ленты задач под ним нет, доски нет');
   const hireOpen = await (await hit('?view=staff&add=director', { method: 'GET' })).text();
   assert.ok(hireOpen.includes('id="og-panel"') && hireOpen.includes('action="/admin/dashboard/hire"') && hireOpen.includes('под «директор»'), 'ссылка «+» без скрипта открывает форму найма под графом');
-  const roleOpen = await (await hit('?view=staff&role=marketer', { method: 'GET' })).text();
-  assert.ok(roleOpen.includes('action="/admin/dashboard/team/marketer/update"') && roleOpen.includes('action="/admin/dashboard/team/marketer/rotate"') && roleOpen.includes('action="/admin/dashboard/team/marketer/fire"'), 'ссылка на роль открывает карточку: правка, токен, увольнение');
+  const roleUrl = new URL(`${A.replace('/admin/dashboard', '')}/admin/team/staff/marketer/?tab=all`);
+  const roleOpen = await (await boardAdmin(new Request(roleUrl, { headers: browser }), env, roleUrl, '', { view: 'role', role: 'marketer' })).text();
+  assert.ok(roleOpen.includes('action="/admin/dashboard/team/marketer/update"') && roleOpen.includes('action="/admin/dashboard/team/marketer/rotate"') && roleOpen.includes('action="/admin/dashboard/team/marketer/fire"'), 'страница роли: правка, токен, увольнение — формами на прежние адреса записи');
+  const oldRole = new URL(`${A.replace('/admin/dashboard', '')}/admin/team/staff/?role=marketer`);
+  const moved = await boardAdmin(new Request(oldRole, { headers: browser }), env, oldRole, '', { view: 'staff' });
+  assert.deepEqual([moved.status, moved.headers.get('location')], [303, '/admin/team/staff/marketer/'], 'старый адрес карточки (?role=) ведёт на её страницу');
   const old = await (await hit('?view=feed', { method: 'GET' })).text();
   assert.ok(old.includes('id="kb"') && !old.includes('id="feed"') && !old.includes('>Лента<'), 'ленты нет: старый адрес открывает доску');
   assert.ok(!html.includes('view=feed') && !html.includes('>Лента<'), 'во вкладках ленты нет');

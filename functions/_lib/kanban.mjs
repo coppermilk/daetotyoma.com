@@ -5,9 +5,9 @@
 // раскладывает задачи по колонкам и сортирует; разметка серверная и работает без скриптов (кнопки — обычные формы). Меню приоритета и
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
-import { href, viewHref } from "./nav.mjs";
+import { href, viewHref, roleHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
-import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, TYPE_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, mentionList } from "./board.mjs";
+import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, TYPE_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, mentionList, LIMITS } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES, ceoOf } from "../../shared/org.mjs";
@@ -20,7 +20,8 @@ export const COLUMNS = [
   { id: "review", name: "Ревью", statuses: ["done"], drop: "done", empty: "Пусто. Сюда идёт сданное, что ждёт приёмки." },
   { id: "done", name: "Сделано", statuses: ["approved"], drop: "approved", empty: "Перетащи сюда принятое." },
 ];
-export const DONE_DAYS = 14;
+/** «Сделано» показывает принятое за последние DONE_DAYS дней; старше — в «Архиве» (план рефакторинга, 6а: было 14 дней и 127 карточек). */
+export const DONE_DAYS = 7;
 /** Сколько принятых показывает колонка «Сделано», пока не нажали «Показать все». */
 export const DONE_SHOWN = 5;
 /** Приоритет — это level задачи: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь. Без level — P3; задача Тёме без level — P2,
@@ -123,7 +124,10 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
   // (who, dept) главнее режима: это уже «Все» с фильтром. Без списка ролей «Мне» не определить — тогда всё.
   const mode = who || dept || !roles.length ? "all" : scope === "me" || scope === "agents" ? scope : "all";
   const owners = new Set(roles.filter((r) => r.kind === "owner").map((r) => r.id));
-  const scopes = { me: 0, agents: 0, all: 0 }, mine = { count: 0, urgent: 0, overdue: 0, minutes: 0, unestimated: 0 };
+  const scopes = { me: 0, agents: 0, all: 0 }, mine = { count: 0, urgent: 0, overdue: 0, minutes: 0, unestimated: 0, review: 0 };
+  // эпик → подзадачи (иерархия задач parent_no; это не тред, в котором задачу поставили): считаются по всей доске, не по фильтру
+  const children = new Map();
+  for (const n of tasks || []) if (n.kind === "task" && !n.archived && Number(n.parent_no) > 0) { const k = Number(n.parent_no); if (!children.has(k)) children.set(k, []); children.get(k).push({ no: taskNo(n) || null, id: n.id, title: titleOf(n.text, 70), status: n.status || "open", done: n.status === "approved" || n.status === "done" }); }
   for (const n of tasks || []) {
     if (n.kind !== "task" || n.archived) continue;
     const status = n.status || "open", col = byStatus(status);
@@ -149,7 +153,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
           if (n.due && dueInfo(n.due, today, status)?.late) mine.overdue++;
           const min = estimateMinutes(n.estimate);
           if (min == null) mine.unestimated++; else mine.minutes += min;
-        }
+        } else if (status === "done") mine.review++;
       } else if (who1.id) scopes.agents++;
     }
     if (mode !== "all" && (mode === "me") !== !!(who1.id && owners.has(who1.id))) continue;
@@ -166,6 +170,8 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
       start: n.start || null, waits: !!(n.start && n.start > today && status === "open"),
       expect: n.expect || null, metric: n.metric || null, estimate: n.estimate || null, returns: n.returns || 0, replies: n.replies || 0,
       type: n.type || null, parent_no: n.parent_no || null, // тип и родитель (№338): эпик и дефект — чипом, «часть №N» — ссылкой
+      related: Array.isArray(n.related) ? n.related.map(Number).filter((x) => x > 0).slice(0, 20) : [],
+      subtasks: children.has(taskNo(n)) ? (() => { const list = children.get(taskNo(n)); return { total: list.length, done: list.filter((x) => x.done).length, list }; })() : null,
       tags: Array.isArray(n.tags) ? n.tags.slice(0, 8) : [], human: !!n.human, author: n.author || "", age_days: age,
       // от кого: подпись, которую поставил сервер по роли (чужим именем не написать); поставлена ответом в треде — номер треда
       from: n.author || (n.role ? roleName(roles, n.role) : ""), from_role: n.role || null, parent: Number(n.parent_id) > 0 ? Number(n.parent_id) : null,
@@ -206,15 +212,21 @@ export const RULES_PATH = href("team.rules");
 /** Заголовки видов страницы «Команда». Вкладок внутри страницы нет: «Доска», «Штат», «Активность», «Доступы», «Правила» — страницы
  *  раздела в шапке админки (functions/_lib/nav.mjs), «Использование» — в «Системе»; архив и заявки — виды доски. */
 export const VIEW_TITLES = { board: "Доска", archive: "Архив задач", tools: "Заявки на инструменты", staff: "Штат", time: "Активность", access: "Доступы", usage: "Использование", rules: "Правила" };
+/**
+ * Переключатель вида доски — один на все её виды: «Мне» (ждёт действия Тёмы), «Агентам», «Все» — режимы канбана; «Заявки» и «Архив»
+ * — её же виды на том же адресе (?view=). counts — числа режимов (на «Заявках» и в «Архиве» их нет), link(id) — адрес режима с
+ * текущими фильтрами доски, extra — разметка в тот же ряд (чип «проверить исполнителя»).
+ */
+export function viewSwitch({ active = "board", scope = "", counts = null, archived = null, link = null, extra = "" } = {}) {
+  const seg = (id, label, n) => { const cur = active === "board" && scope === id; return `<a class="kb-f kb-seg${cur ? " on" : ""}" href="${link ? link(id) : viewHref("board", { scope: id })}" data-scope="${id}"${cur ? ' aria-current="true"' : ""}>${label}${n != null ? ` <span class="n">${n}</span>` : ""}</a>`; };
+  const view = (id, label) => `<a class="kb-seg kb-view${active === id ? " on" : ""}" href="${viewHref(id)}"${active === id ? ' aria-current="page"' : ""}>${label}</a>`;
+  return `<div class="kb-scope" role="group" aria-label="Что показать">${seg("me", "Мне", counts?.me)}${seg("agents", "Агентам", counts?.agents)}${seg("all", "Все", counts?.all)}${view("tools", "Заявки")}${view("archive", `Архив${archived != null ? ` (${archived})` : ""}`)}${extra}</div>`;
+}
 /** Шапка страницы: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел»
- *  (в штате); у доски и её видов — «Доска», «Заявки» и «Архив (N)». */
+ *  (в штате). Виды доски — в переключателе viewSwitch. */
 export const headBar = (base, active, { archived = null } = {}) => {
   const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${viewHref("staff", { add: "admin" })}#og-panel">+ Роль</a><a class="kb-new-btn" href="${viewHref("staff", { deptnew: 1 })}#og-panel">+ Отдел</a>` : "";
-  // виды доски: сама доска, заявки ролей «нужен инструмент» и архив задач — на «Штате», «Активности» и «Правилах» им не место
-  const view = (id, label, href) => `<a class="kb-arch-btn${active === id ? " cur" : ""}" href="${href}"${active === id ? ' aria-current="page"' : ""}>${label}</a>`;
-  const views = ["board", "archive", "tools"].includes(active)
-    ? `${active === "board" ? "" : view("board", "← к доске", viewHref("board"))}${view("tools", "Заявки", viewHref("tools"))}${view("archive", `Архив${archived != null ? ` (${archived})` : ""}`, viewHref("archive"))}` : "";
-  return `<div class="kb-head"><h1>${VIEW_TITLES[active] || "Команда"}</h1><div class="kb-tools">${add}${views}</div></div>`;
+  return `<div class="kb-head"><h1>${VIEW_TITLES[active] || "Команда"}</h1><div class="kb-tools">${add}</div></div>`;
 };
 
 const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
@@ -241,7 +253,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const fromRole = c.from_role && (roles || []).some((r) => r.id === c.from_role) ? c.from_role : "";
   const fromLook = lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles);
   const fromChip = c.from
-    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${viewHref("staff")}?role=${esc(encodeURIComponent(fromRole))}#og-panel" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { cls: "kb-chip" })}</span>`
+    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${roleHref(fromRole)}" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { cls: "kb-chip" })}</span>`
     : "";
   const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
@@ -249,12 +261,12 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const arrow = (s) => { const i = COLUMNS.findIndex((x) => x.drop === s); return i < 0 || i === at ? ["", ""] : i < at ? ["← ", ""] : ["", " →"]; };
   const moves = MOVES[c.status].map((s) => { const [l, r] = arrow(s); return form(`${to}/status/${s}${back}`, `<button type="submit" class="kb-mv mv-${s}">${l}${MOVE_LABELS[s]}${r}</button>`); }).join("");
   const arch = `<details class="kb-arch"><summary class="linkbtn">в архив</summary>${form(`${to}/archive${back}`, `<label>Причина<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button>`, "kb-inline")}</details>`;
-  const task = { id: c.id, from: c.from || "", title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", start: c.start || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags, thread: c.parent || c.id, replies: c.replies, no: c.no, thread_no: c.parent ? taskNo(known?.get(c.parent)) || null : c.no };
+  const task = { id: c.id, from: c.from || "", title: c.title, details: c.details, expect: c.expect || "", metric: c.metric || "", estimate: c.estimate || "", due: c.due || "", start: c.start || "", level: c.level || "", priority: c.priority, status: c.status, column: c.column, assignee: c.assignee || "", tags: c.tags, type: c.type || "", parent_no: c.parent_no || "", related: c.related || [], thread: c.parent || c.id, replies: c.replies, no: c.no, thread_no: c.parent ? taskNo(known?.get(c.parent)) || null : c.no };
   return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}${c.waits ? " sched" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="${label} ${esc(shownTitle)}">
 <div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></div>
 <h3 class="kb-title"${shownTitle !== c.title ? ` title="${esc(c.title)}"` : ""}>${esc(shownTitle)}</h3>
-${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known, roles).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${c.type && c.type !== "task" ? `<span class="kb-badge type-${esc(c.type)}">${esc(TYPE_NAMES[c.type] || c.type)}</span>` : ""}${c.parent_no ? `<a class="kb-badge" href="${taskHref(base, c.parent_no)}" title="Часть задачи №${Number(c.parent_no)}">часть №${Number(c.parent_no)}</a>` : ""}${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.waits ? `<span class="kb-badge kb-start" title="Начало работы ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}: исполнитель получит сигнал взяться за задачу в этот день, не раньше">запланирована · ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}</span>` : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+${c.expect || c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details ? `<div class="kb-detail">${linkify(esc(c.details), base, known, roles).replace(/\n/g, "<br>")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
+<div class="kb-meta">${c.type && c.type !== "task" ? `<span class="kb-badge type-${esc(c.type)}">${esc(TYPE_NAMES[c.type] || c.type)}</span>` : ""}${c.parent_no ? `<a class="kb-badge" href="${taskHref(base, c.parent_no)}" title="Часть задачи №${Number(c.parent_no)}">часть №${Number(c.parent_no)}</a>` : ""}${c.subtasks ? `<details class="kb-sub"><summary class="kb-badge" title="Подзадачи: сделано и принято из всех">подзадач ${c.subtasks.done} из ${c.subtasks.total}</summary><ul>${c.subtasks.list.map((x) => `<li class="${x.done ? "done" : ""}"><a href="${x.no ? taskHref(base, x.no) : `${base}/${x.id}`}" draggable="false">${x.no ? `№${x.no}` : `#${x.id}`}</a> ${esc(x.title)} <span class="muted">· ${esc(STATUS_NAMES[x.status] || x.status)}</span></li>`).join("")}</ul></details>` : ""}${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${c.parent ? (() => { const p = known?.get(c.parent) || { id: c.parent }, pl = noteLabel(p); return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`; })() : ""}${c.waits ? `<span class="kb-badge kb-start" title="Начало работы ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}: исполнитель получит сигнал взяться за задачу в этот день, не раньше">запланирована · ${esc(c.start.slice(8, 10))}.${esc(c.start.slice(5, 7))}</span>` : ""}${c.due_text ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(c.due)}">${esc(c.due_text)}</span>` : ""}${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
@@ -284,8 +296,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const shown = k.columns.reduce((s, c) => s + c.total, 0);
   const status = `<p class="kb-status" role="note">&gt; <b>${t.backlog}</b> бэклог · <b>${t.doing}</b> в процессе · <b>${t.review}</b> ревью · <b>${t.done}</b> сделано${k.archived != null ? ` · <b>${k.archived}</b> в архиве` : ""} · срочных: <span class="pr">${k.urgent}</span>${k.counts.overdue ? ` · <span class="bad">просрочено ${k.counts.overdue}</span>` : ""}${k.counts.scheduled ? ` · <span class="kb-sched-n">запланировано ${k.counts.scheduled}</span>` : ""}${filtered ? ` · <span class="muted">в колонках: ${shown} (доска — «Все»)</span>` : ""}</p>`;
   // Режим доски — главный выбор: что показать. «Мне» — то, что ждёт Тёму; «Агентам» — работа команды; «Все» — вся доска.
-  const seg = (id, label, n) => { const cur = k.scope === id && !k.who && !k.dept; return `<a class="kb-f kb-seg${cur ? " on" : ""}" href="${link({ who: "", dept: "", scope: id })}" data-scope="${id}"${cur ? ' aria-current="true"' : ""}>${label} <span class="n">${n}</span></a>`; };
-  // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
+    // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
   const chip = (id, label, n, role, extra = "") => {
     const cur = k.who === id;
     return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${link({ who: cur ? "" : id, scope: "all" })}" data-who="${esc(id)}"${cur ? ' aria-current="true"' : ""}>${role ? av(lookById(role, label), "xs") : ""}${esc(label)} <span class="n">${n}</span></a>`;
@@ -306,8 +317,9 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const filters = deptRow ? `<details class="kb-filters"${k.dept ? " open" : ""}><summary>Фильтр по отделу</summary>${deptRow}</details>` : "";
   const warn = k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : "";
   const mine = k.mine, mineLine = k.scope === "me"
-    ? `<p class="kb-me" role="status">${mine.count ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · оценка ≈ ${fmtMin(mine.minutes)}${mine.unestimated ? ` (у ${mine.unestimated} оценки нет)` : ""}` : ""}${mine.urgent ? ` · срочных: <span class="pr">${mine.urgent}</span>` : ""}${mine.overdue ? ` · <span class="bad">просрочено ${mine.overdue}</span>` : ""}` : "Тебе сейчас ничего не нужно делать ✓"}</p>` : "";
-  const bar = `<div class="kb-bar"><div class="kb-scope" role="group" aria-label="Что показать">${seg("me", "Мне", k.scopes.me)}${seg("agents", "Агентам", k.scopes.agents)}${seg("all", "Все", k.scopes.all)}${warn}</div>${search}</div>${loadRow}${filters}${mineLine}
+    ? `<p class="kb-me" role="status">${mine.count ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · оценка ≈ ${fmtMin(mine.minutes)}${mine.unestimated ? ` (у ${mine.unestimated} оценки нет)` : ""}` : ""}${mine.urgent ? ` · срочных: <span class="pr">${mine.urgent}</span>` : ""}${mine.overdue ? ` · <span class="bad">просрочено ${mine.overdue}</span>` : ""}` : "Тебе сейчас ничего не нужно делать ✓"}${mine.review ? ` · на ревью ${mine.review} <span class="muted">(сданы, ждут приёмки)</span>` : ""}</p>` : "";
+  // один переключатель вида: Мне · Агентам · Все · Заявки · Архив (раньше — чипы, плашка и вкладка «Архив»); «Мне» считает то, что ждёт действия
+  const bar = `<div class="kb-bar">${viewSwitch({ active: "board", scope: k.who || k.dept ? "" : k.scope, counts: { me: k.mine.count, agents: k.scopes.agents, all: k.scopes.all }, archived: k.archived, link: (id) => link({ who: "", dept: "", scope: id }), extra: warn })}${search}</div>${loadRow}${filters}${mineLine}
 <p class="kb-hint">Тащи карточку в другую колонку · ⋯ на карточке — действия · клавиши: Enter — открыть, a — в архив, Shift+←/→ — в соседнюю колонку</p>`;
   const cols = k.columns.map((col) => {
     // «всё в архив» забирает принятые со всей доски, поэтому показываем его только на полной доске: число в кнопке совпадает с тем, что видно
@@ -330,36 +342,60 @@ export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = 
     cols: COLUMNS.map((c) => ({ id: c.id, name: c.name, drop: c.drop, statuses: c.statuses })),
     prio: Object.fromEntries(Object.entries(PRIORITY_NAMES).map(([n, label]) => [n, { label, level: PRIORITY_LEVELS[n], color: PRIORITY_COLORS[n] }])),
     statusNames: STATUS_NAMES, kindNames: KIND_NAMES, replyKinds: REPLY_KINDS, mentions: mentionList(roles),
+    // правила плана для проверки до отправки, типы задачи и виды записи — те же, что принимает команда board_post
+    hints: TASK_HINTS, types: Object.entries(TYPE_NAMES).map(([value, text]) => ({ value: value === "task" ? "" : value, text })), tagLimit: LIMITS.admin.tags,
   };
 }
 const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590" };
 
-/** Форма новой задачи без скриптов: коротко (обязательно) и подробно (необязательно); исполнитель обязателен всегда. С включённым
- *  скриптом вместо неё открывается окно «+ Задача». */
-export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "", today = "" }) {
-  const who = assignable(roles, null), pre = defaultAssignee(roles);
-  return `<details class="card kb-new"><summary>+ Новая задача</summary>
+/** Правила плана задачи для подсказок формы — те же числа, что проверяет воркер go (workers/go/src/board.mjs: MAX_DUE_DAYS, оценка,
+ *  длины полей); источник правды — воркер, здесь — чтобы нарушение было видно словами у поля до отправки (тест держит их равными). */
+export const TASK_HINTS = { maxDueDays: 60, expect: 300, metric: 160, estimate: 20, estimatePattern: "\\d{1,2}([.,]\\d)? ?(прогон|прогона|прогонов|ч|мин)" };
+/** Исполнители по отделам для выпадающего списка: [[отдел, [роли]]]; без отдела — первой группой. */
+export function assigneeGroups(roles) {
+  const groups = new Map();
+  for (const r of assignable(roles, null)) { const k = r.dept_name || (isHuman(r) ? "Люди" : "Без отдела"); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  return [...groups];
+}
+
+/**
+ * Форма новой записи без скриптов — те же поля, что принимает команда board_post: что создаём (задача, заметка, идея, вопрос),
+ * коротко и подробно, кому (по отделам), начало и срок (не раньше сегодня и не дальше 60 дней), приоритет, «готово, когда», метрика
+ * и оценка работнику, блок «Структура» — тип (задача, эпик, дефект), «часть задачи №», «связана с №», теги. Со скриптом вместо неё
+ * открывается окно «+ Задача» с теми же полями (public/admin/board.js); адрес ?new=1 открывает форму сразу.
+ */
+export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "", today = "", open = false }) {
+  const pre = defaultAssignee(roles), H = TASK_HINTS;
+  const max = today ? new Date(Date.parse(`${today}T12:00:00Z`) + H.maxDueDays * 86_400_000).toISOString().slice(0, 10) : "";
+  const range = today ? ` min="${esc(today)}" max="${esc(max)}"` : "";
+  const who = assigneeGroups(roles).map(([dept, list]) => `<optgroup label="${esc(dept)}">${list.map((r) => `<option value="${esc(r.id)}"${r.id === pre ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>`).join("");
+  return `<details class="card kb-new" id="new"${open ? " open" : ""}><summary>+ Новая задача</summary>
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
-<input type="hidden" name="kind" value="task">
-<label>Коротко — заголовок карточки (обязательно)<input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
-<label>Подробно — длинное описание (необязательно): зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
-<div class="row"><label>Кому (обязательно)<select name="assignee" required>${pre ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${who.map((r) => `<option value="${esc(r.id)}"${r.id === pre ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
-<label>Начало работы<input type="date" name="start"${today ? ` value="${esc(today)}"` : ""} title="Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня."></label>
-<label>Срок проверки<input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}></label>
+<label>Что создаём<select name="kind"><option value="task" selected>задача — кому-то, со сроком</option><option value="note">заметка</option><option value="idea">идея</option><option value="question">вопрос</option></select></label>
+<label>Коротко — заголовок карточки <b class="req">*</b><input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
+<label>Подробно — зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
+<div class="row"><label>Кому <b class="req">*</b><select name="assignee" required>${pre ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${who}</select></label>
+<label>Начало работы<input type="date" name="start"${today ? ` value="${esc(today)}"` : ""}${range} title="Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня."></label>
+<label>Срок проверки <b class="req">*</b><input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}${range}><small>не раньше сегодня и не дальше ${H.maxDueDays} дней</small></label>
 <label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES).map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`).join("")}</select></label></div>
-<details class="task-fields"><summary>Для работника: готово когда, метрика, оценка (обязательно работникам)</summary>
-<label>Готово, когда<input name="expect" maxlength="300" placeholder="в «Версиях» появилась карточка NAS"></label>
-<div class="row"><label>Метрика · база · цель<input name="metric" maxlength="160" placeholder="переходы из канала: 19 → 40 к 30.11"></label>
-<label>Оценка<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label></div></details>
+<label>Готово, когда <b class="req">*</b><input name="expect" maxlength="${H.expect}" placeholder="что увидит тот, кто проверяет"><small>до ${H.expect} знаков; задаче Тёме хватает одного этого поля</small></label>
+<details class="task-fields" open><summary>Для работника: метрика и оценка (обязательны работнику)</summary>
+<div class="row"><label>Метрика · база · цель<input name="metric" maxlength="${H.metric}" placeholder="переходы из канала: 19 → 40 к 30.11"><small>до ${H.metric} знаков</small></label>
+<label>Оценка<input name="estimate" maxlength="${H.estimate}" pattern="${H.estimatePattern}" placeholder="2 прогона · 3 ч" title="«2 прогона» агенту или «3 ч» / «30 мин» человеку"><small>«2 прогона» агенту, «3 ч» или «30 мин» человеку</small></label></div></details>
+<details class="task-fields"><summary>Структура: тип, часть задачи, связи, теги</summary>
+<div class="row"><label>Тип<select name="type">${[["", "задача"], ["epic", "эпик — из подзадач"], ["defect", "дефект"]].map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}</select></label>
+<label>Часть задачи №<input name="parent_no" inputmode="numeric" pattern="\\d{1,9}" placeholder="номер эпика"><small>иерархия: эпик → задачи</small></label>
+<label>Связана с №<input name="related" pattern="[\\d,\\s]*" placeholder="310, 338"><small>номера через запятую</small></label></div>
+<label>Теги<input name="tags" maxlength="200" placeholder="сайт, срочно"><small>до ${LIMITS.admin.tags} тегов через запятую</small></label></details>
 <div class="act"><button type="submit">Поставить задачу</button><span class="muted">подпись — по роли</span></div></form></details>`;
 }
 
 /** Страница-доска целиком (тело main). */
-export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "" }) {
+export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "", openNew = false }) {
   // срок новой задачи по умолчанию — завтра (по Вене, как «сегодня» доски)
   const tomorrow = k.today ? tomorrowOf(k.today) : "";
   const cfg = esc(JSON.stringify(boardConfig({ roles, base, tomorrow })));
-  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles, tomorrow, today: k.today || "" })}
+  return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles, tomorrow, today: k.today || "", open: openNew })}
 <div id="kb" data-base="${base}" data-cfg="${cfg}">${kanbanInner({ k, base, roles })}</div>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
@@ -369,7 +405,7 @@ export function archiveBody({ tasks, base = "/admin/dashboard", roles = [], erro
   const known = knownOf(refs, tasks || []);
   const rows = (tasks || []).filter((n) => n.kind === "task" && n.archived);
   const colOf = (s) => COLUMNS.find((c) => c.statuses.includes(s))?.name || STATUS_NAMES[s] || "";
-  return `${headBar(base, "archive", { archived: rows.length })}${error ? `<p class="msg">${esc(error)}</p>` : ""}
+  return `${headBar(base, "archive", { archived: rows.length })}<div class="kb-bar">${viewSwitch({ active: "archive", archived: rows.length })}</div>${error ? `<p class="msg">${esc(error)}</p>` : ""}
 <p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла.</p>
 ${rows.map((n) => {
     const who = resolveAssignee(n.assignee, roles), role = roles.find((r) => r.id === who.id), info = role ? roleInfo(role) : null;

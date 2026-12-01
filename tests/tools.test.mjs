@@ -79,7 +79,7 @@ test('команда tool_requests: в реестре (чтение), спраш
 
 test('«Табель» → «Инструменты»: вкладка и страница ?view=tools из команды tool_requests', async () => {
   const h = headBar('/admin/dashboard', 'tools');
-  assert.ok(h.includes('<h1>Заявки на инструменты</h1>') && h.includes('href="/admin/team/board/?view=tools" aria-current="page">Заявки</a>') && h.includes('← к доске'), 'заявки — вид доски, не вкладка «Табеля»');
+  assert.ok(h.includes('<h1>Заявки на инструменты</h1>') && !h.includes('class="views'), 'заявки — вид доски, не вкладка «Табеля»');
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => {
     const p = new URL(String(u)).pathname;

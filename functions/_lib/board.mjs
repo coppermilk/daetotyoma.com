@@ -3,7 +3,7 @@
 // автора, исполнителем, сроком, ожиданием и возвратами; текст для LLM; Markdown; Atom. Публичной доски больше нет (решение
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
-import { viewHref } from "./nav.mjs";
+import { viewHref, roleHref } from "./nav.mjs";
 import { esc, when, shell } from "./html.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
@@ -190,7 +190,7 @@ export const linkify = (html, base, known = null, roles = null) => html.replace(
   if (no) return `<a href="${taskHref(base, no)}">№${no}</a>`;
   if (who) {
     // «@id» известной роли — чип «аватарка + имя» (в тексте заметки остаётся «@id»: по нему будится роль); неизвестный id — ссылкой, как раньше
-    const rid = who.toLowerCase(), r = roles?.find((x) => x.id === rid), href = `${viewHref("staff", { role: rid })}#og-panel`;
+    const rid = who.toLowerCase(), r = roles?.find((x) => x.id === rid), href = roleHref(rid);
     if (r) return chip(look(r), r.name, { tag: "a", attrs: ` href="${href}" title="@${rid} · карточка роли в «Штате»"` });
     return `<a class="mention" href="${href}" title="роль ${rid}: карточка в «Штате»">@${who}</a>`;
   }
