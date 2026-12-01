@@ -8,6 +8,8 @@
 
 /** Владелец — Тёма под паролем админки: роль без токена, может всё. */
 export const OWNER = { id: "admin", name: "админ", kind: "owner", state: "active", right: "write" };
+/** Право роли на входе по токену или OAuth: пауза запирает запись. Его же показывает «Табель» → «Доступы» (access.mjs). */
+export const rightOf = (role) => (role?.state === "paused" ? "read" : "write");
 
 const cache = new Map(); // ключ → { until, who }; роль живёт в изоляте минуту, чтобы не ходить к воркеру на каждое сообщение
 const TTL = 60_000;
@@ -60,8 +62,7 @@ export async function resolveRole(env, callGo, header, { resource = null } = {})
     return who;
   }
   const role = await askRole(callGo, { token });
-  let who = role ? { ...role, right: "write" } : null;
-  if (who && who.state === "paused") who = { ...who, right: "read" };
+  const who = role ? { ...role, right: rightOf(role) } : null;
   cache.set(key, { until: Date.now() + TTL, who });
   return who;
 }
@@ -71,7 +72,7 @@ function oauthWho(data) {
   if (data?.owner) return { ...OWNER, right: "write", admin: true, oauth: via };
   const role = data?.role;
   if (!role) return null;
-  return { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), right: role.state === "paused" ? "read" : "write", oauth: via };
+  return { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), right: rightOf(role), oauth: via };
 }
 async function askRole(callGo, body) {
   const r = await callGo("/api/team/whois", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

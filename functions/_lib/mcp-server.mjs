@@ -10,8 +10,9 @@ import * as z from "zod";
 import { McpServer, ResourceTemplate, completable, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { registerAppTool, RESOURCE_MIME_TYPE, EXTENSION_ID as UI_EXTENSION } from "@modelcontextprotocol/ext-apps/server";
-import { COMMANDS, RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
+import { RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
+import { visible } from "./access.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 
 export const SERVER = {
@@ -45,8 +46,8 @@ export function badOrigin(origin) {
   } catch { return true; }
 }
 
-/** Что видит вызывающий: чтение — все; запись — право write; scope admin — только владелец через OAuth (решение Тёмы 28.11.2026). */
-export const visible = (who) => COMMANDS.filter((c) => c.scope === "read" || (who?.right === "write" && c.scope === "write") || (who?.admin === true && who.right === "write" && c.scope === "admin"));
+// Что видит вызывающий — visible() в access.mjs: по ней же строится «Табель» → «Доступы» в админке
+export { visible };
 
 /** Почему команда есть, а вызвать её нельзя: пауза, только Тёме или не то право. null — можно (или такой команды нет — отвечает SDK). */
 export function refusal(c, who, ctx) {

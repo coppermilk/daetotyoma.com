@@ -1,7 +1,8 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
 // статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|rotate|activate|update>.
-// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), архив (?view=archive); ленты в
+// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), табель (?view=time — «Время»,
+// ?view=access — «Доступы»), архив (?view=archive); ленты в
 // браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
 // Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
@@ -13,6 +14,7 @@ import { staffFilters, orgSection, ORG_CSS } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, KANBAN_CSS, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
 import { WAKE_CSS } from "./wake.mjs";
 import { timeModel, timeBody, TIME_CSS } from "./timesheet.mjs";
+import { accessModel, accessBody, ACCESS_CSS } from "./access.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
 
@@ -22,7 +24,7 @@ const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-sr
 /** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
 const BACK = { board: "", archive: "?view=archive" };
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
-const VIEW_IDS = ["board", "staff", "time", "archive"];
+const VIEW_IDS = ["board", "staff", "time", "access", "archive"];
 /** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
 const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
 /** Режим доски: ?scope=me|agents|all. Без него — «Мне» (то, что ждёт Тёму); конкретный исполнитель, отдел и поиск открывают всю доску. */
@@ -90,6 +92,12 @@ export async function boardAdmin(request, env, url, sub = "") {
       const m = r.ok ? timeModel({ days, now_hour: r.data.now_hour, roles: r.data.roles }) : timeModel({ days, roles: [] });
       const body = `${headBar(b.base, "time")}${timeBody({ m, base: b.base, error: r.ok ? "" : `Табель не получен: ${r.error}` })}`;
       return respond(shell({ title: `${b.title} · время`, body, current: "/admin/dashboard/", msg: url.searchParams.get("msg") || "", head: `<style>${KANBAN_CSS}${TIME_CSS}</style>` }), "html");
+    }
+    if (which === "access") {
+      // «Табель» → «Доступы»: роли и отделы — из базы (команда team), права — та же проверка, что у сервера MCP (access.mjs)
+      const t = await team();
+      const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: t?.roles, departments: t?.departments }), error: t ? "" : "Штат не получен: роли не показаны" })}`;
+      return respond(shell({ title: `${b.title} · доступы`, body, current: "/admin/dashboard/", msg: url.searchParams.get("msg") || "", head: `<style>${KANBAN_CSS}${ACCESS_CSS}</style>` }), "html");
     }
     // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
     const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
