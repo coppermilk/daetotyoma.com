@@ -28,6 +28,7 @@ import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
+import { handlePostReviews } from "./postreview.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
@@ -783,6 +784,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
+  // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
+  if (parts[1] === "post-reviews" && parts.length === 2) return handlePostReviews(request, env);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
   if (parts[1] === "team") return handleTeam(request, env, url, parts);
   // Вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт под паролем) — oauth.mjs
