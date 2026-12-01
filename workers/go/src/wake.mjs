@@ -18,6 +18,11 @@
 // пришедших одновременно, уходит один (claim). Ответ в треде, где роли нечего решать, — копилка до её следующего запуска (hold). Что не отправлено сразу, записывается как
 // «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
 // будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
+//
+// Без простоя (№357, слова Тёмы 01.12.2026: «пускай работает 24/7»): пока у роли есть делаемая задача (workable), будильник будит её
+// снова сразу после конца запуска — памятка (команда memo, последний шаг запуска) ставит событие «queue» (wakeAfterRun), а обход
+// дожимает роль, которая закончила запуск без памятки. Тихие часы и потолки для агентов снимает флаг WAKE_NONSTOP — и только вместе
+// со стопом по лимиту плана (№345): пока стопа в коде нет (LIMIT_STOP.ready), флаг ничего не меняет.
 import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
@@ -53,6 +58,11 @@ export const POLICY = {
 };
 /** Пауза между запусками роли этого вида (POLICY.cooldownMs — единственное место чисел). */
 export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cooldownMs.default;
+/** Стоп по лимиту плана (№345, senior-dev): PR стопа ставит ready = true в том же коммите, что и саму проверку. До этого
+ *  WAKE_NONSTOP не снимает ни тихих часов, ни потолков — «без стопа не включать» держит код, а не память деплоящего. */
+export const LIMIT_STOP = { ready: false };
+/** Тихие часы и потолки для агентов сняты: флаг WAKE_NONSTOP включён и стоп по лимиту в коде есть. */
+export const nonstop = (env) => LIMIT_STOP.ready === true && /^(1|true|yes|on)$/i.test(String(env?.WAKE_NONSTOP ?? ""));
 const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение: «для-analyst»
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
@@ -120,6 +130,32 @@ export const readAt = (role) => (role?.read_until ? Date.parse(role.read_until) 
 
 /** Задача ещё не началась: у неё есть начало работы (start) позже сегодняшнего дня по Вене. */
 export const notStarted = (t, today) => t?.kind === "task" && !!t.start && t.start > today;
+
+/** Задачи, по которым роль ждёт других (№357): id задач, в треде которых (ответы на доске — в один уровень, к корню: тред задачи —
+ *  её parent_id или она сама) есть открытая (open или doing) задача, которую поставил исполнитель этой задачи кому-то другому — Тёме
+ *  (секрет, доступ, решение: регламент велит ставить ему задачу) или роли, на которую он разложил работу. Отдельной пометки «жду» нет:
+ *  ожидание видно по самой доске. Две свои задачи в одном треде ждут вместе. */
+export function waitingOnOthers(tasks) {
+  const threadOf = (t) => t.parent_id || t.id;
+  const asks = new Set(); // «тред|кто поставил» у открытых задач, поставленных другому
+  for (const t of tasks || []) if (t && (t.status === "open" || t.status === "doing") && t.role && t.assignee && t.role !== t.assignee) asks.add(`${threadOf(t)}|${t.role}`);
+  const out = new Set();
+  for (const t of tasks || []) if (t?.assignee && asks.has(`${threadOf(t)}|${t.assignee}`)) out.add(t.id);
+  return out;
+}
+/** Делаемые задачи роли (№357): её, open или doing, начало работы не позже сегодня по Вене, не ждут Тёму или другую роль (waitingOnOthers). Срочные первыми, потом по сроку. */
+export function workable(role, tasks, today, waiting = waitingOnOthers(tasks)) {
+  const lvl = (t) => (t.level === "urgent" ? 0 : t.level === "week" ? 1 : t.level === "someday" ? 3 : 2);
+  return (tasks || [])
+    .filter((t) => t?.assignee === role && (t.status === "open" || t.status === "doing") && (t.kind ?? "task") === "task" && !(t.start && t.start > today) && !waiting.has(t.id))
+    .sort((a, b) => lvl(a) - lvl(b) || String(a.due || "9999").localeCompare(String(b.due || "9999")) || a.id - b.id);
+}
+/** Событие «в очереди есть делаемая задача» на первую из них, или null. afterRun — запуск только что кончился (памятка). */
+export function queueEvent(role, tasks, today, afterRun = false) {
+  const t = workable(role, tasks, today)[0];
+  if (!t) return null;
+  return { role, event: "queue", note: t.id, ...(t.task_no ? { no: t.task_no } : {}), from: null, urgent: t.level === "urgent", ...(afterRun ? { afterRun: true } : {}) };
+}
 
 /** Событие доски → кого будить. ev: { action: create | status | plan, note (после записи), root (корень треда для ответа), actor (id роли),
  *  prev (прежний статус), today (день по Вене, для начала работы) }. Автора действия не будят. Возвращает [{ role, event, note, from, urgent, hold? }], без повторов.
@@ -290,24 +326,28 @@ async function wakeRole(env, role, evs, o) {
   // сайта на следующий вызов идущей сессии (inflight; Pages — /api/board/ask/seen). Не откликнулась за ASK.deliverMs — спросивший
   // будит её заново с force (ask.mjs → nudgeAsk): значит, сессия уже закончилась.
   const live = due.some((e) => e.live), force = due.some((e) => e.force);
+  // Конец запуска (памятка, №357): роль только что закончила — пауза, «сигнал не взят» и «на связи» не про неё; claim — как у вопроса на лету
+  const afterRun = due.some((e) => e.afterRun), quick = live || afterRun, open = nonstop(env);
   if (!manual) {
-    if (!due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
-    if (!live && last && now - last < pause) return defer("пауза между запусками");
+    if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
+    if (!quick && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
-    if (!live && last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
-    if (seen && now - seen < POLICY.runningMs && !force) {
+    if (!quick && last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
+    if (seen && now - seen < POLICY.runningMs && !force && !afterRun) {
       if (!live) return defer("роль сейчас на связи");
       const ask = due.find((e) => e.live);
       await keep(due.filter((e) => !e.live), "отложено: роль на связи");
       await store.record({ role, event: ask.event, note_id: ask.note ?? null, at: now, state: "inflight", detail: "роль сейчас работает: вопрос покажут в ответе сайта её идущей сессии" });
       return { role, state: "inflight", detail: "роль сейчас работает — вопрос покажут её идущей сессии" };
     }
-    if ((await store.sentSince(role, now - HOUR)) >= POLICY.perRoleHour) return defer("потолок роли в час");
-    if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
-    if ((await store.globalSince(now - HOUR)) >= POLICY.globalHour) return defer("общий потолок в час");
+    if (!open) {
+      if ((await store.sentSince(role, now - HOUR)) >= POLICY.perRoleHour) return defer("потолок роли в час");
+      if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
+      if ((await store.globalSince(now - HOUR)) >= POLICY.globalHour) return defer("общий потолок в час");
+    }
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
-  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - (live ? POLICY.liveDedupMs : pause));
+  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - (quick ? POLICY.liveDedupMs : pause));
   if (!id) return defer("пауза между запусками: параллельный сигнал уже ушёл");
   if (dry) return { role, state: "dry", detail: summary };
   try {
@@ -367,6 +407,19 @@ export function wakeAfter(ctx, env, info) {
   })().catch(() => {}));
 }
 
+/** Задачи доски для workable: свои роли и их подзадачи в тредах (обход читает те же колонки). */
+const TASKS_SQL = "SELECT id, parent_id, role, assignee, status, due, start, level, created_at, updated_at, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL";
+
+/** Роль записала памятку — последний шаг запуска (№357): есть делаемая задача — будим снова сразу, пустая очередь — нет. Ответ не ждёт. */
+export function wakeAfterRun(ctx, env, roleId, o = {}) {
+  if (!ctx?.waitUntil || !roleId || !wakeEnabled(env)) return;
+  ctx.waitUntil((async () => {
+    const tasks = o.tasks || (await env.DB.prepare(`${TASKS_SQL} AND status IN ('open','doing')`).all()).results;
+    const e = queueEvent(roleId, tasks, viennaDate(o.now ?? Date.now()), true);
+    if (e) await dispatch(env, [e], o);
+  })().catch(() => {}));
+}
+
 // ---------- почасовой обход ----------
 
 /** Раз в 15 минут (cron воркера): наступило начало работы, просроченное, сданное без приёмки, застрявшее — и дожим отложенного.
@@ -376,7 +429,7 @@ export async function sweep(env, o = {}) {
     if (!wakeEnabled(env) && !o.force) return [];
     const now = o.now ?? Date.now(), store = o.store || d1Store(env);
     const roles = o.roles || (await listRoles(env)), byId = new Map(roles.map((r) => [r.id, r]));
-    const tasks = o.tasks || (await env.DB.prepare("SELECT id, role, assignee, status, due, start, level, created_at, updated_at, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL AND status IN ('open','doing','rejected','done')").all()).results;
+    const tasks = o.tasks || (await env.DB.prepare(`${TASKS_SQL} AND status IN ('open','doing','rejected','done')`).all()).results;
     const today = viennaDate(now), found = [];
     for (const t of tasks) {
       const idle = now - Date.parse(t.updated_at), urgent = t.level === "urgent";
@@ -401,6 +454,16 @@ export async function sweep(env, o = {}) {
     const pending = await store.pendingSince(now - 2 * DAY), sent = await store.lastSentAll(now - 2 * DAY);
     // …и не прочитала сама после того, как его отложили (read_until): иначе запуск пустой (№252)
     for (const [role, t] of pending) if (!(sent.get(role) > t) && !(readAt(byId.get(role)) >= t) && !events.some((e) => e.role === role)) events.push({ role, event: "deferred", note: null, from: null, urgent: false });
+    // без простоя (№357): роль взяла прошлый сигнал, запуск кончился (по токену не ходит дольше runningMs), а делаемая задача осталась —
+    // будим снова (памятку могла не записать: упала, кончились ходы). Не взяла сигнал или ни разу не будили — не будим: сломанную рутину не долбим.
+    const waiting = waitingOnOthers(tasks);
+    for (const r of roles) {
+      if (!canWake(r) || events.some((e) => e.role === r.id)) continue;
+      const seen = r.last_seen_at ? Date.parse(r.last_seen_at) || 0 : 0, last = sent.get(r.id) || (await store.lastSent(r.id));
+      if (!last || seen <= last || now - seen < POLICY.runningMs) continue;
+      const t = workable(r.id, tasks, today, waiting)[0];
+      if (t) events.push({ role: r.id, event: "queue", note: t.id, ...(t.task_no ? { no: t.task_no } : {}), from: null, urgent: t.level === "urgent" });
+    }
     await store.prune(now - POLICY.keepMs);
     return await dispatch(env, events, { ...o, store, roles, byId, now });
   } catch (err) { return [{ state: "error", detail: String(err?.message || err).slice(0, 120) }]; }
@@ -422,7 +485,7 @@ export async function handleWake(request, env, url, parts) {
   const store = d1Store(env);
   if (parts.length === 2 && request.method === "GET") {
     const roles = await listRoles(env), rows = await store.recent(300);
-    return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), policy: POLICY, ...wakeStatus(wakeConfig(env, roles), rows, tokensFile(env, routineMap(roles))), recent: rows.slice(0, 50) });
+    return json({ dry: isDry(env), quiet: String(env.WAKE_QUIET ?? "23-7"), nonstop: nonstop(env), limit_stop: LIMIT_STOP.ready, policy: POLICY, ...wakeStatus(wakeConfig(env, roles), rows, tokensFile(env, routineMap(roles))), recent: rows.slice(0, 50) });
   }
   // последние запуски роли для её карточки в «Штате» (runs.mjs): GET /api/wake/runs?role=<id>
   if (parts.length === 3 && parts[2] === "runs" && request.method === "GET") {
