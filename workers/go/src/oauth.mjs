@@ -4,13 +4,14 @@
 //
 // Кто стоит за подключением (principal): admin — Тёма-владелец (все команды, подпись «админ»), иначе id роли из team_roles
 // (права роли; пауза — только чтение; увольнение гасит подключение сразу). Токены — только хешем SHA-256, как токены ролей.
-// Владельческое подключение помнит отпечаток пароля админки: сменил DASHBOARD_PASSWORD — все входы владельца погасли.
+// Владельческое подключение помнит отпечаток пароля админки (PBKDF2 с солью — id подключения): сменил DASHBOARD_PASSWORD — все
+// входы владельца погасли. От имени роли входят только агенты (AGENT_KINDS): human и owner-по-роли — отказ.
 // refresh-токен меняется при каждом обновлении; предыдущий, пришедший позже двух минут, гасит подключение целиком (утечка).
 // Подробно — docs/MCP.md («Доступ»), workers/go/README.md («OAuth для MCP»).
 
 import { tokenHash, getRole } from "./team.mjs";
 import {
-  SCOPE, CODE_TTL_MS, ACCESS_TTL_MS, REFRESH_TTL_MS, VERIFIER_RE, CHALLENGE_RE,
+  SCOPE, AGENT_KINDS, CODE_TTL_MS, ACCESS_TTL_MS, REFRESH_TTL_MS, VERIFIER_RE, CHALLENGE_RE,
   redirectAllowed, redirectHost, randomToken, s256,
 } from "../../../shared/oauth.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
@@ -40,8 +41,32 @@ const line = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").
 const err = (status, error, error_description) => ({ status, body: { error, error_description } });
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
 
-/** Отпечаток пароля админки для владельческих подключений: смена пароля их гасит. Без пароля — null (вход владельца невозможен). */
-export const ownerPw = async (env) => (env.DASHBOARD_PASSWORD ? tokenHash(`oauth:${env.DASHBOARD_PASSWORD}`) : null);
+const OWNER_PW_PREFIX = "p1:";
+const OWNER_PW_ITERATIONS = 100_000; // предел PBKDF2 в Workers; считается раз в минуту на подключение (кэш whois на сайте)
+
+/**
+ * Отпечаток пароля админки для владельческого подключения: смена пароля его гасит. PBKDF2-SHA256 с солью — id подключения, чтобы
+ * утечка D1 не давала перебирать пароль одним проходом по всем строкам. Без пароля — null (вход владельца невозможен).
+ */
+export async function ownerPw(env, grantId) {
+  if (!env.DASHBOARD_PASSWORD) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(env.DASHBOARD_PASSWORD), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(`oauth-owner:${grantId}`), iterations: OWNER_PW_ITERATIONS }, key, 256);
+  return OWNER_PW_PREFIX + Array.from(new Uint8Array(bits), (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Пароль владельца не менялся с входа? Строки до 01.12.2026 хранят несолёный SHA-256("oauth:"+пароль): совпал — переписываем
+ * солёным на месте, чтобы живые подключения не гасли молча. Ветку убрать, когда в базе не останется строк без OWNER_PW_PREFIX.
+ */
+async function ownerPwOk(env, g) {
+  if (!env.DASHBOARD_PASSWORD || !g.pw) return false;
+  if (g.pw.startsWith(OWNER_PW_PREFIX)) return g.pw === (await ownerPw(env, g.id));
+  if (g.pw !== (await tokenHash(`oauth:${env.DASHBOARD_PASSWORD}`))) return false;
+  await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2").bind(await ownerPw(env, g.id), g.id).run();
+  return true;
+}
 
 // ---------- клиенты ----------
 
@@ -51,7 +76,7 @@ export async function register(env, meta, { now = Date.now() } = {}) {
   const uris = meta.redirect_uris;
   if (!Array.isArray(uris) || !uris.length || uris.length > 10 || uris.some((u) => typeof u !== "string")) return err(400, "invalid_redirect_uri", "redirect_uris — от одного до десяти адресов");
   const bad = uris.filter((u) => !redirectAllowed(u));
-  if (bad.length) return err(400, "invalid_redirect_uri", `Адрес возврата не в списке разрешённых (claude.ai, claude.com, chatgpt.com, vscode.dev, loopback, cursor://): ${line(bad[0], 120)}. Добавить клиента — PR в shared/oauth.mjs`);
+  if (bad.length) return err(400, "invalid_redirect_uri", `Адрес возврата не в списке разрешённых (колбэки claude.ai, claude.com, chatgpt.com, vscode.dev, loopback, cursor://): ${line(bad[0], 120)}. Добавить клиента — PR в shared/oauth.mjs`);
   const method = meta.token_endpoint_auth_method ?? "client_secret_basic"; // умолчание RFC 7591
   if (!AUTH_METHODS.includes(method)) return err(400, "invalid_client_metadata", `token_endpoint_auth_method: ${AUTH_METHODS.join(", ")}`);
   const grants = meta.grant_types ?? ["authorization_code"];
@@ -171,11 +196,11 @@ async function clientAuth(env, clientId, secret, opts) {
 
 // ---------- кто стоит за подключением ----------
 
-/** Роль, от имени которой можно подключиться: нанята (active) или на паузе (paused — только чтение). Владелец — admin. */
+/** Роль, от имени которой можно подключиться: агент (AGENT_KINDS), нанят (active) или на паузе (paused — только чтение). Владелец — admin. */
 async function principalOk(env, principal) {
   if (principal === OWNER_ID) return { id: OWNER_ID, owner: true };
   const role = await getRole(env, String(principal || "").toLowerCase());
-  if (!role || role.kind === "owner" || !["active", "paused"].includes(role.state)) return null;
+  if (!role || !AGENT_KINDS.includes(role.kind) || !["active", "paused"].includes(role.state)) return null;
   return { id: role.id, owner: false, role };
 }
 
@@ -231,7 +256,7 @@ async function exchange(env, input, opts) {
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO oauth_grants (id, client_id, client_name, redirect_host, principal, resource, access_hash, access_expires, refresh_hash, refresh_expires, refreshed_at, pw, created_at, last_used_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?11, ?11)`)
-      .bind(id, code.client_id, auth.client.name, redirectHost(code.redirect_uri), who.id, code.resource, await tokenHash(access), now + ACCESS_TTL_MS, await tokenHash(refreshTok), now + REFRESH_TTL_MS, now, who.owner ? await ownerPw(env) : null),
+      .bind(id, code.client_id, auth.client.name, redirectHost(code.redirect_uri), who.id, code.resource, await tokenHash(access), now + ACCESS_TTL_MS, await tokenHash(refreshTok), now + REFRESH_TTL_MS, now, who.owner ? await ownerPw(env, id) : null),
     env.DB.prepare("UPDATE oauth_codes SET grant_id = ?1 WHERE hash = ?2").bind(id, code.hash),
     env.DB.prepare("UPDATE oauth_clients SET last_used_at = ?1 WHERE id = ?2").bind(now, code.client_id),
   ]);
@@ -242,8 +267,7 @@ async function exchange(env, input, opts) {
 async function stillValid(env, g, now) {
   if (g.revoked_at) return false;
   if (g.principal === OWNER_ID) {
-    const pw = await ownerPw(env);
-    if (!pw || pw !== g.pw) { await revokeGrant(env, g.id, { now }); return false; }
+    if (!(await ownerPwOk(env, g))) { await revokeGrant(env, g.id, { now }); return false; }
     return true;
   }
   if (!(await principalOk(env, g.principal))) { await revokeGrant(env, g.id, { now }); return false; }
@@ -304,9 +328,9 @@ export async function revokeToken(env, tok, { now = Date.now() } = {}) {
   return { status: 200, body: {} };
 }
 
-/** Погасить подключение: строка с хешами остаётся 30 дней — для списка в «Штате» и чтобы погасший токен узнавался (401, не перебор). */
+/** Погасить подключение (отпечаток пароля стирается сразу): строка с хешами остаётся 30 дней — для списка в «Штате» и чтобы погасший токен узнавался (401, не перебор). */
 export async function revokeGrant(env, id, { now = Date.now() } = {}) {
-  const r = await env.DB.prepare("UPDATE oauth_grants SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL").bind(now, String(id)).run();
+  const r = await env.DB.prepare("UPDATE oauth_grants SET revoked_at = ?1, pw = NULL WHERE id = ?2 AND revoked_at IS NULL").bind(now, String(id)).run();
   return r.meta?.changes === 1;
 }
 
@@ -322,15 +346,22 @@ export async function listGrants(env, { principal = null, now = Date.now() } = {
   }));
 }
 
-/** Уборка в 02:30: просроченные коды; отозванные и истёкшие подключения старше 30 дней; клиенты без подключений старше 30 дней. */
+/**
+ * Уборка в 02:30: просроченные коды; отозванные и истёкшие подключения старше 30 дней; клиенты без подключений старше 30 дней.
+ * Заодно — отпечатки пароля старого вида (несолёный SHA-256): у погашенных стираются, живые переписываются солёными или гаснут.
+ */
 export async function purgeOAuth(env, { now = Date.now() } = {}) {
   const old = now - KEEP_MS;
   await env.DB.batch([
+    env.DB.prepare("UPDATE oauth_grants /* scan: подключений единицы */ SET pw = NULL WHERE revoked_at IS NOT NULL AND pw IS NOT NULL"),
     env.DB.prepare("DELETE FROM oauth_codes WHERE expires_at < ?1").bind(now - 86_400_000),
     env.DB.prepare("DELETE FROM oauth_grants /* scan: подключений единицы */ WHERE (revoked_at IS NOT NULL AND revoked_at < ?1) OR refresh_expires < ?1").bind(old),
     env.DB.prepare(`DELETE FROM oauth_clients /* scan: не больше MAX_DCR_CLIENTS строк и кэш CIMD */ WHERE COALESCE(last_used_at, created_at) < ?1
       AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = oauth_clients.id)`).bind(old),
   ]);
+  const legacy = (await env.DB.prepare(`SELECT id, pw FROM oauth_grants /* scan: подключений единицы */ WHERE principal = ?1 AND revoked_at IS NULL
+    AND pw IS NOT NULL AND pw NOT LIKE '${OWNER_PW_PREFIX}%'`).bind(OWNER_ID).all()).results || [];
+  for (const g of legacy) if (!(await ownerPwOk(env, g))) await revokeGrant(env, g.id, { now });
 }
 
 // ---------- HTTP: /api/oauth/* (под паролем админки, зовёт только сайт) ----------

@@ -370,6 +370,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   - `oauth_codes` — коды входа: хеш, клиент, адрес возврата, `challenge` PKCE, `resource`, `principal`, срок 5 минут, `used`;
   - `oauth_grants` — подключения: `principal` (`admin` — Тёма-владелец, иначе id роли), `resource`, хеши access- и refresh-токена
     и их сроки (час и 90 дней от последнего обновления), предыдущий refresh, `pw` у владельца, `revoked_at`.
+    `pw` — отпечаток пароля админки: PBKDF2-SHA256 с солью по id подключения (`p1:…`), у погашенного стирается. Строки старого
+    вида (несолёный SHA-256) переписываются при первом whois или уборкой в 02:30.
 
   Токены и секреты клиентов — только SHA-256, как токены ролей; IP и User-Agent не хранятся.
 - `POST /api/oauth/register` (метаданные RFC 7591) → `201` с `client_id` (`dtcl_…`).
@@ -382,7 +384,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   - `client_id` — адрес https с путём (CIMD, не своя зона): документ скачивается за 5 секунд, без редиректов, тело обрывается на 16 КБ,
     только публичный клиент. Его `client_id` должен совпасть с адресом. Проверка в базу не пишет — пишет `/api/oauth/code`.
 - `POST /api/oauth/code { client_id, redirect_uri, code_challenge, code_challenge_method: "S256", resource, principal }` → `{ code }`.
-  Пароль проверил сайт. `principal` — `admin` или роль `active`/`paused`.
+  Пароль проверил сайт. `principal` — `admin` или роль-агент (ceo, lead, worker, controller) `active`/`paused`; human — отказ.
 - `POST /api/oauth/token { grant_type, code, code_verifier, redirect_uri, refresh_token, client_id, client_secret, resource }` —
   тело и статус RFC 6749.
   - Код одноразовый; его повтор гасит выданное по нему подключение.
@@ -392,7 +394,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   - `401 { error: "expired" | "revoked" }` — токен наш, но погас. Сайт не считает это перебором;
   - `404` — не наш токен или чужой `resource`.
 
-  Подключение гаснет, если роль уволена или вне штата, а у владельца — если сменился `DASHBOARD_PASSWORD`.
+  Подключение гаснет, если роль уволена, вне штата или больше не агент, а у владельца — если сменился `DASHBOARD_PASSWORD`.
 - `POST /api/oauth/revoke { token }` — отозвать по access или refresh (RFC 7009).
 - `GET /api/oauth/grants[?principal=]` — подключения для «Штата»: живые сверху, отозванные видны 30 дней.
 - `POST /api/oauth/grants/<id>/revoke` — отключить.

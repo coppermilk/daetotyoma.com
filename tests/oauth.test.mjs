@@ -7,6 +7,7 @@ import {
   register, resolveClient, checkRedirect, issueCode, token, whoisAccess, revokeToken, revokeGrant, listGrants, purgeOAuth, handleOAuth,
   MAX_DCR_CLIENTS, KEEP_MS, REUSE_GRACE_MS, OWNER_ID,
 } from '../workers/go/src/oauth.mjs';
+import { tokenHash } from '../workers/go/src/team.mjs';
 import { redirectAllowed, canonicalResource, endpoints, authServerMetadata, resourceMetadata, s256, CODE_TTL_MS, ACCESS_TTL_MS } from '../shared/oauth.mjs';
 
 const ORIGIN = 'https://daetotyoma.com';
@@ -42,6 +43,11 @@ test('адреса возврата: только claude.ai, claude.com, chatgpt
     'http://localhost:6274/oauth/callback', 'http://127.0.0.1:53412/callback', 'http://[::1]:9000/cb', 'cursor://anysphere.cursor-retrieval/oauth/user-daetotyoma/callback']) assert.ok(redirectAllowed(ok), ok);
   for (const bad of ['https://evil.example/cb', 'http://claude.ai/cb', 'https://claude.ai.evil.example/cb', 'https://claude.ai:8443/cb', 'https://user:pw@claude.ai/cb',
     'https://claude.ai/cb#frag', 'javascript:alert(1)', 'http://192.168.1.2/cb', '', 'not a url']) assert.ok(!redirectAllowed(bad), bad);
+});
+
+test('адреса возврата https — только точные колбэки: другой путь, запрос или слеш на том же хосте — отказ', () => {
+  for (const bad of ['https://claude.ai/', 'https://claude.ai/chat/phish', 'https://claude.ai/api/mcp/auth_callback/', 'https://claude.ai/api/mcp/auth_callback?next=x',
+    'https://claude.ai/API/mcp/auth_callback', 'https://chatgpt.com/cb', 'https://vscode.dev/redirect/x', 'https://claude.com/api/mcp/other']) assert.ok(!redirectAllowed(bad), bad);
 });
 
 test('resource: адрес MCP этого сайта в любом написании; чужой — null; нет — адрес MCP', () => {
@@ -115,14 +121,14 @@ test('клиент по адресу (CIMD): документ скачивает
   for (const bad of ['http://app.example/c.json', 'https://127.0.0.1/c.json', 'https://localhost/c.json', 'https://app.example/']) assert.ok((await resolveClient(env, bad, { fetcher: never })).error, bad);
 });
 
-test('код: нужен PKCE S256; роль — нанятая или на паузе; уволенная, «в плане» и выдуманная — отказ', async () => {
+test('код: нужен PKCE S256; роль — агент, нанятый или на паузе; уволенная, «в плане», человек и выдуманная — отказ', async () => {
   const env = await setup();
   const c = await client(env);
   const base = { client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE };
   assert.equal((await issueCode(env, { ...base, principal: OWNER_ID })).status, 200);
   assert.equal((await issueCode(env, { ...base, principal: 'site-lead' })).status, 200);
   assert.equal((await issueCode(env, { ...base, principal: 'designer' })).status, 200);
-  for (const p of ['old', 'plan', 'nobody', 'mail']) assert.equal((await issueCode(env, { ...base, principal: p })).status, p === 'mail' ? 200 : 400, p);
+  for (const p of ['old', 'plan', 'nobody', 'mail']) assert.equal((await issueCode(env, { ...base, principal: p })).status, 400, p);
   assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, code_challenge_method: 'plain' })).status, 400);
   assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, code_challenge: 'short' })).status, 400);
   assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, redirect_uri: 'https://evil.example/cb' })).status, 400);
@@ -288,4 +294,58 @@ test('CIMD: свой домен не скачивается, статус чуж
   const r = await resolveClient(env, 'https://app.example/c.json', { fetcher: async () => new Response('', { status: 403 }) });
   assert.ok(r.error);
   assert.doesNotMatch(r.error, /403/);
+});
+
+const pwOf = async (env, id) => (await env.DB.prepare('SELECT pw FROM oauth_grants WHERE id = ?1').bind(id).first())?.pw;
+const legacyPw = async (password) => tokenHash(`oauth:${password}`);
+
+test('отпечаток пароля владельца: PBKDF2 с солью по id подключения — у двух входов разный и не равен несолёному SHA-256', async () => {
+  const env = await setup();
+  await login(env); await login(env);
+  const rows = (await env.DB.prepare("SELECT id, pw FROM oauth_grants WHERE principal = 'admin'").all()).results;
+  assert.equal(rows.length, 2);
+  for (const r of rows) assert.match(r.pw, /^p1:[0-9a-f]{64}$/, r.id);
+  assert.notEqual(rows[0].pw, rows[1].pw, 'соль — id подключения');
+  const legacy = await legacyPw(env.DASHBOARD_PASSWORD);
+  assert.ok(!rows.some((r) => r.pw.includes(legacy)), 'несолёного SHA-256 нет');
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND principal != 'admin'").first()).n, 0, 'у ролей отпечатка нет');
+});
+
+test('отпечаток старого вида: живое подключение не гаснет, а переписывается солёным; при другом пароле — гаснет', async () => {
+  const env = await setup();
+  const now = Date.now();
+  const a = await login(env, { now });
+  const ga = (await listGrants(env))[0].id;
+  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1 WHERE id = ?2').bind(await legacyPw('pw-1'), ga).run();
+  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, 'старый отпечаток с верным паролем пускает');
+  assert.match(await pwOf(env, ga), /^p1:/, 'и сразу переписан солёным');
+  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, 'после пересчёта пускает');
+  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1 WHERE id = ?2').bind(await legacyPw('pw-0'), ga).run();
+  assert.deepEqual((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).body, { error: 'revoked' }, 'отпечаток старого пароля гасит');
+  assert.equal(await pwOf(env, ga), null, 'у погашенного отпечаток стёрт');
+});
+
+test('уборка переписывает отпечатки старого вида у неиспользуемых входов владельца и стирает их у погашенных', async () => {
+  const env = await setup();
+  const now = Date.now();
+  await login(env, { now }); await login(env, { now }); await login(env, { now });
+  const ids = (await env.DB.prepare("SELECT id FROM oauth_grants ORDER BY id").all()).results.map((r) => r.id);
+  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1').bind(await legacyPw('pw-1')).run();
+  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1 WHERE id = ?2').bind(await legacyPw('pw-0'), ids[1]).run();
+  await env.DB.prepare('UPDATE oauth_grants SET revoked_at = ?1 WHERE id = ?2').bind(now, ids[2]).run();
+  await purgeOAuth(env, { now });
+  const rows = Object.fromEntries((await env.DB.prepare('SELECT id, pw, revoked_at FROM oauth_grants').all()).results.map((r) => [r.id, r]));
+  assert.match(rows[ids[0]].pw, /^p1:/, 'живой с верным паролем — переписан');
+  assert.deepEqual([rows[ids[1]].pw, Boolean(rows[ids[1]].revoked_at)], [null, true], 'со старым паролем — погашен');
+  assert.equal(rows[ids[2]].pw, null, 'у погашенного — стёрт');
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND pw NOT LIKE 'p1:%'").first()).n, 0);
+});
+
+test('роль, ставшая человеком, теряет вход OAuth: whois — revoked, refresh — отказ', async () => {
+  const env = await setup();
+  const now = Date.now();
+  const lead = await login(env, { principal: 'site-lead', now });
+  await env.DB.prepare("UPDATE team_roles SET kind = 'human' WHERE id = 'site-lead'").run();
+  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body, { error: 'revoked' });
+  assert.equal((await token(env, { grant_type: 'refresh_token', refresh_token: lead.t.refresh_token, client_id: lead.c.client_id }, { now })).status, 400);
 });

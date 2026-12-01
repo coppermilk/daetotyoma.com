@@ -4,13 +4,12 @@
 // на экране входа он выбирает, от чьего имени работает клиент: сам (владелец, все команды) или нанятая роль (её права).
 // Подробно — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
 import { CSS, esc, safeEqual, throttle, foreignForm, text, call, goUrl, LOCK_ERROR } from "./html.mjs";
-import { endpoints, canonicalResource, resourceMetadata, authServerMetadata, CHALLENGE_RE } from "../../shared/oauth.mjs";
+import { endpoints, canonicalResource, resourceMetadata, authServerMetadata, CHALLENGE_RE, AGENT_KINDS } from "../../shared/oauth.mjs";
 import { overRate } from "../../shared/rate.mjs";
 
 export const REGISTER_PER_MINUTE = 10;
 export const AUTHORIZE_PER_MINUTE = 30; // экран входа открыт без пароля и для CIMD качает чужой адрес: частоту держим до похода в воркер
 const OWNER = "admin";
-const AGENT_KINDS = ["ceo", "lead", "worker", "controller"]; // на экране входа — роли агентов; владелец — отдельной строкой «я сам»
 const KIND_NAMES = { ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version", "Access-Control-Max-Age": "86400" };
