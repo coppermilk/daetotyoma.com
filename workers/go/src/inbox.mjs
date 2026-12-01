@@ -28,6 +28,10 @@ export const INBOX_KINDS = {
     about: "комментарии под последними постами канала (юзербот minion2, outbox/tg-comments.json): discussion — есть ли у канала чат обсуждения, posts — id поста → число комментариев",
     history: 50, clean: tgComments,
   },
+  "post-drafts": {
+    about: "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
+    history: 50, clean: postDrafts,
+  },
 };
 export const SENDERS = ["machine", "ifttt"];
 export const VIDEO_NETWORKS = ["tiktok", "youtube", "instagram"];
@@ -55,6 +59,31 @@ function tgComments(body) {
   const bad = posts.find(([id, n]) => !/^[1-9]\d{0,9}$/.test(id) || !Number.isSafeInteger(n) || n < 0);
   if (bad) return { error: `body.posts: ${bad[0]} → ${JSON.stringify(bad[1])}: ключ — id поста, значение — целое ≥ 0` };
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), discussion: body.discussion, posts: Object.fromEntries(posts) } };
+}
+
+/** Черновики автопоста: id — «<первое сообщение ролика>-<номер черновика>» (новый черновик того же ролика — новый id, старое «да»
+ *  к нему не подходит), title — название ролика, text — пост целиком, как его опубликует юзербот (без обрезки и чистки: согласуют
+ *  ровно его), links — сеть → https-адрес, thumb — обложка; published — какие черновики вышли и какими постами. */
+export const DRAFTS_MAX = 10, PUBLISHED_MAX = 20, DRAFT_TEXT_LIMIT = 4096, DRAFT_ID_RE = /^\d{1,15}-\d{1,15}$/;
+function postDrafts(body) {
+  const drafts = Array.isArray(body.drafts) ? body.drafts : null;
+  if (!drafts || drafts.length > DRAFTS_MAX) return { error: `body.drafts: список до ${DRAFTS_MAX} черновиков` };
+  const out = [], seen = new Set();
+  for (const [i, d] of drafts.entries()) {
+    const at = `body.drafts[${i}]`;
+    if (!isPlainObject(d) || !DRAFT_ID_RE.test(String(d.id ?? ""))) return { error: `${at}.id: «<id сообщения>-<номер черновика>»` };
+    if (seen.has(d.id)) return { error: `${at}.id: ${d.id} повторяется` };
+    seen.add(d.id);
+    if (typeof d.text !== "string" || !d.text.trim() || d.text.length > DRAFT_TEXT_LIMIT) return { error: `${at}.text: текст поста, до ${DRAFT_TEXT_LIMIT} знаков` };
+    const links = isPlainObject(d.links) ? Object.entries(d.links) : [];
+    if (links.length > 8 || links.some(([k, u]) => !/^[a-z0-9-]{1,20}$/.test(k) || typeof u !== "string" || !/^https:\/\/\S{1,500}$/.test(u))) return { error: `${at}.links: { сеть: https-адрес }, до 8` };
+    const thumb = typeof d.thumb === "string" && /^https:\/\/\S{1,500}$/.test(d.thumb) ? d.thumb : null;
+    out.push({ id: d.id, title: line(d.title, 200), text: d.text, links: Object.fromEntries(links), thumb });
+  }
+  const published = Array.isArray(body.published) ? body.published : [];
+  if (published.length > PUBLISHED_MAX || published.some((p) => !isPlainObject(p) || !DRAFT_ID_RE.test(String(p.id ?? "")) || !Array.isArray(p.posts) || p.posts.length > 10 || !p.posts.every((n) => Number.isSafeInteger(n) && n > 0)))
+    return { error: `body.published: до ${PUBLISHED_MAX} записей { id черновика, posts: [id постов] }` };
+  return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), drafts: out, published: published.map((p) => ({ id: p.id, posts: p.posts, at: isoOrNull(p.at) })) } };
 }
 
 export const KIND_RE = /^[a-z0-9-]{1,32}$/;

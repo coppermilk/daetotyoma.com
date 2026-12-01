@@ -414,6 +414,24 @@ export const COMMANDS = [
     summary: (d) => `Принято: ${d.message.project} · ${d.message.kind} · ${d.message.size} знаков`,
   },
   {
+    name: "post_drafts", title: "Черновики автопоста", scope: "read",
+    description: "Черновики постов юзербота minion2 о новых роликах, которые ждут согласования (решение Тёмы №404: без доски). Юзербот кладёт их файлом во входящие сайта (вид post-drafts), received_at — когда файл пришёл. drafts — что ждёт сейчас: id, title, text (пост целиком — ровно его и опубликует юзербот), links, thumb и status: pending (ждёт решения), yes, no (с reason, by, at) или published (вышел, posts — id постов канала). decided — последние решения по черновикам, которых в файле уже нет. Решает post_approve.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => fromGo(await ctx.callGo("/api/post-reviews")),
+    summary: (d) => `Ждут решения: ${d.counts.pending} из ${d.counts.waiting} · файл юзербота: ${d.received_at || "ещё не приходил"}`,
+  },
+  {
+    name: "post_approve", title: "Согласовать пост", scope: "write",
+    description: "Решение по черновику автопоста из post_drafts: id черновика, verdict yes (опубликовать ровно этот текст) или no (не публиковать, reason обязателен). Решает только audience-head или Тёма; решение одно и окончательное. «Да» попадает в публичный фид /post-approvals.json вместе с текстом, юзербот публикует черновик один раз, если текст совпал знак в знак. Правка текста — «нет» с причиной: юзербот пришлёт новый черновик.",
+    input: { type: "object", required: ["id", "verdict"], properties: { id: { type: "string", description: "id черновика из post_drafts" }, verdict: { type: "string", enum: ["yes", "no"], description: "yes — публиковать, no — нет" }, reason: { type: "string", description: "Почему нет (обязательно при no), до 300 знаков" } } },
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return fail(NO_ROLE);
+      const r = await ctx.callGo("/api/post-reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), verdict: text(input.verdict), reason: input.reason, ...actorBody(ctx) }) });
+      return r.data?.review ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.review.id}: ${d.review.verdict === "yes" ? "да — юзербот опубликует" : `нет — ${d.review.reason}`}`,
+  },
+  {
     name: "tgedit", title: "Правки канала", scope: "read",
     description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Итог движок пишет на NAS, nas-update пересылает его во входящие сайта (вид ${REPORT_KIND}, команда inbox) и, пока NAS не переключён, в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
     input: { type: "object", properties: {} },
