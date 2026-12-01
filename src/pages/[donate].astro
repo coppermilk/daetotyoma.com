@@ -1,21 +1,26 @@
 ---
 // «Поддержать» (/donate/, задача №323, слова Тёмы в №276): одна кнопка на Revolut Тёмы. Адрес — data/links.json (donate.revolut)
 // через shared/site.mjs; пусто — getStaticPaths не отдаёт ни одного пути, страница не собирается и пропадает из меню (shared/pages.mjs).
-// Нажатие на кнопку — цель «Поддержать через Revolut» в маячке (workers/go/src/behavior.mjs). Тексты в [скобках] — заполнит Тёма.
+// Нажатие на кнопку — цель «Поддержать через Revolut» в маячке (workers/go/src/behavior.mjs). Вводный абзац и рукописная строка —
+// необязательные donate.intro и donate.note в data/links.json (пишет Тёма); пусто — блока нет, шаблонов в [скобках] на странице нет (AGENTS.md п.5).
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Button from '../components/Button.astro';
 import { DONATE_URL } from '../../shared/site.mjs';
 import { DONATE_PATH } from '../../shared/pages.mjs';
+import { links } from '../lib/data';
+
+const intro = (links.donate?.intro || '').trim();
+const note = (links.donate?.note || '').trim();
 
 export function getStaticPaths() {
   return DONATE_URL ? [{ params: { donate: DONATE_PATH.replace(/\//g, '') } }] : [];
 }
 ---
-<BaseLayout title="Поддержать" description="[одна фраза для поиска и превью ссылки: зачем поддержать Тёму]">
-  <PageIntro title="Поддержать" note="[рукописная строка ~тёма]">
-    [пара фраз от первого лица: на что пойдёт поддержка]
-  </PageIntro>
+<BaseLayout title="Поддержать" description="Поддержать Тёму (@da_eto_tyoma), автора комедийных скетчей из Вены, через Revolut.">
+  {intro
+    ? <PageIntro title="Поддержать" note={note}>{intro}</PageIntro>
+    : <PageIntro title="Поддержать" note={note} />}
   <div class="donate">
     <Button href={DONATE_URL} external>Поддержать через Revolut</Button>
   </div>

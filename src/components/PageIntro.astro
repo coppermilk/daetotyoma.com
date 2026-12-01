@@ -1,13 +1,13 @@
 ---
 import HandNote from './HandNote.astro';
-/** Вступление страницы: h1, абзац до 820px и рукописная приписка (см. эталон). */
-interface Props { title: string; note: string }
+/** Вступление страницы: h1, абзац до 820px и рукописная приписка (см. эталон). Нет абзаца или приписки — блока нет. */
+interface Props { title: string; note?: string }
 const { title, note } = Astro.props;
 ---
 <section class="intro">
   <h1>{title}</h1>
-  <p class="lead"><slot /></p>
-  <HandNote size={32} rotate={-2}>{note}</HandNote>
+  {Astro.slots.has('default') && <p class="lead"><slot /></p>}
+  {note && <HandNote size={32} rotate={-2}>{note}</HandNote>}
 </section>
 
 <style>

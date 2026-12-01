@@ -26,7 +26,7 @@ const SOURCE = {
   '/links/': 'src/pages/links.astro',
   '/acting/': 'src/pages/acting.astro',
   '/contact/': 'src/pages/contact.astro',
-  '/donate/': 'src/pages/[donate].astro (ссылка Revolut — data/links.json, donate.revolut)',
+  '/donate/': 'src/pages/[donate].astro (ссылка Revolut и тексты — data/links.json, donate)',
   '/privacy/': 'src/pages/privacy.astro (почта из data/links.json)',
   '/terms/': 'src/pages/terms.astro (почта из data/links.json)',
   '/impressum/': 'src/pages/impressum.astro (почта из data/links.json)',
