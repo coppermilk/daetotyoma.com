@@ -9,6 +9,7 @@
 import { listRoles, getBrief } from "./team.mjs";
 import { acceptorOf, viennaDate } from "./wake.mjs";
 import { cleanText } from "./board.mjs";
+import { isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { pendingAsks } from "./ask.mjs";
 
 export const MEMO_MAX = 1500;
@@ -43,6 +44,7 @@ export async function saveMemo(env, body, actor) {
   if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } };
   const want = String(body?.role ?? actor.id).trim().toLowerCase();
   if (want !== actor.id) return { status: 403, body: { error: `Памятку роли ${want} пишет только она сама` } };
+  if (isService(actor)) return { status: 403, body: { error: SERVICE_DENIED } };
   const text = cleanText(body?.text);
   if (chars(text) < 3) return { status: 400, body: { error: "Текст памятки — от 3 символов" } };
   if (chars(text) > MEMO_MAX) return { status: 400, body: { error: `Памятка не длиннее ${MEMO_MAX} знаков (сейчас ${chars(text)})` } };
@@ -76,6 +78,7 @@ const list = (rows, n) => ({ items: rows.slice(0, n), more: Math.max(rows.length
 export async function catchup(env, roleId, { mark = false, now = Date.now() } = {}) {
   const me = await env.DB.prepare("SELECT id, name, kind, state, read_until, catchup_at FROM team_roles WHERE id = ?").bind(roleId).first();
   if (!me) return null;
+  if (isService(me)) return { denied: SERVICE_DENIED }; // запусков у служебной учётки нет: ни очереди, ни будильника, ни брифа
   const since = me.read_until || iso(now - FIRST_LOOK_MS), sinceMs = Date.parse(since), today = viennaDate(now);
   const roles = await listRoles(env), byId = new Map(roles.map((r) => [r.id, r]));
   const tasks = (await env.DB.prepare("SELECT id, task_no, status, assignee, role, due, start, level, returns, text, updated_at FROM board_notes WHERE board = 'admin' AND kind = 'task' AND status IN ('open','doing','rejected','done') AND hidden = 0 AND archived_at IS NULL").all()).results;

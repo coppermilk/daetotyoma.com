@@ -8,7 +8,7 @@ import { av, chip, look } from "./tchip.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
 const DAYS_LABEL = { 1: "сегодня", 7: "7 дней", 30: "30 дней" };
-const KIND_LABEL = { owner: "Тёма", ceo: "ceo", lead: "руководитель", worker: "работник", controller: "проверка" };
+const KIND_LABEL = { owner: "Тёма", ceo: "ceo", lead: "руководитель", worker: "работник", controller: "проверка", service: "сервис" };
 const pad2 = (n) => String(n).padStart(2, "0");
 const hh = (h) => `${pad2(((h % 24) + 24) % 24)}:00`;
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
