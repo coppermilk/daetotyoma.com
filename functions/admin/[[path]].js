@@ -23,6 +23,7 @@ import { touchAdmin } from "../_lib/presence.mjs";
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { todayPage, setAck } from "../_lib/today.mjs";
+import { sketchPage, sketchAction } from "../_lib/video.mjs";
 import { feedsPage, logPage } from "../_lib/feeds.mjs";
 import { connectionsPage } from "../_lib/connections.mjs";
 import { growthPage } from "../_lib/growth.mjs";
@@ -101,8 +102,11 @@ export async function onRequest({ request, env, waitUntil }) {
   const ctx = context(env, request);
   const { host, social } = ctx;
 
-  // Статика сборки под /admin/ — после пароля
-  if (STATIC.test(sub)) {
+  // Страница скетча /admin/video/<id>/ — живая (функция), библиотека /admin/video/ — статика сборки ниже
+  const sketch = sub.match(/^\/video\/([A-Za-z0-9_-]{3,40})(?:\/(merge|split|unmerge))?$/);
+  if (sketch && !sketch[2] && request.method === "GET") return sketchPage({ id: sketch[1], ctx, run, url, host });
+  // Статика сборки под /admin/ — после пароля (адреса страницы скетча и её действий — не статика)
+  if (STATIC.test(sub) && !sketch) {
     const res = await env.ASSETS.fetch(request);
     const h = new Headers(res.headers);
     h.set("Cache-Control", "no-store");
@@ -122,6 +126,8 @@ export async function onRequest({ request, env, waitUntil }) {
     const foreign = foreignForm(request, url);
     if (foreign) return text(`Нажатие не принято: ${foreign}. Откройте админку по адресу ${url.origin}/admin/ и нажмите ещё раз.`, 403);
     const form = await request.formData().catch(() => null);
+    // Склейка со страницы скетча: «Склеить с…», «Разделить», «убрать решение» (команда video_merge; video.mjs)
+    if (sketch?.[2]) return back(`${href("video")}${sketch[1]}/`, await sketchAction({ id: sketch[1], what: sketch[2], form, ctx, run }));
     // «Сегодня»: принять тревогу к сведению на сутки или вернуть её (отметка вида в KV сайта, today.mjs)
     if (sub === "/today/ack" || sub === "/today/unack") return back(href("today"), await setAck(env, form?.get("key"), sub === "/today/ack"));
     const f = FORMS.find((x) => x.path === sub);
@@ -224,7 +230,7 @@ export async function onRequest({ request, env, waitUntil }) {
   if (sub === "/analytics/links") {
     const [r, st] = await Promise.all([run("links", ctx), run("links_stats", ctx, { days })]);
     // Форма «Сократить ссылку» видна всегда, даже когда воркер не ответил: тогда под ней объяснение, что не так
-    return linksList({ rows: r.ok ? r.data.links : null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, host, msg, error: r.ok ? "" : r.error });
+    return linksList({ rows: r.ok ? r.data.links : null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, host, msg, error: r.ok ? "" : r.error, newUrl: url.searchParams.get("url") || "" });
   }
   if (sub === "/analytics/links.csv") return proxy(env, `${ctx.go}/api/export.csv`, "clicks.csv");
   const csv = sub.match(new RegExp(`^/analytics/links/${NAME}\\.csv$`));

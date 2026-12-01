@@ -13,6 +13,7 @@ import { kanban, estimateMinutes, titleOf, PRIORITY_NAMES, tomorrowOf } from "./
 import { taskNo } from "./board.mjs";
 import { chip, look, guestLook } from "./tchip.mjs";
 import { networkName } from "../../shared/networks.mjs";
+import { sketchId } from "../../shared/sketch.mjs";
 
 export const ACKS_KEY = "today:acks";
 export const ACK_MS = 24 * 3_600_000;
@@ -101,7 +102,7 @@ export function shippedModel({ videos = [], autopost = null, now = Date.now() } 
   const dated = (videos || []).filter((v) => v.published).sort((a, b) => String(b.published).localeCompare(String(a.published)));
   const yearAgo = new Date(now - 365 * 86_400_000).toISOString();
   const med = median(dated.filter((v) => v.published >= yearAgo).map((v) => v.views));
-  const recent = dated.slice(0, 5).map((v) => ({ key: v.key, title: v.title, published: v.published, views: v.views, platforms: v.platforms || [], ratio: med ? v.views / med : null }));
+  const recent = dated.slice(0, 5).map((v) => ({ key: v.key, id: sketchId(v), title: v.title, published: v.published, views: v.views, platforms: v.platforms || [], ratio: med ? v.views / med : null }));
   const upcoming = (autopost?.items || []).filter((x) => (x.status === "ready" || x.status === "copying") && Date.parse(x.at) >= now).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 3)
     .map((x) => ({ id: x.id, name: x.name || x.drive_id || x.id, at: x.at, networks: x.networks || [], status: x.status }));
   return { median: med, year_count: dated.filter((v) => v.published >= yearAgo).length, recent, upcoming };
@@ -186,7 +187,7 @@ ${big(g.telegram, "переходов в Telegram", `человек за ${g.day
 export function shippedBlock(s, { error = "" } = {}) {
   if (!s) return section("shipped", "Что вышло и что выйдет", "", blockError("Скетчи", error, href("today")));
   const vs = (r) => (r == null ? "" : r >= 1 ? `<span class="up">×${(Math.round(r * 10) / 10).toString().replace(".", ",")} медианы</span>` : `<span class="${r < 0.5 ? "down" : "muted"}">${Math.round(r * 100)}% медианы</span>`);
-  const rows = s.recent.map((v) => `<li><div class="td-main"><a class="td-title" href="${href("video")}?q=${encodeURIComponent(v.title)}">${esc(v.title)}</a><div class="td-facts muted">${when(v.published, { day: "2-digit", month: "2-digit", year: "numeric" })} · ${v.platforms.map(networkName).map(esc).join(", ")}</div></div><div class="td-num"><b class="mono">${short(v.views)}</b><small>${vs(v.ratio)}</small><span class="td-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.min(100, Math.round((v.ratio ?? 0) * 50)))}%"></i></span></div></li>`).join("");
+  const rows = s.recent.map((v) => `<li><div class="td-main"><a class="td-title" href="${v.id ? `${href("video")}${encodeURIComponent(v.id)}/` : href("video")}">${esc(v.title)}</a><div class="td-facts muted">${when(v.published, { day: "2-digit", month: "2-digit", year: "numeric" })} · ${v.platforms.map(networkName).map(esc).join(", ")}</div></div><div class="td-num"><b class="mono">${short(v.views)}</b><small>${vs(v.ratio)}</small><span class="td-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.min(100, Math.round((v.ratio ?? 0) * 50)))}%"></i></span></div></li>`).join("");
   const out = s.recent.length ? `<ul class="td-list td-vids">${rows}</ul>` : empty("Скетчей в сборке нет", "Список появится после синхронизации сетей.", [href("system.data"), "Источники данных"]);
   const up = s.upcoming.length
     ? `<ul class="td-list">${s.upcoming.map((x) => `<li><div class="td-main"><b>${esc(x.name)}</b><div class="td-facts muted">${x.networks.map(networkName).map(esc).join(", ") || "сети не выбраны"}</div></div><div class="td-num"><b class="mono">${when(x.at, DMHM)}</b><small>Вена · ${x.status === "ready" ? st("в очереди", "info") : st("копируется", "warn")}</small></div></li>`).join("")}</ul>`

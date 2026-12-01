@@ -4,6 +4,7 @@
 // сборки /admin/videos.json; каждый блок получает своё сам: сбой одного не роняет страницу.
 import { esc, fmtN, page } from "./html.mjs";
 import { PAGES, SECTIONS, href, viewHref } from "./nav.mjs";
+import { sketchId } from "../../shared/sketch.mjs";
 import { empty, pageHead } from "./components.mjs";
 import { chip, look } from "./tchip.mjs";
 import { titleOf } from "./kanban.mjs";
@@ -41,7 +42,7 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
   }
   if (videos) {
     if (!videos.ok) out.push(block("Скетчи", null, failed("Скетчи", videos.error)));
-    else if (videos.rows.length) out.push(block("Скетчи", videos.rows.length, list(videos.rows.slice(0, LIMIT).map((v) => `<li><a href="${esc(href("video"))}?q=${encodeURIComponent(v.title)}"><b>${esc(v.title)}</b></a> <span class="muted">${v.published ? `${esc(String(v.published).slice(0, 10).split("-").reverse().join("."))} · ` : ""}${fmtN(v.views)} просмотров</span></li>`))));
+    else if (videos.rows.length) out.push(block("Скетчи", videos.rows.length, list(videos.rows.slice(0, LIMIT).map((v) => `<li><a href="${sketchId(v) ? `${href("video")}${encodeURIComponent(sketchId(v))}/` : href("video")}"><b>${esc(v.title)}</b></a> <span class="muted">${v.published ? `${esc(String(v.published).slice(0, 10).split("-").reverse().join("."))} · ` : ""}${fmtN(v.views)} просмотров</span></li>`))));
   }
   if (links) {
     if (!links.ok) out.push(block("Короткие ссылки", null, failed("Ссылки", links.error)));

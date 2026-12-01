@@ -32,7 +32,7 @@ const slices = (st, total) => `<div class="cols">
 <div class="card">${topTable(st.by_referrer, (k) => k, total, "Сайт-источник")}</div>
 </div>`;
 
-export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, error = "" }) {
+export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, error = "", newUrl = "" }) {
   const list = rows || [];
   const shown = q ? list.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : list;
   const auto = list.filter((r) => r.source).length;
@@ -44,7 +44,7 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, er
   const link = (n, label) => `<a href="/admin/analytics/links/?${new URLSearchParams({ ...(q ? { q } : {}), ...(days !== 30 ? { days: String(days) } : {}), page: String(n) })}">${label}</a>`;
   const pager = pages > 1 ? `<p class="pager"><span>Показаны <b>${fmtN((pg - 1) * PAGE + 1)}–${fmtN(Math.min(pg * PAGE, shown.length))}</b> из ${fmtN(shown.length)}</span>${pg > 1 ? link(pg - 1, "← назад") : ""}${Array.from({ length: pages }, (_, i) => i + 1).filter((n) => pages <= 8 || Math.abs(n - pg) <= 2 || n === 1 || n === pages).map((n) => (n === pg ? `<b>${n}</b>` : link(n, String(n)))).join("")}${pg < pages ? link(pg + 1, "дальше →") : ""}</p>` : "";
   const form = `<div class="card" id="new"><h2 class="first">Сократить ссылку</h2><form class="row" method="post" action="/admin/analytics/links">
-<label>Адрес: ролик, товар, страница, что угодно<input name="url" type="url" required placeholder="https://www.amazon.de/dp/… или https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
+<label>Адрес: ролик, товар, страница, что угодно<input name="url" type="url" required${/^https?:\/\//.test(newUrl) ? ` value="${esc(newUrl)}"` : ""} placeholder="https://www.amazon.de/dp/… или https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
 <label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="mikrofon"></label>
 <label>Заметка<input name="note" maxlength="120" placeholder="Микрофон из ролика про Снейпа"></label>
 <button type="submit">Найти или создать</button></form>

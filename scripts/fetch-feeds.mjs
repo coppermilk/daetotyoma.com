@@ -152,3 +152,22 @@ for (const platform of FEEDS) {
   }
 }
 
+// ---------- ручные решения по склейке со страницы скетча (docs/ANNOUNCE.md, «Ручные правки») ----------
+// Кнопки «Склеить с…» и «Разделить» в админке пишут решения в хранилище сайта; сайт отдаёт их открытым /merge-overrides.json.
+// Здесь они кладутся в src/data/merge-overrides.json, а склейка (src/lib/shorts.ts) складывает их с файлом репозитория
+// data/merge_overrides.json. Сайт недоступен — остаётся прошлый файл: решения не теряются из-за одной неудачной сборки.
+{
+  const file = path.join(DATA_DIR, "merge-overrides.json");
+  try {
+    const { SITE_URL } = await import("../shared/site.mjs");
+    const res = await fetch(`${SITE_URL}/merge-overrides.json`, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`сайт ответил ${res.status}`);
+    const raw = await res.json();
+    if (!Array.isArray(raw.merge) || !Array.isArray(raw.split)) throw new Error("в ответе нет merge и split");
+    await fs.writeFile(file, JSON.stringify({ fetched_at: raw.generated_at ?? null, merge: raw.merge, split: raw.split }, null, 1));
+    log(`merge-overrides: склеек ${raw.merge.length}, разделений ${raw.split.length}`);
+  } catch (err) {
+    warn(`merge-overrides: ${err.message} — оставляю прошлые решения`);
+    try { await fs.access(file); } catch { await fs.writeFile(file, JSON.stringify({ fetched_at: null, merge: [], split: [] })); }
+  }
+}

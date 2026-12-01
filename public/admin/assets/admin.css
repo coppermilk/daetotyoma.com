@@ -1085,6 +1085,33 @@ a.kb-btn{display:inline-flex;align-items:center;text-decoration:none}
 .card h2{font-size:15px;margin:0 0 6px}
 .card h3{font-size:13px;margin:10px 0 4px}
 
+/* ===== Видео: страница скетча (vd-) ===== */
+.vd-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--s3)}
+.vd-tags .chip{font-size:var(--fs-xs);padding:1px 8px}
+.vd-kpis{margin-bottom:var(--s3)}
+.vd-kpis .card{margin:0}
+.vd-tab .card{margin-top:0}
+.vd-none td{color:var(--mute)}
+.vd-tab td.wrap .short{white-space:normal;overflow-wrap:anywhere}
+.vd-text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch;line-height:1.65}
+.vd-plain{list-style:none;margin:var(--s2) 0;padding:0;display:grid;gap:6px}
+.vd-plain li{overflow-wrap:anywhere}
+.vd-inline{display:inline;margin-left:var(--s2)}
+.vd-merge{margin-top:var(--s4);scroll-margin-top:var(--s3)}
+.vd-acts{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
+.vd-do>summary{list-style:none}
+.vd-do>summary::-webkit-details-marker{display:none}
+.vd-do[open]{flex:1 1 100%}
+.vd-do[open]>summary{margin-bottom:var(--s2)}
+.vd-do form{display:grid;gap:var(--s2);justify-items:start;max-width:560px}
+.vd-do .fld{width:100%}
+@media(max-width:600px){
+  .vd-kpis{grid-template-columns:1fr 1fr}
+  .vd-kpis>:first-child{grid-column:1/-1}
+  .vd-do form{justify-items:stretch}
+  .vd-acts .btn,.vd-do button{min-height:var(--tap)}
+}
+
 /* ===== Публикации: очередь, неделя, форма (pb-) ===== */
 .pb-week{margin:var(--s3) 0 var(--s4)}
 .pb-week-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s3)}

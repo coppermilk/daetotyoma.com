@@ -156,3 +156,7 @@ export function videosByTags(tags: string[], limit = 2, playlist = 'Событи
     .slice(0, limit)
     .map((v) => toVideo(v, playlist));
 }
+
+/** Ручные решения по склейке со страницы скетча в админке (src/data/merge-overrides.json пишет шаг сборки из /merge-overrides.json
+ *  сайта); файла нет — решений нет. Складываются с data/merge_overrides.json в src/lib/shorts.ts (shared/sketch.mjs, mergeOverrides). */
+export const loadSiteOverrides = (): { merge?: string[][]; split?: string[][] } => read<{ merge?: string[][]; split?: string[][] }>('merge-overrides') ?? {};

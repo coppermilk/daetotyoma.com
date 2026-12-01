@@ -4,6 +4,7 @@
 // MCP-инструмент — два представления одной команды: роутер functions/admin/[[path]].js превращает маршрут в команду и отдаёт
 // результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
 // тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
+import { sketchId, cleanNames, changeDecision, cleanDecisions, decisionsFor } from "../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../shared/networks.mjs";
 import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
@@ -136,6 +137,10 @@ async function linkCode(source) {
   return Array.from(bytes.slice(0, 7), (b) => ALPHABET[b % 31]).join("");
 }
 const sourceOf = (platform, b) => (platform === "instagram" ? `instagram:${String(b?.url || "").match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1] ?? b?.id}` : `${platform}:${b?.id}`);
+/** Ключ KV с ручными решениями по склейке (страница скетча; открытый фид — functions/merge-overrides.json.js). */
+export const MERGE_KEY = "video:merge";
+/** Решения по склейке, принятые на сайте: { merge: [{ names, at }], split: [...] }; хранилища нет или оно молчит — пусто. */
+export async function readMerge(env) { try { return cleanDecisions((await env?.ADMIN_KV?.get(MERGE_KEY, "json")) || {}); } catch { return { merge: [], split: [] }; } }
 /** Текст ролика для строки скетча (video): запись /admin/subtitles.json — основная дорожка (реплики, сплошной текст, адреса файлов) и other — остальные дорожки; null — текста нет. */
 async function transcriptOf(ctx, row) {
   const id = row?.subtitles?.id;
@@ -545,7 +550,7 @@ export const COMMANDS = [
   },
   {
     name: "video", title: "Один скетч", scope: "read",
-    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети (в том числе id пина Pinterest) или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link). Пин, подклеенный к скетчу, — в by.pinterest с причиной (match); пин без скетча — сам пин и почему не подклеен (reason). transcript — расшифровка речи; нет её — transcript: null и no_text: true (о содержании не судят).",
+    description: "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети (в том числе id пина Pinterest) или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link); id — постоянный id скетча (адрес его страницы /admin/video/<id>/), manual — ручные решения по склейке, которые его касаются: [{ kind: merge | split, names — коды ссылок, from: file (файл репозитория) | site (страница скетча), at }]. Пин, подклеенный к скетчу, — в by.pinterest с причиной (match); пин без скетча — сам пин и почему не подклеен (reason). transcript — расшифровка речи; нет её — transcript: null и no_text: true (о содержании не судят).",
     input: { type: "object", properties: { id: { type: "string", description: "Код ссылки, id ролика или название" } }, required: ["id"] },
     run: async (ctx, { id } = {}) => {
       const j = await ctx.assets("/admin/videos.json");
@@ -556,7 +561,10 @@ export const COMMANDS = [
         const links = {};
         for (const [platform, b] of Object.entries(r.by || {})) if (b) links[platform] = `${platform}/${await linkCode(sourceOf(platform, b))}`;
         const transcript = await transcriptOf(ctx, r);
-        return ok({ ...r, links, transcript, no_text: transcript == null, ...extra });
+        // ручные решения по склейке, которые касаются копий этого скетча: из файла репозитория (в сборке) и со страницы скетча (KV сайта)
+        const site = await readMerge(ctx.env);
+        const manual = decisionsFor(Object.values(links).map((l) => l.split("/")[1]), j.merge_file || {}, site);
+        return ok({ ...r, id: sketchId(r), links, transcript, no_text: transcript == null, manual, ...extra });
       };
       for (const r of j.videos || []) {
         if (lower(r.title) === key) return withLinks(r);
@@ -734,6 +742,24 @@ export const COMMANDS = [
     description: "Ручной снимок аналитики TikTok Studio (у TikTok нет API для неё): просмотры, лайки, репосты, комментарии и просмотры профиля за 365 дней, пол, возраст и страны зрителей и подписчиков, источники трафика, дни публикаций. Дата снимка в поле source.",
     input: { type: "object", properties: {} },
     run: async (ctx) => { const j = await ctx.assets("/admin/audience.json"); return j ? ok(j) : fail("В сборке сайта нет /admin/audience.json"); },
+  },
+  {
+    name: "video_merge", title: "Склеить или разделить ролики скетча", scope: "admin",
+    description: "Только Тёма: ручное решение по склейке роликов разных сетей в один скетч (раньше — правка файла data/merge_overrides.json руками). action: merge — считать копии одним скетчем, split — никогда не клеить их друг с другом, remove — убрать такое же решение, принятое раньше; kind (для remove) — merge или split. names — коды коротких ссылок копий (n7su53s; поле links команды video, часть после «/»), не меньше двух. Решения хранятся на сайте (KV), их отдаёт открытый /merge-overrides.json, сборка складывает их с файлом репозитория; правки главнее эвристик. Применяются при следующей сборке сайта.",
+    input: { type: "object", required: ["action", "names"], properties: { action: { type: "string", enum: ["merge", "split", "remove"] }, kind: { type: "string", enum: ["merge", "split"], description: "Для remove: какое решение убрать" }, names: { type: "array", items: { type: "string" }, description: "Коды коротких ссылок копий, не меньше двух" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Склейку роликов правит только Тёма");
+      const kv = ctx.env?.ADMIN_KV;
+      if (!kv) return fail("У сайта нет привязки KV ADMIN_KV: решение негде сохранить");
+      const names = cleanNames(input.names);
+      if (names.length < 2) return fail("names: нужны коды коротких ссылок хотя бы двух копий (например n7su53s)");
+      const on = input.action !== "remove", kind = on ? input.action : input.kind;
+      if (!["merge", "split"].includes(kind)) return fail("action: merge, split или remove (с kind: merge | split)");
+      const { decisions, changed } = changeDecision(await readMerge(ctx.env), kind, names, on);
+      if (changed) await kv.put(MERGE_KEY, JSON.stringify(decisions));
+      return ok({ action: input.action, kind, names, changed, merge: decisions.merge, split: decisions.split });
+    },
+    summary: (d) => (d.changed ? `${d.action === "remove" ? "Решение убрано" : d.kind === "merge" ? "Склеено" : "Разделено"}: ${d.names.join(", ")} — применится при следующей сборке сайта` : d.action === "remove" ? "Такого решения нет" : "Такое решение уже записано"),
   },
   // ---------- автопостинг (№374, план #1546): очередь и файл — у воркера social (workers/social/src/autopost.mjs) ----------
   {
