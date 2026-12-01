@@ -50,7 +50,7 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
   const bar = (d, i) => {
     const bh = Math.round((plotH * d.n) / max);
     const x = left + i * bw + (bw > 6 ? 2 : 0.5), w = Math.max(1, bw - (bw > 6 ? 4 : 1)), y = top + plotH - bh;
-    return `<rect class="bar${d.has === false ? " none" : ""}" fill="url(#g-bar) #ff3d9a" rx="${Math.min(3, w / 2).toFixed(1)}" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${bh}"><title>${esc(titleOf ? titleOf(d) : `${labelOf(d)}: ${d.has === false ? "нет данных" : fmtN(d.n)}`)}</title></rect>${d.n && showVals ? `<text class="val" x="${(x + w / 2).toFixed(1)}" y="${y - 4}" text-anchor="middle">${fmtN(d.n)}</text>` : ""}`;
+    return `<rect class="bar${d.has === false ? " none" : ""}" fill="url(#g-bar) #8f8cff" rx="${Math.min(3, w / 2).toFixed(1)}" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${bh}"><title>${esc(titleOf ? titleOf(d) : `${labelOf(d)}: ${d.has === false ? "нет данных" : fmtN(d.n)}`)}</title></rect>${d.n && showVals ? `<text class="val" x="${(x + w / 2).toFixed(1)}" y="${y - 4}" text-anchor="middle">${fmtN(d.n)}</text>` : ""}`;
   };
   const step = Math.max(1, Math.ceil(list.length / (narrow ? 6 : 10)));
   const ticks = list.map((d, i) => (i % step === 0 || i === list.length - 1 ? `<text class="tick" x="${(left + i * bw + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle">${esc(d.tick ?? labelOf(d))}</text>` : "")).join("");
@@ -107,7 +107,7 @@ export function heat(grid) {
   if (!grid?.length) return '<p class="muted">нет данных</p>';
   const max = Math.max(1, ...grid.flat());
   const head = `<tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th>${h % 3 === 0 ? h : ""}</th>`).join("")}</tr>`;
-  const rows = grid.map((row, d) => `<tr><th>${WEEKDAYS[d]}</th>${row.map((n, h) => `<td style="background:rgba(255,61,154,${n ? (0.12 + 0.88 * n / max).toFixed(2) : 0})"><span class="sr-only">${WEEKDAYS[d]} ${h}:00 — ${n}</span></td>`).join("")}</tr>`).join("");
+  const rows = grid.map((row, d) => `<tr><th>${WEEKDAYS[d]}</th>${row.map((n, h) => `<td style="background:rgba(131,124,255,${n ? (0.12 + 0.88 * n / max).toFixed(2) : 0})"><span class="sr-only">${WEEKDAYS[d]} ${h}:00 — ${n}</span></td>`).join("")}</tr>`).join("");
   return `<table class="heat" title="день недели × час, Вена">${head}${rows}</table>`;
 }
 export const STATUS = { 200: "ок", 204: "пусто", 301: "переезд", 302: "редирект", 304: "не изменилось", 307: "редирект", 308: "редирект", 400: "плохой запрос", 401: "нужен пароль", 403: "запрещено", 404: "не найдено", 405: "метод", 410: "удалено", 429: "слишком часто", 500: "ошибка", 502: "воркер не ответил", 503: "недоступно", 520: "ошибка источника", 522: "таймаут", 524: "таймаут" };
