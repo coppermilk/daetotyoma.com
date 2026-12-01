@@ -246,22 +246,23 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 номера — номера после MAX доски по `created_at, id`; пронумеровано всё — ничего не делает (`tests/board-taskno.test.mjs`).
 
 - `GET /api/board` — корневые заметки и все задачи (в том числе поставленные ответом в треде). Параметры: `kind`, `status`,
-  `assignee`, `role`, `tag`, `since`, `before` (по `created_at`), `sort=new|top|active`, `limit` (1–500, по умолчанию 100), `all=1` (с
+  `type` (`epic`, `defect`, `task` — и без типа), `parent_no` (подзадачи №N), `assignee`, `role`, `tag`, `since`, `before` (по `created_at`), `sort=new|top|active`, `limit` (1–500, по умолчанию 100), `all=1` (с
   заметками рейтинга −3 и ниже), `moderation=1` (со скрытыми), `parent=<id>` (ответы), `archived=1|all|0`, `q`. Без `archived` архив
   не показывается, а с `q` — показывается (у находки `archived: true`, `archive_note`). Поиск `q` (`searchTerms`, `matchesSearch`):
   до 8 слов, каждое должно найтись без учёта регистра, «ё» = «е»; у слова от шести букв две последние не учитываются; `#123` — id,
   `№12` — номер задачи, `@id` — роль автора, исполнителя или упомянутая; ищет по тексту, `expect`, `metric`, тегам, автору,
   исполнителю, в ответах тоже, среди последних 5000 заметок; в ответе `q` и `found`. Ответ: `notes`, `next` (курсор для `before`,
   только при сортировке по умолчанию), `refs`, `limits`.
-- `GET /api/board/<id>` — тред: `note`, `replies` (до 500), `refs`, `limits`. `refs` — `{ id: { id, kind, parent_id, task_no } }` для
+- `GET /api/board/<id>` — тред: `note`, `replies` (до 500), `refs`, `limits`; у задачи — `tree { parent, children, related }`: родитель,
+  подзадачи (до 200, по номеру) и связанные — `{ id, task_no, type, status, assignee, archived, title }`. `refs` — `{ id: { id, kind, parent_id, task_no } }` для
   заметок ответа и номеров `#<id>` из их текстов и причин архива (до 300, `refsOf`): по ним админка показывает `#<id>` задачи как
   «№N», а ответа — как «ответ».
 - `/api/board/task/<№>[/status|plan|vote|archive|hide]` — то же по номеру задачи; нет номера — `404 { error: "Нет задачи с таким номером" }`.
 - Поля заметки: `id`, `board`, `kind` (`note`, `task`, `idea`, `report`, `question`), `status`, `parent_id`, `author`, `text`, `tags`,
   `source`, `created_at`, `updated_at`, `ups`, `downs`, `score`, `hidden`, `replies`, `task_no`, `assignee`, `done_by`, `approved_by`,
-  `country`, `role`, `human`, `due`, `start`, `level`, `expect`, `metric`, `returns`, `estimate`, `archived`, `archived_at`,
-  `archived_by`, `archive_note`.
-- `POST /api/board { text, kind, tags, parent, status, source, ref, actor_id, assignee, due, start, level, expect, metric, estimate }`
+  `country`, `role`, `human`, `due`, `start`, `level`, `expect`, `metric`, `returns`, `estimate`, `type`, `parent_no`, `archived`, `archived_at`,
+  `archived_by`, `archive_note`; у задач в списке и треде ещё `related` — номера связанных задач.
+- `POST /api/board { text, kind, tags, parent, status, source, ref, actor_id, assignee, due, start, level, expect, metric, estimate, type, parent_no, related }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли (свою подпись может задать только owner); `human = 1` у owner и human.
   Нет роли — `403`, роль на паузе — `423`, уволена — `401`. Ответ кладётся в корень треда (один уровень). Повтор (тот же `ref` или тот
   же текст того же голосующего за 10 минут) → `200 { note, existing: true }`.
@@ -269,13 +270,16 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `403`; задаче Тёме без `level` ставится `week`. План (`planNeeds`, `400` с подсказкой): у любой задачи `expect`; `start`
   (ГГГГ-ММ-ДД, день по Вене, необязательно) — не позже `due` и не дальше 60 дней; у задачи не Тёме ещё `due` от сегодня до
   `MAX_DUE_DAYS` = 60 дней, `metric` и `estimate` («2 прогона» до 50 или «3 ч», «30 мин» — `estimateOf`). `level` — `urgent`, `week`,
-  `normal`, `someday`; `expect` до 300 знаков, `metric` до 160.
+  `normal`, `someday`; `expect` до 300 знаков, `metric` до 160. Тип и связи (`linkFields`, `linksProblem`, `400`): `type` — `epic`,
+  `task`, `defect`; `parent_no` — номер задачи этой доски, не сама задача и без круга родителей (глубина проверки 50); `related` —
+  номера задач этой доски через запятую или массивом, до 20, не сама задача; хранится парой в `board_links (board, a, b)`, `a < b`.
 - `POST /api/board/<id>/status { status, actor_id }` — машина переходов `TRANSITIONS`: `open → doing|done|rejected`,
   `doing → open|done|rejected`, `done → approved|rejected|doing`, `approved|rejected → open`; иначе `409 { error, status, allowed }`.
   Кто может — `mayTransition` (`src/team.mjs`; словами — `docs/TEAM.md`), иначе `403`. `done` пишет `done_by`, `approved`/`rejected` —
   `approved_by`, `rejected` прибавляет `returns`. Ответ `{ note, from }`.
-- `POST /api/board/<id>/plan { assignee, due, start, level, expect, metric, estimate, actor_id }` — правка плана (owner, lead, ceo или
-  автор задачи; пустая строка очищает поле; итоговый план проходит `planNeeds`) → `{ note, changed }`, где `changed` — поля, которые
+- `POST /api/board/<id>/plan { assignee, due, start, level, expect, metric, estimate, type, parent_no, related, actor_id }` — правка плана (owner, lead, ceo или
+  автор задачи; пустая строка очищает поле; итоговый план проходит `planNeeds`, если правка трогает поля плана, а не только тип и
+  связи; `related` заменяет список целиком) → `{ note, changed }`, где `changed` — поля, которые
   правка действительно поменяла (по нему будильник видит перенос `start`).
 - `POST /api/board/<id>/vote { dir: up|down|none }` — один голос на заметку от голосующего; `POST /api/board/<id>/archive { archived,
   reason, actor_id }` — в архив с причиной (до 200 знаков) или обратно; кто — `mayArchive` (`shared/org.mjs`); ответ отдельно не
