@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { validateReport, EVENTS, HISTORY_PER_PROJECT } from '../workers/go/src/versions.mjs';
-import { assess, summarize, versionsLine, keyNote } from '../functions/_lib/versions.mjs';
+import { assess, summarize, versionsLine, keyNote, versionsPage } from '../functions/_lib/versions.mjs';
 
 const PROJECTS = JSON.parse(fs.readFileSync(new URL('../data/projects.json', import.meta.url), 'utf8')).projects;
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -65,6 +65,23 @@ test('оценка: отставание от main на GitHub — behind, то�
   assert.equal(assess(nas, { ...fresh, commit: up.sha }, null, NOW, up).state, 'ok');
   const v = summarize(PROJECTS, [], { 'daetotyoma-site': { commit: 'c5445ae' } }, NOW, { 'coppermilk/daetotyoma.com': up });
   assert.equal(v.projects.find((p) => p.id === 'daetotyoma-site').state, 'behind');
+});
+
+test('ретранслятор (relay: true) не деплоится — вершина main ему не указ: не behind, и карточка не пугает непрочитанным main', async () => {
+  const tgedit = PROJECTS.find((p) => p.id === 'minion2-tgedit');
+  assert.equal(tgedit.relay, true, 'minion2-tgedit в data/projects.json — ретранслятор');
+  const up = { sha: '16584b70000000000000000000000000000000000', date: '2026-11-27T11:00:00Z' };
+  const report = { project: 'minion2-tgedit', event: 'heartbeat', ok: true, commit: '2575ea9', reported_at: '2026-11-27T11:25:00Z', last_deploy: null };
+  const v = summarize(PROJECTS, [report], {}, NOW, { 'coppermilk/minion2': up });
+  const row = v.projects.find((p) => p.id === 'minion2-tgedit');
+  assert.equal(row.state, 'ok');
+  assert.equal(row.upstream, null);
+  assert.ok(!v.problems.some((p) => p.id === 'minion2-tgedit'));
+  assert.equal(v.projects.find((p) => p.id === 'minion2-nas').upstream, up, 'тот же repo без relay сверяется с main');
+  const html = await versionsPage({ v }).text();
+  const card = html.slice(html.indexOf(row.name), html.indexOf('История', html.indexOf(row.name)));
+  assert.doesNotMatch(card, /main на GitHub не прочитан/);
+  assert.match(card, /не деплоится — с main не сверяется/);
 });
 
 test('ключ отчётов: без VERSIONS_KEY страница и «Обзор» говорят об этом, с ключом молчат', () => {

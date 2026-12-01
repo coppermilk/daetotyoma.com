@@ -34,12 +34,16 @@ export function assess(project, last, live, now = Date.now(), upstream = null) {
 /** Один и тот же коммит, даже если одна сторона прислала короткий sha. */
 const sameCommit = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x === y || x.startsWith(y) || y.startsWith(x); };
 
-/** Сводка по всем проектам (projects — из data/projects.json): last — отчёт из D1, live — ответ /version.json. */
+/**
+ * Сводка по всем проектам (projects — из data/projects.json): last — отчёт из D1, live — ответ /version.json. Ретранслятор
+ * (relay: true) не деплоится, его отчёт несёт коммит последней пересылки — с вершиной main его не сверяем, иначе любой коммит
+ * в репозитории зажигает ложный behind.
+ */
 export function summarize(projects, reports, lives, now = Date.now(), upstreams = {}) {
   const PROJECTS = projects || [];
   const byId = Object.fromEntries((reports || []).map((r) => [r.project, r]));
   const rows = PROJECTS.map((p) => {
-    const last = byId[p.id] ?? null, live = lives?.[p.id] ?? null, upstream = p.repo ? upstreams?.[p.repo] ?? null : null;
+    const last = byId[p.id] ?? null, live = lives?.[p.id] ?? null, upstream = p.repo && !p.relay ? upstreams?.[p.repo] ?? null : null;
     const a = assess(p, last, live, now, upstream);
     return { ...p, last, live, upstream, ...a, commit: live?.commit ?? last?.commit ?? null, deployed_at: live?.built_at ?? last?.last_deploy?.reported_at ?? last?.reported_at ?? null };
   });
@@ -77,7 +81,7 @@ export function versionsPage({ v, msg, error = "" }) {
     return `<div class="card"><h2 class="first">${esc(p.name)} <span class="${cls}">· ${esc(label)}</span></h2>
 <p><b>${commitLink(p, p.commit)}</b>${p.deployed_at ? ` <span class="muted">· ${when(p.deployed_at)}</span>` : ""} <span class="muted">· ${esc(p.where || "")}${p.deploy ? ` · ${esc(p.deploy)}` : ""}</span></p>
 <p class="${cls}">${esc(p.note)}</p>${live}${deploy}${last}
-${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : p.repo ? `<div class="muted">main на GitHub не прочитан (приватный репозиторий без секрета GITHUB_TOKEN или лимит запросов) — отставание не проверяется</div>` : ""}
+${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : p.relay ? `<div class="muted">не деплоится — с main не сверяется</div>` : p.repo ? `<div class="muted">main на GitHub не прочитан (приватный репозиторий без секрета GITHUB_TOKEN или лимит запросов) — отставание не проверяется</div>` : ""}
 <p class="muted"><a href="/admin/versions/${esc(p.id)}/">История ${ARROW}</a></p></div>`;
   }).join("");
   const key = keyNote(v) ? `<p class="msg down">${esc(keyNote(v))}</p>` : "";

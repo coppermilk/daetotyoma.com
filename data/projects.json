@@ -1,5 +1,5 @@
 {
- "_help": "Проекты для раздела «Версии» админки (команда versions). live — адрес /version.json для живого опроса (только то, что видно из облака); без live проект только присылает отчёты (deploy/report-version.* в minion2) на PUT /admin/versions/<id> с ключом VERSIONS_KEY. heartbeat_hours — через сколько часов без отчёта проект считается «устаревшим» (0 — отчёты только по событию, молчание не проблема); repo — для ссылок на коммиты.",
+ "_help": "Проекты для раздела «Версии» админки (команда versions). live — адрес /version.json для живого опроса (только то, что видно из облака); без live проект только присылает отчёты (deploy/report-version.* в minion2) на PUT /admin/versions/<id> с ключом VERSIONS_KEY. heartbeat_hours — через сколько часов без отчёта проект считается «устаревшим» (0 — отчёты только по событию, молчание не проблема); repo — для ссылок на коммиты и сверки с вершиной main (отставание — behind); relay: true — проект не деплоится, а пересылает чужой отчёт: с main не сверяется.",
  "projects": [
   {
    "id": "daetotyoma-site",
@@ -39,6 +39,7 @@
    "where": "Synology, юзербот minion2 → nas-update",
    "deploy": "не деплоится: nas-update пересылает tgedit_report.json, когда он изменился (relay_file); разбор — /admin/tgedit/",
    "heartbeat_hours": 0,
+   "relay": true,
    "repo": "coppermilk/minion2"
   },
   {
