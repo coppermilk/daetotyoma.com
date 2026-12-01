@@ -202,14 +202,19 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
  *  Подключение роли к будильнику — не вкладка, а блок её карточки в «Штате» (wake.mjs). «Регламент» — статическая страница сборки RULES_PATH:
  *  зеркало внутренних документов для ролей (docs/TEAM.md, ресурс MCP team://rules), чтобы Тёма видел то же, что читают агенты (решение 24.11.2026). */
 export const RULES_PATH = "/admin/rules/";
-export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["time", "Время"], ["rules", "Регламент", RULES_PATH]];
-export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name, href]) => `<a href="${href || `${base}${id === "board" ? "" : `?view=${id}`}`}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
+export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["time", "Табель"], ["rules", "Регламент", RULES_PATH]];
+/** «Табель» — два подраздела (просьба Тёмы 29.11.2026, №272): «Время» (?view=time) и «Доступы» (?view=access). */
+export const TABEL = [["time", "Время"], ["access", "Доступы"]];
+const tabOf = (active) => (TABEL.some(([id]) => id === active) ? "time" : active);
+export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name, href]) => `<a href="${href || `${base}${id === "board" ? "" : `?view=${id}`}`}"${id === tabOf(active) ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
+/** Подразделы «Табеля» под вкладками. */
+export const tabelNav = (base, active) => `<nav class="views tabel" aria-label="Подразделы табеля">${TABEL.map(([id, name]) => `<a href="${base}?view=${id}"${id === active ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
 /** Шапка: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел» (в штате) и «Архив (N)». */
 export const headBar = (base, active, { archived = null } = {}) => {
   const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a><a class="kb-new-btn" href="${base}?view=staff&amp;deptnew=1#og-panel">+ Отдел</a>` : "";
-  // «Архив» — архив задач доски: на «Штате», «Времени» и «Регламенте» он ни к чему, кнопки там нет
+  // «Архив» — архив задач доски: на «Штате», «Табеле» и «Регламенте» он ни к чему, кнопки там нет
   const arch = active !== "board" && active !== "archive" ? "" : `<a class="kb-arch-btn${active === "archive" ? " cur" : ""}" href="${base}?view=archive"${active === "archive" ? ' aria-current="page"' : ""}>Архив${archived != null ? ` (${archived})` : ""}</a>`;
-  return `<div class="kb-head"><h1>Команда</h1><div class="kb-tools">${add}${arch}</div></div>${viewsNav(base, active)}`;
+  return `<div class="kb-head"><h1>Команда</h1><div class="kb-tools">${add}${arch}</div></div>${viewsNav(base, active)}${tabOf(active) === "time" ? tabelNav(base, active) : ""}`;
 };
 
 const form = (action, inner, cls = "") => `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
@@ -378,6 +383,7 @@ export const KANBAN_CSS = `
 .kb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.kb-head h1{margin:0}.kb-tools{display:flex;gap:8px;align-items:center}
 .kb-new-btn,.kb-arch-btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}.kb-arch-btn{border:1px solid var(--line2);background:var(--panel);color:var(--text)}.kb-arch-btn:hover{background:var(--panel2);border-color:#566074;color:var(--text)}.kb-arch-btn.cur{border-color:var(--accent);color:var(--accent)}a.kb-new-btn{background:var(--accent);color:#0b0d12;border:1px solid var(--accent)}a.kb-new-btn:hover{background:var(--accent2);color:#0b0d12}
 .views{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0 8px;border-bottom:1px solid var(--line)}.views a{font-weight:600;font-size:13px;text-decoration:none;color:var(--mute);padding:6px 0;border-bottom:2px solid transparent;margin-bottom:-1px}.views a.cur{color:var(--accent);border-color:var(--accent)}.views a:hover{color:var(--text)}
+.views.tabel{margin-top:0;border-bottom:0;gap:0 14px}.views.tabel a{font-size:12px;font-weight:500}
 .kb-new summary{font-weight:700}.kb-new .row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr}.kb-new label{display:grid;gap:4px;font-size:12px;color:var(--mute);margin:8px 0}.js .kb-new{display:none}
 .kb-status{margin:4px 0 10px;color:var(--mute);font-size:12px}.kb-status b{color:var(--ok);font-weight:700}.kb-status .pr{color:var(--accent);font-weight:700}.kb-status .bad{color:var(--bad)}
 .kb-search{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 280px;justify-content:flex-end}.kb-search input{flex:1 1 200px;max-width:380px;min-height:32px;padding:4px 10px}.kb-search .kb-btn{min-height:32px}.kb-found{flex-basis:100%;margin:-2px 0 0;font-size:12px;color:var(--mute)}
