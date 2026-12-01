@@ -41,7 +41,7 @@ export function wakeRows({ roles = [], wake = null }) {
       mcp: r.last_seen_at ? "ok" : "none",
     };
     const row = {
-      id: r.id, name: r.name, dept: r.dept || null, dept_name: r.dept_name || null, phase: r.phase || null, state: r.state, hired: isHired(r), has_token: !!r.has_token,
+      id: r.id, name: r.name, dept: r.dept || null, dept_name: r.dept_name || null, state: r.state, hired: isHired(r), has_token: !!r.has_token,
       routine: trig, routine_source: rf.source, routine_card: r.routine || null, routine_url: trig ? routinePage(trig) : null, env: envName(r.id), token_secret: TOKENS_VAR, token_key: r.id, file_error: fileError,
       token: tk ? { shape: tk.shape } : null, fire: lf, seen_at: r.last_seen_at || null, lamps,
     };
