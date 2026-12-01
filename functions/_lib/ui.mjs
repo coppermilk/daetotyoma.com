@@ -23,9 +23,9 @@ export const fmtBytes = (b) => {
   while (x >= 1024 && i < u.length - 1) { x /= 1024; i++; }
   return `${x >= 100 || i === 0 ? Math.round(x) : x.toFixed(1).replace(".", ",")} ${u[i]}`;
 };
-/** Прирост со знаком, стрелкой и цветом: ▲ +12 зелёным, ▼ −3 красно-оранжевым (стрелку рисует общий файл стилей — цвет не
- *  единственный признак), «—» когда истории мало. */
-export const delta = (n, title = "") => (n == null ? '<span class="muted">—</span>' : `<span class="${n >= 0 ? "up" : "down"}"${title ? ` title="${esc(title)}"` : ""}>${n > 0 ? "+" : ""}${fmtN(n)}</span>`);
+/** Прирост со знаком, стрелкой и цветом: ▲ +12 зелёным, ▼ −3 красно-оранжевым (стрелку рисует общий файл стилей у класса
+ *  delta — цвет не единственный признак; просто .up и .down — только цвет текста), «—» когда истории мало. */
+export const delta = (n, title = "") => (n == null ? '<span class="muted">—</span>' : `<span class="delta ${n >= 0 ? "up" : "down"}"${title ? ` title="${esc(title)}"` : ""}>${n > 0 ? "+" : ""}${fmtN(n)}</span>`);
 
 export const periods = (base, days, extra = "", list = PERIODS) => `<p class="periods">${list.map(([n, name]) => `<a href="${base}?days=${n}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}${extra}</p>`;
 /** Спарклайн для KPI: points — числа по порядку (история); меньше трёх точек — пусто. Украшение: числа и приросты написаны рядом. */
@@ -59,8 +59,8 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
   const known = list.filter((d) => d.has !== false).map((d) => d.n).sort((a, b) => a - b);
   const med = known.length >= 5 ? (known.length % 2 ? known[(known.length - 1) / 2] : (known[known.length / 2 - 1] + known[known.length / 2]) / 2) : 0;
   const medY = top + plotH - Math.round((plotH * med) / max);
-  const medLine = med > 0 ? `<line class="med" x1="${left}" y1="${medY}" x2="${width}" y2="${medY}"/><text class="tick med-t" x="${width - 2}" y="${medY - 4}" text-anchor="end">медиана ${fmtN(med)}</text>` : "";
-  return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}${med > 0 ? `; медиана ${fmtN(med)}` : ""}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" class="axis"/>${list.map(bar).join("")}${medLine}${ticks}</svg>${note}`;
+  const medLine = med > 0 ? `<line class="med" x1="${left}" y1="${medY}" x2="${width}" y2="${medY}"/>` : "";
+  return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}${med > 0 ? `; медиана ${fmtN(med)}` : ""}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" class="axis"/>${list.map(bar).join("")}${medLine}${ticks}</svg>${med > 0 ? `<p class="muted med-k"><i aria-hidden="true"></i>пунктир — медиана: ${fmtN(med)}</p>` : ""}${note}`;
 }
 /** Столбики: элементы { n, tick?, has? }, labelOf(элемент) — подпись оси; на телефоне не больше 31 столбика. */
 export function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null, ariaLabel = "по дням") {

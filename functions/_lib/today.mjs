@@ -186,7 +186,7 @@ ${big(g.telegram, "переходов в Telegram", `человек за ${g.day
 
 export function shippedBlock(s, { error = "" } = {}) {
   if (!s) return section("shipped", "Что вышло и что выйдет", "", blockError("Скетчи", error, href("today")));
-  const vs = (r) => (r == null ? "" : r >= 1 ? `<span class="up">×${(Math.round(r * 10) / 10).toString().replace(".", ",")} медианы</span>` : `<span class="${r < 0.5 ? "down" : "muted"}">${Math.round(r * 100)}% медианы</span>`);
+  const vs = (r) => (r == null ? "" : r >= 1 ? `<span class="delta up">×${(Math.round(r * 10) / 10).toString().replace(".", ",")} медианы</span>` : `<span class="${r < 0.5 ? "delta down" : "muted"}">${Math.round(r * 100)}% медианы</span>`);
   const rows = s.recent.map((v) => `<li><div class="td-main"><a class="td-title" href="${v.id ? `${href("video")}${encodeURIComponent(v.id)}/` : href("video")}">${esc(v.title)}</a><div class="td-facts muted">${when(v.published, { day: "2-digit", month: "2-digit", year: "numeric" })} · ${v.platforms.map(networkName).map(esc).join(", ")}</div></div><div class="td-num"><b class="mono">${short(v.views)}</b><small>${vs(v.ratio)}</small><span class="td-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.min(100, Math.round((v.ratio ?? 0) * 50)))}%"></i></span></div></li>`).join("");
   const out = s.recent.length ? `<ul class="td-list td-vids">${rows}</ul>` : empty("Скетчей в сборке нет", "Список появится после синхронизации сетей.", [href("system.data"), "Источники данных"]);
   const up = s.upcoming.length

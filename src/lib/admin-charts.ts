@@ -95,7 +95,7 @@ export function pointChart(rows: SketchRow[], median: number, narrow = false): s
     .join('');
   const tx = x(median);
   const anchor = narrow ? (tx > W / 2 ? 'end' : 'start') : 'middle';
-  const target = `<line x1="${r1(tx)}" y1="${top - 10}" x2="${r1(tx)}" y2="${H - bottom}" stroke="${C.text}" stroke-width="1.5"/><text x="${r1(tx + (narrow ? (tx > W / 2 ? -4 : 4) : 0))}" y="${top - 16}" text-anchor="${anchor}" class="tick strong">медиана за год: ${esc(formatViews(median))}</text>`;
+  const target = `<line x1="${r1(tx)}" y1="${top - 10}" x2="${r1(tx)}" y2="${H - bottom}" stroke="${C.text}" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${r1(tx + (narrow ? (tx > W / 2 ? -4 : 4) : 0))}" y="${top - 16}" text-anchor="${anchor}" class="tick strong">медиана за год: ${esc(formatViews(median))}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" role="img" aria-label="Свежие ролики против медианы просмотров за год">${grid}${bars}${target}</svg>`;
 }
 

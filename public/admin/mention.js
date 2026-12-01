@@ -43,7 +43,6 @@
     ta.setAttribute("aria-autocomplete", "list");
     ta.setAttribute("aria-haspopup", "listbox");
     ta.setAttribute("aria-controls", uid);
-    ta.setAttribute("aria-expanded", "false");
 
     function find() {
       if (ta.selectionStart !== ta.selectionEnd) return null;
@@ -65,7 +64,6 @@
     function close() {
       if (pop) { pop.remove(); pop = null; }
       shown = []; token = null;
-      ta.setAttribute("aria-expanded", "false");
       ta.removeAttribute("aria-activedescendant");
     }
 
@@ -107,7 +105,6 @@
         // фокус остаётся в поле: нажатие на строку не должно его отнимать
         pop.addEventListener("mousedown", (e) => e.preventDefault());
         document.body.append(pop);
-        ta.setAttribute("aria-expanded", "true");
       }
       pop.replaceChildren(...shown.map((r, i) => {
         const li = el("li", "mn-item");
