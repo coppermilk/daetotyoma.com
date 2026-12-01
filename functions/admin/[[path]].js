@@ -1,5 +1,6 @@
 // Админка daetotyoma.com/admin — три раздела и обзор (Cloudflare Pages Functions, работает вместе со статическим сайтом):
-//   /admin/                      открывает «Команду» (302 на /admin/dashboard/): главное в админке (решение Тёмы 26.11.2026)
+//   /admin/                      открывает «Автопостинг» (302 на /admin/autopost/): первая вкладка (слова Тёмы 29.11.2026, №273)
+//   /admin/autopost/             Автопостинг: очередь роликов, выбор с Google Диска (Picker, drive.file) → копия в R2 (команды autopost_*)
 //   /admin/overview/             Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
 //   /admin/feeds/                Фиды: все фиды одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — фид постов (статика сборки);
 //                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
@@ -29,8 +30,9 @@ import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 import { tgeditPage } from "../_lib/tgedit.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
+import { autopostPage } from "../_lib/autopost.mjs";
 
-const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
+const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|autopost\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код
@@ -47,6 +49,8 @@ const FORMS = [
   { path: "/feeds/traffic-sync", name: "traffic_sync", back: "/admin/feeds/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
   { path: "/analytics/links", name: "create_link", back: "/admin/analytics/links/", input: (f) => ({ url: f?.get("url"), slug: f?.get("slug"), note: f?.get("note") }) },
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
+  { path: "/autopost", name: "autopost_add", back: "/admin/autopost/", input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: f?.get("at_iso") || f?.get("at"), caption: f?.get("caption") }) },
+  { path: "/autopost/cancel", name: "autopost_cancel", back: "/admin/autopost/", input: (f) => ({ id: f?.get("id") }) },
   { path: "/pages", name: "site_page", back: "/admin/pages/", input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
@@ -115,8 +119,12 @@ export async function onRequest({ request, env, waitUntil }) {
     if (!c || c.scope !== "read") return new Response(JSON.stringify({ error: "нет такой команды чтения" }), { status: 404, headers: JSON_HEADERS });
     return asJson(await run(c.name, ctx, Object.fromEntries(url.searchParams)));
   }
-  // Вход в админку — «Команда» (решение Тёмы 26.11.2026); «Обзор» переехал на /admin/overview/. ?msg= и прочий запрос доска понимает сама
-  if (sub === "/") return new Response(null, { status: 302, headers: { Location: `/admin/dashboard/${url.search}`, "Cache-Control": "no-store" } });
+  // Вход в админку — «Автопостинг» (слова Тёмы 29.11.2026, №273: «первая вкладка по умолчанию»); «Команда» — /admin/dashboard/
+  if (sub === "/") return new Response(null, { status: 302, headers: { Location: `/admin/autopost/${url.search}`, "Cache-Control": "no-store" } });
+  if (sub === "/autopost") {
+    const r = await run("autopost_queue", ctx);
+    return autopostPage({ q: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+  }
   if (sub === "/overview") {
     const [f, g, v, t] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx), run("team", ctx)]);
     return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, t: t.ok ? t.data : null, msg });

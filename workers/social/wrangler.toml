@@ -39,3 +39,9 @@ binding = "SOCIAL"
 id = "2aacd97f6b8741228cab762e58f89be9"
 
 # Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).
+
+# Автопостинг (№374, план #1546): временная копия ролика с Google Диска до публикации; после публикации или отмены файл удаляется.
+# Бакет создаётся один раз: npx wrangler r2 bucket create daetotyoma-autopost (docs/DEPLOY.md)
+[[r2_buckets]]
+binding = "AUTOPOST"
+bucket_name = "daetotyoma-autopost"

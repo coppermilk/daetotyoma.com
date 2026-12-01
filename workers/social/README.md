@@ -15,6 +15,7 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 | `/youtube/analytics.json` (пароль) | закрытая аналитика канала YouTube (для команд `audience`, `youtube_analytics`) |
 | `/youtube/captions.json` | субтитры публичных роликов YouTube для сайта (`docs/SUBTITLES.md`): `{ fetched_at, status, items: { <id>: { track_id, kind: standard \| asr, language, updated, checked_at, vtt } } }`; доступ как у фидов |
 | `/instagram/account.json` (пароль) | закрытые инсайты аккаунта Instagram: демография подписчиков, охват, клики по ссылке в био (для команд `growth`, `audience`, `site`, `instagram_account`) |
+| `GET /autopost/queue.json`, `POST /autopost/add`, `POST /autopost/cancel` (пароль) | автопостинг, этап 1 (`src/autopost.mjs`): очередь (KV `autopost:queue`, до 200 записей: `id`, `status` copying · ready · error · cancelled, `at`, `networks`, `caption`, `drive_id`, `name`, `size`, `key`, `error`), настройки выбора файла (`picker`: ключ `GOOGLE_PICKER_KEY`, клиент `YOUTUBE_CLIENT_ID`, номер проекта) и `storage` — есть ли R2. `add` — JSON `{ file_id, access_token, networks, at, caption }`: метаданные файла с Диска (только видео, до 1 ГБ), поток в R2 `AUTOPOST` (`autopost/<id>/<имя>`), токен не сохраняется; `cancel` — `{ id }`, файл из R2 удаляется. Запись — только сервер-сервер или same-origin, тело JSON. Публикаций нет (этап 2) |
 | `/autocomment.json?log=1` (пароль) | автокомментарий канала: банк, флаги `enabled`, есть ли у токена право на комментарий, память сети и пробное решение по последнему ролику — какой вопрос был бы выбран и куда; `log=1` пишет это решение в журнал (`platform: autocomment`). Никогда не публикует |
 
 Вход начинается только с паролем админки; возврат от сети (`/callback/<сеть>`) принимается по одноразовой куке состояния, которую
@@ -122,7 +123,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
 
 ## Защита
 
-После 10 неверных паролей с одного IP `/login/*`, `/refresh`, `/youtube/analytics.json` и `/instagram/account.json` отвечают 429 на час.
+После 10 неверных паролей с одного IP `/login/*`, `/refresh`, `/youtube/analytics.json`, `/instagram/account.json` и `/autopost/*` отвечают 429 на час.
 Счётчик — в кэше Cloudflare дата-центра, а не в KV: перебор с пула адресов не тратит суточную квоту записей KV, от которой зависят
 фиды и токены (сетевой лимит на 401 — правило WAF Rate limiting, `docs/SECURITY.md`). Фиды и `/status` открыты по решению Тёмы
 (данные публичные; закрытое — только по паролю админки). Формы `/refresh` принимаются только от функции сайта (сервер-сервер) и same-origin; same-site (любой поддомен
