@@ -3,7 +3,7 @@
 // (workers/go/src/oauth.mjs, /api/oauth/* под паролем админки), общие правила — shared/oauth.mjs. Вход — только Тёма паролем админки;
 // на экране входа он выбирает, от чьего имени работает клиент: сам (владелец, все команды) или нанятая роль (её права).
 // Подробно — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
-import { CSS, esc, safeEqual, throttle, foreignForm, text, call, goUrl, LOCK_ERROR } from "./html.mjs";
+import { CSS, esc, safeEqual, throttle, authorized, foreignForm, text, call, goUrl, LOCK_ERROR } from "./html.mjs";
 import { endpoints, canonicalResource, resourceMetadata, authServerMetadata, CHALLENGE_RE, AGENT_KINDS } from "../../shared/oauth.mjs";
 import { overRate } from "../../shared/rate.mjs";
 
@@ -49,7 +49,7 @@ export async function handleOAuthHttp(request, env, deps = {}) {
   if (path === "/oauth/register") return request.method === "POST" ? registerClient(request, callGo) : json({ error: "method" }, 405, { Allow: "POST" });
   if (path === "/oauth/authorize") {
     if ((request.method === "GET" || request.method === "POST") && (await overRate(request, "oauth-auth", AUTHORIZE_PER_MINUTE))) return errorPage("слишком много попыток входа с одного адреса, попробуйте через минуту", 429, { "Retry-After": "60" });
-    if (request.method === "GET") return authorizeGet(url, url.searchParams, callGo);
+    if (request.method === "GET") return authorizeGet(url, url.searchParams, callGo, await authorized(env, request));
     if (request.method === "POST") return authorizePost(request, env, url, callGo);
     return text("method", 405, { Allow: "GET, POST" });
   }
@@ -139,13 +139,13 @@ function paramProblem(p, origin) {
   return null;
 }
 
-async function authorizeGet(url, q, callGo) {
+async function authorizeGet(url, q, callGo, signedIn) {
   const p = pick(q);
   const c = await checkClient(p, callGo);
   if (c.error) return errorPage(c.error, c.down ? 503 : 400);
   const bad = paramProblem(p, url.origin);
   if (bad) return back(p, url.origin, { error: bad[0], error_description: bad[1] });
-  return consentPage({ p, client: c.client, roles: await agentRoles(callGo), origin: url.origin });
+  return consentPage({ p, client: c.client, roles: await agentRoles(callGo), origin: url.origin, signedIn });
 }
 
 async function authorizePost(request, env, url, callGo) {
@@ -161,8 +161,12 @@ async function authorizePost(request, env, url, callGo) {
   if (f.get("action") !== "allow") return back(p, url.origin, { error: "access_denied", error_description: "Тёма отказал в доступе" });
   const principal = String(f.get("principal") || OWNER).toLowerCase();
   const password = String(f.get("password") || "");
-  const blocked = await throttle(env, request, () => !!env.DASHBOARD_PASSWORD && safeEqual(password, env.DASHBOARD_PASSWORD),
-    async () => consentPage({ p, client: c.client, roles: await agentRoles(callGo), origin: url.origin, principal, error: env.DASHBOARD_PASSWORD ? "Неверный пароль админки" : "Пароль админки на сайте не задан", status: 401 }),
+  // Пароль в форме или вход в админку (cookie Google, тот же authorized(), что у /admin). Токен владельца — только паролем:
+  // иначе чужая ссылка /oauth/authorize при открытой сессии выдала бы права владельца одним кликом (ревью site-security #1654).
+  const owner = principal === OWNER;
+  const blocked = await throttle(env, request, async () => (!!env.DASHBOARD_PASSWORD && safeEqual(password, env.DASHBOARD_PASSWORD)) || (!owner && authorized(env, request)),
+    async () => consentPage({ p, client: c.client, roles: await agentRoles(callGo), origin: url.origin, principal, signedIn: await authorized(env, request),
+      error: !env.DASHBOARD_PASSWORD ? "Пароль админки на сайте не задан" : owner && !password ? "Для «Я сам — владелец» нужен пароль админки" : "Неверный пароль админки", status: 401 }),
     () => true);
   if (blocked) return blocked;
   const r = await post(callGo, "/api/oauth/code", { client_id: p.client_id, redirect_uri: p.redirect_uri, code_challenge: p.code_challenge, code_challenge_method: p.code_challenge_method, resource: canonicalResource(p.resource, url.origin), principal });
@@ -201,7 +205,7 @@ function formTargetOf(uri) {
 }
 
 /** Экран входа: кто просит (имя — со слов клиента), куда вернётся код, от чьего имени, пароль админки. */
-export function consentPage({ p, client, roles = [], origin, principal = OWNER, error = "", status = 200 }) {
+export function consentPage({ p, client, roles = [], origin, principal = OWNER, error = "", status = 200, signedIn = false }) {
   const hidden = PARAMS.map((k) => `<input type="hidden" name="${k}" value="${esc(p[k])}">`).join("");
   const opt = (v, label, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
   const options = [opt(OWNER, "Я сам — Тёма (владелец)", principal === OWNER),
@@ -214,7 +218,7 @@ ${error ? `<p class="msg err" role="alert">${esc(error)}</p>` : ""}
 <form method="post" action="/oauth/authorize">${hidden}
 <label>От чьего имени работает приложение<select name="principal">${options}</select></label>
 <ul><li>«Я сам» — все команды реестра, включая найм, увольнение и удаление ссылок; подпись на доске — «админ».</li><li>Роль — её права и её подпись на доске; роль на паузе только читает.</li><li>Отключить — «Команда» → «Штат» → карточка роли, блок «Подключения OAuth».</li></ul>
-<label>Пароль админки<input type="password" name="password" autocomplete="current-password" required></label>
+${signedIn ? `<label>Пароль админки — только для «Я сам — владелец»; для роли агента хватает входа в админку<input type="password" name="password" autocomplete="current-password"></label>` : `<label>Пароль админки<input type="password" name="password" autocomplete="current-password" required></label>`}
 <div class="acts"><button type="submit" name="action" value="allow">Разрешить</button><button type="submit" class="light" name="action" value="deny" formnovalidate>Отказать</button></div>
 </form>`;
   return doc("Подключение к MCP", body, { status, formTarget: formTargetOf(p.redirect_uri) });

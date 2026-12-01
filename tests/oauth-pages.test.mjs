@@ -10,6 +10,7 @@ import { handleOAuthHttp, wellKnown, consentPage, REGISTER_PER_MINUTE, AUTHORIZE
 import { onRequest as mcp } from '../functions/mcp.js';
 import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { s256 } from '../shared/oauth.mjs';
+import { SESSION_COOKIE, sign } from '../functions/_lib/session.mjs';
 
 const ORIGIN = 'https://daetotyoma.com';
 const GO = 'https://go.test';
@@ -140,6 +141,20 @@ test('решение: чужая форма — 403; «Отказать» — ac
   assert.deepEqual([loc.searchParams.get('state'), loc.searchParams.get('iss')], ['st-1', ORIGIN]);
   const fired = await approve(p, { principal: 'gone' });
   assert.equal(fired.status, 400, 'от имени уволенной роли — нельзя');
+});
+
+test('вход в админку (cookie Google) хватает для роли агента; «Я сам — владелец» — только с паролем', async () => {
+  Object.assign(env, { ADMIN_SESSION_KEY: 'k'.repeat(64), ADMIN_GOOGLE_EMAILS: 'tema@example.com' });
+  const cookie = `${SESSION_COOKIE}=${await sign(env.ADMIN_SESSION_KEY, { sub: '1', email: 'tema@example.com', exp: Math.floor(Date.now() / 1000) + 600 })}`;
+  const { body: c } = await register();
+  const p = await authParams(c.client_id);
+  const page = await site(`/oauth/authorize?${form(p)}`, { headers: { cookie } });
+  assert.match(await page.text(), /name="password"/, 'поле пароля есть и при входе — для владельца');
+  const owner = await approve(p, { password: '' }, { cookie });
+  assert.equal(owner.status, 401, 'токен владельца по одной cookie не выдаётся');
+  assert.match(await owner.text(), /пароль/i);
+  assert.equal((await approve(p, { password: PW }, { cookie })).status, 303);
+  assert.equal((await approve(p, { principal: 'site-lead', password: '' }, { cookie })).status, 303, 'роль агента — по cookie');
 });
 
 test('/token: обмен с PKCE, refresh, ошибки JSON RFC 6749; чужой resource — invalid_target; /revoke гасит', async () => {
