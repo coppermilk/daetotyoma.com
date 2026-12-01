@@ -1,10 +1,12 @@
 // Вход в админку через Google (задача №332): cookie сессии с HMAC, state + PKCE, список адресов, пароль работает как раньше.
 // Запуск: npm test.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { REDIRECT_URI, acceptedEmail, handleGoogleLogin } from '../functions/_lib/google-login.mjs';
 import { SESSION_COOKIE, sign, unsign, readSession, allowedEmails } from '../functions/_lib/session.mjs';
 import { authorized, gate } from '../functions/_lib/html.mjs';
+import { VERIFIER_RE } from '../shared/oauth.mjs';
 
 const PASSWORD = 'p'.repeat(24);
 const KEY = 'k'.repeat(64);
@@ -147,4 +149,17 @@ test('подпись только в канонической записи: мл
   const last = value.at(-1);
   const twin = value.slice(0, -1) + 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(last)) ^ 1];
   assert.equal(await unsign(KEY, twin), undefined);
+});
+
+test('state и PKCE verifier — из общего генератора randomToken (shared/oauth.mjs), своего генератора во входе нет', async () => {
+  const src = readFileSync(new URL('../functions/_lib/google-login.mjs', import.meta.url), 'utf8');
+  assert.match(src, /import \{[^}]*\brandomToken\b[^}]*\} from "\.\.\/\.\.\/shared\/oauth\.mjs"/);
+  assert.doesNotMatch(src, /getRandomValues/, 'случайные байты берёт только randomToken');
+  const e = env();
+  const { state, cookie } = await begin(e);
+  const saved = await unsign(KEY, decodeURIComponent(cookie.split('=').slice(1).join('=')));
+  assert.match(state, /^[A-Za-z0-9_-]{43}$/, 'state: 32 байта base64url без префикса');
+  assert.match(saved.verifier, VERIFIER_RE, 'verifier проходит RFC 7636');
+  assert.equal(saved.verifier.length, 64, 'verifier: 48 байт');
+  assert.notEqual((await begin(e)).state, state, 'каждый вход — новый state');
 });

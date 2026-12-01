@@ -4,7 +4,7 @@
 // id_token приходит прямо с токен-сервера Google по TLS в обмен на код с секретом клиента (OpenID Connect Core 3.1.3.7: подпись
 // тогда можно не сверять), проверяем iss, aud, exp и email_verified. Настройка для Тёмы — docs/ADMIN.md, «Вход через Google».
 import { SITE_URL } from "../../shared/site.mjs";
-import { b64url, s256 } from "../../shared/oauth.mjs";
+import { randomToken, s256 } from "../../shared/oauth.mjs";
 import { text, throttle, foreignForm, redirect } from "./html.mjs";
 import { SESSION_COOKIE, SESSION_SECONDS, sign, unsign, allowedEmails, cookieValue, setCookie, decodeJson, googleReady } from "./session.mjs";
 
@@ -15,7 +15,6 @@ const ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
 const STATE_COOKIE = "__Host-admin-google";
 const STATE_SECONDS = 600;
 
-const random = (bytes = 32) => b64url(crypto.getRandomValues(new Uint8Array(bytes)));
 const withCookies = (res, ...cookies) => { for (const c of cookies) res.headers.append("Set-Cookie", c); return res; };
 const clearState = () => setCookie(STATE_COOKIE, "", 0);
 
@@ -34,7 +33,7 @@ export async function handleGoogleLogin(request, env, sub, deps = {}) {
 }
 
 async function start(env) {
-  const state = random(), verifier = random(48);
+  const state = randomToken(""), verifier = randomToken("", 48);
   const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: "code", scope: "openid email", state, code_challenge: await s256(verifier), code_challenge_method: "S256", prompt: "select_account" });
   const saved = await sign(env.ADMIN_SESSION_KEY, { state, verifier, exp: Math.floor(Date.now() / 1000) + STATE_SECONDS });
   return withCookies(redirect(`${AUTH_URL}?${q}`), setCookie(STATE_COOKIE, saved, STATE_SECONDS));
