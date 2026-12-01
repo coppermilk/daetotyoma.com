@@ -88,7 +88,7 @@ export const GET: APIRoute = async () => {
     { id: 'truth', name: 'Источник истины', path: '/truth.json', made_from: 'фиды сетей по формулам shared/metrics.mjs (src/lib/truth.ts), один расчёт за сборку', for: 'главная, «Коллаборации», llms.txt, медиакит, JSON-LD, админка; проверка truth-check после сборки', count: truth.sources.length, unit: 'сетей', built_at: at, auth: 'public', note: truth.stale ? `снимок data/truth.json (stale), фиды на ${truth.as_of}` : `фиды на ${truth.as_of}` },
     { id: 'media-kit', name: 'Медиакит', path: '/media-kit.json', made_from: 'те же цифры, что в /truth.json', for: 'ИИ-агенты брендов, студий и кастингов', count: null, unit: null, built_at: at, auth: 'public', note: null },
     { id: 'llms', name: 'llms.txt', path: '/llms.txt', made_from: 'те же данные текстом: кто такой Тёма, цифры из /truth.json, страницы', for: 'ИИ-агенты и поисковые боты', count: null, unit: null, built_at: at, auth: 'public', note: null },
-    { id: 'sitemap', name: 'Карта сайта', path: '/sitemap-index.xml', made_from: 'страницы сайта без админки и документации', for: 'поисковики', count: sitePages.length, unit: 'страниц', built_at: at, auth: 'public', note: null },
+    { id: 'sitemap', name: 'Карта сайта', path: '/sitemap.xml', made_from: 'страницы сайта без админки и документации', for: 'поисковики', count: sitePages.length, unit: 'страниц', built_at: at, auth: 'public', note: null },
   ];
   const data = {
     builtAt: at,

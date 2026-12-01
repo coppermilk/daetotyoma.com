@@ -28,8 +28,8 @@
   binding KV `ADMIN_KV` → `daetotyoma-social` (общий счётчик неверных паролей и список скрытых страниц сайта — без неё переключатель
   «Версии» → «Страницы сайта» пишет, что скрывать некуда). Больше ничего: адреса сайта и воркеров здесь не задаются,
   они выводятся из `data/links.json`. Полный список секретов и настроек всех трёх частей — `docs/SECRETS.md`.
-- Функции Pages и статика: `functions/_middleware.js` (скрытые страницы, «Страницы сайта» в админке; 301 `/sitemap.xml` →
-  `/sitemap-index.xml`; 404 на адресах `.xml` — с типом `text/html`, а не `application/xml` из `public/_headers`) стоит в корне, поэтому функции
+- Функции Pages и статика: `functions/_middleware.js` (скрытые страницы, «Страницы сайта» в админке; карта сайта — один файл `/sitemap.xml`,
+  старые `/sitemap-index.xml` и `/sitemap-N.xml` — 301 на него; 404 на адресах `.xml` — с типом `text/html`, а не `application/xml` из `public/_headers`) стоит в корне, поэтому функции
   запускаются на всех адресах, кроме перечисленных в `public/_routes.json` (`exclude`: `/_astro/*`, картинки, видео, `t.js` и прочая
   статика) — их Cloudflare отдаёт без функции. Новая папка статики в `public/` — строкой в `exclude` (лимит — 100 правил на оба списка).
 - Email Routing: правило для доски не нужно — воркер go письма отклоняет.
@@ -118,7 +118,7 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 1. Google Search Console → добавить свойство. Доменное (`daetotyoma.com`) подтверждается TXT-записью в DNS Cloudflare; свойство
    с префиксом (`https://daetotyoma.com/`) — метатегом: код из «HTML-тег» → `data/links.json` → `verification.google`, пересборка
    (`BaseLayout` поставит `<meta name="google-site-verification">`). Яндекс.Вебмастер — так же через `verification.yandex`.
-2. В Search Console отправить карту сайта `https://daetotyoma.com/sitemap-index.xml` и запросить индексирование главной
+2. В Search Console отправить карту сайта `https://daetotyoma.com/sitemap.xml` и запросить индексирование главной
    («Проверка URL» → «Запросить индексирование»).
 3. Ссылка на `daetotyoma.com` в био TikTok, Instagram, YouTube, в описании канала Telegram и в профиле Letterboxd — главный
    сигнал для брендового запроса; на сайте профили уже стоят в `sameAs`.

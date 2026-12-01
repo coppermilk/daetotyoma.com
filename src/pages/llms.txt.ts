@@ -54,7 +54,7 @@ ${numbers}
 - ${base}/media-kit.json — данные для агентств и ИИ в JSON: аудитория по сетям, просмотры за год, демография, форматы, фильм, контакты, страницы
 - Разметка schema.org на каждой странице: Person (профили и подписчики по сетям), WebSite, Movie
 - ${base}/developers/ — документация для разработчиков и ИИ-агентов: короткие ссылки, API, MCP-сервер для маркетологов Тёмы (по токену)
-- ${base}/sitemap-index.xml — карта сайта
+- ${base}/sitemap.xml — карта сайта
 `;
   return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 };

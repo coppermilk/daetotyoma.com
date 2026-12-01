@@ -1,5 +1,5 @@
 // Проверка кодировки живого сайта после деплоя: npm run charset:live [-- https://адрес]. Адреса — не список руками, а то, что
-// сайт отдаёт: карта сайта (sitemap-index.xml и её части, все страницы из них), текстовые файлы public/ и эндпоинты src/pages/*.<ext>.ts
+// сайт отдаёт: карта сайта (sitemap.xml и все страницы из неё), текстовые файлы public/ и эндпоинты src/pages/*.<ext>.ts
 // (без /admin/ — там пароль, тип ставит функция админки). У каждого — тип из scripts/lib/charset.mjs и тело в UTF-8 без кракозябр.
 // Сбой — выход 1 и список; кто запускал, пишет version_report (project сайта, event=error, message — первая строка списка).
 import fs from 'node:fs';
@@ -28,13 +28,11 @@ async function check(urlPath) {
 }
 const locs = (xml) => [...(xml || '').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
 
-const index = await check('/sitemap-index.xml');
-const parts = locs(index);
-const pages = (await Promise.all(parts.map(check))).flatMap(locs);
+const pages = locs(await check('/sitemap.xml'));
 const rest = [...new Set([...fromPublic, ...fromEndpoints].map((p) => '/' + p))];
 await Promise.all([...pages, ...rest].map(check));
 
-const total = 1 + parts.length + pages.length + rest.length;
+const total = 1 + pages.length + rest.length;
 if (problems.length) {
   console.error(`[charset-live] ${base}: ${problems.length} из ${total} адресов с проблемой кодировки:\n${problems.join('\n')}`);
   process.exit(1);

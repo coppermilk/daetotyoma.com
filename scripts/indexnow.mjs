@@ -23,12 +23,12 @@ export function indexNowBody(site, urls, key = INDEXNOW_KEY) {
   return { host: base.host, key, keyLocation: new URL(`/${key}.txt`, base).href, urlList: list.slice(0, LIMIT) };
 }
 
-/** Все страницы из карты сайта живого сайта: sitemap-index.xml → sitemap-N.xml → <loc>. */
+/** Все страницы из карты сайта живого сайта: /sitemap.xml → <loc> (если там индекс карт — ещё и его части). */
 export async function liveUrls(site = SITE_URL, fetchFn = fetch) {
-  const index = await (await fetchFn(new URL('/sitemap-index.xml', site))).text();
-  const maps = sitemapLocs(index);
+  const xml = await (await fetchFn(new URL('/sitemap.xml', site))).text();
+  if (!/<sitemapindex/.test(xml)) return sitemapLocs(xml);
   const pages = [];
-  for (const map of maps) pages.push(...sitemapLocs(await (await fetchFn(map)).text()));
+  for (const map of sitemapLocs(xml)) pages.push(...sitemapLocs(await (await fetchFn(map)).text()));
   return pages;
 }
 
