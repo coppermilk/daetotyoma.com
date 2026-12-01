@@ -56,30 +56,30 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
 
   {/* Открывающий коллаж (решение Тёмы 23.11.2026): три кадра событий сразу под слоганом, кнопка ведёт на «События» */}
   <PhotoStrip cols={3} href="/events/" label="События">
-    <PhotoSlot src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
-    <PhotoSlot src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
-    <PhotoSlot src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
+    <PhotoSlot zoom="home-events" src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
   </PhotoStrip>
 
   <PhotoStrip cols={4} href="/content/" label="Контент">
-    <PhotoSlot src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
-    <PhotoSlot src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
-    <PhotoSlot src="assets/hogwarts_student.jpg" label="Тёма — студент Хогвартса" />
-    <PhotoSlot src="assets/snape_returns.jpg" label="Тёма — Снейп возвращается" />
+    <PhotoSlot zoom="home-content" src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
+    <PhotoSlot zoom="home-content" src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
+    <PhotoSlot zoom="home-content" src="assets/hogwarts_student.jpg" label="Тёма — студент Хогвартса" />
+    <PhotoSlot zoom="home-content" src="assets/snape_returns.jpg" label="Тёма — Снейп возвращается" />
   </PhotoStrip>
 
   <PhotoStrip cols={3} href="/backstage/" label="За кадром">
-    <PhotoSlot src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
-    <PhotoSlot src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
-    <PhotoSlot src="assets/photos/home-big-screen.jpg" position="50% 50%" alt="Тёма среди зрителей на большом экране концертного зала" label="Тёма на большом экране зала" />
+    <PhotoSlot zoom="home-backstage" src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
+    <PhotoSlot zoom="home-backstage" src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
+    <PhotoSlot zoom="home-backstage" src="assets/photos/home-big-screen.jpg" position="50% 50%" alt="Тёма среди зрителей на большом экране концертного зала" label="Тёма на большом экране зала" />
   </PhotoStrip>
 
   <PhotoStrip cols={5} href="/collabs/" label="Коллаборации">
-    <PhotoSlot src="assets/photos/collab-museum.jpg" position="52% 30%" label="Тёма в белой рубашке на мраморной лестнице музея" />
-    <PhotoSlot src="assets/photos/collab-church.jpg" position="56% 50%" label="Тёма в костюме и галстуке в барочном зале" />
-    <PhotoSlot src="assets/photos/collab-red-doors.jpg" position="48% 50%" label="Тёма в рубашке и галстуке в дверях красного вагона" />
-    <PhotoSlot src="assets/photos/collab-bar.jpg" position="50% 30%" label="Тёма с волшебной палочкой и свечой в баре" />
-    <PhotoSlot src="assets/photos/collab-bench.jpg" position="60% 60%" label="Тёма в мантии Хогвартса на скамейке под цветущим деревом" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-museum.jpg" position="52% 30%" label="Тёма в белой рубашке на мраморной лестнице музея" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-church.jpg" position="56% 50%" label="Тёма в костюме и галстуке в барочном зале" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-red-doors.jpg" position="48% 50%" label="Тёма в рубашке и галстуке в дверях красного вагона" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-bar.jpg" position="50% 30%" label="Тёма с волшебной палочкой и свечой в баре" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-bench.jpg" position="60% 60%" label="Тёма в мантии Хогвартса на скамейке под цветущим деревом" />
   </PhotoStrip>
 
   <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">

@@ -21,13 +21,13 @@ const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
   <section class="block">
     <div class="showcase">
       <div class="col">
-        <PhotoSlot ratio="4/3" src="assets/photos/bs-film-miranda.jpg" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" sizes={SIZES} loading="eager" immich={3} />
-        <PhotoSlot ratio="4/3" src="assets/photos/bs-film-robe.jpg" position="40% 30%" alt="Тёма в костюме Иноскэ и синем халате между дублями" label="Тёма между дублями" sizes={SIZES} immich={4} />
+        <PhotoSlot zoom="backstage" ratio="4/3" src="assets/photos/bs-film-miranda.jpg" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" sizes={SIZES} loading="eager" immich={3} />
+        <PhotoSlot zoom="backstage" ratio="4/3" src="assets/photos/bs-film-robe.jpg" position="40% 30%" alt="Тёма в костюме Иноскэ и синем халате между дублями" label="Тёма между дублями" sizes={SIZES} immich={4} />
       </div>
       <div class="col drop">
-        <PhotoSlot ratio="3/4" src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" sizes={SIZES} loading="eager" immich={3} />
+        <PhotoSlot zoom="backstage" ratio="3/4" src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" sizes={SIZES} loading="eager" immich={3} />
       </div>
-      <PhotoSlot class="wide" ratio="16/9" src="assets/photos/ac-team.jpg" position="50% 42%" alt="Тёма и команда на съёмках" label="Тёма и команда" sizes="(max-width: 1248px) 100vw, 1200px" immich={5} />
+      <PhotoSlot zoom="backstage" class="wide" ratio="16/9" src="assets/photos/ac-team.jpg" position="50% 42%" alt="Тёма и команда на съёмках" label="Тёма и команда" sizes="(max-width: 1248px) 100vw, 1200px" immich={5} />
     </div>
     <Caption size="lg" width={900} title={`Съёмки «Yeah, It’s Inosuke» — короткий метр, ${film.year}`}>
       Настоящая площадка, настоящая команда — и я в главной роли! Режиссёр {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Снимали в Вене в ноябре 2025-го: Миранда шла сквозь туман в Донау-Сити, Снейп — под аркадами Ратуши, а Иноскэ между дублями кутался в синий халат.

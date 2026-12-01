@@ -54,7 +54,7 @@ const cards = [
   <section class="collage" aria-label="Кадры с событий">
     {collage.map((c) => (
       <figure>
-        <PhotoSlot src={c.src} label={c.alt} position={c.position} loading="eager" sizes="(max-width: 700px) 100vw, 400px" />
+        <PhotoSlot zoom="events-top" src={c.src} label={c.alt} position={c.position} loading="eager" sizes="(max-width: 700px) 100vw, 400px" />
         <figcaption>{c.caption}</figcaption>
       </figure>
     ))}
@@ -62,7 +62,7 @@ const cards = [
 
   <section class="block">
     <PhotoGrid cols={1}>
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} sizes="(max-width: 700px) 100vw, 520px" />
+      <PhotoSlot zoom="events-premiere" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} sizes="(max-width: 700px) 100vw, 520px" />
     </PhotoGrid>
     {premiere.length > 0 && <MediaRow>{premiere.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
     <Caption title="Премьера «Yeah, It’s Inosuke» — Funkhaus Wien, 19 декабря 2025">
@@ -72,12 +72,12 @@ const cards = [
 
   <section class="block">
     <PhotoGrid cols={3}>
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-comiccon-2024-zoro.jpg" position="55% 20%" alt="Тёма в образе Иноскэ с косплеером на Vienna Comic Con 2024" label="Тёма на Vienna Comic Con 2024" immich={10} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-comiccon-2024-police.jpg" alt="Тёма в образе Иноскэ с полицейскими на Vienna Comic Con 2024" label="Тёма на Vienna Comic Con 2024" immich={10} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма на Vienna Comic Con 2025" immich={10} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-comiccon-2026-stand.jpg" position="30% 40%" alt="Тёма в образе пирата на Vienna Comic Con 2026" label="Тёма на Vienna Comic Con 2026" immich={10} />
+      <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-comiccon-2024-zoro.jpg" position="55% 20%" alt="Тёма в образе Иноскэ с косплеером на Vienna Comic Con 2024" label="Тёма на Vienna Comic Con 2024" immich={10} />
+      <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-comiccon-2024-police.jpg" alt="Тёма в образе Иноскэ с полицейскими на Vienna Comic Con 2024" label="Тёма на Vienna Comic Con 2024" immich={10} />
+      <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
+      <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма на Vienna Comic Con 2025" immich={10} />
+      <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
+      <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-comiccon-2026-stand.jpg" position="30% 40%" alt="Тёма в образе пирата на Vienna Comic Con 2026" label="Тёма на Vienna Comic Con 2026" immich={10} />
     </PhotoGrid>
     {comicCon.length > 0 && <MediaRow>{comicCon.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
     <Caption title="Vienna Comic Con — Messe Wien, 2024, 2025 и 2026">
@@ -88,7 +88,7 @@ const cards = [
   <section class="block cards">
     {cards.map((c) => (
       <div class="card">
-        <PhotoSlot ratio="3/4" src={c.src} alt={c.alt} label={c.alt} position={c.position} sizes="(max-width: 900px) 100vw, 384px" />
+        <PhotoSlot zoom="events-cards" ratio="3/4" src={c.src} alt={c.alt} label={c.alt} position={c.position} sizes="(max-width: 900px) 100vw, 384px" />
         <Caption title={c.title} as="h3">{c.text}</Caption>
       </div>
     ))}
@@ -96,9 +96,9 @@ const cards = [
 
   <section class="block">
     <PhotoGrid cols={3}>
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-halloween.jpg" position="50% 28%" alt="Тёма — Дамблдор с тыквой" label="Тёма в хеллоуинском образе" immich={11} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
+      <PhotoSlot zoom="events-halloween" ratio="4/3" src="assets/photos/ev-halloween.jpg" position="50% 28%" alt="Тёма — Дамблдор с тыквой" label="Тёма в хеллоуинском образе" immich={11} />
+      <PhotoSlot zoom="events-halloween" ratio="4/3" src="assets/photos/ev-makeup.jpg" label="Тёма: грим" immich={11} />
+      <PhotoSlot zoom="events-halloween" ratio="4/3" src="assets/photos/ev-episode.jpg" position="50% 33%" alt="Кадр из выпуска «Хэллоуин в Хогвартсе»" label="Тёма: кадр из выпуска" immich={11} />
     </PhotoGrid>
     {halloween.length > 0 && <MediaRow>{halloween.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
     <Caption title="Хеллоуин — каждый октябрь">

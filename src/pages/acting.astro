@@ -59,9 +59,9 @@ const site = Astro.site ?? new URL(SITE_URL);
 
   <section class="block">
     <PhotoGrid cols={3}>
-      <PhotoSlot ratio="3/4" src="assets/photos/ac-film.jpg" position="50% 0%" alt="Тёма в костюме Иноскэ на съёмках «Yeah, It’s Inosuke»" label="Тёма в кадре фильма" immich={4} />
-      <PhotoSlot ratio="3/4" src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" immich={3} />
-      <PhotoSlot ratio="3/4" src="assets/photos/ac-team.jpg" position="35% 50%" alt="Тёма и команда на съёмках" label="Тёма и команда" immich={5} />
+      <PhotoSlot zoom="acting" ratio="3/4" src="assets/photos/ac-film.jpg" position="50% 0%" alt="Тёма в костюме Иноскэ на съёмках «Yeah, It’s Inosuke»" label="Тёма в кадре фильма" immich={4} />
+      <PhotoSlot zoom="acting" ratio="3/4" src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" immich={3} />
+      <PhotoSlot zoom="acting" ratio="3/4" src="assets/photos/ac-team.jpg" position="35% 50%" alt="Тёма и команда на съёмках" label="Тёма и команда" immich={5} />
     </PhotoGrid>
     <Caption title="Кадры со съёмок" />
   </section>

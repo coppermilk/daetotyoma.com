@@ -5,7 +5,7 @@ import { Image, getImage } from 'astro:assets';
  * Фото, которое увеличивается по клику (задача №335; тот же лайтбокс — для коллажей, №336).
  * Кнопка — настоящая <button> с картинкой внутри; по нажатию открывается общий лайтбокс (<dialog>, его делает
  * скрипт ниже один раз на страницу): закрытие — Esc, крестик, тап мимо фото, свайп вверх или вниз на телефоне.
- * group — фото одной группы листаются стрелками, ← → и свайпом вбок. Скрипт внешним файлом (CSP: script-src 'self').
+ * group — фото одной группы листаются стрелками, ← → и свайпом вбок. Коллажи подключают его через PhotoSlot zoom="группа". Скрипт внешним файлом (CSP: script-src 'self').
  */
 interface Props {
   src: ImageMetadata;
@@ -19,6 +19,9 @@ interface Props {
   class?: string;                // класс кнопки (размер и место задаёт страница)
   imgClass?: string;
   style?: string;                // object-position и т. п. для картинки
+  buttonStyle?: string;          // aspect-ratio и т. п. для самой кнопки (коллажи PhotoSlot)
+  width?: number;                // запасная картинка (атрибут src) — не шире этого
+  height?: number;
 }
 const {
   src,
@@ -32,6 +35,9 @@ const {
   class: className,
   imgClass,
   style,
+  buttonStyle,
+  width,
+  height,
 } = Astro.props;
 // Большая версия для лайтбокса: не шире 1600px, webp (прозрачность круглого аватара сохраняется)
 const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'webp' });
@@ -45,8 +51,9 @@ const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'w
   data-zoom-round={round ? '' : undefined}
   aria-haspopup="dialog"
   aria-label={`Увеличить фото: ${alt}`}
+  style={buttonStyle}
 >
-  <Image src={src} alt={alt} widths={widths} sizes={sizes} loading={loading} fetchpriority={fetchpriority} class:list={['zoom-img', imgClass]} style={style} />
+  <Image src={src} alt={alt} width={width} height={height} widths={widths} sizes={sizes} loading={loading} fetchpriority={fetchpriority} class:list={['zoom-img', imgClass]} style={style} />
 </button>
 
 <script>
@@ -68,6 +75,10 @@ const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'w
   .zoom .zoom-img { display: block; }
   .zoom.round { border-radius: 50%; }
   .zoom:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }
+  /* Кадр коллажа (PhotoSlot zoom): кнопка встаёт на место картинки, размер ей задаёт сетка, картинка заполняет кнопку */
+  .zoom.photo { width: 100%; overflow: hidden; }
+  .zoom.photo .photo-img { width: 100%; height: 100%; object-fit: cover; }
+  .zoom.photo:focus-visible { outline-offset: -3px; }
 
   .lightbox {
     width: 100%;
