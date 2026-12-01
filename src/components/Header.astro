@@ -3,13 +3,19 @@ import Logo from './Logo.astro';
 import { navRows, isCurrent, hideable } from '../lib/nav';
 /**
  * Шапка как у magicbymikaila.com: маленький логотип слева, меню в два ряда справа,
- * вся группа по центру. На телефоне логотип сверху, ряды меню под ним по центру.
+ * вся группа по центру. На телефоне (≤600) — одна строка: логотип и кнопка меню, пункты раскрываются списком под ней
+ * (задача №362: меню в четыре строки съедало ~250 px первого экрана).
+ * Сворачивает меню только `@media (scripting: enabled)`: без скрипта (или в браузере, который не знает этого условия)
+ * кнопка не видна, а пункты видны как раньше — меню доступно всегда, и при загрузке ничего не прыгает.
  */
 const path = Astro.url.pathname;
 ---
 <header id="top" class="header">
-  <Logo size={64} />
-  <nav aria-label="Разделы сайта" class="nav">
+  <Logo size={64} class="header-logo" />
+  <button type="button" class="burger" aria-expanded="false" aria-controls="site-nav" aria-label="Меню">
+    <span class="bar" aria-hidden="true"></span>
+  </button>
+  <nav id="site-nav" aria-label="Разделы сайта" class="nav">
     {navRows.map((row) => (
       <div class="row">
         {row.map((item) => (
@@ -19,6 +25,20 @@ const path = Astro.url.pathname;
     ))}
   </nav>
 </header>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('.header .burger');
+  if (button) {
+    const setOpen = (open: boolean) => button.setAttribute('aria-expanded', String(open));
+    button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
+        setOpen(false);
+        button.focus();
+      }
+    });
+  }
+</script>
 
 <style>
   .header {
@@ -45,11 +65,64 @@ const path = Astro.url.pathname;
     color: var(--red);
     border-bottom-color: var(--red);
   }
+  .burger { display: none; }
 
   @media (max-width: 760px) {
     .header { flex-direction: column; align-items: center; gap: 14px; padding: 28px 16px 12px; }
     .nav { align-items: center; }
     .row { justify-content: center; column-gap: 18px; }
     .navlink { font-size: 14px; }
+  }
+
+  @media (max-width: 600px) and (scripting: enabled) {
+    .header {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0;
+      padding: 8px 24px;
+    }
+    .header :global(.header-logo .picture) { height: 48px; }
+    .burger {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: var(--ink);
+      cursor: pointer;
+    }
+    .burger:hover, .burger:focus-visible { background: var(--red); }
+    .bar, .bar::before, .bar::after {
+      display: block;
+      width: 22px;
+      height: 2px;
+      background: var(--cream);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .bar { position: relative; }
+    .bar::before, .bar::after { content: ''; position: absolute; left: 0; }
+    .bar::before { top: -7px; }
+    .bar::after { top: 7px; }
+    .burger[aria-expanded='true'] .bar { background: transparent; }
+    .burger[aria-expanded='true'] .bar::before { transform: translateY(7px) rotate(45deg); }
+    .burger[aria-expanded='true'] .bar::after { transform: translateY(-7px) rotate(-45deg); }
+
+    .nav { display: none; flex-basis: 100%; align-items: stretch; padding: 8px 0 4px; }
+    .burger[aria-expanded='true'] + .nav { display: flex; }
+    .row { flex-direction: column; }
+    .navlink {
+      display: flex;
+      align-items: center;
+      min-height: 48px;
+      padding: 0 2px;
+      font-size: 16px;
+      border-bottom: 1px solid var(--slot);
+    }
+    .navlink[aria-current='page'] { border-bottom: 1px solid var(--red); }
   }
 </style>
