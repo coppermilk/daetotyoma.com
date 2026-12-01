@@ -30,10 +30,24 @@ Cloudflare или CI.
 | `DASHBOARD_PASSWORD` | секрет | да | пароль админки; им же функции ходят в воркеры go и social; из него с меткой выводится ключ подписи вопросов MCP (`requestState`, `docs/MCP.md`, «Подтверждения») |
 | `VERSIONS_KEY` | секрет | если NAS и Windows шлют отчёты | узкий ключ отчётов о версиях: только `PUT /admin/versions/<проект>` и `PUT /admin/versions/<проект>/<вид>` — сообщение во входящие, вид из разрешённых (заголовок `X-Board-Key`, имя заголовка прежнее); на админку, доску и данные не действует; то же значение лежит на NAS (`key_file`) и Windows (`VERSIONS_KEY` в `.env`) |
 | `IFTTT_KEY` | секрет | если апплеты IFTTT шлют события | узкий ключ IFTTT, отдельный от `VERSIONS_KEY`: только `PUT /admin/versions/ifttt/<вид>` для видов `mail-in` и `video-new` (заголовок `X-Board-Key`, в адресе не действует); на отчёты версий, другие виды, админку, доску и данные не действует; то же значение — в заголовке апплетов IFTTT |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | секрет | нет | вход в админку через Google (`functions/_lib/google-login.mjs`): OAuth-клиент «Web application» в Google Cloud, адрес возврата — `/admin/auth/google/callback` сайта; без всех четырёх строк входа через Google нет, работает пароль |
+| `ADMIN_SESSION_KEY` | секрет | нет | ключ подписи (HMAC-SHA256) cookie входа через Google и cookie state/PKCE (`functions/_lib/session.mjs`); случайная строка 32+ байт, больше нигде; смена — все входы через Google гаснут |
+| `ADMIN_GOOGLE_EMAILS` | секрет | нет | кого пускать через Google: точные адреса через запятую, без масок; адрес убран — его сессия гаснет на следующем запросе |
 | `GITHUB_TOKEN` | секрет | нет | чтение GitHub для строки «в main на GitHub» в «Версиях» (репозиторий приватный) |
 | `ADMIN_KV` | привязка | нет | общий счётчик неверных паролей и список скрытых страниц сайта (ключ `site:hidden-pages`, «Версии» → «Страницы сайта»; без привязки скрыть страницу нельзя); то же пространство KV, что у воркера social |
 | `ASSETS` | платформа | да | статика Pages |
 | `GO_URL`, `SOCIAL_URL` | локально | нет | только `.dev.vars`: локальная админка ходит в локальные воркеры; по умолчанию `shared/site.mjs` |
+
+### Вход через Google: настройка (5 минут, один раз)
+
+1. console.cloud.google.com → APIs & Services → OAuth consent screen: тип External, имя «daetotyoma admin», свой адрес в Test users
+   (публиковать приложение не нужно — входит только Тёма).
+2. Credentials → Create credentials → OAuth client ID → Web application; Authorized redirect URIs — ровно
+   `https://daetotyoma.com/admin/auth/google/callback`. Скопировать Client ID и Client secret.
+3. Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production, четыре секрета: `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET`, `ADMIN_SESSION_KEY` (вывод `openssl rand -hex 32`), `ADMIN_GOOGLE_EMAILS` (свой Gmail). Затем Deployments →
+   последний деплой → Retry deployment.
+4. На этом аккаунте Google — двухфакторная защита (ключ или приложение, не SMS): вход через Google открывает админку.
 
 ## Воркер go (`workers/go/`)
 
