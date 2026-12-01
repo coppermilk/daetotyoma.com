@@ -77,25 +77,36 @@ export function slugOfShort(url: string): string | null {
 const PASSWORD = (process.env.DASHBOARD_PASSWORD || '').trim(); // тот же пароль, что у админки — воркер go его тоже принимает
 const AUTH = PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}` : '';
 
-let listMemo: Promise<GoLink[]> | null = null;
+interface GoList { links: GoLink[]; names: Record<string, string> }
+let listMemo: Promise<GoList> | null = null;
 
-/** Все короткие ссылки (один запрос за сборку): для снимка /admin/links.json и для карты по источникам. */
-export function allShortLinks(): Promise<GoLink[]> {
+/** Список ссылок воркера go (один запрос за сборку): ссылки и выданные читаемые имена роликов. Нет ответа — пусто. */
+function goList(): Promise<GoList> {
   listMemo ??= (async () => {
-    if (!AUTH) return [];
+    if (!AUTH) return { links: [], names: {} };
     try {
       const res = await fetch(`${BASE}/api/links`, { headers: { Authorization: AUTH }, signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { links: GoLink[] };
-      console.log(`[go] коротких ссылок: ${data.links.length}`);
-      return data.links;
+      const data = (await res.json()) as Partial<GoList>;
+      const links = data.links ?? [], names = data.names ?? {};
+      console.log(`[go] коротких ссылок: ${links.length}, читаемых имён: ${Object.keys(names).length}`);
+      return { links, names };
     } catch (e) {
       console.warn(`[go] ссылки не получены: ${(e as Error).message}`);
-      return [];
+      return { links: [], names: {} };
     }
   })();
   return listMemo;
 }
+
+/** Все короткие ссылки: для снимка /admin/links.json и для карты по источникам. */
+export const allShortLinks = (): Promise<GoLink[]> => goList().then((l) => l.links);
+
+/**
+ * Читаемые имена роликов (№321): Map(source → имя). Имена выдаёт и хранит воркер go (link_names) — сборка их не считает, поэтому
+ * адрес в посте не меняется от правки подписи или удаления ролика. Нет ответа воркера — пусто, ссылки остаются хешевыми.
+ */
+export const videoNames = async (): Promise<Map<string, string>> => new Map(Object.entries((await goList()).names));
 
 /** Ссылки по источнику («tiktok:7689…», «youtube:abc», «instagram:Df7f…», «pinterest:1010…»). */
 export async function shortLinks(): Promise<Map<string, GoLink>> {

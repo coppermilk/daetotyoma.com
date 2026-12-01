@@ -18,7 +18,8 @@
 
 import { syncTraffic, readTraffic } from "./traffic.mjs";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
-import { NAME_RE, assignNames, namesIndex } from "../../../shared/linknames.mjs";
+import { NAME_RE } from "../../../shared/linknames.mjs";
+import { pinNames, pinnedNames, nameTarget } from "./names.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
@@ -453,7 +454,7 @@ async function feedItems(env) {
 async function syncFromFeeds(env) {
   await ensureSchema(env);
   const { items, feeds } = await feedItems(env);
-  const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links").all()).results;
+  const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links /* scan: синхронизация сверяет все ссылки (сотни строк), запуск — вручную */").all()).results;
   const bySource = new Map(existing.filter((l) => l.source).map((l) => [l.source, l]));
   const bySlug = new Map(existing.map((l) => [l.slug, l]));
   const byCode = new Map(existing.filter((l) => VIDEO_SLUG_RE.test(l.slug)).map((l) => [l.slug.split("/")[1], l]));
@@ -484,11 +485,12 @@ async function syncFromFeeds(env) {
   // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из фидов, у которых не было ни одного перехода, больше не нужны
   // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы удаляет только срок хранения (48 месяцев, retention.mjs).
   const sources = new Set(items.map((it) => it.source));
-  const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
+  const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l /* scan: строка на ссылку (сотни), синхронизация — вручную */ WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
     .filter((r) => { try { return sources.has(parseTarget(r.url)?.source); } catch { return false; } }).map((r) => r.slug);
   for (let i = 0; i < stale.length; i += 100) await env.DB.batch(stale.slice(i, i + 100).map((slug) => env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug)));
   linkCache.clear();
-  return { feeds, videos: items.length, created, renamed, updated, removed: stale.length, at: new Date().toISOString() };
+  const names = await pinNames(env, items);
+  return { feeds, videos: items.length, created, renamed, updated, removed: stale.length, names: names.size, at: new Date().toISOString() };
 }
 
 /**
@@ -539,25 +541,26 @@ async function resolveVideoSlug(env, code) {
 }
 
 /**
- * Читаемые имена роликов (решение Тёмы 01.12.2026, №321): tiktok.daetotyoma.com/chernyy-pidzhak. Имя — чистая функция от фидов
- * (shared/linknames.mjs), в базе его нет: переход пишется на хешевое имя ролика, счёт со старым адресом общий. Тот же кэш, что у кодов.
- * Ключ — «сеть/имя»; «=source» — обратная сторона (source → имя) для публичного вида ссылки.
+ * Читаемые имена роликов (решение Тёмы 01.12.2026, №321): tiktok.daetotyoma.com/chernyy-pidzhak. Имя выдаётся один раз и хранится
+ * в link_names (names.mjs). Выдача — при синхронизации ссылок, при списке ссылок (его забирает сборка для постов канала; фиды —
+ * не чаще раза в PIN_EVERY_MS на изолят) и при create_link ролика без имени (force).
  */
-const videoByName = makeHashCache(async (env) => {
+const PIN_EVERY_MS = HASH_TTL_MS;
+let pinnedAt = 0;
+async function namesNow(env, force = false) {
+  if (!force && Date.now() - pinnedAt < PIN_EVERY_MS) return pinnedNames(env);
   const { items } = await feedItems(env).catch(() => ({ items: [] }));
-  const bySource = new Map(items.map((it) => [it.source, it]));
-  const names = assignNames(items);
-  const map = new Map();
-  for (const [key, source] of namesIndex(names)) map.set(key, bySource.get(source));
-  for (const [source, name] of names) map.set(`=${source}`, name);
-  return map;
-});
-/** Читаемое имя ролика по source («сеть:id»); null — у ролика его нет (название из одних тегов) или фиды недоступны. */
-const nameOf = (env, source) => (source && !source.startsWith("url:") ? videoByName(env, `=${source}`).catch(() => null) : null);
+  const names = await pinNames(env, items);
+  if (items.length) pinnedAt = Date.now();
+  return names;
+}
+/** Хешевая ссылка ролика по читаемому имени; переход пишется на неё. Фид не нужен: адрес ролика хранится вместе с именем. */
 async function resolveVideoName(env, net, name) {
-  const it = await videoByName(env, `${net}/${name}`);
-  if (!it) return null;
-  const r = await createLink(env, { url: it.url });
+  const row = await nameTarget(env, net, name);
+  if (!row) return null;
+  const main = await env.DB.prepare("SELECT slug FROM links WHERE source = ?").bind(row.source).first();
+  if (main && VIDEO_SLUG_RE.test(main.slug)) return main.slug;
+  const r = await createLink(env, { url: row.url });
   return r.error ? null : r.slug;
 }
 
@@ -706,7 +709,13 @@ async function api(request, env, url, ctx = null) {
   if (!g.ok) return json({ error: "unauthorized" }, 401);
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
   // ролики (читаемым именем, если оно есть), чужие адреса и имена-слова — на поддомене, остальные свои имена — go.daetotyoma.com/<имя>
-  const short = async (s, source = null) => publicUrl(env, s, url.origin, source, VIDEO_SLUG_RE.test(s) ? await nameOf(env, source) : null);
+  let names = null; // выданные имена роликов: читаются один раз на запрос
+  const short = async (s, source = null) => {
+    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, url.origin, source);
+    names ??= await namesNow(env);
+    if (!names.has(source) && request.method === "POST") names = await namesNow(env, true); // новый ролик из create_link: имя сразу
+    return publicUrl(env, s, url.origin, source, names.get(source) || null);
+  };
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     return json(await syncFromFeeds(env));
@@ -794,7 +803,12 @@ async function api(request, env, url, ctx = null) {
       return link ? json({ short: await short(link.slug, link.source), ...link, existing: true }) : json({ error: "not found", source }, 404);
     } catch { return json({ error: "Нужен адрес вида https://…" }, 400); }
   }
-  if (request.method === "GET" && !slug) return json({ generated_at: new Date().toISOString(), links: await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source), ...r }))) });
+  if (request.method === "GET" && !slug) {
+    names = await namesNow(env);
+    const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source), ...r })));
+    // names — все выданные имена (source → имя): по ним сборка пишет ссылки в посты канала, сама имён не считает
+    return json({ generated_at: new Date().toISOString(), links, names: Object.fromEntries(names) });
+  }
   if (request.method === "GET" && slug) {
     const summary = await linkSummary(env, slug);
     return summary ? json({ short: await short(slug, summary.source), ...summary }) : json({ error: "not found" }, 404);

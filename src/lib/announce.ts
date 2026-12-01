@@ -14,8 +14,8 @@ import fs from 'node:fs';
  * Знание о том, что такое «один ролик в нескольких сетях», берётся из allSketches() — то же, что у «Контента» и «Видео»;
  * здесь к скетчу только подклеивается пин Pinterest (по названию и дате), считаются имена ссылок и готовность.
  * Пост готов, когда собраны все сети из data/announce.json или с самой ранней публикации прошло wait_hours.
- * Ссылки — читаемые имена из фидов (readableVideoLink, shared/linknames.mjs), id поста — хешевое имя участника (hashName):
- * оба — чистые функции от фидов, поэтому фид одинаков при любой пересборке и без базы сокращателя.
+ * Ссылки — читаемые имена, которые выдал и закрепил воркер go (readableVideoLink); нет ответа воркера — хешевый код (videoLink).
+ * id поста — хешевое имя участника (hashName), чистая функция от сети и id: одинаков при любой пересборке и без базы сокращателя.
  */
 export type Net = 'tiktok' | 'youtube' | 'instagram' | 'pinterest';
 export interface Post {
@@ -102,7 +102,7 @@ async function build(): Promise<Post[]> {
     const links: Partial<Record<Net, string>> = {};
     for (const net of cfg.platforms) {
       const part = parts.find((p) => p.net === net); // самый ранний в сети: повтор (перезалив) ссылки не получает
-      if (part) links[net] = readableVideoLink(part.source);
+      if (part) links[net] = await readableVideoLink(part.source);
     }
     const ids = parts.map((p) => p.name);
     const publishedIds = ids.filter((id) => previous.has(id));
