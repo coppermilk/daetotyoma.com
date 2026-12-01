@@ -187,7 +187,7 @@ async function agentRoles(callGo) {
 /** Документ экрана входа: без скриптов и меню админки, кадрировать нельзя, форма — на себя и на адрес возврата (иначе браузер
  *  по form-action не пустит редирект после формы). */
 function doc(title, body, { status = 200, formTarget = null, headers = {} } = {}) {
-  const csp = `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
+  const csp = `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
   const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title>${STYLE_LINK}</head>
 <body><header class="top"><span class="brand">да это Тёма · вход в MCP<i>_</i></span></header><main class="oauth">${body}</main></body></html>`;
   return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp, ...headers } });

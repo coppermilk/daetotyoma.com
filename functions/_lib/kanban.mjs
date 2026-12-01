@@ -113,7 +113,7 @@ export function dueInfo(due, today, status = "open") {
  * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
  * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
  */
-export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null, q = "", also = [], refs = null, scope = "", doneLimit = DONE_SHOWN } = {}) {
+export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "", departments = [], archived = null, q = "", also = [], refs = null, scope = "", doneLimit = DONE_SHOWN, col = "" } = {}) {
   const inDept = (id) => { if (!dept) return true; const r = roles.find((x) => x.id === id); return dept === "none" ? !r?.dept : r?.dept === dept; };
   const today = dayIn(now), doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -199,7 +199,7 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
   const deptCounts = (departments || []).map((d) => ({ id: d.id, name: d.name, count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0) })).filter((d) => d.count);
   // поиск (?q=): задачи уже отобраны воркером; also — что ещё нашлось вне доски: ответы, заметки, отчёты и задачи в архиве
-  return { today, who, dept, scope: mode, scopes, mine, load, doneAll: !Number.isFinite(doneLimit), depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [],
+  return { today, who, dept, scope: mode, col: COLUMNS.some((c) => c.id === col) ? col : "", scopes, mine, load, doneAll: !Number.isFinite(doneLimit), depts: deptCounts, columns: cols, people: list, unassigned, counts, totals, urgent, archived, approved_all: approvedAll, hidden_done: hiddenDone, q: String(q || "").slice(0, 200), also: Array.isArray(also) ? also.slice(0, 50) : [],
     // номера для ссылок в текстах (#384): задачи доски и refs воркера — «#<id>» задачи показывается «№N», ответа — «ответ»
     known: knownOf(refs, [...(tasks || []), ...(Array.isArray(also) ? also : [])]) };
 }
@@ -274,27 +274,39 @@ ${c.expect || c.details || plan.length ? `<details class="kb-long"><summary>по
 const pl = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
 const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`);
 
+/** Клавиши доски — строки окна «?» (public/admin/assets/admin.js собирает их из data-keys; обрабатывает клавиши board.js). */
+export const BOARD_KEYS = [["Enter · e", "открыть задачу под фокусом"], ["a", "задачу — в архив"], ["↑ · ↓", "соседняя карточка"], ["Shift + ← · →", "задачу — в соседнюю колонку"], ["мышь", "тащи карточку в другую колонку; ⋯ на карточке — действия"]];
+
 /** Всё, что JS обновляет без перезагрузки (#kb): режим «Мне / Агентам / Все», строка состояния, фильтры, колонки. */
 export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const lookById = (id, name) => { const r = roles.find((x) => x.id === id); return r ? look(r) : guestLook(name); };
   const t = k.totals;
   // Адрес доски с нужными фильтрами. Режим (scope) пишем всегда, пока не выбран конкретный исполнитель или отдел: «пустой» адрес — это
   // «Мне» (решает страница), а «Все» должно быть явным. &amp; — потому что адрес идёт в атрибут.
-  const link = ({ who = k.who, dept = k.dept, find = k.q, scope = k.scope, all = k.doneAll } = {}) => {
+  const link = ({ who = k.who, dept = k.dept, find = k.q, scope = k.scope, all = k.doneAll, col = k.col } = {}) => {
     const q = new URLSearchParams();
     if (who) q.set("who", who);
     if (dept) q.set("dept", dept);
     if (!who && !dept) q.set("scope", scope === "me" || scope === "agents" ? scope : "all");
     if (find) q.set("q", find);
     if (all) q.set("done", "all");
+    if (col) q.set("col", col);
     return `${viewHref("board")}?${q.toString().replace(/&/g, "&amp;")}`;
   };
   const filtered = k.scope !== "all" || !!k.who || !!k.dept || !!k.q;
   // поиск по доске: слова, #номер, @роль; без скриптов — обычная форма GET, режим, фильтры исполнителя и отдела остаются
   const found = k.q ? k.columns.reduce((s, c) => s + c.total, 0) : 0;
   const search = `<form class="kb-search" method="get" action="${viewHref("board")}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="поиск: слова, #номер, @роль" aria-label="Поиск по доске: слова, номер заметки, роль">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}<button type="submit" class="kb-btn">найти</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ сбросить</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">по «${esc(k.q)}»: на доске ${found} ${found % 10 === 1 && found % 100 !== 11 ? "задача" : [2, 3, 4].includes(found % 10) && ![12, 13, 14].includes(found % 100) ? "задачи" : "задач"}${k.also.length ? `, ещё ${k.also.length} — <a href="#kb-also">в ответах, заметках и архиве</a>` : ""}</p>` : ""}`;
-  const shown = k.columns.reduce((s, c) => s + c.total, 0);
-  const status = `<p class="kb-status" role="note">&gt; <b>${t.backlog}</b> бэклог · <b>${t.doing}</b> в процессе · <b>${t.review}</b> ревью · <b>${t.done}</b> сделано${k.archived != null ? ` · <b>${k.archived}</b> в архиве` : ""} · срочных: <span class="pr">${k.urgent}</span>${k.counts.overdue ? ` · <span class="bad">просрочено ${k.counts.overdue}</span>` : ""}${k.counts.scheduled ? ` · <span class="kb-sched-n">запланировано ${k.counts.scheduled}</span>` : ""}${filtered ? ` · <span class="muted">в колонках: ${shown} (доска — «Все»)</span>` : ""}</p>`;
+  // Полоса состояния — одна строка вместо пяти: неоновая плашка «ждут тебя» (главное), счётчики колонок — они же фильтры (нажатие
+  // оставляет одну колонку, повторное возвращает все), срочные, просроченные и запланированные; подсказки клавиш — под «?»
+  // (окно клавиш admin.js берёт строки из data-keys).
+  const mine = k.mine, inMe = k.scope === "me" && !k.who && !k.dept;
+  const mineText = mine.count ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · ≈ ${fmtMin(mine.minutes)}` : ""}` : "Тебе сейчас ничего не нужно делать ✓";
+  const plaque = inMe ? `<p class="kb-me${mine.count ? "" : " none"}" role="status">${mineText}</p>` : `<a class="kb-f kb-me${mine.count ? "" : " none"}" href="${link({ who: "", dept: "", scope: "me", col: "" })}" title="Показать только то, что ждёт тебя">${mineText}</a>`;
+  const mineFacts = inMe ? `${mine.minutes && mine.unestimated ? `<span class="muted">у ${mine.unestimated} оценки нет</span>` : ""}${mine.urgent ? `<span>срочных: <span class="pr">${mine.urgent}</span></span>` : ""}${mine.overdue ? `<span class="bad">просрочено ${mine.overdue}</span>` : ""}${mine.review ? `<span>на ревью ${mine.review} <span class="muted">(сданы, ждут приёмки)</span></span>` : ""}` : "";
+  const colCount = (col) => { const cur = k.col === col.id; return `<a class="kb-f kb-n${cur ? " cur" : ""}" href="${link({ col: cur ? "" : col.id })}" title="${cur ? "Показать все колонки" : `Показать только колонку «${esc(col.name)}»`}"${cur ? ' aria-current="true"' : ""}><b>${col.total}</b> ${esc(col.name.toLowerCase())}</a>`; };
+  const boardFacts = inMe ? "" : `<span>срочных: <span class="pr">${k.urgent}</span></span>${k.counts.overdue ? `<span class="bad">просрочено ${k.counts.overdue}</span>` : ""}`;
+  const status = `<div class="kb-status" role="group" aria-label="Состояние доски; счётчик колонки — фильтр" data-keys="${esc(JSON.stringify(BOARD_KEYS))}">${plaque}${k.columns.map(colCount).join("")}${mineFacts}${boardFacts}${k.counts.scheduled ? `<span class="kb-sched-n">запланировано ${k.counts.scheduled}</span>` : ""}<button type="button" class="kb-keys" data-keys-open aria-label="Клавиши доски" title="Клавиши доски">?</button></div>`;
   // Режим доски — главный выбор: что показать. «Мне» — то, что ждёт Тёму; «Агентам» — работа команды; «Все» — вся доска.
     // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
   const chip = (id, label, n, role, extra = "") => {
@@ -311,17 +323,14 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   };
   const busy = (k.load || []).filter((p) => p.count || p.id === k.who), free = (k.load || []).filter((p) => !p.count && p.id !== k.who);
   const loadRow = busy.length || free.length
-    ? `<div class="kb-load" role="group" aria-label="Загрузка агентов: сколько задач на каждом, бэклог плюс в процессе"><span class="kb-load-h">Загрузка агентов <span class="muted">бэклог + в процессе</span></span>${busy.map(loadChip).join("")}${free.length ? `<span class="kb-idle" title="Нет задач в бэклоге и в процессе">свободны: ${free.slice(0, 6).map((p) => esc(p.name)).join(", ")}${free.length > 6 ? ` и ещё ${free.length - 6}` : ""}</span>` : ""}</div>`
+    ? `<div class="kb-load" role="group" aria-label="Загрузка агентов: сколько задач на каждом, бэклог плюс в процессе"><span class="kb-load-h" title="Сколько задач на каждом агенте: бэклог плюс в процессе">Загрузка</span>${busy.map(loadChip).join("")}${free.length ? `<span class="kb-idle" title="Нет задач в бэклоге и в процессе">свободны: ${free.slice(0, 6).map((p) => esc(p.name)).join(", ")}${free.length > 6 ? ` и ещё ${free.length - 6}` : ""}</span>` : ""}</div>`
     : "";
   // роли и отделы — под раскрывашкой: когда нужен конкретный человек. Пока фильтр включён, она открыта и показывает, что выбрано
   const filters = deptRow ? `<details class="kb-filters"${k.dept ? " open" : ""}><summary>Фильтр по отделу</summary>${deptRow}</details>` : "";
   const warn = k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : "";
-  const mine = k.mine, mineLine = k.scope === "me"
-    ? `<p class="kb-me" role="status">${mine.count ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · оценка ≈ ${fmtMin(mine.minutes)}${mine.unestimated ? ` (у ${mine.unestimated} оценки нет)` : ""}` : ""}${mine.urgent ? ` · срочных: <span class="pr">${mine.urgent}</span>` : ""}${mine.overdue ? ` · <span class="bad">просрочено ${mine.overdue}</span>` : ""}` : "Тебе сейчас ничего не нужно делать ✓"}${mine.review ? ` · на ревью ${mine.review} <span class="muted">(сданы, ждут приёмки)</span>` : ""}</p>` : "";
   // один переключатель вида: Мне · Агентам · Все · Заявки · Архив (раньше — чипы, плашка и вкладка «Архив»); «Мне» считает то, что ждёт действия
-  const bar = `<div class="kb-bar">${viewSwitch({ active: "board", scope: k.who || k.dept ? "" : k.scope, counts: { me: k.mine.count, agents: k.scopes.agents, all: k.scopes.all }, archived: k.archived, link: (id) => link({ who: "", dept: "", scope: id }), extra: warn })}${search}</div>${loadRow}${filters}${mineLine}
-<p class="kb-hint">Тащи карточку в другую колонку · ⋯ на карточке — действия · клавиши: Enter — открыть, a — в архив, Shift+←/→ — в соседнюю колонку</p>`;
-  const cols = k.columns.map((col) => {
+  const bar = `<div class="kb-bar">${viewSwitch({ active: "board", scope: k.who || k.dept ? "" : k.scope, counts: { me: k.mine.count, agents: k.scopes.agents, all: k.scopes.all }, archived: k.archived, link: (id) => link({ who: "", dept: "", scope: id }), extra: warn })}${search}</div>${loadRow}${filters}`;
+  const cols = k.columns.filter((col) => !k.col || col.id === k.col).map((col) => {
     // «всё в архив» забирает принятые со всей доски, поэтому показываем его только на полной доске: число в кнопке совпадает с тем, что видно
     const bulk = col.id === "done" && k.approved_all && !filtered ? form(`${base}/archive-done?back=board`, `<button type="submit" class="linkbtn">всё в архив (${k.approved_all})</button>`, "kb-bulk") : "";
     const empty = k.q ? "Ничего не нашлось." : k.who ? "Нет задач с этим исполнителем." : k.scope === "me" && col.id === "backlog" ? "Тебе сейчас ничего не нужно делать ✓" : col.empty;
@@ -332,7 +341,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   }).join("");
   // что нашлось вне колонок: ответ ведёт в свой тред, прямо к ответу
   const also = k.q && k.also.length ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${noteHref(base, n, k.known)}">${esc(noteLabel(n))}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">в архиве: ${esc(n.archive_note || "без причины")}</span>` : ""}${n.parent_id ? ` · в треде ${esc(noteLabel(k.known?.get(Number(n.parent_id)) || { id: n.parent_id }))}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>` : "";
-  return `${status}${bar}<div class="kb-cols${k.scope === "me" ? " kb-cols-me" : ""}">${cols}</div>${also}`;
+  return `${status}${bar}<div class="kb-cols${k.col ? " kb-cols-one" : k.scope === "me" ? " kb-cols-me" : ""}">${cols}</div>${also}`;
 }
 
 /** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
@@ -346,7 +355,7 @@ export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = 
     hints: TASK_HINTS, types: Object.entries(TYPE_NAMES).map(([value, text]) => ({ value: value === "task" ? "" : value, text })), tagLimit: LIMITS.admin.tags,
   };
 }
-const PRIORITY_COLORS = { 1: "#ff6b6b", 2: "#e3b341", 3: "#8b949e", 4: "#7d8590" };
+const PRIORITY_COLORS = { 1: "#ff5a36", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // те же --bad, --warn, --mute и --ctl, что в admin.css
 
 /** Правила плана задачи для подсказок формы — те же числа, что проверяет воркер go (workers/go/src/board.mjs: MAX_DUE_DAYS, оценка,
  *  длины полей); источник правды — воркер, здесь — чтобы нарушение было видно словами у поля до отправки (тест держит их равными). */

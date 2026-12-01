@@ -3,7 +3,7 @@
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 import { readSession, googleReady } from "./session.mjs";
-import { SECTIONS, sectionOf, href, HOME, BAR, wasName } from "./nav.mjs";
+import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
 import { ASSETS_V } from "./assets.gen.mjs";
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
@@ -42,31 +42,32 @@ export const HEAD_ASSETS = `${STYLE_LINK}<script src="/admin/assets/admin.js?v=$
 /** «+ Создать» в шапке: задача, ссылка, публикация — откуда угодно. */
 const CREATE = [["team.board", "?new=1#new", "Задача"], ["analytics.links", "#new", "Ссылка"], ["publish.queue", "#new", "Публикация"]];
 const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");
-/** Шапка админки: ссылка «к содержимому», логотип (ведёт на первый экран), разделы, поиск (⌘K; без скриптов — обычная форма),
- *  «+ Создать», «на сайт», «выйти», второй строкой — страницы текущего раздела. current — id страницы из nav.mjs или адрес.
- *  На телефоне разделы уходят в нижнюю панель (bottomNav), страницы раздела — прокручиваемые чипы. */
-export function header(current = HOME, now = Date.now()) {
+/** Шапка админки — одна липкая «стеклянная» строка: ссылка «к содержимому», логотип (ведёт на первый экран), шесть разделов со
+ *  значками (data-i — значок рисует общий файл стилей), поиск (⌘K; без скриптов — обычная форма), «+ Создать» и меню профиля
+ *  («на сайт», «выйти»); второй липкой строкой — страницы текущего раздела. current — id страницы из nav.mjs или адрес. Прежние
+ *  названия страниц в меню не пишутся: их помнит поиск (was в nav.mjs). На телефоне разделы уходят в нижнюю панель (bottomNav). */
+export function header(current = HOME) {
   const { section, page } = sectionOf(current);
   const cur = ' class="cur" aria-current="page"';
-  // прежнее название — две недели в скобках (data-was рисует CSS): у раздела из одной страницы — в строке разделов, у страниц — в чипах
-  const was = (p) => (wasName(p, now) ? ` data-was="${esc(wasName(p, now))}" title="раньше: ${esc(wasName(p, now))}"` : "");
-  const nav = SECTIONS.map((s) => `<a href="${esc(s.pages[0].href)}"${s.pages.length === 1 ? was(s.pages[0]) : ""}${s === section ? cur : ""}>${s.name}</a>`).join("");
-  const subNav = section && section.pages.length > 1 ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${was(p)}${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>` : "";
+  const nav = SECTIONS.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("");
+  const subNav = section && section.pages.length > 1 ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>` : "";
   const create = `<details class="create"><summary class="btn">+ Создать</summary><div class="menu">${CREATE.map(([id, tail, name]) => `<a href="${withQuery(href(id), tail)}">${name}</a>`).join("")}</div></details>`;
-  return `<a class="skip" href="#main">К содержимому</a><header class="top"><a class="brand" href="${HOME}">да это Тёма · админка<i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/">Поиск</a>${create}<a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form>${subNav}</header>`;
+  const me = `<details class="me"><summary class="btn ghost" data-i="user" aria-label="Профиль: на сайт, выйти"></summary><div class="menu"><a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form></div></details>`;
+  return `<a class="skip" href="#main">К содержимому</a><header class="top"><a class="brand" href="${HOME}">да это Тёма · админка<i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="Поиск"></a>${create}${me}${subNav}</header>`;
 }
-/** Нижняя панель телефона (≤600px): «Сегодня», «Видео», «Публикации» и «Ещё» — остальные разделы со страницами, сайт и выход. */
+/** Нижняя панель телефона (≤600px): «Сегодня», «Видео», «Публикации» и «Ещё» — остальные разделы со страницами, сайт и выход.
+ *  У пунктов значки (data-i), у текущего — неоновый индикатор; «Ещё» открывает лист с размытием. */
 export function bottomNav(current = HOME) {
   const { section, page } = sectionOf(current);
   const cur = ' class="cur" aria-current="page"';
   const main = SECTIONS.filter((s) => BAR.includes(s.id)), rest = SECTIONS.filter((s) => !BAR.includes(s.id));
   const sheet = rest.map((s) => `<b class="h">${s.name}</b>${s.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page?.id ? cur : ""}>${p.name}</a>`).join("")}`).join("");
-  return `<nav class="bar" aria-label="Разделы админки (телефон)">${main.map((s) => `<a href="${esc(s.pages[0].href)}"${s === section ? cur : ""}>${s.name}</a>`).join("")}<details${rest.includes(section) ? ' class="cur"' : ""}><summary>Ещё</summary><div class="sheet">${sheet}<b class="h">Прочее</b><a href="/">на сайт ${ARROW}</a><form method="post" action="/admin/auth/logout"><button class="ghost" type="submit">выйти</button></form></div></details></nav>`;
+  return `<nav class="bar" aria-label="Разделы админки (телефон)">${main.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("")}<details${rest.includes(section) ? ' class="cur"' : ""}><summary data-i="more">Ещё</summary><div class="sheet">${sheet}<b class="h">Прочее</b><a href="/">на сайт ${ARROW}</a><form method="post" action="/admin/auth/logout"><button class="ghost" type="submit">выйти</button></form></div></details></nav>`;
 }
 
-/** CSP страниц функций: стили и скрипт оболочки — только файлами с этого же адреса (инлайновых скриптов нет; 'unsafe-inline' у стилей —
- *  ради атрибутов style: ширина полос, тон аватарки). */
-export const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+/** CSP страниц функций: стили, скрипт оболочки и шрифты (Inter, JetBrains Mono — /admin/assets/*.woff2) — только файлами с этого же
+ *  адреса (инлайновых скриптов нет; 'unsafe-inline' у стилей — ради атрибутов style: ширина полос, тон аватарки). */
+export const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": PAGE_CSP };
 /** CSP для статических страниц админки из сборки (их отдаёт роутер через ASSETS): скрипт фильтров внешним файлом, картинки
  *  с любых https (обложки роликов живут на CDN сетей), стили инлайном из shell(). */

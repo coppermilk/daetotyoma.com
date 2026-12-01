@@ -16,7 +16,7 @@ test('контраст токенов: текст на каждом фоне н�
   assert.deepEqual(contrastFailures(ADMIN_CSS_RAW), []);
   const t = tokens(ADMIN_CSS_RAW);
   assert.ok(pairs().length >= 40 && contrast(t.ctl, t.panel2) >= 3 && contrast(t.mute, t.panel2) >= 4.5);
-  const broken = ADMIN_CSS_RAW.replace('--mute:#8b949e', '--mute:#4a505a');
+  const broken = ADMIN_CSS_RAW.replace('--mute:#9096c4', '--mute:#4a505a');
   assert.ok(contrastFailures(broken).some((x) => x.fg === 'mute' && x.bg === 'bg' && x.need === 4.5), 'тусклый текст не проходит');
 });
 
