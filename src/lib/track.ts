@@ -1,7 +1,6 @@
 import linksJson from '../../data/links.json';
 import filmJson from '../../data/film.json';
-import { sourceOfUrl, videoLink, profileLink, LINK_DOMAIN } from './golinks';
-import { assignNames } from '../../shared/linknames.mjs';
+import { sourceOfUrl, videoLink, profileLink, videoNames, LINK_DOMAIN } from './golinks';
 import { loadTikTok, loadInstagram, loadPinterest } from './feeds';
 import { workerFeed } from './youtube';
 
@@ -39,29 +38,9 @@ function knownSources(): Set<string> {
   return known;
 }
 
-let names: Map<string, string> | null = null;
-/**
- * Читаемые имена роликов (shared/linknames.mjs, №321): та же формула и те же поля фидов, что у воркера go (feedItems), —
- * поэтому tiktok.daetotyoma.com/chernyy-pidzhak, который отдаёт сборка, сокращатель разбирает сам, без базы.
- */
-export function videoNames(): Map<string, string> {
-  if (names) return names;
-  const items: { source: string; titles: (string | undefined)[]; published: string | null }[] = [];
-  const add = (url: string | null | undefined, titles: (string | undefined)[], published: string | null | undefined) => {
-    const source = url ? sourceOfUrl(url) : null;
-    if (source && !items.some((i) => i.source === source)) items.push({ source, titles, published: published ?? null });
-  };
-  for (const v of loadTikTok()?.videos ?? []) add(`https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`, [v.title, v.description], v.created_at);
-  for (const i of workerFeed()?.items ?? []) add(i.url || `https://www.youtube.com/watch?v=${i.id}`, [i.title], i.published_at);
-  for (const i of loadInstagram()?.items ?? []) if (i.permalink && (i.type === 'REELS' || i.type === 'VIDEO')) add(i.permalink, [i.title, i.caption], i.timestamp);
-  for (const b of loadPinterest()?.boards ?? []) for (const pin of b.pins) add(pin.url || `https://www.pinterest.com/pin/${pin.id}/`, [pin.title, pin.description, b.name], pin.created_at);
-  names = assignNames(items);
-  return names;
-}
-
-/** Адрес ролика для постов: читаемое имя (tiktok.daetotyoma.com/chernyy-pidzhak), если оно есть, иначе хешевый код. */
-export function readableVideoLink(source: string): string {
-  const name = videoNames().get(source);
+/** Адрес ролика для постов: читаемое имя от воркера go (tiktok.daetotyoma.com/chernyy-pidzhak), если оно выдано, иначе хешевый код. */
+export async function readableVideoLink(source: string): Promise<string> {
+  const name = (await videoNames()).get(source);
   return name ? `https://${source.split(':')[0]}.${LINK_DOMAIN}/${name}` : videoLink(source);
 }
 
