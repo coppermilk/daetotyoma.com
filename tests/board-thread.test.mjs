@@ -79,7 +79,7 @@ test('шапка: первая строка — кто и когда, втора
 
 // ---- объём треда и упоминания (просьба Тёмы 26.11.2026): «@id» — чип с аватаркой, подсказка по «@», рельса и дни ----
 const MN = '/admin/dashboard';
-const chip = (id, name, letter, color) => `<a class="tc" data-role="${id}" href="/admin/team/staff/${id}/" title="@${id} · карточка роли в «Штате»"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
+const chip = (id, name, letter, color) => `<a class="tc" data-role="${id}" href="/admin/team/staff/${id}/" title="@${id} · карточка роли в «Штате»" style="--dc:${color}"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
 
 test('«@id» известной роли — чип «аватарка + имя»; неизвестный id, адрес почты и текст без справочника — как раньше', () => {
   const out = linkify('позови @marketer, @Director и @ghost; пиши a@marketer.com', MN, null, ROLES);

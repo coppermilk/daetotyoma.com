@@ -77,12 +77,13 @@ export function av(l, size = "md") {
   return `<span class="${cls}" style="--c:${l.color}" aria-hidden="true">${esc(g)}</span>`;
 }
 
-/** Чип «аватарка + имя»: нейтральная рамка, цвет — только у кружка. tag — span, a или summary; attrs — готовая строка атрибутов (уже экранированная).
+/** Чип «аватарка + имя»: нейтральная рамка, цвет — только у кружка; под курсором рамка чипа — цвет отдела роли (--dc, как у узла
+ *  «Штата»), а не акцент админки: акцент — для действий, цвет человека — его отдел. tag — span, a или summary; attrs — готовая строка атрибутов (уже экранированная).
  *  Один и тот же блок везде, где названа роль; нажатие открывает быстрый просмотр роли (скрипт оболочки), без скрипта ссылка ведёт на её страницу. */
 export function chip(l, label, { tag = "span", size = "xs", cls = "", attrs = "" } = {}) {
   // data-role — id роли: по нему чип открывает быстрый просмотр роли (public/admin/assets/admin.js); у гостя и «призрака» его нет
   const role = l.id && !l.ghost && /^[a-z][a-z0-9_-]{1,31}$/.test(l.id) ? ` data-role="${l.id}"` : "";
-  return `<${tag} class="tc${size === "md" ? " md" : ""}${cls ? ` ${cls}` : ""}"${role}${attrs}>${av(l, size)}<span class="tc-n">${esc(label)}</span>${l.live ? '<span class="sr-only"> (на связи)</span>' : ""}</${tag}>`;
+  return `<${tag} class="tc${size === "md" ? " md" : ""}${cls ? ` ${cls}` : ""}"${role}${attrs} style="--dc:${esc(l.color || NEUTRAL)}">${av(l, size)}<span class="tc-n">${esc(label)}</span>${l.live ? '<span class="sr-only"> (на связи)</span>' : ""}</${tag}>`;
 }
 
 /** Look по записи автора: роль из списка, человек без роли — админ, иначе гость; id роли, которой в «Штате» нет, — призрак. */

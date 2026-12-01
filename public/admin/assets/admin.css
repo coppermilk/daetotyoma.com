@@ -258,7 +258,6 @@ dialog.rq::backdrop{background:rgba(4,4,14,.3);-webkit-backdrop-filter:none;back
 .rq-a{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .rq-a .btn,.rq-a button{min-height:36px}
 .tc[data-role][aria-haspopup]{cursor:pointer}
-span.tc[data-role][aria-haspopup]:hover .tc-n{color:var(--accent)}
 
 /* ===== 5. Общие блоки страниц ===== */
 .short{font-weight:700;color:var(--text);white-space:nowrap}
@@ -439,7 +438,8 @@ a.chip:hover{border-color:var(--accent);color:var(--accent)}
 .tc{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;padding:2px 9px 2px 2px;border:1px solid var(--line2);border-radius:var(--r-l);background:var(--panel2);color:var(--text);font-family:inherit;font-size:13px;font-weight:600;line-height:1.4;text-decoration:none;vertical-align:baseline;transition:border-color var(--t1) var(--ease),color var(--t1) var(--ease)}
 .tc.md{padding-right:10px;font-size:13px}
 .tc-n{min-width:0;overflow-wrap:anywhere}
-a.tc:hover,summary.tc:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
+/* под курсором чип роли подсвечен цветом её отдела (--dc — как у узла «Штата»), не акцентом: акцент — для действий */
+a.tc:hover,summary.tc:hover,.tc[data-role][aria-haspopup]:hover{border-color:var(--dc,var(--ctl));color:var(--text);text-decoration:none;box-shadow:0 0 14px -4px color-mix(in srgb,var(--dc,var(--ctl)) 75%,transparent)}
 .tc.bad{padding-left:9px;border-style:dashed;border-color:color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
 @media(max-width:600px){
   header.top{position:static;gap:0 6px;padding:0 var(--s3);-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}
@@ -669,6 +669,8 @@ a.mention:hover{text-decoration:underline}
 .kb-f:hover{border-color:var(--ctl);color:var(--text)}
 .kb-f.cur{border-color:var(--accent);background:var(--accent-bg)}
 .kb-f.cur .n{color:var(--text)}
+.kb-f[data-who]:hover{border-color:var(--dc,var(--ctl))}
+.kb-f[data-who].cur{border-color:var(--dc,var(--accent));background:color-mix(in srgb,var(--dc,var(--accent)) 14%,transparent)}
 .kb-f.warn{color:var(--warn);padding-left:9px}
 .kb-me{display:inline-flex;align-items:baseline;gap:6px;min-height:34px;margin:0;padding:5px 16px!important;border:1px solid var(--accent);border-radius:999px;background:var(--accent-bg);color:var(--text);font-size:14px;font-weight:600;line-height:1.5;text-decoration:none;white-space:nowrap;box-shadow:var(--glow-s)}
 .kb-me b{color:var(--accent2);font-family:var(--mono);font-size:18px;line-height:1;text-shadow:var(--glow-s)}
@@ -1243,7 +1245,7 @@ a.kb-btn{display:inline-flex;align-items:center;text-decoration:none}
 .ac-names th{vertical-align:bottom}
 .ac-names th.ac-tool{color:var(--mute);font-weight:400}
 .ac-h{display:inline-flex;flex-direction:column-reverse;align-items:center;gap:5px;text-decoration:none;color:inherit}
-a.ac-h:hover .ac-vn{color:var(--accent)}
+a.ac-h:hover .ac-vn{color:var(--text);text-decoration:underline}
 .ac-vn{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:600;max-height:128px;overflow:hidden;text-overflow:ellipsis}
 .ac-kind{background:var(--bg)!important}
 .ac-kind .ac-vn{font-weight:400;color:var(--mute)}

@@ -311,7 +311,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
   const chip = (id, label, n, role, extra = "") => {
     const cur = k.who === id;
-    return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${link({ who: cur ? "" : id, scope: "all" })}" data-who="${esc(id)}"${cur ? ' aria-current="true"' : ""}>${role ? av(lookById(role, label), "xs") : ""}${esc(label)} <span class="n">${n}</span></a>`;
+    return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${link({ who: cur ? "" : id, scope: "all" })}" data-who="${esc(id)}"${role ? ` style="--dc:${esc(lookById(role, label).color)}"` : ""}${cur ? ' aria-current="true"' : ""}>${role ? av(lookById(role, label), "xs") : ""}${esc(label)} <span class="n">${n}</span></a>`;
   };
   const deptChip = (d) => { const cur = k.dept === d.id; return `<a class="kb-f kb-dept${cur ? " cur" : ""}" href="${link({ dept: cur ? "" : d.id, scope: "all" })}"${cur ? ' aria-current="true"' : ""}>${esc(d.name)} <span class="n">${d.count}</span></a>`; };
   const deptRow = k.depts?.length ? `<div class="kb-people kb-depts" role="group" aria-label="Фильтр по отделу">${k.depts.map(deptChip).join("")}</div>` : "";
@@ -319,7 +319,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const maxLoad = Math.max(1, ...(k.load || []).map((p) => p.count));
   const loadChip = (p) => {
     const cur = k.who === p.id, tip = `${p.name}: в бэклоге ${p.backlog} · в процессе ${p.doing} · на ревью ${p.review}. ${cur ? "Нажми ещё раз — показать всех." : "Нажми — показать только его задачи."}`;
-    return `<a class="kb-f kb-ld${cur ? " cur" : ""}" href="${link({ who: cur ? "" : p.id, scope: "all" })}" data-who="${esc(p.id)}" style="--p:${Math.round((p.count / maxLoad) * 100)}%" title="${esc(tip)}"${cur ? ' aria-current="true"' : ""}>${av(lookById(p.id, p.name), "xs")}${esc(p.name)} <span class="n">${p.count}</span></a>`;
+    return `<a class="kb-f kb-ld${cur ? " cur" : ""}" href="${link({ who: cur ? "" : p.id, scope: "all" })}" data-who="${esc(p.id)}" style="--p:${Math.round((p.count / maxLoad) * 100)}%;--dc:${esc(lookById(p.id, p.name).color)}" title="${esc(tip)}"${cur ? ' aria-current="true"' : ""}>${av(lookById(p.id, p.name), "xs")}${esc(p.name)} <span class="n">${p.count}</span></a>`;
   };
   const busy = (k.load || []).filter((p) => p.count || p.id === k.who), free = (k.load || []).filter((p) => !p.count && p.id !== k.who);
   const loadRow = busy.length || free.length
