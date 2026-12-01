@@ -355,7 +355,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   ставит Тёме задачу `someday` в треде обоснования (`owner_task`).
 - Отделы: `GET /api/team/depts`, `POST /api/team/depts { id, name, note }`, `PATCH /api/team/depts/<id> { name, note, sort }`,
   `DELETE /api/team/depts/<id>` (только без живых ролей, иначе `409`).
-- `GET /api/team/time?days=1|7|30` (по умолчанию 7) — табель `src/timesheet.mjs`: для нанятых ролей, кроме людей без токена, по часам
+- `GET /api/team/time?days=1|7|30` (по умолчанию 7; `1` — сегодня с полуночи по Вене, `since`) — табель `src/timesheet.mjs`: для нанятых ролей, кроме людей без токена, по часам
   суток по Вене — `notes`, `votes`, `wakes` (удачные запуски будильника), `actions` = заметки + голоса, `active_hours`, `active_days`.
 
 ## OAuth для MCP

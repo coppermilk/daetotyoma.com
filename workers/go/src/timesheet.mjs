@@ -1,12 +1,12 @@
 // Табель команды (вкладка «Команда» → «Время», команда team_time): когда каждая роль на самом деле работала — по часам суток (Вена)
-// за сутки, 7 или 30 дней. Только факт из базы, ничего не выдумывается: заметки роли на доске, её голоса и запуски будильника.
+// за сегодня (с полуночи по Вене), 7 или 30 дней. Только факт из базы, ничего не выдумывается: заметки роли на доске, её голоса и запуски будильника.
 // Плана смен на сайте нет: расписание роли — cron её рутины и строка в брифе роли (решение Тёмы 28.11.2026), здесь — что из него вышло.
 import { listRoles } from "./team.mjs";
 
 export const TZ = "Europe/Vienna";
-/** Периоды табеля: сутки, неделя, месяц (дней). */
+/** Периоды табеля: сегодня (с полуночи по Вене), неделя, месяц (дней). */
 export const TIME_DAYS = [1, 7, 30];
-const DAY = 86_400_000;
+const DAY = 86_400_000, HOUR = 3_600_000;
 const LIMIT = 20_000; // на месяц доски с запасом: 3000 заметок в сутки — потолок доски, на деле — десятки
 const hourFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ });
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
@@ -14,13 +14,23 @@ const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
 export const viennaHourOf = (t) => Number(hourFmt.format(typeof t === "number" ? t : Date.parse(t)));
 const viennaDayOf = (t) => dayFmt.format(typeof t === "number" ? t : Date.parse(t));
 const zeros = () => Array(24).fill(0);
+const clockFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: TZ });
+/** Начало сегодняшних суток по Вене (мс). Отнимаем часы на стене, в день перевода часов поправляем на час. */
+export function viennaMidnight(now) {
+  const [h, m, s] = clockFmt.format(now).split(":").map(Number);
+  let t = now - ((h * 60 + m) * 60 + s) * 1000 - (now % 1000);
+  if (viennaDayOf(t) !== viennaDayOf(now)) t += HOUR; // весной сутки короче: мы на час раньше полуночи
+  else if (viennaHourOf(t) !== 0) t -= HOUR; // осенью длиннее: мы в 01:00
+  return t;
+}
 
-/** Табель за days дней до now: роли штата (нанятые, кроме людей без токена — почты) с числами по часам суток.
+/** Табель за days дней до now (days = 1 — сегодня с полуночи по Вене: скользящие 24 ч клали вчерашний вечер в часы, которые сегодня
+ *  ещё не наступили — №319): роли штата (нанятые, кроме людей без токена — почты) с числами по часам суток.
  *  notes — заметки роли, votes — её голоса, wakes — удачные запуски будильника; actions = notes + votes (что роль сделала сама),
  *  active_hours — в скольких часах суток она что-то сделала, active_days — в сколько разных дней (Вена). */
 export async function teamTime(env, days = 7, now = Date.now()) {
   const d = TIME_DAYS.includes(Number(days)) ? Number(days) : 7;
-  const sinceMs = now - d * DAY, since = new Date(sinceMs).toISOString();
+  const sinceMs = d === 1 ? viennaMidnight(now) : now - d * DAY, since = new Date(sinceMs).toISOString();
   const acc = new Map();
   const of = (id) => {
     const k = String(id || "").toLowerCase();
