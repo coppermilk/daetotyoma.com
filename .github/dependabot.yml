@@ -17,6 +17,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps"
+    # Мажоры, которые ломают peer другой зависимости, — в ignore с причиной (docs/DEPLOY.md).
+    ignore:
+      # typescript: до поддержки в @astrojs/check (peer "^5.0.0 || ^6.0.0", 0.9.12).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       mcp-sdk:
         patterns:
