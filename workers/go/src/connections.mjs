@@ -4,6 +4,7 @@
 // из правила (срок входа или последняя удачная синхронизация) под уникальным индексом board_notes_ref. Тёма не агент — будильник не нужен.
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { connectionsModel, alertTask } from "../../../shared/connections.mjs";
+import { insertSystemNote } from "./board.mjs";
 
 export const CONN_ALERT = { voter: "system:board", author: "Доска", tags: "подключения", estimate: "5 мин", page: `${SITE_URL}/admin/feeds/connections/` };
 
@@ -22,10 +23,9 @@ export async function checkConnections(env, o = {}) {
       if (!row.alert) continue;
       const { text, expect } = alertTask(row, `${SOCIAL_URL}/login/${row.id}`, CONN_ALERT.page);
       const at = new Date(now).toISOString();
-      // номер задачи — MAX+1 по доске в том же INSERT, как в createNote (board.mjs)
-      const r = await env.DB.prepare("INSERT OR IGNORE INTO board_notes (board, kind, status, author, text, tags, source, voter, ref, created_at, updated_at, human, assignee, level, expect, estimate, task_no) VALUES ('admin', 'task', 'open', ?1, ?2, ?3, 'auto', ?4, ?5, ?6, ?6, 0, 'admin', ?7, ?8, ?9, (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = 'admin'))")
-        .bind(CONN_ALERT.author, text, `${CONN_ALERT.tags},${row.id}`, CONN_ALERT.voter, row.alert.ref, at, row.alert.level, expect, CONN_ALERT.estimate).run();
-      if (r.meta?.changes) created.push(r.meta.last_row_id);
+      const id = await insertSystemNote(env, { kind: "task", status: "open", author: CONN_ALERT.author, text, tags: `${CONN_ALERT.tags},${row.id}`,
+        voter: CONN_ALERT.voter, ref: row.alert.ref, at, assignee: "admin", level: row.alert.level, expect, estimate: CONN_ALERT.estimate });
+      if (id) created.push(id);
     }
     return created;
   } catch (err) {

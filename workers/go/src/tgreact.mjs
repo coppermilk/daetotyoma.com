@@ -7,6 +7,7 @@
 // тоже (это не «новый пост»: первый запуск не засыпает доску старыми постами).
 import { SOCIAL_URL } from "../../../shared/site.mjs";
 import { dispatch } from "./wake.mjs";
+import { insertSystemNote } from "./board.mjs";
 
 export const TG_REACT = {
   minAgeMs: 24 * 3_600_000, // через 24 ч после поста
@@ -51,9 +52,9 @@ export async function checkTelegramReactions(env, o = {}) {
     const created = [];
     for (const p of zeroReactionPosts(feed)) {
       const at = new Date(now).toISOString();
-      const r = await env.DB.prepare("INSERT OR IGNORE INTO board_notes (board, kind, author, text, tags, source, voter, ref, created_at, updated_at, human) VALUES ('admin', 'note', ?1, ?2, ?3, 'auto', ?4, ?5, ?6, ?6, 0)")
-        .bind(TG_REACT.author, zeroReactionText(p, feed.fetched_at), `для-${TG_REACT.addressee},telegram`, TG_REACT.voter, `${TG_REACT.refPrefix}${p.id}`, at).run();
-      if (r.meta?.changes) created.push(r.meta.last_row_id);
+      const id = await insertSystemNote(env, { author: TG_REACT.author, text: zeroReactionText(p, feed.fetched_at), tags: `для-${TG_REACT.addressee},telegram`,
+        voter: TG_REACT.voter, ref: `${TG_REACT.refPrefix}${p.id}`, at });
+      if (id) created.push(id);
     }
     if (created.length) await dispatch(env, created.map((id) => ({ role: TG_REACT.addressee, event: "request", note: id, from: null, urgent: false })), o.wake || {});
     return created;
