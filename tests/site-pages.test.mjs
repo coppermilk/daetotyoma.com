@@ -73,13 +73,13 @@ test('site_page без KV — понятный отказ; site_pages — storag
   assert.equal(l.data.storage, false);
 });
 
-const mw = async (path, hidden, { method = 'GET', body = '<html></html>', type = 'text/html; charset=utf-8' } = {}) => {
+const mw = async (path, hidden, { method = 'GET', body = '<html></html>', type = 'text/html; charset=utf-8', status = 200 } = {}) => {
   let passed = false;
   const env = {
     ADMIN_KV: fakeKv(hidden),
     ASSETS: { fetch: async (req) => new Response(`404 page ${new URL(req.url).pathname}`, { status: 200, headers: { 'Content-Type': 'text/html' } }) },
   };
-  const next = async () => { passed = true; return new Response(body, { headers: { 'Content-Type': type } }); };
+  const next = async () => { passed = true; return new Response(body, { status, headers: { 'Content-Type': type } }); };
   const res = await onRequest({ request: new Request(`https://daetotyoma.com${path}`, { method }), env, next });
   return { res, passed };
 };
@@ -102,8 +102,29 @@ test('middleware: ничего не скрыто, статика, админка
 
 test('middleware: sitemap без скрытой страницы', async () => {
   const body = '<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/donate/</loc></url></urlset>';
-  const { res } = await mw('/sitemap-0.xml', ['/donate/'], { body, type: 'application/xml' });
+  const { res } = await mw('/sitemap.xml', ['/donate/'], { body, type: 'application/xml' });
   assert.equal(await res.text(), '<urlset><url><loc>https://daetotyoma.com/</loc></url></urlset>');
+});
+
+test('middleware: /sitemap-index.xml и /sitemap-N.xml — 301 на /sitemap.xml (№337)', async () => {
+  for (const [path, hidden] of [['/sitemap-index.xml', []], ['/sitemap-0.xml', []], ['/sitemap-0.xml', ['/donate/']], ['/sitemap-12.xml', []]]) {
+    const { res, passed } = await mw(path, hidden);
+    assert.equal(res.status, 301, path);
+    assert.equal(res.headers.get('location'), 'https://daetotyoma.com/sitemap.xml', path);
+    assert.equal(passed, false, path);
+  }
+});
+
+test('middleware: 404 на адресе .xml — text/html, живой .xml не трогает (№337)', async () => {
+  for (const [path, hidden] of [['/feed.xml', []], ['/sitemap-x.xml', []], ['/sitemap-x.xml', ['/donate/']], ['/x/y.XML', ['/donate/']]]) {
+    const { res } = await mw(path, hidden, { body: '<html>404</html>', type: 'application/xml; charset=utf-8', status: 404 });
+    assert.equal(res.status, 404, path);
+    assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8', path);
+    assert.equal(await res.text(), '<html>404</html>', path);
+  }
+  const { res } = await mw('/sitemap.xml', [], { body: '<urlset/>', type: 'application/xml; charset=utf-8' });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/xml; charset=utf-8');
 });
 
 test('middleware: на видимой странице вырезает пункт меню по data-page (HTMLRewriter)', async () => {

@@ -19,14 +19,17 @@ test('тело запроса: свой хост, keyLocation, без чужих
   });
 });
 
-test('карта сайта: индекс → карты → адреса', async () => {
-  const files = {
-    'https://daetotyoma.com/sitemap-index.xml': '<sitemapindex><sitemap><loc>https://daetotyoma.com/sitemap-0.xml</loc></sitemap></sitemapindex>',
-    'https://daetotyoma.com/sitemap-0.xml': '<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/a?x=1&amp;y=2</loc></url></urlset>',
+test('карта сайта: /sitemap.xml → адреса; индекс карт — через части (№337)', async () => {
+  const urlset = '<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/a?x=1&amp;y=2</loc></url></urlset>';
+  const want = ['https://daetotyoma.com/', 'https://daetotyoma.com/a?x=1&y=2'];
+  assert.deepEqual(sitemapLocs(urlset), want);
+  const one = { 'https://daetotyoma.com/sitemap.xml': urlset };
+  assert.deepEqual(await liveUrls('https://daetotyoma.com', async (u) => ({ text: async () => one[String(u)] })), want);
+  const index = {
+    'https://daetotyoma.com/sitemap.xml': '<sitemapindex><sitemap><loc>https://daetotyoma.com/sitemap-0.xml</loc></sitemap></sitemapindex>',
+    'https://daetotyoma.com/sitemap-0.xml': urlset,
   };
-  const fetchFn = async (u) => ({ text: async () => files[String(u)] });
-  assert.deepEqual(sitemapLocs(files['https://daetotyoma.com/sitemap-0.xml']), ['https://daetotyoma.com/', 'https://daetotyoma.com/a?x=1&y=2']);
-  assert.deepEqual(await liveUrls('https://daetotyoma.com', fetchFn), ['https://daetotyoma.com/', 'https://daetotyoma.com/a?x=1&y=2']);
+  assert.deepEqual(await liveUrls('https://daetotyoma.com', async (u) => ({ text: async () => index[String(u)] })), want);
 });
 
 test('ждёт коммит в /version.json и сдаётся по таймауту', async () => {
@@ -42,4 +45,20 @@ test('ждёт коммит в /version.json и сдаётся по таймау
 test('/media-kit/: английский title для поиска (№377)', () => {
   const src = fs.readFileSync('src/pages/media-kit.astro', 'utf8');
   assert.match(src, /fullTitle=\{`Tyoma \(\$\{kit\.handle\.replace\(\/\^@\/, ""\)\}\) — comedian & sketch actor in Vienna · Media kit`\}/);
+});
+
+test('одна карта сайта: части сливаются в urlset без повторов (№337)', async () => {
+  const { mergeUrlsets } = await import('../scripts/sitemap-single.mjs');
+  const a = '<urlset><url><loc>https://daetotyoma.com/</loc><lastmod>2026-12-01</lastmod></url></urlset>';
+  const b = '<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/film/</loc><lastmod>2026-12-01</lastmod></url></urlset>';
+  const xml = mergeUrlsets([a, b]);
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.deepEqual(sitemapLocs(xml), ['https://daetotyoma.com/', 'https://daetotyoma.com/film/']);
+  assert.equal(xml.match(/<lastmod>/g).length, 2);
+});
+
+test('карта — ровно /sitemap.xml: robots.txt, <link rel="sitemap"> и llms.txt (№337)', () => {
+  assert.match(fs.readFileSync('public/robots.txt', 'utf8'), /^Sitemap: https:\/\/daetotyoma\.com\/sitemap\.xml$/m);
+  assert.match(fs.readFileSync('src/layouts/BaseLayout.astro', 'utf8'), /<link rel="sitemap" href="\/sitemap\.xml" \/>/);
+  assert.match(fs.readFileSync('src/pages/llms.txt.ts', 'utf8'), /\/sitemap\.xml — карта сайта/);
 });

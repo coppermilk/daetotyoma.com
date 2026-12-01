@@ -20,7 +20,7 @@ function fakeDist(files, headers = HEADERS) {
   return dir;
 }
 
-const SAMPLE = { 'media-kit.json': '{"name":"Да это Тёма"}', 'sitemap-0.xml': '<urlset/>', 'index.html': '<p>Тёма</p>', 'og.jpg': Buffer.from([0xff, 0xd8]) };
+const SAMPLE = { 'media-kit.json': '{"name":"Да это Тёма"}', 'sitemap.xml': '<urlset/>', 'index.html': '<p>Тёма</p>', 'og.jpg': Buffer.from([0xff, 0xd8]) };
 
 test('шаблон пути как у Pages: «*» в середине и в конце, «:имя» — один сегмент', () => {
   assert.ok(patternRe('/*.json').test('/media-kit.json'));
@@ -34,7 +34,7 @@ test('public/_headers: у каждого текстового типа ровн�
   const rules = parseHeaders(HEADERS);
   for (const ext of Object.keys(TEXT_TYPES)) assert.deepEqual(headerValues(rules, `/feed.${ext}`, 'content-type'), [contentTypeOf(ext)], ext);
   // восемь адресов, которые 27.11.2026 отдавались без charset (№247)
-  for (const p of ['/media-kit.json', '/truth.json', '/posts.json', '/version.json', '/tgedit.json', '/site.webmanifest', '/sitemap-index.xml', '/sitemap-0.xml'])
+  for (const p of ['/media-kit.json', '/truth.json', '/posts.json', '/version.json', '/tgedit.json', '/site.webmanifest', '/sitemap-index.xml', '/sitemap-0.xml', '/sitemap.xml'])
     assert.match(headerValues(rules, p, 'content-type')[0] ?? '', /; charset=utf-8$/, p);
 });
 
@@ -47,7 +47,7 @@ test('без правила сборка красная: и само прави�
   const problems = checkDist(fakeDist(SAMPLE, noRule));
   assert.ok(problems.some((p) => p.startsWith('_headers: для /*.json')), problems.join('\n'));
   assert.ok(problems.some((p) => p.startsWith('/media-kit.json:')));
-  assert.ok(problems.some((p) => p.startsWith('/sitemap-0.xml:')));
+  assert.ok(problems.some((p) => p.startsWith('/sitemap.xml:')));
   assert.ok(!problems.some((p) => p.startsWith('/og.jpg') || p.startsWith('/index.html')), 'двоичные и HTML правило не требуют');
 });
 

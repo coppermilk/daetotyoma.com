@@ -155,7 +155,7 @@ let sitemapCache = { at: 0, paths: null };
 async function sitePaths(env) {
   if (sitemapCache.paths && Date.now() - sitemapCache.at < 3_600_000) return sitemapCache.paths;
   try {
-    const res = await fetch(`${SITE_URL}/sitemap-0.xml`, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(`${SITE_URL}/sitemap.xml`, { signal: AbortSignal.timeout(5000) });
     const xml = res.ok ? await res.text() : "";
     const paths = new Set();
     for (const m of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) { try { paths.add(new URL(m[1]).pathname.replace(/\/$/, "") || "/"); } catch { /* мимо */ } }
