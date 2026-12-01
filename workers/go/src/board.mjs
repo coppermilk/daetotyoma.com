@@ -29,6 +29,11 @@ export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_votes (note_id INTEGER NOT NULL, voter TEXT NOT NULL, dir INTEGER NOT NULL,
     created_at TEXT NOT NULL, PRIMARY KEY (note_id, voter))`,
   "CREATE INDEX IF NOT EXISTS board_votes_voter ON board_votes (voter, created_at)",
+  // «Связана с» (№338, слова Тёмы в №274): связь задач симметрична и их у задачи много — отдельная таблица по номерам задач,
+  // пара хранится один раз (a < b); обратный поиск — по board_links_b
+  `CREATE TABLE IF NOT EXISTS board_links (board TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (board, a, b))`,
+  "CREATE INDEX IF NOT EXISTS board_links_b ON board_links (board, b)",
 ];
 // Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA. Архив (22.11.2026): когда, кто и почему убрал заметку
 export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_note TEXT",
@@ -41,11 +46,16 @@ export const BOARD_EXTRA = ["archived_at TEXT", "archived_by TEXT", "archive_not
   "task_no INTEGER",
   // Начало работы (решение Тёмы 26.11.2026): необязательная дата ГГГГ-ММ-ДД (день по Вене). До неё задача не будит исполнителя,
   // в сам день её будит обход будильника (wake.mjs → sweep, событие task_started)
-  "start TEXT"];
+  "start TEXT",
+  // Тип и родитель задачи (№338, слова Тёмы в №274 «epic, task, defect… parent task, related task»): тип — epic | task | defect
+  // (пусто = обычная задача), родитель — номер задачи №N. Тред (parent_id) — другое: где задача поставлена, а не чья она часть
+  "type TEXT", "parent_no INTEGER"];
 /** Индексы на поздних колонках доски (schema.mjs → LATE_INDEXES, после ALTER): номер задачи уникален на доске, по нему же — MAX+1 и поиск задачи по №. */
 export const BOARD_LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS board_notes_task_no ON board_notes (board, task_no)",
   // свои корневые заметки роли — треды, ответы в которых отдаёт catchup (catchup.mjs, №151)
-  "CREATE INDEX IF NOT EXISTS board_notes_role ON board_notes (role, created_at)"];
+  "CREATE INDEX IF NOT EXISTS board_notes_role ON board_notes (role, created_at)",
+  // подзадачи эпика или задачи (№338): дерево в треде родителя и фильтр parent_no
+  "CREATE INDEX IF NOT EXISTS board_notes_parent_no ON board_notes (board, parent_no)"];
 /** Бэкфилл номеров: задачи без task_no (до #384 — все, включая архив, скрытые и задачи-ответы) получают номера после MAX своей
  *  доски по порядку created_at, id — без дыр. Повторяемо: когда пронумеровано всё, первый запрос ничего не находит и UPDATE не идёт.
  *  Возвращает, сколько задач пронумеровано. */
@@ -62,6 +72,10 @@ export async function backfillTaskNo(db) {
 export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
 export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
+/** Типы задачи (№338): эпик, задача, дефект — без лишних; пусто в базе = «задача». */
+export const TASK_TYPES = ["epic", "task", "defect"];
+const RELATED_MAX = 20;   // связей «связана с» у одной задачи
+const PARENT_DEPTH = 50;  // глубже дерево не проверяется на круг: доска столько уровней не строит
 /** Разрешённые переходы статуса задачи (задачи ставит ИИ, делает ИИ, принимает ИИ). */
 export const TRANSITIONS = {
   open: ["doing", "done", "rejected"],
@@ -136,7 +150,9 @@ export function validate(input, board = "public") {
   // поля плана (только у задач): кому, срок проверки, уровень для Тёмы, «готово, когда», метрика
   const plan = planFields(input);
   if (!plan.ok) return plan;
-  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? plan.fields : { assignee: null, due: null, start: null, level: null, expect: null, metric: null, estimate: null }) } };
+  const links = linkFields(input);
+  if (!links.ok) return links;
+  return { ok: true, note: { text, author, kind, status, tags, parent, ref, source, ...(kind === "task" ? { ...plan.fields, ...links.fields } : { assignee: null, due: null, start: null, level: null, expect: null, metric: null, estimate: null }) } };
 }
 /** Задача без срока, ожидания и метрики не создаётся (решение Тёмы 23.11.2026: доска должна толкать на продуктивность).
  *  Работнику: due не раньше сегодня и не дальше MAX_DUE_DAYS, expect и metric обязательны. Тёме: expect обязателен (level — уровень срочности). */
@@ -167,6 +183,61 @@ export function planFields(input) {
   if (input?.metric !== undefined) { const m = cleanLine(input.metric, PLAN_LIMITS.metric); f.metric = m || null; }
   if (input?.estimate !== undefined) { const e = estimateOf(input.estimate); if (e === undefined) return bad("estimate — оценка: число прогонов («2 прогона») или время («3 ч», «30 мин»), прогонов не больше 50"); f.estimate = e; }
   return { ok: true, fields: f };
+}
+
+/** Тип и связи задачи из входа (№338): type — epic | task | defect, parent_no — номер задачи-родителя («№12», 12), related — номера
+ *  связанных задач (массив или строка через запятую). Пустое — «очистить» (null, []), отсутствие поля — undefined (не трогать). */
+export function linkFields(input) {
+  const f = {};
+  const noOf = (v) => { const s = String(v ?? "").trim().replace(/^№\s?/, ""); return s === "" ? null : /^\d{1,9}$/.test(s) && Number(s) > 0 ? Number(s) : undefined; };
+  if (input?.type !== undefined) { const t = String(input.type ?? "").trim().toLowerCase(); if (t && !TASK_TYPES.includes(t)) return bad(`type — ${TASK_TYPES.join(", ")} (эпик, задача, дефект)`); f.type = t || null; }
+  if (input?.parent_no !== undefined) { const n = noOf(input.parent_no); if (n === undefined) return bad("parent_no — номер задачи-родителя, например 310"); f.parent_no = n; }
+  if (input?.related !== undefined) {
+    const raw = Array.isArray(input.related) ? input.related : String(input.related ?? "").split(/[\s,;]+/);
+    const nos = raw.map(noOf).filter((n) => n !== null);
+    if (nos.includes(undefined)) return bad("related — номера связанных задач через запятую, например 310, 338");
+    f.related = [...new Set(nos)];
+    if (f.related.length > RELATED_MAX) return bad(`related — не больше ${RELATED_MAX} связанных задач`);
+  }
+  return { ok: true, fields: f };
+}
+/** Проверка связей по базе: родитель и связанные — задачи той же доски, не сама задача, родитель без круга (родитель родителя …
+ *  не эта задача). selfNo — номер задачи (у новой — null). Ошибка словами или null. */
+export async function linksProblem(env, board, selfNo, f) {
+  if (f.parent_no) {
+    if (f.parent_no === selfNo) return "Задача не может быть родителем самой себе";
+    let cur = f.parent_no;
+    for (let depth = 0; cur && depth < PARENT_DEPTH; depth++) {
+      if (cur === selfNo) return `Круг: №${f.parent_no} уже подзадача №${selfNo} — родителем её не сделать`;
+      const r = await env.DB.prepare("SELECT parent_no FROM board_notes WHERE board = ? AND task_no = ?").bind(board, cur).first();
+      if (!r) return depth === 0 ? `Нет задачи №${f.parent_no}: родитель — номер задачи этой доски` : null;
+      cur = r.parent_no;
+    }
+  }
+  if (f.related?.length) {
+    if (f.related.includes(selfNo)) return "Задача не связывается сама с собой";
+    const found = new Set((await env.DB.prepare(`SELECT task_no FROM board_notes WHERE board = ? AND task_no IN (${f.related.map(() => "?").join(",")})`).bind(board, ...f.related).all()).results.map((r) => r.task_no));
+    const missing = f.related.filter((n) => !found.has(n));
+    if (missing.length) return `Нет задач ${missing.map((n) => `№${n}`).join(", ")}: связать можно только задачи этой доски`;
+  }
+  return null;
+}
+/** Записать «связана с» задачи no целиком (заменяет прежний список): пара — один раз, меньший номер в a. */
+async function saveRelated(env, board, no, related, at) {
+  const stmts = [env.DB.prepare("DELETE FROM board_links WHERE board = ?1 AND (a = ?2 OR b = ?2)").bind(board, no)];
+  for (const r of related) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO board_links (board, a, b, created_at) VALUES (?, ?, ?, ?)").bind(board, Math.min(no, r), Math.max(no, r), at));
+  await env.DB.batch(stmts);
+}
+/** Связанные задачи для списка номеров: no → [номера по возрастанию]. Пустой список — без запроса. */
+export async function relatedOf(env, board, nos) {
+  const out = new Map();
+  const list = [...new Set(nos.filter((n) => Number.isInteger(n)))];
+  for (let i = 0; i < list.length; i += 45) {
+    const part = list.slice(i, i + 45), marks = part.map(() => "?").join(",");
+    const rows = (await env.DB.prepare(`SELECT a, b FROM board_links WHERE board = ? AND a IN (${marks}) UNION SELECT a, b FROM board_links WHERE board = ? AND b IN (${marks})`).bind(board, ...part, board, ...part).all()).results;
+    for (const { a, b } of rows) for (const [x, y] of [[a, b], [b, a]]) if (part.includes(x)) out.set(x, [...new Set([...(out.get(x) || []), y])].sort((p, q) => p - q));
+  }
+  return out;
 }
 
 /** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf).
@@ -201,6 +272,7 @@ const shape = (r) => ({
   ups: r.ups, downs: r.downs, score: r.ups - r.downs, hidden: !!r.hidden, replies: r.replies || 0, task_no: r.task_no ?? null,
   assignee: r.assignee, done_by: r.done_by, approved_by: r.approved_by, country: r.country,
   role: r.role ?? null, human: !!r.human, due: r.due ?? null, start: r.start ?? null, level: r.level ?? null, expect: r.expect ?? null, metric: r.metric ?? null, returns: r.returns || 0, estimate: r.estimate ?? null,
+  type: r.type ?? null, parent_no: r.parent_no ?? null,
   archived: !!r.archived_at, archived_at: r.archived_at ?? null, archived_by: r.archived_by ?? null, archive_note: r.archive_note ?? null,
 });
 export const getNote = async (env, id) => { const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first(); return r ? shape(r) : null; };
@@ -286,6 +358,10 @@ export async function listNotes(env, params) {
   const kind = params.get("kind"), status = params.get("status");
   if (kind && KINDS.includes(kind)) { where.push("n.kind = ?"); args.push(kind); }
   if (status && STATUSES.includes(status)) { where.push("n.status = ?"); args.push(status); }
+  // тип и родитель (№338): type=task — и задачи без типа (пусто = «задача»); parent_no — подзадачи задачи №N
+  const type = params.get("type"), parentNo = Number(params.get("parent_no")) || 0;
+  if (type && TASK_TYPES.includes(type)) { where.push(type === "task" ? "n.kind = 'task' AND (n.type IS NULL OR n.type = 'task')" : "n.type = ?"); if (type !== "task") args.push(type); }
+  if (parentNo > 0) { where.push("n.parent_no = ?"); args.push(parentNo); }
   const tag = tagClause(params.get("tag"));
   if (tag) { where.push(tag.sql); args.push(tag.arg); }
   const roleF = String(params.get("role") || "").toLowerCase(), assigneeF = String(params.get("assignee") || "").toLowerCase();
@@ -301,22 +377,46 @@ export async function listNotes(env, params) {
   if (terms.length) {
     const scanned = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, SEARCH_SCAN).all()).results.map(shape);
     const found = scanned.filter((n) => matchesSearch(n, terms));
-    const notes = found.slice(0, limit);
+    const notes = await withRelated(env, board, found.slice(0, limit));
     return { board, sort: sort === "top" || sort === "active" ? sort : "new", q: terms.join(" "), found: found.length, notes, next: null, refs: await refsOf(env, notes, board), limits: LIMITS[board] };
   }
   const rows = (await env.DB.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`).bind(...args, limit).all()).results;
-  const notes = rows.map(shape);
+  const notes = await withRelated(env, board, rows.map(shape));
   return { board, sort: sort === "top" || sort === "active" ? sort : "new", notes, next: rows.length === limit && !sort ? rows.at(-1).created_at : null, refs: await refsOf(env, notes, board), limits: LIMITS[board] };
 }
 
-/** Тред: заметка и её ответы по порядку. */
+/** У задач списка — related: номера связанных задач (№338); у остальных заметок поля нет. */
+async function withRelated(env, board, notes) {
+  const tasks = notes.filter((n) => n.task_no);
+  if (!tasks.length) return notes;
+  const rel = await relatedOf(env, board, tasks.map((n) => n.task_no));
+  for (const n of tasks) n.related = rel.get(n.task_no) || [];
+  return notes;
+}
+/** Дерево задачи (№338): родитель, подзадачи и связанные — коротко (номер, id, тип, статус, исполнитель, заголовок), для ссылок и
+ *  статусов в треде. Скрытые не показываются; архивные — с пометкой. */
+const TITLE_MAX = 120;
+const brief = (r) => ({ id: r.id, task_no: r.task_no, type: r.type ?? null, status: r.status, assignee: r.assignee ?? null, archived: !!r.archived_at,
+  title: cut(String(r.text || "").split("\n").map((l) => l.trim()).find(Boolean) || "", TITLE_MAX) });
+const BRIEF_COLS = "id, task_no, type, status, assignee, archived_at, text";
+async function treeOf(env, note) {
+  const related = (await relatedOf(env, note.board, [note.task_no])).get(note.task_no) || [];
+  const children = (await env.DB.prepare(`SELECT ${BRIEF_COLS} FROM board_notes WHERE board = ? AND parent_no = ? AND hidden = 0 ORDER BY task_no LIMIT 200`).bind(note.board, note.task_no).all()).results.map(brief);
+  const want = [...new Set([note.parent_no, ...related].filter(Boolean))];
+  const byNo = new Map(want.length ? (await env.DB.prepare(`SELECT ${BRIEF_COLS} FROM board_notes WHERE board = ? AND hidden = 0 AND task_no IN (${want.map(() => "?").join(",")})`).bind(note.board, ...want).all()).results.map((r) => [r.task_no, brief(r)]) : []);
+  return { related, tree: { parent: note.parent_no ? byNo.get(note.parent_no) || null : null, children, related: related.map((n) => byNo.get(n)).filter(Boolean) } };
+}
+
+/** Тред: заметка и её ответы по порядку; у задачи — её дерево (tree: родитель, подзадачи, связанные). */
 export async function thread(env, id, params) {
   const moderation = params.get("moderation") === "1";
   const note = await getNote(env, id);
   if (!note || (note.hidden && !moderation) || boardMismatch(note, params.get("board"))) return null;
   const rows = (await env.DB.prepare(`${SELECT} WHERE n.parent_id = ?${moderation ? "" : " AND n.hidden = 0"} ORDER BY n.created_at ASC, n.id ASC LIMIT 500`).bind(id).all()).results;
   const replies = rows.map(shape);
-  return { board: note.board, note, replies, refs: await refsOf(env, [note, ...replies], note.board), limits: LIMITS[note.board] };
+  let tree = null;
+  if (note.task_no) { const t = await treeOf(env, note); note.related = t.related; tree = t.tree; }
+  return { board: note.board, note, replies, ...(tree ? { tree } : {}), refs: await refsOf(env, [note, ...replies], note.board), limits: LIMITS[note.board] };
 }
 
 // ---------- запись ----------
@@ -351,6 +451,8 @@ export async function createNote(env, input, client) {
     if (need) return { status: 400, body: { error: need } };
     const allowedStatus = mayTransition(actor, { assignee: note.assignee, assignee_kind: target.kind, status: "open" }, note.status);
     if (note.status !== "open" && allowedStatus) return { status: 403, body: { error: allowedStatus } };
+    const linkErr = await linksProblem(env, board, null, note);
+    if (linkErr) return { status: 400, body: { error: linkErr } };
   }
   const voter = await voterOf(env, client);
   if (!voter) return NOT_CONFIGURED;
@@ -380,16 +482,17 @@ export async function createNote(env, input, client) {
   // номер задачи — MAX+1 по доске в том же INSERT (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет
   const r = await insertRow(env, "INSERT", [board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref,
     client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at, actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null,
-    note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null]);
+    note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null, note.type ?? null, note.parent_no ?? null]);
   const id = r.meta?.last_row_id;
   if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
+  if (note.related?.length) { const no = (await env.DB.prepare("SELECT task_no FROM board_notes WHERE id = ?").bind(id).first())?.task_no; if (no) await saveRelated(env, board, no, note.related, at); }
   return { status: 201, body: { note: await getNote(env, id) } };
 }
 
 // Единственная запись в board_notes (кроме памятки роли, catchup.mjs): номер задачи — MAX+1 по доске в том же запросе
 // (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет. Порядок значений — как колонки ниже.
-const NOTE_COLUMNS = "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, task_no";
-const NOTE_VALUES = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
+const NOTE_COLUMNS = "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, type, parent_no, task_no";
+const NOTE_VALUES = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
 const insertRow = (env, verb, values) => env.DB.prepare(`${verb} INTO board_notes (${NOTE_COLUMNS}) VALUES (${NOTE_VALUES})`).bind(...values).run();
 
 /**
@@ -399,7 +502,7 @@ const insertRow = (env, verb, values) => env.DB.prepare(`${verb} INTO board_note
  */
 export async function insertSystemNote(env, { kind = "note", status = null, author, text, tags, voter, ref, at, assignee = null, level = null, expect = null, estimate = null }) {
   if (!ref) throw new Error("insertSystemNote: нужен ref — без него повтор крона плодит дубли");
-  const r = await insertRow(env, "INSERT OR IGNORE", ["admin", null, kind, status, author, text, tags, "auto", voter, ref, null, at, null, 0, assignee, null, level, expect, null, estimate, null]);
+  const r = await insertRow(env, "INSERT OR IGNORE", ["admin", null, kind, status, author, text, tags, "auto", voter, ref, null, at, null, 0, assignee, null, level, expect, null, estimate, null, null, null]);
   return r.meta?.changes ? r.meta.last_row_id : null;
 }
 
@@ -450,7 +553,7 @@ export async function setStatus(env, id, body, client) {
   return { status: 200, body: { note: await getNote(env, id), from } };
 }
 
-/** План задачи: исполнитель, срок проверки, начало работы, уровень, «готово, когда», метрика. Меняют владелец, тимлид, ceo и автор задачи. */
+/** План задачи: исполнитель, срок проверки, начало работы, уровень, «готово, когда», метрика, оценка; тип, родитель и «связана с» (№338). Меняют владелец, тимлид, ceo и автор задачи. */
 export async function setPlan(env, id, body) {
   const cur = await env.DB.prepare("SELECT id, board, kind, hidden, role, assignee FROM board_notes WHERE id = ?").bind(id).first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
@@ -459,9 +562,10 @@ export async function setPlan(env, id, body) {
   if (gate.error) return gate.error;
   const actor = gate.actor;
   if (!(actor.kind === "owner" || actor.kind === "lead" || actor.kind === "ceo" || actor.id === cur.role)) return { status: 403, body: { error: "Срок и ожидание задачи меняют Тёма, тимлид, ceo или тот, кто её поставил" } };
-  const p = planFields(body);
+  const p = planFields(body), l = linkFields(body);
   if (!p.ok) return { status: p.status, body: { error: p.error } };
-  const f = p.fields;
+  if (!l.ok) return { status: l.status, body: { error: l.error } };
+  const f = p.fields, links = l.fields;
   if (f.assignee !== undefined && f.assignee) {
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
@@ -470,17 +574,25 @@ export async function setPlan(env, id, body) {
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
   // итоговый план после правки не должен потерять срок, ожидание и метрику
-  const full = await env.DB.prepare("SELECT assignee, due, start, level, expect, metric, estimate FROM board_notes WHERE id = ?").bind(id).first();
+  const full = await env.DB.prepare("SELECT assignee, due, start, level, expect, metric, estimate, type, parent_no, task_no FROM board_notes WHERE id = ?").bind(id).first();
   const merged = { ...full, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) };
   const targetKind = merged.assignee ? (await getRole(env, merged.assignee))?.kind : null;
-  if (targetKind) { const need = planNeeds(merged, targetKind); if (need) return { status: 400, body: { error: need } }; }
+  // только тип и связи — план не проверяется: старую задачу с прошедшим сроком можно привязать к эпику
+  const planTouched = Object.values(f).some((v) => v !== undefined);
+  if (targetKind && planTouched) { const need = planNeeds(merged, targetKind); if (need) return { status: 400, body: { error: need } }; }
+  const linkErr = await linksProblem(env, cur.board, full.task_no, links);
+  if (linkErr) return { status: 400, body: { error: linkErr } };
   const sets = [], args = [];
   for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate"]) if (f[k] !== undefined) { sets.push(`${k} = ?`); args.push(f[k]); }
-  if (!sets.length) return { status: 400, body: { error: "Нечего менять: assignee, due, start, level, expect, metric или estimate" } };
-  sets.push("updated_at = ?"); args.push(iso(Date.now()));
+  for (const k of ["type", "parent_no"]) if (links[k] !== undefined) { sets.push(`${k} = ?`); args.push(links[k]); }
+  if (!sets.length && links.related === undefined) return { status: 400, body: { error: "Нечего менять: assignee, due, start, level, expect, metric, estimate, type, parent_no или related" } };
+  const at = iso(Date.now());
+  sets.push("updated_at = ?"); args.push(at);
   await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
+  if (links.related !== undefined) await saveRelated(env, cur.board, full.task_no, links.related, at);
   // какие поля правка на самом деле поменяла (форма шлёт весь план): будильнику — чтобы перенос начала работы будил один раз
-  const changed = Object.keys(f).filter((k) => f[k] !== undefined && (f[k] ?? null) !== (full?.[k] ?? null));
+  const changed = [...Object.keys(f).filter((k) => f[k] !== undefined && (f[k] ?? null) !== (full?.[k] ?? null)),
+    ...["type", "parent_no"].filter((k) => links[k] !== undefined && (links[k] ?? null) !== (full?.[k] ?? null))];
   return { status: 200, body: { note: await getNote(env, id), changed } };
 }
 

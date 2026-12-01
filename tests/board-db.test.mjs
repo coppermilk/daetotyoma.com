@@ -508,3 +508,66 @@ test('рейтинг ролей (№346): с первого раза, сдвиг
   assert.deepEqual(rated, ['ceo', 'director', 'marketer', 'security'], 'в рейтинге — нанятые агенты: без Тёмы, почты и ролей «в плане»');
   assert.ok(st.roles.filter((r) => r.rating).every((r) => r.rating.of === 4));
 });
+
+// ---------- тип задачи, родитель и «связана с» (№338) ----------
+
+test('тип и связи: эпик, подзадача по номеру родителя, связь симметрична, дерево в треде', { skip }, async () => {
+  const env = await freshEnv();
+  const epic = await post(env, { text: 'эпик: ссылки в профиле', kind: 'task', type: 'epic' });
+  const a = await post(env, { text: 'подзадача А', kind: 'task', parent_no: `№${epic.task_no}` });
+  const bug = await post(env, { text: 'дефект Б', kind: 'task', type: 'defect', parent_no: epic.task_no, related: String(a.task_no) });
+  assert.deepEqual([epic.type, a.type, a.parent_no, bug.type, bug.parent_no], ['epic', null, epic.task_no, 'defect', epic.task_no]);
+  const t = await thread(env, epic.id, new URLSearchParams());
+  assert.deepEqual(t.tree.children.map((c) => [c.task_no, c.type, c.status, c.title]), [[a.task_no, null, 'open', 'подзадача А'], [bug.task_no, 'defect', 'open', 'дефект Б']]);
+  assert.equal(t.tree.parent, null);
+  const ta = await thread(env, a.id, new URLSearchParams());
+  assert.deepEqual([ta.note.related, ta.tree.parent.task_no, ta.tree.related.map((r) => r.task_no)], [[bug.task_no], epic.task_no, [bug.task_no]], 'связь видна с обеих сторон');
+  const list = await listNotes(env, new URLSearchParams(`board=admin&kind=task&parent_no=${epic.task_no}`));
+  assert.deepEqual(list.notes.map((n) => [n.task_no, n.related]).sort(), [[a.task_no, [bug.task_no]], [bug.task_no, [a.task_no]]]);
+  assert.deepEqual((await listNotes(env, new URLSearchParams('board=admin&type=defect'))).notes.map((n) => n.id), [bug.id]);
+  assert.deepEqual((await listNotes(env, new URLSearchParams('board=admin&type=task'))).notes.map((n) => n.id).sort(), [a.id], 'без типа — «задача»');
+});
+
+test('тип и связи: мусор, чужой номер, связь с собой и круг родителей — 400', { skip }, async () => {
+  const env = await freshEnv();
+  const base = { board: 'admin', actor_id: 'director', kind: 'task', assignee: 'marketer', due: FUTURE, expect: 'готово', metric: 'м · 1 · 2', estimate: '1' };
+  assert.match((await createNote(env, { ...base, text: 'сага', type: 'saga' }, DIRECTOR)).body.error, /epic, task, defect/);
+  assert.match((await createNote(env, { ...base, text: 'родитель мимо', parent_no: 999 }, DIRECTOR)).body.error, /Нет задачи №999/);
+  assert.match((await createNote(env, { ...base, text: 'связь мимо', related: '998, x' }, DIRECTOR)).body.error, /номера связанных/);
+  const note = await post(env, { text: 'просто заметка' });
+  assert.equal(note.task_no, null);
+  const one = await post(env, { text: 'один', kind: 'task' });
+  const two = await post(env, { text: 'два', kind: 'task', parent_no: one.task_no });
+  const three = await post(env, { text: 'три', kind: 'task', parent_no: two.task_no });
+  assert.match((await setPlan(env, one.id, { parent_no: three.task_no, actor_id: 'director' })).body.error, /Круг/);
+  assert.match((await setPlan(env, one.id, { parent_no: one.task_no, actor_id: 'director' })).body.error, /самой себе/);
+  assert.match((await setPlan(env, one.id, { related: [one.task_no], actor_id: 'director' })).body.error, /сама с собой/);
+  assert.equal((await setPlan(env, one.id, { type: 'epic', actor_id: 'marketer' })).status, 403, 'тип и связи меняет тот же, кто план');
+});
+
+test('тип и связи: board_plan меняет тип, родителя и связи у старой задачи с прошедшим сроком; пустое — очищает', { skip }, async () => {
+  const env = await freshEnv();
+  const epic = await post(env, { text: 'эпик', kind: 'task', type: 'epic' });
+  const old = await post(env, { text: 'старая задача', kind: 'task' });
+  const other = await post(env, { text: 'соседняя', kind: 'task' });
+  await env.DB.prepare('UPDATE board_notes SET due = ?, metric = NULL WHERE id = ?').bind('2026-01-01', old.id).run(); // поставлена до правил плана
+  const r = await setPlan(env, old.id, { type: 'defect', parent_no: String(epic.task_no), related: `${other.task_no}`, actor_id: 'director' });
+  assert.equal(r.status, 200, r.body.error);
+  assert.deepEqual([r.body.note.type, r.body.note.parent_no, r.body.changed.sort()], ['defect', epic.task_no, ['parent_no', 'type']]);
+  assert.deepEqual((await thread(env, other.id, new URLSearchParams())).note.related, [old.task_no]);
+  const c = await setPlan(env, old.id, { type: '', parent_no: '', related: '', actor_id: 'director' });
+  assert.deepEqual([c.body.note.type, c.body.note.parent_no], [null, null]);
+  assert.deepEqual((await thread(env, other.id, new URLSearchParams())).note.related, [], 'связь снята с обеих сторон');
+  assert.deepEqual((await thread(env, epic.id, new URLSearchParams())).tree.children, []);
+});
+
+test('тип и связи: новые колонки добавляются к таблице с данными без потерь', { skip }, async () => {
+  const env = { DB: d1() };
+  await env.DB.batch(BOARD_SCHEMA.map((s) => env.DB.prepare(s)));
+  const before = BOARD_EXTRA.filter((c) => !/^(type|parent_no) /.test(c));
+  for (const col of before) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run();
+  await env.DB.prepare("INSERT INTO board_notes (board, kind, status, text, voter, created_at, updated_at, task_no) VALUES ('admin', 'task', 'doing', 'старая', 'agent:t', 'x', 'x', 7)").run();
+  for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
+  const row = await env.DB.prepare('SELECT text, status, task_no, type, parent_no FROM board_notes').first();
+  assert.deepEqual({ ...row }, { text: 'старая', status: 'doing', task_no: 7, type: null, parent_no: null });
+});
