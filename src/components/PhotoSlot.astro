@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
+import Icon from './Icon.astro';
 /**
  * Место под фото Тёмы. Пока фото нет — серый (или тёмный) слот с подписью «Тёма: …» и номером запроса Immich,
  * как в эталоне. Чтобы подставить фото, достаточно одного поля: src="assets/photos/file.jpg".
@@ -51,7 +52,7 @@ const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
   />
 ) : (
   <div role="img" aria-label={`Место для фото: ${label}`} class:list={['slot', { dark }, className]} style={style} {...rest}>
-    <svg viewBox="0 0 24 24" aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>
+    <Icon name="person" size={28} class="icon" />
     <span class="label">{label}</span>
     {immich != null && <span class="badge">Immich · запрос №{immich}</span>}
   </div>

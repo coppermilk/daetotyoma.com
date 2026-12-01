@@ -1,7 +1,12 @@
 ---
-/** Иконки из эталона: контурные 24×24 (TikTok, Telegram, YouTube, Instagram, Pinterest, письмо, фильм, глобус), заливка (play), звёздочка-декор. */
+/**
+ * Иконки сайта — одна линия (задача №334): контур 2px при любом размере (non-scaling-stroke), концы и углы квадратные,
+ * как у бургера, рамок кнопок и Arrow.astro; цвет — currentColor, то есть токен родителя (--ink, --red, --white).
+ * Контурные 24×24: TikTok, Telegram, YouTube, Instagram, Pinterest, письмо, фильм, глобус, человек. Заливка — только
+ * звёздочка-декор (главная). Стрелка «наружу» — не здесь, а Arrow.astro.
+ */
 interface Props {
-  name: 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'mail' | 'film' | 'globe' | 'play' | 'star' | 'person';
+  name: 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'mail' | 'film' | 'globe' | 'star' | 'person';
   size?: number;
   class?: string;
 }
@@ -9,11 +14,12 @@ const { name, size = 22, class: className, ...rest } = Astro.props;
 const outline = {
   fill: 'none',
   stroke: 'currentColor',
-  'stroke-width': name === 'person' ? '1.6' : '1.8',
-  'stroke-linecap': 'round',
-  'stroke-linejoin': 'round',
+  'stroke-width': '2',
+  'stroke-linecap': 'square',
+  'stroke-linejoin': 'miter',
+  'vector-effect': 'non-scaling-stroke',
 } as const;
-const isOutline = !['play', 'star'].includes(name);
+const isOutline = name !== 'star';
 ---
 <svg
   viewBox="0 0 24 24"
@@ -25,15 +31,14 @@ const isOutline = !['play', 'star'].includes(name);
   {...(isOutline ? outline : { fill: 'currentColor' })}
   {...rest}
 >
-  {name === 'tiktok' && <><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" /><path d="M14 3c.4 2.6 2.3 4.6 5 4.9" /></>}
-  {name === 'telegram' && <><path d="M21 4 3 11l6 2 2 6 3-4 5 4z" /><path d="m9 13 7-5" /></>}
-  {name === 'youtube' && <><rect x="2.5" y="5" width="19" height="14" rx="4" /><path d="m10 9 5 3-5 3z" /></>}
-  {name === 'instagram' && <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></>}
-  {name === 'pinterest' && <><circle cx="12" cy="12" r="9" /><path d="M10.5 9.5c.5-1.6 3.8-1.9 4.6 0 .7 1.7-.4 4.5-2.4 4.5-1.2 0-1.6-.9-1.4-1.8" /><path d="m11.8 11.5-2.3 9" /></>}
-  {name === 'mail' && <><rect x="3" y="5" width="18" height="14" rx="1" /><path d="m3 7 9 6 9-6" /></>}
-  {name === 'film' && <><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /></>}
-  {name === 'globe' && <><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.5 3 2.5 15 0 18" /><path d="M12 3c-2.5 3-2.5 15 0 18" /></>}
-  {name === 'person' && <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>}
-  {name === 'play' && <path d="M7 4v16l13-8z" />}
+  {name === 'tiktok' && <><path vector-effect="non-scaling-stroke" d="M14 3.5v11a3.5 3.5 0 1 1-3.5-3.5" /><path vector-effect="non-scaling-stroke" d="M14 3.5c0 2.5 2 4.5 4.5 4.5" /></>}
+  {name === 'telegram' && <><path vector-effect="non-scaling-stroke" d="M20.5 4.5 3.5 11l5.5 2 2 5.5 3-3.5 4.5 3.5z" /><path vector-effect="non-scaling-stroke" d="m9 13 6.5-4.5" /></>}
+  {name === 'youtube' && <><rect vector-effect="non-scaling-stroke" x="3" y="5.5" width="18" height="13" rx="3" /><path vector-effect="non-scaling-stroke" d="m10.5 9.5 4 2.5-4 2.5z" /></>}
+  {name === 'instagram' && <><rect vector-effect="non-scaling-stroke" x="3.5" y="3.5" width="17" height="17" rx="4.5" /><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="3.75" /><path vector-effect="non-scaling-stroke" d="M17 7h.01" /></>}
+  {name === 'pinterest' && <><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="8.5" /><path vector-effect="non-scaling-stroke" d="M10.5 9.5c.5-1.6 3.8-1.9 4.6 0 .7 1.7-.4 4.5-2.4 4.5-1.2 0-1.6-.9-1.4-1.8" /><path vector-effect="non-scaling-stroke" d="m11.8 11.5-2 8" /></>}
+  {name === 'mail' && <><rect vector-effect="non-scaling-stroke" x="3.5" y="5.5" width="17" height="13" /><path vector-effect="non-scaling-stroke" d="m3.5 7.5 8.5 6 8.5-6" /></>}
+  {name === 'film' && <><rect vector-effect="non-scaling-stroke" x="3.5" y="4.5" width="17" height="15" /><path vector-effect="non-scaling-stroke" d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4" /></>}
+  {name === 'globe' && <><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="8.5" /><path vector-effect="non-scaling-stroke" d="M3.5 12h17" /><path vector-effect="non-scaling-stroke" d="M12 3.5c2.4 3 2.4 14 0 17" /><path vector-effect="non-scaling-stroke" d="M12 3.5c-2.4 3-2.4 14 0 17" /></>}
+  {name === 'person' && <><circle vector-effect="non-scaling-stroke" cx="12" cy="8" r="4" /><path vector-effect="non-scaling-stroke" d="M4.5 20.5c1.5-3.7 4.3-5.5 7.5-5.5s6 1.8 7.5 5.5" /></>}
   {name === 'star' && <path d="M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z" />}
 </svg>
