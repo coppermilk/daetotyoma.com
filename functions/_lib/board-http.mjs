@@ -2,7 +2,7 @@
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
 // статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|rotate|activate|update>.
 // Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), табель (?view=time — «Время»,
-// ?view=access — «Доступы», ?view=tools — «Инструменты»: заявки ролей), архив (?view=archive); ленты в
+// ?view=access — «Доступы», ?view=tools — «Инструменты»: заявки ролей, ?view=usage — «Вызовы»: MCP, страницы, кнопки, код), архив (?view=archive); ленты в
 // браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
 // Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
@@ -16,6 +16,7 @@ import { WAKE_CSS } from "./wake.mjs";
 import { timeModel, timeBody, TIME_CSS } from "./timesheet.mjs";
 import { accessModel, accessBody, ACCESS_CSS } from "./access.mjs";
 import { toolsBody, TOOLS_CSS } from "./tools.mjs";
+import { usageBody, USAGE_CSS } from "./usage.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
 
@@ -25,7 +26,7 @@ const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-sr
 /** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
 const BACK = { board: "", archive: "?view=archive" };
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
-const VIEW_IDS = ["board", "staff", "time", "access", "tools", "archive"];
+const VIEW_IDS = ["board", "staff", "time", "access", "tools", "usage", "archive"];
 /** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
 const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
 /** Режим доски: ?scope=me|agents|all. Без него — «Мне» (то, что ждёт Тёму); конкретный исполнитель, отдел и поиск открывают всю доску. */
@@ -105,6 +106,12 @@ export async function boardAdmin(request, env, url, sub = "") {
       const [r, t] = await Promise.all([run("tool_requests", ctx), team()]);
       const body = `${headBar(b.base, "tools")}${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Заявки не получены: ${r.error}` })}`;
       return respond(shell({ title: `${b.title} · инструменты`, body, current: "/admin/dashboard/", msg: url.searchParams.get("msg") || "", head: `<style>${KANBAN_CSS}${TOOLS_CSS}</style>` }), "html");
+    }
+    if (which === "usage") {
+      // «Табель» → «Вызовы»: команда usage (functions/_lib/usage.mjs), имена ролей — из team
+      const [r, t] = await Promise.all([run("usage", ctx, { days: Number(url.searchParams.get("days")) || 7 }), team()]);
+      const body = `${headBar(b.base, "usage")}${usageBody({ d: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Вызовы не получены: ${r.error}` })}`;
+      return respond(shell({ title: `${b.title} · вызовы`, body, current: "/admin/dashboard/", msg: url.searchParams.get("msg") || "", head: `<style>${KANBAN_CSS}${TOOLS_CSS}${USAGE_CSS}</style>` }), "html");
     }
     // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
     const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
