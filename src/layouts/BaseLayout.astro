@@ -20,6 +20,7 @@ import { SITE_URL } from '../../shared/site.mjs';
  */
 interface Props {
   title: string;          // название страницы, префикс «da_eto_tyoma - » добавляется здесь
+  fullTitle?: string;     // <title> целиком, без префикса (/media-kit/ — английский заголовок для поиска, №377)
   description: string;
   chrome?: boolean;
   ogImage?: string;
@@ -28,11 +29,11 @@ interface Props {
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
   lang?: 'ru' | 'en';                      // язык страницы (/media-kit/ — по-английски, без шапки и футера: chrome={false})
 }
-const { title, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru' } = Astro.props;
+const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru' } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const path = Astro.url.pathname;
 // Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «da_eto_tyoma - Страница», как в эталоне
-const fullTitle = path === '/' ? HOME_TITLE : `${TITLE_PREFIX} - ${title}`;
+const fullTitle = fullTitleProp ?? (path === '/' ? HOME_TITLE : `${TITLE_PREFIX} - ${title}`);
 const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
 // Подписчики по сетям и профиль Instagram — из единого источника истины (src/lib/truth.ts): те же цифры, что на главной, в llms.txt
