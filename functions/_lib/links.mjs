@@ -15,7 +15,7 @@ const visitorOf = (r) => (r.visitor ? `<span title="код человека на
 /** Таблица переходов: одна строка — один переход со всем, что о нём известно. */
 function clickTable(list) {
   if (!list?.length) return '<p class="muted">переходов пока нет</p>';
-  return `<div class="scroll wide"><table class="clicks"><tr><th>Когда (Вена)</th><th>Откуда</th><th>Где</th><th>Устройство</th><th>Браузер</th><th>Оператор</th><th>Язык</th><th>Метка</th><th>Человек</th></tr>${list.map((r) => `<tr${r.bot ? ' class="muted"' : ""}><td class="num">${when(r.ts)}${r.bot ? " · бот" : ""}</td><td>${fromOf(r)}</td><td>${esc(where(r))}${r.tz ? `<br><span class="muted">${esc(r.tz)}</span>` : ""}</td><td>${esc(deviceOf(r))}</td><td>${esc(r.browser || "—")}</td><td>${esc(r.isp || "—")}</td><td>${esc(r.langs || r.lang || "—")}</td><td>${esc(r.campaign || "—")}</td><td>${visitorOf(r)}</td></tr>`).join("")}</table></div>`;
+  return `<div class="scroll wide" tabindex="0"><table class="clicks"><tr><th>Когда (Вена)</th><th>Откуда</th><th>Где</th><th>Устройство</th><th>Браузер</th><th>Оператор</th><th>Язык</th><th>Метка</th><th>Человек</th></tr>${list.map((r) => `<tr${r.bot ? ' class="muted"' : ""}><td class="num">${when(r.ts)}${r.bot ? " · бот" : ""}</td><td>${fromOf(r)}</td><td>${esc(where(r))}${r.tz ? `<br><span class="muted">${esc(r.tz)}</span>` : ""}</td><td>${esc(deviceOf(r))}</td><td>${esc(r.browser || "—")}</td><td>${esc(r.isp || "—")}</td><td>${esc(r.langs || r.lang || "—")}</td><td>${esc(r.campaign || "—")}</td><td>${visitorOf(r)}</td></tr>`).join("")}</table></div>`;
 }
 
 const slices = (st, total) => `<div class="cols">

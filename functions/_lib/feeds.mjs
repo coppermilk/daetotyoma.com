@@ -28,7 +28,7 @@ function networkRows(f) {
 <td class="num">${x.followers != null ? `<b>${fmtN(x.followers)}</b><div class="muted">${delta(x.growth7, "за 7 дней")} · ${delta(x.growth30, "за 30 дней")}</div>` : '<span class="muted">—</span>'}</td>
 <td class="num m-hide">${x.views_total != null ? `${fmtN(x.views_total)}<div class="muted">${delta(x.views_growth7, "за 7 дней")} · ${delta(x.views_growth30, "за 30 дней")}</div>` : x.monthly_views != null ? `${fmtN(x.monthly_views)}<div class="muted">показов за 30 дней</div>` : '<span class="muted">—</span>'}</td>
 <td class="m-hide muted">${x.history_points ? `${fmtN(x.history_points)} дн. с ${esc(x.history_since)}` : "ещё нет"}</td>
-<td><form method="post" action="/admin/refresh" class="act"><button name="platform" value="${esc(x.id)}">Обновить</button></form><div class="muted"><a href="${esc(x.feed_url)}" target="_blank" rel="noopener">фид JSON ${ARROW}</a></div></td></tr>`;
+<td><form method="post" action="/admin/refresh" class="act"><button name="platform" value="${esc(x.id)}">Обновить</button></form><div class="muted"><a class="tap" href="${esc(x.feed_url)}" target="_blank" rel="noopener">фид JSON ${ARROW}</a></div></td></tr>`;
   }).join("");
 }
 
@@ -59,8 +59,8 @@ function sourceRows(f) {
 /** Что отдаём: исходящие фиды сборки — адрес, из чего, для кого, сколько в нём, когда собран, доступ. */
 function outputRows(f) {
   return (f.outputs || []).map((o) => {
-    const name = o.page ? `<a href="${esc(o.page)}"><b>${esc(o.name)}</b></a>` : `<b>${esc(o.name)}</b>`;
-    const addr = `<a href="${esc(o.path)}">${esc(o.path)}</a>${o.alt ? ` · <a href="${esc(o.alt)}">${esc(o.alt.split(".").pop().toUpperCase())}</a>` : ""}`;
+    const name = o.page ? `<a class="tap" href="${esc(o.page)}"><b>${esc(o.name)}</b></a>` : `<b>${esc(o.name)}</b>`;
+    const addr = `<a class="tap" href="${esc(o.path)}">${esc(o.path)}</a>${o.alt ? ` · <a class="tap" href="${esc(o.alt)}">${esc(o.alt.split(".").pop().toUpperCase())}</a>` : ""}`;
     const count = o.count != null ? `${fmtN(o.count)} ${esc(o.unit || "")}` : "";
     const inside = `${count}${o.note ? `<div class="muted">${esc(o.note)}</div>` : ""}`;
     return `<tr><td>${name}<div class="muted m-only">${addr}</div><div class="muted m-only">${esc(o.for)}</div>${inside ? `<div class="m-only">${inside}</div>` : ""}</td>
@@ -83,12 +83,12 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
   const manual = r ? `<p class="muted">Последнее обновление кнопкой: ${when(r.at)} (${esc((r.targets || []).join(", "))}) — ${r.results ? esc(r.message || r.results.join("; ")) : "ещё идёт, итог будет в журнале"}</p>` : "";
   return page("Источники данных", `${intro}${log}${manual}
 <h2>Сети</h2>
-<div class="card"><div class="scroll wide"><table><tr><th>Сеть · состояние</th><th class="m-hide">Откуда</th><th class="m-hide">В сборке</th><th class="num">Подписчики · +7 д · +30 д</th><th class="num m-hide">Просмотров всего · +7 д · +30 д</th><th class="m-hide">История</th><th></th></tr>${networkRows(f)}</table></div>
+<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Сеть · состояние</th><th class="m-hide">Откуда</th><th class="m-hide">В сборке</th><th class="num">Подписчики · +7 д · +30 д</th><th class="num m-hide">Просмотров всего · +7 д · +30 д</th><th class="m-hide">История</th><th></th></tr>${networkRows(f)}</table></div>
 <form method="post" action="/admin/refresh" class="act"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка. Воркер фидов: <code>${esc(socialUrl)}</code>; Telegram читается без входа (публичный канал), Pinterest остаётся в спящем виде, пока не понадобится.</span></form></div>
 <h2>По расписанию</h2>
-<div class="card"><div class="scroll wide"><table><tr><th>Источник</th><th class="m-hide">Расписание</th><th>Последний запуск</th><th class="m-hide">Откуда → куда</th><th></th></tr>${sourceRows(f)}</table></div></div>
+<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Источник</th><th class="m-hide">Расписание</th><th>Последний запуск</th><th class="m-hide">Откуда → куда</th><th></th></tr>${sourceRows(f)}</table></div></div>
 <h2>Что отдаём</h2>
-<div class="card"><div class="scroll wide"><table><tr><th>Фид</th><th class="m-hide">Адрес</th><th class="m-hide">Из чего</th><th class="m-hide">Для кого</th><th class="num m-hide">В нём</th><th class="m-hide">Собрано</th><th>Доступ</th></tr>${outputRows(f)}</table></div>
+<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Фид</th><th class="m-hide">Адрес</th><th class="m-hide">Из чего</th><th class="m-hide">Для кого</th><th class="num m-hide">В нём</th><th class="m-hide">Собрано</th><th>Доступ</th></tr>${outputRows(f)}</table></div>
 <p class="muted">Фид постов для постера подробно — в подразделе <a href="/admin/publish/telegram/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/growth/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>; архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
 }
 

@@ -66,6 +66,71 @@
     if (b && !b.classList.contains("light")) setTimeout(() => { b.setAttribute("aria-busy", "true"); b.disabled = true; }, 0);
   });
 
+  // ---------- быстрый просмотр роли ----------
+  // Чип роли (.tc[data-role]) везде делает одно: открывает панель с именем, статусом, очередью, последним пуском и ссылкой
+  // «Открыть карточку». Enter или нажатие открывает, Esc закрывает, фокус возвращается на чип; на телефоне панель — нижний лист.
+  // Чип внутри другой кнопки, ссылки или меню (смена исполнителя, фильтр) оставляет действие своему контейнеру.
+  const ROLE_PAGE = (id) => `/admin/team/staff/${id}/`;
+  const STATE = { planned: "в плане", paused: "на паузе", fired: "расстались" };
+  const whenOf = (iso) => (iso ? new Date(iso).toLocaleString("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");
+  const jsonOf = (path) => fetch(path, { credentials: "same-origin", headers: { accept: "application/json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+  let teamOnce = null, quick = null;
+  const chipOf = (t) => { const c = t instanceof Element ? t.closest(".tc[data-role]") : null; return c && !c.parentElement.closest("a,button,summary,label,[role=button]") && c.tagName !== "SUMMARY" ? c : null; };
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  function openRole(chip) {
+    const id = chip.dataset.role;
+    quick?.remove();
+    quick = mk("dialog", "pop rq");
+    quick.setAttribute("aria-label", `Роль ${chip.textContent.trim()}`);
+    const head = mk("div", "rq-h"), av = chip.querySelector(".av")?.cloneNode(true), name = mk("b", "", chip.querySelector(".tc-n")?.textContent || id);
+    if (av) { av.classList.remove("xs"); av.classList.add("md"); head.append(av); }
+    head.append(name, mk("code", "rq-id", id));
+    const facts = mk("dl", "rq-f"), fact = (k, v) => { const dt = mk("dt", "", k), dd = mk("dd", "", v); facts.append(dt, dd); return dd; };
+    const st = fact("статус", "…"), queue = fact("в очереди", "…"), run = fact("последний пуск", "…"), seen = fact("вход на сайт", "…");
+    const acts = mk("div", "rq-a"), open = mk("a", "btn", "Открыть карточку"), tasks = mk("a", "btn ghost", "Задачи роли"), close = mk("button", "ghost", "Закрыть");
+    open.href = ROLE_PAGE(id); tasks.href = `/admin/team/board/?who=${encodeURIComponent(id)}&scope=all`; close.type = "button";
+    close.addEventListener("click", () => quick.close());
+    acts.append(open, tasks, close);
+    quick.append(head, facts, acts);
+    document.body.append(quick);
+    // рядом с чипом; на телефоне место задаёт CSS (нижний лист)
+    const r = chip.getBoundingClientRect(), w = 320;
+    quick.style.left = `${Math.max(12, Math.min(r.left, window.innerWidth - w - 12))}px`;
+    quick.style.top = `${r.bottom + 220 > window.innerHeight ? Math.max(12, r.top - 228) : r.bottom + 6}px`;
+    quick.addEventListener("click", (e) => { if (e.target === quick) quick.close(); });
+    quick.addEventListener("close", () => { quick?.remove(); quick = null; chip.focus(); });
+    quick.showModal();
+    open.focus();
+    (teamOnce ||= jsonOf("/admin/api/team").catch((e) => { teamOnce = null; throw e; })).then((j) => {
+      const role = (j.data?.roles || j.roles || []).find((x) => x.id === id);
+      if (!role) { st.textContent = "роли нет в штате"; queue.textContent = run.textContent = seen.textContent = "—"; return; }
+      name.textContent = role.name;
+      st.textContent = `${STATE[role.state] || "работает"}${role.dept_name ? ` · ${role.dept_name}` : ""}${role.mode === "human" || role.kind === "human" ? " · человек" : role.kind === "owner" ? "" : " · агент"}${role.state === "paused" && role.pause_note ? ` — ${role.pause_note}` : ""}`;
+      queue.textContent = role.stats?.queue != null ? String(role.stats.queue) : "—";
+      seen.textContent = whenOf(role.last_seen_at);
+    }, () => { st.textContent = "не получено — открой карточку"; queue.textContent = seen.textContent = "—"; });
+    jsonOf(`/admin/api/runs?role=${encodeURIComponent(id)}`).then((j) => { run.textContent = whenOf((j.data || j).last_run_at); }, () => { run.textContent = "—"; });
+  }
+  for (const c of document.querySelectorAll(".tc[data-role]")) {
+    if (!chipOf(c)) continue;
+    c.setAttribute("aria-haspopup", "dialog");
+    if (c.tagName !== "A") { c.tabIndex = 0; c.setAttribute("role", "button"); }
+  }
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const c = chipOf(e.target);
+    if (!c || typeof HTMLDialogElement !== "function") return;
+    e.preventDefault();
+    openRole(c);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const c = chipOf(e.target);
+    if (!c || c.tagName === "A" && e.key === " " || e.target !== c || typeof HTMLDialogElement !== "function") return;
+    e.preventDefault();
+    openRole(c);
+  });
+
   // ---------- несохранённое ----------
   // форма с data-guard: уход со страницы с изменёнными полями спрашивает; панель .savebar внутри неё видна только при изменениях
   // и называет изменённые поля («Изменено: бриф, расписание»)

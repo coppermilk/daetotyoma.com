@@ -129,7 +129,7 @@ test('карточка задачи, поставленной в треде: о�
   assert.deepEqual([k.columns[0].cards[0].from, k.columns[0].cards[0].parent], ['директор', 110]);
   assert.equal(k.columns[0].cards[1].from, 'Тёма', 'без подписи — имя роли автора');
   const html = kanbanInner({ k, roles: ROLES });
-  assert.ok(html.includes('<span class="kb-by">от</span><a class="tc kb-chip" href="/admin/team/staff/director/"') && html.includes('<span class="tc-n">директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
+  assert.ok(html.includes('<span class="kb-by">от</span><a class="tc kb-chip" data-role="director" href="/admin/team/staff/director/"') && html.includes('<span class="tc-n">директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">') && html.includes('<a class="kb-badge" href="/admin/dashboard/110" title="Поставлена в треде #110">по #110</a>'), 'от кого — плашка с аватаркой, как у исполнителя');
   assert.equal(html.split('>по #').length - 1, 1, 'у корневой задачи ссылки на тред нет');
 });
 
@@ -145,7 +145,7 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('data-who="marketer"') && html.includes('class="av xs"'), 'чипы исполнителей с аватаркой отдела');
   assert.ok(/<summary class="tc kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*"><span class="av xs"[^>]*>[^<]*<\/span><span class="tc-n">маркетолог<\/span><\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('class="av xs" style="--c:#8b949e"'), 'роль без отдела — нейтральная плитка (цвета по отделам — в tests/tchip.test.mjs)');
-  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" href="/admin/team/staff/director/" draggable="false" title="директор · карточка роли в «Штате»"><span class="av xs"') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" data-role="director" href="/admin/team/staff/director/" draggable="false" title="директор · карточка роли в «Штате»"><span class="av xs"') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
@@ -594,7 +594,7 @@ test('плашка «от кого»: цвет отдела роли автор�
   assert.ok(byMail.includes('class="av xs top"') && byMail.includes('>Т</span><span class="tc-n">письмо'), 'человек без роли — Тёма: чёрная плитка, как в треде');
   assert.ok(bySite.includes('<span class="av xs" style="--c:#8b949e"') && bySite.includes('>С</span><span class="tc-n">сайт'), 'без роли и не человек — серая плашка');
   assert.ok(!/<span class="kb-from"[^>]*>[^]*?<summary/.test(byDir), 'плашка автора — не кнопка смены исполнителя');
-  assert.ok(byDir.includes('<a class="tc kb-chip" href="/admin/team/staff/director/" draggable="false"'), 'роль из «Штата» — чип ссылкой на её карточку');
+  assert.ok(byDir.includes('<a class="tc kb-chip" data-role="director" href="/admin/team/staff/director/" draggable="false"'), 'роль из «Штата» — чип ссылкой на её карточку');
   assert.ok(!bySite.includes('<a ') && !byMail.includes('<a '), 'автор без роли в «Штате» (сайт, письмо) — чип без ссылки: карточки нет');
   const me = kanbanInner({ k: kanban([task({ assignee: 'admin' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(me.includes('class="kb-from"') && !me.includes('class="kb-to"'), 'в «Мне» плашка автора есть, стрелки без исполнителя нет');

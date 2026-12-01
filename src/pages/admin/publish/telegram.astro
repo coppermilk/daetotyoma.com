@@ -107,7 +107,10 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
   .post span { font-size: 12px; }
   td.link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; font-size: 13px; line-height: 1.6; }
   td.link > span, td.link > span.muted { display: block; }
-  td.link .one a.go { display: inline; color: var(--muted); text-decoration: none; margin-left: 2px; }
+  /* цель нажатия не меньше 24 px (WCAG 2.2, 2.5.8): строка ссылки — флекс, стрелка «перейти» — квадрат 24 px */
+  td.link > span.one { display: flex; align-items: center; gap: 4px; min-height: 26px; }
+  td.link .one a { display: inline-flex; align-items: center; min-height: 24px; }
+  td.link .one a.go { justify-content: center; min-width: 24px; color: var(--muted); text-decoration: none; }
   td.link .one a.go:hover { color: var(--red); }
   td.link a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--red); text-underline-offset: 3px; }
   td.link a:hover { color: var(--red); }
