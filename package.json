@@ -25,6 +25,7 @@
     "immich": "node scripts/immich.mjs",
     "audit": "node scripts/audit.mjs",
     "photos:clean": "node scripts/photos-clean.mjs",
+    "portrait:round": "node scripts/portrait-round.mjs",
     "icons": "node scripts/icons.mjs",
     "telegram": "node scripts/telegram.mjs",
     "subs": "node scripts/subtitles.mjs",
