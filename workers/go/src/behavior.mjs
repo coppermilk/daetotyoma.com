@@ -132,6 +132,7 @@ function goalsOf(env) {
     { key: "youtube", title: "Перейти на YouTube", test: (u) => sub("youtube").test(u) || /youtube\.com\/@/i.test(u) },
     { key: "letterboxd", title: "Открыть фильм на Letterboxd", test: (u) => sub("letterboxd").test(u) || /letterboxd\.com\//i.test(u) },
     { key: "video", title: "Открыть ролик по короткой ссылке", test: (u) => new RegExp(`^https?://(tiktok|youtube|instagram|pinterest)\\.${d}/[a-z0-9]{6,12}`, "i").test(u) },
+    { key: "donate", title: "Поддержать через Revolut", test: (u) => /^https?:\/\/(www\.)?revolut\.me\//i.test(u) },
     { key: "site", title: "Со «Ссылок» на сайт", test: (u, host) => host.startsWith("link.") && u.startsWith(`${site}/`) },
   ];
 }

@@ -21,6 +21,7 @@ export function extract(links) {
     instagram: links.instagram ?? "",
     pinterest: links.pinterest ?? "",
     letterboxd: links.letterboxd ?? "",
+    donate: links.donate?.revolut ?? "",
   };
 }
 

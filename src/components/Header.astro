@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { navRows, isCurrent } from '../lib/nav';
+import { navRows, isCurrent, hideable } from '../lib/nav';
 /**
  * Шапка как у magicbymikaila.com: маленький логотип слева, меню в два ряда справа,
  * вся группа по центру. На телефоне логотип сверху, ряды меню под ним по центру.
@@ -13,7 +13,7 @@ const path = Astro.url.pathname;
     {navRows.map((row) => (
       <div class="row">
         {row.map((item) => (
-          <a href={item.href} class="navlink" aria-current={isCurrent(path, item.href) ? 'page' : undefined}>{item.label}</a>
+          <a href={item.href} class="navlink" data-page={hideable(item.href) ? item.href : undefined} aria-current={isCurrent(path, item.href) ? 'page' : undefined}>{item.label}</a>
         ))}
       </div>
     ))}

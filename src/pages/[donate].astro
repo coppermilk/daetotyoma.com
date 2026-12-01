@@ -1,0 +1,29 @@
+---
+// «Поддержать» (/donate/, задача №323, слова Тёмы в №276): одна кнопка на Revolut Тёмы. Адрес — data/links.json (donate.revolut)
+// через shared/site.mjs; пусто — getStaticPaths не отдаёт ни одного пути, страница не собирается и пропадает из меню (shared/pages.mjs).
+// Нажатие на кнопку — цель «Поддержать через Revolut» в маячке (workers/go/src/behavior.mjs). Тексты в [скобках] — заполнит Тёма.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Button from '../components/Button.astro';
+import { DONATE_URL } from '../../shared/site.mjs';
+import { DONATE_PATH } from '../../shared/pages.mjs';
+
+export function getStaticPaths() {
+  return DONATE_URL ? [{ params: { donate: DONATE_PATH.replace(/\//g, '') } }] : [];
+}
+---
+<BaseLayout title="Поддержать" description="[одна фраза для поиска и превью ссылки: зачем поддержать Тёму]">
+  <PageIntro title="Поддержать" note="[рукописная строка ~тёма]">
+    [пара фраз от первого лица: на что пойдёт поддержка]
+  </PageIntro>
+  <div class="donate">
+    <Button href={DONATE_URL} external>Поддержать через Revolut</Button>
+  </div>
+</BaseLayout>
+
+<style>
+  .donate { display: flex; justify-content: center; padding: 16px 0 72px; }
+  @media (max-width: 600px) {
+    .donate { padding: 8px 0 56px; }
+  }
+</style>

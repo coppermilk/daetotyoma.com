@@ -6,6 +6,7 @@
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /admin/tgedit/               Правки канала: архив выполненного движком minion2 и пропущенное с причиной (команда tgedit)
+//   /admin/pages/                Версии → Страницы сайта: показывать или скрыть страницу сайта (команды site_pages, site_page; functions/_middleware.js)
 //   /admin/versions/             Версии: какая версия где стоит, прошёл ли деплой; PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя;
 //                                PUT /admin/versions/<project>/<вид> тем же ключом — сообщение с машины во входящие (команды inbox, inbox_report)
 //   /admin/dashboard/            Команда: доска-канбан, штат-граф (пауза, найм с токеном), архив — под паролем; агенты ходят через MCP
@@ -27,6 +28,7 @@ import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 import { tgeditPage } from "../_lib/tgedit.mjs";
+import { sitePagesPage } from "../_lib/site-pages.mjs";
 
 const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -45,6 +47,7 @@ const FORMS = [
   { path: "/feeds/traffic-sync", name: "traffic_sync", back: "/admin/feeds/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
   { path: "/analytics/links", name: "create_link", back: "/admin/analytics/links/", input: (f) => ({ url: f?.get("url"), slug: f?.get("slug"), note: f?.get("note") }) },
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
+  { path: "/pages", name: "site_page", back: "/admin/pages/", input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
 
@@ -131,6 +134,10 @@ export async function onRequest({ request, env, waitUntil }) {
   if (sub === "/versions") {
     const r = await run("versions", ctx);
     return versionsPage({ v: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/pages") {
+    const r = await run("site_pages", ctx);
+    return sitePagesPage({ p: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/tgedit") {
     const r = await run("tgedit", ctx);
