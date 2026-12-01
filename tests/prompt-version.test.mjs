@@ -1,4 +1,4 @@
-// Шаблон промпта роли и старт запуска (№255): первая строка «шаблон vN», порядок catchup → тред в tokenPrompt (curl — после initialize) и
+// Шаблон промпта роли и старт запуска (№255): первая строка «шаблон vN», порядок start → тред в tokenPrompt (curl — после initialize) и
 // MCP_INSTRUCTIONS, сверка версии и хеш регламента в ответе catchup (обёртка Pages, functions/_lib/commands.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +21,9 @@ test('tokenPrompt: первая строка — текущая версия ш�
   assert.ok(p.includes('только если rules_changed или хеша нет в памятке'), 'регламент — по хешу');
   assert.ok(before(p, '\n2. start', 'team://rules перечитай'), 'регламент — после start, по хешу');
   assert.ok(/brief и skills приходят, только если изменились/.test(p) && p.includes('threads — треды, которые назвал будильник'), 'бриф и скиллы — только при смене, треды будильника — в ответе');
-  assert.ok(/memo[^\n]*регламент: <rules_hash[^\n]*бриф: <brief_hash из start>/.test(p), 'в конце — памятка с хешем регламента и хешем брифа');
+  assert.ok(/memo[^\n]*регламент: <rules_hash из start>[^\n]*бриф: <brief_hash из start>/.test(p), 'в конце — памятка с хешем регламента и хешем брифа, оба из start');
+  assert.ok(/\(start, board, board_post/.test(p), 'в списке инструментов назван start');
+  assert.ok(!p.includes('catchup'), 'catchup в шаблоне больше не называется (с v5)');
 });
 
 test('MCP_INSTRUCTIONS: тот же порядок старта, без tools/list → team://rules → team', () => {
