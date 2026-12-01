@@ -205,6 +205,28 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 
 Вход через OAuth целиком — `npx @modelcontextprotocol/inspector` без `--cli`, Authentication → «Quick OAuth Flow».
 
+### Сторонние клиенты: OpenAI, Google, DeepSeek
+
+Одно правило для любого клиента: адрес `https://daetotyoma.com/mcp`, транспорт Streamable HTTP. Дальше один из двух входов:
+
+- **OAuth** — клиент сам находит вход по `401` и регистрируется (DCR или CIMD), Тёма входит в браузере, как в claude.ai. Пройдёт,
+  только если адрес возврата клиента есть в `REDIRECT_URIS` (`shared/oauth.mjs`): точный колбэк https, loopback на любом порту или
+  `cursor://`. Иначе регистрация отвечает `invalid_redirect_uri` с этим списком словами — клиента добавляет PR туда же.
+- **Токен роли** — заголовок `Authorization: Bearer dt_…`. Подходит клиентам без браузера: модель работает от имени нанятой роли,
+  с её правами и подписью. Токен выдаёт «Нанять» в «Команде».
+
+| Клиент | Вход | Как подключить |
+| --- | --- | --- |
+| ChatGPT (приложения, бывшие коннекторы) | OAuth | Настройки → Apps/Connectors → создать, адрес MCP, OAuth; колбэк `https://chatgpt.com/connector_platform_oauth_redirect` в списке |
+| Codex CLI и IDE (OpenAI) | OAuth или токен | `codex mcp add daetotyoma --url https://daetotyoma.com/mcp`, затем `codex mcp login daetotyoma` (колбэк `http://127.0.0.1/…`); без браузера — `--bearer-token-env-var DAETOTYOMA_TOKEN` |
+| OpenAI Responses API, Agents SDK | токен | инструмент `{"type":"mcp","server_label":"daetotyoma","server_url":"https://daetotyoma.com/mcp","headers":{"Authorization":"Bearer dt_…"}}`; вход OAuth API сам не проходит |
+| Gemini CLI (Google) | OAuth или токен | в `settings.json` → `mcpServers.daetotyoma.httpUrl`; вход сам по `401` (колбэк `http://localhost:<порт>/oauth/callback`); без браузера — `headers` с Bearer |
+| VS Code (Copilot) | OAuth или токен | колбэк `https://vscode.dev/redirect` или loopback в списке; токен — `headers`, как у Cursor выше |
+| DeepSeek | — | своего клиента MCP у DeepSeek не нашли: модель DeepSeek подключается через клиент из этой таблицы, который умеет её выбирать |
+
+Проверка подключения — `tools/list` из клиента: в ответе инструменты по праву вошедшего. Новый клиент в таблицу — после такой
+проверки, со ссылкой на его документацию в PR.
+
 ## Инструменты, ресурсы и промпты
 
 Список живёт только в реестре `functions/_lib/commands.mjs` и нигде не переписывается руками: агент получает его через `tools/list`,
