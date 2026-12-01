@@ -56,18 +56,20 @@ Cloudflare или CI.
 
 | Имя | Вид | Обязателен | Для чего |
 | --- | --- | --- | --- |
-| `DASHBOARD_PASSWORD` | секрет | да | пароль админки: закрытые адреса воркера (`/instagram/account.json`, `/youtube/analytics.json`) |
+| `DASHBOARD_PASSWORD` | секрет | да | пароль админки: закрытые адреса воркера (`/instagram/account.json`, `/youtube/analytics.json`, `/autopost/*`) |
 | `DEPLOY_HOOK_URL` | секрет | да | пересборка сайта после синхронизации фидов (deploy hook проекта Pages) |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | секрет | да | приложение TikTok |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | секрет | да | приложение Meta |
 | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | секрет | да | приложение Pinterest (нужны обе записи вместе) |
-| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | секрет | да | вход Тёмы в YouTube: данные канала и закрытая аналитика |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | секрет | да | вход Тёмы в YouTube: данные канала и закрытая аналитика; тот же клиент OAuth даёт токен выбора файла автопостинга (право `drive.file`, в клиенте — источник JavaScript `https://daetotyoma.com`) |
+| `GOOGLE_PICKER_KEY` | секрет | нет | ключ API Google Picker (проект Google того же клиента `YOUTUBE_CLIENT_ID`, ограничение — HTTP referrer `https://daetotyoma.com/*` и Google Picker API): выбор ролика с Диска на странице «Автопостинг»; без ключа очередь видна, выбор файла выключен |
 | `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID` | переменная | да | Facebook Login for Business и id аккаунта (не секреты), `wrangler.toml` |
 | `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` | переменная | да | окна публикаций для опроса свежих роликов, `wrangler.toml` |
 | `TELEGRAM_PAGES` | переменная | нет | сколько страниц канала читать назад, `wrangler.toml` |
 | `CAPTIONS_PER_RUN` | переменная | нет | сколько роликов YouTube проверять на субтитры за ночь (по умолчанию 30, не больше 36 — квота YouTube Data API), `docs/SUBTITLES.md` |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для тестов и разработки |
 | `SOCIAL` | привязка | да | KV `daetotyoma-social`: токены сетей, фиды, журнал |
+| `AUTOPOST` | привязка | нет | R2 `daetotyoma-autopost`: временная копия ролика автопостинга до публикации (после публикации или отмены удаляется); без неё очередь видна, ставить ролики нельзя |
 | `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |
 
 ## Сборка и скрипты (`src/`, `scripts/`, `astro.config.mjs`)
