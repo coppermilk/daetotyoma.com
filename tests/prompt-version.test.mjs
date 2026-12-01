@@ -8,17 +8,20 @@ import { COMMANDS, MCP_INSTRUCTIONS } from '../functions/_lib/commands.mjs';
 const ROLE = { id: 'astro-dev', name: 'Разработчик Astro', kind: 'worker', dept: 'site' };
 const before = (text, a, b) => text.indexOf(a) >= 0 && text.indexOf(b) > text.indexOf(a);
 
-test('tokenPrompt: первая строка — текущая версия шаблона, старт catchup → тред (curl\'ом — сначала initialize), регламент только при смене хеша', () => {
+test('tokenPrompt: первая строка — текущая версия шаблона, старт start → тред (curl\'ом — сначала initialize), регламент только при смене хеша', () => {
   const p = tokenPrompt({ role: ROLE });
   assert.equal(p.split('\n')[0], `шаблон v${PROMPT_VERSION}`);
   assert.ok(Number.isInteger(PROMPT_VERSION) && PROMPT_VERSION >= 1);
-  // родные инструменты: initialize делает сам клиент, шаг 2 — catchup, потом тред; запасной путь curl'ом — initialize первым
-  assert.ok(/\n2\. catchup /.test(p) && before(p, '\n2. catchup', '\n3. Тред'), 'порядок catchup → тред');
+  // родные инструменты: initialize делает сам клиент, шаг 2 — start (с v4, №381), потом тред; запасной путь curl'ом — initialize первым
+  assert.ok(/\n2\. start /.test(p) && before(p, '\n2. start', '\n3. Тред'), 'порядок start → тред');
+  assert.ok(!/\n2\. catchup/.test(p), 'шаг 2 — не catchup');
   assert.match(p, /curl'ом \([^)]*первым — initialize\)/);
   assert.ok(!p.includes('tools/list'), 'tools/list больше не обязательный старт');
-  assert.ok(p.includes('prompt_version') && p.includes('rules_hash') && p.includes('хеш в ответе catchup изменился') && p.includes('иначе не читай'));
-  assert.ok(before(p, 'catchup', 'team://rules'), 'регламент — после catchup, по хешу');
-  assert.ok(/memo[^\n]*rules_hash/.test(p), 'в конце — памятка с хешем');
+  assert.ok(p.includes('prompt_version') && p.includes('rules_hash') && p.includes('brief_hash'));
+  assert.ok(p.includes('только если rules_changed или хеша нет в памятке'), 'регламент — по хешу');
+  assert.ok(before(p, '\n2. start', 'team://rules перечитай'), 'регламент — после start, по хешу');
+  assert.ok(/brief и skills приходят, только если изменились/.test(p) && p.includes('threads — треды, которые назвал будильник'), 'бриф и скиллы — только при смене, треды будильника — в ответе');
+  assert.ok(/memo[^\n]*регламент: <rules_hash[^\n]*бриф: <brief_hash из start>/.test(p), 'в конце — памятка с хешем регламента и хешем брифа');
 });
 
 test('MCP_INSTRUCTIONS: тот же порядок старта, без tools/list → team://rules → team', () => {
