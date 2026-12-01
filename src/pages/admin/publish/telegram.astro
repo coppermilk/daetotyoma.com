@@ -25,16 +25,17 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Посты — админка daetotyoma.com</title>
+    <title>Посты для Telegram — админка daetotyoma.com</title>
     <meta name="description" content="Фид готовых постов о роликах для Telegram: один скетч — один пост." />
     <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
     <Fragment set:html={header('publish.telegram')} />
     <main id="main">
-      <h1>Посты</h1>
+      <h1>Посты для Telegram</h1>
       <p class="muted">
-        Фид готовых постов о роликах для Telegram: один скетч — один пост, склейка по сетям та же, что у «Контента» и «Видео».
+        Готовые посты о роликах для Telegram-канала: один скетч — один пост, склейка по сетям та же, что в «Видео». Согласование
+        черновиков и всё, что стоит в очереди, — в <a href="/admin/publish/queue/">Очереди</a>.
         Имя ссылки — слово сети и семь знаков кода от id ролика: по слову сразу видно, куда ведёт, а важен только код, он не зависит
         ни от названия, ни от базы и при любой пересборке выходит тем же. Клик по имени открывает накопленную статистику ссылки,
         стрелка рядом — сам переход. Постер читает{' '}

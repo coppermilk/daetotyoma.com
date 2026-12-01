@@ -1,24 +1,17 @@
-// «Автопостинг» (/admin/publish/queue/, functions/_lib/autopost.mjs): выбор ролика с Google Диска через Google Picker с правом drive.file.
-// Токен доступа даёт вход Google Identity Services (окно Google, клиент — тот же, что у входа в YouTube); Picker показывает Диск,
-// выбранный файл и токен уходят скрытыми полями обычной формы — копию в хранилище делает воркер social. Скрипт внешний
-// (CSP: script-src 'self' и Google только на этой странице), без обработчиков в атрибутах.
+// «Публикации» → «Очередь» (/admin/publish/queue/, functions/_lib/publish.mjs): выбор ролика с Google Диска через Google Picker с
+// правом drive.file. Токен доступа даёт вход Google Identity Services (окно Google, клиент — тот же, что у входа в YouTube); Picker
+// показывает Диск, выбранный файл и токен уходят скрытыми полями обычной формы — копию в хранилище делает воркер social. Время
+// считает сервер по Вене («ближайший слот», «сегодня в 17:00» или своё «ДД.ММ.ГГГГ ЧЧ:ММ»), поэтому часы телефона не важны.
+// Скрипт внешним файлом (CSP: script-src 'self' и Google только на этой странице), без обработчиков в атрибутах.
 (() => {
   "use strict";
   const form = document.getElementById("ap");
   if (!form) return;
   document.documentElement.classList.add("js");
-  const pick = document.getElementById("ap-pick"), name = document.getElementById("ap-name"), go = document.getElementById("ap-go");
-  const at = document.getElementById("ap-at");
+  const pick = document.getElementById("ap-pick"), name = document.getElementById("ap-name"), go = document.getElementById("ap-go"), err = document.getElementById("ap-err");
   const cfg = { key: form.dataset.key, client: form.dataset.client, app: form.dataset.app, scope: form.dataset.scope };
+  const custom = form.elements.at_text;
   let token = null;
-
-  // Время по умолчанию — завтра в 17:00 по часам телефона (окно публикаций Тёмы — docs/FEEDS.md, FRESH_SLOTS)
-  if (at && !at.value) {
-    const d = new Date(Date.now() + 86_400_000);
-    d.setHours(17, 0, 0, 0);
-    const p = (n) => String(n).padStart(2, "0");
-    at.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-  }
 
   const load = (src) => new Promise((ok, fail) => {
     const s = document.createElement("script");
@@ -26,6 +19,7 @@
     document.head.appendChild(s);
   });
   const say = (t) => { if (name) name.textContent = t; };
+  const complain = (t) => { if (err) err.textContent = t; };
 
   async function ready() {
     if (!window.gapi) await load("https://apis.google.com/js/api.js");
@@ -54,7 +48,7 @@
         form.elements.file_id.value = doc[P.Document.ID];
         form.elements.access_token.value = token;
         say(doc[P.Document.NAME] || "файл выбран");
-        go.disabled = false;
+        check();
       })
       .build().setVisible(true);
   }
@@ -65,17 +59,44 @@
       await ready();
       token = await getToken();
       showPicker();
-    } catch (err) {
-      say(`Не вышло: ${err.message}`);
+    } catch (e) {
+      say(`Не вышло: ${e.message}`);
     } finally { pick.disabled = false; }
   });
 
+  // своё время: поле включает свой переключатель; формат проверяется до отправки, словами у кнопки
+  const AT = /^\d{1,2}\.\d{1,2}\.\d{4}[ ,]+\d{1,2}[:.]\d{2}$/;
+  custom?.addEventListener("focus", () => { const r = form.querySelector('input[name="when"][value="custom"]'); if (r) r.checked = true; check(); });
+  /** Что мешает отправить — словами; пусто — можно. */
+  function problem() {
+    if (!form.elements.file_id.value) return "Сначала выберите ролик на Диске.";
+    if (!form.querySelector('input[name="networks"]:checked')) return "Отметьте хотя бы одну сеть.";
+    const when = form.querySelector('input[name="when"]:checked')?.value;
+    if (when === "custom" && !AT.test(custom.value.trim())) return "Своё время — в виде ДД.ММ.ГГГГ ЧЧ:ММ, по Вене.";
+    return "";
+  }
+  function check() {
+    const p = problem();
+    complain(p || "Готово к постановке в очередь.");
+    custom?.setAttribute("aria-invalid", String(/Своё время/.test(p)));
+    return p;
+  }
+  form.addEventListener("input", check);
+  form.addEventListener("change", check);
+
+  // счётчик знаков у подписей: сколько осталось до предела сети
+  for (const ta of form.querySelectorAll("textarea[maxlength]")) {
+    const note = document.createElement("small");
+    note.className = "muted pb-count";
+    const show = () => { note.textContent = ta.value.length ? `${ta.value.length} из ${ta.maxLength}` : ""; };
+    ta.addEventListener("input", show);
+    ta.after(note);
+    show();
+  }
+
   form.addEventListener("submit", (e) => {
-    if (!form.elements.file_id.value) { e.preventDefault(); say("Сначала выберите ролик на Диске"); return; }
-    if (!form.querySelector('input[name="networks"]:checked')) { e.preventDefault(); say("Отметьте хотя бы одну сеть"); return; }
-    const t = new Date(at.value);
-    if (Number.isNaN(t.getTime())) { e.preventDefault(); say("Укажите время"); return; }
-    form.elements.at_iso.value = t.toISOString();
+    const p = check();
+    if (p) { e.preventDefault(); say(p); return; }
     go.disabled = true;
     go.textContent = "Копирую в хранилище…";
   });

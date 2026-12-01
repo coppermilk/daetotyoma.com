@@ -1,0 +1,241 @@
+// «Публикации» → «Очередь» (/admin/publish/queue/) — всё, что уходит в сети, в одной модели «скетч × сеть × время × статус» (план
+// рефакторинга, этап 4). Раньше «автопост» был четырьмя несвязанными системами без общего места: очередь роликов на восемь сетей,
+// Telegram-постер с черновиками и согласованием, автокомментарий под новым роликом и правки канала. Здесь они — один список с одним
+// набором статусов: черновик · ждёт согласования · в очереди · опубликовано · ошибка. Данные — существующие команды autopost_queue,
+// post_drafts, autocomment, tgedit и connections; записи — autopost_add, autopost_cancel, post_approve (формы — таблица FORMS роутера).
+// Выбор файла — Google Picker с правом drive.file: его ведёт внешний скрипт public/admin/autopost.js (CSP: скрипты только файлами;
+// Google — только на этой странице). Время — всегда по Вене, ДД.ММ.ГГГГ ЧЧ:ММ; подпись — общая и своя для сети с её пределом.
+import { esc, plain, fmtN, when, shell, ARROW, TZ } from "./html.mjs";
+import { href } from "./nav.mjs";
+import { pageHead, jsonLink, alertBox, devNote, empty, st, tabs } from "./components.mjs";
+import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
+
+// Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
+// Referrer — с адресом сайта: ключ Picker ограничен по HTTP-referrer, без него Google отвечает «ключ не принят».
+export const PUBLISH_CSP = "default-src 'none'; script-src 'self' https://apis.google.com https://accounts.google.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src https: data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": PUBLISH_CSP };
+
+/** Статусы публикации — одни для всех каналов: [подпись, тон чипа]. closed — снято или отклонено: в списке только в «истории». */
+export const STATUSES = { approval: ["ждёт согласования", "warn"], error: ["ошибка", "bad"], queued: ["в очереди", "info"], draft: ["черновик", "off"], published: ["опубликовано", "ok"], closed: ["снято", "off"] };
+/** Порядок показа: сначала то, что требует действия. */
+export const STATUS_ORDER = ["approval", "error", "queued", "draft", "published"];
+export const CHANNELS = { video: "ролик в сети", telegram: "пост в Telegram", comment: "автокомментарий", edit: "правка канала" };
+/** Окна публикаций Тёмы — понедельник и четверг 17:00–18:00 по Вене: расписание проверки свежих роликов (docs/FEEDS.md, FRESH_SLOTS). */
+export const SLOTS = { days: [1, 4], hour: 17, to: 18 };
+const RECENT_MS = 14 * 86_400_000;
+/** Сколько опубликованного видно сразу в общем списке. */
+export const PUBLISHED_SHOWN = 5;
+
+// ---------- время по Вене ----------
+const parts = (ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour, mi: +p.minute, wd: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday) }; };
+/** Момент (мс) для времени на часах Вены: смещение пояса подбирается по самой дате, переход на летнее время учтён. */
+export function viennaMs(y, mo, d, h = 0, mi = 0) {
+  const want = Date.UTC(y, mo - 1, d, h, mi);
+  let t = want;
+  for (let i = 0; i < 3; i++) { const p = parts(t); t -= Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - want; }
+  return t;
+}
+/** «03.12.2026 17:00» (по Вене) → ISO; не разобралось или даты нет в календаре — null. */
+export function parseVienna(text) {
+  const m = String(text ?? "").trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})[ ,T]+(\d{1,2})[:.](\d{2})$/);
+  if (!m) return null;
+  const [d, mo, y, h, mi] = m.slice(1).map(Number);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  const t = viennaMs(y, mo, d, h, mi), p = parts(t);
+  return p.d === d && p.mo === mo && p.y === y ? new Date(t).toISOString() : null;
+}
+const pad = (n) => String(n).padStart(2, "0");
+/** День по Вене: { y, mo, d, wd (0 — вс), day: «ГГГГ-ММ-ДД» }. */
+export const viennaDay = (ms) => { const p = parts(ms); return { ...p, day: `${p.y}-${pad(p.mo)}-${pad(p.d)}` }; };
+const addDays = (day, n) => { const [y, mo, d] = day.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1, d + n)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
+const dayMs = (day, h = 0, mi = 0) => { const [y, mo, d] = day.split("-").map(Number); return viennaMs(y, mo, d, h, mi); };
+/** Ближайший слот публикации строго позже now (ISO). */
+export function nextSlot(now = Date.now(), slots = SLOTS) {
+  const today = viennaDay(now).day;
+  for (let i = 0; i < 8; i++) {
+    const day = addDays(today, i), t = dayMs(day, slots.hour);
+    if (slots.days.includes(new Date(`${day}T12:00:00Z`).getUTCDay()) && t > now) return new Date(t).toISOString();
+  }
+  return null;
+}
+/** «Сегодня в 17:00»; если уже прошло — завтра в 17:00: { iso, label }. */
+export function todayAt(now = Date.now(), hour = SLOTS.hour) {
+  const today = viennaDay(now).day, t = dayMs(today, hour);
+  return t > now ? { iso: new Date(t).toISOString(), label: `сегодня в ${pad(hour)}:00` } : { iso: new Date(dayMs(addDays(today, 1), hour)).toISOString(), label: `завтра в ${pad(hour)}:00` };
+}
+/** Время публикации из формы: when — slot · today · custom (at_text «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене); прежние поля at_iso и at — как были. */
+export function publishAt(form, now = Date.now()) {
+  const kind = form?.get?.("when");
+  if (kind === "slot") return nextSlot(now) || "";
+  if (kind === "today") return todayAt(now).iso;
+  if (kind === "custom") return parseVienna(form.get("at_text")) || "";
+  return form?.get?.("at_iso") || form?.get?.("at") || "";
+}
+/** Своя подпись для сети из полей caption_<сеть>: только непустые. */
+export const ownCaptions = (form) => Object.fromEntries(PUBLISH_IDS.map((id) => [id, String(form?.get?.(`caption_${id}`) ?? "").trim()]).filter(([, text]) => text));
+
+// ---------- модель ----------
+const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const dmy = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
+const tm = (iso) => when(iso, { hour: "2-digit", minute: "2-digit" });
+/** Причина ошибки по-человечески: разметка вычищена, пусто — так и сказано. */
+const why = (text) => plain(text || "").trim() || "причина не названа";
+
+/**
+ * Единый список публикаций из четырёх источников. Строка: { id, channel, title, networks, at (ISO или null), status, note,
+ * actions: [...] }. Каждый источник необязателен: не ответил — его строк нет, а страница говорит, чего не хватает.
+ */
+export function publications({ autopost = null, drafts = null, autocomment = null, tgedit = null, now = Date.now() } = {}) {
+  const rows = [];
+  for (const x of autopost?.items || []) {
+    const title = x.name || "ролик с Диска";
+    const base = { id: `video:${x.id}`, channel: "video", title, networks: x.networks || [], at: x.at || null, caption: x.caption || "", own: Object.keys(x.captions || {}) };
+    if (x.status === "error") rows.push({ ...base, status: "error", note: why(x.error), actions: [["retry"], ["cancel", x.id]] });
+    else if (x.status === "cancelled") rows.push({ ...base, status: "closed", note: "снято из очереди", at: x.updated_at || x.at });
+    else rows.push({ ...base, status: "queued", note: x.status === "copying" ? "файл копируется в хранилище" : autopost.publishing === false ? "файл в хранилище; публикация в сеть по графику ещё не включена" : "", actions: [["cancel", x.id]] });
+  }
+  for (const d of drafts?.drafts || []) {
+    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || drafts.received_at || null, text: d.text || "" };
+    if (d.status === "pending") rows.push({ ...base, status: "approval", note: "черновик юзербота: опубликуется ровно этот текст", actions: [["approve", d.id]] });
+    else if (d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
+    else if (d.status === "published") rows.push({ ...base, status: "published", note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "" });
+    else if (d.status === "no") rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
+  }
+  // решения по черновикам, которых в файле юзербота уже нет (те, что есть, — строкой выше)
+  const listed = new Set((drafts?.drafts || []).map((d) => d.id));
+  for (const d of (drafts?.decided || []).filter((x) => !listed.has(x.id))) {
+    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || null, text: d.text || "" };
+    if (d.status === "published") rows.push({ ...base, status: "published", note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал" });
+    else if (d.verdict === "yes" || d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
+    else rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
+  }
+  for (const [net, a] of Object.entries(autocomment?.networks || {})) {
+    const base = { id: `comment:${net}`, channel: "comment", title: "Вопрос под новым роликом", networks: [net], at: null };
+    const last = Object.values(a.used || {}).sort().pop() || null;
+    if (!a.connected) rows.push({ ...base, status: "error", note: "сеть не подключена", actions: [["connect", net]] });
+    else if (!a.can_comment) rows.push({ ...base, status: "error", note: "у входа нет права на комментарии: войдите в сеть заново", actions: [["connect", net]] });
+    else if (!a.enabled) rows.push({ ...base, status: "draft", note: "автокомментарий выключен" });
+    else if (a.preview?.action === "dry-run" && a.preview.text) rows.push({ ...base, status: "queued", note: `выйдет под свежим роликом: «${a.preview.text}»`, link: a.preview.video?.url || null });
+    else rows.push({ ...base, status: "published", at: last, note: `комментариев вышло: ${a.commented ?? 0}${a.preview?.reason ? `; последний ролик — ${a.preview.reason.replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "")}` : ""}`, link: a.preview?.video?.url || null });
+  }
+  // правки канала — пакетами по десяткам постов: в общем списке по строке на статус (сколько ждёт, пропущено, выполнено за две
+  // недели), построчно — страница «Правки канала»
+  const editsHref = href("publish.channel-edits"), recent = (r) => !r.at || now - Date.parse(r.at) <= RECENT_MS;
+  const waiting = tgedit?.feed?.packages || [], skipped = (tgedit?.skipped || []).filter(recent), applied = (tgedit?.archive || []).filter(recent);
+  const lastAt = (list) => list.map((r) => r.at).filter(Boolean).sort().pop() || null;
+  if (waiting.length) rows.push({ id: "edit:queued", channel: "edit", title: `Правки канала: ждут движка — ${waiting.length}`, networks: ["telegram"], at: null, status: "queued", note: waiting.slice(0, 5).map((p) => p.package || p.id).filter(Boolean).join(", "), page: editsHref });
+  if (skipped.length) rows.push({ id: "edit:error", channel: "edit", title: `Правки канала: пропущено — ${skipped.length}`, networks: ["telegram"], at: lastAt(skipped), status: "error", note: `движок к ним не вернётся, поправить — новым пакетом; причины: ${[...new Set(skipped.map((r) => why(r.reason || r.status)))].slice(0, 4).join(", ")}`, page: editsHref });
+  if (applied.length) rows.push({ id: "edit:published", channel: "edit", title: `Правки канала: выполнено — ${applied.length}`, networks: ["telegram"], at: lastAt(applied), status: "published", note: `пакеты: ${[...new Set(applied.map((r) => r.package))].slice(0, 6).join(", ")}`, page: editsHref });
+  // опубликованное и снятое старше двух недель — уже история: её показывают страницы каналов
+  const fresh = rows.filter((r) => !["published", "closed"].includes(r.status) || !r.at || now - Date.parse(r.at) <= RECENT_MS);
+  const order = (r) => STATUS_ORDER.indexOf(r.status);
+  return fresh.sort((a, b) => order(a) - order(b) || (a.status === "published" || a.status === "closed" ? String(b.at || "").localeCompare(String(a.at || "")) : String(a.at || "9").localeCompare(String(b.at || "9"))));
+}
+/** Сколько строк в каждом статусе (для вкладок-фильтров). */
+export const countByStatus = (rows) => Object.fromEntries(STATUS_ORDER.map((s) => [s, rows.filter((r) => r.status === s).length]));
+
+/** Неделя календаря: понедельник недели дня from (или текущей) и семь дней со слотами и публикациями, у которых есть время. */
+export function weekModel(rows, { now = Date.now(), from = "" } = {}) {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : viennaDay(now).day;
+  const wd = new Date(`${base}T12:00:00Z`).getUTCDay(), monday = addDays(base, -((wd + 6) % 7)), today = viennaDay(now).day;
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(monday, i), w = (i + 1) % 7;
+    const items = rows.filter((r) => r.at && r.status !== "closed" && viennaDay(Date.parse(r.at)).day === day).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return { day, label: `${WD[w]} ${day.slice(8)}.${day.slice(5, 7)}`, today: day === today, past: day < today, slot: SLOTS.days.includes(w), items };
+  });
+  return { monday, prev: addDays(monday, -7), next: addDays(monday, 7), current: addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7)), days };
+}
+
+// ---------- разметка ----------
+const nets = (ids = []) => ids.map(networkName).map(esc).join(", ");
+const post = (action, inner, cls = "") => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
+function actionsHtml(r, { connections = {} } = {}) {
+  return (r.actions || []).map(([kind, arg]) => {
+    if (kind === "cancel") return post("/admin/autopost/cancel", `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost">Снять</button>`);
+    if (kind === "retry") return `<a class="btn ghost" href="#new" title="Файл нужно выбрать заново: доступ к Диску выдаётся на час и не хранится">Повторить</a>`;
+    if (kind === "connect") return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("system.connections"))}">Подключить</a>`;
+    if (kind === "approve") return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="yes"><button type="submit">Одобрить</button>`)}<details class="pb-no"><summary class="btn ghost">Отклонить</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>Почему нет <b>*</b></span><input name="reason" required maxlength="300" placeholder="что поправить в тексте"></label><button type="submit" class="danger">Отклонить пост</button>`)}</details>`;
+    return "";
+  }).join("");
+}
+function rowHtml(r, opts) {
+  const [label, tone] = STATUSES[r.status] || [r.status, "off"];
+  const time = r.at ? `<span class="mono">${dmy(r.at)} ${tm(r.at)}</span> <span class="muted">Вена</span>` : '<span class="muted">время не задано</span>';
+  const text = r.text ? `<details class="pb-text"><summary>текст поста</summary><p>${esc(r.text)}</p></details>` : r.caption ? `<details class="pb-text"><summary>подпись${r.own?.length ? ` · своя для: ${nets(r.own)}` : ""}</summary><p>${esc(r.caption)}</p></details>` : "";
+  const acts = actionsHtml(r, opts);
+  return `<li class="pb-row s-${r.status}"><div class="pb-main"><div class="pb-title">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)} ${ARROW}</a>` : r.page ? `<a href="${esc(r.page)}">${esc(r.title)}</a>` : `<b>${esc(r.title)}</b>`}</div>
+<div class="pb-facts muted">${esc(CHANNELS[r.channel] || r.channel)} · ${nets(r.networks) || "сети не выбраны"} · ${time}</div>${r.note ? `<div class="pb-note${r.status === "error" ? " down" : " muted"}">${esc(r.note)}</div>` : ""}${text}</div>
+<div class="pb-side">${st(label, tone)}${acts ? `<div class="pb-act">${acts}</div>` : ""}</div></li>`;
+}
+export function listHtml(rows, opts = {}) {
+  if (!rows.length) return "";
+  const groups = STATUS_ORDER.map((s) => [s, rows.filter((r) => r.status === s)]).filter(([, list]) => list.length);
+  // опубликованное — справка: видно первые PUBLISHED_SHOWN, остальное — за «ещё N» (если статус не выбран фильтром)
+  const cut = (s, list) => (s === "published" && !opts.full && list.length > PUBLISHED_SHOWN ? [list.slice(0, PUBLISHED_SHOWN), list.slice(PUBLISHED_SHOWN)] : [list, []]);
+  return groups.map(([s, list]) => { const [top, rest] = cut(s, list); return `<h3 class="pb-g">${esc(GROUP_TITLES[s])} <span class="muted">${list.length}</span></h3><ul class="pb-list">${top.map((r) => rowHtml(r, opts)).join("")}</ul>${rest.length ? `<details class="td-rest"><summary>ещё ${rest.length}</summary><ul class="pb-list">${rest.map((r) => rowHtml(r, opts)).join("")}</ul></details>` : ""}`; }).join("");
+}
+const GROUP_TITLES = { approval: "Ждут согласования", error: "Ошибки", queued: "В очереди", draft: "Черновики и выключенное", published: "Опубликовано за две недели" };
+
+export function weekHtml(w, base) {
+  const link = (monday, label) => `<a href="${base}?week=${monday}#week">${label}</a>`;
+  const day = (d) => {
+    const slot = d.slot ? `<span class="pb-slot" title="Окно публикаций: понедельник и четверг 17:00–18:00 по Вене">слот ${pad(SLOTS.hour)}:00–${pad(SLOTS.to)}:00</span>` : "";
+    const items = d.items.map((r) => { const [label, tone] = STATUSES[r.status]; return `<li class="s-${r.status}"><span class="mono">${tm(r.at)}</span> ${esc(r.title)}<span class="muted"> · ${nets(r.networks)}</span> ${st(label, tone)}</li>`; }).join("");
+    return `<section class="pb-day${d.today ? " today" : ""}${d.past ? " past" : ""}${d.slot ? " has-slot" : ""}${d.items.length ? "" : " free"}" aria-label="${esc(d.label)}"><h3>${esc(d.label)}${d.today ? ' <span class="muted">сегодня</span>' : ""}</h3>${slot}${items ? `<ul>${items}</ul>` : `<p class="muted">${d.slot && !d.past ? "слот свободен" : "—"}</p>`}</section>`;
+  };
+  return `<section class="pb-week" id="week" aria-label="Неделя публикаций"><div class="pb-week-h"><h2>Неделя ${w.days[0].label.slice(3)} – ${w.days[6].label.slice(3)}</h2><p class="periods">${link(w.prev, "← раньше")}${w.monday === w.current ? "" : link(w.current, "эта неделя")}${link(w.next, "позже →")}</p></div><p class="muted">Время — по Вене. Подсвечены окна публикаций: понедельник и четверг 17:00–18:00.</p><div class="pb-days">${w.days.map(day).join("")}</div></section>`;
+}
+
+/** Форма «Поставить публикацию»: файл с Диска → сети → подпись → время. conn — строки команды connections по id сети. */
+export function formHtml({ q, conn = {}, now = Date.now() }) {
+  const p = q?.picker || {};
+  const usable = (id) => conn[id]?.connected === true;
+  const known = Object.keys(conn).length > 0;
+  const netRow = (n) => {
+    const on = !known || usable(n.id);
+    const state = on ? "" : `<small class="muted">не подключена · <a href="${esc(conn[n.id]?.login_url || href("system.connections"))}">подключить</a></small>`;
+    return `<label class="pb-net${on ? "" : " off"}"><input type="checkbox" name="networks" value="${esc(n.id)}"${on ? "" : " disabled"}> <span>${esc(n.name)}</span>${state}</label>`;
+  };
+  const slot = nextSlot(now), today = todayAt(now);
+  const own = PUBLISH_NETWORKS.filter((n) => !known || usable(n.id)).map((n) => `<label class="fld"><span>${esc(n.name)} <small>до ${fmtN(captionLimit(n.id))} знаков</small></span><textarea name="caption_${esc(n.id)}" rows="2" maxlength="${captionLimit(n.id)}" data-label="подпись ${esc(n.name)}" placeholder="как общая"></textarea></label>`).join("");
+  const disabled = !q?.storage || !p.configured;
+  return `<section class="card pb-new" id="new" aria-labelledby="h-new"><h2 class="first" id="h-new">Поставить публикацию</h2>
+<form id="ap" class="pb-form" method="post" action="/admin/autopost" data-guard data-key="${esc(p.key || "")}" data-client="${esc(p.client_id || "")}" data-app="${esc(p.app_id || "")}" data-scope="${esc(p.scope || "")}">
+<input type="hidden" name="file_id" value=""><input type="hidden" name="access_token" value="">
+<div class="pb-step"><span class="pb-n" aria-hidden="true">1</span><div><span class="pb-l">Ролик с Google Диска <b>*</b></span><div class="pb-file"><button type="button" id="ap-pick" class="ghost ap-needs-js"${p.configured ? "" : " disabled"}>Выбрать на Диске</button><span id="ap-name" class="muted" role="status">файл не выбран</span></div>
+<noscript><p class="muted">Выбор файла с Диска работает со скриптами браузера.</p></noscript></div></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">2</span><fieldset class="pb-nets"><legend class="pb-l">Сети <b>*</b></legend>${PUBLISH_NETWORKS.map(netRow).join("")}</fieldset></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">3</span><div><label class="fld"><span class="pb-l">Подпись — общая для всех сетей</span><textarea id="ap-cap" name="caption" rows="3" maxlength="5000" data-label="подпись"></textarea><small>В сеть уходит не длиннее её предела: Snapchat 250, X 280, Threads и Pinterest 500, Instagram и TikTok 2 200.</small></label>
+<details class="pb-own"><summary>Своя подпись для сети</summary>${own || '<p class="muted">Нет подключённых сетей.</p>'}</details></div></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">4</span><fieldset class="pb-when"><legend class="pb-l">Когда <b>*</b> <small class="muted">время по Вене</small></legend>
+${slot ? `<label><input type="radio" name="when" value="slot" checked> ближайший слот — <b class="mono">${WD[viennaDay(Date.parse(slot)).wd]} ${dmy(slot)} ${tm(slot)}</b></label>` : ""}
+<label><input type="radio" name="when" value="today"${slot ? "" : " checked"}> ${esc(today.label)} — <b class="mono">${dmy(today.iso)} ${tm(today.iso)}</b></label>
+<label><input type="radio" name="when" value="custom"> своё время <input name="at_text" inputmode="numeric" autocomplete="off" pattern="\\d{1,2}\\.\\d{1,2}\\.\\d{4}[ ,]+\\d{1,2}[:.]\\d{2}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" aria-label="Своё время публикации по Вене, ДД.ММ.ГГГГ ЧЧ:ММ" data-label="время"></label></fieldset></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">5</span><label class="pb-trial muted"><input type="checkbox" name="trial" value="1" disabled> Пробный режим: записать в журнал без отправки в сеть <small>— появится отдельной задачей, по умолчанию выключен</small></label></div>
+<div class="savebar pb-save"><span class="what" id="ap-err" role="status">Ролик, сети и время — обязательны.</span><button type="submit" id="ap-go"${disabled ? " disabled" : ""}>Поставить в очередь</button></div>
+</form></section>`;
+}
+
+export function queueView({ q = null, drafts = null, autocomment = null, tgedit = null, connections = null, errors = [], status = "", week = "", msg = "", now = Date.now() }) {
+  const current = "publish.queue", base = href(current);
+  const rows = publications({ autopost: q, drafts, autocomment, tgedit, now });
+  const counts = countByStatus(rows);
+  const conn = Object.fromEntries((connections?.rows || []).map((r) => [r.id, r]));
+  const head = pageHead({ title: "Очередь публикаций", lead: "Всё, что уходит в сети, одним списком: ролики, посты в Telegram, автокомментарии и правки канала. Статусы одни для всех: ждёт согласования, в очереди, опубликовано, ошибка.", actions: `<a class="btn" href="#new">Поставить публикацию</a>`,
+    dev: `Источники — команды <code>autopost_queue</code>, <code>post_drafts</code>, <code>autocomment</code>, <code>tgedit</code>, <code>connections</code>; записи — <code>autopost_add</code>, <code>autopost_cancel</code>, <code>post_approve</code>. ${jsonLink("autopost_queue")}, ${jsonLink("post_drafts")}.` });
+  const failed = errors.length ? alertBox("warn", "Часть источников не ответила", `${errors.map(esc).join("; ")}. <a href="${base}">Повторить</a>`) : "";
+  const warns = q ? [
+    q.publishing === false && alertBox("info", "Публикация роликов в сети по графику ещё не включена", "Ролик копируется в хранилище и ждёт в очереди: отправка в сети — следующий этап автопостинга."),
+    !q.storage && `${alertBox("warn", "Хранилище роликов не подключено", "Поставить ролик в очередь пока нельзя.")}${devNote("У воркера social нет привязки R2 <code>AUTOPOST</code> — <code>docs/DEPLOY.md</code>.")}`,
+    !q.picker?.configured && `${alertBox("warn", "Выбор файла с Диска не настроен", `Не хватает: ${esc((q.picker?.missing || []).join(", "))}. Пока это не сделано, кнопка «Выбрать на Диске» недоступна.`)}${devNote("Ключи Google Picker — <code>docs/SECRETS.md</code>, воркер social.")}`,
+  ].filter(Boolean).join("") : "";
+  const filter = STATUS_ORDER.includes(status) ? status : "";
+  const nav = tabs([[base, "Все", rows.filter((r) => r.status !== "closed").length], ...STATUS_ORDER.filter((s) => counts[s] || s === filter).map((s) => [`${base}?status=${s}`, GROUP_TITLES[s].replace(" за две недели", ""), counts[s]])], filter ? `${base}?status=${filter}` : base, "Статус публикаций");
+  const shown = rows.filter((r) => (filter ? r.status === filter : r.status !== "closed"));
+  const list = shown.length ? listHtml(shown, { connections: conn, full: !!filter }) : empty(filter ? "В этом статусе пусто" : "Публикаций пока нет", "Поставьте ролик с Диска в очередь: сети, время, подпись.", ["#new", "Поставить публикацию"]);
+  const body = `${head}${failed}${warns}${weekHtml(weekModel(rows, { now, from: week }), base)}<h2 id="list">Все публикации</h2>${nav}${list}${formHtml({ q, conn, now })}
+<p class="muted">Готовые посты канала по каждому скетчу — <a href="${href("publish.telegram")}">Telegram</a>; что движок сделал с постами — <a href="${href("publish.channel-edits")}">Правки канала</a>.</p>`;
+  return shell({ title: "Очередь публикаций", body, current, msg, head: `<script src="/admin/autopost.js" defer></script>` });
+}
+
+export const queuePage = (opts) => new Response(queueView(opts), { status: 200, headers: HEADERS });

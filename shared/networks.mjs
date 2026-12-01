@@ -6,17 +6,18 @@
 //
 // Поля: id, name; feed — воркер social читает ленту сети (подписчики, ролики, история); audience — сеть отдаёт аудиторию;
 // publish — сеть есть в очереди публикаций; login — вход через воркер social (/login/<id>); planned — ещё не подключали;
-// kind — video (ролики), channel (канал с постами), storage (хранилище файлов).
+// kind — video (ролики), channel (канал с постами), storage (хранилище файлов); caption_limit — предел подписи в знаках у сетей
+// очереди (у YouTube это описание: заголовком станут первые 100 знаков).
 export const NETWORKS = [
-  { id: "tiktok", name: "TikTok", kind: "video", feed: true, audience: true, publish: true, login: true },
-  { id: "youtube", name: "YouTube", kind: "video", feed: true, audience: true, publish: true, login: true },
-  { id: "instagram", name: "Instagram", kind: "video", feed: true, audience: true, publish: true, login: true },
-  { id: "pinterest", name: "Pinterest", kind: "video", feed: true, audience: false, publish: true, login: true },
+  { id: "tiktok", name: "TikTok", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200 },
+  { id: "youtube", name: "YouTube", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 5000 },
+  { id: "instagram", name: "Instagram", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200 },
+  { id: "pinterest", name: "Pinterest", kind: "video", feed: true, audience: false, publish: true, login: true, caption_limit: 500 },
   { id: "telegram", name: "Telegram", kind: "channel", feed: true, audience: false, publish: false, login: false },
-  { id: "facebook", name: "Facebook", kind: "video", feed: false, audience: false, publish: true, planned: true },
-  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true },
-  { id: "x", name: "X", kind: "video", feed: false, audience: false, publish: true, planned: true },
-  { id: "snapchat", name: "Snapchat", kind: "video", feed: false, audience: false, publish: true, planned: true },
+  { id: "facebook", name: "Facebook", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 5000 },
+  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 500 },
+  { id: "x", name: "X", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 280 },
+  { id: "snapchat", name: "Snapchat", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 250 },
   { id: "bluesky", name: "Bluesky", kind: "video", feed: false, audience: false, publish: false, planned: true },
   { id: "gdrive", name: "Google Диск", kind: "storage", feed: false, audience: false, publish: false, planned: true },
 ];
@@ -30,3 +31,5 @@ export const PUBLISH_NETWORKS = NETWORKS.filter((n) => n.publish);
 export const PUBLISH_IDS = PUBLISH_NETWORKS.map((n) => n.id);
 /** Что сеть умеет — словами, для справочника на «Подключениях». */
 export const capabilities = (n) => [n.feed ? "лента" : "", n.audience ? "аудитория" : "", n.publish ? "публикация" : "", n.kind === "storage" ? "файлы" : ""].filter(Boolean);
+/** Предел подписи сети в знаках (сети очереди); у незнакомой — самый строгий из длинных. */
+export const captionLimit = (id) => NETWORK[id]?.caption_limit || 2200;

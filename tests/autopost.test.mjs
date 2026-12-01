@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAdd, checkFile, pushItem, sortQueue, summary, pickerConfig, objectKey, handleAutopost, AUTOPOST_KEY, MAX_QUEUE } from '../workers/social/src/autopost.mjs';
-import { autopostView, AUTOPOST_CSP } from '../functions/_lib/autopost.mjs';
+import { queueView, PUBLISH_CSP } from '../functions/_lib/publish.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
@@ -12,7 +12,12 @@ const good = { file_id: '1AbCdEfGhIjKlMnOp', access_token: 'ya29.token', network
 test('parseAdd: id Диска, токен, сети без повторов в порядке плана, время ISO, подпись без пробелов по краям', () => {
   const r = parseAdd(good, NOW);
   assert.ok(r.ok);
-  assert.deepEqual(r.value, { file_id: good.file_id, token: 'ya29.token', networks: ['youtube', 'instagram'], at: '2026-12-04T16:00:00.000Z', caption: 'подпись' });
+  assert.deepEqual(r.value, { file_id: good.file_id, token: 'ya29.token', networks: ['youtube', 'instagram'], at: '2026-12-04T16:00:00.000Z', caption: 'подпись', captions: {} });
+  // своя подпись для сети: только выбранным сетям, обрезается по пределу сети (справочник сетей), пустая — общая
+  const own = parseAdd({ ...good, networks: ['x', 'youtube'], captions: { x: 'я'.repeat(400), youtube: '  ', tiktok: 'не выбрана' } }, NOW).value;
+  assert.deepEqual(Object.keys(own.captions), ['x']);
+  assert.equal([...own.captions.x].length, 280, 'X — 280 знаков');
+  assert.deepEqual(parseAdd({ ...good, captions: 'строка' }, NOW).value.captions, {}, 'не объект — как без своих подписей');
   assert.ok(parseAdd({ ...good, networks: 'tiktok, x' }, NOW).ok, 'сети строкой через запятую — из формы');
   for (const [bad, why] of [[{ file_id: '../etc' }, 'id'], [{ access_token: '' }, 'токен'], [{ networks: ['myspace'] }, 'сеть'], [{ networks: [] }, 'пусто'], [{ at: 'завтра' }, 'время'], [{ at: '2026-11-30T10:00:00Z' }, 'прошлое'], [{ at: '2028-01-01T00:00:00Z' }, 'дальше года']]) {
     assert.equal(parseAdd({ ...good, ...bad }, NOW).ok, false, why);
@@ -91,16 +96,17 @@ test('воркер: add копирует файл с Диска в R2 и ста�
   assert.equal(noR2.status, 503);
 });
 
-test('страница: форма с полями для скрипта, очередь экранирована, Google разрешён только CSP этой страницы', () => {
-  const html = autopostView({ q: { storage: true, networks: ['youtube', 'x'], picker: { configured: true, key: 'k', client_id: '1-a', app_id: '1', scope: 's' }, counts: { ready: 1 }, next_at: '2026-12-04T16:00:00Z', items: [{ id: 'ab', status: 'ready', name: '<b>x</b>.mp4', size: 5 * 1024 ** 2, at: '2026-12-04T16:00:00Z', networks: ['youtube'], caption: 'привет' }] } });
+test('страница очереди: форма с полями для скрипта, очередь экранирована, Google разрешён только CSP этой страницы', () => {
+  const html = queueView({ q: { storage: true, publishing: false, networks: ['youtube', 'x'], picker: { configured: true, key: 'k', client_id: '1-a', app_id: '1', scope: 's' }, counts: { ready: 1 }, next_at: '2026-12-04T16:00:00Z', items: [{ id: 'ab', status: 'ready', name: '<b>x</b>.mp4', size: 5 * 1024 ** 2, at: '2026-12-04T16:00:00Z', networks: ['youtube'], caption: 'привет' }] }, now: NOW });
   assert.ok(html.includes('id="ap"') && html.includes('name="file_id"') && html.includes('name="access_token"') && html.includes('data-app="1"'));
   assert.ok(html.includes('<script src="/admin/autopost.js" defer></script>') && !/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), 'скрипт только внешним файлом, без обработчиков в атрибутах');
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;.mp4') && html.includes('action="/admin/autopost/cancel"'));
   assert.ok(html.includes('class="cur" aria-current="page">Публикации</a>') && html.includes('class="cur" aria-current="page">Очередь</a>'), 'страница — «Очередь» раздела «Публикации»');
-  const off = autopostView({ q: { storage: false, picker: { configured: false, missing: ['ключ Google Picker'] }, items: [] } });
+  assert.ok(!html.includes('type="datetime-local"') && html.includes('placeholder="ДД.ММ.ГГГГ ЧЧ:ММ"') && html.includes('время по Вене'), 'время — ДД.ММ.ГГГГ ЧЧ:ММ по Вене, а не в формате браузера');
+  const off = queueView({ q: { storage: false, picker: { configured: false, missing: ['ключ Google Picker'] }, items: [] }, now: NOW });
   assert.ok(off.includes('Хранилище роликов не подключено') && off.includes('ключ Google Picker') && off.includes(' disabled>Выбрать на Диске'));
   assert.ok(/<details class="dev">[^]*docs\/SECRETS\.md/.test(off) && !/<p class="(lead|msg)">[^<]*docs\//.test(off), 'пути к файлам — только в свёрнутом «Для разработчика»');
-  assert.match(AUTOPOST_CSP, /script-src 'self' https:\/\/apis\.google\.com https:\/\/accounts\.google\.com;/);
+  assert.match(PUBLISH_CSP, /script-src 'self' https:\/\/apis\.google\.com https:\/\/accounts\.google\.com;/);
 });
 
 test('реестр: очередь — чтение, поставить и убрать — только Тёма (scope admin)', async () => {

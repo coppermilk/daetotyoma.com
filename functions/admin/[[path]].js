@@ -35,7 +35,7 @@ import { versionsPage, historyPage } from "../_lib/versions.mjs";
 import { tgeditPage } from "../_lib/tgedit.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
-import { autopostPage } from "../_lib/autopost.mjs";
+import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
 import { searchPage } from "../_lib/search.mjs";
 import { noteVisit } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
@@ -59,7 +59,9 @@ const FORMS = [
   { path: "/feeds/traffic-sync", name: "traffic_sync", back: href("system.data"), input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
   { path: "/analytics/links", name: "create_link", back: "/admin/analytics/links/", input: (f) => ({ url: f?.get("url"), slug: f?.get("slug"), note: f?.get("note") }) },
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
-  { path: "/autopost", name: "autopost_add", back: href("publish.queue"), input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: f?.get("at_iso") || f?.get("at"), caption: f?.get("caption") }) },
+  // время — «ближайший слот», «сегодня в 17:00» или своё «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене (publishAt); подпись — общая и своя для сети
+  { path: "/autopost", name: "autopost_add", back: href("publish.queue"), input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: publishAt(f), caption: f?.get("caption"), captions: ownCaptions(f) }) },
+  { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), reason: f?.get("reason") || undefined }) },
   { path: "/autopost/cancel", name: "autopost_cancel", back: href("publish.queue"), input: (f) => ({ id: f?.get("id") }) },
   { path: "/pages", name: "site_page", back: href("system.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
@@ -152,8 +154,11 @@ export async function onRequest({ request, env, waitUntil }) {
   if (sub === "/") return new Response(null, { status: 302, headers: { Location: `${HOME}${url.search}`, "Cache-Control": "no-store" } });
   if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run, host });
   if (sub === "/publish/queue") {
-    const r = await run("autopost_queue", ctx);
-    return autopostPage({ q: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+    // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает
+    const soft = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), 9_000))]);
+    const [q, dr, ac, te, cn] = await Promise.all([soft(run("autopost_queue", ctx)), soft(run("post_drafts", ctx)), soft(run("autocomment", ctx)), soft(run("tgedit", ctx)), soft(run("connections", ctx))]);
+    const errors = [[q, "очередь роликов"], [dr, "черновики постов"], [ac, "автокомментарий"], [te, "правки канала"], [cn, "подключения"]].filter(([r]) => !r.ok).map(([r, name]) => `${name}: ${r.error}`);
+    return queuePage({ q: q.ok ? q.data : null, drafts: dr.ok ? dr.data : null, autocomment: ac.ok ? ac.data : null, tgedit: te.ok ? te.data : null, connections: cn.ok ? cn.data : null, errors, status: url.searchParams.get("status") || "", week: url.searchParams.get("week") || "", msg });
   }
   if (sub === "/today") return todayPage({ ctx, run, url, env });
   if (sub === "/system/data") {

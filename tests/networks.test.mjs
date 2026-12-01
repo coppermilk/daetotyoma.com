@@ -8,7 +8,7 @@ import { NETWORK_IDS, NETWORKS as METRIC_NETWORKS } from '../shared/metrics.mjs'
 import { CONNECTIONS } from '../shared/connections.mjs';
 import { AUTOPOST_NETWORKS } from '../workers/social/src/autopost.mjs';
 import { NET_NAMES } from '../functions/_lib/commands.mjs';
-import { NETWORK_NAMES } from '../functions/_lib/autopost.mjs';
+import { formHtml } from '../functions/_lib/publish.mjs';
 
 test('один список: формулы, подключения, очередь публикаций и названия берут сети из справочника', () => {
   assert.equal(new Set(NETWORKS.map((n) => n.id)).size, NETWORKS.length, 'id сетей не повторяются');
@@ -18,7 +18,7 @@ test('один список: формулы, подключения, очере�
   assert.equal(METRIC_NETWORKS.telegram.kind, 'channel');
   assert.deepEqual(CONNECTIONS.map((c) => c.id), NETWORKS.map((n) => n.id), '«Подключения» — все сети справочника');
   assert.deepEqual(AUTOPOST_NETWORKS, PUBLISH_IDS, 'воркер social принимает в очередь те же сети');
-  assert.deepEqual(Object.keys(NETWORK_NAMES), PUBLISH_IDS, 'форма публикации — те же сети');
+  assert.deepEqual([...formHtml({ q: { storage: true, picker: { configured: true } } }).matchAll(/name="networks" value="([a-z]+)"/g)].map((m) => m[1]), PUBLISH_IDS, 'форма публикации — те же сети');
   assert.deepEqual([...PUBLISH_IDS].sort(), ['facebook', 'instagram', 'pinterest', 'snapchat', 'threads', 'tiktok', 'x', 'youtube'], 'восемь сетей очереди — как в плане автопостинга');
 });
 
