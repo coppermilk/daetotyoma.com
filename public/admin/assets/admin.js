@@ -42,8 +42,9 @@
     if (k === "/" && search && search.offsetParent !== null) { e.preventDefault(); search.focus(); }
     else if (k === "?") { e.preventDefault(); showKeys(); }
   });
-  // меню шапки и «Ещё» закрываются нажатием мимо
+  // меню шапки и «Ещё» закрываются нажатием мимо; кнопка «?» на странице (data-keys-open) открывает тот же список клавиш
   document.addEventListener("click", (e) => {
+    if (e.target instanceof Element && e.target.closest("[data-keys-open]")) { e.preventDefault(); showKeys(); return; }
     for (const d of document.querySelectorAll("header.top details[open], nav.bar details[open]")) if (!d.contains(e.target)) d.open = false;
   });
 

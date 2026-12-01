@@ -6,15 +6,15 @@ import type { SketchRow } from './admin';
  * Графики админки — SVG, собранный при сборке (на сайте нет внешних библиотек: CSP пускает только свои скрипты).
  * По принципу «показывай не данные, а смысл» (картинки Тёмы): разброс между сетями (гантель в таблице), отклонение
  * свежих роликов от медианы (цель), сезоны год к году и причины провалов (пометки на графике).
- * Цвета сетей проверены валидатором палитры (skills/dataviz): различимы при дальтонизме и контрастны на тёмном фоне админки (палитра образца Kaban: docs/ADMIN.md).
+ * Цвета сетей проверены валидатором палитры (skills/dataviz): различимы при дальтонизме и контрастны на тёмном фоне админки («ночной неон»: docs/ADMIN.md, «Дизайн-система»; значения C — те же токены, что в admin.css).
  */
 // Только сети с просмотрами: Pinterest в графиках «Роликов» не участвует (в склейку не идёт, src/lib/shorts.ts)
 export const PLATFORM_COLORS: Partial<Record<Platform, string>> = { tiktok: '#39c5cf', youtube: '#ff7b72', instagram: '#d2a8ff' };
 const C = {
-  good: '#3fb950', bad: '#ff6b6b',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
-  base: '#566074', grid: '#262c36', track: '#3a4250', surface: '#12151b',
-  text: '#e6e8ec', muted: '#8b949e',
-  accent: '#d97236', grey1: '#8b949e', grey2: '#566074', // акцент текущего года и серые прошлые
+  good: '#39ff88', bad: '#ff4d4d',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
+  base: '#6b72b0', grid: '#23264a', track: '#343868', surface: '#0f1022',
+  text: '#eceeff', muted: '#9096c4',
+  accent: '#ff3d9a', grey1: '#9096c4', grey2: '#6b72b0', // акцент текущего года и приглушённые прошлые
 };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n: number) => new Intl.NumberFormat('ru-RU').format(Math.round(n));
@@ -95,7 +95,7 @@ export function pointChart(rows: SketchRow[], median: number, narrow = false): s
     .join('');
   const tx = x(median);
   const anchor = narrow ? (tx > W / 2 ? 'end' : 'start') : 'middle';
-  const target = `<line x1="${r1(tx)}" y1="${top - 10}" x2="${r1(tx)}" y2="${H - bottom}" stroke="${C.text}" stroke-width="1.5"/><text x="${r1(tx + (narrow ? (tx > W / 2 ? -4 : 4) : 0))}" y="${top - 16}" text-anchor="${anchor}" class="tick strong">медиана за год: ${esc(formatViews(median))}</text>`;
+  const target = `<line x1="${r1(tx)}" y1="${top - 10}" x2="${r1(tx)}" y2="${H - bottom}" stroke="${C.text}" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${r1(tx + (narrow ? (tx > W / 2 ? -4 : 4) : 0))}" y="${top - 16}" text-anchor="${anchor}" class="tick strong">медиана за год: ${esc(formatViews(median))}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" role="img" aria-label="Свежие ролики против медианы просмотров за год">${grid}${bars}${target}</svg>`;
 }
 

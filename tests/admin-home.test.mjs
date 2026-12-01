@@ -35,7 +35,7 @@ test('меню: шесть разделов, у страницы один раз
   assert.ok(!header('search').includes('aria-current'), 'поиск — вне разделов');
   const bar = bottomNav('analytics.links');
   assert.deepEqual(BAR, ['today', 'video', 'publish']);
-  assert.ok(/<details class="cur"><summary>Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Ссылки<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
+  assert.ok(/<details class="cur"><summary data-i="more">Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Ссылки<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
   assert.equal((bottomNav('today').match(/<a [^>]*class="cur"/g) || []).length, 1);
 });
 

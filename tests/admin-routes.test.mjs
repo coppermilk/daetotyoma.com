@@ -216,19 +216,16 @@ test('страница роли: /admin/team/staff/<id>/ — своя стран
   } finally { globalThis.fetch = real; }
 });
 
-test('прежние названия страниц: две недели видны в меню в скобках, потом исчезают; в поиске остаются подсказками', async () => {
-  const { header } = await import('../functions/_lib/html.mjs');
-  const { RENAMED, WAS_UNTIL, wasName, PAGES: pages } = await import('../functions/_lib/nav.mjs');
+test('прежние названия страниц: в меню их нет (неоновый редизайн 01.12.2026), в поиске остаются подсказками', async () => {
+  const { header, bottomNav } = await import('../functions/_lib/html.mjs');
+  const { PAGES: pages } = await import('../functions/_lib/nav.mjs');
   const { findPages } = await import('../functions/_lib/search.mjs');
-  for (const [id, old] of Object.entries(RENAMED)) { const p = pages.find((x) => x.id === id); assert.ok(p && p.was.includes(old) && p.name !== old, `${id}: прежнее название есть и в подсказках поиска`); }
-  const before = Date.parse('2026-12-02T12:00:00Z'), after = Date.parse(`${WAS_UNTIL}T00:00:01Z`);
-  const team = header('team.activity', before);
-  assert.ok(team.includes('data-was="Табель" title="раньше: Табель" class="cur" aria-current="page">Активность</a>') && team.includes('data-was="Регламент"'), 'страницы раздела — в чипах');
-  assert.ok(team.includes('data-was="Обзор" title="раньше: Обзор">Сегодня</a>') && team.includes('data-was="Ролики"'), 'раздел из одной страницы — в строке разделов');
-  assert.ok(!/data-was="(Архив|Заявки|tgedit)"/.test(header('team.board', before) + header('publish.queue', before)), 'страница, собранная из нескольких, прежним названием не подписана');
-  assert.ok(!header('team.activity', after).includes('data-was'), 'через две недели скобок нет');
-  assert.equal(wasName(pages.find((x) => x.id === 'team.staff'), before), '');
-  assert.ok(findPages('табель').some((p) => p.id === 'team.activity') && findPages('регламент').some((p) => p.id === 'team.rules'), 'поиск по прежнему названию работает и дальше');
+  const renamed = { today: 'Обзор', video: 'Ролики', 'publish.queue': 'Автопостинг', 'publish.telegram': 'Посты', 'team.activity': 'Табель', 'team.rules': 'Регламент', 'system.data': 'Фиды', 'system.usage': 'Вызовы' };
+  for (const [id, old] of Object.entries(renamed)) { const p = pages.find((x) => x.id === id); assert.ok(p && p.was.includes(old) && p.name !== old, `${id}: прежнее название есть в подсказках поиска`); }
+  const menus = header('team.activity') + header('today') + header('system.data') + bottomNav('team.rules');
+  assert.ok(!menus.includes('data-was') && !/раньше:|\((Табель|Регламент|Обзор|Ролики|Фиды)\)/.test(menus), 'приписок в шапке и нижней панели нет');
+  assert.ok(menus.includes('class="cur" aria-current="page">Активность</a>') && menus.includes('data-i="today" class="cur" aria-current="page">Сегодня</a>'), 'разделы — со значком, текущая страница отмечена');
+  assert.ok(findPages('табель').some((p) => p.id === 'team.activity') && findPages('регламент').some((p) => p.id === 'team.rules'), 'поиск по прежнему названию работает');
   const { ADMIN_CSS } = await import('./setup/admin-css.mjs');
-  assert.ok(/nav a\[data-was\]::after\{content:" \(" attr\(data-was\) "\)"/.test(ADMIN_CSS), 'скобки рисует общий файл стилей');
+  assert.ok(!ADMIN_CSS.includes('data-was') && /\[data-i\]::before\{[^}]*mask:var\(--i\)/.test(ADMIN_CSS) && ADMIN_CSS.includes('[data-i=today]{--i:var(--i-today)}'), 'значки разделов рисует общий файл стилей');
 });

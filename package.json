@@ -10,6 +10,8 @@
     "dev": "astro dev",
     "site": "node scripts/site-gen.mjs",
     "admin:assets": "node scripts/admin-assets.mjs",
+    "admin:preview": "node scripts/admin-preview.mjs",
+    "admin:shots": "node scripts/admin-shots.mjs",
     "wake:tokens": "node scripts/wake-tokens.mjs",
     "prebuild": "node scripts/site-gen.mjs && node scripts/admin-assets.mjs && node scripts/fetch-feeds.mjs",
     "build": "astro build",

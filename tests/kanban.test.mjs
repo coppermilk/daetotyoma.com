@@ -166,7 +166,7 @@ test('страница доски отдаёт скрипту настройки
   assert.deepEqual(cfg.cols.map((c) => c.id), ['backlog', 'doing', 'review', 'done']);
   assert.deepEqual(Object.entries(cfg.prio).map(([n, p]) => [n, p.level]), [['1', 'urgent'], ['2', 'week'], ['3', 'normal'], ['4', 'someday']]);
   assert.deepEqual(cfg.reasons, ['сделано', 'не нужна', 'заменена', 'дубль']);
-  assert.ok(html.includes('Архив (3)') && html.includes('<b>3</b> в архиве'), 'число архива — во вкладке и в строке состояния');
+  assert.ok(html.includes('Архив (3)') && html.includes('class="kb-status"'), 'число архива — во вкладке; полоса состояния на месте');
   assert.ok(html.includes('class="kb-new-btn" hidden') && html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
   const dir = cfg.roles.find((r) => r.id === 'director'), adm = cfg.roles.find((r) => r.id === 'admin');
@@ -503,7 +503,7 @@ test('доска: переключатель режимов, строка «жд
   const t = [task({ assignee: 'admin', estimate: '5 мин', text: 'ЧТО: Тёма, ответить на письмо' }), task({ assignee: 'marketer' }), task({ assignee: 'marketer', status: 'approved', updated_at: '2026-11-22T10:00:00Z' })];
   const me = kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(me.includes('class="kb-f kb-seg on" href="/admin/team/board/?scope=me" data-scope="me"') && me.includes('href="/admin/team/board/?scope=agents" data-scope="agents"') && me.includes('href="/admin/team/board/?scope=all" data-scope="all"'), 'три режима, текущий отмечен');
-  assert.ok(me.includes('<b>1</b> задача ждёт тебя') && me.includes('оценка ≈ 5 мин') && me.includes('class="kb-cols kb-cols-me"'));
+  assert.ok(me.includes('<p class="kb-me" role="status"><b>1</b> задача ждёт тебя · ≈ 5 мин</p>') && me.includes('class="kb-cols kb-cols-me"'));
   assert.ok(!me.includes('<details class="kb-who">'), 'в «Мне» все задачи свои — тег исполнителя не нужен');
   assert.ok(me.includes('<h3 class="kb-title" title="Тёма, ответить на письмо">Ответить на письмо</h3>'), 'без обращения в заголовке; полный текст — в подсказке');
   assert.ok(me.includes('class="kb-more-btn"') && me.includes('class="kb-arch"'), '«⋯» для скрипта, а форма «в архив» остаётся для работы без него');
@@ -515,7 +515,11 @@ test('доска: переключатель режимов, строка «жд
   assert.ok(kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, who: 'marketer' }), roles: ROLES }).includes('class="kb-f kb-ld cur"'), 'выбран исполнитель — его плашка в строке загрузки подсвечена');
   const none = kanbanInner({ k: kanban([task({ assignee: 'marketer' })], { now: NOW, roles: ROLES, scope: 'me' }), roles: ROLES });
   assert.ok(none.includes('Тебе сейчас ничего не нужно делать ✓'), 'пустое «Мне» — спокойное «ничего не нужно»');
-  assert.ok(all.includes('в колонках:') === false && me.includes('в колонках:'), 'при фильтре в строке состояния — сколько показано из всей доски');
+  assert.ok(/<a class="kb-f kb-n" href="\/admin\/team\/board\/\?scope=me&amp;col=backlog"[^>]*><b>1<\/b> бэклог<\/a>/.test(me), 'счётчики полосы состояния — те же числа, что в колонках, и они же фильтры');
+  assert.ok(all.includes('<a class="kb-f kb-me" href="/admin/team/board/?scope=me"') && all.includes('data-keys-open') && !all.includes('kb-hint'), 'вне «Мне» плашка ведёт в «Мне»; подсказки клавиш — под «?»');
+  const one = kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, scope: 'all', col: 'backlog' }), roles: ROLES });
+  assert.ok(one.includes('class="kb-cols kb-cols-one"') && one.match(/<section class="kb-col"/g).length === 1 && one.includes('class="kb-f kb-n cur" href="/admin/team/board/?scope=all"'), 'счётчик колонки оставляет одну колонку, повторное нажатие возвращает все');
+  assert.equal(kanban(t, { now: NOW, roles: ROLES, col: 'nope' }).col, '', 'незнакомая колонка — без фильтра');
   assert.ok(!/<script/i.test(me + all) && !/\son[a-z]+=/i.test(me + all));
 });
 

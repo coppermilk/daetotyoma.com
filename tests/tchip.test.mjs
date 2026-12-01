@@ -40,7 +40,7 @@ test('цвет: отделы из Fragment, админ и CEO — одна чё�
   assert.deepEqual(DEPT_TONES, { hq: '#c9d1e0', revenue: '#ffc933', audience: '#e66bff', content: '#5b8cff', site: '#2fd0ff' });
   for (const d of DEPARTMENTS) assert.ok(DEPT_TONES[d.id], `у отдела ${d.id} есть цвет`);
   assert.equal(new Set(Object.values(DEPT_TONES)).size, 5, 'цвета отделов разные');
-  for (const c of Object.values(DEPT_TONES)) assert.ok(!['#3fb950', '#ff6b6b', '#d97236'].includes(c), 'зелёный, красный и оранжевый — не цвета людей');
+  for (const c of Object.values(DEPT_TONES)) assert.ok(!['#39ff88', '#ff4d4d', '#ff3d9a'].includes(c), 'зелёный, красный и розовый (акцент) — не цвета людей');
   const ceo = STAFF.find((r) => r.kind === 'ceo');
   assert.ok(isTop(ADMIN) && isTop(ceo) && !isTop(STAFF.find((r) => r.kind === 'lead')), 'верх штата: админ и CEO');
   assert.deepEqual([look(ADMIN).top, look(ADMIN).color, look(ceo).top, look(ceo).color], [true, TOP_LETTER, true, TOP_LETTER], 'у админа и CEO одинаково');
@@ -82,8 +82,8 @@ test('автор записи: роль из «Штата», человек бе
   assert.equal(lookForAuthor({ role: 'gone', author: 'кто-то' }, [], NOW).ghost, undefined, 'список ролей не пришёл — не пугаем «?»');
 });
 
-test('стили: один квадрат с радиусом, круг — только у точки; старых плиток в общем CSS нет', () => {
-  assert.ok(/\.av\{[^}]*border-radius:7px/.test(CSS) && /\.av\.xs\{[^}]*border-radius:4\.5px/.test(CSS) && /\.av\.lg\{[^}]*border-radius:9px/.test(CSS), 'три размера, радиус ≈28%');
+test('стили: аватарка — круг трёх размеров; старых плиток в общем CSS нет', () => {
+  assert.ok(/\.av\{[^}]*width:24px;height:24px;border-radius:50%/.test(CSS) && /\.av\.xs\{[^}]*width:16px;height:16px;border-radius:50%/.test(CSS) && /\.av\.lg\{[^}]*width:32px;height:32px;border-radius:50%/.test(CSS), 'три размера, все — круг (решение 01.12.2026)');
   assert.ok(/\.av\.on::after\{[^}]*border-radius:50%[^}]*#39ff88/.test(CSS) && !/animation/.test(CSS.match(/\.av\.on::after\{[^}]*\}/)[0]), 'точка неоново-зелёная, круглая, без анимации');
   assert.ok(/\.av\{[^}]*box-shadow:0 0 10px/.test(CSS) && /\.av\.xs\{[^}]*box-shadow:none/.test(CSS), 'свечение у md и lg, у xs плоская плитка');
   assert.ok(/\.av\.top\{[^}]*#2a2c33,#0b0c10/.test(CSS), 'чёрная плитка админа и CEO');
