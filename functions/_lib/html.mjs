@@ -39,6 +39,9 @@ export const ARROW = '<svg class="arrow" width="0.78em" height="0.78em" viewBox=
  *  (functions/_lib/assets.gen.mjs пишет scripts/admin-assets.mjs при сборке) — кэшируется надолго и не устаревает после деплоя. */
 export const STYLE_LINK = `<link rel="stylesheet" href="/admin/assets/admin.css?v=${ASSETS_V.css}">`;
 export const HEAD_ASSETS = `${STYLE_LINK}<script src="/admin/assets/admin.js?v=${ASSETS_V.js}" defer></script>`;
+/** Градиенты графиков — один раз на страницу, вместе с шапкой: столбики и спарклайны ссылаются на них атрибутом fill="url(#g-bar)",
+ *  цвета ступеней задаёт общий файл стилей из токенов. */
+const CHART_DEFS = '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
 /** «+ Создать» в шапке: задача, ссылка, публикация — откуда угодно. */
 const CREATE = [["team.board", "?new=1#new", "Задача"], ["analytics.links", "#new", "Ссылка"], ["publish.queue", "#new", "Публикация"]];
 const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");
@@ -53,7 +56,7 @@ export function header(current = HOME) {
   const subNav = section && section.pages.length > 1 ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>` : "";
   const create = `<details class="create"><summary class="btn">+ Создать</summary><div class="menu">${CREATE.map(([id, tail, name]) => `<a href="${withQuery(href(id), tail)}">${name}</a>`).join("")}</div></details>`;
   const me = `<details class="me"><summary class="btn ghost" data-i="user" aria-label="Профиль: на сайт, выйти"></summary><div class="menu"><a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form></div></details>`;
-  return `<a class="skip" href="#main">К содержимому</a><header class="top"><a class="brand" href="${HOME}">да это Тёма · админка<i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="Поиск"></a>${create}${me}${subNav}</header>`;
+  return `<a class="skip" href="#main">К содержимому</a>${CHART_DEFS}<header class="top"><a class="brand" href="${HOME}">да это Тёма · админка<i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="Поиск"></a>${create}${me}${subNav}</header>`;
 }
 /** Нижняя панель телефона (≤600px): «Сегодня», «Видео», «Публикации» и «Ещё» — остальные разделы со страницами, сайт и выход.
  *  У пунктов значки (data-i), у текущего — неоновый индикатор; «Ещё» открывает лист с размытием. */
