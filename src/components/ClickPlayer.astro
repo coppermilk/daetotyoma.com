@@ -1,0 +1,87 @@
+---
+/**
+ * Оригинальный плеер TikTok (player/v1) по клику: пока человек не нажал «Смотреть», к TikTok страница не обращается
+ * (просьба Тёмы, задача №318; строка про это — в /privacy/). Фасад — не постер-подделка, а кремовый кадр 9:16 того же
+ * размера, что у Player.astro, с кнопкой эталона; после клика на его месте настоящий iframe, тот же, что у Player
+ * (data-video — для досмотра в маячке public/t.js, он ищет iframe при каждом сообщении плеера).
+ */
+interface Props { id: string; title: string; width?: number }
+const { id, title, width = 325 } = Astro.props;
+const src = `https://www.tiktok.com/player/v1/${id}?rel=0&autoplay=1`;
+---
+<div class="player click-player" style={`--w: ${width}px`} data-src={src} data-title={`TikTok: ${title}`} data-video={`tiktok:${id}`}>
+  <button type="button" class="watch" aria-label={`Смотреть ролик: ${title}`}>
+    <svg class="play" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>
+    Смотреть
+  </button>
+  <p class="name">{title}</p>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.click-player').forEach((box) => {
+    box.querySelector('button')?.addEventListener('click', () => {
+      const frame = document.createElement('iframe');
+      frame.src = box.dataset.src ?? '';
+      frame.title = box.dataset.title ?? 'TikTok';
+      frame.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+      frame.allowFullscreen = true;
+      if (box.dataset.video) frame.dataset.video = box.dataset.video;
+      box.replaceChildren(frame);
+      box.classList.add('on');
+      frame.focus();
+    });
+  });
+</script>
+
+<style>
+  .click-player {
+    position: relative;
+    width: 100%;
+    max-width: var(--w);
+    aspect-ratio: 9 / 16;
+    margin: 0 auto;
+    overflow: hidden;
+    background: var(--slot);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 0 20px;
+    box-sizing: border-box;
+  }
+  .click-player.on { background: var(--ink); padding: 0; }
+  .click-player :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .watch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--white);
+    font-family: var(--font-text);
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .watch:hover,
+  .watch:focus-visible { background: var(--red); }
+  .name {
+    margin: 0;
+    max-width: 100%;
+    text-align: center;
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+</style>

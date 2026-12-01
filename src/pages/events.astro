@@ -5,17 +5,30 @@ import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
 import MediaRow from '../components/MediaRow.astro';
 import Player from '../components/Player.astro';
+import ClickPlayer from '../components/ClickPlayer.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
 import { links } from '../lib/data';
 import { videosByTags } from '../lib/feeds';
 
 // Раскладка как у magicbymikaila.com/events: кадры с события, под ними ролики, под ними подпись между двойными линиями.
-// Ролики берутся из фида TikTok по хештегам (src/data/tiktok.json, пишет шаг сборки scripts/fetch-feeds.mjs); пока фида нет — только кадры.
+// Ролики Хеллоуина берутся из фида TikTok по хештегам (src/data/tiktok.json, пишет шаг сборки scripts/fetch-feeds.mjs); пока фида нет — только кадры.
+// Ролики премьеры, Comic Con и концерта — по id (clips ниже), плеер грузится только по клику.
 // Каждая подпись — по одной формуле (решение Тёмы 23.11.2026): повод, площадка и дата, что сделал, что увидели зрители.
-const premiere = videosByTags(['#inosuke', '#иноске', '#иноскэ', '#yeahitsinosuke']);
-const comicCon = videosByTags(['#comiccon', '#viennacomiccon', '#комиккон', '#vieco']);
 const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#halloween']);
+
+// Видео вместо фото (просьба Тёмы 30.11.2026, задачи №318/№325): ролики TikTok по id, плеер — по клику (ClickPlayer).
+// id сверен по расшифровке (команда subtitles); null — ссылку ещё ждём от Тёмы (№364), до неё блок показывает кадры.
+const clips: Record<'premiere' | 'comicCon2025' | 'comicCon2026' | 'concert', string | null> = {
+  premiere: null,
+  comicCon2025: null,
+  comicCon2026: '7711399447925640470', // «Ни одна красавица не пострадала», 23.11.2026: «я на Комиконе», капитан Джек Воробей
+  concert: null,
+};
+const comicConClips = [
+  { id: clips.comicCon2025, title: 'Vienna Comic Con 2025' },
+  { id: clips.comicCon2026, title: 'Vienna Comic Con 2026' },
+].filter((c): c is { id: string; title: string } => Boolean(c.id));
 
 // Открывающий коллаж: три кадра и их порядок прислал Тёма (23.11.2026). Подписи называют событие, а не бренд со стенда.
 const collage = [
@@ -61,29 +74,39 @@ const cards = [
   </section>
 
   <section class="block">
-    <PhotoGrid cols={1}>
-      <PhotoSlot ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} sizes="(max-width: 700px) 100vw, 520px" />
-    </PhotoGrid>
-    {premiere.length > 0 && <MediaRow>{premiere.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    {clips.premiere ? (
+      <MediaRow><ClickPlayer id={clips.premiere} title="Премьера «Yeah, It’s Inosuke»" /></MediaRow>
+    ) : (
+      <PhotoGrid cols={1}>
+        <PhotoSlot ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} sizes="(max-width: 700px) 100vw, 520px" />
+      </PhotoGrid>
+    )}
     <Caption title="Премьера «Yeah, It’s Inosuke» — Funkhaus Wien, 19 декабря 2025">
       Вечер, когда я увидел себя на большом экране! Зимний вечер в Funkhaus: показ короткого метра, где я сыграл главную роль, и вечеринка на два этажа. В зале сидела сотня человек, и я видел их лица, пока шёл фильм, — это совсем не то же самое, что выложить ролик.
     </Caption>
   </section>
 
   <section class="block">
-    <PhotoGrid cols={3}>
+    {comicConClips.length < 2 && <PhotoGrid cols={3}>
       <PhotoSlot ratio="4/3" src="assets/photos/ev-comiccon-2024-zoro.jpg" position="55% 20%" alt="Тёма в образе Иноскэ с косплеером на Vienna Comic Con 2024" label="Тёма на Vienna Comic Con 2024" immich={10} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-comiccon-2024-police.jpg" alt="Тёма в образе Иноскэ с полицейскими на Vienna Comic Con 2024" label="Тёма на Vienna Comic Con 2024" immich={10} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-cosplay.jpg" label="Тёма в косплее" immich={10} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-followers.jpg" alt="Тёма на косплей-фестивале с другими участниками" label="Тёма на Vienna Comic Con 2025" immich={10} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
       <PhotoSlot ratio="4/3" src="assets/photos/ev-comiccon-2026-stand.jpg" position="30% 40%" alt="Тёма в образе пирата на Vienna Comic Con 2026" label="Тёма на Vienna Comic Con 2026" immich={10} />
-    </PhotoGrid>
-    {comicCon.length > 0 && <MediaRow>{comicCon.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
+    </PhotoGrid>}
+    {comicConClips.length > 0 && <MediaRow>{comicConClips.map((c) => <ClickPlayer id={c.id} title={c.title} />)}</MediaRow>}
     <Caption title="Vienna Comic Con — Messe Wien, 2024, 2025 и 2026">
       Три года подряд на главном фестивале поп-культуры Австрии! В 2024-м пришёл в образе Иноскэ и снял «Inosuke IRL» для YouTube. В 2025-м собрал сто лучших кадров для «{links.telegram_name}» — читатели канала пришли на фестиваль и попали в фотоотчёт. В 2026-м, на десятом Comic Con, был пиратом — и в тот же день оказался на съёмочной площадке.
     </Caption>
   </section>
+
+  {clips.concert && (
+    <section class="block">
+      <MediaRow><ClickPlayer id={clips.concert} title="Андре Рьё — концерт" /></MediaRow>
+      <Caption title="Харизматичный зритель на концерте Андре Рьё" />
+    </section>
+  )}
 
   <section class="block cards">
     {cards.map((c) => (

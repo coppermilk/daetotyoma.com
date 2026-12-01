@@ -1,5 +1,5 @@
 {
- "as_of": "2026-12-01T03:00:10.995Z",
+ "as_of": "2026-12-01T03:00:25.871Z",
  "stale": false,
  "followers": {
   "total": 32514,
@@ -12,24 +12,24 @@
   }
  },
  "views": {
-  "all_time": 11671574,
+  "all_time": 11673125,
   "by": {
-   "tiktok": 9441906,
+   "tiktok": 9443457,
    "youtube": 1135153,
    "instagram": 854574,
    "pinterest": 239941
   },
-  "year": 6883967,
+  "year": 6885425,
   "year_by": {
-   "tiktok": 5261485,
+   "tiktok": 5262943,
    "youtube": 607322,
    "instagram": 846378,
    "pinterest": 168782
   }
  },
  "engagement_year": {
-  "likes": 757360,
-  "shares": 91866,
+  "likes": 757635,
+  "shares": 91884,
   "comments": 4859,
   "videos": 322
  },
@@ -46,39 +46,39 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 399674
+    "views": 399749
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 384050
+    "views": 384052
    },
    "7580035271505349910": {
     "net": "tiktok",
     "title": "«А почему мне до сих пор не принесли сумку?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
-    "views": 158926
+    "views": 158930
    },
    "7620482691514879254": {
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 104930
+    "views": 104933
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 543128
+    "views": 543145
    }
   },
   "collabs": {
    "бедный дракончик|2025-08-21": {
     "title": "Бедный дракончик",
-    "views": 172586,
+    "views": 172587,
     "by": {
-     "tiktok": 146662,
+     "tiktok": 146663,
      "youtube": 25924
     },
     "net": "tiktok",
@@ -100,9 +100,9 @@
    },
    "часть 1|2026-10-05": {
     "title": "часть 1",
-    "views": 23969,
+    "views": 23975,
     "by": {
-     "tiktok": 18026,
+     "tiktok": 18032,
      "instagram": 2662,
      "youtube": 3281
     },
@@ -176,7 +176,7 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-12-01T03:00:10.995Z",
+   "fetched_at": "2026-12-01T09:39:05.644Z",
    "items": 181
   },
   {
