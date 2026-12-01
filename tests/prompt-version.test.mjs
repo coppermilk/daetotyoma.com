@@ -2,6 +2,7 @@
 // MCP_INSTRUCTIONS, сверка версии и хеш регламента в ответе catchup (обёртка Pages, functions/_lib/commands.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { tokenPrompt, PROMPT_VERSION, parsePromptVersion, promptCheck, rulesHash } from '../functions/_lib/team.mjs';
 import { COMMANDS, MCP_INSTRUCTIONS } from '../functions/_lib/commands.mjs';
 
@@ -27,9 +28,17 @@ test('tokenPrompt: первая строка — текущая версия ш�
 });
 
 test('MCP_INSTRUCTIONS: тот же порядок старта, без tools/list → team://rules → team', () => {
-  assert.ok(before(MCP_INSTRUCTIONS, 'Запуск роли команды: initialize → catchup', 'тред, который назвал будильник'), 'порядок initialize → catchup → тред');
-  assert.ok(MCP_INSTRUCTIONS.includes('хеш в ответе catchup изменился') && MCP_INSTRUCTIONS.includes('иначе не читай'));
+  assert.ok(before(MCP_INSTRUCTIONS, 'Запуск роли команды: initialize → start', 'тред, который назвал будильник'), 'порядок initialize → start → тред');
+  assert.ok(MCP_INSTRUCTIONS.includes('хеш в ответе start изменился') && MCP_INSTRUCTIONS.includes('иначе не читай'));
+  assert.ok(MCP_INSTRUCTIONS.includes('memo с rules_hash и brief_hash из start'), 'памятка — с обоими хешами, как в шаблоне');
   assert.ok(!MCP_INSTRUCTIONS.includes('tools/list'));
+});
+
+test('роль не читает про catchup: ни в инструкции сервера, ни в регламенте team://rules (с v5 старт — start везде)', () => {
+  assert.ok(!MCP_INSTRUCTIONS.includes('catchup'), 'инструкция сервера: catchup не назван');
+  const team = readFileSync(new URL('../docs/TEAM.md', import.meta.url), 'utf8');
+  assert.ok(!team.includes('catchup'), 'docs/TEAM.md: catchup не назван');
+  assert.ok(team.includes('`initialize` → `start`'), 'регламент: порядок initialize → start → тред');
 });
 
 test('версия шаблона: разбор номера и строка «шаблон устарел»', () => {

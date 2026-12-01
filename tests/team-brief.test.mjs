@@ -78,7 +78,7 @@ test('команды: role_brief — свой или любой роли, ист
   assert.equal(COMMANDS.find((c) => c.name === 'role_brief').scope, 'read');
 });
 
-test('инструкция рутины v2 — одна на все роли: роль берёт бриф и скиллы из catchup', () => {
+test('инструкция рутины v2 — одна на все роли: роль берёт бриф и скиллы из start', () => {
   const p = tokenPrompt();
   assert.equal(p, tokenPrompt({ role: { id: 'x', name: 'Икс', kind: 'worker' } }));
   assert.ok(p.includes('brief') && p.includes('skills') && p.includes('Брифа нет') && p.includes('Свой бриф не правишь'));
