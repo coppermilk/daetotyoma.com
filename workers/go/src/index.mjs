@@ -33,6 +33,7 @@ import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
+import { checkConnections } from "./connections.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
 import { migrate } from "./schema.mjs";
@@ -929,6 +930,8 @@ export default {
       const at = new Date(event.scheduledTime ?? Date.now());
       // раз в час (первый запуск часа): посты канала с 0 реакций через 24 ч → заметка для-audience-head (tgreact.mjs)
       if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);
+      // раз в час: подключение сети истекло, скоро истечёт или ломается → задача Тёме, одна на сбой (connections.mjs)
+      if (at.getUTCMinutes() < 15) await checkConnections(env);
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
       await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)

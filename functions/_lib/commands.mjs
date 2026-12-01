@@ -13,6 +13,7 @@ import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
 import { readReports, splitFeed, mergeReportHistory, REPORT_PROJECT, REPORT_KIND } from "../../shared/tgedit.mjs";
 import { PAGES, HIDEABLE, HIDDEN_KEY, cleanHidden, pagePath } from "../../shared/pages.mjs";
+import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -324,6 +325,18 @@ export const COMMANDS = [
       return ok({ generated_at: log.generated_at ?? new Date().toISOString(), days, platform: input.platform ?? null, count: events.length, errors: events.filter((e) => !e.ok).length, warnings: events.filter((e) => e.ok && e.warning).length, events: events.slice(0, limit) });
     },
     summary: (d) => `${d.count} событий за ${d.days} дн., ошибок ${d.errors}, предупреждений ${d.warnings}`,
+  },
+  {
+    name: "connections", title: "Подключения", scope: "read",
+    description: `Все внешние приложения одним списком (просьба Тёмы №275): подключена ли сеть, последняя удачная синхронизация, когда войти заново (relogin_by; null — срок неизвестен, never — токен не истекает) и что сломалось. state: ok · soon (до срока входа ≤ ${CONN_RULES.soonDays} дн.) · expired · failing (синхронизация с ошибкой или её не было ${CONN_RULES.staleHours} ч) · off (вход не выполнен) · planned (сеть ещё не подключали: Threads, Bluesky, X, Google Диск). alert — задача Тёме, которую ставит крон воркера go (одна на сбой, по ref). Данные — /status и журнал воркера social.`,
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const [statuses, log] = await Promise.all([ctx.fetchJson(`${ctx.social}/status`), ctx.fetchJson(`${ctx.social}/log.json?days=90&limit=300`)]);
+      if (!statuses) return fail(`${SOCIAL_NAME}: не ответил — состояние подключений неизвестно`);
+      const m = connectionsModel(statuses, log);
+      return ok({ generated_at: new Date().toISOString(), ...m, rows: m.rows.map((r) => ({ ...r, login_url: r.login ? `${ctx.social}/login/${r.id}` : null })) });
+    },
+    summary: (d) => `подключено ${d.connected}, срок известен у ${d.known_deadline}; ${Object.entries(d.counts).map(([k, n]) => `${k} ${n}`).join(", ")}`,
   },
   {
     name: "versions", title: "Версии", scope: "read",

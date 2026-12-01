@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy, tokenDates } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -1106,7 +1106,11 @@ export default {
     if (head === "version.json") return json({ project: "daetotyoma-social", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
     if (head === "status") {
       const out = {};
-      for (const p of PLATFORMS) out[p] = (await kvGet(env, `${p}:status`)) || { ok: false, error: `Не подключено: откройте /login/${p}` };
+      for (const p of PLATFORMS) {
+        const st = await kvGet(env, `${p}:status`);
+        // token — только даты (когда войти заново) для «Подключений» в админке сайта; сам токен наружу не идёт
+        out[p] = st ? { ...st, token: tokenDates(p, await kvGet(env, `${p}:tokens`)) } : { ok: false, error: `Не подключено: откройте /login/${p}` };
+      }
       out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)" };
       out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
       out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
