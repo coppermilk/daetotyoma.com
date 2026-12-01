@@ -130,6 +130,7 @@ export function previewPages(seed = {}, facts = {}) {
     { key: "activity", path: "/admin/team/activity/" },
     { key: "activity-week", path: "/admin/team/activity/?days=7" },
     { key: "access", path: "/admin/team/access/" },
+    { key: "limit", path: "/admin/team/limit/" },
     { key: "rules", path: "/admin/team/rules/", build: true },
     { key: "connections", path: "/admin/system/connections/" },
     { key: "data", path: "/admin/system/data/" },

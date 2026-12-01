@@ -62,7 +62,7 @@ test('цифры роли; токен показывается с промпто
   assert.ok(!p.includes('director') && !p.includes('директор') && !p.includes('dt_secret'), 'в инструкции нет роли и токена');
   assert.ok(p.includes('brief') && p.includes('skills') && p.includes('Брифа нет'), 'своё роль берёт из start');
   const team = SECTIONS.find((s) => s.id === 'team');
-  assert.deepEqual([team.name, team.pages.map((p) => p.name)], ['Команда', ['Доска', 'Штат', 'Активность', 'Доступы', 'Правила']], 'страницы «Команды»; «Публичной» доски в меню нет');
+  assert.deepEqual([team.name, team.pages.map((p) => p.name)], ['Команда', ['Доска', 'Штат', 'Активность', 'Доступы', 'Стоп запусков', 'Правила']], 'страницы «Команды»; «Публичной» доски в меню нет');
   assert.ok(!SECTIONS.some((s) => s.pages.some((p) => /публичн/i.test(p.name))));
 });
 
