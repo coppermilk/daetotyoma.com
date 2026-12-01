@@ -54,19 +54,3 @@ export function accessBody({ m, error = "" }) {
 <section class="card ac-card" aria-label="Доступы ролей к инструментам MCP"><div class="scroll wide"><table class="ac-table">${depts}${names}${counts}${rows}</table></div></section>
 <section class="card" aria-label="Права по видам ролей"><h2>Права по видам ролей</h2>${legend}</section>`;
 }
-
-export const ACCESS_CSS = `
-.ac-intro{max-width:86ch;margin:6px 0 4px}
-.ac-table{border-collapse:separate;border-spacing:0;font-size:12px}
-.ac-table th,.ac-table td{padding:3px 4px;text-align:center;border-bottom:1px solid var(--line)}
-.ac-table .ac-tool{position:sticky;left:0;z-index:1;background:var(--panel);text-align:left;min-width:150px;max-width:220px;white-space:normal}
-.ac-tool code{display:block;font-size:12px;text-transform:none}.ac-tool small{display:block;color:var(--mute);font-size:11px;font-weight:400}
-.ac-dept th{font-size:11px;color:var(--mute);font-weight:600;border-left:1px solid var(--line2)}.ac-dept th:first-child{border-left:0}
-.ac-names th{vertical-align:bottom;height:120px}.ac-names th span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:600}
-.ac-names th.ac-tool{vertical-align:bottom;color:var(--mute);font-weight:400}.ac-paused span{color:var(--warn)}
-.ac-count td{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600}
-.ac-group th{text-align:left;color:var(--mute);font-weight:600;padding-top:10px}
-.ac-y{color:var(--ok)}.ac-n{color:var(--mute);opacity:.55}
-.ac-legend{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px}.ac-legend dt{font-weight:600}.ac-legend dd{margin:0;color:var(--mute)}
-@media(max-width:600px){.ac-table .ac-tool{min-width:120px;max-width:140px}.ac-legend{grid-template-columns:1fr}.ac-legend dd{margin-bottom:6px}}
-`;

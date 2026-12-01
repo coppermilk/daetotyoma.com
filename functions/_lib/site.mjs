@@ -5,6 +5,7 @@
 // Решение Тёмы: «сколько раз каждый пользователь нажимал на каждую кнопку, сколько времени на страницах был».
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, STATUS, pct, per, sec, dm, fmtBytes, periodLabel, periods, kpi, bars, dayBars, topTable, shareTable, listTable } from "./ui.mjs";
+import { pageHead } from "./components.mjs";
 
 const BASE = "/admin/analytics/site";
 const who = (p) => [p.country ? countryName(p.country) : null, p.city, DEVICE_NAMES[p.device] || p.device, p.browser, p.app && p.app !== "direct" && p.app !== "web" ? `из ${APP_NAMES[p.app] || p.app}` : null].filter(Boolean).join(" · ");
@@ -73,9 +74,8 @@ ${kpi(fmtN(T.threats), "угроз отбито", "заблокировано Cl
 /** Страница подраздела. s — ответ команды site: { behavior, behavior_error, traffic, traffic_error, instagram }. */
 export function sitePage({ s, days, msg, error = "", names = new Map() }) {
   const current = `${BASE}/`;
-  const pick = periods(current, days, `<a href="/admin/api/site?days=${days}">JSON</a>`);
-  const intro = `<h1>Сайт</h1>
-<p class="muted">Что люди делают на daetotyoma.com: откуда приходят, сколько смотрят и остаются, докуда долистывают, на что нажимают, доходят ли до цели — и каждый человек по отдельности. Период: ${periodLabel(days)}.</p>`;
+  const pick = periods(current, days);
+  const intro = pageHead({ title: "Сайт", lead: `Что люди делают на daetotyoma.com: откуда приходят, сколько смотрят и остаются, докуда долистывают, на что нажимают, доходят ли до цели — и каждый человек по отдельности. Период: ${periodLabel(days)}.`, dev: `JSON — <a href="/admin/api/site?days=${days}">/admin/api/site?days=${days}</a>.` });
   const b = s?.behavior || null, t = s?.traffic || null;
   if (!b) return page("Сайт", `${intro}${pick}<p class="msg">${esc(s?.behavior_error || error || "Сокращатель не ответил.")}</p><p class="muted">События маячка хранятся в базе сокращателя, поэтому без него страница пуста.</p>${cloudflareGroup(t, s?.traffic_error)}${HOW}`, { current, msg });
   const T = b.totals || {}, V = b.visits || {};

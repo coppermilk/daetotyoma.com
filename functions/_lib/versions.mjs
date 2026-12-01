@@ -2,6 +2,7 @@
 // Данные — команды versions / version_history / version_report реестра (commands.mjs): отчёты проектов из воркера go (D1) и живой
 // опрос /version.json сайта и воркеров. Чистые функции оценки (assess) — здесь же, их проверяет tests/versions.test.mjs.
 import { esc, fmtN, when, page, ARROW } from "./html.mjs";
+import { pageHead, jsonLink } from "./components.mjs";
 
 // Список проектов — data/projects.json, в функции попадает через сборку (/admin/data.json → projects), как остальные данные админки
 export const DEFAULT_HEARTBEAT_HOURS = 36;
@@ -69,8 +70,7 @@ export function versionsLine(v) {
 
 export function versionsPage({ v, msg, error = "" }) {
   const current = "/admin/versions/";
-  const intro = `<h1>Версии</h1>
-<p class="muted">Какая версия где стоит и прошёл ли последний деплой. Сайт и воркеры опрашиваются живьём при каждом открытии страницы (<code>/version.json</code>); NAS и Windows сами присылают отчёты после деплоя, отката и раз в день — если отчёта нет дольше положенного, проект помечается «устарело». JSON — <a href="/admin/api/versions">/admin/api/versions</a>, то же — инструмент MCP <code>versions</code>.</p>`;
+  const intro = pageHead({ title: "Версии", lead: "Какая версия где стоит и прошёл ли последний деплой. Сайт и воркеры опрашиваются при каждом открытии страницы; NAS и Windows присылают отчёты сами после деплоя, отката и раз в день — если отчёта нет дольше положенного, проект помечается «устарело».", dev: `Живой опрос — <code>/version.json</code> проекта. ${jsonLink("versions")}, то же — команда MCP <code>versions</code>.` });
   if (!v) return page("Версии", `${intro}<p class="msg">${esc(error || "Сводка не получена.")}</p>`, { current, msg });
   const cards = v.projects.map((p) => {
     const [label, cls] = STATE[p.state] || STATE.unknown;

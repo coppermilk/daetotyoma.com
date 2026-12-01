@@ -2,11 +2,13 @@
 // сервер (visible / refusal в mcp-server.mjs, право роли — вход resolveRole в mcp-tokens.mjs), а не второй копией прав.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessModel, accessBody, whoOfRole, ACCESS_CSS } from '../functions/_lib/access.mjs';
+import { accessModel, accessBody, whoOfRole } from '../functions/_lib/access.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
 import { refusal } from '../functions/_lib/mcp-server.mjs';
 import { resolveRole, forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
-import { VIEWS, TABEL, headBar } from '../functions/_lib/kanban.mjs';
+import { headBar } from '../functions/_lib/kanban.mjs';
+import { header, sectionOf } from '../functions/_lib/html.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 import { RIGHTS } from '../shared/org.mjs';
 
@@ -63,18 +65,14 @@ test('доступы: разметка — таблица в .scroll.wide, «д�
   assert.ok(html.includes('На паузе сейчас: Дизайнер'));
   for (const text of Object.values(RIGHTS)) assert.ok(html.includes(text), text);
   assert.ok(!/<script|on[a-z]+=/i.test(html), 'без скриптов и обработчиков в атрибутах');
-  assert.ok(ACCESS_CSS.includes('position:sticky'), 'имя инструмента не уезжает при прокрутке вбок');
+  assert.ok(/\.ac-[a-z ]+[^{]*\{[^}]*position:sticky/.test(ADMIN_CSS), 'имя инструмента не уезжает при прокрутке вбок');
 });
 
-test('«Табель»: вкладка вместо «Время», подразделы «Время» и «Доступы»; страница доступов из команды team', async () => {
-  assert.deepEqual(VIEWS.find((v) => v[0] === 'time'), ['time', 'Табель']);
-  assert.deepEqual(TABEL, [['time', 'Время'], ['access', 'Доступы'], ['tools', 'Инструменты'], ['usage', 'Вызовы']]);
-  for (const v of ['time', 'access']) {
-    const h = headBar('/admin/dashboard', v);
-    assert.ok(h.includes('aria-current="page">Табель</a>'), v);
-    assert.ok(h.includes(`href="/admin/dashboard?view=${v}" class="cur" aria-current="page"`), v);
-  }
-  assert.ok(!headBar('/admin/dashboard', 'board').includes('Доступы'), 'подразделы — только в «Табеле»');
+test('«Доступы» — страница раздела «Команда» (бывш. «Табель» → «Доступы»): вкладок внутри страницы нет; страница из команды team', async () => {
+  assert.equal(sectionOf('team.access').section.name, 'Команда');
+  assert.ok(/aria-current="page">Доступы<\/a>/.test(header('team.access')) && /aria-current="page">Активность<\/a>/.test(header('team.activity')), 'страницы раздела — в шапке админки');
+  for (const v of ['time', 'access', 'board']) assert.ok(!headBar('/admin/dashboard', v).includes('class="views'), `${v}: третьего уровня вкладок нет`);
+  assert.ok(headBar('/admin/dashboard', 'access').includes('<h1>Доступы</h1>') && headBar('/admin/dashboard', 'time').includes('<h1>Активность</h1>'));
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => {
     const p = new URL(String(u)).pathname;

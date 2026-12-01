@@ -9,8 +9,9 @@
   "scripts": {
     "dev": "astro dev",
     "site": "node scripts/site-gen.mjs",
+    "admin:assets": "node scripts/admin-assets.mjs",
     "wake:tokens": "node scripts/wake-tokens.mjs",
-    "prebuild": "node scripts/site-gen.mjs && node scripts/fetch-feeds.mjs",
+    "prebuild": "node scripts/site-gen.mjs && node scripts/admin-assets.mjs && node scripts/fetch-feeds.mjs",
     "build": "astro build",
     "postbuild": "node scripts/truth-check.mjs && node scripts/charset-check.mjs",
     "truth": "node scripts/truth-check.mjs",

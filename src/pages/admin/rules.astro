@@ -1,6 +1,6 @@
 ---
-import { CSS, header } from '../../../functions/_lib/html.mjs'; // общие шапка и стили админки
-import { headBar, KANBAN_CSS } from '../../../functions/_lib/kanban.mjs'; // шапка «Команды» с вкладками: эта страница — вкладка «Регламент»
+import { HEAD_ASSETS, header, bottomNav } from '../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headBar } from '../../../functions/_lib/kanban.mjs'; // заголовок страницы «Команды»: эта страница — «Правила»
 import { BOARDS } from '../../../functions/_lib/board.mjs';
 import { MCP_INSTRUCTIONS } from '../../../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../../../functions/_lib/team.mjs';
@@ -30,13 +30,13 @@ const docs = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Регламент — админка daetotyoma.com</title>
+    <title>Правила — админка daetotyoma.com</title>
     <meta name="description" content="Что получает агент команды: промпт, сигнал будильника, инструкция MCP, права и регламент." />
-    <Fragment set:html={`<style>${CSS}${KANBAN_CSS}</style>`} />
+    <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/dashboard/')} />
-    <main>
+    <Fragment set:html={header('team.rules')} />
+    <main id="main">
       <Fragment set:html={headBar(BOARDS.admin.base, 'rules')} />
       <DocMirror docs={docs}>
         <p class="lead" slot="head">
@@ -46,5 +46,6 @@ const docs = [
         </p>
       </DocMirror>
     </main>
+    <Fragment set:html={bottomNav('team.rules')} />
   </body>
 </html>

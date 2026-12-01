@@ -96,9 +96,10 @@ test('страница: форма с полями для скрипта, оче
   assert.ok(html.includes('id="ap"') && html.includes('name="file_id"') && html.includes('name="access_token"') && html.includes('data-app="1"'));
   assert.ok(html.includes('<script src="/admin/autopost.js" defer></script>') && !/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), 'скрипт только внешним файлом, без обработчиков в атрибутах');
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;.mp4') && html.includes('action="/admin/autopost/cancel"'));
-  assert.ok(html.includes('class="cur" aria-current="page">Автопостинг</a>'));
+  assert.ok(html.includes('class="cur" aria-current="page">Публикации</a>') && html.includes('class="cur" aria-current="page">Очередь</a>'), 'страница — «Очередь» раздела «Публикации»');
   const off = autopostView({ q: { storage: false, picker: { configured: false, missing: ['ключ Google Picker'] }, items: [] } });
-  assert.ok(off.includes('нет хранилища R2') && off.includes('ключ Google Picker') && off.includes(' disabled>Выбрать на Диске'));
+  assert.ok(off.includes('Хранилище роликов не подключено') && off.includes('ключ Google Picker') && off.includes(' disabled>Выбрать на Диске'));
+  assert.ok(/<details class="dev">[^]*docs\/SECRETS\.md/.test(off) && !/<p class="(lead|msg)">[^<]*docs\//.test(off), 'пути к файлам — только в свёрнутом «Для разработчика»');
   assert.match(AUTOPOST_CSP, /script-src 'self' https:\/\/apis\.google\.com https:\/\/accounts\.google\.com;/);
 });
 

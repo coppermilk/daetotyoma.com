@@ -3,6 +3,7 @@
 // Данные — команда audience реестра. Не зеркало кабинетов сетей: только то, что отвечает на вопрос «кто эти люди».
 import { esc, fmtN, fmtPct, when, countryName, page } from "./html.mjs";
 import { shareTable } from "./ui.mjs";
+import { pageHead, jsonLink } from "./components.mjs";
 
 const YT_GENDER = { female: "Женщины", male: "Мужчины", genderUserSpecified: "Другое", user_specified: "Другое" };
 const YT_DEVICES = { MOBILE: "Телефон", DESKTOP: "Компьютер", TABLET: "Планшет", TV: "Телевизор", GAME_CONSOLE: "Игровая приставка", UNKNOWN_PLATFORM: "Неизвестно" };
@@ -51,9 +52,8 @@ function tiktokBlock(t) {
 
 export function audiencePage({ a, msg, error = "" }) {
   const current = "/admin/analytics/audience/";
-  const intro = `<h1>Аудитория</h1>
-<p class="muted">Кто смотрит и подписывается: возраст, пол, страны, устройства — из всех источников рядом, у каждого своя дата и своя методика (YouTube считает зрителей за 28 дней, Instagram — подписчиков, TikTok Studio — зрителей за 7 дней и подписчиков). Пол и возраст зрителей на сайте не собираются: маячок без куки и без личных данных.</p>`;
+  const intro = pageHead({ title: "Аудитория", lead: "Кто смотрит и подписывается: возраст, пол, страны, устройства — из всех источников рядом, у каждого своя дата и своя методика (YouTube считает зрителей за 28 дней, Instagram — подписчиков, TikTok Studio — зрителей за 7 дней и подписчиков). Пол и возраст зрителей на сайте не собираются.", dev: `Маячок сайта — без куки и без личных данных. ${jsonLink("audience")}.` });
   if (!a) return page("Аудитория", `${intro}<p class="msg">${esc(error || "Нет данных.")}</p>`, { current, msg });
   return page("Аудитория", `${intro}${youtubeBlock(a.youtube, a.youtube_error)}${instagramBlock(a.instagram, a.instagram_error)}${tiktokBlock(a.tiktok_studio)}
-<p class="muted">Сколько их и как растут — в <a href="/admin/analytics/">Росте</a>; что они делают на сайте — в <a href="/admin/analytics/site/">Сайте</a>. JSON — <a href="/admin/api/audience">/admin/api/audience</a>.</p>`, { current, msg });
+<p class="muted">Сколько их и как растут — в <a href="/admin/analytics/">Росте</a>; что они делают на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`, { current, msg });
 }

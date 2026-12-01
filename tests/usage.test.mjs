@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deadExports, deadcodeReport } from '../scripts/deadcode.mjs';
-import { mcpUsage, siteUsage, usageBody, USAGE_CSS } from '../functions/_lib/usage.mjs';
+import { mcpUsage, siteUsage, usageBody } from '../functions/_lib/usage.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
 import { COMMANDS, context, run } from '../functions/_lib/commands.mjs';
 import { headBar } from '../functions/_lib/kanban.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
@@ -73,7 +74,7 @@ test('страница: итоги, инструменты с ролями по 
   assert.ok(html.includes('href="/admin/dashboard?view=usage&amp;days=30"'), 'период — ссылками');
   assert.ok(usageBody({ d: { ...DATA, site: null, site_error: 'нет маячка', code: null } }).includes('нет маячка'));
   assert.ok(usageBody({ d: null, error: 'Вызовы не получены: нет' }).includes('Вызовы не получены'));
-  assert.ok(/overflow-wrap:anywhere/.test(USAGE_CSS), 'длинные адреса переносятся: без прокрутки вбок на 390px');
+  assert.ok(/\.us-[^{]*\{[^}]*overflow-wrap:anywhere/.test(ADMIN_CSS), 'длинные адреса переносятся: без прокрутки вбок на 390px');
 });
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -110,7 +111,7 @@ test('команда usage: в реестре (чтение); вызовы за 
 
 test('«Табель» → «Вызовы»: вкладка и страница ?view=usage из команды usage', async () => {
   const h = headBar('/admin/dashboard', 'usage');
-  assert.ok(h.includes('aria-current="page">Табель</a>') && h.includes('href="/admin/dashboard?view=usage" class="cur" aria-current="page">Вызовы</a>'));
+  assert.ok(h.includes('<h1>Использование</h1>') && !h.includes('Архив'), '«Использование» — страница «Системы», вкладок доски на ней нет');
   const real = globalThis.fetch;
   globalThis.fetch = GO_ROUTES([]);
   try {

@@ -1,5 +1,5 @@
 ---
-import { CSS, header } from '../../functions/_lib/html.mjs'; // общие шапка и стили админки: страница — раздел «Документация»
+import { STYLE_LINK } from '../../functions/_lib/html.mjs'; // общий файл стилей админки (открыт без пароля); меню админки на публичной странице нет
 import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // реестр команд: таблица строится из него при сборке
 import { mirrorDocs } from '../lib/docs'; // документы из RESOURCES: markdown → HTML (общий модуль зеркала)
 import DocMirror from '../components/DocMirror.astro';
@@ -19,13 +19,13 @@ const params = (c: { input?: { properties?: Record<string, unknown> } }) => Obje
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Документация — админка daetotyoma.com</title>
+    <title>Документация для разработчиков и ИИ-агентов — daetotyoma.com</title>
     <meta name="description" content="Как устроен сайт для машин: MCP-сервер, JSON-команды, llms.txt, медиакит и короткие ссылки с API." />
-    <Fragment set:html={`<style>${CSS}</style>`} />
+    <Fragment set:html={STYLE_LINK} />
   </head>
   <body>
-    <Fragment set:html={header('/developers/')} />
-    <main>
+    <header class="top"><a class="brand" href="/">да это Тёма · для машин<i>_</i></a><a class="site" href="/">на сайт</a></header>
+    <main id="main">
   <DocMirror docs={docs} after="mcp" afterToc={{ href: '#registry', text: 'Реестр команд: инструменты, ресурсы, промпты' }}>
     <p class="kicker" slot="head">Документация · для разработчиков и ИИ-агентов</p>
     <h1 slot="head">Как устроен сайт для машин</h1>

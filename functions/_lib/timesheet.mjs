@@ -70,7 +70,7 @@ export function timeSummary(m) {
 
 /** Разметка вкладки: сводка, табель, легенда. base — адрес «Команды». */
 export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
-  const daysNav = `<nav class="ts-days" aria-label="Период">${TIME_DAYS.map((d) => `<a href="${base}?view=time${d === 7 ? "" : `&amp;days=${d}`}"${d === m.days ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
+  const daysNav = `<nav class="ts-days" aria-label="Период">${TIME_DAYS.map((d) => `<a href="${base}?view=time&amp;days=${d}"${d === m.days ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
   const chips = (list) => list.map((r) => chip(r.look, r.name)).join("");
   const nowH = m.now_hour;
   const cards = `<div class="ts-sum">
@@ -88,33 +88,7 @@ export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
   const cov = `<div class="ts-row ts-cov" role="img" aria-label="${esc(`Сколько ролей работало в каждый час: ${m.coverage.join(", ")}`)}">${m.coverage.map((n, h) => m.future(h) ? '<i class="ts-n fut"></i>' : `<i class="ts-n${n ? "" : " zero"}${h === nowH ? " now" : ""}" title="${esc(`${span([h, h + 1])}: ${n} ${plural(n, "роль", "роли", "ролей")}`)}">${n || ""}</i>`).join("")}<span class="ts-who"><b>сколько работало</b></span></div>`;
   const legend = `<p class="ts-legend"><span>меньше</span>${[0, 1, 2, 3, 4].map((l) => `<i class="ts-c l${l}"></i>`).join("")}<span>больше</span><span class="ts-sep">рамка — текущий час (Вена)</span></p>`;
   const grid = m.rows.length ? `<div class="ts-grid">${head}${m.rows.map(row).join("")}${cov}</div>` : '<p class="muted">В штате пока никого: роли заводятся в «Штате».</p>';
-  return `${error ? `<p class="msg">${esc(error)}</p>` : ""}<div class="ts-top"><p class="muted">Табель: когда роли на самом деле работали — по часам суток по Вене. Квадрат — час, цвет — сколько роль сделала на доске (заметки и голоса) за период; запуски будильника — в подсказке. Расписание роли — cron её рутины и строка в брифе роли.</p>${daysNav}</div>
+  return `${error ? `<p class="msg">${esc(error)}</p>` : ""}<div class="ts-top"><p class="lead">Когда роли на самом деле работали — по часам суток по Вене. Квадрат — час, цвет — сколько роль сделала на доске (заметки и голоса) за период; запуски будильника — в подсказке квадрата.</p>${daysNav}</div>
 ${cards}
 <section class="card ts-card" aria-label="Табель по часам">${legend}${grid}</section>`;
 }
-
-export const TIME_CSS = `
-.ts-top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin:6px 0 4px}.ts-top p{margin:0;max-width:78ch}
-.ts-days{display:flex;gap:6px}.ts-days a{font-size:12px;font-weight:600;text-decoration:none;color:var(--mute);border:1px solid var(--line2);border-radius:5px;padding:4px 10px;min-height:30px;display:inline-flex;align-items:center}.ts-days a.cur{color:var(--accent);border-color:var(--accent)}.ts-days a:hover{color:var(--text)}
-.ts-sum{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}.ts-sum .card{margin:8px 0 0}.ts-sum small{display:block;margin-top:4px;line-height:1.4}.ts-sum b small{display:inline;font-size:13px}.ts-warn{color:var(--warn)!important}
-.ts-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-.ts-card{--c:12px;--g:3px;overflow:hidden}
-.ts-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:0 0 12px;font-size:11px;color:var(--mute)}.ts-legend span{margin:0 4px}.ts-legend .ts-sep{margin-left:14px}
-.ts-grid{display:grid;gap:4px}
-.ts-row{display:grid;grid-template-columns:repeat(24,var(--c)) minmax(0,1fr);column-gap:var(--g);align-items:center}
-.ts-head{align-items:end;padding-bottom:2px}.ts-h{font-size:10px;line-height:1;color:var(--mute);height:16px;border-bottom:2px solid;white-space:nowrap;overflow:visible}
-.ts-h.t-night{border-color:#2a2f6b}.ts-h.t-dawn{border-color:#8a5a3c}.ts-h.t-day{border-color:#8a7a3c}.ts-h.t-eve{border-color:#5d3f73}.ts-h.now{color:var(--accent)}
-.ts-c{display:block;width:var(--c);height:var(--c);border-radius:2px;background:#161b22;outline:1px solid rgba(240,246,252,.05);outline-offset:-1px}
-.ts-c.l1{background:#0e4429}.ts-c.l2{background:#006d32}.ts-c.l3{background:#26a641}.ts-c.l4{background:#39d353}
-.ts-c.fut{background:none;outline:1px dashed rgba(240,246,252,.08)}
-.ts-c.now,.ts-n.now{outline:1px solid var(--accent);outline-offset:0}
-.ts-row.idle .ts-who{opacity:.55}
-.ts-who{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;padding-left:12px;min-width:0;font-size:12px}
-.ts-head .ts-who,.ts-cov .ts-who{display:block;color:var(--mute);font-size:11px}.ts-cov .ts-who b{font-weight:600}
-.ts-who .av{grid-row:span 2}
-.ts-name{display:flex;gap:6px;align-items:baseline;min-width:0}.ts-name b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ts-name em{font-style:normal;font-size:11px;color:var(--mute);white-space:nowrap}
-.ts-st{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ts-st.on{color:var(--ok)}
-.ts-cov{border-top:1px solid var(--line);padding-top:6px;margin-top:2px}.ts-n{display:block;width:var(--c);height:var(--c);font-style:normal;font-size:9px;line-height:var(--c);text-align:center;color:var(--ok);font-variant-numeric:tabular-nums}.ts-n.zero{background:rgba(227,179,65,.14);border-radius:2px}
-@media(max-width:900px){.ts-sum{grid-template-columns:1fr}}
-@media(max-width:600px){.ts-card{--c:11px;--g:2px}.ts-row{grid-template-columns:repeat(24,var(--c))}.ts-who{grid-column:1/-1;order:-1;padding:6px 0 2px}.ts-head .ts-who{display:none}.ts-row+.ts-row{margin-top:2px}.ts-days a{min-height:36px}}
-`;

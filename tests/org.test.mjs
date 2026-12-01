@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, kindFor, RIGHTS, hired, isLive, LIVE_MS } from '../shared/org.mjs';
 import { POLICY } from '../workers/go/src/wake.mjs';
-import { orgSection, orgInner, rolePanel, hirePanel, deptPanel, staffFilters, ORG_CSS } from '../functions/_lib/org.mjs';
+import { orgSection, orgInner, rolePanel, hirePanel, deptPanel, staffFilters } from '../functions/_lib/org.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
+const ORG_CSS = ADMIN_CSS; // стили штата — в общем файле
 import { headBar } from '../functions/_lib/kanban.mjs';
 import { DEPARTMENTS, CHART } from './fixtures/team.mjs'; // тестовый состав: в коде сайта отделов и схемы нет
 

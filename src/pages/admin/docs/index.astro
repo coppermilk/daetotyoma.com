@@ -1,5 +1,5 @@
 ---
-import { CSS, header } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки
+import { HEAD_ASSETS, header, bottomNav } from '../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
 import { mirrorAll } from '../../../lib/docs';
 import DocMirror from '../../../components/DocMirror.astro';
 
@@ -17,11 +17,11 @@ const docs = await mirrorAll('/admin/docs/');
     <meta name="robots" content="noindex" />
     <title>Все документы — админка daetotyoma.com</title>
     <meta name="description" content="Все документы репозитория сайта как есть." />
-    <Fragment set:html={`<style>${CSS}</style>`} />
+    <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/docs/')} />
-    <main>
+    <Fragment set:html={header('system.docs')} />
+    <main id="main">
       <DocMirror docs={docs}>
         <h1 slot="head">Все документы</h1>
         <p class="lead" slot="head">
@@ -30,5 +30,6 @@ const docs = await mirrorAll('/admin/docs/');
         </p>
       </DocMirror>
     </main>
+    <Fragment set:html={bottomNav('system.docs')} />
   </body>
 </html>

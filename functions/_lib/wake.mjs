@@ -126,16 +126,3 @@ ${dry ? '<p class="muted wk-names">Воркер в сухом режиме (WAKE
 <details class="wk-steps"><summary>Как подключить, по шагам</summary>${steps(row)}</details>
 </div>`;
 }
-
-export const WAKE_CSS = `
-.wk-lamps{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 2px}
-.wk-l{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}.wk-l i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--line2)}
-.wk-l.ok{color:var(--text)}.wk-l.ok i{background:var(--ok)}.wk-l.bad{color:var(--text)}.wk-l.bad i{background:var(--bad)}.wk-l.odd{color:var(--text)}.wk-l.odd i{background:var(--warn)}
-.wk-next{margin:6px 0 8px;overflow-wrap:anywhere}
-.wk-act{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}.wk-act form{margin:0}.wk-act a.kb-btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
-.wk-names{margin:8px 0 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
-.wk-addr{margin:10px 0 0}.wk-addr .kb-fld{display:block}.wk-addr .kb-fld>span small{display:inline;margin:0 0 0 4px;color:var(--mute);font-weight:400}.wk-addr input{width:100%;box-sizing:border-box;font-family:var(--mono,monospace);font-size:13px}.wk-addr .kb-mbtns{margin:6px 0 4px}
-.wk-plan .kb-fld+.kb-fld{margin-top:6px}.wk-wait{margin:8px 0 6px;overflow-wrap:anywhere}
-.wk-steps{margin-top:8px}.wk-steps ol{margin:8px 0 0;padding-left:1.3em}.wk-steps li{margin:6px 0;overflow-wrap:anywhere}
-@media(max-width:600px){.wk-addr input{font-size:16px;min-height:40px}.wk-act a.kb-btn{min-height:40px;padding-top:0;padding-bottom:0}.wk-act .kb-btn{min-height:40px}.wk-steps summary{display:inline-flex;align-items:center;min-height:36px}}
-`;

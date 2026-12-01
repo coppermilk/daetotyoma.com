@@ -5,6 +5,7 @@
 // за всё время, плюс страницы меню) и функции без вызовов (scripts/deadcode.mjs при сборке — только кандидаты, удалять задачей).
 import { esc } from "./html.mjs";
 
+import { PAGES as NAV_PAGES, SECTIONS as NAV_SECTIONS } from "./nav.mjs";
 export const USAGE_DAYS = [7, 30, 90];
 /** Окно «без нажатий» для страниц и кнопок и с чем сравниваем: всё время маячка (события хранятся 48 месяцев). */
 export const SITE_DAYS = 30;
@@ -65,12 +66,18 @@ ${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p c
     ? `<section class="card" aria-label="Функции без вызовов"><h2>Код: функции без вызовов (${code.candidates.length})</h2>
 <p class="muted">Поиск при сборке ${when(code.generated_at)}: файлов ${code.files}, экспортов ${code.exports}. Кандидат — экспорт, имени которого нет больше нигде в коде.</p>${code.candidates.length ? `<ul class="us-list">${code.candidates.map((c) => `<li><code>${esc(c.name)}</code> <small class="muted">${esc(c.file)}:${c.line}${c.tests ? ` · только в тестах (${c.tests})` : ""}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Кандидатов нет.</p>'}</section>`
     : `<p class="msg">${esc(d.code_error || "Поиск по коду не получен")}</p>`;
-  return `${msg}${intro}${head}${mcpTable}${siteBlock}${codeBlock}`;
+  return `${msg}${intro}${head}${adminBlock(d.admin)}${mcpTable}${siteBlock}${codeBlock}`;
 }
 
-export const USAGE_CSS = `
-.us-days{margin-top:4px}
-.us-table .us-n{font-variant-numeric:tabular-nums;white-space:nowrap}.us-zero{font-size:12px;line-height:1.9;color:var(--mute);overflow-wrap:anywhere}.us-err{color:var(--bad)}
-.us-list{margin:4px 0 10px;padding-left:18px;font-size:13px}.us-list li{margin:2px 0;overflow-wrap:anywhere}
-.card h2{font-size:15px;margin:0 0 6px}.card h3{font-size:13px;margin:10px 0 4px}
-`;
+/** Журнал использования самой админки (functions/_lib/admin-usage.mjs): страницы, с чего открывали, минут в день. */
+export function adminBlock(a) {
+  if (a === undefined) return "";
+  if (!a) return '<section class="card" aria-label="Использование админки"><h2>Админка: что открывают</h2><p class="muted">Журнал не ведётся: хранилище настроек сайта не подключено.</p></section>';
+  if (!a.views) return `<section class="card" aria-label="Использование админки"><h2>Админка: что открывают</h2><p class="muted">Журнал начал копиться с этого релиза; за ${a.days} дн. переходов пока нет.</p></section>`;
+  const name = (id) => PAGE_NAMES[id] || id;
+  const rows = a.pages.map((p) => `<tr><td>${esc(name(p.page))}</td><td class="num">${p.n}</td><td class="num">${p.d}</td><td class="num">${p.m}</td></tr>`).join("");
+  return `<section class="card" aria-label="Использование админки"><h2>Админка: что открывают за ${a.days} дн.</h2>
+<p class="muted">Дней с данными: ${a.days_with_data}. Переходов ${a.views}, с телефона ${a.phone_share ?? 0}%. В среднем ${a.minutes_per_day ?? 0} мин в день с активностью (минута считается, если в неё открыли хоть одну страницу).</p>
+<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">страница</th><th scope="col">переходов</th><th scope="col">компьютер</th><th scope="col">телефон</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+const PAGE_NAMES = { ...Object.fromEntries(NAV_PAGES.map((p) => [p.id, `${NAV_SECTIONS.find((s) => s.id === p.section).name === p.name ? "" : `${NAV_SECTIONS.find((s) => s.id === p.section).name} → `}${p.name}`])), task: "Задача (тред)", search: "Поиск", other: "Прочее" };

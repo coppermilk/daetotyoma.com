@@ -34,6 +34,9 @@ import { tgeditPage } from "../_lib/tgedit.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { autopostPage } from "../_lib/autopost.mjs";
+import { searchPage } from "../_lib/search.mjs";
+import { noteVisit } from "../_lib/admin-usage.mjs";
+import { HOME } from "../_lib/nav.mjs";
 
 const STATIC = /^\/(analytics\/videos|feeds\/posts|rules|docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|board\.js|staff\.js|autopost\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -70,11 +73,15 @@ export async function onRequest({ request, env, waitUntil }) {
   // апплеты IFTTT — ключом IFTTT_KEY (только виды IFTTT: письмо, новый ролик)
   const message = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})\/([a-z0-9-]{1,32})$/);
   if (message && (request.method === "PUT" || request.method === "POST")) return inboxReport(request, env, message[1], message[2], waitUntil);
+  // Общие файлы оболочки (/admin/assets/admin.css, admin.js): без пароля — их подключают экран входа и публичная /developers/;
+  // секретов в них нет. Адрес с версией (?v=) кэшируется надолго, без версии — на пять минут.
+  if (sub.startsWith("/assets/")) return shellAsset(request, env, url, sub);
   // Вход через Google и выход (№332): до пароля — сюда приходят ещё без входа
   const login = await handleGoogleLogin(request, env, sub);
   if (login) return login;
   const blocked = await gate(env, request);
   if (blocked) return blocked;
+  if (waitUntil) waitUntil(noteVisit(env, request, path)); else await noteVisit(env, request, path); // журнал использования админки (admin-usage.mjs)
   await touchAdmin(env, request); // «Тёма в админке»: зелёная точка у роли admin (functions/_lib/presence.mjs)
   // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
   if (/^\/dashboard(\/|$)/.test(sub)) return boardAdmin(request, env, url, sub.slice("/dashboard".length));
@@ -125,8 +132,9 @@ export async function onRequest({ request, env, waitUntil }) {
     if (!c || c.scope !== "read") return new Response(JSON.stringify({ error: "нет такой команды чтения" }), { status: 404, headers: JSON_HEADERS });
     return asJson(await run(c.name, ctx, Object.fromEntries(url.searchParams)));
   }
-  // Вход в админку — «Автопостинг» (слова Тёмы 29.11.2026, №273: «первая вкладка по умолчанию»); «Команда» — /admin/dashboard/
-  if (sub === "/") return new Response(null, { status: 302, headers: { Location: `/admin/autopost/${url.search}`, "Cache-Control": "no-store" } });
+  // Вход в админку — первый экран карты разделов (nav.mjs, HOME): туда же ведёт логотип (план рефакторинга, решение Тёмы 01.12.2026)
+  if (sub === "/") return new Response(null, { status: 302, headers: { Location: `${HOME}${url.search}`, "Cache-Control": "no-store" } });
+  if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run, host });
   if (sub === "/autopost") {
     const r = await run("autopost_queue", ctx);
     return autopostPage({ q: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
@@ -210,6 +218,19 @@ export async function onRequest({ request, env, waitUntil }) {
     return linkDetail({ d: r.data, host });
   }
   return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">В админку</a></p>`, { status: 404 });
+}
+
+/** Общий файл оболочки из сборки: только стили и скрипты из public/admin/assets/, с кэшем (версия в адресе — навсегда). */
+async function shellAsset(request, env, url, sub) {
+  if (!/^\/assets\/[a-z0-9-]+\.(css|js)$/.test(sub) || !["GET", "HEAD"].includes(request.method)) return text("not found", 404);
+  const res = await env.ASSETS.fetch(new Request(`${url.origin}/admin${sub}`, { method: request.method, headers: request.headers }));
+  if (!res.ok && res.status !== 304) return text("not found", 404);
+  const h = new Headers(res.headers);
+  h.set("Cache-Control", url.searchParams.get("v") ? "public, max-age=31536000, immutable" : "public, max-age=300");
+  h.set("Content-Type", sub.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Robots-Tag", "noindex, nofollow");
+  return new Response(res.body, { status: res.status, headers: h });
 }
 
 /** Потоковая выгрузка CSV из воркера go (не команда: большой файл отдаётся как есть, без разбора). */

@@ -1,5 +1,5 @@
 ---
-import { CSS, header } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки
+import { HEAD_ASSETS, header, bottomNav } from '../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
 import announceJson from '../../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../../lib/announce';
 import { PLATFORM_NAMES } from '../../../lib/shorts';
@@ -27,11 +27,11 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     <meta name="robots" content="noindex" />
     <title>Посты — админка daetotyoma.com</title>
     <meta name="description" content="Фид готовых постов о роликах для Telegram: один скетч — один пост." />
-    <Fragment set:html={`<style>${CSS}</style>`} />
+    <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/feeds/posts/')} />
-    <main>
+    <Fragment set:html={header('publish.telegram')} />
+    <main id="main">
       <h1>Посты</h1>
       <p class="muted">
         Фид готовых постов о роликах для Telegram: один скетч — один пост, склейка по сетям та же, что у «Контента» и «Видео».
@@ -94,6 +94,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
         </div>
       </div>
     </main>
+    <Fragment set:html={bottomNav('publish.telegram')} />
   </body>
 </html>
 

@@ -6,8 +6,10 @@ import { teamTime, viennaHourOf, viennaMidnight, TIME_DAYS } from '../workers/go
 import { BOARD_SCHEMA, BOARD_EXTRA } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, setState } from '../workers/go/src/team.mjs';
 import { WAKE_SCHEMA } from '../workers/go/src/wake.mjs';
-import { timeModel, timeBody, timeSummary, levelOf, ranges, TIME_CSS, TIME_DAYS as PAGE_DAYS } from '../functions/_lib/timesheet.mjs';
-import { VIEWS } from '../functions/_lib/kanban.mjs';
+import { timeModel, timeBody, timeSummary, levelOf, ranges, TIME_DAYS as PAGE_DAYS } from '../functions/_lib/timesheet.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
+const TIME_CSS = ADMIN_CSS; // стили табеля — в общем файле
+import { PAGES } from '../functions/_lib/nav.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
@@ -126,7 +128,7 @@ test('разметка: чужое имя экранировано, без ск�
   const html = timeBody({ m });
   assert.ok(!html.includes('<b>злой') && html.includes('&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;'), 'имя роли — только текстом');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'без скриптов и обработчиков (CSP)');
-  assert.ok(html.includes('href="/admin/dashboard?view=time&amp;days=30" class="cur" aria-current="true">30 дней</a>') && html.includes('href="/admin/dashboard?view=time">7 дней</a>'));
+  assert.ok(html.includes('href="/admin/dashboard?view=time&amp;days=30" class="cur" aria-current="true">30 дней</a>') && html.includes('href="/admin/dashboard?view=time&amp;days=7">7 дней</a>'));
   assert.equal(html.split('class="ts-c l4 now"').length - 1, 1, 'самый яркий квадрат — в текущем часе, с рамкой');
   assert.ok(html.includes('title="&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;alert(1)&lt;/script&gt; · 09:00–10:00: 3 действия"'));
   assert.ok(html.includes('class="ts-n zero') && html.includes('сколько работало'), 'строка покрытия с пустыми часами');
@@ -148,7 +150,7 @@ test('«сегодня» посреди дня: у часов позже тек�
 });
 
 test('вкладка «Время» и команда team_time: в навигации, только чтение, страница со своим CSP', async () => {
-  assert.deepEqual(VIEWS.map((v) => v[0]), ['board', 'staff', 'time', 'rules']);
+  assert.deepEqual(PAGES.filter((p) => p.section === 'team').map((p) => p.name), ['Доска', 'Штат', 'Активность', 'Доступы', 'Правила'], '«Время» — страница «Активность» раздела «Команда»');
   const c = COMMANDS.find((x) => x.name === 'team_time');
   assert.ok(c && c.scope === 'read' && c.input.properties.days.enum.join() === '1,7,30');
   const real = globalThis.fetch;
@@ -163,7 +165,7 @@ test('вкладка «Время» и команда team_time: в навига
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
-    assert.ok(html.includes('aria-current="page">Время</a>') && html.includes('class="ts-row" role="img" aria-label="dev: работала в 09:00–10:00"'));
+    assert.ok(html.includes('aria-current="page">Активность</a>') && html.includes('class="ts-row" role="img" aria-label="dev: работала в 09:00–10:00"'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '')).text();
     assert.ok(down.includes('Табель не получен'), 'воркер не ответил — сказано на самой странице');

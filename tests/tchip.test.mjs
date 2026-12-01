@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { glyphOf, look, av, chip, deptTone, isTop, lookForAuthor, guestLook, ghostLook, DEPT_TONES, NEUTRAL, TOP_LETTER } from '../functions/_lib/tchip.mjs';
-import { CSS } from '../functions/_lib/html.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
+const CSS = ADMIN_CSS; // стили аватарок и чипов — в общем файле
 import { LIVE_MS } from '../shared/org.mjs';
 import { DEPARTMENTS, CHART } from './fixtures/team.mjs';
 

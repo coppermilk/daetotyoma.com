@@ -294,7 +294,7 @@ function writeForm(b, { parent, roles = [] }) {
  *  «от ленты мы отказываемся») — это доска-канбан (kanban.mjs); читать список машиной — .json, .txt, .md и Atom. */
 export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "" }) {
   const b = BOARDS.admin;
-  const current = "/admin/dashboard/";
+  const current = "team.board";
   const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml"><script src="/admin/mention.js" defer></script>`;
   const n = thread.note;
   // задача, поставленная ответом в треде: её обсуждение — в корне, туда же уходят ответы с этой страницы

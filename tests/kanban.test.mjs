@@ -252,7 +252,7 @@ test('страница «Команда»: доска по умолчанию, �
     assert.ok(csp.includes("script-src 'self'") && csp.includes("connect-src 'self'") && csp.includes("default-src 'none'"));
     assert.ok(!/script-src[^;]*unsafe/.test(csp), 'inline-скриптов нет');
     const html = await res.text();
-    assert.ok(html.includes('<script src="/admin/board.js" defer></script>') && html.includes('class="views"') && html.includes('data-col="backlog"') && !html.includes('<h2 id="feed">'));
+    assert.ok(html.includes('<script src="/admin/board.js" defer></script>') && !html.includes('class="views"') && html.includes('data-col="backlog"') && !html.includes('<h2 id="feed">'));
     assert.ok(!/<script>/.test(html), 'ни одного инлайн-скрипта');
     const q = calls.find((c) => c.method === 'GET' && c.path === '/api/board' && c.query.get('limit') === '500' && c.query.has('all')).query; // свою выборку, не запросы команды team
     assert.deepEqual([q.get('kind'), q.get('limit'), q.get('all')], ['task', '500', '1'], 'задачи одной выборкой, оценённые вниз тоже');
@@ -265,7 +265,8 @@ test('страница «Команда»: доска по умолчанию, �
     assert.ok((await (await hit('?archived=1&kind=task')).text()).includes('Задачи, убранные с доски'), 'старый адрес архива ведёт в архив');
     assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
     assert.ok((await (await hit('?view=staff')).text()).includes('class="og-tree"'), 'вид штата — граф');
-    assert.ok(html.includes('<a href="/admin/rules/">Регламент</a>'), 'вкладка «Регламент» — страница сборки с зеркалом документа');
+    assert.ok(html.includes('<a href="/admin/rules/">Правила</a>'), '«Правила» (бывш. «Регламент») — страница сборки с зеркалом документа, пункт раздела «Команда»');
+    assert.ok(html.includes('<link rel="stylesheet" href="/admin/assets/admin.css?v=') && !/<style[\s>]/.test(html), 'стили — только общим файлом, встроенного CSS нет');
     const rules = await hit('?view=rules');
     assert.equal(rules.status, 303);
     assert.equal(rules.headers.get('location'), '/admin/rules/', '?view=rules ведёт на страницу регламента');
@@ -389,7 +390,7 @@ test('скрипт доски: внешний файл, роутер отдаё�
 
 test('окно задачи: «Кому», приоритет, колонка, срок, оценка, теги и вид ответа — чипы, а не выпадающие списки', () => {
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
-  const css = readFileSync(new URL('../functions/_lib/kanban.mjs', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../public/admin/assets/admin.css', import.meta.url), 'utf8');
   assert.ok(!/h\("select"/.test(js), 'в скрипте доски выпадающих списков не осталось');
   for (const field of ['"Кому"', '"Приоритет"', '"Колонка"', '"Срок проверки"', '"Оценка"', '"Вид ответа"']) assert.ok(js.includes(`chipPick({ label: ${field}`), `${field} — чипы`);
   assert.ok(js.includes('tagInput(') && js.includes('type: "radio"'), 'теги — чипы, выбор — настоящие радиокнопки');

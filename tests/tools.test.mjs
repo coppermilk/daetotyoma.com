@@ -2,7 +2,8 @@
 // по тегу, команда tool_requests реестра и страница ?view=tools — два её представления.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOL_TAG, lackOf, toolRequest, toolRequests, toolsBody, TOOLS_CSS } from '../functions/_lib/tools.mjs';
+import { TOOL_TAG, lackOf, toolRequest, toolRequests, toolsBody } from '../functions/_lib/tools.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
 import { COMMANDS, context, run } from '../functions/_lib/commands.mjs';
 import { headBar } from '../functions/_lib/kanban.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
@@ -52,7 +53,7 @@ test('страница: роль, чего нет, что сделать Тём�
   assert.ok(html.includes('class="tl-wrap"'), 'на компьютере — таблица, на телефоне — карточки без подсказки «листается вбок»');
   assert.ok(toolsBody({ m: toolRequests([]) }).includes('Заявок пока нет'));
   assert.ok(toolsBody({ m: null, error: 'Заявки не получены: нет' }).includes('Заявки не получены'));
-  assert.ok(/@media\(max-width:600px\)[^]*thead\{display:none\}/.test(TOOLS_CSS), 'на телефоне таблица — карточками, без прокрутки вбок');
+  assert.ok(/@media\(max-width:600px\)\{[^@]*\.tl-table thead\{display:none\}/.test(ADMIN_CSS), 'на телефоне таблица — карточками, без прокрутки вбок');
 });
 
 test('команда tool_requests: в реестре (чтение), спрашивает доску по тегу вместе с архивом', async () => {
@@ -78,7 +79,7 @@ test('команда tool_requests: в реестре (чтение), спраш
 
 test('«Табель» → «Инструменты»: вкладка и страница ?view=tools из команды tool_requests', async () => {
   const h = headBar('/admin/dashboard', 'tools');
-  assert.ok(h.includes('aria-current="page">Табель</a>') && h.includes('href="/admin/dashboard?view=tools" class="cur" aria-current="page"'));
+  assert.ok(h.includes('<h1>Заявки на инструменты</h1>') && h.includes('href="/admin/dashboard?view=tools" aria-current="page">Заявки</a>') && h.includes('← к доске'), 'заявки — вид доски, не вкладка «Табеля»');
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => {
     const p = new URL(String(u)).pathname;

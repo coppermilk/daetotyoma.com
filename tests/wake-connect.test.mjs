@@ -10,7 +10,7 @@ import { wakeRows, nextStep, wakeBlock } from '../functions/_lib/wake.mjs';
 import { COMMANDS, command } from '../functions/_lib/commands.mjs';
 import { rolePanel } from '../functions/_lib/org.mjs';
 import { tokenHtml } from '../functions/_lib/team.mjs';
-import { VIEWS } from '../functions/_lib/kanban.mjs';
+import { PAGES } from '../functions/_lib/nav.mjs';
 
 test('ROUTINES: стартовые адреса — у каждой роли свой, id годятся для адреса запуска (новой роли строка не нужна: адрес — в её карточке)', () => {
   const trigs = Object.values(ROUTINES);
@@ -108,7 +108,7 @@ test('карточка роли: подключение внутри неё (с�
   const page = tokenHtml({ role: { id: 'analyst', name: 'Аналитик', kind: 'worker' }, token: 'dt_x', base: '/admin/dashboard' });
   assert.ok(page.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`) && page.includes('site:analyst'));
   assert.ok(!tokenHtml({ role: { id: 'custom-role', name: 'Новая', kind: 'worker' }, token: 'dt_x' }).includes('routines/'), 'у роли вне реестра — прежний текст');
-  assert.deepEqual(VIEWS.map(([id]) => id), ['board', 'staff', 'time', 'rules'], 'подключение — не вкладка; «Время» — табель; «Регламент» — зеркало документа');
+  assert.ok(!PAGES.some((p) => /подключение|будильник/i.test(p.name) && p.section === 'team'), 'подключение роли — не страница меню, а блок её карточки');
 });
 
 test('команды wake и wake_test: только Тёма, только воркер go, токенов в ответе нет', async () => {

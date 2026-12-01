@@ -3,13 +3,13 @@
 // { d, n, v } из синхронизаций воркера social, приросты за 7/30/90 дней, подписчики Instagram по дням из инсайтов аккаунта.
 import { esc, fmtN, when, page } from "./html.mjs";
 import { delta, kpi, line, bars, dm, periods } from "./ui.mjs";
+import { pageHead, jsonLink } from "./components.mjs";
 
 const WINDOWS = [[30, "30 дней"], [90, "90 дней"], [365, "год"], [730, "2 года"]];
 
 export function growthPage({ g, days, msg, error = "" }) {
   const base = "/admin/analytics/", current = base;
-  const intro = `<h1>Рост</h1>
-<p class="muted">Подписчики и просмотры по всем сетям вместе и по каждой отдельно. Точка истории пишется раз в день после синхронизации фида (подписчики и суммарные просмотры сети), поэтому приросты честные: разница между днями, а не оценка площадки. Сборка от ${g?.built_at ? when(g.built_at) : "—"} (Вена).</p>`;
+  const intro = pageHead({ title: "Рост", lead: `Подписчики и просмотры по всем сетям вместе и по каждой отдельно. Точка истории пишется раз в день после синхронизации, поэтому приросты честные: разница между днями, а не оценка площадки. Сборка от ${g?.built_at ? when(g.built_at) : "—"} (Вена).`, dev: `${jsonLink("growth")}; те же цифры — <a href="/truth.json">/truth.json</a>.` });
   if (!g) return page("Рост", `${intro}<p class="msg">${esc(error || "Нет данных сборки.")}</p>`, { current, msg });
   const T = g.totals || {};
   const nets = (g.networks || []).filter((n) => n.followers != null || n.history?.length);

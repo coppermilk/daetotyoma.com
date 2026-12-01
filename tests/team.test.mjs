@@ -70,8 +70,9 @@ test('цифры роли; токен показывается с промпто
   assert.equal(p, tokenPrompt({ role: roles[2] }), 'текст одинаковый у всех ролей');
   assert.ok(!p.includes('director') && !p.includes('директор') && !p.includes('dt_secret'), 'в инструкции нет роли и токена');
   assert.ok(p.includes('brief') && p.includes('skills') && p.includes('Брифа нет'), 'своё роль берёт из start');
-  const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');
-  assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].href, SECTIONS[2].name], ['Команда', undefined, '/admin/autopost/', '/admin/dashboard/', 'Обзор'], '«Автопостинг» — первая вкладка (№273), «Команда» за ним, потом «Обзор»');
+  const team = SECTIONS.find((s) => s.id === 'team');
+  assert.deepEqual([team.name, team.pages.map((p) => p.name)], ['Команда', ['Доска', 'Штат', 'Активность', 'Доступы', 'Правила']], 'страницы «Команды»; «Публичной» доски в меню нет');
+  assert.ok(!SECTIONS.some((s) => s.pages.some((p) => /публичн/i.test(p.name))));
 });
 
 test('команда team — источник истины о структуре: отделы, роли и права по видам (rights) отдаёт она, а не регламент', async () => {

@@ -1,5 +1,5 @@
 ---
-import { CSS, header, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { HEAD_ASSETS, header, bottomNav, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
 import { loadInstagram, loadPinterest } from '../../../lib/feeds';
 import { PLATFORM_NAMES, type Platform } from '../../../lib/shorts';
 import { fmtStat, formatViews } from '../../../lib/format';
@@ -84,11 +84,11 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
     <meta name="robots" content="noindex" />
     <title>Видео — админка daetotyoma.com</title>
     <meta name="description" content="Все ролики из TikTok, YouTube и Instagram: один скетч — одна строка, цифры по каждой сети и суммарно." />
-    <Fragment set:html={`<style>${CSS}</style>`} />
+    <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/analytics/videos/')} />
-    <main>
+    <Fragment set:html={header('video')} />
+    <main id="main">
     <h1>Видео</h1>
     <p class="muted">
       Все ролики из TikTok, YouTube и Instagram в одном месте: один скетч — одна строка, копии в разных сетях склеены, цифры по
@@ -305,6 +305,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
     )}
 
     </main>
+    <Fragment set:html={bottomNav('video')} />
   </body>
 </html>
 
