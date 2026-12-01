@@ -1,10 +1,10 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Arrow from '../components/Arrow.astro';
-import { Image } from 'astro:assets';
 import HandNote from '../components/HandNote.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
+import Zoom from '../components/Zoom.astro';
 import Cta from '../components/Cta.astro';
 import { formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
@@ -12,7 +12,8 @@ import { resolveAsset } from '../lib/images';
 import { links } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
 
-const portrait = resolveAsset('assets/photos/portrait.jpg');
+// Аватар — настоящий круг с прозрачностью (npm run portrait:round из portrait.jpg) и увеличение по клику (№335, слова Тёмы №269 п.3)
+const portrait = resolveAsset('assets/photos/portrait-round.webp');
 // Цифры — только из единого источника истины (src/lib/truth.ts): те же, что в llms.txt, медиаките, JSON-LD и админке
 // (лайки по решению Тёмы не показываем). На главной — одна цифра охвата, как одна цифра у эталона (решение Тёмы 23.11.2026):
 // просмотры за год; подписчики — на «Коллаборациях». Без фидов и снимка — строки с цифрами просто нет.
@@ -43,7 +44,7 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     </div>
     <div class="hero-photo">
       <div class="portrait">
-        <Image src={portrait} alt="Тёма" class="face" widths={[440, 640]} sizes="(max-width: 760px) 100vw, 520px" loading="eager" fetchpriority="high" />
+        <Zoom src={portrait} alt="Тёма" round class="face" widths={[440, 640, 1040]} sizes="(max-width: 760px) 100vw, 520px" loading="eager" fetchpriority="high" />
         <svg class="star star-1" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
         <svg class="star star-2" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#1C1517"></path></svg>
         <svg class="star star-3" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
@@ -151,13 +152,8 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     justify-content: center;
   }
   .portrait { position: relative; width: 520px; max-width: 100%; aspect-ratio: 1 / 1; }
-  .face {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    object-fit: cover;
-  }
+  .portrait :global(.face) { width: 100%; height: 100%; }
+  .portrait :global(.face img) { width: 100%; height: 100%; }
   /* Звёздочки эталона: left/top/size в px от 440px переведены в проценты, чтобы держались на телефоне */
   .star { position: absolute; aspect-ratio: 1 / 1; }
   .star-1 { left: -1.4%; top: 9.1%; width: 6.8%; }

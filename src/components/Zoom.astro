@@ -1,0 +1,143 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image, getImage } from 'astro:assets';
+/**
+ * Фото, которое увеличивается по клику (задача №335; тот же лайтбокс — для коллажей, №336).
+ * Кнопка — настоящая <button> с картинкой внутри; по нажатию открывается общий лайтбокс (<dialog>, его делает
+ * скрипт ниже один раз на страницу): закрытие — Esc, крестик, тап мимо фото, свайп вверх или вниз на телефоне.
+ * group — фото одной группы листаются стрелками, ← → и свайпом вбок. Скрипт внешним файлом (CSP: script-src 'self').
+ */
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  widths?: number[];
+  sizes?: string;
+  loading?: 'lazy' | 'eager';
+  fetchpriority?: 'high' | 'low' | 'auto';
+  group?: string;
+  round?: boolean;               // круглое фото: кольцо фокуса и лайтбокс тоже круглые
+  class?: string;                // класс кнопки (размер и место задаёт страница)
+  imgClass?: string;
+  style?: string;                // object-position и т. п. для картинки
+}
+const {
+  src,
+  alt,
+  widths = [320, 480, 640, 800],
+  sizes = '(max-width: 700px) 100vw, 400px',
+  loading = 'lazy',
+  fetchpriority,
+  group,
+  round = false,
+  class: className,
+  imgClass,
+  style,
+} = Astro.props;
+// Большая версия для лайтбокса: не шире 1600px, webp (прозрачность круглого аватара сохраняется)
+const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'webp' });
+---
+<button
+  type="button"
+  class:list={['zoom', { round }, className]}
+  data-zoom={large.src}
+  data-zoom-alt={alt}
+  data-zoom-group={group}
+  data-zoom-round={round ? '' : undefined}
+  aria-haspopup="dialog"
+  aria-label={`Увеличить фото: ${alt}`}
+>
+  <Image src={src} alt={alt} widths={widths} sizes={sizes} loading={loading} fetchpriority={fetchpriority} class:list={['zoom-img', imgClass]} style={style} />
+</button>
+
+<script>
+  import { initZoom } from '../lib/lightbox';
+  initZoom();
+</script>
+
+<style is:global>
+  .zoom {
+    display: block;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+    font: inherit;
+    color: inherit;
+  }
+  .zoom .zoom-img { display: block; }
+  .zoom.round { border-radius: 50%; }
+  .zoom:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }
+
+  .lightbox {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overscroll-behavior: contain;
+  }
+  .lightbox::backdrop { background: rgba(28, 21, 23, 0.92); }
+  html:has(.lightbox[open]) { overflow: hidden; }
+  .lightbox-stage {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 16px;
+    touch-action: pinch-zoom;
+  }
+  .lightbox-img {
+    display: block;
+    max-width: min(100%, 1200px);
+    max-height: 100%;
+    object-fit: contain;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+  .lightbox-img.round { border-radius: 50%; aspect-ratio: 1 / 1; max-width: min(100%, 86vh, 900px); }
+  .lightbox-btn {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--cream);
+    cursor: pointer;
+  }
+  .lightbox-btn:hover,
+  .lightbox-btn:focus-visible { background: var(--red); color: var(--white); }
+  .lightbox-btn:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+  .lightbox-btn svg { width: 22px; height: 22px; }
+  .lightbox-close { top: 12px; right: 12px; }
+  .lightbox-prev { left: 12px; top: 50%; transform: translateY(-50%); }
+  .lightbox-next { right: 12px; top: 50%; transform: translateY(-50%); }
+  .lightbox-count {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    color: var(--cream);
+  }
+  .lightbox [hidden] { display: none; }
+  @media (max-width: 600px) {
+    .lightbox-stage { padding: 68px 8px; }
+    .lightbox-prev, .lightbox-next { top: auto; bottom: 8px; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lightbox-img { transition: none; }
+  }
+</style>
