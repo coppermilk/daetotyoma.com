@@ -2,7 +2,8 @@ import platformsJson from '../../data/platforms.json';
 import overridesJson from '../../data/merge_overrides.json';
 import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from './cluster';
 import { hashName, sourceKey } from './golinks';
-import { loadTikTok, loadInstagram, loadPinterest, igEmbedUrl } from './feeds';
+import { loadTikTok, loadInstagram, loadPinterest, igEmbedUrl, loadSiteOverrides } from './feeds';
+import { mergeOverrides } from '../../shared/sketch.mjs';
 import { pickTop, titleKey } from './top';
 import { bestCopy } from './best';
 import { viewsOf, carryViews, readIgViews, writeIgViews } from './igviews';
@@ -15,7 +16,7 @@ import { fetchLongAll, fetchShorts } from './youtube';
  *
  * Копии ищутся общим модулем склейки src/lib/cluster.ts (правило в docs/ANNOUNCE.md): по подписи после нормализации,
  * дате и длительности, с длинным окном для одинаковых подписей, слабой склейкой по хештегам и повторами в одной сети;
- * ручные правки — data/merge_overrides.json. Один и тот же результат у «Постов», «Контента» и «Видео».
+ * ручные правки — data/merge_overrides.json и решения со страницы скетча в админке. Один и тот же результат у «Постов», «Контента» и «Видео».
  * Чтобы в топе были видны и другие сети, но только сильными роликами (`prefer_other_networks`): если копия скетча в другой
  * сети не слабее `copy_min_share` (половины) просмотров лучшей копии, а её сеть в топе пока представлена меньше, показывается
  * она — так «безопасность хогвартса» идёт плеером Instagram (398 тыс.), а не TikTok (489 тыс.).
@@ -214,7 +215,8 @@ function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
     byId.set(id, s);
     return { id, net: s.platform, text: s.caption, tags: s.tags, published: s.published, duration: s.duration };
   });
-  const { groups, report } = clusterItems(input, mergeCfg, overridesJson as Overrides);
+  // ручные правки: файл репозитория плюс решения со страницы скетча в админке (src/data/merge-overrides.json, шаг сборки)
+  const { groups, report } = clusterItems(input, mergeCfg, mergeOverrides(overridesJson, loadSiteOverrides()) as Overrides);
   const sketches: Short[] = [];
   for (const g of groups) {
     const members = g.ids.map((id) => byId.get(id)!).filter(Boolean);

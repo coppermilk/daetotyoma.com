@@ -76,18 +76,3 @@ export function toolsBody({ m, base = "/admin/dashboard", roles = [], error = ""
 <div class="tl-kpis">${kpi}</div>${lacks ? `<p class="muted">открытые по видам: ${lacks}</p>` : ""}
 <section class="card" aria-label="Заявки на инструменты">${table}</section>`;
 }
-
-export const TOOLS_CSS = `
-.tl-intro{max-width:86ch;margin:6px 0 8px}
-.tl-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
-.tl-wrap{overflow-x:auto}.tl-kpis .card{margin:0}
-.tl-kpis .kpi{display:flex;flex-direction:column;gap:2px;padding:10px 12px}.tl-kpis .kpi b{font-size:22px;font-variant-numeric:tabular-nums}.tl-kpis .kpi span{font-size:12px;color:var(--mute)}
-.tl-kpis .tl-bad b{color:var(--bad)}.tl-kpis .tl-warn b{color:var(--warn)}
-.tl-table{width:100%;border-collapse:collapse;font-size:13px}.tl-table th,.tl-table td{padding:6px 8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
-.tl-table th{font-size:12px;color:var(--mute);font-weight:600}.tl-no a{font-weight:700}.tl-no small{display:block;color:var(--mute)}
-.tl-lack{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-radius:4px;font-size:11px;color:var(--accent)}
-.tl-closed{opacity:.6}.tl-waiting .tl-state{color:var(--warn)}
-@media(max-width:600px){.tl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-.tl-table thead{display:none}.tl-table,.tl-table tbody,.tl-table tr,.tl-table td{display:block;width:auto}
-.tl-table tr{padding:8px 0;border-bottom:1px solid var(--line)}.tl-table td{border:0;padding:2px 0}.tl-no small{display:inline;margin-left:6px}.tl-table td[data-l]::before{content:attr(data-l) ": ";color:var(--mute)}}
-`;

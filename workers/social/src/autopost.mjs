@@ -3,13 +3,14 @@
 // файл — R2 (привязка AUTOPOST, `wrangler.toml`), после публикации или отмены он удаляется. Входы воркера — только под паролем
 // админки (dashGate в index.mjs): GET /autopost/queue.json, POST /autopost/add, POST /autopost/cancel. Админка и MCP ходят сюда
 // через команды реестра autopost_queue, autopost_add, autopost_cancel (functions/_lib/commands.mjs).
+import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
-export const AUTOPOST_NETWORKS = ["youtube", "instagram", "facebook", "threads", "tiktok", "pinterest", "x", "snapchat"];
+export const AUTOPOST_NETWORKS = PUBLISH_IDS; // сети очереди — из справочника сетей (shared/networks.mjs)
 export const AUTOPOST_STATUSES = ["copying", "ready", "error", "cancelled"];
 export const MAX_QUEUE = 200; // записей в очереди с отменёнными и ошибками; старые закрытые уходят первыми
-export const MAX_CAPTION = 2200; // подпись: предел Instagram, самый строгий из длинных
+export const MAX_CAPTION = 5000; // общая подпись: в сеть уходит не длиннее её предела (shared/networks.mjs, caption_limit)
 export const MAX_BYTES = 1024 ** 3; // 1 ГБ: ролик-скетч в разы меньше; больше — не копируем
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 
@@ -30,7 +31,10 @@ export function parseAdd(input = {}, now = Date.now()) {
   if (!Number.isFinite(t)) return { ok: false, error: "Нужно время публикации (at) — дата и время, например 2026-12-04T17:00:00+01:00" };
   if (t < now - 3_600_000) return { ok: false, error: "Время публикации уже прошло" };
   if (t > now + 366 * 86_400_000) return { ok: false, error: "Время публикации — не дальше года вперёд" };
-  return { ok: true, value: { file_id, token, networks: AUTOPOST_NETWORKS.filter((n) => networks.includes(n)), at: new Date(t).toISOString(), caption: clean(input.caption, MAX_CAPTION) } };
+  // своя подпись для сети (необязательно): { сеть: текст } — только для выбранных сетей, обрезается по пределу сети; пустая — общая
+  const own = input.captions && typeof input.captions === "object" && !Array.isArray(input.captions) ? input.captions : {};
+  const captions = Object.fromEntries(networks.map((n) => [n, clean(own[n], captionLimit(n))]).filter(([, text]) => text));
+  return { ok: true, value: { file_id, token, networks: AUTOPOST_NETWORKS.filter((n) => networks.includes(n)), at: new Date(t).toISOString(), caption: clean(input.caption, MAX_CAPTION), captions } };
 }
 
 /** Метаданные файла Диска → { ok, name, mime, size } или { ok: false, error }: только видео и не больше MAX_BYTES. */
@@ -136,7 +140,7 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     if (!p.ok) return json({ error: p.error }, 400);
     const now = new Date().toISOString();
     const id = crypto.randomUUID().slice(0, 8);
-    const item = { id, status: "copying", at: p.value.at, networks: p.value.networks, caption: p.value.caption, drive_id: p.value.file_id, name: null, size: null, key: null, error: null, created_at: now, updated_at: now };
+    const item = { id, status: "copying", at: p.value.at, networks: p.value.networks, caption: p.value.caption, captions: p.value.captions, drive_id: p.value.file_id, name: null, size: null, key: null, error: null, created_at: now, updated_at: now };
     const pushed = pushItem(await readQueue(env), item);
     if (!pushed.ok) return json({ error: pushed.error }, 409);
     await writeQueue(env, pushed.items);

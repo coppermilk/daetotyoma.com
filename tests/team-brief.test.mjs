@@ -9,7 +9,9 @@ import { handleTeam, tokenHash, getBrief, BRIEF_MAX, BRIEF_HISTORY, mayEditBrief
 import { catchup } from '../workers/go/src/catchup.mjs';
 import { run, COMMANDS } from '../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../functions/_lib/team.mjs';
-import { rolePanel } from '../functions/_lib/org.mjs';
+import { roleBody } from '../functions/_lib/role.mjs';
+/** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
+const rolePanel = (o) => roleBody({ tab: 'all', tasks: [], ...o });
 
 const GO = 'https://go.test';
 let env;
@@ -93,8 +95,9 @@ test('«Штат»: блок «Бриф роли» — текст в поле, �
   ];
   const work = { brief: { brief: { text: 'ЗОНА: <числа>', by: 'админ', at: '2026-11-28T20:00:00.000Z' }, history: [{ id: 1, text: 'старое', by: 'перенос', at: '2026-11-28T19:00:00.000Z', chars: 6 }] } };
   const html = rolePanel({ t: { roles, departments: [] }, roles, base: '/admin/dashboard', id: 'analyst', work });
-  assert.match(html, /action="\/admin\/dashboard\/team\/analyst\/brief"/);
+  assert.match(html, /action="\/admin\/dashboard\/team\/analyst\/save\/instructions"[^>]*data-guard/, 'бриф и скиллы — одной формой с одной кнопкой сохранения');
+  assert.ok(html.includes('class="savebar" hidden') && html.split('class="savebar"').length - 1 === 3, 'по одной панели сохранения на вкладку, видна только при изменениях');
   assert.match(html, /<textarea name="text"[^>]*>ЗОНА: &lt;числа&gt;<\/textarea>/, 'текст брифа экранирован');
   assert.match(html, /Прежние версии \(1\)/);
-  assert.ok(!rolePanel({ t: { roles, departments: [] }, roles, base: '/admin/dashboard', id: 'mail', work }).includes('/brief"'));
+  assert.ok(!rolePanel({ t: { roles, departments: [] }, roles, base: '/admin/dashboard', id: 'mail', work }).includes('/save/instructions"'));
 });

@@ -18,6 +18,7 @@
 
 import { syncTraffic, readTraffic } from "./traffic.mjs";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
+import { networkName } from "../../../shared/networks.mjs";
 import { NAME_RE } from "../../../shared/linknames.mjs";
 import { NETWORKS } from "../../../shared/metrics.mjs";
 import { pinNames, pinnedNames, nameTarget } from "./names.mjs";
@@ -427,7 +428,7 @@ async function suggestSlug(env, t) {
 
 // ---------- ссылка на каждое видео: синхронизация с фидами воркера social (кнопка и POST /api/sync) ----------
 
-const SOURCE_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest" };
+const SOURCE_NAMES = Object.fromEntries(["tiktok", "youtube", "instagram", "pinterest"].map((id) => [id, networkName(id)])); // названия — справочник сетей (shared/networks.mjs)
 /** Ролики из фидов social.daetotyoma.com в одном формате: { source, url, title, published }. */
 async function feedItems(env) {
   const base = SOCIAL_URL;

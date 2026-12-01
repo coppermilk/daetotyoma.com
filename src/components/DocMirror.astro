@@ -59,9 +59,10 @@ const afterHtml = after && Astro.slots.has('after') ? await Astro.slots.render('
   /* длинные адреса и имена в тексте переносятся где угодно, иначе на 390px появляется горизонтальная прокрутка */
   .md p code, .md li code { overflow-wrap: anywhere; }
   .toc { margin-top: 18px; padding: 14px 18px; border: 1px solid var(--line2); border-radius: 8px; background: var(--white); }
-  .toc ol { gap: 3px; font-size: 14px; }
-  .toc ol ol { margin: 3px 0 6px; padding-left: 1.2em; font-size: 13px; }
-  .toc a { color: var(--ink); text-decoration: none; }
+  .toc ol { gap: 0; font-size: 14px; }
+  .toc ol ol { margin: 0 0 6px; padding-left: 1.2em; font-size: 13px; }
+  /* строка оглавления — цель нажатия не меньше 24 px (WCAG 2.2, 2.5.8) */
+  .toc a { display: inline-block; padding: 3px 0; min-height: 24px; box-sizing: border-box; color: var(--ink); text-decoration: none; }
   .toc a:hover { color: var(--red); text-decoration: underline; }
   .doc pre { margin: 2px 0; padding: 12px 14px; word-break: normal; overflow-x: auto; font-size: 13px; line-height: 1.5; }
   .doc pre code { background: transparent; padding: 0; font-size: inherit; white-space: pre; }

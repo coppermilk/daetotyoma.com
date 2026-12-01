@@ -1,6 +1,7 @@
-// Раздел «Правки канала» админки (/admin/tgedit/): архив выполненного движком и пропущенное с причиной — представление команды
+// Раздел «Правки канала» админки (/admin/publish/channel-edits/): архив выполненного движком и пропущенное с причиной — представление команды
 // tgedit реестра (commands.mjs). Тексты пакетов — чужой ввод: на страницу только через esc.
 import { esc, when, page } from "./html.mjs";
+import { pageHead, jsonLink } from "./components.mjs";
 
 const ACTION_NAMES = { edit: "правка текста", link: "адрес ссылки", delete: "удаление", desc: "описание канала", pin_new: "новый закреп" };
 const where = (post) => (post === 0 ? "канал" : `пост ${post}`);
@@ -13,8 +14,8 @@ function table(rows, withReason) {
 }
 
 export function tgeditPage({ t, msg, error = "" }) {
-  const current = "/admin/versions/";
-  const intro = `<h1>Правки канала</h1><p class="muted">Фид <a href="/tgedit.json">/tgedit.json</a> без выполненного; итог движка minion2 приходит через nas-update. JSON — <a href="/admin/api/tgedit">/admin/api/tgedit</a>.</p>`;
+  const current = "publish.channel-edits";
+  const intro = pageHead({ title: "Правки канала", lead: "Что движок правок сделал с постами Telegram-канала: что ждёт очереди, что выполнено и что пропущено — с причиной.", dev: `Движок minion2 берёт пакеты из <a href="/tgedit.json">/tgedit.json</a> (там только невыполненное), итог приходит через nas-update. ${jsonLink("tgedit")}.` });
   if (!t) return page("Правки канала", `${intro}<p class="msg">${esc(error || "Итог не получен.")}</p>`, { current, msg });
   const head = `<p>Ждут движка: <b>${t.feed.packages.length}</b> пакетов · выполнено правок: <b>${t.archive.length}</b> · пропущено: <b>${t.skipped.length}</b> · итог движка: ${t.reported_at ? when(t.reported_at) : "ещё не приходил"}${t.lost ? ` · <span class="down">итог потерян: <b>${t.lost}</b></span>` : ""}</p>${t.lost ? `<p class="muted">Движок вытеснил старые пакеты из итога, а отчёты, где они были, ушли из истории версий (50 строк): эти пакеты снова в фиде, движок их не применит (apply_once), но в архиве их нет.</p>` : ""}`;
   const dry = t.dry.length ? `<h2>Только сухой прогон</h2><p class="muted">${t.dry.map((d) => esc(d.package)).join(", ")} — в фиде, движок применит их в режиме on.</p>` : "";

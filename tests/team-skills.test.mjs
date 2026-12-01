@@ -123,7 +123,8 @@ test('команды: team отдаёт skill_pool и skills ролей; catchup
 });
 
 test('«Штат»: в карточке роли — галочки скиллов из skill_pool, отмечены назначенные, кто и когда; у людей блока нет', async () => {
-  const { rolePanel } = await import('../functions/_lib/org.mjs');
+  const { roleBody } = await import('../functions/_lib/role.mjs');
+  const rolePanel = (o) => roleBody({ tab: 'all', tasks: [], ...o });
   const roles = [
     { id: 'admin', name: 'админ', kind: 'owner', state: 'active' },
     { id: 'strateg', name: 'Стратег-CEO', kind: 'ceo', reports_to: 'admin', state: 'active', skills: ['tinkov-management'], skills_by: 'перенос из реестра', skills_at: '2026-11-28T00:00:00.000Z' },
@@ -131,9 +132,11 @@ test('«Штат»: в карточке роли — галочки скилло
   ];
   const t = { roles, departments: [], skill_pool: roleSkillPool() };
   const html = rolePanel({ t, roles, base: '/admin/dashboard', id: 'strateg' });
-  assert.match(html, /action="\/admin\/dashboard\/team\/strateg\/skills"/);
+  assert.match(html, /action="\/admin\/dashboard\/team\/strateg\/save\/instructions"/);
   assert.match(html, /name="skill_tinkov-management" value="1" checked/);
-  assert.match(html, /name="skill_clean-code-martin" value="1">/);
+  assert.match(html, /name="skill_clean-code-martin" value="1" data-label="скиллы">/);
+  const about = rolePanel({ t, roles, base: '/admin/dashboard', id: 'strateg', skills: { 'tinkov-management': { text: '---\nname: "tinkov-management"\ndescription: "Управленческий советник: наём и увольнения. Используй, когда нужен совет."\n---' } } });
+  assert.ok(about.includes('<small>Управленческий советник:</small>') || about.includes('Управленческий советник'), 'у скилла — одна фраза о том, что он даёт');
   assert.match(html, /Назначил: перенос из реестра/);
-  assert.ok(!rolePanel({ t, roles, base: '/admin/dashboard', id: 'mail' }).includes('/skills"'), 'людям скиллы не назначают');
+  assert.ok(!rolePanel({ t, roles, base: '/admin/dashboard', id: 'mail' }).includes('name="skill_'), 'людям скиллы не назначают');
 });

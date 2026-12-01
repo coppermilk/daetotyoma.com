@@ -17,6 +17,7 @@ src/data/pinterest.json
 src/data/youtube.json
 src/data/telegram.json
 src/data/youtube-captions.json
+src/data/merge-overrides.json
 public/images/pinterest/
 workers/*/node_modules/
 workers/*/.wrangler/

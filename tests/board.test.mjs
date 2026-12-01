@@ -109,7 +109,7 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.ok(!html.includes('<script>alert'), 'скрипт экранирован');
   assert.ok(html.includes('&lt;script&gt;') && html.includes('&lt;img'), 'как текст');
   assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes('<h1>Команда · #1</h1>'));
-  assert.deepEqual(html.match(/<script\b[^>]*>/gi), ['<script src="/admin/mention.js" defer>'], 'на странице один скрипт — внешний (подсказка «@»), встроенных нет (CSP)');
+  assert.deepEqual(html.match(/<script\b[^>]*>/gi).map((t) => t.replace(/\?v=[0-9a-f]+/, '')), ['<script src="/admin/assets/admin.js" defer>', '<script src="/admin/mention.js" defer>'], 'скрипты только внешние: оболочка и подсказка «@», встроенных нет (CSP)');
   assert.ok(!/<script\b[^>]*>\s*[^<\s]/i.test(html), 'внутри тега script ничего нет');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
   assert.ok(html.includes('→ маркетолог') && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
@@ -158,7 +158,7 @@ test('тред: номера в тексте — ссылки, теги — пр
   assert.ok(html.includes('см. <a href="/admin/dashboard/66">#66</a> и (<a href="/admin/dashboard/68">#68</a>)'), 'номера в тексте — ссылки');
   assert.ok(html.includes('PR #7;') && !html.includes('/admin/dashboard/7"'), 'номер pull request ссылкой не становится');
   assert.ok(html.includes('&lt;b&gt;<a href="/admin/dashboard/12">#12</a>&lt;/b&gt;'), 'текст по-прежнему экранирован');
-  assert.ok(html.includes('<a href="/admin/dashboard">← к доске</a>'), 'назад — на доску');
+  assert.ok(html.includes('<a href="/admin/team/board/">← к доске</a>'), 'назад — на доску');
   assert.ok(boardHtml({ thread: { note, replies: [] }, roles: ROLES }).includes('action="/admin/dashboard/5/reply"') && !html.includes('name="assignee"><option value="">—</option>'), 'форма ответа, а не новой задачи');
 
   const card = (n) => boardHtml({ thread: { note: n, replies: [] }, canArchive: true, roles: ROLES });
@@ -219,8 +219,12 @@ test('доска команды в браузере: запись от адми�
   assert.ok(!staff.includes('Для Тёмы') && !staff.includes('Таймлайн') && staff.includes('id="og"') && staff.includes('class="og-node') && staff.includes('<script src="/admin/staff.js" defer></script>') && !staff.includes('/admin/board.js') && !staff.includes('id="kb"'), 'штат — только граф со своим скриптом: ленты задач под ним нет, доски нет');
   const hireOpen = await (await hit('?view=staff&add=director', { method: 'GET' })).text();
   assert.ok(hireOpen.includes('id="og-panel"') && hireOpen.includes('action="/admin/dashboard/hire"') && hireOpen.includes('под «директор»'), 'ссылка «+» без скрипта открывает форму найма под графом');
-  const roleOpen = await (await hit('?view=staff&role=marketer', { method: 'GET' })).text();
-  assert.ok(roleOpen.includes('action="/admin/dashboard/team/marketer/update"') && roleOpen.includes('action="/admin/dashboard/team/marketer/rotate"') && roleOpen.includes('action="/admin/dashboard/team/marketer/fire"'), 'ссылка на роль открывает карточку: правка, токен, увольнение');
+  const roleUrl = new URL(`${A.replace('/admin/dashboard', '')}/admin/team/staff/marketer/?tab=all`);
+  const roleOpen = await (await boardAdmin(new Request(roleUrl, { headers: browser }), env, roleUrl, '', { view: 'role', role: 'marketer' })).text();
+  assert.ok(roleOpen.includes('action="/admin/dashboard/team/marketer/update"') && roleOpen.includes('action="/admin/dashboard/team/marketer/rotate"') && roleOpen.includes('action="/admin/dashboard/team/marketer/fire"'), 'страница роли: правка, токен, увольнение — формами на прежние адреса записи');
+  const oldRole = new URL(`${A.replace('/admin/dashboard', '')}/admin/team/staff/?role=marketer`);
+  const moved = await boardAdmin(new Request(oldRole, { headers: browser }), env, oldRole, '', { view: 'staff' });
+  assert.deepEqual([moved.status, moved.headers.get('location')], [303, '/admin/team/staff/marketer/'], 'старый адрес карточки (?role=) ведёт на её страницу');
   const old = await (await hit('?view=feed', { method: 'GET' })).text();
   assert.ok(old.includes('id="kb"') && !old.includes('id="feed"') && !old.includes('>Лента<'), 'ленты нет: старый адрес открывает доску');
   assert.ok(!html.includes('view=feed') && !html.includes('>Лента<'), 'во вкладках ленты нет');

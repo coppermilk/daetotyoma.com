@@ -10,14 +10,10 @@
 //    у Telegram просмотры постов в сумму не идут (это не ролики);
 //  - «за 365 дней» — ролики, вышедшие за последние 365 дней от момента расчёта: их просмотры, лайки, репосты, комментарии и число;
 //  - форматирование для людей — fmtStat: 6 580 465 → «6,6 млн», 30 750 → «31 тыс.» (округление, а не отбрасывание дроби).
+import { FEED_NETWORKS } from "./networks.mjs";
 
-export const NETWORKS = {
-  tiktok: { name: "TikTok", kind: "video" },
-  youtube: { name: "YouTube", kind: "video" },
-  instagram: { name: "Instagram", kind: "video" },
-  pinterest: { name: "Pinterest", kind: "video" },
-  telegram: { name: "Telegram", kind: "channel" },
-};
+/** Сети с лентой — из справочника сетей (shared/networks.mjs): по ним считаются подписчики и просмотры. */
+export const NETWORKS = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, { name: n.name, kind: n.kind }]));
 export const NETWORK_IDS = Object.keys(NETWORKS);
 
 /**

@@ -3,6 +3,7 @@
 // Что известно о каждом переходе — workers/go/README.md, «Что записывается о переходе» (то же на /developers/).
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
+import { pageHead, jsonLink, blockError } from "./components.mjs";
 
 const PAGE = 100; // ссылок на странице списка
 
@@ -14,7 +15,7 @@ const visitorOf = (r) => (r.visitor ? `<span title="код человека на
 /** Таблица переходов: одна строка — один переход со всем, что о нём известно. */
 function clickTable(list) {
   if (!list?.length) return '<p class="muted">переходов пока нет</p>';
-  return `<div class="scroll wide"><table class="clicks"><tr><th>Когда (Вена)</th><th>Откуда</th><th>Где</th><th>Устройство</th><th>Браузер</th><th>Оператор</th><th>Язык</th><th>Метка</th><th>Человек</th></tr>${list.map((r) => `<tr${r.bot ? ' class="muted"' : ""}><td class="num">${when(r.ts)}${r.bot ? " · бот" : ""}</td><td>${fromOf(r)}</td><td>${esc(where(r))}${r.tz ? `<br><span class="muted">${esc(r.tz)}</span>` : ""}</td><td>${esc(deviceOf(r))}</td><td>${esc(r.browser || "—")}</td><td>${esc(r.isp || "—")}</td><td>${esc(r.langs || r.lang || "—")}</td><td>${esc(r.campaign || "—")}</td><td>${visitorOf(r)}</td></tr>`).join("")}</table></div>`;
+  return `<div class="scroll wide" tabindex="0"><table class="clicks"><tr><th>Когда (Вена)</th><th>Откуда</th><th>Где</th><th>Устройство</th><th>Браузер</th><th>Оператор</th><th>Язык</th><th>Метка</th><th>Человек</th></tr>${list.map((r) => `<tr${r.bot ? ' class="muted"' : ""}><td class="num">${when(r.ts)}${r.bot ? " · бот" : ""}</td><td>${fromOf(r)}</td><td>${esc(where(r))}${r.tz ? `<br><span class="muted">${esc(r.tz)}</span>` : ""}</td><td>${esc(deviceOf(r))}</td><td>${esc(r.browser || "—")}</td><td>${esc(r.isp || "—")}</td><td>${esc(r.langs || r.lang || "—")}</td><td>${esc(r.campaign || "—")}</td><td>${visitorOf(r)}</td></tr>`).join("")}</table></div>`;
 }
 
 const slices = (st, total) => `<div class="cols">
@@ -31,7 +32,7 @@ const slices = (st, total) => `<div class="cols">
 <div class="card">${topTable(st.by_referrer, (k) => k, total, "Сайт-источник")}</div>
 </div>`;
 
-export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, error = "" }) {
+export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, error = "", newUrl = "" }) {
   const list = rows || [];
   const shown = q ? list.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : list;
   const auto = list.filter((r) => r.source).length;
@@ -42,14 +43,14 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, er
   const slice = shown.slice((pg - 1) * PAGE, pg * PAGE);
   const link = (n, label) => `<a href="/admin/analytics/links/?${new URLSearchParams({ ...(q ? { q } : {}), ...(days !== 30 ? { days: String(days) } : {}), page: String(n) })}">${label}</a>`;
   const pager = pages > 1 ? `<p class="pager"><span>Показаны <b>${fmtN((pg - 1) * PAGE + 1)}–${fmtN(Math.min(pg * PAGE, shown.length))}</b> из ${fmtN(shown.length)}</span>${pg > 1 ? link(pg - 1, "← назад") : ""}${Array.from({ length: pages }, (_, i) => i + 1).filter((n) => pages <= 8 || Math.abs(n - pg) <= 2 || n === 1 || n === pages).map((n) => (n === pg ? `<b>${n}</b>` : link(n, String(n)))).join("")}${pg < pages ? link(pg + 1, "дальше →") : ""}</p>` : "";
-  const form = `<div class="card"><h2 class="first">Сократить ссылку</h2><form class="row" method="post" action="/admin/analytics/links">
-<label>Адрес: ролик, товар, страница, что угодно<input name="url" type="url" required placeholder="https://www.amazon.de/dp/… или https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
+  const form = `<div class="card" id="new"><h2 class="first">Сократить ссылку</h2><form class="row" method="post" action="/admin/analytics/links">
+<label>Адрес: ролик, товар, страница, что угодно<input name="url" type="url" required${/^https?:\/\//.test(newUrl) ? ` value="${esc(newUrl)}"` : ""} placeholder="https://www.amazon.de/dp/… или https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
 <label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="mikrofon"></label>
 <label>Заметка<input name="note" maxlength="120" placeholder="Микрофон из ролика про Снейпа"></label>
 <button type="submit">Найти или создать</button></form>
 <p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: tiktok.${esc(dom)}/n23x885 — слово впереди говорит, куда ведёт, важен только код. Чужой адрес — бренд и четыре знака: amazon.${esc(dom)}/k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Профили соцсетей — просто слово: telegram.${esc(dom)}. Откуда нажали на сайте, видно само (метка размещения по странице: links, home, contact…); для ссылки в чужом месте метку можно задать хвостом ?s=story (или utm_source), он же передаётся дальше.</p></div>`;
   if (error) {
-    return page("Ссылки", `<h1>Короткие ссылки</h1>${form}<p class="msg">${esc(error)}</p><p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/analytics/links/", msg });
+    return page("Ссылки", `${pageHead({ title: "Короткие ссылки" })}${form}${blockError("Список ссылок", error, "/admin/analytics/links/")}<p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/analytics/links/", msg });
   }
   const st = stats || {};
   const T = st.totals || {};
@@ -71,8 +72,7 @@ ${slices(st, T.clicks)}
 ${slice.map((r) => { const target = esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 50)); return `<tr><td class="wrap"><a class="short" href="/admin/analytics/links/${esc(r.slug)}">${esc(r.short ? bare(r.short) : `${host}/${r.slug}`)}</a>${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : r.source ? '<br><span class="muted">на ролик</span>' : ""}<span class="m-only muted">→ <a href="${esc(r.url)}" target="_blank" rel="noopener">${target}</a></span><form class="m-only" method="post" action="/admin/analytics/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td><td class="wrap m-hide"><a href="${esc(r.url)}" target="_blank" rel="noopener">${target}</a></td><td class="num m-hide">${fmtN(r.today || 0)}</td><td class="num m-hide">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted m-hide">${fmtN(r.uniques)}</td><td class="m-hide">${r.top_app ? `${esc(APP_NAMES[r.top_app] || r.top_app)} <span class="muted">${pct(r.top_app_share)}</span>` : '<span class="muted">—</span>'}</td><td class="m-hide">${r.top_country ? `${esc(countryName(r.top_country))} <span class="muted">${pct(r.top_country_share)}</span>` : '<span class="muted">—</span>'}</td><td class="num muted m-hide">${pct(r.phone_share) || "—"}</td><td class="muted m-hide">${when(r.last)}</td><td class="m-hide"><form method="post" action="/admin/analytics/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`; }).join("\n")}</table></div>${pager}`
     : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше."}</p>`;
 
-  return page("Ссылки", `<h1>Короткие ссылки</h1>
-<p class="muted">Переход мгновенный: человек получает редирект сразу, запись о переходе пишется после. На один ролик — одна ссылка, какой бы формой адреса ни пришли; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя или добавьте метку ?s=… — она посчитается отдельно; переходы со страниц сайта получают метку сами (links, home, contact…). Здесь только накопленные цифры: по дням и часам, по сетям, источникам, странам, устройствам и остальным срезам; отдельные переходы — в CSV, в API и свёрнутым списком на странице ссылки.</p>
+  return page("Ссылки", `${pageHead({ title: "Короткие ссылки", lead: "Сократить ссылку и увидеть, кто и откуда по ней переходит. На один ролик — одна ссылка; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя — оно посчитается отдельно.", dev: `Переход мгновенный: редирект сразу, запись о переходе — после. Метка размещения — хвост <code>?s=…</code> (или utm_source); переходы со страниц сайта получают метку сами (links, home, contact…). Здесь накопленные цифры; отдельные переходы — в CSV, в API и свёрнутым списком на странице ссылки. ${jsonLink("links")}, ${jsonLink("links_stats")}.` })}
 ${form}
 ${overview}
 <h2>Все ссылки</h2>

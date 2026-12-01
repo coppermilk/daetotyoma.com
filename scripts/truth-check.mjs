@@ -29,7 +29,7 @@ const llms = read("llms.txt");
 const kit = parse("media-kit.json");
 const kitPage = read("media-kit/index.html");
 const data = parse("admin/data.json");
-const videosPage = read("admin/analytics/videos/index.html");
+const videosPage = read("admin/video/index.html");
 
 if (!F.total) {
   // Цифр нет (ни фидов, ни снимка): страницы не должны показывать ничего числового про аудиторию
@@ -107,12 +107,12 @@ if (!F.total) {
       must((n.views_total ?? null) === (V.by[n.id] ?? null), "admin/data.json nets", `${n.id}: views_total ${n.views_total} ≠ ${V.by[n.id] ?? null}`);
     }
   }
-  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/analytics/videos"); // KPI «Просмотров всего» (у тега атрибуты Astro)
+  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/video"); // KPI «Просмотров всего» (у тега атрибуты Astro)
   // Pinterest (решение Тёмы 26.11.2026): в просмотрах — только видео-просмотры пинов, равные сумме d90.video_views; показы — отдельно
   const P = truth.pinterest;
   if (P?.d90) {
     must((V.by.pinterest ?? null) === (P.d90.video_views ?? null), "truth.json pinterest", `views.by.pinterest ${V.by.pinterest ?? null} ≠ d90.video_views ${P.d90.video_views ?? null}`);
-    if (P.d90.impressions != null) has(videosPage, `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`, "admin/analytics/videos (показы Pinterest из truth.pinterest)");
+    if (P.d90.impressions != null) has(videosPage, `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`, "admin/video (показы Pinterest из truth.pinterest)");
   }
 }
 

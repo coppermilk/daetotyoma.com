@@ -1,6 +1,6 @@
 // «Команда» в админке (решение Тёмы 23.11.2026): из задач доски — что для Тёмы, таймлайн (просрочено · сейчас · сегодня · завтра ·
 // на неделе · позже · сделано) и штат с числами за 30 дней, посчитанными системой, а не написанными в отчёте. Чистые функции
-// (bucketize, forOwner, teamLine) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
+// (bucketize, forOwner) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 import { RIGHTS } from "../../shared/org.mjs";
@@ -76,23 +76,6 @@ export function forOwner(tasks, now = Date.now()) {
   }
   for (const l of OWNER_GROUPS) groups[l].sort((a, b) => b.age_days - a.age_days);
   return { groups, counts: Object.fromEntries(OWNER_GROUPS.map((l) => [l, groups[l].length])) };
-}
-
-/** Строка для «Обзора»: «команда: для Тёмы срочно 1 · в работе 3 · просрочено 1 · пауза: маркетолог». */
-export function teamLine(t) {
-  if (!t) return "";
-  const c = t.timeline?.counts || {}, o = t.owner?.counts || {};
-  const parts = [];
-  if (o.urgent) parts.push(`<span class="down">для Тёмы срочно ${fmtN(o.urgent)}</span>`);
-  if (o.week) parts.push(`для Тёмы на неделе ${fmtN(o.week)}`);
-  parts.push(`в работе ${fmtN(c.now || 0)}`);
-  if (c.overdue) parts.push(`<span class="down">просрочено ${fmtN(c.overdue)}</span>`);
-  if (c.stuck) parts.push(`<span class="down">застряло ${fmtN(c.stuck)}</span>`);
-  if (c.today) parts.push(`сегодня ${fmtN(c.today)}`);
-  if (c.tomorrow) parts.push(`завтра ${fmtN(c.tomorrow)}`);
-  const paused = (t.roles || []).filter((r) => r.state === "paused").map((r) => esc(r.name));
-  parts.push(paused.length ? `<span class="down">пауза: ${paused.join(", ")}</span>` : "пауза: нет");
-  return `команда: ${parts.join(" · ")}`;
 }
 
 // ---------- штат: цифры роли и токен (граф штата и карточка роли — org.mjs) ----------
@@ -189,7 +172,7 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 <ol start="4"><li>Бриф роли — в её карточке в «Штате»: без него роль работает только по задачам доски.</li>
 <li>Инструкция задачи — одна на все роли, как есть:</li></ol>
 <pre class="card">${esc(prompt)}</pre>
-<p><a href="${base}">${ARROW} К команде</a></p>`;
+<p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }
 /** Токен служебной учётки (бот, скрипт): рутины, брифа и инструкции у неё нет — только куда положить токен и что ей можно. */
 function serviceTokenHtml({ role, token, base, origin }) {
@@ -201,6 +184,6 @@ function serviceTokenHtml({ role, token, base, origin }) {
 <ol><li>В секреты самой программы, на той машине, где она работает; в код и в репозиторий — никогда.</li>
 <li>Программа ходит на сервер MCP <code>${esc(origin)}/mcp</code> с заголовком Authorization: Bearer и этим токеном.</li>
 <li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
-<p><a href="${base}">${ARROW} К команде</a></p>`;
+<p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };

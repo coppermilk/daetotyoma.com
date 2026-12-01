@@ -3,6 +3,7 @@
 // автора, исполнителем, сроком, ожиданием и возвратами; текст для LLM; Markdown; Atom. Публичной доски больше нет (решение
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
+import { viewHref, roleHref } from "./nav.mjs";
 import { esc, when, shell } from "./html.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
@@ -189,7 +190,7 @@ export const linkify = (html, base, known = null, roles = null) => html.replace(
   if (no) return `<a href="${taskHref(base, no)}">№${no}</a>`;
   if (who) {
     // «@id» известной роли — чип «аватарка + имя» (в тексте заметки остаётся «@id»: по нему будится роль); неизвестный id — ссылкой, как раньше
-    const rid = who.toLowerCase(), r = roles?.find((x) => x.id === rid), href = `${base}?view=staff&amp;role=${rid}#og-panel`;
+    const rid = who.toLowerCase(), r = roles?.find((x) => x.id === rid), href = roleHref(rid);
     if (r) return chip(look(r), r.name, { tag: "a", attrs: ` href="${href}" title="@${rid} · карточка роли в «Штате»"` });
     return `<a class="mention" href="${href}" title="роль ${rid}: карточка в «Штате»">@${who}</a>`;
   }
@@ -294,7 +295,7 @@ function writeForm(b, { parent, roles = [] }) {
  *  «от ленты мы отказываемся») — это доска-канбан (kanban.mjs); читать список машиной — .json, .txt, .md и Atom. */
 export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "" }) {
   const b = BOARDS.admin;
-  const current = "/admin/dashboard/";
+  const current = "team.board";
   const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml"><script src="/admin/mention.js" defer></script>`;
   const n = thread.note;
   // задача, поставленная ответом в треде: её обсуждение — в корне, туда же уходят ответы с этой страницы
@@ -320,7 +321,7 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
     prevDay = k;
     return `${sep}${noteCard(r, b, { inThread: r.kind !== "task", compact: r.kind === "task", roles, today, known })}`;
   }).join("");
-  const body = `<div class="thread"><h1>${esc(b.title)} · ${esc(label)}</h1><p class="muted"><a href="${b.base}">← к доске</a>${from} · <a href="#reply">ответить ↓</a></p>
+  const body = `<div class="thread"><h1>${esc(b.title)} · ${esc(label)}</h1><p class="muted"><a href="${viewHref("board")}">← к доске</a>${from} · <a href="#reply">ответить ↓</a></p>
 ${noteCard(n, b, { thread: true, canArchive, roles, today, known })}
 ${treeHtml(thread.tree, b.base)}
 ${thread.replies.length ? `<h2>${count}</h2>${outline}<div class="replies">${replyList}</div>` : ""}

@@ -6,11 +6,19 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { ROUTINES, FIRE_RE, ROLE_ID_RE, fireUrl, routinePage, TOKENS_VAR, envName, parseRoutine, routineFor, routineMap } from '../shared/wake.mjs';
-import { wakeRows, nextStep, wakeBlock } from '../functions/_lib/wake.mjs';
+import { wakeRows, nextStep } from '../functions/_lib/wake.mjs';
 import { COMMANDS, command } from '../functions/_lib/commands.mjs';
-import { rolePanel } from '../functions/_lib/org.mjs';
+import { roleBody, cronWords, nextRuns, parseCron, saveRoleTab } from '../functions/_lib/role.mjs';
+/** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
+const rolePanel = (o) => roleBody({ tab: 'all', tasks: [], ...o });
+/** Вкладка «Запуск и доступ» одной роли: row — строка wakeRows (null — состояние не получено). */
+const wakeBlock = ({ row = null, id, dry = false, routine = null }) => {
+  const me = { id, name: row?.name || id, kind: 'worker', mode: 'agent', state: row?.state || 'active', has_token: true, reports_to: 'admin', routine: routine ?? row?.routine_card ?? null };
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, me];
+  return roleBody({ t: { roles, departments: [], days: 30 }, roles, base: '/admin/dashboard', id, tab: 'launch', wake: row ? { row, dry } : null, tasks: [] });
+};
 import { tokenHtml } from '../functions/_lib/team.mjs';
-import { VIEWS } from '../functions/_lib/kanban.mjs';
+import { PAGES } from '../functions/_lib/nav.mjs';
 
 test('ROUTINES: стартовые адреса — у каждой роли свой, id годятся для адреса запуска (новой роли строка не нужна: адрес — в её карточке)', () => {
   const trigs = Object.values(ROUTINES);
@@ -81,15 +89,16 @@ test('блок «Подключение»: ссылка на рутину нар
   const html = wakeBlock({ row: rows[0], id: 'analyst', base: '/admin/dashboard', dry: true });
   assert.ok(html.includes(`href="https://claude.ai/code/routines/${ROUTINES.analyst}" target="_blank" rel="noopener noreferrer"`), 'ссылка на рутину');
   assert.ok(html.includes('site:analyst') && html.includes('WAKE_TOKENS') && html.includes('wake-tokens.example.json'));
-  assert.ok(html.includes('action="/admin/dashboard/wake/analyst/test" data-og data-confirm='), 'проверка пуска — форма карточки с подтверждением вторым нажатием');
+  assert.ok(/<details class="rp-confirm"><summary class="btn ghost">Проверить пуск<\/summary>[^]*?action="\/admin\/dashboard\/wake\/analyst\/test"[^]*?Да, запустить роль/.test(html), 'проверка пуска — с подтверждением вторым нажатием: это расход');
   assert.match(html, /сухом режиме/);
-  assert.match(html, /Выше в этой карточке/, 'шаги говорят про эту карточку, а не про отдельную страницу');
+  assert.match(html, /На этой вкладке, блок «Токен роли»/, 'шаги говорят про эту вкладку, а не про отдельную страницу');
+  assert.ok(/<details class="rp-tech"><summary>Технические детали<\/summary>[^]*WAKE_TOKENS/.test(html) && !/WAKE_TOKENS|trig_|cron/.test(html.split('<details class="rp-tech">')[0].replace(/href="[^"]*"/g, '').replace(/placeholder="[^"]*"/g, '')), 'cron, trig_ и WAKE_TOKENS — только в «Технических деталях»');
   assert.ok(!html.includes('<script') && !/\son[a-z]+=/.test(html), 'без скриптов и обработчиков в атрибутах (CSP)');
   assert.ok(!html.includes(TOKEN) && !html.includes('sk-ant-oat01-' + 'q'), 'токенов нет');
   const paused = wakeBlock({ row: rows[1], id: 'designer', base: '/admin/dashboard' });
   assert.ok(!paused.includes('/wake/designer/test'), 'на паузе проверки пуска нет');
   const none = wakeBlock({ row: null, id: 'analyst' });
-  assert.ok(none.includes(`routines/${ROUTINES.analyst}`) && /воркер go не ответил/.test(none), 'состояния нет — только ссылка и честная пометка');
+  assert.ok(none.includes(`routines/${ROUTINES.analyst}`) && /Состояние подключения не получено/.test(none), 'состояния нет — только ссылка и честная пометка');
   assert.ok(!wakeBlock({ row: null, id: 'custom-role' }).includes('routines/'), 'роли вне реестра ссылки нет');
 });
 
@@ -98,17 +107,17 @@ test('карточка роли: подключение внутри неё (с�
   const t = { roles, departments: [], days: 30 };
   const row = one(roles[1], wake());
   const card = rolePanel({ t, roles, base: '/admin/dashboard', id: 'analyst', wake: { row, dry: false } });
-  assert.ok(card.includes('<h3>Подключение</h3>') && card.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`));
-  assert.ok(card.includes('class="wk-l ') && card.includes('/admin/dashboard/wake/analyst/test'));
+  assert.ok(card.includes('>Подключение</h2>') && card.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`));
+  assert.ok(card.includes('class="rp-check"') && card.includes('/admin/dashboard/wake/analyst/test'));
   assert.ok(!card.includes('view=wake'), 'отдельной страницы подключения нет');
-  assert.ok(card.indexOf('<h3>Токен</h3>') < card.indexOf('<h3>Подключение</h3>'), 'сначала токен роли, потом подключение: так идут шаги');
-  assert.match(rolePanel({ t, roles, base: '/admin/dashboard', id: 'analyst' }), /воркер go не ответил/, 'без состояния — ссылка и пометка, карточка не падает');
+  for (const label of ['Адрес рутины задан', 'Токен запуска на месте', 'Пуск проходит', 'Роль входит на сайт']) assert.ok(card.includes(label), `чек-лист: ${label}`);
+  assert.match(rolePanel({ t, roles, base: '/admin/dashboard', id: 'analyst' }), /Состояние подключения не получено/, 'без состояния — ссылка и пометка, карточка не падает');
   assert.ok(!rolePanel({ t, roles, base: '/admin/dashboard', id: 'designer' }).includes('Подключение'), 'в плане — подключать рано');
   assert.ok(!rolePanel({ t, roles, base: '/admin/dashboard', id: 'mail' }).includes('Подключение'), 'у человека рутины нет');
   const page = tokenHtml({ role: { id: 'analyst', name: 'Аналитик', kind: 'worker' }, token: 'dt_x', base: '/admin/dashboard' });
   assert.ok(page.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`) && page.includes('site:analyst'));
   assert.ok(!tokenHtml({ role: { id: 'custom-role', name: 'Новая', kind: 'worker' }, token: 'dt_x' }).includes('routines/'), 'у роли вне реестра — прежний текст');
-  assert.deepEqual(VIEWS.map(([id]) => id), ['board', 'staff', 'time', 'rules'], 'подключение — не вкладка; «Время» — табель; «Регламент» — зеркало документа');
+  assert.ok(!PAGES.some((p) => /подключение|будильник/i.test(p.name) && p.section === 'team'), 'подключение роли — не страница меню, а блок её карточки');
 });
 
 test('команды wake и wake_test: только Тёма, только воркер go, токенов в ответе нет', async () => {
@@ -196,8 +205,8 @@ test('wakeRows и блок «Подключение»: источник адре
   const fresh = one(role('brand-new', { routine: NEW }), wake());
   assert.equal(fresh.lamps.address, 'ok', 'роль вне схемы с адресом из карточки — адрес есть');
   const html = wakeBlock({ row: card, id: 'analyst', base: '/admin/dashboard' });
-  assert.ok(html.includes('action="/admin/dashboard/wake/analyst/routine"') && html.includes('name="routine"') && html.includes(`value="${NEW}"`), 'форма и текущий адрес');
-  assert.match(html, /задан в этой карточке/); assert.match(html, /Пустое поле — вернуть стартовый/);
+  assert.ok(html.includes('action="/admin/dashboard/team/analyst/save/launch"') && html.includes('name="routine"') && html.includes(`value="${NEW}"`), 'форма вкладки и текущий адрес');
+  assert.match(html, /задан в этой карточке/); assert.match(html, /пустое поле — стартовый адрес из репозитория/);
   const html2 = wakeBlock({ row: start, id: 'analyst', base: '/admin/dashboard' });
   assert.match(html2, /стартовый, из репозитория/); assert.ok(html2.includes(`placeholder="${ROUTINES.analyst}"`) && html2.includes('value=""'));
   assert.ok(!html.includes('<script') && !/\son[a-z]+=/.test(html), 'без скриптов и обработчиков в атрибутах (CSP)');
@@ -210,8 +219,52 @@ test('wakeRows и блок «Подключение»: источник адре
 test('карточка роли и окно токена берут адрес из карточки; команда team_update знает поле routine', () => {
   const roles = [role('admin', { kind: 'owner', mode: 'human', has_token: false }), role('analyst', { reports_to: 'admin', routine: NEW })];
   const html = rolePanel({ t: { roles, departments: [], days: 30 }, roles, base: '/admin/dashboard', id: 'analyst', wake: { row: one(roles[1], wake()), dry: false } });
-  assert.ok(html.includes(`routines/${NEW}`) && html.includes('/admin/dashboard/wake/analyst/routine'));
+  assert.ok(html.includes(`routines/${NEW}`) && html.includes('/admin/dashboard/team/analyst/save/launch'));
   assert.ok(tokenHtml({ role: { id: 'brand-new', name: 'Новая', kind: 'worker', routine: NEW }, token: 'dt_x' }).includes(`routines/${NEW}`));
   assert.ok('routine' in command('team_update').input.properties);
   assert.match(command('team_update').description, /routine/);
+});
+
+test('расписание словами: «пн–пт в 09:00 и 15:00 по Вене», ближайшие запуски; cron с ошибкой не выдаётся за расписание', () => {
+  assert.equal(cronWords('0 9,15 * * 1-5'), 'пн–пт в 09:00 и 15:00 по Вене');
+  assert.equal(cronWords('30 10 * * 1,3,5'), 'пн, ср, пт в 10:30 по Вене');
+  assert.equal(cronWords('0 8 * * *'), 'каждый день в 08:00 по Вене');
+  assert.equal(cronWords('15 * * * 6,0'), 'сб, вс каждый час в :15 по Вене');
+  assert.equal(cronWords(''), 'только по событиям доски');
+  for (const bad of ['каждый час', '0 9 1 * *', '* * * * *', '0 25 * * 1', '0 9 * * 8-9']) assert.equal(cronWords(bad), null, bad);
+  assert.deepEqual(parseCron('0 9,15 * * 1-5'), { minute: 0, hours: [9, 15], days: [1, 2, 3, 4, 5] });
+  // вторник 01.12.2026, 19:08 по Вене: дальше — среда 09:00 и 15:00, четверг 09:00 (зима, UTC+1)
+  assert.deepEqual(nextRuns('0 9,15 * * 1-5', Date.parse('2026-12-01T18:08:00Z')), ['2026-12-02T08:00:00.000Z', '2026-12-02T14:00:00.000Z', '2026-12-03T08:00:00.000Z']);
+  assert.deepEqual(nextRuns('0 9 * * 1', Date.parse('2026-12-05T10:00:00Z'), 2), ['2026-12-07T08:00:00.000Z', '2026-12-14T08:00:00.000Z'], 'суббота → два ближайших понедельника');
+  assert.deepEqual(nextRuns('', Date.now()), []);
+  const roles = [role('admin', { kind: 'owner', mode: 'human', has_token: false }), role('analyst', { reports_to: 'admin', wake_cron: '0 9,15 * * 1-5', model: 'opus' })];
+  const html = roleBody({ t: { roles, departments: [], days: 30 }, roles, base: '/admin/dashboard', id: 'analyst', tab: 'launch', wake: { row: one(roles[1], wake()), dry: false }, tasks: [], now: Date.parse('2026-12-01T18:08:00Z') });
+  assert.ok(html.includes('пн–пт в 09:00 и 15:00 по Вене') && html.includes('Ближайшие запуски'), 'расписание — словами, рядом ближайшие запуски');
+  assert.ok(html.includes('Задаётся в рутине') && !/<input name="model"(?![^>]*type="hidden")/.test(html.replace('<input type="hidden" name="model"', '')), 'поля «Модель», которое ничего не меняет, нет');
+});
+
+test('сохранение вкладки одной кнопкой: меняется только изменённое; ошибка одной части не прячет успех другой', async () => {
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, { id: 'analyst', name: 'Аналитик', kind: 'worker', state: 'active', skills: ['a'], routine: 'trig_old', wake_cron: '0 9 * * 1-5', model: '' }];
+  const calls = [];
+  const run = async (name, ctx, input) => {
+    calls.push([name, input]);
+    if (name === 'team') return { ok: true, data: { roles, skill_pool: ['a', 'b'] } };
+    if (name === 'role_brief') return { ok: true, data: { brief: { text: 'старый бриф' } } };
+    if (name === 'team_skills' && input.skills.includes('b')) return { ok: false, error: 'скилл b недоступен' };
+    return { ok: true, data: {}, summary: 'ок' };
+  };
+  const same = await saveRoleTab({ id: 'analyst', tab: 'instructions', f: { text: 'старый бриф\r\n', skill_a: '1' }, ctx: {}, run });
+  assert.deepEqual([same.ok, same.text], [true, 'Изменений нет']);
+  assert.ok(!calls.some(([n]) => n === 'team_brief' || n === 'team_skills'), 'ничего не менялось — команды записи не вызываются');
+  calls.length = 0;
+  const both = await saveRoleTab({ id: 'analyst', tab: 'instructions', f: { text: 'новый бриф', skill_a: '1', skill_b: 'on' }, ctx: {}, run });
+  assert.equal(both.ok, false);
+  assert.match(both.text, /Сохранено: бриф\. Не сохранилось — скиллы: скилл b недоступен/);
+  assert.deepEqual(calls.filter(([n]) => n.startsWith('team_')).map(([n]) => n), ['team_brief', 'team_skills']);
+  calls.length = 0;
+  const launch = await saveRoleTab({ id: 'analyst', tab: 'launch', f: { routine: 'trig_old', cron: '0 9,15 * * 1-5', model: '' }, ctx: {}, run });
+  assert.deepEqual([launch.ok, launch.text], [true, 'Аналитик: сохранено — расписание']);
+  assert.deepEqual(calls.filter(([n]) => n.startsWith('team_')), [['team_wake', { id: 'analyst', cron: '0 9,15 * * 1-5', model: '' }]], 'адрес рутины не менялся — его не трогаем');
+  assert.equal((await saveRoleTab({ id: 'zzz', tab: 'launch', f: {}, ctx: {}, run })).text, 'Нет такой роли');
+  assert.equal((await saveRoleTab({ id: 'analyst', tab: 'org', f: {}, ctx: {}, run })).ok, false);
 });

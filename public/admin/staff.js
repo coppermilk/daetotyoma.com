@@ -1,4 +1,4 @@
-// Вид «Штат» (/admin/dashboard?view=staff): граф ролей от владельца вниз. Со скриптом: карточка роли и найм открываются окном,
+// Вид «Штат» (/admin/team/staff/): граф ролей от владельца вниз. Со скриптом: карточка роли и найм открываются окном,
 // подчинение меняется перетаскиванием роли на нового начальника («Отменить» в тосте), токен показывается в окне один раз, граф
 // обновляется без перезагрузки. Скрипт внешний (CSP: script-src 'self', без встроенных скриптов и обработчиков в атрибутах); без него
 // всё работает обычными ссылками и формами — карточка и найм встают под графом. Правила проверяет воркер go (круг, расставшийся
@@ -61,7 +61,7 @@
   async function refresh(quiet = false) {
     if (dragged) { stale = true; return; }
     try {
-      const res = await fetch(`${location.pathname}?${cfg.query || "view=staff"}`, { credentials: "same-origin", headers: { Accept: "text/html" } });
+      const res = await fetch(`${location.pathname}${cfg.query ? `?${cfg.query}` : ""}`, { credentials: "same-origin", headers: { Accept: "text/html" } });
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const next = doc.getElementById("og");
@@ -262,7 +262,7 @@
   if (pre) {
     pre.remove();
     adopt(pre);
-    history.replaceState(null, "", `${location.pathname}?view=staff`);
+    history.replaceState(null, "", `${location.pathname}${cfg.query ? `?${cfg.query}` : ""}`);
   }
   const wake = () => { if (!document.hidden && Date.now() - last > 30_000 && !dragged && overlay.hidden) refresh(); };
   document.addEventListener("visibilitychange", wake);

@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ratingScore, rankRoles, rated, RATING_WEIGHTS, MOVED_RE } from '../shared/org.mjs';
 import { roleNumbers } from '../functions/_lib/team.mjs';
-import { orgSection, ORG_CSS } from '../functions/_lib/org.mjs';
+import { orgSection } from '../functions/_lib/org.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
+const ORG_CSS = ADMIN_CSS; // стили штата — в общем файле
 
 const R = (id, kind, stats = {}, extra = {}) => ({ id, name: id, kind, reports_to: kind === 'owner' ? null : 'admin', state: 'active', mode: 'agent', has_token: true, stats, ...extra });
 

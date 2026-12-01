@@ -1,0 +1,39 @@
+---
+import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { mirrorAll, docHref } from '../../../../lib/docs';
+import type { MirrorDoc } from '../../../../lib/docs';
+import DocMirror from '../../../../components/DocMirror.astro';
+
+/**
+ * Один документ «Документации» на своём адресе (/admin/system/docs/<ключ>/): тот же markdown репозитория, что в списке и у MCP, со
+ * своим оглавлением. Ключ — ключ ресурса реестра или имя файла (src/lib/docs.ts, mirrorAll). Руками ничего не пишется.
+ */
+export async function getStaticPaths() {
+  const docs = await mirrorAll('/admin/system/docs/');
+  return docs.map((doc, i) => ({ params: { doc: doc.key }, props: { doc, prev: docs[i - 1] || null, next: docs[i + 1] || null } }));
+}
+interface Props { doc: MirrorDoc; prev: MirrorDoc | null; next: MirrorDoc | null }
+const { doc, prev, next } = Astro.props;
+---
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{doc.title} — документация админки daetotyoma.com</title>
+    <meta name="description" content={`Документ репозитория сайта: ${doc.file}.`} />
+    <Fragment set:html={HEAD_ASSETS} />
+  </head>
+  <body>
+    <Fragment set:html={header('system.docs')} />
+    <main id="main">
+      <a class="back" href="/admin/system/docs/">← Документация</a>
+      <DocMirror docs={[doc]} />
+      <nav class="dc-next" aria-label="Соседние документы">
+        {prev ? <a href={docHref(prev.key)}>← {prev.title}</a> : <span></span>}
+        {next ? <a href={docHref(next.key)}>{next.title} →</a> : <span></span>}
+      </nav>
+    </main>
+    <Fragment set:html={bottomNav('system.docs')} />
+  </body>
+</html>

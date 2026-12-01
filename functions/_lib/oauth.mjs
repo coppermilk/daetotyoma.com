@@ -3,7 +3,7 @@
 // (workers/go/src/oauth.mjs, /api/oauth/* под паролем админки), общие правила — shared/oauth.mjs. Вход — только Тёма паролем админки;
 // на экране входа он выбирает, от чьего имени работает клиент: сам (владелец, все команды) или нанятая роль (её права).
 // Подробно — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
-import { CSS, esc, safeEqual, throttle, authorized, foreignForm, text, call, goUrl, LOCK_ERROR } from "./html.mjs";
+import { STYLE_LINK, esc, safeEqual, throttle, authorized, foreignForm, text, call, goUrl, LOCK_ERROR } from "./html.mjs";
 import { endpoints, canonicalResource, resourceMetadata, authServerMetadata, CHALLENGE_RE, AGENT_KINDS } from "../../shared/oauth.mjs";
 import { overRate } from "../../shared/rate.mjs";
 
@@ -183,16 +183,12 @@ async function agentRoles(callGo) {
     .map((x) => ({ id: x.id, name: x.name, kind: x.kind, dept: x.dept_name || x.dept || "", paused: x.state === "paused" }));
 }
 
-const PAGE_CSS = `main.oauth{max-width:560px;padding:20px 16px 48px}.oauth h1{font-size:20px}.oauth .who{font-size:13px;color:var(--mute);margin:4px 0}.oauth .who b,.oauth .host{color:var(--text)}
-.oauth .host{font-size:18px;font-weight:700;word-break:break-all}.oauth form{display:grid;gap:14px;margin-top:16px}.oauth label{display:grid;gap:6px;font-size:13px;color:var(--mute)}
-.oauth input,.oauth select{font-size:16px;min-height:48px}.oauth .acts{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.oauth .acts button{min-height:48px;padding:0 22px;font-size:15px}
-.oauth .acts button.light{min-height:48px;font-size:14px}.oauth .err{border-color:var(--bad)}.oauth ul{margin:6px 0 0;padding-left:18px;color:var(--mute);font-size:12px}`;
 
 /** Документ экрана входа: без скриптов и меню админки, кадрировать нельзя, форма — на себя и на адрес возврата (иначе браузер
  *  по form-action не пустит редирект после формы). */
 function doc(title, body, { status = 200, formTarget = null, headers = {} } = {}) {
-  const csp = `default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
-  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title><style>${CSS}${PAGE_CSS}</style></head>
+  const csp = `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title>${STYLE_LINK}</head>
 <body><header class="top"><span class="brand">да это Тёма · вход в MCP<i>_</i></span></header><main class="oauth">${body}</main></body></html>`;
   return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp, ...headers } });
 }

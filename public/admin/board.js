@@ -342,7 +342,7 @@
       if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
       const r = mentionRoles.get(k.v);
       if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
-      return h("a", { class: "tc", href: `${base}?view=staff&role=${k.v}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
+      return h("a", { class: "tc", href: `/admin/team/staff/${encodeURIComponent(k.v)}/`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
     });
   }
 
@@ -471,9 +471,10 @@
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const isNew = !task;
     // у новой задачи «Кому» по умолчанию — ceo (cfg.assignee считает сервер: defaultAssignee в kanban.mjs), выбор можно сменить
-    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", start: "", level: "", priority: 3, column: "backlog", assignee: roles.has(cfg.assignee) ? cfg.assignee : "", tags: [] };
+    const d = task || { title: "", details: "", expect: "", metric: "", estimate: "", due: "", start: "", level: "", priority: 3, column: "backlog", assignee: roles.has(cfg.assignee) ? cfg.assignee : "", tags: [], type: "", parent_no: "", related: [] };
     const patch = hint?.patch || {};
-    const start = { assignee: d.assignee, level: d.level, expect: d.expect, due: d.due, start: d.start || "", metric: d.metric, estimate: d.estimate, column: d.column };
+    const start = { assignee: d.assignee, level: d.level, expect: d.expect, due: d.due, start: d.start || "", metric: d.metric, estimate: d.estimate, column: d.column, type: d.type || "", parent_no: d.parent_no ? String(d.parent_no) : "", related: (d.related || []).join(", ") };
+    const H = cfg.hints || { maxDueDays: 60, expect: 300, metric: 160, estimate: 20, estimatePattern: "\\d{1,2}([.,]\\d)? ?(прогон|прогона|прогонов|ч|мин)" };
 
     const fTitle = isNew ? h("input", { maxlength: "140", minlength: "3", placeholder: "Одно действие: что нужно сделать" }) : null;
     const fDetails = isNew ? h("textarea", { rows: "3", maxlength: "3800", placeholder: "Зачем, метрика, как проверить (необязательно)" }) : null;
@@ -488,7 +489,7 @@
       ...(!known ? [{ group: "не в штате" }, { value: d.assignee, text: `${d.assignee} (нет в штате)` }] : []),
       ...[...byDept].flatMap(([dept, list]) => [dept ? { group: dept } : null, ...list.map((r) => ({ value: r.id, text: r.name, color: r.color, look: r, title: `${r.name} · ${r.kind}${r.role ? `, ${r.role}` : ""}` }))].filter(Boolean)),
     ];
-    const fWho = chipPick({ label: "Кому", options: whoOptions, value: patch.assignee ?? d.assignee, onchange: () => { err.textContent = ""; } });
+    const fWho = chipPick({ label: "Кому", options: whoOptions, value: patch.assignee ?? d.assignee, onchange: () => { err.textContent = ""; planVisible(); } });
     const levels = [1, 2, 3, 4].map((n) => ({ value: cfg.prio[n].level, text: `P${n} · ${cfg.prio[n].label}`, color: cfg.prio[n].color }));
     const baseLevel = d.level || (isNew ? "" : cfg.prio[d.priority].level);
     const fPrio = chipPick({ label: "Приоритет", value: patch.level ?? baseLevel, options: [...(isNew ? [{ value: "", text: "по умолчанию" }] : []), ...levels] });
@@ -527,6 +528,16 @@
     }
     fStart.addEventListener("input", startMoved);
     const fTags = isNew ? tagInput({ suggest: popularTags() }) : null;
+    // «Что создаём»: задача — кому-то и со сроком; заметка, идея и вопрос — без плана (их принимает та же команда board_post)
+    const fKind = isNew ? chipPick({ label: "Что создаём", value: "task", options: [{ value: "task", text: "задача" }, ...(cfg.replyKinds || ["note", "idea", "question"]).filter((k) => k !== "report").map((k) => ({ value: k, text: cfg.kindNames?.[k] || k }))], onchange: () => planVisible() }) : null;
+    // Структура: тип, родитель (эпик → задачи) и связи; подсказка — номера и названия задач, которые сейчас на доске
+    const fType = chipPick({ label: "Тип", value: d.type || "", options: cfg.types || [{ value: "", text: "задача" }, { value: "epic", text: "эпик" }, { value: "defect", text: "дефект" }] });
+    const known_tasks = [...root.querySelectorAll(".kb-card[data-task]")].map((el) => { try { const t = JSON.parse(el.dataset.task); return t.no ? { no: t.no, title: t.title } : null; } catch { return null; } }).filter(Boolean);
+    const taskList = h("datalist", { id: "kb-tasks" }, known_tasks.map((t) => h("option", { value: String(t.no) }, `№${t.no} ${t.title}`)));
+    const fParent = h("input", { inputmode: "numeric", maxlength: "9", list: "kb-tasks", placeholder: "номер эпика" });
+    fParent.value = d.parent_no ? String(d.parent_no) : "";
+    const fRelated = h("input", { maxlength: "120", list: "kb-tasks", placeholder: "310, 338" });
+    fRelated.value = (d.related || []).join(", ");
     const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
     fMetric.value = patch.metric ?? d.metric;
     const fEst = h("input", { maxlength: "20", placeholder: "2 прогона · 3 ч" });
@@ -537,22 +548,42 @@
     const thread = isNew ? null : threadBlock(d);
     const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
     const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
+    const req = (text) => [text, " ", h("b", { class: "req", title: "обязательно" }, "*")];
+    // ошибка — словами рядом с полем, до отправки: поле помечается, прежняя ошибка убирается
+    const clearErrors = () => { for (const x of frm.querySelectorAll(".kb-ferr")) x.remove(); for (const x of frm.querySelectorAll("[aria-invalid=true]")) x.removeAttribute("aria-invalid"); };
+    const fieldError = (el, msg) => { const box = el.closest(".kb-fld") || el.parentElement; el.setAttribute?.("aria-invalid", "true"); box?.append(h("small", { class: "kb-ferr", role: "alert" }, msg)); frm.querySelector(".kb-plan")?.setAttribute("open", ""); frm.querySelector(".kb-struct")?.toggleAttribute("open", box?.closest(".kb-struct") != null || frm.querySelector(".kb-struct")?.hasAttribute("open")); (el.focus ? el : box?.querySelector("input,button"))?.focus(); return false; };
 
     // поля плана: у новой задачи — прямо в окне, у существующей — под раскрывашкой «Изменить»
+    let wExpect, wWho, wPrio, wCol, wStart, wDue, wMetric, wEst, wOwner, wStruct;
     const planFields = [
-      isNew ? fld("Коротко — заголовок карточки", fTitle) : null,
+      isNew ? fldGroup("Что создаём", fKind.el) : null,
+      isNew ? fld(req("Коротко — заголовок карточки"), fTitle) : null,
       isNew ? fld("Подробно (необязательно)", fDetails) : null,
-      fld("Готово, когда", fExpect),
-      fldGroup("Кому (обязательно)", fWho.el, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null),
-      fldGroup("Приоритет", fPrio.el),
-      fldGroup("Колонка", fCol.el),
-      fld("Начало работы", fStart, h("small", { class: "kb-hint-n" }, "Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня.")),
-      fldGroup("Срок проверки", dueRow),
+      (wExpect = fld(req("Готово, когда"), fExpect, h("small", { class: "kb-hint-n" }, `до ${H.expect} знаков`))),
+      (wWho = fldGroup(req("Кому"), fWho.el, !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null)),
+      (wPrio = fldGroup("Приоритет", fPrio.el)),
+      (wCol = fldGroup("Колонка", fCol.el)),
+      (wStart = fld("Начало работы", fStart, h("small", { class: "kb-hint-n" }, "Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня."))),
+      (wDue = fldGroup(req("Срок проверки"), dueRow, h("small", { class: "kb-hint-n" }, `не раньше сегодня и не дальше ${H.maxDueDays} дней`))),
+      (wMetric = fld("Метрика · база · цель", fMetric, h("small", { class: "kb-hint-n" }, `работнику обязательна; до ${H.metric} знаков`))),
+      (wEst = fldGroup("Оценка", h("div", { class: "kb-chiprow" }, estChips.el, fEst), h("small", { class: "kb-hint-n" }, "работнику обязательна: «2 прогона» агенту, «3 ч» или «30 мин» человеку"))),
+      (wOwner = h("small", { class: "muted" }, "Задаче Тёме хватает одного «Готово, когда»: срок, метрика и оценка не нужны.")),
+      (wStruct = h("details", { class: "kb-struct", open: !!(d.type || d.parent_no || (d.related || []).length) }, h("summary", null, "Структура: тип, часть задачи, связи"),
+        fldGroup("Тип", fType.el),
+        fld("Часть задачи №", fParent, h("small", { class: "kb-hint-n" }, "иерархия: эпик → задачи; это не тред, в котором задачу поставили")),
+        fld("Связана с №", fRelated, h("small", { class: "kb-hint-n" }, "номера через запятую; связь видна у обеих задач")),
+        taskList)),
       isNew ? fldGroup("Теги", fTags.el) : (d.tags.length ? h("div", { class: "kb-fld" }, h("span", null, "Теги"), h("div", { class: "kb-chips" }, d.tags.map((t) => h("span", { class: "kb-tg ro-tg" }, `#${t}`)))) : null),
-      fld("Метрика · база · цель", fMetric),
-      fldGroup("Оценка", h("div", { class: "kb-chiprow" }, estChips.el, fEst)),
-      h("small", { class: "muted" }, "Работнику обязательны «готово, когда», срок (до 60 дней), метрика и оценка; Тёме — только «готово, когда»."),
     ];
+    // что видно: у заметки, идеи и вопроса плана нет; задаче Тёме (владельцу) не нужны срок работнику, метрика и оценка
+    const isOwner = (id) => roles.get(id)?.owner === true;
+    function planVisible() {
+      const isTask = !fKind || fKind.value === "task", own = isTask && isOwner(fWho.value);
+      for (const w of [wExpect, wWho, wPrio, wCol, wStart, wDue, wStruct]) if (w) w.hidden = !isTask;
+      for (const w of [wMetric, wEst]) if (w) w.hidden = !isTask || own;
+      if (wOwner) wOwner.hidden = !own;
+      save.textContent = !isNew ? "Сохранить" : isTask ? "Создать" : "Записать";
+    }
 
     // что делать дальше: кнопки переходов из машины воркера (cfg.moves), главный шаг — первым и цветным
     const steps = isNew ? [] : (cfg.moves?.[d.status] || []).slice().sort((a, b) => (b === NOW_MAIN[d.status]) - (a === NOW_MAIN[d.status]));
@@ -603,21 +634,44 @@
       e.preventDefault();
       err.textContent = "";
       const who = fWho.value;
-      if (isNew && fTitle.value.trim().length < 3) { err.textContent = "Напиши, что нужно сделать (не короче трёх букв)."; fTitle.focus(); return; }
-      if (!who) { err.textContent = "Выбери, кому: на этой доске у каждой задачи есть адресат"; frm.querySelector(".kb-plan")?.setAttribute("open", ""); fWho.focus(); return; }
-      if (fStart.value && fDue.value && fStart.value > fDue.value) { err.textContent = "Начало работы позже срока проверки: сдвинь срок или начало"; frm.querySelector(".kb-plan")?.setAttribute("open", ""); fStart.focus(); return; }
+      clearErrors();
+      const isTask = !fKind || fKind.value === "task";
+      if (isNew && fTitle.value.trim().length < 3) return fieldError(fTitle, "Напиши, что нужно сделать (не короче трёх букв).");
+      if (isNew && !isTask) {
+        // заметка, идея или вопрос: текст и теги, без плана
+        save.disabled = true;
+        try {
+          const data = await enqueue(() => send(urls.post, form({ kind: fKind.value, title: fTitle.value.trim(), details: fDetails.value.trim() || null, tags: fTags.value || null })));
+          toast(`Записано: ${lblOf(data)}`);
+          closeEditor();
+        } catch (ex) { err.textContent = ex.message || "Не сохранилось"; save.disabled = false; }
+        return;
+      }
+      // правила плана — те же, что проверит сервер (cfg.hints), но словами у поля и до отправки
+      const own = isOwner(who), maxDay = shiftDay(today, H.maxDueDays), touched = (k, v) => isNew || v !== (start[k] ?? "");
+      if (!who) return fieldError(fWho, "Выбери, кому: на этой доске у каждой задачи есть адресат");
+      if (!fExpect.value.trim()) return fieldError(fExpect, "Напиши «Готово, когда»: что увидит тот, кто проверяет");
+      if (fStart.value && fDue.value && fStart.value > fDue.value) return fieldError(fStart, "Начало работы позже срока проверки: сдвинь срок или начало");
+      if (!own && !fDue.value) return fieldError(fDue, "Работнику нужен срок проверки");
+      if (fDue.value && touched("due", fDue.value) && fDue.value < today) return fieldError(fDue, "Срок проверки уже прошёл: не раньше сегодня");
+      if (fDue.value && touched("due", fDue.value) && maxDay && fDue.value > maxDay) return fieldError(fDue, `Срок дальше ${H.maxDueDays} дней: разбей задачу, не позже ${maxDay.slice(8, 10)}.${maxDay.slice(5, 7)}`);
+      if (!own && !fMetric.value.trim()) return fieldError(fMetric, "Работнику нужна метрика: метрика · база · цель");
+      if (!own && !fEst.value.trim()) return fieldError(fEst, "Работнику нужна оценка: «2 прогона» или «3 ч»");
+      if (fEst.value.trim() && !new RegExp(`^${H.estimatePattern}$`).test(fEst.value.trim())) return fieldError(fEst, "Оценка — «2 прогона» агенту или «3 ч» / «30 мин» человеку");
+      if (fParent.value.trim() && !/^\d{1,9}$/.test(fParent.value.trim())) return fieldError(fParent, "«Часть задачи №» — номер задачи цифрами");
+      if (fRelated.value.trim() && !/^\d{1,9}(\s*,\s*\d{1,9})*$/.test(fRelated.value.trim())) return fieldError(fRelated, "«Связана с №» — номера задач через запятую");
       save.disabled = true;
       try {
         const col = cols.find((c) => c.id === fCol.value);
         if (isNew) {
           const data = await enqueue(async () => {
-            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, start: fStart.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value || null }));
+            const r = await send(urls.post, form({ kind: "task", title: fTitle.value.trim(), details: fDetails.value.trim() || null, assignee: who, level: fPrio.value || null, due: fDue.value || null, start: fStart.value || null, expect: fExpect.value.trim() || null, metric: fMetric.value.trim() || null, estimate: fEst.value.trim() || null, tags: fTags.value || null, type: fType.value || null, parent_no: fParent.value.trim() || null, related: fRelated.value.trim() || null }));
             if (col && col.id !== "backlog") await moveTo({ id: r.id, status: "open", column: "backlog" }, col.id, true);
             return r;
           });
           toast(`Создана ${lblOf(data)}`);
         } else {
-          const next = { assignee: who, level: fPrio.value, expect: fExpect.value.trim(), due: fDue.value, start: fStart.value, metric: fMetric.value.trim(), estimate: fEst.value.trim() };
+          const next = { assignee: who, level: fPrio.value, expect: fExpect.value.trim(), due: fDue.value, start: fStart.value, metric: fMetric.value.trim(), estimate: fEst.value.trim(), type: fType.value, parent_no: fParent.value.trim(), related: fRelated.value.trim().split(/\s*,\s*/).filter(Boolean).join(", ") };
           const was = { ...start, level: baseLevel };
           const body = {};
           for (const [k, v] of Object.entries(next)) if (v !== (was[k] ?? "")) body[k] = v;
@@ -634,6 +688,7 @@
       }
     });
     overlay.replaceChildren(frm);
+    planVisible();
     overlay.hidden = false;
     document.documentElement.classList.add("kb-lock");
     body.scrollTop = 0;
@@ -644,6 +699,13 @@
   }
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closeEditor(); });
   if (newBtn) { newBtn.hidden = false; newBtn.addEventListener("click", () => openEditor(null)); }
+  // «+ Создать → Задача» из шапки админки ведёт сюда с ?new=1: окно открывается сразу, параметр из адреса убирается
+  if (new URLSearchParams(location.search).get("new") === "1") {
+    const u = new URL(location.href); u.searchParams.delete("new");
+    history.replaceState(null, "", u.pathname + u.search);
+    document.querySelector("details.kb-new")?.removeAttribute("open");
+    openEditor(null);
+  }
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (menu) closeMenu(true);

@@ -14,6 +14,7 @@
 import { text, throttle, call, goUrl } from "./_lib/html.mjs";
 import { context, command } from "./_lib/commands.mjs";
 import { resolveRole, canReview, refusalOf } from "./_lib/mcp-tokens.mjs";
+import { loadAccess } from "./_lib/access.mjs";
 import { endpoints } from "../shared/oauth.mjs";
 import { badOrigin, refusal, serve } from "./_lib/mcp-server.mjs";
 
@@ -43,7 +44,9 @@ export async function onRequest({ request, env, waitUntil }) {
   const go = goUrl(env);
   const auth = request.headers.get("authorization");
   const meta = endpoints(new URL(request.url).origin);
-  const who = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth, { resource: meta.resource });
+  const found = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth, { resource: meta.resource });
+  // правки прав Тёмы («Команда» → «Доступы») — к роли, не к владельцу: по ним visible() и refusal() решают, что роль может вызвать
+  const who = found && found.right != null && found.kind !== "owner" ? { ...found, access: await loadAccess(env) } : found;
   const right = who?.right ?? null;
   // 401 называет метаданные входа (RFC 9728): клиент без токена или с погасшим токеном OAuth сам находит /oauth/authorize
   const challenge = `Bearer realm="daetotyoma-mcp", resource_metadata="${meta.resourceMetadata}", scope="mcp"${auth ? ', error="invalid_token"' : ""}`;

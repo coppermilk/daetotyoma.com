@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { glyphOf, look, av, chip, deptTone, isTop, lookForAuthor, guestLook, ghostLook, DEPT_TONES, NEUTRAL, TOP_LETTER } from '../functions/_lib/tchip.mjs';
-import { CSS } from '../functions/_lib/html.mjs';
+import { ADMIN_CSS } from './setup/admin-css.mjs';
+const CSS = ADMIN_CSS; // стили аватарок и чипов — в общем файле
 import { LIVE_MS } from '../shared/org.mjs';
 import { DEPARTMENTS, CHART } from './fixtures/team.mjs';
 
@@ -87,4 +88,19 @@ test('стили: один квадрат с радиусом, круг — то
   assert.ok(/\.av\{[^}]*box-shadow:0 0 10px/.test(CSS) && /\.av\.xs\{[^}]*box-shadow:none/.test(CSS), 'свечение у md и lg, у xs плоская плитка');
   assert.ok(/\.av\.top\{[^}]*#2a2c33,#0b0c10/.test(CSS), 'чёрная плитка админа и CEO');
   assert.ok(!CSS.includes('.note-av') && !CSS.includes('mn-chip'), 'старые аватарки убраны');
+});
+
+test('чип роли несёт её id для быстрого просмотра; гость и «призрак» — без него; скрипт оболочки открывает панель и возвращает фокус', async () => {
+  const { readFileSync } = await import('node:fs');
+  const r = { id: 'site-lead', name: 'Руководитель сайта', kind: 'lead', state: 'active', dept: 'site' };
+  assert.ok(chip(look(r, NOW), r.name).startsWith('<span class="tc" data-role="site-lead">'));
+  assert.ok(chip(look(r, NOW), r.name, { tag: 'a', attrs: ' href="/admin/team/staff/site-lead/"' }).startsWith('<a class="tc" data-role="site-lead" href="/admin/team/staff/site-lead/">'), 'без скрипта чип-ссылка ведёт на страницу роли');
+  assert.ok(!chip(guestLook('Гость'), 'Гость').includes('data-role') && !chip(ghostLook(), 'нет такой').includes('data-role'));
+  assert.ok(!chip({ ...look(r, NOW), id: '"><b>' }, 'x').includes('data-role'), 'в атрибут попадает только настоящий id роли');
+  const js = readFileSync(new URL('../public/admin/assets/admin.js', import.meta.url), 'utf8');
+  for (const need of ['.tc[data-role]', 'showModal()', 'chip.focus()', 'Открыть карточку', 'aria-haspopup', '/admin/api/team', '/admin/api/runs?role=']) assert.ok(js.includes(need), `admin.js: ${need}`);
+  assert.ok(js.includes('closest("a,button,summary,label,[role=button]")'), 'чип внутри кнопки, ссылки или меню оставляет действие контейнеру');
+  assert.ok(/e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey/.test(js), 'с Ctrl или ⌘ ссылка открывается как обычно — в новой вкладке');
+  const { ADMIN_CSS } = await import('./setup/admin-css.mjs');
+  assert.ok(/dialog\.rq\{[^}]*position:fixed/.test(ADMIN_CSS) && /max-width:600px\)\{[^]*dialog\.rq\{inset:auto 0 0 0!important/.test(ADMIN_CSS), 'на телефоне панель — нижний лист');
 });

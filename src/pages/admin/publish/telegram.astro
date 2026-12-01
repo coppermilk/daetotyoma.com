@@ -1,12 +1,12 @@
 ---
-import { CSS, header } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки
+import { HEAD_ASSETS, header, bottomNav } from '../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
 import announceJson from '../../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../../lib/announce';
 import { PLATFORM_NAMES } from '../../../lib/shorts';
 import { allShortLinks, slugOfShort } from '../../../lib/golinks';
 
 /**
- * Подраздел «Фиды → Посты» админки (/admin/feeds/posts/): фид готовых постов о роликах для Telegram глазами — бекфил по всем роликам из фидов,
+ * Подраздел «Фиды → Посты» админки (/admin/publish/telegram/): фид готовых постов о роликах для Telegram глазами — бекфил по всем роликам из фидов,
  * чтобы видеть, как выглядят имена ссылок и что в какой сети вышло. Сам фид для постера — /admin/posts.json (docs/ANNOUNCE.md).
  * Страница статическая, данные на момент сборки; отдаётся через функцию админки (пароль).
  */
@@ -25,16 +25,17 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Посты — админка daetotyoma.com</title>
+    <title>Посты для Telegram — админка daetotyoma.com</title>
     <meta name="description" content="Фид готовых постов о роликах для Telegram: один скетч — один пост." />
-    <Fragment set:html={`<style>${CSS}</style>`} />
+    <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/feeds/posts/')} />
-    <main>
-      <h1>Посты</h1>
+    <Fragment set:html={header('publish.telegram')} />
+    <main id="main">
+      <h1>Посты для Telegram</h1>
       <p class="muted">
-        Фид готовых постов о роликах для Telegram: один скетч — один пост, склейка по сетям та же, что у «Контента» и «Видео».
+        Готовые посты о роликах для Telegram-канала: один скетч — один пост, склейка по сетям та же, что в «Видео». Согласование
+        черновиков и всё, что стоит в очереди, — в <a href="/admin/publish/queue/">Очереди</a>.
         Имя ссылки — слово сети и семь знаков кода от id ролика: по слову сразу видно, куда ведёт, а важен только код, он не зависит
         ни от названия, ни от базы и при любой пересборке выходит тем же. Клик по имени открывает накопленную статистику ссылки,
         стрелка рядом — сам переход. Постер читает{' '}
@@ -94,6 +95,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
         </div>
       </div>
     </main>
+    <Fragment set:html={bottomNav('publish.telegram')} />
   </body>
 </html>
 
@@ -105,7 +107,10 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
   .post span { font-size: 12px; }
   td.link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; font-size: 13px; line-height: 1.6; }
   td.link > span, td.link > span.muted { display: block; }
-  td.link .one a.go { display: inline; color: var(--muted); text-decoration: none; margin-left: 2px; }
+  /* цель нажатия не меньше 24 px (WCAG 2.2, 2.5.8): строка ссылки — флекс, стрелка «перейти» — квадрат 24 px */
+  td.link > span.one { display: flex; align-items: center; gap: 4px; min-height: 26px; }
+  td.link .one a { display: inline-flex; align-items: center; min-height: 24px; }
+  td.link .one a.go { justify-content: center; min-width: 24px; color: var(--muted); text-decoration: none; }
   td.link .one a.go:hover { color: var(--red); }
   td.link a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--red); text-underline-offset: 3px; }
   td.link a:hover { color: var(--red); }

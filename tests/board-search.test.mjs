@@ -34,7 +34,7 @@ test('будильник: упомянутую роль будят; в отве�
 
 test('упоминание на странице — ссылка на карточку роли; адреса, номера и почта — как раньше', () => {
   const html = linkify('@astro-dev глянь #111 и https://x.com/@user; почта board@daetotyoma.com', '/admin/dashboard');
-  assert.ok(html.startsWith('<a class="mention" href="/admin/dashboard?view=staff&amp;role=astro-dev#og-panel" title="роль astro-dev: карточка в «Штате»">@astro-dev</a>'));
+  assert.ok(html.startsWith('<a class="mention" href="/admin/team/staff/astro-dev/" title="роль astro-dev: карточка в «Штате»">@astro-dev</a>'));
   assert.ok(html.includes('<a href="/admin/dashboard/111">#111</a>') && html.includes('<a href="https://x.com/@user" target="_blank" rel="noopener noreferrer">https://x.com/@user</a>') && html.includes('board@daetotyoma.com') && !html.includes('role=daetotyoma'));
 });
 
@@ -108,9 +108,9 @@ test('канбан: строка поиска сохраняет фильтры,
   const also = [{ id: 120, kind: 'report', parent_id: 110, author: 'руководитель', created_at: '2026-11-25T07:00:00Z', text: 'Ёлки, банк <b>ещё</b> не утверждён' }, { id: 90, kind: 'task', parent_id: null, archived: true, author: 'ceo', created_at: '2026-11-20T07:00:00Z', text: 'старая' }, { id: 91, kind: 'note', parent_id: null, archived: true, archive_note: 'дубль <#90>', author: 'ceo', created_at: '2026-11-20T07:00:00Z', text: 'банк' }];
   const k = kanban([card({ id: 110, text: 'Автокомментарий' })], { roles: ROLES, who: 'lead', q: 'банк', also });
   const html = kanbanInner({ k, roles: ROLES });
-  assert.ok(html.includes('<form class="kb-search" method="get" action="/admin/dashboard" role="search"><input type="search" name="q" value="банк"') && html.includes('<input type="hidden" name="who" value="lead">'));
-  assert.ok(html.includes('<a class="kb-f" href="/admin/dashboard?who=lead">✕ сбросить</a>'), 'сбросить — только поиск, исполнитель остаётся');
-  assert.ok(html.includes('href="/admin/dashboard?scope=all&amp;q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск (снять роль — это «Все» с тем же поиском)');
+  assert.ok(html.includes('<form class="kb-search" method="get" action="/admin/team/board/" role="search"><input type="search" name="q" value="банк"') && html.includes('<input type="hidden" name="who" value="lead">'));
+  assert.ok(html.includes('<a class="kb-f" href="/admin/team/board/?who=lead">✕ сбросить</a>'), 'сбросить — только поиск, исполнитель остаётся');
+  assert.ok(html.includes('href="/admin/team/board/?scope=all&amp;q=%D0%B1%D0%B0%D0%BD%D0%BA"'), 'чипы исполнителей не теряют поиск (снять роль — это «Все» с тем же поиском)');
   assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 3 — <a href="#kb-also">'));
   assert.ok(html.includes('<span class="arch">в архиве: дубль &lt;#90&gt;</span>'), 'причина архива видна и экранирована');
   assert.ok(html.includes('<a class="kb-num" href="/admin/dashboard/110#r120">ответ</a>') && html.includes('в треде #110') && html.includes('&lt;b&gt;ещё&lt;/b&gt;') && html.includes('· <span class="arch">в архиве: без причины</span>'));

@@ -1,5 +1,5 @@
 ---
-import { CSS, header, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { HEAD_ASSETS, header, bottomNav, ARROW } from '../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
 import { loadInstagram, loadPinterest } from '../../../lib/feeds';
 import { PLATFORM_NAMES, type Platform } from '../../../lib/shorts';
 import { fmtStat, formatViews } from '../../../lib/format';
@@ -7,9 +7,13 @@ import { computeTruth } from '../../../lib/truth';
 import { sketchRows, PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../../lib/admin';
 import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMonth, median } from '../../../lib/admin-charts';
 import { linksByVideo, sourceKey } from '../../../lib/golinks';
+import { sketchId } from '../../../../shared/sketch.mjs';
+
+/** Страница скетча в админке: /admin/video/<id копии>/ (functions/_lib/video.mjs). */
+const sketchHref = (r: SketchRow) => { const id = sketchId(r); return id ? `/admin/video/${encodeURIComponent(id)}/` : '/admin/video/'; };
 
 /**
- * Подраздел «Аналитика → Ролики» админки (/admin/analytics/videos/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
+ * Подраздел «Аналитика → Ролики» админки (/admin/video/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
  * копии по сетям собраны вместе (склейка в src/lib/shorts.ts), цифры по каждой сети и суммарно, гантель разброса, короткие
  * ссылки с переходами (если при сборке есть пароль админки), графики, фильтры и сортировка (скрипт внизу), выгрузки videos.csv
  * и videos.json. Страница статическая, данные на момент сборки; отдаётся только через функцию админки (пароль) —
@@ -84,16 +88,16 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
     <meta name="robots" content="noindex" />
     <title>Видео — админка daetotyoma.com</title>
     <meta name="description" content="Все ролики из TikTok, YouTube и Instagram: один скетч — одна строка, цифры по каждой сети и суммарно." />
-    <Fragment set:html={`<style>${CSS}</style>`} />
+    <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('/admin/analytics/videos/')} />
-    <main>
+    <Fragment set:html={header('video')} />
+    <main id="main">
     <h1>Видео</h1>
     <p class="muted">
       Все ролики из TikTok, YouTube и Instagram в одном месте: один скетч — одна строка, копии в разных сетях склеены, цифры по
-      каждой сети и суммарно. Данные на момент сборки сайта от {when(builtAt)} (Вена); обновить их — кнопка «Обновить» в разделе
-      «Обзор», через 1–3 минуты страница пересоберётся.
+      каждой сети и суммарно. Данные на момент сборки сайта от {when(builtAt)} (Вена); обновить их — кнопка «Обновить» в «Системе» → «Источники данных»,
+      через 1–3 минуты страница пересоберётся.
     </p>
 
     {rows.length > 0 && (
@@ -215,7 +219,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
                 >
                   <td class="n">{i + 1}</td>
                   <td class="video">
-                    <a href={r.by[r.best]!.url} target="_blank" rel="noopener">{r.title}</a>
+                    <a href={sketchHref(r)}>{r.title}</a>
                     <span class="sub">{day(r.published)}{r.duration != null && ` · ${r.duration} с`}{r.kind === 'long' && ' · длинное'}{r.series && ` · ${r.series}`}</span>
                     {r.tags.length > 0 && <span class="tags">{r.tags.map((t) => <button type="button" class="tag" data-tag={t}>#{t}</button>)}</span>}
                     {byVideo.size > 0 && (
@@ -305,6 +309,7 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
     )}
 
     </main>
+    <Fragment set:html={bottomNav('video')} />
   </body>
 </html>
 
@@ -352,14 +357,28 @@ const cellTitle = (b: PlatformStat) => [b.likes != null ? `лайков ${n(b.li
       }
       countEl.textContent = `Показано ${shown} из ${rows.length} · просмотров ${fmt.format(views)}`;
     };
-    form.addEventListener('input', apply);
+    // состояние фильтров живёт в адресе: ссылку на отфильтрованный список можно отправить, из скетча возвращаешься туда же
+    const FIELDS = ['q', 'where', 'tag', 'series', 'year', 'kind', 'sort'];
+    const params = new URLSearchParams(location.search);
+    for (const name of FIELDS) {
+      const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+      if (el && params.has(name)) el.value = params.get(name) ?? '';
+    }
+    const remember = () => {
+      const next = new URLSearchParams();
+      for (const name of FIELDS) { const v = val(name); if (v && !(name === 'sort' && v === 'views:desc')) next.set(name, v); }
+      const s = next.toString();
+      history.replaceState(null, '', `${location.pathname}${s ? `?${s}` : ''}${location.hash}`);
+    };
+    form.addEventListener('input', () => { apply(); remember(); });
     form.addEventListener('submit', (e) => { e.preventDefault(); apply(); }); // Enter в поиске — фильтр, а не перезагрузка страницы
-    form.addEventListener('reset', () => setTimeout(apply));
+    form.addEventListener('reset', () => setTimeout(() => { apply(); remember(); }));
     tbody.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button.tag');
       if (!b) return;
       (form.elements.namedItem('tag') as HTMLSelectElement).value = b.dataset.tag ?? '';
       apply();
+      remember();
       form.scrollIntoView({ block: 'nearest' });
     });
     apply();
