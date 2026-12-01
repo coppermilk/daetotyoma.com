@@ -6,6 +6,7 @@ import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPa
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { BUILD } from "./build-info.mjs";
+import { handleAutopost } from "./autopost.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
@@ -1099,6 +1100,12 @@ export default {
       })();
       ctx.waitUntil(work);
       return json({ ok: true, message: await work });
+    }
+    // Автопостинг, этап 1 (№374): очередь и копия ролика с Google Диска в R2 — только с паролем админки (autopost.mjs)
+    if (head === "autopost") {
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
+      return handleAutopost(env, request, tail, ctx, json);
     }
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${SITE_URL}/`, 302);

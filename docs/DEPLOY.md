@@ -60,9 +60,15 @@
   четыре (go 1 + social 3).
 - Переменные из `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`,
   `TELEGRAM_PAGES`. Секреты: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `PINTEREST_APP_ID`,
-  `PINTEREST_APP_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DEPLOY_HOOK_URL`, `DASHBOARD_PASSWORD`. Канал Telegram, адрес
+  `PINTEREST_APP_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `DEPLOY_HOOK_URL`, `DASHBOARD_PASSWORD`, `GOOGLE_PICKER_KEY` (выбор ролика с Диска в «Автопостинге»). Канал Telegram, адрес
   сайта и воркера, домен ссылок — из `data/links.json`. Фиды открыты по решению Тёмы, закрывающего секрета у них нет. Регистрация
   приложений — `workers/social/README.md`.
+- **Автопостинг** (этап 1, №374): binding R2 `AUTOPOST` → бакет `daetotyoma-autopost` — временная копия ролика до публикации. Бакет
+  создаётся один раз до деплоя воркера с этой привязкой: `npx wrangler r2 bucket create daetotyoma-autopost` (иначе деплой social упадёт).
+  Публичного адреса у бакета пока нет — он нужен Meta на этапе 2. Ключ Picker: Google Cloud Console → проект клиента `YOUTUBE_CLIENT_ID` →
+  включить Google Picker API и Google Drive API → «Credentials» → «Create credentials» → «API key», ограничения — HTTP referrer
+  `https://daetotyoma.com/*` и API Google Picker; в том же клиенте OAuth — источник JavaScript `https://daetotyoma.com`; ключ —
+  `npx wrangler secret put GOOGLE_PICKER_KEY` в `workers/social`. Откат: убрать блок `[[r2_buckets]]` и передеплоить; очередь в KV не мешает.
 
 ## DNS (всё с включённым Proxy)
 
