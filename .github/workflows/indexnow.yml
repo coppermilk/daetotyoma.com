@@ -1,0 +1,19 @@
+# IndexNow (№377): после пуша в main ждёт, пока Cloudflare Pages выложит этот коммит (/version.json), и сообщает
+# поисковикам протокола IndexNow адреса из карты сайта. Код ответа — в логе job. Секретов нет: ключ публичный (public/<ключ>.txt).
+name: IndexNow
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/indexnow.mjs --commit "$GITHUB_SHA"

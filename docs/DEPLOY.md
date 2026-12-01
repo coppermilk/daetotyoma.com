@@ -116,6 +116,11 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 3. Ссылка на `daetotyoma.com` в био TikTok, Instagram, YouTube, в описании канала Telegram и в профиле Letterboxd — главный
    сигнал для брендового запроса; на сайте профили уже стоят в `sameAs`.
 
+4. IndexNow (Bing, Yandex и другие поисковики протокола; Google его не читает): после каждого пуша в `main` GitHub Actions
+   (`.github/workflows/indexnow.yml` → `scripts/indexnow.mjs`) ждёт, пока `/version.json` покажет этот коммит, и отправляет на
+   `api.indexnow.org` все адреса из карты сайта; код ответа (200 или 202 — принято) — в логе job «IndexNow». Ключ публичный по
+   протоколу — файл `public/<ключ>.txt`, тот же ключ — `INDEXNOW_KEY` в скрипте; секретов нет. Руками: `node scripts/indexnow.mjs --dry-run`.
+
 Разметка на стороне сайта готова: `WebSite` и `Person` с `alternateName` («da_eto_tyoma», «daetotyoma», «Да это Тёма»),
 `ProfilePage` на главной, брендовый `<title>` главной, canonical, `robots.txt` и карта сайта (`src/lib/seo.ts`, `BaseLayout`).
 
