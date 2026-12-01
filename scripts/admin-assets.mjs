@@ -38,14 +38,12 @@ export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.m
 export const SURFACES = ["bg", "panel", "panel2", "col", "field"];
 /** Цвета текста и состояний: норма, приглушённый, акцент, «норма», «горит», предупреждение, справка. */
 export const TEXTS = ["text", "mute", "accent", "ok", "bad", "warn", "info"];
-/** Пары [что, на чём, порог]: текст 4,5:1; рамки полей и кнопок, значки управления — 3:1; текст главной кнопки — на её заливке
- *  (--accent-f и наведение --accent-f2), сама заливка отличима от каждого фона на 3:1. */
+/** Пары [что, на чём, порог]: текст 4,5:1; рамки полей и кнопок, значки управления — 3:1; текст главной кнопки — на акценте. */
 export function pairs() {
   return [
     ...TEXTS.flatMap((t) => SURFACES.map((s) => [t, s, 4.5])),
     ...SURFACES.map((s) => ["ctl", s, 3]),
-    ["on-accent", "accent-f", 4.5], ["on-accent", "accent-f2", 4.5],
-    ...SURFACES.map((s) => ["accent-f", s, 3]),
+    ["on-accent", "accent", 4.5], ["on-accent", "accent2", 4.5],
   ];
 }
 /** Нарушения контраста: [{ fg, bg, ratio, need }]; пустой список — всё проходит. */

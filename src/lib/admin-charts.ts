@@ -11,10 +11,10 @@ import type { SketchRow } from './admin';
 // Только сети с просмотрами: Pinterest в графиках «Роликов» не участвует (в склейку не идёт, src/lib/shorts.ts)
 export const PLATFORM_COLORS: Partial<Record<Platform, string>> = { tiktok: '#39c5cf', youtube: '#ff7b72', instagram: '#d2a8ff' };
 const C = {
-  good: '#39ff88', bad: '#ff4d4d',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
+  good: '#39ff88', bad: '#ff5a36',                   // выше / ниже цели (плюс подписи со знаком — не только цвет)
   base: '#6b72b0', grid: '#23264a', track: '#343868', surface: '#0f1022',
   text: '#eceeff', muted: '#9096c4',
-  accent: '#a3a0ff', grey1: '#9096c4', grey2: '#6b72b0', // акцент текущего года и приглушённые прошлые
+  accent: '#ff3d9a', grey1: '#9096c4', grey2: '#6b72b0', // акцент текущего года и приглушённые прошлые
 };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt = (n: number) => new Intl.NumberFormat('ru-RU').format(Math.round(n));

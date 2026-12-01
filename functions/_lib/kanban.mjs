@@ -297,14 +297,12 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   // поиск по доске: слова, #номер, @роль; без скриптов — обычная форма GET, режим, фильтры исполнителя и отдела остаются
   const found = k.q ? k.columns.reduce((s, c) => s + c.total, 0) : 0;
   const search = `<form class="kb-search" method="get" action="${viewHref("board")}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="поиск: слова, #номер, @роль" aria-label="Поиск по доске: слова, номер заметки, роль">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}<button type="submit" class="kb-btn">найти</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ сбросить</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">по «${esc(k.q)}»: на доске ${found} ${found % 10 === 1 && found % 100 !== 11 ? "задача" : [2, 3, 4].includes(found % 10) && ![12, 13, 14].includes(found % 100) ? "задачи" : "задач"}${k.also.length ? `, ещё ${k.also.length} — <a href="#kb-also">в ответах, заметках и архиве</a>` : ""}</p>` : ""}`;
-  // Полоса состояния — одна строка вместо пяти: плашка «ждут тебя» (главное), счётчики колонок — они же фильтры (нажатие
+  // Полоса состояния — одна строка вместо пяти: неоновая плашка «ждут тебя» (главное), счётчики колонок — они же фильтры (нажатие
   // оставляет одну колонку, повторное возвращает все), срочные, просроченные и запланированные; подсказки клавиш — под «?»
   // (окно клавиш admin.js берёт строки из data-keys).
   const mine = k.mine, inMe = k.scope === "me" && !k.who && !k.dept;
   const mineText = mine.count ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · ≈ ${fmtMin(mine.minutes)}` : ""}` : "Тебе сейчас ничего не нужно делать ✓";
-  // срочное среди ждущих — плашка красная (красное значит «горит»), иначе цвет действия; пусто — зелёная
-  const tone = !mine.count ? " none" : mine.urgent ? " hot" : "";
-  const plaque = inMe ? `<p class="kb-me${tone}" role="status">${mineText}</p>` : `<a class="kb-f kb-me${tone}" href="${link({ who: "", dept: "", scope: "me", col: "" })}" title="Показать только то, что ждёт тебя">${mineText}</a>`;
+  const plaque = inMe ? `<p class="kb-me${mine.count ? "" : " none"}" role="status">${mineText}</p>` : `<a class="kb-f kb-me${mine.count ? "" : " none"}" href="${link({ who: "", dept: "", scope: "me", col: "" })}" title="Показать только то, что ждёт тебя">${mineText}</a>`;
   const mineFacts = inMe ? `${mine.minutes && mine.unestimated ? `<span class="muted">у ${mine.unestimated} оценки нет</span>` : ""}${mine.urgent ? `<span>срочных: <span class="pr">${mine.urgent}</span></span>` : ""}${mine.overdue ? `<span class="bad">просрочено ${mine.overdue}</span>` : ""}${mine.review ? `<span>на ревью ${mine.review} <span class="muted">(сданы, ждут приёмки)</span></span>` : ""}` : "";
   const colCount = (col) => { const cur = k.col === col.id; return `<a class="kb-f kb-n${cur ? " cur" : ""}" href="${link({ col: cur ? "" : col.id })}" title="${cur ? "Показать все колонки" : `Показать только колонку «${esc(col.name)}»`}"${cur ? ' aria-current="true"' : ""}><b>${col.total}</b> ${esc(col.name.toLowerCase())}</a>`; };
   const boardFacts = inMe ? "" : `<span>срочных: <span class="pr">${k.urgent}</span></span>${k.counts.overdue ? `<span class="bad">просрочено ${k.counts.overdue}</span>` : ""}`;
@@ -357,7 +355,7 @@ export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = 
     hints: TASK_HINTS, types: Object.entries(TYPE_NAMES).map(([value, text]) => ({ value: value === "task" ? "" : value, text })), tagLimit: LIMITS.admin.tags,
   };
 }
-const PRIORITY_COLORS = { 1: "#ff4d4d", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // те же --bad, --warn, --mute и --ctl, что в admin.css
+const PRIORITY_COLORS = { 1: "#ff5a36", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // те же --bad, --warn, --mute и --ctl, что в admin.css
 
 /** Правила плана задачи для подсказок формы — те же числа, что проверяет воркер go (workers/go/src/board.mjs: MAX_DUE_DAYS, оценка,
  *  длины полей); источник правды — воркер, здесь — чтобы нарушение было видно словами у поля до отправки (тест держит их равными). */

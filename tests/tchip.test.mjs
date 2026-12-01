@@ -40,7 +40,7 @@ test('цвет: отделы из Fragment, админ и CEO — одна чё�
   assert.deepEqual(DEPT_TONES, { hq: '#c9d1e0', revenue: '#ffc933', audience: '#e66bff', content: '#5b8cff', site: '#2fd0ff' });
   for (const d of DEPARTMENTS) assert.ok(DEPT_TONES[d.id], `у отдела ${d.id} есть цвет`);
   assert.equal(new Set(Object.values(DEPT_TONES)).size, 5, 'цвета отделов разные');
-  for (const c of Object.values(DEPT_TONES)) assert.ok(!['#39ff88', '#ff4d4d', '#a3a0ff', '#5b54f0'].includes(c), 'зелёный, красный и индиго (акцент) — не цвета людей');
+  for (const c of Object.values(DEPT_TONES)) assert.ok(!['#39ff88', '#ff5a36', '#ff3d9a'].includes(c), 'зелёный, красно-оранжевый и розовый (акцент) — не цвета людей');
   const ceo = STAFF.find((r) => r.kind === 'ceo');
   assert.ok(isTop(ADMIN) && isTop(ceo) && !isTop(STAFF.find((r) => r.kind === 'lead')), 'верх штата: админ и CEO');
   assert.deepEqual([look(ADMIN).top, look(ADMIN).color, look(ceo).top, look(ceo).color], [true, TOP_LETTER, true, TOP_LETTER], 'у админа и CEO одинаково');
