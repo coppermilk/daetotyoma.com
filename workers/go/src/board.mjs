@@ -10,6 +10,7 @@ import { wakeAfter, wakeAfterRun } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
+import { stopNow, STOP_REPLY } from "./limit.mjs";
 import { handleAsk } from "./ask.mjs";
 
 export const BOARD_SCHEMA = [
@@ -535,6 +536,9 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
   if (parts[2] === "catchup" && parts.length === 3) {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     const role = String(url.searchParams.get("role") || "").trim().toLowerCase();
+    // стоп запусков (limit.mjs): роль, пришедшая сама (mark=1 — её первый вызов запуска), получает короткий отказ и заканчивает,
+    // не тратя ходов; Тёма смотрит catchup любой роли и во время стопа
+    if (url.searchParams.get("mark") === "1" && (await stopNow(env))) return json({ error: STOP_REPLY, stopped: true }, 423);
     const r = role ? await catchup(env, role, { mark: url.searchParams.get("mark") === "1" }) : null;
     return r ? json(r) : json({ error: "Нет такой роли" }, 404);
   }

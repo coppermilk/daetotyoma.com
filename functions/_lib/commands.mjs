@@ -65,6 +65,15 @@ export function context(env, request, extra = {}) {
 }
 
 const text = (s) => String(s ?? "").trim();
+/** «ГГГГ-ММ-ДДTЧЧ:ММ» из поля datetime-local — время по Вене → ISO с зоной; остальное (ISO с зоной, пусто) — как есть. */
+export function viennaIso(v) {
+  const m = String(v ?? "").trim().match(/^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)$/);
+  if (!m) return v;
+  const asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Vienna", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(asUtc).map((p) => [p.type, p.value]));
+  const offset = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - asUtc; // смещение Вены в этот момент
+  return new Date(asUtc - offset).toISOString();
+}
 // Письма на почту сайта — главная цель воронки: их считает апплет IFTTT (вид mail-in во входящих воркера go, №184)
 const MAIL_KIND = "mail-in";
 /** Письма за days дней из истории вида mail-in (новые сверху): сколько и с каких доменов; counted_since — самое старое в истории. */
@@ -908,6 +917,28 @@ export const COMMANDS = [
       return null;
     },
     summary: (d) => `${d.role.name}: ${d.role.state}${d.token ? ", токен выдан" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
+  },
+  {
+    name: "team_limit", title: "Стоп запусков по лимиту плана", scope: "admin",
+    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): процент израсходованного лимита плана Claude — окно 5 часов (five_hour) и неделя (seven_day) — со временем сброса (five_hour_resets, seven_day_resets: ISO-время или «ГГГГ-ММ-ДДTЧЧ:ММ» по Вене; цифры — из /usage в Claude Code) и флаг stop_all («отключить всех»). При ≥75 % хотя бы одного окна или stop_all будильник никого не будит, роль, пришедшая сама, получает в catchup короткий отказ, Тёме — одна задача со временем сброса; окно сбросилось — работа продолжается сама. Пустой процент — окно убрано. Без параметров — только показать.",
+    input: { type: "object", properties: {
+      five_hour: { type: ["number", "string"], description: "% окна 5 часов, 0–100; пусто — убрать" },
+      five_hour_resets: { type: "string", description: "когда окно 5 часов сбросится" },
+      seven_day: { type: ["number", "string"], description: "% недельного окна, 0–100; пусто — убрать" },
+      seven_day_resets: { type: "string", description: "когда недельное окно сбросится" },
+      stop_all: { type: "boolean", description: "отключить всех до снятия" },
+    } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Стоп запусков ставит только Тёма");
+      const keys = ["five_hour", "five_hour_resets", "seven_day", "seven_day_resets", "stop_all"];
+      const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, /_resets$/.test(k) ? viennaIso(input[k]) : input[k]]));
+      const r = Object.keys(body).length
+        ? await ctx.callGo("/api/limit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, by: ctx.role.name || "admin" }) })
+        : await ctx.callGo("/api/limit");
+      if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/limit: дождитесь деплоя воркера");
+      return fromGo(r);
+    },
+    summary: (d) => (d.stop ? `запуски стоят (${d.stop.reason === "all" ? "отключены все" : d.stop.reason === "five_hour" ? "окно 5 часов" : "недельное окно"}${d.stop.resets_at ? `, до ${new Date(d.stop.resets_at).toISOString()}` : ""})${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}` : `запуски идут (порог ${d.stop_pct} %)`),
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin",

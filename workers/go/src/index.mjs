@@ -29,6 +29,7 @@ import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleWake, sweep } from "./wake.mjs";
+import { handleLimit } from "./limit.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
@@ -738,6 +739,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "board") return handleBoard(request, env, url, parts, ctx);
   // Будильник ролей: GET /api/wake (настройка и журнал), POST /api/wake/<роль> (проверка подключения) — wake.mjs
   if (parts[1] === "wake") return handleWake(request, env, url, parts);
+  // Стоп запусков по лимиту плана: GET /api/limit (состояние), POST /api/limit (ввод Тёмы; Pages пускает только владельца) — limit.mjs
+  if (parts[1] === "limit" && parts.length === 2) return handleLimit(request, env, json);
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
