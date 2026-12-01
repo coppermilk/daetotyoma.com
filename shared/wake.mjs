@@ -80,6 +80,60 @@ export const fireUrl = (trig) => `https://api.anthropic.com/v1/claude_code/routi
 /** Страница задачи в Claude Code: здесь правят промпт, выпускают токен запуска и включают-выключают её. */
 export const routinePage = (trig) => `https://claude.ai/code/routines/${trig}`;
 /** Имя секрета воркера go с токенами запуска всех ролей: один JSON-файл {"id роли": "токен"} (образец — wake-tokens.example.json). */
+// ---------- расписание и модель роли из карточки (просьба Тёмы №271, задача №339) ----------
+// Расписание рутин ведёт сайт: у рутины в claude.ai остаётся только API-триггер, а обход воркера go (крон каждые 15 минут) будит роль
+// событием «schedule» по строке cron в её карточке. Время — Вена. Минута — одна из 0, 15, 30, 45 (шаг обхода), поэтому плановых
+// запусков не больше одного в час: потолок платформы — 30 в час на рутину. Часы и дни недели — *, число, диапазон a-b, шаг */n или a-b/n,
+// список через запятую; день месяца и месяц — только *.
+
+export const WAKE_STEP_MIN = 15;
+const FIELD = { hour: [0, 23], dow: [0, 7] };
+/** Поле cron (часы или дни недели) → отсортированный список значений; null — не разобралось. */
+function cronField(src, [lo, hi]) {
+  const out = new Set();
+  for (const part of src.split(",")) {
+    const m = part.match(/^(\*|(\d{1,2})(?:-(\d{1,2}))?)(?:\/(\d{1,2}))?$/);
+    if (!m) return null;
+    const a = m[1] === "*" ? lo : Number(m[2]), b = m[1] === "*" ? hi : m[3] !== undefined ? Number(m[3]) : m[4] ? hi : a, step = m[4] ? Number(m[4]) : 1;
+    if (a < lo || b > hi || a > b || step < 1) return null;
+    for (let x = a; x <= b; x += step) out.add(x);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+/** Строка cron из карточки → { cron, minute, hours, days } или { error }. Пусто — { cron: null }: расписания нет, роль будят только события. */
+export function parseWakeCron(input) {
+  const cron = String(input ?? "").trim().replace(/\s+/g, " ");
+  if (!cron) return { cron: null };
+  const f = cron.split(" ");
+  const how = "Расписание — cron по Вене из пяти полей «минута час * * дни», например «0 9,15 * * 1-5»";
+  if (f.length !== 5) return { error: how };
+  const minute = /^\d{1,2}$/.test(f[0]) ? Number(f[0]) : NaN;
+  if (!(minute % WAKE_STEP_MIN === 0 && minute < 60)) return { error: `Минута — одно число из 0, 15, 30, 45: обход будильника идёт раз в ${WAKE_STEP_MIN} минут, плановый запуск — не чаще раза в час` };
+  if (f[2] !== "*" || f[3] !== "*") return { error: "День месяца и месяц — только *: расписание повторяется по часам и дням недели" };
+  const hours = cronField(f[1], FIELD.hour), days = cronField(f[4], FIELD.dow);
+  if (!hours) return { error: "Часы — 0–23: *, число, диапазон 9-18, шаг */2 или список 9,13,17" };
+  if (!days) return { error: "Дни недели — 0–7 (0 и 7 — воскресенье): *, 1-5 или список 1,3,5" };
+  return { cron, minute, hours, days: [...new Set(days.map((d) => d % 7))] };
+}
+const viennaParts = (ms) => Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Vienna", hourCycle: "h23", hour: "2-digit", minute: "2-digit", weekday: "short" })
+  .formatToParts(ms).map((p) => [p.type, p.value]));
+const DOW = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+/** Наступил ли плановый запуск: окно обхода (WAKE_STEP_MIN минут по Вене), в которое попало now, совпадает с расписанием. */
+export function cronDue(input, now) {
+  const p = typeof input === "string" || input == null ? parseWakeCron(input) : input;
+  if (!p.cron || p.error) return false;
+  const v = viennaParts(now);
+  return Math.floor(Number(v.minute) / WAKE_STEP_MIN) * WAKE_STEP_MIN === p.minute && p.hours.includes(Number(v.hour)) && p.days.includes(DOW[v.weekday]);
+}
+/** Модель роли — так, как она названа в селекторе рутины (решение — в карточке, щелчок в claude.ai делает Тёма: API рутин модель не меняет). */
+export const MODEL_MAX = 40;
+export function parseModel(input) {
+  const model = String(input ?? "").trim().replace(/\s+/g, " ");
+  if (!model) return { model: null };
+  if ([...model].length > MODEL_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} .()\[\]_-]*$/u.test(model)) return { error: `Модель — название из селектора рутины, до ${MODEL_MAX} знаков: буквы, цифры, пробел, точка, дефис` };
+  return { model };
+}
+
 export const TOKENS_VAR = "WAKE_TOKENS";
 /** Разбор файла токенов (значение секрета WAKE_TOKENS) → { present, error, tokens: Map(id роли → токен), bad: [id или ключи не того вида] }.
  *  Пустые значения пропускаются (строка роли заведена, токена ещё нет). Сами токены наружу не выводятся нигде, кроме Map для запуска. */
@@ -132,10 +186,11 @@ export const EVENT_NAMES = {
   waiting_review: "сдана и ждёт приёмки больше суток", stuck: "в работе без движения больше недели", deferred: "накопились события, пока ты не отвечал на сигнал",
   hire_check: "14 дней после найма: проверь МЕТРИКУ обоснования",
   queue: "в твоей очереди есть задача в работу — продолжай с неё (запуск без простоя)",
+  schedule: "плановый запуск по расписанию из карточки роли",
   ask: "вопрос на лету: спросивший ждёт ответа в своём запуске — ответь первым и коротко, ответом в тред (board_post parent=#id)",
 };
 // чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
-export const RANK = ["manual", "ask", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "hire_check", "queue", "deferred"];
+export const RANK = ["manual", "ask", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "hire_check", "queue", "schedule", "deferred"];
 export const rank = (e) => { const i = RANK.indexOf(e); return i < 0 ? RANK.length : i; };
 
 

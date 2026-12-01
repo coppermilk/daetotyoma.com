@@ -44,6 +44,7 @@ export function wakeRows({ roles = [], wake = null }) {
       id: r.id, name: r.name, dept: r.dept || null, dept_name: r.dept_name || null, state: r.state, hired: isHired(r), has_token: !!r.has_token,
       routine: trig, routine_source: rf.source, routine_card: r.routine || null, routine_url: trig ? routinePage(trig) : null, env: envName(r.id), token_secret: TOKENS_VAR, token_key: r.id, file_error: fileError,
       token: tk ? { shape: tk.shape } : null, fire: lf, seen_at: r.last_seen_at || null, lamps,
+      wake_cron: r.wake_cron || null, model: r.model || null, model_waits: !!r.model_waits,
     };
     row.ready = row.hired && row.has_token && Object.values(lamps).every((v) => v === "ok");
     row.next = nextStep(row);
@@ -70,7 +71,7 @@ function steps(row) {
   return `<ol>
 <li><b>Токен роли для сайта.</b> Выше в этой карточке: «выдать токен» или «новый токен» — сайт покажет токен один раз и готовый промпт. «Новый токен» не нажимать дважды: второй гасит первый.</li>
 <li><b>Окружение <code>${esc(row.env)}</code></b> (Claude Code → выбор окружения → шестерёнка): доступ в сеть — добавить <code>daetotyoma.com</code>; сетевой секрет для daetotyoma.com — заголовок Authorization, тип Bearer, значение — токен роли из шага 1 (только токен, без слова Bearer).</li>
-<li><b>Рутина:</b> ${link} → Edit: вставить промпт из шага 1 и вписать зону, метрику и расписание; в триггерах оставить или добавить API (расписание, если оно есть, можно оставить) → «Generate token». Токен запуска виден один раз — скопируйте его сразу. Если рутину завели заново, её новый адрес (ссылка или <code>trig_…</code>) вписывается в поле «Адрес рутины» выше.</li>
+<li><b>Рутина:</b> ${link} → Edit: вставить промпт из шага 1 и вписать зону, метрику и расписание; в триггерах оставить или добавить API (расписание задаётся ниже, в поле «Расписание»: Schedule-триггер у рутины тогда убрать, иначе запуск двойной) → «Generate token». Токен запуска виден один раз — скопируйте его сразу. Если рутину завели заново, её новый адрес (ссылка или <code>trig_…</code>) вписывается в поле «Адрес рутины» выше.</li>
 <li><b>Файл токенов воркера go</b> (Cloudflare → Workers → daetotyoma-go → Settings → Variables and secrets, секрет <code>${esc(row.token_secret)}</code>): в JSON-объект дописать строку <code>"${esc(row.token_key)}": "токен запуска из шага 3"</code> → Deploy. Образец файла — <code>wake-tokens.example.json</code> в репозитории, проверка — <code>npm run wake:tokens</code>. Адрес запуска вписывать не надо: он берётся из поля «Адрес рутины».</li>
 <li><b>Проверка:</b> открыть эту карточку снова и нажать «Проверить пуск». Лампочки «токен запуска» и «пуск» позеленеют; «вход на сайт» — когда роль первый раз выполнится и зайдёт по своему токену.</li>
 </ol>`;
@@ -86,6 +87,19 @@ function addressForm({ row, base }) {
 <p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-btn" type="submit">Сохранить адрес</button></div>
 <small class="muted">Ссылка на страницу рутины (claude.ai/code/routines/…) или её id <code>trig_…</code>.${back}</small>
 </form>`;
+}
+
+/** Расписание и модель роли (команда team_wake): форма Тёмы в карточке; руководители и ceo меняют то же через MCP у своих подчинённых.
+ *  Пока модель не выставлена в рутине — пометка «ждёт Тёму» и кнопка «Модель выставлена». */
+function planForm({ row, base }) {
+  const waits = row.model_waits ? `<p class="wk-wait" role="status"><b>Ждёт Тёму:</b> выставить в рутине модель «${esc(row.model)}»${row.routine_url ? ` — <a href="${esc(row.routine_url)}" target="_blank" rel="noopener noreferrer">открыть рутину ${ARROW}</a>` : ""}, затем нажать «Модель выставлена».</p>
+<form method="post" action="${esc(base)}/wake/${esc(row.id)}/plan" data-og><input type="hidden" name="model_ok" value="1"><button class="kb-btn" type="submit">Модель выставлена</button></form>` : "";
+  return `<form method="post" action="${esc(base)}/wake/${esc(row.id)}/plan" data-og class="wk-addr wk-plan">
+<label class="kb-fld"><span>Расписание <small>(cron по Вене)</small></span><input name="cron" value="${esc(row.wake_cron || "")}" placeholder="0 9,15 * * 1-5" maxlength="80" autocomplete="off" spellcheck="false" aria-label="Расписание, cron по Вене"></label>
+<label class="kb-fld"><span>Модель <small>(как в селекторе рутины)</small></span><input name="model" value="${esc(row.model || "")}" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Модель роли"></label>
+<p class="kb-err" role="alert"></p><div class="kb-mbtns"><button class="kb-btn" type="submit">Сохранить расписание и модель</button></div>
+<small class="muted">«минута час * * дни»: минута 0, 15, 30 или 45, не чаще раза в час; пусто — роль будят только события доски. Плановый запуск идёт через те же паузы, потолки и стоп, что все сигналы; Schedule-триггер у рутины тогда убрать. Модель сайт выставить не может — сменили здесь, щелчок в рутине делает Тёма.</small>
+</form>${waits}`;
 }
 
 /** Блок «Подключение» карточки роли. row — строка wakeRows (null — состояние не получено: тогда только ссылка на рутину);
@@ -107,6 +121,7 @@ export function wakeBlock({ row = null, id, base = "/admin/dashboard", dry = fal
 <p class="wk-next">${esc(row.next)}</p>
 <div class="wk-act">${open}${test}</div>
 ${addr}
+${planForm({ row, base })}
 ${dry ? '<p class="muted wk-names">Воркер в сухом режиме (WAKE_DRY_RUN): запуски пишутся в журнал, но не отправляются.</p>' : ""}<p class="wk-names">окружение <code>${esc(row.env)}</code> · файл токенов <code>${esc(row.token_secret)}</code> · строка <code>${esc(row.token_key)}</code>${row.routine ? ` · рутина <code>${esc(row.routine)}</code>` : ""}</p>
 <details class="wk-steps"><summary>Как подключить, по шагам</summary>${steps(row)}</details>
 </div>`;
@@ -120,6 +135,7 @@ export const WAKE_CSS = `
 .wk-act{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}.wk-act form{margin:0}.wk-act a.kb-btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 .wk-names{margin:8px 0 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 .wk-addr{margin:10px 0 0}.wk-addr .kb-fld{display:block}.wk-addr .kb-fld>span small{display:inline;margin:0 0 0 4px;color:var(--mute);font-weight:400}.wk-addr input{width:100%;box-sizing:border-box;font-family:var(--mono,monospace);font-size:13px}.wk-addr .kb-mbtns{margin:6px 0 4px}
+.wk-plan .kb-fld+.kb-fld{margin-top:6px}.wk-wait{margin:8px 0 6px;overflow-wrap:anywhere}
 .wk-steps{margin-top:8px}.wk-steps ol{margin:8px 0 0;padding-left:1.3em}.wk-steps li{margin:6px 0;overflow-wrap:anywhere}
 @media(max-width:600px){.wk-addr input{font-size:16px;min-height:40px}.wk-act a.kb-btn{min-height:40px;padding-top:0;padding-bottom:0}.wk-act .kb-btn{min-height:40px}.wk-steps summary{display:inline-flex;align-items:center;min-height:36px}}
 `;

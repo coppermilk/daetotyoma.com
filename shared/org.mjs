@@ -73,6 +73,17 @@ export function descendants(roles, id) {
   return out;
 }
 
+/** Кто меняет расписание и модель роли (просьба Тёмы №271: «модель можно настраивать и ее будильник прямо в админке, и вниз по
+ *  вертикали каждый руководитель нижнему»): Тёма — у любой роли-агента; ceo и руководитель отдела — у своих прямых подчинённых
+ *  (reports_to), кроме независимой проверки: её, как и паузу ей, настраивает только Тёма. Себе — никто, кроме Тёмы. */
+export function mayTuneWake(actor, target) {
+  if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human" || target.mode === "human") return false;
+  if (actor.kind === "owner") return true;
+  if ((actor.kind !== "ceo" && actor.kind !== "lead") || actor.state !== "active" || actor.id === target.id) return false;
+  return target.kind !== "controller" && target.reports_to === actor.id;
+}
+export const TUNE_DENIED = "Расписание и модель роли меняет Тёма, а ceo и руководитель отдела — у своих прямых подчинённых (кроме независимой проверки)";
+
 /** Если назначить начальником роли id роль boss, получится цикл: boss — это сама роль или кто-то из её подчинённых. */
 export const wouldCycle = (roles, id, boss) => !!id && !!boss && (boss === id || descendants(roles, id).has(boss));
 

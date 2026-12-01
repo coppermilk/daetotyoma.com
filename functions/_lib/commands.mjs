@@ -1087,6 +1087,28 @@ export const COMMANDS = [
     summary: (d) => `${d.role.name}: скиллы — ${d.role.skills.length ? d.role.skills.join(", ") : "не назначены"}`,
   },
   {
+    name: "team_wake", title: "Расписание и модель роли", scope: "write",
+    description: "Расписание будильника и модель роли из её карточки (просьба Тёмы №271). cron — по Вене, пять полей «минута час * * дни», минута 0, 15, 30 или 45 (не чаще раза в час), например «0 9,15 * * 1-5»; пусто — снять: тогда роль будят только события доски. По нему обход воркера go будит роль событием «плановый запуск по расписанию», через те же паузы, потолки и стоп, что все сигналы; Schedule-триггер у рутины в claude.ai тогда не нужен. model — название модели из селектора рутины: API рутин модель не меняет, поэтому сайт сам ставит Тёме задачу на щелчок (одну на роль и модель), а у карточки до его отметки висит «ждёт Тёму» (model_waits). Меняют Тёма — у любой роли-агента, ceo и руководитель отдела — у своих прямых подчинённых, кроме независимой проверки; себе — нет. model_ok=true — отметка Тёмы «модель в рутине выставлена».",
+    input: { type: "object", required: ["id"], properties: {
+      id: { type: "string", description: "id роли" },
+      cron: { type: "string", description: "расписание по Вене: «минута час * * дни», минута 0/15/30/45; пусто — снять" },
+      model: { type: "string", description: "модель из селектора рутины, до 40 знаков; пусто — снять" },
+      model_ok: { type: "boolean", description: "только Тёма: модель в рутине выставлена — снять «ждёт Тёму»" },
+    } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const id = text(input.id).toLowerCase();
+      if (!id) return fail("id — роль, чьё расписание или модель менять");
+      const body = { ...actorBody(ctx) };
+      for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
+      if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
+      if (body.cron === undefined && body.model === undefined && !body.model_ok) return fail("Нечего менять: cron, model или model_ok");
+      const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/wake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}`,
+  },
+  {
     name: "wake", title: "Подключение ролей к будильнику", scope: "admin",
     description: "Только Тёма. Для каждой роли штата: ссылка прямо на её запланированную задачу в Claude Code (routine_url), имя окружения (env), секрет Cloudflare с файлом токенов запуска (token_secret) и строку роли в нём (token_key) и четыре признака подключения lamps: address (адрес запуска), token (токен запуска: есть, нет, не похож на токен платформы, файл токенов не разобран), fire (последний настоящий запуск), mcp (роль входила на сайт по своему токену), плюс next — что делать дальше одной фразой. Токенов в ответе нет и быть не может: токен роли живёт в окружении задачи, токен запуска — секретом воркера go. Адреса задач — shared/wake.mjs.",
     input: { type: "object", properties: { id: { type: "string", description: "id роли: вернуть только её строку (счётчики hired и ready — по всему штату). Так подключение показывает карточка роли в «Штате»" } } },

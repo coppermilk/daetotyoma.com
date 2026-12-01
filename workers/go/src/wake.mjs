@@ -26,7 +26,7 @@
 import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
-import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf } from "../../../shared/wake.mjs";
+import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf, cronDue } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
 
@@ -49,6 +49,9 @@ export const POLICY = {
   runningMs: 5 * 60_000,     // роль ходила по токену недавно — сессия, видимо, ещё идёт
   pickupMs: 30 * 60_000,     // сигнал ушёл, а роль по токену ещё не приходила — второй не шлём (не дольше этого окна)
   perRoleHour: 6, perRoleDay: 40, globalHour: 60, // потолок платформы — 30 и 100: запас на ручные запуски
+  // потолок платформы (/fire: 30 в час на рутину, 100 в час на аккаунт; code.claude.com/docs/en/routines) — держится всегда,
+  // и когда WAKE_NONSTOP снял свои потолки: сверх него платформа всё равно ответит 429
+  platformRoleHour: 30, platformHour: 100,
   waitingReviewMs: DAY,      // сдано и не принято дольше суток
   stuckMs: 7 * DAY,          // в работе без движения дольше недели (то же, что «застряла» в «Команде»)
   repeatMs: 20 * HOUR,       // обход напоминает об одном и том же не чаще раза в сутки
@@ -340,10 +343,13 @@ async function wakeRole(env, role, evs, o) {
       await store.record({ role, event: ask.event, note_id: ask.note ?? null, at: now, state: "inflight", detail: "роль сейчас работает: вопрос покажут в ответе сайта её идущей сессии" });
       return { role, state: "inflight", detail: "роль сейчас работает — вопрос покажут её идущей сессии" };
     }
+    const roleHour = await store.sentSince(role, now - HOUR), allHour = await store.globalSince(now - HOUR);
+    if (roleHour >= POLICY.platformRoleHour) return defer("потолок платформы на рутину в час");
+    if (allHour >= POLICY.platformHour) return defer("потолок платформы на аккаунт в час");
     if (!open) {
-      if ((await store.sentSince(role, now - HOUR)) >= POLICY.perRoleHour) return defer("потолок роли в час");
+      if (roleHour >= POLICY.perRoleHour) return defer("потолок роли в час");
       if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
-      if ((await store.globalSince(now - HOUR)) >= POLICY.globalHour) return defer("общий потолок в час");
+      if (allHour >= POLICY.globalHour) return defer("общий потолок в час");
     }
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
@@ -420,6 +426,19 @@ export function wakeAfterRun(ctx, env, roleId, o = {}) {
   })().catch(() => {}));
 }
 
+/** Плановые запуски по расписанию из карточки роли (wake_cron, Вена): окно обхода совпало с расписанием, роль можно будить, в этом
+ *  окне её ещё не будили по расписанию. Плановый запуск — выбор того, кто ставил расписание, поэтому тихие часы его не держат (urgent);
+ *  пауза между запусками, потолки и стоп по лимиту — как у всех событий (dispatch). */
+export async function scheduleEvents(roles, store, now) {
+  const out = [];
+  for (const r of roles) {
+    if (!r.wake_cron || !canWake(r) || !cronDue(r.wake_cron, now)) continue;
+    if (await store.sentFor(r.id, "schedule", null, now - HOUR + 60_000)) continue;
+    out.push({ role: r.id, event: "schedule", note: null, from: null, urgent: true });
+  }
+  return out;
+}
+
 // ---------- почасовой обход ----------
 
 /** Раз в 15 минут (cron воркера): наступило начало работы, просроченное, сданное без приёмки, застрявшее — и дожим отложенного.
@@ -441,7 +460,7 @@ export async function sweep(env, o = {}) {
       if (t.status === "open" && t.start === today && t.created_at && viennaDate(Date.parse(t.created_at)) < today) found.push({ role: t.assignee, event: "task_started", note: t.id, ...no, urgent });
     }
     found.push(...hireChecks(roles, byId, now)); // через 14 дней после найма агентом — нанявшему проверить МЕТРИКУ (hiring.mjs)
-    const events = [];
+    const events = await scheduleEvents(roles, store, now);
     for (const e of found) {
       // проверку найма шлём один раз за всё её окно, остальное — не чаще раза в сутки
       const since = now - (e.event === "hire_check" ? HIRE_RULES.checkWindowMs : POLICY.repeatMs);

@@ -5,10 +5,10 @@
 // (Тёма под паролем; старые письма роли «почта») помечен human=1, агент не может писать от имени человека или другой роли.
 // Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 
-import { estimateParts, cleanText } from "./board.mjs";
+import { estimateParts, cleanText, createNote } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
-import { parseRoutine } from "../../../shared/wake.mjs";
-import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE } from "../../../shared/org.mjs";
+import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage } from "../../../shared/wake.mjs";
+import { mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
@@ -42,7 +42,11 @@ export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "m
   "skills TEXT", "skills_by TEXT", "skills_at TEXT",
   // бриф роли (решение Тёмы 28.11.2026): зона, метрика, расписание и особые правила роли — текстом; инструкция рутины у всех ролей одна
   // (tokenPrompt v2), своё роль получает в catchup (поле brief). Правит только Тёма; кто и когда — brief_by, brief_at
-  "brief TEXT", "brief_by TEXT", "brief_at TEXT"];
+  "brief TEXT", "brief_by TEXT", "brief_at TEXT",
+  // расписание и модель роли (просьба Тёмы №271, задача №339; правят по дереву — mayTuneWake): wake_cron — cron по Вене, по нему обход
+  // воркера будит роль (wake.mjs → scheduleEvents); model — модель, которую выбрали в карточке, model_ok — модель, которую Тёма
+  // подтвердил выставленной в рутине (API рутин модель не меняет); не совпадают — у карточки «ждёт Тёму»
+  "wake_cron TEXT", "wake_by TEXT", "wake_at TEXT", "model TEXT", "model_ok TEXT", "model_by TEXT", "model_at TEXT"];
 /** Правки данных при смене схемы (migrate, schema.mjs): повторяемые, каждая — только там, где ещё нечего портить.
  *  Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
  *  просто работают; в старых базах колонка trial_until осталась, но не читается.
@@ -99,6 +103,9 @@ const shape = (r) => r && ({
   hired_by: r.hired_by ?? null, hired_at: r.hired_at ?? null, hire_note: r.hire_note ?? null,
   skills: skillsOf(r.skills), skills_by: r.skills_by ?? null, skills_at: r.skills_at ?? null,
   has_brief: !!r.brief, brief_by: r.brief_by ?? null, brief_at: r.brief_at ?? null,
+  wake_cron: r.wake_cron ?? null, wake_by: r.wake_by ?? null, wake_at: r.wake_at ?? null,
+  model: r.model ?? null, model_ok: r.model_ok ?? null, model_by: r.model_by ?? null, model_at: r.model_at ?? null,
+  model_waits: !!r.model && r.model !== (r.model_ok ?? null),
 });
 
 // ---------- бриф роли ----------
@@ -164,6 +171,52 @@ export async function setSkills(env, id, input, actor) {
   const at = iso();
   await env.DB.prepare("UPDATE team_roles SET skills = ?, skills_by = ?, skills_at = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(names), actor?.name || null, at, at, id).run();
   return { status: 200, body: { role: await getRole(env, id) } };
+}
+
+// ---------- расписание и модель роли ----------
+
+/** Задача Тёме на смену модели в рутине: одна на роль и модель (ref), ставит её тот, кто сменил. */
+export const modelRef = (id, model) => `model:${id}:${model}`;
+function ownerModelTask(env, actor, role, model) {
+  const trig = routineFor(role).trig;
+  const where = trig ? `${routinePage(trig)} → Edit → модель «${model}» → Save` : `рутина роли ${role.id} в claude.ai/code/routines → Edit → модель «${model}» → Save`;
+  return createNote(env, {
+    board: "admin", kind: "task", assignee: "admin", level: "week", actor_id: actor.id, estimate: "2 мин", ref: modelRef(role.id, model),
+    text: `Модель роли ${role.name} (${role.id}) → «${model}» (выбрал ${actor.name} в карточке роли). API рутин модель не меняет, нужен щелчок: ${where}. Потом в «Штате» → карточка ${role.id} → «Модель выставлена».`,
+    expect: `В рутине ${role.id} выбрана модель «${model}»; у карточки роли нет пометки «ждёт Тёму»`,
+  }, { ip: "", ua: "", country: null, voter: `agent:${actor.name}` });
+}
+
+/** Расписание и модель роли: { cron, model, model_ok }. cron и model — по дереву (mayTuneWake); model_ok — отметка Тёмы «выставил
+ *  в рутине» (снимает «ждёт Тёму»). Не переданное поле не трогается, пустая строка — снять. */
+export async function setWake(env, id, input, actor, roles) {
+  const target = (roles || []).find((r) => r.id === id) || (await getRole(env, id));
+  if (!target) return bad("Нет такой роли", 404);
+  const tune = input?.cron !== undefined || input?.model !== undefined;
+  if (tune && !mayTuneWake(actor, target)) return { status: 403, body: { error: TUNE_DENIED } };
+  if (input?.model_ok && actor?.kind !== "owner") return { status: 403, body: { error: "«Модель выставлена» отмечает Тёма: щелчок в рутине делает он" } };
+  const sets = [], args = [], at = iso();
+  if (input?.cron !== undefined) {
+    const c = parseWakeCron(input.cron); if (c.error) return bad(c.error);
+    if (c.cron !== (target.wake_cron ?? null)) { sets.push("wake_cron = ?", "wake_by = ?", "wake_at = ?"); args.push(c.cron, actor.name, at); }
+  }
+  let model = target.model ?? null, changed = null;
+  if (input?.model !== undefined) {
+    const m = parseModel(input.model); if (m.error) return bad(m.error);
+    if (m.model !== model) { sets.push("model = ?", "model_by = ?", "model_at = ?"); args.push(m.model, actor.name, at); changed = m.model; }
+    model = m.model;
+  }
+  if (input?.model_ok) { if (!model) return bad("Модель в карточке не выбрана — отмечать нечего"); sets.push("model_ok = ?"); args.push(model); }
+  if (!sets.length) return { status: 200, body: { role: await getRole(env, id) } }; // то же значение второй раз — не ошибка
+  sets.push("updated_at = ?"); args.push(at);
+  await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
+  const out = { role: await getRole(env, id) };
+  // Тёме — задача на щелчок, если модель сменил не он сам и она ещё не выставлена; повтор той же модели — тот же ref, без дубля
+  if (changed && actor.kind !== "owner" && changed !== (target.model_ok ?? null)) {
+    const t = await ownerModelTask(env, actor, target, changed);
+    if (t.status >= 200 && t.status < 300) out.owner_task = { id: t.body.note.id, task_no: t.body.note.task_no ?? null }; else out.owner_task_error = t.body?.error || `ответ ${t.status}`;
+  }
+  return { status: 200, body: out };
 }
 
 // ---------- отделы ----------
@@ -567,6 +620,11 @@ export async function handleTeam(request, env, url, parts) {
   if (action === "skills") {
     if (!mayAssignSkills(actor, target)) return json({ error: target.state === "fired" ? "С ролью расстались: скиллы ей не назначают" : ["owner", "human"].includes(target.kind) ? "Скиллы — для ролей-агентов: владельцу и людям не назначаются" : "Скиллы назначают Тёма и ceo; ceo — руководителям и работникам, себе и независимой проверке — только Тёма" }, 403);
     const r = await setSkills(env, id, body.skills, actor);
+    return json(r.body ?? { error: r.error }, r.status ?? 400);
+  }
+  // Расписание и модель: POST /api/team/<id>/wake { cron?, model?, model_ok?, actor_id } — права по дереву (mayTuneWake), отметка — Тёма
+  if (action === "wake") {
+    const r = await setWake(env, id, body, actor, await listRoles(env));
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
   const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? !!(actor && actor.kind === "owner") : mayPause(actor, target, action);
