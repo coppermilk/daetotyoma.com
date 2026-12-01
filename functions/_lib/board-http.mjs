@@ -18,13 +18,13 @@ import { toolsBody } from "./tools.mjs";
 import { usageBody } from "./usage.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
-import { viewHref } from "./nav.mjs";
+import { viewHref, href } from "./nav.mjs";
 
 const BASE = { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", Vary: "Accept" };
 // Скрипты — только внешним файлом с этого же адреса (public/admin/board.js), запросы — только на этот же адрес
 const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 /** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
-const BACK = { board: viewHref("board"), archive: viewHref("archive") };
+const BACK = { board: viewHref("board"), archive: viewHref("archive"), today: href("today") };
 const HOME_BOARD = viewHref("board");
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
 const VIEW_IDS = ["board", "staff", "time", "access", "tools", "usage", "archive"];
@@ -149,14 +149,16 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     }
     return respond(shell({ title, body, current: which === "staff" ? "team.staff" : "team.board", msg, head }), "html");
   };
-  const outcome = (r, what) => {
+  const outcome = (r, what, undoOf = null) => {
     // Статус ответа: лимит — 429, не ответил сам воркер — 502 (Cloudflare подменяет тело 502 своим «error code: 502», поэтому туда
     // попадает только настоящая недоступность воркера), пауза роли — 423, всё остальное (правила доски и цепочки) — 400 с текстом
     if (!r.ok) return fail(r.error, r.data?.retry_after ? 429 : /паузе/.test(r.error) ? 423 : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error ? 502 : 400);
     const n = r.data.note, link = `${origin}${noteHref(b.base, n)}`;
     // ответ — назад в тред, к самому ответу (своей страницы у ответа нет, #341); задача, поставленная в треде, — тоже к ней в треде
     const page = n.parent_id ? `${b.base}/${n.parent_id}?msg=${encodeURIComponent(r.summary)}#${isReply(n) ? "r" : "n"}${n.id}` : `${noteHref(b.base, n)}?msg=${encodeURIComponent(r.summary)}`;
-    if (fmt === "html") return redirect(backPath ? withMsg(backPath, r.summary) : page);
+    // со страницы «Сегодня» обратимое действие можно отменить: в адресе возврата — что вернуть (status — прежний статус, start — снять «отложено»)
+    const undoWhat = backKey === "today" && undoOf ? undoOf(r) : "", undo = undoWhat ? `&undo=${n.id}:${undoWhat}` : "";
+    if (fmt === "html") return redirect(backPath ? `${withMsg(backPath, r.summary)}${undo}` : page);
     return respond(JSON.stringify({ ok: true, [what]: true, id: n.id, task_no: n.task_no ?? null, url: link, note: n, existing: !!r.data.existing, vote: r.data.vote, from: r.data.from }, null, 1), "json", { status: r.data.code === 201 ? 201 : 200, extra: { Location: link } });
   };
   if (method === "POST" || method === "PUT") {
@@ -284,13 +286,15 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     }
     if (action === "status") {
       const f = await fieldsOf(request);
-      return outcome(await run("board_status", ctx, { id, status: m[3] || f.status || url.searchParams.get("to") }), "status");
+      // отмена: вернуть прежний статус; из «сделано» в «открыта» перехода нет — возвращаем «в работу»
+      const undoStatus = (r) => { const from = r.data?.from, to = r.data?.note?.status; return ["open", "doing", "done"].includes(from) ? `status:${to === "done" && from === "open" ? "doing" : from}` : ""; };
+      return outcome(await run("board_status", ctx, { id, status: m[3] || f.status || url.searchParams.get("to") }), "status", (r) => undoStatus(r) || "");
     }
     if (action === "plan") {
       const f = await fieldsOf(request);
       const input = { id };
       for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate", "type", "parent_no", "related"]) if (f[k] !== undefined) input[k] = String(f[k]);
-      return outcome(await run("board_plan", ctx, input), "planned");
+      return outcome(await run("board_plan", ctx, input), "planned", input.start ? () => "start" : null);
     }
     return outcome(await run("board_vote", ctx, { id, dir: action === "up" ? "up" : action === "down" ? "down" : "none" }), "voted");
   }

@@ -4,6 +4,7 @@
 // MCP-инструмент — два представления одной команды: роутер functions/admin/[[path]].js превращает маршрут в команду и отдаёт
 // результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
 // тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
+import { FEED_NETWORKS } from "../../shared/networks.mjs";
 import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS, promptCheck, rulesHash, transportOf } from "./team.mjs";
@@ -108,6 +109,8 @@ export function noteRef(input = {}) {
   if (Number.isInteger(id) && id > 0) return { path: String(id), label: `#${id}` };
   return null;
 }
+/** Статусы задачи словами — для итогов команд (сообщение после действия читает человек). */
+const STATUS_WORDS = { open: "открыта", doing: "в работе", done: "сделана", approved: "принята", rejected: "возвращена" };
 /** Как показать заметку в итогах команд: задача — №N, остальное — #id. */
 export const noteLabel = (n) => (n?.task_no ? `№${n.task_no}` : `#${n?.id}`);
 async function boardAction(ctx, input, action, body) {
@@ -153,7 +156,7 @@ export function growthOf(history, days = 7, field = "n") {
   const base = [...pts].reverse().find((h) => h.d <= cutoff);
   return base ? last[field] - base[field] : null;
 }
-export const NET_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", pinterest: "Pinterest", telegram: "Telegram" };
+export const NET_NAMES = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // сети с лентой — справочник shared/networks.mjs
 const GROWTH_DAYS = [7, 30, 90];
 
 // Последний коммит ветки деплоя на GitHub: публичные репозитории — без токена, приватные (сайт) — с секретом GITHUB_TOKEN
@@ -887,7 +890,7 @@ export const COMMANDS = [
       if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
       return boardAction(ctx, input, "status", { status: input.status });
     },
-    summary: (d) => `${noteLabel(d.note)}: ${d.from} → ${d.note.status}`,
+    summary: (d) => `${noteLabel(d.note)}: ${STATUS_WORDS[d.from] || d.from} → ${STATUS_WORDS[d.note.status] || d.note.status}`,
   },
   {
     name: "board_plan", title: "Срок и ожидание задачи", scope: "write",

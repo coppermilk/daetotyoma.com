@@ -3,10 +3,11 @@
 // файл — R2 (привязка AUTOPOST, `wrangler.toml`), после публикации или отмены он удаляется. Входы воркера — только под паролем
 // админки (dashGate в index.mjs): GET /autopost/queue.json, POST /autopost/add, POST /autopost/cancel. Админка и MCP ходят сюда
 // через команды реестра autopost_queue, autopost_add, autopost_cancel (functions/_lib/commands.mjs).
+import { PUBLISH_IDS } from "../../../shared/networks.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
-export const AUTOPOST_NETWORKS = ["youtube", "instagram", "facebook", "threads", "tiktok", "pinterest", "x", "snapchat"];
+export const AUTOPOST_NETWORKS = PUBLISH_IDS; // сети очереди — из справочника сетей (shared/networks.mjs)
 export const AUTOPOST_STATUSES = ["copying", "ready", "error", "cancelled"];
 export const MAX_QUEUE = 200; // записей в очереди с отменёнными и ошибками; старые закрытые уходят первыми
 export const MAX_CAPTION = 2200; // подпись: предел Instagram, самый строгий из длинных

@@ -5,6 +5,7 @@
 import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy, tokenDates } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
+import { FEED_NETWORKS } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
 import { handleAutopost } from "./autopost.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
@@ -769,7 +770,7 @@ const adapters = {
   youtube: { authorizeUrl: ytAuthorizeUrl, exchange: ytExchange, refresh: ytRefreshIfNeeded, feed: (t, env) => ytFeed(env, t), owner: (t) => t.channel_id, scopeOk: (t) => YT_SCOPES.every((s) => t.scope.includes(s)) },
 };
 const feedCount = (feed) => feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
-const PLATFORM_NAME = { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest", youtube: "YouTube", telegram: "Telegram" };
+const PLATFORM_NAME = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // справочник сетей — shared/networks.mjs
 const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — без входа: публичная веб-версия канала
 
 // ---------- Telegram: публичный канал, без ключей и входа (t.me/s/<канал>; канал — из data/links.json через shared/site.mjs) ----------

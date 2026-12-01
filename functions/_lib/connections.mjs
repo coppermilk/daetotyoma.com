@@ -2,6 +2,7 @@
 // подключено ли, последняя удачная синхронизация, когда войти заново; сломалось — красным. Представление команды connections реестра
 // (functions/_lib/commands.mjs), правило состояний — shared/connections.mjs. Задачу Тёме ставит крон воркера go, не эта страница.
 import { esc, plain, when, page, ARROW } from "./html.mjs";
+import { NETWORK, capabilities } from "../../shared/networks.mjs";
 import { pageHead, jsonLink, st, alertBox } from "./components.mjs";
 
 const STATE = {
@@ -25,12 +26,13 @@ function row(r) {
   const sync = r.state === "planned" ? "—" : r.last_ok_at ? when(r.last_ok_at) : '<span class="down">нет в журнале</span>';
   // на телефоне (≤600) две колонки: синхронизация и срок входа — строкой под состоянием
   const phone = r.state === "planned" ? "" : `<div class="muted m-only">синхронизация: ${sync} · войти до: ${r.relogin_by ? day(r.relogin_by) : deadline(r)}</div>`;
-  return `<tr><td><b>${esc(r.name)}</b></td><td>${st(label, tone)}${why}${warn}${phone}${enter}</td><td class="m-hide">${sync}</td><td class="m-hide">${deadline(r)}</td></tr>`;
+  const can = NETWORK[r.id] ? capabilities(NETWORK[r.id]).join(", ") : "";
+  return `<tr><td><b>${esc(r.name)}</b>${can ? `<div class="muted">${esc(can)}</div>` : ""}</td><td>${st(label, tone)}${why}${warn}${phone}${enter}</td><td class="m-hide">${sync}</td><td class="m-hide">${deadline(r)}</td></tr>`;
 }
 
 export function connectionsPage({ c, msg, error = "" }) {
   const current = "/admin/system/connections/";
-  const intro = pageHead({ title: "Подключения", lead: 'Каждое приложение: работает ли, когда последний раз удачно синхронизировалось и до какого дня войти заново. Красное — сломано; на такую сеть ставится задача на доске (одна на сбой). Подробности сбоев — <a href="/admin/system/data/log/">Журнал</a>.', dev: `${jsonLink("connections")}.` });
+  const intro = pageHead({ title: "Подключения", lead: 'Справочник сетей: что каждая умеет (лента, аудитория, публикация), работает ли, когда последний раз удачно синхронизировалось и до какого дня войти заново. Красное — сломано; на такую сеть ставится задача на доске (одна на сбой). Подробности сбоев — <a href="/admin/system/data/log/">Журнал</a>.', dev: `${jsonLink("connections")}.` });
   if (!c) return page("Подключения", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
   const red = c.rows.filter((r) => ["expired", "failing", "off"].includes(r.state)).length;
   const head = red ? alertBox("bad", `Сломано: ${red}`, "Ниже — что именно и где войти заново.") : alertBox("ok", "Все подключённые работают");

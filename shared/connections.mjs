@@ -2,19 +2,10 @@
 // когда войти заново, и что сломалось. Чистые функции без обращений к сети: одно правило для команды connections реестра
 // (страница «Фиды → Подключения», MCP) и для крона воркера go, который ставит Тёме задачу (workers/go/src/connections.mjs).
 // Вход — /status воркера social (статус сети и даты токена, поле token) и его журнал /log.json; второго источника нет.
+import { NETWORKS } from "./networks.mjs";
 
-/** Сети страницы по порядку. login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
-export const CONNECTIONS = [
-  { id: "tiktok", name: "TikTok", login: true },
-  { id: "instagram", name: "Instagram", login: true },
-  { id: "youtube", name: "YouTube", login: true },
-  { id: "pinterest", name: "Pinterest", login: true },
-  { id: "telegram", name: "Telegram", login: false },
-  { id: "threads", name: "Threads", planned: true },
-  { id: "bluesky", name: "Bluesky", planned: true },
-  { id: "x", name: "X", planned: true },
-  { id: "gdrive", name: "Google Диск", planned: true },
-];
+/** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
+export const CONNECTIONS = NETWORKS.map((n) => ({ id: n.id, name: n.name, ...(n.planned ? { planned: true } : { login: !!n.login }) }));
 
 /** soonDays — за сколько дней до срока входа сеть жёлтая и Тёме задача «на неделе»; alertHours — сколько часов без удачной синхронизации
  *  до задачи Тёме (ночной прогон раз в сутки: один сбой, который прошёл к следующей ночи, задачи не ставит); staleHours — статус старше,

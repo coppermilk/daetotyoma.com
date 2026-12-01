@@ -22,7 +22,7 @@
 import { touchAdmin } from "../_lib/presence.mjs";
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
-import { overviewPage } from "../_lib/overview.mjs";
+import { todayPage, setAck } from "../_lib/today.mjs";
 import { feedsPage, logPage } from "../_lib/feeds.mjs";
 import { connectionsPage } from "../_lib/connections.mjs";
 import { growthPage } from "../_lib/growth.mjs";
@@ -120,6 +120,8 @@ export async function onRequest({ request, env, waitUntil }) {
     const foreign = foreignForm(request, url);
     if (foreign) return text(`Нажатие не принято: ${foreign}. Откройте админку по адресу ${url.origin}/admin/ и нажмите ещё раз.`, 403);
     const form = await request.formData().catch(() => null);
+    // «Сегодня»: принять тревогу к сведению на сутки или вернуть её (отметка вида в KV сайта, today.mjs)
+    if (sub === "/today/ack" || sub === "/today/unack") return back(href("today"), await setAck(env, form?.get("key"), sub === "/today/ack"));
     const f = FORMS.find((x) => x.path === sub);
     if (f) { const r = await run(f.name, ctx, f.input(form)); return back(f.back, r.ok ? r.summary : r.error); }
     const del = sub.match(new RegExp(`^/analytics/links/${NAME}/delete$`));
@@ -153,10 +155,7 @@ export async function onRequest({ request, env, waitUntil }) {
     const r = await run("autopost_queue", ctx);
     return autopostPage({ q: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
-  if (sub === "/today") {
-    const [f, g, v, t] = await Promise.all([run("feeds", ctx), run("growth", ctx, { days: 90 }), run("versions", ctx), run("team", ctx)]);
-    return overviewPage({ f: f.ok ? f.data : null, g: g.ok ? g.data : null, v: v.ok ? v.data : null, t: t.ok ? t.data : null, msg });
-  }
+  if (sub === "/today") return todayPage({ ctx, run, url, env });
   if (sub === "/system/data") {
     const r = await run("feeds", ctx);
     return feedsPage({ f: r.ok ? r.data : null, msg, socialUrl: social, error: r.ok ? "" : r.error });

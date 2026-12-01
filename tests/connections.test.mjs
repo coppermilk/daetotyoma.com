@@ -78,7 +78,7 @@ test('модель: все сети, воркер не ответил — всё
   const m = connectionsModel({ tiktok: okStatus({ token: tok(100) }), instagram: okStatus({ token: { relogin_by: null, never: true } }) }, null, NOW);
   assert.equal(m.rows.length, CONNECTIONS.length);
   assert.equal(m.known_deadline, 2);
-  assert.equal(m.counts.planned, 4);
+  assert.equal(m.counts.planned, 6, 'не подключали: Facebook, Threads, X, Snapchat, Bluesky, Google Диск — справочник сетей');
   assert.equal(connectionsModel(null, null, NOW).worker_alive, false);
 });
 

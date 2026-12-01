@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { validateReport, EVENTS, HISTORY_PER_PROJECT } from '../workers/go/src/versions.mjs';
-import { assess, summarize, versionsLine, keyNote, versionsPage } from '../functions/_lib/versions.mjs';
+import { assess, summarize, keyNote, versionsPage } from '../functions/_lib/versions.mjs';
 
 const PROJECTS = JSON.parse(fs.readFileSync(new URL('../data/projects.json', import.meta.url), 'utf8')).projects;
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -47,13 +47,13 @@ test('оценка: живой опрос — ok, расхождение с от
   assert.equal(assess(site, null, null, NOW).state, 'unknown');
 });
 
-test('сводка: все проекты из списка плюс неизвестные из отчётов, строка для «Обзора»', () => {
+test('сводка: все проекты из списка плюс неизвестные из отчётов; проблемы — списком (их показывает «Сегодня»)', () => {
   const v = summarize(PROJECTS, [{ project: 'kindle-script', event: 'heartbeat', ok: true, commit: null, reported_at: '2026-11-23T10:00:00Z', last_deploy: null }], { 'daetotyoma-site': { commit: 'b9b06b5' } }, NOW);
   assert.equal(v.total, PROJECTS.length + 1);
   assert.ok(v.projects.some((p) => p.id === 'kindle-script' && p.state === 'ok'));
-  assert.match(versionsLine(v), /версии:/);
+  assert.ok(Array.isArray(v.problems));
   const allOk = summarize([{ id: 'a', name: 'A', heartbeat_hours: 24 }], [{ project: 'a', event: 'heartbeat', ok: true, reported_at: '2026-11-23T11:00:00Z' }], {}, NOW);
-  assert.equal(versionsLine(allOk), 'версии: 1 проектов в порядке');
+  assert.deepEqual([allOk.total, allOk.ok, allOk.problems.length], [1, 1, 0]);
 });
 
 test('оценка: отставание от main на GitHub — behind, тот же коммит коротким sha — ok', () => {
@@ -89,8 +89,6 @@ test('ключ отчётов: без VERSIONS_KEY страница и «Обз�
   assert.equal(keyNote({ ...v, report_key: true }), '');
   assert.equal(keyNote(v), ''); // старые сводки без поля — без пометки
   assert.match(keyNote({ ...v, report_key: false }), /VERSIONS_KEY в Pages не задан/);
-  assert.match(versionsLine({ ...v, report_key: false }), /ключ отчётов VERSIONS_KEY не задан/);
-  assert.doesNotMatch(versionsLine({ ...v, report_key: true }), /VERSIONS_KEY/);
 });
 
 test('отчёт о версии снаружи: ключ только в заголовке, отказ не называет секретов и настроек сайта', async () => {

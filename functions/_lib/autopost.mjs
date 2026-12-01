@@ -2,10 +2,11 @@
 // autopost_add, autopost_cancel реестра (commands.mjs, этап 1 плана #1546, задача №374). Очередь и файл живут у воркера social
 // (workers/social/src/autopost.mjs). Выбор файла — Google Picker с правом drive.file: его ведёт внешний скрипт public/admin/autopost.js
 // (CSP: скрипты только файлами; Google — только на этой странице), он кладёт id файла и токен в скрытые поля обычной формы.
+import { PUBLISH_NETWORKS } from "../../shared/networks.mjs";
 import { esc, fmtN, when, shell } from "./html.mjs";
 import { pageHead, jsonLink, alertBox, devNote } from "./components.mjs";
 
-export const NETWORK_NAMES = { youtube: "YouTube", instagram: "Instagram", facebook: "Facebook", threads: "Threads", tiktok: "TikTok", pinterest: "Pinterest", x: "X", snapchat: "Snapchat" };
+export const NETWORK_NAMES = Object.fromEntries(PUBLISH_NETWORKS.map((n) => [n.id, n.name])); // сети очереди — справочник shared/networks.mjs
 const STATUS = { copying: ["копируется", "warn"], ready: ["готов", "up"], error: ["ошибка", "down"], cancelled: ["отменён", "muted"] };
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.

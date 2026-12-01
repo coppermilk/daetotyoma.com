@@ -406,6 +406,77 @@ a.tc:hover,summary.tc:hover{border-color:var(--accent);color:var(--accent);text-
 }
 
 /* ===== 6. Страницы ===== */
+/* ===== Сегодня (td-): что ждёт Тёму, тревоги, цели, что вышло и выйдет ===== */
+.td{display:grid;gap:var(--s4);grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}
+.td-b{display:grid;gap:var(--s4)}
+.td-c{grid-column:1/-1}
+.td-block{min-width:0}
+.td-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3);margin-bottom:var(--s2)}
+.td-h h2{margin:0;font-size:18px}
+.td-block h3{font-family:var(--sans);font-size:var(--fs-s);font-weight:600;color:var(--mute);margin:var(--s3) 0 var(--s2)}
+.td-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel)}
+.td-list>li{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--s2) var(--s3);padding:12px 14px;border-top:1px solid var(--line)}
+.td-list>li:first-child{border-top:0}
+.td-task.urgent{box-shadow:inset 3px 0 0 var(--bad)}
+.td-task.late:not(.urgent){box-shadow:inset 3px 0 0 var(--warn)}
+.td-main{flex:1 1 260px;min-width:0}
+.td-title{font-weight:600;color:var(--text);text-decoration:none;overflow-wrap:anywhere}
+.td-title:hover{color:var(--accent)}
+.td-title .mono{color:var(--mute);font-weight:400;margin-right:4px}
+.td-facts{margin-top:2px;line-height:1.7}
+.td-p{font-weight:700}
+.td-p.p1{color:var(--bad)}
+.td-p.p2{color:var(--warn)}
+.td-more{margin-top:6px}
+.td-more>summary,.td-rest>summary{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
+.td-text{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch}
+.td-act{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
+.td-act form{margin:0}
+.td-reply{position:relative}
+.td-reply>summary{list-style:none}
+.td-reply>summary::-webkit-details-marker{display:none}
+.td-reply[open]{flex:1 1 100%}
+.td-reply[open]>summary{margin-bottom:var(--s2)}
+.td-reply form{display:grid;gap:var(--s2);justify-items:start}
+.td-reply textarea{min-width:min(100%,480px)}
+.td-rest{margin-top:var(--s2)}
+.td-msg{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s3)}
+.td-msg>span:first-child{flex:1 1 200px}
+.td-undo{margin:0;order:2}
+.td-goals{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.td-goals>:nth-child(3){grid-column:1/-1}
+.td-goal{margin:0;text-decoration:none;color:inherit}
+.td-goal:hover{border-color:var(--ctl);color:inherit}
+.td-road{margin:var(--s2) 0 0}
+.td-road b{color:var(--text);font-family:var(--mono)}
+.td-cols{display:grid;gap:var(--s2) var(--s4);grid-template-columns:repeat(2,minmax(0,1fr))}
+.td-cols h3:first-child{margin-top:0}
+.td-num{flex:0 0 auto;display:grid;justify-items:end;gap:2px;text-align:right;min-width:110px}
+.td-num small{font-size:var(--fs-s)}
+.td-bar{display:block;width:110px;height:4px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.td-bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--ctl)}
+.td-bar i{display:block;height:100%;background:var(--accent)}
+.sr-form{display:flex;gap:var(--s2);margin:0 0 var(--s3)}
+.sr-form input{flex:1 1 auto}
+.sr-list{list-style:none;margin:0;padding:0}
+.sr-list li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.sr-list li:first-child{border-top:0}
+@media(max-width:960px){
+  .td{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+  .td-cols{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .td{gap:var(--s3)}
+  .td-act{flex:1 1 100%}
+  .td-act button,.td-act .btn{min-height:var(--tap);padding:0 var(--s3)}
+  .td-reply textarea{min-width:0;width:100%}
+  .td-reply form{justify-items:stretch}
+  .td-num{min-width:0}
+  .sr-form button{min-height:var(--tap)}
+}
+
 /* ===== Вход в админку ===== */
 main.login{max-width:520px;padding:32px 16px}
 .login .google{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 22px;border-radius:var(--r-m);background:var(--accent);color:#14100c;font-weight:700;text-decoration:none}

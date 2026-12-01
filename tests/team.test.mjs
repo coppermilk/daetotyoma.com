@@ -2,7 +2,7 @@
 // (functions/_lib/team.mjs). Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketize, forOwner, teamLine, dayIn, tokenHtml, tokenPrompt, roleNumbers, BUCKETS, STUCK_DAYS } from '../functions/_lib/team.mjs';
+import { bucketize, forOwner, dayIn, tokenHtml, tokenPrompt, roleNumbers, BUCKETS, STUCK_DAYS } from '../functions/_lib/team.mjs';
 import { SECTIONS } from '../functions/_lib/html.mjs';
 
 const NOW = Date.parse('2026-11-23T22:30:00Z'); // в Вене уже 23:30 23.11 — а в UTC ещё 22:30
@@ -26,7 +26,6 @@ test('bucketize: просрочено, сейчас, сегодня, завтр�
   assert.deepEqual(t.counts, { overdue: 2, now: 1, today: 1, tomorrow: 1, week: 1, later: 2, done: 1, stuck: 0 });
   const stuck = bucketize([task(2, { status: 'doing', due: '2026-11-25', updated_at: '2026-11-10T10:00:00Z' })], NOW);
   assert.deepEqual([stuck.counts.stuck, stuck.buckets.now[0].stuck, stuck.buckets.now[0].age_days >= STUCK_DAYS], [1, true, true], 'в работе без движения дольше недели — застряла');
-  assert.match(teamLine({ timeline: stuck, owner: { counts: {} }, roles: [] }), /застряло 1/);
   assert.equal(t.buckets.today[0].title, 'задача 3', 'заголовок — первая строка без «ЧТО:»');
   assert.equal(t.buckets.done[0].took_days, 0, 'у сделанных — факт в днях от постановки до сдачи');
   assert.deepEqual(BUCKETS.map(([k]) => k), ['overdue', 'now', 'today', 'tomorrow', 'week', 'later', 'done']);
@@ -36,14 +35,6 @@ test('forOwner: задачи Тёме по уровням, возраст и «�
   const o = forOwner([task(1, { assignee: 'admin', level: 'urgent', created_at: '2026-11-01T10:00:00Z' }), task(2, { assignee: 'admin', level: 'someday' }), task(3, { assignee: 'admin' }), task(4, { assignee: 'admin', level: 'week', status: 'done' }), task(5)], NOW);
   assert.deepEqual(o.counts, { urgent: 1, week: 1, someday: 1 });
   assert.deepEqual([o.groups.urgent[0].age_days, o.groups.urgent[0].stale, o.groups.week[0].id, o.groups.week[0].stale], [22, true, 3, false]);
-});
-
-test('teamLine: числа для «Обзора», пауза красным', () => {
-  const t = { timeline: { counts: { now: 3, overdue: 1, today: 0, tomorrow: 2 } }, owner: { counts: { urgent: 1, week: 2 } }, roles: [{ name: 'маркетолог', state: 'paused' }, { name: 'директор', state: 'active' }] };
-  const line = teamLine(t);
-  assert.ok(line.startsWith('команда: <span class="down">для Тёмы срочно 1</span> · для Тёмы на неделе 2 · в работе 3 · <span class="down">просрочено 1</span> · завтра 2 · <span class="down">пауза: маркетолог</span>'), line);
-  assert.ok(teamLine({ timeline: { counts: {} }, owner: { counts: {} }, roles: [] }).endsWith('пауза: нет'));
-  assert.equal(teamLine(null), '');
 });
 
 test('цифры роли; токен показывается с промптом; меню без «Публичной»', () => {
