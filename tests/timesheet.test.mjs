@@ -2,7 +2,7 @@
 // команда team_time показывают это квадратами, как клетки вклада на GitHub (functions/_lib/timesheet.mjs). Только факт из базы.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { teamTime, viennaHourOf, TIME_DAYS } from '../workers/go/src/timesheet.mjs';
+import { teamTime, viennaHourOf, viennaMidnight, TIME_DAYS } from '../workers/go/src/timesheet.mjs';
 import { BOARD_SCHEMA, BOARD_EXTRA } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire, setState } from '../workers/go/src/team.mjs';
 import { WAKE_SCHEMA } from '../workers/go/src/wake.mjs';
@@ -67,7 +67,28 @@ test('воркер: заметки, голоса и запуски по часа
   assert.equal((await teamTime(env, 30, NOW)).roles.find((r) => r.id === 'dev').total, 3, 'за 30 дней видна и старая');
   assert.equal((await teamTime(env, 99, NOW)).days, 7, 'чужой период — неделя');
   const day = await teamTime(env, 1, NOW);
-  assert.equal(day.roles.find((r) => r.id === 'ceo').total, 1, 'за сутки — только сегодняшняя');
+  assert.equal(day.roles.find((r) => r.id === 'ceo').total, 1, 'за сегодня — только сегодняшняя');
+});
+
+test('«сегодня» — с полуночи по Вене: вчерашний вечер не встаёт в часы, которые ещё не наступили (№319)', { skip }, async () => {
+  const env = await freshEnv();
+  note(env, 'night', '2026-11-24T22:30:00Z'); // вчера 23:30 по Вене — меньше суток до NOW (10:30)
+  note(env, 'night', '2026-11-24T19:00:00Z'); // вчера 20:00 по Вене
+  note(env, 'dev', '2026-11-24T23:05:00Z'); // сегодня 00:05 по Вене
+  const day = await teamTime(env, 1, NOW);
+  assert.equal(day.since, '2026-11-24T23:00:00.000Z', 'начало — полночь по Вене');
+  const by = Object.fromEntries(day.roles.map((r) => [r.id, r]));
+  assert.deepEqual([by.night.total, by.dev.actions[0]], [0, 1]);
+  for (const r of day.roles) assert.ok(r.actions.slice(day.now_hour + 1).every((n) => n === 0), `${r.id}: в будущих часах ничего`);
+  assert.equal((await teamTime(env, 7, NOW)).roles.find((r) => r.id === 'night').total, 2, 'за 7 дней вчерашний вечер на месте');
+});
+
+test('полночь по Вене: зима, лето и дни перевода часов', () => {
+  assert.equal(new Date(viennaMidnight(NOW)).toISOString(), '2026-11-24T23:00:00.000Z');
+  assert.equal(new Date(viennaMidnight(Date.parse('2026-07-01T21:59:59Z'))).toISOString(), '2026-06-30T22:00:00.000Z', 'летом UTC+2, 23:59:59');
+  assert.equal(new Date(viennaMidnight(Date.parse('2026-07-01T22:00:00Z'))).toISOString(), '2026-07-01T22:00:00.000Z', 'ровно полночь');
+  assert.equal(new Date(viennaMidnight(Date.parse('2026-03-29T10:00:00Z'))).toISOString(), '2026-03-28T23:00:00.000Z', 'весной: сутки в 23 часа');
+  assert.equal(new Date(viennaMidnight(Date.parse('2026-10-25T10:00:00Z'))).toISOString(), '2026-10-24T22:00:00.000Z', 'осенью: сутки в 25 часов');
 });
 
 test('id time, depts и whois ролям не выдаются: это адреса API команды', { skip }, async () => {
@@ -97,7 +118,7 @@ test('модель: уровни как на GitHub, ночная смена —
   const s = timeSummary(m);
   assert.match(s, /за 7 дней: работали 3 из 4 ролей, 18 действий на доске/);
   assert.match(s, /покрытие 5 из 24 ч \(никого: 01:00–07:00, 09:00–12:00, 13:00–23:00\); пик 08:00–09:00 — 2 роли; на связи: morning/);
-  assert.match(timeSummary(timeModel({ days: 1, roles: [] })), /за сутки: работали 0 из 0 ролей.*сейчас никто не на связи/);
+  assert.match(timeSummary(timeModel({ days: 1, roles: [] })), /за сегодня: работали 0 из 0 ролей.*сейчас никто не на связи/);
 });
 
 test('разметка: чужое имя экранировано, без скриптов, периоды, текущий час, телефон — имя над строкой', () => {
@@ -111,6 +132,19 @@ test('разметка: чужое имя экранировано, без ск�
   assert.ok(html.includes('class="ts-n zero') && html.includes('сколько работало'), 'строка покрытия с пустыми часами');
   assert.ok(TIME_CSS.includes('--c:12px') && /max-width:600px\)\{\.ts-card\{--c:11px;--g:2px\}\.ts-row\{grid-template-columns:repeat\(24,var\(--c\)\)\}\.ts-who\{grid-column:1\/-1;order:-1/.test(TIME_CSS), 'квадраты маленькие, как на GitHub; на телефоне имя над строкой');
   assert.ok(timeBody({ m: timeModel({ roles: [] }) }).includes('В штате пока никого'));
+});
+
+test('«сегодня» посреди дня: у часов позже текущего нет квадратов уровня, нулей и пробелов (№319)', () => {
+  const m = timeModel({ days: 1, now_hour: 10, roles: [role('dev', { 7: 2, 10: 1 }), role('idle', {})] });
+  assert.deepEqual([m.hours, m.covered, m.gaps], [11, 2, [[0, 7], [8, 10]]], 'пробелы — только в прошедших часах');
+  assert.match(timeSummary(m), /за сегодня: .*покрытие 2 из 11 ч \(никого: 00:00–07:00, 08:00–10:00\)/);
+  const html = timeBody({ m });
+  assert.equal(html.split('class="ts-c fut"').length - 1, 2 * 13, 'у каждой роли 13 будущих часов (11:00–24:00) — пустые');
+  assert.equal(html.split('class="ts-n fut"').length - 1, 13);
+  assert.ok(html.includes('title="23:00–24:00: ещё не наступил"') && html.includes('class="ts-c l2 now"'));
+  assert.ok(html.includes('>сегодня</a>') && html.includes('из 11 ч'));
+  const week = timeModel({ days: 7, now_hour: 10, roles: [role('dev', { 23: 1 })] });
+  assert.ok(!timeBody({ m: week }).includes(' fut"') && week.hours === 24, 'за 7 дней все 24 часа — прошлые');
 });
 
 test('вкладка «Время» и команда team_time: в навигации, только чтение, страница со своим CSP', async () => {
