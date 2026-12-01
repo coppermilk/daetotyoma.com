@@ -5,6 +5,7 @@
 // раскладывает задачи по колонкам и сортирует; разметка серверная и работает без скриптов (кнопки — обычные формы). Меню приоритета и
 // исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
 // ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
+import { href, viewHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
 import { NEXT, STATUS_NAMES, ARCHIVE_REASONS, KIND_NAMES, TYPE_NAMES, REPLY_KINDS, linkify, isReply, knownOf, noteHref, noteLabel, taskNo, taskHref, mentionList } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
@@ -201,18 +202,18 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
 
 /** «Правила» (бывш. «Регламент») — статическая страница сборки: зеркало внутренних документов для ролей (docs/TEAM.md, ресурс MCP
  *  team://rules), чтобы Тёма видел то же, что читают агенты (решение 24.11.2026). */
-export const RULES_PATH = "/admin/rules/";
+export const RULES_PATH = href("team.rules");
 /** Заголовки видов страницы «Команда». Вкладок внутри страницы нет: «Доска», «Штат», «Активность», «Доступы», «Правила» — страницы
  *  раздела в шапке админки (functions/_lib/nav.mjs), «Использование» — в «Системе»; архив и заявки — виды доски. */
 export const VIEW_TITLES = { board: "Доска", archive: "Архив задач", tools: "Заявки на инструменты", staff: "Штат", time: "Активность", access: "Доступы", usage: "Использование", rules: "Правила" };
 /** Шапка страницы: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел»
  *  (в штате); у доски и её видов — «Доска», «Заявки» и «Архив (N)». */
 export const headBar = (base, active, { archived = null } = {}) => {
-  const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${base}?view=staff&amp;add=admin#og-panel">+ Роль</a><a class="kb-new-btn" href="${base}?view=staff&amp;deptnew=1#og-panel">+ Отдел</a>` : "";
+  const add = active === "board" ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>' : active === "staff" ? `<a class="kb-new-btn" href="${viewHref("staff", { add: "admin" })}#og-panel">+ Роль</a><a class="kb-new-btn" href="${viewHref("staff", { deptnew: 1 })}#og-panel">+ Отдел</a>` : "";
   // виды доски: сама доска, заявки ролей «нужен инструмент» и архив задач — на «Штате», «Активности» и «Правилах» им не место
   const view = (id, label, href) => `<a class="kb-arch-btn${active === id ? " cur" : ""}" href="${href}"${active === id ? ' aria-current="page"' : ""}>${label}</a>`;
   const views = ["board", "archive", "tools"].includes(active)
-    ? `${active === "board" ? "" : view("board", "← к доске", base)}${view("tools", "Заявки", `${base}?view=tools`)}${view("archive", `Архив${archived != null ? ` (${archived})` : ""}`, `${base}?view=archive`)}` : "";
+    ? `${active === "board" ? "" : view("board", "← к доске", viewHref("board"))}${view("tools", "Заявки", viewHref("tools"))}${view("archive", `Архив${archived != null ? ` (${archived})` : ""}`, viewHref("archive"))}` : "";
   return `<div class="kb-head"><h1>${VIEW_TITLES[active] || "Команда"}</h1><div class="kb-tools">${add}${views}</div></div>`;
 };
 
@@ -240,7 +241,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const fromRole = c.from_role && (roles || []).some((r) => r.id === c.from_role) ? c.from_role : "";
   const fromLook = lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles);
   const fromChip = c.from
-    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${base}?view=staff&amp;role=${esc(encodeURIComponent(fromRole))}#og-panel" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { cls: "kb-chip" })}</span>`
+    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${viewHref("staff")}?role=${esc(encodeURIComponent(fromRole))}#og-panel" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { cls: "kb-chip" })}</span>`
     : "";
   const reassign = `<details class="kb-who">${chip}${form(`${to}/plan${back}`, `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(roles, c.assignee).map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`, "kb-inline")}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
@@ -274,12 +275,12 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     if (!who && !dept) q.set("scope", scope === "me" || scope === "agents" ? scope : "all");
     if (find) q.set("q", find);
     if (all) q.set("done", "all");
-    return `${base}?${q.toString().replace(/&/g, "&amp;")}`;
+    return `${viewHref("board")}?${q.toString().replace(/&/g, "&amp;")}`;
   };
   const filtered = k.scope !== "all" || !!k.who || !!k.dept || !!k.q;
   // поиск по доске: слова, #номер, @роль; без скриптов — обычная форма GET, режим, фильтры исполнителя и отдела остаются
   const found = k.q ? k.columns.reduce((s, c) => s + c.total, 0) : 0;
-  const search = `<form class="kb-search" method="get" action="${base}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="поиск: слова, #номер, @роль" aria-label="Поиск по доске: слова, номер заметки, роль">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}<button type="submit" class="kb-btn">найти</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ сбросить</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">по «${esc(k.q)}»: на доске ${found} ${found % 10 === 1 && found % 100 !== 11 ? "задача" : [2, 3, 4].includes(found % 10) && ![12, 13, 14].includes(found % 100) ? "задачи" : "задач"}${k.also.length ? `, ещё ${k.also.length} — <a href="#kb-also">в ответах, заметках и архиве</a>` : ""}</p>` : ""}`;
+  const search = `<form class="kb-search" method="get" action="${viewHref("board")}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="поиск: слова, #номер, @роль" aria-label="Поиск по доске: слова, номер заметки, роль">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}<button type="submit" class="kb-btn">найти</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ сбросить</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">по «${esc(k.q)}»: на доске ${found} ${found % 10 === 1 && found % 100 !== 11 ? "задача" : [2, 3, 4].includes(found % 10) && ![12, 13, 14].includes(found % 100) ? "задачи" : "задач"}${k.also.length ? `, ещё ${k.also.length} — <a href="#kb-also">в ответах, заметках и архиве</a>` : ""}</p>` : ""}`;
   const shown = k.columns.reduce((s, c) => s + c.total, 0);
   const status = `<p class="kb-status" role="note">&gt; <b>${t.backlog}</b> бэклог · <b>${t.doing}</b> в процессе · <b>${t.review}</b> ревью · <b>${t.done}</b> сделано${k.archived != null ? ` · <b>${k.archived}</b> в архиве` : ""} · срочных: <span class="pr">${k.urgent}</span>${k.counts.overdue ? ` · <span class="bad">просрочено ${k.counts.overdue}</span>` : ""}${k.counts.scheduled ? ` · <span class="kb-sched-n">запланировано ${k.counts.scheduled}</span>` : ""}${filtered ? ` · <span class="muted">в колонках: ${shown} (доска — «Все»)</span>` : ""}</p>`;
   // Режим доски — главный выбор: что показать. «Мне» — то, что ждёт Тёму; «Агентам» — работа команды; «Все» — вся доска.

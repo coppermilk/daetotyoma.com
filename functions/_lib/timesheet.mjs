@@ -3,6 +3,7 @@
 // в подсказке квадрата. Снизу — сколько ролей работало в каждый час, сверху — кто на связи сейчас, покрытие суток и пик.
 // Только факт из базы (воркер go, src/timesheet.mjs → команда team_time); плана смен на сайте нет: расписание роли — cron её
 // рутины и строка в брифе роли (решение Тёмы 28.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
+import { viewHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
 import { av, chip, look } from "./tchip.mjs";
 
@@ -70,7 +71,7 @@ export function timeSummary(m) {
 
 /** Разметка вкладки: сводка, табель, легенда. base — адрес «Команды». */
 export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
-  const daysNav = `<nav class="ts-days" aria-label="Период">${TIME_DAYS.map((d) => `<a href="${base}?view=time&amp;days=${d}"${d === m.days ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
+  const daysNav = `<nav class="ts-days" aria-label="Период">${TIME_DAYS.map((d) => `<a href="${viewHref("time", { days: d })}"${d === m.days ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
   const chips = (list) => list.map((r) => chip(r.look, r.name)).join("");
   const nowH = m.now_hour;
   const cards = `<div class="ts-sum">

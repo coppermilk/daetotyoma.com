@@ -52,7 +52,7 @@ function sourceRows(f) {
 <td class="m-hide wrap muted">${esc(s.schedule)}</td>
 <td class="wrap">${last}${note ? `<div class="muted">${note}</div>` : ""}</td>
 <td class="m-hide wrap muted">${esc(s.chain)}</td>
-<td>${action}<div class="muted">${json}${s.page && s.page !== "/admin/feeds/" ? ` · <a href="${esc(s.page)}">подробнее</a>` : ""}</div></td></tr>`;
+<td>${action}<div class="muted">${json}${s.page && s.page !== "/admin/system/data/" ? ` · <a href="${esc(s.page)}">подробнее</a>` : ""}</div></td></tr>`;
   }).join("");
 }
 
@@ -74,10 +74,10 @@ function outputRows(f) {
 }
 
 export function feedsPage({ f, msg, socialUrl, error = "" }) {
-  const current = "/admin/feeds/";
+  const current = "/admin/system/data/";
   const intro = pageHead({ title: "Источники данных", lead: `Откуда приходят данные и что из них получается: сети, расписание и то, что сайт отдаёт наружу. Состояние сетей — живое; цифры «в сборке» — из последней сборки сайта${f?.built_at ? ` от ${when(f.built_at)} (Вена)` : ""}. «Обновить» забирает свежие данные и запускает пересборку: сайт и цифры обновятся через 1–3 минуты.`, dev: `У каждой строки — адреса и цепочка «первоисточник → воркер фидов → файл сборки → сайт». ${jsonLink("feeds")}.` });
   if (!f) return page("Источники данных", `${intro}<p class="msg">${esc(error || "Не удалось получить фиды.")}</p>`, { current, msg });
-  const log = f.log_summary ? `<p class="muted">Журнал синхронизаций${logLine(f.log_summary)} · <a href="/admin/feeds/log/">Журнал</a></p>` : "";
+  const log = f.log_summary ? `<p class="muted">Журнал синхронизаций${logLine(f.log_summary)} · <a href="/admin/system/data/log/">Журнал</a></p>` : "";
   // последнее ручное обновление кнопкой: когда, что вышло (пока идёт — «ещё идёт»)
   const r = f.refresh;
   const manual = r ? `<p class="muted">Последнее обновление кнопкой: ${when(r.at)} (${esc((r.targets || []).join(", "))}) — ${r.results ? esc(r.message || r.results.join("; ")) : "ещё идёт, итог будет в журнале"}</p>` : "";
@@ -89,7 +89,7 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
 <div class="card"><div class="scroll wide"><table><tr><th>Источник</th><th class="m-hide">Расписание</th><th>Последний запуск</th><th class="m-hide">Откуда → куда</th><th></th></tr>${sourceRows(f)}</table></div></div>
 <h2>Что отдаём</h2>
 <div class="card"><div class="scroll wide"><table><tr><th>Фид</th><th class="m-hide">Адрес</th><th class="m-hide">Из чего</th><th class="m-hide">Для кого</th><th class="num m-hide">В нём</th><th class="m-hide">Собрано</th><th>Доступ</th></tr>${outputRows(f)}</table></div>
-<p class="muted">Фид постов для постера подробно — в подразделе <a href="/admin/feeds/posts/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>; архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
+<p class="muted">Фид постов для постера подробно — в подразделе <a href="/admin/publish/telegram/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/growth/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>; архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
 }
 
 // ---------- журнал синхронизаций: «Фиды → Журнал» ----------
@@ -125,7 +125,7 @@ function logRows(l) {
 }
 
 export function logPage({ l, days, platform, msg, error = "" }) {
-  const current = "/admin/feeds/log/", base = "/admin/feeds/log/";
+  const current = "/admin/system/data/log/", base = "/admin/system/data/log/";
   const intro = pageHead({ title: "Журнал синхронизаций", lead: "Каждая синхронизация сети с итогом, временем и ошибкой или предупреждением; проверки свежих роликов; пересборки сайта. Новые сверху.", dev: `Источник запуска — ночью, кнопкой, при входе, по свежему ролику. Ошибки не глохнут: «insights: просмотров нет ни у одного ролика» у Instagram значит, что Meta не отдала просмотры, фид не перезаписан и на сайте остались прошлые цифры. JSON — <a href="/admin/api/feeds_log?days=${days}${platform ? `&amp;platform=${esc(platform)}` : ""}">/admin/api/feeds_log</a>.` });
   if (!l) return page("Журнал", `${intro}<p class="msg">${esc(error || "Журнал не получен.")}</p>`, { current, msg });
   const extra = platform ? `&platform=${encodeURIComponent(platform)}` : "";

@@ -1,14 +1,14 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
-import { mirrorAll } from '../../../lib/docs';
-import DocMirror from '../../../components/DocMirror.astro';
+import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { mirrorAll } from '../../../../lib/docs';
+import DocMirror from '../../../../components/DocMirror.astro';
 
 /**
- * «Документация» → «Все документы» (/admin/docs/): каждый markdown репозитория как есть — ресурсы MCP первыми в порядке реестра, затем
+ * «Документация» → «Все документы» (/admin/system/docs/): каждый markdown репозитория как есть — ресурсы MCP первыми в порядке реестра, затем
  * остальные (AGENTS.md, README, DEPLOY, SECRETS, SECURITY, DECISIONS, TODO…) — решение 24.11.2026 «все документы — зеркалом на сайте».
  * Под паролем: здесь есть имена секретов и устройство защиты, которых на открытых страницах не называют. Руками ничего не пишется.
  */
-const docs = await mirrorAll('/admin/docs/');
+const docs = await mirrorAll('/admin/system/docs/');
 ---
 <html lang="ru">
   <head>

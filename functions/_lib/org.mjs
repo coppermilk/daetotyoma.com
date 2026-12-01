@@ -6,9 +6,10 @@
 // подчинения; у роли — состояние (в плане · пауза); чипы отделов и «в плане»
 // сверху (фаз в админке нет — решение Тёмы 30.11.2026, №280: «мы уже всех наняли»; поле phase в базе и team_hire остаётся).
 // Роль «в плане» приглушена и нанимается кнопкой в карточке (агенту — токен один раз). Разметка серверная и работает без
-// скриптов: «роль» и «+» — ссылки (?view=staff&role=<id> и &add=<id>), карточка и форма встают под графом; с /admin/staff.js те же
+// скриптов: «роль» и «+» — ссылки (/admin/team/staff/?role=<id> и ?add=<id>), карточка и форма встают под графом; с /admin/staff.js те же
 // формы открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
 // (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
+import { viewHref } from "./nav.mjs";
 import { esc, when } from "./html.mjs";
 import { wakeBlock } from "./wake.mjs";
 import { EVENT_NAMES } from "../../shared/wake.mjs";
@@ -38,11 +39,8 @@ export function staffFilters(params, departments = []) {
   return { dept: (departments || []).some((d) => d.id === dept) || dept === "none" ? dept : "", planned: params?.get?.("planned") !== "0" };
 }
 const staffHref = (base, f, patch = {}) => {
-  const q = new URLSearchParams({ view: "staff" });
   const v = { ...f, ...patch };
-  if (v.dept) q.set("dept", v.dept);
-  if (!v.planned) q.set("planned", "0");
-  return `${base}?${q.toString().replace(/&/g, "&amp;")}`;
+  return viewHref("staff", { dept: v.dept || "", planned: v.planned ? "" : "0" }).replace(/&/g, "&amp;");
 };
 /** Роль проходит фильтр «в плане»; владелец — всегда. */
 const passes = (r, f) => r.kind === "owner" || f.planned || r.state !== "planned";
@@ -67,7 +65,7 @@ function nodeHtml(r, { base, parent }) {
     // место в рейтинге (№346): число с доски за 30 дней, подробности — в карточке роли
     r.rating ? `<span class="og-st og-rank${r.rating.place === 1 ? " top" : ""}" title="рейтинг за 30 дней: ${r.rating.place}-е место из ${r.rating.of}, балл ${r.rating.score}">место ${r.rating.place} из ${r.rating.of}</span>` : "",
     // «очередь N» — ссылка на доску с фильтром по этому исполнителю (?who=, как у чипов «Загрузка агентов»)
-    (r.stats?.queue || 0) > 0 ? `<a class="og-st og-queue" href="${base}?who=${encodeURIComponent(r.id)}" draggable="false" title="задач в очереди — открыть на доске только его задачи">очередь ${r.stats.queue}</a>` : "",
+    (r.stats?.queue || 0) > 0 ? `<a class="og-st og-queue" href="${viewHref("board", { who: r.id })}" draggable="false" title="задач в очереди — открыть на доске только его задачи">очередь ${r.stats.queue}</a>` : "",
   ].join("");
   const root = r.kind === "owner";
   const sub = "";
@@ -75,9 +73,9 @@ function nodeHtml(r, { base, parent }) {
   const l = look(r), live = l.live;
   const seen = live ? ` · на связи: ${r.kind === "owner" ? "в админке с" : "вход по токену в"} ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}` : "";
   return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}${live ? " live" : ""}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}"${root ? "" : ' draggable="true"'}>
-<a class="og-open" href="${base}?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}${seen}">${av(l, "md")}<span class="og-name">${esc(r.name)}</span>${live ? '<span class="sr-only"> (на связи)</span>' : ""}</a>
+<a class="og-open" href="${viewHref("staff")}?role=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Открыть карточку: ${esc(r.name)}${seen}">${av(l, "md")}<span class="og-name">${esc(r.name)}</span>${live ? '<span class="sr-only"> (на связи)</span>' : ""}</a>
 ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(r)}${flags}</span>
-${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
+${r.kind === "human" ? "" : `<a class="og-add" href="${viewHref("staff")}?add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
 }
 
 /** Дерево от Тёмы вниз: под Тёмой ceo (.og-hub), под ним ветви — отделы: подчинённые собраны по отделам в блоки .og-dept (заголовок, нанято / в плане),
@@ -100,7 +98,7 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
     const mine = all.filter((r) => r.kind !== "owner" && (g.id === "none" ? !r.dept : r.dept === g.id));
     const planned = mine.filter((r) => r.state === "planned").length, done = mine.length - planned;
     const open = !f.dept || f.dept === g.id;
-    const tools = g.id === "none" ? "" : `<span class="og-dtools"><a class="og-dlink og-dplus" href="${base}?view=staff&amp;add=${esc(addUnder(roles, g.id))}&amp;in=${esc(g.id)}#og-panel" title="Добавить роль в отдел «${esc(g.name)}»">+ роль</a><a class="og-dlink og-dedit" href="${base}?view=staff&amp;deptcard=${esc(g.id)}#og-panel" title="Отдел «${esc(g.name)}»: название, пояснение, порядок, убрать">править</a></span>`;
+    const tools = g.id === "none" ? "" : `<span class="og-dtools"><a class="og-dlink og-dplus" href="${viewHref("staff")}?add=${esc(addUnder(roles, g.id))}&amp;in=${esc(g.id)}#og-panel" title="Добавить роль в отдел «${esc(g.name)}»">+ роль</a><a class="og-dlink og-dedit" href="${viewHref("staff")}?deptcard=${esc(g.id)}#og-panel" title="Отдел «${esc(g.name)}»: название, пояснение, порядок, убрать">править</a></span>`;
     return `<li class="og-dept" data-dept="${esc(g.id)}"><details class="og-dbox"${open ? " open" : ""}><summary class="og-dh"><b>${esc(g.name)}</b>${g.note ? ` <small>${esc(g.note)}</small>` : ""} <span class="og-dn">${done ? `нанято ${done}` : ""}${done && planned ? " · " : ""}${planned ? `в плане ${planned}` : ""}${mine.length ? "" : "пусто"}</span>${tools}</summary>${g.items.length ? `<ul>${g.items.map(branch).join("")}</ul>` : ""}</details></li>`;
   };
   const depts = (items) => { const groups = groupsOf(items, true); return groups.length ? `<ul class="og-depts">${groups.map(deptBlock).join("")}</ul>` : ""; };
@@ -168,14 +166,14 @@ ${fld("Подчиняется", select("reports_to", opts.map((r) => [r.id, r.na
 ${roleFields({ dept: into || head?.dept || "", kind: "worker", mode: "agent" }, { departments })}
 <div class="kb-fld"><span>Когда</span>${check("planned", "пока в план: без токена, нанять позже из карточки", false)}</div>
 <p class="kb-err" role="alert"></p>
-<div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a><button class="kb-save" type="submit">Добавить роль</button></div>
+<div class="kb-mbtns"><a class="kb-btn" href="${viewHref("staff")}" data-close>Закрыть</a><button class="kb-save" type="submit">Добавить роль</button></div>
 <p class="muted">Агенту токен покажется один раз; дальше — запланированная задача с готовым промптом. Человеку токен не нужен.</p>`)}`, "hire");
 }
 
 /** Карточка отдела (&deptcard=<id>) или новый отдел (&deptnew=1): название, пояснение, порядок, «+ роль в отдел», убрать пустой.
  *  Отдел — только данные базы (team_dept); id не меняется — по нему роли знают свой отдел. */
 export function deptPanel({ roles, base, departments = [], id = "" }) {
-  const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;
+  const close = `<a class="kb-btn" href="${viewHref("staff")}" data-close>Закрыть</a>`;
   if (!id) {
     return panelWrap(`<h2 class="og-ph">Новый отдел</h2>
 ${post(`${base}/dept`, `<div class="kb-two">${fld("id (латиница, дефис)", '<input name="id" required pattern="[a-z][a-z0-9_\\-]{1,31}" maxlength="32" placeholder="sales" autocapitalize="off" autocomplete="off" spellcheck="false">', "не меняется: по нему роли знают свой отдел")}${fld("Название", '<input name="name" required minlength="2" maxlength="40" placeholder="Продажи">')}</div>
@@ -196,7 +194,7 @@ ${fld("Пояснение", `<input name="note" maxlength="120" value="${esc(d.n
 <p class="kb-err" role="alert"></p><div class="kb-mbtns"><button type="submit" class="kb-save">Сохранить отдел</button></div>`)}
 <h3>Состав</h3><p class="muted">${live.length ? live.map((r) => esc(r.name)).join(" · ") : "ролей нет"}</p>
 ${remove}
-<div class="kb-mbtns">${close}<a class="kb-btn" href="${base}?view=staff&amp;add=${esc(addUnder(roles, d.id))}&amp;in=${esc(d.id)}#og-panel" data-add>+ роль в отдел</a></div>`, "dept");
+<div class="kb-mbtns">${close}<a class="kb-btn" href="${viewHref("staff")}?add=${esc(addUnder(roles, d.id))}&amp;in=${esc(d.id)}#og-panel" data-add>+ роль в отдел</a></div>`, "dept");
 }
 
 // ---------- как работает роль (#663): памятка, запуски, неделя, следующий catchup, найм ----------
@@ -276,14 +274,14 @@ function briefBlock(r, data, base) {
 export function rolePanel({ t, roles, base, id, wake = null, work = null, oauth = undefined }) {
   const departments = t?.departments || [];
   const r = roles.find((x) => x.id === id);
-  if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
+  if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${viewHref("staff")}" data-close>Закрыть</a></div>`, "role");
   const tree = buildTree(roles), boss = roles.find((x) => x.id === tree.parent.get(r.id));
   const kids = (tree.kids.get(r.id) || []).length;
   const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : ""].filter(Boolean).map(esc).join(" · ");
   const head = `<h2 class="og-ph">${av(look(r), "lg")}${esc(r.name)}${modeBadge(r)}${idChip(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
   const nums = roleNumbers(r, t?.days ?? 30);
-  const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;
-  const addBtn = r.kind !== "human" && hired(r) ? `<a class="kb-btn" href="${base}?view=staff&amp;add=${encodeURIComponent(r.id)}#og-panel" data-add>+ роль под этой</a>` : "";
+  const close = `<a class="kb-btn" href="${viewHref("staff")}" data-close>Закрыть</a>`;
+  const addBtn = r.kind !== "human" && hired(r) ? `<a class="kb-btn" href="${viewHref("staff")}?add=${encodeURIComponent(r.id)}#og-panel" data-add>+ роль под этой</a>` : "";
   if (r.kind === "owner") {
     return panelWrap(`${head}<p class="muted">Тёма — вершина штата: его не переносят, не ставят на паузу и не увольняют. Токена нет — вход по паролю админки.</p>${oauth === undefined ? "" : oauthBlock({ grants: oauth, id: r.id, base })}<div class="kb-mbtns">${close}${addBtn}</div>`, "role");
   }
@@ -328,7 +326,7 @@ export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", 
   const departments = t.departments || [];
   const panel = deptnew || deptcard ? deptPanel({ roles, base, departments, id: deptnew ? "" : deptcard })
     : add ? hirePanel({ roles, base, boss: add, dept: into, departments }) : role ? rolePanel({ t, roles, base, id: role, wake, work, oauth }) : "";
-  return `<section id="staff" class="og-wrap"><div id="og" data-cfg="${esc(JSON.stringify({ base, query: staffHref("", filters).replace(/^\?/, "").replace(/&amp;/g, "&") }))}">${orgInner(roles, base, filters, departments)}</div>${panel}</section>
+  return `<section id="staff" class="og-wrap"><div id="og" data-cfg="${esc(JSON.stringify({ base, query: staffHref("", filters).split("?")[1]?.replace(/&amp;/g, "&") || "" }))}">${orgInner(roles, base, filters, departments)}</div>${panel}</section>
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
 

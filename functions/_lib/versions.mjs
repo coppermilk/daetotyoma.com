@@ -69,7 +69,7 @@ export function versionsLine(v) {
 }
 
 export function versionsPage({ v, msg, error = "" }) {
-  const current = "/admin/versions/";
+  const current = "/admin/system/versions/";
   const intro = pageHead({ title: "Версии", lead: "Какая версия где стоит и прошёл ли последний деплой. Сайт и воркеры опрашиваются при каждом открытии страницы; NAS и Windows присылают отчёты сами после деплоя, отката и раз в день — если отчёта нет дольше положенного, проект помечается «устарело».", dev: `Живой опрос — <code>/version.json</code> проекта. ${jsonLink("versions")}, то же — команда MCP <code>versions</code>.` });
   if (!v) return page("Версии", `${intro}<p class="msg">${esc(error || "Сводка не получена.")}</p>`, { current, msg });
   const cards = v.projects.map((p) => {
@@ -82,18 +82,18 @@ export function versionsPage({ v, msg, error = "" }) {
 <p><b>${commitLink(p, p.commit)}</b>${p.deployed_at ? ` <span class="muted">· ${when(p.deployed_at)}</span>` : ""} <span class="muted">· ${esc(p.where || "")}${p.deploy ? ` · ${esc(p.deploy)}` : ""}</span></p>
 <p class="${cls}">${esc(p.note)}</p>${live}${deploy}${last}
 ${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : p.relay ? `<div class="muted">не деплоится — с main не сверяется</div>` : p.repo ? `<div class="muted">main на GitHub не прочитан (приватный репозиторий без секрета GITHUB_TOKEN или лимит запросов) — отставание не проверяется</div>` : ""}
-<p class="muted"><a href="/admin/versions/${esc(p.id)}/">История ${ARROW}</a></p></div>`;
+<p class="muted"><a href="/admin/system/versions/${esc(p.id)}/">История ${ARROW}</a></p></div>`;
   }).join("");
   const key = keyNote(v) ? `<p class="msg down">${esc(keyNote(v))}</p>` : "";
-  const totals = `${key}<p class="muted">${fmtN(v.total)} проектов, в порядке ${fmtN(v.ok)}${v.problems.length ? `, <span class="down">с вопросами ${fmtN(v.problems.length)}</span>` : ""} · опрошено ${when(v.generated_at)} · <a href="/admin/versions/">Опросить сейчас</a></p>`;
+  const totals = `${key}<p class="muted">${fmtN(v.total)} проектов, в порядке ${fmtN(v.ok)}${v.problems.length ? `, <span class="down">с вопросами ${fmtN(v.problems.length)}</span>` : ""} · опрошено ${when(v.generated_at)} · <a href="/admin/system/versions/">Опросить сейчас</a></p>`;
   return page("Версии", `${intro}${totals}<div class="grid">${cards}</div>
 <p class="muted">Как присылать отчёт: <code>PUT /admin/versions/&lt;проект&gt;</code> с заголовком <code>X-Board-Key</code> и JSON <code>{"event": "deploy|rollback|heartbeat|start|error", "ok": true, "commit": "…", "message": "…"}</code> — скрипты <code>deploy/report-version.sh</code> и <code>deploy/windows/report-version.ps1</code> в minion2 делают это сами.</p>`, { current, msg });
 }
 
 export function historyPage({ h, project, projects = [], msg, error = "" }) {
-  const current = "/admin/versions/";
+  const current = "/admin/system/versions/";
   const p = projects.find((x) => x.id === project) || { id: project, name: project };
-  const intro = `<h1>${esc(p.name)}: история</h1><p class="muted"><a href="/admin/versions/">← Версии</a> · JSON — <a href="/admin/api/version_history?project=${esc(project)}">/admin/api/version_history</a></p>`;
+  const intro = `<h1>${esc(p.name)}: история</h1><p class="muted"><a href="/admin/system/versions/">← Версии</a> · JSON — <a href="/admin/api/version_history?project=${esc(project)}">/admin/api/version_history</a></p>`;
   if (!h) return page("История версий", `${intro}<p class="msg">${esc(error || "История не получена.")}</p>`, { current, msg });
   const rows = (h.history || []).map((r) => `<tr><td class="when">${when(r.reported_at)}</td><td><b>${esc(EVENT_NAMES[r.event] || r.event)}</b> <span class="${r.ok ? "up" : "down"}">${r.ok ? "ок" : "ошибка"}</span><div class="muted m-only">${commitLink(p, r.commit)}${r.host ? ` · ${esc(r.host)}` : ""}</div></td><td class="m-hide">${commitLink(p, r.commit)}${r.prev_commit && r.prev_commit !== r.commit ? ` <span class="muted">(было ${esc(short(r.prev_commit))})</span>` : ""}</td><td class="m-hide muted">${esc(r.host || "")}</td><td class="wrap">${esc(r.message || "")}${r.details ? `<div class="muted"><code>${esc(typeof r.details === "string" ? r.details : JSON.stringify(r.details)).slice(0, 600)}</code></div>` : ""}</td></tr>`).join("");
   const table = rows ? `<div class="card"><table><tr><th>Когда</th><th>Событие</th><th class="m-hide">Коммит</th><th class="m-hide">Хост</th><th>Сообщение</th></tr>${rows}</table></div>` : '<div class="card"><p class="muted">Отчётов ещё не было.</p></div>';

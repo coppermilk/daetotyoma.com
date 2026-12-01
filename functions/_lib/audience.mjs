@@ -55,5 +55,5 @@ export function audiencePage({ a, msg, error = "" }) {
   const intro = pageHead({ title: "Аудитория", lead: "Кто смотрит и подписывается: возраст, пол, страны, устройства — из всех источников рядом, у каждого своя дата и своя методика (YouTube считает зрителей за 28 дней, Instagram — подписчиков, TikTok Studio — зрителей за 7 дней и подписчиков). Пол и возраст зрителей на сайте не собираются.", dev: `Маячок сайта — без куки и без личных данных. ${jsonLink("audience")}.` });
   if (!a) return page("Аудитория", `${intro}<p class="msg">${esc(error || "Нет данных.")}</p>`, { current, msg });
   return page("Аудитория", `${intro}${youtubeBlock(a.youtube, a.youtube_error)}${instagramBlock(a.instagram, a.instagram_error)}${tiktokBlock(a.tiktok_studio)}
-<p class="muted">Сколько их и как растут — в <a href="/admin/analytics/">Росте</a>; что они делают на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`, { current, msg });
+<p class="muted">Сколько их и как растут — в <a href="/admin/analytics/growth/">Росте</a>; что они делают на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`, { current, msg });
 }

@@ -1,16 +1,16 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
-import { headBar } from '../../../functions/_lib/kanban.mjs'; // заголовок страницы «Команды»: эта страница — «Правила»
-import { BOARDS } from '../../../functions/_lib/board.mjs';
-import { MCP_INSTRUCTIONS } from '../../../functions/_lib/commands.mjs';
-import { tokenPrompt } from '../../../functions/_lib/team.mjs';
-import { wakeText } from '../../../shared/wake.mjs';
-import { RIGHTS } from '../../../shared/org.mjs';
-import { mirrorDocs, codeDoc } from '../../lib/docs';
-import DocMirror from '../../components/DocMirror.astro';
+import { HEAD_ASSETS, header, bottomNav } from '../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headBar } from '../../../../functions/_lib/kanban.mjs'; // заголовок страницы «Команды»: эта страница — «Правила»
+import { BOARDS } from '../../../../functions/_lib/board.mjs';
+import { MCP_INSTRUCTIONS } from '../../../../functions/_lib/commands.mjs';
+import { tokenPrompt } from '../../../../functions/_lib/team.mjs';
+import { wakeText } from '../../../../shared/wake.mjs';
+import { RIGHTS } from '../../../../shared/org.mjs';
+import { mirrorDocs, codeDoc } from '../../../lib/docs';
+import DocMirror from '../../../components/DocMirror.astro';
 
 /**
- * «Команда» → «Регламент» (/admin/rules/): всё, что получает агент команды, в том порядке, в каком получает, — для Тёмы, чтобы видеть то
+ * «Команда» → «Регламент» (/admin/team/rules/): всё, что получает агент команды, в том порядке, в каком получает, — для Тёмы, чтобы видеть то
  * же, что читают агенты (решения 24.11.2026: «нужно зеркало для этих правил, но именно зеркало» и «источники истины — MCP, все документы
  * зеркалом на сайте»). Тексты берутся из тех самых мест, откуда их отдаёт сервер: заготовка промпта роли (tokenPrompt), сигнал будильника
  * (wakeText), инструкция MCP (MCP_INSTRUCTIONS), права по видам (RIGHTS — их же отдаёт команда team), регламент docs/TEAM.md (ресурс
@@ -22,7 +22,7 @@ const docs = [
   codeDoc('wake', 'Сигнал будильника', 'shared/wake.mjs', 'wakeText: так доска будит роль (образец на одно событие)', wakeText([{ role: ROLE.id, event: 'task_assigned', note: 'N', from: '‹id роли›', urgent: false }])),
   codeDoc('mcp', 'Инструкция MCP-сервера', 'functions/_lib/commands.mjs', 'MCP_INSTRUCTIONS: приходит при initialize, сервер дописывает роль токена', MCP_INSTRUCTIONS),
   codeDoc('rights', 'Права по видам', 'shared/org.mjs', 'RIGHTS: их же отдаёт команда team (поле rights), по ним же проверяет воркер', Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
-  ...(await mirrorDocs('internal', '/admin/rules/')),
+  ...(await mirrorDocs('internal', '/admin/team/rules/')),
 ];
 ---
 <html lang="ru">

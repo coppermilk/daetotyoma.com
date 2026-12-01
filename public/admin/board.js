@@ -342,7 +342,7 @@
       if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
       const r = mentionRoles.get(k.v);
       if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
-      return h("a", { class: "tc", href: `${base}?view=staff&role=${k.v}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
+      return h("a", { class: "tc", href: `/admin/team/staff/?role=${encodeURIComponent(k.v)}#og-panel`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
     });
   }
 

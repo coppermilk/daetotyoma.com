@@ -128,7 +128,7 @@ test('разметка: чужое имя экранировано, без ск�
   const html = timeBody({ m });
   assert.ok(!html.includes('<b>злой') && html.includes('&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;'), 'имя роли — только текстом');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'без скриптов и обработчиков (CSP)');
-  assert.ok(html.includes('href="/admin/dashboard?view=time&amp;days=30" class="cur" aria-current="true">30 дней</a>') && html.includes('href="/admin/dashboard?view=time&amp;days=7">7 дней</a>'));
+  assert.ok(html.includes('href="/admin/team/activity/?days=30" class="cur" aria-current="true">30 дней</a>') && html.includes('href="/admin/team/activity/?days=7">7 дней</a>'));
   assert.equal(html.split('class="ts-c l4 now"').length - 1, 1, 'самый яркий квадрат — в текущем часе, с рамкой');
   assert.ok(html.includes('title="&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;alert(1)&lt;/script&gt; · 09:00–10:00: 3 действия"'));
   assert.ok(html.includes('class="ts-n zero') && html.includes('сколько работало'), 'строка покрытия с пустыми часами');
@@ -160,14 +160,14 @@ test('вкладка «Время» и команда team_time: в навига
     return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
   };
   try {
-    const url = new URL('https://daetotyoma.com/admin/dashboard?view=time');
-    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '');
+    const url = new URL('https://daetotyoma.com/admin/team/activity/');
+    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '', { view: 'time' });
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
     assert.ok(html.includes('aria-current="page">Активность</a>') && html.includes('class="ts-row" role="img" aria-label="dev: работала в 09:00–10:00"'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
-    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '')).text();
+    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '', { view: 'time' })).text();
     assert.ok(down.includes('Табель не получен'), 'воркер не ответил — сказано на самой странице');
   } finally { globalThis.fetch = real; }
 });

@@ -158,7 +158,7 @@ test('тред: номера в тексте — ссылки, теги — пр
   assert.ok(html.includes('см. <a href="/admin/dashboard/66">#66</a> и (<a href="/admin/dashboard/68">#68</a>)'), 'номера в тексте — ссылки');
   assert.ok(html.includes('PR #7;') && !html.includes('/admin/dashboard/7"'), 'номер pull request ссылкой не становится');
   assert.ok(html.includes('&lt;b&gt;<a href="/admin/dashboard/12">#12</a>&lt;/b&gt;'), 'текст по-прежнему экранирован');
-  assert.ok(html.includes('<a href="/admin/dashboard">← к доске</a>'), 'назад — на доску');
+  assert.ok(html.includes('<a href="/admin/team/board/">← к доске</a>'), 'назад — на доску');
   assert.ok(boardHtml({ thread: { note, replies: [] }, roles: ROLES }).includes('action="/admin/dashboard/5/reply"') && !html.includes('name="assignee"><option value="">—</option>'), 'форма ответа, а не новой задачи');
 
   const card = (n) => boardHtml({ thread: { note: n, replies: [] }, canArchive: true, roles: ROLES });

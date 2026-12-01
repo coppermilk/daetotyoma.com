@@ -1,4 +1,4 @@
-// «Автопостинг» (/admin/autopost/) — первая вкладка админки (слова Тёмы 29.11.2026, №273): представление команд autopost_queue,
+// «Автопостинг» (/admin/publish/queue/) — первая вкладка админки (слова Тёмы 29.11.2026, №273): представление команд autopost_queue,
 // autopost_add, autopost_cancel реестра (commands.mjs, этап 1 плана #1546, задача №374). Очередь и файл живут у воркера social
 // (workers/social/src/autopost.mjs). Выбор файла — Google Picker с правом drive.file: его ведёт внешний скрипт public/admin/autopost.js
 // (CSP: скрипты только файлами; Google — только на этой странице), он кладёт id файла и токен в скрытые поля обычной формы.
@@ -19,7 +19,7 @@ const size = (b) => (b ? `${fmtN(b / 1024 ** 2)} МБ` : "");
 
 export function autopostView({ q, msg = "", error = "" }) {
   const intro = pageHead({ title: "Очередь публикаций", lead: "Ролик с Google Диска — в очередь: сети, время, подпись. Сейчас ролик копируется в хранилище; публикация в сети по графику — следующий этап.", dev: `${jsonLink("autopost_queue")}.` });
-  if (!q) return shell({ title: "Очередь публикаций", body: `${intro}<p class="msg">${esc(error || "Очередь не получена.")}</p>`, current: "/admin/autopost/", msg, head: "" });
+  if (!q) return shell({ title: "Очередь публикаций", body: `${intro}<p class="msg">${esc(error || "Очередь не получена.")}</p>`, current: "/admin/publish/queue/", msg, head: "" });
   const warns = [
     !q.storage && `${alertBox("warn", "Хранилище роликов не подключено", "Поставить ролик в очередь пока нельзя.")}${devNote("У воркера social нет привязки R2 <code>AUTOPOST</code> — <code>docs/DEPLOY.md</code>.")}`,
     !q.picker?.configured && `${alertBox("warn", "Выбор файла с Диска не настроен", `Не хватает: ${esc((q.picker?.missing || []).join(", "))}. Пока это не сделано, кнопка «Выбрать на Диске» недоступна.`)}${devNote("Ключи Google Picker — <code>docs/SECRETS.md</code>, воркер social.")}`,
@@ -45,7 +45,7 @@ export function autopostView({ q, msg = "", error = "" }) {
   }).join("");
   const c = q.counts || {};
   const queue = `<div class="card ap-q"><h2>Очередь</h2><p class="muted">готовы ${fmtN(c.ready || 0)} · копируются ${fmtN(c.copying || 0)} · ошибок ${fmtN(c.error || 0)}${q.next_at ? ` · ближайшая ${esc(when(q.next_at))}` : ""}</p>${items.length ? `<table><tr><th>Ролик</th><th>Когда</th><th class="m-hide">Сети</th><th class="m-hide">Подпись</th><th class="m-hide">Статус</th><th class="m-hide"></th></tr>${rows}</table>` : `<p class="muted">Пока пусто.</p>`}</div>`;
-  return shell({ title: "Очередь публикаций", body: `${intro}${warns}${form}${queue}`, current: "/admin/autopost/", msg, head: `<script src="/admin/autopost.js" defer></script>` });
+  return shell({ title: "Очередь публикаций", body: `${intro}${warns}${form}${queue}`, current: "/admin/publish/queue/", msg, head: `<script src="/admin/autopost.js" defer></script>` });
 }
 
 export const autopostPage = (opts) => new Response(autopostView(opts), { status: 200, headers: HEADERS });

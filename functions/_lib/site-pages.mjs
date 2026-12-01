@@ -1,10 +1,10 @@
-// «Версии» → «Страницы сайта» (/admin/pages/): переключатель «показывать страницу» — представление команд site_pages и site_page
+// «Версии» → «Страницы сайта» (/admin/system/site-pages/): переключатель «показывать страницу» — представление команд site_pages и site_page
 // реестра (commands.mjs, задача №323). Скрытая страница отдаёт 404 и пропадает из меню и sitemap (functions/_middleware.js).
 import { esc, page } from "./html.mjs";
 import { pageHead, jsonLink, alertBox, devNote, st } from "./components.mjs";
 
 export function sitePagesPage({ p, msg, error = "" }) {
-  const current = "/admin/pages/";
+  const current = "/admin/system/site-pages/";
   const intro = pageHead({ title: "Страницы сайта", lead: "Показать или скрыть страницу сайта. Скрытая страница отвечает «не найдено», её пункт пропадает из меню; пересборка не нужна, до всех доходит за минуту. Ссылки на неё в текстах других страниц остаются.", dev: `Скрытая страница отдаёт 404 и уходит из sitemap. ${jsonLink("site_pages")}.` });
   if (!p) return page("Страницы сайта", `${intro}<p class="msg">${esc(error || "Список не получен.")}</p>`, { current, msg });
   const warn = p.storage ? "" : `${alertBox("warn", "Хранилище настроек сайта не подключено", "Скрывать страницы пока некуда.")}${devNote("Нет привязки KV <code>ADMIN_KV</code> у проекта Pages — <code>docs/DEPLOY.md</code>.")}`;

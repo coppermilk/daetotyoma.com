@@ -189,7 +189,7 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 <ol start="4"><li>Бриф роли — в её карточке в «Штате»: без него роль работает только по задачам доски.</li>
 <li>Инструкция задачи — одна на все роли, как есть:</li></ol>
 <pre class="card">${esc(prompt)}</pre>
-<p><a href="${base}">${ARROW} К команде</a></p>`;
+<p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }
 /** Токен служебной учётки (бот, скрипт): рутины, брифа и инструкции у неё нет — только куда положить токен и что ей можно. */
 function serviceTokenHtml({ role, token, base, origin }) {
@@ -201,6 +201,6 @@ function serviceTokenHtml({ role, token, base, origin }) {
 <ol><li>В секреты самой программы, на той машине, где она работает; в код и в репозиторий — никогда.</li>
 <li>Программа ходит на сервер MCP <code>${esc(origin)}/mcp</code> с заголовком Authorization: Bearer и этим токеном.</li>
 <li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
-<p><a href="${base}">${ARROW} К команде</a></p>`;
+<p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };

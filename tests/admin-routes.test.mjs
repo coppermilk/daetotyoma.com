@@ -93,3 +93,97 @@ test('не ломать: вход — пароль и адреса Google до �
     }
   });
 });
+
+// ---------- этап 2: переезд страниц на /admin/<раздел>/… ----------
+import { PAGES, MOVED_PAGES, MOVED_VIEWS, MOVED_PERMANENT, moved, href, viewHref } from '../functions/_lib/nav.mjs';
+
+/** Все 24 прежних адреса страниц для людей (карта переезда плана) → новый адрес. */
+const OLD = [
+  ['/admin/overview/', '/admin/today/'],
+  ['/admin/autopost/', '/admin/publish/queue/'],
+  ['/admin/feeds/posts/', '/admin/publish/telegram/'],
+  ['/admin/tgedit/', '/admin/publish/channel-edits/'],
+  ['/admin/analytics/videos/', '/admin/video/'],
+  ['/admin/analytics/', '/admin/analytics/growth/'],
+  ['/admin/dashboard/', '/admin/team/board/'],
+  ['/admin/dashboard', '/admin/team/board/'],
+  ['/admin/dashboard?view=archive', '/admin/team/board/?view=archive'],
+  ['/admin/dashboard?view=tools', '/admin/team/board/?view=tools'],
+  ['/admin/dashboard?view=staff', '/admin/team/staff/'],
+  ['/admin/dashboard?view=staff&role=strateg', '/admin/team/staff/?role=strateg'],
+  ['/admin/dashboard?view=time', '/admin/team/activity/'],
+  ['/admin/dashboard?view=access', '/admin/team/access/'],
+  ['/admin/dashboard?view=usage', '/admin/system/usage/'],
+  ['/admin/dashboard?view=rules', '/admin/team/rules/'],
+  ['/admin/rules/', '/admin/team/rules/'],
+  ['/admin/feeds/', '/admin/system/data/'],
+  ['/admin/feeds/log/', '/admin/system/data/log/'],
+  ['/admin/feeds/connections/', '/admin/system/connections/'],
+  ['/admin/versions/', '/admin/system/versions/'],
+  ['/admin/versions/minion2-nas/', '/admin/system/versions/minion2-nas/'],
+  ['/admin/pages/', '/admin/system/site-pages/'],
+  ['/admin/docs/', '/admin/system/docs/'],
+];
+
+test('переезд: каждый прежний адрес страницы отвечает редиректом на новый, запрос сохраняется; редирект временный до приёмки', async () => {
+  assert.equal(MOVED_PERMANENT, false, 'до приёмки этапа 2 — 302: браузеры запоминают 301 надолго, откат стал бы невозможен');
+  await withAdmin(async ({ hit }) => {
+    for (const [from, to] of OLD) {
+      const r = await hit(from);
+      assert.equal(r.status, 302, `${from}: редирект`);
+      assert.equal(r.headers.get('location'), to, from);
+      assert.equal(r.headers.get('cache-control'), 'no-store', `${from}: редирект не кэшируется`);
+    }
+    assert.equal((await hit('/admin/feeds/log/?days=30&platform=tiktok')).headers.get('location'), '/admin/system/data/log/?days=30&platform=tiktok');
+    assert.equal((await hit('/admin/dashboard?who=analyst&msg=ok')).headers.get('location'), '/admin/team/board/?who=analyst&msg=ok');
+    assert.equal((await hit('/admin/dashboard?archived=1&kind=task')).headers.get('location'), '/admin/team/board/?view=archive&kind=task', 'старый адрес архива ленты');
+  });
+});
+
+test('переезд: записи (POST, PUT) и форматы для машин не перенаправляются; адреса вне карты переезда не трогаются', async () => {
+  await withAdmin(async ({ hit, env }) => {
+    for (const [path, body] of [['/admin/refresh', 'platform=all'], ['/admin/pages', 'path=/acting/&show=1'], ['/admin/autopost/cancel', 'id=x'], ['/admin/feeds/traffic-sync', ''], ['/admin/dashboard', 'kind=note&text=привет']]) {
+      const r = await hit(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+      assert.ok(![301, 302, 307, 308].includes(r.status), `POST ${path}: обрабатывается на месте (статус ${r.status})`);
+    }
+    const json = await hit('/admin/dashboard', { headers: { accept: 'application/json' } });
+    assert.notEqual(json.status, 302, 'список заметок для машин — на прежнем адресе');
+    assert.match(json.headers.get('content-type'), /application\/json/);
+    assert.notEqual((await hit('/admin/dashboard.json')).status, 302);
+    const put = await hit('/admin/versions/minion2-nas', { method: 'PUT', headers: { authorization: '', 'x-board-key': env.VERSIONS_KEY, 'content-type': 'application/json' }, body: '{"event":"heartbeat","ok":true}' });
+    assert.ok(![301, 302, 303, 307, 308].includes(put.status), 'PUT отчёта версии — без редиректа');
+    assert.equal(moved('/analytics/site'), null);
+    assert.equal(moved('/analytics/links/tg'), null);
+    assert.equal(moved('/api/feeds'), null);
+    assert.equal(moved('/dashboard/task/390'), null, 'треды остаются на своих адресах');
+  });
+});
+
+test('новые адреса: каждая страница меню открывается (200), вида /admin/<раздел>/…, без вида в запросе', async () => {
+  for (const p of PAGES) assert.match(p.href, /^\/admin\/(today|video|publish|analytics|team|system)\/([a-z-]+\/){0,2}$/, p.id);
+  assert.equal(new Set(Object.values(MOVED_PAGES)).size, Object.keys(MOVED_PAGES).length, 'у каждого старого адреса своя страница');
+  for (const id of [...Object.values(MOVED_PAGES), ...Object.values(MOVED_VIEWS)]) assert.ok(href(id), id);
+  assert.equal(viewHref('staff', { role: 'ceo' }), '/admin/team/staff/?role=ceo');
+  assert.equal(viewHref('archive'), '/admin/team/board/?view=archive');
+  await withAdmin(async ({ hit }) => {
+    for (const p of PAGES) {
+      const r = await hit(p.href);
+      assert.equal(r.status, 200, `${p.id} ${p.href}`);
+      if (/text\/html/.test(r.headers.get('content-type') || '')) {
+        const html = await r.text();
+        if (html.includes('<header class="top">')) assert.ok(new RegExp(`aria-current="page">${p.name}</a>`).test(html), `${p.id}: страница отмечена в меню`);
+      }
+    }
+    assert.equal((await hit('/admin/system/versions/minion2-nas/')).status, 200, 'история проекта');
+    assert.equal((await hit('/admin/team/board/?view=archive')).status, 200);
+    assert.equal((await hit('/admin/nope/')).status, 404);
+  });
+});
+
+test('ссылки в разметке страниц ведут сразу на новые адреса, а не через редирект', async () => {
+  const fs = await import('node:fs');
+  const dir = new URL('../functions/_lib/', import.meta.url);
+  const OLD_HREF = /href="\/admin\/(overview|autopost|feeds|versions|pages|tgedit|rules|docs)\/|href="\/admin\/analytics\/(videos\/|")|href="\/admin\/dashboard(\/"|\?view=|")/;
+  const bad = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'nav.mjs').filter((f) => OLD_HREF.test(fs.readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(bad, [], 'старые адреса страниц в ссылках: берите href(id) или viewHref() из nav.mjs');
+});

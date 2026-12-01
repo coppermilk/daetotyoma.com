@@ -3,6 +3,7 @@
 // вызовы каждого инструмента MCP за период (счётчик воркера go, workers/go/src/mcpcalls.mjs; инструменты без вызовов — нулями из
 // реестра), страницы и кнопки без нажатий за 30 дней (маячок, команда behavior: «знакомые» — те, что видели или нажимали хоть раз
 // за всё время, плюс страницы меню) и функции без вызовов (scripts/deadcode.mjs при сборке — только кандидаты, удалять задачей).
+import { viewHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
 
 import { PAGES as NAV_PAGES, SECTIONS as NAV_SECTIONS } from "./nav.mjs";
@@ -43,7 +44,7 @@ export function siteUsage(recent, ever, { menu = [], host = "" } = {}) {
 
 const when = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : "—");
 const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id;
-const daysNav = (base, cur) => `<nav class="views tabel us-days" aria-label="Период вызовов">${USAGE_DAYS.map((d) => `<a href="${base}?view=usage&amp;days=${d}"${d === cur ? ' class="cur" aria-current="page"' : ""}>${d} дн.</a>`).join("")}</nav>`;
+const daysNav = (base, cur) => `<nav class="views tabel us-days" aria-label="Период вызовов">${USAGE_DAYS.map((d) => `<a href="${viewHref("usage", { days: d })}"${d === cur ? ' class="cur" aria-current="page"' : ""}>${d} дн.</a>`).join("")}</nav>`;
 const kpi = (n, label, cls = "") => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`;
 
 /** Разметка подраздела «Вызовы»: итоги, таблица инструментов MCP, страницы и кнопки без нажатий, кандидаты в мёртвый код. */

@@ -71,7 +71,7 @@ test('страница: итоги, инструменты с ролями по 
   assert.ok(html.includes('daetotyoma.com/events') && html.includes('wouldCycle') && html.includes('только в тестах (1)'));
   assert.ok(!html.includes('<b>x</b>') && html.includes('&lt;b&gt;x&lt;/b&gt;'), 'подпись кнопки — чужой текст, только экранированным');
   assert.ok(!/<script|\son[a-z]+=/i.test(html), 'без скриптов и обработчиков');
-  assert.ok(html.includes('href="/admin/dashboard?view=usage&amp;days=30"'), 'период — ссылками');
+  assert.ok(html.includes('href="/admin/system/usage/?days=30"'), 'период — ссылками');
   assert.ok(usageBody({ d: { ...DATA, site: null, site_error: 'нет маячка', code: null } }).includes('нет маячка'));
   assert.ok(usageBody({ d: null, error: 'Вызовы не получены: нет' }).includes('Вызовы не получены'));
   assert.ok(/\.us-[^{]*\{[^}]*overflow-wrap:anywhere/.test(ADMIN_CSS), 'длинные адреса переносятся: без прокрутки вбок на 390px');
@@ -90,7 +90,7 @@ const ENV = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test', ASSETS: { fetc
 
 test('команда usage: в реестре (чтение); вызовы за период, 30 дней и всё время маячка, код из сборки', async () => {
   const c = COMMANDS.find((x) => x.name === 'usage');
-  assert.ok(c && c.scope === 'read' && c.description.includes('«Вызовы»'));
+  assert.ok(c && c.scope === 'read' && c.description.includes('«Использование»'));
   const real = globalThis.fetch, asked = [];
   globalThis.fetch = GO_ROUTES(asked);
   try {
@@ -115,13 +115,13 @@ test('«Табель» → «Вызовы»: вкладка и страница 
   const real = globalThis.fetch;
   globalThis.fetch = GO_ROUTES([]);
   try {
-    const url = new URL('https://daetotyoma.com/admin/dashboard?view=usage&days=7');
-    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '');
+    const url = new URL('https://daetotyoma.com/admin/system/usage/?days=7');
+    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' });
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes('· вызовы') && html.includes('Директор 2') && html.includes('daetotyoma.com/old'));
+    assert.ok(html.includes('· использование') && html.includes('Директор 2') && html.includes('daetotyoma.com/old'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
-    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '')).text();
+    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' })).text();
     assert.ok(down.includes('Вызовы не получены'), 'воркер не ответил — сказано на самой странице');
   } finally { globalThis.fetch = real; }
 });

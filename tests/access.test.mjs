@@ -81,16 +81,16 @@ test('«Доступы» — страница раздела «Команда» 
     return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
   };
   try {
-    const url = new URL('https://daetotyoma.com/admin/dashboard?view=access');
+    const url = new URL('https://daetotyoma.com/admin/team/access/');
     const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
-    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '');
+    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '', { view: 'access' });
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
     assert.ok(html.includes('<title>') && html.includes('доступы'));
     assert.ok(html.includes('<span>Разработчик</span>') && html.includes(`может, из ${COMMANDS.length}`));
     globalThis.fetch = async () => new Response('x', { status: 503 });
-    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '')).text();
+    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '', { view: 'access' })).text();
     assert.ok(down.includes('Штат не получен'), 'воркер не ответил — сказано на самой странице');
   } finally { globalThis.fetch = real; }
 });

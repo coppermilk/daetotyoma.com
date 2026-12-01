@@ -3,7 +3,7 @@
 // скетчи по названию, короткие ссылки по имени, заметке и адресу, роли. Данные — команды реестра board, links, team и снимок
 // сборки /admin/videos.json; каждый блок получает своё сам: сбой одного не роняет страницу.
 import { esc, fmtN, page } from "./html.mjs";
-import { PAGES, SECTIONS, href } from "./nav.mjs";
+import { PAGES, SECTIONS, href, viewHref } from "./nav.mjs";
 import { empty, pageHead } from "./components.mjs";
 import { chip, look } from "./tchip.mjs";
 import { titleOf } from "./kanban.mjs";
@@ -36,7 +36,7 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
     if (!board.ok) out.push(block("Доска", null, failed("Задачи и заметки", board.error)));
     else if (board.notes.length) {
       const known = knownOf(board.refs, board.notes);
-      out.push(block("Доска: задачи, заметки, ответы", board.found ?? board.notes.length, `${list(board.notes.slice(0, LIMIT).map((n) => `<li><a href="${noteHref("/admin/dashboard", n, known)}"><b>${esc(noteLabel(n))}</b> ${esc(titleOf(n.text))}</a> <span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · ${esc(STATUS_NAMES[n.status] || n.status)}` : ""}${n.archived ? " · в архиве" : ""} · ${esc(n.author || "—")}</span></li>`))}${board.notes.length > LIMIT ? `<p><a href="/admin/dashboard?q=${encodeURIComponent(q)}">Все находки на доске</a></p>` : ""}`));
+      out.push(block("Доска: задачи, заметки, ответы", board.found ?? board.notes.length, `${list(board.notes.slice(0, LIMIT).map((n) => `<li><a href="${noteHref("/admin/dashboard", n, known)}"><b>${esc(noteLabel(n))}</b> ${esc(titleOf(n.text))}</a> <span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · ${esc(STATUS_NAMES[n.status] || n.status)}` : ""}${n.archived ? " · в архиве" : ""} · ${esc(n.author || "—")}</span></li>`))}${board.notes.length > LIMIT ? `<p><a href="${viewHref("board", { q })}">Все находки на доске</a></p>` : ""}`));
     }
   }
   if (videos) {
@@ -49,7 +49,7 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
   }
   if (team) {
     if (!team.ok) out.push(block("Роли", null, failed("Роли", team.error)));
-    else if (team.rows.length) out.push(block("Роли", team.rows.length, list(team.rows.slice(0, LIMIT).map((r) => `<li>${chip(look(r), r.name, { tag: "a", size: "md", attrs: ` href="/admin/dashboard?view=staff&amp;role=${encodeURIComponent(r.id)}#og-panel"` })} <span class="muted mono">${esc(r.id)}</span></li>`))));
+    else if (team.rows.length) out.push(block("Роли", team.rows.length, list(team.rows.slice(0, LIMIT).map((r) => `<li>${chip(look(r), r.name, { tag: "a", size: "md", attrs: ` href="${viewHref("staff", { role: r.id })}#og-panel"` })} <span class="muted mono">${esc(r.id)}</span></li>`))));
   }
   return `${head}${form}${out.join("") || empty(`По «${q}» ничего не нашлось`, "Проверьте написание или ищите по номеру задачи, названию скетча, имени ссылки, id роли.")}`;
 }

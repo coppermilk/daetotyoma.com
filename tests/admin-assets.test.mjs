@@ -34,7 +34,7 @@ test('стили — один файл: в отрисовщиках функци
 });
 
 test('статические страницы админки и вход MCP подключают тот же файл, а не вшивают стили', () => {
-  for (const f of ['src/pages/admin/rules.astro', 'src/pages/admin/docs/index.astro', 'src/pages/admin/feeds/posts.astro', 'src/pages/admin/analytics/videos.astro']) {
+  for (const f of ['src/pages/admin/team/rules.astro', 'src/pages/admin/system/docs/index.astro', 'src/pages/admin/publish/telegram.astro', 'src/pages/admin/video/index.astro']) {
     const src = read(f);
     assert.ok(src.includes('HEAD_ASSETS') && src.includes('bottomNav(') && !/\$\{CSS\}/.test(src), f);
   }

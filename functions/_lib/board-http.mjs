@@ -18,12 +18,14 @@ import { toolsBody } from "./tools.mjs";
 import { usageBody } from "./usage.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
 import { shell } from "./html.mjs";
+import { viewHref } from "./nav.mjs";
 
 const BASE = { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", Vary: "Accept" };
 // Скрипты — только внешним файлом с этого же адреса (public/admin/board.js), запросы — только на этот же адрес
 const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 /** Куда вернуться после действия с карточки (?back=): доска или архив; без параметра — тред заметки, как раньше. */
-const BACK = { board: "", archive: "?view=archive" };
+const BACK = { board: viewHref("board"), archive: viewHref("archive") };
+const HOME_BOARD = viewHref("board");
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
 const VIEW_IDS = ["board", "staff", "time", "access", "tools", "usage", "archive"];
 /** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
@@ -55,7 +57,7 @@ const fieldsOf = async (request) => {
 };
 
 /** Доска команды для Тёмы под паролем админки (роутер уже проверил пароль). sub — хвост после /admin/dashboard. */
-export async function boardAdmin(request, env, url, sub = "") {
+export async function boardAdmin(request, env, url, sub = "", { view: fixedView = "" } = {}) {
   const b = BOARDS.admin, method = request.method;
   if (!["GET", "HEAD", "POST", "PUT"].includes(method)) return respond(JSON.stringify({ error: "method" }), "json", { status: 405 });
   const ctx = context(env, request, { actor: "admin" });
@@ -66,14 +68,14 @@ export async function boardAdmin(request, env, url, sub = "") {
   let numbered = null;
   if (byNo) {
     const r = await run("board", ctx, { no: Number(byNo[1]) });
-    if (!(r.ok && r.data?.note)) return fmt === "html" ? redirect(withMsg(b.base, "Нет задачи с таким номером")) : respond(JSON.stringify({ ok: false, error: "Нет задачи с таким номером" }, null, 1), "json", { status: 404 });
+    if (!(r.ok && r.data?.note)) return fmt === "html" ? redirect(withMsg(HOME_BOARD, "Нет задачи с таким номером")) : respond(JSON.stringify({ ok: false, error: "Нет задачи с таким номером" }, null, 1), "json", { status: 404 });
     if (byNo[2]) s = `/${r.data.note.id}${byNo[2]}`;
     else numbered = r.data;
   }
   const m = s.match(/^\/(\d+)(?:\/(up|down|unvote|reply|status|plan|archive|unarchive)(?:\/([a-z]+))?)?$/);
   const id = m ? Number(m[1]) : 0, action = m?.[2] || null;
-  const backKey = url.searchParams.get("back"), backPath = Object.hasOwn(BACK, backKey) ? `${b.base}${BACK[backKey]}` : null;
-  const fail = (error, status) => (fmt === "html" ? redirect(backPath ? withMsg(backPath, error) : `${b.base}${id ? `/${id}` : ""}?msg=${encodeURIComponent(error)}`) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status }));
+  const backKey = url.searchParams.get("back"), backPath = Object.hasOwn(BACK, backKey) ? BACK[backKey] : null;
+  const fail = (error, status) => (fmt === "html" ? redirect(backPath ? withMsg(backPath, error) : id ? `${b.base}/${id}?msg=${encodeURIComponent(error)}` : withMsg(HOME_BOARD, error)) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status }));
   const team = async () => { const r = await run("team", ctx); return r.ok ? r.data : null; };
   const render = async (data, thread = null) => {
     if (fmt === "txt") return respond(boardTxt({ data, thread, origin }), "txt");
@@ -114,7 +116,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       // «Табель» → «Вызовы»: команда usage (functions/_lib/usage.mjs), имена ролей — из team
       const [r, t] = await Promise.all([run("usage", ctx, { days: Number(url.searchParams.get("days")) || 7 }), team()]);
       const body = `${headBar(b.base, "usage")}${usageBody({ d: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Вызовы не получены: ${r.error}` })}`;
-      return respond(shell({ title: `${b.title} · вызовы`, body, current: "system.usage", msg: url.searchParams.get("msg") || "" }), "html");
+      return respond(shell({ title: `${b.title} · использование`, body, current: "system.usage", msg: url.searchParams.get("msg") || "" }), "html");
     }
     // карточка роли в «Штате» (?role=<id>) показывает и подключение к будильнику: команда wake берёт состояние воркера одним запросом рядом со штатом
     const roleQ = which === "staff" ? (url.searchParams.get("role") || "").toLowerCase() : "";
@@ -163,7 +165,7 @@ export async function boardAdmin(request, env, url, sub = "") {
   }
 
   // Команда: найм, карточка и состояние ролей (только Тёма под паролем). Ошибка и успех возвращают в «Штат», а не на доску
-  const staffBack = (msg) => redirect(`${b.base}?view=staff&msg=${encodeURIComponent(msg)}#staff`);
+  const staffBack = (msg) => redirect(`${viewHref("staff", { msg })}#staff`);
   const teamFail = (error) => (fmt === "html" ? staffBack(error) : respond(JSON.stringify({ ok: false, error }, null, 1), "json", { status: 400 }));
   const withToken = (data, summary) => ({ ok: true, summary, ...data, ...(data.token && data.role?.kind !== "service" ? { prompt: tokenPrompt({ origin }) } : {}) });
   if (s === "/hire" && method === "POST") {
@@ -180,7 +182,7 @@ export async function boardAdmin(request, env, url, sub = "") {
   if (wt && method === "POST") {
     const r = await run("wake_test", ctx, { id: wt[1] });
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wt[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    if (fmt === "html") return redirect(`${viewHref("staff", { role: wt[1], msg: note })}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, result: r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Адрес рутины роли: POST /wake/<id>/routine { routine } — id trig_… или ссылка; пусто — вернуть стартовый. Только Тёма (команда team_update).
@@ -191,7 +193,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     const r = await run("team_update", ctx, { id: wr[1], routine: String(f.routine ?? "") });
     forgetRoles();
     const note = r.ok ? (r.data.role.routine ? `${r.data.role.name}: адрес рутины сохранён` : `${r.data.role.name}: адрес рутины — стартовый`) : r.error;
-    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wr[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    if (fmt === "html") return redirect(`${viewHref("staff", { role: wr[1], msg: note })}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Расписание и модель роли: POST /wake/<id>/plan { cron, model } или { model_ok } — команда team_wake (права — в воркере go). Назад — в карточку роли
@@ -201,7 +203,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     const r = await run("team_wake", ctx, f.model_ok ? { id: wp[1], model_ok: true } : { id: wp[1], cron: String(f.cron ?? ""), model: String(f.model ?? "") });
     forgetRoles();
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${wp[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    if (fmt === "html") return redirect(`${viewHref("staff", { role: wp[1], msg: note })}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Бриф роли: POST /team/<id>/brief { text } — текст целиком, пустой снимает (команда team_brief, только Тёма). Назад — в карточку роли
@@ -210,7 +212,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     const f = await fieldsOf(request);
     const r = await run("team_brief", ctx, { id: bf[1], text: String(f.text ?? "") });
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${bf[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    if (fmt === "html") return redirect(`${viewHref("staff", { role: bf[1], msg: note })}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role, brief: r.data.brief } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Скиллы роли: POST /team/<id>/skills { skill_<имя>: "1", … } — отмеченные галочки целиком заменяют список (команда team_skills).
@@ -222,7 +224,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     const r = await run("team_skills", ctx, { id: sk[1], skills });
     forgetRoles(); // кэш ролей MCP: новые скиллы видны сразу в этом изоляте, в остальных — в течение минуты
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${sk[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    if (fmt === "html") return redirect(`${viewHref("staff", { role: sk[1], msg: note })}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Отделы: POST /dept (завести), POST /dept/<id>/update, POST /dept/<id>/remove — только Тёма
@@ -240,7 +242,7 @@ export async function boardAdmin(request, env, url, sub = "") {
     const r = await run("oauth_revoke", ctx, { id: om[2] });
     forgetRoles(); // кэш ролей MCP: отключённый токен перестаёт пускать сразу в этом изоляте, в остальных — в течение минуты
     const note = r.ok ? r.summary : r.error;
-    if (fmt === "html") return redirect(`${b.base}?view=staff&role=${om[1]}&msg=${encodeURIComponent(note)}#og-panel`);
+    if (fmt === "html") return redirect(`${viewHref("staff", { role: om[1], msg: note })}#og-panel`);
     return respond(JSON.stringify(r.ok ? { ok: true, summary: r.summary, ...r.data } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   const tm = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/(pause|resume|fire|rotate|activate|update)$/);
@@ -268,7 +270,7 @@ export async function boardAdmin(request, env, url, sub = "") {
       moved++;
     }
     const summary = `В архив: ${moved} из ${ids.length}${stop ? ` — остановилось: ${stop}` : ""}`;
-    if (fmt === "html") return redirect(withMsg(backPath || b.base, summary));
+    if (fmt === "html") return redirect(withMsg(backPath || HOME_BOARD, summary));
     return respond(JSON.stringify({ ok: !stop, archived: moved, total: ids.length, ids: ids.slice(0, moved), ...(stop ? { error: stop } : {}) }, null, 1), "json", { status: stop ? 400 : 200 });
   }
 
@@ -314,9 +316,11 @@ export async function boardAdmin(request, env, url, sub = "") {
     if (r.ok && r.data?.note && fmt === "html" && taskNo(r.data.note)) return new Response(null, { status: 302, headers: { Location: `${taskHref(b.base, taskNo(r.data.note))}${url.search}`, "Cache-Control": "no-store", ...BASE } });
     if (r.ok && r.data?.note) return render(r.data, r.data);
     // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
-    return fmt === "html" ? redirect(withMsg(b.base, "Нет такой заметки")) : fail("Нет такой заметки", 404);
+    return fmt === "html" ? redirect(withMsg(HOME_BOARD, "Нет такой заметки")) : fail("Нет такой заметки", 404);
   }
-  if (fmt === "html") return url.searchParams.get("view") === "rules" ? redirect(RULES_PATH) : view(viewOf(url)); // регламент — страница сборки
+  // вид задаёт адрес страницы (/admin/team/staff/ → staff); у доски ?view=archive|tools — её виды
+  if (fmt === "html" && url.searchParams.get("view") === "rules") return redirect(RULES_PATH); // правила — страница сборки
+  if (fmt === "html") return view(fixedView && fixedView !== "board" ? fixedView : ["archive", "tools"].includes(viewOf(url)) || !fixedView ? viewOf(url) : "board");
   const r = await run("board", ctx, { ...filtersOf(url), limit: Number(url.searchParams.get("limit")) || 100, all: url.searchParams.get("all") === "1" });
   if (!r.ok) return fail(r.error, 502);
   return render(r.data, null);

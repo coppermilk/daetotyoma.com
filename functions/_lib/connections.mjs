@@ -1,4 +1,4 @@
-// «Фиды» → «Подключения» (/admin/feeds/connections/, просьба Тёмы №275, задача №329): все внешние приложения одной таблицей —
+// «Фиды» → «Подключения» (/admin/system/connections/, просьба Тёмы №275, задача №329): все внешние приложения одной таблицей —
 // подключено ли, последняя удачная синхронизация, когда войти заново; сломалось — красным. Представление команды connections реестра
 // (functions/_lib/commands.mjs), правило состояний — shared/connections.mjs. Задачу Тёме ставит крон воркера go, не эта страница.
 import { esc, plain, when, page, ARROW } from "./html.mjs";
@@ -29,8 +29,8 @@ function row(r) {
 }
 
 export function connectionsPage({ c, msg, error = "" }) {
-  const current = "/admin/feeds/connections/";
-  const intro = pageHead({ title: "Подключения", lead: 'Каждое приложение: работает ли, когда последний раз удачно синхронизировалось и до какого дня войти заново. Красное — сломано; на такую сеть ставится задача на доске (одна на сбой). Подробности сбоев — <a href="/admin/feeds/log/">Журнал</a>.', dev: `${jsonLink("connections")}.` });
+  const current = "/admin/system/connections/";
+  const intro = pageHead({ title: "Подключения", lead: 'Каждое приложение: работает ли, когда последний раз удачно синхронизировалось и до какого дня войти заново. Красное — сломано; на такую сеть ставится задача на доске (одна на сбой). Подробности сбоев — <a href="/admin/system/data/log/">Журнал</a>.', dev: `${jsonLink("connections")}.` });
   if (!c) return page("Подключения", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
   const red = c.rows.filter((r) => ["expired", "failing", "off"].includes(r.state)).length;
   const head = red ? alertBox("bad", `Сломано: ${red}`, "Ниже — что именно и где войти заново.") : alertBox("ok", "Все подключённые работают");

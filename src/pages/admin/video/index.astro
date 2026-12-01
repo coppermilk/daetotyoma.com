@@ -9,7 +9,7 @@ import { spanSvg, platformLegend, pointChart, timelineChart, seasonsChart, byMon
 import { linksByVideo, sourceKey } from '../../../lib/golinks';
 
 /**
- * Подраздел «Аналитика → Ролики» админки (/admin/analytics/videos/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
+ * Подраздел «Аналитика → Ролики» админки (/admin/video/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
  * копии по сетям собраны вместе (склейка в src/lib/shorts.ts), цифры по каждой сети и суммарно, гантель разброса, короткие
  * ссылки с переходами (если при сборке есть пароль админки), графики, фильтры и сортировка (скрипт внизу), выгрузки videos.csv
  * и videos.json. Страница статическая, данные на момент сборки; отдаётся только через функцию админки (пароль) —

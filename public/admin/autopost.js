@@ -1,4 +1,4 @@
-// «Автопостинг» (/admin/autopost/, functions/_lib/autopost.mjs): выбор ролика с Google Диска через Google Picker с правом drive.file.
+// «Автопостинг» (/admin/publish/queue/, functions/_lib/autopost.mjs): выбор ролика с Google Диска через Google Picker с правом drive.file.
 // Токен доступа даёт вход Google Identity Services (окно Google, клиент — тот же, что у входа в YouTube); Picker показывает Диск,
 // выбранный файл и токен уходят скрытыми полями обычной формы — копию в хранилище делает воркер social. Скрипт внешний
 // (CSP: script-src 'self' и Google только на этой странице), без обработчиков в атрибутах.
