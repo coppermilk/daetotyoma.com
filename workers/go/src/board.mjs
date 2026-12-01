@@ -376,12 +376,29 @@ export async function createNote(env, input, client) {
   }
   const at = iso(now);
   // номер задачи — MAX+1 по доске в том же INSERT (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет
-  const r = await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, task_no) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END)")
-    .bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref, client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at,
-      actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null, note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null).run();
+  const r = await insertRow(env, "INSERT", [board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref,
+    client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at, actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null,
+    note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null]);
   const id = r.meta?.last_row_id;
   if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
   return { status: 201, body: { note: await getNote(env, id) } };
+}
+
+// Единственная запись в board_notes (кроме памятки роли, catchup.mjs): номер задачи — MAX+1 по доске в том же запросе
+// (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет. Порядок значений — как колонки ниже.
+const NOTE_COLUMNS = "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, task_no";
+const NOTE_VALUES = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
+const insertRow = (env, verb, values) => env.DB.prepare(`${verb} INTO board_notes (${NOTE_COLUMNS}) VALUES (${NOTE_VALUES})`).bind(...values).run();
+
+/**
+ * Заметка или задача от системы (крон воркера go), а не от роли: без проверок цепочки, лимитов и подписи по токену — их задаёт вызывающий.
+ * Только с ref: повтор гасит уникальный индекс board_notes_ref (INSERT OR IGNORE). Доска — admin, источник — auto, human = 0, без роли.
+ * Возвращает id новой записи или null, если запись с таким ref уже есть.
+ */
+export async function insertSystemNote(env, { kind = "note", status = null, author, text, tags, voter, ref, at, assignee = null, level = null, expect = null, estimate = null }) {
+  if (!ref) throw new Error("insertSystemNote: нужен ref — без него повтор крона плодит дубли");
+  const r = await insertRow(env, "INSERT OR IGNORE", ["admin", null, kind, status, author, text, tags, "auto", voter, ref, null, at, null, 0, assignee, null, level, expect, null, estimate, null]);
+  return r.meta?.changes ? r.meta.last_row_id : null;
 }
 
 /** Голос: dir up | down | none (1 | -1 | 0); один на заметку от голосующего, повторный заменяет, none снимает. */
