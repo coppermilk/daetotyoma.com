@@ -171,3 +171,22 @@ export function buildTree(roles) {
   for (const [k, v] of kids) kids.set(k, v.slice().sort((a, b) => (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9)));
   return { root, kids, parent, fired: list.filter((r) => !alive(r)) };
 }
+
+// ---------- рейтинг ролей (№346, п.16 списка Тёмы: «Рейтинг агентов от руководства») ----------
+// Числа — только с доски за окно (teamStats воркера go, 30 дней), руками не пишутся; формула — docs/BOARD.md, «Рейтинг ролей».
+/** Веса балла: принято с первого раза (approved, returns = 0) +3, сдвиг метрики (принятая задача с отчётом исполнителя «число → число») +2,
+ *  возврат (каждое rejected) −2, просрочка (open/doing после срока сейчас) −1. */
+export const RATING_WEIGHTS = { first_time: 3, metric_moved: 2, returned: -2, overdue: -1 };
+/** Балл роли по её числам штата. */
+export const ratingScore = (s = {}) => Object.entries(RATING_WEIGHTS).reduce((sum, [k, w]) => sum + w * (Number(s[k]) || 0), 0);
+/** В рейтинге — нанятые агенты (не владелец и не люди): у людей задач по доске не считают. */
+export const rated = (r) => hired(r) && r.kind !== "owner" && r.kind !== "human" && r.mode !== "human";
+/** Место роли в рейтинге: по баллу, при равенстве — больше принятых с первого раза, меньше возвратов, затем id (порядок стабилен).
+ *  Возвращает Map id → { score, place, of }; кто не в рейтинге — в Map нет. */
+export function rankRoles(roles) {
+  const list = (roles || []).filter(rated).map((r) => ({ id: r.id, s: r.stats || {}, score: ratingScore(r.stats) }));
+  list.sort((a, b) => b.score - a.score || (b.s.first_time || 0) - (a.s.first_time || 0) || (a.s.returned || 0) - (b.s.returned || 0) || String(a.id).localeCompare(String(b.id)));
+  return new Map(list.map((x, i) => [x.id, { score: x.score, place: i + 1, of: list.length }]));
+}
+/** Отчёт с числом «до → после»: цифра, стрелка (→ или ->), цифра — так роль пишет сдвиг метрики. */
+export const MOVED_RE = /\d[\d\s.,%]*\s*(?:→|->)\s*[-−]?\d/;

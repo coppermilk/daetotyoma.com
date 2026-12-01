@@ -465,3 +465,31 @@ test('начало работы (start): хранится у задачи, не 
   assert.equal((await setPlan(env, t.id, { board: 'admin', actor_id: 'director', start: FUTURE2 })).status, 400, 'правка не может увести начало за срок');
   assert.deepEqual((await setPlan(env, plain.id, { board: 'admin', actor_id: 'director', due: FUTURE })).body.changed, [], 'ничего не поменялось — пустой список');
 });
+
+test('рейтинг ролей (№346): с первого раза, сдвиг метрики, возвраты, просрочки — по доске за 30 дней', { skip }, async () => {
+  const env = await freshEnv();
+  const by = (id) => ({ ip: '', ua: '', country: null, voter: `agent:${id}` });
+  const PLAN = { kind: 'task', due: FUTURE, expect: 'готово', metric: 'м · 1 · 2', estimate: '1' };
+  const task = async (assignee, text) => (await createNote(env, { board: 'admin', actor_id: 'director', assignee, text, ...PLAN }, by('director'))).body.note;
+  const move = (id, actor, status) => setStatus(env, id, { status, actor_id: actor }, by(actor));
+  // маркетолог: две задачи приняты с первого раза, у одной — отчёт «до → после»; третья принята после возврата
+  const a = await task('marketer', 'ЧТО: первая'), b = await task('marketer', 'ЧТО: вторая'), c = await task('marketer', 'ЧТО: третья');
+  await createNote(env, { board: 'admin', actor_id: 'marketer', parent: a.id, kind: 'report', text: 'переходы 19 → 40 за 7 дней' }, by('marketer'));
+  await createNote(env, { board: 'admin', actor_id: 'marketer', parent: b.id, kind: 'report', text: 'сделано, чисел нет' }, by('marketer'));
+  await createNote(env, { board: 'admin', actor_id: 'director', parent: a.id, kind: 'report', text: 'чужой отчёт 1 → 2' }, by('director'));
+  for (const t of [a, b, c]) { await move(t.id, 'marketer', 'done'); }
+  await move(c.id, 'director', 'rejected'); await move(c.id, 'director', 'open'); await move(c.id, 'marketer', 'done');
+  for (const t of [a, b, c]) assert.equal((await move(t.id, 'director', 'approved')).status, 200);
+  // ceo (задачу ставит Тёма — в тесте ceo-у некому, кроме владельца): просрочка — открытая задача со сроком в прошлом
+  const late = (await createNote(env, { board: 'admin', actor_id: 'ceo', assignee: 'director', text: 'ЧТО: просрочка', ...PLAN }, by('ceo'))).body.note;
+  await env.DB.prepare('UPDATE board_notes SET due = ? WHERE id = ?').bind(day(-2), late.id).run();
+  const st = await teamStats(env, 30);
+  const m = st.roles.find((r) => r.id === 'marketer'), d = st.roles.find((r) => r.id === 'director');
+  assert.deepEqual([m.stats.first_time, m.stats.metric_moved, m.stats.returned, m.stats.overdue], [2, 1, 1, 0], 'сдвиг метрики — только отчёт самой роли с числом «до → после»');
+  assert.deepEqual([d.stats.first_time, d.stats.overdue], [0, 1]);
+  assert.equal(m.rating.score, 2 * 3 + 1 * 2 - 1 * 2, 'балл по формуле docs/BOARD.md');
+  assert.deepEqual([m.rating.place, d.rating.score], [1, -1]);
+  const rated = st.roles.filter((r) => r.rating).map((r) => r.id).sort();
+  assert.deepEqual(rated, ['ceo', 'director', 'marketer', 'security'], 'в рейтинге — нанятые агенты: без Тёмы, почты и ролей «в плане»');
+  assert.ok(st.roles.filter((r) => r.rating).every((r) => r.rating.of === 4));
+});

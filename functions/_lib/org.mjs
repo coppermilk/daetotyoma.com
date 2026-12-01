@@ -64,6 +64,8 @@ function nodeHtml(r, { base, parent }) {
     r.state === "planned" ? '<span class="og-st plan">в плане</span>' : "",
     r.state === "paused" ? '<span class="og-st bad">пауза</span>' : "",
     hasToken(r) && !r.has_token ? '<span class="og-st bad">без токена</span>' : "",
+    // место в рейтинге (№346): число с доски за 30 дней, подробности — в карточке роли
+    r.rating ? `<span class="og-st og-rank${r.rating.place === 1 ? " top" : ""}" title="рейтинг за 30 дней: ${r.rating.place}-е место из ${r.rating.of}, балл ${r.rating.score}">место ${r.rating.place} из ${r.rating.of}</span>` : "",
     // «очередь N» — ссылка на доску с фильтром по этому исполнителю (?who=, как у чипов «Загрузка агентов»)
     (r.stats?.queue || 0) > 0 ? `<a class="og-st og-queue" href="${base}?who=${encodeURIComponent(r.id)}" draggable="false" title="задач в очереди — открыть на доске только его задачи">очередь ${r.stats.queue}</a>` : "",
   ].join("");
@@ -366,7 +368,7 @@ export const ORG_CSS = `.og-panel textarea[name=text]{width:100%;box-sizing:bord
 .og-id{font-size:11px;font-weight:700;line-height:1.5;color:var(--text);border:1px solid var(--line2);background:var(--panel2);border-radius:4px;padding:0 6px;letter-spacing:.2px;overflow-wrap:anywhere;user-select:all;cursor:text}
 .og-ph .og-id{font-size:12px;margin-left:2px}
 .og-st{font-size:10px;border-radius:4px;padding:0 5px;background:var(--panel2);color:var(--mute)}.og-st.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.og-st.warn{background:rgba(227,179,65,.15);color:#e3b341}
-.og-queue{text-decoration:none}.og-queue:hover,.og-queue:focus-visible{color:var(--text);background:rgba(217,114,54,.22);text-decoration:underline}
+.og-rank{font-variant-numeric:tabular-nums}.og-rank.top{background:rgba(217,114,54,.22);color:var(--text)}.og-queue{text-decoration:none}.og-queue:hover,.og-queue:focus-visible{color:var(--text);background:rgba(217,114,54,.22);text-decoration:underline}
 .og-st.mode{font-weight:700;color:var(--text)}.og-st.m-human{background:rgba(63,185,80,.18)}.og-st.m-mixed{background:rgba(121,192,255,.18)}.og-st.plan{background:rgba(139,148,158,.18)}
 .og-add{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:5px;border:1px solid var(--line2);color:var(--mute);display:grid;place-items:center;font-size:15px;line-height:1;text-decoration:none}.og-add:hover{border-color:var(--accent);color:var(--accent)}
 .og-node.st-paused{border-style:dashed}.og-node.drag{opacity:.35}
