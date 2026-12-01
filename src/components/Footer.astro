@@ -10,7 +10,7 @@ import { track, REFERRER } from '../lib/track';
   <div class="social">
     <a href={track(links.tiktok)} referrerpolicy={REFERRER} target="_blank" rel="noopener" class="brand-tiktok" aria-label="TikTok @da_eto_tyoma"><Icon name="tiktok" /></a>
     <a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" class="brand-telegram" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
-    <a href="/contact/" aria-label="Написать мне письмо"><Icon name="mail" /></a>
+    <a href="/contact/" data-page="/contact/" aria-label="Написать мне письмо"><Icon name="mail" /></a>
   </div>
   <p class="meta">{HANDLE} · <EmailOff>{email.filled ? <a href={email.href}>{email.display}</a> : email.display}</EmailOff></p>
   <a href="#top" class="top">↑ Наверх</a>

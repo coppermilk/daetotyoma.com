@@ -12,6 +12,7 @@ import { wakeRows } from "./wake.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
 import { readReports, splitFeed, mergeReportHistory, REPORT_PROJECT, REPORT_KIND } from "../../shared/tgedit.mjs";
+import { PAGES, HIDEABLE, HIDDEN_KEY, cleanHidden, pagePath } from "../../shared/pages.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -1017,6 +1018,35 @@ export const COMMANDS = [
     },
     confirm: (input) => `Отключить приложение OAuth ${String(input.id || "").trim()}? Его токены перестанут действовать, войти можно будет только заново паролем.`,
     summary: (d) => `Подключение ${d.id} отключено`,
+  },
+  {
+    name: "site_pages", title: "Страницы сайта", scope: "read",
+    description: "Страницы меню сайта и показывается ли каждая (переключатель Тёмы, задача №323): pages — путь, название в меню, hideable (можно ли скрыть: главную и «Ссылки» нельзя), hidden. Скрытая страница отдаёт 404, её пункт пропадает из меню и адрес — из sitemap; до всех посетителей переключение доходит за минуту. storage=false — у сайта нет привязки KV ADMIN_KV, скрывать некуда (docs/DEPLOY.md).",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const kv = ctx.env?.ADMIN_KV;
+      const hidden = kv ? cleanHidden(await kv.get(HIDDEN_KEY, "json")) : [];
+      return ok({ storage: !!kv, hidden, pages: PAGES.map((p) => ({ path: p.href, label: p.label, hideable: HIDEABLE.includes(p.href), hidden: hidden.includes(p.href) })) });
+    },
+    summary: (d) => (d.storage ? `Страниц в меню: ${d.pages.length}; скрыто: ${d.hidden.length ? d.hidden.join(", ") : "ни одной"}` : "Нет привязки KV ADMIN_KV у сайта: скрывать страницы некуда"),
+  },
+  {
+    name: "site_page", title: "Показывать страницу сайта", scope: "admin",
+    description: "Только Тёма: показать или скрыть страницу сайта (path — из site_pages, show — true показать, false скрыть). Скрытая отдаёт 404 и пропадает из меню и sitemap без пересборки, до всех доходит за минуту; ссылки на неё внутри текстов других страниц остаются.",
+    input: { type: "object", required: ["path", "show"], properties: { path: { type: "string", description: "Путь страницы, например /donate/" }, show: { type: "boolean", description: "true — показывать, false — скрыть" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Страницы сайта показывает и скрывает только Тёма");
+      const kv = ctx.env?.ADMIN_KV;
+      if (!kv) return fail("У сайта нет привязки KV ADMIN_KV — скрывать некуда (docs/DEPLOY.md)");
+      const path = pagePath(input.path);
+      if (!HIDEABLE.includes(path)) return fail(`Эту страницу скрыть нельзя; можно: ${HIDEABLE.join(", ")}`);
+      const show = input.show === true || input.show === "true" || input.show === "1";
+      const now = cleanHidden(await kv.get(HIDDEN_KEY, "json"));
+      const next = show ? now.filter((h) => h !== path) : cleanHidden([...now, path]);
+      await kv.put(HIDDEN_KEY, JSON.stringify(next));
+      return ok({ path, shown: show, hidden: next });
+    },
+    summary: (d) => `${d.path} ${d.shown ? "снова показывается" : "скрыта: 404, нет в меню и sitemap"} — у всех в течение минуты`,
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",

@@ -18,6 +18,12 @@
  },
  "instagram": "https://www.instagram.com/da_eto_tyoma/",
  "pinterest": "https://www.pinterest.com/da_eto_tyoma/",
+ "donate": {
+  "_help": "Ссылки на донаты: revolut — страница Revolut Тёмы. Пусто — страница /donate/ не собирается и не попадает в меню. intro — вводный абзац от первого лица, note — рукописная строка «~тёма» (обе необязательные: пусто — блока на странице нет). Скрыть страницу без сборки — «Версии» → «Страницы сайта» в админке.",
+  "revolut": "https://revolut.me/da_eto_tyoma",
+  "intro": "",
+  "note": ""
+ },
  "analytics": {
   "cloudflare_web_analytics_token": ""
  },

@@ -8,5 +8,6 @@ export default {
   "youtube": "https://www.youtube.com/@da_eto_tyoma",
   "instagram": "https://www.instagram.com/da_eto_tyoma/",
   "pinterest": "https://www.pinterest.com/da_eto_tyoma/",
-  "letterboxd": "https://letterboxd.com/film/yeah-its-inosuke/"
+  "letterboxd": "https://letterboxd.com/film/yeah-its-inosuke/",
+  "donate": "https://revolut.me/da_eto_tyoma"
 };

@@ -25,6 +25,8 @@ export const SOCIAL_URL = `https://${SERVICE_SUBDOMAINS.social}.${LINK_DOMAIN}`;
 export const LINKS_URL = `https://${SERVICE_SUBDOMAINS.links}.${LINK_DOMAIN}/`;
 /** Канал Telegram без адреса и @: da_eto_tyoma. */
 export const TELEGRAM_CHANNEL = clean(raw.telegram).replace(/^https?:\/\/t\.me\//, "").replace(/^@/, "").replace(/\/.*$/, "");
+/** Revolut Тёмы для страницы донатов (/donate/): только https-адрес, иначе пусто — и страница не собирается (shared/pages.mjs). */
+export const DONATE_URL = /^https:\/\/\S+$/.test(clean(raw.donate)) ? clean(raw.donate) : "";
 /** Профили, на которые сайт ведёт через go.<домен>/<имя>: имя → адрес. Пустые адреса не попадают. */
 export const PROFILES = Object.freeze(Object.fromEntries(
   Object.entries({ tiktok: raw.tiktok, telegram: raw.telegram, youtube: raw.youtube, instagram: raw.instagram, pinterest: raw.pinterest, letterboxd: raw.letterboxd })
