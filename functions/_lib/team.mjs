@@ -97,12 +97,14 @@ export function teamLine(t) {
 
 // ---------- штат: цифры роли и токен (граф штата и карточка роли — org.mjs) ----------
 
-/** Цифры роли за окно (по доске, их не пишут руками): сдано, принято, возвращено, очередь, задач Тёме, последний отчёт. У людей — пусто. */
+/** Цифры роли за окно (по доске, их не пишут руками): рейтинг, сдано, принято, возвращено, просрочено, очередь, задач Тёме, последний отчёт. У людей — пусто. */
 export const roleNumbers = (r, days) => {
   const s = r.stats || {};
   // вход по токену: роль действительно ходит в MCP своим токеном; после выдачи нового токена входа ещё не было — секрет в окружении не тот
   const seen = r.kind === "human" || r.kind === "owner" || !r.has_token ? "" : r.last_seen_at ? `вход по токену: ${esc(when(r.last_seen_at))} · ` : `<span class="down">после выдачи токена входа не было</span> · `;
-  return r.kind === "human" || r.kind === "owner" ? "" :     `<div class="muted">${seen}за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
+  // рейтинг (№346): место среди нанятых агентов, балл и из чего он сложен (формула — docs/BOARD.md, «Рейтинг ролей»)
+  const g = r.rating, rate = g ? `<div class="muted og-rate">рейтинг: <b>${fmtN(g.place)}-е место из ${fmtN(g.of)}</b> · балл ${g.score > 0 ? "+" : ""}${fmtN(g.score)} = с первого раза ${fmtN(s.first_time || 0)}×3 + сдвиг метрики ${fmtN(s.metric_moved || 0)}×2 − возвраты ${fmtN(s.returned || 0)}×2 − просрочки ${fmtN(s.overdue || 0)}</div>` : "";
+  return r.kind === "human" || r.kind === "owner" ? "" :     `${rate}<div class="muted">${seen}за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)}${s.first_time ? ` (с первого раза ${fmtN(s.first_time)})` : ""} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""}${s.overdue ? ` · <span class="down">просрочено ${fmtN(s.overdue)}</span>` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
 };
 
 // Версия шаблона промпта роли (№255): одна константа. Меняется текст tokenPrompt — номер +1; роль передаёт номер из первой строки

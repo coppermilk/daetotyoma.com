@@ -8,7 +8,7 @@
 import { estimateParts, cleanText } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
 import { parseRoutine } from "../../../shared/wake.mjs";
-import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor } from "../../../shared/org.mjs";
+import { bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
@@ -459,7 +459,7 @@ export async function updateRole(env, id, input) {
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
-// ---------- числа штата за окно (по доске): сдано, принято, возвращено, повторно, очередь, последний отчёт, задач Тёме ----------
+// ---------- числа штата за окно (по доске): сдано, принято (с первого раза), возвращено, повторно, просрочено, сдвиг метрики, очередь, последний отчёт, задач Тёме; рейтинг ----------
 
 /** Отдел роли должен быть в базе (или пусто). */
 async function checkDept(env, dept) {
@@ -477,6 +477,12 @@ export async function teamStats(env, days = 30) {
   const approved = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status = 'approved' AND updated_at >= ? GROUP BY assignee", since));
   const returned = by(await q("SELECT assignee AS k, SUM(returns) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND returns > 0 AND updated_at >= ? GROUP BY assignee", since));
   const twice = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND returns >= 2 AND updated_at >= ? GROUP BY assignee", since));
+  // рейтинг (№346): принято с первого раза, просрочки сейчас, сдвиг метрики — принятая задача с отчётом исполнителя «число → число» в треде
+  const firstTime = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status = 'approved' AND returns = 0 AND updated_at >= ? GROUP BY assignee", since));
+  const overdue = by(await q("SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status IN ('open','doing') AND due IS NOT NULL AND due < ? AND archived_at IS NULL AND hidden = 0 GROUP BY assignee", iso().slice(0, 10)));
+  const movedRows = await q("SELECT t.assignee AS k, t.id AS id, r.text AS text FROM board_notes t JOIN board_notes r ON r.parent_id = t.id AND r.kind = 'report' AND r.role = t.assignee AND r.hidden = 0 WHERE t.board = 'admin' AND t.kind = 'task' AND t.assignee IS NOT NULL AND t.status = 'approved' AND t.updated_at >= ?", since);
+  const movedIds = {};
+  for (const r of movedRows) if (MOVED_RE.test(r.text || "")) (movedIds[r.k] ||= new Set()).add(r.id);
   const queueRows = await q("SELECT assignee AS k, estimate FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status IN ('open','doing') AND archived_at IS NULL AND hidden = 0");
   const queue = {}, queueRuns = {}, queueHours = {};
   for (const r of queueRows) { queue[r.k] = (queue[r.k] || 0) + 1; const e = estimateParts(r.estimate); if (e.runs) queueRuns[r.k] = (queueRuns[r.k] || 0) + e.runs; if (e.hours) queueHours[r.k] = +((queueHours[r.k] || 0) + e.hours).toFixed(1); }
@@ -485,7 +491,9 @@ export async function teamStats(env, days = 30) {
   const roles = await listRoles(env);
   const departments = (await listDepts(env)).map((d) => ({ ...d, hired: roles.filter((r) => r.dept === d.id && r.state !== "fired" && r.state !== "planned").length, planned: roles.filter((r) => r.dept === d.id && r.state === "planned").length }));
   const dn = Object.fromEntries(departments.map((d) => [d.id, d.name]));
-  return { days, departments, roles: roles.map((r) => ({ ...r, dept_name: r.dept ? dn[r.dept] || r.dept : null })).map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, queue: queue[r.id] || 0, queue_runs: queueRuns[r.id] || 0, queue_hours: queueHours[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } })) };
+  const withStats = roles.map((r) => ({ ...r, dept_name: r.dept ? dn[r.dept] || r.dept : null })).map((r) => ({ ...r, stats: { done: done[r.id] || 0, approved: approved[r.id] || 0, first_time: firstTime[r.id] || 0, returned: returned[r.id] || 0, returned_twice: twice[r.id] || 0, overdue: overdue[r.id] || 0, metric_moved: movedIds[r.id]?.size || 0, queue: queue[r.id] || 0, queue_runs: queueRuns[r.id] || 0, queue_hours: queueHours[r.id] || 0, last_report: lastReport[r.id] || null, tasks_for_owner: forOwner[r.id] || 0 } }));
+  const rank = rankRoles(withStats); // нанятые агенты: балл и место (shared/org.mjs, формула — docs/BOARD.md)
+  return { days, departments, roles: withStats.map((r) => (rank.has(r.id) ? { ...r, rating: rank.get(r.id) } : r)) };
 }
 
 // ---------- HTTP: /api/team, /api/team/depts, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|rotate|activate> (под паролем) ----------
