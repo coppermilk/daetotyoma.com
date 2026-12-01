@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Arrow from '../components/Arrow.astro';
+import Icon from '../components/Icon.astro';
 import { Image } from 'astro:assets';
 import HandNote from '../components/HandNote.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
@@ -20,7 +21,6 @@ const truth = await computeTruth();
 const numbers = truth.views.year && truth.followers.total
   ? `${fmtStat(truth.views.year)} просмотров за последний год в ${listNetworks(truth)}`
   : null;
-const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z';
 ---
 <BaseLayout
   title="Главная"
@@ -44,9 +44,9 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     <div class="hero-photo">
       <div class="portrait">
         <Image src={portrait} alt="Тёма" class="face" widths={[440, 640]} sizes="(max-width: 760px) 100vw, 520px" loading="eager" fetchpriority="high" />
-        <svg class="star star-1" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
-        <svg class="star star-2" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#1C1517"></path></svg>
-        <svg class="star star-3" viewBox="0 0 24 24" aria-hidden="true"><path d={star} fill="#C8202A"></path></svg>
+        <Icon name="star" class="star star-1 red" />
+        <Icon name="star" class="star star-2" />
+        <Icon name="star" class="star star-3 red" />
       </div>
     </div>
   </section>
@@ -159,7 +159,8 @@ const star = 'M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 
     object-fit: cover;
   }
   /* Звёздочки эталона: left/top/size в px от 440px переведены в проценты, чтобы держались на телефоне */
-  .star { position: absolute; aspect-ratio: 1 / 1; }
+  .star { position: absolute; aspect-ratio: 1 / 1; height: auto; color: var(--ink); }
+  .star.red { color: var(--red); }
   .star-1 { left: -1.4%; top: 9.1%; width: 6.8%; }
   .star-2 { left: 90.9%; top: 75%; width: 5%; }
   .star-3 { left: 86.4%; top: 4.5%; width: 3.2%; }
