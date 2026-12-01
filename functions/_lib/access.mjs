@@ -15,7 +15,7 @@ export const visible = (who) => COMMANDS.filter((c) => c.scope === "read" || (wh
 export const whoOfRole = (role) => (role?.kind === "owner" ? { ...OWNER, admin: true } : { id: role.id, name: role.name, kind: role.kind, state: role.state, right: rightOf(role) });
 
 const SCOPES = [["read", "Чтение — все роли"], ["write", "Запись — роли, кроме тех, что на паузе"], ["admin", "Только Тёма (вход через OAuth)"]];
-const KIND_ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4 };
+const KIND_ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, service: 5 };
 
 /**
  * Таблица доступов: колонки — Тёма и нанятые агенты (по отделам из базы, в отделе руководитель первым), строки — инструменты MCP

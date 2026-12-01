@@ -8,7 +8,7 @@
 // письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter, wakeAfterRun } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, LEVELS } from "./team.mjs";
-import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
+import { mayArchive, ARCHIVE_DENIED, isService, SERVICE_NOTE_KINDS, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { handleAsk } from "./ask.mjs";
 
@@ -435,6 +435,7 @@ export async function createNote(env, input, client) {
   if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } };
   if (actor.state === "paused") return { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""} — писать нельзя, пока Тёма не снимет паузу` } };
   if (actor.state === "fired") return { status: 401, body: { error: "Роль уволена" } };
+  if (isService(actor) && !SERVICE_NOTE_KINDS.includes(note.kind)) return { status: 403, body: { error: SERVICE_DENIED } };
   note.author = actor.kind === "owner" ? (cleanLine(input?.author, 60) || actor.name) : actor.name;
   const human = actor.kind === "owner" || actor.kind === "human" ? 1 : 0;
   if (note.kind === "task") {
@@ -443,6 +444,7 @@ export async function createNote(env, input, client) {
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
     if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята: задачу ей не поставить — сначала «нанять» в «Штате»` } };
+    if (isService(target)) return { status: 403, body: { error: `«${target.name}» — служебная учётка: задач ей не ставят` } };
     const viaBoss = target.kind === "owner" && ownerTaskViaBoss(actor, target);
     if (viaBoss) return { status: 403, body: { error: viaBoss } };
     if (!mayAssign(actor, target)) return { status: 403, body: { error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — тимлидам и работникам без руководителя, тимлид — работникам и тимлидам других отделов, остальные — только Тёме (assignee: admin), работник под руководителем — через него` } };
@@ -667,6 +669,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     const role = String(url.searchParams.get("role") || "").trim().toLowerCase();
     const r = role ? await catchup(env, role, { mark: url.searchParams.get("mark") === "1" }) : null;
+    if (r?.denied) return json({ error: r.denied }, 403);
     return r ? json(r) : json({ error: "Нет такой роли" }, 404);
   }
   const id = parts[2] ? Number(parts[2]) : null, action = parts[3] || null;

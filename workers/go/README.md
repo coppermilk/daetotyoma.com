@@ -264,9 +264,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `archived_by`, `archive_note`; у задач в списке и треде ещё `related` — номера связанных задач.
 - `POST /api/board { text, kind, tags, parent, status, source, ref, actor_id, assignee, due, start, level, expect, metric, estimate, type, parent_no, related }`
   → `201 { note }`. Подпись (`author`) ставит воркер по роли (свою подпись может задать только owner); `human = 1` у owner и human.
-  Нет роли — `403`, роль на паузе — `423`, уволена — `401`. Ответ кладётся в корень треда (один уровень). Повтор (тот же `ref` или тот
+  Нет роли — `403`, роль на паузе — `423`, уволена — `401`, служебная учётка (`kind=service`) с `kind` не `question`, `report`, `note` — `403`. Ответ кладётся в корень треда (один уровень). Повтор (тот же `ref` или тот
   же текст того же голосующего за 10 минут) → `200 { note, existing: true }`.
-- Задача: без `assignee` — `400`; исполнитель уволен, нет его или он «в плане» — `400`; не по цепочке (`mayAssign` в `src/team.mjs`) —
+- Задача: без `assignee` — `400`; исполнитель уволен, нет его или он «в плане» — `400`; исполнитель — служебная учётка — `403`; не по цепочке (`mayAssign` в `src/team.mjs`) —
   `403`; задачу Тёме (`assignee` — владелец) работник с начальником не Тёмой не ставит и не переназначает на него (`ownerTaskViaBoss`) —
   `403` с подсказкой «заявка kind=question, теги заявка, для-<reports_to>»; задаче Тёме без `level` ставится `week`. План (`planNeeds`, `400` с подсказкой): у любой задачи `expect`; `start`
   (ГГГГ-ММ-ДД, день по Вене, необязательно) — не позже `due` и не дальше 60 дней; у задачи не Тёме ещё `due` от сегодня до
@@ -287,8 +287,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   архивируется, кроме задачи; `POST /api/board/<id>/hide { hidden }` — скрыть или вернуть.
 - `POST /api/board/memo { text, actor_id, role? }` — памятка роли (`src/catchup.mjs`): одна заметка `kind: note` с `ref: memo:<id>`
   и тегами `памятка`, `памятка-<id>` (если влезает в 24 знака); правка меняет текст той же заметки (`200`, новая — `201`), 3–1500 знаков.
-  Пишет только сама роль: `role`, отличный от `actor_id`, — `403`; без роли — `403`, пауза — `423`. `ref` с `memo:` у `POST /api/board` — `400`.
-- `GET /api/board/catchup?role=<id>[&mark=1]` — что изменилось для роли с `team_roles.read_until` (нет — за сутки): `memo`, `queue`
+  Пишет только сама роль: `role`, отличный от `actor_id`, — `403`; без роли — `403`, пауза — `423`; служебной учётке — `403`. `ref` с `memo:` у `POST /api/board` — `400`.
+- `GET /api/board/catchup?role=<id>[&mark=1]` (служебной учётке — `403`) — что изменилось для роли с `team_roles.read_until` (нет — за сутки): `memo`, `queue`
   (задачи роли не `done`: №, статус, первая строка, срок, `overdue`), `review` (сданное, где приёмщик — она, `acceptorOf`), `handed`
   (сданное ею), `replies` (ответы не её в тредах её задач, задач от неё и её корневых заметок за 30 дней: начало текста до 120 знаков),
   `events` (журнал будильника роли без `deferred`), `counts`; у каждого списка `items` и `more`; `replies` и `events` — от старых
@@ -337,7 +337,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 (Тёма, owner) и `mail` (human, автор старых писем). Отделов и ролей в коде нет — они заводятся в «Штате».
 
 - Роль: `id` (`^[a-z][a-z0-9_-]{1,31}$`; `depts`, `whois`, `time` заняты), `name` (подпись, уникальна), `kind` (`owner`, `human`,
-  `ceo`, `lead`, `worker`, `controller`), `reports_to`, `dept` (id отдела из базы, иначе `400`), `phase` 1–3, `mode` (`agent`, `human`,
+  `ceo`, `lead`, `worker`, `controller`, `service` — служебная учётка без ИИ: только читает доску и пишет question, report, note), `reports_to`, `dept` (id отдела из базы, иначе `400`), `phase` 1–3, `mode` (`agent`, `human`,
   `mixed`), `state` (`planned` — в плане, без токена и задач; `active`; `paused`; `fired`), `routine` (адрес рутины), `has_token`,
   `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования), `catchup_at` и
   `read_until` (catchup: когда роль спросила и до какого времени прочитала), `has_brief`, `brief_by` и `brief_at` (бриф роли и кто,
@@ -347,7 +347,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `model_waits` (`model` не совпадает с `model_ok` — «ждёт Тёму»).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
-- `POST /api/team { id, name, kind | leads, controls, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
+- `POST /api/team { id, name, kind | leads, controls, service, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
   и токен `dt_…` (возвращается один раз, в базе — SHA-256; у human токена нет); `planned: true` — в план без токена. Без `reports_to`
   начальник ставится по правилу (`defaultBoss`); проверки `bossProblem`, `headProblem`; занятый id или подпись — `409`.
 - `PATCH /api/team/<id>` — карточка: `name`, `kind`, `reports_to`, `dept`, `phase`, `mode`, `routine` (`trig_…` или ссылка; пустая

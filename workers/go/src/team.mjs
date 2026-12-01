@@ -8,7 +8,7 @@
 import { estimateParts, cleanText, createNote } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
 import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage } from "../../../shared/wake.mjs";
-import { mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE } from "../../../shared/org.mjs";
+import { mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE, isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
@@ -58,11 +58,12 @@ export const TEAM_FIXUPS = ["UPDATE team_roles SET state = 'active' WHERE state 
     .map(([id, skill]) => `UPDATE team_roles SET skills = '${JSON.stringify([skill])}', skills_by = 'перенос из реестра', skills_at = '2026-11-28T00:00:00.000Z' WHERE id = '${id}' AND skills IS NULL`)];
 
 /** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
- *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник. */
-export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller"];
+ *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник; service — служебная учётка без ИИ (бот, скрипт):
+ *  токен есть, но задач, очереди, будильника, памятки и брифа нет (shared/org.mjs, SERVICE_NOTE_KINDS). */
+export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller", "service"];
 /** planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate. */
 export const ROLE_STATES = ["planned", "active", "paused", "fired"];
-export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
+export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", service: "сервис" };
 export const STATE_NAMES = { planned: "в плане", active: "работает", paused: "пауза", fired: "расстались" };
 /** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
 // Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
@@ -125,7 +126,7 @@ export async function briefHistory(env, id, limit = 10) {
   return rows.map((r) => ({ ...r, chars: chars(r.text) }));
 }
 /** Кто правит бриф: только Тёма (решение 28.11.2026: «ты; Стратег предлагает» — задачей Тёме с готовым текстом); не владельцу и не людям. */
-export const mayEditBrief = (actor, target) => !!actor && actor.kind === "owner" && !!target && target.state !== "fired" && target.kind !== "owner" && target.kind !== "human";
+export const mayEditBrief = (actor, target) => !!actor && actor.kind === "owner" && !!target && target.state !== "fired" && target.kind !== "owner" && target.kind !== "human" && !isService(target);
 /** Записать бриф роли целиком; прежний — в историю (последние BRIEF_HISTORY). Пустой текст снимает бриф. Права — mayEditBrief у вызывающего. */
 export async function setBrief(env, id, input, actor) {
   const text = cleanText(input);
@@ -157,7 +158,7 @@ export function skillsOf(raw) {
 /** Кто назначает скиллы: Тёма — любой роли; ceo — руководителям и работникам. Себе ceo не назначает (его доктрину выбирает Тёма),
  *  независимой проверке тоже (её не направляют ни ceo, ни руководители); людям и владельцу скиллы не нужны. */
 export function mayAssignSkills(actor, target) {
-  if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human") return false;
+  if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human" || isService(target)) return false;
   if (actor.kind === "owner") return true;
   return actor.kind === "ceo" && actor.state === "active" && actor.id !== target.id && (target.kind === "lead" || target.kind === "worker");
 }
@@ -275,7 +276,7 @@ const insertRole = (env, r, at) => env.DB.prepare("INSERT OR IGNORE INTO team_ro
   .bind(r.id, r.name, r.kind, r.reports_to ?? null, r.zone || "", r.metric || "", r.schedule || "", r.state || "active", at, r.dept ?? null, r.phase ?? null, r.mode || (r.kind === "human" ? "human" : "agent"));
 
 export async function listRoles(env) {
-  return (await env.DB.prepare("SELECT * FROM team_roles ORDER BY CASE kind WHEN 'owner' THEN 0 WHEN 'ceo' THEN 1 WHEN 'lead' THEN 2 WHEN 'worker' THEN 3 WHEN 'controller' THEN 4 ELSE 5 END, COALESCE(phase, 9), created_at").all()).results.map(shape);
+  return (await env.DB.prepare("SELECT * FROM team_roles ORDER BY CASE kind WHEN 'owner' THEN 0 WHEN 'ceo' THEN 1 WHEN 'lead' THEN 2 WHEN 'worker' THEN 3 WHEN 'controller' THEN 4 WHEN 'service' THEN 5 ELSE 6 END, COALESCE(phase, 9), created_at").all()).results.map(shape);
 }
 export async function getRole(env, id) {
   if (!id) return null;
@@ -321,9 +322,9 @@ export async function touchOwner(env) {
 /** Подчинённые роли (без учёта пауз): кому эта роль может ставить задачи. owner — всем; ceo — тимлидам и работникам без руководителя;
  *  lead — работникам и руководителям других отделов (решение Тёмы 24.11.2026: отделы ставят задачи друг другу через руководителей);
  *  работники и контролёры — никому (только задачи Тёме). Задачу Тёме (assignee = owner) ставит любой, с уровнем, кроме работника
- *  под руководителем (ownerTaskViaBoss). */
+ *  под руководителем (ownerTaskViaBoss). Служебная учётка задач не ставит и не получает — даже от Тёмы. */
 export function mayAssign(actor, target) {
-  if (!actor || !target) return false;
+  if (!actor || !target || isService(actor) || isService(target)) return false;
   if (target.kind === "owner") return !ownerTaskViaBoss(actor, target); // задача Тёме — от любого, кроме работника под руководителем
   if (actor.kind === "owner") return true;
   if (actor.kind === "ceo") return target.kind === "lead" || target.kind === "worker"; // под ceo все отделы: руководители и роли без руководителя
@@ -342,6 +343,7 @@ export function ownerTaskViaBoss(actor, owner) {
  *  Текст отказа — для ответа 403. */
 export function mayTransition(actor, note, to) {
   if (!actor) return "нужна роль";
+  if (isService(actor)) return SERVICE_DENIED;
   if (actor.kind === "owner") return null;
   // Задачи Тёмы двигает и руководство — ceo и руководители отделов, в любую колонку по машине переходов (решение Тёмы 25.11.2026:
   // «пускай руководители отделов тоже могут двигать таски Тёмы»): Тёма делает их руками, а отмечают на доске те, кто ведёт работу
@@ -379,8 +381,8 @@ export function validateRole(input, { existing = false } = {}) {
   if (mode === null) return bad("mode — кто делает: agent (агент), human (человек) или mixed (вместе)");
   // права: явный kind (из схемы или API) либо простые ответы формы — кто делает + «ставит задачи другим» + «независимая проверка»
   const flag = (v) => v === true || v === "1" || v === "true" || v === "on";
-  const hasFlags = input?.leads !== undefined || input?.controls !== undefined;
-  let kind = ROLE_KINDS.includes(input?.kind) ? input.kind : hasFlags || (!existing && mode) ? kindFor({ mode: mode || "agent", leads: flag(input?.leads), controls: flag(input?.controls) }) : existing ? null : "worker";
+  const hasFlags = input?.leads !== undefined || input?.controls !== undefined || input?.service !== undefined;
+  let kind = ROLE_KINDS.includes(input?.kind) ? input.kind : hasFlags || (!existing && mode) ? kindFor({ mode: mode || "agent", leads: flag(input?.leads), controls: flag(input?.controls), service: flag(input?.service) }) : existing ? null : "worker";
   if (!existing && kind === "owner") return bad("Владелец один — Тёма; роль owner не нанимают");
   if (kind === "human" && mode && mode !== "human") return bad("У человека без токена mode — human");
   if (kind && kind !== "human" && kind !== "owner" && mode === "human") kind = "human"; // «делает человек» — значит без токена
@@ -510,6 +512,7 @@ export async function updateRole(env, id, input) {
     }
   }
   if (r.kind === "human" && role.kind !== "human" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: людей без токена начальниками не делают — сначала переведите подчинённых");
+  if (r.kind === "service" && role.kind !== "service" && all.some((x) => x.reports_to === id && x.state !== "fired")) return bad("У роли есть подчинённые: служебная учётка начальником не бывает — сначала переведите их к другому начальнику");
   for (const k of ["dept", "phase", "mode"]) if (r[k] !== undefined) { sets.push(`${k} = ?`); args.push(r[k]); }
   if (r.routine !== undefined && r.routine !== (role.routine ?? null)) { sets.push("routine = ?"); args.push(r.routine); }
   if (chars(r.name) >= 2 && r.name !== role.name) { const other = await roleByName(env, r.name); if (other && other.id !== id) return bad(`Подпись «${r.name}» уже занята`, 409); sets.push("name = ?"); args.push(r.name); }

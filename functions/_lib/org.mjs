@@ -152,7 +152,7 @@ function roleFields(r = {}, { editing = false, departments = [] } = {}) {
   const mode = modeOf(r.kind ? r : { ...r, kind: "worker" });
   const fixedKind = r.kind === "ceo" || r.kind === "owner";
   return `<div class="kb-two">${fld("Отдел", select("dept", deptOptions(departments), r.dept || ""))}${fld("Кто делает", select("mode", modeOptions, mode), "человек — без токена, задачи ему ставят")}</div>
-${fixedKind ? `<p class="muted">Права: ${rightsLine(r)}</p>` : `<div class="og-rights">${check("leads", "руководитель отдела: ставит задачи ролям отдела и принимает их работу (у отдела он один)", r.kind === "lead")}${check("controls", "независимая проверка: задач от ceo и руководителей не берёт, на паузу ставит только Тёма", r.kind === "controller")}</div>`}`;
+${fixedKind ? `<p class="muted">Права: ${rightsLine(r)}</p>` : `<div class="og-rights">${check("leads", "руководитель отдела: ставит задачи ролям отдела и принимает их работу (у отдела он один)", r.kind === "lead")}${check("controls", "независимая проверка: задач от ceo и руководителей не берёт, на паузу ставит только Тёма", r.kind === "controller")}${check("service", "служебная учётка без ИИ (бот, скрипт): читает доску, пишет только вопрос, отчёт или заметку; задач, очереди, будильника и брифа нет", r.kind === "service")}</div>`}`;
 }
 
 export function hirePanel({ roles, base, boss = "", dept = "", departments = [] }) {
@@ -306,17 +306,17 @@ ${roleFields(r, { editing: true, departments })}
     : `<h3>Токен</h3><p class="muted">${r.has_token ? "Токен выдан; в базе только его хэш, показать его снова нельзя." : "Токена нет — роль не сможет писать на доску."}</p>${post(`${base}/team/${esc(r.id)}/rotate`, `<button type="submit" class="kb-btn">${r.has_token ? "новый токен" : "выдать токен"}</button>`, { confirm: r.has_token ? "Старый токен перестанет работать сразу: новый придётся вставить в запланированную задачу роли." : "" })}`;
   // подключение к будильнику: ссылка на рутину, лампочки, шаги и проверка пуска — здесь же, в карточке; у людей и ролей «в плане» не нужно.
   // wake — { row, dry } из команды wake для этой роли (null — состояние не получено)
-  const wakeHtml = r.state === "planned" || r.kind === "human" ? "" : wakeBlock({ row: wake?.row || null, id: r.id, base, dry: !!wake?.dry, routine: r.routine || null });
+  const wakeHtml = r.state === "planned" || r.kind === "human" || r.kind === "service" ? "" : wakeBlock({ row: wake?.row || null, id: r.id, base, dry: !!wake?.dry, routine: r.routine || null });
   const stateForms = r.state === "planned" ? "" : [
     r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type="submit" class="kb-btn">снять паузу</button>') : r.kind === "human" ? "" : post(`${base}/team/${esc(r.id)}/pause`, '<input name="note" maxlength="300" required placeholder="причина: числа и что должно измениться" aria-label="Причина паузы"><button type="submit" class="kb-btn">пауза</button>', { cls: "og-inline" }),
   ].join("");
   const fire = post(`${base}/team/${esc(r.id)}/fire`, `<input name="note" maxlength="300" placeholder="причина (по желанию)" aria-label="Причина"><button type="submit" class="kb-btn danger">${r.state === "planned" ? "убрать из плана" : "расстаться"}</button>`, { confirm: r.state === "planned" ? `Убрать «${r.name}» из плана: роль уйдёт в «расстались»${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}.` : `Расстаться с «${r.name}»: токен погаснет сразу${kids ? `, подчинённые (${kids}) перейдут к «${boss?.name || "Тёме"}»` : ""}. История задач и подписей останется.`, cls: "og-inline" });
-  const workHtml = r.state === "planned" || r.kind === "human" ? "" : workBlocks(r, work, { base, roles });
+  const workHtml = r.state === "planned" || r.kind === "human" || r.kind === "service" ? "" : workBlocks(r, work, { base, roles });
   return panelWrap(`${head}${nums ? `<div class="muted og-nums">${nums.replace(/^<div class="muted">|<\/div>$/g, "")}</div>` : ""}
 ${workHtml}${hireBox}<h3>Карточка</h3>${edit}
-${r.kind === "human" ? "" : briefBlock(r, work ? work.brief ?? null : null, base)}
-${r.kind === "human" ? "" : skillsBlock(r, t?.skill_pool || [], base)}
-${token}${wakeHtml}${oauth === undefined || r.state === "planned" || r.kind === "human" ? "" : oauthBlock({ grants: oauth, id: r.id, base })}
+${r.kind === "human" || r.kind === "service" ? "" : briefBlock(r, work ? work.brief ?? null : null, base)}
+${r.kind === "human" || r.kind === "service" ? "" : skillsBlock(r, t?.skill_pool || [], base)}
+${token}${wakeHtml}${oauth === undefined || r.state === "planned" || r.kind === "human" || r.kind === "service" ? "" : oauthBlock({ grants: oauth, id: r.id, base })}
 ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}</div>` : ""}${fire}
 <div class="kb-mbtns">${close}${addBtn}</div>`, "role");
 }
@@ -378,7 +378,7 @@ export const ORG_CSS = `.og-panel textarea[name=text]{width:100%;box-sizing:bord
 .og-depts-box{margin:12px 0;font-size:13px}.og-depts-box summary{cursor:pointer;font-weight:700}.og-dlist{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px}.og-drow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.og-drow form{flex:1 1 320px}.og-drow input{flex:1 1 120px;width:auto}.og-drow .og-sort{flex:0 0 64px}.og-dnew{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.og-dnew .kb-fld{flex:1 1 160px;margin:0}
 .og-panel{margin:14px 0}.og-ph{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}.og-ph .og-st{font-size:11px}.og-pm{margin:0 0 6px;overflow-wrap:break-word}
 .og-panel h3{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}.og-zone{margin:6px 0;overflow-wrap:break-word}.og-nums{margin:0 0 4px}
-.og-rights{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.kb-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer}.kb-chk input{margin-top:3px;width:auto;min-height:0}.kb-chk small{display:block;color:var(--mute)}
+.og-rights{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.kb-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer}.kb-chk input{margin-top:3px;width:auto;min-height:0;flex:none}.kb-chk small{display:block;color:var(--mute)}
 .og-states{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.og-states form,.og-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}.og-inline input{flex:1 1 180px;width:auto}
 .og-memo{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px}
 .og-runs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12px}.og-runs li{display:flex;flex-wrap:wrap;gap:2px 10px;padding:4px 0;border-bottom:1px solid var(--line)}.og-runs li.empty{color:var(--mute)}.og-rt{font-weight:700;min-width:84px}.og-ra{min-width:90px}.og-re{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}

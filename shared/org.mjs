@@ -46,11 +46,19 @@ export const RIGHTS = {
   worker: "делает работу в своей зоне, отчёт числами; задачу Тёме — заявкой своему руководителю (если начальник не сам Тёма)",
   controller: "независимая проверка: в графе под руководителем отдела, но ни ceo, ни руководители ей задач не ставят, на паузу ставит только Тёма",
   human: "человек без токена: задачи ему ставят, отвечает через Тёму или письмом",
+  service: "служебная учётка без ИИ (бот, скрипт): читает доску и пишет только вопрос, отчёт или заметку; задач ей не ставят, начальником не бывает; без рейтинга, очереди, будильника, памятки и брифа",
 };
+
+/** Служебная учётка (решение Тёмы #1798, №399): программа с токеном, а не агент и не человек — например userbot автопоста на NAS.
+ *  Что она пишет на доску — только эти виды заметок; остальное (задачи, статусы, памятка, start) воркер go отклоняет 403. */
+export const SERVICE_NOTE_KINDS = ["question", "report", "note"];
+export const isService = (r) => r?.kind === "service";
+export const SERVICE_DENIED = "Служебная учётка читает доску и пишет только заметки kind=question, report или note: задач, статусов, памятки и start у неё нет";
 /** Вид для прав из простых ответов формы: кто делает + две галочки («ставит задачи другим», «независимая проверка»). */
-export function kindFor({ mode = "agent", leads = false, controls = false, kind = "" } = {}) {
+export function kindFor({ mode = "agent", leads = false, controls = false, service = false, kind = "" } = {}) {
   if (kind === "ceo" || kind === "owner") return kind; // только из схемы или базы: формой не назначаются
   if (mode === "human") return "human";
+  if (service) return "service"; // служебная учётка — не руководитель и не проверка, даже если галочки стоят вместе
   if (controls) return "controller";
   if (leads) return "lead";
   return "worker";
@@ -77,7 +85,7 @@ export function descendants(roles, id) {
  *  вертикали каждый руководитель нижнему»): Тёма — у любой роли-агента; ceo и руководитель отдела — у своих прямых подчинённых
  *  (reports_to), кроме независимой проверки: её, как и паузу ей, настраивает только Тёма. Себе — никто, кроме Тёмы. */
 export function mayTuneWake(actor, target) {
-  if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human" || target.mode === "human") return false;
+  if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human" || target.mode === "human" || isService(target)) return false;
   if (actor.kind === "owner") return true;
   if ((actor.kind !== "ceo" && actor.kind !== "lead") || actor.state !== "active" || actor.id === target.id) return false;
   return target.kind !== "controller" && target.reports_to === actor.id;
@@ -99,6 +107,7 @@ export function bossProblem(roles, id, boss, me = null) {
   if (!b) return `Начальника ${boss} нет в команде`;
   if (b.state === "fired") return `«${b.name}» расстались с командой — начальником не назначить`;
   if (b.kind === "human") return `«${b.name}» — человек без токена, начальником не бывает`;
+  if (isService(b)) return `«${b.name}» — служебная учётка, начальником не бывает`;
   if (boss === id) return "Роль не может подчиняться самой себе";
   if (descendants(roles, id).has(boss)) return `Так получится круг: «${b.name}» уже подчиняется «${me?.name || id}» (прямо или через других)`;
   const ceo = ceoOf(roles, id);
@@ -143,7 +152,7 @@ export function bossOptions(roles, id, me = null) {
   return (roles || []).filter((r) => alive(r) && r.kind !== "human" && r.id !== id && !below.has(r.id) && !bossProblem(roles, id, r.id, me));
 }
 
-const ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, human: 5 };
+const ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, service: 5, human: 6 };
 
 /** Дерево для графа: корень — владелец (или первая роль без начальника); у каждой живой роли родитель — ближайший живой начальник
  *  по цепочке. Нет начальника, он расстался или цепочка зациклена (старые записи) — роль вешается на корень, чтобы граф не терял людей.
@@ -190,8 +199,8 @@ export function buildTree(roles) {
 export const RATING_WEIGHTS = { first_time: 3, metric_moved: 2, returned: -2, overdue: -1 };
 /** Балл роли по её числам штата. */
 export const ratingScore = (s = {}) => Object.entries(RATING_WEIGHTS).reduce((sum, [k, w]) => sum + w * (Number(s[k]) || 0), 0);
-/** В рейтинге — нанятые агенты (не владелец и не люди): у людей задач по доске не считают. */
-export const rated = (r) => hired(r) && r.kind !== "owner" && r.kind !== "human" && r.mode !== "human";
+/** В рейтинге — нанятые агенты (не владелец, не люди и не служебные учётки): у них задач по доске не бывает. */
+export const rated = (r) => hired(r) && r.kind !== "owner" && r.kind !== "human" && r.mode !== "human" && !isService(r);
 /** Место роли в рейтинге: по баллу, при равенстве — больше принятых с первого раза, меньше возвратов, затем id (порядок стабилен).
  *  Возвращает Map id → { score, place, of }; кто не в рейтинге — в Map нет. */
 export function rankRoles(roles) {

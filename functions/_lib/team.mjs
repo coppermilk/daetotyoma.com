@@ -12,8 +12,8 @@ export const TZ = "Europe/Vienna";
 export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", normal: "обычная", someday: "когда-нибудь" };
 const OWNER_GROUPS = ["urgent", "week", "someday"]; // «обычная» и «на неделе» в списке Тёме — одна группа
-export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "human"];
-export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", unknown: "без роли", reader: "только чтение" };
+export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "service", "human"];
+export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", service: "сервис", unknown: "без роли", reader: "только чтение" };
 export const STATE_NAMES = { active: "работает", paused: "пауза", fired: "расстались" };
 export const BUCKETS = [["overdue", "Просрочено"], ["now", "Сейчас в работе"], ["today", "Сегодня"], ["tomorrow", "Завтра"], ["week", "На этой неделе"], ["later", "Позже и без срока"], ["done", "Сделано за 14 дней"]];
 const OPEN = new Set(["open", "doing"]);
@@ -173,6 +173,7 @@ export function tokenPrompt({ origin = SITE_URL } = {}) {
 
 /** Страница после найма или смены токена: токен показывается один раз, с готовым текстом промпта для запланированной задачи. */
 export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SITE_URL }) {
+  if (role.kind === "service") return serviceTokenHtml({ role, token, base, origin });
   const prompt = tokenPrompt({ origin });
   return `<h1>Роль «${esc(role.name)}»: токен</h1>
 <p class="muted">id роли: <code class="og-id">${esc(role.id)}</code> — по нему её находят на доске и в тегах «для-…».</p>
@@ -188,6 +189,18 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 <ol start="4"><li>Бриф роли — в её карточке в «Штате»: без него роль работает только по задачам доски.</li>
 <li>Инструкция задачи — одна на все роли, как есть:</li></ol>
 <pre class="card">${esc(prompt)}</pre>
+<p><a href="${base}">${ARROW} К команде</a></p>`;
+}
+/** Токен служебной учётки (бот, скрипт): рутины, брифа и инструкции у неё нет — только куда положить токен и что ей можно. */
+function serviceTokenHtml({ role, token, base, origin }) {
+  return `<h1>Служебная учётка «${esc(role.name)}»: токен</h1>
+<p class="muted">id: <code class="og-id">${esc(role.id)}</code> — так подписаны её заметки на доске.</p>
+<p class="card"><b>Токен показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый токен» в карточке.</p>
+<pre class="card">${esc(token)}</pre>
+<h2>Куда его положить</h2>
+<ol><li>В секреты самой программы, на той машине, где она работает; в код и в репозиторий — никогда.</li>
+<li>Программа ходит на сервер MCP <code>${esc(origin)}/mcp</code> с заголовком Authorization: Bearer и этим токеном.</li>
+<li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
 <p><a href="${base}">${ARROW} К команде</a></p>`;
 }
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
