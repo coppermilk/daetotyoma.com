@@ -34,7 +34,7 @@ function withHeaders(res) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   // Origin браузерного клиента (спецификация MCP: проверять, на чужой — 403): вход и так только по Bearer без кук, правило
   // отсекает «null» и не-https страницы, не мешая серверным клиентам (без Origin), Inspector на localhost и claude.ai
   if (badOrigin(request.headers.get("origin"))) return respond(rpcError(null, -32600, `Origin ${request.headers.get("origin")} не принят: нужен https или localhost`), 403);
@@ -56,6 +56,8 @@ export async function onRequest({ request, env }) {
   // Подпись на доске и права — по роли (author / by из запроса не действуют); роль на паузе читает, но не пишет
   const ctx = context(env, request, { actor: "mcp", agent: who.name, agentVerified: !!who.id, canReview: canReview(who), role: who.id ? who : null });
   ctx.paused = who.state === "paused" ? who.pause_note || "" : null;
+  // фоновая работа после ответа (счётчик вызовов MCP): у Pages — waitUntil, в тестах его нет — промис просто идёт сам
+  ctx.defer = (p) => (waitUntil ? waitUntil(p) : p);
   // Команда есть, но этой роли недоступна: SDK ответил бы «нет инструмента» — говорим почему (пауза, только Тёме, право)
   if (body && !Array.isArray(body) && body.method === "tools/call" && body.id != null) {
     const no = refusal(command(String(body.params?.name || "")), who, ctx);

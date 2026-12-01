@@ -31,6 +31,7 @@ import { handleInbox } from "./inbox.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
+import { handleMcpCalls } from "./mcpcalls.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
 import { checkConnections } from "./connections.mjs";
@@ -788,6 +789,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "oauth") return handleOAuth(request, env, url, parts);
   // Задачи MCP на Workflows (tasks.mjs): POST /api/mcp-tasks, GET /api/mcp-tasks/<id>?who=, POST /api/mcp-tasks/<id>/cancel?who=
   if (parts[1] === "mcp-tasks") return handleMcpTasks(request, env, url, parts);
+  // Счётчик вызовов MCP (mcpcalls.mjs): POST /api/mcp-calls { tool, actor, ok }, GET /api/mcp-calls?days=7
+  if (parts[1] === "mcp-calls" && parts.length === 2) return handleMcpCalls(request, env, url);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
