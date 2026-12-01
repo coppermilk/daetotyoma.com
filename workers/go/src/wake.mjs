@@ -206,6 +206,8 @@ export function eventsFor(ev, byId) {
 
 const viennaHour = (ms) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ }).format(ms));
 export const viennaDate = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(ms);
+/** Дата и час по Вене («2026-10-25 2»): у двух разных часов UTC в ночь осеннего перевода он один. */
+const viennaSlot = (ms) => `${viennaDate(ms)} ${viennaHour(ms)}`;
 /** Тихие часы по Вене из WAKE_QUIET («23-7» по умолчанию, off — выключено): несрочное не будит, откладывается до утра. */
 export function quietNow(env, now) {
   const spec = String(env?.WAKE_QUIET ?? "23-7").trim().toLowerCase();
@@ -224,6 +226,7 @@ export function d1Store(env) {
     sentSince: async (role, since) => (await one("SELECT COUNT(*) AS n FROM board_wakes WHERE role = ? AND state IN ('sent','dry') AND at >= ?", role, since)).n || 0,
     globalSince: async (since) => (await one("SELECT COUNT(*) AS n FROM board_wakes WHERE state IN ('sent','dry') AND at >= ?", since)).n || 0,
     lastSent: async (role) => (await one("SELECT MAX(at) AS t FROM board_wakes WHERE role = ? AND state IN ('sent','dry')", role)).t || 0,
+    eventAts: async (role, event, since) => (await db.prepare("SELECT at FROM board_wakes WHERE role = ? AND event = ? AND at >= ?").bind(role, event, since).all()).results.map((r) => r.at),
     sentFor: async (role, event, note, since) => !!(await db.prepare("SELECT 1 AS x FROM board_wakes WHERE role = ? AND event = ? AND note_id IS ? AND state IN ('sent','dry') AND at >= ? LIMIT 1").bind(role, event, note ?? null, since).first()),
     record: async (r) => { await db.prepare("INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.http ?? null, r.detail || "").run(); },
     // Запись «запуск идёт» и проверка паузы — один INSERT … WHERE NOT EXISTS: D1 выполняет запросы по одному, поэтому из двух сигналов,
@@ -261,6 +264,7 @@ export function memoryStore(nos = new Map()) {
     sentSince: async (role, since) => rows.filter((r) => r.role === role && sent(r) && r.at >= since).length,
     globalSince: async (since) => rows.filter((r) => sent(r) && r.at >= since).length,
     lastSent: async (role) => latest(rows.filter((r) => r.role === role && sent(r))),
+    eventAts: async (role, event, since) => rows.filter((r) => r.role === role && r.event === event && r.at >= since).map((r) => r.at),
     sentFor: async (role, event, note, since) => rows.some((r) => r.role === role && r.event === event && (r.note_id ?? null) === (note ?? null) && sent(r) && r.at >= since),
     record: async (r) => { rows.push({ ...r, note_id: r.note_id ?? null }); },
     claim: async (r, since) => { // без await внутри — атомарно, как один INSERT в D1
@@ -343,14 +347,15 @@ async function wakeRole(env, role, evs, o) {
       await store.record({ role, event: ask.event, note_id: ask.note ?? null, at: now, state: "inflight", detail: "роль сейчас работает: вопрос покажут в ответе сайта её идущей сессии" });
       return { role, state: "inflight", detail: "роль сейчас работает — вопрос покажут её идущей сессии" };
     }
-    const roleHour = await store.sentSince(role, now - HOUR), allHour = await store.globalSince(now - HOUR);
-    if (roleHour >= POLICY.platformRoleHour) return defer("потолок платформы на рутину в час");
-    if (allHour >= POLICY.platformHour) return defer("потолок платформы на аккаунт в час");
-    if (!open) {
-      if (roleHour >= POLICY.perRoleHour) return defer("потолок роли в час");
-      if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
-      if (allHour >= POLICY.globalHour) return defer("общий потолок в час");
-    }
+  }
+  // Потолок платформы — и для ручного запуска из «Штата»: сверх него платформа всё равно ответит 429, а так кнопка сразу скажет почему
+  const roleHour = await store.sentSince(role, now - HOUR), allHour = await store.globalSince(now - HOUR);
+  if (roleHour >= POLICY.platformRoleHour) return defer("потолок платформы на рутину в час");
+  if (allHour >= POLICY.platformHour) return defer("потолок платформы на аккаунт в час");
+  if (!manual && !open) {
+    if (roleHour >= POLICY.perRoleHour) return defer("потолок роли в час");
+    if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
+    if (allHour >= POLICY.globalHour) return defer("общий потолок в час");
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
   const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - (quick ? POLICY.liveDedupMs : pause));
@@ -430,10 +435,12 @@ export function wakeAfterRun(ctx, env, roleId, o = {}) {
  *  окне её ещё не будили по расписанию. Плановый запуск — выбор того, кто ставил расписание, поэтому тихие часы его не держат (urgent);
  *  пауза между запусками, потолки и стоп по лимиту — как у всех событий (dispatch). */
 export async function scheduleEvents(roles, store, now) {
-  const out = [];
+  const out = [], slot = viennaSlot(now);
   for (const r of roles) {
     if (!r.wake_cron || !canWake(r) || !cronDue(r.wake_cron, now)) continue;
-    if (await store.sentFor(r.id, "schedule", null, now - HOUR + 60_000)) continue;
+    // Один плановый запуск на час по Вене. Час по Вене, а не «последние 60 минут»: осенью час 02:xx бывает дважды, и второй раз
+    // запуск не повторяется. Любое состояние (ушёл, отложен, в копилке): отложенный уйдёт сам, второй его не догоняет.
+    if ((await store.eventAts(r.id, "schedule", now - 2 * HOUR)).some((at) => viennaSlot(at) === slot)) continue;
     out.push({ role: r.id, event: "schedule", note: null, from: null, urgent: true });
   }
   return out;

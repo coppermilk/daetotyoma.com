@@ -7,7 +7,7 @@
 import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS, promptCheck, rulesHash, transportOf } from "./team.mjs";
-import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED } from "../../shared/org.mjs";
+import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../shared/org.mjs";
 import { wakeRows } from "./wake.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
@@ -117,7 +117,6 @@ async function boardAction(ctx, input, action, body) {
 }
 const NO_PROP = { type: "integer", description: "Номер задачи №N (сквозной ряд задач, #384) — вместо id" };
 // Тип и связи задачи (№338): правила и проверка — в воркере go (board.mjs → linkFields, linksProblem), здесь только схема входа
-const TASK_TYPES = ["epic", "task", "defect"];
 const LINK_PROPS = {
   type: { type: "string", enum: [...TASK_TYPES, ""], description: "Тип задачи: epic (эпик), task (задача — по умолчанию), defect (дефект); пустая строка — убрать" },
   parent_no: { type: "string", description: "Родитель — номер задачи №N, частью которой эта задача является (эпик → задачи); пустая строка — убрать. Это не тред: тред — parent" },
