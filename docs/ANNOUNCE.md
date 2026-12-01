@@ -20,9 +20,9 @@
       "title": "Маньяк всё ещё ждёт вторую галочку",
       "cover": "https://i.ytimg.com/vi/DTt3RasPP5w/hqdefault.jpg",
       "links": {
-        "tiktok":    "https://tiktok.daetotyoma.com/n23x885",
-        "youtube":   "https://youtube.daetotyoma.com/jt5ukdv",
-        "instagram": "https://instagram.daetotyoma.com/zdfv3tc"
+        "tiktok":    "https://tiktok.daetotyoma.com/manyak-zhdet-vtoruyu",
+        "youtube":   "https://youtube.daetotyoma.com/manyak-zhdet-vtoruyu",
+        "instagram": "https://instagram.daetotyoma.com/manyak-zhdet-vtoruyu"
       }
     }
   ]
@@ -126,6 +126,10 @@ tiktok:7708801898266004758 → tiktok/n23x885
 - Кнопка «Завести ссылки на все видео» (`POST /api/sync`) — бекфил: хешевое имя каждому ролику из фидов; ролик со старым именем
   из названия (`tt-…`) получает хешевую **основную** ссылку (`source`), старое имя без единого перехода удаляется, с переходами
   остаётся ради истории. Раздел «Видео» показывает у ролика все его ссылки с переходами.
+- **В постах — читаемое имя** (№321): `links` фида — `tiktok.daetotyoma.com/chernyy-pidzhak`, а не код. Имя выдаёт и закрепляет
+  воркер go (`link_names`, правило — `workers/go/README.md`, «Читаемое имя ролика»); сборка берёт его из `names` ответа
+  `GET /api/links` (`readableVideoLink` в `src/lib/golinks.ts`) и сама не считает. Нет имени или нет ответа воркера — в посте код;
+  переходы пишутся на хешевое имя ролика. `id` поста остаётся хешевым: это ключ дедупа у постера.
 - Те же адреса годятся вне Telegram: описание ролика, сторис, QR на афише — их не страшно показывать целиком.
 
 ## Как фид узнаёт о новом ролике

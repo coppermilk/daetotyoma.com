@@ -11,6 +11,7 @@
  "event_totals": ["d", "views", "visitors", "clicks", "loads"],
  "events": ["id", "ts", "visitor", "host", "path", "type", "target", "url", "value", "ref", "country", "device", "os", "browser", "session", "campaign", "app", "city", "region", "tz", "lang", "screen"],
  "links": ["slug", "url", "note", "created_at", "source"],
+ "link_names": ["net", "name", "source", "url", "created_at"],
  "meta": ["k", "v"],
  "team_depts": ["id", "name", "note", "sort", "created_at", "updated_at"],
  "team_roles": ["id", "name", "kind", "reports_to", "zone", "metric", "schedule", "token_hash", "state", "paused_at", "paused_by", "pause_note", "created_at", "updated_at"],
