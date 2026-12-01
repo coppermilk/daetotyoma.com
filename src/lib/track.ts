@@ -1,6 +1,6 @@
 import linksJson from '../../data/links.json';
 import filmJson from '../../data/film.json';
-import { sourceOfUrl, videoLink, profileLink, videoNames, LINK_DOMAIN } from './golinks';
+import { sourceOfUrl, videoLink, profileLink } from './golinks';
 import { loadTikTok, loadInstagram, loadPinterest } from './feeds';
 import { workerFeed } from './youtube';
 
@@ -36,12 +36,6 @@ function knownSources(): Set<string> {
   for (const i of loadInstagram()?.items ?? []) if (i.shortcode) known.add(`instagram:${i.shortcode}`);
   for (const b of loadPinterest()?.boards ?? []) for (const pin of b.pins) known.add(`pinterest:${pin.id}`);
   return known;
-}
-
-/** Адрес ролика для постов: читаемое имя от воркера go (tiktok.daetotyoma.com/chernyy-pidzhak), если оно выдано, иначе хешевый код. */
-export async function readableVideoLink(source: string): Promise<string> {
-  const name = (await videoNames()).get(source);
-  return name ? `https://${source.split(':')[0]}.${LINK_DOMAIN}/${name}` : videoLink(source);
 }
 
 /** Адрес для href: через сокращатель, если это профиль или известный ролик; иначе как есть. Без хвоста ?s=: откуда нажали,

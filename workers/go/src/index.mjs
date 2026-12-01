@@ -19,6 +19,7 @@
 import { syncTraffic, readTraffic } from "./traffic.mjs";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
 import { NAME_RE } from "../../../shared/linknames.mjs";
+import { NETWORKS } from "../../../shared/metrics.mjs";
 import { pinNames, pinnedNames, nameTarget } from "./names.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
@@ -69,7 +70,8 @@ export const publicUrl = (env, slug, origin, source = null, name = null) => {
   if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${LINK_DOMAIN}/${f[2]}`;
   return `${origin}/${slug}`;
 };
-const NETWORKS = new Set(["tiktok", "youtube", "instagram", "pinterest"]);       // сети: поддомен перед читаемым именем ролика
+// сети роликов (shared/metrics.mjs, kind video): поддомен перед читаемым именем ролика
+const VIDEO_NETS = new Set(Object.entries(NETWORKS).filter(([, n]) => n.kind === "video").map(([id]) => id));
 const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
 // Переходы хранятся 48 месяцев, затем сворачиваются в суммы по дням (retention.mjs, политика /privacy/ «Основание и срок хранения»).
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
@@ -436,7 +438,7 @@ async function feedItems(env) {
   const items = [];
   const seen = new Set();
   const push = (it) => { if (it.url && it.source && !seen.has(it.source)) { seen.add(it.source); items.push(it); } };
-  // titles — из чего строится читаемое имя (shared/linknames.mjs): те же поля и тот же порядок, что у сборки (src/lib/track.ts, videoNames)
+  // titles — из чего воркер предлагает читаемое имя новому ролику (shared/linknames.mjs); сборка имён не считает, берёт выданные из /api/links
   const add = (raw, titles, published) => {
     try { const t = parseTarget(raw); if (t.platform) push({ source: t.source, url: t.canonical, title: titles.find(Boolean) || "", titles, published }); } catch { /* кривой адрес в фиде — пропускаем */ }
   };
@@ -872,8 +874,8 @@ async function route(request, env, ctx) {
   const foreign = parts.length === 2 && WORD_RE.test(parts[0]) && FOREIGN_CODE_RE.test(parts[1]) ? { word: parts[0], code: parts[1] }
     : parts.length === 1 && word && WORD_RE.test(word) && FOREIGN_CODE_RE.test(parts[0]) ? { word, code: parts[0] } : null;
   // читаемое имя ролика: tiktok.daetotyoma.com/chernyy-pidzhak или go.daetotyoma.com/tiktok/chernyy-pidzhak (сеть — часть адреса)
-  const named = parts.length === 1 && NETWORKS.has(word) && NAME_RE.test(parts[0]) ? { net: word, name: parts[0] }
-    : parts.length === 2 && NETWORKS.has(parts[0]) && NAME_RE.test(parts[1]) ? { net: parts[0], name: parts[1] } : null;
+  const named = parts.length === 1 && VIDEO_NETS.has(word) && NAME_RE.test(parts[0]) ? { net: word, name: parts[0] }
+    : parts.length === 2 && VIDEO_NETS.has(parts[0]) && NAME_RE.test(parts[1]) ? { net: parts[0], name: parts[1] } : null;
   if (!isSlug(slug) && !code && !foreign && !named) return notFound(env);
   await ensureSchema(env);
   // имя без цифр не бывает хешевым кодом на деле, но код из одних букв возможен: такое имя проверяем после кода

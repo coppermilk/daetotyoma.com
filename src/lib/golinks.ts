@@ -108,6 +108,12 @@ export const allShortLinks = (): Promise<GoLink[]> => goList().then((l) => l.lin
  */
 export const videoNames = async (): Promise<Map<string, string>> => new Map(Object.entries((await goList()).names));
 
+/** Адрес ролика для постов: читаемое имя от воркера go (tiktok.daetotyoma.com/chernyy-pidzhak), если оно выдано, иначе хешевый код. */
+export async function readableVideoLink(source: string): Promise<string> {
+  const name = (await videoNames()).get(source);
+  return name ? `https://${source.split(':')[0]}.${LINK_DOMAIN}/${name}` : videoLink(source);
+}
+
 /** Ссылки по источнику («tiktok:7689…», «youtube:abc», «instagram:Df7f…», «pinterest:1010…»). */
 export async function shortLinks(): Promise<Map<string, GoLink>> {
   const map = new Map<string, GoLink>();

@@ -6,7 +6,7 @@ import type { ClusterReport } from './cluster';
 import { loadInstagram, loadPinterest, loadTikTok } from './feeds';
 import { cleanTitle } from './admin';
 import { hashName, sourceKey, SITE_URL } from './golinks';
-import { readableVideoLink } from './track';
+import { readableVideoLink } from './golinks';
 import fs from 'node:fs';
 
 /**
