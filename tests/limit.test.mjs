@@ -1,8 +1,9 @@
-// Агент о лимитах Claude не знает (№302, №402): в описаниях инструментов MCP — описание команды и её параметров, их каждый агент
-// видит в tools/list — нет слов о лимитах токенов, подписки или окна. Размеры («лимит 8 КБ», «Лимит 4000 символов») — можно.
+// Агент о лимитах Claude не знает (№302, №402, №403): в описаниях инструментов MCP — описание команды и её параметров, их каждый агент
+// видит в tools/list — и в регламенте docs/TEAM.md (ресурс team://rules) нет слов о лимитах токенов, подписки или окна. Размеры («лимит 8 КБ», «Лимит 4000 символов») — можно.
 // Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 
 const CLAUDE_LIMIT = /исчерпа\S*\s+лимит|лимит\S*\s+(токен|Claude|подписк|окн)|(токен\S*|Claude)\s+лимит|лимит\S*\s+исчерпа/i;
@@ -21,6 +22,12 @@ test('описания команд реестра и их параметров 
     const texts = [[`${c.name}.description`, c.description ?? ''], ...descriptions(c.input, `${c.name}.input`, [])];
     for (const [path, text] of texts) if (CLAUDE_LIMIT.test(text)) found.push(`${path}: …${text.match(CLAUDE_LIMIT)[0]}…`);
   }
+  assert.deepEqual(found, []);
+});
+
+test('регламент docs/TEAM.md не говорит о лимитах Claude', () => {
+  const rules = readFileSync(new URL('../docs/TEAM.md', import.meta.url), 'utf8');
+  const found = rules.split('\n').flatMap((line, i) => (CLAUDE_LIMIT.test(line) ? [`docs/TEAM.md:${i + 1}: …${line.match(CLAUDE_LIMIT)[0]}…`] : []));
   assert.deepEqual(found, []);
 });
 
