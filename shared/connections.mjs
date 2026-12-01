@@ -1,0 +1,82 @@
+// Подключения внешних приложений (просьба Тёмы №275, задача №329): по каждой сети — подключена ли, последняя удачная синхронизация,
+// когда войти заново, и что сломалось. Чистые функции без обращений к сети: одно правило для команды connections реестра
+// (страница «Фиды → Подключения», MCP) и для крона воркера go, который ставит Тёме задачу (workers/go/src/connections.mjs).
+// Вход — /status воркера social (статус сети и даты токена, поле token) и его журнал /log.json; второго источника нет.
+
+/** Сети страницы по порядку. login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
+export const CONNECTIONS = [
+  { id: "tiktok", name: "TikTok", login: true },
+  { id: "instagram", name: "Instagram", login: true },
+  { id: "youtube", name: "YouTube", login: true },
+  { id: "pinterest", name: "Pinterest", login: true },
+  { id: "telegram", name: "Telegram", login: false },
+  { id: "threads", name: "Threads", planned: true },
+  { id: "bluesky", name: "Bluesky", planned: true },
+  { id: "x", name: "X", planned: true },
+  { id: "gdrive", name: "Google Диск", planned: true },
+];
+
+/** soonDays — за сколько дней до срока входа сеть жёлтая и Тёме задача «на неделе»; alertHours — сколько часов без удачной синхронизации
+ *  до задачи Тёме (ночной прогон раз в сутки: один сбой, который прошёл к следующей ночи, задачи не ставит); staleHours — статус старше,
+ *  чем ночной цикл с запасом, значит синхронизаций не было вовсе. */
+export const CONN_RULES = { soonDays: 7, alertHours: 24, staleHours: 48 };
+
+const DAY = 86_400_000, HOUR = 3_600_000;
+const ms = (iso) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? t : null; };
+
+/** Последняя удачная синхронизация сети: статус, если он удачный, иначе первое удачное событие журнала (журнал — новые сверху). */
+export function lastOkAt(id, status, events = []) {
+  if (status?.ok && status.at) return status.at;
+  return events.find((e) => e?.platform === id && e.ok && e.at)?.at ?? null;
+}
+
+/**
+ * Строка сети. state: planned (не подключали) · off (воркер есть, входа нет) · expired (срок входа прошёл) · failing (последняя
+ * синхронизация с ошибкой или их не было staleHours) · soon (до срока входа ≤ soonDays) · ok. alert — задача Тёме: { level, ref, why } или null;
+ * Задачу Тёме ставим только сетям со входом: войти заново он может за пять минут, сбой Telegram — работа кода, он только красный.
+ * ref — один на сбой: срок входа (у soon и expired общий) или последняя удачная синхронизация, поэтому повтор крона дублей не плодит.
+ */
+export function connectionRow(net, status, events = [], now = Date.now(), rules = CONN_RULES) {
+  const base = { id: net.id, name: net.name, login: !!net.login };
+  if (net.planned) return { ...base, state: "planned", connected: false, reason: "не подключено", alert: null };
+  if (!status?.at) {
+    const reason = net.login ? "вход не выполнен" : "ещё не синхронизировано";
+    return { ...base, state: "off", connected: false, reason, last_ok_at: null, token: null, alert: net.login ? { level: "urgent", ref: `connections:${net.id}:off`, why: reason } : null };
+  }
+  const token = status.token ?? null;
+  const relogin = ms(token?.relogin_by);
+  const days_left = relogin == null ? null : Math.floor((relogin - now) / DAY);
+  const last_ok_at = lastOkAt(net.id, status, events);
+  const okAge = last_ok_at ? now - ms(last_ok_at) : Infinity;
+  const row = { ...base, connected: true, last_sync: { at: status.at, ok: !!status.ok, error: status.error ?? null, warning: status.warning ?? null, source: status.source ?? null }, last_ok_at, token, relogin_by: token?.relogin_by ?? null, days_left };
+  const reloginRef = `connections:${net.id}:relogin:${String(token?.relogin_by ?? "").slice(0, 10)}`;
+  if (relogin != null && relogin <= now) return { ...row, state: "expired", reason: "срок входа прошёл", alert: { level: "urgent", ref: reloginRef, why: "срок входа прошёл" } };
+  const stale = now - ms(status.at) > rules.staleHours * HOUR;
+  if (!status.ok || stale) {
+    const reason = !status.ok ? `синхронизация с ошибкой: ${status.error || "без текста"}` : `синхронизаций не было больше ${rules.staleHours} ч`;
+    const alert = net.login && okAge > rules.alertHours * HOUR ? { level: "urgent", ref: `connections:${net.id}:sync:${last_ok_at ?? "never"}`, why: reason } : null;
+    return { ...row, state: "failing", reason, alert };
+  }
+  if (relogin != null && relogin - now <= rules.soonDays * DAY) return { ...row, state: "soon", reason: `осталось ${days_left} дн.`, alert: { level: "week", ref: reloginRef, why: "срок входа меньше чем через неделю" } };
+  return { ...row, state: "ok", reason: token?.never ? "токен не истекает" : relogin == null && net.login ? "срок неизвестен" : "", alert: null };
+}
+
+/** Все сети: строки и сводка по состояниям. statuses — ответ /status воркера social (null — воркер не ответил), log — его /log.json. */
+export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_RULES) {
+  const events = log?.events ?? [];
+  const rows = CONNECTIONS.map((n) => connectionRow(n, statuses?.[n.id] ?? null, events, now, rules));
+  const counts = {};
+  for (const r of rows) counts[r.state] = (counts[r.state] || 0) + 1;
+  return { worker_alive: !!statuses, rows, counts, known_deadline: rows.filter((r) => r.relogin_by || r.token?.never).length, connected: rows.filter((r) => r.connected).length };
+}
+
+/** Текст и ожидание задачи Тёме по строке с alert: что случилось, где войти, как проверить. loginUrl — /login/<сеть> воркера social. */
+export function alertTask(row, loginUrl, pageUrl) {
+  const head = row.state === "soon" ? `${row.name}: войти заново до ${row.relogin_by.slice(0, 10)} (осталось ${row.days_left} дн.)`
+    : row.state === "expired" ? `${row.name}: срок входа прошёл ${row.relogin_by.slice(0, 10)} — фид сети не обновляется`
+    : row.state === "off" ? `${row.name}: сеть не подключена к воркеру фидов`
+    : `${row.name}: ${row.reason}; последняя удачная синхронизация — ${row.last_ok_at ?? "нет в журнале"}`;
+  const text = `${head}.\nЧТО: открыть ${loginUrl} и войти аккаунтом Тёмы (2 минуты).\nПРОВЕРКА: ${pageUrl} — строка ${row.name} зелёная.\n`
+    + `Если вход прошёл, а строка красная — ответь в этот тред: это код, разберёт разработчик.`;
+  return { text, expect: `Строка ${row.name} на странице «Подключения» зелёная` };
+}

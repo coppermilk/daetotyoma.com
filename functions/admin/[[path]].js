@@ -2,7 +2,8 @@
 //   /admin/                      открывает «Команду» (302 на /admin/dashboard/): главное в админке (решение Тёмы 26.11.2026)
 //   /admin/overview/             Обзор: подписчики и темпы по всем сетям, одна строка про фиды, одна про сборку
 //   /admin/feeds/                Фиды: все фиды одной таблицей, кнопки «Обновить»; /admin/feeds/posts/ — фид постов (статика сборки);
-//                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log)
+//                                /admin/feeds/log/ — журнал синхронизаций воркера (команда feeds_log); /admin/feeds/connections/ — подключения
+//                                приложений: срок входа и что сломалось (команда connections)
 //   /admin/analytics/            Аналитика → Рост (история подписчиков и просмотров), /audience/ Аудитория, /videos/ Ролики (статика),
 //                                /site/ Сайт (маячок + архив Cloudflare, /site/people/<код> — один человек), /links/ Ссылки
 //   /admin/tgedit/               Правки канала: архив выполненного движком minion2 и пропущенное с причиной (команда tgedit)
@@ -21,6 +22,7 @@ import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_
 import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { overviewPage } from "../_lib/overview.mjs";
 import { feedsPage, logPage } from "../_lib/feeds.mjs";
+import { connectionsPage } from "../_lib/connections.mjs";
 import { growthPage } from "../_lib/growth.mjs";
 import { audiencePage } from "../_lib/audience.mjs";
 import { sitePage, visitorPage, trafficCsv } from "../_lib/site.mjs";
@@ -130,6 +132,10 @@ export async function onRequest({ request, env, waitUntil }) {
     const platform = url.searchParams.get("platform") || "";
     const r = await run("feeds_log", ctx, { days: window, limit: 300, ...(platform ? { platform } : {}) });
     return logPage({ l: r.ok ? r.data : null, days: window, platform, msg, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/feeds/connections") {
+    const r = await run("connections", ctx);
+    return connectionsPage({ c: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/versions") {
     const r = await run("versions", ctx);

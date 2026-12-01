@@ -461,3 +461,14 @@ export function refreshBusy(last, targets, now = Date.now()) {
   if (!last || !(now - Date.parse(last.at) < 60_000)) return false;
   return targets.every((p) => (last.targets || []).includes(p));
 }
+
+/** Даты токена сети для /status (страница «Подключения», shared/connections.mjs) — только даты, сам токен наружу не идёт.
+ *  relogin_by — когда Тёме войти заново: у TikTok и Pinterest доступ продлевается refresh-токеном до его срока; Instagram продлевает
+ *  сам долгий токен (expires_at null — системный токен, не истекает: never); у YouTube срок refresh-токена Google не отдаёт — null. */
+export function tokenDates(platform, tokens) {
+  if (!tokens) return null;
+  const iso = (t) => (Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : null);
+  const expires_at = iso(tokens.expires_at), refresh_expires_at = iso(tokens.refresh_expires_at);
+  const relogin_by = platform === "tiktok" || platform === "pinterest" ? refresh_expires_at : platform === "instagram" ? expires_at : null;
+  return { expires_at, refresh_expires_at, relogin_by, never: platform === "instagram" && !tokens.expires_at, updated_at: tokens.updated_at ?? null };
+}

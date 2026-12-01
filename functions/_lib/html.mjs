@@ -28,7 +28,7 @@ export const countryName = (code) => {
 export const SECTIONS = [
   { href: "/admin/dashboard/", name: "Команда" }, // первой (решение Тёмы 24.11.2026): команда — главное в админке
   { href: "/admin/overview/", name: "Обзор" },
-  { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
+  { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"], ["/admin/feeds/connections/", "Подключения"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
   { href: "/admin/versions/", name: "Версии", sub: [["/admin/versions/", "Проекты"], ["/admin/pages/", "Страницы сайта"]] },
   // «Все документы» — каждый markdown репозитория под паролем, «Для машин» — открытая /developers/ (решение 24.11.2026: все документы зеркалом на сайте)
@@ -74,7 +74,7 @@ button.light{background:transparent;border:0;color:var(--mute);padding:2px 4px;f
 code{background:var(--panel2);padding:1px 6px;font-size:12px;border-radius:4px}pre{white-space:pre-wrap;word-break:break-all;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:12px;margin:8px 0}
 .short{font-weight:700;color:var(--text);white-space:nowrap}.msg{border:1px solid var(--accent);border-radius:6px;padding:10px 14px;font-weight:600;margin:12px 0;color:var(--text);background:var(--panel)}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.kpi b{display:block;font-size:26px;color:var(--text);line-height:1.1}.kpi>span{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-.kpi small{color:var(--mute)}.up{color:var(--ok)}.down{color:var(--bad)}
+.kpi small{color:var(--mute)}.up{color:var(--ok)}.down{color:var(--bad)}.warn{color:var(--warn)}
 .chart{width:100%;height:auto;display:block}.chart.line path{fill:none;stroke:var(--accent);stroke-width:2}.chart.line circle{fill:var(--accent)}.bar{fill:var(--accent)}.tick{font-size:11px;fill:var(--mute)}.val{font-size:11px;fill:var(--text);font-weight:700}.axis{stroke:var(--line2)}
 .bars{width:100%;height:140px;display:block}.spark{width:100%;height:90px;display:block}.spark path{fill:none;stroke:var(--accent);stroke-width:2}.spark .ref{stroke:var(--line2)}
 .share td:first-child{min-width:150px}.share .fill{width:32%}.share .fill span{display:block;height:8px;border-radius:4px;background:var(--accent);margin-top:7px}
