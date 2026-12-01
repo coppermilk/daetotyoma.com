@@ -7,6 +7,9 @@
 // wrangler pages dev. Токен привязан к resource, на котором его выдали: токен превью-сборки боевой /mcp не примет.
 
 export const SCOPE = "mcp";
+/** Виды ролей, от имени которых можно войти через OAuth: агенты команды. Владелец входит отдельно (principal admin); human и
+ *  owner-по-роли — отказ и на экране входа (functions/_lib/oauth.mjs), и в воркере go при выдаче кода и на каждом whois. */
+export const AGENT_KINDS = ["ceo", "lead", "worker", "controller"];
 export const MCP_PATH = "/mcp";
 /** Сроки: код — 5 минут, access-токен — час, refresh-токен — 90 дней от последнего обновления. */
 export const CODE_TTL_MS = 5 * 60_000;
@@ -16,21 +19,27 @@ export const REFRESH_TTL_MS = 90 * 86_400_000;
 /**
  * Куда клиент может вернуть код (redirect_uri). Список закрытый: фишинговая ссылка на вход с возвратом на чужой сайт не пройдёт,
  * даже если Тёма введёт пароль. Добавить клиента — PR сюда и строка в docs/MCP.md.
- * https — только эти хосты; http — только loopback на любом порту (Claude Code, Inspector, Cursor на компьютере: код остаётся
- * на машине того, кто входит); свои схемы приложений — только перечисленные.
+ * https — только точные адреса колбэков (строка целиком, RFC 9700 4.1.3): любой другой путь на тех же хостах — отказ, так у
+ * фишинга согласия меньше поверхности; http — только loopback на любом порту (Claude Code, Inspector, Cursor на компьютере: код
+ * остаётся на машине того, кто входит); свои схемы приложений — только перечисленные.
  */
-export const REDIRECT_HOSTS = ["claude.ai", "claude.com", "chatgpt.com", "vscode.dev"];
+export const REDIRECT_URIS = [
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+  "https://chatgpt.com/connector_platform_oauth_redirect",
+  "https://vscode.dev/redirect",
+];
 export const REDIRECT_SCHEMES = ["cursor:"];
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Адрес возврата разрешён? Строка без фрагмента, с одним из разрешённых хостов, схем или loopback. */
+/** Адрес возврата разрешён? Строка без фрагмента: один из точных адресов https, loopback по http или разрешённая схема. */
 export function redirectAllowed(uri) {
   const s = String(uri || "");
   if (!s || s.length > 512 || s.includes("#")) return false;
   let u;
   try { u = new URL(s); } catch { return false; }
   if (u.username || u.password) return false;
-  if (u.protocol === "https:") return REDIRECT_HOSTS.includes(u.hostname) && !u.port;
+  if (u.protocol === "https:") return REDIRECT_URIS.includes(s);
   if (u.protocol === "http:") return LOOPBACK.has(u.hostname);
   return REDIRECT_SCHEMES.includes(u.protocol);
 }
