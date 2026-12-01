@@ -94,18 +94,20 @@ test('WAKE_NONSTOP: без стопа по лимиту (№345) ничего н
   const ev = { role: 'dev', event: 'queue', note: 1, from: null, urgent: false };
   const quiet = env({ WAKE_QUIET: '23-7', WAKE_NONSTOP: 'on' });
   const full = () => { const s = memoryStore(); for (let i = 0; i < POLICY.perRoleHour; i++) s.rows.push({ role: 'dev', event: 'reply', note_id: i, at: NOW - 59 * 60_000 + i, state: 'sent' }); return s; };
-  assert.equal(LIMIT_STOP.ready, false, 'в этом PR стопа нет — флаг заперт');
+  assert.equal(LIMIT_STOP.ready, true, 'стоп по лимиту в коде есть (№345, limit.mjs)');
+  LIMIT_STOP.ready = false; // запор: без стопа флаг ничего не меняет
+  try {
   assert.equal(nonstop(quiet), false);
   assert.equal((await dispatch(quiet, [ev], { store: memoryStore(), fetchFn: fakeFetch(), byId: roles, now: night }))[0].detail, 'тихие часы');
   assert.equal((await dispatch(env({ WAKE_NONSTOP: 'on' }), [ev], { store: full(), fetchFn: fakeFetch(), byId: roles, now: NOW }))[0].detail, 'потолок роли в час');
-  LIMIT_STOP.ready = true;
-  try {
+  } finally { LIMIT_STOP.ready = true; }
+  {
     assert.equal(nonstop(quiet), true);
     assert.equal(nonstop(env()), false, 'стоп есть, флага нет — как раньше');
     assert.equal((await dispatch(quiet, [ev], { store: memoryStore(), fetchFn: fakeFetch(), byId: roles, now: night }))[0].state, 'sent', 'ночью будит');
     assert.equal((await dispatch(env({ WAKE_NONSTOP: 'on' }), [ev], { store: full(), fetchFn: fakeFetch(), byId: roles, now: NOW }))[0].state, 'sent', 'потолок в час снят');
     assert.equal((await dispatch(quiet, [{ ...ev, role: 'admin' }], { store: memoryStore(), fetchFn: fakeFetch(), byId: roles, now: night, dry: true }))[0].state, 'skipped', 'Тёму не будят');
-  } finally { LIMIT_STOP.ready = false; }
+  }
 });
 
 test('wakeText: событие queue названо словами, без текста заметок', () => {

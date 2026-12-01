@@ -26,6 +26,7 @@
 import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
+import { stopNow, postStopTask } from "./limit.mjs";
 import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
@@ -58,9 +59,9 @@ export const POLICY = {
 };
 /** Пауза между запусками роли этого вида (POLICY.cooldownMs — единственное место чисел). */
 export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cooldownMs.default;
-/** Стоп по лимиту плана (№345, senior-dev): PR стопа ставит ready = true в том же коммите, что и саму проверку. До этого
- *  WAKE_NONSTOP не снимает ни тихих часов, ни потолков — «без стопа не включать» держит код, а не память деплоящего. */
-export const LIMIT_STOP = { ready: false };
+/** Стоп по лимиту плана (№345, limit.mjs): проверка стоит в dispatch, поэтому WAKE_NONSTOP может снимать тихие часы и потолки.
+ *  Тесты ставят ready = false, чтобы проверить, что без стопа флаг заперт. */
+export const LIMIT_STOP = { ready: true };
 /** Тихие часы и потолки для агентов сняты: флаг WAKE_NONSTOP включён и стоп по лимиту в коде есть. */
 export const nonstop = (env) => LIMIT_STOP.ready === true && /^(1|true|yes|on)$/i.test(String(env?.WAKE_NONSTOP ?? ""));
 const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение: «для-analyst»
@@ -279,7 +280,7 @@ export function memoryStore(nos = new Map()) {
 // ---------- отправка ----------
 
 async function wakeRole(env, role, evs, o) {
-  const { store, fetchFn, now, byId, cfg, dry, manual } = o;
+  const { store, fetchFn, now, byId, cfg, dry, manual, stop } = o;
   const entry = cfg.get(role);
   if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса рутины (поле «Адрес рутины» в карточке роли)` };
   const r = byId.get(role);
@@ -329,6 +330,8 @@ async function wakeRole(env, role, evs, o) {
   // Конец запуска (памятка, №357): роль только что закончила — пауза, «сигнал не взят» и «на связи» не про неё; claim — как у вопроса на лету
   const afterRun = due.some((e) => e.afterRun), quick = live || afterRun, open = nonstop(env);
   if (!manual) {
+    // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна
+    if (stop) return defer("стоп запусков");
     if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
     if (!quick && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
@@ -382,8 +385,10 @@ export async function dispatch(env, events, o = {}) {
     if (!cfg.size && !dry) return [];
     const groups = new Map();
     for (const e of events) groups.set(e.role, [...(groups.get(e.role) || []), e]);
+    // стоп по лимиту плана читается один раз на рассылку; тесты подают o.stop (null — работают)
+    const stop = o.manual ? null : o.stop !== undefined ? o.stop : await stopNow(env, now);
     const out = [];
-    for (const [role, evs] of groups) out.push(await wakeRole(env, role, evs, { store, fetchFn: o.fetchFn || fetch, now, byId, cfg, dry, manual: !!o.manual }));
+    for (const [role, evs] of groups) out.push(await wakeRole(env, role, evs, { store, fetchFn: o.fetchFn || fetch, now, byId, cfg, dry, manual: !!o.manual, stop }));
     return out;
   } catch (err) { return [{ state: "error", detail: String(err?.message || err).slice(0, 120) }]; }
 }
@@ -428,6 +433,9 @@ export async function sweep(env, o = {}) {
   try {
     if (!wakeEnabled(env) && !o.force) return [];
     const now = o.now ?? Date.now(), store = o.store || d1Store(env);
+    // стоп запусков (limit.mjs): обход никого не ищет, Тёме — одна задача на окно (ref); после сброса окна обход найдёт всё сам
+    const stop = o.stop !== undefined ? o.stop : await stopNow(env, now);
+    if (stop) { if (!o.store) await postStopTask(env, stop); await store.prune(now - POLICY.keepMs); return [{ state: "stopped", detail: stop.reason }]; }
     const roles = o.roles || (await listRoles(env)), byId = new Map(roles.map((r) => [r.id, r]));
     const tasks = o.tasks || (await env.DB.prepare(`${TASKS_SQL} AND status IN ('open','doing','rejected','done')`).all()).results;
     const today = viennaDate(now), found = [];
@@ -465,7 +473,7 @@ export async function sweep(env, o = {}) {
       if (t) events.push({ role: r.id, event: "queue", note: t.id, ...(t.task_no ? { no: t.task_no } : {}), from: null, urgent: t.level === "urgent" });
     }
     await store.prune(now - POLICY.keepMs);
-    return await dispatch(env, events, { ...o, store, roles, byId, now });
+    return await dispatch(env, events, { ...o, store, roles, byId, now, stop: null });
   } catch (err) { return [{ state: "error", detail: String(err?.message || err).slice(0, 120) }]; }
 }
 

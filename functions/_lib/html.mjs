@@ -30,7 +30,7 @@ export const SECTIONS = [
   { href: "/admin/overview/", name: "Обзор" },
   { href: "/admin/feeds/", name: "Фиды", sub: [["/admin/feeds/", "Все фиды"], ["/admin/feeds/posts/", "Посты"], ["/admin/feeds/log/", "Журнал"]] },
   { href: "/admin/analytics/", name: "Аналитика", sub: [["/admin/analytics/", "Рост"], ["/admin/analytics/audience/", "Аудитория"], ["/admin/analytics/videos/", "Ролики"], ["/admin/analytics/site/", "Сайт"], ["/admin/analytics/links/", "Ссылки"]] },
-  { href: "/admin/versions/", name: "Версии", sub: [["/admin/versions/", "Проекты"], ["/admin/pages/", "Страницы сайта"]] },
+  { href: "/admin/versions/", name: "Версии", sub: [["/admin/versions/", "Проекты"], ["/admin/pages/", "Страницы сайта"], ["/admin/limit/", "Стоп запусков"]] },
   // «Все документы» — каждый markdown репозитория под паролем, «Для машин» — открытая /developers/ (решение 24.11.2026: все документы зеркалом на сайте)
   { href: "/admin/docs/", name: "Документация", sub: [["/admin/docs/", "Все документы"], ["/developers/", "Для машин"]] },
 ];
