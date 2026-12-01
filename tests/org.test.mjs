@@ -129,7 +129,7 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(/<li class="og-hub">[^]*id="r-strateg"[^]*<ul class="og-depts">/.test(html), 'отделы ветвятся под Стратегом-CEO');
   assert.ok(html.includes('<b>Без отдела</b>'));
   for (const d of DEPARTMENTS) assert.ok(html.includes(`<b>${d.name}</b>`), d.name);
-  assert.ok(html.includes('og-node k-worker st-planned') && html.includes('>в плане</span>') && !html.includes('m-agent') && html.includes('>Ф2<') && html.includes('>Ф3<'), 'агентам бейдж «кто делает» не рисуется');
+  assert.ok(html.includes('og-node k-worker st-planned') && html.includes('>в плане</span>') && !html.includes('m-agent') && !/>Ф\d</.test(html) && !/[Фф]аз/.test(html), 'фаз в админке нет (30.11.2026); агентам бейдж «кто делает» не рисуется');
   assert.ok(html.includes('m-human" title="человек">Ч<') && !html.includes('>А+Ч<'), 'Ч — только у почты; в схеме людей нет');
   assert.ok(orgSection({ t: T([...all, R('mix', 'worker', 'strateg', { mode: 'mixed' })]) }).includes('>А+Ч<'), 'бейдж «вместе» остаётся для роли с таким режимом');
   // схемы команды в коде нет — и кнопок «Завести схему» / «Подтянуть по схеме» тоже
@@ -137,30 +137,31 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.ok(!html.includes('по Тиньков') && !/mentor/.test(html), '«чей метод» на сайте нет (24.11.2026): это дело промптов');
   assert.ok(html.includes('нанято <b>2</b>') && html.includes(`в плане <b>${CHART.length - 1}</b>`), 'строка состояния: нанято (почта и аналитик) и в плане');
   assert.ok(!html.includes('без токена: '), 'у ролей в плане нет пометки «без токена»');
-  assert.ok(html.includes('?view=staff&amp;dept=audience"') && html.includes('?view=staff&amp;phase=1"') && html.includes('?view=staff&amp;planned=0"'), 'чипы отделов, фазы и «в плане» — ссылки');
+  assert.ok(html.includes('?view=staff&amp;dept=audience"') && !html.includes('phase=') && html.includes('?view=staff&amp;planned=0"'), 'чипы отделов и «в плане» — ссылки, чипов фаз нет');
   // ярлыков вида нет ни в бейджах, ни в подсказках (названия ролей из схемы Тёмы — «Финконтролёр», «Тимлид сайта» — его слова, остаются)
   assert.ok(!/og-sub">[^<]*(контролёр|тимлид|работник)/.test(html) && !/[Ии]сполнител/.test(html) && !/>(контролёр|тимлид|работник|владелец)</.test(html), 'ярлыков вида в интерфейсе нет');
-  // фильтры: только Аудитория; только Ф1; без «в плане»
+  // фильтры: только Аудитория; без «в плане»; ?phase= из старых закладок не режет граф
   const onlyAud = orgSection({ t: T(all), filters: staffFilters(new URLSearchParams('dept=audience'), DEPARTMENTS) });
   assert.equal((onlyAud.match(/class="og-dept"/g) || []).length, 1);
   assert.ok(onlyAud.includes('id="r-analyst"') && !onlyAud.includes('id="r-strateg"'));
   const f1 = orgSection({ t: T(all), filters: staffFilters(new URLSearchParams('phase=1')) });
-  assert.ok(f1.includes('id="r-strateg"') && !f1.includes('id="r-merch"'), 'Ф2 скрыта');
+  assert.ok(f1.includes('id="r-strateg"') && f1.includes('id="r-merch"'), 'старый ?phase=1 ничего не скрывает');
   const noPlan = orgSection({ t: T(all), filters: staffFilters(new URLSearchParams('planned=0')) });
   assert.ok(noPlan.includes('id="r-analyst"') && !noPlan.includes('id="r-strateg"') && noPlan.includes('&quot;query&quot;:&quot;view=staff&amp;planned=0&quot;'), 'в плане скрыты, запрос для обновления графа сохраняет фильтр');
-  assert.deepEqual(staffFilters(new URLSearchParams('dept=zzz&phase=9')), { dept: '', phase: 0, planned: true });
+  assert.deepEqual(staffFilters(new URLSearchParams('dept=zzz&phase=9')), { dept: '', planned: true });
   // карточка роли в плане: главная кнопка «нанять», токена и паузы нет; человеку — просто «нанять»
   const planned = rolePanel({ t: T(all), roles: all, base: '/admin/dashboard', id: 'strateg' });
   assert.ok(planned.includes('action="/admin/dashboard/team/strateg/activate"') && planned.includes('Нанять и выдать токен') && !planned.includes('/team/strateg/rotate') && !planned.includes('/team/strateg/pause') && planned.includes('убрать из плана'));
+  assert.ok(!/[Фф]аз|>Ф\d|name="phase"/.test(planned), 'в карточке роли нет фазы');
   assert.ok(planned.includes('Права: ' + RIGHTS.ceo) && planned.includes('Штаб') && !planned.includes('Чей метод'), 'в карточке нет поля «чей метод»');
   const withHuman = [...all, R('courier', 'human', 'content-head', { mode: 'human', state: 'planned', dept: 'content', has_token: false })];
   const human = rolePanel({ t: T(withHuman), roles: withHuman, base: '/admin/dashboard', id: 'courier' });
   assert.ok(human.includes('/team/courier/activate') && human.includes('>Нанять</button>') && !human.includes('выдать токен'), 'человека без токена нанимают без токена');
   const agent = rolePanel({ t: T(all), roles: all, base: '/admin/dashboard', id: 'editor' });
   assert.ok(agent.includes('Нанять и выдать токен'), 'агент в плане: найм с токеном');
-  // форма добавления: без поля «вид», с отделом, фазой, «кто делает», галочками прав и «пока в план»
+  // форма добавления: без полей «вид» и «фаза», с отделом, «кто делает», галочками прав и «пока в план»
   const hire = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin' });
-  assert.ok(hire.includes('name="dept"') && hire.includes('name="phase"') && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && !hire.includes('name="mentor"') && !hire.includes('name="kind"'));
+  assert.ok(hire.includes('name="dept"') && !hire.includes('name="phase"') && !/[Фф]аз/.test(hire) && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && !hire.includes('name="mentor"') && !hire.includes('name="kind"'));
   // начальником роль в плане быть может (структура — план); Тёма новой роли не предлагается, пока в команде есть ceo
   assert.equal(bossProblem(all, 'analyst', 'audience-head'), null);
   assert.ok(bossOptions(all, null).some((r) => r.id === 'audience-head') && bossOptions(all, null).some((r) => r.id === 'analyst') && !bossOptions(all, null).some((r) => r.kind === 'owner'));

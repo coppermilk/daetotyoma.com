@@ -1,17 +1,18 @@
 // Штат как граф (решение Тёмы 23.11.2026: «конструктор в стиле артефакта — граф от админа сверху вниз, можно добавлять элементы,
 // открывать работников, менять токены, удалять, перенастраивать подчинение и структуру»; 24.11.2026: «бранчевать по отделам»,
-// схема команды с фазами и пометкой агент/человек, без спорных слов «контролёр», «директор», «исполнитель» в интерфейсе).
+// схема команды с пометкой агент/человек, без спорных слов «контролёр», «директор», «исполнитель» в интерфейсе).
 // Вид «Штат» страницы «Команда»: от Тёмы вниз ветвится по отделам (они — данные базы, 24.11.2026: «полностью настраиваемые и
 // конструируемые с админки»: «+ Отдел», карточка отдела, пустые отделы тоже видны), внутри отдела — дерево
-// подчинения; у роли — фаза, состояние (в плане · пауза); чипы отделов и фазы
-// сверху. Роль «в плане» приглушена и нанимается кнопкой в карточке (агенту — токен один раз). Разметка серверная и работает без
+// подчинения; у роли — состояние (в плане · пауза); чипы отделов и «в плане»
+// сверху (фаз в админке нет — решение Тёмы 30.11.2026, №280: «мы уже всех наняли»; поле phase в базе и team_hire остаётся).
+// Роль «в плане» приглушена и нанимается кнопкой в карточке (агенту — токен один раз). Разметка серверная и работает без
 // скриптов: «роль» и «+» — ссылки (?view=staff&role=<id> и &add=<id>), карточка и форма встают под графом; с /admin/staff.js те же
 // формы открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
 // (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
 import { esc, when } from "./html.mjs";
 import { wakeBlock } from "./wake.mjs";
 import { EVENT_NAMES } from "../../shared/wake.mjs";
-import { buildTree, bossOptions, defaultBoss, deptHead, hired, isLive, LIVE_MS, MODES, MODE_NAMES, MODE_SHORT, PHASES, RIGHTS } from "../../shared/org.mjs";
+import { buildTree, bossOptions, defaultBoss, deptHead, hired, isLive, LIVE_MS, MODES, MODE_NAMES, MODE_SHORT, RIGHTS } from "../../shared/org.mjs";
 import { roleNumbers } from "./team.mjs";
 import { av, look } from "./tchip.mjs";
 
@@ -29,32 +30,30 @@ const stateText = (r) => r.state === "planned" ? "в плане — ещё не 
 /** «Кто делает» — бейдж только у не-агентов: в команде все агенты (24.11.2026), «А» на каждом узле было бы шумом. */
 const modeBadge = (r) => (modeOf(r) === "agent" ? "" : `<span class="og-st mode m-${esc(modeOf(r))}" title="${esc(MODE_NAMES[modeOf(r)] || "")}">${esc(MODE_SHORT[modeOf(r)] || "")}</span>`);
 
-// ---------- фильтры: отдел, фаза, «в плане» ----------
+// ---------- фильтры: отдел, «в плане» ----------
 
-/** Фильтры вида «Штат» из адреса: dept (id отдела или пусто), phase (1 — только первая фаза; пусто — все), planned ("0" — скрыть роли в плане). */
+/** Фильтры вида «Штат» из адреса: dept (id отдела или пусто), planned ("0" — скрыть роли в плане). */
 export function staffFilters(params, departments = []) {
   const dept = String(params?.get?.("dept") || "");
-  const phase = Number(params?.get?.("phase")) || 0;
-  return { dept: (departments || []).some((d) => d.id === dept) || dept === "none" ? dept : "", phase: PHASES.includes(phase) ? phase : 0, planned: params?.get?.("planned") !== "0" };
+  return { dept: (departments || []).some((d) => d.id === dept) || dept === "none" ? dept : "", planned: params?.get?.("planned") !== "0" };
 }
 const staffHref = (base, f, patch = {}) => {
   const q = new URLSearchParams({ view: "staff" });
   const v = { ...f, ...patch };
   if (v.dept) q.set("dept", v.dept);
-  if (v.phase) q.set("phase", String(v.phase));
   if (!v.planned) q.set("planned", "0");
   return `${base}?${q.toString().replace(/&/g, "&amp;")}`;
 };
-/** Роль проходит фильтр фазы и «в плане»; владелец — всегда. */
-const passes = (r, f) => r.kind === "owner" || ((!f.phase || !r.phase || r.phase <= f.phase) && (f.planned || r.state !== "planned"));
+/** Роль проходит фильтр «в плане»; владелец — всегда. */
+const passes = (r, f) => r.kind === "owner" || f.planned || r.state !== "planned";
 
 function filterBar(roles, base, f, departments = []) {
   const live = roles.filter(alive);
   const count = (id) => live.filter((r) => r.kind !== "owner" && (id === "none" ? !r.dept : r.dept === id)).length;
   const chip = (label, patch, cur, n) => `<a class="kb-f${cur ? " cur" : ""}" href="${staffHref(base, f, patch)}"${cur ? ' aria-current="true"' : ""}>${esc(label)}${n != null ? ` <span class="n">${n}</span>` : ""}</a>`;
   const depts = [chip("Все отделы", { dept: "" }, !f.dept, live.length - 1), ...(departments || []).map((d) => chip(d.name, { dept: d.id }, f.dept === d.id, count(d.id))), ...(count("none") ? [chip("Без отдела", { dept: "none" }, f.dept === "none", count("none"))] : [])];
-  const phases = [chip("Ф1 сейчас", { phase: f.phase === 1 ? 0 : 1 }, f.phase === 1), chip("Ф1–Ф2", { phase: f.phase === 2 ? 0 : 2 }, f.phase === 2), chip(f.planned ? "скрыть «в плане»" : "показать «в плане»", { planned: !f.planned }, !f.planned)];
-  return `<div class="kb-bar og-bar"><div class="kb-people" role="group" aria-label="Отделы">${depts.join("")}</div><div class="kb-people" role="group" aria-label="Фазы">${phases.join("")}</div></div>`;
+  const plan = chip(f.planned ? "скрыть «в плане»" : "показать «в плане»", { planned: !f.planned }, !f.planned);
+  return `<div class="kb-bar og-bar"><div class="kb-people" role="group" aria-label="Отделы">${depts.join("")}</div><div class="kb-people" role="group" aria-label="Роли в плане">${plan}</div></div>`;
 }
 
 // ---------- граф ----------
@@ -62,7 +61,6 @@ function filterBar(roles, base, f, departments = []) {
 function nodeHtml(r, { base, parent }) {
   const flags = [
     modeBadge(r),
-    r.phase && r.phase > 1 ? `<span class="og-st ph" title="фаза ${r.phase}">Ф${r.phase}</span>` : "",
     r.state === "planned" ? '<span class="og-st plan">в плане</span>' : "",
     r.state === "paused" ? '<span class="og-st bad">пауза</span>' : "",
     hasToken(r) && !r.has_token ? '<span class="og-st bad">без токена</span>' : "",
@@ -83,7 +81,7 @@ ${r.kind === "human" ? "" : `<a class="og-add" href="${base}?view=staff&amp;add=
 /** Дерево от Тёмы вниз: под Тёмой ceo (.og-hub), под ним ветви — отделы: подчинённые собраны по отделам в блоки .og-dept (заголовок, нанято / в плане),
  *  внутри — обычное дерево подчинения. Группировка только здесь: buildTree и его правила не меняются. Фильтры режут роли до дерева;
  *  подчинённые скрытых ролей тогда поднимаются к корню (их отдел всё равно свой). */
-function graphHtml(roles, base, f = { dept: "", phase: 0, planned: true }, departments = []) {
+function graphHtml(roles, base, f = { dept: "", planned: true }, departments = []) {
   const shown = roles.filter((r) => passes(r, f) && (!f.dept || r.kind === "owner" || (f.dept === "none" ? !r.dept : r.dept === f.dept)));
   const tree = buildTree(shown);
   if (!tree.root) return '<p class="kb-empty">В штате никого нет.</p>';
@@ -130,7 +128,7 @@ function firedList(roles) {
 const addUnder = (roles, dept) => deptHead(roles, dept)?.id || defaultBoss(roles, { kind: "worker", dept });
 
 /** То, что скрипт подменяет при обновлении (#og): строка состояния, чипы, граф, подсказка, расставшиеся. */
-export function orgInner(roles, base = "/admin/dashboard", f = { dept: "", phase: 0, planned: true }, departments = []) {
+export function orgInner(roles, base = "/admin/dashboard", f = { dept: "", planned: true }, departments = []) {
   return `${statusLine(roles)}${filterBar(roles, base, f, departments)}${graphHtml(roles, base, f, departments)}
 <p class="kb-hint">Ветви — отделы, у каждого один руководитель, он под ceo, остальные роли отдела — под ним · все роли — агенты, Ч — человек без токена · приглушённые — в плане, нанимаются из карточки · перетащи роль на другую — станет её подчинённой · зелёная точка в углу — роль на связи (входила по токену за последние 5 минут) · «+» — добавить роль под этой · отдел: «+ роль» и «править» в его шапке, новый — «+ Отдел»</p>${firedList(roles)}`;
 }
@@ -143,17 +141,15 @@ const check = (name, label, on, note = "") => `<label class="kb-chk"><input type
 const post = (action, inner, { confirm = "", cls = "" } = {}) => `<form method="post" action="${action}" data-og${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 const panelWrap = (inner, mode) => `<section id="og-panel" class="og-panel card" data-mode="${mode}">${inner}</section>`;
 const deptOptions = (departments = []) => [["", "— без отдела —"], ...(departments || []).map((d) => [d.id, d.name])];
-const phaseOptions = [["", "—"], ...PHASES.map((p) => [String(p), `Ф${p}`])];
 const modeOptions = MODES.map((m) => [m, `${MODE_NAMES[m]} (${MODE_SHORT[m]})`]);
 /** Права словами: кому можно ставить задачи и кто принимает — вместо ярлыков вида. */
 const rightsLine = (r) => esc(RIGHTS[r.kind] || "");
 
-/** Общие поля карточки: отдел, фаза, кто делает, права галочками. Зона, метрика, расписание и метод — в брифе роли (briefBlock; решение 28.11.2026). */
+/** Общие поля карточки: отдел, кто делает, права галочками. Зона, метрика, расписание и метод — в брифе роли (briefBlock; решение 28.11.2026). */
 function roleFields(r = {}, { editing = false, departments = [] } = {}) {
   const mode = modeOf(r.kind ? r : { ...r, kind: "worker" });
   const fixedKind = r.kind === "ceo" || r.kind === "owner";
-  return `<div class="kb-two">${fld("Отдел", select("dept", deptOptions(departments), r.dept || ""))}${fld("Фаза", select("phase", phaseOptions, r.phase ? String(r.phase) : ""), "Ф1 — сейчас, Ф2 и Ф3 — позже")}</div>
-${fld("Кто делает", select("mode", modeOptions, mode), "человек — без токена, задачи ему ставят")}
+  return `<div class="kb-two">${fld("Отдел", select("dept", deptOptions(departments), r.dept || ""))}${fld("Кто делает", select("mode", modeOptions, mode), "человек — без токена, задачи ему ставят")}</div>
 ${fixedKind ? `<p class="muted">Права: ${rightsLine(r)}</p>` : `<div class="og-rights">${check("leads", "руководитель отдела: ставит задачи ролям отдела и принимает их работу (у отдела он один)", r.kind === "lead")}${check("controls", "независимая проверка: задач от ceo и руководителей не берёт, на паузу ставит только Тёма", r.kind === "controller")}</div>`}`;
 }
 
@@ -281,7 +277,7 @@ export function rolePanel({ t, roles, base, id, wake = null, work = null, oauth 
   if (!r) return panelWrap(`<h2 class="og-ph">Нет такой роли</h2><p class="muted">«${esc(id)}» в штате не найдена.</p><div class="kb-mbtns"><a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a></div>`, "role");
   const tree = buildTree(roles), boss = roles.find((x) => x.id === tree.parent.get(r.id));
   const kids = (tree.kids.get(r.id) || []).length;
-  const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", r.phase ? `Ф${r.phase}` : "", stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : ""].filter(Boolean).map(esc).join(" · ");
+  const meta = [MODE_NAMES[modeOf(r)], r.dept ? (departments.find((d) => d.id === r.dept)?.name || r.dept_name || r.dept) : "", stateText(r), boss ? `подчиняется: ${boss.name}` : "", kids ? `подчинённых: ${kids}` : ""].filter(Boolean).map(esc).join(" · ");
   const head = `<h2 class="og-ph">${av(look(r), "lg")}${esc(r.name)}${modeBadge(r)}${idChip(r)}</h2><p class="muted og-pm">${meta}</p>${RIGHTS[r.kind] ? `<p class="muted og-pm">Права: ${rightsLine(r)}</p>` : ""}`;
   const nums = roleNumbers(r, t?.days ?? 30);
   const close = `<a class="kb-btn" href="${base}?view=staff" data-close>Закрыть</a>`;
@@ -324,7 +320,7 @@ ${stateForms ? `<h3>Состояние</h3><div class="og-states">${stateForms}<
 }
 
 /** Секция «Штат» целиком: чипы и граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
-export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", into = "", deptcard = "", deptnew = false, filters = { dept: "", phase: 0, planned: true }, wake = null, work = null, oauth = undefined }) {
+export function orgSection({ t, base = "/admin/dashboard", role = "", add = "", into = "", deptcard = "", deptnew = false, filters = { dept: "", planned: true }, wake = null, work = null, oauth = undefined }) {
   if (!t) return '<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>';
   const roles = t.roles || [];
   const departments = t.departments || [];
@@ -371,7 +367,7 @@ export const ORG_CSS = `.og-panel textarea[name=text]{width:100%;box-sizing:bord
 .og-ph .og-id{font-size:12px;margin-left:2px}
 .og-st{font-size:10px;border-radius:4px;padding:0 5px;background:var(--panel2);color:var(--mute)}.og-st.bad{background:rgba(255,107,107,.15);color:#ff8d8d}.og-st.warn{background:rgba(227,179,65,.15);color:#e3b341}
 .og-queue{text-decoration:none}.og-queue:hover,.og-queue:focus-visible{color:var(--text);background:rgba(217,114,54,.22);text-decoration:underline}
-.og-st.mode{font-weight:700;color:var(--text)}.og-st.m-human{background:rgba(63,185,80,.18)}.og-st.m-mixed{background:rgba(121,192,255,.18)}.og-st.ph{border:1px solid var(--line2);background:none}.og-st.plan{background:rgba(139,148,158,.18)}
+.og-st.mode{font-weight:700;color:var(--text)}.og-st.m-human{background:rgba(63,185,80,.18)}.og-st.m-mixed{background:rgba(121,192,255,.18)}.og-st.plan{background:rgba(139,148,158,.18)}
 .og-add{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:5px;border:1px solid var(--line2);color:var(--mute);display:grid;place-items:center;font-size:15px;line-height:1;text-decoration:none}.og-add:hover{border-color:var(--accent);color:var(--accent)}
 .og-node.st-paused{border-style:dashed}.og-node.drag{opacity:.35}
 .og-tree.moving .og-node.ok{outline:1px dashed var(--accent);outline-offset:2px;background:rgba(217,114,54,.1)}.og-tree.moving .og-node.no:not(.drag){opacity:.45}.og-tree.moving .og-node.ok.over{outline-style:solid;background:rgba(217,114,54,.2)}
