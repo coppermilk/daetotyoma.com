@@ -545,6 +545,22 @@ test('тип и связи: мусор, чужой номер, связь с с�
   assert.equal((await setPlan(env, one.id, { type: 'epic', actor_id: 'marketer' })).status, 403, 'тип и связи меняет тот же, кто план');
 });
 
+test('тип и связи: связь пишется с обеих сторон — у связанной задачи не больше 20 связей; уже связанная в счёт не идёт', { skip }, async () => {
+  const env = await freshEnv();
+  const hub = await post(env, { text: 'хаб', kind: 'task' });
+  const others = [];
+  for (let i = 0; i < 21; i++) others.push(await post(env, { text: `задача ${i}`, kind: 'task' }));
+  const first20 = others.slice(0, 20);
+  for (const o of first20) assert.equal((await setPlan(env, o.id, { related: String(hub.task_no), actor_id: 'director' })).status, 200);
+  assert.equal((await thread(env, hub.id, new URLSearchParams())).note.related.length, 20);
+  const extra = others[20];
+  const r = await setPlan(env, extra.id, { related: String(hub.task_no), actor_id: 'director' });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, new RegExp(`№${hub.task_no}.*20 связанных`));
+  assert.equal((await createNote(env, { board: 'admin', actor_id: 'director', kind: 'task', assignee: 'marketer', due: FUTURE, expect: 'готово', metric: 'м · 1 · 2', estimate: '1', text: 'новая к хабу', related: String(hub.task_no) }, DIRECTOR)).status, 400, 'и при создании');
+  assert.equal((await setPlan(env, first20[0].id, { related: String(hub.task_no), actor_id: 'director' })).status, 200, 'повтор той же связи — не новая');
+});
+
 test('тип и связи: board_plan меняет тип, родителя и связи у старой задачи с прошедшим сроком; пустое — очищает', { skip }, async () => {
   const env = await freshEnv();
   const epic = await post(env, { text: 'эпик', kind: 'task', type: 'epic' });

@@ -100,6 +100,32 @@ test('потолки платформы /fire (30 в час на рутину, 1
   } finally { LIMIT_STOP.ready = was; }
 });
 
+test('ручной запуск из «Штата» обходит свои потолки, но не потолок платформы: сверх него платформа ответит 429', async () => {
+  const byId = new Map([['dev', R('dev', 'worker')]]);
+  const e = { role: 'dev', event: 'manual', note: null, from: 'admin', urgent: true };
+  const fill = (n) => { const s = memoryStore(); for (let i = 0; i < n; i++) s.rows.push({ role: 'dev', event: 'queue', note_id: null, at: TUE_0900 - 3_500_000 + i, state: 'sent' }); return s; };
+  const f = fakeFetch();
+  const [a] = await dispatch(env(), [e], { store: fill(29), fetchFn: f, byId, now: TUE_0900, manual: true });
+  assert.equal(a.state, 'sent', '29 за час — выше своего потолка 6, ручному можно');
+  const [b] = await dispatch(env(), [e], { store: fill(30), fetchFn: f, byId, now: TUE_0900, manual: true });
+  assert.deepEqual([b.state, b.detail], ['deferred', 'потолок платформы на рутину в час']);
+  assert.equal(f.calls.length, 1, 'на платформу ушёл только первый');
+});
+
+test('осенний перевод часов: 02:00 по Вене бывает дважды — плановый запуск один, и после ушедшего, и после отложенного', async () => {
+  // 25.10.2026, воскресенье: 00:00Z — 02:00 летнего времени, 01:00Z — снова 02:00, уже зимнего
+  const first = Date.parse('2026-10-25T00:00:00Z'), again = Date.parse('2026-10-25T01:00:00Z');
+  assert.ok(cronDue('0 2 * * *', first) && cronDue('0 2 * * *', again), 'окно расписания совпадает оба раза');
+  const roles = [R('dev', 'worker', { wake_cron: '0 2 * * *' })];
+  const store = memoryStore();
+  assert.deepEqual((await sweep(env(), { store, fetchFn: fakeFetch(), now: first, roles, tasks: [] })).map((r) => r.state), ['sent']);
+  assert.deepEqual(await scheduleEvents(roles, store, again), [], 'после ушедшего — повтора нет');
+  const deferred = memoryStore(); deferred.rows.push({ role: 'dev', event: 'schedule', note_id: null, at: first, state: 'held' });
+  assert.deepEqual(await scheduleEvents(roles, deferred, again), [], 'после отложенного — тоже: он уйдёт сам');
+  const nextDay = Date.parse('2026-10-26T01:00:00Z'); // 02:00 зимнего — следующий день
+  assert.equal((await scheduleEvents(roles, store, nextDay)).length, 1, 'следующий день — свой запуск');
+});
+
 // ---------- HTTP воркера: POST /api/team/<id>/wake ----------
 
 async function teamEnv() {

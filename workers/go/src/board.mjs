@@ -8,7 +8,7 @@
 // письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter, wakeAfterRun } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, LEVELS } from "./team.mjs";
-import { mayArchive, ARCHIVE_DENIED } from "../../../shared/org.mjs";
+import { mayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { handleAsk } from "./ask.mjs";
 
@@ -73,7 +73,6 @@ export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
 export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
 /** Типы задачи (№338): эпик, задача, дефект — без лишних; пусто в базе = «задача». */
-export const TASK_TYPES = ["epic", "task", "defect"];
 const RELATED_MAX = 20;   // связей «связана с» у одной задачи
 const PARENT_DEPTH = 50;  // глубже дерево не проверяется на круг: доска столько уровней не строит
 /** Разрешённые переходы статуса задачи (задачи ставит ИИ, делает ИИ, принимает ИИ). */
@@ -219,6 +218,10 @@ export async function linksProblem(env, board, selfNo, f) {
     const found = new Set((await env.DB.prepare(`SELECT task_no FROM board_notes WHERE board = ? AND task_no IN (${f.related.map(() => "?").join(",")})`).bind(board, ...f.related).all()).results.map((r) => r.task_no));
     const missing = f.related.filter((n) => !found.has(n));
     if (missing.length) return `Нет задач ${missing.map((n) => `№${n}`).join(", ")}: связать можно только задачи этой доски`;
+    // связь пишется с обеих сторон: у связанной задачи не должно стать больше RELATED_MAX (её связь с этой задачей уже в счёте)
+    const theirs = await relatedOf(env, board, f.related);
+    const full = f.related.filter((n) => (theirs.get(n) || []).filter((m) => m !== selfNo).length >= RELATED_MAX);
+    if (full.length) return `У ${full.map((n) => `№${n}`).join(", ")} уже ${RELATED_MAX} связанных задач — сначала снимите лишние связи там`;
   }
   return null;
 }
@@ -480,12 +483,12 @@ export async function createNote(env, input, client) {
   }
   const at = iso(now);
   // номер задачи — MAX+1 по доске в том же INSERT (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет
-  const r = await insertRow(env, "INSERT", [board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref,
+  const row = await env.DB.prepare(`${insertSql("INSERT")} RETURNING id, task_no`).bind(board, parent, note.kind, note.status, note.author, note.text, note.tags.join(","), note.source, voter, note.ref,
     client.country ? String(client.country).slice(0, 2).toUpperCase() : null, at, actor.id, human, note.assignee ?? null, note.due ?? null, note.level ?? null,
-    note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null, note.type ?? null, note.parent_no ?? null]);
-  const id = r.meta?.last_row_id;
+    note.expect ?? null, note.metric ?? null, note.estimate ?? null, note.start ?? null, note.type ?? null, note.parent_no ?? null).first();
+  const id = row.id;
   if (parent) await env.DB.prepare("UPDATE board_notes SET updated_at = ? WHERE id = ?").bind(at, parent).run();
-  if (note.related?.length) { const no = (await env.DB.prepare("SELECT task_no FROM board_notes WHERE id = ?").bind(id).first())?.task_no; if (no) await saveRelated(env, board, no, note.related, at); }
+  if (note.related?.length && row.task_no) await saveRelated(env, board, row.task_no, note.related, at);
   return { status: 201, body: { note: await getNote(env, id) } };
 }
 
@@ -493,7 +496,7 @@ export async function createNote(env, input, client) {
 // (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет. Порядок значений — как колонки ниже.
 const NOTE_COLUMNS = "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, type, parent_no, task_no";
 const NOTE_VALUES = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
-const insertRow = (env, verb, values) => env.DB.prepare(`${verb} INTO board_notes (${NOTE_COLUMNS}) VALUES (${NOTE_VALUES})`).bind(...values).run();
+const insertSql = (verb) => `${verb} INTO board_notes (${NOTE_COLUMNS}) VALUES (${NOTE_VALUES})`;
 
 /**
  * Заметка или задача от системы (крон воркера go), а не от роли: без проверок цепочки, лимитов и подписи по токену — их задаёт вызывающий.
@@ -502,7 +505,7 @@ const insertRow = (env, verb, values) => env.DB.prepare(`${verb} INTO board_note
  */
 export async function insertSystemNote(env, { kind = "note", status = null, author, text, tags, voter, ref, at, assignee = null, level = null, expect = null, estimate = null }) {
   if (!ref) throw new Error("insertSystemNote: нужен ref — без него повтор крона плодит дубли");
-  const r = await insertRow(env, "INSERT OR IGNORE", ["admin", null, kind, status, author, text, tags, "auto", voter, ref, null, at, null, 0, assignee, null, level, expect, null, estimate, null, null, null]);
+  const r = await env.DB.prepare(insertSql("INSERT OR IGNORE")).bind("admin", null, kind, status, author, text, tags, "auto", voter, ref, null, at, null, 0, assignee, null, level, expect, null, estimate, null, null, null).run();
   return r.meta?.changes ? r.meta.last_row_id : null;
 }
 

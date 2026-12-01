@@ -37,6 +37,9 @@ export const ARCHIVE_KINDS = ["owner", "ceo", "lead"];
 export const mayArchive = (kind) => ARCHIVE_KINDS.includes(kind);
 export const ARCHIVE_DENIED = "В архив убирает и возвращает руководство: руководитель отдела, ceo или Тёма";
 
+/** Типы задач доски (№338, слова Тёмы в №274): одна строка для проверки в воркере go (board.mjs) и для схем входа MCP (commands.mjs). */
+export const TASK_TYPES = Object.freeze(["epic", "task", "defect"]);
+
 /** Права роли словами, без ярлыков («контролёр», «тимлид», «работник» — спорные слова, решение Тёмы 24.11.2026). Внутри код
  *  по-прежнему живёт на kind: это только текст для интерфейса и документов. */
 export const RIGHTS = {
