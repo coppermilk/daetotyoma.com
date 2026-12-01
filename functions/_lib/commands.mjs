@@ -700,6 +700,14 @@ export const COMMANDS = [
     input: { type: "object", properties: {} },
     run: async (ctx) => { const j = await ctx.assets("/admin/audience.json"); return j ? ok(j) : fail("В сборке сайта нет /admin/audience.json"); },
   },
+  // ---------- автопостинг (№374, план #1546): очередь и файл — у воркера social (workers/social/src/autopost.mjs) ----------
+  {
+    name: "autopost_queue", title: "Автопостинг", scope: "read",
+    description: "Очередь автопостинга: ролики с Google Диска, подпись, сети, время публикации (ISO, UTC) и статус — copying (копируется в хранилище), ready (файл в хранилище, ждёт публикации), error (с причиной), cancelled. counts — сколько в каком статусе, next_at — ближайшая публикация. Этап 1: публикаций ещё нет (publishing: false), очередь и копия файла — да; storage — есть ли хранилище у воркера, picker — настроен ли выбор файла с Диска.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => fromSocial(await ctx.callSocial("/autopost/queue.json")),
+    summary: (d) => `В очереди готовых ${d.counts?.ready ?? 0}, копируется ${d.counts?.copying ?? 0}, ошибок ${d.counts?.error ?? 0}`,
+  },
   // ---------- запись ----------
   {
     name: "create_link", title: "Сократить ссылку", scope: "write",
@@ -1142,6 +1150,29 @@ export const COMMANDS = [
       return ok({ path, shown: show, hidden: next });
     },
     summary: (d) => `${d.path} ${d.shown ? "снова показывается" : "скрыта: 404, нет в меню и sitemap"} — у всех в течение минуты`,
+  },
+  {
+    name: "autopost_add", title: "Поставить ролик в автопостинг", scope: "admin",
+    description: "Только Тёма: поставить ролик с Google Диска в очередь автопостинга — воркер social копирует файл в хранилище R2 по токену Google с правом drive.file (его даёт выбор файла на странице «Автопостинг»; токен не сохраняется). file_id — id файла Диска, networks — сети (youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat), at — время публикации (ISO), caption — подпись. Этап 1: в сети ещё не публикует.",
+    input: { type: "object", required: ["file_id", "access_token", "networks", "at"], properties: { file_id: { type: "string", description: "id файла Google Диска" }, access_token: { type: "string", description: "Токен Google с правом drive.file из выбора файла" }, networks: { type: "array", items: { type: "string" }, description: "Сети: youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat" }, at: { type: "string", description: "Время публикации, ISO 8601 с часовым поясом" }, caption: { type: "string", description: "Подпись, до 2200 знаков" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Ставить ролики в автопостинг может только Тёма");
+      const r = await ctx.callSocial("/autopost/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_id: input.file_id, access_token: input.access_token, networks: input.networks, at: input.at, caption: input.caption }), timeoutMs: 120_000 });
+      return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+    },
+    summary: (d) => `«${d.item?.name || "ролик"}» в очереди: ${d.item?.networks?.join(", ")}, файл в хранилище`,
+  },
+  {
+    name: "autopost_cancel", title: "Убрать ролик из автопостинга", scope: "admin",
+    description: "Только Тёма: отменить запись очереди автопостинга (id из autopost_queue); копия файла в хранилище удаляется, запись остаётся со статусом cancelled.",
+    input: { type: "object", required: ["id"], properties: { id: { type: "string", description: "id записи из autopost_queue" } } },
+    run: async (ctx, { id } = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Убирать ролики из автопостинга может только Тёма");
+      if (!/^[a-z0-9-]{1,40}$/.test(String(id ?? ""))) return fail("Нужен id записи из autopost_queue");
+      const r = await ctx.callSocial("/autopost/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+      return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+    },
+    summary: (d) => `«${d.item?.name || d.item?.id}» убран из очереди`,
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",

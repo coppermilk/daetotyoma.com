@@ -71,7 +71,7 @@ test('цифры роли; токен показывается с промпто
   assert.ok(!p.includes('director') && !p.includes('директор') && !p.includes('dt_secret'), 'в инструкции нет роли и токена');
   assert.ok(p.includes('brief') && p.includes('skills') && p.includes('Брифа нет'), 'своё роль берёт из catchup');
   const team = SECTIONS.find((s) => s.href === '/admin/dashboard/');
-  assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].name], ['Команда', undefined, '/admin/dashboard/', 'Обзор'], '«Команда» — первая вкладка, «Обзор» за ней');
+  assert.deepEqual([team.name, team.sub, SECTIONS[0].href, SECTIONS[1].href, SECTIONS[2].name], ['Команда', undefined, '/admin/autopost/', '/admin/dashboard/', 'Обзор'], '«Автопостинг» — первая вкладка (№273), «Команда» за ним, потом «Обзор»');
 });
 
 test('команда team — источник истины о структуре: отделы, роли и права по видам (rights) отдаёт она, а не регламент', async () => {
