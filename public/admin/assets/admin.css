@@ -87,7 +87,7 @@ header.top nav a{display:inline-flex;align-items:center;gap:6px;min-height:34px;
 header.top nav a:hover{color:var(--text);background:rgba(236,238,255,.05)}
 header.top nav.sections a.cur{color:var(--text);background:var(--accent-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 60%,transparent),var(--glow-s)}
 header.top nav.sections a.cur::before{background:var(--accent)}
-header.top .search{display:flex;align-items:center;gap:6px;margin:0 0 0 auto;flex:0 1 250px;min-width:140px;position:relative}
+header.top .search{display:flex;align-items:center;gap:6px;margin:0 0 0 auto;flex:1 1 140px;max-width:250px;min-width:140px;position:relative}
 header.top .search input{min-height:34px;padding:5px 44px 5px 12px;font-size:var(--fs-s);border-color:var(--line2);border-radius:999px;background:rgba(236,238,255,.04)}
 header.top .search input:hover{border-color:var(--ctl)}
 header.top .search kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;border-bottom-width:1px;background:transparent}
@@ -109,14 +109,25 @@ header.top nav.sub a{min-height:30px;font-size:var(--fs-s);color:var(--text);pad
 header.top nav.sub a:hover{border-color:var(--ctl)}
 header.top nav.sub a.cur{color:var(--text);border-color:var(--accent);background:var(--accent-bg);box-shadow:var(--glow-s)}
 /* узкий экран компьютера и планшет: поиск сворачивается в значок, подписи разделов (кроме текущего) — в значки; шапка остаётся одной строкой */
-@media(max-width:1180px){
+@media(max-width:1260px){
   header.top .search{display:none}
   header.top .search-m{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;margin-left:auto;border-radius:50%;color:var(--mute);text-decoration:none}
   header.top .search-m:hover{color:var(--text);background:rgba(236,238,255,.06)}
 }
-@media(max-width:940px){
+@media(max-width:1150px){
   header.top nav.sections a:not(.cur){font-size:0;gap:0;padding:0 10px}
-  header.top .brand{font-size:14px}
+}
+@media(max-width:800px){
+  header.top{gap:0 8px;padding:0 var(--s3)}
+  header.top .brand span{display:none}
+  header.top nav.sections a:not(.cur){padding:0 7px}
+  header.top .create>summary{padding:8px 11px}
+}
+@media(max-width:680px){
+  header.top{gap:0 4px}
+  header.top nav.sections a:not(.cur){padding:0 5px}
+  header.top nav.sections a.cur{padding:0 8px}
+  header.top nav.sub{margin:0 calc(-1*var(--s3));padding:8px var(--s3)}
 }
 nav.bar{display:none}
 
