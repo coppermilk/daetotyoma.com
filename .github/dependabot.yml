@@ -1,0 +1,28 @@
+# Еженедельные PR с обновлениями npm (решение №306/№327). Сливает тимлид сайта после зелёных npm test и npm run check.
+# MCP SDK — своей группой: его PR идёт один и проверяется по docs/MCP.md, «Транспорт».
+# versioning-strategy: increase — точные версии (без ^) остаются точными, диапазоны поднимают нижнюю границу.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/workers/go"
+      - "/workers/social"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Vienna
+    versioning-strategy: increase
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      mcp-sdk:
+        patterns:
+          - "@modelcontextprotocol/*"
+      npm:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "@modelcontextprotocol/*"

@@ -70,6 +70,13 @@
 записи воркеров (создают деплои); `*` → A `192.0.2.1`; почта — MX `route1/2/3.mx.cloudflare.net`, TXT SPF, DKIM/DMARC (Email Routing:
 `hello@`, `casting@`, `pr@` → личная почта Тёмы). Другие записи (хостинги, тестовые имена) — мусор.
 
+## Обновления зависимостей
+
+Dependabot (`.github/dependabot.yml`): по понедельникам в 06:00 по Вене — PR с обновлениями npm в корне, `workers/go` и `workers/social`.
+MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и проверяется по `docs/MCP.md`, «Транспорт»; остальное — одним общим PR.
+Точные версии остаются точными (`versioning-strategy: increase`). Сливает тимлид сайта после зелёных `npm test` и `npm run check`;
+слияние в `main` — это деплой.
+
 ## Что никогда не трогать
 
 База D1 `daetotyoma-go` (переходы и события маячка — 48 месяцев, затем суммы по дням: `workers/go/src/retention.mjs`), KV `daetotyoma-social`, записи Email Routing, записи DNS
