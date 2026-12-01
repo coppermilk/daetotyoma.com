@@ -3,7 +3,7 @@
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 import { readSession, googleReady } from "./session.mjs";
-import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
+import { SECTIONS, sectionOf, href, HOME, BAR, wasName } from "./nav.mjs";
 import { ASSETS_V } from "./assets.gen.mjs";
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
@@ -45,11 +45,13 @@ const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? 
 /** Шапка админки: ссылка «к содержимому», логотип (ведёт на первый экран), разделы, поиск (⌘K; без скриптов — обычная форма),
  *  «+ Создать», «на сайт», «выйти», второй строкой — страницы текущего раздела. current — id страницы из nav.mjs или адрес.
  *  На телефоне разделы уходят в нижнюю панель (bottomNav), страницы раздела — прокручиваемые чипы. */
-export function header(current = HOME) {
+export function header(current = HOME, now = Date.now()) {
   const { section, page } = sectionOf(current);
   const cur = ' class="cur" aria-current="page"';
-  const nav = SECTIONS.map((s) => `<a href="${esc(s.pages[0].href)}"${s === section ? cur : ""}>${s.name}</a>`).join("");
-  const subNav = section && section.pages.length > 1 ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>` : "";
+  // прежнее название — две недели в скобках (data-was рисует CSS): у раздела из одной страницы — в строке разделов, у страниц — в чипах
+  const was = (p) => (wasName(p, now) ? ` data-was="${esc(wasName(p, now))}" title="раньше: ${esc(wasName(p, now))}"` : "");
+  const nav = SECTIONS.map((s) => `<a href="${esc(s.pages[0].href)}"${s.pages.length === 1 ? was(s.pages[0]) : ""}${s === section ? cur : ""}>${s.name}</a>`).join("");
+  const subNav = section && section.pages.length > 1 ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${was(p)}${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>` : "";
   const create = `<details class="create"><summary class="btn">+ Создать</summary><div class="menu">${CREATE.map(([id, tail, name]) => `<a href="${withQuery(href(id), tail)}">${name}</a>`).join("")}</div></details>`;
   return `<a class="skip" href="#main">К содержимому</a><header class="top"><a class="brand" href="${HOME}">да это Тёма · админка<i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/">Поиск</a>${create}<a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form>${subNav}</header>`;
 }
