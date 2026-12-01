@@ -3,11 +3,14 @@
 // вызовы каждого инструмента MCP за период (счётчик воркера go, workers/go/src/mcpcalls.mjs; инструменты без вызовов — нулями из
 // реестра), страницы и кнопки без нажатий за 30 дней (маячок, команда behavior: «знакомые» — те, что видели или нажимали хоть раз
 // за всё время, плюс страницы меню) и функции без вызовов (scripts/deadcode.mjs при сборке — только кандидаты, удалять задачей).
-import { viewHref } from "./nav.mjs";
+import { viewHref, href } from "./nav.mjs";
 import { esc } from "./html.mjs";
+import { chip, look, guestLook } from "./tchip.mjs";
 
 import { PAGES as NAV_PAGES, SECTIONS as NAV_SECTIONS } from "./nav.mjs";
 export const USAGE_DAYS = [7, 30, 90];
+/** Периоды счётчика вызовов MCP в команде usage: «сегодня» нужен «Активности» (её переключатель: сегодня, 7, 30, 90 дней). */
+export const CALL_DAYS = [1, 7, 30, 90];
 /** Окно «без нажатий» для страниц и кнопок и с чем сравниваем: всё время маячка (события хранятся 48 месяцев). */
 export const SITE_DAYS = 30;
 export const EVER_DAYS = 3660;
@@ -40,21 +43,38 @@ export function siteUsage(recent, ever, { menu = [], host = "" } = {}) {
   return { days: SITE_DAYS, pages, buttons, pages_known: keys.length, buttons_known: (ever?.buttons || []).length };
 }
 
+/**
+ * Те же вызовы, но по ролям: кто сколько вызывал и чем чаще всего (для «Команда» → «Активность»). mcp — ответ mcpUsage.
+ * Возвращает [{ actor, n, tools: [{ tool, n }] }], самые активные сверху; у роли инструменты — по убыванию.
+ */
+export function callsByRole(mcp) {
+  const by = new Map();
+  for (const t of mcp?.tools || []) for (const a of t.actors || []) {
+    if (!a?.n) continue;
+    const row = by.get(a.actor) || { actor: a.actor, n: 0, tools: [] };
+    row.n += a.n; row.tools.push({ tool: t.tool, n: a.n });
+    by.set(a.actor, row);
+  }
+  return [...by.values()].map((r) => ({ ...r, tools: r.tools.sort((x, y) => y.n - x.n || x.tool.localeCompare(y.tool)) })).sort((x, y) => y.n - x.n || String(x.actor).localeCompare(String(y.actor)));
+}
+
 // ---------- разметка ----------
 
 const when = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : "—");
 const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id;
+/** Кто вызывал: чип роли (аватар, имя) и число — тот же блок, что на доске и в «Активности». */
+const who = (roles, a) => { const r = roles.find((x) => x.id === a.actor); return `<span class="us-a">${chip(r ? look(r) : guestLook(roleName(roles, a.actor)), roleName(roles, a.actor))}<b>${a.n}</b></span>`; };
 const daysNav = (base, cur) => `<nav class="views tabel us-days" aria-label="Период вызовов">${USAGE_DAYS.map((d) => `<a href="${viewHref("usage", { days: d })}"${d === cur ? ' class="cur" aria-current="page"' : ""}>${d} дн.</a>`).join("")}</nav>`;
 const kpi = (n, label, cls = "") => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`;
 
 /** Разметка подраздела «Вызовы»: итоги, таблица инструментов MCP, страницы и кнопки без нажатий, кандидаты в мёртвый код. */
 export function usageBody({ d, base = "/admin/dashboard", roles = [], error = "" }) {
   const msg = error ? `<p class="msg">${esc(error)}</p>` : "";
-  const intro = '<p class="muted tl-intro">Что из сделанного используют: инструменты MCP — кто и когда вызывал, страницы и кнопки сайта — без нажатий за 30 дней, функции кода — без вызовов. Это кандидаты, а не приговор: убрать — задачей после проверки.</p>';
+  const intro = `<p class="muted tl-intro">Что из сделанного используют: инструменты MCP, страницы и кнопки сайта — без нажатий за 30 дней, функции кода — без вызовов. Это кандидаты, а не приговор: убрать — задачей после проверки. Кто из ролей что вызывал — в <a href="${href("team.activity")}">«Активности»</a>.</p>`;
   if (!d) return `${msg}${intro}`;
   const { mcp, site, code } = d;
   const head = `${daysNav(base, mcp.days)}<div class="tl-kpis">${kpi(`${mcp.called} из ${mcp.tools.length}`, `инструментов MCP вызывали за ${mcp.days} дн.`)}${kpi(mcp.total, "вызовов всего")}${kpi(site ? site.pages.length + site.buttons.length : "—", `страниц и кнопок без нажатий за ${SITE_DAYS} дн.`, site?.pages.length ? " tl-warn" : "")}${kpi(code ? code.candidates.length : "—", "функций без вызовов")}</div>`;
-  const rows = mcp.tools.filter((t) => t.n).map((t) => `<tr><td><code>${esc(t.tool)}</code>${t.known ? "" : ' <small class="muted">нет в реестре</small>'}</td><td class="us-n">${t.n}${t.errors ? ` <small class="us-err">ошибок ${t.errors}</small>` : ""}</td><td data-l="последний">${when(t.last_at)}</td><td data-l="кто">${t.actors.map((a) => `${esc(roleName(roles, a.actor))} ${a.n}`).join(" · ") || "—"}</td></tr>`).join("");
+  const rows = mcp.tools.filter((t) => t.n).map((t) => `<tr><td><code>${esc(t.tool)}</code>${t.known ? "" : ' <small class="muted">нет в реестре</small>'}</td><td class="us-n">${t.n}${t.errors ? ` <small class="us-err">ошибок ${t.errors}</small>` : ""}</td><td data-l="последний">${when(t.last_at)}</td><td data-l="кто"><span class="us-who">${t.actors.map((a) => who(roles, a)).join("") || "—"}</span></td></tr>`).join("");
   const mcpTable = `<section class="card" aria-label="Вызовы инструментов MCP"><h2>Инструменты MCP за ${mcp.days} дн.${mcp.since ? ` <small class="muted">с ${esc(mcp.since)}, UTC</small>` : ""}</h2>${rows ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">инструмент</th><th scope="col">вызовов</th><th scope="col">последний</th><th scope="col">кто сколько</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
 ${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p class="us-zero">${mcp.unused.map((n) => `<code>${esc(n)}</code>`).join(" ")}</p>` : ""}</section>`;
   const siteBlock = site

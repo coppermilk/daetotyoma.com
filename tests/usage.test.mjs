@@ -66,7 +66,7 @@ const DATA = {
 
 test('страница: итоги, инструменты с ролями по имени, страницы, кнопки, код; текст экранирован; без скриптов; на телефоне — карточки', () => {
   const html = usageBody({ d: DATA, roles: [{ id: 'site-lead', name: 'Тимлид сайта' }] });
-  assert.ok(html.includes('1 из 2') && html.includes('Тимлид сайта 3') && html.includes('ошибок 1') && html.includes('01.12 10:05'));
+  assert.ok(html.includes('1 из 2') && /<span class="us-a"><span class="tc">[^]*?<span class="tc-n">Тимлид сайта<\/span><\/span><b>3<\/b><\/span>/.test(html) && html.includes('ошибок 1') && html.includes('01.12 10:05'));
   assert.ok(/class="us-zero"><code>board<\/code>/.test(html) && !html.includes('<td><code>board</code>'), 'инструменты без вызовов — одной строкой под таблицей, не строками с нулём');
   assert.ok(html.includes('daetotyoma.com/events') && html.includes('wouldCycle') && html.includes('только в тестах (1)'));
   assert.ok(!html.includes('<b>x</b>') && html.includes('&lt;b&gt;x&lt;/b&gt;'), 'подпись кнопки — чужой текст, только экранированным');
@@ -119,9 +119,32 @@ test('«Табель» → «Вызовы»: вкладка и страница 
     const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' });
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes('· использование') && html.includes('Директор 2') && html.includes('daetotyoma.com/old'));
+    assert.ok(html.includes('· использование') && /<span class="tc-n">Директор<\/span><\/span><b>2<\/b>/.test(html) && html.includes('daetotyoma.com/old'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' })).text();
     assert.ok(down.includes('Вызовы не получены'), 'воркер не ответил — сказано на самой странице');
   } finally { globalThis.fetch = real; }
+});
+
+test('вызовы по ролям (для «Активности»): кто сколько и чем чаще всего; команда usage умеет «сегодня» и часть «только MCP»', async () => {
+  const { callsByRole, CALL_DAYS, USAGE_DAYS } = await import('../functions/_lib/usage.mjs');
+  const mcp = { tools: [
+    { tool: 'board', n: 9, actors: [{ actor: 'lead', n: 6 }, { actor: 'ceo', n: 3 }] },
+    { tool: 'start', n: 4, actors: [{ actor: 'ceo', n: 4 }] },
+    { tool: 'memo', n: 2, actors: [{ actor: 'lead', n: 2 }, { actor: 'ghost', n: 0 }] },
+    { tool: 'growth', n: 0, actors: [] }] };
+  assert.deepEqual(callsByRole(mcp), [
+    { actor: 'lead', n: 8, tools: [{ tool: 'board', n: 6 }, { tool: 'memo', n: 2 }] },
+    { actor: 'ceo', n: 7, tools: [{ tool: 'start', n: 4 }, { tool: 'board', n: 3 }] }], 'самые активные сверху; нулевых нет');
+  assert.deepEqual(callsByRole(null), []);
+  assert.deepEqual([CALL_DAYS, USAGE_DAYS], [[1, 7, 30, 90], [7, 30, 90]], '«сегодня» — только для «Активности»; у «Использования» переключатель прежний');
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  const cmd = COMMANDS.find((c) => c.name === 'usage');
+  assert.deepEqual(cmd.input.properties.days.enum, [1, 7, 30, 90]);
+  const asked = [];
+  const ctx = { env: {}, assets: async () => null, callGo: async (path) => { asked.push(path); return { ok: true, status: 200, data: { days: 1, since: '2026-12-01', total: 3, tools: [{ tool: 'board', n: 3, errors: 0, last_at: null, actors: [{ actor: 'ceo', n: 3 }] }] } }; } };
+  const r = await cmd.run(ctx, { days: 1, part: 'mcp' });
+  assert.deepEqual(asked, ['/api/mcp-calls?days=1'], 'только счётчик: без поведения сайта и поиска по коду');
+  assert.ok(r.ok && r.data.mcp.total === 3 && r.data.site === undefined && r.data.code === undefined);
+  assert.equal((await cmd.run(ctx, { days: 5, part: 'mcp' })).ok && asked[1], '/api/mcp-calls?days=7', 'чужой период — 7 дней');
 });

@@ -12,8 +12,9 @@ import { BOARDS, noteFromRequest, validate, prefers, boardHtml, boardTxt, boardM
 import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
 import { staffFilters, orgSection } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, viewSwitch, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
-import { timeModel, timeBody, TIME_DAYS } from "./timesheet.mjs";
-import { accessModel, accessBody } from "./access.mjs";
+import { timeModel, timeBody, TIME_DAYS, ACTIVITY_DAYS } from "./timesheet.mjs";
+import { callsByRole } from "./usage.mjs";
+import { accessModel, accessBody, loadAccess, readAccessLog, saveAccess, undoAccess } from "./access.mjs";
 import { toolsBody } from "./tools.mjs";
 import { usageBody } from "./usage.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
@@ -42,6 +43,7 @@ const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assi
 const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/board.js" defer></script>`;
 // Штат: свой скрипт (перетаскивание, карточка окном, токен); стили всех страниц — в общем файле (public/admin/assets/admin.css)
 const STAFF_HEAD = `<script src="/admin/staff.js" defer></script>`;
+const ACCESS_HEAD = `<script src="/admin/access.js" defer></script>`;
 const TYPES = { json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", atom: "application/atom+xml; charset=utf-8", html: "text/html; charset=utf-8" };
 const FILTERS = ["kind", "status", "tag", "archived", "sort", "since", "before", "assignee", "role", "level", "q"];
 
@@ -94,18 +96,22 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       // по умолчанию — «сегодня» (план рефакторинга: «Время» открывалось на 7 днях, а смотрят сегодняшнее); выбранный период
       // помнит cookie сессии — без срока, гаснет с закрытием браузера
       const asked = Number(url.searchParams.get("days")), kept = Number((request.headers.get("cookie") || "").match(/(?:^|;\s*)adm_time_days=(\d{1,2})/)?.[1]);
-      const want = TIME_DAYS.includes(asked) ? asked : TIME_DAYS.includes(kept) ? kept : 1;
-      const r = await run("team_time", ctx, { days: want });
-      const days = r.ok ? r.data.days : want;
+      // период один на страницу: сегодня, 7, 30 и 90 дней; табель по часам копится 30 дней — на «90» он показывает 30, вызовы — 90
+      const want = ACTIVITY_DAYS.includes(asked) ? asked : ACTIVITY_DAYS.includes(kept) ? kept : 1;
+      const grid = TIME_DAYS.includes(want) ? want : TIME_DAYS[TIME_DAYS.length - 1];
+      const [r, u, t] = await Promise.all([run("team_time", ctx, { days: grid }), run("usage", ctx, { days: want, part: "mcp" }), team()]);
+      const days = r.ok ? r.data.days : grid;
       const m = r.ok ? timeModel({ days, now_hour: r.data.now_hour, roles: r.data.roles }) : timeModel({ days, roles: [] });
-      const body = `${headBar(b.base, "time")}${timeBody({ m, base: b.base, error: r.ok ? "" : `Табель не получен: ${r.error}` })}`;
-      return respond(shell({ title: `${b.title} · активность`, body, current: "team.activity", msg: url.searchParams.get("msg") || "" }), "html", { extra: TIME_DAYS.includes(asked) ? { "Set-Cookie": `adm_time_days=${asked}; Path=/admin; HttpOnly; Secure; SameSite=Lax` } : {} });
+      const body = `${headBar(b.base, "time")}${timeBody({ m, base: b.base, error: r.ok ? "" : `Табель не получен: ${r.error}`, period: want, calls: u.ok ? callsByRole(u.data.mcp) : null, callsError: u.ok ? "" : u.error, roles: t?.roles || [] })}`;
+      return respond(shell({ title: `${b.title} · активность`, body, current: "team.activity", msg: url.searchParams.get("msg") || "" }), "html", { extra: ACTIVITY_DAYS.includes(asked) ? { "Set-Cookie": `adm_time_days=${asked}; Path=/admin; HttpOnly; Secure; SameSite=Lax` } : {} });
     }
     if (which === "access") {
       // «Табель» → «Доступы»: роли и отделы — из базы (команда team), права — та же проверка, что у сервера MCP (access.mjs)
-      const t = await team();
-      const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: t?.roles, departments: t?.departments }), error: t ? "" : "Штат не получен: роли не показаны" })}`;
-      return respond(shell({ title: `${b.title} · доступы`, body, current: "team.access", msg: url.searchParams.get("msg") || "" }), "html");
+      // правки Тёмы и их журнал — из хранилища админки, свежим чтением: страница показывает то, что сейчас решит сервер
+      const [t, rules, lg] = await Promise.all([team(), loadAccess(env, { fresh: true }), readAccessLog(env)]);
+      const open = String(url.searchParams.get("open") || "").split(",").filter((x) => x === "same" || x === "owner");
+      const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: t?.roles, departments: t?.departments, rules }), open, only: url.searchParams.get("col") || "", log: lg.log, logOk: lg.ok, base: b.base, error: t ? "" : "Штат не получен: роли не показаны" })}`;
+      return respond(shell({ title: `${b.title} · доступы`, body, current: "team.access", msg: url.searchParams.get("msg") || "", head: ACCESS_HEAD }), "html");
     }
     if (which === "tools") {
       // «Табель» → «Инструменты»: заявки ролей «нужен инструмент» (команда tool_requests, functions/_lib/tools.mjs), имена ролей — из team
@@ -222,6 +228,21 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const note = r.ok ? r.summary : r.error;
     if (fmt === "html") return redirect(roleHref(wp[1], { tab: "launch", msg: note }));
     return respond(JSON.stringify(r.ok ? { ok: true, summary: note, role: r.data.role } : { ok: false, error: r.error }, null, 1), "json", { status: r.ok ? 200 : 400 });
+  }
+  // «Доступы»: сохранить отмеченное в матрице и откатить строку журнала. Пишет только эта страница, из сессии Тёмы под паролем
+  // (форма с чужого сайта отклонена выше): команды реестра для правки прав нет нарочно — роль не должна выдать права себе
+  if ((s === "/access/save" || s === "/access/undo") && method === "POST") {
+    const form = await request.formData().catch(() => new FormData());
+    const t = await team();
+    if (!t) return redirect(`${href("team.access")}?msg=${encodeURIComponent("Штат не получен: права не изменены, повторите")}`);
+    const r = s === "/access/save" ? await saveAccess({ env, form, roles: t.roles || [], departments: t.departments || [] }) : await undoAccess({ env, id: form.get("id"), roles: t.roles || [] });
+    const q = new URLSearchParams();
+    if (form.get("col")) q.set("col", String(form.get("col")));
+    const shown = String(form.get("shown") || "").split(",").filter((x) => x === "same");
+    if (shown.length) q.set("open", shown.join(","));
+    q.set("msg", r.text);
+    if (fmt !== "html") return respond(JSON.stringify({ ok: r.ok, text: r.text }, null, 1), "json", { status: r.ok ? 200 : 400 });
+    return redirect(`${href("team.access")}?${q}`);
   }
   // Вкладка карточки роли одной кнопкой: POST /team/<id>/save/<instructions|launch> — меняется только изменённое (role.mjs, saveRoleTab)
   const sv = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/save\/(instructions|launch)$/);

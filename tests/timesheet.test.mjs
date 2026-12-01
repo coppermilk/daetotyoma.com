@@ -171,3 +171,22 @@ test('вкладка «Время» и команда team_time: в навига
     assert.ok(down.includes('Табель не получен'), 'воркер не ответил — сказано на самой странице');
   } finally { globalThis.fetch = real; }
 });
+
+test('«Активность»: период — сегодня, 7, 30 и 90 дней; вызовы MCP по ролям чипами; на «90» табель честно говорит про 30', async () => {
+  const { callsBlock, ACTIVITY_DAYS } = await import('../functions/_lib/timesheet.mjs');
+  assert.deepEqual(ACTIVITY_DAYS, [1, 7, 30, 90]);
+  const roles = [{ id: 'lead', name: 'Руководитель <сайта>', kind: 'lead', state: 'active' }, { id: 'ceo', name: 'Стратег', kind: 'ceo', state: 'active' }];
+  const calls = [{ actor: 'lead', n: 12, tools: [['board', 5], ['memo', 3], ['start', 1], ['team', 1], ['growth', 1], ['links', 1]].map(([tool, n]) => ({ tool, n })) }, { actor: 'gone', n: 2, tools: [{ tool: 'board', n: 2 }] }];
+  const m = timeModel({ days: 30, now_hour: 9, roles: [] });
+  const html = timeBody({ m, period: 90, calls, roles });
+  assert.ok(html.includes('href="/admin/team/activity/?days=90" class="cur" aria-current="true">90 дней</a>') && html.includes('href="/admin/team/activity/?days=1">сегодня</a>'));
+  assert.ok(html.includes('Табель по часам — за 30 дней') && html.includes('Вызовы MCP по ролям · 90 дней'));
+  assert.ok(html.includes('href="/admin/team/staff/lead/"') && html.includes('Руководитель &lt;сайта&gt;') && !html.includes('<сайта>'), 'роль — чипом со ссылкой на её страницу, имя экранировано');
+  assert.ok(html.includes('<b class="mono">12</b>') && html.includes('<span class="chip"><code>board</code> 5</span>') && html.includes('и ещё 1'), 'число и пять самых частых инструментов');
+  assert.ok(html.includes('<span class="tc-n">gone</span>') && html.includes('Всего 14 вызовов у 2 ролей'), 'роль, которой уже нет в штате, — по id');
+  assert.ok(html.includes('href="/admin/system/usage/"'), 'какие инструменты не вызывают — в «Использовании»');
+  assert.ok(!timeBody({ m }).includes('Вызовы MCP'), 'счётчик не запрашивали — блока нет');
+  assert.match(callsBlock({ calls: null, period: 7, error: 'воркер не ответил' }), /Счётчик вызовов не получен: воркер не ответил/);
+  assert.match(callsBlock({ calls: [], period: 1 }), /Вызовы MCP по ролям · сегодня[^]*никто из ролей не вызывал/);
+  assert.ok(!/работник|тимлид|контрол[её]р/i.test(timeBody({ m: timeModel({ days: 1, now_hour: 9, roles: [role('w', { 9: 1 }, { kind: 'worker' })] }) })), 'вид роли — без спорных ярлыков');
+});

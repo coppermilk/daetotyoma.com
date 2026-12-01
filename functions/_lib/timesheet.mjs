@@ -3,13 +3,15 @@
 // в подсказке квадрата. Снизу — сколько ролей работало в каждый час, сверху — кто на связи сейчас, покрытие суток и пик.
 // Только факт из базы (воркер go, src/timesheet.mjs → команда team_time); плана смен на сайте нет: расписание роли — cron её
 // рутины и строка в брифе роли (решение Тёмы 28.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
-import { viewHref } from "./nav.mjs";
+import { viewHref, href, roleHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
 import { av, chip, look } from "./tchip.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
-const DAYS_LABEL = { 1: "сегодня", 7: "7 дней", 30: "30 дней" };
-const KIND_LABEL = { owner: "Тёма", ceo: "ceo", lead: "руководитель", worker: "работник", controller: "проверка", service: "сервис" };
+/** Периоды страницы «Активность»: табель по часам — сегодня, 7 и 30 дней; вызовы MCP по ролям — те же и ещё 90. */
+export const ACTIVITY_DAYS = [1, 7, 30, 90];
+const DAYS_LABEL = { 1: "сегодня", 7: "7 дней", 30: "30 дней", 90: "90 дней" };
+const KIND_LABEL = { owner: "Тёма", ceo: "ceo", lead: "руководитель", worker: "исполнитель", controller: "проверка", service: "сервис" };
 const pad2 = (n) => String(n).padStart(2, "0");
 const hh = (h) => `${pad2(((h % 24) + 24) % 24)}:00`;
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
@@ -70,8 +72,8 @@ export function timeSummary(m) {
 }
 
 /** Разметка вкладки: сводка, табель, легенда. base — адрес «Команды». */
-export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
-  const daysNav = `<nav class="ts-days" aria-label="Период">${TIME_DAYS.map((d) => `<a href="${viewHref("time", { days: d })}"${d === m.days ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
+export function timeBody({ m, base = "/admin/dashboard", error = "", period = m.days, calls = undefined, roles = [], callsError = "" }) {
+  const daysNav = `<nav class="ts-days" aria-label="Период">${ACTIVITY_DAYS.map((d) => `<a href="${viewHref("time", { days: d })}"${d === period ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
   const chips = (list) => list.map((r) => chip(r.look, r.name)).join("");
   const nowH = m.now_hour;
   const cards = `<div class="ts-sum">
@@ -91,5 +93,25 @@ export function timeBody({ m, base = "/admin/dashboard", error = "" }) {
   const grid = m.rows.length ? `<div class="ts-grid">${head}${m.rows.map(row).join("")}${cov}</div>` : '<p class="muted">В штате пока никого: роли заводятся в «Штате».</p>';
   return `${error ? `<p class="msg">${esc(error)}</p>` : ""}<div class="ts-top"><p class="lead">Когда роли на самом деле работали — по часам суток по Вене. Квадрат — час, цвет — сколько роль сделала на доске (заметки и голоса) за период; запуски будильника — в подсказке квадрата.</p>${daysNav}</div>
 ${cards}
-<section class="card ts-card" aria-label="Табель по часам">${legend}${grid}</section>`;
+<section class="card ts-card" aria-label="Табель по часам">${period > m.days ? `<p class="muted">Табель по часам — за ${DAYS_LABEL[m.days]}: дольше он не копится. Вызовы ниже — за ${DAYS_LABEL[period]}.</p>` : ""}${legend}${grid}</section>
+${callsBlock({ calls, roles, period, error: callsError })}`;
+}
+
+/**
+ * Вызовы MCP по ролям за период (переехали из «Использования», этап 6в плана рефакторинга админки): calls — callsByRole() из
+ * команды usage, total — всего вызовов. Роль — чипом, рядом число и её пять самых частых инструментов. undefined — блока нет.
+ */
+export function callsBlock({ calls, roles = [], period = 1, error = "" }) {
+  if (calls === undefined) return "";
+  const title = `<h2>Вызовы MCP по ролям · ${DAYS_LABEL[period] || `${period} дн.`}</h2>`;
+  if (!calls) return `<section class="card" aria-label="Вызовы MCP по ролям">${title}<p class="muted">Счётчик вызовов не получен${error ? `: ${esc(error)}` : ""}. <a href="${viewHref("time", { days: period })}">Повторить</a></p></section>`;
+  const total = calls.reduce((s, r) => s + r.n, 0);
+  if (!calls.length) return `<section class="card" aria-label="Вызовы MCP по ролям">${title}<p class="muted">За период никто из ролей не вызывал инструменты MCP.</p></section>`;
+  const name = (id) => roles.find((r) => r.id === id)?.name || id;
+  const rows = calls.map((r) => {
+    const role = roles.find((x) => x.id === r.actor);
+    const top = r.tools.slice(0, 5).map((t) => `<span class="chip"><code>${esc(t.tool)}</code> ${t.n}</span>`).join("");
+    return `<li><span class="ts-cw">${chip(role ? look(role) : { id: "", glyph: "?", color: "#8b949e", top: false, state: "", live: false }, name(r.actor), role ? { tag: "a", attrs: ` href="${roleHref(role.id)}"` } : {})}<b class="mono">${r.n}</b></span><span class="ts-ct">${top}${r.tools.length > 5 ? `<small class="muted">и ещё ${r.tools.length - 5}</small>` : ""}</span></li>`;
+  }).join("");
+  return `<section class="card" aria-label="Вызовы MCP по ролям">${title}<p class="muted">Всего ${total} ${plural(total, "вызов", "вызова", "вызовов")} у ${calls.length} ${plural(calls.length, "роли", "ролей", "ролей")}; день счётчика — по UTC. Какие инструменты не вызывают совсем — в <a href="${href("system.usage")}">«Использовании»</a>.</p><ul class="ts-calls">${rows}</ul></section>`;
 }

@@ -12,7 +12,7 @@ import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { registerAppTool, RESOURCE_MIME_TYPE, EXTENSION_ID as UI_EXTENSION } from "@modelcontextprotocol/ext-apps/server";
 import { RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
-import { visible } from "./access.mjs";
+import { visible, byScope } from "./access.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 
 export const SERVER = {
@@ -54,6 +54,8 @@ export function refusal(c, who, ctx) {
   if (!c || visible(who).includes(c)) return null;
   if (ctx.paused != null && c.scope === "write") return `Роль на паузе${ctx.paused ? `: ${ctx.paused}` : ""} — ${c.name} недоступен, пока Тёма не снимет паузу`;
   if (c.scope === "admin") return `${c.name} — только Тёме (вход через OAuth от своего имени)`;
+  // по реестру и входу можно, но Тёма выключил команду в «Доступах» (или правки прав не прочитались — тогда роли только читают)
+  if (byScope(c, who)) return who?.access?.locked ? `Права ролей сейчас не прочитаны — запись закрыта на минуту; ${c.name} повторите позже` : `${c.name} выключен для этой роли в «Доступах» админки — включить может только Тёма`;
   return `Инструмент ${c.name} недоступен с правом ${who?.right}`;
 }
 
