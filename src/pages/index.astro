@@ -2,10 +2,10 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Arrow from '../components/Arrow.astro';
 import Icon from '../components/Icon.astro';
-import { Image } from 'astro:assets';
 import HandNote from '../components/HandNote.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
+import Zoom from '../components/Zoom.astro';
 import Cta from '../components/Cta.astro';
 import { formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
@@ -13,7 +13,8 @@ import { resolveAsset } from '../lib/images';
 import { links } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
 
-const portrait = resolveAsset('assets/photos/portrait.jpg');
+// Аватар — настоящий круг с прозрачностью (npm run portrait:round из portrait.jpg) и увеличение по клику (№335, слова Тёмы №269 п.3)
+const portrait = resolveAsset('assets/photos/portrait-round.webp');
 // Цифры — только из единого источника истины (src/lib/truth.ts): те же, что в llms.txt, медиаките, JSON-LD и админке
 // (лайки по решению Тёмы не показываем). На главной — одна цифра охвата, как одна цифра у эталона (решение Тёмы 23.11.2026):
 // просмотры за год; подписчики — на «Коллаборациях». Без фидов и снимка — строки с цифрами просто нет.
@@ -43,7 +44,7 @@ const numbers = truth.views.year && truth.followers.total
     </div>
     <div class="hero-photo">
       <div class="portrait">
-        <Image src={portrait} alt="Тёма" class="face" widths={[440, 640]} sizes="(max-width: 760px) 100vw, 520px" loading="eager" fetchpriority="high" />
+        <Zoom src={portrait} alt="Тёма" round class="face" widths={[440, 640, 1040]} sizes="(max-width: 760px) 100vw, 520px" loading="eager" fetchpriority="high" />
         <Icon name="star" class="star star-1 red" />
         <Icon name="star" class="star star-2" />
         <Icon name="star" class="star star-3 red" />
@@ -55,30 +56,30 @@ const numbers = truth.views.year && truth.followers.total
 
   {/* Открывающий коллаж (решение Тёмы 23.11.2026): три кадра событий сразу под слоганом, кнопка ведёт на «События» */}
   <PhotoStrip cols={3} href="/events/" label="События">
-    <PhotoSlot src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
-    <PhotoSlot src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
-    <PhotoSlot src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
+    <PhotoSlot zoom="home-events" src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
+    <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
   </PhotoStrip>
 
   <PhotoStrip cols={4} href="/content/" label="Контент">
-    <PhotoSlot src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
-    <PhotoSlot src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
-    <PhotoSlot src="assets/hogwarts_student.jpg" label="Тёма — студент Хогвартса" />
-    <PhotoSlot src="assets/snape_returns.jpg" label="Тёма — Снейп возвращается" />
+    <PhotoSlot zoom="home-content" src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
+    <PhotoSlot zoom="home-content" src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
+    <PhotoSlot zoom="home-content" src="assets/hogwarts_student.jpg" label="Тёма — студент Хогвартса" />
+    <PhotoSlot zoom="home-content" src="assets/snape_returns.jpg" label="Тёма — Снейп возвращается" />
   </PhotoStrip>
 
   <PhotoStrip cols={3} href="/backstage/" label="За кадром">
-    <PhotoSlot src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
-    <PhotoSlot src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
-    <PhotoSlot src="assets/photos/home-big-screen.jpg" position="50% 50%" alt="Тёма среди зрителей на большом экране концертного зала" label="Тёма на большом экране зала" />
+    <PhotoSlot zoom="home-backstage" src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
+    <PhotoSlot zoom="home-backstage" src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
+    <PhotoSlot zoom="home-backstage" src="assets/photos/home-big-screen.jpg" position="50% 50%" alt="Тёма среди зрителей на большом экране концертного зала" label="Тёма на большом экране зала" />
   </PhotoStrip>
 
   <PhotoStrip cols={5} href="/collabs/" label="Коллаборации">
-    <PhotoSlot src="assets/photos/collab-museum.jpg" position="52% 30%" label="Тёма в белой рубашке на мраморной лестнице музея" />
-    <PhotoSlot src="assets/photos/collab-church.jpg" position="56% 50%" label="Тёма в костюме и галстуке в барочном зале" />
-    <PhotoSlot src="assets/photos/collab-red-doors.jpg" position="48% 50%" label="Тёма в рубашке и галстуке в дверях красного вагона" />
-    <PhotoSlot src="assets/photos/collab-bar.jpg" position="50% 30%" label="Тёма с волшебной палочкой и свечой в баре" />
-    <PhotoSlot src="assets/photos/collab-bench.jpg" position="60% 60%" label="Тёма в мантии Хогвартса на скамейке под цветущим деревом" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-museum.jpg" position="52% 30%" label="Тёма в белой рубашке на мраморной лестнице музея" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-church.jpg" position="56% 50%" label="Тёма в костюме и галстуке в барочном зале" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-red-doors.jpg" position="48% 50%" label="Тёма в рубашке и галстуке в дверях красного вагона" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-bar.jpg" position="50% 30%" label="Тёма с волшебной палочкой и свечой в баре" />
+    <PhotoSlot zoom="home-collabs" src="assets/photos/collab-bench.jpg" position="60% 60%" label="Тёма в мантии Хогвартса на скамейке под цветущим деревом" />
   </PhotoStrip>
 
   <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
@@ -151,13 +152,8 @@ const numbers = truth.views.year && truth.followers.total
     justify-content: center;
   }
   .portrait { position: relative; width: 520px; max-width: 100%; aspect-ratio: 1 / 1; }
-  .face {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    object-fit: cover;
-  }
+  .portrait :global(.face) { width: 100%; height: 100%; }
+  .portrait :global(.face img) { width: 100%; height: 100%; }
   /* Звёздочки эталона: left/top/size в px от 440px переведены в проценты, чтобы держались на телефоне */
   .star { position: absolute; aspect-ratio: 1 / 1; height: auto; color: var(--ink); }
   .star.red { color: var(--red); }

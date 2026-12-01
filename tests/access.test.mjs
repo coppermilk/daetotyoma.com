@@ -68,7 +68,7 @@ test('доступы: разметка — таблица в .scroll.wide, «д�
 
 test('«Табель»: вкладка вместо «Время», подразделы «Время» и «Доступы»; страница доступов из команды team', async () => {
   assert.deepEqual(VIEWS.find((v) => v[0] === 'time'), ['time', 'Табель']);
-  assert.deepEqual(TABEL, [['time', 'Время'], ['access', 'Доступы']]);
+  assert.deepEqual(TABEL, [['time', 'Время'], ['access', 'Доступы'], ['tools', 'Инструменты']]);
   for (const v of ['time', 'access']) {
     const h = headBar('/admin/dashboard', v);
     assert.ok(h.includes('aria-current="page">Табель</a>'), v);

@@ -1,10 +1,12 @@
 ---
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
+import Zoom from './Zoom.astro';
 import Icon from './Icon.astro';
 /**
  * Место под фото Тёмы. Пока фото нет — серый (или тёмный) слот с подписью «Тёма: …» и номером запроса Immich,
  * как в эталоне. Чтобы подставить фото, достаточно одного поля: src="assets/photos/file.jpg".
+ * zoom="группа" — кадр коллажа увеличивается по клику в общем лайтбоксе (Zoom.astro, №336); кадры одной группы листаются.
  */
 interface Props {
   label: string;                 // подпись слота; для готового фото — alt по умолчанию
@@ -17,6 +19,7 @@ interface Props {
   sizes?: string;                // для srcset готового фото
   loading?: 'lazy' | 'eager';
   class?: string;
+  zoom?: string;                 // группа лайтбокса: фото увеличивается по клику и листается с соседями по группе
 }
 const {
   label,
@@ -29,6 +32,7 @@ const {
   sizes = '(max-width: 700px) 50vw, 300px',
   loading = 'lazy',
   class: className,
+  zoom,
   ...rest
 } = Astro.props;
 const photoStyle = [ratio && `aspect-ratio: ${ratio}`, position && `object-position: ${position}`].filter(Boolean).join('; ') || undefined;
@@ -37,7 +41,22 @@ const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
 const img = src ? resolveAsset(src) : null;
 const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
 ---
-{img ? (
+{img && zoom ? (
+  <Zoom
+    src={img}
+    alt={alt ?? label}
+    group={zoom}
+    width={fallbackWidth}
+    height={Math.round((fallbackWidth * img.height) / img.width)}
+    widths={[240, 320, 480, 640, 800, 1200]}
+    sizes={sizes}
+    loading={loading}
+    class:list={['photo', className]}
+    imgClass="photo-img"
+    style={photoStyle}
+    buttonStyle={style}
+  />
+) : img ? (
   <Image
     src={img}
     alt={alt ?? label}

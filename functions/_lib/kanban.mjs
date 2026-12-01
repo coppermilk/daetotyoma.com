@@ -203,8 +203,9 @@ export function kanban(tasks, { now = Date.now(), roles = [], who = "", dept = "
  *  зеркало внутренних документов для ролей (docs/TEAM.md, ресурс MCP team://rules), чтобы Тёма видел то же, что читают агенты (решение 24.11.2026). */
 export const RULES_PATH = "/admin/rules/";
 export const VIEWS = [["board", "Доска"], ["staff", "Штат"], ["time", "Табель"], ["rules", "Регламент", RULES_PATH]];
-/** «Табель» — два подраздела (просьба Тёмы 29.11.2026, №272): «Время» (?view=time) и «Доступы» (?view=access). */
-export const TABEL = [["time", "Время"], ["access", "Доступы"]];
+/** «Табель» — подразделы: «Время» (?view=time) и «Доступы» (?view=access) — просьба Тёмы 29.11.2026, №272; «Инструменты»
+ *  (?view=tools) — заявки ролей «нужен инструмент», №344. */
+export const TABEL = [["time", "Время"], ["access", "Доступы"], ["tools", "Инструменты"]];
 const tabOf = (active) => (TABEL.some(([id]) => id === active) ? "time" : active);
 export const viewsNav = (base, active) => `<nav class="views" aria-label="Виды страницы">${VIEWS.map(([id, name, href]) => `<a href="${href || `${base}${id === "board" ? "" : `?view=${id}`}`}"${id === tabOf(active) ? ' class="cur" aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`;
 /** Подразделы «Табеля» под вкладками. */
