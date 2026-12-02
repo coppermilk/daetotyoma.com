@@ -101,3 +101,20 @@ test('страницы: тред и доска отдают разметку, md
   for (const out of [boardTxt({ data }), boardMd({ data }), boardAtom({ data })]) assert.ok(!/<strong>|md-list|md-h/.test(out), 'выдачи для агентов разметку не получают');
   assert.ok(boardTxt({ data }).includes('- **готово**') && boardMd({ data }).includes('- **готово**'));
 });
+
+test('заголовок разбирается за линейное время: строка на лимит заметки (4000 знаков) из пробелов — быстрее 200 мс', () => {
+  // Находка site-security (#1958): ленивая группа и два «[ \t]*» вокруг «#*» перебирали пробелы кубически — 10 с на одну заметку.
+  for (const line of ['# a' + ' '.repeat(3996) + 'x', '# a' + ' '.repeat(3997), '# a' + ' #'.repeat(1998), '#' + ' '.repeat(3998) + '#']) {
+    assert.equal(line.length <= 4000, true);
+    const t = performance.now();
+    N(line);
+    parse(line);
+    const ms = performance.now() - t;
+    assert.equal(ms < 200, true, `заголовок на ${line.length} знаков разобран за ${Math.round(ms)} мс`);
+  }
+  assert.equal(N('## Итог ##'), '<h4 class="md-h md-h2">Итог</h4>', 'закрывающие решётки снимаются');
+  assert.equal(N('### a#b'), '<h5 class="md-h md-h3">a#b</h5>', 'решётка внутри слова — текст');
+  assert.equal(N('# C#'), '<h3 class="md-h md-h1">C#</h3>', 'решётка вплотную к слову — текст');
+  assert.equal(N('# Отчёт   '), '<h3 class="md-h md-h1">Отчёт</h3>', 'хвостовые пробелы не в заголовке');
+  assert.equal(N('# ##'), '<p class="note-text"># ##</p>', 'одни решётки — не заголовок');
+});

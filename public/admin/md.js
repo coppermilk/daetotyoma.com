@@ -48,7 +48,17 @@
   }
 
   const FENCE = /^ {0,3}(```|~~~)\s*([\w+#.-]*)\s*$/;
-  const HEAD = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
+  const HEAD = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
+  /** Заголовок строки или null. Хвост из решёток («## Итог ##») снимается кодом, а не ленивой группой в шаблоне:
+   *  та на строке из тысяч пробелов разбиралась секундами. */
+  function heading(line) {
+    const m = HEAD.exec(line);
+    if (!m) return null;
+    let t = m[2].trimEnd();
+    const cut = t.replace(/#+$/, "");
+    if (cut !== t && (cut === "" || /[ \t]$/.test(cut))) t = cut.trimEnd();
+    return t ? { level: m[1].length, text: t } : null;
+  }
   const HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
   const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\S.*)$/;
   const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
@@ -76,8 +86,8 @@
         continue;
       }
       if (!line.trim()) { flush(); continue; }
-      const head = HEAD.exec(line);
-      if (head) { flush(); out.push({ t: "h", level: head[1].length, c: inline(head[2]) }); continue; }
+      const head = heading(line);
+      if (head) { flush(); out.push({ t: "h", level: head.level, c: inline(head.text) }); continue; }
       if (isRow(line) && isSep(lines[i + 1] || "")) {
         flush();
         const rows = [];
