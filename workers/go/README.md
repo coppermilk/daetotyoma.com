@@ -33,7 +33,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `country`, `region`, `city` | страна (ISO, `AT`), регион, город | Cloudflare по адресу сети |
 | `referrer` | хост, с которого перешли (`t.me`), без `www.` и пути | Referer |
 | `ref_path` | хост и путь без параметров, до 200 знаков | Referer |
-| `app` | `tiktok`, `instagram`, `facebook`, `telegram`, `youtube`, `pinterest`, `x`, `vk`, `web` (другой сайт), `direct` (referrer нет) | User-Agent встроенного браузера и referrer (`sourceApp`) |
+| `app` | `tiktok`, `instagram`, `facebook`, `telegram`, `youtube`, `pinterest`, `x`, `vk`, `web` (другой сайт), `direct` (referrer нет) | User-Agent встроенного браузера и referrer (`sourceApp`); переход без источника по ссылке из поста канала или с меткой `tg-…` — `telegram` (ниже, «Ссылки постов канала») |
 | `campaign` | метка размещения: параметры адреса `s` (как есть), `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `src`, `from`, `c`, `p` (как `ключ=значение`); без них — страница сайта по referrer (`placementOf`: `link.daetotyoma.com` → `links`, `/contact/` → `contact`, главная → `home`); до 120 знаков | параметры, referrer |
 | `device` | `phone`, `tablet`, `desktop` | User-Agent |
 | `os`, `os_version`, `model` | iOS, Android, Windows, macOS, Linux; версия (`iOS 17.5`); модель (у Android — код, у Apple — iPhone/iPad) | User-Agent |
@@ -74,7 +74,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 
 Своё имя (`slug`) или `reuse: false` — отдельная ссылка на то же место без `source`; в ответе `canonical` — имя основной. Основная
 ссылка ролика с именем не хешевого вида при повторном запросе заменяется хешевой (старое имя остаётся работать без `source`, в ответе
-`replaces`). `GET /api/links?url=…` — только найти. `POST /api/sync` (кнопка «Завести ссылки на все видео») заводит хешевую ссылку
+`replaces`). `GET /api/links?url=…` — только найти; адрес самой короткой ссылки, как он стоит в посте
+(`youtube.daetotyoma.com/ajjd`, со схемой и без), находит её же — имя `youtube-ajjd`. `POST /api/sync` (кнопка «Завести ссылки на все видео») заводит хешевую ссылку
 каждому ролику из фидов воркера social (`SOCIAL_URL/<сеть>/feed.json`), у заведённых обновляет адрес и заметку; имена `tt-…`,
 `yt-…`, `ig-…`, `pin-…` на ролики из фидов без единого перехода удаляет (`removed`), с переходами — оставляет без `source`
 (`renamed`). Как ссылки попадают в посты и склеиваются со скетчами — `docs/ANNOUNCE.md`.
@@ -126,15 +127,15 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | Запрос | Что делает | Ответ |
 | --- | --- | --- |
 | `POST /api/links` | найти или создать: `{ url, slug?, note?, reuse? }` | `201` создана; `200` — `existing: true` или `updated: true`; поля `short`, `slug`, `url`, `note`, `source`, `created_at`, при дубле `canonical`, при замене `replaces` |
-| `GET /api/links` | все ссылки с портретом | `{ generated_at, links: [{ short, slug, url, note, source, created_at, clicks, today, week, uniques, bots, last, top_app, top_app_share, top_country, top_country_share, phone_share }] }` |
-| `GET /api/links?url=…` | найти, не создавая | ссылка с `existing: true` или `404 { error, source }` |
-| `GET /api/links/<имя>` | сводка по ссылке; имя с папкой как есть: `/api/links/tiktok/n23x885` | ссылка + `clicks`, `uniques`, `bots`, `first`, `last`, `sample`, `by_day`, `by_day_vienna` (60 дней), `by_hour`, `by_weekday_hour`, `lifetime`, `repeat_clicks`, `by_app`, `by_country`, `by_city`, `by_device`, `by_device_os`, `by_model`, `by_browser`, `by_referrer`, `by_ref_path`, `by_campaign`, `by_isp`, `by_tz`, `by_lang`, `recent` (50) |
+| `GET /api/links` | все ссылки с портретом | `{ generated_at, links: [{ short, slug, url, note, source, created_at, clicks, today, week, uniques, bots, last, top_app, top_app_share, top_country, top_country_share, phone_share }], names, check }` — `check`: последняя сверка ссылок или `null` («Ссылки постов канала») |
+| `GET /api/links?url=…` | найти, не создавая: по адресу, куда ведёт ссылка, или по её короткому адресу из поста | ссылка с `existing: true` или `404 { error, source }` |
+| `GET /api/links/<имя>` | сводка по ссылке; имя с папкой как есть: `/api/links/tiktok/n23x885`; имени нет — адрес из поста без домена (`youtube/ajjd` → `youtube-ajjd`, `tiktok/chernyy-pidzhak` → ссылка ролика) | ссылка + `clicks`, `uniques`, `bots`, `first`, `last`, `sample`, `by_day`, `by_day_vienna` (60 дней), `by_hour`, `by_weekday_hour`, `lifetime`, `repeat_clicks`, `by_app`, `by_country`, `by_city`, `by_device`, `by_device_os`, `by_model`, `by_browser`, `by_referrer`, `by_ref_path`, `by_campaign`, `by_isp`, `by_tz`, `by_lang`, `recent` (50) |
 | `GET /api/links/<имя>/clicks.csv` | переходы ссылки | CSV |
 | `DELETE /api/links/<имя>` | удалить имя; переходы остаются | `{ deleted, clicks_kept: true }` |
 | `GET /api/clicks` | переходы, новые первыми: `slug`, `platform` (папка), `app`, `country`, `visitor`, `since`, `before`, `bots=1`, `limit` (1–1000, по умолчанию 200) | `{ clicks, next }` — `next` подставить в `before` |
 | `GET /api/stats?days=30` | сводка за период (1–3660 дней) | `totals` (`clicks`, `uniques`, `links`, `bots`), `by_day` (Вена, до 365 дней), `by_hour`, `by_weekday_hour`, `by_platform`, `by_app`, `by_country`, `by_city`, `by_device`, `by_os`, `by_browser`, `by_isp`, `by_lang`, `by_campaign`, `by_referrer`, `top_links` (20, с `short`) |
 | `GET /api/export.csv` | все переходы | CSV |
-| `POST /api/sync` | ссылки на все ролики из фидов | `{ feeds, videos, created, renamed, updated, removed, at }` |
+| `POST /api/sync` | ссылки на все ролики из фидов, затем ссылки постов канала и сверка — тот же обход, что раз в час делает крон | `{ feeds, videos, created, renamed, updated, removed, at, check }` |
 | `POST /api/import` | восстановить из `{ links: [{ slug, url, note?, source?, created_at? }] }`: добавляются только отсутствующие имена | `{ imported, skipped }` |
 | `GET /api/traffic?days=30`, `POST /api/traffic/sync[?backfill=1]` | архив посещаемости | см. «Архив посещаемости сайта» |
 | `GET /api/behavior?days=30`, `GET /api/behavior/visitor/<код>` | поведение по маячку | см. «Поведение на сайте» |
@@ -661,6 +662,30 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 `board_notes_ref` (`INSERT OR IGNORE`). Посты без просмотров (части альбома) не проверяются. Фид не ответил 200 или упал —
 `console.error("go: реакции канала: …")` в Workers Logs, заметки нет.
 
+## Ссылки постов канала
+
+`src/postlinks.mjs` и `linksUpkeep` в `src/index.mjs` (тест `tests/go-postlinks.test.mjs`), тот же крон, запуск на 45-й минуте
+каждого часа (свой запуск — свой лимит запросов к базе); то же по `POST /api/sync`. Три шага:
+
+1. **Ссылки роликов — заранее.** `syncFromFeeds` заводит хешевую ссылку каждому ролику из фидов. До этого строку в `links` создавал
+   только первый переход (`resolveVideoSlug`): 01.12.2026 четыре ссылки роликов из постов нашлись в базе лишь после первого захода,
+   с датой захода вместо даты ролика.
+2. **Ссылки постов.** Воркер читает `/telegram/feed.json` воркера social, каждый короткий адрес поста (`short: true`) переводит в имя
+   ссылки тем же правилом, что редирект (`resolveSlug`, без создания), и пишет имя в `post_links` (`slug`, `post` — самый свежий
+   пост, `seen_at`). Строки не удаляются: фид отдаёт последние посты, а ссылка старого поста остаётся ссылкой поста. Адреса сайта
+   и поддоменов других сервисов — не короткие ссылки, в счёт не идут.
+3. **Сверка.** `broken` — ссылки базы, у которых адрес не разбирается, либо у ссылки ролика адрес или имя — не от её ролика;
+   `missing` — короткие адреса постов, у которых нет записи в базе. Итог — одна строка `link_check`:
+   `{ at, links, broken: [{ slug, why }], feed, feed_at, posts, post_links, missing: [{ post, href }], ok, line }`; `line` — итог
+   словами. Её отдают `GET /api/links` и `POST /api/sync`, в MCP — команды `links` и `sync_links`. Сверка идёт без запросов воркера
+   к самому себе: переходов не пишет и под правило Rate limiting не попадает. Фид канала не ответил — `feed: false`, `ok: false`,
+   `post_links` не меняется.
+
+**Срез telegram.** Telegram не отдаёт источник: переход из поста приходит без referrer. Поэтому переход без источника (`direct`)
+пишется как `app = telegram`, если у него метка размещения `tg-…` (`?s=tg-post`, `tg-pin`, `tg-desc`) или если ссылка стоит в посте
+канала (`post_links`), метки нет и имя — не профиль из `PROFILES` (профили стоят и в шапках сетей); во втором случае метка —
+`tg-post`. Правило — `postPlacement`. Переходы, записанные до правки, не переписываются.
+
 ## Подключения сетей
 
 `src/connections.mjs` (тест `tests/connections.test.mjs`), тот же крон, первый запуск каждого часа: воркер читает `/status` и
@@ -709,7 +734,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
    Proxied) заводится руками.
 3. Секреты и переменные по `docs/SECRETS.md` (раздел воркера go): пароль админки — тот же, что у сайта и social; соль кода человека
    обязательна и не меняется (смена даёт всем новые коды); архив посещаемости и будильник — по разделам выше.
-4. Крон `*/15 * * * *` из `wrangler.toml`: каждые 15 минут — обход будильника; раз в час — реакции постов канала и подключения сетей; в 02:30 UTC — ещё чистка `auth_fail`, срок хранения и
+4. Крон `*/15 * * * *` из `wrangler.toml`: каждые 15 минут — обход будильника; раз в час — реакции постов канала и подключения сетей, на 45-й минуте — обход ссылок (ролики из фидов, ссылки постов канала, сверка); в 02:30 UTC — ещё чистка `auth_fail`, срок хранения и
    задач MCP старше 3 дней, архив посещаемости (сбой одного шага не мешает другим). Новый крон можно завести, если работе нужен свой ритм (план Workers — `docs/DEPLOY.md`).
 5. Проверка: `https://daetotyoma.com/admin/analytics/links/` — создать ссылку, перейти, увидеть переход.
 
