@@ -1131,18 +1131,21 @@ export const COMMANDS = [
   },
   {
     name: "team_limit", title: "Стоп запусков по лимиту плана", scope: "admin",
-    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): процент израсходованного лимита плана Claude — окно 5 часов (five_hour) и неделя (seven_day) — со временем сброса (five_hour_resets, seven_day_resets: ISO-время или «ГГГГ-ММ-ДДTЧЧ:ММ» по Вене; цифры — из /usage в Claude Code) и флаг stop_all («отключить всех»). При ≥75 % хотя бы одного окна или stop_all будильник никого не будит, роль, пришедшая сама, получает в catchup короткий отказ, Тёме — одна задача со временем сброса; окно сбросилось — работа продолжается сама. Пустой процент — окно убрано. Без параметров — только показать.",
+    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): текущий расход (five_hour, seven_day), индивидуальный порог остановки (five_hour_stop_pct, seven_day_stop_pct; по умолчанию 75), разовый сброс пятичасового окна (five_hour_resets) и правило недельного сброса (seven_day_weekday 0–6, seven_day_time по Вене), либо stop_all. При достижении расходом порога соответствующего окна будильник никого не будит; сброс прошёл — расход становится 0. Пустой пятичасовой расход снимает окно. Без параметров — только показать.",
     input: { type: "object", properties: {
       five_hour: { type: ["number", "string"], description: "% окна 5 часов, 0–100; пусто — убрать" },
+      five_hour_stop_pct: { type: ["number", "string"], description: "порог остановки окна 5 часов, 0–100; по умолчанию 75" },
       five_hour_resets: { type: "string", description: "когда окно 5 часов сбросится" },
       seven_day: { type: ["number", "string"], description: "% недельного окна, 0–100; пусто — убрать" },
-      seven_day_resets: { type: "string", description: "когда недельное окно сбросится" },
+      seven_day_stop_pct: { type: ["number", "string"], description: "порог остановки недельного окна, 0–100; по умолчанию 75" },
+      seven_day_weekday: { type: "integer", minimum: 0, maximum: 6, description: "день недели сброса: 0 — воскресенье, 2 — вторник" },
+      seven_day_time: { type: "string", description: "время еженедельного сброса по Вене, HH:MM" },
       stop_all: { type: "boolean", description: "отключить всех до снятия" },
     } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Стоп запусков ставит только Тёма");
-      const keys = ["five_hour", "five_hour_resets", "seven_day", "seven_day_resets", "stop_all"];
-      const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, /_resets$/.test(k) ? viennaIso(input[k]) : input[k]]));
+      const keys = ["five_hour", "five_hour_stop_pct", "five_hour_resets", "seven_day", "seven_day_stop_pct", "seven_day_weekday", "seven_day_time", "stop_all"];
+      const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, k === "five_hour_resets" ? viennaIso(input[k]) : input[k]]));
       const r = Object.keys(body).length
         ? await ctx.callGo("/api/limit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, by: ctx.role.name || "admin" }) })
         : await ctx.callGo("/api/limit");

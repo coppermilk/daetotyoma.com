@@ -3,7 +3,7 @@
 // Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMIT, STOP_REPLY, parseLimit, limitStop, applyLimit, ownerStopTask } from '../workers/go/src/limit.mjs';
+import { LIMIT, STOP_REPLY, parseLimit, limitStop, applyLimit, ownerStopTask, nextWeeklyReset } from '../workers/go/src/limit.mjs';
 import { dispatch, sweep, memoryStore } from '../workers/go/src/wake.mjs';
 import { ROUTINES, TOKENS_VAR } from '../shared/wake.mjs';
 import { viennaIso } from '../functions/_lib/commands.mjs';
@@ -21,8 +21,10 @@ test('limitStop: порог 75 % любого окна; ниже — null; пр�
   const st = (fh, sd, extra = {}) => ({ five_hour: fh, seven_day: sd, ...extra });
   assert.equal(limitStop(st({ pct: 50, resets_at: NOW + H }, null), NOW), null, '50 % — работают');
   assert.equal(limitStop(st({ pct: 74.9, resets_at: NOW + H }, { pct: 10, resets_at: NOW + 48 * H }), NOW), null);
-  assert.deepEqual(limitStop(st({ pct: 80, resets_at: NOW + H }, null), NOW), { reason: 'five_hour', resets_at: NOW + H }, '80 % — стоп');
-  assert.deepEqual(limitStop(st({ pct: 75, resets_at: NOW + H }, { pct: 90, resets_at: NOW + 48 * H }), NOW), { reason: 'seven_day', resets_at: NOW + 48 * H }, 'два окна — до позднего сброса');
+  assert.deepEqual(limitStop(st({ pct: 80, resets_at: NOW + H }, null), NOW), { reason: 'five_hour', resets_at: NOW + H, stop_pct: 75 }, '80 % — стоп');
+  assert.deepEqual(limitStop(st({ pct: 75, resets_at: NOW + H }, { pct: 90, resets_at: NOW + 48 * H }), NOW), { reason: 'seven_day', resets_at: NOW + 48 * H, stop_pct: 75 }, 'два окна — до позднего сброса');
+  assert.deepEqual(limitStop({ five_hour: { pct: 61, stop_pct: 60, resets_at: NOW + H } }, NOW), { reason: 'five_hour', resets_at: NOW + H, stop_pct: 60 }, 'расход достиг сохранённого порога — стоп');
+  assert.equal(limitStop({ five_hour: { pct: 60, stop_pct: 61, resets_at: NOW + H } }, NOW), null, 'расход ниже порога — работаем');
   assert.equal(limitStop(st({ pct: 99, resets_at: NOW - 1 }, null), NOW), null, 'окно сбросилось — работают сами');
   assert.deepEqual(limitStop(st(null, null, { stop_all: true }), NOW), { reason: 'all', resets_at: null });
   assert.equal(limitStop(null, NOW), null);
@@ -31,10 +33,11 @@ test('limitStop: порог 75 % любого окна; ниже — null; пр�
 
 test('applyLimit: проверяет ввод, пустой процент убирает окно, не переданное остаётся', () => {
   const r = applyLimit(null, { five_hour: '80', five_hour_resets: new Date(NOW + 2 * H).toISOString() }, NOW, 'Тёма');
-  assert.deepEqual(r.state.five_hour, { pct: 80, resets_at: NOW + 2 * H });
+  assert.deepEqual(r.state.five_hour, { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H });
   assert.equal(r.state.by, 'Тёма');
+  assert.equal(applyLimit(null, { five_hour: 65, five_hour_stop_pct: 60, five_hour_resets: NOW + H }, NOW).state.five_hour.stop_pct, 60);
   const kept = applyLimit(r.state, { stop_all: true }, NOW).state;
-  assert.deepEqual(kept.five_hour, { pct: 80, resets_at: NOW + 2 * H }, 'флаг не стирает проценты');
+  assert.deepEqual(kept.five_hour, { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H }, 'флаг не стирает проценты');
   assert.equal(kept.stop_all, true);
   assert.equal(applyLimit(kept, { five_hour: '' }, NOW).state.five_hour, null, 'пусто — окно убрано');
   assert.equal(applyLimit(kept, { stop_all: '0' }, NOW).state.stop_all, false);
@@ -43,7 +46,15 @@ test('applyLimit: проверяет ввод, пустой процент уб�
   assert.match(applyLimit(null, { five_hour: 80, five_hour_resets: NOW - H }, NOW).error, /прошло/);
   assert.match(applyLimit(null, { five_hour: 80, five_hour_resets: NOW + 6 * H }, NOW).error, /дальше/);
   assert.equal(applyLimit(null, { seven_day: '76,5', seven_day_resets: NOW + 6 * 24 * H }, NOW).state.seven_day.pct, 76.5);
-  assert.deepEqual(parseLimit(JSON.stringify(r.state)).five_hour, r.state.five_hour);
+  assert.deepEqual(parseLimit(JSON.stringify(r.state), NOW).five_hour, r.state.five_hour);
+});
+
+test('еженедельный сброс по Вене учитывает летнее время и обнуляет прошедший процент', () => {
+  const beforeDst = Date.parse('2026-03-29T00:00:00Z');
+  assert.equal(nextWeeklyReset(beforeDst, { weekday: 2, time: '04:00' }), Date.parse('2026-03-31T02:00:00Z'));
+  const expired = parseLimit({ seven_day: { pct: 82, resets_at: beforeDst - 1 }, weekly_rule: { weekday: 2, time: '04:00' } }, beforeDst);
+  assert.equal(expired.seven_day.pct, 0);
+  assert.equal(expired.seven_day.resets_at, nextWeeklyReset(beforeDst, { weekday: 2, time: '04:00' }));
 });
 
 test('dispatch: при 80 % — ни одного запуска, даже срочного; при 50 % — работают; ручной пуск Тёмы проходит', async () => {
@@ -105,10 +116,15 @@ test('страница «Стоп запусков»: раздел «Коман�
   const { href, pageOf } = await import('../functions/_lib/nav.mjs');
   assert.equal(href('team.limit'), '/admin/team/limit/');
   assert.equal(pageOf('/admin/team/limit/').section, 'team');
-  const stopped = await limitPage({ d: { five_hour: { pct: 80, resets_at: NOW + H }, seven_day: null, stop_all: false, stop: { reason: 'five_hour', resets_at: NOW + H }, stop_pct: 75 }, msg: '' }).text();
+  const stopped = await limitPage({ d: { five_hour: { pct: 80, resets_at: NOW + H }, seven_day: null, stop_all: false, stop: { reason: 'five_hour', resets_at: NOW + H }, stop_pct: 75 }, msg: '', now: NOW }).text();
   assert.match(stopped, /Запуски стоят/);
   assert.match(stopped, /Окно 5 часов, до 01\.12, 12:00 по Вене/);
   assert.equal(stopped.match(/<form method="post" action="\/admin\/limit"/g).length, 2, 'проценты и «отключить всех»');
+  assert.match(stopped, /type="range" name="five_hour_stop_pct"/);
+  assert.match(stopped, /стоп: 75 %/);
+  assert.match(stopped, /Сейчас использовано, %/);
+  assert.match(stopped, /Разовое, до 01\.12, 12:00 по Вене/);
+  assert.match(stopped, /Повторяется каждую неделю/);
   const main = stopped.slice(stopped.indexOf('<main'));
   assert.doesNotMatch(main, /<style|<script(?![^>]*\ssrc=)|\sstyle=/, 'стили — только admin.css (CSP)');
   const idle = await limitPage({ d: { five_hour: null, seven_day: null, stop_all: false, stop: null, stop_pct: 75 }, msg: '' }).text();
