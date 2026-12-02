@@ -20,11 +20,14 @@ import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage } from "./admin-usage.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
+import { linkMatches } from "../../shared/linksearch.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
 export const clampDays = (d) => { const n = Number(d) || 30; return PERIOD_DAYS.includes(n) ? n : Math.min(Math.max(Math.round(n), 1), 3660); };
 const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
+// короткий адрес ссылки, как он стоит в посте: [https://]слово.daetotyoma.com[/код-или-имя]
+const SHORT_ADDRESS_RE = new RegExp(`^(?:https?://)?[a-z0-9-]+\\.${LINK_DOMAIN.replace(/\./g, "\\.")}(?:/[a-z0-9/-]*)?(?:\\?.*)?$`);
 const ok = (data) => ({ ok: true, data });
 const fail = (error, data = null) => ({ ok: false, error, data });
 const fromGo = (r) => (r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 && !platformLimit(r) ? r.data.error : workerProblem(r, GO_NAME), r.data));
@@ -636,24 +639,31 @@ export const COMMANDS = [
   },
   {
     name: "links", title: "Короткие ссылки", scope: "read",
-    description: "Все короткие ссылки с накопленным портретом каждой: куда ведёт, заметка, переходы сегодня, за 7 дней и всего, разных людей, главный источник и страна с долями, доля телефонов, последний переход. Поиск по подстроке имени, заметки или адреса.",
-    input: { type: "object", properties: { q: { type: "string", description: "Подстрока имени, заметки или адреса" }, limit: { type: "integer", description: "Сколько ссылок отдать (по умолчанию все)" } } },
+    description: "Все короткие ссылки с накопленным портретом каждой: куда ведёт, заметка, переходы сегодня, за 7 дней и всего, разных людей, главный источник и страна с долями, доля телефонов, последний переход. Поиск по подстроке имени, заметки, адреса или короткого адреса, как он стоит в посте (youtube.daetotyoma.com/ajjd). check — последняя сверка ссылок (раз в час): at, links — ссылок в базе, broken — ссылки с неверным адресом [{ slug, why }], feed — ответил ли фид канала, posts и post_links — постов и коротких ссылок в них, missing — ссылки постов без записи в базе [{ post, href }], ok и line — итог одной строкой.",
+    input: { type: "object", properties: { q: { type: "string", description: "Подстрока имени, заметки, адреса или короткого адреса из поста" }, limit: { type: "integer", description: "Сколько ссылок отдать (по умолчанию все)" } } },
     run: async (ctx, input = {}) => {
       const r = await ctx.callGo("/api/links");
       if (!r.ok || !r.data?.links) return fail(workerProblem(r, GO_NAME), r.data);
       const q = lower(input.q);
-      let links = q ? r.data.links.filter((l) => `${l.slug} ${l.note} ${l.url}`.toLowerCase().includes(q)) : r.data.links;
+      let links = q ? r.data.links.filter((l) => linkMatches(l, q)) : r.data.links;
       const total = links.length;
       if (input.limit) links = links.slice(0, Math.max(1, Number(input.limit)));
-      return ok({ generated_at: r.data.generated_at, total, links });
+      return ok({ generated_at: r.data.generated_at, total, links, check: r.data.check ?? null });
     },
+    summary: (d) => `Ссылок: ${d.total}. ${d.check?.line || "Сверки ссылок ещё не было"}`,
   },
   {
     name: "link", title: "Одна ссылка", scope: "read",
     app: "link", // окно в чате (MCP Apps): src/mcp-apps/link.mjs, functions/_lib/mcp-server.mjs
-    description: "Полная сводка одной короткой ссылки по имени (например tiktok/n23x885, telegram или amazon-k7mq): переходы, люди, роботы, первый и последний переход, по дням и часам, «жизнь» ссылки по часам после создания, срезы по источникам, страницам сайта, меткам, странам, городам, поясам, устройствам, моделям, браузерам, операторам, языкам, последние переходы по одному.",
-    input: { type: "object", properties: { name: { type: "string", description: "Имя ссылки в базе: папка/код для ролика или своё имя" } }, required: ["name"] },
-    run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
+    description: "Полная сводка одной короткой ссылки по имени (например tiktok/n23x885, telegram или amazon-k7mq) или по адресу, как он стоит в посте (youtube.daetotyoma.com/ajjd, tiktok.daetotyoma.com/chernyy-pidzhak): переходы, люди, роботы, первый и последний переход, по дням и часам, «жизнь» ссылки по часам после создания, срезы по источникам, страницам сайта, меткам, странам, городам, поясам, устройствам, моделям, браузерам, операторам, языкам, последние переходы по одному.",
+    input: { type: "object", properties: { name: { type: "string", description: "Имя ссылки в базе (папка/код для ролика или своё имя) или её короткий адрес из поста" } }, required: ["name"] },
+    run: async (ctx, { name } = {}) => {
+      const n = lower(name);
+      if (NAME_RE.test(n)) return ctx.callGo(`/api/links/${n}`).then(fromGo);
+      if (!SHORT_ADDRESS_RE.test(n)) return fail("Имя ссылки — латиница, цифры, дефис и одна косая черта; или её адрес из поста: youtube.daetotyoma.com/ajjd");
+      const found = await ctx.callGo(`/api/links?url=${encodeURIComponent(n)}`); // имя по адресу знает только воркер: правило то же, что у редиректа
+      return found.ok && found.data?.slug ? ctx.callGo(`/api/links/${found.data.slug}`).then(fromGo) : fromGo(found);
+    },
   },
   {
     name: "clicks", title: "Переходы по одному", scope: "read",
@@ -783,12 +793,12 @@ export const COMMANDS = [
   },
   {
     name: "sync_links", title: "Завести ссылки на все видео", scope: "write",
-    description: "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Возвращает, сколько создано, обновлено, заменено и удалено.",
+    description: "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Затем запоминает короткие ссылки постов канала и сверяет ссылки. Возвращает, сколько создано, обновлено, заменено и удалено, и check — итог сверки (как у links).",
     input: { type: "object", properties: {} },
     task: { call: () => ({ worker: "go", method: "POST", path: "/api/sync" }), finish: fromGo },
     summary: (d) => {
       const dead = Object.entries(d.feeds || {}).filter(([, okk]) => !okk).map(([p]) => p);
-      return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}`;
+      return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}${d.check?.line ? `. ${d.check.line}` : ""}`;
     },
   },
   {
