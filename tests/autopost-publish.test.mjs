@@ -1,4 +1,4 @@
-// Автопостинг, публикация в сети (№427, настройки — описание Тёмы в №409): движок очереди, YouTube, Instagram, Facebook,
+// Автопостинг, публикация в сети (№427, настройки — описание Тёмы в №409): движок очереди, YouTube, Instagram, Facebook, Threads,
 // длина ролика, выдача файла сетям, слот вышедшего ролика, блок админки. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import { handleAutopost, parseSettings, withDefaults, readQueue, readSettings, p
 import { planSlots, DEFAULT_SCHEDULE } from '../shared/slots.mjs';
 import { NETWORK, PUBLISH_IDS } from '../shared/networks.mjs';
 import { queueView, publications } from '../functions/_lib/publish.mjs';
+import { SOCIAL_URL } from '../shared/site.mjs';
 
 const NOW = Date.parse('2026-12-03T16:00:30Z'); // четверг, 17:00 по Вене — начало слота
 const AT = '2026-12-03T16:00:00.000Z';
@@ -55,7 +56,7 @@ function run(ctx, routes, { now = NOW, access = {} } = {}) {
   const deps = {
     read: () => readQueue(ctx.env), patch: (id, patch) => patchItem(ctx.env, id, patch), settings: () => readSettings(ctx.env),
     fileUrl: (item) => `https://social.example/autopost/file/${item.id}/${item.file_token}`,
-    access: { google: async () => ({ token: 'ya29.yt', scope: `x ${YT_UPLOAD_SCOPE}` }), instagram: async () => ({ user_id: '1784', auth: { access_token: 'IGT', appsecret_proof: 'p' }, scopes: ['instagram_basic', 'instagram_content_publish'] }), facebook: async () => ({ id: '555', token: 'PAGE', auth: { access_token: 'PAGE', appsecret_proof: 'pp' } }), ...access },
+    access: { google: async () => ({ token: 'ya29.yt', scope: `x ${YT_UPLOAD_SCOPE}` }), instagram: async () => ({ user_id: '1784', auth: { access_token: 'IGT', appsecret_proof: 'p' }, scopes: ['instagram_basic', 'instagram_content_publish'] }), facebook: async () => ({ id: '555', token: 'PAGE', auth: { access_token: 'PAGE', appsecret_proof: 'pp' } }), threads: async () => ({ user_id: '2468', token: 'THT' }), ...access },
     fetchImpl, now: () => clock, sleep: async (ms) => { clock += ms; }, log: async (out) => { logs.push(out); },
   };
   return publishDue(ctx.env, deps).then((out) => ({ out, calls, logs }));
@@ -182,12 +183,47 @@ test('Facebook: ролик длиннее 90 секунд — понятная �
   assert.ok(calls.every(([u]) => !u.includes('graph.facebook.com')), 'в Facebook не ходим');
   const [item] = ctx.queue();
   assert.equal(item.status, 'error');
-  assert.equal(item.error, 'Facebook: Ролик длиннее 90 секунд (95 с): Facebook Reels такой не берёт');
+  assert.equal(item.error, 'Facebook: Ролик длиннее 90 секунд (95 с): Facebook такой не берёт');
   assert.equal(item.posts.youtube.url, 'https://www.youtube.com/shorts/YT123', 'ссылка вышедшей сети остаётся');
   assert.equal(out.errors.length, 1);
   const short = fakeEnv({ file: mp4(90), items: [ready('ok', ['facebook'])] });
   const edge = await run(short, [['video_reels', (u, i) => Response.json(body(i).upload_phase === 'start' ? { video_id: 'V1', upload_url: 'https://rupload.facebook.com/x' } : { success: true })], ['rupload', () => Response.json({ success: true })], ['/V1?', () => Response.json({ status: { publishing_phase: { status: 'complete' } } })]]);
   assert.equal(edge.out.published[0].url, 'https://www.facebook.com/reel/V1', 'ровно 90 секунд — проходит; адрес по id, если сеть не дала свой');
+});
+
+test('Threads: видеопост аккаунта — контейнер VIDEO с файлом по адресу воркера и подписью, ждём обработку, публикуем, ссылка на пост', async () => {
+  const ctx = fakeEnv({ items: [ready('th', ['threads'])] });
+  let polls = 0;
+  const { calls } = await run(ctx, [
+    [(u, i) => u.endsWith('/2468/threads') && i.method === 'POST', () => Response.json({ id: 'TC1' })],
+    ['/TC1?', () => Response.json({ status: ++polls < 2 ? 'IN_PROGRESS' : 'FINISHED' })],
+    ['/2468/threads_publish', () => Response.json({ id: 'TP9' })],
+    ['/TP9?', () => Response.json({ permalink: 'https://www.threads.net/@da_eto_tyoma/post/AbC' })],
+  ]);
+  assert.ok(calls.every(([u]) => u.startsWith('https://graph.threads.net/v1.0/')), 'у Threads свой адрес API');
+  const container = body(calls[0][1]);
+  assert.deepEqual([container.media_type, container.text, container.access_token], ['VIDEO', 'Продаю чёрный пиджак. Почти не ношенный #новости #скетч', 'THT']);
+  assert.match(container.video_url, /^https:\/\/social\.example\/autopost\/file\/th\/[a-f0-9]{32}$/);
+  assert.equal(body(calls.find(([u]) => u.includes('threads_publish'))[1]).creation_id, 'TC1');
+  assert.equal(calls.filter(([u, i]) => u.endsWith('/2468/threads') && i.method === 'POST').length, 1, 'контейнер создаётся один раз');
+  const [item] = ctx.queue();
+  assert.deepEqual([item.status, item.posts.threads.status, item.posts.threads.url], ['published', 'published', 'https://www.threads.net/@da_eto_tyoma/post/AbC']);
+});
+
+test('Threads: не подключён и ролик длиннее 5 минут — ошибка сразу и словами, без запросов; сеть забраковала ролик — её причина', async () => {
+  assert.deepEqual([NETWORK.threads.max_seconds, NETWORK.threads.publish_daily, NETWORK.threads.caption_limit], [300, 250, 500]);
+  const off = fakeEnv({ items: [ready('th', ['threads'])] });
+  const none = await run(off, [], { access: { threads: async () => null } });
+  assert.equal(none.calls.length, 0);
+  assert.deepEqual([off.queue()[0].status, off.queue()[0].posts.threads.tries], ['error', 1]);
+  assert.equal(off.queue()[0].error, 'Threads: Threads не подключён: войдите через /login/threads');
+  const long = fakeEnv({ file: mp4(301), items: [ready('th', ['threads'])] });
+  assert.equal((await run(long, [])).calls.length, 0);
+  assert.equal(long.queue()[0].error, 'Threads: Ролик длиннее 300 секунд (301 с): Threads такой не берёт');
+  const bad = fakeEnv({ items: [ready('th', ['threads'])] });
+  await run(bad, [[(u, i) => u.endsWith('/2468/threads') && i.method === 'POST', () => Response.json({ id: 'TC1' })], ['/TC1?', () => Response.json({ status: 'ERROR', error_message: 'FAILED_DOWNLOADING_VIDEO' })]]);
+  const post = bad.queue()[0].posts.threads;
+  assert.deepEqual([post.status, post.ref, post.error], ['pending', null, 'Threads не обработал ролик: FAILED_DOWNLOADING_VIDEO'], 'забракованный ролик — с начала следующим запуском');
 });
 
 test('ошибка сети — повтор следующим запуском: файл на месте, после успеха пост выходит', async () => {
@@ -253,7 +289,7 @@ test('обработка дольше одного запуска: ролик о
 });
 
 test('сети, в которые сервис ещё не умеет, — «пропущено» словами; не умеет ни в одну — ошибка, а не тишина', async () => {
-  assert.deepEqual(Object.keys(PUBLISHERS), ['youtube', 'instagram', 'facebook']);
+  assert.deepEqual(Object.keys(PUBLISHERS), ['youtube', 'instagram', 'facebook', 'threads']);
   assert.ok(Object.keys(PUBLISHERS).every((n) => PUBLISH_IDS.includes(n)), 'сети публикации — из справочника сетей');
   const ctx = fakeEnv({ items: [ready('mix', ['youtube', 'pinterest', 'x']), ready('none', ['x'])] });
   await run(ctx, YT_OK);
@@ -310,7 +346,7 @@ test('настройки и очередь воркера: publish включа�
   const deps = { publishAccess: async () => ({ youtube: true, instagram: false }) };
   const q = await (await handleAutopost(ctx.env, new Request('https://s/autopost/queue.json'), 'queue.json', null, json, fetch, deps)).json();
   assert.deepEqual([q.stage, q.publishing, q.publish.enabled], [2, true, true]);
-  assert.deepEqual(q.publish, { enabled: true, networks: ['youtube', 'instagram', 'facebook'], access: { youtube: true, instagram: false, facebook: null } });
+  assert.deepEqual(q.publish, { enabled: true, networks: ['youtube', 'instagram', 'facebook', 'threads'], access: { youtube: true, instagram: false, facebook: null, threads: null } });
   assert.deepEqual([q.counts.publishing, q.counts.published], [1, 1]);
   assert.ok(!JSON.stringify(q).includes('f'.repeat(32)), 'ключ файла наружу не отдаётся');
   const post = (data) => new Request('https://s/autopost/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
@@ -344,5 +380,7 @@ test('админка: ссылки на посты и ход по сетям, б
   const off = queueView({ q: { ...q, publishing: false, publish: { ...q.publish, enabled: false, access: { youtube: false } } }, connections: conn, now: NOW });
   assert.ok(off.includes('Публикация роликов в сети выключена') && off.includes('name="publish" value="1">') && off.includes('href="https://social.example/login/youtube?upload=1"'));
   assert.ok(!queueView({ q: { storage: true, publishing: false, picker: { configured: true }, items: [] }, now: NOW }).includes('id="h-publish"'), 'старый воркер без поля publish — блока нет');
+  const th = queueView({ q: { ...q, publish: { enabled: true, networks: ['youtube', 'threads'], access: { youtube: true, threads: false } } }, connections: conn, now: NOW }).split('id="h-publish"')[1].split('</section>')[0];
+  assert.ok(th.includes(`href="${SOCIAL_URL}/login/threads"`) && !th.includes('Threads, X'), 'у Threads свой вход: кнопка ведёт на него');
   assert.ok(!/\son[a-z]+="/.test(html), 'обработчиков в атрибутах нет');
 });

@@ -14,6 +14,7 @@ import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, devNote, empty, st, tabs } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, zonedParts, zonedMs, upcomingSlots } from "../../shared/slots.mjs";
+import { SOCIAL_URL } from "../../shared/site.mjs";
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
 // Referrer — с адресом сайта: ключ Picker ограничен по HTTP-referrer, без него Google отвечает «ключ не принят».
@@ -217,12 +218,13 @@ ${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_i
 
 /**
  * «Публикация в сети»: включена ли, в какие сети сервис умеет публиковать и есть ли у входа каждой право публикации. Нет права —
- * кнопка входа: YouTube — свой вход с правом загрузки, Instagram и Facebook — общий вход Meta. Очередь не ответила — блока нет.
+ * кнопка входа: YouTube — свой вход с правом загрузки, Instagram и Facebook — общий вход Meta, Threads — свой вход (в «Подключениях»
+ * его строки нет: ленты у сети нет). Очередь не ответила — блока нет.
  */
 export function publishHtml({ q, conn = {} }) {
   if (!q?.publish) return "";
   const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
-  const login = { youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "" };
+  const login = { youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "", threads: `${SOCIAL_URL}/login/threads` };
   const row = (id) => {
     const has = q.publish.access?.[id];
     const state = has === true ? st("доступ есть", "ok") : has === false ? st("нет права публикации", "warn") : st("доступ не проверен", "off");

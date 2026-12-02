@@ -4,9 +4,11 @@
 // переживает запуск: что не успело обработаться за этот час, доводит следующий. Ошибка сети — повтор в следующем запуске,
 // не больше MAX_TRIES; что повтором не лечится (ролик длиннее предела сети, нет права) — ошибка сразу и словами.
 // Настройки сетей — как у Тёмы в Repurpose (№409): YouTube — публично, категория Entertainment; Instagram — обычный Reel в
-// ленту (share_to_feed, без trial_params); Facebook — Reel страницы, не длиннее предела из справочника сетей. Видео — как есть.
+// ленту (share_to_feed, без trial_params); Facebook — Reel страницы, не длиннее предела из справочника сетей; Threads — видеопост
+// аккаунта (свой вход — threads.mjs). Видео — как есть.
 // Meta забирает файл сама по публичному адресу: воркер отдаёт его из R2 по ссылке с одноразовым ключом записи (fileResponse).
 import { NETWORK, networkName, captionLimit } from "../../../shared/networks.mjs";
+import { THREADS_GRAPH } from "./threads.mjs";
 
 export const MAX_TRIES = 3;
 export const POLL_MS = 15_000; // как часто спрашивать сеть, обработан ли ролик
@@ -47,6 +49,11 @@ async function call(fetchImpl, label, url, init) {
   return { data, res };
 }
 const form = (params) => ({ method: "POST", body: new URLSearchParams(params) });
+/** Ролик длиннее предела сети (справочник, max_seconds) — ошибка словами до похода в сеть; длина неизвестна — решит сама сеть. */
+function checkLength(item, network) {
+  const limit = NETWORK[network].max_seconds;
+  if (limit && item.duration != null && item.duration > limit) throw new PublishError(`Ролик длиннее ${limit} секунд (${Math.round(item.duration)} с): ${networkName(network)} такой не берёт`, { retry: false });
+}
 
 // ---------- длина ролика (MP4/MOV) ----------
 
@@ -138,8 +145,7 @@ const instagram = {
 const FB_FAILED = ["error", "upload_failed", "expired"];
 const facebook = {
   async step({ item, caption, fileUrl, fetchImpl, access }, post) {
-    const limit = NETWORK.facebook.max_seconds;
-    if (item.duration != null && item.duration > limit) throw new PublishError(`Ролик длиннее ${limit} секунд (${Math.round(item.duration)} с): Facebook Reels такой не берёт`, { retry: false });
+    checkLength(item, "facebook");
     const page = await access.facebook();
     if (!page?.token) throw new PublishError(page?.error || "Facebook не подключён: добавьте права страницы в конфигурацию входа Meta и войдите через /login/instagram", { retry: false });
     const edge = `${GRAPH}/${page.id}/video_reels`;
@@ -160,8 +166,29 @@ const facebook = {
   },
 };
 
+const threads = {
+  async step({ item, caption, fileUrl, fetchImpl, access }, post) {
+    checkLength(item, "threads");
+    const th = await access.threads();
+    if (!th?.token) throw new PublishError("Threads не подключён: войдите через /login/threads", { retry: false });
+    const api = `${THREADS_GRAPH}/v1.0`, auth = { access_token: th.token };
+    if (!post.ref) {
+      const { data } = await call(fetchImpl, "Threads, контейнер", `${api}/${th.user_id}/threads`, form({ media_type: "VIDEO", video_url: fileUrl, text: caption, ...auth }));
+      if (!data.id) throw new PublishError("Threads не вернул id контейнера");
+      return { status: "processing", ref: data.id };
+    }
+    const { data: state } = await call(fetchImpl, "Threads, обработка", `${api}/${post.ref}?${new URLSearchParams({ fields: "status,error_message", ...auth })}`);
+    if (state.status === "IN_PROGRESS") return { status: "processing", ref: post.ref };
+    if (state.status !== "FINISHED") throw new PublishError(`Threads не обработал ролик: ${state.error_message || state.status || "причина не названа"}`, { restart: true });
+    const { data: done } = await call(fetchImpl, "Threads, публикация", `${api}/${th.user_id}/threads_publish`, form({ creation_id: post.ref, ...auth }));
+    if (!done.id) throw new PublishError("Threads не вернул id поста");
+    const link = await call(fetchImpl, "Threads, ссылка", `${api}/${done.id}?${new URLSearchParams({ fields: "permalink", ...auth })}`).catch(() => null);
+    return { status: "published", id: done.id, url: link?.data?.permalink || null };
+  },
+};
+
 /** Сети, в которые воркер умеет публиковать. Остальные сети очереди ждут своих этапов: их посты — «пропущено» с пояснением. */
-export const PUBLISHERS = { youtube, instagram, facebook };
+export const PUBLISHERS = { youtube, instagram, facebook, threads };
 
 // ---------- очередь ----------
 

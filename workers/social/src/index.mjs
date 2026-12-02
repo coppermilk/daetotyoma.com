@@ -9,6 +9,7 @@ import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
 import { handleAutopost, checkDrive, readQueue, readSettings, patchItem, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
 import { publishDue, fileResponse, YT_UPLOAD_SCOPE } from "./publish.mjs";
+import { THREADS_KEY, threadsConfigured, threadsAuthorizeUrl, threadsExchange, threadsRefreshIfNeeded } from "./threads.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
@@ -1031,7 +1032,15 @@ const FB_PAGE_SCOPE = "pages_manage_posts";
 async function publishAccess(env) {
   const google = (await kvGet(env, "youtube:tokens"))?.scope ?? null;
   const meta = (await kvGet(env, "instagram:status"))?.scopes ?? null;
-  return { youtube: google == null ? null : google.includes(YT_UPLOAD_SCOPE), instagram: meta ? meta.includes("instagram_content_publish") : null, facebook: meta ? meta.includes(FB_PAGE_SCOPE) : null };
+  const threads = await kvGet(env, THREADS_KEY);
+  return { youtube: google == null ? null : google.includes(YT_UPLOAD_SCOPE), instagram: meta ? meta.includes("instagram_content_publish") : null, facebook: meta ? meta.includes(FB_PAGE_SCOPE) : null, threads: !!threads && threads.expires_at > Date.now() };
+}
+/** Вход Threads для публикации: аккаунт и токен, продлённый, если пора; не подключён — null, истёк — ошибка словами. */
+async function threadsAccess(env) {
+  const tokens = await kvGet(env, THREADS_KEY);
+  if (!tokens) return null;
+  const fresh = await threadsRefreshIfNeeded(tokens, { save: (t) => kvPut(env, THREADS_KEY, t) });
+  return { user_id: fresh.user_id, token: fresh.access_token };
 }
 /** Вход Instagram для публикации: аккаунт, подпись запросов и права токена; не подключён — null. */
 async function instagramAccess(env) {
@@ -1059,7 +1068,7 @@ async function facebookAccess(env) {
 async function publishCheck(env) {
   return publishDue(env, {
     read: () => readQueue(env), patch: (id, patch) => patchItem(env, id, patch), settings: () => readSettings(env),
-    access: { google: () => googleAccess(env), instagram: () => instagramAccess(env), facebook: () => facebookAccess(env) },
+    access: { google: () => googleAccess(env), instagram: () => instagramAccess(env), facebook: () => facebookAccess(env), threads: () => threadsAccess(env) },
     fileUrl: (item) => `${SOCIAL_URL}/autopost/file/${item.id}/${item.file_token}`,
     log: (out) => logEvent(env, { at: new Date().toISOString(), platform: "autopost", source: "publish", ok: out.ok, items: out.published.length, ...(out.published.length ? { note: `вышло: ${out.published.map((p) => `${networkName(p.network)} ${p.url || p.id}`).join(", ")}` } : {}), ...(out.errors.length ? { error: out.errors.join("; ") } : {}) }),
   });
@@ -1078,32 +1087,59 @@ async function triggerDeploy(env, title) {
   }
 }
 
-async function handleLogin(env, request, platform) {
-  const adapter = adapters[platform];
+async function handleLogin(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
   const state = `${platform}.${crypto.randomUUID().replace(/-/g, "")}`;
   return new Response(null, {
     status: 302,
     headers: {
-      Location: adapter.authorizeUrl(env, request, state),
+      Location: authorizeUrl(env, request, state),
       "Set-Cookie": `social_state=${state}; Path=/callback; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
       "Cache-Control": "no-store",
     },
   });
 }
 
-async function handleCallback(env, request, platform, ctx) {
-  const adapter = adapters[platform];
+/** Код из адреса обратного вызова — { code }; сеть отказала или состояние не совпало с кукой этого входа — { refused: страница }. */
+function callbackCode(env, request, platform) {
   const params = new URL(request.url).searchParams;
   if (params.get("error")) {
-    return page(400, "Доступ не выдан", `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="/login/${platform}">войти снова</a>.`, env);
+    return { refused: page(400, "Доступ не выдан", `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="/login/${platform}">войти снова</a>.`, env) };
   }
   const cookieState = (request.headers.get("cookie") || "").match(/(?:^|;\s*)social_state=([^;]+)/)?.[1];
   if (!params.get("code") || !cookieState || cookieState !== params.get("state") || !cookieState.startsWith(`${platform}.`)) {
-    return page(400, "Ссылка устарела", `Начните заново: <a href="/login/${platform}">войти снова</a>.`, env);
+    return { refused: page(400, "Ссылка устарела", `Начните заново: <a href="/login/${platform}">войти снова</a>.`, env) };
   }
+  return { code: params.get("code") };
+}
+
+/**
+ * Вход Threads: сети без ленты общий handleCallback не подходит (он синхронизирует фид). Токен — в KV, аккаунт привязан к первому
+ * вошедшему, как у остальных сетей; итог — в журнал (platform threads).
+ */
+async function handleThreadsCallback(env, request) {
+  const { code, refused } = callbackCode(env, request, "threads");
+  if (refused) return refused;
   let tokens;
   try {
-    tokens = await adapter.exchange(env, request, params.get("code"));
+    tokens = await threadsExchange(env, redirectUri("threads"), code);
+  } catch (err) {
+    return page(500, "Не получилось", esc(err.message), env);
+  }
+  const owner = await kvGet(env, "threads:owner");
+  if (owner && owner.id !== tokens.user_id) return page(403, "Это другой аккаунт", "Сайт уже подключён к аккаунту Тёмы. Как сменить аккаунт — в README воркера.", env);
+  if (!owner) await kvPut(env, "threads:owner", { id: tokens.user_id, at: new Date().toISOString() });
+  await kvPut(env, THREADS_KEY, tokens);
+  await setStatus(env, "threads", { ok: true, source: "login", account: tokens.username });
+  return page(200, "Готово ✅", `Threads подключён${tokens.username ? `: @${esc(tokens.username)}` : ""}. Ролики из очереди автопостинга будут выходить и туда.`, env);
+}
+
+async function handleCallback(env, request, platform, ctx) {
+  const adapter = adapters[platform];
+  const { code, refused } = callbackCode(env, request, platform);
+  if (refused) return refused;
+  let tokens;
+  try {
+    tokens = await adapter.exchange(env, request, code);
   } catch (err) {
     return page(500, "Не получилось", esc(err.message), env);
   }
@@ -1263,6 +1299,14 @@ export default {
       return handleLogin(env, request, tail);
     }
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
+    // Threads — вход только для публикации (threads.mjs): ленты нет, поэтому не в PLATFORMS
+    if (head === "login" && tail === "threads") {
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
+      if (!threadsConfigured(env)) return page(500, "Threads не настроен", "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.", env);
+      return handleLogin(env, request, "threads", (e, _request, state) => threadsAuthorizeUrl(e, redirectUri("threads"), state));
+    }
+    if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
     if (ALL_FEEDS.includes(head) && tail === "feed.json") {
       const feed = await kvGet(env, `${head}:feed`);
       if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
@@ -1290,6 +1334,8 @@ export default {
       // ночной запуск — все сети, субтитры, пересборка; любой другой cron (например, ручной тест) — то же без Telegram
       for (const p of event.cron === NIGHTLY_CRON ? NIGHTLY : PLATFORMS) await syncPlatform(env, p, "daily");
       await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
+      // вход Threads живёт 60 дней и продлевается только запросом: продлеваем и в недели без публикаций
+      await threadsAccess(env).catch((err) => console.log(`threads: ${err.message}`));
       const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
       if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
     })());

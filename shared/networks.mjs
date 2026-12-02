@@ -16,7 +16,7 @@ export const NETWORKS = [
   { id: "pinterest", name: "Pinterest", kind: "video", feed: true, audience: false, publish: true, login: true, caption_limit: 500 },
   { id: "telegram", name: "Telegram", kind: "channel", feed: true, audience: false, publish: false, login: false },
   { id: "facebook", name: "Facebook", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 5000, publish_daily: 30, max_seconds: 90 },
-  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 500 },
+  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 500, publish_daily: 250, max_seconds: 300 },
   { id: "x", name: "X", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 280 },
   { id: "snapchat", name: "Snapchat", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 250 },
   { id: "bluesky", name: "Bluesky", kind: "video", feed: false, audience: false, publish: false, planned: true },
