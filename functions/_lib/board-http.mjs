@@ -40,7 +40,7 @@ const scopeOf = (url) => {
 };
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
-const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/board.js" defer></script>`;
+const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/md.js" defer></script><script src="/admin/board.js" defer></script>`;
 // Штат: свой скрипт (перетаскивание, карточка окном, токен); стили всех страниц — в общем файле (public/admin/assets/admin.css)
 const STAFF_HEAD = `<script src="/admin/staff.js" defer></script>`;
 const ACCESS_HEAD = `<script src="/admin/access.js" defer></script>`;
