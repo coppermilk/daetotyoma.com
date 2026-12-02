@@ -30,6 +30,7 @@ export const SECTIONS = [
     { id: "team.staff", name: "Штат", href: "/admin/team/staff/" },
     { id: "team.activity", name: "Активность", href: "/admin/team/activity/", was: ["Табель", "Время"] },
     { id: "team.access", name: "Доступы", href: "/admin/team/access/" },
+    { id: "team.limit", name: "Стоп запусков", href: "/admin/team/limit/", was: ["Лимит", "Отключить всех"] },
     { id: "team.rules", name: "Правила", href: "/admin/team/rules/", was: ["Регламент"] },
   ] },
   { id: "system", name: "Система", pages: [

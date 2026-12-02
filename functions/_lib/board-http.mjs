@@ -40,7 +40,7 @@ const scopeOf = (url) => {
 };
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
-const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/board.js" defer></script>`;
+const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/md.js" defer></script><script src="/admin/board.js" defer></script>`;
 // Штат: свой скрипт (перетаскивание, карточка окном, токен); стили всех страниц — в общем файле (public/admin/assets/admin.css)
 const STAFF_HEAD = `<script src="/admin/staff.js" defer></script>`;
 const ACCESS_HEAD = `<script src="/admin/access.js" defer></script>`;
@@ -166,7 +166,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error, refs: r.ok ? r.data.refs : null }); title = `${b.title} · архив`; }
-      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", scope: scopeOf(url), col: url.searchParams.get("col") || "", doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN, departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error, openNew: url.searchParams.get("new") === "1" });
+      else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", scope: scopeOf(url), col: url.searchParams.get("col") || "", type: url.searchParams.get("type") || "", doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN, departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error, openNew: url.searchParams.get("new") === "1" });
     }
     return respond(shell({ title, body, current: which === "staff" ? "team.staff" : "team.board", msg, head }), "html");
   };

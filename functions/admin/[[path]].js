@@ -5,6 +5,7 @@
 //   /admin/publish/              Публикации: /queue/ очередь (команды autopost_*), /telegram/ посты канала (статика), /channel-edits/ правки канала
 //   /admin/analytics/            Аналитика: /growth/ Рост, /audience/ Аудитория, /site/ Сайт (/site/people/<код> — один человек), /links/ Ссылки
 //   /admin/team/                 Команда: /board/ доска (архив и заявки — её виды), /staff/ штат, /activity/ активность, /access/ доступы,
+//                                /limit/ стоп запусков (команда team_limit; воркер go — limit.mjs),
 //                                /rules/ правила (статика); записи и треды — по-прежнему /admin/dashboard… (не переезжают)
 //   /admin/system/               Система: /connections/ подключения, /data/ источники данных и /data/log/ журнал, /versions/ версии
 //                                (/versions/<проект>/ — история), /site-pages/ страницы сайта, /usage/ использование, /docs/ документация (статика)
@@ -40,8 +41,9 @@ import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
 import { searchPage } from "../_lib/search.mjs";
 import { noteVisit } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
+import { limitPage, limitInput } from "../_lib/limit.mjs";
 
-const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|mention\.js|subtitles\.json|subtitles)(\/.*)?$/;
+const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
 /** Адреса видов «Команды»: путь после /admin → вид обработчика доски (board, staff, time, access, usage). */
 const TEAM_VIEWS = Object.fromEntries(Object.entries(VIEW_OF_PAGE).map(([id, view]) => [href(id).slice("/admin".length).replace(/\/$/, ""), view]));
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -65,6 +67,7 @@ const FORMS = [
   { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), reason: f?.get("reason") || undefined }) },
   { path: "/autopost/cancel", name: "autopost_cancel", back: href("publish.queue"), input: (f) => ({ id: f?.get("id") }) },
   { path: "/pages", name: "site_page", back: href("system.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
+  { path: "/limit", name: "team_limit", back: href("team.limit"), input: limitInput },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
 
@@ -187,6 +190,10 @@ export async function onRequest({ request, env, waitUntil }) {
   if (sub === "/system/versions") {
     const r = await run("versions", ctx);
     return versionsPage({ v: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/team/limit") {
+    const r = await run("team_limit", ctx, {});
+    return limitPage({ d: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/system/site-pages") {
     const r = await run("site_pages", ctx);

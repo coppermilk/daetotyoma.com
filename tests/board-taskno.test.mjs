@@ -98,7 +98,7 @@ test('админка: задача — «№N» и /task/N, ответ — «о�
   const page = boardHtml({ thread: { note: ROOT, replies: [REPLY, T], refs: {} }, roles: ROLES });
   assert.ok(page.includes('<h1>Команда · №51</h1>'), 'тред задачи — её номер');
   assert.ok(/<a href="\/admin\/dashboard\/task\/51#r339">ответ<\/a> · отчёт · (<a class="mention" href="\/admin\/team\/staff\/[a-z-]+\/"[^>]*>)?@директор/.test(page), 'ответ списком: «ответ · вид · роль · время»');
-  assert.ok(page.includes('<h2>1 ответ · 1 задача</h2>') && page.includes('<article class="card note st-open" id="n341" data-kind="task">') && page.includes('<a href="/admin/dashboard/task/52">№52</a> · задача'), 'ответ-задача — отдельная карточка со своим №');
+  assert.ok(page.includes('<h2>1 ответ · 1 задача</h2>') && page.includes('<article class="card note st-open" id="n341" data-kind="task">') && page.includes('<a href="/admin/dashboard/task/52">№52</a> · <span class="chip type-task">задача</span>'), 'ответ-задача — отдельная карточка со своим №');
   assert.ok(!page.includes('>#341<') && !page.includes('>#339<'), 'id задачи и ответа на странице не видно');
   const sub = boardHtml({ thread: { note: T, replies: [], refs: { 331: { id: 331, kind: 'task', parent_id: null, task_no: 51 } } }, roles: ROLES });
   assert.ok(sub.includes('поставлена в треде <a href="/admin/dashboard/task/51">№51</a>'));

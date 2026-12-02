@@ -157,6 +157,21 @@ button.light:active{transform:none}
 table{width:100%;border-collapse:collapse;font-size:var(--fs)}
 table.md{font-size:var(--fs-s);margin:6px 0}
 table.md th{white-space:nowrap}
+/* 4.4.1 Markdown заметок доски (functions/_lib/md.mjs на страницах, richText в board.js в окне задачи): блоки кода и таблицы — в .scroll */
+.note .md-h,.kb-detail .md-h,.kb-modal .md-h{display:block;margin:14px 0 4px;font-size:14px;line-height:1.3;color:var(--text);text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+.md-h.md-h1{font-size:17px}
+.md-h.md-h2{font-size:15px}
+.md-p{margin:8px 0 0;overflow-wrap:anywhere}
+.md-list{margin:8px 0 0;padding-left:22px;line-height:1.65;overflow-wrap:anywhere}
+.md-list .md-list{margin-top:2px}
+.md-quote{margin:10px 0 0;padding:2px 0 2px 12px;border-left:2px solid var(--line2);color:var(--mute)}
+.md-pre{margin:10px 0 0}
+.md-pre pre{margin:0;white-space:pre;word-break:normal;width:max-content;min-width:100%;box-sizing:border-box}
+.md-pre code{background:none;padding:0}
+.scroll>table.md :is(th,td),.scroll>.kb-tbl :is(th,td){overflow-wrap:break-word}
+.md-hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.note>.scroll,.note-more>.scroll{margin-top:10px}
+.md-quote>:first-child,.kb-detail>:first-child,.ro>:first-child,.txt>:first-child{margin-top:0}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600}
 table:not(.ac-table):not(.heat) tr:hover>td{background:rgba(236,238,255,.035)}
@@ -343,6 +358,10 @@ a.chip:hover{border-color:var(--accent);color:var(--accent)}
 .note-facts{line-height:1.7}
 .chip.type-epic{color:var(--info);border-color:var(--info)}
 .chip.type-defect{color:var(--bad);border-color:currentColor}
+.chip.type-task{color:var(--mute)}
+.tree-h{margin:12px 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+.tree .first+.tree-h{margin-top:4px}
+.tree-no{font-weight:700}
 .tree-list{list-style:none;margin:0;padding:0}
 .tree-list li{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .tree-list li:first-child{border-top:0}
@@ -730,8 +749,15 @@ span.kb-chip{cursor:default}
 .kb-due.soon{background:var(--warn-bg);color:var(--warn)}
 .kb-due.late{background:var(--bad-bg);color:var(--bad)}
 .kb-badge{font-size:12px;border-radius:var(--r-s);padding:1px 6px;background:var(--panel2);color:var(--mute);text-decoration:none}
-.kb-badge.type-epic{color:var(--info)}
-.kb-badge.type-defect{color:var(--bad)}
+.kb-id{display:inline-flex;align-items:center;gap:8px;flex:none}
+.kb-badge.kb-type{font-weight:700;border:1px solid var(--line)}
+.kb-badge.type-epic{color:var(--info);background:var(--info-bg);border-color:color-mix(in srgb,var(--info) 45%,transparent)}
+.kb-badge.type-defect{color:var(--bad);background:var(--bad-bg);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.kb-badge.kb-rel a{color:inherit}
+.kb-f.kb-type{padding-left:9px}
+.kb-f.kb-type.type-epic{color:var(--info)}
+.kb-f.kb-type.type-defect{color:var(--bad)}
+.kb-types{align-items:center;margin:0 0 10px}
 .kb-card.sched{border-style:dashed;border-left-style:dashed;background:transparent}
 .kb-card.sched .kb-title{color:var(--mute)}
 .kb-badge.kb-start{color:var(--info);background:none;border:1px dashed var(--info)}

@@ -352,28 +352,31 @@
     return r ? av(r) : guestAv(n.author);
   }
 
-  // ---------- текст ответа: обычные строки как есть, таблицы Markdown — таблицей ----------
-  // Агенты присылают отчёты таблицами («| бренд | контакт |» и строка «|---|---|»): в окне они читаются таблицей, а не рядом палок.
-  // Всё собирается из DOM-узлов и textContent — чужой текст ни разу не становится разметкой.
+  // ---------- текст задачи и ответа: Markdown — разметкой (заголовки, списки, жирный, код, цитаты, ссылки, таблицы) ----------
+  // Разбор — общий с сервером (/admin/md.js, window.tyomaMd): из него приходит дерево, а не разметка. Всё собирается из DOM-узлов и
+  // textContent — чужой текст ни разу не становится разметкой; адрес ссылки разбор пропускает только http(s). Обычный текст в листах
+  // идёт через inline(): адреса, «№N», «#id» и «@роль» работают, как раньше. Файл разбора не загрузился — текст как есть.
   function richText(text) {
-    const lines = String(text).split("\n"), out = [];
-    const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
-    const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
-    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-    let buf = [];
-    const flush = () => { if (buf.length) { out.push(...inline(buf.join("\n"))); buf = []; } };
-    for (let i = 0; i < lines.length; i++) {
-      if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
-        flush();
-        const head = cells(lines[i]), rows = [];
-        let j = i + 2;
-        while (j < lines.length && isRow(lines[j])) rows.push(cells(lines[j++]));
-        out.push(h("div", { class: "scroll" }, h("table", { class: "kb-tbl" }, h("thead", null, h("tr", null, head.map((c) => h("th", null, c)))), h("tbody", null, rows.map((r) => h("tr", null, r.map((c) => h("td", null, c))))))));
-        i = j - 1;
-      } else buf.push(lines[i]);
-    }
-    flush();
-    return out;
+    const md = window.tyomaMd;
+    if (!md) return inline(text);
+    const inl = (nodes, inLink) => nodes.flatMap((n) => {
+      if (n.t === "text") return inLink ? [document.createTextNode(n.v)] : inline(n.v);
+      if (n.t === "code") return [h("code", { class: "md-c" }, n.v)];
+      if (n.t === "a") return [h("a", sameSite(n.href) ? { href: n.href } : { href: n.href, target: "_blank", rel: "noopener noreferrer" }, inl(n.c, true))];
+      const tag = { b: "strong", i: "em", s: "del" }[n.t];
+      return tag ? [h(tag, null, inl(n.c, inLink))] : [];
+    });
+    const block = (b) => {
+      if (b.t === "p") return h("p", { class: "md-p" }, inl(b.c));
+      if (b.t === "h") { const l = Math.min(Number(b.level) || 1, 6); return h(`h${Math.min(l + 2, 6)}`, { class: `md-h md-h${l}` }, inl(b.c)); }
+      if (b.t === "ul" || b.t === "ol") return h(b.t, { class: "md-list", start: b.t === "ol" && b.start !== 1 ? String(Number(b.start) || 1) : null }, b.items.map((it) => h("li", null, inl(it.c), it.sub.map(block))));
+      if (b.t === "code") return h("div", { class: "scroll md-pre", tabindex: "0" }, h("pre", null, h("code", null, b.v)));
+      if (b.t === "quote") return h("blockquote", { class: "md-quote" }, b.blocks.map(block));
+      if (b.t === "table") return h("div", { class: "scroll" }, h("table", { class: "kb-tbl" }, h("thead", null, h("tr", null, b.head.map((c) => h("th", null, inl(c))))), h("tbody", null, b.rows.map((r) => h("tr", null, r.map((c) => h("td", null, inl(c))))))));
+      if (b.t === "hr") return h("hr", { class: "md-hr" });
+      return null;
+    };
+    return md.parse(text).map(block);
   }
 
   // ---------- тред задачи в окне: последние ответы и форма ответа ----------

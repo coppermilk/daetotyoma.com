@@ -5,6 +5,7 @@
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { viewHref, roleHref } from "./nav.mjs";
 import { esc, when, shell } from "./html.mjs";
+import { mdHtml } from "./md.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
@@ -199,30 +200,14 @@ export const linkify = (html, base, known = null, roles = null) => html.replace(
   return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
 });
 
-/** Тело заметки для страницы: строки через <br>, таблицы Markdown (строка «| а | б |» и под ней разделитель «|---|---|») — таблицей.
- *  Принимает текст, уже прошедший esc() и linkify(): ячейки остаются экранированными, разметку из чужого текста не получить. Агенты
- *  присылают отчёты таблицами, и без этого в треде видны «|---|---|» и палки. */
-export function mdBody(html) {
-  const lines = String(html).split("\n");
-  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
-  const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
-  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-  const out = [];
-  let buf = [];
-  const flush = () => { if (buf.length) { out.push(buf.join("<br>")); buf = []; } };
-  for (let i = 0; i < lines.length; i++) {
-    if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
-      flush();
-      const head = cells(lines[i]), rows = [];
-      let j = i + 2;
-      while (j < lines.length && isRow(lines[j])) rows.push(cells(lines[j++]));
-      out.push(`<div class="scroll"><table class="md"><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
-      i = j - 1;
-    } else buf.push(lines[i]);
-  }
-  flush();
-  return out.join("");
-}
+/** Текст заметки для страницы — отрисованный Markdown (functions/_lib/md.mjs: сначала экранирование, потом разметка; сырой HTML из
+ *  заметки остаётся текстом). Листы обычного текста проходят linkify: адреса, «№N», «#N» и «@роль» работают, как раньше; ссылка
+ *  [текст](адрес) на чужой сайт открывается в новой вкладке без opener. cls — класс абзаца. */
+export const noteHtml = (text, base, known = null, roles = null, cls = "note-text") => mdHtml(text, {
+  cls,
+  leaf: (s) => linkify(s, base, known, roles),
+  ext: (href) => (isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'),
+});
 
 /** Карточка заметки: роль автора (человек или агент), исполнитель, срок, уровень, «готово, когда», метрика, возвраты; кнопки —
  *  статусы по машине переходов и форма плана в треде (права проверяет воркер). Текст — только экранированный. */
@@ -235,10 +220,13 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(n.due)}</span>` : `срок ${esc(n.due)}`) : "";
   // шапка в две строки: кто, что, когда — и отдельно факты (кому, срок, возвраты, теги, кто сделал и решил, архив)
   const taskLink = (no) => `<a href="${taskHref(base, no)}">№${Number(no)}</a>`;
+  // тип задачи — чипом в первой строке вместо слова «задача» (№425); родитель и связи главной задачи страницы — отдельным блоком
+  // «Связи» под ней (treeHtml), у остальных карточек — строкой в фактах
+  const typeKey = n.kind === "task" ? (Object.hasOwn(TYPE_NAMES, n.type) ? n.type : "task") : "";
+  const kindHtml = typeKey ? `<span class="chip type-${typeKey}">${esc(TYPE_NAMES[typeKey])}</span>` : esc(KIND_NAMES[n.kind] || n.kind);
   const facts = [
-    n.type && n.type !== "task" ? `<span class="chip type-${esc(n.type)}">${esc(TYPE_NAMES[n.type] || n.type)}</span>` : "",
-    n.parent_no ? `часть ${taskLink(n.parent_no)}` : "",
-    n.related?.length ? `связана: ${n.related.map(taskLink).join(", ")}` : "",
+    !thread && n.parent_no ? `часть ${taskLink(n.parent_no)}` : "",
+    !thread && n.related?.length ? `связана: ${n.related.map(taskLink).join(", ")}` : "",
     n.assignee ? `кому → ${toRole ? chip(look(toRole), toRole.name) : esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : "",
     n.start ? (today && n.start > today ? `<span title="Исполнитель получит сигнал взяться за задачу в этот день, не раньше">начало ${esc(n.start)}</span>` : `начало ${esc(n.start)}`) : "",
     due,
@@ -248,7 +236,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
     n.approved_by ? `решил ${esc(n.approved_by)}` : "",
     n.archived ? `<span class="arch">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known, roles)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : "",
   ].filter(Boolean);
-  const meta = `<span class="muted"><a href="${href}">${esc(noteLabel(n))}</a> · ${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${n.kind === "task" ? "от " : ""}${who} · ${esc(when(n.created_at))}</span>${facts.length ? `<span class="muted note-facts">${facts.join(" · ")}</span>` : ""}`;
+  const meta = `<span class="muted"><a href="${href}">${esc(noteLabel(n))}</a> · ${kindHtml}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${n.kind === "task" ? "от " : ""}${who} · ${esc(when(n.created_at))}</span>${facts.length ? `<span class="muted note-facts">${facts.join(" · ")}</span>` : ""}`;
   const plan = n.kind === "task" && (n.expect || n.metric || n.estimate) ? `<div class="muted plan">${[n.expect ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
   const status = n.kind === "task" && !n.archived ? `<div class="act">${(NEXT[n.status || "open"] || []).map((to) => `<form method="post" action="${base}/${id}/status/${to}"><button type="submit" class="light" title="Статус станет «${esc(STATUS_NAMES[to])}»">${esc(STEP_LABELS[to] || STATUS_NAMES[to])}</button></form>`).join("")}</div>` : "";
   // план меняется со страницы треда: исполнитель, срок, уровень, «готово, когда», метрика (кто может — решает воркер)
@@ -259,19 +247,11 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   // правка плана и архив — под раскрывашкой (раньше шесть полей стояли открытыми между задачей и ответами); «вернуть из архива» — на виду
   const editForms = `${planForm}${n.archived ? "" : arch}`;
   const edit = editForms ? `<details class="note-edit"><summary>Править: кому, срок, план${arch && !n.archived ? ", архив" : ""}</summary>${editForms}</details>` : "";
-  const body = `${noteText(linkify(esc(n.text), base, known, roles))}${plan}`;
+  const body = `${noteHtml(n.text, base, known, roles) || '<p class="note-text"></p>'}${plan}`;
   // задача, поставленная в этом треде, — свёрнутой строкой: заголовок и факты, текст по нажатию (полностью — на её странице)
   const content = compact ? `<div class="note-title">${linkify(esc(lead(n.text, 160)), base, known, roles)}</div><details class="note-more"><summary>текст и план задачи</summary>${body}</details>` : body;
   return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}" data-kind="${esc(n.kind)}"><div class="note-head">${avatar(n, roles, thread ? "lg" : "md")}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
 }
-// абзац или (если в тексте таблица, а <div> внутри <p> нельзя) блок
-// Текст заметки для чтения: абзацы — по пустым строкам, строки внутри — через <br>; подписи полей вида «ЧТО:», «ГОТОВО, КОГДА:» в начале строки
-// выделяются (текст не меняется, только разметка). Таблица внутри абзаца — блоком (<div> внутри <p> нельзя).
-const FIELD = /(^|<br>)([А-ЯЁA-Z][А-ЯЁA-Z0-9 ,/-]{1,28}:)(?=\s|<br>|$)/g;
-const noteText = (html) => String(html).split(/\n{2,}/).map((blk) => blk.replace(/^\n+|\n+$/g, "")).filter(Boolean).map((blk) => {
-  const b = mdBody(blk).replace(FIELD, '$1<b class="fld">$2</b>');
-  return b.includes("<table") ? `<div class="note-text">${b}</div>` : `<p class="note-text">${b}</p>`;
-}).join("") || '<p class="note-text"></p>';
 // Заголовок для строки хода треда и для свёрнутой задачи: первая строка без «ЧТО:», не длиннее len знаков
 const lead = (text, len = 110) => { const l = String(text).split("\n").map((x) => x.replace(/^\s*ЧТО:\s*/i, "").trim()).find(Boolean) || ""; return l.length > len ? `${l.slice(0, len - 1).trimEnd()}…` : l; };
 /** Аватарка автора: роль из «Штата» (цвет отдела), человек без роли — админ, подпись без роли — серая, неизвестная роль — «?». */
@@ -330,19 +310,27 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
   }).join("");
   const body = `<div class="thread"><h1>${esc(b.title)} · ${esc(label)}</h1><p class="muted"><a href="${viewHref("board")}">← к доске</a>${from} · <a href="#reply">ответить ↓</a></p>
 ${noteCard(n, b, { thread: true, canArchive, roles, today, known })}
-${treeHtml(thread.tree, b.base)}
+${treeHtml(thread.tree, b.base, n, roles)}
 ${thread.replies.length ? `<h2>${count}</h2>${outline}<div class="replies">${replyList}</div>` : ""}
 ${writeForm(b, { parent: n.id, roles })}</div>`;
   return shell({ title: `${b.title} · ${label}`, body, current, msg, head });
 }
 
-/** Дерево задачи (№338): подзадачи со статусами — список под задачей (эпик → задачи); родитель и связи — в фактах карточки. */
-function treeHtml(tree, base) {
+/** Связи задачи (№338, №425) — блок под задачей: «часть» (родитель), подзадачи со счётчиком готовых и «связана с»; у каждой строки
+ *  номер-ссылка, тип, статус, заголовок и исполнитель по имени. Данные — tree воркера; строки, которых в tree нет (старый ответ),
+ *  берутся из полей самой задачи номерами. Нет ни родителя, ни подзадач, ни связей — блока нет. */
+function treeHtml(tree, base, n = null, roles = []) {
   const kids = tree?.children || [];
-  if (!kids.length) return "";
+  const parent = tree?.parent || (n?.parent_no ? { task_no: n.parent_no } : null);
+  const related = tree?.related?.length ? tree.related : (n?.related || []).map((no) => ({ task_no: no }));
+  if (!kids.length && !parent && !related.length) return "";
   const done = kids.filter((k) => k.status === "approved" || k.status === "done").length;
-  const row = (k) => `<li${k.archived ? ' class="archived"' : ""}><a href="${taskHref(base, k.task_no)}">№${Number(k.task_no)}</a>${k.type && k.type !== "task" ? ` <span class="chip type-${esc(k.type)}">${esc(TYPE_NAMES[k.type] || k.type)}</span>` : ""} <b class="stt stt-${esc(k.status || "open")}">${esc(STATUS_NAMES[k.status || "open"] || k.status)}</b> ${esc(k.title)}${k.assignee ? ` <span class="muted">→ ${esc(k.assignee)}</span>` : ""}</li>`;
-  return `<section class="card tree"><h2 class="first">Подзадачи: ${kids.length} · готово ${done}</h2><ul class="tree-list">${kids.map(row).join("")}</ul></section>`;
+  const row = (k) => {
+    const t = Object.hasOwn(TYPE_NAMES, k.type) ? k.type : "task";
+    return `<li${k.archived ? ' class="archived"' : ""}><a class="tree-no" href="${taskHref(base, k.task_no)}">№${Number(k.task_no)}</a> <span class="chip type-${t}">${esc(TYPE_NAMES[t])}</span>${k.status ? ` <b class="stt stt-${esc(k.status)}">${esc(STATUS_NAMES[k.status] || k.status)}</b>` : ""}${k.title ? ` <span class="tree-title">${esc(String(k.title).replace(/^\s*ЧТО:\s*/i, ""))}</span>` : ""}${k.assignee ? ` <span class="muted">→ ${esc(roleName(roles, k.assignee))}</span>` : ""}${k.archived ? ' <span class="muted">· в архиве</span>' : ""}</li>`;
+  };
+  const group = (title, list) => (list.length ? `<h3 class="tree-h">${title}</h3><ul class="tree-list">${list.map(row).join("")}</ul>` : "");
+  return `<section class="card tree" id="links" aria-label="Связи задачи"><h2 class="first">Связи</h2>${group("Часть задачи", parent ? [parent] : [])}${group(`Подзадачи: ${kids.length} · готово ${done}`, kids)}${group("Связана с", related)}</section>`;
 }
 
 /** Текст для LLM: шапка-подсказка и заметки одной колонкой. */

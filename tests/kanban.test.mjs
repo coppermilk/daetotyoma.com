@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, viewSwitch, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
 import { LEVELS } from '../functions/_lib/team.mjs';
-import { NEXT, noteFromRequest, mdBody } from '../functions/_lib/board.mjs';
+import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -138,7 +138,7 @@ test('рендер: заголовок и подробности раздель�
   const bare = task({ text: 'ЧТО: без подробностей' });
   const html = kanbanInner({ k: kanban([t, bare, task({ assignee: null }), task({ status: 'done' })], { now: NOW, roles: ROLES }), roles: ROLES });
   assert.ok(html.includes('<h3 class="kb-title">&lt;b&gt;пост&lt;/b&gt;</h3>'), 'короткое описание — заголовок карточки');
-  assert.ok(html.includes('<details class="kb-long"><summary>подробнее</summary>') && html.includes('ЗАЧЕМ: см. <a href="/admin/dashboard/7">#7</a> &lt;script&gt;'), 'длинное — под «подробнее», номера — ссылки');
+  assert.ok(html.includes('<details class="kb-long"><summary>подробнее</summary>') && html.includes('<b class="fld">ЗАЧЕМ:</b> см. <a href="/admin/dashboard/7">#7</a> &lt;script&gt;'), 'длинное — под «подробнее», номера — ссылки');
   assert.ok(html.includes('готово, когда: вышел'));
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
@@ -547,14 +547,6 @@ test('страница «Команда»: без параметров — «М�
   });
 });
 
-test('таблицы Markdown в тредах — таблицей, остальной текст как был; ячейки экранированы', () => {
-  const html = '&lt;b&gt;Отчёт&lt;/b&gt;\n| Бренд | Контакт |\n|---|---|\n| Flo &amp; Co | <a href="/x">№5</a> |\nконец';
-  const out = mdBody(html);
-  assert.ok(out.includes('<table class="md"><thead><tr><th>Бренд</th><th>Контакт</th></tr></thead><tbody><tr><td>Flo &amp; Co</td><td><a href="/x">№5</a></td></tr></tbody></table>') && out.startsWith('&lt;b&gt;Отчёт&lt;/b&gt;<div class="scroll">') && out.endsWith('</div>конец'));
-  assert.equal(mdBody('строка\nвторая'), 'строка<br>вторая', 'без таблицы — как раньше: переводы строк в <br>');
-  assert.equal(mdBody('| не таблица |\nтекст'), '| не таблица |<br>текст', 'одна строка с палками без разделителя — не таблица');
-});
-
 test('окно задачи (public/admin/board.js): справа, с крестиком, сверху; в треде последние ответы и «Показать все»; таблицы без innerHTML; «⋯» и ответы открывают окно', () => {
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('class: "kb-x"') && js.includes('"aria-label": "Закрыть"') && js.includes('body.scrollTop = 0'), 'крестик и открытие сверху');
@@ -690,4 +682,23 @@ test('запланированные задачи отличаются от об
   assert.ok(html.includes('.kb-card.sched{border-style:dashed') === false, 'стили — в CSS страницы, не в карточке');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('h("span", { class: "kb-st kb-sched"') && js.includes('`запланирована · ${d.start.slice(8, 10)}.${d.start.slice(5, 7)}`'), 'в окне задачи — тот же значок');
+});
+
+test('тип задачи на доске (№425): значок у каждой карточки, «связана: №…», чипы-фильтр со счётчиками; ?type= оставляет один тип и сохраняется в ссылках', async () => {
+  const tasks = [task({ task_no: 501, type: 'epic', text: 'эпик' }), task({ task_no: 502, type: 'defect', parent_no: 501, related: [503], text: 'дефект' }), task({ task_no: 503, text: 'обычная' }), task({ task_no: 504, type: '<x>', text: 'чужой тип' })];
+  const all = kanban(tasks, { now: NOW, roles: ROLES, scope: 'all' });
+  assert.deepEqual(all.types, { epic: 1, task: 2, defect: 1 }, 'счётчики типов: задача без типа и с неизвестным типом — «задача»');
+  assert.equal(all.type, '');
+  const html = kanbanInner({ k: all, roles: ROLES });
+  assert.ok(html.includes('<span class="kb-badge kb-type type-epic" title="Тип задачи: эпик">эпик</span>') && html.includes('kb-type type-defect" title="Тип задачи: дефект">дефект</span>') && html.includes('kb-type type-task" title="Тип задачи: задача">задача</span>'), 'значок типа — у каждой карточки, в первой строке');
+  assert.ok(!html.includes('<x>') && !html.includes('type-&lt;x'), 'неизвестный тип в разметку не попадает');
+  assert.ok(html.includes('связана: <a href="/admin/dashboard/task/503" draggable="false">№503</a>') && html.includes('часть №501'), 'связи и родитель — на карточке');
+  assert.ok(/aria-label="Фильтр по типу задачи">.*эпики <span class="n">1<\/span>.*задачи <span class="n">2<\/span>.*дефекты <span class="n">1<\/span>/s.test(html) && html.includes('type=defect'), 'чипы типа со счётчиками и ссылкой ?type=');
+  const def = kanban(tasks, { now: NOW, roles: ROLES, scope: 'all', type: 'defect' });
+  assert.deepEqual(def.columns.flatMap((c) => c.cards).map((c) => c.no), [502], 'фильтр оставляет только дефекты');
+  assert.deepEqual(def.types, all.types, 'счётчики чипов от выбранного типа не зависят');
+  const dh = kanbanInner({ k: def, roles: ROLES });
+  assert.ok(/class="kb-f kb-type type-defect cur" href="[^"]*scope=all"[^>]*aria-current="true"/.test(dh), 'выбранный чип отмечен, повторное нажатие снимает фильтр');
+  assert.ok(dh.includes('<input type="hidden" name="type" value="defect">') && /col=doing&amp;type=defect/.test(dh), 'тип сохраняется в поиске и в счётчиках колонок');
+  assert.equal(kanban(tasks, { now: NOW, roles: ROLES, scope: 'all', type: 'nope' }).type, '', 'чужое значение ?type= — без фильтра');
 });
