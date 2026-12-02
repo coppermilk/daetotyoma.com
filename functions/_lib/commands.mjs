@@ -438,19 +438,19 @@ export const COMMANDS = [
     summary: (d) => `Принято: ${d.message.project} · ${d.message.kind} · ${d.message.size} знаков`,
   },
   {
-    name: "post_drafts", title: "Черновики автопоста", scope: "read",
-    description: "Черновики постов юзербота minion2 о новых роликах, которые ждут согласования (решение Тёмы №404: без доски). Юзербот кладёт их файлом во входящие сайта (вид post-drafts), received_at — когда файл пришёл. drafts — что ждёт сейчас: id, title, text (пост целиком — ровно его и опубликует юзербот), links, thumb и status: pending (ждёт решения), yes, no (с reason, by, at) или published (вышел, posts — id постов канала). decided — последние решения по черновикам, которых в файле уже нет. Решает post_approve.",
-    input: { type: "object", properties: {} },
-    run: async (ctx) => fromGo(await ctx.callGo("/api/post-reviews")),
-    summary: (d) => `Ждут решения: ${d.counts.pending} из ${d.counts.waiting} · файл юзербота: ${d.received_at || "ещё не приходил"}`,
+    name: "post_drafts", title: "Посты канала на согласовании", scope: "read",
+    description: "Готовые посты канала о новых роликах (задача №421): пост целиком собирает сайт — фраза-анонс, название, короткие ссылки всех сетей, обложка, — юзербот minion2 публикует его как есть. drafts — что ждёт решения: id, title, text (пост с разметкой — ровно его и опубликует юзербот), plain (тот же текст глазами читателя), rev (отметка текста для post_approve), links, cover. decided — последние решения со статусом: yes (согласован, юзербот опубликует), stuck (согласован, а в канале его нет больше 6 часов — сбой юзербота), published (вышел, posts — id постов канала), no (отклонён, reason). Пост, к которому до решения вышла ещё одна сеть, пересобирается: rev меняется. Решает post_approve.",
+    input: { type: "object", properties: { feed: { type: "boolean", default: false, description: "Только публичная часть — согласованные посты, как в /post-approvals.json" } } },
+    run: async (ctx, input = {}) => fromGo(await ctx.callGo(`/api/tg-posts${input.feed ? "?feed=1" : ""}`)),
+    summary: (d) => (d.posts ? `Согласованных постов в фиде: ${d.posts.length}` : `Ждут решения: ${d.counts.pending} · согласованы и ждут выхода: ${d.counts.waiting} · не вышли: ${d.counts.stuck}`),
   },
   {
     name: "post_approve", title: "Согласовать пост", scope: "write",
-    description: "Решение по черновику автопоста из post_drafts: id черновика, verdict yes (опубликовать ровно этот текст) или no (не публиковать, reason обязателен). Решает только audience-head или Тёма; решение одно и окончательное. «Да» попадает в публичный фид /post-approvals.json вместе с текстом, юзербот публикует черновик один раз, если текст совпал знак в знак. Правка текста — «нет» с причиной: юзербот пришлёт новый черновик.",
-    input: { type: "object", required: ["id", "verdict"], properties: { id: { type: "string", description: "id черновика из post_drafts" }, verdict: { type: "string", enum: ["yes", "no"], description: "yes — публиковать, no — нет" }, reason: { type: "string", description: "Почему нет (обязательно при no), до 300 знаков" } } },
+    description: "Решение по посту канала из post_drafts: id поста, verdict yes (опубликовать ровно этот текст; обязателен rev поста — «да» даётся на прочитанный текст) или no (не публиковать, reason обязателен). Решает только audience-head или Тёма; решение одно и окончательное. «Да» ставит пост в публичный фид /post-approvals.json, юзербот публикует его один раз.",
+    input: { type: "object", required: ["id", "verdict"], properties: { id: { type: "string", description: "id поста из post_drafts" }, verdict: { type: "string", enum: ["yes", "no"], description: "yes — публиковать, no — нет" }, rev: { type: "string", description: "rev поста из post_drafts (обязателен при yes)" }, reason: { type: "string", description: "Почему нет (обязательно при no), до 300 знаков" } } },
     run: async (ctx, input = {}) => {
       if (!ctx.role) return fail(NO_ROLE);
-      const r = await ctx.callGo("/api/post-reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), verdict: text(input.verdict), reason: input.reason, ...actorBody(ctx) }) });
+      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), verdict: text(input.verdict), rev: text(input.rev), reason: input.reason, ...actorBody(ctx) }) });
       return r.data?.review ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.review.id}: ${d.review.verdict === "yes" ? "да — юзербот опубликует" : `нет — ${d.review.reason}`}`,

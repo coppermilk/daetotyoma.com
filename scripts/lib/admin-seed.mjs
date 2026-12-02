@@ -8,6 +8,7 @@
 // Запуск отдельно не нужен: сид зовёт scripts/admin-preview.mjs при старте. Числа псевдослучайные с постоянным зерном — снимки повторимы.
 import { SITE_URL, LINK_DOMAIN } from "../../shared/site.mjs";
 import { applyChanges } from "../../shared/access.mjs";
+import { composePost, drawPicks } from "../../shared/tgpost.mjs";
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -362,16 +363,16 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
   }
   const comments = await api("PUT", "/api/inbox/minion2-nas/tg-comments", { host: "demo-host", body: { v: 1, generated_at: iso(now - 5 * HOUR), discussion: true, posts: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(900 - i * 3), Math.floor(r() * 9)])) } });
   if (comments.status !== 201) warn("счёт комментариев", comments);
-  const link = (i) => vids[i % vids.length].url.replace(/^http:/, "https:").split("?")[0];
-  const drafts = await api("PUT", "/api/inbox/minion2-nas/post-drafts", { host: "demo-host", body: { v: 1, generated_at: iso(now - 3 * HOUR), drafts: [
-    { id: "910-1", title: "Демо-ролик: понедельник", text: "Новый ролик уже вышел — про понедельник, который начался не с той ноги.\n\nСмотреть: ссылка ниже. Как вам концовка?", links: { youtube: link(0), tiktok: link(2) }, thumb: null },
-    { id: "914-2", title: "Демо-ролик: очередь", text: "Вторая серия про очередь. Спойлер: очередь не двигается.\n\nПишите в комментариях, кто узнал себя.", links: { youtube: link(1) }, thumb: null },
-    { id: "917-1", title: "Демо-ролик: звонок", text: "Короткий ролик про звонок в неудобный момент.", links: { tiktok: link(3) }, thumb: null },
-    { id: "905-1", title: "Демо-ролик: зонт", text: "Ролик про зонт, который раскрылся в самый неподходящий момент.", links: { youtube: link(0) }, thumb: null },
-  ], published: [{ id: "905-1", posts: [901], at: iso(now - 2 * DAY) }] } });
-  if (drafts.status !== 201) warn("черновики автопоста", drafts);
-  for (const body of [{ id: "905-1", verdict: "yes" }, { id: "917-1", verdict: "no", reason: "демо: слишком коротко, добавить вопрос в конце" }]) { const res = await api("POST", "/api/post-reviews", { ...body, actor_id: "admin" }); if (!res.data?.review) warn(`решение по черновику ${body.id}`, res); }
-  if (drafts.data?.message?.id) run("UPDATE inbox SET received_at = ? WHERE id = ?", iso(now - 3 * HOUR), drafts.data.message.id);
+  // посты канала на согласовании: один ждёт решения, один согласован и вышел, один отклонён (таблица tg_posts, tgposts.mjs)
+  const tgPost = (id, title, status, at, extra = {}) => {
+    const picks = drawPicks([], r);
+    const post = { title, links: { tiktok: `https://tiktok.example/${id}`, youtube: `https://youtube.example/${id}` } };
+    run("INSERT INTO tg_posts (id, title, text, links, picks, status, reason, by, created_at, decided_at, published_at, channel_posts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      id, title, composePost(post, picks), JSON.stringify(post.links), JSON.stringify(picks), status, extra.reason ?? null, status === "pending" ? null : "admin", iso(at), status === "pending" ? null : iso(at + HOUR), extra.published ?? null, extra.published ? "[901]" : null);
+  };
+  tgPost("demo910", "Демо-ролик: понедельник", "pending", now - 3 * HOUR);
+  tgPost("demo905", "Демо-ролик: зонт", "yes", now - 3 * DAY, { published: iso(now - 2 * DAY) });
+  tgPost("demo917", "Демо-ролик: звонок", "no", now - 4 * DAY, { reason: "демо: в названии опечатка" });
   return { warnings, ids, visitor: people[0].code, link: slugs[2]?.[0] || slugs[0]?.[0] || null, role: "site-lead" };
 }
 
