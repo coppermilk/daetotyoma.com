@@ -112,7 +112,7 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.deepEqual(html.match(/<script\b[^>]*>/gi).map((t) => t.replace(/\?v=[0-9a-f]+/, '')), ['<script src="/admin/assets/admin.js" defer>', '<script src="/admin/mention.js" defer>'], 'скрипты только внешние: оболочка и подсказка «@», встроенных нет (CSP)');
   assert.ok(!/<script\b[^>]*>\s*[^<\s]/i.test(html), 'внутри тега script ничего нет');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
-  assert.ok(html.includes('→ маркетолог') && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
+  assert.ok(/кому → (<a class="tc"[^>]*>.*?<span class="tc-n">)?маркетолог/.test(html) && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
   assert.ok(!html.includes('/dashboard/public') && !html.includes('X-Board-Key'), 'публичной доски и ключа нет');
   const txt = boardTxt({ data });
   assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · открыта') && txt.includes('→ marketer') && txt.includes('(человек)'));
@@ -120,7 +120,7 @@ test('рендеры: чужой текст экранирован, роль и 
   // у задачи везде написано, кому она и от кого (подпись сервера по роли): в треде, в тексте и в Markdown для агентов
   const sub = { ...TASK, id: 111, parent_id: 110, author: 'директор', assignee: 'marketer', status: 'open' };
   const page = boardHtml({ thread: { note: sub, replies: [] }, roles: ROLES });
-  assert.ok(page.includes('от @директор') && page.includes('кому → маркетолог') && page.includes('поставлена в треде <a href="/admin/dashboard/110">#110</a>'), 'кому, от кого и откуда');
+  assert.ok(/от (<a class="mention"[^>]*>)?@директор/.test(page) && /кому → (<a class="tc"[^>]*>.*?<span class="tc-n">)?маркетолог/.test(page) && page.includes('поставлена в треде <a href="/admin/dashboard/110">#110</a>'), 'кому, от кого и откуда');
   assert.ok(boardTxt({ data: { notes: [sub] } }).includes('от @директор · 2026-11-23 10:00 UTC · кому → marketer'));
   assert.ok(page.includes('<select name="kind"><option value="note">') && !page.includes('<option value="task">задача</option>'), 'в форме ответа нет вида «задача»: без исполнителя ответ не записался бы');
   assert.ok(boardMd({ data: { notes: [sub] } }).includes('от @директор · кому → marketer'));

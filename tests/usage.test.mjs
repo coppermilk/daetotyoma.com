@@ -66,7 +66,7 @@ const DATA = {
 
 test('страница: итоги, инструменты с ролями по имени, страницы, кнопки, код; текст экранирован; без скриптов; на телефоне — карточки', () => {
   const html = usageBody({ d: DATA, roles: [{ id: 'site-lead', name: 'Тимлид сайта' }] });
-  assert.ok(html.includes('1 из 2') && /<span class="us-a"><span class="tc" data-role="[a-z-]+"[^>]*>[^]*?<span class="tc-n">Тимлид сайта<\/span><\/span><b>3<\/b><\/span>/.test(html) && html.includes('ошибок 1') && html.includes('01.12 10:05'));
+  assert.ok(html.includes('1 из 2') && /<span class="us-a"><a class="tc" data-role="[a-z-]+" href="\/admin\/team\/staff\/[a-z-]+\/"[^>]*>[^]*?<span class="tc-n">Тимлид сайта<\/span><\/a><b>3<\/b><\/span>/.test(html) && html.includes('ошибок 1') && html.includes('01.12 10:05'));
   assert.ok(/class="us-zero"><code>board<\/code>/.test(html) && !html.includes('<td><code>board</code>'), 'инструменты без вызовов — одной строкой под таблицей, не строками с нулём');
   assert.ok(html.includes('daetotyoma.com/events') && html.includes('wouldCycle') && html.includes('только в тестах (1)'));
   assert.ok(!html.includes('<b>x</b>') && html.includes('&lt;b&gt;x&lt;/b&gt;'), 'подпись кнопки — чужой текст, только экранированным');
@@ -119,7 +119,7 @@ test('«Табель» → «Вызовы»: вкладка и страница 
     const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' });
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes('· использование') && /<span class="tc-n">Директор<\/span><\/span><b>2<\/b>/.test(html) && html.includes('daetotyoma.com/old'));
+    assert.ok(html.includes('· использование') && /<span class="tc-n">Директор<\/span><\/a><b>2<\/b>/.test(html) && html.includes('daetotyoma.com/old'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' })).text();
     assert.ok(down.includes('Вызовы не получены'), 'воркер не ответил — сказано на самой странице');

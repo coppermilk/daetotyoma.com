@@ -5,7 +5,7 @@
 // рутины и строка в брифе роли (решение Тёмы 28.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
 import { viewHref, href, roleHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
-import { av, chip, look } from "./tchip.mjs";
+import { chip, look } from "./tchip.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
 /** Периоды страницы «Активность»: табель по часам — сегодня, 7 и 30 дней; вызовы MCP по ролям — те же и ещё 90. */
@@ -86,7 +86,7 @@ export function timeBody({ m, base = "/admin/dashboard", error = "", period = m.
     const active = r.actions.map((n, h) => (n ? h : null)).filter((h) => h != null);
     const label = `${r.name}: ${active.length ? `работала в ${ranges((h) => r.actions[h] > 0).map(span).join(", ")}` : "за период на доске ничего"}`;
     const cells = r.levels.map((l, h) => m.future(h) ? `<i class="ts-c fut" title="${esc(`${span([h, h + 1])}: ещё не наступил`)}"></i>` : `<i class="ts-c l${l}${h === nowH ? " now" : ""}" title="${esc(`${r.name} · ${span([h, h + 1])}: ${r.actions[h]} ${plural(r.actions[h], "действие", "действия", "действий")}${r.wakes[h] ? `, будильник ${r.wakes[h]}` : ""}`)}"></i>`).join("");
-    return `<div class="ts-row${r.total ? "" : " idle"}" role="img" aria-label="${esc(label)}">${cells}<span class="ts-who">${av(r.look, "md")}<span class="ts-name"><b>${esc(r.name)}</b><em>${r.total} · ${r.active_hours} ч</em></span><span class="ts-st${r.live ? " on" : ""}">${esc(KIND_LABEL[r.kind] || r.kind)} · ${esc(r.status)}</span></span></div>`;
+    return `<div class="ts-row${r.total ? "" : " idle"}"><span class="ts-cells" role="img" aria-label="${esc(label)}">${cells}</span><span class="ts-who">${chip(r.look, r.name)}<em>${r.total} · ${r.active_hours} ч</em><span class="ts-st${r.live ? " on" : ""}">${esc(KIND_LABEL[r.kind] || r.kind)} · ${esc(r.status)}</span></span></div>`;
   };
   const cov = `<div class="ts-row ts-cov" role="img" aria-label="${esc(`Сколько ролей работало в каждый час: ${m.coverage.join(", ")}`)}">${m.coverage.map((n, h) => m.future(h) ? '<i class="ts-n fut"></i>' : `<i class="ts-n${n ? "" : " zero"}${h === nowH ? " now" : ""}" title="${esc(`${span([h, h + 1])}: ${n} ${plural(n, "роль", "роли", "ролей")}`)}">${n || ""}</i>`).join("")}<span class="ts-who"><b>сколько работало</b></span></div>`;
   const legend = `<p class="ts-legend"><span>меньше</span>${[0, 1, 2, 3, 4].map((l) => `<i class="ts-c l${l}"></i>`).join("")}<span>больше</span><span class="ts-sep">рамка — текущий час (Вена)</span></p>`;

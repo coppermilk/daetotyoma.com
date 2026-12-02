@@ -165,7 +165,7 @@ test('вкладка «Время» и команда team_time: в навига
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
-    assert.ok(html.includes('aria-current="page">Активность</a>') && html.includes('class="ts-row" role="img" aria-label="dev: работала в 09:00–10:00"'));
+    assert.ok(html.includes('aria-current="page">Активность</a>') && html.includes('<span class="ts-cells" role="img" aria-label="dev: работала в 09:00–10:00">') && /<span class="ts-who"><a class="tc" data-role="dev" href="\/admin\/team\/staff\/dev\/"/.test(html));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' }, url, '', { view: 'time' })).text();
     assert.ok(down.includes('Табель не получен'), 'воркер не ответил — сказано на самой странице');

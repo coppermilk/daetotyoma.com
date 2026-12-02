@@ -227,5 +227,5 @@ test('прежние названия страниц: в меню их нет (�
   assert.ok(menus.includes('class="cur" aria-current="page">Активность</a>') && menus.includes('data-i="today" class="cur" aria-current="page">Сегодня</a>'), 'разделы — со значком, текущая страница отмечена');
   assert.ok(findPages('табель').some((p) => p.id === 'team.activity') && findPages('регламент').some((p) => p.id === 'team.rules'), 'поиск по прежнему названию работает');
   const { ADMIN_CSS } = await import('./setup/admin-css.mjs');
-  assert.ok(!ADMIN_CSS.includes('data-was') && /\[data-i\]::before\{[^}]*mask:var\(--i\)/.test(ADMIN_CSS) && ADMIN_CSS.includes('[data-i=today]{--i:var(--i-today)}'), 'значки разделов рисует общий файл стилей');
+  assert.ok(!ADMIN_CSS.includes('data-was') && /\[data-i\]::before\{[^}]*mask:var\(--i\)/.test(ADMIN_CSS) && ADMIN_CSS.includes('[data-i=today]{--i:url("data:image/svg+xml,') && !/^html\{--i-/m.test(ADMIN_CSS), 'значки разделов рисует общий файл стилей');
 });
