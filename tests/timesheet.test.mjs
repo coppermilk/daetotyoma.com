@@ -150,7 +150,7 @@ test('«сегодня» посреди дня: у часов позже тек�
 });
 
 test('вкладка «Время» и команда team_time: в навигации, только чтение, страница со своим CSP', async () => {
-  assert.deepEqual(PAGES.filter((p) => p.section === 'team').map((p) => p.name), ['Доска', 'Штат', 'Активность', 'Доступы', 'Правила'], '«Время» — страница «Активность» раздела «Команда»');
+  assert.deepEqual(PAGES.filter((p) => p.section === 'team').map((p) => p.name), ['Доска', 'Штат', 'Активность', 'Доступы', 'Стоп запусков', 'Правила'], '«Время» — страница «Активность» раздела «Команда»');
   const c = COMMANDS.find((x) => x.name === 'team_time');
   assert.ok(c && c.scope === 'read' && c.input.properties.days.enum.join() === '1,7,30');
   const real = globalThis.fetch;
