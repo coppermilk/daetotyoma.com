@@ -13,6 +13,7 @@ export const LIMIT = {
   windows: { five_hour: { name: "5 часов", maxMs: 5 * 3_600_000 }, seven_day: { name: "неделя", maxMs: 7 * 86_400_000 } },
   key: "team_limit",
 };
+const DEFAULT_WEEKLY_RULE = { weekday: 2, time: "04:00" };
 /** Что получает роль, которая пришла во время стопа: без процента и без слова «лимит» — ей не о чем думать, только закончить. */
 export const STOP_REPLY = "Сейчас запуски команды приостановлены сервером. Заверши сессию без действий: памятку не пиши, на доску не пиши. Будильник позовёт, когда работа продолжится.";
 
@@ -28,38 +29,70 @@ const msOf = (v) => {
 };
 
 /** Сохранённое состояние → { five_hour: {pct, resets_at}|null, seven_day: …, stop_all, updated_at, by }. Битое — как пустое. */
-export function parseLimit(raw) {
+const viennaParts = (ms) => Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Vienna", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((p) => [p.type, p.value]));
+const utcFromVienna = (year, month, day, hour, minute) => {
+  const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  let guess = wanted;
+  for (let i = 0; i < 3; i++) {
+    const p = viennaParts(guess);
+    guess += wanted - Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  }
+  return guess;
+};
+export function nextWeeklyReset(now, rule = DEFAULT_WEEKLY_RULE) {
+  const weekday = Number.isInteger(Number(rule?.weekday)) && Number(rule.weekday) >= 0 && Number(rule.weekday) <= 6 ? Number(rule.weekday) : DEFAULT_WEEKLY_RULE.weekday;
+  const match = /^(\d{2}):(\d{2})$/.exec(rule?.time || "") || ["", "04", "00"];
+  const hh = Math.min(23, +match[1]), mm = Math.min(59, +match[2]);
+  const p = viennaParts(now), date = new Date(Date.UTC(+p.year, +p.month - 1, +p.day));
+  let offset = (weekday - date.getUTCDay() + 7) % 7;
+  let at = utcFromVienna(+p.year, +p.month, +p.day + offset, hh, mm);
+  if (at <= now) at = utcFromVienna(+p.year, +p.month, +p.day + offset + 7, hh, mm);
+  return at;
+};
+export function parseLimit(raw, now = Date.now()) {
   let s = {};
   try { s = typeof raw === "string" ? JSON.parse(raw) : raw || {}; } catch { s = {}; }
-  const win = (w) => (w && Number.isFinite(w.pct) && Number.isFinite(w.resets_at) ? { pct: w.pct, resets_at: w.resets_at } : null);
-  return { five_hour: win(s.five_hour), seven_day: win(s.seven_day), stop_all: s.stop_all === true, updated_at: s.updated_at || null, by: s.by || null };
+  const win = (w) => (w && Number.isFinite(w.pct) && Number.isFinite(w.resets_at) ? { pct: w.resets_at > now ? w.pct : 0, stop_pct: Number.isFinite(w.stop_pct) && w.stop_pct >= 0 && w.stop_pct <= 100 ? w.stop_pct : LIMIT.stopPct, resets_at: w.resets_at } : null);
+  const rawWeekday = Number(s.weekly_rule?.weekday);
+  const weekly_rule = { weekday: Number.isInteger(rawWeekday) && rawWeekday >= 0 && rawWeekday <= 6 ? rawWeekday : DEFAULT_WEEKLY_RULE.weekday, time: /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.weekly_rule?.time || "") ? s.weekly_rule.time : DEFAULT_WEEKLY_RULE.time };
+  const five_hour = win(s.five_hour);
+  const saved_week = win(s.seven_day);
+  const weeklyActive = saved_week && saved_week.resets_at > now;
+  const weeklyThreshold = Number.isFinite(saved_week?.stop_pct) && saved_week.stop_pct >= 0 && saved_week.stop_pct <= 100 ? saved_week.stop_pct : LIMIT.stopPct;
+  const seven_day = { pct: weeklyActive ? saved_week.pct : 0, stop_pct: weeklyThreshold, resets_at: weeklyActive ? saved_week.resets_at : nextWeeklyReset(now, weekly_rule) };
+  return { five_hour, seven_day, weekly_rule, stop_all: s.stop_all === true, updated_at: s.updated_at || null, by: s.by || null };
 }
 
 /** Стоят ли запуски сейчас: null — работают; иначе { reason: five_hour | seven_day | all, resets_at (мс или null — до снятия руками) }.
  *  Окна с прошедшим сбросом не считаются; два окна за порогом — стоим до позднего сброса. */
 export function limitStop(state, now = Date.now()) {
-  const s = parseLimit(state);
+  const s = parseLimit(state, now);
   if (s.stop_all) return { reason: "all", resets_at: null };
   let out = null;
   for (const id of Object.keys(LIMIT.windows)) {
     const w = s[id];
-    if (w && w.resets_at > now && w.pct >= LIMIT.stopPct && (!out || w.resets_at > out.resets_at)) out = { reason: id, resets_at: w.resets_at };
+    if (w && w.resets_at > now && w.pct >= w.stop_pct && (!out || w.resets_at > out.resets_at)) out = { reason: id, resets_at: w.resets_at, stop_pct: w.stop_pct };
   }
   return out;
 }
 
 /** Ввод Тёмы → новое состояние или { error }. Не переданное поле остаётся прежним; пустой процент — окно убрано. */
 export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
-  const s = parseLimit(prev), out = { five_hour: s.five_hour, seven_day: s.seven_day, stop_all: s.stop_all };
+  const s = parseLimit(prev, now), out = { five_hour: s.five_hour, seven_day: s.seven_day, weekly_rule: s.weekly_rule, stop_all: s.stop_all };
+  if ("seven_day_weekday" in input || "seven_day_time" in input) {
+    out.weekly_rule = { weekday: Number(input.seven_day_weekday ?? s.weekly_rule.weekday), time: String(input.seven_day_time ?? s.weekly_rule.time) };
+    if (!Number.isInteger(out.weekly_rule.weekday) || out.weekly_rule.weekday < 0 || out.weekly_rule.weekday > 6 || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(out.weekly_rule.time)) return { error: "Правило недели: выбери день и время" };
+  }
   for (const [id, w] of Object.entries(LIMIT.windows)) {
-    if (!(id in input) && !(`${id}_resets` in input)) continue;
-    const pct = pctOf(input[id]), at = msOf(input[`${id}_resets`]);
+    if (!(id in input) && !(`${id}_resets` in input) && !(`${id}_stop_pct` in input)) continue;
+    const pct = pctOf(input[id]), stop_pct = pctOf(input[`${id}_stop_pct`] ?? s[id]?.stop_pct ?? LIMIT.stopPct), at = id === "seven_day" ? nextWeeklyReset(now, out.weekly_rule) : msOf(input[`${id}_resets`]);
     if (Number.isNaN(pct)) return { error: `${w.name}: процент — число от 0 до 100` };
-    if (pct === null) { out[id] = null; continue; }
+    if (Number.isNaN(stop_pct)) return { error: `${w.name}: порог остановки должен быть от 0 до 100` };
+    if (pct === null || (id === "five_hour" && pct === 0 && at === null)) { out[id] = null; continue; }
     if (at === null || Number.isNaN(at)) return { error: `${w.name}: нужно время сброса окна (как в Claude Code: /usage)` };
     if (at <= now) return { error: `${w.name}: время сброса уже прошло` };
-    if (at - now > w.maxMs + 60_000) return { error: `${w.name}: сброс дальше, чем длится окно` };
-    out[id] = { pct, resets_at: at };
+    if (id === "five_hour" && at - now > w.maxMs + 60_000) return { error: `${w.name}: сброс дальше, чем длится окно` };
+    out[id] = { pct, stop_pct, resets_at: at };
   }
   if ("stop_all" in input) out.stop_all = input.stop_all === true || input.stop_all === "1" || input.stop_all === "on";
   return { state: { ...out, updated_at: new Date(now).toISOString(), by } };
@@ -78,7 +111,7 @@ export async function stopNow(env, now = Date.now()) {
 const viennaTime = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms);
 /** Задача Тёме о стопе: одна на окно и время сброса (ref — повтор не плодит дубли). */
 export function ownerStopTask(stop) {
-  const what = stop.reason === "all" ? "«отключить всех»" : `${LIMIT.stopPct} % лимита плана Claude, окно «${LIMIT.windows[stop.reason].name}»`;
+  const what = stop.reason === "all" ? "«отключить всех»" : `${stop.stop_pct ?? LIMIT.stopPct} % лимита плана Claude, окно «${LIMIT.windows[stop.reason].name}»`;
   const when = stop.resets_at ? `сброс ${viennaTime(stop.resets_at)} по Вене — запуски продолжатся сами` : "до снятия в админке";
   return {
     board: "admin", kind: "task", assignee: "admin", level: "week", actor_id: "admin", author: "Стоп запусков", estimate: "1 мин",
