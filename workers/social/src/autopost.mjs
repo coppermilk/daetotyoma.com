@@ -3,7 +3,14 @@
 // файл — R2 (привязка AUTOPOST, `wrangler.toml`), после публикации или отмены он удаляется. Входы воркера — только под паролем
 // админки (dashGate в index.mjs): GET /autopost/queue.json, POST /autopost/add, POST /autopost/cancel. Админка и MCP ходят сюда
 // через команды реестра autopost_queue, autopost_add, autopost_cancel (functions/_lib/commands.mjs).
+//
+// Подхват с Диска (№426, эталон — описание Тёмы в №409): раз в час и по кнопке «Проверить сейчас» воркер читает папку
+// видеобиблиотеки и сам ставит новые файлы в очередь — POST /autopost/check, настройки (папка, дни и окно слота, сети) —
+// POST /autopost/settings (ключ KV SETTINGS_KEY). Читать папку правом drive.file нельзя — оно видит только выбранные файлы, —
+// поэтому опрос идёт по входу Google воркера (тот же, что у YouTube) с правом DRIVE_SCOPE: его даёт /login/youtube?drive=1.
+// Время таким роликам ставит правило слотов (shared/slots.mjs), подпись — имя файла как есть.
 import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
+import { DEFAULT_SCHEDULE, SLOT_TZ, parseSchedule, planSlots } from "../../../shared/slots.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
@@ -13,6 +20,16 @@ export const MAX_QUEUE = 200; // записей в очереди с отмен�
 export const MAX_CAPTION = 5000; // общая подпись: в сеть уходит не длиннее её предела (shared/networks.mjs, caption_limit)
 export const MAX_BYTES = 1024 ** 3; // 1 ГБ: ролик-скетч в разы меньше; больше — не копируем
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
+export const SETTINGS_KEY = "autopost:settings";
+/** Память опроса Диска: seen — id файлов, которые уже вставали в очередь (отменённый ролик второй раз не придёт), last — итог последней проверки. */
+export const DRIVE_KEY = "autopost:drive";
+export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+export const MAX_PER_CHECK = 5; // новых файлов за одну проверку: остальные — следующей, чтобы запуск не упёрся во время
+const MAX_SEEN = 1000;
+const LIST_SIZE = 100; // сколько самых новых файлов папки смотрит одна проверка
+/** Сети роликов с Диска по умолчанию — те, чьи воркфлоу у Тёмы включены (№409): все, кроме TikTok. */
+export const DEFAULT_AUTO_NETWORKS = PUBLISH_IDS.filter((n) => n !== "tiktok");
+const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 
 const clean = (s, max) => [...String(s ?? "").replace(/\r\n?/g, "\n").trim()].slice(0, max).join("");
 
@@ -46,6 +63,49 @@ export function checkFile(meta) {
   if (!Number.isFinite(size) || size <= 0) return { ok: false, error: "У файла нет размера: это ярлык или документ Google, а не загруженное видео" };
   if (size > MAX_BYTES) return { ok: false, error: `Файл больше ${MAX_BYTES / 1024 ** 3} ГБ` };
   return { ok: true, name: clean(meta.name, 200) || "video", mime, size };
+}
+
+/** Подпись ролика с Диска — имя файла как есть, вместе с хештегами; убирается только расширение видео. */
+export const captionFromName = (name) => clean(String(name ?? "").replace(VIDEO_EXT, ""), MAX_CAPTION);
+
+/** Настройки подхвата с умолчаниями: папка не задана — опрос выключен. */
+export function withDefaults(saved) {
+  const s = saved && typeof saved === "object" ? saved : {};
+  const schedule = parseSchedule(s);
+  const networks = AUTOPOST_NETWORKS.filter((n) => (Array.isArray(s.networks) ? s.networks : DEFAULT_AUTO_NETWORKS).includes(n));
+  return { folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null, since: s.since || null, ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE), networks, updated_at: s.updated_at || null };
+}
+
+/** Папка из формы: адрес drive.google.com/drive/folders/<id> или сам id; пусто — опрос выключен. { ok, id } или { ok: false, error }. */
+export function parseFolder(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return { ok: true, id: null };
+  const id = (raw.match(/\/folders\/([A-Za-z0-9_-]+)/) || raw.match(/[?&]id=([A-Za-z0-9_-]+)/) || [null, raw])[1];
+  return DRIVE_ID.test(id) ? { ok: true, id } : { ok: false, error: "Нужна ссылка на папку Google Диска (drive.google.com/drive/folders/…) или её id" };
+}
+
+/**
+ * Проверка входа autopost_settings поверх прежних настроек: { ok, value } или { ok: false, error }. Новая папка — новая точка
+ * отсчёта since: в очередь идут только файлы, появившиеся после неё, а не вся видеобиблиотека.
+ */
+export function parseSettings(input = {}, prev = withDefaults(), now = Date.now()) {
+  const folder = parseFolder(input.folder);
+  if (!folder.ok) return folder;
+  const schedule = parseSchedule(input);
+  if (!schedule.ok) return schedule;
+  const raw = Array.isArray(input.networks) ? input.networks : String(input.networks ?? "").split(/[\s,]+/);
+  const asked = [...new Set(raw.map((n) => String(n).trim().toLowerCase()).filter(Boolean))];
+  const bad = asked.filter((n) => !AUTOPOST_NETWORKS.includes(n));
+  if (bad.length) return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
+  if (!asked.length) return { ok: false, error: "Выберите хотя бы одну сеть" };
+  const at = new Date(now).toISOString();
+  return { ok: true, value: { folder_id: folder.id, since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null, ...schedule.value, networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)), updated_at: at } };
+}
+
+/** Новые файлы папки для очереди: которых нет ни в очереди, ни в памяти опроса; самые новые первыми, не больше limit. */
+export function pickNew(files = [], items = [], seen = [], limit = MAX_PER_CHECK) {
+  const known = new Set([...seen, ...items.map((x) => x.drive_id)]);
+  return files.filter((f) => f && DRIVE_ID.test(f.id || "") && !known.has(f.id)).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime))).slice(0, limit);
 }
 
 /** Ключ объекта в R2: id записи и безопасное имя файла. */
@@ -85,14 +145,27 @@ export function pickerConfig(env) {
   return { configured: !missing.length, missing, key: key || null, client_id: client_id || null, app_id: app_id || null, scope: "https://www.googleapis.com/auth/drive.file" };
 }
 
-/** Тело ответа очереди: записи, сводка, сети, хранилище, настройки выбора. */
-export function queueView(env, items) {
-  return { generated_at: new Date().toISOString(), stage: 1, publishing: false, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), ...summary(items), items: sortQueue(items) };
+/**
+ * Тело ответа очереди: записи, сводка, сети, хранилище, настройки выбора; schedule — правило слотов, drive — подхват с Диска
+ * (папка, с какого момента берутся файлы, сети, есть ли у входа Google право читать Диск, итог последней проверки).
+ */
+export function queueView(env, items, { settings = withDefaults(), state = {}, scope = null } = {}) {
+  const drive = { folder_id: settings.folder_id, since: settings.since, networks: settings.networks, access: scope == null ? null : scope.includes(DRIVE_SCOPE), login: "/login/youtube?drive=1", last: state.last || null };
+  return { generated_at: new Date().toISOString(), stage: 1, publishing: false, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ }, drive, ...summary(items), items: sortQueue(items) };
 }
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 
-/** Скопировать файл Диска в R2 по токену drive.file. Токен никуда не сохраняется: он живёт час и нужен только на эту копию. */
+/** Видео папки, появившиеся после since: { ok, files: [{ id, name, mimeType, size, createdTime }] } — самые новые первыми. */
+export async function listFolder({ folder_id, since }, token, fetchImpl = fetch) {
+  const q = [`'${folder_id}' in parents`, "trashed = false", "mimeType contains 'video/'", since && `createdTime > '${since}'`].filter(Boolean).join(" and ");
+  const res = await fetchImpl(`${DRIVE}?${new URLSearchParams({ q, fields: "files(id,name,mimeType,size,createdTime)", orderBy: "createdTime desc", pageSize: String(LIST_SIZE), supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return { ok: false, error: res.status === 404 ? "Папка не найдена: проверьте ссылку и что она открыта аккаунту Google, которым вошёл воркер" : res.status === 401 || res.status === 403 ? `Google не пустил к папке (${res.status}): войдите в Google заново с правом читать Диск` : `Google Диск ответил ${res.status}` };
+  const data = await res.json().catch(() => null);
+  return Array.isArray(data?.files) ? { ok: true, files: data.files } : { ok: false, error: "Google Диск не отдал список файлов" };
+}
+
+/** Скопировать файл Диска в R2 по токену Google. Токен никуда не сохраняется: он живёт час и нужен только на эту копию. */
 export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fetch) {
   const auth = { Authorization: `Bearer ${token}` };
   const metaRes = await fetchImpl(`${DRIVE}/${encodeURIComponent(file_id)}?fields=name,mimeType,size&supportsAllDrives=true`, { headers: auth });
@@ -110,6 +183,14 @@ export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fet
 
 const readQueue = async (env) => { const v = await env.SOCIAL.get(AUTOPOST_KEY, "json").catch(() => null); return Array.isArray(v) ? v : []; };
 const writeQueue = (env, items) => env.SOCIAL.put(AUTOPOST_KEY, JSON.stringify(items));
+const readSettings = async (env) => withDefaults(await env.SOCIAL.get(SETTINGS_KEY, "json").catch(() => null));
+const readState = async (env) => { const v = await env.SOCIAL.get(DRIVE_KEY, "json").catch(() => null); return { seen: Array.isArray(v?.seen) ? v.seen : [], last: v?.last || null }; };
+/** Расставить ролики с Диска по слотам заново — после отмены, смены расписания и новых файлов. */
+async function replan(env, settings, now = Date.now()) {
+  const items = await readQueue(env), planned = planSlots(items, settings, now);
+  if (planned.some((x, i) => x.at !== items[i].at)) await writeQueue(env, planned);
+  return planned;
+}
 /** Поменять одну запись по id в свежем чтении очереди (между копией и записью очередь могли поменять). */
 async function patchItem(env, id, patch) {
   const items = await readQueue(env);
@@ -121,11 +202,61 @@ async function patchItem(env, id, patch) {
 }
 
 /**
- * Входы /autopost/* (пароль уже проверен в index.mjs). json(data, status) — ответ воркера, ctx — для waitUntil:
- * копия идёт под waitUntil, чтобы обрыв соединения со стороны сайта не оставил запись в «копируется».
+ * Проверить папку Диска и поставить новые файлы в очередь. google — () => { token, scope } входа Google воркера или null.
+ * Итог { at, reason, ok, found, added, error } пишется в память опроса (last) и возвращается; настроек нет — { ok: false, idle: true }
+ * без записи. Запись в очередь идёт до копии: параллельная проверка увидит файл и не возьмёт его второй раз.
  */
-export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = fetch) {
-  if (tail === "queue.json" && request.method === "GET") return json(queueView(env, await readQueue(env)));
+export async function checkDrive(env, { google, reason = "manual", now = Date.now(), fetchImpl = fetch } = {}) {
+  const settings = await readSettings(env);
+  if (!settings.folder_id) return { ok: false, idle: true, error: "Папка Google Диска не задана — укажите её в настройках подхвата" };
+  const state = await readState(env);
+  const finish = async (out, seen = state.seen) => {
+    const last = { at: new Date(now).toISOString(), reason, found: 0, added: [], ...out };
+    await env.SOCIAL.put(DRIVE_KEY, JSON.stringify({ seen: seen.slice(-MAX_SEEN), last }));
+    return last;
+  };
+  if (!env.AUTOPOST) return finish({ ok: false, error: "У воркера social нет хранилища R2 (привязка AUTOPOST)" });
+  let access;
+  try { access = await google?.(); } catch (err) { return finish({ ok: false, error: String(err?.message || err).slice(0, 200) }); }
+  if (!access?.token) return finish({ ok: false, error: "Google не подключён: войдите через /login/youtube?drive=1" });
+  if (!String(access.scope || "").includes(DRIVE_SCOPE)) return finish({ ok: false, error: "У входа Google нет права читать Диск: войдите через /login/youtube?drive=1 и оставьте галочку Диска" });
+  const list = await listFolder(settings, access.token, fetchImpl);
+  if (!list.ok) return finish({ ok: false, error: list.error });
+  const queue = await readQueue(env);
+  const fresh = pickNew(list.files, queue, state.seen);
+  if (!fresh.length) return finish({ ok: true });
+  const at = new Date(now).toISOString();
+  const born = fresh.map((f) => ({ id: crypto.randomUUID().slice(0, 8), status: "copying", source: "drive", at, file_at: f.createdTime || at, networks: settings.networks, caption: captionFromName(f.name), captions: {}, drive_id: f.id, name: clean(f.name, 200) || null, size: null, key: null, error: null, created_at: at, updated_at: at }));
+  let items = queue;
+  for (const item of born) {
+    const pushed = pushItem(items, item);
+    if (!pushed.ok) return finish({ ok: false, found: fresh.length, error: pushed.error });
+    items = pushed.items;
+  }
+  await writeQueue(env, planSlots(items, settings, now));
+  const seen = [...state.seen, ...fresh.map((f) => f.id)];
+  await finish({ ok: true, found: fresh.length }, seen);
+  const errors = [];
+  for (const item of born) {
+    let c;
+    try { c = await copyFromDrive(env, { file_id: item.drive_id, token: access.token }, item.id, fetchImpl); } catch (err) { c = { ok: false, error: `Копия не удалась: ${String(err?.message || err).slice(0, 200)}` }; }
+    await patchItem(env, item.id, c.ok ? { status: "ready", name: c.name, size: c.size, key: c.key } : { status: "error", error: c.error });
+    if (!c.ok) errors.push(`${item.name || item.drive_id}: ${c.error}`);
+  }
+  // ролик с ошибкой слот не держит: остальные встают ближе
+  await replan(env, settings, now);
+  return finish({ ok: !errors.length, found: fresh.length, added: born.map((x) => x.name || x.drive_id), ...(errors.length ? { error: errors.join("; ") } : {}) }, seen);
+}
+
+/**
+ * Входы /autopost/* (пароль уже проверен в index.mjs). deps — что знает только index.mjs: google() — вход Google воркера
+ * { token, scope }, scope() — права этого входа без обновления токена, log(last) — запись проверки Диска в журнал.
+ * json(data, status) — ответ воркера, ctx — для waitUntil: копия идёт под waitUntil, чтобы обрыв соединения со стороны сайта
+ * не оставил запись в «копируется».
+ */
+export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = fetch, deps = {}) {
+  const view = async () => queueView(env, await readQueue(env), { settings: await readSettings(env), state: await readState(env), scope: (await deps.scope?.()) ?? null });
+  if (tail === "queue.json" && request.method === "GET") return json(await view());
   if (request.method !== "POST") return json({ error: "method" }, 405);
   // Запись — только сервер-сервер от функции сайта (без Sec-Fetch-Site) или с этого же адреса: браузер с сохранённым паролем
   // не должен ставить ролики по чужой странице (как у /refresh)
@@ -164,7 +295,21 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     if (cur.status === "cancelled") return json({ ok: true, item: cur });
     if (cur.key && env.AUTOPOST) await env.AUTOPOST.delete(cur.key).catch(() => {});
     const item = await patchItem(env, id, { status: "cancelled", key: null });
+    await replan(env, await readSettings(env));
     return json({ ok: true, item });
+  }
+  if (tail === "settings") {
+    const p = parseSettings(input, await readSettings(env));
+    if (!p.ok) return json({ error: p.error }, 400);
+    await env.SOCIAL.put(SETTINGS_KEY, JSON.stringify(p.value));
+    await replan(env, p.value);
+    return json({ ok: true, ...(await view()) });
+  }
+  if (tail === "check") {
+    const work = checkDrive(env, { google: deps.google, reason: "manual", fetchImpl }).then(async (last) => { if (!last.idle) await deps.log?.(last); return last; });
+    ctx?.waitUntil?.(work);
+    const last = await work;
+    return last.ok ? json({ ok: true, check: last, ...(await view()) }) : json({ error: last.error, check: last }, last.idle ? 409 : 502);
   }
   return json({ error: "not found" }, 404);
 }

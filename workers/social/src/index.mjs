@@ -7,7 +7,7 @@ import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPa
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { FEED_NETWORKS } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
-import { handleAutopost } from "./autopost.mjs";
+import { handleAutopost, checkDrive, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
@@ -477,14 +477,18 @@ const YT_DAYS = 90; // дневной график
 
 // /login/youtube?comments=1 — тот же вход плюс право на комментарий от канала (youtube.force-ssl, автокомментарий #111).
 // Фид его не требует: scopeOk проверяет только YT_SCOPES, а право на комментарий автокомментарий проверяет сам.
+// /login/youtube?drive=1 — тот же вход плюс чтение Google Диска (DRIVE_SCOPE): по нему автопостинг сам забирает новые ролики из
+// папки видеобиблиотеки (autopost.mjs, checkDrive). Тоже необязательное; выданные раньше права Google сохраняет сам
+// (include_granted_scopes).
 function ytAuthorizeUrl(env, request, state) {
   const url = new URL(YT_AUTH);
-  const comments = new URL(request.url).searchParams.get("comments") === "1";
+  const asked = new URL(request.url).searchParams;
+  const comments = asked.get("comments") === "1", drive = asked.get("drive") === "1";
   url.search = new URLSearchParams({
     client_id: env.YOUTUBE_CLIENT_ID,
     redirect_uri: redirectUri("youtube"),
     response_type: "code",
-    scope: [...YT_SCOPES, ...(comments ? [COMMENT_SCOPES.youtube] : [])].join(" "),
+    scope: [...YT_SCOPES, ...(comments ? [COMMENT_SCOPES.youtube] : []), ...(drive ? [DRIVE_SCOPE] : [])].join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
@@ -997,6 +1001,26 @@ async function freshCheck(env, reason) {
   return record;
 }
 
+// ---------- автопостинг: подхват новых роликов с Google Диска (autopost.mjs) ----------
+/** Вход Google воркера для Диска: свежий токен и его права; Google не подключён — null. */
+async function googleAccess(env) {
+  const tokens = await kvGet(env, "youtube:tokens");
+  if (!tokens) return null;
+  const fresh = await ytRefreshIfNeeded(env, tokens);
+  return { token: fresh.access_token, scope: fresh.scope || "" };
+}
+/** Проверка Диска — в журнал (platform autopost), когда что-то пришло или сломалось по-новому: одна и та же ошибка каждый час журнал не засоряет. */
+async function logDriveCheck(env, last, prev = null) {
+  if (!last.added.length && (last.ok || last.error === prev?.error)) return;
+  await logEvent(env, { at: last.at, platform: "autopost", source: last.reason, ok: last.ok, items: last.added.length, ...(last.added.length ? { note: `с Диска в очередь: ${last.added.join(", ")}` } : {}), ...(last.error ? { error: last.error } : {}) });
+}
+const autopostDeps = (env) => ({ google: () => googleAccess(env), scope: async () => (await kvGet(env, "youtube:tokens"))?.scope ?? null, log: (last) => logDriveCheck(env, last) });
+async function driveCheck(env, reason) {
+  const prev = (await kvGet(env, DRIVE_KEY))?.last || null;
+  const last = await checkDrive(env, { google: () => googleAccess(env), reason });
+  if (!last.idle) await logDriveCheck(env, last, prev);
+}
+
 async function triggerDeploy(env, title) {
   if (!env.DEPLOY_HOOK_URL) return false;
   const at = new Date().toISOString();
@@ -1106,7 +1130,7 @@ export default {
     if (head === "autopost") {
       const gate = await dashGate(env, request);
       if (gate) return gate;
-      return handleAutopost(env, request, tail, ctx, json);
+      return handleAutopost(env, request, tail, ctx, json, fetch, autopostDeps(env));
     }
     if (request.method !== "GET") return json({ error: "method" }, 405);
     if (!head) return Response.redirect(`${SITE_URL}/`, 302);
@@ -1208,7 +1232,12 @@ export default {
         if (inSlot(slots, new Date(), env.FRESH_TZ || "Europe/Vienna", Number(env.FRESH_WATCH_HOURS) || 3)) await freshCheck(env, "slot");
         return;
       }
-      if (event.cron === HOURLY_CRON) { await freshCheck(env, "hourly"); return; }
+      if (event.cron === HOURLY_CRON) {
+        await freshCheck(env, "hourly");
+        // раз в час — новые файлы папки Диска в очередь автопостинга; свой catch: сбой Диска не трогает проверку свежих роликов
+        await driveCheck(env, "hourly").catch((err) => console.log(`autopost drive: ${err.message}`));
+        return;
+      }
       // ночной запуск — все сети, субтитры, пересборка; любой другой cron (например, ручной тест) — то же без Telegram
       for (const p of event.cron === NIGHTLY_CRON ? NIGHTLY : PLATFORMS) await syncPlatform(env, p, "daily");
       await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
