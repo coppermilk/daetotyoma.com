@@ -214,7 +214,9 @@ export const noteHtml = (text, base, known = null, roles = null, cls = "note-tex
 function noteCard(n, b, { thread = false, inThread = false, compact = false, canArchive = false, roles = [], today = "", known = null } = {}) {
   const base = b.base, id = n.id, reply = isReply(n), href = noteHref(base, n, known);
   const vote = `<form method="post" action="${base}/${id}/up" class="vote"><button type="submit" class="light" aria-label="поднять">▲</button></form><b class="score${n.score < 0 ? " neg" : ""}">${n.score > 0 ? "+" : ""}${n.score ?? 0}</b><form method="post" action="${base}/${id}/down" class="vote"><button type="submit" class="light" aria-label="опустить">▼</button></form>`;
-  const who = `@${esc(n.author || "—")}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
+  // автор и исполнитель — роли из «Штата»: имя автора и аватарка ведут на его карточку, исполнитель — тем же чипом, что везде
+  const authorRole = n.role ? (roles || []).find((r) => r.id === n.role) : null, toRole = n.assignee ? (roles || []).find((r) => r.id === n.assignee) : null;
+  const who = `${authorRole ? `<a class="mention" href="${roleHref(authorRole.id)}" title="карточка роли в «Штате»">@${esc(n.author || authorRole.name)}</a>` : `@${esc(n.author || "—")}`}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
   const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(n.due)}</span>` : `срок ${esc(n.due)}`) : "";
   // шапка в две строки: кто, что, когда — и отдельно факты (кому, срок, возвраты, теги, кто сделал и решил, архив)
   const taskLink = (no) => `<a href="${taskHref(base, no)}">№${Number(no)}</a>`;
@@ -225,7 +227,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   const facts = [
     !thread && n.parent_no ? `часть ${taskLink(n.parent_no)}` : "",
     !thread && n.related?.length ? `связана: ${n.related.map(taskLink).join(", ")}` : "",
-    n.assignee ? `кому → ${esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : "",
+    n.assignee ? `кому → ${toRole ? chip(look(toRole), toRole.name) : esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : "",
     n.start ? (today && n.start > today ? `<span title="Исполнитель получит сигнал взяться за задачу в этот день, не раньше">начало ${esc(n.start)}</span>` : `начало ${esc(n.start)}`) : "",
     due,
     n.returns ? `<span class="down">возвратов ${n.returns}</span>` : "",
@@ -253,7 +255,12 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
 // Заголовок для строки хода треда и для свёрнутой задачи: первая строка без «ЧТО:», не длиннее len знаков
 const lead = (text, len = 110) => { const l = String(text).split("\n").map((x) => x.replace(/^\s*ЧТО:\s*/i, "").trim()).find(Boolean) || ""; return l.length > len ? `${l.slice(0, len - 1).trimEnd()}…` : l; };
 /** Аватарка автора: роль из «Штата» (цвет отдела), человек без роли — админ, подпись без роли — серая, неизвестная роль — «?». */
-const avatar = (n, roles, size) => av(lookForAuthor(n, roles), size);
+/** Аватарка автора в шапке заметки; автор — роль из «Штата» → аватарка ведёт на её карточку (замечание Тёмы 02.12.2026: «кликаю на
+ *  аватарку — не переходит на агента»). У автора без роли (письмо, сайт) карточки нет — аватарка без ссылки. */
+const avatar = (n, roles, size) => {
+  const r = n.role ? (roles || []).find((x) => x.id === n.role) : null, pic = av(lookForAuthor(n, roles), size);
+  return r ? `<a class="av-a" href="${roleHref(r.id)}" title="${esc(r.name)} · карточка роли в «Штате»">${pic}<span class="sr-only">${esc(r.name)}: карточка роли</span></a>` : pic;
+};
 // Что делает кнопка перехода: словами действия, а не «→ открыта» (то же, что в окне задачи на доске)
 const STEP_LABELS = { open: "Вернуть в бэклог", doing: "Взять в работу", done: "Готово — на проверку", approved: "Принять", rejected: "Отклонить" };
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
