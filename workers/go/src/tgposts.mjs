@@ -15,16 +15,16 @@ export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
 /** Сколько последних решений отдаёт чтение. */
 export const DECIDED_LIMIT = 100;
-/** Сколько согласованных постов держит публичный фид: юзербот помнит опубликованные id, запас — на его простой. */
+/** Сколько согласованных и ещё не вышедших постов отдаёт публичный фид за раз, от давно согласованных: запас на простой юзербота. */
 export const FEED_LIMIT = 20;
-/** Согласован, а в канале его нет дольше этого — «не вышел»: заметка согласующему. */
+/** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
 export const STUCK_MS = 6 * 3_600_000;
 const NETS = STYLE.rows.flat();
 const SYSTEM = { addressee: "audience-head", voter: "system:board", author: "Доска" };
 
 export const TG_POSTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tg_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, links TEXT NOT NULL, cover TEXT,
-    picks TEXT, status TEXT NOT NULL, reason TEXT, by TEXT, created_at TEXT NOT NULL, decided_at TEXT, published_at TEXT, channel_posts TEXT)`,
+    picks TEXT, status TEXT NOT NULL, reason TEXT, by TEXT, created_at TEXT NOT NULL, decided_at TEXT, published_at TEXT, channel_posts TEXT, stuck_at TEXT)`,
   "CREATE INDEX IF NOT EXISTS tg_posts_status ON tg_posts (status, created_at)",
 ];
 
@@ -41,8 +41,10 @@ export function feedPost(p) {
   return { id: p.id, title: oneLine(p.title, 300), links, cover: https(p.cover) ? p.cover : null };
 }
 
-const rowOut = (r, now) => {
-  const stuck = r.status === "yes" && !r.published_at && now - Date.parse(r.decided_at) > STUCK_MS;
+// «Не вышел» — только факт сверки с каналом (stuck_at пишет checkPublished), не часы: снимок канала ночной, и пост, вышедший сразу
+// после «да», по часам числился бы ошибкой до следующего снимка.
+const rowOut = (r) => {
+  const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   return {
     id: r.id, title: r.title, text: r.text, plain: plainOf(r.text), rev: revOf(r.text), links: parse(r.links, {}), cover: r.cover,
     status: r.published_at ? "published" : stuck ? "stuck" : r.status,
@@ -51,14 +53,15 @@ const rowOut = (r, now) => {
   };
 };
 
-/** Посты со статусом: pending — ждёт решения; yes — согласован, юзербот опубликует; stuck — согласован, а в канале его нет дольше
- *  STUCK_MS; published — вышел (posts — id постов канала); no — отклонён. drafts — что ждёт решения, decided — последние решения. */
-export async function postsModel(env, now = Date.now()) {
+/** Посты со статусом: pending — ждёт решения; yes — согласован, юзербот опубликует; stuck — согласован, а в снимке канала, снятом
+ *  позже STUCK_MS после «да», его нет; published — вышел (posts — id постов канала); no — отклонён. drafts — что ждёт решения,
+ *  decided — последние решения. */
+export async function postsModel(env) {
   const pending = (await env.DB.prepare("SELECT * FROM tg_posts WHERE status = 'pending' ORDER BY created_at").all()).results;
   const decided = (await env.DB.prepare("SELECT * FROM tg_posts WHERE status IN ('yes', 'no') ORDER BY created_at DESC LIMIT ?1").bind(DECIDED_LIMIT).all()).results;
-  const out = decided.map((r) => rowOut(r, now));
+  const out = decided.map(rowOut);
   return {
-    drafts: pending.map((r) => rowOut(r, now)),
+    drafts: pending.map(rowOut),
     decided: out,
     counts: { pending: pending.length, waiting: out.filter((d) => d.status === "yes").length, stuck: out.filter((d) => d.status === "stuck").length },
   };
@@ -82,12 +85,18 @@ export async function decide(env, input, now = Date.now()) {
     "UPDATE tg_posts SET status = ?2, reason = ?3, by = ?4, decided_at = ?5 WHERE id = ?1 AND status = 'pending' AND text = ?6 RETURNING *",
   ).bind(id, verdict, reason || null, by, new Date(now).toISOString(), row.text).first();
   if (!saved) return { status: 409, error: `пост ${id} изменился, пока шло решение: перечитай post_drafts` };
-  return { status: 201, review: { ...rowOut(saved, now), verdict } };
+  return { status: 201, review: { ...rowOut(saved), verdict } };
 }
 
-/** Публичная часть: согласованные посты целиком — ровно то, что юзербот опубликует. Причин отказа, авторов и ждущих здесь нет. */
+// Согласованные посты, которых ещё нет в канале, от давно согласованных: одна выборка для фида и для сверки с каналом.
+const unpublished = async (env) => (await env.DB.prepare(
+  "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL ORDER BY decided_at LIMIT ?1",
+).bind(FEED_LIMIT).all()).results;
+
+/** Публичная часть: согласованные и ещё не вышедшие посты целиком — ровно то, что юзербот опубликует. Вышедший пост из фида уходит:
+ *  юзербот, потерявший память id, повторит только то, чего нет в снимке канала. Причин отказа, авторов и ждущих здесь нет. */
 export async function approvedFeed(env, now = Date.now()) {
-  const rows = (await env.DB.prepare("SELECT * FROM tg_posts WHERE status = 'yes' ORDER BY created_at DESC LIMIT ?1").bind(FEED_LIMIT).all()).results;
+  const rows = await unpublished(env);
   return {
     version: 2, generated_at: new Date(now).toISOString(),
     posts: rows.map((r) => ({ id: r.id, title: r.title, text: r.text, links: parse(r.links, {}), cover: r.cover, approved_at: r.decided_at })),
@@ -156,9 +165,10 @@ export async function syncPosts(env, o) {
 }
 
 /** Согласованные посты, которых ещё не видели в канале: пост канала с одной из ссылок поста — он вышел. Нет его в снимке канала,
- *  снятом позже STUCK_MS после «да», — заметка согласующему, одна на пост. Снимок канала обновляется ночью и кнопкой «Обновить». */
+ *  снятом позже STUCK_MS после «да», — stuck_at (время снимка) и заметка согласующему, одна на пост. Снимок канала обновляется
+ *  ночью и кнопкой «Обновить». */
 export async function checkPublished(env, o) {
-  const waiting = (await env.DB.prepare("SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL ORDER BY created_at DESC LIMIT ?1").bind(FEED_LIMIT).all()).results;
+  const waiting = await unpublished(env);
   if (!waiting.length) return { published: [], stuck: [] };
   const channel = await readJson(o.fetchFn, `${SOCIAL_URL}/telegram/feed.json`, "фид канала");
   const fetched = Date.parse(channel?.fetched_at ?? "");
@@ -170,7 +180,10 @@ export async function checkPublished(env, o) {
       const first = hits.map((p) => p.date).filter(Boolean).sort()[0] || new Date(o.now).toISOString();
       await env.DB.prepare("UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1").bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b))).run();
       published.push(r.id);
-    } else if (Number.isFinite(fetched) && fetched - Date.parse(r.decided_at) > STUCK_MS) stuck.push({ ref: `tg-post-stuck:${r.id}`, text: stuckText(r, channel.fetched_at) });
+    } else if (!r.stuck_at && Number.isFinite(fetched) && fetched - Date.parse(r.decided_at) > STUCK_MS) {
+      await env.DB.prepare("UPDATE tg_posts SET stuck_at = ?2 WHERE id = ?1").bind(r.id, channel.fetched_at).run();
+      stuck.push({ ref: `tg-post-stuck:${r.id}`, text: stuckText(r, channel.fetched_at) });
+    }
   }
   await notify(env, stuck, o);
   return { published, stuck: stuck.map((s) => s.ref) };

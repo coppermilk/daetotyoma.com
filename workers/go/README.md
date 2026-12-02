@@ -644,7 +644,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 minion2 публикует его как есть. Сборка текста — `shared/tgpost.mjs` (оформление `STYLE`, выбор фразы и эмодзи, разметка).
 Таблица `tg_posts` — по строке на ролик: `id` (id поста из `/posts.json`), `title`, `text` (пост с разметкой), `links`, `cover`,
 `picks` (выбранные фраза и эмодзи), `status` (`baseline` — был до включения схемы, не собирается; `pending`; `yes`; `no`),
-`reason`, `by`, `created_at`, `decided_at`, `published_at`, `channel_posts`; индекс `tg_posts_status`. Строки не удаляются: это
+`reason`, `by`, `created_at`, `decided_at`, `published_at`, `channel_posts`, `stuck_at` (время снимка канала, в котором согласованного
+поста не нашли); индекс `tg_posts_status`. Строки не удаляются: это
 журнал согласований и память «этот ролик уже был». Таблица `post_reviews` прежней схемы (№404) в боевой базе осталась как архив,
 код её не читает.
 
@@ -652,11 +653,12 @@ minion2 публикует его как есть. Сборка текста —
   новый `id` — пост собран, `pending`, заметка `для-audience-head` (ref `tg-post:<id>`); у ждущего поста сменились название,
   ссылки или обложка — пересобран с теми же `picks`; `id`, чьи ссылки уже есть у другой строки, пропущен (тот же ролик под новым
   id). `checkPublished` сверяет согласованные посты с каналом (`/telegram/feed.json` воркера social): пост канала с одной из
-  ссылок — `published_at` и `channel_posts`; нет его в снимке, снятом позже 6 ч после «да», — заметка `для-audience-head` (ref
-  `tg-post-stuck:<id>`). Сбой чтения любого фида — строка в журнале воркера, база не меняется.
+  ссылок — `published_at` и `channel_posts`; нет его в снимке, снятом позже 6 ч после «да», — `stuck_at` и заметка `для-audience-head` (ref
+  `tg-post-stuck:<id>`); статус `stuck` читается из `stuck_at`, а не из часов. Сбой чтения любого фида — строка в журнале воркера, база не меняется.
 - `GET /api/tg-posts` — `{ drafts: [ждущие: id, title, text, plain, rev, links, cover, status pending, at], decided: [последние 100
   решений: status yes | stuck | published | no, reason, by, at, published_at, posts], counts: { pending, waiting, stuck } }`
-  (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` (`docs/FEEDS.md`).
+  (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и
+  ещё не вышедшие (`published_at IS NULL`), по `decided_at`, до 20 (`docs/FEEDS.md`).
 - `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`); `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
   `404` — такого поста нет среди ждущих; `409` — по нему уже решено либо `rev` при `yes` не совпал с текстом (пост пересобран —

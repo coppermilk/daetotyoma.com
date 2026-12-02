@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
-import { handleTgPosts, tgPostsTick, postsModel, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT } from '../workers/go/src/tgposts.mjs';
+import { handleTgPosts, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -148,7 +148,7 @@ test('«нет» с причиной: пост не выйдет, в публи�
   });
 });
 
-test('вышел или нет, видно на сайте: пост канала с его ссылкой — published; нет его в канале через 6 ч — stuck и заметка согласующему', { skip }, async () => {
+test('вышел или нет, видно на сайте: пост канала с его ссылкой — published; нет его в снимке канала позже 6 ч после «да» — stuck и заметка согласующему', { skip }, async () => {
   const { env, state, tick, go, pages } = await stack();
   await tick(T0);
   state.posts = [NEW, OLD];
@@ -158,24 +158,44 @@ test('вышел или нет, видно на сайте: пост канал�
     await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: draft.rev });
   });
   const approvedAt = Date.parse(env.DB.raw.prepare('SELECT decided_at FROM tg_posts WHERE id = ?').get(NEW.id).decided_at);
-  // снимок канала свежее «да» меньше чем на 6 ч — рано судить
+  const model = async () => withGo(go, async () => (await run('post_drafts', await as(pages, 'admin'))).data);
+  // снимок канала свежее «да» меньше чем на 6 ч — рано судить, сколько бы ни прошло по часам (замечание architect №2, #1960)
   state.channel = { fetched_at: new Date(approvedAt + H).toISOString(), posts: [] };
-  assert.deepEqual((await tick(approvedAt + H)).channel, { published: [], stuck: [] });
+  assert.deepEqual((await tick(approvedAt + STUCK_MS + H)).channel, { published: [], stuck: [] });
+  const early = await model();
+  assert.deepEqual([early.decided[0].status, early.counts.waiting, early.counts.stuck], ['yes', 1, 0], '«да» 7 ч назад, снимок старый — ждёт выхода, не stuck');
   // снимок позже 6 ч, поста нет — заметка, одна на пост
   state.channel = { fetched_at: new Date(approvedAt + STUCK_MS + H).toISOString(), posts: [{ id: 1200, date: '2026-12-03T10:00:00Z', links: [{ href: 'https://tiktok.daetotyoma.com/drugoy' }] }] };
   assert.deepEqual((await tick(approvedAt + STUCK_MS + H)).channel.stuck, [`tg-post-stuck:${NEW.id}`]);
   await tick(approvedAt + STUCK_MS + 2 * H);
   assert.equal(notes(env).filter((n) => n.ref.startsWith('tg-post-stuck:')).length, 1);
-  const model = async () => withGo(go, async () => (await run('post_drafts', await as(pages, 'admin'))).data);
-  assert.equal((await model()).decided[0].status, 'yes', '«да» только что — ждёт выхода');
-  const late = await postsModel(env, approvedAt + STUCK_MS + H);
-  assert.deepEqual([late.decided[0].status, late.counts.stuck, late.counts.waiting], ['stuck', 1, 0], 'через 6 ч без поста в канале — stuck');
+  const late = await model();
+  assert.deepEqual([late.decided[0].status, late.counts.stuck, late.counts.waiting], ['stuck', 1, 0], 'снимок позже 6 ч после «да», поста нет — stuck');
   // пост появился в канале
   state.channel.posts.push({ id: 1201, date: '2026-12-04T17:05:00Z', links: [{ href: NEW.links.youtube, short: true }] });
   assert.deepEqual((await tick(approvedAt + STUCK_MS + 3 * H)).channel.published, [NEW.id]);
   const d = (await model()).decided[0];
   assert.deepEqual([d.status, d.posts, d.published_at], ['published', [1201], '2026-12-04T17:05:00Z']);
   assert.deepEqual((await tick(approvedAt + STUCK_MS + 4 * H)).channel, { published: [], stuck: [] }, 'вышедший больше не сверяется');
+});
+
+test('публичный фид — только согласованное и ещё не вышедшее, от давно согласованных (замечание architect №1, #1960)', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await tick(T0);
+  const at = (ms) => new Date(T0 + ms).toISOString();
+  const ins = env.DB.raw.prepare("INSERT INTO tg_posts (id, title, text, links, status, by, created_at, decided_at) VALUES (?, 't', 'x', ?, 'yes', 'admin', ?, ?)");
+  // собран раньше всех, согласован позже всех; новее него — больше постов, чем держит фид
+  ins.run('late', JSON.stringify({ tiktok: 'https://tiktok.daetotyoma.com/late' }), at(-H), at(2 * H));
+  for (let i = 0; i < FEED_LIMIT; i++) ins.run(`p${i}`, JSON.stringify({ tiktok: `https://tiktok.daetotyoma.com/p${i}` }), at(i * 1000), at(i * 1000));
+  await withGo(go, async () => {
+    const before = (await feed(pages)).body.posts.map((p) => p.id);
+    assert.deepEqual([before.length, before[0], before.includes('late')], [FEED_LIMIT, 'p0', false], 'сначала давно согласованные');
+    // первые два вышли в канал: из фида уходят, очередь доходит до поздно согласованного
+    state.channel = { fetched_at: at(3 * H), posts: [0, 1].map((i) => ({ id: 1300 + i, date: at(H), links: [{ href: `https://tiktok.daetotyoma.com/p${i}` }] })) };
+    assert.deepEqual((await tick(T0 + 3 * H)).channel.published.sort(), ['p0', 'p1']);
+    const after = (await feed(pages)).body.posts.map((p) => p.id);
+    assert.deepEqual([after.includes('p0'), after.includes('p1'), after[0], after.at(-1)], [false, false, 'p2', 'late'], 'вышедшие ушли, поздно согласованный старый пост в фиде');
+  });
 });
 
 test('решённый пост не показывается ждущим, сколько бы решений ни было после него (замечание architect №1 по №404)', { skip }, async () => {
