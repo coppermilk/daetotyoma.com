@@ -279,7 +279,7 @@ const lead = (text, len = 110) => { const l = String(text).split("\n").map((x) =
  *  аватарку — не переходит на агента»). У автора без роли (письмо, сайт) карточки нет — аватарка без ссылки. */
 const avatar = (n, roles, size) => {
   const r = n.role ? (roles || []).find((x) => x.id === n.role) : null, pic = av(lookForAuthor(n, roles), size);
-  return r ? `<a class="av-a" href="${roleHref(r.id)}" title="${esc(r.name)} · карточка роли в «Штате»" aria-label="Карточка роли: ${esc(r.name)}">${pic}</a>` : pic;
+  return r ? `<a class="av-a" href="${roleHref(r.id)}" title="${esc(r.name)} · карточка роли в «Штате»">${pic}<span class="sr-only">${esc(r.name)}: карточка роли</span></a>` : pic;
 };
 // Что делает кнопка перехода: словами действия, а не «→ открыта» (то же, что в окне задачи на доске)
 const STEP_LABELS = { open: "Вернуть в бэклог", doing: "Взять в работу", done: "Готово — на проверку", approved: "Принять", rejected: "Отклонить" };

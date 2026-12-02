@@ -53,4 +53,5 @@ test('шрифты оболочки предзагружаются: те же ф
   }
   assert.ok(HEAD_ASSETS.indexOf('rel="preload"') < HEAD_ASSETS.indexOf('rel="stylesheet"'), 'предзагрузка — до стилей');
   assert.ok(!/^html\{--i-/m.test(ADMIN_CSS_RAW) && !/^td\{transition/m.test(ADMIN_CSS_RAW) && !/^body::before/m.test(ADMIN_CSS_RAW), 'цена отрисовки: значки не в общих переменных, у ячеек нет transition, фон без закреплённого слоя');
+  assert.ok(!/^\.bar[{:.]/m.test(ADMIN_CSS_RAW) && /^\.chart \.bar:hover\{/m.test(ADMIN_CSS_RAW), 'правила столбиков графика привязаны к .chart: голое .bar совпадало с нижней панелью телефона nav.bar и делало её прозрачной');
 });
