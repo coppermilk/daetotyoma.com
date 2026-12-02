@@ -7,14 +7,13 @@ import MediaRow from '../components/MediaRow.astro';
 import Player from '../components/Player.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
+import EventStitch from '../components/EventStitch.astro';
 import { links } from '../lib/data';
 import { videosByTags } from '../lib/feeds';
 
 // Раскладка как у magicbymikaila.com/events: кадры с события, под ними ролики, под ними подпись между двойными линиями.
-// Ролики берутся из фида TikTok по хештегам (src/data/tiktok.json, пишет шаг сборки scripts/fetch-feeds.mjs); пока фида нет — только кадры.
+// Ролики Хеллоуина берутся из фида TikTok по хештегам (src/data/tiktok.json, пишет шаг сборки scripts/fetch-feeds.mjs); пока фида нет — только кадры.
 // Каждая подпись — по одной формуле (решение Тёмы 23.11.2026): повод, площадка и дата, что сделал, что увидели зрители.
-const premiere = videosByTags(['#inosuke', '#иноске', '#иноскэ', '#yeahitsinosuke']);
-const comicCon = videosByTags(['#comiccon', '#viennacomiccon', '#комиккон', '#vieco']);
 const halloween = videosByTags(['#хеллуин', '#хэллоуин', '#halloween']);
 
 // Открывающий коллаж: три кадра и их порядок прислал Тёма (23.11.2026). Подписи называют событие, а не бренд со стенда.
@@ -22,6 +21,15 @@ const collage = [
   { src: 'assets/photos/ev-collage-comiccon.jpg', position: '42% 50%', alt: 'Тёма в образе пирата за стойкой с жёлтым игральным кубиком на Vienna Comic Con', caption: 'Vienna Comic Con — Messe Wien, ноябрь 2026' },
   { src: 'assets/photos/ev-collage-concert.jpg', position: '58% 50%', alt: 'Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал', caption: 'Концерт — Вена, декабрь 2025' },
   { src: 'assets/photos/ev-collage-set.jpg', position: '62% 40%', alt: 'Тёма в образе пирата у монитора на съёмочной площадке', caption: 'На съёмочной площадке — Вена, ноябрь 2026' },
+];
+
+// Склейка событий вместо роликов (слова Тёмы 01.12.2026, #1608: «не видео… как у Микаэллы, это длинная склеенная картинка»; №405).
+// Кадры — из альбома Immich «Сайт 3.0 · утверждено» (data/photos.json); подписи — только названия из слов Тёмы (№318).
+const stitch = [
+  { src: 'assets/photos/ev-team.jpg', alt: 'Тёма с командой фильма «Yeah, It’s Inosuke» на премьере', caption: 'Премьера «Yeah, It’s Inosuke»' },
+  { src: 'assets/photos/ev-followers.jpg', alt: 'Тёма на Vienna Comic Con 2025 с другими участниками', caption: 'Comic Con 2025' },
+  { src: 'assets/photos/ev-comiccon-2026-stand.jpg', position: '30% 40%', alt: 'Тёма в образе пирата на Vienna Comic Con 2026', caption: 'Comic Con 2026' },
+  { src: 'assets/photos/ev-collage-concert.jpg', alt: 'Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал', caption: 'Харизматичный зритель на концерте Андре Рьё' },
 ];
 
 // Три события одним рядом: кадр и подпись под ним
@@ -60,11 +68,12 @@ const cards = [
     ))}
   </section>
 
+  <EventStitch frames={stitch} label="Склейка кадров: премьера, Comic Con 2025 и 2026, концерт" />
+
   <section class="block">
     <PhotoGrid cols={1}>
       <PhotoSlot zoom="events-premiere" ratio="4/3" src="assets/photos/ev-team.jpg" label="Тёма с командой фильма" immich={5} sizes="(max-width: 700px) 100vw, 520px" />
     </PhotoGrid>
-    {premiere.length > 0 && <MediaRow>{premiere.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
     <Caption title="Премьера «Yeah, It’s Inosuke» — Funkhaus Wien, 19 декабря 2025">
       Вечер, когда я увидел себя на большом экране! Зимний вечер в Funkhaus: показ короткого метра, где я сыграл главную роль, и вечеринка на два этажа. В зале сидела сотня человек, и я видел их лица, пока шёл фильм, — это совсем не то же самое, что выложить ролик.
     </Caption>
@@ -79,7 +88,6 @@ const cards = [
       <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-photozone.jpg" alt="Тёма на фестивале в компании косплееров" label="Тёма на сцене или у фотозоны" immich={10} />
       <PhotoSlot zoom="events-comiccon" ratio="4/3" src="assets/photos/ev-comiccon-2026-stand.jpg" position="30% 40%" alt="Тёма в образе пирата на Vienna Comic Con 2026" label="Тёма на Vienna Comic Con 2026" immich={10} />
     </PhotoGrid>
-    {comicCon.length > 0 && <MediaRow>{comicCon.map((v) => <Player src={`${v.embed}?rel=0`} title={`TikTok: ${v.title}`} />)}</MediaRow>}
     <Caption title="Vienna Comic Con — Messe Wien, 2024, 2025 и 2026">
       Три года подряд на главном фестивале поп-культуры Австрии! В 2024-м пришёл в образе Иноскэ и снял «Inosuke IRL» для YouTube. В 2025-м собрал сто лучших кадров для «{links.telegram_name}» — читатели канала пришли на фестиваль и попали в фотоотчёт. В 2026-м, на десятом Comic Con, был пиратом — и в тот же день оказался на съёмочной площадке.
     </Caption>

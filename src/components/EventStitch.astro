@@ -1,0 +1,76 @@
+---
+import PhotoSlot from './PhotoSlot.astro';
+import { resolveAsset } from '../lib/images';
+/**
+ * Склейка кадров событий (№405): кадры встык, без зазоров и без обрезки — одна длинная картинка из нескольких файлов.
+ * Приём как у magicbymikaila.com/events: ряды кадров одной высоты, ширина каждого — по его пропорции (justified grid).
+ * На телефоне (≤600) кадры идут столбиком на всю ширину — длинная вертикальная склейка без горизонтальной прокрутки.
+ * Подпись — плашка в углу кадра; alt обязателен. Нет кадра события — нет куска склейки.
+ */
+interface Frame { src: string; alt: string; caption: string; position?: string }
+interface Props { frames: Frame[]; label: string; zoom?: string }
+const { frames, label, zoom = 'events-stitch' } = Astro.props;
+const items = frames.map((f) => {
+  const img = resolveAsset(f.src);
+  return { ...f, ratio: img.width / img.height };
+});
+---
+<section class="stitch" aria-label={label}>
+  {items.map((f) => (
+    <figure style={`--r: ${f.ratio.toFixed(4)}`}>
+      <PhotoSlot zoom={zoom} src={f.src} alt={f.alt} label={f.alt} position={f.position} sizes="(max-width: 600px) 100vw, 600px" />
+      <figcaption>{f.caption}</figcaption>
+    </figure>
+  ))}
+</section>
+
+<style>
+  .stitch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    margin: 0 0 64px;
+  }
+  .stitch figure {
+    position: relative;
+    margin: 0;
+    min-width: 0;
+    flex: var(--r) 1 calc(var(--r) * 360px);
+  }
+  .stitch figure > :global(.photo) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--r);
+    padding: 0;
+    border: 0;
+  }
+  .stitch figure :global(.photo-img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .stitch figcaption {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    max-width: calc(100% - 24px);
+    padding: 6px 10px;
+    background: var(--ink);
+    color: var(--cream);
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.35;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  @media (max-width: 600px) {
+    .stitch { margin-bottom: 48px; }
+    .stitch figure { flex: 1 1 100%; }
+    .stitch figcaption { left: 8px; bottom: 8px; font-size: 11px; }
+  }
+</style>
