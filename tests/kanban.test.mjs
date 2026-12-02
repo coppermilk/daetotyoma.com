@@ -143,9 +143,9 @@ test('рендер: заголовок и подробности раздель�
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
   assert.ok(html.includes('data-who="marketer"') && html.includes('class="av xs"'), 'чипы исполнителей с аватаркой отдела');
-  assert.ok(/<summary class="tc kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*"><span class="av xs"[^>]*>[^<]*<\/span><span class="tc-n">маркетолог<\/span><\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
+  assert.ok(/<summary class="tc kb-chip"[^>]*title="Кому: маркетолог \(агент[^"]*"[^>]*><span class="av xs"[^>]*>[^<]*<\/span><span class="tc-n">маркетолог<\/span><\/summary>/.test(html) && !html.includes('class="k"') && html.includes('>кому?</summary>'), 'адресат на каждой карточке: тег с цветом, только имя (кто делает — в подсказке)');
   assert.ok(html.includes('class="av xs" style="--c:#8b949e"'), 'роль без отдела — нейтральная плитка (цвета по отделам — в tests/tchip.test.mjs)');
-  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" data-role="director" href="/admin/team/staff/director/" draggable="false" title="директор · карточка роли в «Штате»"><span class="av xs"') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
+  assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" data-role="director" href="/admin/team/staff/director/" draggable="false" title="директор · карточка роли в «Штате»" style="--dc:') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
   assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
@@ -570,7 +570,7 @@ test('загрузка агентов: бэклог + в процессе на �
   assert.deepEqual(kanban(tasks, { now: NOW, roles: ROLES2, who: 'director' }).load, k.load, 'фильтр по исполнителю — тоже');
   const html = kanbanInner({ k, roles: ROLES2 });
   const row = html.match(/<div class="kb-load".*?<\/div>/s)?.[0] || '';
-  assert.ok(row.includes('data-who="marketer"') && row.includes('style="--p:100%"') && row.includes('style="--p:33%"'), 'полоска — доля от самого загруженного');
+  assert.ok(row.includes('data-who="marketer"') && row.includes('style="--p:100%;--dc:') && row.includes('style="--p:33%;--dc:'), 'полоска — доля от самого загруженного; --dc — цвет отдела для подсветки чипа');
   assert.ok(row.includes('title="маркетолог: в бэклоге 2 · в процессе 1 · на ревью 1.'), 'подсказка — разбивка по колонкам');
   assert.ok(row.includes('свободны: ресёрчер') && !row.includes('Тёма') && !row.includes('ушедший'), 'свободные списком; Тёмы и уволенных в строке нет');
   assert.ok(row.includes('href="/admin/team/board/?who=marketer&amp;scope=all"') || row.includes('href="/admin/team/board/?who=marketer"'), 'нажатие — только его задачи');

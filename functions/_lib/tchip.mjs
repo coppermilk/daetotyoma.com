@@ -11,6 +11,7 @@
 //  · буквы — кириллица, две (на xs одна) из имени роли; зелёный, красный и розовый в палитре людей не участвуют:
 //    зелёный — «на связи», красный — неизвестная роль и всё, что «горит», розовый — акцент админки.
 import { esc } from "./html.mjs";
+import { roleHref } from "./nav.mjs";
 import { isLive } from "../../shared/org.mjs";
 
 /** Цвет отдела по id отдела (отделы живут в базе, `team_depts`; список в коде — только цвета для известных id). */
@@ -77,12 +78,18 @@ export function av(l, size = "md") {
   return `<span class="${cls}" style="--c:${l.color}" aria-hidden="true">${esc(g)}</span>`;
 }
 
-/** Чип «аватарка + имя»: нейтральная рамка, цвет — только у кружка. tag — span, a или summary; attrs — готовая строка атрибутов (уже экранированная).
+/** Чип «аватарка + имя»: нейтральная рамка, цвет — только у кружка; под курсором рамка чипа — цвет отдела роли (--dc, как у узла
+ *  «Штата»), а не акцент админки: акцент — для действий, цвет человека — его отдел. tag — span, a или summary; attrs — готовая строка атрибутов (уже экранированная).
  *  Один и тот же блок везде, где названа роль; нажатие открывает быстрый просмотр роли (скрипт оболочки), без скрипта ссылка ведёт на её страницу. */
-export function chip(l, label, { tag = "span", size = "xs", cls = "", attrs = "" } = {}) {
+export function chip(l, label, { tag = "", size = "xs", cls = "", attrs = "" } = {}) {
   // data-role — id роли: по нему чип открывает быстрый просмотр роли (public/admin/assets/admin.js); у гостя и «призрака» его нет
-  const role = l.id && !l.ghost && /^[a-z][a-z0-9_-]{1,31}$/.test(l.id) ? ` data-role="${l.id}"` : "";
-  return `<${tag} class="tc${size === "md" ? " md" : ""}${cls ? ` ${cls}` : ""}"${role}${attrs}>${av(l, size)}<span class="tc-n">${esc(label)}</span>${l.live ? '<span class="sr-only"> (на связи)</span>' : ""}</${tag}>`;
+  const known = !!(l.id && !l.ghost && /^[a-z][a-z0-9_-]{1,31}$/.test(l.id));
+  const role = known ? ` data-role="${l.id}"` : "";
+  // Одна реализация на все страницы (замечание Тёмы 02.12.2026: «чипы какие-то разные, а во „Времени“ вообще не кликабельны»): роль из
+  // «Штата» — ссылка на её карточку, если вызывающий не задал свой тег (summary у смены исполнителя) и свой адрес; гость — текстом
+  if (!tag) tag = known ? "a" : "span";
+  if (tag === "a" && known && !/\shref=/.test(attrs)) attrs = ` href="${roleHref(l.id)}"${attrs}`;
+  return `<${tag} class="tc${size === "md" ? " md" : ""}${cls ? ` ${cls}` : ""}"${role}${attrs} style="--dc:${esc(l.color || NEUTRAL)}">${av(l, size)}<span class="tc-n">${esc(label)}</span>${l.live ? '<span class="sr-only"> (на связи)</span>' : ""}</${tag}>`;
 }
 
 /** Look по записи автора: роль из списка, человек без роли — админ, иначе гость; id роли, которой в «Штате» нет, — призрак. */

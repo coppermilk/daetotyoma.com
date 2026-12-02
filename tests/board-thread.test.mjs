@@ -72,14 +72,14 @@ test('«Ход треда»: от четырёх сообщений, строк�
 
 test('шапка: первая строка — кто и когда, вторая — факты (кому, срок, возвраты, теги, сделал, решил); счёт без значения — 0', () => {
   const html = boardHtml({ thread: { note: { ...ROOT, score: undefined, returns: 2, tags: ['seo'], done_by: 'маркетолог', approved_by: 'директор' }, replies: [] }, roles: ROLES, today: '2026-11-23' });
-  assert.ok(html.includes('<span class="muted note-facts">кому → маркетолог · срок 2026-11-30 · <span class="down">возвратов 2</span> · <span class="chip">#seo</span> · сделал маркетолог · решил директор</span>'), 'факты — отдельной строкой');
+  assert.ok(/<span class="muted note-facts">кому → <a class="tc" data-role="marketer" href="\/admin\/team\/staff\/marketer\/"[^>]*>.*?<span class="tc-n">маркетолог<\/span><\/a> · срок 2026-11-30 · <span class="down">возвратов 2<\/span> · <span class="chip">#seo<\/span> · сделал маркетолог · решил директор<\/span>/.test(html), 'факты — отдельной строкой');
   assert.ok(html.includes('<b class="score">0</b>') && !html.includes('undefined'), 'нет счёта — нуль, а не «undefined»');
   assert.ok(html.includes('<div class="thread">') && html.includes('<div class="note-foot">'), 'колонка треда и подвал карточки с голосами');
 });
 
 // ---- объём треда и упоминания (просьба Тёмы 26.11.2026): «@id» — чип с аватаркой, подсказка по «@», рельса и дни ----
 const MN = '/admin/dashboard';
-const chip = (id, name, letter, color) => `<a class="tc" data-role="${id}" href="/admin/team/staff/${id}/" title="@${id} · карточка роли в «Штате»"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
+const chip = (id, name, letter, color) => `<a class="tc" data-role="${id}" href="/admin/team/staff/${id}/" title="@${id} · карточка роли в «Штате»" style="--dc:${color}"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
 
 test('«@id» известной роли — чип «аватарка + имя»; неизвестный id, адрес почты и текст без справочника — как раньше', () => {
   const out = linkify('позови @marketer, @Director и @ghost; пиши a@marketer.com', MN, null, ROLES);

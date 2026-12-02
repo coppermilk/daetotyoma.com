@@ -61,7 +61,7 @@ test('разметка аватарки: размеры, одна буква н�
   assert.ok(av(look(agent({ state: 'fired' }), NOW)).includes('class="av md fired"'));
   assert.ok(av(ghostLook()).includes('class="av md ghost"') && av(ghostLook()).includes('>?</span>'), 'неизвестная роль — «?»');
   const evil = chip(look(agent({ name: '<img src=x onerror=1>' }), NOW), '<img src=x onerror=1>', { tag: 'a', attrs: ' href="/x"' });
-  assert.ok(!evil.includes('<img') && evil.includes('&lt;img src=x onerror=1&gt;') && evil.startsWith('<a class="tc" href="/x">'), 'имя — только текстом');
+  assert.ok(!evil.includes('<img') && evil.includes('&lt;img src=x onerror=1&gt;') && evil.startsWith('<a class="tc" href="/x" style="--dc:'), 'имя — только текстом');
 });
 
 test('«на связи»: только агент с токеном и входом за последние пять минут; чип говорит об этом читалке', () => {
@@ -93,8 +93,10 @@ test('стили: аватарка — круг трёх размеров; ст�
 test('чип роли несёт её id для быстрого просмотра; гость и «призрак» — без него; скрипт оболочки открывает панель и возвращает фокус', async () => {
   const { readFileSync } = await import('node:fs');
   const r = { id: 'site-lead', name: 'Руководитель сайта', kind: 'lead', state: 'active', dept: 'site' };
-  assert.ok(chip(look(r, NOW), r.name).startsWith('<span class="tc" data-role="site-lead">'));
-  assert.ok(chip(look(r, NOW), r.name, { tag: 'a', attrs: ' href="/admin/team/staff/site-lead/"' }).startsWith('<a class="tc" data-role="site-lead" href="/admin/team/staff/site-lead/">'), 'без скрипта чип-ссылка ведёт на страницу роли');
+  assert.ok(chip(look(r, NOW), r.name).startsWith('<a class="tc" data-role="site-lead" href="/admin/team/staff/site-lead/" style="--dc:#2fd0ff">'), 'чип роли — всегда ссылка на её карточку и несёт цвет отдела (--dc): им он подсвечивается под курсором, как узел «Штата»');
+  assert.ok(chip(look(r, NOW), r.name, { tag: 'summary' }).startsWith('<summary class="tc" data-role="site-lead" style='), 'свой тег вызывающего (смена исполнителя) остаётся как задан');
+  assert.ok(chip(guestLook('письмо'), 'письмо').startsWith('<span class="tc" style='), 'гость без роли — текстом, ссылаться некуда');
+  assert.ok(chip(look(r, NOW), r.name, { tag: 'a', attrs: ' href="/admin/team/staff/site-lead/"' }).startsWith('<a class="tc" data-role="site-lead" href="/admin/team/staff/site-lead/" style="--dc:'), 'без скрипта чип-ссылка ведёт на страницу роли');
   assert.ok(!chip(guestLook('Гость'), 'Гость').includes('data-role') && !chip(ghostLook(), 'нет такой').includes('data-role'));
   assert.ok(!chip({ ...look(r, NOW), id: '"><b>' }, 'x').includes('data-role'), 'в атрибут попадает только настоящий id роли');
   const js = readFileSync(new URL('../public/admin/assets/admin.js', import.meta.url), 'utf8');
