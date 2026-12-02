@@ -29,7 +29,7 @@ import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
-import { handlePostReviews } from "./postreview.mjs";
+import { handleTgPosts, tgPostsTick } from "./tgposts.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
@@ -785,8 +785,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
-  // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
-  if (parts[1] === "post-reviews" && parts.length === 2) return handlePostReviews(request, env);
+  // Автопост канала (№421): GET /api/tg-posts (посты со статусом; ?feed=1 — согласованные), POST /api/tg-posts (решение) — tgposts.mjs
+  if (parts[1] === "tg-posts" && parts.length === 2) return handleTgPosts(request, env, url);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
   if (parts[1] === "team") return handleTeam(request, env, url, parts);
   // Вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт под паролем) — oauth.mjs
@@ -934,6 +934,8 @@ export default {
       await ensureSchema(env);
       // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
       await sweep(env).catch(logError("крон: будильник"));
+      // каждый обход: фид готовых постов сайта → новый пост ждёт «да»; согласованные сверяются с каналом (tgposts.mjs)
+      await tgPostsTick(env);
       const at = new Date(event.scheduledTime ?? Date.now());
       // раз в час (первый запуск часа): посты канала с 0 реакций через 24 ч → заметка для-audience-head (tgreact.mjs)
       if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);

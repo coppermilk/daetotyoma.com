@@ -1,0 +1,215 @@
+// Автопост канала без пинг-понга (№421): готовый пост собирает сайт (shared/tgpost.mjs), ждёт «да» audience-head или Тёмы
+// (workers/go/src/tgposts.mjs), юзербот minion2 читает согласованное из публичного /post-approvals.json. Запуск: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
+import { handleTgPosts, tgPostsTick, postsModel, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT } from '../workers/go/src/tgposts.mjs';
+
+const sqlite = await import('node:sqlite').catch(() => null);
+const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
+const { migratedEnv } = sqlite ? await import('./setup/d1.mjs') : {};
+
+const H = 3_600_000, T0 = Date.parse('2026-12-03T16:30:00Z');
+const OLD = { id: 'old1111', title: 'Старый ролик', cover: null, links: { tiktok: 'https://tiktok.daetotyoma.com/staryy' } };
+const NEW = { id: 'n23x885', title: 'Кот & <пылесос>', cover: 'https://i.ytimg.com/vi/abc/hqdefault.jpg', links: { tiktok: 'https://tiktok.daetotyoma.com/kot', youtube: 'https://youtube.daetotyoma.com/kot' } };
+const first = () => 0; // «случайность» тестов: всегда первый из свободных
+
+/** Воркер go понарошку: фид постов сайта и фид канала — из переменных теста. */
+async function stack() {
+  const env = await migratedEnv();
+  const state = { posts: [OLD], channel: { fetched_at: new Date(T0).toISOString(), posts: [] }, postsStatus: 200 };
+  const fetchFn = async (url) => (String(url).endsWith('/posts.json')
+    ? new Response(JSON.stringify({ posts: state.posts }), { status: state.postsStatus })
+    : new Response(JSON.stringify(state.channel)));
+  const tick = (now) => tgPostsTick(env, { fetchFn, now, rng: first });
+  const go = async (req) => {
+    const url = new URL(req.url);
+    return url.pathname === '/api/tg-posts' ? handleTgPosts(req, env, url) : new Response('{"error":"not found"}', { status: 404 });
+  };
+  const pages = { DASHBOARD_PASSWORD: 'p'.repeat(24), GO_URL: 'https://go.test', ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
+  return { env, state, tick, go, pages };
+}
+
+async function withGo(go, fn) {
+  const real = globalThis.fetch;
+  globalThis.fetch = (input, init) => go(new Request(input, init));
+  try { return await fn(); } finally { globalThis.fetch = real; }
+}
+const as = async (pages, role) => {
+  const { context } = await import('../functions/_lib/commands.mjs');
+  return context(pages, new Request('https://daetotyoma.com/mcp'), { actor: 'mcp', role: { id: role, name: role, kind: role === 'admin' ? 'owner' : 'lead' } });
+};
+const run = async (...a) => (await import('../functions/_lib/commands.mjs')).run(...a);
+const feed = async (pages) => {
+  const { onRequestGet } = await import('../functions/post-approvals.json.js');
+  const r = await onRequestGet({ request: new Request('https://daetotyoma.com/post-approvals.json'), env: pages });
+  return { status: r.status, cache: r.headers.get('cache-control'), body: await r.json() };
+};
+const notes = (env) => env.DB.raw.prepare("SELECT text, tags, ref FROM board_notes WHERE ref LIKE 'tg-post%' ORDER BY id").all();
+
+test('сборка: строка автора с фразой, название, сетка только из вышедших сетей, строка под сеткой; спецзнаки не ломают разметку', () => {
+  const picks = drawPicks([], first);
+  const text = composePost(NEW, picks);
+  const lines = text.split('\n');
+  assert.equal(lines[0], `${STYLE.author} ${STYLE.announce[0]} <tg-emoji emoji-id="${STYLE.love[0].id}">${STYLE.love[0].fallback}</tg-emoji>`);
+  assert.ok(lines[2].includes('Кот &amp; &lt;пылесос&gt;'), 'название экранировано');
+  assert.equal(lines[4], `<tg-emoji emoji-id="${STYLE.platform.tiktok.id}">${STYLE.platform.tiktok.fallback}</tg-emoji> <a href="${NEW.links.tiktok}">Посмотреть</a>${STYLE.separator}`
+    + `<tg-emoji emoji-id="${STYLE.platform.youtube.id}">${STYLE.platform.youtube.fallback}</tg-emoji> <a href="${NEW.links.youtube}">Посмотреть</a>`);
+  assert.ok(!text.includes('instagram') && !text.includes('pinterest'), 'сети, где ролик не вышел, в сетке нет');
+  assert.ok(text.endsWith(`<a href="${STYLE.footer.url}">${STYLE.footer.label}</a>`));
+  assert.ok(plainOf(text).includes('Кот & <пылесос>') && !plainOf(text).includes('tg-emoji'), 'plain — текст глазами читателя');
+  assert.equal(composePost(NEW, picks), text, 'те же данные и выборы — тот же текст');
+  assert.notEqual(revOf(text), revOf(`${text} `));
+});
+
+test('фраза не повторяется, пока не вышли остальные; эмодзи не повторяет предыдущий пост', () => {
+  const history = [];
+  for (let i = 0; i < STYLE.announce.length; i++) history.unshift(drawPicks(history, Math.random));
+  assert.equal(new Set(history.map((p) => p.announce)).size, STYLE.announce.length, 'за круг — каждая фраза по разу');
+  const next = drawPicks(history, Math.random);
+  assert.notEqual(next.announce, history[0].announce, 'новый круг не начинается с последней фразы прошлого');
+  for (let i = 1; i < history.length; i++) for (const k of ['love', 'lead', 'arrow']) assert.notEqual(history[i - 1][k].id, history[i][k].id, `${k} два поста подряд`);
+});
+
+test('пост фида: только https-ссылки известных сетей; без ссылок или с чужим id — не пост', () => {
+  assert.deepEqual(feedPost({ ...NEW, links: { ...NEW.links, vk: 'https://vk.com/x', instagram: 'http://insecure' }, cover: 'javascript:1' }), { ...NEW, cover: null });
+  assert.equal(feedPost({ ...NEW, links: {} }), null);
+  assert.equal(feedPost({ ...NEW, id: '../x' }), null);
+});
+
+test('первый обход — baseline: бекфил не собирается и в фид не идёт; новый ролик — пост ждёт решения, согласующему заметка', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  assert.equal((await tick(T0)).sync.baseline, 1);
+  await withGo(go, async () => {
+    assert.deepEqual((await run('post_drafts', await as(pages, 'audience-head'))).data.counts, { pending: 0, waiting: 0, stuck: 0 });
+    assert.equal((await run('post_approve', await as(pages, 'admin'), { id: OLD.id, verdict: 'yes', rev: revOf('') })).ok, false, 'baseline согласовать нельзя');
+    state.posts = [NEW, OLD];
+    assert.deepEqual((await tick(T0 + H)).sync.created, [NEW.id]);
+    assert.deepEqual((await tick(T0 + 2 * H)).sync, { baseline: 0, created: [], updated: [] }, 'повторный обход ничего не плодит');
+    const d = (await run('post_drafts', await as(pages, 'audience-head'))).data;
+    assert.equal(d.drafts.length, 1);
+    assert.equal(d.drafts[0].status, 'pending');
+    assert.equal(d.drafts[0].rev, revOf(d.drafts[0].text));
+    assert.deepEqual((await feed(pages)).body.posts, [], 'ждущий пост в публичный фид не попадает');
+  });
+  const n = notes(env);
+  assert.equal(n.length, 1, 'одна заметка на пост');
+  assert.ok(n[0].tags.includes('для-audience-head') && n[0].text.includes(NEW.id) && n[0].ref === `tg-post:${NEW.id}`);
+});
+
+test('решение: только audience-head и Тёма, «да» — на прочитанный текст (rev), одно и окончательное; фид отдаёт пост целиком', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const [draft] = (await run('post_drafts', await as(pages, 'admin'))).data.drafts;
+    assert.ok(POST_APPROVERS.includes('audience-head'));
+    assert.match((await run('post_approve', await as(pages, 'site-lead'), { id: NEW.id, verdict: 'yes', rev: draft.rev })).error, /только admin или audience-head/);
+    assert.match((await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'no' })).error, /reason/);
+    assert.match((await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes' })).error, /rev/);
+    assert.match((await run('post_approve', await as(pages, 'audience-head'), { id: 'nope', verdict: 'yes', rev: draft.rev })).error, /нет среди ждущих/);
+    // сеть вышла позже, до решения: пост пересобран с теми же фразой и эмодзи, старый rev больше не годится
+    state.posts = [{ ...NEW, links: { ...NEW.links, instagram: 'https://instagram.daetotyoma.com/kot' } }, OLD];
+    assert.deepEqual((await tick(T0 + 2 * H)).sync.updated, [NEW.id]);
+    assert.match((await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: draft.rev })).error, /изменился/);
+    const [fresh] = (await run('post_drafts', await as(pages, 'audience-head'))).data.drafts;
+    assert.ok(fresh.text.includes('instagram.daetotyoma.com/kot'));
+    assert.equal(fresh.text.split('\n')[0], draft.text.split('\n')[0], 'фраза и эмодзи первой строки те же');
+    const yes = await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: fresh.rev });
+    assert.equal(yes.ok, true, yes.error);
+    assert.match((await run('post_approve', await as(pages, 'admin'), { id: NEW.id, verdict: 'no', reason: 'передумал' })).error, /уже решено: yes/);
+    // после «да» пост заморожен: новая сеть его не меняет (её допишет движок grid юзербота)
+    state.posts = [{ ...NEW, links: { ...NEW.links, instagram: 'https://instagram.daetotyoma.com/kot', pinterest: 'https://pinterest.daetotyoma.com/kot' } }, OLD];
+    assert.deepEqual((await tick(T0 + 3 * H)).sync.updated, []);
+    const f = await feed(pages);
+    assert.equal(f.status, 200);
+    assert.equal(f.body.version, 2);
+    assert.deepEqual(Object.keys(f.body.posts[0]).sort(), ['approved_at', 'cover', 'id', 'links', 'text', 'title']);
+    assert.equal(f.body.posts[0].text, fresh.text, 'в фиде ровно согласованный текст');
+    assert.equal(f.body.posts[0].cover, NEW.cover);
+    assert.ok(!JSON.stringify(f.body).includes('audience-head'), 'кто решил — не публично');
+  });
+});
+
+test('«нет» с причиной: пост не выйдет, в публичном фиде ни его, ни причины', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const no = await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'no', reason: 'название с опечаткой' });
+    assert.equal(no.ok, true, no.error);
+    const d = (await run('post_drafts', await as(pages, 'admin'))).data;
+    assert.deepEqual([d.drafts.length, d.decided[0].status, d.decided[0].reason], [0, 'no', 'название с опечаткой']);
+    const f = await feed(pages);
+    assert.deepEqual(f.body.posts, []);
+    assert.ok(!JSON.stringify(f.body).includes('опечаткой'));
+  });
+});
+
+test('вышел или нет, видно на сайте: пост канала с его ссылкой — published; нет его в канале через 6 ч — stuck и заметка согласующему', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const [draft] = (await run('post_drafts', await as(pages, 'admin'))).data.drafts;
+    await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: draft.rev });
+  });
+  const approvedAt = Date.parse(env.DB.raw.prepare('SELECT decided_at FROM tg_posts WHERE id = ?').get(NEW.id).decided_at);
+  // снимок канала свежее «да» меньше чем на 6 ч — рано судить
+  state.channel = { fetched_at: new Date(approvedAt + H).toISOString(), posts: [] };
+  assert.deepEqual((await tick(approvedAt + H)).channel, { published: [], stuck: [] });
+  // снимок позже 6 ч, поста нет — заметка, одна на пост
+  state.channel = { fetched_at: new Date(approvedAt + STUCK_MS + H).toISOString(), posts: [{ id: 1200, date: '2026-12-03T10:00:00Z', links: [{ href: 'https://tiktok.daetotyoma.com/drugoy' }] }] };
+  assert.deepEqual((await tick(approvedAt + STUCK_MS + H)).channel.stuck, [`tg-post-stuck:${NEW.id}`]);
+  await tick(approvedAt + STUCK_MS + 2 * H);
+  assert.equal(notes(env).filter((n) => n.ref.startsWith('tg-post-stuck:')).length, 1);
+  const model = async () => withGo(go, async () => (await run('post_drafts', await as(pages, 'admin'))).data);
+  assert.equal((await model()).decided[0].status, 'yes', '«да» только что — ждёт выхода');
+  const late = await postsModel(env, approvedAt + STUCK_MS + H);
+  assert.deepEqual([late.decided[0].status, late.counts.stuck, late.counts.waiting], ['stuck', 1, 0], 'через 6 ч без поста в канале — stuck');
+  // пост появился в канале
+  state.channel.posts.push({ id: 1201, date: '2026-12-04T17:05:00Z', links: [{ href: NEW.links.youtube, short: true }] });
+  assert.deepEqual((await tick(approvedAt + STUCK_MS + 3 * H)).channel.published, [NEW.id]);
+  const d = (await model()).decided[0];
+  assert.deepEqual([d.status, d.posts, d.published_at], ['published', [1201], '2026-12-04T17:05:00Z']);
+  assert.deepEqual((await tick(approvedAt + STUCK_MS + 4 * H)).channel, { published: [], stuck: [] }, 'вышедший больше не сверяется');
+});
+
+test('решённый пост не показывается ждущим, сколько бы решений ни было после него (замечание architect №1 по №404)', { skip }, async () => {
+  const { env, tick, go, pages } = await stack();
+  await tick(T0);
+  const ins = env.DB.raw.prepare("INSERT INTO tg_posts (id, title, text, links, status, by, created_at, decided_at) VALUES (?, 't', 'x', '{}', 'yes', 'admin', ?, ?)");
+  for (let i = 0; i <= DECIDED_LIMIT + 5; i++) { const at = new Date(T0 + i * 1000).toISOString(); ins.run(`p${i}`, at, at); }
+  await withGo(go, async () => {
+    const d = (await run('post_drafts', await as(pages, 'admin'))).data;
+    assert.equal(d.decided.length, DECIDED_LIMIT);
+    assert.deepEqual([d.drafts.length, d.counts.pending], [0, 0], 'старое решение не всплывает как pending');
+    assert.match((await run('post_approve', await as(pages, 'admin'), { id: 'p0', verdict: 'no', reason: 'x' })).error, /уже решено/);
+  });
+});
+
+test('тот же ролик под новым id не даёт второго поста; фид сайта недоступен — обход молчит и ничего не портит', { skip }, async () => {
+  const { env, state, tick } = await stack();
+  await tick(T0);
+  state.posts = [{ ...OLD, id: 'renamed1' }, OLD];
+  assert.deepEqual((await tick(T0 + H)).sync.created, []);
+  const logged = [], orig = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    state.postsStatus = 502;
+    assert.equal((await tick(T0 + 2 * H)).sync, null);
+  } finally { console.error = orig; }
+  assert.ok(logged.some((l) => l.includes('автопост: фид постов: фид постов: ответ 502')));
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM tg_posts').get().n, 1);
+});
+
+test('воркер не ответил: фид отвечает 503, а не пустым списком — юзербот ждёт', async () => {
+  const { onRequestGet } = await import('../functions/post-approvals.json.js');
+  const pages = { DASHBOARD_PASSWORD: 'p'.repeat(24), GO_URL: 'https://go.test' };
+  const r = await withGo(async () => new Response('down', { status: 502 }), () => onRequestGet({ request: new Request('https://daetotyoma.com/post-approvals.json'), env: pages }));
+  assert.equal(r.status, 503);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+});

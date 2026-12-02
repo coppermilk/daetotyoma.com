@@ -62,7 +62,7 @@ const FORMS = [
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
   // время — «ближайший слот», «сегодня в 17:00» или своё «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене (publishAt); подпись — общая и своя для сети
   { path: "/autopost", name: "autopost_add", back: href("publish.queue"), input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: publishAt(f), caption: f?.get("caption"), captions: ownCaptions(f) }) },
-  { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), reason: f?.get("reason") || undefined }) },
+  { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), rev: f?.get("rev") || undefined, reason: f?.get("reason") || undefined }) },
   { path: "/autopost/cancel", name: "autopost_cancel", back: href("publish.queue"), input: (f) => ({ id: f?.get("id") }) },
   { path: "/pages", name: "site_page", back: href("system.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },

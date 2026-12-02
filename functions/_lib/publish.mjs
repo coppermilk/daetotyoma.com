@@ -94,19 +94,13 @@ export function publications({ autopost = null, drafts = null, autocomment = nul
     else if (x.status === "cancelled") rows.push({ ...base, status: "closed", note: "снято из очереди", at: x.updated_at || x.at });
     else rows.push({ ...base, status: "queued", note: x.status === "copying" ? "файл копируется в хранилище" : autopost.publishing === false ? "файл в хранилище; публикация в сеть по графику ещё не включена" : "", actions: [["cancel", x.id]] });
   }
-  for (const d of drafts?.drafts || []) {
-    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || drafts.received_at || null, text: d.text || "" };
-    if (d.status === "pending") rows.push({ ...base, status: "approval", note: "черновик юзербота: опубликуется ровно этот текст", actions: [["approve", d.id]] });
+  // посты канала о новых роликах: ждущие решения и последние решения (команда post_drafts); показываем текст глазами читателя
+  for (const d of [...(drafts?.drafts || []), ...(drafts?.decided || [])]) {
+    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || null, text: d.plain || "" };
+    if (d.status === "pending") rows.push({ ...base, status: "approval", note: "пост собран сайтом: юзербот опубликует ровно этот текст", actions: [["approve", d.id, d.rev]] });
     else if (d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
-    else if (d.status === "published") rows.push({ ...base, status: "published", note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "" });
-    else if (d.status === "no") rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
-  }
-  // решения по черновикам, которых в файле юзербота уже нет (те, что есть, — строкой выше)
-  const listed = new Set((drafts?.drafts || []).map((d) => d.id));
-  for (const d of (drafts?.decided || []).filter((x) => !listed.has(x.id))) {
-    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || null, text: d.text || "" };
-    if (d.status === "published") rows.push({ ...base, status: "published", note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал" });
-    else if (d.verdict === "yes" || d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
+    else if (d.status === "stuck") rows.push({ ...base, status: "error", note: `согласован${d.by ? ` (${d.by})` : ""}, но в канале его нет: проверить юзербота` });
+    else if (d.status === "published") rows.push({ ...base, status: "published", at: d.published_at || d.at, note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал" });
     else rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
   }
   for (const [net, a] of Object.entries(autocomment?.networks || {})) {
@@ -150,11 +144,11 @@ export function weekModel(rows, { now = Date.now(), from = "" } = {}) {
 const nets = (ids = []) => ids.map(networkName).map(esc).join(", ");
 const post = (action, inner, cls = "") => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 function actionsHtml(r, { connections = {} } = {}) {
-  return (r.actions || []).map(([kind, arg]) => {
+  return (r.actions || []).map(([kind, arg, rev]) => {
     if (kind === "cancel") return post("/admin/autopost/cancel", `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost">Снять</button>`);
     if (kind === "retry") return `<a class="btn ghost" href="#new" title="Файл нужно выбрать заново: доступ к Диску выдаётся на час и не хранится">Повторить</a>`;
     if (kind === "connect") return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("system.connections"))}">Подключить</a>`;
-    if (kind === "approve") return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="yes"><button type="submit">Одобрить</button>`)}<details class="pb-no"><summary class="btn ghost">Отклонить</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>Почему нет <b>*</b></span><input name="reason" required maxlength="300" placeholder="что поправить в тексте"></label><button type="submit" class="danger">Отклонить пост</button>`)}</details>`;
+    if (kind === "approve") return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="rev" value="${esc(rev)}"><input type="hidden" name="verdict" value="yes"><button type="submit">Одобрить</button>`)}<details class="pb-no"><summary class="btn ghost">Отклонить</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>Почему нет <b>*</b></span><input name="reason" required maxlength="300" placeholder="что поправить в тексте"></label><button type="submit" class="danger">Отклонить пост</button>`)}</details>`;
     return "";
   }).join("");
 }
