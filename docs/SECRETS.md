@@ -75,7 +75,7 @@ Cloudflare или CI.
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | секрет | да | приложение TikTok |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | секрет | да | приложение Meta |
 | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | секрет | да | приложение Pinterest (нужны обе записи вместе) |
-| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | секрет | да | вход Тёмы в YouTube: данные канала и закрытая аналитика; тот же клиент OAuth даёт токен выбора файла автопостинга (право `drive.file`, в клиенте — источник JavaScript `https://daetotyoma.com`) |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | секрет | да | вход Тёмы в YouTube: данные канала и закрытая аналитика; тот же клиент OAuth даёт токен выбора файла автопостинга (право `drive.file`, в клиенте — источник JavaScript `https://daetotyoma.com`), а вход `/login/youtube?drive=1` — право читать Диск (`drive.readonly`) для подхвата новых роликов из папки |
 | `GOOGLE_PICKER_KEY` | секрет | нет | ключ API Google Picker (проект Google того же клиента `YOUTUBE_CLIENT_ID`, ограничение — HTTP referrer `https://daetotyoma.com/*` и Google Picker API): выбор ролика с Диска на странице «Автопостинг»; без ключа очередь видна, выбор файла выключен |
 | `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID` | переменная | да | Facebook Login for Business и id аккаунта (не секреты), `wrangler.toml` |
 | `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS` | переменная | да | окна публикаций для опроса свежих роликов, `wrangler.toml` |

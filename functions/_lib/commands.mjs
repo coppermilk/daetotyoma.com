@@ -783,7 +783,7 @@ export const COMMANDS = [
   // ---------- автопостинг (№374, план #1546): очередь и файл — у воркера social (workers/social/src/autopost.mjs) ----------
   {
     name: "autopost_queue", title: "Автопостинг", scope: "read",
-    description: "Очередь автопостинга: ролики с Google Диска, подпись, сети, время публикации (ISO, UTC) и статус — copying (копируется в хранилище), ready (файл в хранилище, ждёт публикации), error (с причиной), cancelled. counts — сколько в каком статусе, next_at — ближайшая публикация. Этап 1: публикаций ещё нет (publishing: false), очередь и копия файла — да; storage — есть ли хранилище у воркера, picker — настроен ли выбор файла с Диска.",
+    description: "Очередь автопостинга: ролики с Google Диска, подпись, сети, время публикации (ISO, UTC) и статус — copying (копируется в хранилище), ready (файл в хранилище, ждёт публикации), error (с причиной), cancelled. counts — сколько в каком статусе, next_at — ближайшая публикация. Этап 1: публикаций ещё нет (publishing: false), очередь и копия файла — да; storage — есть ли хранилище у воркера, picker — настроен ли выбор файла с Диска. schedule — правило слотов (дни недели 0 — вс, окно from–to по Вене): один ролик на слот, новые файлы первыми. drive — подхват с Диска: folder_id (папка; null — опрос выключен), since (файлы новее этого момента), networks, access (есть ли у входа Google право читать Диск), last — итог последней проверки (at, reason hourly | manual, found, added, error). У записи source: drive — ролик пришёл с Диска сам, file_at — когда файл появился на Диске.",
     input: { type: "object", properties: {} },
     run: async (ctx) => fromSocial(await ctx.callSocial("/autopost/queue.json")),
     summary: (d) => `В очереди готовых ${d.counts?.ready ?? 0}, копируется ${d.counts?.copying ?? 0}, ошибок ${d.counts?.error ?? 0}`,
@@ -1334,6 +1334,28 @@ export const COMMANDS = [
       return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
     },
     summary: (d) => `«${d.item?.name || d.item?.id}» убран из очереди`,
+  },
+  {
+    name: "autopost_check", title: "Проверить Диск сейчас", scope: "admin",
+    description: "Только Тёма: проверить папку видеобиблиотеки Google Диска сейчас, не дожидаясь проверки раз в час, — новые видео копируются в хранилище и встают в очередь автопостинга на ближайшие слоты (подпись — имя файла как есть). Ответ: check (found — сколько новых файлов, added — имена) и очередь, как у autopost_queue.",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      if (ctx.role?.kind !== "owner") return fail("Проверять Диск по кнопке может только Тёма; сама проверка идёт раз в час");
+      const r = await ctx.callSocial("/autopost/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", timeoutMs: 120_000 });
+      return r.ok && r.data?.check ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+    },
+    summary: (d) => (d.check?.added?.length ? `С Диска в очередь: ${d.check.added.join(", ")}` : "Новых роликов на Диске нет"),
+  },
+  {
+    name: "autopost_settings", title: "Настройки подхвата с Диска", scope: "admin",
+    description: "Только Тёма: папка Google Диска, из которой ролики сами встают в очередь автопостинга, расписание слотов и сети. folder — ссылка на папку или её id (пусто — подхват выключен; новая папка — в очередь идут только файлы, появившиеся после сохранения), days — дни недели (0 — вс … 6 — сб), from и to — окно слота по Вене (ЧЧ:ММ), networks — сети для роликов с Диска. Очередь пересчитывается сразу.",
+    input: { type: "object", required: ["days", "from", "to", "networks"], properties: { folder: { type: "string", description: "Ссылка на папку Google Диска или её id; пусто — выключить подхват" }, days: { type: "array", items: { type: "integer" }, description: "Дни недели: 0 — вс, 1 — пн … 6 — сб" }, from: { type: "string", description: "Начало слота по Вене, ЧЧ:ММ" }, to: { type: "string", description: "Конец слота по Вене, ЧЧ:ММ" }, networks: { type: "array", items: { type: "string" }, description: "Сети: youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Менять настройки автопостинга может только Тёма");
+      const r = await ctx.callSocial("/autopost/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder: input.folder, days: input.days, from: input.from, to: input.to, networks: input.networks }) });
+      return r.ok && r.data?.schedule ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+    },
+    summary: (d) => `Слоты: дни ${d.schedule.days.join(", ")}, ${d.schedule.from}–${d.schedule.to} по Вене; папка Диска ${d.drive?.folder_id ? "задана" : "не задана"}`,
   },
   {
     name: "delete_link", title: "Удалить ссылку", scope: "admin",
