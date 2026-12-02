@@ -5,6 +5,7 @@
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { viewHref, roleHref } from "./nav.mjs";
 import { esc, when, shell } from "./html.mjs";
+import { mdHtml } from "./md.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
@@ -199,30 +200,14 @@ export const linkify = (html, base, known = null, roles = null) => html.replace(
   return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
 });
 
-/** Тело заметки для страницы: строки через <br>, таблицы Markdown (строка «| а | б |» и под ней разделитель «|---|---|») — таблицей.
- *  Принимает текст, уже прошедший esc() и linkify(): ячейки остаются экранированными, разметку из чужого текста не получить. Агенты
- *  присылают отчёты таблицами, и без этого в треде видны «|---|---|» и палки. */
-export function mdBody(html) {
-  const lines = String(html).split("\n");
-  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
-  const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
-  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-  const out = [];
-  let buf = [];
-  const flush = () => { if (buf.length) { out.push(buf.join("<br>")); buf = []; } };
-  for (let i = 0; i < lines.length; i++) {
-    if (isRow(lines[i]) && isSep(lines[i + 1] || "")) {
-      flush();
-      const head = cells(lines[i]), rows = [];
-      let j = i + 2;
-      while (j < lines.length && isRow(lines[j])) rows.push(cells(lines[j++]));
-      out.push(`<div class="scroll"><table class="md"><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
-      i = j - 1;
-    } else buf.push(lines[i]);
-  }
-  flush();
-  return out.join("");
-}
+/** Текст заметки для страницы — отрисованный Markdown (functions/_lib/md.mjs: сначала экранирование, потом разметка; сырой HTML из
+ *  заметки остаётся текстом). Листы обычного текста проходят linkify: адреса, «№N», «#N» и «@роль» работают, как раньше; ссылка
+ *  [текст](адрес) на чужой сайт открывается в новой вкладке без opener. cls — класс абзаца. */
+export const noteHtml = (text, base, known = null, roles = null, cls = "note-text") => mdHtml(text, {
+  cls,
+  leaf: (s) => linkify(s, base, known, roles),
+  ext: (href) => (isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'),
+});
 
 /** Карточка заметки: роль автора (человек или агент), исполнитель, срок, уровень, «готово, когда», метрика, возвраты; кнопки —
  *  статусы по машине переходов и форма плана в треде (права проверяет воркер). Текст — только экранированный. */
@@ -257,19 +242,11 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   // правка плана и архив — под раскрывашкой (раньше шесть полей стояли открытыми между задачей и ответами); «вернуть из архива» — на виду
   const editForms = `${planForm}${n.archived ? "" : arch}`;
   const edit = editForms ? `<details class="note-edit"><summary>Править: кому, срок, план${arch && !n.archived ? ", архив" : ""}</summary>${editForms}</details>` : "";
-  const body = `${noteText(linkify(esc(n.text), base, known, roles))}${plan}`;
+  const body = `${noteHtml(n.text, base, known, roles) || '<p class="note-text"></p>'}${plan}`;
   // задача, поставленная в этом треде, — свёрнутой строкой: заголовок и факты, текст по нажатию (полностью — на её странице)
   const content = compact ? `<div class="note-title">${linkify(esc(lead(n.text, 160)), base, known, roles)}</div><details class="note-more"><summary>текст и план задачи</summary>${body}</details>` : body;
   return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}" data-kind="${esc(n.kind)}"><div class="note-head">${avatar(n, roles, thread ? "lg" : "md")}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
 }
-// абзац или (если в тексте таблица, а <div> внутри <p> нельзя) блок
-// Текст заметки для чтения: абзацы — по пустым строкам, строки внутри — через <br>; подписи полей вида «ЧТО:», «ГОТОВО, КОГДА:» в начале строки
-// выделяются (текст не меняется, только разметка). Таблица внутри абзаца — блоком (<div> внутри <p> нельзя).
-const FIELD = /(^|<br>)([А-ЯЁA-Z][А-ЯЁA-Z0-9 ,/-]{1,28}:)(?=\s|<br>|$)/g;
-const noteText = (html) => String(html).split(/\n{2,}/).map((blk) => blk.replace(/^\n+|\n+$/g, "")).filter(Boolean).map((blk) => {
-  const b = mdBody(blk).replace(FIELD, '$1<b class="fld">$2</b>');
-  return b.includes("<table") ? `<div class="note-text">${b}</div>` : `<p class="note-text">${b}</p>`;
-}).join("") || '<p class="note-text"></p>';
 // Заголовок для строки хода треда и для свёрнутой задачи: первая строка без «ЧТО:», не длиннее len знаков
 const lead = (text, len = 110) => { const l = String(text).split("\n").map((x) => x.replace(/^\s*ЧТО:\s*/i, "").trim()).find(Boolean) || ""; return l.length > len ? `${l.slice(0, len - 1).trimEnd()}…` : l; };
 /** Аватарка автора: роль из «Штата» (цвет отдела), человек без роли — админ, подпись без роли — серая, неизвестная роль — «?». */

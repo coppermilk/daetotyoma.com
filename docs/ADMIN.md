@@ -256,7 +256,7 @@ roles: { id роли: { команда: true|false } } }`, ключ `access:log`
 | `PUT` и `POST /admin/versions/<проект>` и `/admin/versions/<проект>/<вид>` | отчёты NAS и Windows, апплеты IFTTT | отвечает сам, без редиректа, ключом из заголовка |
 | вход: пароль (Basic), `/admin/auth/google`, `/admin/auth/callback`, `/admin/auth/logout` | Тёма, обратный адрес в Google Cloud | адреса прежние |
 | `/mcp`, `/oauth/…`, `/developers/` | агенты, коннектор claude.ai | вне админки, не трогаются |
-| `/admin/board.js`, `/admin/staff.js`, `/admin/mention.js`, `/admin/autopost.js` | страницы доски, штата, очереди | отдаются после пароля по списку `STATIC` роутера |
+| `/admin/board.js`, `/admin/staff.js`, `/admin/mention.js`, `/admin/md.js`, `/admin/autopost.js` | страницы доски, штата, очереди | отдаются после пароля по списку `STATIC` роутера |
 
 Старые адреса страниц для людей отвечают редиректом на новые (карта — `MOVED_PAGES` в `functions/_lib/nav.mjs`): пока переезд не
 принят — временным 302 (браузер не запоминает, откат возможен), после приёмки — 301.

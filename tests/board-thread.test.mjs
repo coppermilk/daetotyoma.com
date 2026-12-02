@@ -29,7 +29,7 @@ test('текст: абзацы по пустым строкам, подписи 
   assert.ok(html.includes('<p class="note-text"><b class="fld">ЧТО:</b> выложить пост<br><b class="fld">ЗАЧЕМ:</b> охват &lt;b&gt;x&lt;/b&gt;</p>'), 'первый абзац — строки через <br>, подписи полей жирным');
   assert.ok(html.includes('<p class="note-text">Второй абзац, ПРИМЕЧАНИЕ: не метка<br><b class="fld">ГОТОВО, КОГДА:</b> вышел</p>'), 'подпись — только в начале строки; второй абзац — отдельный <p>');
   const table = boardHtml({ thread: { note: { ...ROOT, text: 'Итоги\n\n| а | б |\n|---|---|\n| 1 | 2 |\n\nконец' }, replies: [] }, roles: ROLES });
-  assert.ok(table.includes('<div class="note-text"><div class="scroll"><table class="md">') && table.includes('<p class="note-text">конец</p>'), 'таблица — блоком, абзацы вокруг — как раньше');
+  assert.ok(table.includes('<div class="scroll"><table class="md">') && table.includes('<p class="note-text">конец</p>'), 'таблица — блоком, абзацы вокруг — как раньше');
 });
 
 test('правка плана и архива — под раскрывашкой, «вернуть из архива» — на виду, у ответов формы нет', () => {

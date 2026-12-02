@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, viewSwitch, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
 import { LEVELS } from '../functions/_lib/team.mjs';
-import { NEXT, noteFromRequest, mdBody } from '../functions/_lib/board.mjs';
+import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -138,7 +138,7 @@ test('рендер: заголовок и подробности раздель�
   const bare = task({ text: 'ЧТО: без подробностей' });
   const html = kanbanInner({ k: kanban([t, bare, task({ assignee: null }), task({ status: 'done' })], { now: NOW, roles: ROLES }), roles: ROLES });
   assert.ok(html.includes('<h3 class="kb-title">&lt;b&gt;пост&lt;/b&gt;</h3>'), 'короткое описание — заголовок карточки');
-  assert.ok(html.includes('<details class="kb-long"><summary>подробнее</summary>') && html.includes('ЗАЧЕМ: см. <a href="/admin/dashboard/7">#7</a> &lt;script&gt;'), 'длинное — под «подробнее», номера — ссылки');
+  assert.ok(html.includes('<details class="kb-long"><summary>подробнее</summary>') && html.includes('<b class="fld">ЗАЧЕМ:</b> см. <a href="/admin/dashboard/7">#7</a> &lt;script&gt;'), 'длинное — под «подробнее», номера — ссылки');
   assert.ok(html.includes('готово, когда: вышел'));
   assert.equal(html.split('class="kb-long"').length - 1, 1, 'у карточки без подробностей раскрывашки нет');
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'нет скриптов и обработчиков в атрибутах (CSP)');
@@ -545,14 +545,6 @@ test('страница «Команда»: без параметров — «М�
     const html = await (await hit('')).text();
     assert.ok(html.includes('data-scope="me"') && html.includes('kb-seg on') && html.includes('<b>1</b> задача ждёт тебя'));
   });
-});
-
-test('таблицы Markdown в тредах — таблицей, остальной текст как был; ячейки экранированы', () => {
-  const html = '&lt;b&gt;Отчёт&lt;/b&gt;\n| Бренд | Контакт |\n|---|---|\n| Flo &amp; Co | <a href="/x">№5</a> |\nконец';
-  const out = mdBody(html);
-  assert.ok(out.includes('<table class="md"><thead><tr><th>Бренд</th><th>Контакт</th></tr></thead><tbody><tr><td>Flo &amp; Co</td><td><a href="/x">№5</a></td></tr></tbody></table>') && out.startsWith('&lt;b&gt;Отчёт&lt;/b&gt;<div class="scroll">') && out.endsWith('</div>конец'));
-  assert.equal(mdBody('строка\nвторая'), 'строка<br>вторая', 'без таблицы — как раньше: переводы строк в <br>');
-  assert.equal(mdBody('| не таблица |\nтекст'), '| не таблица |<br>текст', 'одна строка с палками без разделителя — не таблица');
 });
 
 test('окно задачи (public/admin/board.js): справа, с крестиком, сверху; в треде последние ответы и «Показать все»; таблицы без innerHTML; «⋯» и ответы открывают окно', () => {
