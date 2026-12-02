@@ -43,7 +43,7 @@ import { noteVisit } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
 import { limitPage, limitInput } from "../_lib/limit.mjs";
 
-const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
+const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
 /** Адреса видов «Команды»: путь после /admin → вид обработчика доски (board, staff, time, access, usage). */
 const TEAM_VIEWS = Object.fromEntries(Object.entries(VIEW_OF_PAGE).map(([id, view]) => [href(id).slice("/admin".length).replace(/\/$/, ""), view]));
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -139,7 +139,14 @@ export async function onRequest({ request, env, waitUntil }) {
     // «Сегодня»: принять тревогу к сведению на сутки или вернуть её (отметка вида в KV сайта, today.mjs)
     if (sub === "/today/ack" || sub === "/today/unack") return back(href("today"), await setAck(env, form?.get("key"), sub === "/today/ack"));
     const f = FORMS.find((x) => x.path === sub);
-    if (f) { const r = await run(f.name, ctx, f.input(form)); return back(f.back, r.ok ? r.summary : r.error); }
+    if (f) {
+      const r = await run(f.name, ctx, f.input(form));
+      if (f.name === "team_limit") {
+        const q = new URLSearchParams(r.ok ? { saved: new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(Date.now()) } : { error: r.error || "Не удалось сохранить" });
+        return new Response(null, { status: 303, headers: { Location: `${f.back}?${q}`, "Cache-Control": "no-store" } });
+      }
+      return back(f.back, r.ok ? r.summary : r.error);
+    }
     const del = sub.match(new RegExp(`^/analytics/links/${NAME}/delete$`));
     if (del) { const r = await run("delete_link", ctx, { name: del[1] }); return back("/admin/analytics/links/", r.ok ? r.summary : `Не удалилась: ${r.error}`); }
     return text("not found", 404);
@@ -195,7 +202,7 @@ export async function onRequest({ request, env, waitUntil }) {
   }
   if (sub === "/team/limit") {
     const r = await run("team_limit", ctx, {});
-    return limitPage({ d: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+    return limitPage({ d: r.ok ? r.data : null, msg: url.searchParams.has("saved") ? `Сохранено ${url.searchParams.get("saved")}` : msg, error: url.searchParams.get("error") || (r.ok ? "" : r.error) });
   }
   if (sub === "/system/site-pages") {
     const r = await run("site_pages", ctx);
