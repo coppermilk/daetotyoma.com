@@ -67,7 +67,7 @@ const FORMS = [
   { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), reason: f?.get("reason") || undefined }) },
   { path: "/autopost/cancel", name: "autopost_cancel", back: href("publish.queue"), input: (f) => ({ id: f?.get("id") }) },
   { path: "/autopost/check", name: "autopost_check", back: href("publish.queue"), input: () => ({}) },
-  { path: "/autopost/settings", name: "autopost_settings", back: href("publish.queue"), input: (f) => ({ folder: f?.get("folder") || "", days: (f?.getAll("days") || []).map(Number), from: f?.get("from"), to: f?.get("to"), networks: f?.getAll("networks") || [] }) },
+  { path: "/autopost/settings", name: "autopost_settings", back: href("publish.queue"), input: (f) => ({ folder: f?.get("folder") || "", days: (f?.getAll("days") || []).map(Number), from: f?.get("from"), to: f?.get("to"), networks: f?.getAll("networks") || [], publish: f?.get("publish") === "1" }) },
   { path: "/pages", name: "site_page", back: href("system.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
   { path: "/limit", name: "team_limit", back: href("team.limit"), input: limitInput },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
