@@ -1,11 +1,14 @@
-// Кодинг-агенты в GitHub Actions (workflow .github/workflows/coding-agent.yml). Описания агентов — .github/agents.json:
-// id, роль на доске, провайдер и модель (OpenAI-совместимый адрес) и зона записи allow. Инструкций у агента здесь нет: как у всех
-// ролей, он получает их с сайта — шаблон tokenPrompt (functions/_lib/team.mjs, одинаковый для всех ролей), а бриф, скиллы и
-// регламент отдаёт сервер MCP по токену роли (docs/MCP.md, «Старт запуска роли»). Зона allow — не инструкция, а ограда запуска:
-// её не может расширить ни бриф, ни сама роль. Секреты всех агентов — один JSON в секрете репозитория AGENT_SECRETS:
-// {"<id агента>": {"apiKey": "ключ провайдера", "mcpToken": "dt_… токен роли"}} (docs/SECRETS.md).
+// Кодинг-агенты в GitHub Actions (workflow .github/workflows/coding-agent.yml). Описания — .github/agents.json:
+//   providers — любой OpenAI-совместимый адрес (id, название, baseURL): Bedrock, OpenRouter, Together, свой сервер, что угодно;
+//   agents — id, роль на доске, модель «<id провайдера>/<имя модели>» и зона записи allow.
+// Агент не привязан к провайдеру: модель можно сменить записью в файле или при запуске (поле model в Actions), новый провайдер —
+// одна запись в providers. Инструкций у агента здесь нет: как у всех ролей, он получает их с сайта — шаблон tokenPrompt
+// (functions/_lib/team.mjs, одинаковый для всех ролей), а бриф, скиллы и регламент отдаёт сервер MCP по токену роли (docs/MCP.md,
+// «Старт запуска роли»). Зона allow — не инструкция, а ограда запуска: её не может расширить ни бриф, ни сама роль.
+// Секреты — один JSON в секрете репозитория AGENT_SECRETS: {"providers": {"<id провайдера>": "ключ"}, "tokens": {"<id агента>":
+// "dt_… токен роли"}} (docs/SECRETS.md).
 // Режимы:
-//   node scripts/coding-agents.mjs config --agent <id> --task-file <файл> --out <opencode.json> --prompt <файл>
+//   node scripts/coding-agents.mjs config --agent <id> [--model <провайдер/модель>] --task-file <файл> --out <opencode.json> --prompt <файл>
 //     собирает конфиг OpenCode (без секретов, только ссылки {env:…}), текст задачи для модели и пишет ключи в GITHUB_ENV
 //   node scripts/coding-agents.mjs check --agent <id>
 //     сверяет изменённые файлы (git status) с зоной агента; нарушение — выход 1, изменения в PR не идут
@@ -32,20 +35,35 @@ export function globToRegExp(glob) {
 }
 export const matches = (file, globs) => globs.some((g) => globToRegExp(g).test(file));
 
-export function loadAgents(raw = fs.readFileSync(AGENTS_FILE, 'utf8')) {
-  const agents = JSON.parse(raw).agents;
+// «провайдер/модель» → части; имя модели может само содержать «/» (openrouter/anthropic/claude-…), делим по первому.
+export function splitModel(ref) {
+  const i = (ref || '').indexOf('/');
+  if (i < 1 || i === ref.length - 1) throw new Error(`модель «${ref}»: нужен вид «провайдер/модель»`);
+  return { provider: ref.slice(0, i), model: ref.slice(i + 1) };
+}
+
+export function loadRegistry(raw = fs.readFileSync(AGENTS_FILE, 'utf8')) {
+  const { providers, agents } = JSON.parse(raw);
+  if (!Array.isArray(providers) || !providers.length) throw new Error('agents.json: нужен непустой список providers');
   if (!Array.isArray(agents) || !agents.length) throw new Error('agents.json: нужен непустой список agents');
+  const pids = new Set();
+  for (const p of providers) {
+    if (!/^[a-z][a-z0-9-]{1,40}$/.test(p.id || '')) throw new Error(`agents.json: плохой id провайдера «${p.id}»`);
+    if (pids.has(p.id)) throw new Error(`agents.json: провайдер «${p.id}» повторяется`);
+    pids.add(p.id);
+    if (!/^https:\/\//.test(p.baseURL || '')) throw new Error(`agents.json: у провайдера ${p.id} нужен baseURL (https)`);
+  }
   const ids = new Set();
   for (const a of agents) {
     if (!/^[a-z][a-z0-9-]{1,40}$/.test(a.id || '')) throw new Error(`agents.json: плохой id «${a.id}»`);
     if (ids.has(a.id)) throw new Error(`agents.json: id «${a.id}» повторяется`);
     ids.add(a.id);
-    const p = a.provider || {};
-    if (!p.id || !p.model || !/^https:\/\//.test(p.baseURL || '')) throw new Error(`agents.json: у ${a.id} нужны provider.id, model и baseURL (https)`);
+    if (!pids.has(splitModel(a.model).provider)) throw new Error(`agents.json: у ${a.id} модель ${a.model} — такого провайдера нет`);
     if (!Array.isArray(a.allow) || !a.allow.length) throw new Error(`agents.json: у ${a.id} пустая зона allow`);
   }
-  return agents;
+  return { providers, agents };
 }
+export const loadAgents = (raw) => loadRegistry(raw).agents;
 
 export function findAgent(agents, id) {
   const a = agents.find((x) => x.id === id);
@@ -53,24 +71,27 @@ export function findAgent(agents, id) {
   return a;
 }
 
-export function buildConfig(agent) {
-  const p = agent.provider;
-  const config = {
+// Конфиг OpenCode для одного запуска: провайдер из реестра, модель агента или та, что задана при запуске (override).
+export function buildConfig(registry, agent, override) {
+  const ref = override || agent.model;
+  const { provider, model } = splitModel(ref);
+  const p = registry.providers.find((x) => x.id === provider);
+  if (!p) throw new Error(`нет провайдера «${provider}»; есть: ${registry.providers.map((x) => x.id).join(', ')}`);
+  return {
     $schema: 'https://opencode.ai/config.json',
     provider: {
       [p.id]: {
         npm: '@ai-sdk/openai-compatible',
         name: p.name || p.id,
         options: { baseURL: p.baseURL, apiKey: '{env:AGENT_API_KEY}' },
-        models: { [p.model]: { name: p.model } },
+        models: { [model]: { name: model } },
       },
     },
-    model: `${p.id}/${p.model}`,
+    model: `${p.id}/${model}`,
+    mcp: {
+      daetotyoma: { type: 'remote', url: 'https://daetotyoma.com/mcp', headers: { Authorization: 'Bearer {env:DAETOTYOMA_MCP_TOKEN}' } },
+    },
   };
-  config.mcp = {
-    daetotyoma: { type: 'remote', url: 'https://daetotyoma.com/mcp', headers: { Authorization: 'Bearer {env:DAETOTYOMA_MCP_TOKEN}' } },
-  };
-  return config;
 }
 
 // Промпт — шаблон сайта как есть (template = tokenPrompt()) плюс то, что верно только для запуска из Actions: откуда задача и кто
@@ -107,19 +128,24 @@ function changedFiles() {
 
 async function main() {
   const mode = process.argv[2];
-  const agent = findAgent(loadAgents(), arg('agent'));
+  const registry = loadRegistry();
+  const agent = findAgent(registry.agents, arg('agent'));
   if (mode === 'config') {
-    const secrets = JSON.parse(process.env.AGENT_SECRETS || '{}')[agent.id] || {};
-    if (!secrets.apiKey) throw new Error(`в секрете AGENT_SECRETS нет apiKey для «${agent.id}»`);
-    if (!secrets.mcpToken) throw new Error(`в секрете AGENT_SECRETS нет mcpToken (токена роли ${agent.role}): без него сайт не выдаст агенту бриф и правила`);
-    const lines = [`AGENT_API_KEY=${secrets.apiKey}`, `DAETOTYOMA_MCP_TOKEN=${secrets.mcpToken}`];
+    const config = buildConfig(registry, agent, arg('model'));
+    const providerId = splitModel(config.model).provider;
+    const all = JSON.parse(process.env.AGENT_SECRETS || '{}');
+    const apiKey = all.providers?.[providerId];
+    const mcpToken = all.tokens?.[agent.id];
+    if (!apiKey) throw new Error(`в секрете AGENT_SECRETS нет ключа провайдера «${providerId}» (providers.${providerId})`);
+    if (!mcpToken) throw new Error(`в секрете AGENT_SECRETS нет токена роли ${agent.role} (tokens.${agent.id}): без него сайт не выдаст агенту бриф и правила`);
+    const lines = [`AGENT_API_KEY=${apiKey}`, `DAETOTYOMA_MCP_TOKEN=${mcpToken}`];
     for (const l of lines) {
       const value = l.slice(l.indexOf('=') + 1);
       if (/[\r\n]/.test(value)) throw new Error('секрет не может содержать перенос строки');
       console.log(`::add-mask::${value}`);
     }
     fs.appendFileSync(process.env.GITHUB_ENV, `${lines.join('\n')}\n`);
-    fs.writeFileSync(arg('out'), `${JSON.stringify(buildConfig(agent), null, 2)}\n`);
+    fs.writeFileSync(arg('out'), `${JSON.stringify(config, null, 2)}\n`);
     const { tokenPrompt } = await import('../functions/_lib/team.mjs');
     fs.writeFileSync(arg('prompt'), buildPrompt(tokenPrompt(), agent, fs.readFileSync(arg('task-file'), 'utf8')));
   } else if (mode === 'check') {

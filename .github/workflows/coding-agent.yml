@@ -1,8 +1,8 @@
 # Кодинг-агенты: ручной запуск из вкладки Actions. Выбираешь агента (id из .github/agents.json) и вводишь задачу; агент
-# (OpenCode + модель его провайдера) правит код в ветке agent/<id>/<номер запуска> и открывает ЧЕРНОВОЙ PR. В main агент не
-# пишет, слияние — по docs/TEAM.md («Сайт и Telegram»). Провайдер, модель и зона записи — в agents.json; инструкции агента нет в репозитории:
-# как у всех ролей, их отдаёт сайт по токену роли (шаблон tokenPrompt, бриф, скиллы, регламент). Секреты всех
-# агентов — один JSON в секрете AGENT_SECRETS (docs/SECRETS.md, «GitHub Actions»). Агенты разных зон идут параллельно, один
+# (OpenCode + модель любого OpenAI-совместимого провайдера) правит код в ветке agent/<id>/<номер запуска> и открывает ЧЕРНОВОЙ PR. В main агент не
+# пишет, слияние — по docs/TEAM.md («Сайт и Telegram»). Провайдеры (providers), модель агента и зона записи — в agents.json; модель можно задать при запуске (поле model); инструкции агента нет в репозитории:
+# как у всех ролей, их отдаёт сайт по токену роли (шаблон tokenPrompt, бриф, скиллы, регламент). Секреты — один JSON
+# в секрете AGENT_SECRETS: ключи провайдеров и токены ролей (docs/SECRETS.md, «GitHub Actions»). Агенты разных зон идут параллельно, один
 # агент — по одному запуску. Не проверено на живом запуске: первый прогон — проверка.
 name: coding-agent
 on:
@@ -13,6 +13,11 @@ on:
         type: string
         required: true
         default: coding-agent
+      model:
+        description: "Модель этого запуска: провайдер/модель (например openrouter/anthropic/claude-sonnet-4.5); пусто — модель агента из agents.json"
+        type: string
+        required: false
+        default: ""
       task:
         description: "Задача: что сделать и когда готово"
         type: string
@@ -28,6 +33,7 @@ jobs:
     timeout-minutes: 45
     env:
       AGENT: ${{ inputs.agent }}
+      MODEL_INPUT: ${{ inputs.model }}
       TASK: ${{ inputs.task }}
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +49,7 @@ jobs:
           AGENT_SECRETS: ${{ secrets.AGENT_SECRETS }}
         run: |
           printf '%s' "$TASK" > "$RUNNER_TEMP/task.txt"
-          node scripts/coding-agents.mjs config --agent "$AGENT" --task-file "$RUNNER_TEMP/task.txt" --out opencode.json --prompt "$RUNNER_TEMP/prompt.txt"
+          node scripts/coding-agents.mjs config --agent "$AGENT" ${MODEL_INPUT:+--model "$MODEL_INPUT"} --task-file "$RUNNER_TEMP/task.txt" --out opencode.json --prompt "$RUNNER_TEMP/prompt.txt"
       - name: Агент работает
         run: |
           git checkout -b "agent/${AGENT}/${GITHUB_RUN_ID}"

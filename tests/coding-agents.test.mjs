@@ -2,21 +2,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenPrompt } from '../functions/_lib/team.mjs';
-import { globToRegExp, matches, loadAgents, findAgent, buildConfig, buildPrompt, violations } from '../scripts/coding-agents.mjs';
+import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations } from '../scripts/coding-agents.mjs';
 
-const agents = loadAgents();
+const registry = loadRegistry();
+const agents = registry.agents;
 
 test('agents.json: все описания проходят проверку, есть кодинг-агент', () => {
   assert.ok(findAgent(agents, 'coding-agent'));
   assert.throws(() => findAgent(agents, 'нет-такого'), /нет агента/);
 });
 
-test('agents.json: повтор id, пустая зона и адрес без https отклоняются', () => {
-  const a = { id: 'a1', provider: { id: 'p', model: 'm', baseURL: 'https://x.test/v1' }, allow: ['src/**'] };
-  assert.doesNotThrow(() => loadAgents(JSON.stringify({ agents: [a] })));
-  assert.throws(() => loadAgents(JSON.stringify({ agents: [a, a] })), /повторяется/);
-  assert.throws(() => loadAgents(JSON.stringify({ agents: [{ ...a, allow: [] }] })), /allow/);
-  assert.throws(() => loadAgents(JSON.stringify({ agents: [{ ...a, provider: { ...a.provider, baseURL: 'http://x' } }] })), /https/);
+test('agents.json: повторы, неизвестный провайдер, пустая зона и адрес без https отклоняются', () => {
+  const p = { id: 'p1', name: 'P', baseURL: 'https://x.test/v1' };
+  const a = { id: 'a1', model: 'p1/m', allow: ['src/**'] };
+  const load = (o) => loadRegistry(JSON.stringify({ providers: [p], agents: [a], ...o }));
+  assert.doesNotThrow(() => load({}));
+  assert.throws(() => load({ agents: [a, a] }), /повторяется/);
+  assert.throws(() => load({ providers: [p, p] }), /повторяется/);
+  assert.throws(() => load({ agents: [{ ...a, allow: [] }] }), /allow/);
+  assert.throws(() => load({ providers: [{ ...p, baseURL: 'http://x' }] }), /https/);
+  assert.throws(() => load({ agents: [{ ...a, model: 'нет/m' }] }), /такого провайдера нет/);
+  assert.throws(() => load({ agents: [{ ...a, model: 'без-слеша' }] }), /провайдер\/модель/);
+});
+
+test('модель «провайдер/модель»: имя модели может содержать слэши', () => {
+  assert.deepEqual(splitModel('openrouter/anthropic/claude-sonnet-4.5'), { provider: 'openrouter', model: 'anthropic/claude-sonnet-4.5' });
+  assert.deepEqual(splitModel('bedrock/global.amazon.ergo-1.0'), { provider: 'bedrock', model: 'global.amazon.ergo-1.0' });
 });
 
 test('шаблоны путей: ** и * ведут себя как ждёшь', () => {
@@ -31,19 +42,24 @@ test('шаблоны путей: ** и * ведут себя как ждёшь',
 test('зона записи: workflow и файлы с секретами закрыты всем, остальное — по allow', () => {
   const wide = { allow: ['**'] };
   assert.deepEqual(violations(['src/a.ts', 'docs/x.md'], wide), []);
-  assert.deepEqual(violations(['.github/workflows/coding-agent.yml', '.github/agents.json'], wide).length, 2, 'агент не правит собственные права');
-  assert.deepEqual(violations(['workers/go/.dev.vars', '.env'], wide).length, 2);
+  assert.equal(violations(['.github/workflows/coding-agent.yml', '.github/agents.json'], wide).length, 2, 'агент не правит собственные права');
+  assert.equal(violations(['workers/go/.dev.vars', '.env'], wide).length, 2);
   const narrow = { allow: ['docs/**'] };
   assert.deepEqual(violations(['docs/a.md', 'src/b.ts'], narrow), ['src/b.ts']);
 });
 
-test('конфиг OpenCode: ключи только ссылками {env:…}, сайт-MCP подключён по токену роли', () => {
+test('конфиг OpenCode: модель агента или переопределённая при запуске, ключи только ссылками {env:…}', () => {
   const a = findAgent(agents, 'coding-agent');
-  const c = buildConfig(a);
+  const c = buildConfig(registry, a);
   const text = JSON.stringify(c);
+  assert.equal(c.model, a.model);
   assert.ok(text.includes('{env:AGENT_API_KEY}') && text.includes('{env:DAETOTYOMA_MCP_TOKEN}'));
   assert.ok(!text.includes('dt_'));
-  assert.equal(c.model, `${a.provider.id}/${a.provider.model}`);
+  const o = buildConfig(registry, a, 'openrouter/anthropic/claude-sonnet-4.5');
+  assert.equal(o.model, 'openrouter/anthropic/claude-sonnet-4.5');
+  assert.equal(o.provider.openrouter.options.baseURL, 'https://openrouter.ai/api/v1');
+  assert.ok(o.provider.openrouter.models['anthropic/claude-sonnet-4.5']);
+  assert.throws(() => buildConfig(registry, a, 'нет-такого/m'), /нет провайдера/);
 });
 
 test('агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск', () => {
