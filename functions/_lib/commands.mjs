@@ -1013,6 +1013,39 @@ export const COMMANDS = [
     summary: (d) => `памятка записана: ${[...String(d.memo.text)].length} знаков, ${d.memo.updated_at}`,
   },
   {
+    name: "tokens_report", title: "Токены сессии (шлёт хук)", scope: "write",
+    description: "Итоги токенов одной сессии Claude Code от имени роли: их после каждого хода шлёт хук Stop (scripts/usage-hook.mjs), агент сам эту команду не вызывает. Повтор той же сессии заменяет прежние итоги, если ходов не меньше. Текста переписки в ней нет: id сессии, модели, ходы, токены входа, выхода и кэша, effort, самый длинный контекст.",
+    input: { type: "object", required: ["session_id", "models", "turns"], properties: {
+      session_id: { type: "string", description: "id сессии Claude Code" },
+      models: { type: "object", description: "{ модель: { turns, input, output, cache_read, cache_create } }, до 8 моделей" },
+      turns: { type: "integer", description: "ответов модели в сессии" },
+      effort: { type: "string", enum: ["", "low", "medium", "high", "xhigh", "max"], description: "последний effort сессии" },
+      ctx_max: { type: "integer", description: "самый длинный контекст хода: вход + кэш, токенов" },
+      started_at: { type: "string", description: "первый ход, ISO" },
+      ended_at: { type: "string", description: "последний ход, ISO" },
+    } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const r = await ctx.callGo("/api/tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, actor: ctx.role.id }) });
+      if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/tokens: дождитесь деплоя воркера");
+      return r.ok && r.data?.ok ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: () => "итоги токенов записаны",
+  },
+  {
+    name: "tokens", title: "Токены сессий по ролям и моделям", scope: "admin",
+    description: "Сколько токенов тратят сессии Claude Code (только Тёма; агентам команда не видна). За days дней (1, 7, 30, 90; по умолчанию 7; день — UTC): total, actors (по ролям), models (по моделям), daily (по дням), top_sessions (самые дорогие). В каждой группе: sessions, turns, input, output, cache_read, cache_create, usd — оценка по прайсу API (подписка токены в доллары не переводит, это способ сравнить), partial — у какой-то модели цены нет, ctx_max и ctx_avg — самый длинный и средний контекст хода (вход + кэш): чем длиннее контекст, тем дороже каждый ход. Данные приходят от хука Stop (scripts/usage-hook.mjs) из сессий репозитория; сессии без хука сюда не попадают.",
+    input: { type: "object", properties: { days: { type: "integer", enum: [1, 7, 30, 90], default: 7, description: "Период в днях" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Токены сессий смотрит только Тёма");
+      const days = [1, 7, 30, 90].includes(Number(input.days)) ? Number(input.days) : 7;
+      const r = await ctx.callGo(`/api/tokens?days=${days}`);
+      if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/tokens: дождитесь деплоя воркера");
+      return fromGo(r);
+    },
+    summary: (d) => `за ${d.days} дн.: сессий ${d.total.sessions}, ходов ${d.total.turns}, ≈ $${d.total.usd} по прайсу API; дороже всех — ${d.actors[0] ? `${d.actors[0].key} ($${d.actors[0].usd})` : "данных пока нет"}`,
+  },
+  {
     name: "runs", title: "Запуски роли", scope: "read",
     description: "Последние запуски роли по журналу будильника за 7 дней (их же показывает карточка роли в «Штате»): до 10 запусков, новые сверху — время, по какому сигналу (events: вид, id заметки, № задачи), сколько действий на доске сделано до следующего запуска (actions = заметки + голоса, как в team_time; 0 — пустой запуск), double — второй запуск раньше чем через 5 минут после прошлого. week — запусков, действий, действий на запуск, двойных и пустых за 7 дней. Роль смотрит свои, Тёма — любой роли (role).",
     input: { type: "object", properties: { role: { type: "string", description: "id роли — только для Тёмы; роль получает свои" } } },

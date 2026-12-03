@@ -35,6 +35,7 @@ import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleMcpCalls } from "./mcpcalls.mjs";
+import { handleTokens } from "./tokens.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { handleLimit } from "./limit.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
@@ -807,6 +808,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "mcp-tasks") return handleMcpTasks(request, env, url, parts);
   // Счётчик вызовов MCP (mcpcalls.mjs): POST /api/mcp-calls { tool, actor, ok }, GET /api/mcp-calls?days=7
   if (parts[1] === "mcp-calls" && parts.length === 2) return handleMcpCalls(request, env, url);
+  // Токены сессий Claude Code по ролям (tokens.mjs): POST /api/tokens (итоги сессии от хука), GET /api/tokens?days=7 (сводка)
+  if (parts[1] === "tokens" && parts.length === 2) return handleTokens(request, env, url);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
