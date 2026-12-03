@@ -1,18 +1,23 @@
 {
+  "providers": [
+    {
+      "id": "bedrock",
+      "name": "Amazon Bedrock",
+      "baseURL": "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "baseURL": "https://openrouter.ai/api/v1"
+    }
+  ],
   "agents": [
     {
       "id": "coding-agent",
       "name": "Кодинг-агент",
       "role": "coding-agent",
-      "provider": {
-        "id": "bedrock-ergo",
-        "name": "Amazon Ergo (Bedrock)",
-        "baseURL": "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1",
-        "model": "global.amazon.ergo-1.0"
-      },
-      "allow": [
-        "**"
-      ]
+      "model": "bedrock/global.amazon.ergo-1.0",
+      "allow": ["**"]
     }
   ]
 }
