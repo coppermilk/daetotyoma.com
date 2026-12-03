@@ -1,6 +1,7 @@
 // Кодинг-агенты в GitHub Actions (scripts/coding-agents.mjs, .github/agents.json): описания, зоны записи, конфиг без секретов.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { tokenPrompt } from '../functions/_lib/team.mjs';
 import { globToRegExp, matches, loadAgents, findAgent, buildConfig, buildPrompt, violations } from '../scripts/coding-agents.mjs';
 
 const agents = loadAgents();
@@ -11,7 +12,7 @@ test('agents.json: все описания проходят проверку, е
 });
 
 test('agents.json: повтор id, пустая зона и адрес без https отклоняются', () => {
-  const a = { id: 'a1', provider: { id: 'p', model: 'm', baseURL: 'https://x.test/v1' }, instructions: 'i', allow: ['src/**'] };
+  const a = { id: 'a1', provider: { id: 'p', model: 'm', baseURL: 'https://x.test/v1' }, allow: ['src/**'] };
   assert.doesNotThrow(() => loadAgents(JSON.stringify({ agents: [a] })));
   assert.throws(() => loadAgents(JSON.stringify({ agents: [a, a] })), /повторяется/);
   assert.throws(() => loadAgents(JSON.stringify({ agents: [{ ...a, allow: [] }] })), /allow/);
@@ -36,18 +37,21 @@ test('зона записи: workflow и файлы с секретами зак
   assert.deepEqual(violations(['docs/a.md', 'src/b.ts'], narrow), ['src/b.ts']);
 });
 
-test('конфиг OpenCode: ключи только ссылками {env:…}, MCP — только если есть токен роли', () => {
+test('конфиг OpenCode: ключи только ссылками {env:…}, сайт-MCP подключён по токену роли', () => {
   const a = findAgent(agents, 'coding-agent');
-  const withMcp = JSON.stringify(buildConfig(a, { hasMcp: true }));
-  const without = buildConfig(a, { hasMcp: false });
-  assert.ok(withMcp.includes('{env:AGENT_API_KEY}') && withMcp.includes('{env:DAETOTYOMA_MCP_TOKEN}'));
-  assert.ok(!withMcp.includes('dt_'));
-  assert.equal(without.mcp, undefined);
-  assert.equal(without.model, `${a.provider.id}/${a.provider.model}`);
+  const c = buildConfig(a);
+  const text = JSON.stringify(c);
+  assert.ok(text.includes('{env:AGENT_API_KEY}') && text.includes('{env:DAETOTYOMA_MCP_TOKEN}'));
+  assert.ok(!text.includes('dt_'));
+  assert.equal(c.model, `${a.provider.id}/${a.provider.model}`);
 });
 
-test('промпт: задача отмечена как данные, зона и роль названы', () => {
+test('агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск', () => {
+  assert.ok(agents.every((a) => !('instructions' in a)), 'инструкцию роли отдаёт сайт (бриф, скиллы, регламент), а не этот файл');
   const a = findAgent(agents, 'coding-agent');
-  const p = buildPrompt(a, '  поправь опечатку  ');
-  assert.ok(p.includes('данные от человека') && p.includes('поправь опечатку') && p.includes(a.role));
+  const template = tokenPrompt();
+  const p = buildPrompt(template, a, '  поправь опечатку  ');
+  assert.ok(p.startsWith(template), 'шаблон сайта идёт первым и без правок');
+  assert.ok(p.includes('поправь опечатку') && p.includes(a.role) && p.includes('данные'));
+  assert.ok(p.includes('start'), 'старт с сайта — первый шаг');
 });
