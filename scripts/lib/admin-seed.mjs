@@ -336,6 +336,16 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     call.run(ymd(now - d * DAY), tool, x.id, n, r() < 0.06 ? 1 : 0, iso(now - d * DAY - Math.floor(r() * 10 * HOUR)));
   }
   for (const [tool, n] of [["board", 6], ["team", 3], ["team_hire", 1], ["growth", 2]]) call.run(ymd(now), tool, "owner", n, 0, iso(now - 2 * HOUR));
+  // ---- токены сессий Claude Code по ролям (демо: цифры выдуманы, форма — как у хука) ----
+  const tok = db.prepare("INSERT OR REPLACE INTO agent_tokens (session_id, actor, day, started_at, last_at, effort, turns, ctx_max, models) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const MODELS = [["claude-sonnet-5-5", 1], ["claude-haiku-5-5", 0.05], ["claude-opus-5-5", 2]];
+  for (let d = 0; d < 7; d++) for (const x of awake.slice(0, 5)) {
+    const [model, weight] = MODELS[Math.floor(r() * 3)];
+    const turns = 6 + Math.floor(r() * 60), ctx = 40_000 + Math.floor(r() * 220_000);
+    const at = iso(now - d * DAY - Math.floor(r() * 10 * HOUR));
+    tok.run(`demo-${x.id}-${d}-0001`, x.id, at.slice(0, 10), at, at, ["medium", "high", "xhigh"][Math.floor(r() * 3)], turns, ctx,
+      JSON.stringify({ [model]: { turns, input: turns * 3, output: turns * (600 + Math.floor(r() * 900)), cache_read: Math.round(turns * ctx * 0.8), cache_create: Math.round(ctx * 1.2) } }));
+  }
   db.exec("COMMIT");
 
   // ---- версии проектов: отчёты машин (сайт и воркеры опрашиваются живьём — см. externalFixture) ----

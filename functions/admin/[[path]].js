@@ -8,7 +8,7 @@
 //                                /limit/ стоп запусков (команда team_limit; воркер go — limit.mjs),
 //                                /rules/ правила (статика); записи и треды — по-прежнему /admin/dashboard… (не переезжают)
 //   /admin/system/               Система: /connections/ подключения, /data/ источники данных и /data/log/ журнал, /versions/ версии
-//                                (/versions/<проект>/ — история), /site-pages/ страницы сайта, /usage/ использование, /docs/ документация (статика)
+//                                (/versions/<проект>/ — история), /site-pages/ страницы сайта, /usage/ использование, /tokens/ токены сессий, /docs/ документация (статика)
 //   /admin/search/               поиск по админке (поле в шапке)
 //   /admin/assets/               общие файлы оболочки: admin.css, admin.js, шрифты *.woff2 (без пароля, с кэшем)
 //   /admin/dashboard/N, /task/N  тред заметки и задачи; POST /admin/dashboard… — запись на доску и в штат (адреса будильника и форм)
@@ -42,6 +42,7 @@ import { searchPage } from "../_lib/search.mjs";
 import { noteVisit } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
 import { limitPage, limitInput } from "../_lib/limit.mjs";
+import { tokensPage, TOKEN_DAYS } from "../_lib/tokens-page.mjs";
 
 const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
 /** Адреса видов «Команды»: путь после /admin → вид обработчика доски (board, staff, time, access, usage). */
@@ -203,6 +204,12 @@ export async function onRequest({ request, env, waitUntil }) {
   if (sub === "/team/limit") {
     const r = await run("team_limit", ctx, {});
     return limitPage({ d: r.ok ? r.data : null, msg: url.searchParams.has("saved") ? `Сохранено ${url.searchParams.get("saved")}` : msg, error: url.searchParams.get("error") || (r.ok ? "" : r.error) });
+  }
+  if (sub === "/system/tokens") {
+    const asked = Number(url.searchParams.get("days"));
+    const tokenDays = TOKEN_DAYS.some(([n]) => n === asked) ? asked : 7;
+    const r = await run("tokens", ctx, { days: tokenDays });
+    return tokensPage({ d: r.ok ? r.data : null, days: tokenDays, error: r.ok ? "" : r.error });
   }
   if (sub === "/system/site-pages") {
     const r = await run("site_pages", ctx);
