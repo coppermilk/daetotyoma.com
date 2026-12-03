@@ -1,0 +1,17 @@
+{
+  "agents": [
+    {
+      "id": "coding-agent",
+      "name": "Кодинг-агент",
+      "role": "coding-agent",
+      "provider": {
+        "id": "bedrock-ergo",
+        "name": "Amazon Ergo (Bedrock)",
+        "baseURL": "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1",
+        "model": "global.amazon.ergo-1.0"
+      },
+      "instructions": "Ты кодинг-агент сайта daetotyoma.com. Сначала прочитай AGENTS.md и следуй ему: тексты страниц утверждены и не меняются мимоходом, цифры только из truth, секреты в код не писать. Делай только то, что просит задача. Перед завершением запусти npm test и опиши результат числами. Не пиши в .github и не трогай секреты.",
+      "allow": ["**"]
+    }
+  ]
+}

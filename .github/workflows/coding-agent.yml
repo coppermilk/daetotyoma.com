@@ -1,0 +1,67 @@
+# Кодинг-агенты: ручной запуск из вкладки Actions. Выбираешь агента (id из .github/agents.json) и вводишь задачу; агент
+# (OpenCode + модель его провайдера) правит код в ветке agent/<id>/<номер запуска> и открывает ЧЕРНОВОЙ PR. В main агент не
+# пишет, слияние — по docs/TEAM.md («Сайт и Telegram»). Провайдер, модель, инструкция и зона записи — в agents.json; секреты всех
+# агентов — один JSON в секрете AGENT_SECRETS (docs/SECRETS.md, «GitHub Actions»). Агенты разных зон идут параллельно, один
+# агент — по одному запуску. Не проверено на живом запуске: первый прогон — проверка.
+name: coding-agent
+on:
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "Агент (id из .github/agents.json)"
+        type: string
+        required: true
+        default: coding-agent
+      task:
+        description: "Задача: что сделать и когда готово"
+        type: string
+        required: true
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: coding-agent-${{ inputs.agent }}
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AGENT: ${{ inputs.agent }}
+      TASK: ${{ inputs.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --global opencode-ai
+      - name: Настройка агента
+        env:
+          AGENT_SECRETS: ${{ secrets.AGENT_SECRETS }}
+        run: |
+          printf '%s' "$TASK" > "$RUNNER_TEMP/task.txt"
+          node scripts/coding-agents.mjs config --agent "$AGENT" --task-file "$RUNNER_TEMP/task.txt" --out opencode.json --prompt "$RUNNER_TEMP/prompt.txt"
+      - name: Агент работает
+        run: |
+          git checkout -b "agent/${AGENT}/${GITHUB_RUN_ID}"
+          MODEL=$(node -p "require('./opencode.json').model")
+          opencode run --model "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")"
+      - name: Проверка зоны агента
+        run: node scripts/coding-agents.mjs check --agent "$AGENT"
+      - name: Коммит и черновой PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -f opencode.json
+          if [ -z "$(git status --porcelain)" ]; then echo "Агент ничего не изменил, PR не нужен."; exit 0; fi
+          BRANCH="agent/${AGENT}/${GITHUB_RUN_ID}"
+          git config user.name "${AGENT}"
+          git config user.email "${AGENT}@users.noreply.github.com"
+          git add -A
+          git commit -m "${AGENT}: ${TASK:0:60}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "${AGENT}: ${TASK:0:60}" \
+            --body "Агент: ${AGENT}"$'\n\n'"Задача: ${TASK}"$'\n\n'"Запуск: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
