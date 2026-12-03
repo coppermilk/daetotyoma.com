@@ -96,6 +96,7 @@ Cloudflare или CI.
 | `SHOTS_DIR` | локально | нет | куда `npm run shots` кладёт снимки |
 | `FILMCRAFT_ROOT` | локально | нет | `.nas.env` на компьютере Тёмы: корень папок FilmCraft на NAS для `npm run subs` (субтитры роликов, `docs/SUBTITLES.md`) |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для `npm run telegram` |
+| `AGENT_SECRETS`, `GITHUB_ENV` | платформа | нет | `scripts/coding-agents.mjs` в workflow `coding-agent`: секрет репозитория с ключами агентов (ниже, «GitHub Actions») и файл, через который ключи попадают в следующие шаги запуска |
 | `CF_PAGES_BRANCH`, `CF_PAGES_COMMIT_SHA`, `GITHUB_REF_NAME`, `GITHUB_SHA`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` | платформа | нет | ветка и коммит сборки для `/version.json` |
 
 ## Что повторяется и почему
@@ -106,6 +107,15 @@ Cloudflare или CI.
   тот же секрет Pages. Смена пароля — три правки.
 - `CF_VERSION_METADATA` — привязка платформы у обоих воркеров.
 - `TELEGRAM_BASE` — один и тот же тестовый адрес для воркера и скрипта выгрузки.
+
+## GitHub Actions (секреты репозитория, не Cloudflare)
+
+Задаётся руками в GitHub: Settings → Secrets and variables → Actions. Агентов описывает `.github/agents.json` (id, роль на доске, провайдер и
+модель, зона записи `allow`); инструкции там нет — её отдаёт сайт по токену роли, как всем ролям. Провайдера меняют там же, секретов это не касается.
+
+| Имя | Вид | Обязателен | Для чего |
+| --- | --- | --- | --- |
+| `AGENT_SECRETS` | секрет | да | один JSON на всех агентов: `{"<id агента>": {"apiKey": "ключ провайдера", "mcpToken": "dt_… токен роли"}}`; `mcpToken` обязателен: без него сайт не отдаст агенту бриф и правила, запуск не начнётся. Как `WAKE_TOKENS`: новый агент — новая запись в этом JSON, а не новый секрет |
 
 ## Токены ролей (не секреты Cloudflare)
 
