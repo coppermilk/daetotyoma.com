@@ -139,6 +139,7 @@ export function previewPages(seed = {}, facts = {}) {
     ...(facts.projects?.some((p) => p.id === "minion2-nas") ? [{ key: "version-history", path: "/admin/system/versions/minion2-nas/" }] : []),
     { key: "site-pages", path: "/admin/system/site-pages/" },
     { key: "usage", path: "/admin/system/usage/" },
+    { key: "tokens", path: "/admin/system/tokens/" },
     { key: "docs", path: "/admin/system/docs/", build: true },
     { key: "search", path: `/admin/search/?q=${encodeURIComponent("подписчик")}` },
   ];

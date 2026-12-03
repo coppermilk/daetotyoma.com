@@ -126,3 +126,53 @@ test('реестр: tokens_report — запись роли, tokens — толь
   assert.equal((await report.run(ctx, { session_id: 'sess-0001-aaaa', actor: 'ceo', turns: 1, models: {} })).ok, true);
   assert.equal(sent[0][1].actor, 'analyst', 'роль берётся из токена, а не из тела: подменить чужую нельзя');
 });
+
+// ---- страница «Система → Токены» (functions/_lib/tokens-page.mjs, маршрут /admin/system/tokens/) ----
+import { tokensPage, mln, usd } from '../functions/_lib/tokens-page.mjs';
+import { withAdmin } from './admin-routes.test.mjs';
+
+const GROUP = (key, extra = {}) => ({ key, sessions: 2, turns: 30, input: 100, output: 5000, cache_read: 900000, cache_create: 20000, usd: 1.23, partial: false, ctx_max: 150000, ctx_avg: 31000, ...extra });
+const DATA = {
+  days: 7, since: '2026-11-27', estimate: 'x', total: GROUP('all', { sessions: 4, turns: 60 }),
+  actors: [GROUP('analyst'), GROUP('<img src=x onerror=1>')], models: [GROUP('claude-sonnet-5-5', { partial: true })],
+  daily: [GROUP('2026-12-02'), GROUP('2026-12-03')],
+  top_sessions: [{ session_id: 's1', actor: 'analyst', day: '2026-12-03', effort: 'medium', turns: 20, ctx_max: 180000, usd: 0.9, partial: false, models: ['claude-sonnet-5-5'] }],
+  truncated: false,
+};
+
+test('страница токенов: цифры, таблицы по ролям и моделям, чужие строки экранируются, на телефоне колонки сворачиваются', async () => {
+  const html = await tokensPage({ d: DATA, days: 7 }).text();
+  assert.ok(html.includes('Токены сессий'));
+  assert.ok(html.includes('По ролям') && html.includes('По моделям') && html.includes('Самые дорогие сессии'));
+  assert.ok(html.includes('<code>analyst</code>'));
+  assert.equal(html.includes('<img src=x'), false, 'роль экранируется');
+  assert.ok(html.includes('m-hide'), 'второстепенные колонки скрываются на телефоне');
+  assert.ok(html.includes('class="scroll wide"'), 'широкая таблица — в .scroll.wide');
+  assert.ok(html.includes('≈ $1,23') && html.includes('≈ $1,23+'), 'деньги — оценка; «+» у неполной суммы');
+  assert.ok(html.includes('?days=30'), 'период — ссылкой');
+});
+
+test('страница токенов: пусто и ошибка — понятные состояния, без таблиц', async () => {
+  const empty = await tokensPage({ d: { ...DATA, total: GROUP('all', { sessions: 0 }), actors: [], models: [], daily: [], top_sessions: [] }, days: 7 }).text();
+  assert.ok(empty.includes('За этот период сессий нет'));
+  assert.equal(empty.includes('<table'), false);
+  const bad = await tokensPage({ d: null, days: 7, error: '<b>нет связи</b>' }).text();
+  assert.ok(bad.includes('Токены не получены'));
+  assert.equal(bad.includes('<b>нет связи</b>'), false, 'текст ошибки экранируется');
+});
+
+test('mln и usd: токены словами, доллары с запятой и «+» у неполной суммы', () => {
+  assert.equal(mln(27_610_050), '27,6 млн');
+  assert.equal(mln(500), '500');
+  assert.equal(usd(5.7), '≈ $5,70');
+  assert.equal(usd(1, true), '≈ $1,00+');
+});
+
+test('маршрут /admin/system/tokens/: страница открывается, период идёт в команду, меню знает адрес', async () => {
+  await withAdmin(async ({ hit, calls }) => {
+    const res = await hit('/admin/system/tokens/?days=30');
+    assert.equal(res.status, 200);
+    assert.ok((await res.text()).includes('Токены'));
+    assert.ok(calls.some((c) => c.path === '/api/tokens' && c.query.get('days') === '30'), 'период ушёл в воркер go');
+  });
+});
