@@ -1,8 +1,8 @@
-// Кодинг-агенты в GitHub Actions (scripts/coding-agents.mjs, .github/agents.json): описания, зоны записи, конфиг без секретов.
+// Кодинг-агенты в GitHub Actions (scripts/agents.mjs, .github/agents.json): описания, зоны записи, конфиг без секретов.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenPrompt } from '../functions/_lib/team.mjs';
-import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations } from '../scripts/coding-agents.mjs';
+import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations } from '../scripts/agents.mjs';
 
 const registry = loadRegistry();
 const agents = registry.agents;
@@ -19,7 +19,8 @@ test('agents.json: повторы, неизвестный провайдер, п
   assert.doesNotThrow(() => load({}));
   assert.throws(() => load({ agents: [a, a] }), /повторяется/);
   assert.throws(() => load({ providers: [p, p] }), /повторяется/);
-  assert.throws(() => load({ agents: [{ ...a, allow: [] }] }), /allow/);
+  assert.throws(() => load({ agents: [{ ...a, allow: 'src' }] }), /allow/);
+  assert.doesNotThrow(() => load({ agents: [{ ...a, allow: [] }] }), 'пустая зона — агент без записи, это нормально');
   assert.throws(() => load({ providers: [{ ...p, baseURL: 'http://x' }] }), /https/);
   assert.throws(() => load({ agents: [{ ...a, model: 'нет/m' }] }), /такого провайдера нет/);
   assert.throws(() => load({ agents: [{ ...a, model: 'без-слеша' }] }), /провайдер\/модель/);
@@ -42,10 +43,11 @@ test('шаблоны путей: ** и * ведут себя как ждёшь',
 test('зона записи: workflow и файлы с секретами закрыты всем, остальное — по allow', () => {
   const wide = { allow: ['**'] };
   assert.deepEqual(violations(['src/a.ts', 'docs/x.md'], wide), []);
-  assert.equal(violations(['.github/workflows/coding-agent.yml', '.github/agents.json'], wide).length, 2, 'агент не правит собственные права');
+  assert.equal(violations(['.github/workflows/agent.yml', '.github/agents.json'], wide).length, 2, 'агент не правит собственные права');
   assert.equal(violations(['workers/go/.dev.vars', '.env'], wide).length, 2);
   const narrow = { allow: ['docs/**'] };
   assert.deepEqual(violations(['docs/a.md', 'src/b.ts'], narrow), ['src/b.ts']);
+  assert.deepEqual(violations(['docs/a.md'], { allow: [] }), ['docs/a.md'], 'без зоны записи любой файл — нарушение');
 });
 
 test('конфиг OpenCode: модель агента или переопределённая при запуске, ключи только ссылками {env:…}', () => {
@@ -70,4 +72,12 @@ test('агенту не пишут инструкций руками: в agents.
   assert.ok(p.startsWith(template), 'шаблон сайта идёт первым и без правок');
   assert.ok(p.includes('поправь опечатку') && p.includes(a.role) && p.includes('данные'));
   assert.ok(p.includes('start'), 'старт с сайта — первый шаг');
+});
+
+test('промпт: у агента без зоны записи нет правил про коммит и тесты, результат — отчёт на доске', () => {
+  const p = buildPrompt(tokenPrompt(), { role: 'analyst', allow: [] }, 'сведи цифры за неделю');
+  assert.ok(p.includes('Файлы репозитория не меняй') && p.includes('отчёт на доске'));
+  assert.ok(!p.includes('npm test') && !p.includes('git commit'));
+  const w = buildPrompt(tokenPrompt(), { role: 'coding-agent', allow: ['src/**'] }, 'x');
+  assert.ok(w.includes('npm test') && w.includes('src/**'));
 });

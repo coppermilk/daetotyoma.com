@@ -96,7 +96,7 @@ Cloudflare или CI.
 | `SHOTS_DIR` | локально | нет | куда `npm run shots` кладёт снимки |
 | `FILMCRAFT_ROOT` | локально | нет | `.nas.env` на компьютере Тёмы: корень папок FilmCraft на NAS для `npm run subs` (субтитры роликов, `docs/SUBTITLES.md`) |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для `npm run telegram` |
-| `AGENT_SECRETS`, `GITHUB_ENV` | платформа | нет | `scripts/coding-agents.mjs` в workflow `coding-agent`: секрет репозитория с ключами агентов (ниже, «GitHub Actions») и файл, через который ключи попадают в следующие шаги запуска |
+| `AGENT_SECRETS`, `GITHUB_ENV` | платформа | нет | `scripts/agents.mjs` в workflow `agent`: секрет репозитория с ключами агентов (ниже, «GitHub Actions») и файл, через который ключи попадают в следующие шаги запуска |
 | `CF_PAGES_BRANCH`, `CF_PAGES_COMMIT_SHA`, `GITHUB_REF_NAME`, `GITHUB_SHA`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` | платформа | нет | ветка и коммит сборки для `/version.json` |
 
 ## Что повторяется и почему
@@ -111,7 +111,7 @@ Cloudflare или CI.
 ## GitHub Actions (секреты репозитория, не Cloudflare)
 
 Задаётся руками в GitHub: Settings → Secrets and variables → Actions. `.github/agents.json` описывает провайдеров (`providers`: id, название,
-OpenAI-совместимый `baseURL`) и агентов (id, роль на доске, модель «провайдер/модель», зона записи `allow`). Агент не привязан к провайдеру:
+OpenAI-совместимый `baseURL`) и агентов (id, роль на доске, модель «провайдер/модель», зона записи `allow`; любой агент — не только кодер: пустая зона значит «файлы не менять», результат — отчёт на доске). Агент не привязан к провайдеру:
 модель меняют записью в файле или полем `model` при запуске; новый провайдер — одна запись в `providers` и ключ в секрете. Инструкции в
 файле нет — её отдаёт сайт по токену роли, как всем ролям.
 
