@@ -159,6 +159,15 @@ export function violations(files, agent) {
   return files.filter((f) => matches(f, DENY) || !matches(f, agent.allow));
 }
 
+/** Форма секрета AGENT_SECRETS без значений — для сообщения об ошибке: какие ключи есть и заданы ли они. Имена, не похожие на id (длинные, с лишними
+ *  знаками), показываются как «<другое>»: значения и случайно вставленные в имя токены в лог не попадают. */
+export function secretShape(all) {
+  const key = (k) => (/^[a-z][a-z0-9_-]{0,30}$/.test(k) ? k : '<другое>');
+  const keys = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).slice(0, 12).map(([k, v]) => `${key(k)}${typeof v === 'string' && v.trim() ? '=задан' : '=пусто'}`).join(', ') || 'пусто' : o === undefined ? 'нет' : 'не объект');
+  const top = all && typeof all === 'object' && !Array.isArray(all) ? Object.keys(all).slice(0, 12).map(key).join(', ') || 'пусто' : 'не объект';
+  return `верхний уровень: [${top}]; providers: [${keys(all?.providers)}]; tokens: [${keys(all?.tokens)}]`;
+}
+
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -181,8 +190,8 @@ async function main() {
     const providerId = splitModel(config.model).provider;
     const apiKey = all.providers?.[providerId];
     const mcpToken = all.tokens?.[agent.id];
-    if (!apiKey) throw new Error(`в секрете AGENT_SECRETS нет ключа провайдера «${providerId}» (providers.${providerId})`);
-    if (!mcpToken) throw new Error(`в секрете AGENT_SECRETS нет токена роли ${agent.role} (tokens.${agent.id}): без него сайт не выдаст агенту бриф и правила`);
+    if (!apiKey) throw new Error(`в секрете AGENT_SECRETS нет ключа провайдера «${providerId}» (providers.${providerId}); форма секрета — ${secretShape(all)}`);
+    if (!mcpToken) throw new Error(`в секрете AGENT_SECRETS нет токена роли ${agent.role} (tokens.${agent.id}): без него сайт не выдаст агенту бриф и правила; форма секрета — ${secretShape(all)}`);
     const lines = [`AGENT_API_KEY=${apiKey}`, `DAETOTYOMA_MCP_TOKEN=${mcpToken}`];
     for (const l of lines) {
       const value = l.slice(l.indexOf('=') + 1);
