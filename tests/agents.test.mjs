@@ -7,7 +7,7 @@ import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig
 const registry = loadRegistry();
 const agents = registry.agents;
 
-test('agents.json: все описания проходят проверку, есть кодинг-агент', () => {
+test('agents.json: все описания проходят проверку, есть агент с зоной записи в репозиторий', () => {
   assert.ok(findAgent(agents, 'coding-agent'));
   assert.throws(() => findAgent(agents, 'нет-такого'), /нет агента/);
 });
@@ -67,7 +67,7 @@ test('конфиг OpenCode: модель агента или переопред
 test('Cloudflare AI Gateway: провайдер в реестре, модель и маршрут шлюза идут как «cloudflare/<провайдер>/<модель>» и «cloudflare/dynamic/<маршрут>»', () => {
   const a = findAgent(agents, 'coding-agent'), gw = registry.providers.find((p) => p.id === 'cloudflare');
   assert.ok(gw && /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[0-9a-f]{32}\/[a-z0-9-]+\/compat$/.test(gw.baseURL), 'адрес — /compat шлюза, без ключа в адресе');
-  for (const ref of ['cloudflare/anthropic/claude-sonnet-5-5', 'cloudflare/dynamic/coding']) {
+  for (const ref of ['cloudflare/anthropic/claude-sonnet-5-5', 'cloudflare/dynamic/sonnet']) {
     const c = buildConfig(registry, a, ref);
     assert.equal(c.model, ref);
     assert.equal(c.provider.cloudflare.options.baseURL, gw.baseURL);
@@ -76,7 +76,7 @@ test('Cloudflare AI Gateway: провайдер в реестре, модель 
     assert.deepEqual(JSON.parse(c.provider.cloudflare.options.headers['cf-aig-metadata']), { agent: a.id, role: a.role }, 'траты в шлюзе видно по агенту и роли');
   }
   assert.equal(buildConfig(registry, a, 'openrouter/x/y').provider.openrouter.options.headers, undefined, 'заголовок только у провайдера, который его просит');
-  assert.equal(a.model, 'cloudflare/dynamic/coding', 'кодинг-агент идёт через маршрут шлюза, а не на фиксированную модель');
+  assert.equal(a.model, 'cloudflare/dynamic/sonnet', 'агент идёт через маршрут шлюза, а не на фиксированную модель');
 });
 
 test('агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск', () => {
@@ -98,20 +98,20 @@ test('промпт: у агента без зоны записи нет прав
 });
 
 test('модель запуска: поле запуска сильнее сайта, сайт — только из списка models агента, иначе agents.json', () => {
-  const a = { id: 'a1', model: 'cloudflare/dynamic/coding', models: ['cloudflare/dynamic/coding', 'cloudflare/dynamic/analysis'], allow: [] };
-  assert.deepEqual(pickModel(a, 'openrouter/x/y', 'cloudflare/dynamic/analysis'), { ref: 'openrouter/x/y', source: 'запуск' });
-  assert.deepEqual(pickModel(a, '', 'cloudflare/dynamic/analysis'), { ref: 'cloudflare/dynamic/analysis', source: 'сайт' });
+  const a = { id: 'a1', model: 'cloudflare/dynamic/sonnet', models: ['cloudflare/dynamic/sonnet', 'cloudflare/dynamic/haiku'], allow: [] };
+  assert.deepEqual(pickModel(a, 'openrouter/x/y', 'cloudflare/dynamic/haiku'), { ref: 'openrouter/x/y', source: 'запуск' });
+  assert.deepEqual(pickModel(a, '', 'cloudflare/dynamic/haiku'), { ref: 'cloudflare/dynamic/haiku', source: 'сайт' });
   const out = pickModel(a, '', 'openrouter/evil/model');
   assert.equal(out.ref, a.model, 'модель вне списка руководитель выбрать не может');
   assert.equal(out.source, 'agents.json');
   assert.ok(out.note.includes('не из списка'));
   assert.equal(pickModel(a, '', null).ref, a.model);
-  const noList = pickModel({ ...a, models: undefined }, '', 'cloudflare/dynamic/analysis');
+  const noList = pickModel({ ...a, models: undefined }, '', 'cloudflare/dynamic/haiku');
   assert.equal(noList.ref, a.model, 'без списка models выбор с сайта не применяется');
   assert.ok(noList.note.includes('нет списка'));
 });
 
-test('agents.json: список models агента проверяется, у кодинг-агента он есть и содержит его модель', () => {
+test('agents.json: список models агента проверяется, у агента он есть и содержит его модель', () => {
   const p = { id: 'p1', name: 'P', baseURL: 'https://x.test/v1' };
   const a = { id: 'a1', model: 'p1/m', allow: [] };
   assert.throws(() => loadRegistry(JSON.stringify({ providers: [p], agents: [{ ...a, models: 'p1/m' }] })), /models/);
@@ -127,7 +127,7 @@ test('siteModel: берёт me.model из ответа team по токену р
     assert.equal(JSON.parse(init.body).params.name, 'team');
     return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { structuredContent: { me } } }), { status: 200 });
   };
-  assert.equal(await siteModel('dt_x', ok({ id: 'coding-agent', model: 'cloudflare/dynamic/analysis' })), 'cloudflare/dynamic/analysis');
+  assert.equal(await siteModel('dt_x', ok({ id: 'coding-agent', model: 'cloudflare/dynamic/haiku' })), 'cloudflare/dynamic/haiku');
   assert.equal(await siteModel('dt_x', ok({ id: 'coding-agent', model: null })), null, 'модель в карточке не выбрана');
   assert.equal(await siteModel('dt_x', ok(null)), null, 'карточки нет');
   assert.equal(await siteModel('dt_x', async () => new Response('нет', { status: 401 })), null);

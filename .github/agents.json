@@ -22,13 +22,13 @@
       "id": "coding-agent",
       "name": "Кодинг-агент",
       "role": "coding-agent",
-      "model": "cloudflare/dynamic/coding",
+      "model": "cloudflare/dynamic/sonnet",
       "allow": [
         "**"
       ],
       "models": [
-        "cloudflare/dynamic/coding",
-        "cloudflare/anthropic/claude-sonnet-5-5"
+        "cloudflare/dynamic/sonnet",
+        "cloudflare/dynamic/haiku"
       ]
     }
   ]
