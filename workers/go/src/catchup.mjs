@@ -45,9 +45,10 @@ export async function saveMemo(env, body, actor) {
   const want = String(body?.role ?? actor.id).trim().toLowerCase();
   if (want !== actor.id) return { status: 403, body: { error: `Памятку роли ${want} пишет только она сама` } };
   if (isService(actor)) return { status: 403, body: { error: SERVICE_DENIED } };
-  const text = cleanText(body?.text);
-  if (chars(text) < 3) return { status: 400, body: { error: "Текст памятки — от 3 символов" } };
-  if (chars(text) > MEMO_MAX) return { status: 400, body: { error: `Памятка не длиннее ${MEMO_MAX} знаков (сейчас ${chars(text)})` } };
+  const full = cleanText(body?.text);
+  if (chars(full) < 3) return { status: 400, body: { error: "Текст памятки — от 3 символов" } };
+  // слишком длинная памятка не отказ: отказ стоил бы роли ещё один ход с переписыванием того же текста; хвост обрезается, ответ говорит сколько
+  const over = chars(full) - MEMO_MAX, text = over > 0 ? `${[...full].slice(0, MEMO_MAX - 1).join("").trimEnd()}…` : full;
   const at = iso(Date.now()), cur = await getMemo(env, actor.id);
   if (cur) await env.DB.prepare("UPDATE board_notes SET text = ?, updated_at = ? WHERE id = ?").bind(text, at, cur.id).run();
   else {
@@ -55,7 +56,7 @@ export async function saveMemo(env, body, actor) {
     await env.DB.prepare("INSERT INTO board_notes (board, parent_id, kind, status, author, text, tags, source, voter, ref, created_at, updated_at, role, human) VALUES ('admin', NULL, 'note', NULL, ?1, ?2, ?3, 'memo', ?4, ?5, ?6, ?6, ?7, ?8)")
       .bind(actor.name, text, memoTags(actor.id), `agent:${actor.id}`, MEMO_REF(actor.id), at, actor.id, human).run();
   }
-  return { status: cur ? 200 : 201, body: { memo: await getMemo(env, actor.id) } };
+  return { status: cur ? 200 : 201, body: { memo: await getMemo(env, actor.id), ...(over > 0 ? { trimmed: over + 1, warning: `Памятка длиннее ${MEMO_MAX} знаков: обрезано ${over + 1} знаков с конца; в следующий раз короче` } : {}) } };
 }
 
 /** Первое действие роли на доске после catchup: «прочитано до» = время того catchup. Один UPDATE; не было catchup — ничего. */
