@@ -33,7 +33,7 @@ Cloudflare или CI.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | секрет | нет | вход в админку через Google (`functions/_lib/google-login.mjs`): OAuth-клиент «Web application» в Google Cloud, адрес возврата — `/admin/auth/google/callback` сайта; без всех четырёх строк входа через Google нет, работает пароль |
 | `ADMIN_SESSION_KEY` | секрет | нет | ключ подписи (HMAC-SHA256) cookie входа через Google и cookie state/PKCE (`functions/_lib/session.mjs`); случайная строка 32+ байт, больше нигде; смена — все входы через Google гаснут |
 | `ADMIN_GOOGLE_EMAILS` | секрет | нет | кого пускать через Google: точные адреса через запятую, без масок; адрес убран — его сессия гаснет на следующем запросе |
-| `GITHUB_TOKEN` | секрет | нет | чтение GitHub для строки «в main на GitHub» в «Версиях» (репозиторий приватный) |
+| `GITHUB_TOKEN` | секрет | нет | запасной путь для строки «в main на GitHub» в «Версиях»: основной — токен воркера go (`GET /api/upstream`), поэтому здесь его можно не задавать; если задан — чтение Contents |
 | `ADMIN_KV` | привязка | нет | общий счётчик неверных паролей и список скрытых страниц сайта (ключ `site:hidden-pages`, «Версии» → «Страницы сайта»; без привязки скрыть страницу нельзя); то же пространство KV, что у воркера social |
 | `ASSETS` | платформа | да | статика Pages |
 | `GO_URL`, `SOCIAL_URL` | локально | нет | только `.dev.vars`: локальная админка ходит в локальные воркеры; по умолчанию `shared/site.mjs` |
@@ -60,7 +60,7 @@ Cloudflare или CI.
 | `CF_SITE_TAG` | переменная | нет | site tag Web Analytics сайта, `wrangler.toml` |
 | `CF_API_BASE` | локально | нет | адрес API Cloudflare для тестов |
 | `WAKE_TOKENS` | секрет | нет | один JSON-файл со всеми токенами запуска рутин: `{"id роли": "токен"}` (образец — `wake-tokens.example.json`, проверка — `npm run wake:tokens`, разбор — `parseTokens` в `shared/wake.mjs`); адреса рутин — `shared/wake.mjs`; нет файла — будильник молчит |
-| `GITHUB_TOKEN` | секрет | нет | запуск агентов Actions будильником: точечный токен GitHub (Fine-grained, один репозиторий сайта, право Actions: Read and write, больше ничего); по нему воркер запускает workflow `agent` для ролей из `.github/agents.json` вместо рутины (`shared/agent-registry.mjs` → `AGENT_RUN`); нет токена — такие роли будит только ручной запуск во вкладке Actions. Отдельный от одноимённого секрета Pages (там только чтение) |
+| `GITHUB_TOKEN` | секрет | нет | запуск агентов Actions будильником: точечный токен GitHub (Fine-grained, один репозиторий сайта, право Actions: Read and write, больше ничего); по нему воркер запускает workflow `agent` для ролей из `.github/agents.json` вместо рутины (`shared/agent-registry.mjs` → `AGENT_RUN`); нет токена — такие роли будит только ручной запуск во вкладке Actions. Этим же токеном воркер читает последний коммит main для строки «в main на GitHub» в «Версиях» (`GET /api/upstream`): для этого токену нужно ещё право Contents: Read. Отдельный от одноимённого секрета Pages (запасной путь) |
 | `WAKE_DRY_RUN`, `WAKE_QUIET`, `WAKE_NONSTOP` | переменная | нет | сухой режим будильника; тихие часы по Вене (`23-7`, `off`); `on` — без тихих часов и потолков для агентов, действует только вместе со стопом по лимиту (`workers/go/README.md`, «Защита») |
 | `DEV` | локально | нет | `DEV=1` в `.dev.vars`: маячок принимает события с `localhost` |
 | `DB` | привязка | да | база D1 `daetotyoma-go` |

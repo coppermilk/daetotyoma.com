@@ -177,16 +177,22 @@ export function growthOf(history, days = 7, field = "n") {
 export const NET_NAMES = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // сети с лентой — справочник shared/networks.mjs
 const GROWTH_DAYS = [7, 30, 90];
 
-// Последний коммит ветки деплоя на GitHub: публичные репозитории — без токена, приватные (сайт) — с секретом GITHUB_TOKEN
-// проекта Pages (fine-grained, только чтение Contents; без него у приватного репозитория сравнения с main не будет). Ответ
+// Последний коммит ветки деплоя на GitHub: сначала через воркер go (его секрет GITHUB_TOKEN, право Contents: Read), затем напрямую — публичные
+// репозитории без токена, приватные (сайт) с необязательным секретом GITHUB_TOKEN проекта Pages (без обоих у приватного репозитория сравнения с main нет). Ответ
 // кэшируется на 10 минут через Cache API, чтобы не упираться в лимит GitHub; «Версии» сравнивают с ним живую или отчётную версию
-async function upstreamCommit(repo, branch = "main", token = "") {
+async function upstreamCommit(repo, branch = "main", token = "", callGo = null) {
   try {
     const url = `https://api.github.com/repos/${repo}/commits/${branch}`;
     const cache = globalThis.caches?.default;
     const key = new Request(`https://cache.daetotyoma.com/upstream/${repo}/${branch}`);
     const hit = cache ? await cache.match(key) : null;
     if (hit) return await hit.json();
+    // Сначала воркер go: у него есть токен GitHub (секрет GITHUB_TOKEN воркера), у Pages своего может не быть. Не вышло — напрямую, как раньше.
+    const viaGo = callGo ? await callGo(`/api/upstream?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`).catch(() => null) : null;
+    if (viaGo?.ok && viaGo.data?.sha) {
+      if (cache) await cache.put(key, new Response(JSON.stringify(viaGo.data), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" } }));
+      return viaGo.data;
+    }
     const res = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "daetotyoma-admin", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return null;
     const j = await res.json();
@@ -381,7 +387,7 @@ export const COMMANDS = [
       const data = await ctx.assets("/admin/data.json");
       const projects = data?.projects || [];
       const repos = [...new Set(projects.map((p) => p.repo).filter(Boolean))];
-      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "").then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
+      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "", ctx.callGo).then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
       if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
       // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
       return ok({ ...summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))), report_key: !!ctx.env.VERSIONS_KEY });
