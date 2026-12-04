@@ -270,7 +270,7 @@ test('сохранение вкладки одной кнопкой: меняе�
 });
 
 test('wakeRows: роль-агент Actions подключается токеном GitHub воркера, а не рутиной', () => {
-  const agent = { id: 'coding-agent', name: 'Агент', kind: 'worker', mode: 'agent', state: 'active', has_token: true, last_seen_at: null };
+  const agent = { id: 'coding-agent', name: 'Агент', kind: 'worker', mode: 'agent', state: 'active', has_token: true, last_seen_at: null, model: 'cloudflare/dynamic/sonnet' };
   const row = (tokens) => wakeRows({ roles: [agent], wake: { tokens, last_fire: {} } })[0];
   const none = row({});
   assert.equal(none.via, 'actions');
@@ -281,5 +281,6 @@ test('wakeRows: роль-агент Actions подключается токен�
   const ok = row({ 'coding-agent': { shape: 'ok', via: 'actions' } });
   assert.equal(ok.lamps.token, 'ok');
   assert.match(ok.next, /workflow agent/);
+  assert.equal(wakeRows({ roles: [{ ...agent, model: null }], wake: { tokens: {}, last_fire: {} } })[0].via, 'routine', 'default — подписка, рутина');
   assert.equal(wakeRows({ roles: [{ ...agent, id: 'analyst' }], wake: { tokens: {}, last_fire: {} } })[0].via, 'routine');
 });

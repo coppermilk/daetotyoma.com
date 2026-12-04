@@ -422,7 +422,7 @@ test('№252 не трогает «ответ исполнителю задач�
 });
 
 test('агент Actions: с токеном GitHub будится запуском workflow agent, а не рутиной; без токена — молчит', async () => {
-  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site' })]);
+  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site', model: 'cloudflare/dynamic/haiku' })]);
   const GH = 'github_pat_' + 'z'.repeat(30);
   assert.equal(wakeEnabled({ GITHUB_TOKEN: GH }), true);
   assert.equal(wakeEnabled({ GITHUB_TOKEN: 'short' }), false);
@@ -444,6 +444,15 @@ test('агент Actions: с токеном GitHub будится запуско
   assert.match(body.inputs.task, /БУДИЛЬНИК доски команды/);
   assert.equal(body.inputs.model, undefined, 'модель не передаётся: раннер читает её из карточки роли');
   // токен отозван: 401 — не повторять, видно в журнале
+  // default (модель в карточке пусто) и модель вне списка — подписка Anthropic: Actions не запускается и токены не тратятся
+  for (const model of [null, '', 'cloudflare/dynamic/other']) {
+    const sub = new Map([...agentRoles, R('coding-agent', 'worker', { reports_to: 'lead-site', model })]);
+    assert.equal(wakeConfig({ GITHUB_TOKEN: GH }, [...sub.values()]).has('coding-agent'), false, `model=${model}: будит рутина, не Actions`);
+    const f2 = fakeFetch(204);
+    const r2 = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: f2, byId: sub, now: Date.parse('2026-11-24T10:00:00Z') });
+    assert.equal(f2.calls.length, 0, 'запроса в GitHub нет');
+    assert.deepEqual(r2, [], 'нет ни токена запуска рутины, ни Actions — будить нечем');
+  }
   const bad = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: fakeFetch(401), byId: agentRoles, now: Date.parse('2026-11-24T10:00:00Z') });
   assert.equal(bad[0].state, 'failed');
 });

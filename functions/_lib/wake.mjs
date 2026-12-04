@@ -5,7 +5,7 @@
 // секреты только в Cloudflare). Адреса задач — shared/wake.mjs, токены и журнал запусков — воркер go (GET /api/wake), роли — команда team.
 // Чистые функции без сети (wakeRows, nextStep, steps) — для тестов; запросы к воркеру делает команда в commands.mjs.
 import { esc, ARROW } from "./html.mjs";
-import { agentForRole } from "../../shared/agent-registry.mjs";
+import { agentActions } from "../../shared/agent-registry.mjs";
 import { routineFor, routinePage, envName, TOKENS_VAR, FIRE_TOKEN_PREFIX } from "../../shared/wake.mjs";
 
 const isAgent = (r) => r.kind !== "human" && r.kind !== "owner" && r.mode !== "human";
@@ -42,7 +42,7 @@ export function wakeRows({ roles = [], wake = null }) {
   const fileError = wake?.file?.error || null; // файл токенов не разобрался: у всех ролей токен «ошибка», а не «нет»
   return roles.filter((r) => r.state !== "fired" && isAgent(r)).map((r) => {
     const rf = routineFor(r), trig = rf.trig, tk = tokens?.[r.id] || null, lf = last[r.id] || null; // адрес: из карточки (база), иначе стартовый
-    const agent = !!agentForRole(r.id); // роль-агент Actions: вместо рутины — workflow `agent` и токен GitHub (секрет GITHUB_TOKEN воркера go)
+    const agent = !!agentActions(r); // роль-агент с выбранной моделью: вместо рутины — workflow `agent` и токен GitHub (GITHUB_TOKEN воркера go); `default` — рутина, подписка
     const lamps = {
       address: agent || trig ? "ok" : "none",
       token: !tokens ? "unknown" : agent ? (tk?.via === "actions" ? "ok" : "none") : fileError ? "broken" : !tk ? "none" : tk.shape === "ok" ? "ok" : "odd",

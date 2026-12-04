@@ -158,7 +158,7 @@ function launchTab({ r, wake, oauth, base, now }) {
   // Агент в GitHub Actions: модель выбирается в списке и применяется сразу (раннер читает её из карточки); роль рутины Claude Code — прежний текст
   const agent = agentForRole(r.id);
   const modelSection = agent
-    ? `<section><h2>Модель</h2>${fld("Модель агента", select("model", modelOptions(agent, model), model), "default — по подписке Anthropic (Claude Code); остальные — подключённые модели, разрешённые этому агенту. Запуск агента в Actions без выбора идёт на модели из agents.json. Применяется со следующего запуска, список меняется PR")}</section>`
+    ? `<section><h2>Модель</h2>${fld("Модель агента", select("model", modelOptions(agent, model), model), "default — работа по подписке Anthropic (рутина Claude Code), токены отдельно не оплачиваются. Остальное — подключённая модель из списка этого агента: роль запускается в GitHub Actions на этой модели, оплата за токены через шлюз Cloudflare. Применяется со следующего запуска, список меняется PR")}</section>`
     : `<section><h2>Модель</h2><p>${model ? `Записана: <b>${esc(model)}</b>. ` : ""}Задаётся в рутине: сайт её выставить не может.</p></section>`;
   const waits = !agent && row?.model_waits ? `${alertBox("warn", `Ждёт тебя: выставить в рутине модель «${model}»`, "Сайт модель поменять не может: это один щелчок в рутине.", `${openRoutine}${post(`${base}/wake/${esc(r.id)}/plan`, '<input type="hidden" name="model_ok" value="1"><button type="submit">Модель выставлена</button>')}`)}` : "";
   const token = r.has_token ? "Выдан: в базе только его хэш, показать снова нельзя." : "Токена нет — роль не сможет войти на сайт.";
