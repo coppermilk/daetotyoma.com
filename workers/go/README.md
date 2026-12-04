@@ -611,7 +611,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 `heal` — контейнеры упали и подняты заново), `ok`, `commit_sha`, `prev_commit`, `image`, `version`, `branch`, `message`, `details`
 (JSON), `started_at`, `finished_at`, `reported_at`; на проект — 50 последних.
 - `GET /api/versions` — последняя запись каждого проекта и последний деплой или откат; `GET /api/versions/<project>?limit=` (1–50,
-  по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`.
+  по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`. `GET /api/upstream?repo=owner/name&branch=main` — последний
+  коммит ветки на GitHub `{sha, date, message}` (`sha: null` — не прочитался) по секрету `GITHUB_TOKEN` воркера (нужно право Contents: Read; без токена
+  только публичные репозитории): им сайт сверяет живую версию с main в «Версиях».
 - Снаружи (NAS, Windows) отчёты идут через функцию сайта `PUT https://daetotyoma.com/admin/versions/<project>` с ключом отчётов
   (заголовок `X-Board-Key` или `Authorization: Bearer`), она передаёт их сюда (`docs/ADMIN.md`, «Версии проектов»).
 

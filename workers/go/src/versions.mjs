@@ -94,3 +94,34 @@ export async function handleVersions(request, env, url, parts) {
   const saved = await recordVersion(env, v.report, request.headers.get("cf-connecting-ip"));
   return json({ ok: true, report: saved }, 201);
 }
+
+// ---------- последний коммит main на GitHub ----------
+
+const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9._-]{1,100}$/;
+const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/;
+/** Последний коммит ветки на GitHub → { sha, date, message } или null (репозиторий закрыт для токена, лимит запросов, сеть). Токен — секрет GITHUB_TOKEN
+ *  воркера (тот же, что запускает агентов; для чтения нужно право Contents: Read); без токена читаются только публичные репозитории. */
+export async function upstreamCommit(env, repo, branch = "main", fetchFn = fetch) {
+  if (!REPO_RE.test(repo) || !BRANCH_RE.test(branch)) return null;
+  const token = String(env?.GITHUB_TOKEN ?? "").trim();
+  try {
+    const res = await fetchFn(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(branch)}`, {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "daetotyoma-go", ...(token.length >= 20 ? { Authorization: `Bearer ${token}` } : {}) },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (!j?.sha) return null;
+    return { sha: String(j.sha), date: j.commit?.committer?.date ?? j.commit?.author?.date ?? null, message: String(j.commit?.message || "").split("\n")[0].slice(0, 120) };
+  } catch {
+    return null;
+  }
+}
+
+/** GET /api/upstream?repo=owner/name&branch=main → { sha, date, message } (в ответе sha: null — прочитать не удалось). Читает команда versions сайта. */
+export async function handleUpstream(request, env, url, fetchFn = fetch) {
+  if (request.method !== "GET") return json({ error: "method" }, 405);
+  const repo = String(url.searchParams.get("repo") || ""), branch = String(url.searchParams.get("branch") || "main");
+  if (!REPO_RE.test(repo) || !BRANCH_RE.test(branch)) return json({ error: "repo: owner/name, branch: имя ветки" }, 400);
+  return json((await upstreamCommit(env, repo, branch, fetchFn)) || { sha: null });
+}

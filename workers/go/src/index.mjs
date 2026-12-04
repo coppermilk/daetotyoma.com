@@ -28,7 +28,7 @@ import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
-import { handleVersions } from "./versions.mjs";
+import { handleVersions, handleUpstream } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
 import { handlePostReviews } from "./postreview.mjs";
 import { handleTeam } from "./team.mjs";
@@ -796,6 +796,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "limit" && parts.length === 2) return handleLimit(request, env, json);
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
+  // Последний коммит main на GitHub (по секрету GITHUB_TOKEN воркера): GET /api/upstream?repo=owner/name — versions.mjs
+  if (parts[1] === "upstream" && parts.length === 2) return handleUpstream(request, env, url);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
   // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
