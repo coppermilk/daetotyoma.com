@@ -5,6 +5,7 @@
 // секреты только в Cloudflare). Адреса задач — shared/wake.mjs, токены и журнал запусков — воркер go (GET /api/wake), роли — команда team.
 // Чистые функции без сети (wakeRows, nextStep, steps) — для тестов; запросы к воркеру делает команда в commands.mjs.
 import { esc, ARROW } from "./html.mjs";
+import { agentForRole } from "../../shared/agent-registry.mjs";
 import { routineFor, routinePage, envName, TOKENS_VAR, FIRE_TOKEN_PREFIX } from "../../shared/wake.mjs";
 
 const isAgent = (r) => r.kind !== "human" && r.kind !== "owner" && r.mode !== "human";
@@ -16,6 +17,13 @@ export function nextStep(row) {
   if (state === "planned") return "Не нанята — подключать рано. Нанять: «Штат» → карточка роли → «Нанять».";
   if (state === "paused") return "На паузе — будильник её не будит. Снять паузу: «Штат» → карточка роли.";
   if (!row.has_token) return "У роли нет токена для сайта (MCP): «Штат» → карточка роли → «выдать токен».";
+  if (row.via === "actions") { // агент Actions: будится запуском workflow `agent` по токену GitHub воркера go, рутины и адреса у него нет
+    if (l.token === "unknown") return "Воркер go не ответил: есть ли у него токен GitHub, сейчас неизвестно.";
+    if (l.token === "none") return "Нет токена GitHub: создать Fine-grained токен на репозиторий сайта (право Actions: Read and write) и записать его секретом GITHUB_TOKEN воркера go (`wrangler secret put GITHUB_TOKEN`), затем деплой воркера.";
+    if (l.fire === "bad") return `GitHub не принял последний запуск (HTTP ${row.fire?.http ?? "—"}): токен отозван, истёк или без права Actions: Read and write на репозиторий сайта. Выпустить токен заново и заменить его секретом GITHUB_TOKEN воркера go.`;
+    if (l.fire === "none") return "Всё на месте. Осталось проверить пуск (кнопка ниже): он запустит workflow agent — один настоящий запуск агента.";
+    return l.mcp === "none" ? "Запуск проходит, но агент ещё ни разу не вошёл на сайт по токену роли: проверьте токен роли в секрете AGENT_SECRETS репозитория." : "Подключена: запуск проходит, агент входит на сайт.";
+  }
   if (l.address === "none") return "Нет адреса рутины: создать задачу site:<id> с триггером API (Generate token) и вписать её адрес в поле «Адрес рутины» ниже.";
   if (l.token === "unknown") return "Воркер go не ответил: какие токены запуска у него есть, сейчас неизвестно.";
   if (l.token === "broken") return `Файл токенов (секрет ${row.token_secret} воркера go) не разобран: ${row.file_error}`;
@@ -34,15 +42,16 @@ export function wakeRows({ roles = [], wake = null }) {
   const fileError = wake?.file?.error || null; // файл токенов не разобрался: у всех ролей токен «ошибка», а не «нет»
   return roles.filter((r) => r.state !== "fired" && isAgent(r)).map((r) => {
     const rf = routineFor(r), trig = rf.trig, tk = tokens?.[r.id] || null, lf = last[r.id] || null; // адрес: из карточки (база), иначе стартовый
+    const agent = !!agentForRole(r.id); // роль-агент Actions: вместо рутины — workflow `agent` и токен GitHub (секрет GITHUB_TOKEN воркера go)
     const lamps = {
-      address: trig ? "ok" : "none",
-      token: !tokens ? "unknown" : fileError ? "broken" : !tk ? "none" : tk.shape === "ok" ? "ok" : "odd",
+      address: agent || trig ? "ok" : "none",
+      token: !tokens ? "unknown" : agent ? (tk?.via === "actions" ? "ok" : "none") : fileError ? "broken" : !tk ? "none" : tk.shape === "ok" ? "ok" : "odd",
       fire: !tokens ? "unknown" : !lf ? "none" : lf.state === "sent" ? "ok" : "bad",
       mcp: r.last_seen_at ? "ok" : "none",
     };
     const row = {
       id: r.id, name: r.name, dept: r.dept || null, dept_name: r.dept_name || null, state: r.state, hired: isHired(r), has_token: !!r.has_token,
-      routine: trig, routine_source: rf.source, routine_card: r.routine || null, routine_url: trig ? routinePage(trig) : null, env: envName(r.id), token_secret: TOKENS_VAR, token_key: r.id, file_error: fileError,
+      via: agent ? "actions" : "routine", routine: agent ? null : trig, routine_source: rf.source, routine_card: r.routine || null, routine_url: !agent && trig ? routinePage(trig) : null, env: envName(r.id), token_secret: agent ? "GITHUB_TOKEN" : TOKENS_VAR, token_key: agent ? null : r.id, file_error: fileError,
       token: tk ? { shape: tk.shape } : null, fire: lf, seen_at: r.last_seen_at || null, lamps,
       wake_cron: r.wake_cron || null, model: r.model || null, model_waits: !!r.model_waits,
     };
@@ -56,6 +65,11 @@ export function wakeRows({ roles = [], wake = null }) {
 
 /** Пять шагов подключения роли к будильнику — для «Технических деталей» страницы роли (role.mjs). */
 export function steps(row) {
+  if (row.via === "actions") return `<ol>
+<li><b>Токен роли для сайта.</b> Блок «Токен роли» на этой вкладке: «Выдать токен»; сам токен кладётся в секрет репозитория <code>AGENT_SECRETS</code> (<code>tokens</code> → id агента).</li>
+<li><b>Токен GitHub.</b> Fine-grained токен на репозиторий сайта, право Actions: Read and write, больше ничего → секрет <code>GITHUB_TOKEN</code> воркера go (<code>wrangler secret put GITHUB_TOKEN</code>) → деплой воркера.</li>
+<li><b>Проверка:</b> открыть эту вкладку снова и нажать «Проверить пуск»: воркер запустит workflow <code>agent</code>, запуск виден во вкладке Actions репозитория.</li>
+</ol>`;
   const link = row.routine_url ? `<a href="${esc(row.routine_url)}" target="_blank" rel="noopener noreferrer">рутина site:${esc(row.id)} ${ARROW}</a>` : "рутина роли";
   return `<ol>
 <li><b>Токен роли для сайта.</b> На этой вкладке, блок «Токен роли»: «Выдать токен» или «Выпустить новый» — сайт покажет токен один раз и готовый промпт. «Новый токен» не нажимать дважды: второй гасит первый.</li>
