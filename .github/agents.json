@@ -25,6 +25,10 @@
       "model": "cloudflare/dynamic/coding",
       "allow": [
         "**"
+      ],
+      "models": [
+        "cloudflare/dynamic/coding",
+        "cloudflare/anthropic/claude-sonnet-5-5"
       ]
     }
   ]

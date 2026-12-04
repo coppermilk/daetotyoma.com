@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SITE_URL } from '../shared/site.mjs';
 
 const AGENTS_FILE = new URL('../.github/agents.json', import.meta.url);
 
@@ -62,6 +63,10 @@ export function loadRegistry(raw = fs.readFileSync(AGENTS_FILE, 'utf8')) {
     ids.add(a.id);
     if (!pids.has(splitModel(a.model).provider)) throw new Error(`agents.json: у ${a.id} модель ${a.model} — такого провайдера нет`);
     if (!Array.isArray(a.allow)) throw new Error(`agents.json: у ${a.id} нужен список allow (пустой — агент файлы не меняет)`);
+    if (a.models !== undefined) {
+      if (!Array.isArray(a.models)) throw new Error(`agents.json: у ${a.id} models — список «провайдер/модель»`);
+      for (const m of a.models) if (!pids.has(splitModel(m).provider)) throw new Error(`agents.json: у ${a.id} в models «${m}» — такого провайдера нет`);
+    }
   }
   return { providers, agents };
 }
@@ -71,6 +76,33 @@ export function findAgent(agents, id) {
   const a = agents.find((x) => x.id === id);
   if (!a) throw new Error(`нет агента «${id}»; есть: ${agents.map((x) => x.id).join(', ')}`);
   return a;
+}
+
+// Какая модель у этого запуска. Порядок: поле model при запуске (человек) → модель роли с сайта, если она в списке models агента →
+// model из agents.json. Список models правит только PR: руководитель выбирает модель подчинённому командой team_wake (docs/MCP.md),
+// но вне списка выбрать не может, расширить список себе — тоже. Без списка выбор с сайта не применяется. Возвращает { ref, source, note }.
+export function pickModel(agent, override, siteRef) {
+  if (override) return { ref: override, source: 'запуск' };
+  const want = String(siteRef || '').trim();
+  if (want && Array.isArray(agent.models) && agent.models.includes(want)) return { ref: want, source: 'сайт' };
+  const note = want ? (Array.isArray(agent.models) ? `модель роли «${want}» не из списка models агента — взята модель из agents.json` : `у агента нет списка models — выбор «${want}» с сайта не применяется`) : '';
+  return { ref: agent.model, source: 'agents.json', note };
+}
+
+// Модель из карточки роли (me.model): вызов команды team по токену роли, как у хука scripts/usage-hook.mjs. Любой сбой — null:
+// запуск идёт на модели из agents.json, ждать сайт он не должен.
+export async function siteModel(token, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl(`${SITE_URL}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'team', arguments: { days: 1 } } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const me = (await res.json())?.result?.structuredContent?.me;
+    return typeof me?.model === 'string' && me.model ? me.model : null;
+  } catch { return null; }
 }
 
 // Конфиг OpenCode для одного запуска: провайдер из реестра, модель агента или та, что задана при запуске (override).
@@ -142,9 +174,11 @@ async function main() {
   const registry = loadRegistry();
   const agent = findAgent(registry.agents, arg('agent'));
   if (mode === 'config') {
-    const config = buildConfig(registry, agent, arg('model'));
-    const providerId = splitModel(config.model).provider;
     const all = JSON.parse(process.env.AGENT_SECRETS || '{}');
+    const picked = pickModel(agent, arg('model'), Array.isArray(agent.models) && !arg('model') ? await siteModel(all.tokens?.[agent.id] || '') : null);
+    console.log(`Модель запуска: ${picked.ref} (${picked.source})${picked.note ? `; ${picked.note}` : ''}`);
+    const config = buildConfig(registry, agent, picked.ref);
+    const providerId = splitModel(config.model).provider;
     const apiKey = all.providers?.[providerId];
     const mcpToken = all.tokens?.[agent.id];
     if (!apiKey) throw new Error(`в секрете AGENT_SECRETS нет ключа провайдера «${providerId}» (providers.${providerId})`);

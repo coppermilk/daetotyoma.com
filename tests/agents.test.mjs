@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenPrompt } from '../functions/_lib/team.mjs';
-import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations } from '../scripts/agents.mjs';
+import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations, pickModel, siteModel } from '../scripts/agents.mjs';
 
 const registry = loadRegistry();
 const agents = registry.agents;
@@ -95,4 +95,41 @@ test('промпт: у агента без зоны записи нет прав
   assert.ok(!p.includes('npm test') && !p.includes('git commit'));
   const w = buildPrompt(tokenPrompt(), { role: 'coding-agent', allow: ['src/**'] }, 'x');
   assert.ok(w.includes('npm test') && w.includes('src/**'));
+});
+
+test('модель запуска: поле запуска сильнее сайта, сайт — только из списка models агента, иначе agents.json', () => {
+  const a = { id: 'a1', model: 'cloudflare/dynamic/coding', models: ['cloudflare/dynamic/coding', 'cloudflare/dynamic/analysis'], allow: [] };
+  assert.deepEqual(pickModel(a, 'openrouter/x/y', 'cloudflare/dynamic/analysis'), { ref: 'openrouter/x/y', source: 'запуск' });
+  assert.deepEqual(pickModel(a, '', 'cloudflare/dynamic/analysis'), { ref: 'cloudflare/dynamic/analysis', source: 'сайт' });
+  const out = pickModel(a, '', 'openrouter/evil/model');
+  assert.equal(out.ref, a.model, 'модель вне списка руководитель выбрать не может');
+  assert.equal(out.source, 'agents.json');
+  assert.ok(out.note.includes('не из списка'));
+  assert.equal(pickModel(a, '', null).ref, a.model);
+  const noList = pickModel({ ...a, models: undefined }, '', 'cloudflare/dynamic/analysis');
+  assert.equal(noList.ref, a.model, 'без списка models выбор с сайта не применяется');
+  assert.ok(noList.note.includes('нет списка'));
+});
+
+test('agents.json: список models агента проверяется, у кодинг-агента он есть и содержит его модель', () => {
+  const p = { id: 'p1', name: 'P', baseURL: 'https://x.test/v1' };
+  const a = { id: 'a1', model: 'p1/m', allow: [] };
+  assert.throws(() => loadRegistry(JSON.stringify({ providers: [p], agents: [{ ...a, models: 'p1/m' }] })), /models/);
+  assert.throws(() => loadRegistry(JSON.stringify({ providers: [p], agents: [{ ...a, models: ['нет/m'] }] })), /такого провайдера нет/);
+  const c = findAgent(agents, 'coding-agent');
+  assert.ok(Array.isArray(c.models) && c.models.includes(c.model));
+});
+
+test('siteModel: берёт me.model из ответа team по токену роли; любой сбой — null, запуск идёт на модели из файла', async () => {
+  const ok = (me) => async (url, init) => {
+    assert.ok(String(url).endsWith('/mcp'));
+    assert.equal(init.headers.Authorization, 'Bearer dt_x');
+    assert.equal(JSON.parse(init.body).params.name, 'team');
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { structuredContent: { me } } }), { status: 200 });
+  };
+  assert.equal(await siteModel('dt_x', ok({ id: 'coding-agent', model: 'cloudflare/dynamic/analysis' })), 'cloudflare/dynamic/analysis');
+  assert.equal(await siteModel('dt_x', ok({ id: 'coding-agent', model: null })), null, 'модель в карточке не выбрана');
+  assert.equal(await siteModel('dt_x', ok(null)), null, 'карточки нет');
+  assert.equal(await siteModel('dt_x', async () => new Response('нет', { status: 401 })), null);
+  assert.equal(await siteModel('dt_x', async () => { throw new Error('сеть'); }), null);
 });
