@@ -346,7 +346,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   когда его правил; текст — `/api/team/<id>/brief`), `skills` (скиллы ролей из `skills/`, которые роль видит
   по MCP), `skills_by` и `skills_at` (кто и когда назначил последним), `wake_cron`, `wake_by`, `wake_at` (расписание роли и кто, когда
   его задал), `model`, `model_ok`, `model_by`, `model_at` (модель, выбранная в карточке, и подтверждённая Тёмой в рутине) и
-  `model_waits` (`model` не совпадает с `model_ok` — «ждёт Тёму»).
+  `model_waits` (`model` не совпадает с `model_ok` — «ждёт Тёму»), `agent_model`, `agent_model_by`, `agent_model_at`,
+  `agent_model_reason` (модель запуска роли в GitHub Actions, кто, когда и почему её поставил).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
 - `POST /api/team { id, name, kind | leads, controls, service, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
@@ -369,6 +370,11 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   селекторе рутины (`parseModel`). Права (`mayTuneWake` в `shared/org.mjs`): owner — любой роли-агенту; ceo и lead — своим прямым
   подчинённым (`reports_to`), кроме controller; себе — нет; иначе `403`. Сменил модель не owner — задача Тёме на щелчок в рутине
   (`level: week`, `ref: model:<id>:<модель>` — одна на роль и модель). `model_ok: true` — только owner: `model_ok` = текущая `model`.
+- `POST /api/team/<id>/model { model, reason, actor_id }` — модель запуска роли в GitHub Actions (`setAgentModel`): «провайдер/модель»,
+  как в `.github/agents.json` (`parseAgentModel` в `shared/wake.mjs`, до 120 знаков), пустая строка снимает; `reason` — от 10 до 500
+  знаков, обязателен и при снятии; иначе `400`. Права — те же, что у расписания (`mayTuneWake`), иначе `403`. Смена пишет на доску
+  команды заметку (`kind: note`) от имени того, кто менял: «Модель запуска роли … : было → стало. Причина: …»; та же модель второй
+  раз — `unchanged: true`, без заметки. Раннер читает поле через команду `role_model` перед каждым запуском (`scripts/agents.mjs`).
 - `POST /api/team/whois { token }` — роль по токену (уволенная — `404`); удачный вход пишет `last_seen_at` не чаще раза в минуту,
   новый токен его сбрасывает. `POST /api/team/presence` без тела — отметка `last_seen_at` у роли owner (Тёма открыл админку по паролю;
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.

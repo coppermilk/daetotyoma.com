@@ -2,8 +2,10 @@
 //   providers — любой OpenAI-совместимый адрес (id, название, baseURL): Bedrock, OpenRouter, Together, свой сервер, что угодно;
 //   agents — id, роль на доске, модель «<id провайдера>/<имя модели>» и зона записи allow (пустая — агент репозиторий не меняет,
 //   его результат — отчёт на доске: ресёрчер, аналитик, редактор текстов; непустая — правит файлы из зоны, запуск открывает черновой PR).
-// Агент не привязан к провайдеру: модель можно сменить записью в файле или при запуске (поле model в Actions), новый провайдер —
-// одна запись в providers. Инструкций у агента здесь нет: как у всех ролей, он получает их с сайта — шаблон tokenPrompt
+// Агент не привязан к провайдеру, новый провайдер — одна запись в providers. Модель запуска выбирается так (pickModel): вписанная при
+// запуске руками (поле model в Actions) → модель роли на сайте (role_model; её меняют ceo и руководители командой team_model с причиной
+// на доске) → модель агента из этого файла. Сайт не ответил или назвал провайдера, которого здесь нет, — модель из файла и
+// предупреждение в лог, запуск не падает. Инструкций у агента здесь нет: как у всех ролей, он получает их с сайта — шаблон tokenPrompt
 // (functions/_lib/team.mjs, одинаковый для всех ролей), а бриф, скиллы и регламент отдаёт сервер MCP по токену роли (docs/MCP.md,
 // «Старт запуска роли»). Зона allow — не инструкция, а ограда запуска: её не может расширить ни бриф, ни сама роль.
 // Секреты — один JSON в секрете репозитория AGENT_SECRETS: {"providers": {"<id провайдера>": "ключ"}, "tokens": {"<id агента>":
@@ -65,6 +67,39 @@ export function loadRegistry(raw = fs.readFileSync(AGENTS_FILE, 'utf8')) {
   return { providers, agents };
 }
 export const loadAgents = (raw) => loadRegistry(raw).agents;
+
+// Какая модель пойдёт в запуск: { ref, source: 'input' | 'site' | 'file', warning }. site — ответ role_model (строка или null),
+// siteError — почему сайт не ответил. Ручной ввод не проверяется здесь: незнакомого провайдера отклонит buildConfig, как и раньше.
+export function pickModel(registry, agent, { override, site, siteError } = {}) {
+  if (override) return { ref: override, source: 'input', warning: null };
+  if (siteError) return { ref: agent.model, source: 'file', warning: `сайт не назвал модель роли (${siteError}) — беру модель из agents.json: ${agent.model}` };
+  if (!site) return { ref: agent.model, source: 'file', warning: null };
+  let provider;
+  try { provider = splitModel(site).provider; } catch { return { ref: agent.model, source: 'file', warning: `модель роли на сайте «${site}» не вида «провайдер/модель» — беру модель из agents.json: ${agent.model}` }; }
+  if (!registry.providers.some((p) => p.id === provider)) return { ref: agent.model, source: 'file', warning: `модель роли на сайте «${site}»: провайдера «${provider}» нет в agents.json — беру модель из файла: ${agent.model}` };
+  return { ref: site, source: 'site', warning: null };
+}
+
+// Модель роли с сайта: инструмент role_model сервера MCP по токену роли (официальный клиент SDK). → { model } или { error }.
+export const SITE_MCP = 'https://daetotyoma.com/mcp';
+export async function siteModel(token, { url = SITE_MCP, timeoutMs = 20000 } = {}) {
+  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
+  const client = new Client({ name: 'agent-runner', version: '1.0.0' });
+  const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } });
+  let timeout;
+  const timer = new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error(`нет ответа за ${timeoutMs / 1000} с`)), timeoutMs); });
+  try {
+    const r = await Promise.race([(async () => { await client.connect(transport); return client.callTool({ name: 'role_model', arguments: {} }); })(), timer]);
+    if (r.isError) return { error: r.content?.find((c) => c.type === 'text')?.text?.slice(0, 200) || 'ошибка инструмента' };
+    const data = r.structuredContent ?? JSON.parse(r.content?.find((c) => c.type === 'text')?.text ?? '{}');
+    return { model: typeof data?.agent_model === 'string' && data.agent_model ? data.agent_model : null };
+  } catch (e) {
+    return { error: String(e?.message || e).slice(0, 200) };
+  } finally {
+    clearTimeout(timeout);
+    await client.close().catch(() => {});
+  }
+}
 
 export function findAgent(agents, id) {
   const a = agents.find((x) => x.id === id);
@@ -136,13 +171,18 @@ async function main() {
   const registry = loadRegistry();
   const agent = findAgent(registry.agents, arg('agent'));
   if (mode === 'config') {
-    const config = buildConfig(registry, agent, arg('model'));
-    const providerId = splitModel(config.model).provider;
     const all = JSON.parse(process.env.AGENT_SECRETS || '{}');
-    const apiKey = all.providers?.[providerId];
     const mcpToken = all.tokens?.[agent.id];
-    if (!apiKey) throw new Error(`в секрете AGENT_SECRETS нет ключа провайдера «${providerId}» (providers.${providerId})`);
     if (!mcpToken) throw new Error(`в секрете AGENT_SECRETS нет токена роли ${agent.role} (tokens.${agent.id}): без него сайт не выдаст агенту бриф и правила`);
+    const override = arg('model');
+    const site = override ? {} : await siteModel(mcpToken);
+    const pick = pickModel(registry, agent, { override, site: site.model, siteError: site.error });
+    if (pick.warning) console.log(`::warning::${pick.warning}`);
+    console.log(`Модель запуска: ${pick.ref} (${{ input: 'вписана при запуске', site: 'модель роли на сайте', file: 'agents.json' }[pick.source]})`);
+    const config = buildConfig(registry, agent, pick.ref);
+    const providerId = splitModel(config.model).provider;
+    const apiKey = all.providers?.[providerId];
+    if (!apiKey) throw new Error(`в секрете AGENT_SECRETS нет ключа провайдера «${providerId}» (providers.${providerId})`);
     const lines = [`AGENT_API_KEY=${apiKey}`, `DAETOTYOMA_MCP_TOKEN=${mcpToken}`];
     for (const l of lines) {
       const value = l.slice(l.indexOf('=') + 1);

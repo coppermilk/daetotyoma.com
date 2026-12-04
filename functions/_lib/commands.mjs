@@ -1264,6 +1264,38 @@ export const COMMANDS = [
     summary: (d) => `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}`,
   },
   {
+    name: "role_model", title: "Модель запуска роли", scope: "read",
+    description: "Модель, на которой роль запускается в GitHub Actions (agent.yml): «провайдер/модель», как в .github/agents.json, кто, когда и почему её поставил. Без id — своя: её спрашивает раннер перед стартом (модель, вписанная при запуске руками, сильнее; пусто — модель агента из agents.json). С id — любой роли. Менять — team_model.",
+    input: { type: "object", properties: { id: { type: "string", description: "id роли; пусто — своя" } } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const id = text(input.id).toLowerCase() || ctx.role.id;
+      const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}`);
+      if (!r.ok || !r.data?.role) return fail(r.status === 404 ? "Нет такой роли" : r.data?.error || workerProblem(r, GO_NAME), r.data);
+      const x = r.data.role;
+      return ok({ role: x.id, agent_model: x.agent_model ?? null, by: x.agent_model_by ?? null, at: x.agent_model_at ?? null, reason: x.agent_model_reason ?? null });
+    },
+    summary: (d) => (d.agent_model ? `модель запуска ${d.role}: ${d.agent_model} (${d.by || "—"}, ${d.at || "—"})` : `у ${d.role} модель запуска не задана — из agents.json`),
+  },
+  {
+    name: "team_model", title: "Сменить модель запуска роли", scope: "write",
+    description: "Выбрать модель, на которой роль запускается в GitHub Actions: model — «провайдер/модель», как в .github/agents.json (например cloudflare/anthropic/claude-sonnet-5-5); пустая строка — снять, тогда снова модель агента из agents.json. reason — почему (от 10 знаков, обязательно): смена уходит заметкой на доску команды от вашего имени «было → стало, причина». Меняют Тёма — у любой роли-агента, ceo и руководитель отдела — у своих прямых подчинённых, кроме независимой проверки; себе — нет. Раннер спрашивает модель у сайта перед каждым запуском (role_model); провайдера, которого нет в agents.json, он не возьмёт. Модель рутины claude.ai — другое поле, team_wake.",
+    input: { type: "object", required: ["id", "model", "reason"], properties: {
+      id: { type: "string", description: "id роли" },
+      model: { type: "string", description: "«провайдер/модель» из .github/agents.json; пусто — снять" },
+      reason: { type: "string", description: "почему меняете, от 10 до 500 знаков: число или наблюдение" },
+    } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const id = text(input.id).toLowerCase();
+      if (!id) return fail("id — роль, чью модель запуска менять");
+      const body = { model: String(input.model ?? ""), reason: String(input.reason ?? ""), ...actorBody(ctx) };
+      const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/model`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.role.name}: модель запуска — ${d.role.agent_model || "из agents.json"}${d.unchanged ? " (та же)" : ""}${d.note_error ? `, заметка на доску не записалась: ${d.note_error}` : ""}`,
+  },
+  {
     name: "wake", title: "Подключение ролей к будильнику", scope: "admin",
     description: "Только Тёма. Для каждой роли штата: ссылка прямо на её запланированную задачу в Claude Code (routine_url), имя окружения (env), секрет Cloudflare с файлом токенов запуска (token_secret) и строку роли в нём (token_key) и четыре признака подключения lamps: address (адрес запуска), token (токен запуска: есть, нет, не похож на токен платформы, файл токенов не разобран), fire (последний настоящий запуск), mcp (роль входила на сайт по своему токену), плюс next — что делать дальше одной фразой. Токенов в ответе нет и быть не может: токен роли живёт в окружении задачи, токен запуска — секретом воркера go. Адреса задач — shared/wake.mjs.",
     input: { type: "object", properties: { id: { type: "string", description: "id роли: вернуть только её строку (счётчики hired и ready — по всему штату). Так подключение показывает карточка роли в «Штате»" } } },

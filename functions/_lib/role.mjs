@@ -140,6 +140,10 @@ ${hist.length ? `<details class="og-bh"><summary>Прежние версии (${
 <section><h2>Памятка роли</h2>${memoHtml}</section>`;
 }
 
+/** Модель запуска в GitHub Actions (team_model): раннер берёт её у сайта перед стартом; причина — та, что ушла на доску. */
+const agentModelLine = (r) => `<p class="muted">В GitHub Actions: ${r.agent_model
+  ? `<span class="mono">${esc(r.agent_model)}</span> · ${esc(r.agent_model_by || "—")}${r.agent_model_at ? `, ${when(r.agent_model_at, DMHM)}` : ""}${r.agent_model_reason ? ` · ${esc(r.agent_model_reason)}` : ""}`
+  : "модель агента из agents.json"}. Меняют командой team_model.</p>`;
 const LAMPS = [["address", "Адрес рутины задан"], ["token", "Токен запуска на месте"], ["fire", "Пуск проходит"], ["mcp", "Роль входит на сайт"]];
 function launchTab({ r, wake, oauth, base, now }) {
   const row = wake?.row || null;
@@ -164,7 +168,7 @@ function launchTab({ r, wake, oauth, base, now }) {
 ${row ? `<details class="wk-steps"><summary>Как подключить, по шагам</summary>${wakeSteps(row)}</details>` : ""}</details>`;
   return `<section><h2 class="first">Подключение</h2>${check4}<div class="rp-acts">${openRoutine}${test}</div></section>${waits}
 ${post(`${base}/team/${esc(r.id)}/save/launch`, `<section><h2>Расписание</h2><p class="rp-big">${words ? esc(words) : `<span class="down">расписание записано с ошибкой: ${esc(cron)}</span>`}</p>${next.length ? `<p class="muted">Ближайшие запуски: ${next.map((t) => `<span class="mono">${esc(when(t, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span>`).join(" · ")}</p>` : ""}<p class="muted">Плановый запуск идёт через те же паузы и потолки, что и сигналы доски. Изменить — в «Технических деталях».</p></section>
-<section><h2>Модель</h2><p>${model ? `Записана: <b>${esc(model)}</b>. ` : ""}Задаётся в рутине: сайт её выставить не может.</p></section>${tech}${saveBar()}`, ' data-guard class="rp-form"')}
+<section><h2>Модель</h2><p>${model ? `Записана: <b>${esc(model)}</b>. ` : ""}Задаётся в рутине: сайт её выставить не может.</p>${agentModelLine(r)}</section>${tech}${saveBar()}`, ' data-guard class="rp-form"')}
 <section><h2>Токен роли</h2><p>${token}</p><div class="rp-acts">${rotate}</div></section>
 ${oauth === undefined ? "" : `<section class="rp-oauth">${oauthBlock({ grants: oauth, id: r.id, base })}</section>`}`;
 }
