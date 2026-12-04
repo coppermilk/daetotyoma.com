@@ -127,6 +127,7 @@ export function previewPages(seed = {}, facts = {}) {
     { key: "staff", path: "/admin/team/staff/" },
     { key: "role", path: `/admin/team/staff/${seed.role || "admin"}/` },
     { key: "role-all", path: `/admin/team/staff/${seed.role || "admin"}/?tab=all` },
+    { key: "role-agent", path: "/admin/team/staff/coding-agent/?tab=launch" },
     { key: "activity", path: "/admin/team/activity/" },
     { key: "activity-week", path: "/admin/team/activity/?days=7" },
     { key: "access", path: "/admin/team/access/" },

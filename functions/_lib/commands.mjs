@@ -21,6 +21,7 @@ import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mj
 import { readUsage } from "./admin-usage.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
+import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -1258,6 +1259,13 @@ export const COMMANDS = [
       for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok) return fail("Нечего менять: cron, model или model_ok");
+      // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
+      // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
+      const agent = agentForRole(id);
+      if (agent && body.model !== undefined) {
+        if (!modelAllowed(agent, body.model.trim())) return fail(`Модель «${body.model}» этому агенту не разрешена: выбрать можно default или ${agent.models.join(", ") || "— (список models пуст)"}. Список меняется PR в .github/agents.json`);
+        body.applied = true;
+      }
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/wake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },

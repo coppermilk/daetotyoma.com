@@ -206,6 +206,9 @@ export async function setWake(env, id, input, actor, roles) {
     const m = parseModel(input.model); if (m.error) return bad(m.error);
     if (m.model !== model) { sets.push("model = ?", "model_by = ?", "model_at = ?"); args.push(m.model, actor.name, at); changed = m.model; }
     model = m.model;
+    // applied — роль-агент Actions (признак ставит Pages по .github/agents.json): раннер читает модель из карточки сам, щелчка в рутине
+    // нет, поэтому модель сразу считается выставленной и задача Тёме не нужна
+    if (input.applied === true && (m.model ?? null) !== (target.model_ok ?? null)) { sets.push("model_ok = ?"); args.push(m.model); }
   }
   if (input?.model_ok) { if (!model) return bad("Модель в карточке не выбрана — отмечать нечего"); sets.push("model_ok = ?"); args.push(model); }
   if (!sets.length) return { status: 200, body: { role: await getRole(env, id) } }; // то же значение второй раз — не ошибка
@@ -213,7 +216,7 @@ export async function setWake(env, id, input, actor, roles) {
   await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   const out = { role: await getRole(env, id) };
   // Тёме — задача на щелчок, если модель сменил не он сам и она ещё не выставлена; повтор той же модели — тот же ref, без дубля
-  if (changed && actor.kind !== "owner" && changed !== (target.model_ok ?? null)) {
+  if (changed && input?.applied !== true && actor.kind !== "owner" && changed !== (target.model_ok ?? null)) {
     const t = await ownerModelTask(env, actor, target, changed);
     if (t.status >= 200 && t.status < 300) out.owner_task = { id: t.body.note.id, task_no: t.body.note.task_no ?? null }; else out.owner_task_error = t.body?.error || `ответ ${t.status}`;
   }
