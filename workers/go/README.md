@@ -578,7 +578,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `npm run wake:tokens` (печатает «ок / пусто / странный», токены — никогда), затем
   `cd workers/go && npx wrangler secret put WAKE_TOKENS < ../../wake-tokens.json`. Не JSON — будильник молчит, блок «Подключение»
   говорит, что не разобралось.
-- Роли-агенты Actions (`.github/agents.json`, например `coding-agent`) будятся не рутиной, а запуском workflow `agent`: секрет `GITHUB_TOKEN`
+- Роли-агенты Actions (`.github/agents.json`, например `coding-agent`) с выбранной в карточке моделью (не `default`: `default` — подписка Anthropic, будит рутина) будятся не рутиной, а запуском workflow `agent`: секрет `GITHUB_TOKEN`
   воркера go (Fine-grained токен на один репозиторий сайта, право Actions: Read and write) — `cd workers/go && npx wrangler secret put GITHUB_TOKEN`.
   В запуск уходят `agent` и `task` (тот же указатель-сигнал, что у рутины); модель раннер берёт из карточки роли. Токена нет — такие роли
   не будятся, остаётся ручной запуск во вкладке Actions. Паузы, тихие часы и потолки действуют так же, как у рутин.

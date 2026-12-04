@@ -27,7 +27,7 @@ import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
 import { stopNow, postStopTask } from "./limit.mjs";
-import { agentForRole, agentRunUrl, githubToken, AGENT_RUN } from "../../../shared/agent-registry.mjs";
+import { agentActions, agentRunUrl, githubToken, AGENT_RUN } from "../../../shared/agent-registry.mjs";
 import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf, cronDue } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
@@ -89,9 +89,10 @@ export function wakeConfig(env, roles = []) {
     const url = fireUrl(trig), token = tokens.get(role) ?? "";
     if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token });
   }
-  // Роль-агент Actions (.github/agents.json): её будит не рутина, а запуск workflow `agent` по токену GitHub (секрет GITHUB_TOKEN воркера go)
+  // Роль-агент Actions (.github/agents.json) с выбранной в карточке моделью: будит её запуск workflow `agent` по токену GitHub (секрет GITHUB_TOKEN
+  // воркера go), оплата за токены через шлюз. Без выбора (`default`) — по подписке Anthropic: будит рутина, как всех остальных
   const gh = githubToken(env?.GITHUB_TOKEN);
-  if (gh) for (const r of roles) { const a = agentForRole(r?.id); if (a && ROLE_ID_RE.test(r.id)) out.set(r.id, { kind: "actions", url: agentRunUrl(), token: gh, agent: a.id }); }
+  if (gh) for (const r of roles) { const a = agentActions(r); if (a && ROLE_ID_RE.test(r.id)) out.set(r.id, { kind: "actions", url: agentRunUrl(), token: gh, agent: a.id }); }
   return out;
 }
 /** Что с файлом токенов, без самих токенов: задан ли, разобрался ли (error), у каких ролей есть токен, какие из них без адреса рутины
