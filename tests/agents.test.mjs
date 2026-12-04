@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenPrompt } from '../functions/_lib/team.mjs';
-import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations, pickModel, siteModel } from '../scripts/agents.mjs';
+import { globToRegExp, matches, loadRegistry, splitModel, findAgent, buildConfig, buildPrompt, violations, pickModel, siteModel, secretShape } from '../scripts/agents.mjs';
 
 const registry = loadRegistry();
 const agents = registry.agents;
@@ -132,4 +132,13 @@ test('siteModel: берёт me.model из ответа team по токену р
   assert.equal(await siteModel('dt_x', ok(null)), null, 'карточки нет');
   assert.equal(await siteModel('dt_x', async () => new Response('нет', { status: 401 })), null);
   assert.equal(await siteModel('dt_x', async () => { throw new Error('сеть'); }), null);
+});
+
+test('secretShape: форма секрета для ошибки — имена ключей и «задан/пусто», значения и токены вместо имён в лог не идут', () => {
+  const ok = secretShape({ providers: { cloudflare: 'cfut_' + 'a'.repeat(30) }, tokens: { 'coding-agent': 'dt_' + 'b'.repeat(30) } });
+  assert.equal(ok, 'верхний уровень: [providers, tokens]; providers: [cloudflare=задан]; tokens: [coding-agent=задан]');
+  assert.ok(!ok.includes('cfut_') && !ok.includes('dt_'));
+  assert.equal(secretShape({ cloudflare: 'x'.repeat(40), ['dt_' + 'z'.repeat(30)]: 'y' }), 'верхний уровень: [cloudflare, <другое>]; providers: [нет]; tokens: [нет]');
+  assert.equal(secretShape({ providers: { cloudflare: '' } }), 'верхний уровень: [providers]; providers: [cloudflare=пусто]; tokens: [нет]');
+  assert.equal(secretShape([]), 'верхний уровень: [не объект]; providers: [нет]; tokens: [нет]');
 });
