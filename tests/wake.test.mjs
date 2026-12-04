@@ -422,7 +422,7 @@ test('№252 не трогает «ответ исполнителю задач�
 });
 
 test('агент Actions: с токеном GitHub будится запуском workflow agent, а не рутиной; без токена — молчит', async () => {
-  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site', model: 'cloudflare/dynamic/haiku' })]);
+  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site', model: 'cloudflare/dynamic/ergo' })]);
   const GH = 'github_pat_' + 'z'.repeat(30);
   assert.equal(wakeEnabled({ GITHUB_TOKEN: GH }), true);
   assert.equal(wakeEnabled({ GITHUB_TOKEN: 'short' }), false);

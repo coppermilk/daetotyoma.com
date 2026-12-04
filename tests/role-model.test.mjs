@@ -40,10 +40,10 @@ const roleCard = (roleId, model) => {
 };
 
 test('карточка роли: у агента Actions — выпадающий список с default и разрешёнными, без «ждёт Тёму»; у роли рутины — прежний текст', () => {
-  const html = roleCard('coding-agent', 'cloudflare/dynamic/haiku');
+  const html = roleCard('coding-agent', 'cloudflare/dynamic/ergo');
   assert.match(html, /<select name="model">/);
   assert.ok(html.includes('<option value="">default — по подписке Anthropic</option>'), 'default — подписка Anthropic');
-  assert.ok(html.includes('<option value="cloudflare/dynamic/haiku" selected>'), 'выбранная модель отмечена');
+  assert.ok(html.includes('<option value="cloudflare/dynamic/ergo" selected>'), 'выбранная модель отмечена');
   assert.equal((html.match(/name="model"/g) || []).length, 1, 'поле модели одно: скрытого дубля нет');
   assert.equal(html.includes('Ждёт тебя'), false);
   const routine = roleCard('analyst', 'Haiku 5.5');
@@ -58,7 +58,7 @@ test('team_wake: агенту Actions модель вне списка не ст
   assert.equal(bad.ok, false);
   assert.match(bad.error, /не разрешена/);
   assert.equal(sent.length, 0, 'до воркера не дошло');
-  assert.equal((await wake.run(ctx, { id: 'coding-agent', model: 'cloudflare/dynamic/haiku' })).ok, true);
+  assert.equal((await wake.run(ctx, { id: 'coding-agent', model: 'cloudflare/dynamic/ergo' })).ok, true);
   assert.equal(sent[0].applied, true);
   assert.equal((await wake.run(ctx, { id: 'coding-agent', model: '' })).ok, true, 'default — пусто');
   assert.equal(sent[1].applied, true);

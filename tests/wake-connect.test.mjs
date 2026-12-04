@@ -270,7 +270,7 @@ test('сохранение вкладки одной кнопкой: меняе�
 });
 
 test('wakeRows: роль-агент Actions подключается токеном GitHub воркера, а не рутиной', () => {
-  const agent = { id: 'coding-agent', name: 'Агент', kind: 'worker', mode: 'agent', state: 'active', has_token: true, last_seen_at: null, model: 'cloudflare/dynamic/sonnet' };
+  const agent = { id: 'coding-agent', name: 'Агент', kind: 'worker', mode: 'agent', state: 'active', has_token: true, last_seen_at: null, model: 'cloudflare/dynamic/ergo' };
   const row = (tokens) => wakeRows({ roles: [agent], wake: { tokens, last_fire: {} } })[0];
   const none = row({});
   assert.equal(none.via, 'actions');

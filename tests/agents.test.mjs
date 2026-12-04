@@ -67,7 +67,7 @@ test('конфиг OpenCode: модель агента или переопред
 test('Cloudflare AI Gateway: провайдер в реестре, модель и маршрут шлюза идут как «cloudflare/<провайдер>/<модель>» и «cloudflare/dynamic/<маршрут>»', () => {
   const a = findAgent(agents, 'coding-agent'), gw = registry.providers.find((p) => p.id === 'cloudflare');
   assert.ok(gw && /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[0-9a-f]{32}\/[a-z0-9-]+\/compat$/.test(gw.baseURL), 'адрес — /compat шлюза, без ключа в адресе');
-  for (const ref of ['cloudflare/anthropic/claude-sonnet-5-5', 'cloudflare/dynamic/sonnet']) {
+  for (const ref of ['cloudflare/amazon-bedrock/global.amazon.ergo-1.0', 'cloudflare/dynamic/ergo']) {
     const c = buildConfig(registry, a, ref);
     assert.equal(c.model, ref);
     assert.equal(c.provider.cloudflare.options.baseURL, gw.baseURL);
@@ -76,7 +76,7 @@ test('Cloudflare AI Gateway: провайдер в реестре, модель 
     assert.deepEqual(JSON.parse(c.provider.cloudflare.options.headers['cf-aig-metadata']), { agent: a.id, role: a.role }, 'траты в шлюзе видно по агенту и роли');
   }
   assert.equal(buildConfig(registry, a, 'openrouter/x/y').provider.openrouter.options.headers, undefined, 'заголовок только у провайдера, который его просит');
-  assert.equal(a.model, 'cloudflare/dynamic/sonnet', 'агент идёт через маршрут шлюза, а не на фиксированную модель');
+  assert.equal(a.model, 'cloudflare/dynamic/ergo', 'агент идёт через маршрут шлюза, а не на фиксированную модель');
 });
 
 test('агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск', () => {
