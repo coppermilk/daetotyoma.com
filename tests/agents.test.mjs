@@ -73,7 +73,10 @@ test('Cloudflare AI Gateway: провайдер в реестре, модель 
     assert.equal(c.provider.cloudflare.options.baseURL, gw.baseURL);
     assert.ok(c.provider.cloudflare.models[ref.slice('cloudflare/'.length)]);
     assert.ok(!JSON.stringify(c).includes('dt_'));
+    assert.deepEqual(JSON.parse(c.provider.cloudflare.options.headers['cf-aig-metadata']), { agent: a.id, role: a.role }, 'траты в шлюзе видно по агенту и роли');
   }
+  assert.equal(buildConfig(registry, a, 'openrouter/x/y').provider.openrouter.options.headers, undefined, 'заголовок только у провайдера, который его просит');
+  assert.equal(a.model, 'cloudflare/dynamic/coding', 'кодинг-агент идёт через маршрут шлюза, а не на фиксированную модель');
 });
 
 test('агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск', () => {

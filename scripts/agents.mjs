@@ -53,6 +53,7 @@ export function loadRegistry(raw = fs.readFileSync(AGENTS_FILE, 'utf8')) {
     if (pids.has(p.id)) throw new Error(`agents.json: провайдер «${p.id}» повторяется`);
     pids.add(p.id);
     if (!/^https:\/\//.test(p.baseURL || '')) throw new Error(`agents.json: у провайдера ${p.id} нужен baseURL (https)`);
+    if (p.metadataHeader !== undefined && !/^[A-Za-z][A-Za-z0-9-]{1,40}$/.test(p.metadataHeader)) throw new Error(`agents.json: у провайдера ${p.id} плохое имя заголовка metadataHeader`);
   }
   const ids = new Set();
   for (const a of agents) {
@@ -84,7 +85,12 @@ export function buildConfig(registry, agent, override) {
       [p.id]: {
         npm: '@ai-sdk/openai-compatible',
         name: p.name || p.id,
-        options: { baseURL: p.baseURL, apiKey: '{env:AGENT_API_KEY}' },
+        options: {
+          baseURL: p.baseURL,
+          apiKey: '{env:AGENT_API_KEY}',
+          // Метаданные запроса для аналитики шлюза (Cloudflare: cf-aig-metadata): чьи траты — агента и роли, без текста задачи.
+          ...(p.metadataHeader ? { headers: { [p.metadataHeader]: JSON.stringify({ agent: agent.id, role: agent.role }) } } : {}),
+        },
         models: { [model]: { name: model } },
       },
     },
