@@ -341,9 +341,10 @@ async function wakeRole(env, role, evs, o) {
   const live = due.some((e) => e.live), force = due.some((e) => e.force);
   // Конец запуска (памятка, №357): роль только что закончила — пауза, «сигнал не взят» и «на связи» не про неё; claim — как у вопроса на лету
   const afterRun = due.some((e) => e.afterRun), quick = live || afterRun, open = nonstop(env);
+  // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна. Агенту на Actions и ручной
+  // запуск не нужен при стопе: сайт всё равно ответит ему отказом (board.mjs, 423), а раннер уже стоил бы минут и токенов
+  if (stop && (!manual || entry.kind === "actions")) return defer("стоп запусков");
   if (!manual) {
-    // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна
-    if (stop) return defer("стоп запусков");
     if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
     if (!quick && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
@@ -366,7 +367,7 @@ async function wakeRole(env, role, evs, o) {
     if (allHour >= POLICY.globalHour) return defer("общий потолок в час");
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
-  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - (quick ? POLICY.liveDedupMs : pause));
+  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual && entry.kind !== "actions" ? null : now - (quick || manual ? POLICY.liveDedupMs : pause));
   if (!id) return defer("пауза между запусками: параллельный сигнал уже ушёл");
   if (dry) return { role, state: "dry", detail: summary };
   try {
@@ -410,7 +411,7 @@ export async function dispatch(env, events, o = {}) {
     const groups = new Map();
     for (const e of events) groups.set(e.role, [...(groups.get(e.role) || []), e]);
     // стоп по лимиту плана читается один раз на рассылку; тесты подают o.stop (null — работают)
-    const stop = o.manual ? null : o.stop !== undefined ? o.stop : await stopNow(env, now);
+    const stop = o.stop !== undefined ? o.stop : await stopNow(env, now);
     const out = [];
     for (const [role, evs] of groups) out.push(await wakeRole(env, role, evs, { store, fetchFn: o.fetchFn || fetch, now, byId, cfg, dry, manual: !!o.manual, stop }));
     return out;

@@ -26,6 +26,7 @@ import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
 export const clampDays = (d) => { const n = Number(d) || 30; return PERIOD_DAYS.includes(n) ? n : Math.min(Math.max(Math.round(n), 1), 3660); };
+const VISITOR_BATCH = 10;
 const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
 // короткий адрес ссылки, как он стоит в посте: [https://]слово.daetotyoma.com[/код-или-имя]
 const SHORT_ADDRESS_RE = new RegExp(`^(?:https?://)?[a-z0-9-]+\\.${LINK_DOMAIN.replace(/\./g, "\\.")}(?:/[a-z0-9/-]*)?(?:\\?.*)?$`);
@@ -717,9 +718,21 @@ export const COMMANDS = [
   },
   {
     name: "visitor", title: "Один человек", scope: "read",
-    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл.",
-    input: { type: "object", properties: { code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" } }, required: ["code"] },
-    run: (ctx, { code } = {}) => (/^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : Promise.resolve(fail("Код человека — от 8 до 16 шестнадцатеричных знаков"))),
+    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл. Людей несколько — передай codes (до 10) одним вызовом: один ход вместо десяти.",
+    input: { type: "object", properties: {
+      code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" },
+      codes: { type: "array", maxItems: VISITOR_BATCH, items: { type: "string" }, description: `Несколько кодов сразу, до ${VISITOR_BATCH}: ответ — { visitors: { код: события } }` },
+    } },
+    run: async (ctx, { code, codes } = {}) => {
+      const bad = fail("Код человека — от 8 до 16 шестнадцатеричных знаков");
+      if (Array.isArray(codes) && codes.length) {
+        const list = [...new Set(codes.map(lower))].slice(0, VISITOR_BATCH);
+        if (!list.every((c) => /^[a-f0-9]{8,16}$/.test(c))) return bad;
+        const got = await Promise.all(list.map((c) => ctx.callGo(`/api/behavior/visitor/${c}`)));
+        return ok({ visitors: Object.fromEntries(list.map((c, i) => [c, got[i].ok ? got[i].data : { error: got[i].data?.error || `ответ ${got[i].status}` }])) });
+      }
+      return /^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : bad;
+    },
   },
   {
     name: "youtube_analytics", title: "YouTube", scope: "read",
