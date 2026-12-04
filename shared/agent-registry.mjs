@@ -1,0 +1,24 @@
+// Агенты в GitHub Actions для сайта: те же описания, что читает раннер (.github/agents.json, scripts/agents.mjs; на сайт они попадают через
+// shared/agents.gen.mjs, npm run agents:gen), но только то, что
+// нужно карточке роли и команде team_wake: какая роль — агент Actions, какая у неё модель по умолчанию и из каких моделей руководитель
+// может выбирать (models). Второго списка нет: файл правит только PR, поэтому руководитель не расширит его себе.
+import generated from "./agents.gen.mjs";
+
+/** Агент Actions по id роли на доске или null (роль работает в рутине Claude Code, а не в Actions). */
+export function agentForRole(roleId, agents = generated) {
+  const id = String(roleId || "").toLowerCase();
+  const a = (agents || []).find((x) => String(x.role || x.id).toLowerCase() === id);
+  return a ? { id: a.id, role: a.role || a.id, model: a.model, models: Array.isArray(a.models) ? a.models : [] } : null;
+}
+
+/** Выбор для роли-агента: [значение, подпись]. Пустое значение — «default»: работа по подписке Anthropic (Claude Code); запуск агента в Actions
+ *  без выбора идёт на модели из agents.json. Остальное — подключённые модели (маршруты шлюза). Текущее значение, которого нет в списке, остаётся видимым. */
+export function modelOptions(agent, current = "") {
+  if (!agent) return [];
+  const opts = [["", "default — по подписке Anthropic"], ...agent.models.map((m) => [m, m])];
+  if (current && !opts.some(([v]) => v === current)) opts.push([current, `${current} (вне списка)`]);
+  return opts;
+}
+
+/** Можно ли роли-агенту поставить эту модель: пусто (default) или из списка models. */
+export const modelAllowed = (agent, model) => !agent || !model || agent.models.includes(String(model));

@@ -130,7 +130,7 @@ export const MODEL_MAX = 40;
 export function parseModel(input) {
   const model = String(input ?? "").trim().replace(/\s+/g, " ");
   if (!model) return { model: null };
-  if ([...model].length > MODEL_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} .()\[\]_-]*$/u.test(model)) return { error: `Модель — название из селектора рутины, до ${MODEL_MAX} знаков: буквы, цифры, пробел, точка, дефис` };
+  if ([...model].length > MODEL_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} .()\[\]_\/-]*$/u.test(model)) return { error: `Модель — название из селектора рутины или маршрут шлюза (провайдер/модель), до ${MODEL_MAX} знаков: буквы, цифры, пробел, точка, дефис, косая черта` };
   return { model };
 }
 
