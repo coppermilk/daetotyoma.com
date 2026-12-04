@@ -22,3 +22,10 @@ export function modelOptions(agent, current = "") {
 
 /** Можно ли роли-агенту поставить эту модель: пусто (default) или из списка models. */
 export const modelAllowed = (agent, model) => !agent || !model || agent.models.includes(String(model));
+
+/** Запуск агента Actions по сигналу будильника: workflow `agent` (.github/workflows/agent.yml) в репозитории сайта, ветка main.
+ *  Токен GitHub (секрет воркера go GITHUB_TOKEN, права Actions: write) открывает только запуск workflow этого репозитория. */
+export const AGENT_RUN = { repo: "coppermilk/daetotyoma.com", workflow: "agent.yml", ref: "main" };
+export const agentRunUrl = (run = AGENT_RUN) => `https://api.github.com/repos/${run.repo}/actions/workflows/${run.workflow}/dispatches`;
+/** Похоже ли значение на токен GitHub (классический или тонкий): пустое и короткое не принимается. */
+export const githubToken = (v) => { const t = String(v ?? "").trim(); return t.length >= 20 ? t : ""; };

@@ -420,3 +420,30 @@ test('№252 не трогает «ответ исполнителю задач�
   const res = await dispatch(env(), [E('dev', 'reply', { note: 7 })], { store: memoryStore(), fetchFn: f, byId: readBy('dev', new Date(now - 20 * 60_000).toISOString()), now });
   assert.equal(res[0].state, 'sent'); assert.equal(f.calls.length, 1);
 });
+
+test('агент Actions: с токеном GitHub будится запуском workflow agent, а не рутиной; без токена — молчит', async () => {
+  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site' })]);
+  const GH = 'github_pat_' + 'z'.repeat(30);
+  assert.equal(wakeEnabled({ GITHUB_TOKEN: GH }), true);
+  assert.equal(wakeEnabled({ GITHUB_TOKEN: 'short' }), false);
+  assert.equal(wakeConfig({}, [...agentRoles.values()]).has('coding-agent'), false, 'без токена GitHub роли-агента в конфиге нет');
+  const cfg = wakeConfig({ GITHUB_TOKEN: GH }, [...agentRoles.values()]);
+  assert.deepEqual(cfg.get('coding-agent'), { kind: 'actions', url: 'https://api.github.com/repos/coppermilk/daetotyoma.com/actions/workflows/agent.yml/dispatches', token: GH, agent: 'coding-agent' });
+  assert.equal(cfg.has('dev'), false, 'обычная роль без токена запуска рутины в конфиг не попадает');
+  const f = fakeFetch(204);
+  const res = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: f, byId: agentRoles, now: Date.parse('2026-11-24T10:00:00Z') });
+  assert.deepEqual(res.map((r) => [r.role, r.state, r.http]), [['coding-agent', 'sent', 204]]);
+  const c = f.calls[0];
+  assert.equal(c.init.headers.Authorization, 'Bearer ' + GH);
+  assert.equal(c.init.headers.Accept, 'application/vnd.github+json');
+  assert.equal(c.init.headers['anthropic-beta'], undefined, 'заголовки рутины в запрос GitHub не уходят');
+  const body = JSON.parse(c.init.body);
+  assert.deepEqual(Object.keys(body.inputs).sort(), ['agent', 'task']);
+  assert.equal(body.ref, 'main');
+  assert.equal(body.inputs.agent, 'coding-agent');
+  assert.match(body.inputs.task, /БУДИЛЬНИК доски команды/);
+  assert.equal(body.inputs.model, undefined, 'модель не передаётся: раннер читает её из карточки роли');
+  // токен отозван: 401 — не повторять, видно в журнале
+  const bad = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: fakeFetch(401), byId: agentRoles, now: Date.parse('2026-11-24T10:00:00Z') });
+  assert.equal(bad[0].state, 'failed');
+});
