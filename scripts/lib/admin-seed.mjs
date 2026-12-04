@@ -37,7 +37,7 @@ const ROLES = [
   { id: "strateg", name: "Стратег-CEO", kind: "ceo", boss: "admin", dept: "hq", phase: 1, seen: 2, skills: ["tinkov-management"], cron: "0 8,14 * * 1-5", model: "Opus 4.5", modelOk: true, brief: true },
   { id: "audience-head", name: "Руководитель аудитории", kind: "lead", boss: "strateg", dept: "audience", phase: 1, seen: 48, skills: ["bernays-audience-head"], cron: "0 9,17 * * *", brief: true },
   { id: "site-lead", name: "Тимлид сайта", kind: "lead", boss: "strateg", dept: "site", phase: 1, seen: 1, cron: "30 9 * * 1-5", model: "Sonnet 4.5", brief: true },
-  { id: "coding-agent", name: "Агент (GitHub Actions)", kind: "worker", boss: "site-lead", dept: "site", phase: 2, seen: 3 * 60, model: "cloudflare/dynamic/haiku", modelOk: true },
+  { id: "coding-agent", name: "Агент (GitHub Actions)", kind: "worker", boss: "site-lead", dept: "site", phase: 2, seen: 3 * 60, model: "cloudflare/dynamic/ergo", modelOk: true },
   { id: "revenue-head", name: "Руководитель дохода", kind: "lead", boss: "strateg", dept: "revenue", phase: 1, seen: 190 },
   { id: "content-head", name: "Руководитель контента", kind: "lead", boss: "strateg", dept: "content", phase: 3, state: "planned" },
   { id: "fincontrol", name: "Финконтролёр", kind: "worker", boss: "strateg", dept: "hq", phase: 1, seen: 26 * 60 },

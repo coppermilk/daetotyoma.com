@@ -4,10 +4,9 @@ export default [
   {
     "id": "coding-agent",
     "role": "coding-agent",
-    "model": "cloudflare/dynamic/sonnet",
+    "model": "cloudflare/dynamic/ergo",
     "models": [
-      "cloudflare/dynamic/sonnet",
-      "cloudflare/dynamic/haiku"
+      "cloudflare/dynamic/ergo"
     ]
   }
 ];
