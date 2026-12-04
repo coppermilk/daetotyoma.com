@@ -64,6 +64,18 @@ test('конфиг OpenCode: модель агента или переопред
   assert.throws(() => buildConfig(registry, a, 'нет-такого/m'), /нет провайдера/);
 });
 
+test('Cloudflare AI Gateway: провайдер в реестре, модель и маршрут шлюза идут как «cloudflare/<провайдер>/<модель>» и «cloudflare/dynamic/<маршрут>»', () => {
+  const a = findAgent(agents, 'coding-agent'), gw = registry.providers.find((p) => p.id === 'cloudflare');
+  assert.ok(gw && /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[0-9a-f]{32}\/[a-z0-9-]+\/compat$/.test(gw.baseURL), 'адрес — /compat шлюза, без ключа в адресе');
+  for (const ref of ['cloudflare/anthropic/claude-sonnet-5-5', 'cloudflare/dynamic/coding']) {
+    const c = buildConfig(registry, a, ref);
+    assert.equal(c.model, ref);
+    assert.equal(c.provider.cloudflare.options.baseURL, gw.baseURL);
+    assert.ok(c.provider.cloudflare.models[ref.slice('cloudflare/'.length)]);
+    assert.ok(!JSON.stringify(c).includes('dt_'));
+  }
+});
+
 test('агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск', () => {
   assert.ok(agents.every((a) => !('instructions' in a)), 'инструкцию роли отдаёт сайт (бриф, скиллы, регламент), а не этот файл');
   const a = findAgent(agents, 'coding-agent');

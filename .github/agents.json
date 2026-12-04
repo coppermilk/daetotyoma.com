@@ -1,6 +1,11 @@
 {
   "providers": [
     {
+      "id": "cloudflare",
+      "name": "Cloudflare AI Gateway",
+      "baseURL": "https://gateway.ai.cloudflare.com/v1/6aae6595b9648840d79aa7546576e947/default/compat"
+    },
+    {
       "id": "bedrock",
       "name": "Amazon Bedrock",
       "baseURL": "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1"
@@ -16,8 +21,10 @@
       "id": "coding-agent",
       "name": "Кодинг-агент",
       "role": "coding-agent",
-      "model": "bedrock/global.amazon.ergo-1.0",
-      "allow": ["**"]
+      "model": "cloudflare/anthropic/claude-sonnet-5-5",
+      "allow": [
+        "**"
+      ]
     }
   ]
 }
