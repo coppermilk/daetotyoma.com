@@ -8,7 +8,7 @@
 // их словами даёт RIGHTS (shared/org.mjs), страница показывает их легендой.
 import { COMMANDS } from "./commands.mjs";
 import { OWNER, rightOf } from "./mcp-tokens.mjs";
-import { RIGHTS, hired } from "../../shared/org.mjs";
+import { RIGHTS, hired, isFull } from "../../shared/org.mjs";
 import { ACCESS_KINDS, KIND_WORDS, cleanRules, allows, kindAllows, isException, applyChanges, needReason, appendLog } from "../../shared/access.mjs";
 import { esc, href } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
@@ -18,9 +18,9 @@ const NAMES = COMMANDS.map((c) => c.name);
 const BY_NAME = new Map(COMMANDS.map((c) => [c.name, c]));
 
 /** Право по реестру и по входу, без правок Тёмы: чтение — все; запись — право write; scope admin — только владелец через OAuth. */
-export const byScope = (c, who) => c.scope === "read" || (who?.right === "write" && c.scope === "write") || (who?.admin === true && who.right === "write" && c.scope === "admin");
+export const byScope = (c, who) => c.scope === "read" || (who?.right === "write" && c.scope === "write") || ((who?.admin === true || isFull(who)) && who.right === "write" && c.scope === "admin");
 /** Что видит вызывающий: право по реестру и правки Тёмы для его роли (who.access; владельца правки не касаются). */
-export const visible = (who) => COMMANDS.filter((c) => byScope(c, who) && (who?.kind === "owner" || allows(who?.access, who, c)));
+export const visible = (who) => COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c)));
 
 /** Кто за ролью штата для сервера MCP — как его собирает вход (mcp-tokens.mjs): владелец — с флагом admin, роль — с правом rightOf. */
 export const whoOfRole = (role, rules = null) => (role?.kind === "owner" ? { ...OWNER, admin: true } : { id: role.id, name: role.name, kind: role.kind, state: role.state, right: rightOf(role), access: rules });
@@ -84,7 +84,7 @@ export function accessModel({ roles = [], departments = [], rules = null } = {})
   const kinds = ACCESS_KINDS.filter((k) => agents.some((r) => r.kind === k)).map((k) => ({ id: k, label: KIND_WORDS[k], n: agents.filter((r) => r.kind === k).length }));
   const rows = COMMANDS.map((c) => {
     const cells = cols.map((r, j) => {
-      const lock = r.kind === "owner" ? "owner" : c.scope === "admin" ? "tema" : c.scope === "write" && r.state === "paused" ? "pause" : null;
+      const lock = r.kind === "owner" || (r.kind === "ceo" && r.state === "active") ? "owner" : c.scope === "admin" ? "tema" : c.scope === "write" && r.state === "paused" ? "pause" : null;
       return { can: sees[j].has(c.name), lock, exc: !lock && isException(rules, r, c.name) };
     });
     const kindCells = kinds.map((k) => kindAllows(rules, k.id, c.name));
