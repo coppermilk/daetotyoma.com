@@ -1055,14 +1055,21 @@ export const COMMANDS = [
   },
   {
     name: "tokens", title: "Токены сессий по ролям и моделям", scope: "admin",
-    description: "Сколько токенов тратят сессии Claude Code (только Тёма; агентам команда не видна). За days дней (1, 7, 30, 90; по умолчанию 7; день — UTC): total, actors (по ролям), models (по моделям), daily (по дням), top_sessions (самые дорогие). В каждой группе: sessions, turns, input, output, cache_read, cache_create, usd — оценка по прайсу API (подписка токены в доллары не переводит, это способ сравнить), partial — у какой-то модели цены нет, ctx_max и ctx_avg — самый длинный и средний контекст хода (вход + кэш): чем длиннее контекст, тем дороже каждый ход. Данные приходят от хука Stop (scripts/usage-hook.mjs) из сессий репозитория; сессии без хука сюда не попадают.",
+    description: "Сколько токенов тратят сессии Claude Code (только Тёма; агентам команда не видна). За days дней (1, 7, 30, 90; по умолчанию 7; день — UTC): total, actors (по ролям), models (по моделям), daily (по дням), top_sessions (самые дорогие), no_data (работающие агенты с токеном, от которых за период нет ни одной сессии; null — список ролей не получен). В каждой группе: sessions, turns, input, output, cache_read, cache_create, usd — оценка по прайсу API (подписка токены в доллары не переводит, это способ сравнить), partial — у какой-то модели цены нет, ctx_max и ctx_avg — самый длинный и средний контекст хода (вход + кэш): чем длиннее контекст, тем дороже каждый ход. Данные приходят от хука Stop (scripts/usage-hook.mjs) из сессий репозитория; сессии без хука сюда не попадают.",
     input: { type: "object", properties: { days: { type: "integer", enum: [1, 7, 30, 90], default: 7, description: "Период в днях" } } },
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return fail("Токены сессий смотрит только Тёма");
       const days = [1, 7, 30, 90].includes(Number(input.days)) ? Number(input.days) : 7;
-      const r = await ctx.callGo(`/api/tokens?days=${days}`);
+      const [r, t] = await Promise.all([ctx.callGo(`/api/tokens?days=${days}`), ctx.callGo("/api/team?days=1")]);
       if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/tokens: дождитесь деплоя воркера");
-      return fromGo(r);
+      const res = fromGo(r);
+      if (!res.ok) return res;
+      // no_data — работающие агенты, от которых за период не пришло ни одной сессии: хук не сработал или токена в рутине нет. Числа им не придумываем.
+      const sent = new Set((res.data.actors || []).map((a) => a.key));
+      const no_data = t.ok && Array.isArray(t.data?.roles)
+        ? t.data.roles.filter((x) => x.state === "active" && x.has_token && x.mode !== "human" && !["owner", "human", "service"].includes(x.kind) && !sent.has(x.id)).map((x) => ({ id: x.id, name: x.name }))
+        : null;
+      return ok({ ...res.data, no_data });
     },
     summary: (d) => `за ${d.days} дн.: сессий ${d.total.sessions}, ходов ${d.total.turns}, ≈ $${d.total.usd} по прайсу API; дороже всех — ${d.actors[0] ? `${d.actors[0].key} ($${d.actors[0].usd})` : "данных пока нет"}`,
   },
