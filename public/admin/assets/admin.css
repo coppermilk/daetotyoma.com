@@ -12,7 +12,7 @@
 .limit-window{min-width:0;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel)}
 .limit-window h2{margin-top:0}
 .limit-window>label{display:block;margin-top:var(--s2)}
-.limit-used{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
+.limit-used,.limit-cap{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
 .limit-track{position:relative;height:var(--tap);display:flex;align-items:center}
 .limit-progress{position:absolute;left:9px;width:calc(100% - 18px);height:6px;appearance:none;border:0;border-radius:99px;background:var(--line2);overflow:hidden}
 .limit-progress::-webkit-progress-bar{background:var(--line2)}
