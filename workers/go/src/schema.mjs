@@ -17,6 +17,8 @@ import { MCP_TASKS_SCHEMA } from "./tasks.mjs";
 import { MCP_CALLS_SCHEMA } from "./mcpcalls.mjs";
 import { NAMES_SCHEMA } from "./names.mjs";
 import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
+import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
+import { TOKENS_SCHEMA } from "./tokens.mjs";
 
 export const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 
@@ -39,6 +41,8 @@ export const SCHEMA = [
   ...MCP_CALLS_SCHEMA,
   ...NAMES_SCHEMA,
   ...POST_REVIEW_SCHEMA,
+  ...POST_LINKS_SCHEMA,
+  ...TOKENS_SCHEMA,
 ];
 
 /** Колонки, появившиеся после первого выпуска таблицы: в старой базе их нет, migrate() добавляет. */

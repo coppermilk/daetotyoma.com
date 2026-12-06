@@ -113,3 +113,22 @@ test('оценка: heartbeat_hours 0 — отчёты только по соб�
   assert.equal(assess({ id: 'ev', heartbeat_hours: 0 }, last, null, Date.parse('2026-11-26T00:00:00Z')).state, 'ok');
   assert.equal(assess({ id: 'ev' }, last, null, Date.parse('2026-11-26T00:00:00Z')).state, 'stale');
 });
+
+test('upstream: воркер go читает последний коммит main по своему токену GitHub; закрытое и кривое — sha null или 400', async () => {
+  const { upstreamCommit, handleUpstream } = await import('../workers/go/src/versions.mjs');
+  const calls = [];
+  const ok = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ sha: 'abc1234', commit: { committer: { date: '2026-12-04T10:00:00Z' }, message: 'Первая строка\nвторая' } }) }; };
+  const GH = 'github_pat_' + 'k'.repeat(30);
+  assert.deepEqual(await upstreamCommit({ GITHUB_TOKEN: GH }, 'coppermilk/daetotyoma.com', 'main', ok), { sha: 'abc1234', date: '2026-12-04T10:00:00Z', message: 'Первая строка' });
+  assert.equal(calls[0].url, 'https://api.github.com/repos/coppermilk/daetotyoma.com/commits/main');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer ' + GH);
+  await upstreamCommit({}, 'coppermilk/minion2', 'main', ok);
+  assert.equal(calls[1].init.headers.Authorization, undefined, 'без токена — публичное чтение');
+  assert.equal(await upstreamCommit({}, 'coppermilk/x', 'main', async () => ({ ok: false, status: 404 })), null);
+  assert.equal(await upstreamCommit({}, '../etc', 'main', ok), null, 'repo только owner/name');
+  const q = (s) => new URL('https://go.test/api/upstream' + s);
+  assert.equal((await handleUpstream(new Request(q('?repo=a/b')), {}, q('?repo=a/b'), ok)).status, 200);
+  assert.equal((await handleUpstream(new Request(q('?repo=bad')), {}, q('?repo=bad'), ok)).status, 400);
+  assert.equal((await handleUpstream(new Request(q('?repo=a/b'), { method: 'POST' }), {}, q('?repo=a/b'), ok)).status, 405);
+  assert.deepEqual(await (await handleUpstream(new Request(q('?repo=a/b')), {}, q('?repo=a/b'), async () => ({ ok: false }))).json(), { sha: null });
+});

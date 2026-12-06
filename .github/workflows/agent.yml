@@ -1,0 +1,75 @@
+# Агенты: ручной запуск из вкладки Actions. Выбираешь агента (id из .github/agents.json — любая роль, не только кодер) и вводишь задачу;
+# агент (OpenCode + модель любого OpenAI-совместимого провайдера) работает по правилам сайта; если у него есть зона записи — правит
+# файлы в ветке agent/<id>/<номер запуска> и запуск открывает ЧЕРНОВОЙ PR, если нет — результат только отчёт на доске. В main агент не
+# пишет, слияние — по docs/TEAM.md («Сайт и Telegram»). Провайдеры (providers), модель агента и зона записи — в agents.json; модель можно задать при запуске (поле model); инструкции агента нет в репозитории:
+# как у всех ролей, их отдаёт сайт по токену роли (шаблон tokenPrompt, бриф, скиллы, регламент). Секреты — один JSON
+# в секрете AGENT_SECRETS: ключи провайдеров и токены ролей (docs/SECRETS.md, «GitHub Actions»). Агенты разных зон идут параллельно, один
+# агент — по одному запуску. Не проверено на живом запуске: первый прогон — проверка.
+name: agent
+on:
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "Агент (id из .github/agents.json)"
+        type: string
+        required: true
+        default: coding-agent
+      model:
+        description: "Модель этого запуска: провайдер/модель (например openrouter/anthropic/claude-sonnet-4.5); пусто — модель агента из agents.json"
+        type: string
+        required: false
+        default: ""
+      task:
+        description: "Задача: что сделать и когда готово"
+        type: string
+        required: true
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: agent-${{ inputs.agent }}
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AGENT: ${{ inputs.agent }}
+      MODEL_INPUT: ${{ inputs.model }}
+      TASK: ${{ inputs.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --global opencode-ai
+      - name: Настройка агента
+        env:
+          AGENT_SECRETS: ${{ secrets.AGENT_SECRETS }}
+        run: |
+          printf '%s' "$TASK" > "$RUNNER_TEMP/task.txt"
+          node scripts/agents.mjs config --agent "$AGENT" ${MODEL_INPUT:+--model "$MODEL_INPUT"} --task-file "$RUNNER_TEMP/task.txt" --out opencode.json --prompt "$RUNNER_TEMP/prompt.txt"
+      - name: Агент работает
+        run: |
+          git checkout -b "agent/${AGENT}/${GITHUB_RUN_ID}"
+          MODEL=$(node -p "require('./opencode.json').model")
+          opencode run --model "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")"
+      - name: Проверка зоны агента
+        run: node scripts/agents.mjs check --agent "$AGENT"
+      - name: Коммит и черновой PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -f opencode.json
+          if [ -z "$(git status --porcelain)" ]; then echo "Агент ничего не изменил, PR не нужен."; exit 0; fi
+          BRANCH="agent/${AGENT}/${GITHUB_RUN_ID}"
+          git config user.name "${AGENT}"
+          git config user.email "${AGENT}@users.noreply.github.com"
+          git add -A
+          git commit -m "${AGENT}: ${TASK:0:60}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "${AGENT}: ${TASK:0:60}" \
+            --body "Агент: ${AGENT}"$'\n\n'"Задача: ${TASK}"$'\n\n'"Запуск: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

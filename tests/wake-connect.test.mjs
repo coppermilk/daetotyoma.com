@@ -268,3 +268,19 @@ test('сохранение вкладки одной кнопкой: меняе�
   assert.equal((await saveRoleTab({ id: 'zzz', tab: 'launch', f: {}, ctx: {}, run })).text, 'Нет такой роли');
   assert.equal((await saveRoleTab({ id: 'analyst', tab: 'org', f: {}, ctx: {}, run })).ok, false);
 });
+
+test('wakeRows: роль-агент Actions подключается токеном GitHub воркера, а не рутиной', () => {
+  const agent = { id: 'coding-agent', name: 'Агент', kind: 'worker', mode: 'agent', state: 'active', has_token: true, last_seen_at: null, model: 'cloudflare/dynamic/ergo' };
+  const row = (tokens) => wakeRows({ roles: [agent], wake: { tokens, last_fire: {} } })[0];
+  const none = row({});
+  assert.equal(none.via, 'actions');
+  assert.equal(none.lamps.address, 'ok', 'рутины у агента нет, адрес не нужен');
+  assert.equal(none.lamps.token, 'none');
+  assert.equal(none.routine_url, null);
+  assert.match(none.next, /GITHUB_TOKEN/);
+  const ok = row({ 'coding-agent': { shape: 'ok', via: 'actions' } });
+  assert.equal(ok.lamps.token, 'ok');
+  assert.match(ok.next, /workflow agent/);
+  assert.equal(wakeRows({ roles: [{ ...agent, model: null }], wake: { tokens: {}, last_fire: {} } })[0].via, 'routine', 'default — подписка, рутина');
+  assert.equal(wakeRows({ roles: [{ ...agent, id: 'analyst' }], wake: { tokens: {}, last_fire: {} } })[0].via, 'routine');
+});

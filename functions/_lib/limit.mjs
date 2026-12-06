@@ -11,21 +11,25 @@ const local = (ms) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Vienna", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
+const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
 const WINDOWS = [["five_hour", "Окно 5 часов"], ["seven_day", "Неделя"]];
+const pct = (w) => Number.isFinite(w?.pct) ? w.pct : 0;
 
-export function limitPage({ d, msg, error = "" }) {
+export function limitPage({ d, msg, error = "", now = Date.now() }) {
   const current = href("team.limit");
-  const intro = pageHead({ title: "Стоп запусков", lead: `Процент — из Claude Code (/usage) или claude.ai/settings/usage: сервер сам его не видит. При ${d?.stop_pct ?? 75} % и больше хотя бы одного окна будильник никого не будит, роль, пришедшая по расписанию, сразу заканчивает, тебе — одна задача. Время сброса прошло — работа продолжается сама.` });
+  const intro = pageHead({ title: "Стоп запусков", lead: "Введи текущий расход лимита Claude из /usage. Для каждого окна можно задать свой порог: когда расход его достигает, запуски приостанавливаются. После сброса расход снова 0 %." });
   if (!d) return page("Стоп запусков", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
   const until = d.stop?.reason === "all" ? "Отключены все — до снятия." : d.stop ? `${esc(WINDOWS.find(([k]) => k === d.stop.reason)?.[1] || d.stop.reason)}, до ${esc(at(d.stop.resets_at))} по Вене.` : "";
-  const state = d.stop ? alertBox("warn", "Запуски стоят", until) : alertBox("ok", "Запуски идут");
-  const fields = WINDOWS.map(([k, name]) => `<label>${name}, %<br><input type="number" name="${k}" min="0" max="100" step="1" inputmode="decimal" value="${d[k] ? esc(d[k].pct) : ""}"></label>
-    <label>сброс (Вена)<br><input type="datetime-local" name="${k}_resets" value="${d[k] ? esc(local(d[k].resets_at)) : ""}"></label>`).join("");
-  const form = `<form method="post" action="/admin/limit" class="card"><div class="grid">${fields}</div>
-    <p><button type="submit">Сохранить проценты</button></p></form>`;
+  const state = error ? alertBox("bad", "Не сохранено", error) : msg ? alertBox("ok", msg) : d.stop ? alertBox("warn", "Запуски стоят", until) : alertBox("ok", "Запуски идут");
+  const five = d.five_hour, week = d.seven_day;
+  const slider = (key, title, value, caption, resets) => { const used = pct(value), threshold = Number.isFinite(value?.stop_pct) ? value.stop_pct : 75; return `<section class="limit-window"><h2>${title}</h2><label for="${key}">Сейчас использовано, %</label><input id="${key}" class="limit-used" type="number" name="${key}" min="0" max="100" step="1" value="${used}" aria-describedby="${key}-value ${key}-remaining"><label for="${key}-range">Порог остановки, ${threshold} %</label><div class="limit-track"><progress id="${key}-progress" class="limit-progress" max="100" value="${used}" aria-hidden="true"></progress><input id="${key}-range" class="limit-range" type="range" name="${key}_stop_pct" min="0" max="100" step="1" value="${threshold}" aria-describedby="${key}-threshold"></div><div class="limit-scale"><span>0 %</span><span id="${key}-threshold">стоп: ${threshold} %</span><span>100 %</span></div><p><strong id="${key}-value">использовано ${used} %</strong> · <span id="${key}-remaining">осталось ${100-used} %</span></p>${resets}</section>`; };
+  const fiveReset = five?.resets_at > now ? `<p class="muted">Разовое, до ${esc(at(five.resets_at))} по Вене</p><label>Время сброса (Вена)<input type="datetime-local" name="five_hour_resets" value="${esc(local(five.resets_at))}"></label>` : `<p class="muted">${five ? "Сброшено" : "Укажи время сброса для окна 5 часов"}</p><label>Разовое, до <input type="datetime-local" name="five_hour_resets" value=""></label>`;
+  const weeklyRule = d.weekly_rule || { weekday: 2, time: "04:00" };
+  const fields = `${slider("five_hour", "Окно 5 часов", five, "Израсходовано", fiveReset)}${slider("seven_day", "Неделя", week, "Израсходовано", `<p class="muted">Повторяется каждую неделю</p><div class="grid"><label>День недели<select name="seven_day_weekday">${WEEKDAYS.map((day,i)=>`<option value="${i}"${Number(weeklyRule.weekday)===i?" selected":""}>${day}</option>`).join("")}</select></label><label>Время (Вена)<input type="time" name="seven_day_time" value="${esc(weeklyRule.time)}"></label></div><p class="muted">Следующий сброс: ${esc(at(week?.resets_at))} по Вене</p>` )}`;
+  const form = `<form method="post" action="/admin/limit" class="card limit-form" data-limit-form><div class="grid">${fields}</div><p><button type="submit">Сохранить</button><span class="muted" data-limit-status aria-live="polite"></span></p></form><script src="/admin/limit.js" defer></script>`;
   const all = `<form method="post" action="/admin/limit" class="card"><input type="hidden" name="only" value="stop_all"><input type="hidden" name="stop_all" value="${d.stop_all ? "0" : "1"}">
     <p><button type="submit"${d.stop_all ? ' class="light"' : ""}>${d.stop_all ? "Включить всех обратно" : "Отключить всех"}</button></p></form>`;
-  const upd = d.updated_at ? `<p class="muted">Обновлено ${esc(at(Date.parse(d.updated_at)))}${d.by ? ` · ${esc(d.by)}` : ""}</p>` : "";
+  const upd = !msg && d.updated_at ? `<p class="muted">Сохранено ${esc(at(Date.parse(d.updated_at)))}</p>` : "";
   return page("Стоп запусков", `${intro}${state}${form}${all}${upd}`, { current, msg });
 }
 
@@ -33,6 +37,9 @@ export function limitPage({ d, msg, error = "" }) {
 export function limitInput(f) {
   if (f?.get("only") === "stop_all") return { stop_all: f.get("stop_all") === "1" };
   const out = {};
-  for (const [k] of WINDOWS) { out[k] = f?.get(k) ?? ""; out[`${k}_resets`] = f?.get(`${k}_resets`) ?? ""; }
+  for (const k of ["five_hour", "seven_day"]) { out[k] = f?.get(k) ?? "0"; out[`${k}_stop_pct`] = f?.get(`${k}_stop_pct`) ?? "75"; }
+  out.five_hour_resets = f?.get("five_hour_resets") ?? "";
+  out.seven_day_weekday = f?.get("seven_day_weekday") ?? "2";
+  out.seven_day_time = f?.get("seven_day_time") ?? "04:00";
   return out;
 }

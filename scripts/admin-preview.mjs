@@ -127,6 +127,7 @@ export function previewPages(seed = {}, facts = {}) {
     { key: "staff", path: "/admin/team/staff/" },
     { key: "role", path: `/admin/team/staff/${seed.role || "admin"}/` },
     { key: "role-all", path: `/admin/team/staff/${seed.role || "admin"}/?tab=all` },
+    { key: "role-agent", path: "/admin/team/staff/coding-agent/?tab=launch" },
     { key: "activity", path: "/admin/team/activity/" },
     { key: "activity-week", path: "/admin/team/activity/?days=7" },
     { key: "access", path: "/admin/team/access/" },
@@ -139,6 +140,7 @@ export function previewPages(seed = {}, facts = {}) {
     ...(facts.projects?.some((p) => p.id === "minion2-nas") ? [{ key: "version-history", path: "/admin/system/versions/minion2-nas/" }] : []),
     { key: "site-pages", path: "/admin/system/site-pages/" },
     { key: "usage", path: "/admin/system/usage/" },
+    { key: "tokens", path: "/admin/system/tokens/" },
     { key: "docs", path: "/admin/system/docs/", build: true },
     { key: "search", path: `/admin/search/?q=${encodeURIComponent("подписчик")}` },
   ];

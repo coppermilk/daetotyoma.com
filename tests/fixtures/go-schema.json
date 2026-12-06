@@ -24,5 +24,8 @@
  "mcp_tasks": ["id", "who", "command", "status", "created_at", "updated_at", "expires_at"],
   "team_briefs": ["id", "role", "text", "by", "at"],
  "mcp_calls": ["day", "tool", "actor", "n", "errors", "last_at"],
- "post_reviews": ["id", "title", "text", "verdict", "reason", "by", "at"]
+ "agent_tokens": ["session_id", "actor", "day", "started_at", "last_at", "effort", "turns", "ctx_max", "models"],
+ "post_reviews": ["id", "title", "text", "verdict", "reason", "by", "at"],
+ "post_links": ["slug", "post", "seen_at"],
+ "link_check": ["id", "at", "result"]
 }

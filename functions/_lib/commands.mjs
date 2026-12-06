@@ -20,11 +20,16 @@ import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage } from "./admin-usage.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
+import { linkMatches } from "../../shared/linksearch.mjs";
+import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
 export const clampDays = (d) => { const n = Number(d) || 30; return PERIOD_DAYS.includes(n) ? n : Math.min(Math.max(Math.round(n), 1), 3660); };
+const VISITOR_BATCH = 10;
 const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
+// короткий адрес ссылки, как он стоит в посте: [https://]слово.daetotyoma.com[/код-или-имя]
+const SHORT_ADDRESS_RE = new RegExp(`^(?:https?://)?[a-z0-9-]+\\.${LINK_DOMAIN.replace(/\./g, "\\.")}(?:/[a-z0-9/-]*)?(?:\\?.*)?$`);
 const ok = (data) => ({ ok: true, data });
 const fail = (error, data = null) => ({ ok: false, error, data });
 const fromGo = (r) => (r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 && !platformLimit(r) ? r.data.error : workerProblem(r, GO_NAME), r.data));
@@ -173,16 +178,22 @@ export function growthOf(history, days = 7, field = "n") {
 export const NET_NAMES = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // сети с лентой — справочник shared/networks.mjs
 const GROWTH_DAYS = [7, 30, 90];
 
-// Последний коммит ветки деплоя на GitHub: публичные репозитории — без токена, приватные (сайт) — с секретом GITHUB_TOKEN
-// проекта Pages (fine-grained, только чтение Contents; без него у приватного репозитория сравнения с main не будет). Ответ
+// Последний коммит ветки деплоя на GitHub: сначала через воркер go (его секрет GITHUB_TOKEN, право Contents: Read), затем напрямую — публичные
+// репозитории без токена, приватные (сайт) с необязательным секретом GITHUB_TOKEN проекта Pages (без обоих у приватного репозитория сравнения с main нет). Ответ
 // кэшируется на 10 минут через Cache API, чтобы не упираться в лимит GitHub; «Версии» сравнивают с ним живую или отчётную версию
-async function upstreamCommit(repo, branch = "main", token = "") {
+async function upstreamCommit(repo, branch = "main", token = "", callGo = null) {
   try {
     const url = `https://api.github.com/repos/${repo}/commits/${branch}`;
     const cache = globalThis.caches?.default;
     const key = new Request(`https://cache.daetotyoma.com/upstream/${repo}/${branch}`);
     const hit = cache ? await cache.match(key) : null;
     if (hit) return await hit.json();
+    // Сначала воркер go: у него есть токен GitHub (секрет GITHUB_TOKEN воркера), у Pages своего может не быть. Не вышло — напрямую, как раньше.
+    const viaGo = callGo ? await callGo(`/api/upstream?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`).catch(() => null) : null;
+    if (viaGo?.ok && viaGo.data?.sha) {
+      if (cache) await cache.put(key, new Response(JSON.stringify(viaGo.data), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" } }));
+      return viaGo.data;
+    }
     const res = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "daetotyoma-admin", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return null;
     const j = await res.json();
@@ -377,7 +388,7 @@ export const COMMANDS = [
       const data = await ctx.assets("/admin/data.json");
       const projects = data?.projects || [];
       const repos = [...new Set(projects.map((p) => p.repo).filter(Boolean))];
-      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "").then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
+      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "", ctx.callGo).then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
       if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
       // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
       return ok({ ...summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))), report_key: !!ctx.env.VERSIONS_KEY });
@@ -645,24 +656,31 @@ export const COMMANDS = [
   },
   {
     name: "links", title: "Короткие ссылки", scope: "read",
-    description: "Все короткие ссылки с накопленным портретом каждой: куда ведёт, заметка, переходы сегодня, за 7 дней и всего, разных людей, главный источник и страна с долями, доля телефонов, последний переход. Поиск по подстроке имени, заметки или адреса.",
-    input: { type: "object", properties: { q: { type: "string", description: "Подстрока имени, заметки или адреса" }, limit: { type: "integer", description: "Сколько ссылок отдать (по умолчанию все)" } } },
+    description: "Все короткие ссылки с накопленным портретом каждой: куда ведёт, заметка, переходы сегодня, за 7 дней и всего, разных людей, главный источник и страна с долями, доля телефонов, последний переход. Поиск по подстроке имени, заметки, адреса или короткого адреса, как он стоит в посте (youtube.daetotyoma.com/ajjd). check — последняя сверка ссылок (раз в час): at, links — ссылок в базе, broken — ссылки с неверным адресом [{ slug, why }], feed — ответил ли фид канала, posts и post_links — постов и коротких ссылок в них, missing — ссылки постов без записи в базе [{ post, href }], ok и line — итог одной строкой.",
+    input: { type: "object", properties: { q: { type: "string", description: "Подстрока имени, заметки, адреса или короткого адреса из поста" }, limit: { type: "integer", description: "Сколько ссылок отдать (по умолчанию все)" } } },
     run: async (ctx, input = {}) => {
       const r = await ctx.callGo("/api/links");
       if (!r.ok || !r.data?.links) return fail(workerProblem(r, GO_NAME), r.data);
       const q = lower(input.q);
-      let links = q ? r.data.links.filter((l) => `${l.slug} ${l.note} ${l.url}`.toLowerCase().includes(q)) : r.data.links;
+      let links = q ? r.data.links.filter((l) => linkMatches(l, q)) : r.data.links;
       const total = links.length;
       if (input.limit) links = links.slice(0, Math.max(1, Number(input.limit)));
-      return ok({ generated_at: r.data.generated_at, total, links });
+      return ok({ generated_at: r.data.generated_at, total, links, check: r.data.check ?? null });
     },
+    summary: (d) => `Ссылок: ${d.total}. ${d.check?.line || "Сверки ссылок ещё не было"}`,
   },
   {
     name: "link", title: "Одна ссылка", scope: "read",
     app: "link", // окно в чате (MCP Apps): src/mcp-apps/link.mjs, functions/_lib/mcp-server.mjs
-    description: "Полная сводка одной короткой ссылки по имени (например tiktok/n23x885, telegram или amazon-k7mq): переходы, люди, роботы, первый и последний переход, по дням и часам, «жизнь» ссылки по часам после создания, срезы по источникам, страницам сайта, меткам, странам, городам, поясам, устройствам, моделям, браузерам, операторам, языкам, последние переходы по одному.",
-    input: { type: "object", properties: { name: { type: "string", description: "Имя ссылки в базе: папка/код для ролика или своё имя" } }, required: ["name"] },
-    run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
+    description: "Полная сводка одной короткой ссылки по имени (например tiktok/n23x885, telegram или amazon-k7mq) или по адресу, как он стоит в посте (youtube.daetotyoma.com/ajjd, tiktok.daetotyoma.com/chernyy-pidzhak): переходы, люди, роботы, первый и последний переход, по дням и часам, «жизнь» ссылки по часам после создания, срезы по источникам, страницам сайта, меткам, странам, городам, поясам, устройствам, моделям, браузерам, операторам, языкам, последние переходы по одному.",
+    input: { type: "object", properties: { name: { type: "string", description: "Имя ссылки в базе (папка/код для ролика или своё имя) или её короткий адрес из поста" } }, required: ["name"] },
+    run: async (ctx, { name } = {}) => {
+      const n = lower(name);
+      if (NAME_RE.test(n)) return ctx.callGo(`/api/links/${n}`).then(fromGo);
+      if (!SHORT_ADDRESS_RE.test(n)) return fail("Имя ссылки — латиница, цифры, дефис и одна косая черта; или её адрес из поста: youtube.daetotyoma.com/ajjd");
+      const found = await ctx.callGo(`/api/links?url=${encodeURIComponent(n)}`); // имя по адресу знает только воркер: правило то же, что у редиректа
+      return found.ok && found.data?.slug ? ctx.callGo(`/api/links/${found.data.slug}`).then(fromGo) : fromGo(found);
+    },
   },
   {
     name: "clicks", title: "Переходы по одному", scope: "read",
@@ -700,9 +718,21 @@ export const COMMANDS = [
   },
   {
     name: "visitor", title: "Один человек", scope: "read",
-    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл.",
-    input: { type: "object", properties: { code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" } }, required: ["code"] },
-    run: (ctx, { code } = {}) => (/^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : Promise.resolve(fail("Код человека — от 8 до 16 шестнадцатеричных знаков"))),
+    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл. Людей несколько — передай codes (до 10) одним вызовом: один ход вместо десяти.",
+    input: { type: "object", properties: {
+      code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" },
+      codes: { type: "array", maxItems: VISITOR_BATCH, items: { type: "string" }, description: `Несколько кодов сразу, до ${VISITOR_BATCH}: ответ — { visitors: { код: события } }` },
+    } },
+    run: async (ctx, { code, codes } = {}) => {
+      const bad = fail("Код человека — от 8 до 16 шестнадцатеричных знаков");
+      if (Array.isArray(codes) && codes.length) {
+        const list = [...new Set(codes.map(lower))].slice(0, VISITOR_BATCH);
+        if (!list.every((c) => /^[a-f0-9]{8,16}$/.test(c))) return bad;
+        const got = await Promise.all(list.map((c) => ctx.callGo(`/api/behavior/visitor/${c}`)));
+        return ok({ visitors: Object.fromEntries(list.map((c, i) => [c, got[i].ok ? got[i].data : { error: got[i].data?.error || `ответ ${got[i].status}` }])) });
+      }
+      return /^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : bad;
+    },
   },
   {
     name: "youtube_analytics", title: "YouTube", scope: "read",
@@ -792,12 +822,12 @@ export const COMMANDS = [
   },
   {
     name: "sync_links", title: "Завести ссылки на все видео", scope: "write",
-    description: "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Возвращает, сколько создано, обновлено, заменено и удалено.",
+    description: "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Затем запоминает короткие ссылки постов канала и сверяет ссылки. Возвращает, сколько создано, обновлено, заменено и удалено, и check — итог сверки (как у links).",
     input: { type: "object", properties: {} },
     task: { call: () => ({ worker: "go", method: "POST", path: "/api/sync" }), finish: fromGo },
     summary: (d) => {
       const dead = Object.entries(d.feeds || {}).filter(([, okk]) => !okk).map(([p]) => p);
-      return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}`;
+      return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}${d.check?.line ? `. ${d.check.line}` : ""}`;
     },
   },
   {
@@ -1003,6 +1033,39 @@ export const COMMANDS = [
     summary: (d) => `памятка записана: ${[...String(d.memo.text)].length} знаков, ${d.memo.updated_at}`,
   },
   {
+    name: "tokens_report", title: "Токены сессии (шлёт хук)", scope: "write",
+    description: "Итоги токенов одной сессии Claude Code от имени роли: их после каждого хода шлёт хук Stop (scripts/usage-hook.mjs), агент сам эту команду не вызывает. Повтор той же сессии заменяет прежние итоги, если ходов не меньше. Текста переписки в ней нет: id сессии, модели, ходы, токены входа, выхода и кэша, effort, самый длинный контекст.",
+    input: { type: "object", required: ["session_id", "models", "turns"], properties: {
+      session_id: { type: "string", description: "id сессии Claude Code" },
+      models: { type: "object", description: "{ модель: { turns, input, output, cache_read, cache_create } }, до 8 моделей" },
+      turns: { type: "integer", description: "ответов модели в сессии" },
+      effort: { type: "string", enum: ["", "low", "medium", "high", "xhigh", "max"], description: "последний effort сессии" },
+      ctx_max: { type: "integer", description: "самый длинный контекст хода: вход + кэш, токенов" },
+      started_at: { type: "string", description: "первый ход, ISO" },
+      ended_at: { type: "string", description: "последний ход, ISO" },
+    } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const r = await ctx.callGo("/api/tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, actor: ctx.role.id }) });
+      if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/tokens: дождитесь деплоя воркера");
+      return r.ok && r.data?.ok ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: () => "итоги токенов записаны",
+  },
+  {
+    name: "tokens", title: "Токены сессий по ролям и моделям", scope: "admin",
+    description: "Сколько токенов тратят сессии Claude Code (только Тёма; агентам команда не видна). За days дней (1, 7, 30, 90; по умолчанию 7; день — UTC): total, actors (по ролям), models (по моделям), daily (по дням), top_sessions (самые дорогие). В каждой группе: sessions, turns, input, output, cache_read, cache_create, usd — оценка по прайсу API (подписка токены в доллары не переводит, это способ сравнить), partial — у какой-то модели цены нет, ctx_max и ctx_avg — самый длинный и средний контекст хода (вход + кэш): чем длиннее контекст, тем дороже каждый ход. Данные приходят от хука Stop (scripts/usage-hook.mjs) из сессий репозитория; сессии без хука сюда не попадают.",
+    input: { type: "object", properties: { days: { type: "integer", enum: [1, 7, 30, 90], default: 7, description: "Период в днях" } } },
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return fail("Токены сессий смотрит только Тёма");
+      const days = [1, 7, 30, 90].includes(Number(input.days)) ? Number(input.days) : 7;
+      const r = await ctx.callGo(`/api/tokens?days=${days}`);
+      if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/tokens: дождитесь деплоя воркера");
+      return fromGo(r);
+    },
+    summary: (d) => `за ${d.days} дн.: сессий ${d.total.sessions}, ходов ${d.total.turns}, ≈ $${d.total.usd} по прайсу API; дороже всех — ${d.actors[0] ? `${d.actors[0].key} ($${d.actors[0].usd})` : "данных пока нет"}`,
+  },
+  {
     name: "runs", title: "Запуски роли", scope: "read",
     description: "Последние запуски роли по журналу будильника за 7 дней (их же показывает карточка роли в «Штате»): до 10 запусков, новые сверху — время, по какому сигналу (events: вид, id заметки, № задачи), сколько действий на доске сделано до следующего запуска (actions = заметки + голоса, как в team_time; 0 — пустой запуск), double — второй запуск раньше чем через 5 минут после прошлого. week — запусков, действий, действий на запуск, двойных и пустых за 7 дней. Роль смотрит свои, Тёма — любой роли (role).",
     input: { type: "object", properties: { role: { type: "string", description: "id роли — только для Тёмы; роль получает свои" } } },
@@ -1121,18 +1184,21 @@ export const COMMANDS = [
   },
   {
     name: "team_limit", title: "Стоп запусков по лимиту плана", scope: "admin",
-    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): процент израсходованного лимита плана Claude — окно 5 часов (five_hour) и неделя (seven_day) — со временем сброса (five_hour_resets, seven_day_resets: ISO-время или «ГГГГ-ММ-ДДTЧЧ:ММ» по Вене; цифры — из /usage в Claude Code) и флаг stop_all («отключить всех»). При ≥75 % хотя бы одного окна или stop_all будильник никого не будит, роль, пришедшая сама, получает в catchup короткий отказ, Тёме — одна задача со временем сброса; окно сбросилось — работа продолжается сама. Пустой процент — окно убрано. Без параметров — только показать.",
+    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): текущий расход (five_hour, seven_day), индивидуальный порог остановки (five_hour_stop_pct, seven_day_stop_pct; по умолчанию 75), разовый сброс пятичасового окна (five_hour_resets) и правило недельного сброса (seven_day_weekday 0–6, seven_day_time по Вене), либо stop_all. При достижении расходом порога соответствующего окна будильник никого не будит; сброс прошёл — расход становится 0. Пустой пятичасовой расход снимает окно. Без параметров — только показать.",
     input: { type: "object", properties: {
       five_hour: { type: ["number", "string"], description: "% окна 5 часов, 0–100; пусто — убрать" },
+      five_hour_stop_pct: { type: ["number", "string"], description: "порог остановки окна 5 часов, 0–100; по умолчанию 75" },
       five_hour_resets: { type: "string", description: "когда окно 5 часов сбросится" },
       seven_day: { type: ["number", "string"], description: "% недельного окна, 0–100; пусто — убрать" },
-      seven_day_resets: { type: "string", description: "когда недельное окно сбросится" },
+      seven_day_stop_pct: { type: ["number", "string"], description: "порог остановки недельного окна, 0–100; по умолчанию 75" },
+      seven_day_weekday: { type: "integer", minimum: 0, maximum: 6, description: "день недели сброса: 0 — воскресенье, 2 — вторник" },
+      seven_day_time: { type: "string", description: "время еженедельного сброса по Вене, HH:MM" },
       stop_all: { type: "boolean", description: "отключить всех до снятия" },
     } },
     run: async (ctx, input = {}) => {
       if (ctx.role?.kind !== "owner") return fail("Стоп запусков ставит только Тёма");
-      const keys = ["five_hour", "five_hour_resets", "seven_day", "seven_day_resets", "stop_all"];
-      const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, /_resets$/.test(k) ? viennaIso(input[k]) : input[k]]));
+      const keys = ["five_hour", "five_hour_stop_pct", "five_hour_resets", "seven_day", "seven_day_stop_pct", "seven_day_weekday", "seven_day_time", "stop_all"];
+      const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, k === "five_hour_resets" ? viennaIso(input[k]) : input[k]]));
       const r = Object.keys(body).length
         ? await ctx.callGo("/api/limit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, by: ctx.role.name || "admin" }) })
         : await ctx.callGo("/api/limit");
@@ -1212,6 +1278,13 @@ export const COMMANDS = [
       for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok) return fail("Нечего менять: cron, model или model_ok");
+      // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
+      // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
+      const agent = agentForRole(id);
+      if (agent && body.model !== undefined) {
+        if (!modelAllowed(agent, body.model.trim())) return fail(`Модель «${body.model}» этому агенту не разрешена: выбрать можно default или ${agent.models.join(", ") || "— (список models пуст)"}. Список меняется PR в .github/agents.json`);
+        body.applied = true;
+      }
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/wake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },

@@ -15,7 +15,7 @@ export const PAGES = Object.freeze([
   { href: "/content/", label: "Контент" },
   { href: "/backstage/", label: "За кадром" },
   { href: "/collabs/", label: "Коллаборации" },
-  { href: "/premieres/", label: "Премьеры и пересказы" },
+  { href: "/premieres/", label: "Премьеры" },
   { href: "/events/", label: "События" },
   { href: LINKS_URL, label: "Ссылки", fixed: true },
   { href: "/acting/", label: "Актёрство" },

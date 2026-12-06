@@ -9,7 +9,8 @@
 // Имя ссылки на ролик — чистая функция от сети и id (решение Тёмы «по id, только поприятнее»): папка сети и семь знаков хеша
 // SHA-256 от «сеть:id» алфавитом без похожих знаков — tiktok/k7mqz4x, youtube/f3nwp8q, instagram/zb5tx2m, pinterest/h9krd6e.
 // Переименование ролика, удаление соседей и потеря базы ни на что не влияют: имена выводятся заново точь-в-точь, а неизвестное
-// имя такого вида воркер сам находит среди роликов фидов (resolveVideoSlug) и заводит. Эти адреса работают и на самом сайте:
+// имя такого вида воркер сам находит среди роликов фидов (resolveVideoSlug) и заводит; обычно ссылка уже есть — её раз в час
+// заводит обход ссылок (linksUpkeep). Эти адреса работают и на самом сайте:
 // Старые имена из названий (tt-…, yt-…) при синхронизации получают хешевую основную ссылку; имена без переходов удаляются,
 // с переходами остаются ради истории. Восстановление: имена выводятся из id заново, плюс POST /api/import для снимка /admin/links.json.
 // Ссылка на видео «в две стороны»: POST /api/links с адресом ролика сначала ищет уже существующую ссылку на этот ролик
@@ -27,13 +28,14 @@ import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
-import { handleVersions } from "./versions.mjs";
+import { handleVersions, handleUpstream } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
 import { handlePostReviews } from "./postreview.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleMcpCalls } from "./mcpcalls.mjs";
+import { handleTokens } from "./tokens.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { handleLimit } from "./limit.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
@@ -42,6 +44,7 @@ import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
 import { migrate } from "./schema.mjs";
 import { purgeOld, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
+import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
@@ -212,9 +215,12 @@ export async function logClick(env, request, slug) {
   // строка пишется (переходы не теряются), но с bot=1
   const bot = botOf(ua, request.headers.get("accept-language")) || (hostingNet(cf.asn, cf.asOrganization) ? 1 : 0) || ((await overRate(request, "clicks")) ? 1 : 0);
   const visitor = bot ? null : await visitorOf(env, request, ua);
+  // Telegram источник не отдаёт: переход без источника по ссылке из поста канала (не профиль — профили стоят и в шапках сетей) — telegram
+  const seen = { app: sourceApp(ua, refHost), campaign: campaignOf(url) || placementOf(env, refUrl) };
+  const { app, campaign } = postPlacement(seen, seen.app === "direct" && !seen.campaign && !profileUrl(slug) && (await inPost(env, slug)));
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
-    .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, sourceApp(ua, refHost), device, os, lang, bot,
-      visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaignOf(url) || placementOf(env, refUrl), langs)
+    .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, app, device, os, lang, bot,
+      visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaign, langs)
     .run();
 }
 
@@ -353,6 +359,9 @@ async function createLink(env, input) {
 
 /** Есть ли уже ссылка на этот адрес (без создания). */
 async function findLink(env, raw) {
+  // свой короткий адрес, как он стоит в посте (youtube.daetotyoma.com/ajjd), — это сама ссылка, а не адрес, на который её заводят
+  const slug = await addressSlug(env, raw);
+  if (slug !== undefined) return { source: null, link: slug ? await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE slug = ?").bind(slug).first() : null };
   const t = parseTarget(await expandShort(raw));
   const row = await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE source = ?").bind(t.source).first();
   return { source: t.source, link: row || null };
@@ -427,7 +436,7 @@ async function suggestSlug(env, t) {
   return `${brand.slice(0, 24)}-${await shortHash(t.source)}`;
 }
 
-// ---------- ссылка на каждое видео: синхронизация с фидами воркера social (кнопка и POST /api/sync) ----------
+// ---------- ссылка на каждое видео: синхронизация с фидами воркера social (раз в час кроном, кнопка и POST /api/sync — linksUpkeep) ----------
 
 const SOURCE_NAMES = Object.fromEntries(["tiktok", "youtube", "instagram", "pinterest"].map((id) => [id, networkName(id)])); // названия — справочник сетей (shared/networks.mjs)
 /** Ролики из фидов social.daetotyoma.com в одном формате: { source, url, title, published }. */
@@ -461,7 +470,7 @@ async function feedItems(env) {
 async function syncFromFeeds(env) {
   await ensureSchema(env);
   const { items, feeds } = await feedItems(env);
-  const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links /* scan: синхронизация сверяет все ссылки (сотни строк), запуск — вручную */").all()).results;
+  const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links /* scan: синхронизация сверяет все ссылки (сотни строк) раз в час */").all()).results;
   const bySource = new Map(existing.filter((l) => l.source).map((l) => [l.source, l]));
   const bySlug = new Map(existing.map((l) => [l.slug, l]));
   const byCode = new Map(existing.filter((l) => VIDEO_SLUG_RE.test(l.slug)).map((l) => [l.slug.split("/")[1], l]));
@@ -492,7 +501,7 @@ async function syncFromFeeds(env) {
   // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из фидов, у которых не было ни одного перехода, больше не нужны
   // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы удаляет только срок хранения (48 месяцев, retention.mjs).
   const sources = new Set(items.map((it) => it.source));
-  const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l /* scan: строка на ссылку (сотни), синхронизация — вручную */ WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
+  const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l /* scan: строка на ссылку (сотни), синхронизация — раз в час */ WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
     .filter((r) => { try { return sources.has(parseTarget(r.url)?.source); } catch { return false; } }).map((r) => r.slug);
   for (let i = 0; i < stale.length; i += 100) await env.DB.batch(stale.slice(i, i + 100).map((slug) => env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug)));
   linkCache.clear();
@@ -562,11 +571,12 @@ async function namesNow(env, force = false) {
   return names;
 }
 /** Хешевая ссылка ролика по читаемому имени; переход пишется на неё. Фид не нужен: адрес ролика хранится вместе с именем. */
-async function resolveVideoName(env, net, name) {
+async function resolveVideoName(env, net, name, create = true) {
   const row = await nameTarget(env, net, name);
   if (!row) return null;
   const main = await env.DB.prepare("SELECT slug FROM links WHERE source = ?").bind(row.source).first();
   if (main && VIDEO_SLUG_RE.test(main.slug)) return main.slug;
+  if (!create) return null;
   const r = await createLink(env, { url: row.url });
   return r.error ? null : r.slug;
 }
@@ -725,7 +735,7 @@ async function api(request, env, url, ctx = null) {
   };
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    return json(await syncFromFeeds(env));
+    return json(await linksUpkeep(env));
   }
   // Поведение на сайте (раздел «Поведение» админки): GET /api/behavior?days=30, GET /api/behavior/visitor/<код>
   if (parts[1] === "behavior") {
@@ -786,6 +796,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "limit" && parts.length === 2) return handleLimit(request, env, json);
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
+  // Последний коммит main на GitHub (по секрету GITHUB_TOKEN воркера): GET /api/upstream?repo=owner/name — versions.mjs
+  if (parts[1] === "upstream" && parts.length === 2) return handleUpstream(request, env, url);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
   // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
@@ -798,6 +810,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "mcp-tasks") return handleMcpTasks(request, env, url, parts);
   // Счётчик вызовов MCP (mcpcalls.mjs): POST /api/mcp-calls { tool, actor, ok }, GET /api/mcp-calls?days=7
   if (parts[1] === "mcp-calls" && parts.length === 2) return handleMcpCalls(request, env, url);
+  // Токены сессий Claude Code по ролям (tokens.mjs): POST /api/tokens (итоги сессии от хука), GET /api/tokens?days=7 (сводка)
+  if (parts[1] === "tokens" && parts.length === 2) return handleTokens(request, env, url);
   if (parts[1] !== "links") return json({ error: "not found" }, 404);
   const rest = parts.slice(2); // имя может быть с папкой: /api/links/tiktok/k7mqz4x[/clicks.csv]
   const wantCsv = rest.at(-1) === "clicks.csv";
@@ -820,11 +834,12 @@ async function api(request, env, url, ctx = null) {
     names = await namesNow(env);
     const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source), ...r })));
     // names — все выданные имена (source → имя): по ним сборка пишет ссылки в посты канала, сама имён не считает
-    return json({ generated_at: new Date().toISOString(), links, names: Object.fromEntries(names) });
+    return json({ generated_at: new Date().toISOString(), links, names: Object.fromEntries(names), check: await lastCheck(env) });
   }
   if (request.method === "GET" && slug) {
-    const summary = await linkSummary(env, slug);
-    return summary ? json({ short: await short(slug, summary.source), ...summary }) : json({ error: "not found" }, 404);
+    // имени нет — возможно, это адрес из поста без домена: youtube/ajjd → youtube-ajjd, tiktok/chernyy-pidzhak → хешевая ссылка ролика
+    const known = (await linkSummary(env, slug)) || (await linkSummary(env, (await resolveSlug(env, "", `/${slug}`, false)) || ""));
+    return known ? json({ short: await short(known.slug, known.source), ...known }) : json({ error: "not found" }, 404);
   }
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
@@ -861,13 +876,9 @@ async function route(request, env, ctx) {
   // social.daetotyoma.com и сайт собрался без фидов TikTok и Instagram).
   if (word && PASS_HOSTS.has(word)) return fetch(request);
   if (path === "/") {
-    // Корень поддомена-слова: имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который
-    // заводится при первом переходе; иначе — главная сайта.
-    if (word && rootWord(env, word)) {
-      await ensureSchema(env);
-      if ((await getLink(env, word)) || (profileUrl(word) && (await resolveProfile(env, word).catch(() => null)))) return redirect(request, env, ctx, word);
-    }
-    return Response.redirect(`${SITE_URL}/`, 302);
+    // Корень поддомена-слова: своя страница или профиль (resolveSlug); иначе — главная сайта
+    const root = await resolveSlug(env, word, "/");
+    return root ? redirect(request, env, ctx, root) : Response.redirect(`${SITE_URL}/`, 302);
   }
   if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
   if (path === "/favicon.ico") return new Response(null, { status: 204 });
@@ -876,8 +887,25 @@ async function route(request, env, ctx) {
   if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
   if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);
   if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
-  // Имя: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
-  // PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
+  const slug = await resolveSlug(env, word, path);
+  return slug ? redirect(request, env, ctx, slug) : notFound(env);
+}
+
+/**
+ * Имя ссылки в базе по публичному адресу: word — слово поддомена (tiktok у tiktok.daetotyoma.com; "" — без поддомена), path — путь
+ * без завершающего слэша. Одно правило на редирект, на поиск ссылки по адресу из поста и на сверку ссылок постов (№423).
+ * create: редирект заводит недостающую запись (профиль, ролик по коду или имени); поиск и сверка только ищут. Нет ссылки — null.
+ * Путь: /<имя>, /<слово>/<код> или /<код>. Сначала точное имя из базы (своё имя, профиль, ролик с папкой), потом профиль из
+ * PROFILES, потом код ролика сам по себе: в какой бы папке он ни лежал и с каким бы словом впереди ни пришёл — важен код.
+ */
+async function resolveSlug(env, word, path, create = true) {
+  if (path === "/") {
+    // имя из базы (своя страница revolut.daetotyoma.com, профиль) или профиль из PROFILES, который заводится при первом переходе
+    if (!word || !rootWord(env, word)) return null;
+    await ensureSchema(env);
+    if (await getLink(env, word)) return word;
+    return create && profileUrl(word) ? resolveProfile(env, word).catch(() => null) : null;
+  }
   let slug = path.slice(1).toLowerCase();
   const parts = slug.split("/");
   const code = parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1]) ? parts[1] : parts.length === 1 && CODE_RE.test(parts[0]) ? parts[0] : null;
@@ -887,24 +915,67 @@ async function route(request, env, ctx) {
   // читаемое имя ролика: tiktok.daetotyoma.com/chernyy-pidzhak или go.daetotyoma.com/tiktok/chernyy-pidzhak (сеть — часть адреса)
   const named = parts.length === 1 && VIDEO_NETS.has(word) && NAME_RE.test(parts[0]) ? { net: word, name: parts[0] }
     : parts.length === 2 && VIDEO_NETS.has(parts[0]) && NAME_RE.test(parts[1]) ? { net: parts[0], name: parts[1] } : null;
-  if (!isSlug(slug) && !code && !foreign && !named) return notFound(env);
+  if (!isSlug(slug) && !code && !foreign && !named) return null;
   await ensureSchema(env);
+  const byName = () => resolveVideoName(env, named.net, named.name, create).catch(() => null);
+  const known = async (s) => isSlug(s) && Boolean(await getLink(env, s));
   // имя без цифр не бывает хешевым кодом на деле, но код из одних букв возможен: такое имя проверяем после кода
   if (named && !code) {
-    const hit = await resolveVideoName(env, named.net, named.name).catch(() => null);
-    if (hit) return redirect(request, env, ctx, hit);
+    const hit = await byName();
+    if (hit) return hit;
   }
-  if (!(isSlug(slug) && (await getLink(env, slug)))) {
-    if (isSlug(slug) && profileUrl(slug)) slug = (await resolveProfile(env, slug).catch(() => null)) || slug;
-    else if (code) slug = (await findByCode(env, code)) || (await resolveVideoSlug(env, code).catch(() => null)) || slug;
-    if (foreign && (!isSlug(slug) || !(await getLink(env, slug)))) {
-      const exact = `${foreign.word}-${foreign.code}`;
-      slug = (await getLink(env, exact)) ? exact : (await env.DB.prepare("SELECT slug FROM links WHERE slug LIKE ?").bind(`%-${foreign.code}`).first())?.slug || slug;
-    }
-    if (named && code && !(isSlug(slug) && (await getLink(env, slug)))) slug = (await resolveVideoName(env, named.net, named.name).catch(() => null)) || slug;
-    if (!isSlug(slug) || !(await getLink(env, slug))) return notFound(env);
+  if (await known(slug)) return slug;
+  if (isSlug(slug) && profileUrl(slug)) slug = (create && (await resolveProfile(env, slug).catch(() => null))) || slug;
+  else if (code) slug = (await findByCode(env, code)) || (create && (await resolveVideoSlug(env, code).catch(() => null))) || slug;
+  if (foreign && !(await known(slug))) {
+    const exact = `${foreign.word}-${foreign.code}`;
+    slug = (await getLink(env, exact)) ? exact : (await env.DB.prepare("SELECT slug FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug LIKE ?").bind(`%-${foreign.code}`).first())?.slug || slug;
   }
-  return redirect(request, env, ctx, slug);
+  if (named && code && !(await known(slug))) slug = (await byName()) || slug;
+  return (await known(slug)) ? slug : null;
+}
+
+/**
+ * Имя ссылки по её короткому адресу, как он стоит в посте (https://youtube.daetotyoma.com/ajjd; без схемы — тоже), без создания.
+ * undefined — это не адрес сокращателя (чужой сайт, сам сайт или поддомен другого сервиса); null — адрес наш, а записи в базе нет.
+ */
+async function addressSlug(env, raw) {
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(String(raw)) ? raw : `https://${raw}`); } catch { return undefined; }
+  const host = u.hostname.toLowerCase();
+  const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
+  if (!word || PASS_HOSTS.has(word)) return undefined;
+  return resolveSlug(env, word, u.pathname.replace(/\/+$/, "") || "/", false);
+}
+
+/** Ссылки базы, которые ведут не туда: адрес не разбирается, либо у ссылки ролика адрес или имя — не от её ролика. [{ slug, why }] */
+async function brokenLinks(rows) {
+  const out = [];
+  for (const r of rows) {
+    let t = null;
+    try { if (/^https?:\/\//i.test(r.url)) t = parseTarget(r.url); } catch { t = null; }
+    if (!t) { out.push({ slug: r.slug, why: "адрес не разбирается" }); continue; }
+    if (!r.source || !VIDEO_SLUG_RE.test(r.slug)) continue;
+    if (t.source !== r.source) out.push({ slug: r.slug, why: "адрес ведёт не на свой ролик" });
+    else if (r.slug !== (await hashName(r.source, r.slug.split("/")[1].length))) out.push({ slug: r.slug, why: "имя выведено не из этого ролика" });
+  }
+  return out;
+}
+
+/**
+ * Обход ссылок (№423): раз в час кроном и по POST /api/sync. Ссылка ролика заводится заранее, а не первым переходом (до правки
+ * 4 ссылки из постов канала появились в базе только с первым заходом); ссылки постов запоминаются для среза telegram; итог сверки —
+ * строка link_check. Проверка идёт тем же правилом, что редирект (resolveSlug), без запросов к самому себе: переходов она не пишет.
+ */
+export async function linksUpkeep(env, o = {}) {
+  const sync = await syncFromFeeds(env);
+  const posts = await syncPostLinks(env, (href) => addressSlug(env, href), o);
+  const rows = (await env.DB.prepare("SELECT slug, url, source FROM links /* scan: сверка читает все ссылки (сотни строк) раз в час */").all()).results;
+  const check = { at: new Date(o.now ?? Date.now()).toISOString(), links: rows.length, broken: await brokenLinks(rows), ...posts };
+  check.ok = !check.broken.length && check.feed && !check.missing.length;
+  check.line = checkLine(check);
+  await saveCheck(env, check);
+  return { ...sync, check };
 }
 
 /** Необработанное исключение (сбой базы на холодном старте, обрыв origin у проходного поддомена) — 503 с Retry-After и строка в Workers Logs,
@@ -942,6 +1013,8 @@ export default {
       if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);
       // раз в час: подключение сети истекло, скоро истечёт или ломается → задача Тёме, одна на сбой (connections.mjs)
       if (at.getUTCMinutes() < 15) await checkConnections(env);
+      // раз в час, в свой запуск (минута 45: у запуска свой лимит запросов к базе): ссылки роликов из фидов, ссылки постов канала, сверка
+      if (at.getUTCMinutes() >= 45) await linksUpkeep(env).catch(logError("крон: обход ссылок"));
       if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
       await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
       await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
