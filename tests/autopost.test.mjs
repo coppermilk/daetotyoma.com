@@ -36,7 +36,7 @@ test('очередь: открытые по времени сверху, зак�
   const it = (id, status, at, updated_at = at) => ({ id, status, at, updated_at });
   const items = [it('c', 'cancelled', '2026-12-02T00:00:00Z'), it('b', 'ready', '2026-12-05T00:00:00Z'), it('a', 'ready', '2026-12-03T00:00:00Z'), it('e', 'error', '2026-12-01T00:00:00Z', '2026-12-03T00:00:00Z')];
   assert.deepEqual(sortQueue(items).map((x) => x.id), ['a', 'b', 'e', 'c']);
-  assert.deepEqual(summary(items), { counts: { copying: 0, ready: 2, error: 1, cancelled: 1 }, next_at: '2026-12-03T00:00:00Z' });
+  assert.deepEqual(summary(items), { counts: { copying: 0, ready: 2, publishing: 0, published: 0, error: 1, cancelled: 1 }, next_at: '2026-12-03T00:00:00Z' });
   const full = Array.from({ length: MAX_QUEUE }, (_, i) => it(`x${i}`, i < 2 ? 'cancelled' : 'ready', `2026-12-10T00:00:${String(i % 60).padStart(2, '0')}Z`));
   const r = pushItem(full, it('new', 'copying', '2026-12-20T00:00:00Z'));
   assert.ok(r.ok && r.items.length === MAX_QUEUE && r.items.some((x) => x.id === 'new'));

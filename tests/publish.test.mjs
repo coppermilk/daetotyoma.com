@@ -106,7 +106,7 @@ test('страница: каналы в одном списке, фильтр п
   const html = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, autocomment: SOURCES.autocomment, tgedit: SOURCES.tgedit, connections: { rows: [] }, errors: ['автокомментарий: не успел ответить'], now: NOW });
   for (const word of ['ролик в сети', 'пост в Telegram', 'автокомментарий', 'правка канала']) assert.ok(html.includes(word), word);
   assert.ok(html.includes('автокомментарий: не успел ответить') && html.includes('Повторить'));
-  assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети по графику ещё не включена'));
+  assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети выключена'));
   const only = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, status: 'approval', now: NOW });
   assert.ok(only.includes('Пиджак') && !only.includes('hogwarts.mp4</b>'), 'фильтр оставляет один статус');
   await withAdmin(async ({ hit, calls }) => {

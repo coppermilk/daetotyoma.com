@@ -9,13 +9,18 @@
 // POST /autopost/settings (ключ KV SETTINGS_KEY). Читать папку правом drive.file нельзя — оно видит только выбранные файлы, —
 // поэтому опрос идёт по входу Google воркера (тот же, что у YouTube) с правом DRIVE_SCOPE: его даёт /login/youtube?drive=1.
 // Время таким роликам ставит правило слотов (shared/slots.mjs), подпись — имя файла как есть.
+//
+// Этап 2 (№427): публикация в сети — publish.mjs, раз в час. Запись идёт дальше: ready → publishing → published или error;
+// по каждой сети — posts[сеть] со статусом, ссылкой на пост и причиной ошибки. Публикацию включает Тёма настройкой publish
+// (POST /autopost/settings): пока она выключена, очередь копит ролики, а в сети ничего не уходит.
 import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, SLOT_TZ, parseSchedule, planSlots } from "../../../shared/slots.mjs";
+import { PUBLISHERS } from "./publish.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
 export const AUTOPOST_NETWORKS = PUBLISH_IDS; // сети очереди — из справочника сетей (shared/networks.mjs)
-export const AUTOPOST_STATUSES = ["copying", "ready", "error", "cancelled"];
+export const AUTOPOST_STATUSES = ["copying", "ready", "publishing", "published", "error", "cancelled"];
 export const MAX_QUEUE = 200; // записей в очереди с отменёнными и ошибками; старые закрытые уходят первыми
 export const MAX_CAPTION = 5000; // общая подпись: в сеть уходит не длиннее её предела (shared/networks.mjs, caption_limit)
 export const MAX_BYTES = 1024 ** 3; // 1 ГБ: ролик-скетч в разы меньше; больше — не копируем
@@ -73,7 +78,7 @@ export function withDefaults(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   const schedule = parseSchedule(s);
   const networks = AUTOPOST_NETWORKS.filter((n) => (Array.isArray(s.networks) ? s.networks : DEFAULT_AUTO_NETWORKS).includes(n));
-  return { folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null, since: s.since || null, ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE), networks, updated_at: s.updated_at || null };
+  return { folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null, since: s.since || null, ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE), networks, publish: s.publish === true, updated_at: s.updated_at || null };
 }
 
 /** Папка из формы: адрес drive.google.com/drive/folders/<id> или сам id; пусто — опрос выключен. { ok, id } или { ok: false, error }. */
@@ -86,7 +91,8 @@ export function parseFolder(text) {
 
 /**
  * Проверка входа autopost_settings поверх прежних настроек: { ok, value } или { ok: false, error }. Новая папка — новая точка
- * отсчёта since: в очередь идут только файлы, появившиеся после неё, а не вся видеобиблиотека.
+ * отсчёта since: в очередь идут только файлы, появившиеся после неё, а не вся видеобиблиотека. publish — включить публикацию
+ * в сети (true или false); не передано — остаётся как было.
  */
 export function parseSettings(input = {}, prev = withDefaults(), now = Date.now()) {
   const folder = parseFolder(input.folder);
@@ -99,7 +105,7 @@ export function parseSettings(input = {}, prev = withDefaults(), now = Date.now(
   if (bad.length) return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
   if (!asked.length) return { ok: false, error: "Выберите хотя бы одну сеть" };
   const at = new Date(now).toISOString();
-  return { ok: true, value: { folder_id: folder.id, since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null, ...schedule.value, networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)), updated_at: at } };
+  return { ok: true, value: { folder_id: folder.id, since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null, ...schedule.value, networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)), publish: input.publish == null ? prev.publish : input.publish === true, updated_at: at } };
 }
 
 /** Новые файлы папки для очереди: которых нет ни в очереди, ни в памяти опроса; самые новые первыми, не больше limit. */
@@ -113,7 +119,7 @@ export const objectKey = (id, name) => `autopost/${id}/${String(name).replace(/[
 
 /** Очередь для показа: ближайшие сверху, закрытые (отмена, ошибка) — в конце, новые закрытые выше старых. */
 export function sortQueue(items = []) {
-  const open = (x) => x.status === "copying" || x.status === "ready";
+  const open = (x) => x.status === "copying" || x.status === "ready" || x.status === "publishing";
   return [...items].sort((a, b) => (open(a) === open(b) ? (open(a) ? a.at.localeCompare(b.at) : (b.updated_at || "").localeCompare(a.updated_at || "")) : open(a) ? -1 : 1));
 }
 
@@ -121,7 +127,7 @@ export function sortQueue(items = []) {
 export function pushItem(items = [], item) {
   const next = [...items, item];
   if (next.length <= MAX_QUEUE) return { ok: true, items: next };
-  const closed = sortQueue(next).filter((x) => x.status === "cancelled" || x.status === "error");
+  const closed = sortQueue(next).filter((x) => x.status === "cancelled" || x.status === "error" || x.status === "published");
   if (!closed.length) return { ok: false, error: `В очереди уже ${MAX_QUEUE} роликов — отмените лишние` };
   const drop = new Set(closed.slice(-(next.length - MAX_QUEUE)).map((x) => x.id));
   return { ok: true, items: next.filter((x) => !drop.has(x.id)), dropped: [...drop] };
@@ -147,11 +153,14 @@ export function pickerConfig(env) {
 
 /**
  * Тело ответа очереди: записи, сводка, сети, хранилище, настройки выбора; schedule — правило слотов, drive — подхват с Диска
- * (папка, с какого момента берутся файлы, сети, есть ли у входа Google право читать Диск, итог последней проверки).
+ * (папка, с какого момента берутся файлы, сети, есть ли у входа Google право читать Диск, итог последней проверки); publish —
+ * публикация: включена ли, в какие сети воркер умеет публиковать и есть ли у входа каждой право публикации (access: true,
+ * false или null — неизвестно). publishing — то же «включена ли» прежним полем.
  */
-export function queueView(env, items, { settings = withDefaults(), state = {}, scope = null } = {}) {
+export function queueView(env, items, { settings = withDefaults(), state = {}, scope = null, access = {} } = {}) {
   const drive = { folder_id: settings.folder_id, since: settings.since, networks: settings.networks, access: scope == null ? null : scope.includes(DRIVE_SCOPE), login: "/login/youtube?drive=1", last: state.last || null };
-  return { generated_at: new Date().toISOString(), stage: 1, publishing: false, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ }, drive, ...summary(items), items: sortQueue(items) };
+  const publish = { enabled: settings.publish, networks: Object.keys(PUBLISHERS), access: Object.fromEntries(Object.keys(PUBLISHERS).map((n) => [n, access[n] ?? null])) };
+  return { generated_at: new Date().toISOString(), stage: 2, publishing: settings.publish, publish, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ }, drive, ...summary(items), items: sortQueue(items).map(({ file_token, ...shown }) => shown) }; // ключ файла — только воркеру
 }
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -181,9 +190,9 @@ export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fet
   return { ok: true, key, name: file.name, mime: file.mime, size: file.size };
 }
 
-const readQueue = async (env) => { const v = await env.SOCIAL.get(AUTOPOST_KEY, "json").catch(() => null); return Array.isArray(v) ? v : []; };
+export const readQueue = async (env) => { const v = await env.SOCIAL.get(AUTOPOST_KEY, "json").catch(() => null); return Array.isArray(v) ? v : []; };
 const writeQueue = (env, items) => env.SOCIAL.put(AUTOPOST_KEY, JSON.stringify(items));
-const readSettings = async (env) => withDefaults(await env.SOCIAL.get(SETTINGS_KEY, "json").catch(() => null));
+export const readSettings = async (env) => withDefaults(await env.SOCIAL.get(SETTINGS_KEY, "json").catch(() => null));
 const readState = async (env) => { const v = await env.SOCIAL.get(DRIVE_KEY, "json").catch(() => null); return { seen: Array.isArray(v?.seen) ? v.seen : [], last: v?.last || null }; };
 /** Расставить ролики с Диска по слотам заново — после отмены, смены расписания и новых файлов. */
 async function replan(env, settings, now = Date.now()) {
@@ -192,7 +201,7 @@ async function replan(env, settings, now = Date.now()) {
   return planned;
 }
 /** Поменять одну запись по id в свежем чтении очереди (между копией и записью очередь могли поменять). */
-async function patchItem(env, id, patch) {
+export async function patchItem(env, id, patch) {
   const items = await readQueue(env);
   const i = items.findIndex((x) => x.id === id);
   if (i < 0) return null;
@@ -250,12 +259,13 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
 
 /**
  * Входы /autopost/* (пароль уже проверен в index.mjs). deps — что знает только index.mjs: google() — вход Google воркера
- * { token, scope }, scope() — права этого входа без обновления токена, log(last) — запись проверки Диска в журнал.
+ * { token, scope }, scope() — права этого входа без обновления токена, publishAccess() — есть ли у входов сетей право
+ * публикации ({ сеть: true | false | null }), log(last) — запись проверки Диска в журнал.
  * json(data, status) — ответ воркера, ctx — для waitUntil: копия идёт под waitUntil, чтобы обрыв соединения со стороны сайта
  * не оставил запись в «копируется».
  */
 export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = fetch, deps = {}) {
-  const view = async () => queueView(env, await readQueue(env), { settings: await readSettings(env), state: await readState(env), scope: (await deps.scope?.()) ?? null });
+  const view = async () => queueView(env, await readQueue(env), { settings: await readSettings(env), state: await readState(env), scope: (await deps.scope?.()) ?? null, access: (await deps.publishAccess?.()) ?? {} });
   if (tail === "queue.json" && request.method === "GET") return json(await view());
   if (request.method !== "POST") return json({ error: "method" }, 405);
   // Запись — только сервер-сервер от функции сайта (без Sec-Fetch-Site) или с этого же адреса: браузер с сохранённым паролем
@@ -293,6 +303,8 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     const cur = items.find((x) => x.id === id);
     if (!cur) return json({ error: "Нет такой записи в очереди" }, 404);
     if (cur.status === "cancelled") return json({ ok: true, item: cur });
+    // ролик уже у сетей: снять запись — не значит снять посты, а файл нужен публикации до её итога
+    if (cur.status === "publishing" || cur.status === "published") return json({ error: cur.status === "published" ? "Ролик уже вышел: посты удаляются в самих сетях" : "Ролик публикуется прямо сейчас — дождитесь итога" }, 409);
     if (cur.key && env.AUTOPOST) await env.AUTOPOST.delete(cur.key).catch(() => {});
     const item = await patchItem(env, id, { status: "cancelled", key: null });
     await replan(env, await readSettings(env));
