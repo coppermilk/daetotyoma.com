@@ -5,14 +5,18 @@
 // временем сброса, или «отключить всех». Решает код: при ≥ LIMIT.stopPct хотя бы одного окна (или «отключить всех») будильник никого
 // не будит (wake.mjs → dispatch), catchup отвечает роли коротким отказом (board.mjs), Тёме — одна задача со временем сброса.
 // Окно, чьё время сброса прошло, не считается (как в Claude Code): работа продолжается сама, без второго ввода.
+// Третья строка (№454): расход Cloudflare AI Gateway за календарный месяц (gateway.mjs, раз в час из GraphQL) против потолка в долларах;
+// потолок (по умолчанию 20 $) и порог (75 %) задаёт Тёма на странице; счётчик сам обнуляется с началом месяца (UTC).
 // Агентам ничего из этого не видно: команда реестра — scope admin, в ответах ролей процента нет, в отказе — ни слова о лимите.
 import { createNote } from "./board.mjs";
+import { GATEWAY, parseSpend, readSpend, monthKey, nextMonthStart } from "./gateway.mjs";
 
 export const LIMIT = {
   stopPct: 75,
   windows: { five_hour: { name: "5 часов", maxMs: 5 * 3_600_000 }, seven_day: { name: "неделя", maxMs: 7 * 86_400_000 } },
   key: "team_limit",
 };
+const DEFAULT_WEEKLY_RULE = { weekday: 2, time: "04:00" };
 /** Что получает роль, которая пришла во время стопа: без процента и без слова «лимит» — ей не о чем думать, только закончить. */
 export const STOP_REPLY = "Сейчас запуски команды приостановлены сервером. Заверши сессию без действий: памятку не пиши, на доску не пиши. Будильник позовёт, когда работа продолжится.";
 
@@ -28,38 +32,93 @@ const msOf = (v) => {
 };
 
 /** Сохранённое состояние → { five_hour: {pct, resets_at}|null, seven_day: …, stop_all, updated_at, by }. Битое — как пустое. */
-export function parseLimit(raw) {
+const viennaParts = (ms) => Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Vienna", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((p) => [p.type, p.value]));
+const utcFromVienna = (year, month, day, hour, minute) => {
+  const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  let guess = wanted;
+  for (let i = 0; i < 3; i++) {
+    const p = viennaParts(guess);
+    guess += wanted - Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  }
+  return guess;
+};
+export function nextWeeklyReset(now, rule = DEFAULT_WEEKLY_RULE) {
+  const weekday = Number.isInteger(Number(rule?.weekday)) && Number(rule.weekday) >= 0 && Number(rule.weekday) <= 6 ? Number(rule.weekday) : DEFAULT_WEEKLY_RULE.weekday;
+  const match = /^(\d{2}):(\d{2})$/.exec(rule?.time || "") || ["", "04", "00"];
+  const hh = Math.min(23, +match[1]), mm = Math.min(59, +match[2]);
+  const p = viennaParts(now), date = new Date(Date.UTC(+p.year, +p.month - 1, +p.day));
+  let offset = (weekday - date.getUTCDay() + 7) % 7;
+  let at = utcFromVienna(+p.year, +p.month, +p.day + offset, hh, mm);
+  if (at <= now) at = utcFromVienna(+p.year, +p.month, +p.day + offset + 7, hh, mm);
+  return at;
+};
+export function parseLimit(raw, now = Date.now()) {
   let s = {};
   try { s = typeof raw === "string" ? JSON.parse(raw) : raw || {}; } catch { s = {}; }
-  const win = (w) => (w && Number.isFinite(w.pct) && Number.isFinite(w.resets_at) ? { pct: w.pct, resets_at: w.resets_at } : null);
-  return { five_hour: win(s.five_hour), seven_day: win(s.seven_day), stop_all: s.stop_all === true, updated_at: s.updated_at || null, by: s.by || null };
+  const win = (w) => (w && Number.isFinite(w.pct) && Number.isFinite(w.resets_at) ? { pct: w.resets_at > now ? w.pct : 0, stop_pct: Number.isFinite(w.stop_pct) && w.stop_pct >= 0 && w.stop_pct <= 100 ? w.stop_pct : LIMIT.stopPct, resets_at: w.resets_at } : null);
+  const rawWeekday = Number(s.weekly_rule?.weekday);
+  const weekly_rule = { weekday: Number.isInteger(rawWeekday) && rawWeekday >= 0 && rawWeekday <= 6 ? rawWeekday : DEFAULT_WEEKLY_RULE.weekday, time: /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.weekly_rule?.time || "") ? s.weekly_rule.time : DEFAULT_WEEKLY_RULE.time };
+  const five_hour = win(s.five_hour);
+  const saved_week = win(s.seven_day);
+  const weeklyActive = saved_week && saved_week.resets_at > now;
+  const weeklyThreshold = Number.isFinite(saved_week?.stop_pct) && saved_week.stop_pct >= 0 && saved_week.stop_pct <= 100 ? saved_week.stop_pct : LIMIT.stopPct;
+  const seven_day = { pct: weeklyActive ? saved_week.pct : 0, stop_pct: weeklyThreshold, resets_at: weeklyActive ? saved_week.resets_at : nextWeeklyReset(now, weekly_rule) };
+  return { five_hour, seven_day, gateway: parseGateway(s, now), weekly_rule, stop_all: s.stop_all === true, updated_at: s.updated_at || null, by: s.by || null };
+}
+/** Шлюз: потолок и порог — из ввода Тёмы (s.gateway), расход — из s.gateway_spend (строка meta team_gateway; не из этого состояния).
+ *  Расход прошлого месяца не считается: счётчик сбросился. Расхода нет (ни разу не прочитан) — pct = null, стоп не включается. */
+export function parseGateway(s, now = Date.now()) {
+  const cap = Number(s?.gateway?.cap_usd), thr = Number(s?.gateway?.stop_pct);
+  const cap_usd = Number.isFinite(cap) && cap > 0 && cap <= 100_000 ? cap : GATEWAY.capUsd;
+  const stop_pct = Number.isFinite(thr) && thr >= 0 && thr <= 100 ? thr : LIMIT.stopPct;
+  // уже разобранное состояние (readLimit → limitStop) расход несёт в самом шлюзе: второй раз его из базы не читают
+  const again = s?.gateway_spend === undefined && Number.isFinite(s?.gateway?.spend_usd);
+  const spend = again ? { usd: s.gateway.spend_usd, month: monthKey(now), fetched_at: s.gateway.fetched_at ?? null, checked_at: s.gateway.checked_at ?? null, error: s.gateway.error ?? null } : parseSpend(s?.gateway_spend);
+  const current = spend && spend.usd !== null && spend.month === monthKey(now);
+  const spend_usd = current ? spend.usd : spend && spend.month !== null && spend.month !== monthKey(now) ? 0 : null;
+  const pct = spend_usd === null ? null : (spend_usd / cap_usd) * 100; // без округления: 14,99 $ из 20 — ещё не 75 %
+  return { cap_usd, stop_pct, spend_usd, pct, resets_at: nextMonthStart(now), fetched_at: spend?.fetched_at ?? null, checked_at: spend?.checked_at ?? null, error: spend?.error ?? null };
 }
 
 /** Стоят ли запуски сейчас: null — работают; иначе { reason: five_hour | seven_day | all, resets_at (мс или null — до снятия руками) }.
  *  Окна с прошедшим сбросом не считаются; два окна за порогом — стоим до позднего сброса. */
 export function limitStop(state, now = Date.now()) {
-  const s = parseLimit(state);
+  const s = parseLimit(state, now);
   if (s.stop_all) return { reason: "all", resets_at: null };
   let out = null;
   for (const id of Object.keys(LIMIT.windows)) {
     const w = s[id];
-    if (w && w.resets_at > now && w.pct >= LIMIT.stopPct && (!out || w.resets_at > out.resets_at)) out = { reason: id, resets_at: w.resets_at };
+    if (w && w.resets_at > now && w.pct >= w.stop_pct && (!out || w.resets_at > out.resets_at)) out = { reason: id, resets_at: w.resets_at, stop_pct: w.stop_pct };
   }
+  const g = s.gateway;
+  if (g && g.pct !== null && g.pct >= g.stop_pct && (!out || g.resets_at > out.resets_at)) out = { reason: "gateway", resets_at: g.resets_at, stop_pct: g.stop_pct, spend_usd: g.spend_usd, cap_usd: g.cap_usd };
   return out;
 }
 
 /** Ввод Тёмы → новое состояние или { error }. Не переданное поле остаётся прежним; пустой процент — окно убрано. */
 export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
-  const s = parseLimit(prev), out = { five_hour: s.five_hour, seven_day: s.seven_day, stop_all: s.stop_all };
+  const s = parseLimit(prev, now), out = { five_hour: s.five_hour, seven_day: s.seven_day, gateway: { cap_usd: s.gateway.cap_usd, stop_pct: s.gateway.stop_pct }, weekly_rule: s.weekly_rule, stop_all: s.stop_all };
+  if ("gateway_cap_usd" in input || "gateway_stop_pct" in input) {
+    const cap = "gateway_cap_usd" in input ? Number(String(input.gateway_cap_usd).replace(",", ".")) : out.gateway.cap_usd;
+    const thr = "gateway_stop_pct" in input ? pctOf(input.gateway_stop_pct) : out.gateway.stop_pct;
+    if (!Number.isFinite(cap) || cap <= 0 || cap > 100_000) return { error: "Шлюз: потолок — число долларов больше 0" };
+    if (thr === null || Number.isNaN(thr)) return { error: "Шлюз: порог остановки должен быть от 0 до 100" };
+    out.gateway = { cap_usd: Math.round(cap * 100) / 100, stop_pct: thr };
+  }
+  if ("seven_day_weekday" in input || "seven_day_time" in input) {
+    out.weekly_rule = { weekday: Number(input.seven_day_weekday ?? s.weekly_rule.weekday), time: String(input.seven_day_time ?? s.weekly_rule.time) };
+    if (!Number.isInteger(out.weekly_rule.weekday) || out.weekly_rule.weekday < 0 || out.weekly_rule.weekday > 6 || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(out.weekly_rule.time)) return { error: "Правило недели: выбери день и время" };
+  }
   for (const [id, w] of Object.entries(LIMIT.windows)) {
-    if (!(id in input) && !(`${id}_resets` in input)) continue;
-    const pct = pctOf(input[id]), at = msOf(input[`${id}_resets`]);
+    if (!(id in input) && !(`${id}_resets` in input) && !(`${id}_stop_pct` in input)) continue;
+    const pct = pctOf(input[id]), stop_pct = pctOf(input[`${id}_stop_pct`] ?? s[id]?.stop_pct ?? LIMIT.stopPct), at = id === "seven_day" ? nextWeeklyReset(now, out.weekly_rule) : msOf(input[`${id}_resets`]);
     if (Number.isNaN(pct)) return { error: `${w.name}: процент — число от 0 до 100` };
-    if (pct === null) { out[id] = null; continue; }
+    if (Number.isNaN(stop_pct)) return { error: `${w.name}: порог остановки должен быть от 0 до 100` };
+    if (pct === null || (id === "five_hour" && pct === 0 && at === null)) { out[id] = null; continue; }
     if (at === null || Number.isNaN(at)) return { error: `${w.name}: нужно время сброса окна (как в Claude Code: /usage)` };
     if (at <= now) return { error: `${w.name}: время сброса уже прошло` };
-    if (at - now > w.maxMs + 60_000) return { error: `${w.name}: сброс дальше, чем длится окно` };
-    out[id] = { pct, resets_at: at };
+    if (id === "five_hour" && at - now > w.maxMs + 60_000) return { error: `${w.name}: сброс дальше, чем длится окно` };
+    out[id] = { pct, stop_pct, resets_at: at };
   }
   if ("stop_all" in input) out.stop_all = input.stop_all === true || input.stop_all === "1" || input.stop_all === "on";
   return { state: { ...out, updated_at: new Date(now).toISOString(), by } };
@@ -67,8 +126,10 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
 
 export async function readLimit(env) {
   if (!env?.DB) return parseLimit(null);
-  const row = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(LIMIT.key).first().catch(() => null);
-  return parseLimit(row?.v ?? null);
+  const [row, gateway_spend] = await Promise.all([env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(LIMIT.key).first().catch(() => null), readSpend(env)]);
+  let saved = {};
+  try { saved = JSON.parse(row?.v ?? "{}") || {}; } catch { saved = {}; }
+  return parseLimit({ ...saved, gateway_spend }, Date.now());
 }
 /** Стоп сейчас по базе (null — работают). Ошибка чтения — работают: стоп не должен ронять доску. */
 export async function stopNow(env, now = Date.now()) {
@@ -78,8 +139,10 @@ export async function stopNow(env, now = Date.now()) {
 const viennaTime = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms);
 /** Задача Тёме о стопе: одна на окно и время сброса (ref — повтор не плодит дубли). */
 export function ownerStopTask(stop) {
-  const what = stop.reason === "all" ? "«отключить всех»" : `${LIMIT.stopPct} % лимита плана Claude, окно «${LIMIT.windows[stop.reason].name}»`;
-  const when = stop.resets_at ? `сброс ${viennaTime(stop.resets_at)} по Вене — запуски продолжатся сами` : "до снятия в админке";
+  const what = stop.reason === "all" ? "«отключить всех»"
+    : stop.reason === "gateway" ? `${stop.stop_pct ?? LIMIT.stopPct} % потолка Cloudflare AI Gateway (${stop.spend_usd ?? "?"} $ из ${stop.cap_usd ?? GATEWAY.capUsd} $ за месяц, оценка по токенам)`
+    : `${stop.stop_pct ?? LIMIT.stopPct} % лимита плана Claude, окно «${LIMIT.windows[stop.reason].name}»`;
+  const when = stop.resets_at ? `${stop.reason === "gateway" ? "счётчик шлюза обнулится" : "сброс"} ${viennaTime(stop.resets_at)} по Вене — запуски продолжатся сами` : "до снятия в админке";
   return {
     board: "admin", kind: "task", assignee: "admin", level: "week", actor_id: "admin", author: "Стоп запусков", estimate: "1 мин",
     ref: `limit-stop:${stop.reason}:${stop.resets_at ?? "manual"}`,

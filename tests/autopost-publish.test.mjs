@@ -44,7 +44,8 @@ function fakeEnv({ file = mp4(42), settings = { publish: true }, items = [] } = 
 const ready = (id, networks, extra = {}) => ({ id, status: 'ready', source: 'drive', at: AT, networks, caption: 'Продаю чёрный пиджак. Почти не ношенный #новости #скетч', captions: {}, name: `${id}.mp4`, key: `autopost/${id}/${id}.mp4`, ...extra });
 
 /** Запуск движка с поддельными сетями: routes — [[проверка адреса, ответ(url, init)]], первый подошедший отвечает. */
-function run(ctx, routes, { now = NOW, access = {} } = {}) {
+function run(ctx, routes, { now = NOW, access = {}, failPatchAt = 0 } = {}) {
+  let patches = 0;
   const calls = [], logs = [];
   let clock = now;
   const fetchImpl = async (url, init = {}) => {
@@ -54,7 +55,7 @@ function run(ctx, routes, { now = NOW, access = {} } = {}) {
     return hit[1](String(url), init);
   };
   const deps = {
-    read: () => readQueue(ctx.env), patch: (id, patch) => patchItem(ctx.env, id, patch), settings: () => readSettings(ctx.env),
+    read: () => readQueue(ctx.env), patch: (id, patch) => { if (failPatchAt && ++patches === failPatchAt) throw new Error('KV: сбой записи'); return patchItem(ctx.env, id, patch); }, settings: () => readSettings(ctx.env),
     fileUrl: (item) => `https://social.example/autopost/file/${item.id}/${item.file_token}`,
     access: { google: async () => ({ token: 'ya29.yt', scope: `x ${YT_UPLOAD_SCOPE}` }), instagram: async () => ({ user_id: '1784', auth: { access_token: 'IGT', appsecret_proof: 'p' }, scopes: ['instagram_basic', 'instagram_content_publish'] }), facebook: async () => ({ id: '555', token: 'PAGE', auth: { access_token: 'PAGE', appsecret_proof: 'pp' } }), threads: async () => ({ user_id: '2468', token: 'THT' }), ...access },
     fetchImpl, now: () => clock, sleep: async (ms) => { clock += ms; }, log: async (out) => { logs.push(out); },
@@ -383,4 +384,23 @@ test('админка: ссылки на посты и ход по сетям, б
   const th = queueView({ q: { ...q, publish: { enabled: true, networks: ['youtube', 'threads'], access: { youtube: true, threads: false } } }, connections: conn, now: NOW }).split('id="h-publish"')[1].split('</section>')[0];
   assert.ok(th.includes(`href="${SOCIAL_URL}/login/threads"`) && !th.includes('Threads, X'), 'у Threads свой вход: кнопка ведёт на него');
   assert.ok(!/\son[a-z]+="/.test(html), 'обработчиков в атрибутах нет');
+});
+
+test('сбой записи после первой сети: ролик на YouTube уже записан, второй раз в эту сеть не уходит (ревью #246, п. 1)', async () => {
+  const ctx = fakeEnv({ items: [ready('v1', ['youtube', 'instagram'])] });
+  const igFail = [['/media', () => new Response('{"error":{"message":"x"}}', { status: 500 })]];
+  // запись 1 — «публикуется», запись 2 — итог YouTube, запись 3 (после Instagram) падает
+  await assert.rejects(run(ctx, [...YT_OK, ...igFail], { failPatchAt: 3 }), /сбой записи/);
+  assert.equal(ctx.queue()[0].posts.youtube.status, 'published', 'итог YouTube записан до шага Instagram');
+  ctx.kv.delete(LOCK_KEY);
+  const { calls } = await run(ctx, [...YT_OK, ...igFail]);
+  assert.equal(calls.filter(([url]) => url.includes('uploadType=resumable')).length, 0, 'второй загрузки на YouTube нет');
+});
+
+test('Instagram: контейнер уже «опубликован» (ответ media_publish потерялся) — успех, второй контейнер не создаётся (ревью #246, п. 2)', async () => {
+  const ctx = fakeEnv({ items: [ready('v1', ['instagram'], { posts: { instagram: { status: 'processing', ref: 'C1', tries: 0 } } })] });
+  const { out, calls } = await run(ctx, [['C1?', () => Response.json({ status_code: 'PUBLISHED' })]]);
+  assert.equal(ctx.queue()[0].posts.instagram.status, 'published');
+  assert.equal(calls.length, 1, 'только опрос статуса: ни нового контейнера, ни media_publish');
+  assert.equal(out.published.length, 1);
 });

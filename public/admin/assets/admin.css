@@ -9,6 +9,24 @@
 /* ===== 1. Токены ===== */
 :root{color-scheme:dark;--bg:#080914;--panel:#0f1022;--panel2:#171932;--col:#0b0c1b;--field:#0a0b19;--text:#eceeff;--mute:#9096c4;--line:#23264a;--line2:#343868;--ctl:#6b72b0;--accent:#ff3d9a;--accent2:#ff6bb3;--on-accent:#1a0412;--accent-bg:rgba(255,61,154,.14);--ok:#39ff88;--bad:#ff4d4d;--warn:#ffc933;--info:#62b0ff;--on-ok:#04170b;--ok-bg:rgba(57,255,136,.12);--bad-bg:rgba(255,77,77,.14);--warn-bg:rgba(255,201,51,.14);--info-bg:rgba(98,176,255,.14);--p4:#5a6094;--s1:4px;--s2:8px;--s3:16px;--s4:24px;--r-s:4px;--r-m:7px;--r-l:12px;--fs:14px;--fs-s:13px;--fs-xs:12px;--tap:44px;--edge:inset 0 1px 0 rgba(236,238,255,.06);--sh-1:0 1px 2px rgba(2,2,10,.5),0 10px 24px -14px rgba(2,2,10,.9);--sh-2:0 18px 44px -10px rgba(2,2,10,.8);--sh-3:0 30px 80px -12px rgba(2,2,10,.9);--glow:0 0 0 1px rgba(255,61,154,.55),0 0 20px rgba(255,61,154,.4);--glow-s:0 0 14px rgba(255,61,154,.45);--glass:rgba(8,9,20,.76);--blur:blur(16px) saturate(1.5);--t1:120ms;--t2:160ms;--t3:200ms;--ease:cubic-bezier(.2,.7,.2,1);--top:54px;--sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--cream:var(--bg);--white:var(--panel);--slot:var(--line);--ink:var(--text);--muted:var(--mute);--body:var(--text);--good:var(--ok);--red:var(--accent)}
 /* значки — маской (цвет — currentColor); адрес картинки лежит в --i прямо на том элементе, который его рисует: общих переменных на html нет — их наследовал бы каждый элемент страницы */
+.limit-window{min-width:0;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel)}
+.limit-window h2{margin-top:0}
+.limit-window>label{display:block;margin-top:var(--s2)}
+.limit-used,.limit-cap{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
+.limit-track{position:relative;height:var(--tap);display:flex;align-items:center}
+.limit-progress{position:absolute;left:9px;width:calc(100% - 18px);height:6px;appearance:none;border:0;border-radius:99px;background:var(--line2);overflow:hidden}
+.limit-progress::-webkit-progress-bar{background:var(--line2)}
+.limit-progress::-webkit-progress-value{background:var(--accent)}
+.limit-progress::-moz-progress-bar{background:var(--accent)}
+.limit-range{position:absolute;inset:0;width:100%;height:var(--tap);margin:0;appearance:none;background:transparent;touch-action:pan-y}
+.limit-range::-webkit-slider-runnable-track{height:6px;background:transparent}
+.limit-range::-moz-range-track{height:6px;background:transparent}
+.limit-range::-webkit-slider-thumb{width:18px;height:18px;margin-top:-6px;appearance:none;border:0;border-radius:50%;background:var(--accent)}
+.limit-range::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--accent)}
+.limit-scale{display:grid;grid-template-columns:3fr 1fr;color:var(--mute);font-size:var(--fs-xs)}
+.limit-scale span:nth-child(2){grid-column:2;color:var(--warn)}
+.limit-scale span:last-child{grid-column:2;text-align:right}
+.limit-form [data-limit-status]{margin-inline-start:var(--s2)}
 [data-i=today]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='3'/%3E%3Cpath d='M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1'/%3E%3C/svg%3E")}
 [data-i=video]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.5' y='3' width='13' height='10' rx='2.5'/%3E%3Cpath d='M6.8 6v4l3.4-2z'/%3E%3C/svg%3E")}
 [data-i=publish]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2 7.2 8.8M14 2l-4.3 12-2.5-5.2L2 6.3z'/%3E%3C/svg%3E")}
@@ -273,6 +291,10 @@ dialog.rq::backdrop{background:rgba(4,4,14,.3);-webkit-backdrop-filter:none;back
 .chart{width:100%;height:auto;display:block}
 .chart.line path{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 55%,transparent))}
 .chart.line circle{fill:var(--accent2)}
+.chart.line.up path{stroke:var(--ok);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ok) 55%,transparent))}
+.chart.line.up circle{fill:var(--ok)}
+.chart.line.down path{stroke:var(--bad);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--bad) 55%,transparent))}
+.chart.line.down circle{fill:var(--bad)}
 /* столбики графика — только внутри svg.chart: голое .bar совпадало с нижней панелью телефона nav.bar и делало её прозрачной под пальцем */
 .chart .bar{transition:opacity var(--t1) var(--ease)}
 .chart .bar:hover{opacity:.78}
@@ -282,10 +304,16 @@ dialog.rq::backdrop{background:rgba(4,4,14,.3);-webkit-backdrop-filter:none;back
 .defs{position:absolute;width:0;height:0;overflow:hidden}
 #g-bar .a{stop-color:var(--accent2)}
 #g-bar .b{stop-color:color-mix(in srgb,var(--accent) 38%,var(--panel))}
-#g-area .a{stop-color:var(--accent);stop-opacity:.3}
-#g-area .b{stop-color:var(--accent);stop-opacity:0}
+#g-area-flat .a{stop-color:var(--accent);stop-opacity:.3}
+#g-area-flat .b{stop-color:var(--accent);stop-opacity:0}
+#g-area-up .a{stop-color:var(--ok);stop-opacity:.3}
+#g-area-up .b{stop-color:var(--ok);stop-opacity:0}
+#g-area-down .a{stop-color:var(--bad);stop-opacity:.3}
+#g-area-down .b{stop-color:var(--bad);stop-opacity:0}
 .kspark{display:block;width:100%;max-width:170px;height:28px;margin-top:var(--s2);overflow:visible}
 .kspark polyline{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.kspark.up polyline{stroke:var(--ok)}
+.kspark.down polyline{stroke:var(--bad)}
 .tick{font-size:12px;fill:var(--mute)}
 .val{font-size:12px;fill:var(--text);font-weight:700}
 .axis{stroke:var(--line2)}
@@ -567,6 +595,7 @@ summary.tc.bad::after{border-color:var(--bad)}
 .td-text{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch}
 .td-act{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
 .td-act form{margin:0}
+.conn-act{margin-top:var(--s2)}
 .td-reply{position:relative}
 .td-reply>summary{list-style:none}
 .td-reply>summary::-webkit-details-marker{display:none}
@@ -610,6 +639,7 @@ summary.tc.bad::after{border-color:var(--bad)}
   .td{gap:var(--s3)}
   .td-act{flex:1 1 100%}
   .td-act button,.td-act .btn{min-height:var(--tap);padding:0 var(--s3)}
+  .conn-act .btn{min-height:var(--tap)}
   .td-reply textarea{min-width:0;width:100%}
   .td-msg:has(.td-undo){bottom:calc(68px + env(safe-area-inset-bottom))}
   .td-reply form{justify-items:stretch}

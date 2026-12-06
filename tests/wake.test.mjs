@@ -420,3 +420,58 @@ test('№252 не трогает «ответ исполнителю задач�
   const res = await dispatch(env(), [E('dev', 'reply', { note: 7 })], { store: memoryStore(), fetchFn: f, byId: readBy('dev', new Date(now - 20 * 60_000).toISOString()), now });
   assert.equal(res[0].state, 'sent'); assert.equal(f.calls.length, 1);
 });
+
+test('агент Actions: с токеном GitHub будится запуском workflow agent, а не рутиной; без токена — молчит', async () => {
+  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site', model: 'cloudflare/dynamic/ergo' })]);
+  const GH = 'github_pat_' + 'z'.repeat(30);
+  assert.equal(wakeEnabled({ GITHUB_TOKEN: GH }), true);
+  assert.equal(wakeEnabled({ GITHUB_TOKEN: 'short' }), false);
+  assert.equal(wakeConfig({}, [...agentRoles.values()]).has('coding-agent'), false, 'без токена GitHub роли-агента в конфиге нет');
+  const cfg = wakeConfig({ GITHUB_TOKEN: GH }, [...agentRoles.values()]);
+  assert.deepEqual(cfg.get('coding-agent'), { kind: 'actions', url: 'https://api.github.com/repos/coppermilk/daetotyoma.com/actions/workflows/agent.yml/dispatches', token: GH, agent: 'coding-agent' });
+  assert.equal(cfg.has('dev'), false, 'обычная роль без токена запуска рутины в конфиг не попадает');
+  const f = fakeFetch(204);
+  const res = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: f, byId: agentRoles, now: Date.parse('2026-11-24T10:00:00Z') });
+  assert.deepEqual(res.map((r) => [r.role, r.state, r.http]), [['coding-agent', 'sent', 204]]);
+  const c = f.calls[0];
+  assert.equal(c.init.headers.Authorization, 'Bearer ' + GH);
+  assert.equal(c.init.headers.Accept, 'application/vnd.github+json');
+  assert.equal(c.init.headers['anthropic-beta'], undefined, 'заголовки рутины в запрос GitHub не уходят');
+  const body = JSON.parse(c.init.body);
+  assert.deepEqual(Object.keys(body.inputs).sort(), ['agent', 'task']);
+  assert.equal(body.ref, 'main');
+  assert.equal(body.inputs.agent, 'coding-agent');
+  assert.match(body.inputs.task, /БУДИЛЬНИК доски команды/);
+  assert.equal(body.inputs.model, undefined, 'модель не передаётся: раннер читает её из карточки роли');
+  // токен отозван: 401 — не повторять, видно в журнале
+  // default (модель в карточке пусто) и модель вне списка — подписка Anthropic: Actions не запускается и токены не тратятся
+  for (const model of [null, '', 'cloudflare/dynamic/other']) {
+    const sub = new Map([...agentRoles, R('coding-agent', 'worker', { reports_to: 'lead-site', model })]);
+    assert.equal(wakeConfig({ GITHUB_TOKEN: GH }, [...sub.values()]).has('coding-agent'), false, `model=${model}: будит рутина, не Actions`);
+    const f2 = fakeFetch(204);
+    const r2 = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: f2, byId: sub, now: Date.parse('2026-11-24T10:00:00Z') });
+    assert.equal(f2.calls.length, 0, 'запроса в GitHub нет');
+    assert.deepEqual(r2, [], 'нет ни токена запуска рутины, ни Actions — будить нечем');
+  }
+  const bad = await dispatch({ GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, [E('coding-agent')], { store: memoryStore(), fetchFn: fakeFetch(401), byId: agentRoles, now: Date.parse('2026-11-24T10:00:00Z') });
+  assert.equal(bad[0].state, 'failed');
+});
+
+test('агент Actions: ручной запуск при стопе не уходит в GitHub, два ручных подряд — один запуск; рутине стоп не мешает ручному', async () => {
+  const agentRoles = new Map([...roles, R('coding-agent', 'worker', { reports_to: 'lead-site', model: 'cloudflare/dynamic/ergo' })]);
+  const GH = 'github_pat_' + 'z'.repeat(30), now = Date.parse('2026-11-24T10:00:00Z');
+  const genv = { GITHUB_TOKEN: GH, WAKE_QUIET: 'off' }, stop = { reason: 'five_hour', stop_pct: 95, resets_at: now + 3_600_000 };
+  const f = fakeFetch(204);
+  const held = await dispatch(genv, [E('coding-agent')], { store: memoryStore(), fetchFn: f, byId: agentRoles, now, manual: true, stop });
+  assert.equal(held[0].state, 'deferred');
+  assert.equal(f.calls.length, 0, 'раннер не запускается: сайт всё равно отказал бы по стопу');
+  const store = memoryStore(), f2 = fakeFetch(204);
+  const a = await dispatch(genv, [E('coding-agent')], { store, fetchFn: f2, byId: agentRoles, now, manual: true });
+  const b = await dispatch(genv, [E('coding-agent')], { store, fetchFn: f2, byId: agentRoles, now: now + 30_000, manual: true });
+  assert.deepEqual([a[0].state, b[0].state], ['sent', 'deferred'], 'второй ручной запуск за полторы минуты — не новый раннер');
+  assert.equal(f2.calls.length, 1);
+  // рутина (не Actions): ручной запуск стопом не держится, как раньше
+  const f3 = fakeFetch();
+  const r = await dispatch(env(), [E('dev')], { store: memoryStore(), fetchFn: f3, byId: roles, now, manual: true, stop });
+  assert.equal(r[0].state, 'sent');
+});

@@ -60,7 +60,11 @@ test('памятка: одна на роль, правка — та же зам�
   const foreign = await api(env, 'memo', { actor_id: 'site-lead', role: 'astro-dev', text: 'чужая правка' });
   assert.equal(foreign.status, 403, 'памятку роли пишет только она сама');
   assert.equal((await api(env, 'catchup?role=astro-dev')).body.memo.text, 'PR открыт, жду приёмки', 'чужая правка ничего не изменила');
-  assert.equal((await api(env, 'memo', { actor_id: 'astro-dev', text: 'я'.repeat(MEMO_MAX + 1) })).status, 400, `не длиннее ${MEMO_MAX} знаков`);
+  const long = await api(env, 'memo', { actor_id: 'astro-dev', text: 'я'.repeat(MEMO_MAX + 10) });
+  assert.ok(long.status < 300, 'длинная памятка не отказ: ход роли не пропадает');
+  assert.equal([...long.body.memo.text].length, MEMO_MAX, `обрезано до ${MEMO_MAX} знаков`);
+  assert.equal(long.body.trimmed, 11);
+  assert.match(long.body.warning, /обрезано 11/);
   assert.equal((await api(env, 'memo', { text: 'без роли' })).status, 403);
   const hijack = await createNote(env, { board: 'admin', actor_id: 'site-lead', text: 'перехват', ref: 'memo:strateg' }, CLIENT('site-lead'));
   assert.equal(hijack.status, 400, 'ref memo:… занят под памятки');

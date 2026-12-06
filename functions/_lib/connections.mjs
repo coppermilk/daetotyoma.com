@@ -1,7 +1,7 @@
 // «Фиды» → «Подключения» (/admin/system/connections/, просьба Тёмы №275, задача №329): все внешние приложения одной таблицей —
 // подключено ли, последняя удачная синхронизация, когда войти заново; сломалось — красным. Представление команды connections реестра
 // (functions/_lib/commands.mjs), правило состояний — shared/connections.mjs. Задачу Тёме ставит крон воркера go, не эта страница.
-import { esc, plain, when, page, ARROW } from "./html.mjs";
+import { esc, plain, when, page } from "./html.mjs";
 import { NETWORK, capabilities } from "../../shared/networks.mjs";
 import { pageHead, jsonLink, st, alertBox } from "./components.mjs";
 
@@ -20,7 +20,8 @@ function deadline(r) {
 
 function row(r) {
   const [tone, label] = STATE[r.state] || ["off", r.state];
-  const enter = r.login_url && r.state !== "ok" ? `<div><a href="${esc(r.login_url)}">Войти заново ${ARROW}</a></div>` : "";
+  // кнопка у каждой сети со входом (просьба Тёмы 06.12): «Подключить» — входа не было, «Переподключить» — войти заново; сломанной — главная кнопка, рабочей — контур
+  const enter = r.login_url ? `<div class="conn-act"><a class="btn${r.state === "ok" ? " ghost" : ""}" href="${esc(r.login_url)}">${r.state === "off" ? "Подключить" : "Переподключить"}</a></div>` : "";
   const why = r.reason && !["planned", "ok"].includes(r.state) ? `<div class="muted">${esc(plain(r.reason))}</div>` : "";
   const warn = r.last_sync?.warning ? `<div class="muted">предупреждение: ${esc(plain(r.last_sync.warning))}</div>` : "";
   const sync = r.state === "planned" ? "—" : r.last_ok_at ? when(r.last_ok_at) : '<span class="down">нет в журнале</span>';

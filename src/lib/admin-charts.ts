@@ -1,6 +1,7 @@
 import { formatViews } from './format';
 import { PLATFORM_NAMES, type Platform } from './shorts';
 import type { SketchRow } from './admin';
+import { trendOf } from '../../shared/trend.mjs';
 
 /**
  * Графики админки — SVG, собранный при сборке (на сайте нет внешних библиотек: CSP пускает только свои скрипты).
@@ -171,14 +172,15 @@ export function timelineChart(points: MonthPoint[], igSince: string | null, narr
       shade = `<rect x="${left}" y="${top - 8}" width="${r1(x(idx) - left)}" height="${plotH + 8}" fill="${C.bad}" fill-opacity="0.07"/><text x="${left + 6}" y="${narrow ? top + plotH - 8 : top + 6}" class="note">Instagram: нет данных о просмотрах</text>`;
     }
   }
+  const tone = { up: C.good, down: C.bad, flat: C.accent }[trendOf(points.map((p) => p.views)) as 'up' | 'down' | 'flat']; // цвет по итогу: конец выше начала — зелёный, ниже — красный (shared/trend.mjs)
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${r1(x(i))} ${r1(y(p.views))}`).join('');
   const area = `${line}L${r1(x(points.length - 1))} ${r1(y(0))}L${r1(x(0))} ${r1(y(0))}Z`;
   const dots = points
     .map((p, i) => {
       const tip = `${MONTHS[p.month]} ${p.year}: ${p.count} ${p.count === 1 ? 'ролик' : p.count >= 2 && p.count <= 4 ? 'ролика' : 'роликов'}, ${fmt(p.views)} просмотров${p.top ? `; самый популярный — «${p.top.title}», ${fmt(p.top.views)}` : ''}`;
       const dot = p.count
-        ? `<circle cx="${r1(x(i))}" cy="${r1(y(p.views))}" r="4" fill="${C.accent}" stroke="${C.surface}" stroke-width="2"/>`
-        : `<circle cx="${r1(x(i))}" cy="${r1(y(0))}" r="4" fill="${C.surface}" stroke="${C.accent}" stroke-width="2"/>`;
+        ? `<circle cx="${r1(x(i))}" cy="${r1(y(p.views))}" r="4" fill="${tone}" stroke="${C.surface}" stroke-width="2"/>`
+        : `<circle cx="${r1(x(i))}" cy="${r1(y(0))}" r="4" fill="${C.surface}" stroke="${tone}" stroke-width="2"/>`;
       return `<g class="hit"><title>${esc(tip)}</title><rect x="${r1(x(i) - plotW / (points.length - 1) / 2)}" y="${top - 8}" width="${r1(plotW / (points.length - 1))}" height="${plotH + 8}" fill="transparent"/>${dot}</g>`;
     })
     .join('');
@@ -195,7 +197,7 @@ export function timelineChart(points: MonthPoint[], igSince: string | null, narr
   // Причина 3: месяцы без роликов
   const empty = points.filter((p) => !p.count);
   const emptyNote = empty.length ? `<text x="${W - right}" y="${H - 6}" text-anchor="end" class="note">○ — месяцы без новых роликов${narrow ? '' : ` (${empty.map((p) => `${MONTHS[p.month]} ${p.year}`).join(', ')})`}</text>` : '';
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" role="img" aria-label="Просмотры по месяцу выхода роликов">${grid}${shade}<path d="${area}" fill="${C.accent}" fill-opacity="0.08"/><path d="${line}" fill="none" stroke="${C.accent}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${peakLabel}${xl}${emptyNote}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" role="img" aria-label="Просмотры по месяцу выхода роликов">${grid}${shade}<path d="${area}" fill="${tone}" fill-opacity="0.08"/><path d="${line}" fill="none" stroke="${tone}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${peakLabel}${xl}${emptyNote}</svg>`;
 }
 
 /** «Покажи сезоны»: те же месяцы, но год к году — текущий год красным, прошлые серым. narrow — версия для телефона (360px). */
