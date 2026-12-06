@@ -35,6 +35,7 @@ import { boardAdmin } from "../_lib/board-http.mjs";
 import { prefers } from "../_lib/board.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 import { tgeditPage } from "../_lib/tgedit.mjs";
+import { competitorsPage } from "../_lib/competitors-page.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
@@ -210,6 +211,10 @@ export async function onRequest({ request, env, waitUntil }) {
     const tokenDays = TOKEN_DAYS.some(([n]) => n === asked) ? asked : 7;
     const r = await run("tokens", ctx, { days: tokenDays });
     return tokensPage({ d: r.ok ? r.data : null, days: tokenDays, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/analytics/competitors") {
+    const r = await run("competitors", ctx);
+    return competitorsPage({ d: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/system/site-pages") {
     const r = await run("site_pages", ctx);
