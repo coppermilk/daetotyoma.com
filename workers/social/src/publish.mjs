@@ -202,6 +202,8 @@ async function advance(ctx, network, post, now) {
  * sleep(ms), now(). Возвращает { ok, idle?, published: [...], errors: [...] }. Публикация выключена в настройках — { idle: true }:
  * слияние кода само ничего не публикует, включает Тёма.
  */
+const FETCHES_FILE = new Set(["instagram", "facebook"]);
+
 export async function publishDue(env, deps) {
   const now = deps.now || (() => Date.now()), sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const settings = await deps.settings();
@@ -216,7 +218,7 @@ export async function publishDue(env, deps) {
     const all = await deps.read();
     const due = all.filter((x) => (x.status === "ready" || x.status === "publishing") && x.key && Date.parse(x.at) <= now()).sort((a, b) => a.at.localeCompare(b.at));
     for (const queued of due) {
-      let item = await deps.patch(queued.id, { status: "publishing", file_token: queued.file_token || crypto.randomUUID().replace(/-/g, ""), ...(await measure(env, queued)) });
+      let item = await deps.patch(queued.id, { status: "publishing", ...(await measure(env, queued)) });
       if (!item) continue;
       for (let round = 0; ; round++) {
         const posts = { ...(item.posts || {}) };
@@ -228,6 +230,8 @@ export async function publishDue(env, deps) {
           if (cap && publishedLastDay(all, network, now()) >= cap) { posts[network] = { ...post, status: "pending", error: `суточный предел сети (${cap}) — выйдет позже` }; continue; }
           // начало шага сети — один раз за запуск: повтор после ошибки ждёт следующего часа, а не бьётся в сеть подряд
           if (round > 0 && post.status !== "processing") continue;
+          // ключ файла — только когда сеть сама забирает ролик (Meta): первый шаг такой сети выдаёт его, итог ролика гасит
+          if (FETCHES_FILE.has(network) && !item.file_token) { item = await deps.patch(item.id, { file_token: crypto.randomUUID().replace(/-/g, "") }); if (!item) break; }
           posts[network] = await advance({ env, item, caption: captionFor(item, network), fileUrl: deps.fileUrl(item), fetchImpl: deps.fetchImpl || fetch, access: deps.access }, network, post, now());
           const p = posts[network];
           if (p.status === "published") out.published.push({ id: item.id, network, url: p.url });
