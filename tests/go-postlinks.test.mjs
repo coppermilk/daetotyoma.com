@@ -150,6 +150,19 @@ test('переход по ссылке из поста без источника
   } finally { t.done(); }
 });
 
+test('сбой чтения post_links не роняет запись перехода: редирект 302, переход записан как direct', { skip }, async () => {
+  const t = await setup([[1160, 'https://youtube.daetotyoma.com/ajjd']]);
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    await linksUpkeep(t.env);
+    const prepare = t.env.DB.prepare.bind(t.env.DB);
+    t.env.DB.prepare = (sql) => { if (/FROM post_links/.test(sql)) throw new Error('D1 недоступна'); return prepare(sql); };
+    assert.equal((await t.call('https://youtube.daetotyoma.com/ajjd', PHONE)).status, 302);
+    assert.deepEqual({ ...lastClick(t.env) }, { slug: 'youtube-ajjd', app: 'direct', campaign: null, bot: 0 });
+  } finally { console.error = logged; t.done(); }
+});
+
 test('ссылка находится по адресу из поста: youtube/ajjd и youtube.daetotyoma.com/ajjd → youtube-ajjd; ролик — по коду', { skip }, async () => {
   const t = await setup([]);
   try {

@@ -217,7 +217,7 @@ export async function logClick(env, request, slug) {
   const visitor = bot ? null : await visitorOf(env, request, ua);
   // Telegram источник не отдаёт: переход без источника по ссылке из поста канала (не профиль — профили стоят и в шапках сетей) — telegram
   const seen = { app: sourceApp(ua, refHost), campaign: campaignOf(url) || placementOf(env, refUrl) };
-  const { app, campaign } = postPlacement(seen, seen.app === "direct" && !seen.campaign && !profileUrl(slug) && (await inPost(env, slug)));
+  const { app, campaign } = postPlacement(seen, seen.app === "direct" && !seen.campaign && !profileUrl(slug) && (await inPost(env, slug).catch((err) => { console.error(`go: чтение post_links для ${slug}: ${err?.message || err}`); return false; })));
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
     .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, app, device, os, lang, bot,
       visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaign, langs)
@@ -863,13 +863,16 @@ async function exportCsv(env, slug) {
   return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug.replace(/[^a-z0-9/-]/g, "") : ""}.csv"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 
+/** Слово поддомена коротких ссылок: tiktok у tiktok.daetotyoma.com; "" — домен не наш или без поддомена. Одно правило на редирект и на адреса постов. */
+export const hostWord = (host) => (host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "");
+
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
   // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
   const host = url.hostname.toLowerCase();
-  const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
+  const word = hostWord(host);
   // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер фидов (social.).
   // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
   // другого сервиса — сразу в SERVICE_SUBDOMAINS (shared/site.mjs), иначе вместо него отвечает сокращатель (так 20.11.2026 пропал
@@ -943,7 +946,7 @@ async function addressSlug(env, raw) {
   let u;
   try { u = new URL(/^https?:\/\//i.test(String(raw)) ? raw : `https://${raw}`); } catch { return undefined; }
   const host = u.hostname.toLowerCase();
-  const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
+  const word = hostWord(host);
   if (!word || PASS_HOSTS.has(word)) return undefined;
   return resolveSlug(env, word, u.pathname.replace(/\/+$/, "") || "/", false);
 }
