@@ -30,6 +30,7 @@ import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions, handleUpstream } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
+import { handleCompetitors } from "./competitors.mjs";
 import { handlePostReviews } from "./postreview.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
@@ -800,6 +801,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "upstream" && parts.length === 2) return handleUpstream(request, env, url);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
+  // Карточки конкурентов (№437): GET /api/competitors (список), GET /api/competitors/<id>, POST|PUT /api/competitors (добавить или дополнить) — competitors.mjs
+  if (parts[1] === "competitors") return handleCompetitors(request, env, url, parts);
   // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
   if (parts[1] === "post-reviews" && parts.length === 2) return handlePostReviews(request, env);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
