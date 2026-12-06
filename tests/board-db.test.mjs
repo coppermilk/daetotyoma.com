@@ -296,6 +296,16 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.match(mayTransition(lead, { assignee: 'director', assignee_kind: 'lead', status: 'done' }, 'approved'), /свою задачу/);
   assert.match(mayTransition(lead, { assignee: 'ceo', assignee_kind: 'ceo', status: 'done' }, 'approved'), /только Тёма/);
   assert.equal(mayTransition(owner, { assignee: 'ceo', assignee_kind: 'ceo', status: 'done' }, 'approved'), null);
+  // №436: ceo принимает СВОЮ задачу, если её поставил Тёма (poster = admin); больше никто и ничего больше
+  const ceoOwn = (poster, status = 'done') => ({ assignee: 'ceo', assignee_kind: 'ceo', status, poster });
+  assert.equal(mayTransition(ceo, ceoOwn('admin'), 'approved'), null, 'ceo принимает свою задачу от Тёмы');
+  assert.equal(mayTransition(ceo, ceoOwn('admin'), 'doing'), null, 'и возвращает в работу');
+  assert.match(mayTransition(ceo, ceoOwn('director'), 'approved'), /свою задачу/, 'ceo задачу не от Тёмы — нет');
+  assert.match(mayTransition(ceo, ceoOwn('admin'), 'rejected'), /свою задачу/, 'отклонять свою — нет: возврат делает Тёма');
+  assert.match(mayTransition(ceo, ceoOwn('admin', 'doing'), 'approved'), /свою задачу/, 'принимает только сданное');
+  assert.match(mayTransition(lead, { assignee: 'director', assignee_kind: 'lead', status: 'done', poster: 'admin' }, 'approved'), /свою задачу/, 'lead свою от Тёмы — 403');
+  assert.match(mayTransition(worker, { assignee: 'marketer', assignee_kind: 'worker', status: 'done', poster: 'admin' }, 'approved'), /свою задачу/, 'работник свою от Тёмы — 403');
+  assert.match(mayTransition(lead, ceoOwn('admin'), 'approved'), /только Тёма/, 'чужую задачу ceo руководитель не принимает');
   assert.deepEqual([mayAssign(lead, lead), mayAssign(ceo, ceo), mayAssign(worker, worker)], [false, false, false], 'сам себе задачу ставит только Тёма');
   // отделы ставят задачи друг другу через руководителей (решение Тёмы 24.11.2026): руководитель → руководителю другого отдела; принимает поставивший
   const lead2 = { id: 'growth', kind: 'lead', name: 'рост' };
