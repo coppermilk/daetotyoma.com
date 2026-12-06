@@ -3,7 +3,7 @@
 // WAKE_NONSTOP — только вместе со стопом по лимиту (№345, LIMIT_STOP.ready). Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workable, waitingOnOthers, queueEvent, nonstop, LIMIT_STOP, dispatch, sweep, memoryStore, wakeAfterRun, POLICY } from '../workers/go/src/wake.mjs';
+import { workable, waitingOnOthers, waitingOnSubtasks, queueEvent, nonstop, LIMIT_STOP, dispatch, sweep, memoryStore, wakeAfterRun, POLICY } from '../workers/go/src/wake.mjs';
 import { ROUTINES, TOKENS_VAR, wakeText } from '../shared/wake.mjs';
 
 const TOK = 'sk-ant-oat01-' + 'n'.repeat(24);
@@ -36,6 +36,21 @@ test('workable: open и doing, начало не позже сегодня; бу
   assert.deepEqual(workable('dev', [T({ start: TODAY })], TODAY).map((t) => t.id), [1], 'начало сегодня — делаемая');
   assert.equal(queueEvent('dev', [], TODAY), null, 'пустая очередь — не будим');
   assert.deepEqual(queueEvent('dev', tasks, TODAY, true), { role: 'dev', event: 'queue', note: 9, no: 357, from: null, urgent: true, afterRun: true });
+});
+
+test('№446: задача в doing с открытой подзадачей у другой роли сигналом queue не будит; срок родителя, закрытая подзадача, своя роль и Тёма — как прежде', () => {
+  const parent = (o) => T({ id: 1, task_no: 10, status: 'doing', due: '2026-12-05', ...o });
+  const child = (o) => T({ id: 2, task_no: 11, parent_no: 10, assignee: 'ceo', role: 'lead-site', status: 'open', ...o });
+  const ids = (tasks) => workable('dev', tasks, TODAY).map((t) => t.id);
+  assert.deepEqual(ids([parent(), child()]), [], 'ждёт подзадачу чужой роли (open)');
+  assert.deepEqual(ids([parent(), child({ status: 'doing' })]), [], 'подзадача в работе — тоже ждёт');
+  assert.deepEqual(ids([parent({ due: TODAY }), child()]), [1], 'срок родителя наступил — снова делаемая');
+  assert.deepEqual(ids([parent(), child({ status: 'done' })]), [1], 'подзадача сдана — родитель делаемый');
+  assert.ok(ids([parent(), child({ assignee: 'dev' })]).includes(1), 'подзадача у той же роли — как сейчас');
+  assert.deepEqual(ids([parent(), child({ assignee: 'admin' })]), [1], 'подзадача у Тёмы — как сейчас (ждёт Тёму решает тред)');
+  assert.deepEqual(ids([parent({ status: 'open' }), child()]), [1], 'родитель ещё не в работе — делаемый');
+  assert.deepEqual([...waitingOnSubtasks([parent(), child()], TODAY)], [1]);
+  assert.deepEqual(queueEvent('dev', [parent(), child()], TODAY), null, 'очередь пуста — события queue нет');
 });
 
 test('после памятки: роль «на связи» и пауза не мешают — будится сразу, один запуск; без делаемой задачи — нет', async () => {
