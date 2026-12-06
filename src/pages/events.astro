@@ -7,7 +7,7 @@ import MediaRow from '../components/MediaRow.astro';
 import Player from '../components/Player.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import EventStitch from '../components/EventStitch.astro';
+import VideoFile from '../components/VideoFile.astro';
 import { links } from '../lib/data';
 import { videosByTags } from '../lib/feeds';
 
@@ -23,13 +23,11 @@ const collage = [
   { src: 'assets/photos/ev-collage-set.jpg', position: '62% 40%', alt: 'Тёма в образе пирата у монитора на съёмочной площадке', caption: 'На съёмочной площадке — Вена, ноябрь 2026' },
 ];
 
-// Склейка событий вместо роликов (слова Тёмы 01.12.2026, #1608: «не видео… как у Микаэллы, это длинная склеенная картинка»; №405).
-// Кадры — из альбома Immich «Сайт 3.0 · утверждено» (data/photos.json); подписи — только названия из слов Тёмы (№318).
-const stitch = [
-  { src: 'assets/photos/ev-team.jpg', alt: 'Тёма с командой фильма «Yeah, It’s Inosuke» на премьере', caption: 'Премьера «Yeah, It’s Inosuke»' },
-  { src: 'assets/photos/ev-followers.jpg', alt: 'Тёма на Vienna Comic Con 2025 с другими участниками', caption: 'Comic Con 2025' },
-  { src: 'assets/photos/ev-comiccon-2026-stand.jpg', position: '30% 40%', alt: 'Тёма в образе пирата на Vienna Comic Con 2026', caption: 'Comic Con 2026' },
-  { src: 'assets/photos/ev-collage-concert.jpg', alt: 'Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал', caption: 'Харизматичный зритель на концерте Андре Рьё' },
+// Три ролика Тёмы вместо склейки кадров (06.12.2026). Файлы свои (public/video/), подписи — названия событий и слова из самого ролика.
+const clips = [
+  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»: что говорят после показа', caption: 'Премьера «Yeah, It’s Inosuke»' },
+  { file: 'events-rieu', title: 'Тёма на концерте Андре Рьё', caption: 'Харизматичный зритель на концерте Андре Рьё' },
+  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', caption: 'С Новым годом!' },
 ];
 
 // Три события одним рядом: кадр и подпись под ним
@@ -68,7 +66,14 @@ const cards = [
     ))}
   </section>
 
-  <EventStitch frames={stitch} label="Склейка кадров: премьера, Comic Con 2025 и 2026, концерт" />
+  <section class="clips" aria-label="Ролики с событий">
+    {clips.map((c) => (
+      <figure>
+        <VideoFile src={`/video/${c.file}.mp4`} poster={`/video/${c.file}.jpg`} title={c.title} ratio="16/9" />
+        <figcaption>{c.caption}</figcaption>
+      </figure>
+    ))}
+  </section>
 
   <section class="block">
     <PhotoGrid cols={1}>
@@ -147,7 +152,8 @@ const cards = [
   .collage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 16px 0 64px; }
   .collage figure { margin: 0; min-width: 0; display: flex; flex-direction: column; }
   .collage figure > :global(.photo) { width: 100%; height: var(--strip-height); object-fit: cover; }
-  .collage figcaption {
+  .collage figcaption,
+  .clips figcaption {
     padding: 12px 8px 0;
     text-align: center;
     font-family: var(--font-text);
@@ -159,15 +165,21 @@ const cards = [
     color: var(--muted);
   }
 
+  /* Три ролика рядом; на планшете и телефоне — столбиком */
+  .clips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0 0 64px; }
+  .clips figure { margin: 0; min-width: 0; }
+
   /* Три события одним рядом */
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 24px; align-items: start; }
   .card { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 
   @media (max-width: 900px) {
+    .clips { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 640px; margin-inline: auto; }
     .cards { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 520px; margin-inline: auto; gap: 40px; }
   }
   @media (max-width: 700px) {
     .collage { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-bottom: 48px; }
+    .clips { margin-bottom: 48px; }
     .collage figure > :global(.photo) { height: auto; aspect-ratio: 4 / 3; }
   }
   @media (max-width: 600px) {
