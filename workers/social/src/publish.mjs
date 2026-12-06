@@ -229,7 +229,7 @@ async function advance(ctx, network, post, now) {
  * sleep(ms), now(). Возвращает { ok, idle?, published: [...], errors: [...] }. Публикация выключена в настройках — { idle: true }:
  * слияние кода само ничего не публикует, включает Тёма.
  */
-const FETCHES_FILE = new Set(["instagram", "facebook"]);
+const FETCHES_FILE = new Set(["instagram", "facebook", "threads"]);
 
 export async function publishDue(env, deps) {
   const now = deps.now || (() => Date.now()), sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
