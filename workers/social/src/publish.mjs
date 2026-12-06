@@ -127,6 +127,8 @@ const instagram = {
     }
     const { data: state } = await call(fetchImpl, "Instagram, обработка", `${GRAPH}/${post.ref}?${new URLSearchParams({ fields: "status_code,status", ...ig.auth })}`);
     if (state.status_code === "IN_PROGRESS") return { status: "processing", ref: post.ref };
+    // media_publish прошёл у Meta, а ответ не дошёл: контейнер уже опубликован — второй Reel не создаём
+    if (state.status_code === "PUBLISHED") return { status: "published", id: post.ref, url: null };
     if (state.status_code !== "FINISHED") throw new PublishError(`Instagram не обработал ролик: ${state.status || state.status_code || "причина не названа"}`, { restart: true });
     const { data: done } = await call(fetchImpl, "Instagram, публикация", `${GRAPH}/${ig.user_id}/media_publish`, form({ creation_id: post.ref, ...ig.auth }));
     if (!done.id) throw new PublishError("Instagram не вернул id поста");
@@ -208,13 +210,14 @@ export async function publishDue(env, deps) {
   if (await env.SOCIAL.get(LOCK_KEY)) return { ok: true, idle: true, busy: true };
   await env.SOCIAL.put(LOCK_KEY, new Date(now()).toISOString(), { expirationTtl: LOCK_TTL });
   const out = { ok: true, published: [], errors: [] };
+  // ожидание обработки сетью — один бюджет на запуск, а не на ролик: иначе несколько роликов не влезают в предел запуска
+  const runStart = now();
   try {
     const all = await deps.read();
     const due = all.filter((x) => (x.status === "ready" || x.status === "publishing") && x.key && Date.parse(x.at) <= now()).sort((a, b) => a.at.localeCompare(b.at));
     for (const queued of due) {
       let item = await deps.patch(queued.id, { status: "publishing", file_token: queued.file_token || crypto.randomUUID().replace(/-/g, ""), ...(await measure(env, queued)) });
       if (!item) continue;
-      const started = now();
       for (let round = 0; ; round++) {
         const posts = { ...(item.posts || {}) };
         for (const network of item.networks) {
@@ -229,11 +232,15 @@ export async function publishDue(env, deps) {
           const p = posts[network];
           if (p.status === "published") out.published.push({ id: item.id, network, url: p.url });
           if (p.status === "error") out.errors.push(`${item.name || item.id} → ${networkName(network)}: ${p.error}`);
+          // состояние сети — сразу: оборвётся запуск на следующей сети, ролик не уйдёт в эту сеть второй раз
+          item = await deps.patch(item.id, { posts });
+          if (!item) break;
         }
-        item = await deps.patch(item.id, { posts });
+        if (!item) break;
+        item = await deps.patch(item.id, { posts }); // и то, что обошлось без шага сети: «пропущено», предел суток
         if (!item) break;
         const waiting = item.networks.some((n) => item.posts[n]?.status === "processing");
-        if (!waiting || now() - started + POLL_MS > WAIT_MS) break;
+        if (!waiting || now() - runStart + POLL_MS > WAIT_MS) break;
         await sleep(POLL_MS);
       }
       if (!item) continue;
