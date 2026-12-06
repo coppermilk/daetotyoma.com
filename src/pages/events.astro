@@ -4,16 +4,17 @@ import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Cta from '../components/Cta.astro';
 
-// Страница — три ролика и призыв (слова Тёмы 06.12.2026). Файлы свои (public/video/), подписи — названия событий и слова из ролика.
+// Страница — четыре ролика без дат и призыв (слова Тёмы 06.12.2026). Файлы свои (public/video/), подписи — названия событий и слова из ролика.
 const clips = [
-  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»: что говорят после показа', caption: 'Премьера «Yeah, It’s Inosuke»' },
   { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', caption: 'Харизматичный зритель на концерте Андре Рьё' },
   { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', caption: 'С Новым годом!' },
+  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', caption: 'Inosuke IRL — Vienna Comic Con' },
+  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»: что говорят после показа', caption: 'Премьера «Yeah, It’s Inosuke»' },
 ];
 ---
 <BaseLayout
   title="События"
-  description="Видео Тёмы с событий: премьера фильма «Yeah, It’s Inosuke», концерт Андре Рьё и новогоднее поздравление."
+  description="Видео Тёмы с событий: концерт Андре Рьё, новогоднее поздравление, Иноскэ на Vienna Comic Con и премьера фильма."
 >
   <PageIntro title="События" />
 
