@@ -14,6 +14,7 @@ import { fld, select, check, roleFields, idChip, oauthBlock } from "./org.mjs";
 import { steps as wakeSteps } from "./wake.mjs";
 import { titleOf } from "./kanban.mjs";
 import { taskNo } from "./board.mjs";
+import { mln, usd } from "./tokens-page.mjs";
 import { viennaMs, viennaDay } from "./publish.mjs";
 import { buildTree, bossOptions, hired, MODE_NAMES, RIGHTS } from "../../shared/org.mjs";
 import { agentForRole, modelOptions } from "../../shared/agent-registry.mjs";
@@ -102,7 +103,18 @@ const evRef = (e, base) => (e.no ? `<a class="chip" href="${base}/task/${e.no}">
 
 // ---------- вкладки ----------
 
-function nowTab({ r, work, tasks, base, roles, now }) {
+/** Расход токенов роли за период: строка этой роли из команды tokens (actors). usage: undefined — не показывать, null — не получен. */
+function usageSection(r, usage) {
+  if (usage === undefined) return "";
+  const link = `<a href="${href("system.tokens")}">Все роли${ARROW}</a>`;
+  if (usage === null) return `<section><h2>Расход токенов</h2><p class="muted">Расход не получен: сервис не ответил. ${link}</p></section>`;
+  const a = (usage.actors || []).find((x) => x.key === r.id);
+  if (!a) return `<section><h2>Расход токенов</h2><p class="muted">За ${usage.days} дн. сессий нет данных: хук токенов от этой роли ничего не прислал. ${link}</p></section>`;
+  const cell = (v, label) => `<div class="rp-cell"><b>${v}</b><span>${label}</span></div>`;
+  return `<section><h2>Расход токенов за ${usage.days} дн.</h2><div class="rp-strip" role="group" aria-label="Расход токенов роли">${cell(fmtN(a.sessions), "сессий")}${cell(fmtN(a.turns), "ходов модели")}${cell(mln(a.ctx_avg), "контекст на ход")}${cell(mln(a.ctx_max), "самый длинный")}${cell(mln(a.output), "выход")}${cell(usd(a.usd, a.partial), "оценка по прайсу API")}</div><p class="muted">${link}</p></section>`;
+}
+
+function nowTab({ r, work, tasks, base, roles, now, usage }) {
   const mine = (tasks || []).filter((n) => n.kind === "task" && !n.archived);
   const group = (title, list, note) => (list.length ? `<h3>${title} <span class="muted">${list.length}</span></h3><ul class="rp-list">${list.slice(0, 12).map((n) => { const no = taskNo(n); return `<li><a class="mono" href="${no ? `${base}/task/${no}` : `${base}/${n.id}`}">${no ? `№${no}` : `#${n.id}`}</a> ${esc(titleOf(n.text, 110))}${n.due ? ` <span class="muted">· срок ${esc(n.due.slice(8, 10))}.${esc(n.due.slice(5, 7))}</span>` : ""}</li>`; }).join("")}</ul>${list.length > 12 ? `<p class="muted">и ещё ${list.length - 12} — <a href="${viewHref("board", { who: r.id })}">на доске</a></p>` : ""}${note || ""}` : "");
   const doing = mine.filter((n) => n.status === "doing"), open = mine.filter((n) => n.status === "open" || n.status === "rejected"), review = mine.filter((n) => n.status === "done");
@@ -119,7 +131,7 @@ function nowTab({ r, work, tasks, base, roles, now }) {
   const hire = h?.by_agent ? `<h3>Найм агентом</h3><p>Наняла роль ${esc(hirer?.name || h.by)} ${esc(when(h.at, DMHM))}${h.note ? ` · обоснование <a href="${base}/${h.note}">#${h.note}</a>` : ""} · проверка метрики ${esc(when(h.check_at, { day: "2-digit", month: "2-digit", year: "numeric" }))}${Date.parse(h.check_at) < now ? " (срок прошёл)" : ""}</p>` : "";
   const errors = (work?.errors || []).filter(Boolean);
   return `${errors.length ? alertBox("warn", "Часть данных не получена", errors.map(esc).join(" · ")) : ""}<div class="rp-cols"><section><h2 class="first">Очередь</h2>${queue}</section><section><h2 class="first">Запуски по дням</h2>${runs}</section></div>
-<section><h2>Что роль увидит в следующем запуске</h2>${next}</section>${hire}`;
+${usageSection(r, usage)}<section><h2>Что роль увидит в следующем запуске</h2>${next}</section>${hire}`;
 }
 
 function instructionsTab({ r, work, base, skills, pool }) {
@@ -213,7 +225,7 @@ function results({ r, boss, days, tasks }) {
  * wake — { row, dry } команды wake; work — { catchup, runs, brief, errors }; oauth — подключения OAuth роли (undefined — не показывать,
  * null — не получены); tasks — задачи роли с доски (null — не получены); skills — тексты скиллов из сборки.
  */
-export function roleBody({ t, roles = [], base = "/admin/dashboard", id, tab = "all", wake = null, work = null, oauth = undefined, tasks = null, skills = null, now = Date.now() }) {
+export function roleBody({ t, roles = [], base = "/admin/dashboard", id, tab = "all", wake = null, work = null, oauth = undefined, tasks = null, skills = null, usage = undefined, now = Date.now() }) {
   const r = roles.find((x) => x.id === id);
   const back = [href("team.staff"), "Штат"];
   if (!r) return `${pageHead({ title: "Нет такой роли", back, lead: `«${esc(id)}» в штате не найдена.` })}${empty("Роль не нашлась", "Проверьте id роли или откройте её из графа штата.", [href("team.staff"), "Открыть штат"])}`;
@@ -236,7 +248,7 @@ ${r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type=
   const active = tab === "all" ? "all" : shownTabs.some(([k]) => k === tab) ? tab : shownTabs[0][0];
   const nav = active === "all" ? "" : tabs(shownTabs.map(([k, name], i) => [i === 0 ? roleHref(r.id) : roleHref(r.id, { tab: k }), name]), active === shownTabs[0][0] ? roleHref(r.id) : roleHref(r.id, { tab: active }), "Вкладки карточки роли");
   const pool = t?.skill_pool || [];
-  const part = (k) => (k === "now" ? nowTab({ r, work, tasks, base, roles, now }) : k === "instructions" ? instructionsTab({ r, work, base, skills, pool }) : k === "launch" ? launchTab({ r, wake, oauth, base, now }) : orgTab({ r, t, roles, base }));
+  const part = (k) => (k === "now" ? nowTab({ r, work, tasks, base, roles, now, usage }) : k === "instructions" ? instructionsTab({ r, work, base, skills, pool }) : k === "launch" ? launchTab({ r, wake, oauth, base, now }) : orgTab({ r, t, roles, base }));
   const body = active === "all" ? shownTabs.map(([k, name]) => `<section class="rp-all"><h2 class="rp-tabname">${name}</h2>${part(k)}</section>`).join("") : `<div class="rp-tab">${part(active)}</div>`;
   const human = !agent && r.state !== "planned" ? '<p class="muted">У людей токена и рутины нет: задачи им ставят на доске, отвечают через Тёму.</p>' : "";
   return `${head}${agent ? `${strip({ r, work, tasks })}${results({ r, boss, days: t?.days ?? 30, tasks })}` : ""}${hire}${human}${nav}${body}${active === "all" ? "" : `<p class="muted rp-foot"><a href="${roleHref(r.id, { tab: "all" })}">Всё на одной странице</a></p>`}${devNote(`Команды <code>team</code>, <code>wake</code>, <code>catchup</code>, <code>runs</code>, <code>role_brief</code>, <code>oauth_grants</code>; записи — <code>team_update</code>, <code>team_brief</code>, <code>team_skills</code>, <code>team_wake</code>, <code>team_state</code>.`)}`;

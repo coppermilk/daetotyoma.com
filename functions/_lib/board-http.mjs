@@ -129,14 +129,14 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       // страница роли (/admin/team/staff/<id>/): штат и то, что нужно открытой вкладке, — параллельно; очередь роли — её задачи с доски
       const rid = String(roleId || "").toLowerCase(), tab = url.searchParams.get("tab") || "now", all = tab === "all";
       const need = (tabs) => all || tabs.includes(tab);
-      const [t, wk, cu, rn, br, oa, bd, sk] = await Promise.all([team(),
+      const [t, wk, cu, rn, br, oa, bd, sk, tk] = await Promise.all([team(),
         need(["launch"]) ? run("wake", ctx, { id: rid }) : null, need(["now", "instructions"]) ? run("catchup", ctx, { role: rid }) : null, run("runs", ctx, { role: rid }),
         need(["instructions"]) ? run("role_brief", ctx, { id: rid }) : null, need(["launch"]) || rid === "admin" ? run("oauth_grants", ctx, { principal: rid }) : null,
-        run("board", ctx, { kind: "task", assignee: rid, limit: 200, all: true }), need(["instructions"]) ? ctx.assets("/admin/skills.json") : null]);
+        run("board", ctx, { kind: "task", assignee: rid, limit: 200, all: true }), need(["instructions"]) ? ctx.assets("/admin/skills.json") : null, need(["now"]) ? run("tokens", ctx, { days: 7 }) : null]);
       const r = (t?.roles || []).find((x) => x.id === rid);
       const body = t ? roleBody({ t, roles: t.roles || [], base: b.base, id: rid, tab, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null,
         work: { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, brief: br ? (br.ok ? br.data : null) : undefined, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) },
-        oauth: oa ? (oa.ok ? oa.data.grants : null) : undefined, tasks: bd.ok ? bd.data.notes || [] : null, skills: sk?.skills || null })
+        oauth: oa ? (oa.ok ? oa.data.grants : null) : undefined, tasks: bd.ok ? bd.data.notes || [] : null, skills: sk?.skills || null, usage: tk ? (tk.ok ? tk.data : null) : undefined })
         : '<p class="msg">Команда не получена: сервис доски не ответил. Обновите страницу.</p>';
       return respond(shell({ title: r ? `${r.name} · штат` : "Нет такой роли", body, current: "team.staff", msg: url.searchParams.get("msg") || "" }), "html", { status: t && !r ? 404 : 200 });
     }
