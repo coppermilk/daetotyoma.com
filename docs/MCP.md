@@ -165,7 +165,9 @@ if [ -f daetotyoma.com/scripts/routine-setup.mjs ]; then node daetotyoma.com/scr
 - **Что делает** `scripts/routine-setup.mjs`: записывает сервер `daetotyoma` в настройки Claude Code на уровне пользователя
   (`~/.claude.json` → `mcpServers`: HTTP, `https://daetotyoma.com/mcp`, `Authorization: Bearer dummy`, `timeout` 600000 — вопрос на
   лету ждёт до 540 с) и разрешает его инструменты
-  (`~/.claude/settings.json` → `permissions.allow`: `mcp__daetotyoma`). Токена в скрипте нет; права всё равно решает сервер по
+  (`~/.claude/settings.json` → `permissions.allow`: `mcp__daetotyoma`), а ещё ставит туда же хук Stop счётчика токенов
+  (`scripts/usage-hook.mjs`, команда с `NODE_USE_ENV_PROXY=1`: без него `fetch` Node идёт мимо прокси окружения, токен роли не
+  подставляется и сайт отвечает 401 — страница «Токены» пуста). Токена в скрипте нет; права всё равно решает сервер по
   токену роли. Повтор ничего не дублирует. Что настраивается, меняется в скрипте, а не в каждом окружении.
 - **Почему не проектный `.mcp.json`**: сессия рутины стартует в `/home/user`, над репозиторием (`/home/user/daetotyoma.com`), а
   проектный файл Claude Code читает только из папки запуска. Настройки пользователя
