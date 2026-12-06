@@ -21,10 +21,12 @@ import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mj
 import { readUsage } from "./admin-usage.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
+import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
 export const clampDays = (d) => { const n = Number(d) || 30; return PERIOD_DAYS.includes(n) ? n : Math.min(Math.max(Math.round(n), 1), 3660); };
+const VISITOR_BATCH = 10;
 const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
 // короткий адрес ссылки, как он стоит в посте: [https://]слово.daetotyoma.com[/код-или-имя]
 const SHORT_ADDRESS_RE = new RegExp(`^(?:https?://)?[a-z0-9-]+\\.${LINK_DOMAIN.replace(/\./g, "\\.")}(?:/[a-z0-9/-]*)?(?:\\?.*)?$`);
@@ -176,16 +178,22 @@ export function growthOf(history, days = 7, field = "n") {
 export const NET_NAMES = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // сети с лентой — справочник shared/networks.mjs
 const GROWTH_DAYS = [7, 30, 90];
 
-// Последний коммит ветки деплоя на GitHub: публичные репозитории — без токена, приватные (сайт) — с секретом GITHUB_TOKEN
-// проекта Pages (fine-grained, только чтение Contents; без него у приватного репозитория сравнения с main не будет). Ответ
+// Последний коммит ветки деплоя на GitHub: сначала через воркер go (его секрет GITHUB_TOKEN, право Contents: Read), затем напрямую — публичные
+// репозитории без токена, приватные (сайт) с необязательным секретом GITHUB_TOKEN проекта Pages (без обоих у приватного репозитория сравнения с main нет). Ответ
 // кэшируется на 10 минут через Cache API, чтобы не упираться в лимит GitHub; «Версии» сравнивают с ним живую или отчётную версию
-async function upstreamCommit(repo, branch = "main", token = "") {
+async function upstreamCommit(repo, branch = "main", token = "", callGo = null) {
   try {
     const url = `https://api.github.com/repos/${repo}/commits/${branch}`;
     const cache = globalThis.caches?.default;
     const key = new Request(`https://cache.daetotyoma.com/upstream/${repo}/${branch}`);
     const hit = cache ? await cache.match(key) : null;
     if (hit) return await hit.json();
+    // Сначала воркер go: у него есть токен GitHub (секрет GITHUB_TOKEN воркера), у Pages своего может не быть. Не вышло — напрямую, как раньше.
+    const viaGo = callGo ? await callGo(`/api/upstream?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`).catch(() => null) : null;
+    if (viaGo?.ok && viaGo.data?.sha) {
+      if (cache) await cache.put(key, new Response(JSON.stringify(viaGo.data), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" } }));
+      return viaGo.data;
+    }
     const res = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "daetotyoma-admin", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return null;
     const j = await res.json();
@@ -380,7 +388,7 @@ export const COMMANDS = [
       const data = await ctx.assets("/admin/data.json");
       const projects = data?.projects || [];
       const repos = [...new Set(projects.map((p) => p.repo).filter(Boolean))];
-      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "").then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
+      const [r, ups, ...lives] = await Promise.all([ctx.callGo("/api/versions"), Promise.all(repos.map((repo) => upstreamCommit(repo, "main", ctx.env.GITHUB_TOKEN || "", ctx.callGo).then((u) => [repo, u]))), ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j]))]);
       if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
       // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
       return ok({ ...summarizeVersions(projects, r.data?.projects || [], Object.fromEntries(lives.filter(([, j]) => j)), Date.now(), Object.fromEntries(ups.filter(([, u]) => u))), report_key: !!ctx.env.VERSIONS_KEY });
@@ -710,9 +718,21 @@ export const COMMANDS = [
   },
   {
     name: "visitor", title: "Один человек", scope: "read",
-    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл.",
-    input: { type: "object", properties: { code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" } }, required: ["code"] },
-    run: (ctx, { code } = {}) => (/^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : Promise.resolve(fail("Код человека — от 8 до 16 шестнадцатеричных знаков"))),
+    description: "Все события одного человека по коду на сутки: загрузки страниц по порядку, время на каждой, глубина прокрутки, нажатия, откуда пришёл. Людей несколько — передай codes (до 10) одним вызовом: один ход вместо десяти.",
+    input: { type: "object", properties: {
+      code: { type: "string", description: "Код человека (12 шестнадцатеричных знаков), как в разделе «Поведение»" },
+      codes: { type: "array", maxItems: VISITOR_BATCH, items: { type: "string" }, description: `Несколько кодов сразу, до ${VISITOR_BATCH}: ответ — { visitors: { код: события } }` },
+    } },
+    run: async (ctx, { code, codes } = {}) => {
+      const bad = fail("Код человека — от 8 до 16 шестнадцатеричных знаков");
+      if (Array.isArray(codes) && codes.length) {
+        const list = [...new Set(codes.map(lower))].slice(0, VISITOR_BATCH);
+        if (!list.every((c) => /^[a-f0-9]{8,16}$/.test(c))) return bad;
+        const got = await Promise.all(list.map((c) => ctx.callGo(`/api/behavior/visitor/${c}`)));
+        return ok({ visitors: Object.fromEntries(list.map((c, i) => [c, got[i].ok ? got[i].data : { error: got[i].data?.error || `ответ ${got[i].status}` }])) });
+      }
+      return /^[a-f0-9]{8,16}$/.test(lower(code)) ? ctx.callGo(`/api/behavior/visitor/${lower(code)}`).then(fromGo) : bad;
+    },
   },
   {
     name: "youtube_analytics", title: "YouTube", scope: "read",
@@ -1243,57 +1263,33 @@ export const COMMANDS = [
   },
   {
     name: "team_wake", title: "Расписание и модель роли", scope: "write",
-    description: "Расписание будильника и модель роли из её карточки (просьба Тёмы №271). cron — по Вене, пять полей «минута час * * дни», минута 0, 15, 30 или 45 (не чаще раза в час), например «0 9,15 * * 1-5»; пусто — снять: тогда роль будят только события доски. По нему обход воркера go будит роль событием «плановый запуск по расписанию», через те же паузы, потолки и стоп, что все сигналы; Schedule-триггер у рутины в claude.ai тогда не нужен. model — название модели из селектора рутины: API рутин модель не меняет, поэтому сайт сам ставит Тёме задачу на щелчок (одну на роль и модель), а у карточки до его отметки висит «ждёт Тёму» (model_waits). Меняют Тёма — у любой роли-агента, ceo и руководитель отдела — у своих прямых подчинённых, кроме независимой проверки; себе — нет. model_ok=true — отметка Тёмы «модель в рутине выставлена».",
+    description: "Расписание будильника и модель роли из её карточки (просьба Тёмы №271). cron — по Вене, пять полей «минута час * * дни», минута 0, 15, 30 или 45 (не чаще раза в час), например «0 9,15 * * 1-5»; пусто — снять: тогда роль будят только события доски. По нему обход воркера go будит роль событием «плановый запуск по расписанию», через те же паузы, потолки и стоп, что все сигналы; Schedule-триггер у рутины в claude.ai тогда не нужен. model — название модели из селектора рутины: API рутин модель не меняет, поэтому сайт сам ставит Тёме задачу на щелчок (одну на роль и модель), а у карточки до его отметки висит «ждёт Тёму» (model_waits). Меняют Тёма — у любой роли-агента, ceo и руководитель отдела — у своих прямых подчинённых, кроме независимой проверки; себе — нет. model_ok=true — отметка Тёмы «модель в рутине выставлена». Смена модели — с причиной reason (ceo и руководителю обязательна, от 10 знаков: число или наблюдение; Тёме — по желанию): сервер пишет заметку на доску от имени менявшего «было → стало, причина» и хранит причину в карточке (model_reason).",
     input: { type: "object", required: ["id"], properties: {
       id: { type: "string", description: "id роли" },
       cron: { type: "string", description: "расписание по Вене: «минута час * * дни», минута 0/15/30/45; пусто — снять" },
       model: { type: "string", description: "модель из селектора рутины, до 40 знаков; пусто — снять" },
       model_ok: { type: "boolean", description: "только Тёма: модель в рутине выставлена — снять «ждёт Тёму»" },
+      reason: { type: "string", description: "почему меняете модель, до 500 знаков; ceo и руководителю — обязательно, от 10 знаков; уходит заметкой на доску" },
     } },
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx); if (no) return no;
       const id = text(input.id).toLowerCase();
       if (!id) return fail("id — роль, чьё расписание или модель менять");
       const body = { ...actorBody(ctx) };
-      for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
+      for (const k of ["cron", "model", "reason"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok) return fail("Нечего менять: cron, model или model_ok");
+      // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
+      // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
+      const agent = agentForRole(id);
+      if (agent && body.model !== undefined) {
+        if (!modelAllowed(agent, body.model.trim())) return fail(`Модель «${body.model}» этому агенту не разрешена: выбрать можно default или ${agent.models.join(", ") || "— (список models пуст)"}. Список меняется PR в .github/agents.json`);
+        body.applied = true;
+      }
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/wake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
-    summary: (d) => `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}`,
-  },
-  {
-    name: "role_model", title: "Модель запуска роли", scope: "read",
-    description: "Модель, на которой роль запускается в GitHub Actions (agent.yml): «провайдер/модель», как в .github/agents.json, кто, когда и почему её поставил. Без id — своя: её спрашивает раннер перед стартом (модель, вписанная при запуске руками, сильнее; пусто — модель агента из agents.json). С id — любой роли. Менять — team_model.",
-    input: { type: "object", properties: { id: { type: "string", description: "id роли; пусто — своя" } } },
-    run: async (ctx, input = {}) => {
-      const no = roleOk(ctx); if (no) return no;
-      const id = text(input.id).toLowerCase() || ctx.role.id;
-      const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}`);
-      if (!r.ok || !r.data?.role) return fail(r.status === 404 ? "Нет такой роли" : r.data?.error || workerProblem(r, GO_NAME), r.data);
-      const x = r.data.role;
-      return ok({ role: x.id, agent_model: x.agent_model ?? null, by: x.agent_model_by ?? null, at: x.agent_model_at ?? null, reason: x.agent_model_reason ?? null });
-    },
-    summary: (d) => (d.agent_model ? `модель запуска ${d.role}: ${d.agent_model} (${d.by || "—"}, ${d.at || "—"})` : `у ${d.role} модель запуска не задана — из agents.json`),
-  },
-  {
-    name: "team_model", title: "Сменить модель запуска роли", scope: "write",
-    description: "Выбрать модель, на которой роль запускается в GitHub Actions: model — «провайдер/модель», как в .github/agents.json (например cloudflare/anthropic/claude-sonnet-5-5); пустая строка — снять, тогда снова модель агента из agents.json. reason — почему (от 10 знаков, обязательно): смена уходит заметкой на доску команды от вашего имени «было → стало, причина». Меняют Тёма — у любой роли-агента, ceo и руководитель отдела — у своих прямых подчинённых, кроме независимой проверки; себе — нет. Раннер спрашивает модель у сайта перед каждым запуском (role_model); провайдера, которого нет в agents.json, он не возьмёт. Модель рутины claude.ai — другое поле, team_wake.",
-    input: { type: "object", required: ["id", "model", "reason"], properties: {
-      id: { type: "string", description: "id роли" },
-      model: { type: "string", description: "«провайдер/модель» из .github/agents.json; пусто — снять" },
-      reason: { type: "string", description: "почему меняете, от 10 до 500 знаков: число или наблюдение" },
-    } },
-    run: async (ctx, input = {}) => {
-      const no = roleOk(ctx); if (no) return no;
-      const id = text(input.id).toLowerCase();
-      if (!id) return fail("id — роль, чью модель запуска менять");
-      const body = { model: String(input.model ?? ""), reason: String(input.reason ?? ""), ...actorBody(ctx) };
-      const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/model`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
-    },
-    summary: (d) => `${d.role.name}: модель запуска — ${d.role.agent_model || "из agents.json"}${d.unchanged ? " (та же)" : ""}${d.note_error ? `, заметка на доску не записалась: ${d.note_error}` : ""}`,
+    summary: (d) => `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}${d.model_note_error ? `, заметка о смене модели не записалась: ${d.model_note_error}` : ""}`,
   },
   {
     name: "wake", title: "Подключение ролей к будильнику", scope: "admin",

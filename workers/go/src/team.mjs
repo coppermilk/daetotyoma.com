@@ -7,7 +7,7 @@
 
 import { estimateParts, cleanText, createNote } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
-import { parseRoutine, parseWakeCron, parseModel, parseAgentModel, AGENT_MODEL_REASON, routineFor, routinePage } from "../../../shared/wake.mjs";
+import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage } from "../../../shared/wake.mjs";
 import { mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE, isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
@@ -47,9 +47,8 @@ export const TEAM_EXTRA = ["last_seen_at TEXT", "dept TEXT", "phase INTEGER", "m
   // воркера будит роль (wake.mjs → scheduleEvents); model — модель, которую выбрали в карточке, model_ok — модель, которую Тёма
   // подтвердил выставленной в рутине (API рутин модель не меняет); не совпадают — у карточки «ждёт Тёму»
   "wake_cron TEXT", "wake_by TEXT", "wake_at TEXT", "model TEXT", "model_ok TEXT", "model_by TEXT", "model_at TEXT",
-  // модель запуска роли в GitHub Actions (agent.yml): «провайдер/модель», как в .github/agents.json; раннер спрашивает её у сайта
-  // (role_model) перед стартом. Правят по дереву (mayTuneWake) командой team_model, причина обязательна и уходит заметкой на доску
-  "agent_model TEXT", "agent_model_by TEXT", "agent_model_at TEXT", "agent_model_reason TEXT"];
+  // почему модель сменили (model_reason): руководитель без причины модель не меняет, причина уходит заметкой на доску (modelNote)
+  "model_reason TEXT"];
 /** Правки данных при смене схемы (migrate, schema.mjs): повторяемые, каждая — только там, где ещё нечего портить.
  *  Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
  *  просто работают; в старых базах колонка trial_until осталась, но не читается.
@@ -108,9 +107,8 @@ const shape = (r) => r && ({
   skills: skillsOf(r.skills), skills_by: r.skills_by ?? null, skills_at: r.skills_at ?? null,
   has_brief: !!r.brief, brief_by: r.brief_by ?? null, brief_at: r.brief_at ?? null,
   wake_cron: r.wake_cron ?? null, wake_by: r.wake_by ?? null, wake_at: r.wake_at ?? null,
-  model: r.model ?? null, model_ok: r.model_ok ?? null, model_by: r.model_by ?? null, model_at: r.model_at ?? null,
+  model: r.model ?? null, model_ok: r.model_ok ?? null, model_by: r.model_by ?? null, model_at: r.model_at ?? null, model_reason: r.model_reason ?? null,
   model_waits: !!r.model && r.model !== (r.model_ok ?? null),
-  agent_model: r.agent_model ?? null, agent_model_by: r.agent_model_by ?? null, agent_model_at: r.agent_model_at ?? null, agent_model_reason: r.agent_model_reason ?? null,
 });
 
 // ---------- бриф роли ----------
@@ -192,7 +190,17 @@ function ownerModelTask(env, actor, role, model) {
   }, { ip: "", ua: "", country: null, voter: `agent:${actor.name}` });
 }
 
-/** Расписание и модель роли: { cron, model, model_ok }. cron и model — по дереву (mayTuneWake); model_ok — отметка Тёмы «выставил
+/** Причина смены модели: ceo и руководитель обязаны её назвать (от MODEL_REASON_MIN знаков), Тёма — по желанию. */
+export const MODEL_REASON_MIN = 10, MODEL_REASON_MAX = 500;
+/** Смена модели — заметкой на доску команды от того, кто менял: «было → стало, причина». */
+function modelNote(env, actor, role, was, now, reason) {
+  return createNote(env, {
+    board: "admin", kind: "note", actor_id: actor.id,
+    text: `Модель роли ${role.name} (${role.id}): ${was || "default"} → ${now || "default"}. Причина: ${reason || "не указана"}`,
+  }, { ip: "", ua: "", country: null, voter: `agent:${actor.name}` });
+}
+
+/** Расписание и модель роли: { cron, model, model_ok, reason }. cron и model — по дереву (mayTuneWake); model_ok — отметка Тёмы «выставил
  *  в рутине» (снимает «ждёт Тёму»). Не переданное поле не трогается, пустая строка — снять. */
 export async function setWake(env, id, input, actor, roles) {
   const target = (roles || []).find((r) => r.id === id) || (await getRole(env, id));
@@ -208,46 +216,30 @@ export async function setWake(env, id, input, actor, roles) {
   let model = target.model ?? null, changed = null;
   if (input?.model !== undefined) {
     const m = parseModel(input.model); if (m.error) return bad(m.error);
-    if (m.model !== model) { sets.push("model = ?", "model_by = ?", "model_at = ?"); args.push(m.model, actor.name, at); changed = m.model; }
+    if (m.model !== model) {
+      const reason = line(input.reason, MODEL_REASON_MAX);
+      if (actor.kind !== "owner" && chars(reason) < MODEL_REASON_MIN) return bad(`reason — почему меняете модель, от ${MODEL_REASON_MIN} знаков (число или наблюдение): причина уходит на доску`);
+      sets.push("model = ?", "model_by = ?", "model_at = ?", "model_reason = ?"); args.push(m.model, actor.name, at, reason || null); changed = { was: model, now: m.model, reason };
+    }
     model = m.model;
+    // applied — роль-агент Actions (признак ставит Pages по .github/agents.json): раннер читает модель из карточки сам, щелчка в рутине
+    // нет, поэтому модель сразу считается выставленной и задача Тёме не нужна
+    if (input.applied === true && (m.model ?? null) !== (target.model_ok ?? null)) { sets.push("model_ok = ?"); args.push(m.model); }
   }
   if (input?.model_ok) { if (!model) return bad("Модель в карточке не выбрана — отмечать нечего"); sets.push("model_ok = ?"); args.push(model); }
   if (!sets.length) return { status: 200, body: { role: await getRole(env, id) } }; // то же значение второй раз — не ошибка
   sets.push("updated_at = ?"); args.push(at);
   await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   const out = { role: await getRole(env, id) };
+  if (changed) {
+    const n = await modelNote(env, actor, target, changed.was, changed.now, changed.reason);
+    if (n.status >= 200 && n.status < 300) out.model_note = { id: n.body.note.id }; else out.model_note_error = n.body?.error || `ответ ${n.status}`;
+  }
   // Тёме — задача на щелчок, если модель сменил не он сам и она ещё не выставлена; повтор той же модели — тот же ref, без дубля
-  if (changed && actor.kind !== "owner" && changed !== (target.model_ok ?? null)) {
-    const t = await ownerModelTask(env, actor, target, changed);
+  if (changed?.now && input?.applied !== true && actor.kind !== "owner" && changed.now !== (target.model_ok ?? null)) {
+    const t = await ownerModelTask(env, actor, target, changed.now);
     if (t.status >= 200 && t.status < 300) out.owner_task = { id: t.body.note.id, task_no: t.body.note.task_no ?? null }; else out.owner_task_error = t.body?.error || `ответ ${t.status}`;
   }
-  return { status: 200, body: out };
-}
-
-// ---------- модель запуска в GitHub Actions ----------
-
-/** Модель запуска роли: { model, reason }. Права — по дереву, как у расписания (mayTuneWake: Тёма — любой роли-агенту, ceo и
- *  руководитель отдела — прямым подчинённым, кроме независимой проверки; себе — нет). Причина обязательна, и при смене, и при снятии;
- *  смена уходит заметкой на доску команды от того, кто менял («было → стало, причина»). Та же модель второй раз — не ошибка и без заметки. */
-export async function setAgentModel(env, id, input, actor, roles) {
-  const target = (roles || []).find((r) => r.id === id) || (await getRole(env, id));
-  if (!target) return bad("Нет такой роли", 404);
-  if (!mayTuneWake(actor, target)) return { status: 403, body: { error: TUNE_DENIED } };
-  if (input?.model === undefined || input?.model === null) return bad("model — «провайдер/модель» из .github/agents.json; пустая строка — снять");
-  const m = parseAgentModel(input.model); if (m.error) return bad(m.error);
-  const reason = line(input?.reason, AGENT_MODEL_REASON.max);
-  if (chars(reason) < AGENT_MODEL_REASON.min) return bad(`reason — почему меняете модель, от ${AGENT_MODEL_REASON.min} знаков: причина уходит на доску`);
-  const was = target.agent_model ?? null;
-  if (m.model === was) return { status: 200, body: { role: await getRole(env, id), unchanged: true } };
-  const at = iso();
-  await env.DB.prepare("UPDATE team_roles SET agent_model = ?, agent_model_by = ?, agent_model_at = ?, agent_model_reason = ?, updated_at = ? WHERE id = ?")
-    .bind(m.model, actor.name, at, reason, at, id).run();
-  const out = { role: await getRole(env, id) };
-  const n = await createNote(env, {
-    board: "admin", kind: "note", actor_id: actor.id,
-    text: `Модель запуска роли ${target.name} (${id}): ${was || "из agents.json"} → ${m.model || "снята, снова из agents.json"}. Причина: ${reason}`,
-  }, { ip: "", ua: "", country: null, voter: `agent:${actor.name}` });
-  if (n.status >= 200 && n.status < 300) out.note = { id: n.body.note.id }; else out.note_error = n.body?.error || `ответ ${n.status}`;
   return { status: 200, body: out };
 }
 
@@ -659,11 +651,6 @@ export async function handleTeam(request, env, url, parts) {
   // Расписание и модель: POST /api/team/<id>/wake { cron?, model?, model_ok?, actor_id } — права по дереву (mayTuneWake), отметка — Тёма
   if (action === "wake") {
     const r = await setWake(env, id, body, actor, await listRoles(env));
-    return json(r.body ?? { error: r.error }, r.status ?? 400);
-  }
-  // Модель запуска в Actions: POST /api/team/<id>/model { model, reason, actor_id } — права по дереву (mayTuneWake), причина — на доску
-  if (action === "model") {
-    const r = await setAgentModel(env, id, body, actor, await listRoles(env));
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
   const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? !!(actor && actor.kind === "owner") : mayPause(actor, target, action);

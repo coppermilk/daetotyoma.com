@@ -3,7 +3,8 @@
     {
       "id": "cloudflare",
       "name": "Cloudflare AI Gateway",
-      "baseURL": "https://gateway.ai.cloudflare.com/v1/6aae6595b9648840d79aa7546576e947/default/compat"
+      "baseURL": "https://gateway.ai.cloudflare.com/v1/6aae6595b9648840d79aa7546576e947/default/compat",
+      "metadataHeader": "cf-aig-metadata"
     },
     {
       "id": "bedrock",
@@ -21,9 +22,12 @@
       "id": "coding-agent",
       "name": "Кодинг-агент",
       "role": "coding-agent",
-      "model": "cloudflare/anthropic/claude-sonnet-5-5",
+      "model": "cloudflare/dynamic/ergo",
       "allow": [
         "**"
+      ],
+      "models": [
+        "cloudflare/dynamic/ergo"
       ]
     }
   ]

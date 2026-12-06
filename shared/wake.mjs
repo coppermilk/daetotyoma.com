@@ -130,22 +130,8 @@ export const MODEL_MAX = 40;
 export function parseModel(input) {
   const model = String(input ?? "").trim().replace(/\s+/g, " ");
   if (!model) return { model: null };
-  if ([...model].length > MODEL_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} .()\[\]_-]*$/u.test(model)) return { error: `Модель — название из селектора рутины, до ${MODEL_MAX} знаков: буквы, цифры, пробел, точка, дефис` };
+  if ([...model].length > MODEL_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} .()\[\]_\/-]*$/u.test(model)) return { error: `Модель — название из селектора рутины или маршрут шлюза (провайдер/модель), до ${MODEL_MAX} знаков: буквы, цифры, пробел, точка, дефис, косая черта` };
   return { model };
-}
-
-/** Модель запуска роли в GitHub Actions (.github/workflows/agent.yml) — «провайдер/модель», как поле model в .github/agents.json:
- *  id провайдера оттуда же (латиница, цифры, дефис), имя модели может само содержать «/» (openrouter/anthropic/claude-…). Какие провайдеры
- *  есть, знает только agents.json: незнакомого провайдера раннер не берёт и откатывается к модели из файла. Пусто — снять. */
-export const AGENT_MODEL_MAX = 120;
-/** Причина смены модели запуска — обязательна: её видно на доске и в карточке роли. */
-export const AGENT_MODEL_REASON = { min: 10, max: 500 };
-export function parseAgentModel(input) {
-  const model = String(input ?? "").trim();
-  if (!model) return { model: null };
-  if (model.length > AGENT_MODEL_MAX || !/^[a-z][a-z0-9-]{1,40}\/[A-Za-z0-9][A-Za-z0-9._:@\/-]*$/.test(model) || model.endsWith("/"))
-    return { error: `Модель запуска — «провайдер/модель», как в .github/agents.json (например cloudflare/anthropic/claude-sonnet-5-5), до ${AGENT_MODEL_MAX} знаков` };
-  return { model, provider: model.slice(0, model.indexOf("/")) };
 }
 
 export const TOKENS_VAR = "WAKE_TOKENS";

@@ -158,7 +158,7 @@ test('POST /wake: руководитель ставит расписание с�
 
 test('POST /wake: смена модели руководителем — задача Тёме одна на роль и модель (ref), «ждёт Тёму» до его отметки; отмечает только Тёма', async () => {
   const e = await teamEnv();
-  const a = await post(e, 'dev', { model: 'Model X 2', actor_id: 'lead-site' });
+  const a = await post(e, 'dev', { model: 'Model X 2', actor_id: 'lead-site', reason: 'Тесты три запуска подряд красные' });
   assert.equal(a.status, 200);
   assert.equal(a.body.role.model_waits, true);
   assert.ok(a.body.owner_task?.task_no, 'задача Тёме поставлена');
@@ -167,8 +167,8 @@ test('POST /wake: смена модели руководителем — зад�
   assert.deepEqual([t[0].assignee, t[0].level], ['admin', 'week']);
   assert.match(t[0].text, /claude\.ai\/code\/routines\/trig_/);
   // туда-обратно и та же модель снова — дубля нет
-  await post(e, 'dev', { model: 'Model Y', actor_id: 'lead-site' });
-  await post(e, 'dev', { model: 'Model X 2', actor_id: 'lead-site' });
+  await post(e, 'dev', { model: 'Model Y', actor_id: 'lead-site', reason: 'Тесты три запуска подряд красные' });
+  await post(e, 'dev', { model: 'Model X 2', actor_id: 'lead-site', reason: 'Тесты три запуска подряд красные' });
   assert.equal((await tasksWithRef(e, modelRef('dev', 'Model X 2'))).length, 1);
   assert.equal((await post(e, 'dev', { model_ok: true, actor_id: 'lead-site' })).status, 403);
   const done = await post(e, 'dev', { model_ok: true, actor_id: 'admin' });
@@ -178,4 +178,29 @@ test('POST /wake: смена модели руководителем — зад�
   assert.equal(self.body.owner_task, undefined);
   assert.equal(self.body.role.model_waits, true);
   assert.equal((await post(e, 'dev', { model: '<script>', actor_id: 'admin' })).status, 400);
+});
+
+test('POST /wake: смена модели — руководителю нужна причина (иначе 400, в базе ничего); причина в карточке и заметкой на доске от его имени; Тёме — по желанию', async () => {
+  const e = await teamEnv();
+  const notes = async () => (await e.DB.prepare("SELECT author, kind, text FROM board_notes WHERE kind = 'note' AND text LIKE 'Модель роли%' ORDER BY id").all()).results;
+  const none = await post(e, 'dev', { model: 'Model R', actor_id: 'lead-site' });
+  assert.equal(none.status, 400);
+  assert.match(none.body.error, /reason/);
+  assert.equal((await post(e, 'dev', { model: 'Model R', reason: 'надо', actor_id: 'lead-site' })).status, 400, 'короче 10 знаков');
+  assert.equal((await e.DB.prepare("SELECT model FROM team_roles WHERE id = 'dev'").first()).model, null);
+  assert.equal((await notes()).length, 0);
+  const why = 'Три PR подряд с красными тестами на этой модели';
+  const ok = await post(e, 'dev', { model: 'Model R', reason: why, actor_id: 'lead-site' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.role.model_reason, why);
+  assert.ok(ok.body.model_note?.id);
+  const [n] = await notes();
+  assert.equal(n.author, 'Тимлид сайта');
+  assert.ok(n.text.includes('default → Model R') && n.text.includes(why), n.text);
+  // расписание без смены модели — причина не нужна; та же модель — без новой заметки
+  assert.equal((await post(e, 'dev', { cron: '0 9 * * 1-5', model: 'Model R', actor_id: 'lead-site' })).status, 200);
+  assert.equal((await notes()).length, 1);
+  // Тёма меняет без причины — заметка всё равно есть
+  assert.equal((await post(e, 'dev', { model: '', actor_id: 'admin' })).status, 200);
+  assert.match((await notes())[1].text, /Model R → default\. Причина: не указана/);
 });

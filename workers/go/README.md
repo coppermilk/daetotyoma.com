@@ -345,9 +345,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `read_until` (catchup: когда роль спросила и до какого времени прочитала), `has_brief`, `brief_by` и `brief_at` (бриф роли и кто,
   когда его правил; текст — `/api/team/<id>/brief`), `skills` (скиллы ролей из `skills/`, которые роль видит
   по MCP), `skills_by` и `skills_at` (кто и когда назначил последним), `wake_cron`, `wake_by`, `wake_at` (расписание роли и кто, когда
-  его задал), `model`, `model_ok`, `model_by`, `model_at` (модель, выбранная в карточке, и подтверждённая Тёмой в рутине) и
-  `model_waits` (`model` не совпадает с `model_ok` — «ждёт Тёму»), `agent_model`, `agent_model_by`, `agent_model_at`,
-  `agent_model_reason` (модель запуска роли в GitHub Actions, кто, когда и почему её поставил).
+  его задал), `model`, `model_ok`, `model_by`, `model_at`, `model_reason` (модель, выбранная в карточке, подтверждённая Тёмой в рутине,
+  и причина последней смены) и
+  `model_waits` (`model` не совпадает с `model_ok` — «ждёт Тёму»).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
 - `POST /api/team { id, name, kind | leads, controls, service, mode, reports_to, dept, phase, planned, routine }` — нанять: роль сразу `active`
@@ -370,11 +370,12 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   селекторе рутины (`parseModel`). Права (`mayTuneWake` в `shared/org.mjs`): owner — любой роли-агенту; ceo и lead — своим прямым
   подчинённым (`reports_to`), кроме controller; себе — нет; иначе `403`. Сменил модель не owner — задача Тёме на щелчок в рутине
   (`level: week`, `ref: model:<id>:<модель>` — одна на роль и модель). `model_ok: true` — только owner: `model_ok` = текущая `model`.
-- `POST /api/team/<id>/model { model, reason, actor_id }` — модель запуска роли в GitHub Actions (`setAgentModel`): «провайдер/модель»,
-  как в `.github/agents.json` (`parseAgentModel` в `shared/wake.mjs`, до 120 знаков), пустая строка снимает; `reason` — от 10 до 500
-  знаков, обязателен и при снятии; иначе `400`. Права — те же, что у расписания (`mayTuneWake`), иначе `403`. Смена пишет на доску
-  команды заметку (`kind: note`) от имени того, кто менял: «Модель запуска роли … : было → стало. Причина: …»; та же модель второй
-  раз — `unchanged: true`, без заметки. Раннер читает поле через команду `role_model` перед каждым запуском (`scripts/agents.mjs`).
+  `applied: true` — роль-агент GitHub Actions (признак ставит Pages по `.github/agents.json`, `functions/_lib/commands.mjs`): раннер
+  читает модель из карточки сам, поэтому `model_ok` = новая `model` сразу и задачи Тёме нет. `model` здесь может быть маршрутом шлюза
+  «провайдер/модель» (допустима косая черта); пустая — `default`, работа по подписке Anthropic. Смена модели — с `reason` (до 500
+  знаков): не owner без причины от 10 знаков — `400`, в базе ничего не меняется; причина пишется в `model_reason`, а на доску команды
+  уходит заметка (`kind: note`) от имени менявшего «Модель роли …: было → стало. Причина: …» (`model_note` в ответе; у owner без
+  причины — «не указана»). Та же модель второй раз — без заметки.
 - `POST /api/team/whois { token }` — роль по токену (уволенная — `404`); удачный вход пишет `last_seen_at` не чаще раза в минуту,
   новый токен его сбрасывает. `POST /api/team/presence` без тела — отметка `last_seen_at` у роли owner (Тёма открыл админку по паролю;
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.
@@ -581,6 +582,10 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `npm run wake:tokens` (печатает «ок / пусто / странный», токены — никогда), затем
   `cd workers/go && npx wrangler secret put WAKE_TOKENS < ../../wake-tokens.json`. Не JSON — будильник молчит, блок «Подключение»
   говорит, что не разобралось.
+- Роли-агенты Actions (`.github/agents.json`, например `coding-agent`) с выбранной в карточке моделью (не `default`: `default` — подписка Anthropic, будит рутина) будятся не рутиной, а запуском workflow `agent`: секрет `GITHUB_TOKEN`
+  воркера go (Fine-grained токен на один репозиторий сайта, право Actions: Read and write) — `cd workers/go && npx wrangler secret put GITHUB_TOKEN`.
+  В запуск уходят `agent` и `task` (тот же указатель-сигнал, что у рутины); модель раннер берёт из карточки роли. Токена нет — такие роли
+  не будятся, остаётся ручной запуск во вкладке Actions. Паузы, тихие часы и потолки действуют так же, как у рутин.
 - Адрес рутины — `team_roles.routine` (поле «Адрес рутины» в карточке роли в «Штате», `PATCH /api/team/<id>`); пусто — стартовый из
   `ROUTINES` (`shared/wake.mjs`). Рутины и окружения называются `site:<id роли>`. Без адреса или без токена роль не будится.
 - Расписание роли — `team_roles.wake_cron` (поле «Расписание» в карточке роли, команда реестра `team_wake`): плановый запуск идёт
@@ -610,7 +615,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 `heal` — контейнеры упали и подняты заново), `ok`, `commit_sha`, `prev_commit`, `image`, `version`, `branch`, `message`, `details`
 (JSON), `started_at`, `finished_at`, `reported_at`; на проект — 50 последних.
 - `GET /api/versions` — последняя запись каждого проекта и последний деплой или откат; `GET /api/versions/<project>?limit=` (1–50,
-  по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`.
+  по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`. `GET /api/upstream?repo=owner/name&branch=main` — последний
+  коммит ветки на GitHub `{sha, date, message}` (`sha: null` — не прочитался) по секрету `GITHUB_TOKEN` воркера (нужно право Contents: Read; без токена
+  только публичные репозитории): им сайт сверяет живую версию с main в «Версиях».
 - Снаружи (NAS, Windows) отчёты идут через функцию сайта `PUT https://daetotyoma.com/admin/versions/<project>` с ключом отчётов
   (заголовок `X-Board-Key` или `Authorization: Bearer`), она передаёт их сюда (`docs/ADMIN.md`, «Версии проектов»).
 

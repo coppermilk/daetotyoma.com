@@ -27,6 +27,7 @@ import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
 import { stopNow, postStopTask } from "./limit.mjs";
+import { agentActions, agentRunUrl, githubToken, AGENT_RUN } from "../../../shared/agent-registry.mjs";
 import { ROLE_ID_RE, FIRE_RE, FIRE_TOKEN_PREFIX, TOKENS_VAR, fireUrl, parseTokens, routineMap, EVENT_NAMES, rank, wakeText, mentionsOf, cronDue } from "../../../shared/wake.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
@@ -88,6 +89,10 @@ export function wakeConfig(env, roles = []) {
     const url = fireUrl(trig), token = tokens.get(role) ?? "";
     if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token });
   }
+  // Роль-агент Actions (.github/agents.json) с выбранной в карточке моделью: будит её запуск workflow `agent` по токену GitHub (секрет GITHUB_TOKEN
+  // воркера go), оплата за токены через шлюз. Без выбора (`default`) — по подписке Anthropic: будит рутина, как всех остальных
+  const gh = githubToken(env?.GITHUB_TOKEN);
+  if (gh) for (const r of roles) { const a = agentActions(r); if (a && ROLE_ID_RE.test(r.id)) out.set(r.id, { kind: "actions", url: agentRunUrl(), token: gh, agent: a.id }); }
   return out;
 }
 /** Что с файлом токенов, без самих токенов: задан ли, разобрался ли (error), у каких ролей есть токен, какие из них без адреса рутины
@@ -98,7 +103,7 @@ export function tokensFile(env, addrs = routineMap()) {
 }
 export const isDry = (env) => /^(1|true|yes|on)$/i.test(String(env?.WAKE_DRY_RUN ?? ""));
 /** Включён ли будильник вообще (дёшево, без базы): сухой режим или в файле токенов есть хоть один токен; адреса проверит dispatch. */
-export const wakeEnabled = (env) => isDry(env) || [...parseTokens(env?.WAKE_TOKENS).tokens.values()].some((t) => t.length >= 16);
+export const wakeEnabled = (env) => isDry(env) || !!githubToken(env?.GITHUB_TOKEN) || [...parseTokens(env?.WAKE_TOKENS).tokens.values()].some((t) => t.length >= 16);
 
 /** Роль можно разбудить: агент (не Тёма и не человек), нанят и не на паузе. «В плане», пауза и увольнение — нет. */
 export function canWake(role) {
@@ -336,9 +341,10 @@ async function wakeRole(env, role, evs, o) {
   const live = due.some((e) => e.live), force = due.some((e) => e.force);
   // Конец запуска (памятка, №357): роль только что закончила — пауза, «сигнал не взят» и «на связи» не про неё; claim — как у вопроса на лету
   const afterRun = due.some((e) => e.afterRun), quick = live || afterRun, open = nonstop(env);
+  // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна. Агенту на Actions и ручной
+  // запуск не нужен при стопе: сайт всё равно ответит ему отказом (board.mjs, 423), а раннер уже стоил бы минут и токенов
+  if (stop && (!manual || entry.kind === "actions")) return defer("стоп запусков");
   if (!manual) {
-    // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна
-    if (stop) return defer("стоп запусков");
     if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
     if (!quick && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
@@ -361,16 +367,24 @@ async function wakeRole(env, role, evs, o) {
     if (allHour >= POLICY.globalHour) return defer("общий потолок в час");
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
-  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual ? null : now - (quick ? POLICY.liveDedupMs : pause));
+  const id = await store.claim(row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"), manual && entry.kind !== "actions" ? null : now - (quick || manual ? POLICY.liveDedupMs : pause));
   if (!id) return defer("пауза между запусками: параллельный сигнал уже ушёл");
   if (dry) return { role, state: "dry", detail: summary };
   try {
-    const res = await fetchFn(entry.url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${entry.token}`, "anthropic-beta": BETA, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-      body: JSON.stringify({ text: wakeText(all) }),
-      signal: AbortSignal.timeout(POLICY.timeoutMs),
-    });
+    const res = entry.kind === "actions"
+      // запуск workflow `agent`: 204 без тела; модель не передаём — раннер сам берёт её из карточки роли (default → agents.json)
+      ? await fetchFn(entry.url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${entry.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "daetotyoma-go", "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: AGENT_RUN.ref, inputs: { agent: entry.agent, task: wakeText(all) } }),
+        signal: AbortSignal.timeout(POLICY.timeoutMs),
+      })
+      : await fetchFn(entry.url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${entry.token}`, "anthropic-beta": BETA, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+        body: JSON.stringify({ text: wakeText(all) }),
+        signal: AbortSignal.timeout(POLICY.timeoutMs),
+      });
     if (res.ok) { await store.finish(id, "sent", res.status, row("sent", "разбужена").detail); return { role, state: "sent", http: res.status }; }
     // 429 и 5xx — временное: «отложено», дожмёт обход. Остальное (токен отозван, адрес не тот) повторять бессмысленно: видно в журнале.
     const transient = res.status === 429 || res.status >= 500;
@@ -397,7 +411,7 @@ export async function dispatch(env, events, o = {}) {
     const groups = new Map();
     for (const e of events) groups.set(e.role, [...(groups.get(e.role) || []), e]);
     // стоп по лимиту плана читается один раз на рассылку; тесты подают o.stop (null — работают)
-    const stop = o.manual ? null : o.stop !== undefined ? o.stop : await stopNow(env, now);
+    const stop = o.stop !== undefined ? o.stop : await stopNow(env, now);
     const out = [];
     for (const [role, evs] of groups) out.push(await wakeRole(env, role, evs, { store, fetchFn: o.fetchFn || fetch, now, byId, cfg, dry, manual: !!o.manual, stop }));
     return out;
@@ -510,7 +524,7 @@ export async function sweep(env, o = {}) {
  *  к старым; сухие запуски, отложенные и пропущенные не считаются). Это читает блок «Подключение» карточки роли в «Штате». */
 export function wakeStatus(cfg, rows = [], file = null) {
   const tokens = {}, last_fire = {};
-  for (const [role, e] of cfg) tokens[role] = { shape: e.token.startsWith(FIRE_TOKEN_PREFIX) ? "ok" : "odd" };
+  for (const [role, e] of cfg) tokens[role] = e.kind === "actions" ? { shape: "ok", via: "actions" } : { shape: e.token.startsWith(FIRE_TOKEN_PREFIX) ? "ok" : "odd" };
   for (const r of rows) if ((r.state === "sent" || r.state === "failed") && !last_fire[r.role]) last_fire[r.role] = { at: r.at, state: r.state, http: r.http ?? null, event: r.event };
   return { tokens, last_fire, file };
 }
