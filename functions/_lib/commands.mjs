@@ -1185,7 +1185,7 @@ export const COMMANDS = [
   },
   {
     name: "team_limit", title: "Стоп запусков по лимиту плана", scope: "admin",
-    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): текущий расход (five_hour, seven_day), индивидуальный порог остановки (five_hour_stop_pct, seven_day_stop_pct; по умолчанию 75), разовый сброс пятичасового окна (five_hour_resets) и правило недельного сброса (seven_day_weekday 0–6, seven_day_time по Вене), либо stop_all. При достижении расходом порога соответствующего окна будильник никого не будит; сброс прошёл — расход становится 0. Пустой пятичасовой расход снимает окно. Без параметров — только показать.",
+    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): текущий расход (five_hour, seven_day), индивидуальный порог остановки (five_hour_stop_pct, seven_day_stop_pct; по умолчанию 75), разовый сброс пятичасового окна (five_hour_resets) и правило недельного сброса (seven_day_weekday 0–6, seven_day_time по Вене), либо stop_all. При достижении расходом порога соответствующего окна будильник никого не будит; сброс прошёл — расход становится 0. Пустой пятичасовой расход снимает окно. Третья строка — расход Cloudflare AI Gateway за месяц (воркер читает его сам раз в час): потолок gateway_cap_usd в долларах (по умолчанию 20) и порог gateway_stop_pct. Без параметров — только показать.",
     input: { type: "object", properties: {
       five_hour: { type: ["number", "string"], description: "% окна 5 часов, 0–100; пусто — убрать" },
       five_hour_stop_pct: { type: ["number", "string"], description: "порог остановки окна 5 часов, 0–100; по умолчанию 75" },
@@ -1194,11 +1194,13 @@ export const COMMANDS = [
       seven_day_stop_pct: { type: ["number", "string"], description: "порог остановки недельного окна, 0–100; по умолчанию 75" },
       seven_day_weekday: { type: "integer", minimum: 0, maximum: 6, description: "день недели сброса: 0 — воскресенье, 2 — вторник" },
       seven_day_time: { type: "string", description: "время еженедельного сброса по Вене, HH:MM" },
+      gateway_cap_usd: { type: ["number", "string"], description: "потолок расхода Cloudflare AI Gateway за месяц, доллары (по умолчанию 20); расход воркер читает сам раз в час" },
+      gateway_stop_pct: { type: ["number", "string"], description: "порог остановки по шлюзу, 0–100; по умолчанию 75" },
       stop_all: { type: "boolean", description: "отключить всех до снятия" },
     } },
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return fail("Стоп запусков ставит только Тёма");
-      const keys = ["five_hour", "five_hour_stop_pct", "five_hour_resets", "seven_day", "seven_day_stop_pct", "seven_day_weekday", "seven_day_time", "stop_all"];
+      const keys = ["five_hour", "five_hour_stop_pct", "five_hour_resets", "seven_day", "seven_day_stop_pct", "seven_day_weekday", "seven_day_time", "gateway_cap_usd", "gateway_stop_pct", "stop_all"];
       const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, k === "five_hour_resets" ? viennaIso(input[k]) : input[k]]));
       const r = Object.keys(body).length
         ? await ctx.callGo("/api/limit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, by: ctx.role.name || "admin" }) })
@@ -1206,7 +1208,7 @@ export const COMMANDS = [
       if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/limit: дождитесь деплоя воркера");
       return fromGo(r);
     },
-    summary: (d) => (d.stop ? `запуски стоят (${d.stop.reason === "all" ? "отключены все" : d.stop.reason === "five_hour" ? "окно 5 часов" : "недельное окно"}${d.stop.resets_at ? `, до ${new Date(d.stop.resets_at).toISOString()}` : ""})${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}` : `запуски идут (порог ${d.stop_pct} %)`),
+    summary: (d) => (d.stop ? `запуски стоят (${d.stop.reason === "all" ? "отключены все" : d.stop.reason === "five_hour" ? "окно 5 часов" : d.stop.reason === "gateway" ? "расход шлюза AI" : "недельное окно"}${d.stop.resets_at ? `, до ${new Date(d.stop.resets_at).toISOString()}` : ""})${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}` : `запуски идут (порог ${d.stop_pct} %)`),
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin",

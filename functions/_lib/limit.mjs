@@ -12,12 +12,12 @@ const local = (ms) => {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
 const WEEKDAYS = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
-const WINDOWS = [["five_hour", "Окно 5 часов"], ["seven_day", "Неделя"]];
+const WINDOWS = [["five_hour", "Окно 5 часов"], ["seven_day", "Неделя"], ["gateway", "Шлюз AI"]];
 const pct = (w) => Number.isFinite(w?.pct) ? w.pct : 0;
 
 export function limitPage({ d, msg, error = "", now = Date.now() }) {
   const current = href("team.limit");
-  const intro = pageHead({ title: "Стоп запусков", lead: "Введи текущий расход лимита Claude из /usage. Для каждого окна можно задать свой порог: когда расход его достигает, запуски приостанавливаются. После сброса расход снова 0 %." });
+  const intro = pageHead({ title: "Стоп запусков", lead: "Введи текущий расход лимита Claude из /usage. Для каждого окна можно задать свой порог: когда расход его достигает, запуски приостанавливаются. После сброса расход снова 0 %. Третья строка — расход Cloudflare AI Gateway за месяц: его воркер читает сам." });
   if (!d) return page("Стоп запусков", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
   const until = d.stop?.reason === "all" ? "Отключены все — до снятия." : d.stop ? `${esc(WINDOWS.find(([k]) => k === d.stop.reason)?.[1] || d.stop.reason)}, до ${esc(at(d.stop.resets_at))} по Вене.` : "";
   const state = error ? alertBox("bad", "Не сохранено", error) : msg ? alertBox("ok", msg) : d.stop ? alertBox("warn", "Запуски стоят", until) : alertBox("ok", "Запуски идут");
@@ -25,7 +25,12 @@ export function limitPage({ d, msg, error = "", now = Date.now() }) {
   const slider = (key, title, value, caption, resets) => { const used = pct(value), threshold = Number.isFinite(value?.stop_pct) ? value.stop_pct : 75; return `<section class="limit-window"><h2>${title}</h2><label for="${key}">Сейчас использовано, %</label><input id="${key}" class="limit-used" type="number" name="${key}" min="0" max="100" step="1" value="${used}" aria-describedby="${key}-value ${key}-remaining"><label for="${key}-range">Порог остановки, ${threshold} %</label><div class="limit-track"><progress id="${key}-progress" class="limit-progress" max="100" value="${used}" aria-hidden="true"></progress><input id="${key}-range" class="limit-range" type="range" name="${key}_stop_pct" min="0" max="100" step="1" value="${threshold}" aria-describedby="${key}-threshold"></div><div class="limit-scale"><span>0 %</span><span id="${key}-threshold">стоп: ${threshold} %</span><span>100 %</span></div><p><strong id="${key}-value">использовано ${used} %</strong> · <span id="${key}-remaining">осталось ${100-used} %</span></p>${resets}</section>`; };
   const fiveReset = five?.resets_at > now ? `<p class="muted">Разовое, до ${esc(at(five.resets_at))} по Вене</p><label>Время сброса (Вена)<input type="datetime-local" name="five_hour_resets" value="${esc(local(five.resets_at))}"></label>` : `<p class="muted">${five ? "Сброшено" : "Укажи время сброса для окна 5 часов"}</p><label>Разовое, до <input type="datetime-local" name="five_hour_resets" value=""></label>`;
   const weeklyRule = d.weekly_rule || { weekday: 2, time: "04:00" };
-  const fields = `${slider("five_hour", "Окно 5 часов", five, "Израсходовано", fiveReset)}${slider("seven_day", "Неделя", week, "Израсходовано", `<p class="muted">Повторяется каждую неделю</p><div class="grid"><label>День недели<select name="seven_day_weekday">${WEEKDAYS.map((day,i)=>`<option value="${i}"${Number(weeklyRule.weekday)===i?" selected":""}>${day}</option>`).join("")}</select></label><label>Время (Вена)<input type="time" name="seven_day_time" value="${esc(weeklyRule.time)}"></label></div><p class="muted">Следующий сброс: ${esc(at(week?.resets_at))} по Вене</p>` )}`;
+  const g = d.gateway || { cap_usd: 20, stop_pct: 75, spend_usd: null, pct: null };
+  const gUsed = Number.isFinite(g.pct) ? Math.min(100, g.pct) : 0;
+  const gState = g.error ? `<p class="muted">Не удалось прочитать расход${Number.isFinite(g.spend_usd) ? " — показано прежнее число" : ""}: ${esc(g.error)}</p>` : "";
+  const gStamp = g.fetched_at ? `Обновлено ${esc(at(Date.parse(g.fetched_at)))} по Вене` : "Расход ещё не прочитан (воркер читает раз в час)";
+  const gateway = `<section class="limit-window"><h2>Шлюз AI (Cloudflare)</h2><label for="gateway_cap_usd">Потолок за месяц, $</label><input id="gateway_cap_usd" class="limit-cap" type="number" name="gateway_cap_usd" min="1" max="100000" step="1" value="${esc(String(g.cap_usd))}"><label for="gateway-range">Порог остановки, ${esc(String(g.stop_pct))} %</label><div class="limit-track"><progress id="gateway-progress" class="limit-progress" max="100" value="${gUsed}" aria-hidden="true"></progress><input id="gateway-range" class="limit-range" type="range" name="gateway_stop_pct" min="0" max="100" step="1" value="${esc(String(g.stop_pct))}" aria-describedby="gateway-threshold"></div><div class="limit-scale"><span>0 %</span><span id="gateway-threshold">стоп: ${esc(String(g.stop_pct))} %</span><span>100 %</span></div><p><strong>${Number.isFinite(g.spend_usd) ? `шлюз: ${esc(g.spend_usd.toFixed(2))} $ из ${esc(String(g.cap_usd))} $` : `шлюз: нет данных (потолок ${esc(String(g.cap_usd))} $)`}</strong>${Number.isFinite(g.pct) ? ` · ${esc(String(Math.round(g.pct * 10) / 10))} %` : ""}</p><p class="muted">${gStamp}. Оценка Cloudflare по токенам за месяц (UTC), не счёт провайдера; обнуляется ${esc(at(g.resets_at))} по Вене.</p>${gState}</section>`;
+  const fields = `${slider("five_hour", "Окно 5 часов", five, "Израсходовано", fiveReset)}${slider("seven_day", "Неделя", week, "Израсходовано", `<p class="muted">Повторяется каждую неделю</p><div class="grid"><label>День недели<select name="seven_day_weekday">${WEEKDAYS.map((day,i)=>`<option value="${i}"${Number(weeklyRule.weekday)===i?" selected":""}>${day}</option>`).join("")}</select></label><label>Время (Вена)<input type="time" name="seven_day_time" value="${esc(weeklyRule.time)}"></label></div><p class="muted">Следующий сброс: ${esc(at(week?.resets_at))} по Вене</p>` )}${gateway}`;
   const form = `<form method="post" action="/admin/limit" class="card limit-form" data-limit-form><div class="grid">${fields}</div><p><button type="submit">Сохранить</button><span class="muted" data-limit-status aria-live="polite"></span></p></form><script src="/admin/limit.js" defer></script>`;
   const all = `<form method="post" action="/admin/limit" class="card"><input type="hidden" name="only" value="stop_all"><input type="hidden" name="stop_all" value="${d.stop_all ? "0" : "1"}">
     <p><button type="submit"${d.stop_all ? ' class="light"' : ""}>${d.stop_all ? "Включить всех обратно" : "Отключить всех"}</button></p></form>`;
@@ -41,5 +46,7 @@ export function limitInput(f) {
   out.five_hour_resets = f?.get("five_hour_resets") ?? "";
   out.seven_day_weekday = f?.get("seven_day_weekday") ?? "2";
   out.seven_day_time = f?.get("seven_day_time") ?? "04:00";
+  if (f?.has?.("gateway_cap_usd")) out.gateway_cap_usd = f.get("gateway_cap_usd");
+  if (f?.has?.("gateway_stop_pct")) out.gateway_stop_pct = f.get("gateway_stop_pct");
   return out;
 }

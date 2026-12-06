@@ -39,6 +39,7 @@ import { handleMcpCalls } from "./mcpcalls.mjs";
 import { handleTokens } from "./tokens.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { handleLimit } from "./limit.mjs";
+import { refreshGateway } from "./gateway.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
 import { checkConnections } from "./connections.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -1012,6 +1013,8 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       await ensureSchema(env);
+      // раз в час (первый запуск часа): расход Cloudflare AI Gateway за месяц для стопа запусков (gateway.mjs, №454); до обхода — он читает стоп
+      if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 15) await refreshGateway(env).catch(logError("крон: расход шлюза"));
       // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
       await sweep(env).catch(logError("крон: будильник"));
       const at = new Date(event.scheduledTime ?? Date.now());
