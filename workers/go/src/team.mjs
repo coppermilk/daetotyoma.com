@@ -342,7 +342,8 @@ export function ownerTaskViaBoss(actor, owner) {
   return `Задачу Тёме ставит твой руководитель: заметка kind=question с тегами заявка, для-${actor.reports_to} — готовый текст задачи и число-основание`;
 }
 /** Переход статуса: кто может. doing/done/open — исполнитель задачи (или владелец); approved/rejected — тимлид или владелец,
- *  а задачи самого тимлида принимает ceo, владелец или руководитель, который её поставил (note.poster — id автора задачи).
+ *  а задачи самого тимлида принимает ceo, владелец или руководитель, который её поставил (note.poster — id автора задачи);
+ *  задачи ceo — Тёма, а те, что поставил сам Тёма (poster = admin), ceo принимает после сверки сам.
  *  Текст отказа — для ответа 403. */
 export function mayTransition(actor, note, to) {
   if (!actor) return "нужна роль";
@@ -353,6 +354,8 @@ export function mayTransition(actor, note, to) {
   if (note.assignee_kind === "owner" && (actor.kind === "ceo" || actor.kind === "lead")) return null;
   const mine = note.assignee && note.assignee === actor.id;
   if (to === "approved" || to === "rejected") {
+    // исключение (№436, слова Тёмы 01.12): ceo принимает СВОЮ задачу, если её поставил Тёма; чужую от Тёмы-не-Тёмы и любую другую свою — нет
+    if (mine && to === "approved" && actor.kind === "ceo" && note.assignee_kind === "ceo" && note.status === "done" && note.poster === "admin") return null;
     if (mine) return "свою задачу не принимают: это делает начальник"; // никто не принимает сам себя
     if (note.assignee_kind === "ceo") return "задачи ceo принимает только Тёма";
     if (note.assignee_kind === "lead") return actor.kind === "ceo" || (actor.kind === "lead" && note.poster && note.poster === actor.id) ? null : "задачи тимлида принимает ceo, Тёма или руководитель, который её поставил";
