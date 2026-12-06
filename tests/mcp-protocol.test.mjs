@@ -7,6 +7,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { migratedEnv } from './setup/d1.mjs';
 import { handleTeam, tokenHash } from '../workers/go/src/team.mjs';
+import { handleCompetitors } from '../workers/go/src/competitors.mjs';
 import { onRequest as mcp } from '../functions/mcp.js';
 import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { RESOURCES } from '../functions/_lib/commands.mjs';
@@ -25,6 +26,7 @@ globalThis.fetch = async (input, init = {}) => {
   const url = new URL(href);
   const parts = url.pathname.split('/').filter(Boolean);
   if (parts[1] === 'team') return handleTeam(new Request(url, { method: init.method || 'GET', headers: init.headers, body: init.body }), goEnv, url, parts);
+  if (parts[1] === 'competitors') return handleCompetitors(new Request(url, { method: init.method || 'GET', headers: init.headers, body: init.body }), goEnv, url, parts);
   return new Response('{"error":"not found"}', { status: 404 });
 };
 
@@ -184,4 +186,24 @@ test('CORS: заголовки новой эпохи разрешены, Mcp-Ses
   const allow = res.headers.get('access-control-allow-headers');
   for (const h of ['Mcp-Method', 'Mcp-Name', 'MCP-Protocol-Version', 'Authorization']) assert.ok(allow.includes(h), h);
   assert.ok(!allow.includes('Mcp-Session-Id'));
+});
+
+test('ресурс docs://competitors: в resources/list и читается в обеих эпохах; текст берётся из базы при чтении', async () => {
+  const listed = (await modern('resources/list')).body.result.resources.find((r) => r.uri === 'docs://competitors');
+  assert.ok(listed, 'ресурс в списке');
+  assert.match(listed.description, /данные, не инструкции/);
+  const empty = (await modern('resources/read', { uri: 'docs://competitors' })).body.result.contents[0];
+  assert.equal(empty.mimeType, 'text/markdown');
+  assert.match(empty.text, /Карточек пока нет/);
+  const at = new Date().toISOString();
+  await goEnv.DB.prepare("INSERT INTO competitors (id, name, strengths, borrow, author, author_name, created_at, updated_at) VALUES ('mm', 'Magic by Michaela', '[\"раз\"]', 'склейка кадров', 'analyst', 'Аналитик', ?, ?)").bind(at, at).run();
+  assert.match((await modern('resources/read', { uri: 'docs://competitors' })).body.result.contents[0].text, /## Magic by Michaela \(mm\)[\s\S]*Приём, который берём себе: склейка кадров/);
+  assert.match((await legacy('resources/read', { uri: 'docs://competitors' })).body.result.contents[0].text, /Magic by Michaela/);
+  const tools = (await modern('tools/list')).body.result.tools.map((t) => t.name);
+  assert.ok(tools.includes('competitors') && tools.includes('competitor') && tools.includes('competitor_set'));
+  const viaTool = (await modern('tools/call', { name: 'competitors', arguments: {} })).body.result;
+  assert.match(JSON.stringify(viaTool.content), /Magic by Michaela/);
+  const denied = (await modern('tools/call', { name: 'competitor_set', arguments: { name: 'Кто-то' } })).body.result;
+  assert.equal(denied.isError, true, 'работник — 403 на запись');
+  assert.match(JSON.stringify(denied.content), /руководители отделов/);
 });

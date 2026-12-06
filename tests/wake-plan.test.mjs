@@ -50,7 +50,7 @@ test('mayTuneWake: Тёма — у всех агентов; ceo и руково�
   assert.ok(mayTuneWake(owner, dev) && mayTuneWake(owner, ceo) && mayTuneWake(owner, qa));
   assert.ok(!mayTuneWake(owner, owner) && !mayTuneWake(owner, R('mail', 'human')) && !mayTuneWake(owner, { ...dev, state: 'fired' }));
   assert.ok(mayTuneWake(ceo, lead) && mayTuneWake(ceo, orphan), 'ceo — руководителям и ролям прямо под ним');
-  assert.ok(!mayTuneWake(ceo, dev), 'работника руководителя настраивает руководитель, не ceo');
+  assert.ok(mayTuneWake(ceo, dev) && mayTuneWake(ceo, qa), 'права ceo как у Тёмы: любой роли-агенту');
   assert.ok(!mayTuneWake(ceo, ceo), 'себе — нет');
   assert.ok(mayTuneWake(lead, dev));
   assert.ok(!mayTuneWake(other, dev), 'чужой отдел — нет');
