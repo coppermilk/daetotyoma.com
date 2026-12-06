@@ -33,6 +33,9 @@ export const PHASES = [1, 2, 3];
 /** Кто убирает в архив и возвращает из него: руководство — Тёма, ceo и руководители отделов (решение Тёмы 25.11.2026: «вышестоящее
  *  руководство может убирать задачи»; раньше ceo не мог убрать даже заменённую задачу отдела — #107 → #113). Одно правило для воркера go
  *  (проверка перед записью) и для MCP (отказ до воркера). */
+/** Права Тёмы (решение Тёмы 06.12.2026: «права ceo такие же, как у Тёмы»): владелец и действующий ceo. На себя ceo эти права не направляет
+ *  (уволить, поставить на паузу, править бриф и скиллы себе — только Тёма); правки прав ролей («Доступы») пишет только страница под паролем. */
+export const isFull = (a) => !!a && (a.kind === "owner" || (a.kind === "ceo" && a.state === "active"));
 export const ARCHIVE_KINDS = ["owner", "ceo", "lead"];
 export const mayArchive = (kind) => ARCHIVE_KINDS.includes(kind);
 export const ARCHIVE_DENIED = "В архив убирает и возвращает руководство: руководитель отдела, ceo или Тёма";
@@ -90,6 +93,7 @@ export function descendants(roles, id) {
 export function mayTuneWake(actor, target) {
   if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human" || target.mode === "human" || isService(target)) return false;
   if (actor.kind === "owner") return true;
+  if (isFull(actor)) return actor.id !== target.id;
   if ((actor.kind !== "ceo" && actor.kind !== "lead") || actor.state !== "active" || actor.id === target.id) return false;
   return target.kind !== "controller" && target.reports_to === actor.id;
 }

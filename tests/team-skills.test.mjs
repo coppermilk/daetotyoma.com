@@ -63,7 +63,7 @@ test('права: Тёма — любой роли-агенту; ceo — рук�
   assert.ok(mayAssignSkills(owner, t('strateg', 'ceo')) && mayAssignSkills(owner, t('architect', 'controller')));
   assert.ok(mayAssignSkills(ceo, t('site-lead', 'lead')) && mayAssignSkills(ceo, t('analyst', 'worker')) && mayAssignSkills(ceo, t('merch', 'worker', 'planned')));
   assert.ok(!mayAssignSkills(ceo, t('strateg', 'ceo')), 'себе ceo скиллы не назначает');
-  assert.ok(!mayAssignSkills(ceo, t('architect', 'controller')), 'независимую проверку ceo не направляет');
+  assert.ok(mayAssignSkills(ceo, t('architect', 'controller')), 'права ceo как у Тёмы: и независимой проверке');
   assert.ok(!mayAssignSkills({ ...ceo, state: 'paused' }, t('analyst', 'worker')), 'ceo на паузе');
   for (const actor of [t('site-lead', 'lead'), t('analyst', 'worker'), t('architect', 'controller'), null]) assert.ok(!mayAssignSkills(actor, t('analyst', 'worker')));
   for (const target of [t('admin', 'owner'), t('mail', 'human'), t('old', 'worker', 'fired')]) assert.ok(!mayAssignSkills(owner, target));
@@ -77,7 +77,7 @@ test('POST /api/team/<id>/skills: список целиком, кто и ког�
   assert.ok(r.body.role.skills_at);
   assert.deepEqual((await assign('site-lead', [], 'admin')).body.role.skills, [], 'пустой список — снять все');
   assert.equal((await role('site-lead')).skills, '[]');
-  for (const [id, actor] of [['strateg', 'strateg'], ['architect', 'strateg'], ['analyst', 'site-lead'], ['analyst', 'analyst'], ['analyst', '']]) {
+  for (const [id, actor] of [['strateg', 'strateg'], ['analyst', 'site-lead'], ['analyst', 'analyst'], ['analyst', '']]) {
     assert.equal((await assign(id, ['tinkov-management'], actor)).status, 403, `${actor || 'без роли'} → ${id}`);
   }
   assert.equal((await assign('analyst', ['../etc'], 'admin')).status, 400);

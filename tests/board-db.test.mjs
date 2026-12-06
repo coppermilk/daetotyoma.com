@@ -266,9 +266,9 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.equal((await hire(env, { id: 'seo2', name: 'Сеошник' })).status, 409, 'подпись занята (и без учёта регистра кириллицы)');
   assert.match((await hire(env, { id: 'X!', name: 'плохой' })).body.error, /латиница/);
   assert.equal((await hire(env, { id: 'boss', name: 'хозяин', kind: 'owner' })).status, 400);
-  // правила паузы: Тёма — любому, ceo — тимлиду и работникам, контролёру — нет; снимает только Тёма
+  // правила паузы: Тёма и ceo — любой роли, кроме себя
   const owner = await getRole(env, 'admin'), ceo = await getRole(env, 'ceo'), sec = await getRole(env, 'security'), seo = await getRole(env, 'seo');
-  assert.deepEqual([mayPause(owner, seo, 'pause'), mayPause(ceo, seo, 'pause'), mayPause(ceo, sec, 'pause'), mayPause(ceo, seo, 'resume'), mayPause(owner, owner, 'pause')], [true, true, false, false, false]);
+  assert.deepEqual([mayPause(owner, seo, 'pause'), mayPause(ceo, seo, 'pause'), mayPause(ceo, sec, 'pause'), mayPause(ceo, seo, 'resume'), mayPause(owner, owner, 'pause'), mayPause(ceo, ceo, 'pause')], [true, true, true, true, false, false]);
   assert.equal((await setState(env, 'seo', 'pause', { by: 'ceo' })).status, 400, 'пауза без причины');
   const paused = await setState(env, 'seo', 'pause', { by: 'ceo', note: 'два прогона подряд ничего не сдано' });
   assert.deepEqual([paused.body.role.state, paused.body.role.paused_by], ['paused', 'ceo']);
