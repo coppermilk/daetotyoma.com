@@ -101,7 +101,7 @@ test('петли и расходы: кого ждут — сам на лету �
   assert.match(over.body.reason, /в час/);
   assert.equal((await ask('analyst', 'analyst', 'себе')).status, 400);
   assert.match((await ask('analyst', 'admin', 'Тёме')).body.error || '', /Тёму не будят|нет в команде/);
-  assert.match((await ask('analyst', 'smm', 'на паузе')).body.error, /не будится/);
+  { const r = await ask('analyst', 'smm', 'на паузе'); assert.equal(r.status, 422); assert.match(r.body.error, /роль smm на паузе — пиши её руководителю strateg/); }
   assert.match((await ask('analyst', 'nobody', 'кто ты')).body.error, /нет в команде/);
   assert.equal((await ask('', 'analyst', 'без роли')).status, 403);
 });
