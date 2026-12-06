@@ -12,6 +12,9 @@ export const POST_LINKS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS link_check (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL, result TEXT NOT NULL)",
 ];
 
+/** Сколько адресов постов разбирается одновременно (каждый — 2–3 коротких запроса к базе). */
+export const RESOLVE_AT_ONCE = 20;
+
 /** Метка размещения «ссылка стоит в посте канала» — та же, что ставят руками (?s=tg-post у tg-collabs). */
 export const POST_LABEL = "tg-post";
 
@@ -53,11 +56,18 @@ export async function syncPostLinks(env, resolve, o = {}) {
   } catch { feed = null; }
   if (!Array.isArray(feed?.posts)) return { feed: false, feed_at: null, posts: 0, post_links: 0, missing: [] };
   const found = new Map(), missing = [];
-  for (const [href, post] of postHrefs(feed)) {
-    const slug = await resolve(href);
-    if (slug === undefined) continue;
-    if (slug === null) missing.push({ post, href });
-    else if ((found.get(slug) ?? 0) < post) found.set(slug, post);
+  // Адреса разбираются пачками: по одному — 2–3 запроса к базе на адрес подряд, на сотне адресов POST /api/sync не укладывался
+  // в 25 секунд ожидания сайта (02.12.2026, сразу после выпуска). Порядок итога — как в фиде.
+  const hrefs = [...postHrefs(feed)];
+  for (let i = 0; i < hrefs.length; i += RESOLVE_AT_ONCE) {
+    const batch = hrefs.slice(i, i + RESOLVE_AT_ONCE);
+    const slugs = await Promise.all(batch.map(([href]) => resolve(href)));
+    batch.forEach(([href, post], k) => {
+      const slug = slugs[k];
+      if (slug === undefined) return;
+      if (slug === null) missing.push({ post, href });
+      else if ((found.get(slug) ?? 0) < post) found.set(slug, post);
+    });
   }
   const stmts = [...found].map(([slug, post]) => env.DB.prepare("INSERT INTO post_links (slug, post, seen_at) VALUES (?1, ?2, ?3) ON CONFLICT (slug) DO UPDATE SET post = ?2, seen_at = ?3").bind(slug, post, at));
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));

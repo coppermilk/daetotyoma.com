@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { linksUpkeep } from '../workers/go/src/index.mjs';
-import { postPlacement, postHrefs, checkLine, POST_LABEL } from '../workers/go/src/postlinks.mjs';
+import { postPlacement, postHrefs, checkLine, syncPostLinks, POST_LABEL, RESOLVE_AT_ONCE } from '../workers/go/src/postlinks.mjs';
 import { linkMatches } from '../shared/linksearch.mjs';
 import { command } from '../functions/_lib/commands.mjs';
 import { migratedEnv } from './setup/d1.mjs';
@@ -206,4 +206,18 @@ test('команда link: имя — как раньше, адрес из по�
   assert.equal(command('links').summary(list.data), `Ссылок: 1. ${check.line}`);
   assert.equal(command('links').summary({ total: 0, check: null }), 'Ссылок: 0. Сверки ссылок ещё не было');
   assert.ok(command('sync_links').summary({ videos: 1, created: 0, updated: 0, feeds: {}, check }).endsWith(check.line));
+});
+
+test('адреса постов разбираются пачками, а не по одному: итог тот же, порядок — как в фиде', async () => {
+  const n = RESOLVE_AT_ONCE * 2 + 5;
+  const feed = { fetched_at: 'x', posts: Array.from({ length: n }, (_, i) => ({ id: i + 1, links: [{ href: `https://a.daetotyoma.com/${i}`, short: true }] })) };
+  let running = 0, peak = 0;
+  const resolve = async (href) => { running++; peak = Math.max(peak, running); await new Promise((r) => setTimeout(r, 1)); running--; const i = Number(href.split('/').pop()); return i % 10 === 0 ? null : i % 10 === 1 ? undefined : `s${i}`; };
+  const written = [];
+  const env = { DB: { prepare: () => ({ bind: (...a) => a }), batch: async (list) => { written.push(...list); } } };
+  const r = await syncPostLinks(env, resolve, { fetchFn: async () => new Response(JSON.stringify(feed)) });
+  assert.equal(peak, RESOLVE_AT_ONCE, 'одновременно — ровно пачка');
+  assert.deepEqual(r.missing.map((m) => m.post), [1, 11, 21, 31, 41]);
+  assert.equal(written.length, n - 5 - 5);
+  assert.equal(r.post_links, n - 5, 'страницы сайта (undefined) в счёт не идут');
 });

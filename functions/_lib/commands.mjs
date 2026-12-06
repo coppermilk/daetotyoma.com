@@ -9,7 +9,7 @@ import { FEED_NETWORKS } from "../../shared/networks.mjs";
 import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS, promptCheck, rulesHash, transportOf } from "./team.mjs";
-import { RIGHTS, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../shared/org.mjs";
+import { RIGHTS, isFull, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../shared/org.mjs";
 import { wakeRows } from "./wake.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
@@ -217,7 +217,7 @@ async function catchupRun(ctx, input = {}) {
   const no = roleOk(ctx); if (no) return no;
   const want = text(input.role).toLowerCase() || ctx.role.id;
   const own = want === ctx.role.id;
-  if (!own && ctx.role.kind !== "owner") return fail("catchup другой роли смотрит только Тёма: роль получает своё (без role)");
+  if (!own && !isFull(ctx.role)) return fail("catchup другой роли смотрит только Тёма: роль получает своё (без role)");
   const r = await ctx.callGo(`/api/board/catchup?role=${encodeURIComponent(want)}${own && ctx.role.kind !== "owner" ? "&mark=1" : ""}`);
   if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/board/catchup: дождитесь деплоя воркера");
   const res = fromGo(r);
@@ -787,7 +787,7 @@ export const COMMANDS = [
     description: "Только Тёма: ручное решение по склейке роликов разных сетей в один скетч (раньше — правка файла data/merge_overrides.json руками). action: merge — считать копии одним скетчем, split — никогда не клеить их друг с другом, remove — убрать такое же решение, принятое раньше; kind (для remove) — merge или split. names — коды коротких ссылок копий (n7su53s; поле links команды video, часть после «/»), не меньше двух. Решения хранятся на сайте (KV), их отдаёт открытый /merge-overrides.json, сборка складывает их с файлом репозитория; правки главнее эвристик. Применяются при следующей сборке сайта.",
     input: { type: "object", required: ["action", "names"], properties: { action: { type: "string", enum: ["merge", "split", "remove"] }, kind: { type: "string", enum: ["merge", "split"], description: "Для remove: какое решение убрать" }, names: { type: "array", items: { type: "string" }, description: "Коды коротких ссылок копий, не меньше двух" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Склейку роликов правит только Тёма");
+      if (!isFull(ctx.role)) return fail("Склейку роликов правит только Тёма");
       const kv = ctx.env?.ADMIN_KV;
       if (!kv) return fail("У сайта нет привязки KV ADMIN_KV: решение негде сохранить");
       const names = cleanNames(input.names);
@@ -1057,7 +1057,7 @@ export const COMMANDS = [
     description: "Сколько токенов тратят сессии Claude Code (только Тёма; агентам команда не видна). За days дней (1, 7, 30, 90; по умолчанию 7; день — UTC): total, actors (по ролям), models (по моделям), daily (по дням), top_sessions (самые дорогие). В каждой группе: sessions, turns, input, output, cache_read, cache_create, usd — оценка по прайсу API (подписка токены в доллары не переводит, это способ сравнить), partial — у какой-то модели цены нет, ctx_max и ctx_avg — самый длинный и средний контекст хода (вход + кэш): чем длиннее контекст, тем дороже каждый ход. Данные приходят от хука Stop (scripts/usage-hook.mjs) из сессий репозитория; сессии без хука сюда не попадают.",
     input: { type: "object", properties: { days: { type: "integer", enum: [1, 7, 30, 90], default: 7, description: "Период в днях" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Токены сессий смотрит только Тёма");
+      if (!isFull(ctx.role)) return fail("Токены сессий смотрит только Тёма");
       const days = [1, 7, 30, 90].includes(Number(input.days)) ? Number(input.days) : 7;
       const r = await ctx.callGo(`/api/tokens?days=${days}`);
       if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/tokens: дождитесь деплоя воркера");
@@ -1072,7 +1072,7 @@ export const COMMANDS = [
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx); if (no) return no;
       const want = text(input.role).toLowerCase() || ctx.role.id;
-      if (want !== ctx.role.id && ctx.role.kind !== "owner") return fail("Запуски другой роли смотрит только Тёма: роль получает свои (без role)");
+      if (want !== ctx.role.id && !isFull(ctx.role)) return fail("Запуски другой роли смотрит только Тёма: роль получает свои (без role)");
       const r = await ctx.callGo(`/api/wake/runs?role=${encodeURIComponent(want)}`);
       if (r.status === 405 || (r.status === 404 && r.data?.error === "not found")) return fail("Воркер go ещё не знает /api/wake/runs: дождитесь деплоя воркера");
       return fromGo(r);
@@ -1141,7 +1141,7 @@ export const COMMANDS = [
     description: "Создать роль (только Тёма): id (латиница), название name (так подписывается на доске), кому подчиняется reports_to (по умолчанию по правилу: руководитель отдела, без него ceo; Тёме подчиняется только ceo, руководитель у отдела один и подчиняется только ceo), отдел dept (id из team → departments; пусто — без отдела), фаза phase 1–3, кто делает mode (agent | human | mixed); нанятая роль сразу «работает». Зона, метрика и расписание роли — в её брифе (team_brief), инструкция рутины у всех ролей одна. Права — без ярлыков: leads=true — руководитель отдела (один на отдел): ставит задачи ролям отдела и принимает их работу; controls=true — независимая проверка, задач от ceo и руководителей не берёт; service=true — служебная учётка без ИИ (бот, скрипт): токен есть, читает доску и пишет только question, report или note, задач, очереди, будильника и брифа нет; иначе — делает работу в своей зоне; человек (mode=human) — без токена. planned=true — пока в план: без токена, нанять позже (team_state activate). Агенту токен возвращается один раз.",
     input: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string", default: "admin" }, dept: { type: "string", description: "id отдела из team → departments; пусто — без отдела" }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"], default: "agent" }, leads: { type: "boolean", default: false }, controls: { type: "boolean", default: false }, service: { type: "boolean", default: false }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "service", "human"], description: "Явные права вместо leads/controls/service (для схемы)" }, planned: { type: "boolean", default: false } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Добавляет роли только Тёма");
+      if (!isFull(ctx.role)) return fail("Добавляет роли только Тёма");
       const r = await ctx.callGo("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, by: ctx.role.name }) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
@@ -1152,7 +1152,7 @@ export const COMMANDS = [
     description: "Отделы штата живут в базе (только Тёма): action=add — новый отдел (id латиницей, name, note); update — переименовать, пояснение, порядок sort; remove — убрать пустой отдел (с ролями — 409: сначала перевести их). Список отделов — в ответе team (departments).",
     input: { type: "object", required: ["action"], properties: { action: { type: "string", enum: ["add", "update", "remove"] }, id: { type: "string" }, name: { type: "string" }, note: { type: "string" }, sort: { type: "integer" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Отделы меняет только Тёма");
+      if (!isFull(ctx.role)) return fail("Отделы меняет только Тёма");
       const id = String(input.id || "").trim().toLowerCase();
       if (input.action !== "add" && !/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id отдела — латиница");
       const r = input.action === "add" ? await ctx.callGo("/api/team/depts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, name: input.name, note: input.note, sort: input.sort }) })
@@ -1196,7 +1196,7 @@ export const COMMANDS = [
       stop_all: { type: "boolean", description: "отключить всех до снятия" },
     } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Стоп запусков ставит только Тёма");
+      if (!isFull(ctx.role)) return fail("Стоп запусков ставит только Тёма");
       const keys = ["five_hour", "five_hour_stop_pct", "five_hour_resets", "seven_day", "seven_day_stop_pct", "seven_day_weekday", "seven_day_time", "stop_all"];
       const body = Object.fromEntries(keys.filter((k) => input[k] !== undefined).map((k) => [k, k === "five_hour_resets" ? viennaIso(input[k]) : input[k]]));
       const r = Object.keys(body).length
@@ -1212,7 +1212,7 @@ export const COMMANDS = [
     description: "Поправить карточку роли (только Тёма): название name, кому подчиняется reports_to (нанятая роль, не человек; круга не бывает), отдел dept, фаза phase, кто делает mode, права leads/controls/service (или явный kind), адрес запланированной задачи роли routine (id trig_… или ссылка на неё; пустая строка — вернуть стартовый адрес из репозитория). Зона, метрика и расписание — в брифе роли (team_brief).",
     input: { type: "object", required: ["id"], properties: { id: { type: "string" }, name: { type: "string" }, reports_to: { type: "string" }, dept: { type: "string", description: "id отдела из team → departments; пусто — без отдела" }, phase: { type: "integer", enum: [1, 2, 3] }, mode: { type: "string", enum: ["agent", "human", "mixed"] }, leads: { type: "boolean" }, controls: { type: "boolean" }, service: { type: "boolean" }, kind: { type: "string", enum: ["worker", "lead", "ceo", "controller", "service", "human"] }, routine: { type: "string", description: "адрес рутины роли: trig_… или ссылка claude.ai/code/routines/trig_…; пусто — стартовый" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Карточку роли меняет только Тёма");
+      if (!isFull(ctx.role)) return fail("Карточку роли меняет только Тёма");
       const id = String(input.id || "").trim().toLowerCase();
       const r = await ctx.callGo(`/api/team/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
@@ -1228,7 +1228,7 @@ export const COMMANDS = [
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!r.ok) return fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
-      return ok({ role: id, brief: r.data.brief, ...(ctx.role.kind === "owner" ? { history: r.data.history || [] } : {}) });
+      return ok({ role: id, brief: r.data.brief, ...(isFull(ctx.role) ? { history: r.data.history || [] } : {}) });
     },
     summary: (d) => (d.brief?.text ? `бриф ${d.role}: ${[...d.brief.text].length} знаков, ${d.brief.by || "—"}, ${d.brief.at || "—"}` : `у ${d.role} брифа нет`),
   },
@@ -1237,7 +1237,7 @@ export const COMMANDS = [
     description: "Записать бриф роли целиком (только Тёма): зона, метрика, расписание словами, как применять доктрину, особые правила. Прежняя версия уходит в историю (role_brief → history, последние 20); пустой текст снимает бриф. Роль увидит новый текст в следующем catchup. Общие правила для всех ролей — в инструкции рутины и регламенте, не в брифе.",
     input: { type: "object", required: ["id", "text"], properties: { id: { type: "string", description: "id роли" }, text: { type: "string", description: "бриф целиком, до 12 000 знаков; пусто — снять" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Бриф роли правит только Тёма; предложить правку — задачей Тёме с готовым текстом");
+      if (!isFull(ctx.role)) return fail("Бриф роли правит только Тёма; предложить правку — задачей Тёме с готовым текстом");
       const id = text(input.id).toLowerCase();
       if (!id) return fail("id — роль, чей бриф записать");
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: String(input.text ?? ""), ...actorBody(ctx) }) });
@@ -1311,7 +1311,7 @@ export const COMMANDS = [
     description: "Только Тёма: настоящий ручной запуск запланированной задачи роли (одна сессия в Claude Code — это расход; тихие часы и паузы между запусками не действуют). Нанятая роль с адресом и токеном запуска → state sent и http 200; иначе state skipped или failed, а в detail сказано, чего не хватает (нет токена, роль не нанята, платформа ответила отказом).",
     input: { type: "object", required: ["id"], properties: { id: { type: "string", description: "id роли" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Проверяет пуск только Тёма");
+      if (!isFull(ctx.role)) return fail("Проверяет пуск только Тёма");
       const id = String(input.id || "").trim().toLowerCase();
       if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id роли — латиница");
       const r = await ctx.callGo(`/api/wake/${id}`, { method: "POST", timeoutMs: 15_000 });
@@ -1325,7 +1325,7 @@ export const COMMANDS = [
     description: "Только Тёма. Приложения, вошедшие в MCP через OAuth (claude.ai, Claude Desktop, Claude Code и др.): id подключения, имя приложения (со слов приложения), хост, куда вернулся вход (redirect_host), от чьего имени (principal: admin — Тёма-владелец, иначе id роли; principal_name), когда подключено, последний вход, до какого числа живёт refresh (refresh_expires), revoked_at и live. Живые сверху; отозванные видны 30 дней. Отключить — oauth_revoke. Без principal — все подключения.",
     input: { type: "object", properties: { principal: { type: "string", description: "admin — подключения владельца, иначе id роли; пусто — все" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Подключения OAuth смотрит только Тёма");
+      if (!isFull(ctx.role)) return fail("Подключения OAuth смотрит только Тёма");
       const who = String(input.principal || "").trim().toLowerCase();
       if (who && !/^[a-z][a-z0-9_-]{1,31}$/.test(who)) return fail("principal — admin или id роли");
       const r = await ctx.callGo(`/api/oauth/grants${who ? `?principal=${encodeURIComponent(who)}` : ""}`);
@@ -1338,7 +1338,7 @@ export const COMMANDS = [
     description: "Только Тёма: отключить подключение OAuth по id (из oauth_grants) — его access- и refresh-токены сразу перестают действовать (MCP узнаёт об этом в течение минуты), приложению придётся войти заново паролем админки. Токены ролей не трогает.",
     input: { type: "object", required: ["id"], properties: { id: { type: "string", description: "id подключения из oauth_grants" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Отключает подключения только Тёма");
+      if (!isFull(ctx.role)) return fail("Отключает подключения только Тёма");
       const id = String(input.id || "").trim();
       if (!/^g_[A-Za-z0-9_-]{6,20}$/.test(id)) return fail("id подключения — из oauth_grants (g_…)");
       const r = await ctx.callGo(`/api/oauth/grants/${id}/revoke`, { method: "POST" });
@@ -1363,7 +1363,7 @@ export const COMMANDS = [
     description: "Только Тёма: показать или скрыть страницу сайта (path — из site_pages, show — true показать, false скрыть). Скрытая отдаёт 404 и пропадает из меню и sitemap без пересборки, до всех доходит за минуту; ссылки на неё внутри текстов других страниц остаются.",
     input: { type: "object", required: ["path", "show"], properties: { path: { type: "string", description: "Путь страницы, например /donate/" }, show: { type: "boolean", description: "true — показывать, false — скрыть" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Страницы сайта показывает и скрывает только Тёма");
+      if (!isFull(ctx.role)) return fail("Страницы сайта показывает и скрывает только Тёма");
       const kv = ctx.env?.ADMIN_KV;
       if (!kv) return fail("У сайта нет привязки KV ADMIN_KV — скрывать некуда (docs/DEPLOY.md)");
       const path = pagePath(input.path);
@@ -1381,7 +1381,7 @@ export const COMMANDS = [
     description: "Только Тёма: поставить ролик с Google Диска в очередь автопостинга — воркер social копирует файл в хранилище R2 по токену Google с правом drive.file (его даёт выбор файла на странице «Публикации» → «Очередь»; токен не сохраняется). file_id — id файла Диска, networks — сети (youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat), at — время публикации (ISO), caption — подпись. Этап 1: в сети ещё не публикует.",
     input: { type: "object", required: ["file_id", "access_token", "networks", "at"], properties: { file_id: { type: "string", description: "id файла Google Диска" }, access_token: { type: "string", description: "Токен Google с правом drive.file из выбора файла" }, networks: { type: "array", items: { type: "string" }, description: "Сети: youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat" }, at: { type: "string", description: "Время публикации, ISO 8601 с часовым поясом" }, caption: { type: "string", description: "Подпись, до 2200 знаков" }, captions: { type: "object", description: "Своя подпись для сети (необязательно): { сеть: текст } — вместо общей, обрезается по пределу сети", additionalProperties: { type: "string" } } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Ставить ролики в автопостинг может только Тёма");
+      if (!isFull(ctx.role)) return fail("Ставить ролики в автопостинг может только Тёма");
       const r = await ctx.callSocial("/autopost/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_id: input.file_id, access_token: input.access_token, networks: input.networks, at: input.at, caption: input.caption, captions: input.captions }), timeoutMs: 120_000 });
       return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
     },
@@ -1392,7 +1392,7 @@ export const COMMANDS = [
     description: "Только Тёма: отменить запись очереди автопостинга (id из autopost_queue); копия файла в хранилище удаляется, запись остаётся со статусом cancelled.",
     input: { type: "object", required: ["id"], properties: { id: { type: "string", description: "id записи из autopost_queue" } } },
     run: async (ctx, { id } = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Убирать ролики из автопостинга может только Тёма");
+      if (!isFull(ctx.role)) return fail("Убирать ролики из автопостинга может только Тёма");
       if (!/^[a-z0-9-]{1,40}$/.test(String(id ?? ""))) return fail("Нужен id записи из autopost_queue");
       const r = await ctx.callSocial("/autopost/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
       return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
@@ -1404,7 +1404,7 @@ export const COMMANDS = [
     description: "Только Тёма: проверить папку видеобиблиотеки Google Диска сейчас, не дожидаясь проверки раз в час, — новые видео копируются в хранилище и встают в очередь автопостинга на ближайшие слоты (подпись — имя файла как есть). Ответ: check (found — сколько новых файлов, added — имена) и очередь, как у autopost_queue.",
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      if (ctx.role?.kind !== "owner") return fail("Проверять Диск по кнопке может только Тёма; сама проверка идёт раз в час");
+      if (!isFull(ctx.role)) return fail("Проверять Диск по кнопке может только Тёма; сама проверка идёт раз в час");
       const r = await ctx.callSocial("/autopost/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", timeoutMs: 120_000 });
       return r.ok && r.data?.check ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
     },
@@ -1415,7 +1415,7 @@ export const COMMANDS = [
     description: "Только Тёма: папка Google Диска, из которой ролики сами встают в очередь автопостинга, расписание слотов и сети. folder — ссылка на папку или её id (пусто — подхват выключен; новая папка — в очередь идут только файлы, появившиеся после сохранения), days — дни недели (0 — вс … 6 — сб), from и to — окно слота по Вене (ЧЧ:ММ), networks — сети для роликов с Диска. Очередь пересчитывается сразу.",
     input: { type: "object", required: ["days", "from", "to", "networks"], properties: { folder: { type: "string", description: "Ссылка на папку Google Диска или её id; пусто — выключить подхват" }, days: { type: "array", items: { type: "integer" }, description: "Дни недели: 0 — вс, 1 — пн … 6 — сб" }, from: { type: "string", description: "Начало слота по Вене, ЧЧ:ММ" }, to: { type: "string", description: "Конец слота по Вене, ЧЧ:ММ" }, networks: { type: "array", items: { type: "string" }, description: "Сети: youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat" } } },
     run: async (ctx, input = {}) => {
-      if (ctx.role?.kind !== "owner") return fail("Менять настройки автопостинга может только Тёма");
+      if (!isFull(ctx.role)) return fail("Менять настройки автопостинга может только Тёма");
       const r = await ctx.callSocial("/autopost/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder: input.folder, days: input.days, from: input.from, to: input.to, networks: input.networks }) });
       return r.ok && r.data?.schedule ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
     },
