@@ -18,7 +18,11 @@ export const mln = (n) => {
 /** Оценка по прайсу API; «+» — у какой-то модели цены нет, сумма неполная. */
 export const usd = (n, partial = false) => `≈ $${(Number(n) || 0).toFixed(2).replace(".", ",")}${partial ? "+" : ""}`;
 
-const group = (rows, label, nameOf = (k) => `<code>${esc(k)}</code>`) => `<div class="scroll wide" tabindex="0"><table class="share"><thead><tr><th scope="col">${esc(label)}</th><th scope="col" class="num m-hide">сессий</th><th scope="col" class="num">ходов</th><th scope="col" class="num">контекст на ход</th><th scope="col" class="num m-hide">выход</th><th scope="col" class="num">оценка</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${nameOf(r.key)}</td><td class="num m-hide">${fmtN(r.sessions)}</td><td class="num">${fmtN(r.turns)}</td><td class="num">${mln(r.ctx_avg)}</td><td class="num m-hide">${mln(r.output)}</td><td class="num">${usd(r.usd, r.partial)}</td></tr>`).join("")}</tbody></table></div>`;
+const group = (rows, label, nameOf = (k) => `<code>${esc(k)}</code>`, extra = "") => `<div class="scroll wide" tabindex="0"><table class="share"><thead><tr><th scope="col">${esc(label)}</th><th scope="col" class="num m-hide">сессий</th><th scope="col" class="num">ходов</th><th scope="col" class="num">контекст на ход</th><th scope="col" class="num m-hide">выход</th><th scope="col" class="num">оценка</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${nameOf(r.key)}</td><td class="num m-hide">${fmtN(r.sessions)}</td><td class="num">${fmtN(r.turns)}</td><td class="num">${mln(r.ctx_avg)}</td><td class="num m-hide">${mln(r.output)}</td><td class="num">${usd(r.usd, r.partial)}</td></tr>`).join("")}${extra}</tbody></table></div>`;
+
+/** Строки «нет данных» для работающих ролей, которые не прислали ни одной сессии: числа им не выдумываем. */
+const noData = (d) => (Array.isArray(d.no_data) ? d.no_data.map((r) => ({ key: r.id, name: r.name })) : []);
+const noDataRows = (rows) => rows.map((r) => `<tr><td><code>${esc(r.key)}</code></td><td class="num m-hide">—</td><td class="num muted" colspan="4">нет данных</td></tr>`).join("");
 
 export function tokensPage({ d, days = 7, error = "" }) {
   const current = href("system.tokens");
@@ -30,7 +34,9 @@ export function tokensPage({ d, days = 7, error = "" }) {
   if (!d) return page("Токены сессий", `${head}${alertBox("bad", "Токены не получены", esc(error || "нет ответа"), `<a class="btn ghost" href="${href("system.tokens")}?days=${days}">Повторить</a>`)}`, { current });
   const nav = periods(href("system.tokens"), d.days, "", TOKEN_DAYS);
   if (!d.total.sessions) {
-    return page("Токены сессий", `${head}${nav}${empty("За этот период сессий нет", "Данные приходят от хука Stop после первого хода роли. Если рутины уже работали, а таблица пуста, хук не запустился или сайт не узнал роль по токену: это видно по первой же сессии роли.")}`, { current });
+    const none = noData(d);
+    const list = none.length ? `<section class="card" aria-label="Нет данных"><h2>Нет данных</h2><div class="scroll wide" tabindex="0"><table class="share"><thead><tr><th scope="col">роль</th><th scope="col" class="num">токены</th></tr></thead><tbody>${none.map((r) => `<tr><td><code>${esc(r.key)}</code></td><td class="num muted">нет данных</td></tr>`).join("")}</tbody></table></div></section>` : "";
+    return page("Токены сессий", `${head}${nav}${empty("За этот период сессий нет", "Данные приходят от хука Stop после первого хода роли. Если рутины уже работали, а таблица пуста, хук не запустился или сайт не узнал роль по токену: это видно по первой же сессии роли.")}${list}`, { current });
   }
   const t = d.total;
   const kpis = `<div class="grid">${kpi(fmtN(t.sessions), `сессий за ${d.days === 1 ? "сегодня" : `${d.days} дн.`}`)}${kpi(fmtN(t.turns), "ходов модели")}${kpi(usd(t.usd, t.partial), "оценка по прайсу API")}${kpi(mln(t.ctx_avg), "средний контекст на ход", `самый длинный — ${mln(t.ctx_max)}`)}</div>`;
@@ -40,7 +46,7 @@ export function tokensPage({ d, days = 7, error = "" }) {
   const daily = d.daily.length > 1 ? `<section class="card" aria-label="Ходы по дням"><h2>Ходы по дням</h2>${bars(d.daily.map((r) => ({ ...r, n: r.turns })), (r) => dm(r.key), 760, 31, (r) => `${dm(r.key)}: ходов ${fmtN(r.turns)}, ${usd(r.usd, r.partial)}`, "ходов модели по дням")}</section>` : "";
   const note = d.truncated ? alertBox("warn", "Показана часть сессий", "Сессий за период больше предела выборки: сумма неполная, выберите период короче.") : "";
   return page("Токены сессий", `${head}${nav}${note}${kpis}
-<section class="card" aria-label="По ролям"><h2>По ролям</h2>${group(d.actors, "роль")}</section>
+<section class="card" aria-label="По ролям"><h2>По ролям</h2>${group(d.actors, "роль", undefined, noDataRows(noData(d)))}</section>
 <section class="card" aria-label="По моделям"><h2>По моделям</h2>${group(d.models, "модель")}</section>${daily}
 <section class="card" aria-label="Самые дорогие сессии"><h2>Самые дорогие сессии</h2><p class="muted">Контекст — самый длинный ход сессии: вход плюс кэш. Чем он длиннее, тем дороже каждый следующий ход.</p>${sessions}</section>`, { current });
 }
