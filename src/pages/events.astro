@@ -2,8 +2,9 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
+import Cta from '../components/Cta.astro';
 
-// Страница — только три ролика (слова Тёмы 06.12.2026). Файлы свои (public/video/), подписи — названия событий и слова из ролика.
+// Страница — три ролика и призыв (слова Тёмы 06.12.2026). Файлы свои (public/video/), подписи — названия событий и слова из ролика.
 const clips = [
   { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»: что говорят после показа', caption: 'Премьера «Yeah, It’s Inosuke»' },
   { file: 'events-rieu', title: 'Тёма на концерте Андре Рьё', caption: 'Харизматичный зритель на концерте Андре Рьё' },
@@ -24,11 +25,15 @@ const clips = [
       </figure>
     ))}
   </section>
+
+  <Cta title="Позовите меня на событие!" href="/contact/" label="Пригласить">
+    Показы, фестивали, встречи со зрителями — приду в образе, сниму и покажу своей аудитории.
+  </Cta>
 </BaseLayout>
 
 <style>
   /* Три ролика крупно, один под другим */
-  .clips { display: flex; flex-direction: column; gap: 56px; margin: 24px 0 80px; }
+  .clips { display: flex; flex-direction: column; gap: 56px; margin: 24px 0 64px; }
   .clips figure { margin: 0; min-width: 0; }
   .clips figcaption {
     padding: 12px 8px 0;
