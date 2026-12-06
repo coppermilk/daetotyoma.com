@@ -76,7 +76,7 @@ export function versionsPage({ v, msg, error = "" }) {
     return `<div class="card"><h2 class="first">${esc(p.name)} <span class="${cls}">· ${esc(label)}</span></h2>
 <p><b>${commitLink(p, p.commit)}</b>${p.deployed_at ? ` <span class="muted">· ${when(p.deployed_at)}</span>` : ""} <span class="muted">· ${esc(p.where || "")}${p.deploy ? ` · ${esc(p.deploy)}` : ""}</span></p>
 <p class="${cls}">${esc(p.note)}</p>${live}${deploy}${last}
-${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : p.relay ? `<div class="muted">не деплоится — с main не сверяется</div>` : p.repo ? `<div class="muted">main на GitHub не прочитан (приватный репозиторий без секрета GITHUB_TOKEN или лимит запросов) — отставание не проверяется</div>` : ""}
+${p.upstream?.sha ? `<div class="muted">в main на GitHub: ${commitLink(p, p.upstream.sha)}${p.upstream.date ? ` от ${when(p.upstream.date)}` : ""}</div>` : p.relay ? `<div class="muted">не деплоится — с main не сверяется</div>` : p.repo ? `<div class="muted">main на GitHub не прочитан (приватный репозиторий: у токена GitHub воркера go нет права Contents: Read, или лимит запросов) — отставание не проверяется</div>` : ""}
 <p class="muted"><a href="/admin/system/versions/${esc(p.id)}/">История ${ARROW}</a></p></div>`;
   }).join("");
   const key = keyNote(v) ? `<p class="msg down">${esc(keyNote(v))}</p>` : "";

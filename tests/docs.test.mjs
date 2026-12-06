@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { RESOURCES, COMMANDS, PROMPTS } from '../functions/_lib/commands.mjs';
+import { RESOURCES, LIVE_RESOURCES, COMMANDS, PROMPTS } from '../functions/_lib/commands.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => fs.readFileSync(new URL(p, root), 'utf8');
@@ -27,7 +27,7 @@ test('каждый ресурс MCP — существующий markdown с з�
 // 24.11.2026: регламент лежал под адресом по схеме docs://<ключ>, а промпты ролей, подсказки и документы звали team://rules — агенты получали
 // «Нет ресурса team://rules» и работали без регламента. Каждый адрес ресурса, названный в коде и документах, должен быть в RESOURCES.
 test('каждый адрес ресурса MCP, который называют код, промпты и документы, есть в RESOURCES', () => {
-  const uris = new Set(RESOURCES.map((r) => r.uri));
+  const uris = new Set([...RESOURCES, ...LIVE_RESOURCES].map((r) => r.uri)); // LIVE_RESOURCES — ресурсы из базы (docs://competitors), без файла
   const walk = (dir) => fs.readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(`${dir}${e.name}/`)) : /\.(mjs|js|ts|astro|md)$/.test(e.name) ? [`${dir}${e.name}`] : []);
   const files = [...['functions/', 'shared/', 'src/', 'docs/', 'scripts/', 'workers/go/src/', 'workers/social/src/'].flatMap(walk),

@@ -16,6 +16,7 @@ import { titleOf } from "./kanban.mjs";
 import { taskNo } from "./board.mjs";
 import { viennaMs, viennaDay } from "./publish.mjs";
 import { buildTree, bossOptions, hired, MODE_NAMES, RIGHTS } from "../../shared/org.mjs";
+import { agentForRole, modelOptions } from "../../shared/agent-registry.mjs";
 import { EVENT_NAMES, routineFor, routinePage, envName, TOKENS_VAR } from "../../shared/wake.mjs";
 
 export const ROLE_TABS = [["now", "Сейчас"], ["instructions", "Инструкции"], ["launch", "Запуск и доступ"], ["org", "Отдел и права"]];
@@ -141,30 +142,36 @@ ${hist.length ? `<details class="og-bh"><summary>Прежние версии (${
 }
 
 const LAMPS = [["address", "Адрес рутины задан"], ["token", "Токен запуска на месте"], ["fire", "Пуск проходит"], ["mcp", "Роль входит на сайт"]];
+const ACTIONS_LAMPS = { address: "Запуск через workflow agent", token: "Токен GitHub на месте (GITHUB_TOKEN воркера go)", fire: "Пуск проходит", mcp: "Агент входит на сайт" };
 function launchTab({ r, wake, oauth, base, now }) {
   const row = wake?.row || null;
   const trig = routineFor({ id: r.id, routine: r.routine || null }).trig, routineUrl = row?.routine_url || (trig ? routinePage(trig) : null);
   const openRoutine = routineUrl ? `<a class="btn ghost" href="${esc(routineUrl)}" target="_blank" rel="noopener noreferrer">Открыть рутину ${ARROW}</a>` : "";
   const lampNote = (k) => (k === "fire" && row.fire?.at ? ` · ${when(row.fire.at, DMHM)}${row.lamps.fire === "bad" ? ` · отказ HTTP ${row.fire?.http ?? "—"}` : ""}` : k === "mcp" && row.seen_at ? ` · ${when(row.seen_at, DMHM)}` : "");
   const check4 = row
-    ? `<div class="rp-status">${row.ready ? st("Подключена", "ok") : st("Не подключена", r.state === "paused" ? "warn" : "bad")}<span>${esc(row.ready ? "Запуск проходит, роль входит на сайт." : row.next.replace(/секрет \S+ воркера go/g, "файл токенов").replace(/\(секрет [^)]+\)/g, ""))}</span></div><ul class="rp-check">${LAMPS.map(([k, label]) => { const v = row.lamps[k]; return `<li class="${v === "ok" ? "ok" : v === "unknown" ? "unk" : "no"}"><span aria-hidden="true">${v === "ok" ? "✓" : v === "unknown" ? "?" : "✗"}</span> ${label}<span class="muted">${v === "ok" ? "" : v === "unknown" ? " · неизвестно: сервис не ответил" : v === "odd" ? " · токен не похож на токен платформы" : v === "broken" ? " · файл токенов: ошибка" : " · нет"}${lampNote(k)}</span></li>`; }).join("")}</ul>`
+    ? `<div class="rp-status">${row.ready ? st("Подключена", "ok") : st("Не подключена", r.state === "paused" ? "warn" : "bad")}<span>${esc(row.ready ? "Запуск проходит, роль входит на сайт." : row.next.replace(/секрет \S+ воркера go/g, "файл токенов").replace(/\(секрет [^)]+\)/g, ""))}</span></div><ul class="rp-check">${LAMPS.map(([k, label0]) => { const label = row.via === "actions" ? ACTIONS_LAMPS[k] : label0; const v = row.lamps[k]; return `<li class="${v === "ok" ? "ok" : v === "unknown" ? "unk" : "no"}"><span aria-hidden="true">${v === "ok" ? "✓" : v === "unknown" ? "?" : "✗"}</span> ${label}<span class="muted">${v === "ok" ? "" : v === "unknown" ? " · неизвестно: сервис не ответил" : v === "odd" ? " · токен не похож на токен платформы" : v === "broken" ? " · файл токенов: ошибка" : " · нет"}${lampNote(k)}</span></li>`; }).join("")}</ul>`
     : alertBox("warn", "Состояние подключения не получено", "Сервис будильника не ответил: признаки подключения неизвестны.");
   const canTest = row && row.hired && row.lamps.address === "ok" && row.lamps.token !== "none" && row.lamps.token !== "unknown";
   const test = canTest ? `<details class="rp-confirm"><summary class="btn ghost">Проверить пуск</summary><p>Создаст одну настоящую сессию роли — это расход. Тихие часы и паузы между запусками не действуют.</p>${post(`${base}/wake/${esc(r.id)}/test`, '<button type="submit">Да, запустить роль</button>')}</details>` : "";
   const cron = r.wake_cron || row?.wake_cron || "", words = cronWords(cron), next = nextRuns(cron, now);
   const model = r.model || row?.model || "";
-  const waits = row?.model_waits ? `${alertBox("warn", `Ждёт тебя: выставить в рутине модель «${model}»`, "Сайт модель поменять не может: это один щелчок в рутине.", `${openRoutine}${post(`${base}/wake/${esc(r.id)}/plan`, '<input type="hidden" name="model_ok" value="1"><button type="submit">Модель выставлена</button>')}`)}` : "";
+  // Агент в GitHub Actions: модель выбирается в списке и применяется сразу (раннер читает её из карточки); роль рутины Claude Code — прежний текст
+  const agent = agentForRole(r.id);
+  const modelSection = agent
+    ? `<section><h2>Модель</h2>${fld("Модель агента", select("model", modelOptions(agent, model), model), "default — работа по подписке Anthropic (рутина Claude Code), токены отдельно не оплачиваются. Остальное — подключённая модель из списка этого агента: роль запускается в GitHub Actions на этой модели, оплата за токены через шлюз Cloudflare. Применяется со следующего запуска, список меняется PR")}</section>`
+    : `<section><h2>Модель</h2><p>${model ? `Записана: <b>${esc(model)}</b>. ` : ""}Задаётся в рутине: сайт её выставить не может.</p></section>`;
+  const waits = !agent && row?.model_waits ? `${alertBox("warn", `Ждёт тебя: выставить в рутине модель «${model}»`, "Сайт модель поменять не может: это один щелчок в рутине.", `${openRoutine}${post(`${base}/wake/${esc(r.id)}/plan`, '<input type="hidden" name="model_ok" value="1"><button type="submit">Модель выставлена</button>')}`)}` : "";
   const token = r.has_token ? "Выдан: в базе только его хэш, показать снова нельзя." : "Токена нет — роль не сможет войти на сайт.";
   const rotate = `<details class="rp-confirm"><summary class="btn ghost">${r.has_token ? "Выпустить новый" : "Выдать токен"}</summary>${r.has_token ? "<p>Старый токен перестанет работать сразу: новый придётся вставить в окружение рутины роли.</p>" : ""}${post(`${base}/team/${esc(r.id)}/rotate`, `<button type="submit"${r.has_token ? ' class="danger"' : ""}>${r.has_token ? "Выпустить новый токен" : "Выдать токен"}</button>`)}</details>`;
   const tech = `<details class="rp-tech"><summary>Технические детали</summary>
 <label class="fld"><span>Адрес рутины <small>· ${row?.routine_source === "card" ? "задан в этой карточке" : row?.routine_source === "start" ? "стартовый, из репозитория" : "не задан"}</small></span><input name="routine" value="${esc(r.routine || "")}" placeholder="${esc(trig || "trig_… или ссылка на рутину")}" maxlength="200" autocomplete="off" spellcheck="false" data-label="адрес рутины"><small>Ссылка на страницу рутины или её id <code>trig_…</code>; пустое поле — стартовый адрес из репозитория.</small></label>
 <label class="fld"><span>Расписание в виде cron <small>· по Вене</small></span><input name="cron" value="${esc(cron)}" placeholder="0 9,15 * * 1-5" maxlength="80" autocomplete="off" spellcheck="false" data-label="расписание"><small>«минута час * * дни»: минута 0, 15, 30 или 45, не чаще раза в час; пусто — роль будят только события доски. Schedule-триггер у рутины тогда убрать, иначе запуск двойной.</small></label>
-<input type="hidden" name="model" value="${esc(model)}">
+${agent ? "" : `<input type="hidden" name="model" value="${esc(model)}">`}
 <p class="muted">окружение <code>${esc(envName(r.id))}</code> · файл токенов <code>${esc(TOKENS_VAR)}</code> · строка <code>${esc(r.id)}</code>${trig ? ` · рутина <code>${esc(trig)}</code>` : ""}${wake?.dry ? " · сервис в сухом режиме: запуски пишутся в журнал, но не отправляются" : ""}</p>
 ${row ? `<details class="wk-steps"><summary>Как подключить, по шагам</summary>${wakeSteps(row)}</details>` : ""}</details>`;
   return `<section><h2 class="first">Подключение</h2>${check4}<div class="rp-acts">${openRoutine}${test}</div></section>${waits}
 ${post(`${base}/team/${esc(r.id)}/save/launch`, `<section><h2>Расписание</h2><p class="rp-big">${words ? esc(words) : `<span class="down">расписание записано с ошибкой: ${esc(cron)}</span>`}</p>${next.length ? `<p class="muted">Ближайшие запуски: ${next.map((t) => `<span class="mono">${esc(when(t, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span>`).join(" · ")}</p>` : ""}<p class="muted">Плановый запуск идёт через те же паузы и потолки, что и сигналы доски. Изменить — в «Технических деталях».</p></section>
-<section><h2>Модель</h2><p>${model ? `Записана: <b>${esc(model)}</b>. ` : ""}Задаётся в рутине: сайт её выставить не может.</p></section>${tech}${saveBar()}`, ' data-guard class="rp-form"')}
+${modelSection}${tech}${saveBar()}`, ' data-guard class="rp-form"')}
 <section><h2>Токен роли</h2><p>${token}</p><div class="rp-acts">${rotate}</div></section>
 ${oauth === undefined ? "" : `<section class="rp-oauth">${oauthBlock({ grants: oauth, id: r.id, base })}</section>`}`;
 }

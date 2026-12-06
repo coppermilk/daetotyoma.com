@@ -4,6 +4,7 @@
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
 import { pageHead, jsonLink, blockError } from "./components.mjs";
+import { linkMatches } from "../../shared/linksearch.mjs";
 
 const PAGE = 100; // ссылок на странице списка
 
@@ -34,7 +35,7 @@ const slices = (st, total) => `<div class="cols">
 
 export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, error = "", newUrl = "" }) {
   const list = rows || [];
-  const shown = q ? list.filter((r) => `${r.slug} ${r.note} ${r.url}`.toLowerCase().includes(q.toLowerCase())) : list;
+  const shown = q ? list.filter((r) => linkMatches(r, q)) : list;
   const auto = list.filter((r) => r.source).length;
   const dom = host.replace(/^go\./, ""); // домен ссылок: go.daetotyoma.com → daetotyoma.com
   // Постранично по PAGE: списку в полтысячи строк на телефоне не место на одной странице
@@ -76,7 +77,7 @@ ${slice.map((r) => { const target = esc(r.url.replace(/^https?:\/\/(www\.)?/, ""
 ${form}
 ${overview}
 <h2>Все ссылки</h2>
-<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, заметке или адресу<input name="q" value="${esc(q)}" placeholder="снейп"></label><button type="submit">Найти</button></form>
+<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, заметке или адресу, в том числе короткому из поста<input name="q" value="${esc(q)}" placeholder="снейп"></label><button type="submit">Найти</button></form>
 <p class="muted">Ссылок: ${fmtN(list.length)}, из них на ролики: ${fmtN(auto)}. Цифры накоплены за всё время: «Людей» — разных людей по коду на сутки, «Откуда чаще» и «Страна чаще» — главный источник и страна с долей, «Телефон» — доля переходов с телефона. Подробный портрет каждой ссылки — по клику на имя${shown.length > PAGE ? `; по ${PAGE} ссылок на странице` : ""}.</p>${table}</div>
 <div class="card"><form method="post" action="/admin/analytics/links/sync" class="act"><button type="submit">Завести ссылки на все видео</button>
 <span class="muted">Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются, с переходами остаются.</span></form>

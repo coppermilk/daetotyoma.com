@@ -1,0 +1,16 @@
+{
+  "effortLevel": "medium",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "NODE_USE_ENV_PROXY=1 node --no-warnings \"$CLAUDE_PROJECT_DIR/scripts/usage-hook.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

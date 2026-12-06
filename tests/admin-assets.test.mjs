@@ -41,3 +41,17 @@ test('статические страницы админки и вход MCP п�
   assert.ok(read('src/pages/developers.astro').includes('STYLE_LINK') && !read('src/pages/developers.astro').includes("header('"), '/developers/ — публичная: стили общие, меню админки нет');
   assert.ok(read('functions/_lib/oauth.mjs').includes('${STYLE_LINK}'));
 });
+
+test('шрифты оболочки предзагружаются: те же файлы и та же версия, что в @font-face (иначе файл скачается дважды или вторым заходом)', async () => {
+  const { HEAD_ASSETS, FONT_FILES, FONT_V } = await import('../functions/_lib/html.mjs');
+  const faces = [...ADMIN_CSS_RAW.matchAll(/@font-face\{[^}]*src:url\(([a-z0-9-]+)\.woff2\?v=(\d+)\)/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(faces.map((f) => f[0]).sort(), [...FONT_FILES].sort(), 'каждый файл из @font-face — в списке предзагрузки');
+  assert.ok(faces.every((f) => f[1] === FONT_V), 'версия в адресе шрифта одна и та же в стилях и в предзагрузке');
+  for (const f of FONT_FILES) {
+    assert.ok(HEAD_ASSETS.includes(`<link rel="preload" as="font" type="font/woff2" href="/admin/assets/${f}.woff2?v=${FONT_V}" crossorigin>`), `предзагрузка ${f}`);
+    assert.ok(fs.existsSync(new URL(`../public/admin/assets/${f}.woff2`, import.meta.url)), `файл ${f}.woff2 на месте`);
+  }
+  assert.ok(HEAD_ASSETS.indexOf('rel="preload"') < HEAD_ASSETS.indexOf('rel="stylesheet"'), 'предзагрузка — до стилей');
+  assert.ok(!/^html\{--i-/m.test(ADMIN_CSS_RAW) && !/^td\{transition/m.test(ADMIN_CSS_RAW) && !/^body::before/m.test(ADMIN_CSS_RAW), 'цена отрисовки: значки не в общих переменных, у ячеек нет transition, фон без закреплённого слоя');
+  assert.ok(!/^\.bar[{:.]/m.test(ADMIN_CSS_RAW) && /^\.chart \.bar:hover\{/m.test(ADMIN_CSS_RAW), 'правила столбиков графика привязаны к .chart: голое .bar совпадало с нижней панелью телефона nav.bar и делало её прозрачной');
+});

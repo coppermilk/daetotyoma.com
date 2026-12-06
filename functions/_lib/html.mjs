@@ -38,10 +38,18 @@ export const ARROW = '<svg class="arrow" width="0.78em" height="0.78em" viewBox=
 /** Общий файл стилей и скрипт оболочки (поиск по ⌘K, клавиши, несохранённое): public/admin/assets/, адрес с версией по содержимому
  *  (functions/_lib/assets.gen.mjs пишет scripts/admin-assets.mjs при сборке) — кэшируется надолго и не устаревает после деплоя. */
 export const STYLE_LINK = `<link rel="stylesheet" href="/admin/assets/admin.css?v=${ASSETS_V.css}">`;
-export const HEAD_ASSETS = `${STYLE_LINK}<script src="/admin/assets/admin.js?v=${ASSETS_V.js}" defer></script>`;
+/** Шрифты оболочки — предзагрузкой: без неё браузер узнаёт о них только после разбора стилей и качает вторым заходом (замер
+ *  01.12.2026: «Сегодня» +200 мс до load и перерисовка текста на каждой странице). Номер версии — тот же, что в url() у @font-face
+ *  в admin.css (tests/admin-assets.test.mjs сверяет): иначе файл скачается дважды. */
+export const FONT_FILES = ["inter-cyrillic", "inter-latin", "jetbrains-mono-cyrillic", "jetbrains-mono-latin"];
+export const FONT_V = "1";
+// четыре тега записаны строкой, а не через map(): сборщик окон MCP (src/mcp-apps) берёт из этого модуля только ARROW и должен суметь
+// выбросить остальное — вызов функции на верхнем уровне он считает побочным эффектом и оставил бы <link> в окне (tests/mcp-apps.test.mjs)
+const preloadFont = "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" href=\"/admin/assets/";
+export const HEAD_ASSETS = `${preloadFont}inter-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}inter-latin.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-latin.woff2?v=${FONT_V}" crossorigin>${STYLE_LINK}<script src="/admin/assets/admin.js?v=${ASSETS_V.js}" defer></script>`;
 /** Градиенты графиков — один раз на страницу, вместе с шапкой: столбики и спарклайны ссылаются на них атрибутом fill="url(#g-bar)",
  *  цвета ступеней задаёт общий файл стилей из токенов. */
-const CHART_DEFS = '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
+const CHART_DEFS = '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-up" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-down" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-flat" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
 /** «+ Создать» в шапке: задача, ссылка, публикация — откуда угодно. */
 const CREATE = [["team.board", "?new=1#new", "Задача"], ["analytics.links", "#new", "Ссылка"], ["publish.queue", "#new", "Публикация"]];
 const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");

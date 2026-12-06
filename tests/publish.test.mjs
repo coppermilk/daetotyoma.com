@@ -80,7 +80,7 @@ test('неделя: с понедельника, слоты понедельни
   assert.equal(weekModel(rows, { now: NOW, from: '2026-12-09' }).monday, '2026-12-07');
   assert.equal(weekModel(rows, { now: NOW, from: '<script>' }).monday, '2026-11-30', 'чужое значение недели — текущая неделя');
   const html = weekHtml(w, '/admin/publish/queue/');
-  assert.ok(html.includes('слот 17:00–18:00') && html.includes('href="/admin/publish/queue/?week=2026-12-07#week"') && html.includes('слот свободен') === false);
+  assert.ok(html.includes('слот 17:00–19:00') && html.includes('href="/admin/publish/queue/?week=2026-12-07#week"') && html.includes('слот свободен') === false);
   assert.ok(weekHtml(weekModel([], { now: NOW }), '/x/').includes('слот свободен'), 'будущий слот без публикаций назван свободным');
 });
 
@@ -108,7 +108,7 @@ test('страница: каналы в одном списке, фильтр п
   const html = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, autocomment: SOURCES.autocomment, tgedit: SOURCES.tgedit, connections: { rows: [] }, errors: ['автокомментарий: не успел ответить'], now: NOW });
   for (const word of ['ролик в сети', 'пост в Telegram', 'автокомментарий', 'правка канала']) assert.ok(html.includes(word), word);
   assert.ok(html.includes('автокомментарий: не успел ответить') && html.includes('Повторить'));
-  assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети по графику ещё не включена'));
+  assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети выключена'));
   const only = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, status: 'approval', now: NOW });
   assert.ok(only.includes('Пиджак') && !only.includes('hogwarts.mp4</b>'), 'фильтр оставляет один статус');
   await withAdmin(async ({ hit, calls }) => {

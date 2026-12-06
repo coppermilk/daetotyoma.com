@@ -33,7 +33,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `country`, `region`, `city` | страна (ISO, `AT`), регион, город | Cloudflare по адресу сети |
 | `referrer` | хост, с которого перешли (`t.me`), без `www.` и пути | Referer |
 | `ref_path` | хост и путь без параметров, до 200 знаков | Referer |
-| `app` | `tiktok`, `instagram`, `facebook`, `telegram`, `youtube`, `pinterest`, `x`, `vk`, `web` (другой сайт), `direct` (referrer нет) | User-Agent встроенного браузера и referrer (`sourceApp`) |
+| `app` | `tiktok`, `instagram`, `facebook`, `telegram`, `youtube`, `pinterest`, `x`, `vk`, `web` (другой сайт), `direct` (referrer нет) | User-Agent встроенного браузера и referrer (`sourceApp`); переход без источника по ссылке из поста канала или с меткой `tg-…` — `telegram` (ниже, «Ссылки постов канала») |
 | `campaign` | метка размещения: параметры адреса `s` (как есть), `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `src`, `from`, `c`, `p` (как `ключ=значение`); без них — страница сайта по referrer (`placementOf`: `link.daetotyoma.com` → `links`, `/contact/` → `contact`, главная → `home`); до 120 знаков | параметры, referrer |
 | `device` | `phone`, `tablet`, `desktop` | User-Agent |
 | `os`, `os_version`, `model` | iOS, Android, Windows, macOS, Linux; версия (`iOS 17.5`); модель (у Android — код, у Apple — iPhone/iPad) | User-Agent |
@@ -74,7 +74,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 
 Своё имя (`slug`) или `reuse: false` — отдельная ссылка на то же место без `source`; в ответе `canonical` — имя основной. Основная
 ссылка ролика с именем не хешевого вида при повторном запросе заменяется хешевой (старое имя остаётся работать без `source`, в ответе
-`replaces`). `GET /api/links?url=…` — только найти. `POST /api/sync` (кнопка «Завести ссылки на все видео») заводит хешевую ссылку
+`replaces`). `GET /api/links?url=…` — только найти; адрес самой короткой ссылки, как он стоит в посте
+(`youtube.daetotyoma.com/ajjd`, со схемой и без), находит её же — имя `youtube-ajjd`. `POST /api/sync` (кнопка «Завести ссылки на все видео») заводит хешевую ссылку
 каждому ролику из фидов воркера social (`SOCIAL_URL/<сеть>/feed.json`), у заведённых обновляет адрес и заметку; имена `tt-…`,
 `yt-…`, `ig-…`, `pin-…` на ролики из фидов без единого перехода удаляет (`removed`), с переходами — оставляет без `source`
 (`renamed`). Как ссылки попадают в посты и склеиваются со скетчами — `docs/ANNOUNCE.md`.
@@ -126,15 +127,15 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | Запрос | Что делает | Ответ |
 | --- | --- | --- |
 | `POST /api/links` | найти или создать: `{ url, slug?, note?, reuse? }` | `201` создана; `200` — `existing: true` или `updated: true`; поля `short`, `slug`, `url`, `note`, `source`, `created_at`, при дубле `canonical`, при замене `replaces` |
-| `GET /api/links` | все ссылки с портретом | `{ generated_at, links: [{ short, slug, url, note, source, created_at, clicks, today, week, uniques, bots, last, top_app, top_app_share, top_country, top_country_share, phone_share }] }` |
-| `GET /api/links?url=…` | найти, не создавая | ссылка с `existing: true` или `404 { error, source }` |
-| `GET /api/links/<имя>` | сводка по ссылке; имя с папкой как есть: `/api/links/tiktok/n23x885` | ссылка + `clicks`, `uniques`, `bots`, `first`, `last`, `sample`, `by_day`, `by_day_vienna` (60 дней), `by_hour`, `by_weekday_hour`, `lifetime`, `repeat_clicks`, `by_app`, `by_country`, `by_city`, `by_device`, `by_device_os`, `by_model`, `by_browser`, `by_referrer`, `by_ref_path`, `by_campaign`, `by_isp`, `by_tz`, `by_lang`, `recent` (50) |
+| `GET /api/links` | все ссылки с портретом | `{ generated_at, links: [{ short, slug, url, note, source, created_at, clicks, today, week, uniques, bots, last, top_app, top_app_share, top_country, top_country_share, phone_share }], names, check }` — `check`: последняя сверка ссылок или `null` («Ссылки постов канала») |
+| `GET /api/links?url=…` | найти, не создавая: по адресу, куда ведёт ссылка, или по её короткому адресу из поста | ссылка с `existing: true` или `404 { error, source }` |
+| `GET /api/links/<имя>` | сводка по ссылке; имя с папкой как есть: `/api/links/tiktok/n23x885`; имени нет — адрес из поста без домена (`youtube/ajjd` → `youtube-ajjd`, `tiktok/chernyy-pidzhak` → ссылка ролика) | ссылка + `clicks`, `uniques`, `bots`, `first`, `last`, `sample`, `by_day`, `by_day_vienna` (60 дней), `by_hour`, `by_weekday_hour`, `lifetime`, `repeat_clicks`, `by_app`, `by_country`, `by_city`, `by_device`, `by_device_os`, `by_model`, `by_browser`, `by_referrer`, `by_ref_path`, `by_campaign`, `by_isp`, `by_tz`, `by_lang`, `recent` (50) |
 | `GET /api/links/<имя>/clicks.csv` | переходы ссылки | CSV |
 | `DELETE /api/links/<имя>` | удалить имя; переходы остаются | `{ deleted, clicks_kept: true }` |
 | `GET /api/clicks` | переходы, новые первыми: `slug`, `platform` (папка), `app`, `country`, `visitor`, `since`, `before`, `bots=1`, `limit` (1–1000, по умолчанию 200) | `{ clicks, next }` — `next` подставить в `before` |
 | `GET /api/stats?days=30` | сводка за период (1–3660 дней) | `totals` (`clicks`, `uniques`, `links`, `bots`), `by_day` (Вена, до 365 дней), `by_hour`, `by_weekday_hour`, `by_platform`, `by_app`, `by_country`, `by_city`, `by_device`, `by_os`, `by_browser`, `by_isp`, `by_lang`, `by_campaign`, `by_referrer`, `top_links` (20, с `short`) |
 | `GET /api/export.csv` | все переходы | CSV |
-| `POST /api/sync` | ссылки на все ролики из фидов | `{ feeds, videos, created, renamed, updated, removed, at }` |
+| `POST /api/sync` | ссылки на все ролики из фидов, затем ссылки постов канала и сверка — тот же обход, что раз в час делает крон | `{ feeds, videos, created, renamed, updated, removed, at, check }` |
 | `POST /api/import` | восстановить из `{ links: [{ slug, url, note?, source?, created_at? }] }`: добавляются только отсутствующие имена | `{ imported, skipped }` |
 | `GET /api/traffic?days=30`, `POST /api/traffic/sync[?backfill=1]` | архив посещаемости | см. «Архив посещаемости сайта» |
 | `GET /api/behavior?days=30`, `GET /api/behavior/visitor/<код>` | поведение по маячку | см. «Поведение на сайте» |
@@ -368,6 +369,9 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   селекторе рутины (`parseModel`). Права (`mayTuneWake` в `shared/org.mjs`): owner — любой роли-агенту; ceo и lead — своим прямым
   подчинённым (`reports_to`), кроме controller; себе — нет; иначе `403`. Сменил модель не owner — задача Тёме на щелчок в рутине
   (`level: week`, `ref: model:<id>:<модель>` — одна на роль и модель). `model_ok: true` — только owner: `model_ok` = текущая `model`.
+  `applied: true` — роль-агент GitHub Actions (признак ставит Pages по `.github/agents.json`, `functions/_lib/commands.mjs`): раннер
+  читает модель из карточки сам, поэтому `model_ok` = новая `model` сразу и задачи Тёме нет. `model` здесь может быть маршрутом шлюза
+  «провайдер/модель» (допустима косая черта); пустая — `default`, работа по подписке Anthropic.
 - `POST /api/team/whois { token }` — роль по токену (уволенная — `404`); удачный вход пишет `last_seen_at` не чаще раза в минуту,
   новый токен его сбрасывает. `POST /api/team/presence` без тела — отметка `last_seen_at` у роли owner (Тёма открыл админку по паролю;
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.
@@ -469,6 +473,26 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 - `GET /api/mcp-calls?days=7` → `{ days, since, total, tools: [{ tool, n, errors, last_at, actors: [{ actor, n, last_at }] }] }`,
   частые сверху; `days` — от 1 до 3660, по умолчанию 7. Инструментов без вызовов в ответе нет — их дополняет нулями реестр сайта.
 
+## Токены сессий по ролям
+
+Сколько токенов тратят сессии Claude Code каждой роли и в какой модели (`src/tokens.mjs`, `shared/tokens.mjs`, хук `scripts/usage-hook.mjs`
+в `.claude/settings.json`, команды реестра `tokens_report` и `tokens`). После каждого хода хук Stop разбирает транскрипт сессии на её
+стороне и шлёт сайту только счётчики, без текста переписки. Роль сайт узнаёт по токену запроса (в окружении рутины его подставляет
+прокси), а не по телу: подменить чужую роль нельзя. Адреса — под паролем админки, зовёт их только сайт.
+
+- **Таблица `agent_tokens`** — строка на сессию: `session_id`, `actor` (id роли), `day` (UTC, день последнего хода), `started_at`, `last_at`,
+  `effort`, `turns`, `ctx_max` (самый длинный контекст хода: вход + кэш), `models` (JSON `{ модель: { turns, input, output, cache_read,
+  cache_create } }`). Повтор той же сессии заменяет строку, если ходов не меньше (опоздавший старый отчёт новее не затирает). Один ответ
+  модели в транскрипте записан несколькими строками, поэтому считается по `message.id`, один раз. Размер строки не растёт с длиной
+  переписки, сроков хранения нет.
+- `POST /api/tokens { session_id, actor, models, turns, effort?, ctx_max?, started_at?, ended_at? }` → `201`; неверные знаки в id, роли или
+  модели, отрицательные и нечисловые счётчики, больше 8 моделей, незнакомый `effort` — `400`.
+- `GET /api/tokens?days=7` → `{ days, since, estimate, total, actors, models, daily, top_sessions, truncated }`: в каждой группе `sessions`,
+  `turns`, `input`, `output`, `cache_read`, `cache_create`, `usd`, `partial`, `ctx_max`, `ctx_avg`; `days` — от 1 до 3660.
+- **Деньги — оценка по прайсу API** (`PRICES` в `shared/tokens.mjs`, прайс на 2026-11-03; запись кэша — допущение 1,25 × цена входа).
+  Подписка токены в доллары не переводит: цифра нужна, чтобы сравнить роли, модели и сессии. Модель без цены не угадывается: у группы
+  `partial: true`.
+
 ## Будильник ролей
 
 `src/wake.mjs` (тесты `tests/wake*.test.mjs`): после записи на доске будит запланированную задачу (рутину) роли, у которой появилось
@@ -536,6 +560,13 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   пришедшая по расписанию, получает в `GET /api/board/catchup?mark=1` ответ 423 с коротким отказом без цифр; Тёме — одна задача на
   окно и время сброса (`ref` `limit-stop:<окно>:<сброс>`). Окно с прошедшим сбросом не считается — работа продолжается сама. Ручной
   пуск из «Штата» стоп не держит. Серверного источника процента нет (разбор — тред №301): ввод руками.
+  Третья строка (№454) — расход Cloudflare AI Gateway за календарный месяц по UTC: крон в первую четверть каждого часа
+  (`gateway.mjs`, `refreshGateway`) берёт из GraphQL Analytics (`aiGatewayRequestsAdaptiveGroups`, `sum { cost }`, окно с начала
+  месяца) оценку стоимости по токенам и пишет её в `meta`, ключ `team_gateway` (`usd`, `month`, `fetched_at`, `checked_at`, `error`).
+  Потолок (`gateway.cap_usd`, по умолчанию 20 $) и порог (`gateway.stop_pct`, 75 %) вводит Тёма в `team_limit` (`gateway_cap_usd`,
+  `gateway_stop_pct`); `GET /api/limit` отдаёт `gateway`: `spend_usd`, `cap_usd`, `pct`, `fetched_at`, `error`. Достиг порога —
+  стоп `reason: "gateway"` до начала следующего месяца, расход прошлого месяца не считается. Нет `CF_API_TOKEN` или `CF_ACCOUNT_ID`,
+  ответ не пришёл — `error` рядом с прежним числом, стоп не включается. Потолок Spend limits у Cloudflare по API не читается.
 - вопрос на лету (`live` у события `ask`) паузу между запусками и «сигнал не взят» пропускает — спросивший ждёт минуты; тихие часы и
   потолки — как у всех, а `claim` смотрит только последние 90 секунд (`liveDedupMs`): два сигнала подряд — один запуск. Роль на связи
   он второй сессией не будит — `inflight` (вопрос покажут идущей сессии, `src/ask.mjs`); `force` (повторный сигнал спросившего через
@@ -554,6 +585,10 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   `npm run wake:tokens` (печатает «ок / пусто / странный», токены — никогда), затем
   `cd workers/go && npx wrangler secret put WAKE_TOKENS < ../../wake-tokens.json`. Не JSON — будильник молчит, блок «Подключение»
   говорит, что не разобралось.
+- Роли-агенты Actions (`.github/agents.json`, например `coding-agent`) с выбранной в карточке моделью (не `default`: `default` — подписка Anthropic, будит рутина) будятся не рутиной, а запуском workflow `agent`: секрет `GITHUB_TOKEN`
+  воркера go (Fine-grained токен на один репозиторий сайта, право Actions: Read and write) — `cd workers/go && npx wrangler secret put GITHUB_TOKEN`.
+  В запуск уходят `agent` и `task` (тот же указатель-сигнал, что у рутины); модель раннер берёт из карточки роли. Токена нет — такие роли
+  не будятся, остаётся ручной запуск во вкладке Actions. Паузы, тихие часы и потолки действуют так же, как у рутин.
 - Адрес рутины — `team_roles.routine` (поле «Адрес рутины» в карточке роли в «Штате», `PATCH /api/team/<id>`); пусто — стартовый из
   `ROUTINES` (`shared/wake.mjs`). Рутины и окружения называются `site:<id роли>`. Без адреса или без токена роль не будится.
 - Расписание роли — `team_roles.wake_cron` (поле «Расписание» в карточке роли, команда реестра `team_wake`): плановый запуск идёт
@@ -583,9 +618,25 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 `heal` — контейнеры упали и подняты заново), `ok`, `commit_sha`, `prev_commit`, `image`, `version`, `branch`, `message`, `details`
 (JSON), `started_at`, `finished_at`, `reported_at`; на проект — 50 последних.
 - `GET /api/versions` — последняя запись каждого проекта и последний деплой или откат; `GET /api/versions/<project>?limit=` (1–50,
-  по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`.
+  по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`. `GET /api/upstream?repo=owner/name&branch=main` — последний
+  коммит ветки на GitHub `{sha, date, message}` (`sha: null` — не прочитался) по секрету `GITHUB_TOKEN` воркера (нужно право Contents: Read; без токена
+  только публичные репозитории): им сайт сверяет живую версию с main в «Версиях».
 - Снаружи (NAS, Windows) отчёты идут через функцию сайта `PUT https://daetotyoma.com/admin/versions/<project>` с ключом отчётов
   (заголовок `X-Board-Key` или `Authorization: Bearer`), она передаёт их сюда (`docs/ADMIN.md`, «Версии проектов»).
+
+## Карточки конкурентов
+
+Таблица `competitors` (`src/competitors.mjs`, №437): одна карточка на конкурента — `id` (латиница и дефис, из названия через транслит),
+`name` (до 80), адреса `tiktok` и `telegram` (`https://…` или `@имя`), `site`, `strengths` (чем силён: до 3 пунктов по 160 знаков, JSON),
+`borrow` (приём, который берём себе, до 300), `example_url` с датой `example_opened` (ГГГГ-ММ-ДД, не из будущего; ссылка без даты не
+принимается), `author` и `author_name` (роль, вписавшая последней, — подпись ставит сервер), `created_at`, `updated_at`. Всё — одной
+строкой без переводов строк; не больше 200 карточек. Тем роликов в карточках нет: что снимать, решает Тёма.
+- `GET /api/competitors` — все карточки по имени, `limits` — пределы полей; `GET /api/competitors/<id>` — одна (`404` — такой нет).
+- `POST|PUT /api/competitors` — добавить или дополнить: JSON с полями карточки и `actor_id` роли. Пишут Тёма (`owner`), ceo и руководители
+  отделов (`lead`), остальным `403`; пауза — `423`. Новая карточка — `201`, дополнение — `200`: меняются только названные поля, пустая
+  строка или `[]` поле очищает. Ошибка поля — `400` с причиной.
+- На сайте — команды `competitors`, `competitor`, `competitor_set` и ресурс MCP `docs://competitors` (`docs/MCP.md`). Таблица создаётся
+  самой миграцией воркера, отдельного шага нет.
 
 ## Входящие с машин
 
@@ -674,6 +725,30 @@ minion2 публикует его как есть. Сборка текста —
 `board_notes_ref` (`INSERT OR IGNORE`). Посты без просмотров (части альбома) не проверяются. Фид не ответил 200 или упал —
 `console.error("go: реакции канала: …")` в Workers Logs, заметки нет.
 
+## Ссылки постов канала
+
+`src/postlinks.mjs` и `linksUpkeep` в `src/index.mjs` (тест `tests/go-postlinks.test.mjs`), тот же крон, запуск на 45-й минуте
+каждого часа (свой запуск — свой лимит запросов к базе); то же по `POST /api/sync`. Три шага:
+
+1. **Ссылки роликов — заранее.** `syncFromFeeds` заводит хешевую ссылку каждому ролику из фидов. До этого строку в `links` создавал
+   только первый переход (`resolveVideoSlug`): 01.12.2026 четыре ссылки роликов из постов нашлись в базе лишь после первого захода,
+   с датой захода вместо даты ролика.
+2. **Ссылки постов.** Воркер читает `/telegram/feed.json` воркера social, каждый короткий адрес поста (`short: true`) переводит в имя
+   ссылки тем же правилом, что редирект (`resolveSlug`, без создания), и пишет имя в `post_links` (`slug`, `post` — самый свежий
+   пост, `seen_at`). Строки не удаляются: фид отдаёт последние посты, а ссылка старого поста остаётся ссылкой поста. Адреса сайта
+   и поддоменов других сервисов — не короткие ссылки, в счёт не идут.
+3. **Сверка.** `broken` — ссылки базы, у которых адрес не разбирается, либо у ссылки ролика адрес или имя — не от её ролика;
+   `missing` — короткие адреса постов, у которых нет записи в базе. Итог — одна строка `link_check`:
+   `{ at, links, broken: [{ slug, why }], feed, feed_at, posts, post_links, missing: [{ post, href }], ok, line }`; `line` — итог
+   словами. Её отдают `GET /api/links` и `POST /api/sync`, в MCP — команды `links` и `sync_links`. Сверка идёт без запросов воркера
+   к самому себе: переходов не пишет и под правило Rate limiting не попадает. Фид канала не ответил — `feed: false`, `ok: false`,
+   `post_links` не меняется.
+
+**Срез telegram.** Telegram не отдаёт источник: переход из поста приходит без referrer. Поэтому переход без источника (`direct`)
+пишется как `app = telegram`, если у него метка размещения `tg-…` (`?s=tg-post`, `tg-pin`, `tg-desc`) или если ссылка стоит в посте
+канала (`post_links`), метки нет и имя — не профиль из `PROFILES` (профили стоят и в шапках сетей); во втором случае метка —
+`tg-post`. Правило — `postPlacement`. Переходы, записанные до правки, не переписываются.
+
 ## Подключения сетей
 
 `src/connections.mjs` (тест `tests/connections.test.mjs`), тот же крон, первый запуск каждого часа: воркер читает `/status` и
@@ -722,7 +797,7 @@ minion2 публикует его как есть. Сборка текста —
    Proxied) заводится руками.
 3. Секреты и переменные по `docs/SECRETS.md` (раздел воркера go): пароль админки — тот же, что у сайта и social; соль кода человека
    обязательна и не меняется (смена даёт всем новые коды); архив посещаемости и будильник — по разделам выше.
-4. Крон `*/15 * * * *` из `wrangler.toml`: каждые 15 минут — обход будильника; раз в час — реакции постов канала и подключения сетей; в 02:30 UTC — ещё чистка `auth_fail`, срок хранения и
+4. Крон `*/15 * * * *` из `wrangler.toml`: каждые 15 минут — обход будильника; раз в час — реакции постов канала и подключения сетей, на 45-й минуте — обход ссылок (ролики из фидов, ссылки постов канала, сверка); в 02:30 UTC — ещё чистка `auth_fail`, срок хранения и
    задач MCP старше 3 дней, архив посещаемости (сбой одного шага не мешает другим). Новый крон можно завести, если работе нужен свой ритм (план Workers — `docs/DEPLOY.md`).
 5. Проверка: `https://daetotyoma.com/admin/analytics/links/` — создать ссылку, перейти, увидеть переход.
 

@@ -10,7 +10,7 @@
 // HTTP (под паролем, как вся /api/board): POST /api/board/ask, GET /api/board/ask/<id>, POST /api/board/ask/<id>/nudge,
 // POST /api/board/ask/seen, GET /api/board/ask/pending?role=<id>.
 import { createNote, roleGate, getNote } from "./board.mjs";
-import { getRole, listRoles } from "./team.mjs";
+import { getRole, listRoles, unreachableProblem } from "./team.mjs";
 import { eventsFor, dispatch, canWake, viennaDate } from "./wake.mjs";
 import { markRead } from "./catchup.mjs";
 
@@ -97,6 +97,8 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
   const to = String(body?.to ?? "").trim().toLowerCase().replace(/^@/, "");
   if (!ID_RE.test(to)) return { status: 400, body: { error: "Кого спросить: to — id роли (например analyst)" } };
   if (to === actor.id) return { status: 400, body: { error: "Себя на лету не спрашивают" } };
+  const unreachable = await unreachableProblem(env, actor, { assignee: to });
+  if (unreachable) return { status: 422, body: { error: unreachable } };
   const target = await getRole(env, to);
   if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${to} нет в команде` } };
   if (target.kind === "owner") return { status: 400, body: { error: "Тёму не будят: вопрос ему — задачей (board_post kind=task assignee=admin)" } };

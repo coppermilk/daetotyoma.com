@@ -342,7 +342,7 @@
       if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
       const r = mentionRoles.get(k.v);
       if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
-      return h("a", { class: "tc", href: `/admin/team/staff/${encodeURIComponent(k.v)}/`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
+      return h("a", { class: "tc", style: `--dc:${r.color || "#8b949e"}`, href: `/admin/team/staff/${encodeURIComponent(k.v)}/`, title: `@${k.v} · карточка роли в «Штате»` }, av(r), h("span", { class: "tc-n" }, r.name || k.v));
     });
   }
 
@@ -597,7 +597,7 @@
     const role = roles.get(d.assignee);
     const facts = isNew ? null : h("div", { class: "kb-facts" },
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
-      role ? h("span", { class: "tc kb-chip" }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
+      role ? h("span", { class: "tc kb-chip", style: `--dc:${role.color || "#8b949e"}` }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
       d.start && d.start > today ? h("span", { class: "kb-st kb-sched", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `запланирована · ${d.start.slice(8, 10)}.${d.start.slice(5, 7)}`) : null,
       d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);

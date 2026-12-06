@@ -24,6 +24,7 @@ export const SECTIONS = [
     { id: "analytics.audience", name: "Аудитория", href: "/admin/analytics/audience/" },
     { id: "analytics.site", name: "Сайт", href: "/admin/analytics/site/" },
     { id: "analytics.links", name: "Ссылки", href: "/admin/analytics/links/" },
+    { id: "analytics.competitors", name: "Конкуренты", href: "/admin/analytics/competitors/" },
   ] },
   { id: "team", name: "Команда", pages: [
     { id: "team.board", name: "Доска", href: "/admin/team/board/", was: ["Архив", "Заявки", "Инструменты"] },
@@ -40,6 +41,7 @@ export const SECTIONS = [
     { id: "system.versions", name: "Версии", href: "/admin/system/versions/" },
     { id: "system.site-pages", name: "Страницы сайта", href: "/admin/system/site-pages/" },
     { id: "system.usage", name: "Использование", href: "/admin/system/usage/", was: ["Вызовы"] },
+    { id: "system.tokens", name: "Токены", href: "/admin/system/tokens/", was: ["Лимит Claude", "Расход"] },
     { id: "system.docs", name: "Документация", href: "/admin/system/docs/" },
   ] },
 ];
