@@ -10,7 +10,7 @@ import * as z from "zod";
 import { McpServer, ResourceTemplate, completable, createMcpHandler, isLegacyRequest, WebStandardStreamableHTTPServerTransport, inputRequired, inputResponse, createRequestStateCodec, ProtocolError, CLIENT_CAPABILITIES_META_KEY } from "@modelcontextprotocol/server";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { registerAppTool, RESOURCE_MIME_TYPE, EXTENSION_ID as UI_EXTENSION } from "@modelcontextprotocol/ext-apps/server";
-import { RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
+import { RESOURCES, LIVE_RESOURCES, PROMPTS, run, command, MCP_INSTRUCTIONS as INSTRUCTIONS } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
 import { visible, byScope } from "./access.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
@@ -295,6 +295,9 @@ export async function serverFor({ who, ctx }, era = "modern") {
       const doc = (await ctx.assets("/admin/docs.json"))?.docs?.[r.key];
       return { contents: [{ uri: r.uri, mimeType: r.mimeType, text: doc?.text || `(${r.file} не попал в сборку сайта)` }] };
     });
+  }
+  for (const r of LIVE_RESOURCES) {
+    server.registerResource(r.name, r.uri, { title: r.title, description: r.description, mimeType: r.mimeType }, async () => ({ contents: [{ uri: r.uri, mimeType: r.mimeType, text: await r.read(ctx) }] }));
   }
   for (const p of PROMPTS) {
     server.registerPrompt(p.name, { title: p.title, description: p.description, ...(p.arguments?.length ? { argsSchema: promptArgs(p, ctx) } : {}) },

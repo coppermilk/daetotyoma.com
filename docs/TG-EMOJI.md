@@ -5,6 +5,7 @@
 (n, id, fallback, name_ru, visual, category, intents, best_use, avoid_when, example, tone) — дословно из файла Тёмы; этот документ —
 их зеркало для людей и агентов: карточки и указатель «намерение → номера» собирает `npm run emoji`, `npm test` сверяет документ с данными.
 Сам текст — без «нейропочерка», по docs://live-text (`docs/LIVE-TEXT.md`).
+Перед текстом поста открой приёмы из карточек конкурентов: ресурс `docs://competitors`.
 
 ## Правила канала
 
