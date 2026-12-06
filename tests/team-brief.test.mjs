@@ -29,12 +29,13 @@ const api = async (method, path, body) => {
 };
 const callGo = async (path, init = {}) => { const r = await api(init.method || 'GET', path, init.body ? JSON.parse(init.body) : undefined); return { ok: r.status < 400, status: r.status, data: r.body }; };
 
-test('права: бриф правит только Тёма; ceo и остальные — 403; владельцу, людям и уволенным брифа нет', async () => {
+test('права: бриф правят Тёма и ceo (не себе); остальные — 403; владельцу, людям и уволенным брифа нет', async () => {
   const owner = { kind: 'owner' };
   assert.ok(mayEditBrief(owner, { kind: 'worker', state: 'active' }) && mayEditBrief(owner, { kind: 'ceo', state: 'planned' }));
   for (const target of [{ kind: 'owner', state: 'active' }, { kind: 'human', state: 'active' }, { kind: 'worker', state: 'fired' }]) assert.ok(!mayEditBrief(owner, target));
-  for (const actor of ['strateg', 'analyst', 'architect', '']) assert.equal((await api('POST', '/api/team/analyst/brief', { text: 'ЗОНА: x', actor_id: actor })).status, 403, actor || 'без роли');
-  assert.match((await api('POST', '/api/team/analyst/brief', { text: 'x', actor_id: 'strateg' })).body.error, /правит только Тёма/);
+  assert.ok(mayEditBrief({ kind: 'ceo', state: 'active', id: 'strateg' }, { id: 'analyst', kind: 'worker', state: 'active' }) && !mayEditBrief({ kind: 'ceo', state: 'active', id: 'strateg' }, { id: 'strateg', kind: 'ceo', state: 'active' }) && !mayEditBrief({ kind: 'ceo', state: 'paused', id: 'strateg' }, { id: 'analyst', kind: 'worker', state: 'active' }));
+  for (const actor of ['analyst', 'architect', '']) assert.equal((await api('POST', '/api/team/analyst/brief', { text: 'ЗОНА: x', actor_id: actor })).status, 403, actor || 'без роли');
+  assert.match((await api('POST', '/api/team/analyst/brief', { text: 'x', actor_id: 'analyst' })).body.error, /правят только Тёма и ceo/);
 });
 
 test('запись: текст целиком, кто и когда; прежняя версия — в историю (последние BRIEF_HISTORY); пустой снимает; предел длины', async () => {

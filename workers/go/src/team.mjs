@@ -8,7 +8,7 @@
 import { estimateParts, cleanText, createNote } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
 import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage } from "../../../shared/wake.mjs";
-import { mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE, isService, SERVICE_DENIED } from "../../../shared/org.mjs";
+import { isFull, mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE, isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
@@ -125,8 +125,8 @@ export async function briefHistory(env, id, limit = 10) {
   const rows = (await env.DB.prepare("SELECT id, text, by, at FROM team_briefs WHERE role = ? ORDER BY id DESC LIMIT ?").bind(id, Math.min(Math.max(Number(limit) || 10, 1), BRIEF_HISTORY)).all()).results;
   return rows.map((r) => ({ ...r, chars: chars(r.text) }));
 }
-/** Кто правит бриф: только Тёма (решение 28.11.2026: «ты; Стратег предлагает» — задачей Тёме с готовым текстом); не владельцу и не людям. */
-export const mayEditBrief = (actor, target) => !!actor && actor.kind === "owner" && !!target && target.state !== "fired" && target.kind !== "owner" && target.kind !== "human" && !isService(target);
+/** Кто правит бриф: Тёма и ceo (решение Тёмы 06.12.2026 — права ceo как у Тёмы; свой бриф ceo не правит); не владельцу и не людям. */
+export const mayEditBrief = (actor, target) => isFull(actor) && (actor.kind === "owner" || actor.id !== target?.id) && !!target && target.state !== "fired" && target.kind !== "owner" && target.kind !== "human" && !isService(target);
 /** Записать бриф роли целиком; прежний — в историю (последние BRIEF_HISTORY). Пустой текст снимает бриф. Права — mayEditBrief у вызывающего. */
 export async function setBrief(env, id, input, actor) {
   const text = cleanText(input);
@@ -160,7 +160,7 @@ export function skillsOf(raw) {
 export function mayAssignSkills(actor, target) {
   if (!actor || !target || target.state === "fired" || target.kind === "owner" || target.kind === "human" || isService(target)) return false;
   if (actor.kind === "owner") return true;
-  return actor.kind === "ceo" && actor.state === "active" && actor.id !== target.id && (target.kind === "lead" || target.kind === "worker");
+  return isFull(actor) && actor.id !== target.id;
 }
 /** Назначить роли её скиллы целиком (что не названо — снимается). Права проверяет вызывающий (mayAssignSkills). */
 export async function setSkills(env, id, input, actor) {
@@ -195,7 +195,7 @@ export async function setWake(env, id, input, actor, roles) {
   if (!target) return bad("Нет такой роли", 404);
   const tune = input?.cron !== undefined || input?.model !== undefined;
   if (tune && !mayTuneWake(actor, target)) return { status: 403, body: { error: TUNE_DENIED } };
-  if (input?.model_ok && actor?.kind !== "owner") return { status: 403, body: { error: "«Модель выставлена» отмечает Тёма: щелчок в рутине делает он" } };
+  if (input?.model_ok && !isFull(actor)) return { status: 403, body: { error: "«Модель выставлена» отмечает Тёма: щелчок в рутине делает он" } };
   const sets = [], args = [], at = iso();
   if (input?.cron !== undefined) {
     const c = parseWakeCron(input.cron); if (c.error) return bad(c.error);
@@ -216,7 +216,7 @@ export async function setWake(env, id, input, actor, roles) {
   await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   const out = { role: await getRole(env, id) };
   // Тёме — задача на щелчок, если модель сменил не он сам и она ещё не выставлена; повтор той же модели — тот же ref, без дубля
-  if (changed && input?.applied !== true && actor.kind !== "owner" && changed !== (target.model_ok ?? null)) {
+  if (changed && input?.applied !== true && !isFull(actor) && changed !== (target.model_ok ?? null)) {
     const t = await ownerModelTask(env, actor, target, changed);
     if (t.status >= 200 && t.status < 300) out.owner_task = { id: t.body.note.id, task_no: t.body.note.task_no ?? null }; else out.owner_task_error = t.body?.error || `ответ ${t.status}`;
   }
@@ -366,13 +366,12 @@ export function mayTransition(actor, note, to) {
   return null;
 }
 /** Нанять из плана: Тёма — любого; ceo и роль hr — только агента и только по обоснованию (проверки — hiring.mjs, при самом найме). */
-export const mayActivate = (actor) => !!actor && (actor.kind === "owner" || isAgentHirer(actor));
-/** Пауза: владелец — любому, кроме себя; ceo — тимлиду и работникам (контролёры ему не подчиняются). Снимает паузу только владелец. */
+export const mayActivate = (actor) => isFull(actor) || (!!actor && isAgentHirer(actor));
+/** Пауза и снятие паузы: владелец и ceo — любой роли, кроме себя и владельца. */
 export function mayPause(actor, target, action) {
   if (!actor || !target || target.kind === "owner" || target.kind === "human") return false;
   if (actor.kind === "owner") return true;
-  if (action !== "pause") return false;
-  return actor.kind === "ceo" && (target.kind === "lead" || target.kind === "worker");
+  return isFull(actor) && actor.id !== target.id;
 }
 
 // ---------- запись: найм, состояние, правка карточки ----------
@@ -619,9 +618,9 @@ export async function handleTeam(request, env, url, parts) {
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json({ error: "Нет такой роли" }, 404);
-  // Бриф роли: POST /api/team/<id>/brief { text, actor_id } — текст целиком, пустой снимает; правит только Тёма (mayEditBrief)
+  // Бриф роли: POST /api/team/<id>/brief { text, actor_id } — текст целиком, пустой снимает; правят Тёма и ceo, не себе (mayEditBrief)
   if (action === "brief") {
-    if (!mayEditBrief(actor, target)) return json({ error: ["owner", "human"].includes(target.kind) ? "Бриф — для ролей-агентов: владельцу и людям не нужен" : target.state === "fired" ? "С ролью расстались: бриф не правят" : "Бриф роли правит только Тёма; предложить правку — задачей Тёме с готовым текстом и числом-основанием" }, 403);
+    if (!mayEditBrief(actor, target)) return json({ error: ["owner", "human"].includes(target.kind) ? "Бриф — для ролей-агентов: владельцу и людям не нужен" : target.state === "fired" ? "С ролью расстались: бриф не правят" : "Бриф роли правят только Тёма и ceo (ceo — не себе); остальные предлагают правку задачей с готовым текстом и числом-основанием" }, 403);
     const r = await setBrief(env, id, body.text, actor);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
@@ -636,8 +635,8 @@ export async function handleTeam(request, env, url, parts) {
     const r = await setWake(env, id, body, actor, await listRoles(env));
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
-  const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? !!(actor && actor.kind === "owner") : mayPause(actor, target, action);
-  if (!allowed) return json({ error: action === "pause" ? "Паузу ставит Тёма, а ceo — только руководителям отделов и их людям" : action === "resume" ? "Снимает паузу только Тёма" : action === "activate" ? "Нанимают Тёма, ceo и роль hr (агенты — только агентов и по обоснованию)" : "Увольнять и менять токен может только Тёма" }, 403);
+  const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? (actor?.kind === "owner" || (isFull(actor) && actor.id !== id)) : mayPause(actor, target, action);
+  if (!allowed) return json({ error: action === "pause" ? "Паузу ставят Тёма и ceo (ceo — не себе)" : action === "resume" ? "Снимают паузу Тёма и ceo" : action === "activate" ? "Нанимают Тёма, ceo и роль hr (агенты — только агентов и по обоснованию)" : "Увольнять и менять токен может только Тёма" }, 403);
   const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note, actor });
   return json(r.body ?? { error: r.error }, r.status ?? 400);
 }
