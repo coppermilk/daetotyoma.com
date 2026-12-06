@@ -595,6 +595,7 @@ summary.tc.bad::after{border-color:var(--bad)}
 .td-text{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch}
 .td-act{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
 .td-act form{margin:0}
+.conn-act{margin-top:var(--s2)}
 .td-reply{position:relative}
 .td-reply>summary{list-style:none}
 .td-reply>summary::-webkit-details-marker{display:none}
@@ -638,6 +639,7 @@ summary.tc.bad::after{border-color:var(--bad)}
   .td{gap:var(--s3)}
   .td-act{flex:1 1 100%}
   .td-act button,.td-act .btn{min-height:var(--tap);padding:0 var(--s3)}
+  .conn-act .btn{min-height:var(--tap)}
   .td-reply textarea{min-width:0;width:100%}
   .td-msg:has(.td-undo){bottom:calc(68px + env(safe-area-inset-bottom))}
   .td-reply form{justify-items:stretch}
