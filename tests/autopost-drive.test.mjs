@@ -2,8 +2,8 @@
 // Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SCHEDULE, parseSchedule, upcomingSlots, planSlots, zonedMs } from '../shared/slots.mjs';
-import { captionFromName, parseFolder, parseSettings, withDefaults, pickNew, checkDrive, handleAutopost, AUTOPOST_KEY, SETTINGS_KEY, DRIVE_KEY, DRIVE_SCOPE, DEFAULT_AUTO_NETWORKS, MAX_PER_CHECK } from '../workers/social/src/autopost.mjs';
+import { DEFAULT_SCHEDULE, parseSchedule, upcomingSlots, nextSlotStart, planSlots, zonedMs } from '../shared/slots.mjs';
+import { captionFromName, parseFolder, parseSettings, withDefaults, pickNew, expireCopying, COPY_TIMEOUT_MS, checkDrive, handleAutopost, AUTOPOST_KEY, SETTINGS_KEY, DRIVE_KEY, DRIVE_SCOPE, DEFAULT_AUTO_NETWORKS, MAX_PER_CHECK } from '../workers/social/src/autopost.mjs';
 import { queueView } from '../functions/_lib/publish.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 
@@ -221,4 +221,39 @@ test('реестр: проверить Диск и настройки — тол
   assert.ok((await by.autopost_check.run(owner)).ok);
   assert.ok((await by.autopost_settings.run(owner, { folder: 'x', days: [1], from: '17:00', to: '19:00', networks: ['x'], extra: 1 })).ok);
   assert.deepEqual(calls, [['/autopost/check', {}], ['/autopost/settings', { folder: 'x', days: [1], from: '17:00', to: '19:00', networks: ['x'] }]]);
+});
+
+test('nextSlotStart: идущий слот — ближайший (то же правило у подхвата с Диска и у формы); слот кончился — следующий', () => {
+  const inSlot = Date.parse('2026-11-23T17:30:00Z');
+  assert.equal(nextSlotStart(DEFAULT_SCHEDULE, inSlot), '2026-11-23T16:00:00.000Z');
+  assert.equal(planSlots([{ id: 'a', status: 'ready', source: 'drive', file_at: '2026-11-23T17:00:00Z', at: 'x' }], DEFAULT_SCHEDULE, inSlot)[0].at, nextSlotStart(DEFAULT_SCHEDULE, inSlot), 'подхват берёт тот же слот');
+  assert.equal(nextSlotStart(DEFAULT_SCHEDULE, Date.parse('2026-11-23T18:00:00Z')), '2026-11-26T16:00:00.000Z');
+});
+
+test('expireCopying: «копируется» дольше срока — «ошибка» словами, помечена для повторной подборки; свежие и готовые не трогаются', () => {
+  const now = SUN, old = iso(now - COPY_TIMEOUT_MS - 1000), fresh = iso(now - COPY_TIMEOUT_MS + 1000);
+  const mk = (id, status, updated_at) => ({ id, status, drive_id: `drive-file-${id}00`, updated_at, created_at: updated_at, error: null });
+  const { items, expired } = expireCopying([mk('a', 'copying', old), mk('b', 'copying', fresh), mk('c', 'ready', old)], now);
+  assert.deepEqual(expired.map((x) => x.id), ['a']);
+  assert.deepEqual(items.map((x) => x.status), ['error', 'copying', 'ready']);
+  assert.match(items[0].error, /15 минут.*подхватится/);
+  assert.equal(items[0].stale, true);
+  assert.equal(pickNew([{ id: 'drive-file-a00', createdTime: old }], items, []).length, 1, 'файл упавшей копии снова новый');
+  assert.equal(pickNew([{ id: 'drive-file-b00', createdTime: old }], items, []).length, 0, 'идущая копия файл держит');
+});
+
+test('checkDrive: оборванная копия становится ошибкой, слот освобождается, файл подхватывается этой же проверкой', async () => {
+  const { env, kv } = fakeEnv();
+  await handleAutopost(env, post({ folder: FOLDER, days: [1, 4], from: '17:00', to: '19:00', networks: ['youtube'] }), 'settings', null, json);
+  await checkDrive(env, { google, now: SUN, fetchImpl: fakeDrive(FILES) });
+  const queue = JSON.parse(kv.get(AUTOPOST_KEY)), stuck = queue.find((x) => x.drive_id === 'file-jacket-0001');
+  Object.assign(stuck, { status: 'copying', key: null, updated_at: iso(SUN - COPY_TIMEOUT_MS - 1000) });
+  kv.set(AUTOPOST_KEY, JSON.stringify(queue));
+  const last = await checkDrive(env, { google, now: SUN, fetchImpl: fakeDrive(FILES) });
+  assert.deepEqual([last.ok, last.found], [true, 1]);
+  const after = JSON.parse(kv.get(AUTOPOST_KEY));
+  const old = after.find((x) => x.id === stuck.id), again = after.find((x) => x.drive_id === stuck.drive_id && x.id !== stuck.id);
+  assert.deepEqual([old.status, old.stale], ['error', true]);
+  assert.equal(again.status, 'ready');
+  assert.equal(after.filter((x) => x.status === 'ready').length, 2);
 });

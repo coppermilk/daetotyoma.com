@@ -11,7 +11,7 @@ import { esc, plain, fmtN, when, shell, ARROW, TZ } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, devNote, empty, st, tabs } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
-import { DEFAULT_SCHEDULE, zonedParts, zonedMs, upcomingSlots } from "../../shared/slots.mjs";
+import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shared/slots.mjs";
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
 // Referrer — с адресом сайта: ключ Picker ограничен по HTTP-referrer, без него Google отвечает «ключ не принят».
@@ -49,11 +49,8 @@ const pad = (n) => String(n).padStart(2, "0");
 export const viennaDay = (ms) => { const p = parts(ms); return { ...p, day: `${p.y}-${pad(p.mo)}-${pad(p.d)}` }; };
 const addDays = (day, n) => { const [y, mo, d] = day.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1, d + n)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
 const dayMs = (day, h = 0, mi = 0) => { const [y, mo, d] = day.split("-").map(Number); return viennaMs(y, mo, d, h, mi); };
-/** Начало ближайшего слота публикации строго позже now (ISO). */
-export function nextSlot(now = Date.now(), slots = SLOTS) {
-  const next = upcomingSlots(slots, now, 2, TZ).find((s) => s.from > now);
-  return next ? new Date(next.from).toISOString() : null;
-}
+/** Начало ближайшего слота публикации (ISO): идущий слот — первый, как при подхвате с Диска (shared/slots.mjs). */
+export const nextSlot = (now = Date.now(), slots = SLOTS) => nextSlotStart(slots, now, TZ);
 /** «Сегодня в 17:00»; если уже прошло — завтра в 17:00: { iso, label }. */
 export function todayAt(now = Date.now(), hour = 17) {
   const today = viennaDay(now).day, t = dayMs(today, hour);
