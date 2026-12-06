@@ -24,6 +24,7 @@ export const SECTIONS = [
     { id: "analytics.audience", name: "Аудитория", href: "/admin/analytics/audience/" },
     { id: "analytics.site", name: "Сайт", href: "/admin/analytics/site/" },
     { id: "analytics.links", name: "Ссылки", href: "/admin/analytics/links/" },
+    { id: "analytics.competitors", name: "Конкуренты", href: "/admin/analytics/competitors/" },
   ] },
   { id: "team", name: "Команда", pages: [
     { id: "team.board", name: "Доска", href: "/admin/team/board/", was: ["Архив", "Заявки", "Инструменты"] },
