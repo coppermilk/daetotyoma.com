@@ -189,8 +189,56 @@ const threads = {
   },
 };
 
+const PIN_API = "https://api.pinterest.com/v5";
+export const PIN_WRITE_SCOPE = "pins:write";
+const PIN_TITLE_MAX = 100;
+const PIN_BOUNDARY = "----autopostpin";
+const encoder = new TextEncoder();
+/**
+ * Загрузка файла на адрес, который выдал Pinterest (форма в стиле S3: поля из ответа, файл — последним). Тело собирается потоком
+ * известной длины: ролик до гигабайта целиком в память воркера не помещается.
+ */
+function pinUploadBody(fields, file) {
+  const head = encoder.encode(Object.entries(fields).map(([k, v]) => `--${PIN_BOUNDARY}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join("") + `--${PIN_BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="video.mp4"\r\nContent-Type: video/mp4\r\n\r\n`);
+  const tail = encoder.encode(`\r\n--${PIN_BOUNDARY}--\r\n`);
+  const length = head.length + file.size + tail.length;
+  const parts = new ReadableStream({ async start(c) { c.enqueue(head); const r = file.body.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; c.enqueue(value); } c.enqueue(tail); c.close(); } });
+  return { body: typeof FixedLengthStream === "function" ? parts.pipeThrough(new FixedLengthStream(length)) : parts, length };
+}
+
+const pinterest = {
+  /** Видеопин: зарегистрировать загрузку и отдать файл → дождаться обработки → создать пин на первой доске аккаунта. */
+  async step({ env, item, caption, fetchImpl, access }, post) {
+    const pin = await access.pinterest();
+    if (!pin?.token) throw new PublishError("Pinterest не подключён: войдите через /login/pinterest?publish=1", { retry: false });
+    if (!String(pin.scope || "").includes(PIN_WRITE_SCOPE)) throw new PublishError(`У входа Pinterest нет права создавать пины (${PIN_WRITE_SCOPE}): войдите через /login/pinterest?publish=1`, { retry: false });
+    const headers = { Authorization: `Bearer ${pin.token}` }, json = { ...headers, "Content-Type": "application/json" };
+    if (!post.ref) {
+      const file = await env.AUTOPOST.get(item.key);
+      if (!file) throw new PublishError("Файл ролика пропал из хранилища", { retry: false });
+      const { data: media } = await call(fetchImpl, "Pinterest, начало загрузки", `${PIN_API}/media`, { method: "POST", headers: json, body: JSON.stringify({ media_type: "video" }) });
+      if (!media.media_id || !media.upload_url) throw new PublishError("Pinterest не выдал адрес загрузки");
+      const upload = pinUploadBody(media.upload_parameters || {}, file);
+      await call(fetchImpl, "Pinterest, загрузка", media.upload_url, { method: "POST", headers: { "Content-Type": `multipart/form-data; boundary=${PIN_BOUNDARY}` }, body: upload.body, duplex: "half" });
+      return { status: "processing", ref: media.media_id };
+    }
+    const { data: state } = await call(fetchImpl, "Pinterest, обработка", `${PIN_API}/media/${post.ref}`, { headers });
+    if (state.status !== "succeeded") {
+      if (state.status === "failed") throw new PublishError(`Pinterest не обработал ролик: ${state.failure_code || "причина не названа"}`, { restart: true });
+      return { status: "processing", ref: post.ref };
+    }
+    const { data: boards } = await call(fetchImpl, "Pinterest, доски", `${PIN_API}/boards?page_size=1`, { headers });
+    const board = boards.items?.[0]?.id;
+    if (!board) throw new PublishError("На аккаунте Pinterest нет ни одной доски: создайте доску для роликов", { retry: false });
+    const title = chars(String(item.caption || item.name || "").split("\n")[0].trim(), PIN_TITLE_MAX) || "Видео";
+    const { data: done } = await call(fetchImpl, "Pinterest, пин", `${PIN_API}/pins`, { method: "POST", headers: json, body: JSON.stringify({ board_id: board, title, description: caption, media_source: { source_type: "video_id", media_id: post.ref, cover_image_key_frame_time: 0 } }) });
+    if (!done.id) throw new PublishError("Pinterest не вернул id пина");
+    return { status: "published", id: done.id, url: `https://www.pinterest.com/pin/${done.id}/` };
+  },
+};
+
 /** Сети, в которые воркер умеет публиковать. Остальные сети очереди ждут своих этапов: их посты — «пропущено» с пояснением. */
-export const PUBLISHERS = { youtube, instagram, facebook, threads };
+export const PUBLISHERS = { youtube, instagram, facebook, threads, pinterest };
 
 // ---------- очередь ----------
 

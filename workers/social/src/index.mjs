@@ -8,7 +8,7 @@ import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
 import { handleAutopost, checkDrive, readQueue, readSettings, patchItem, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
-import { publishDue, fileResponse, YT_UPLOAD_SCOPE } from "./publish.mjs";
+import { publishDue, fileResponse, YT_UPLOAD_SCOPE, PIN_WRITE_SCOPE } from "./publish.mjs";
 import { THREADS_KEY, threadsConfigured, threadsAuthorizeUrl, threadsExchange, threadsRefreshIfNeeded } from "./threads.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
@@ -30,6 +30,7 @@ const IG_MAX_MEDIA = 200;      // сколько постов забирать
 const IG_MAX_INSIGHTS = 100; // у скольких свежих роликов спрашивать просмотры (пакетами по 50, один запрос на пакет)
 const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
+// /login/pinterest?publish=1 — тот же вход плюс право создавать пины (автопостинг, publish.mjs); обычный вход прав на запись не просит.
 const PIN_ANALYTICS_PINS = 80; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней). Потолок — лимит API приложения Pinterest в trial access: ночь 29.11.2026 упёрлась в «exceeded your rate limit» примерно на 85-м запросе подряд (из 182 пинов обновились 84). При 182 пинах каждый пин обновляется раз в 2–3 ночи; очередь — pinAnalyticsQueue (сначала без цифр, потом самые старые), цифры копятся в KV pinterest:analytics
 const DAY = 86_400_000;
 
@@ -362,7 +363,7 @@ async function igAccount(auth, id) {
 
 function pinAuthorizeUrl(env, request, state) {
   const url = new URL("https://www.pinterest.com/oauth/");
-  url.search = new URLSearchParams({ client_id: env.PINTEREST_APP_ID, redirect_uri: redirectUri("pinterest"), response_type: "code", scope: PIN_SCOPES.join(","), state }).toString();
+  url.search = new URLSearchParams({ client_id: env.PINTEREST_APP_ID, redirect_uri: redirectUri("pinterest"), response_type: "code", scope: [...PIN_SCOPES, ...(new URL(request.url).searchParams.get("publish") === "1" ? [PIN_WRITE_SCOPE] : [])].join(","), state }).toString();
   return url.toString();
 }
 
@@ -379,6 +380,7 @@ async function pinToken(env, params) {
     expires_at: now + (r.expires_in || 30 * 86400) * 1000,
     refresh_token: r.refresh_token || params.refresh_token || null,
     refresh_expires_at: r.refresh_token_expires_in ? now + r.refresh_token_expires_in * 1000 : null,
+    scope: r.scope || params.scope || null,
     updated_at: new Date(now).toISOString(),
   };
 }
@@ -390,7 +392,7 @@ async function pinRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (tokens.expires_at - now > 7 * DAY) return tokens;
   if (!tokens.refresh_token || (tokens.refresh_expires_at && tokens.refresh_expires_at <= now)) throw new Error("Токен Pinterest истёк: откройте /login/pinterest ещё раз");
-  const fresh = await pinToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token, scope: PIN_SCOPES.join(",") });
+  const fresh = await pinToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token, scope: tokens.scope || PIN_SCOPES.join(",") });
   if (!fresh.refresh_expires_at) fresh.refresh_expires_at = tokens.refresh_expires_at;
   await kvPut(env, "pinterest:tokens", fresh);
   return fresh;
@@ -1033,7 +1035,15 @@ async function publishAccess(env) {
   const google = (await kvGet(env, "youtube:tokens"))?.scope ?? null;
   const meta = (await kvGet(env, "instagram:status"))?.scopes ?? null;
   const threads = await kvGet(env, THREADS_KEY);
-  return { youtube: google == null ? null : google.includes(YT_UPLOAD_SCOPE), instagram: meta ? meta.includes("instagram_content_publish") : null, facebook: meta ? meta.includes(FB_PAGE_SCOPE) : null, threads: !!threads && threads.expires_at > Date.now() };
+  const pin = await kvGet(env, "pinterest:tokens");
+  return { youtube: google == null ? null : google.includes(YT_UPLOAD_SCOPE), instagram: meta ? meta.includes("instagram_content_publish") : null, facebook: meta ? meta.includes(FB_PAGE_SCOPE) : null, threads: !!threads && threads.expires_at > Date.now(), pinterest: pin ? String(pin.scope || "").includes(PIN_WRITE_SCOPE) : null };
+}
+/** Вход Pinterest для публикации: токен (продлённый, если пора) и его права; не подключён — null. */
+async function pinterestAccess(env) {
+  const tokens = await kvGet(env, "pinterest:tokens");
+  if (!tokens) return null;
+  const fresh = await pinRefreshIfNeeded(env, tokens);
+  return { token: fresh.access_token, scope: fresh.scope || "" };
 }
 /** Вход Threads для публикации: аккаунт и токен, продлённый, если пора; не подключён — null, истёк — ошибка словами. */
 async function threadsAccess(env) {
@@ -1068,7 +1078,7 @@ async function facebookAccess(env) {
 async function publishCheck(env) {
   return publishDue(env, {
     read: () => readQueue(env), patch: (id, patch) => patchItem(env, id, patch), settings: () => readSettings(env),
-    access: { google: () => googleAccess(env), instagram: () => instagramAccess(env), facebook: () => facebookAccess(env), threads: () => threadsAccess(env) },
+    access: { google: () => googleAccess(env), instagram: () => instagramAccess(env), facebook: () => facebookAccess(env), threads: () => threadsAccess(env), pinterest: () => pinterestAccess(env) },
     fileUrl: (item) => `${SOCIAL_URL}/autopost/file/${item.id}/${item.file_token}`,
     log: (out) => logEvent(env, { at: new Date().toISOString(), platform: "autopost", source: "publish", ok: out.ok, items: out.published.length, ...(out.published.length ? { note: `вышло: ${out.published.map((p) => `${networkName(p.network)} ${p.url || p.id}`).join(", ")}` } : {}), ...(out.errors.length ? { error: out.errors.join("; ") } : {}) }),
   });

@@ -215,7 +215,7 @@ ${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_i
 export function publishHtml({ q, conn = {} }) {
   if (!q?.publish) return "";
   const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
-  const login = { youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "", threads: `${SOCIAL_URL}/login/threads` };
+  const login = { youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "", threads: `${SOCIAL_URL}/login/threads`, pinterest: withParam(conn.pinterest?.login_url, "publish=1") };
   const row = (id) => {
     const has = q.publish.access?.[id];
     const state = has === true ? st("доступ есть", "ok") : has === false ? st("нет права публикации", "warn") : st("доступ не проверен", "off");
