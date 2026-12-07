@@ -201,6 +201,13 @@ test('админка: блок «Подхват с Диска» — состоя
   assert.ok(html.includes('name="slot_iso" value="2026-12-04T09:00:00.000Z"'), 'ближайший слот формы — пятница 10:00 по Вене');
   const noAccess = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: false, last: null } }, connections: conn, now: NOW });
   assert.ok(noAccess.includes('Нет доступа к Диску') && noAccess.includes('href="https://social.example/login/youtube?drive=1"'));
+  assert.ok(noAccess.includes('Войти в Google для Диска') && noAccess.includes('Просмотр файлов на Google Диске'), 'access=false: кнопка и подсказка про галочку');
+  const f403 = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Диск ответил 403' } } }, connections: conn, now: NOW });
+  assert.ok(f403.includes('Последняя проверка Диска не удалась') && f403.includes('href="https://social.example/login/youtube?drive=1"') && f403.includes('Войти в Google для Диска'), '403: красная плашка с кнопкой входа');
+  const noConn = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: false, last: null } }, now: NOW });
+  assert.ok(noConn.includes('/login/youtube?drive=1&') === false && /href="https:\/\/[^"]+\/login\/youtube\?drive=1"/.test(noConn), 'без «Подключений» адрес входа берётся из shared/site.mjs');
+  const okHtml = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 0, added: [] } } }, connections: conn, now: NOW });
+  assert.ok(okHtml.includes('Войти заново') && okHtml.includes('youtube?drive=1') && !okHtml.includes('Войти в Google для Диска'), 'доступ есть — маленькая «Войти заново»');
   const off = queueView({ q: { ...base, drive: { folder_id: null, networks: [], access: null, last: null } }, now: NOW });
   assert.ok(off.includes('Папка Диска не задана') && off.includes(' disabled>Проверить сейчас'));
   const failed = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Диск ответил 500' } } }, now: NOW });
