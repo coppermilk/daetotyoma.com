@@ -15,8 +15,8 @@ import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts, PLATFORM_NAMES } from '../lib/shorts';
 import { pinEmbedUrl } from '../lib/feeds';
 
-// Раскладка и плееры как у magicbymikaila.com/content: сначала длинные видео (YouTube, одно в ряд, 560px), потом
-// короткие — 9:16 по два в ряд (до 367px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
+// Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
+// сначала короткие — 9:16 по два в ряд (до 367px), потом длинные видео (YouTube, одно в ряд, 560px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
 // подзаголовков (как Long-form videos / Short-form videos у Микаэлы). Только оригинальные плееры (решение Тёмы).
 const LONG = 3;
 
@@ -42,23 +42,6 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории. Не знаете, с чего начать? Начните со Снейпа — не прогадаете.
   </PageIntro>
 
-  {youtube.length > 0 && (
-    <>
-      <section class="block">
-        <SectionLabel title="Длинный формат" />
-        <div class="long">
-          {youtube.map((v) => (
-            <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`} title={`YouTube: ${v.title}`} ratio="16/9" />
-          ))}
-        </div>
-        <div class="all">
-          <Button href={track(youtubeUrl)} referrerpolicy={REFERRER} external>Канал на YouTube</Button>
-        </div>
-      </section>
-      <Divider />
-    </>
-  )}
-
   <section class="block">
     <SectionLabel title="Короткий формат" />
     <div class="shorts">
@@ -80,6 +63,23 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   <div class="all all-end">
     <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>Все видео в TikTok</Button>
   </div>
+
+  {youtube.length > 0 && (
+    <>
+      <Divider />
+      <section class="block">
+        <SectionLabel title="Длинный формат" />
+        <div class="long">
+          {youtube.map((v) => (
+            <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`} title={`YouTube: ${v.title}`} ratio="16/9" />
+          ))}
+        </div>
+        <div class="all">
+          <Button href={track(youtubeUrl)} referrerpolicy={REFERRER} external>Канал на YouTube</Button>
+        </div>
+      </section>
+    </>
+  )}
 
   <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
     Для сотрудничества и предложений.
@@ -109,12 +109,12 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
   .short a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; gap: 6px; padding: 12px 8px; }
   .short a:hover { color: var(--red); }
   .all { display: flex; justify-content: center; }
-  .all-end { margin: 0 0 72px; }
+  .all-end { margin: 0 0 8px; }
 
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 24px 0 48px; }
     .long { gap: 28px; }
     .shorts { grid-template-columns: minmax(0, 367px); gap: 28px; }
-    .all-end { margin-bottom: 56px; }
+    .all-end { margin-bottom: 8px; }
   }
 </style>
