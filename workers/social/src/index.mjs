@@ -7,7 +7,7 @@ import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPa
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
-import { handleAutopost, checkDrive, readQueue, readSettings, patchItem, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
+import { handleAutopost, checkDrive, driveLine, readQueue, readSettings, patchItem, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
 import { publishDue, fileResponse, YT_UPLOAD_SCOPE, PIN_WRITE_SCOPE } from "./publish.mjs";
 import { THREADS_KEY, threadsConfigured, threadsAuthorizeUrl, threadsExchange, threadsRefreshIfNeeded } from "./threads.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
@@ -1098,7 +1098,8 @@ async function triggerDeploy(env, title) {
 }
 
 async function handleLogin(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
-  const state = `${platform}.${crypto.randomUUID().replace(/-/g, "")}`;
+  // вход Google с ?drive=1 помечен в состоянии: итог входа скажет, выдано ли право Диска
+  const state = `${platform}.${platform === "youtube" && new URL(request.url).searchParams.get("drive") === "1" ? "drive." : ""}${crypto.randomUUID().replace(/-/g, "")}`;
   return new Response(null, {
     status: 302,
     headers: {
@@ -1172,7 +1173,9 @@ async function handleCallback(env, request, platform, ctx) {
   const status = await syncPlatform(env, platform, "login");
   if (!status.ok) return page(500, "Подключено, но фид не получена", `${esc(status.error)}. Токен сохранён, попробуем снова ночью.`, env);
   ctx.waitUntil(triggerDeploy(env, `${platform} connected`));
-  return page(200, "Готово ✅", `${PLATFORM_NAME[platform]} подключён, элементов в фиде: ${status.items}. Сайт пересоберётся сам, если настроен deploy hook; дальше фид обновляется каждое утро.`, env);
+  const asked = platform === "youtube" && (request.headers.get("cookie") || "").includes("social_state=youtube.drive.");
+  const drive = asked ? ` ${driveLine(tokens.scope)}` : "";
+  return page(200, "Готово ✅", `${PLATFORM_NAME[platform]} подключён, элементов в фиде: ${status.items}.${drive} Сайт пересоберётся сам, если настроен deploy hook; дальше фид обновляется каждое утро.`, env);
 }
 
 export default {

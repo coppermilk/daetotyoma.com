@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SCHEDULE, parseSchedule, upcomingSlots, nextSlotStart, planSlots, zonedMs } from '../shared/slots.mjs';
-import { captionFromName, parseFolder, parseSettings, withDefaults, pickNew, expireCopying, COPY_TIMEOUT_MS, checkDrive, handleAutopost, AUTOPOST_KEY, SETTINGS_KEY, DRIVE_KEY, DRIVE_SCOPE, DEFAULT_AUTO_NETWORKS, MAX_PER_CHECK } from '../workers/social/src/autopost.mjs';
+import { captionFromName, parseFolder, parseSettings, withDefaults, pickNew, expireCopying, COPY_TIMEOUT_MS, checkDrive, driveLine, handleAutopost, AUTOPOST_KEY, SETTINGS_KEY, DRIVE_KEY, DRIVE_SCOPE, DEFAULT_AUTO_NETWORKS, MAX_PER_CHECK } from '../workers/social/src/autopost.mjs';
 import { queueView } from '../functions/_lib/publish.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 
@@ -158,7 +158,7 @@ test('checkDrive: сбои видны словами — нет входа Googl
   assert.match((await run({ google: async () => null })).error, /Google не подключён/);
   assert.match((await run({ google: async () => ({ token: 't', scope: 'youtube.readonly' }) })).error, /нет права читать Диск/);
   assert.match((await run({ google: async () => { throw new Error('Доступ к YouTube отозван'); } })).error, /отозван/);
-  assert.match((await run({ google, fetchImpl: async () => new Response('', { status: 403 }) })).error, /Google не пустил/);
+  assert.match((await run({ google, fetchImpl: async () => new Response('', { status: 403 }) })).error, /^Google Диск ответил 403$/, 'тело пустое — код как есть');
   assert.equal(JSON.parse(kv.get(DRIVE_KEY)).last.ok, false);
   assert.equal(kv.has(AUTOPOST_KEY), false, 'при сбое очередь не тронута');
   assert.match((await checkDrive({ ...env, AUTOPOST: undefined }, { google, now: SUN, fetchImpl: fakeDrive(FILES) })).error, /нет хранилища/);
@@ -202,8 +202,10 @@ test('админка: блок «Подхват с Диска» — состоя
   const noAccess = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: false, last: null } }, connections: conn, now: NOW });
   assert.ok(noAccess.includes('Нет доступа к Диску') && noAccess.includes('href="https://social.example/login/youtube?drive=1"'));
   assert.ok(noAccess.includes('Войти в Google для Диска') && noAccess.includes('Просмотр файлов на Google Диске'), 'access=false: кнопка и подсказка про галочку');
-  const f403 = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Диск ответил 403' } } }, connections: conn, now: NOW });
-  assert.ok(f403.includes('Последняя проверка Диска не удалась') && f403.includes('href="https://social.example/login/youtube?drive=1"') && f403.includes('Войти в Google для Диска'), '403: красная плашка с кнопкой входа');
+  const f403 = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска' } } }, connections: conn, now: NOW });
+  assert.ok(f403.includes('Последняя проверка Диска не удалась') && f403.includes('href="https://social.example/login/youtube?drive=1"') && f403.includes('Войти в Google для Диска'), 'нет права: красная плашка с кнопкой входа');
+  const apiOff = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа' } } }, connections: conn, now: NOW });
+  assert.ok(apiOff.includes('Последняя проверка Диска не удалась') && apiOff.includes('Drive API выключен') && !apiOff.includes('Войти в Google для Диска'), 'API выключен: повторный вход не поможет — большой кнопки входа нет');
   const noConn = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: false, last: null } }, now: NOW });
   assert.ok(noConn.includes('/login/youtube?drive=1&') === false && /href="https:\/\/[^"]+\/login\/youtube\?drive=1"/.test(noConn), 'без «Подключений» адрес входа берётся из shared/site.mjs');
   const okHtml = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 0, added: [] } } }, connections: conn, now: NOW });
@@ -263,4 +265,47 @@ test('checkDrive: оборванная копия становится ошиб�
   assert.deepEqual([old.status, old.stale], ['error', true]);
   assert.equal(again.status, 'ready');
   assert.equal(after.filter((x) => x.status === 'ready').length, 2);
+});
+
+/** Ответ Drive с ошибкой: тело как у Google. */
+const driveFails = (status, error) => async () => Response.json({ error }, { status });
+
+test('причина отказа Диска словами (№479): API выключен, нет права, 401, папка не открыта, прочее — по телу ответа Google', async () => {
+  const { env } = fakeEnv();
+  await handleAutopost(env, post({ folder: FOLDER, days: [1, 4], from: '17:00', to: '19:00', networks: ['youtube'] }), 'settings', null, json);
+  const err = async (status, error) => (await checkDrive(env, { google, now: SUN, fetchImpl: driveFails(status, error) })).error;
+  const off = await err(403, { code: 403, message: 'Google Drive API has not been used in project 123 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }], status: 'PERMISSION_DENIED' });
+  assert.match(off, /Drive API выключен в проекте Google Cloud/);
+  assert.doesNotMatch(off, /войдите/i, 'вход тут не поможет');
+  assert.match(await err(403, { code: 403, message: 'x', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED' }] }), /Drive API выключен/, 'SERVICE_DISABLED в details');
+  assert.match(await err(403, { code: 403, message: 'Insufficient Permission', errors: [{ reason: 'insufficientPermissions' }] }), /нет права читать Диск: войдите в Google заново/);
+  assert.match(await err(403, { code: 403, message: 'Request had insufficient authentication scopes.', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] }), /нет права читать Диск/);
+  assert.match(await err(401, { code: 401, message: 'Invalid Credentials', errors: [{ reason: 'authError' }] }), /не принял токен.*войдите в Google заново/);
+  const folder = await err(404, { code: 404, message: 'File not found: abc.', errors: [{ reason: 'notFound' }] });
+  assert.match(folder, /Папка не открыта аккаунту Google, которым вошёл воркер/);
+  assert.doesNotMatch(folder, /войдите/i);
+  assert.match(await err(403, { code: 403, message: 'The user does not have sufficient permissions for this file.', errors: [{ reason: 'insufficientFilePermissions' }] }), /Папка не открыта аккаунту/);
+  const other = await err(403, { code: 403, message: 'User rate limit exceeded. Bearer ya29.SECRET-token_1', errors: [{ reason: 'userRateLimitExceeded' }] });
+  assert.match(other, /^Google Диск ответил 403 \(userRateLimitExceeded\): User rate limit exceeded\./);
+  assert.doesNotMatch(other, /SECRET|ya29/, 'токен в текст не попадает');
+  assert.ok((await err(500, { code: 500, message: 'x'.repeat(500) })).length < 260, 'сообщение Google — до 200 знаков');
+  assert.equal((await checkDrive(env, { google, now: SUN, fetchImpl: async () => new Response('<html>', { status: 502 }) })).error, 'Google Диск ответил 502', 'не JSON — только код');
+});
+
+test('причина отказа при копии файла (метаданные): API выключен, нет права, файл не открыт', async () => {
+  const meta = (status, error) => async (url, init) => (new URL(url).pathname.split('/files/')[1] ? Response.json({ error }, { status }) : Response.json({ files: FILES }));
+  const copy = async (status, error) => { // свежая очередь на каждый случай: файлы прошлой проверки уже «виденные»
+    const { env } = fakeEnv();
+    await handleAutopost(env, post({ folder: FOLDER, days: [1, 4], from: '17:00', to: '19:00', networks: ['youtube'] }), 'settings', null, json);
+    return (await checkDrive(env, { google, now: SUN, fetchImpl: meta(status, error) })).error;
+  };
+  assert.match(await copy(403, { errors: [{ reason: 'accessNotConfigured' }], message: 'disabled' }), /Drive API выключен в проекте Google Cloud/);
+  assert.match(await copy(403, { errors: [{ reason: 'insufficientPermissions' }], message: 'x' }), /нет права читать Диск: войдите в Google заново/);
+  assert.match(await copy(403, { errors: [{ reason: 'insufficientFilePermissions' }], message: 'x' }), /Файл не открыт аккаунту Google/);
+});
+
+test('итог входа ?drive=1: «Право на Диск» — есть или нет по scope из ответа Google', () => {
+  assert.match(driveLine(`https://www.googleapis.com/auth/youtube.readonly ${DRIVE_SCOPE}`), /^Право на Диск: есть\.$/);
+  assert.match(driveLine('https://www.googleapis.com/auth/youtube.readonly'), /^Право на Диск: нет \(галочку не поставили\)/);
+  assert.match(driveLine(undefined), /^Право на Диск: нет/);
 });

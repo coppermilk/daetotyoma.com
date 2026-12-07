@@ -181,11 +181,37 @@ export function queueView(env, items, { settings = withDefaults(), state = {}, s
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 
+/** Из тела ошибки Drive: { reason, message } — причина Google (errors[0].reason или details[].reason) и её текст, до 200 знаков, без токенов. */
+async function driveFault(res) {
+  const body = await res.json().catch(() => null);
+  const e = body?.error && typeof body.error === "object" ? body.error : {};
+  const reasons = [e.errors?.[0]?.reason, ...(Array.isArray(e.details) ? e.details.map((d) => d?.reason) : [])].filter((r) => typeof r === "string");
+  const message = String(e.message || "").replace(/ya29\.[\w.-]+|Bearer\s+\S+/gi, "[токен]").replace(/\s+/g, " ").trim().slice(0, 200);
+  return { reasons, reason: reasons[0] || "", message };
+}
+
+/** Итог входа ?drive=1: выдал ли Google право читать Диск — по scope из его ответа. */
+export const driveLine = (scope) => (String(scope || "").split(/\s+/).includes(DRIVE_SCOPE) ? "Право на Диск: есть." : "Право на Диск: нет (галочку не поставили): войдите ещё раз по /login/youtube?drive=1 и оставьте галочку Диска.");
+
+/**
+ * Причина отказа Drive словами (№479): «войдите заново» — только для права и для 401, остальное названо своим именем.
+ * what — «папке» или «файлу»; 404 и отказ по самому объекту — «не открыто аккаунту», API выключен — «включить в проекте».
+ */
+export async function driveError(res, what = "папке") {
+  const f = await driveFault(res);
+  const has = (...names) => f.reasons.some((r) => names.includes(r));
+  if (has("accessNotConfigured", "SERVICE_DISABLED")) return "Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа";
+  if (has("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")) return "У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска";
+  if (res.status === 401) return "Google не принял токен входа (401): войдите в Google заново";
+  if (res.status === 404 || has("notFound", "insufficientFilePermissions", "forbiddenForNonOrgAccounts")) return what === "файлу" ? "Файл не открыт аккаунту Google, которым вошёл воркер" : "Папка не открыта аккаунту Google, которым вошёл воркер: проверьте ссылку и доступ";
+  return `Google Диск ответил ${res.status}${f.reason ? ` (${f.reason})` : ""}${f.message ? `: ${f.message}` : ""}`;
+}
+
 /** Видео папки, появившиеся после since: { ok, files: [{ id, name, mimeType, size, createdTime }] } — самые новые первыми. */
 export async function listFolder({ folder_id, since }, token, fetchImpl = fetch) {
   const q = [`'${folder_id}' in parents`, "trashed = false", "mimeType contains 'video/'", since && `createdTime > '${since}'`].filter(Boolean).join(" and ");
   const res = await fetchImpl(`${DRIVE}?${new URLSearchParams({ q, fields: "files(id,name,mimeType,size,createdTime)", orderBy: "createdTime desc", pageSize: String(LIST_SIZE), supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) return { ok: false, error: res.status === 404 ? "Папка не найдена: проверьте ссылку и что она открыта аккаунту Google, которым вошёл воркер" : res.status === 401 || res.status === 403 ? `Google не пустил к папке (${res.status}): войдите в Google заново с правом читать Диск` : `Google Диск ответил ${res.status}` };
+  if (!res.ok) return { ok: false, error: await driveError(res, "папке") };
   const data = await res.json().catch(() => null);
   return Array.isArray(data?.files) ? { ok: true, files: data.files } : { ok: false, error: "Google Диск не отдал список файлов" };
 }
@@ -194,7 +220,10 @@ export async function listFolder({ folder_id, since }, token, fetchImpl = fetch)
 export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fetch) {
   const auth = { Authorization: `Bearer ${token}` };
   const metaRes = await fetchImpl(`${DRIVE}/${encodeURIComponent(file_id)}?fields=name,mimeType,size&supportsAllDrives=true`, { headers: auth });
-  if (!metaRes.ok) return { ok: false, error: metaRes.status === 404 ? "Файл не найден: выберите его ещё раз через «Выбрать на Диске» (право drive.file видит только выбранные файлы)" : metaRes.status === 401 ? "Токен Google истёк — выберите файл ещё раз" : `Google Диск ответил ${metaRes.status}` };
+  if (!metaRes.ok) {
+    if (metaRes.status === 404) return { ok: false, error: "Файл не найден: выберите его ещё раз через «Выбрать на Диске» (право drive.file видит только выбранные файлы)" };
+    return { ok: false, error: metaRes.status === 401 ? "Токен Google истёк — выберите файл ещё раз" : await driveError(metaRes, "файлу") };
+  }
   const file = checkFile(await metaRes.json().catch(() => null));
   if (!file.ok) return file;
   const key = objectKey(id, file.name);
