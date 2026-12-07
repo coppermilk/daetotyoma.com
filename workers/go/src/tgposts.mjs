@@ -5,6 +5,7 @@
 // Самый первый обход ничего не собирает: все id фида записываются как baseline — бекфил в канал не идёт; отдельный ролик из архива
 // собирает по просьбе команда post_archive (archivePost): baseline → pending, дальше обычный путь.
 // Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
+import { mayAct } from "./grants.mjs";
 // Опрос (эпик №501, дизайн №504): та же таблица и те же «да»/rev, строка с kind = 'poll' и id poll-<8 знаков>; создаёт его команда poll
 // (createPoll), а не фид роликов; в публичном фиде это {id, kind: "poll", question, options, approved_at}; вышел ли он — по тексту вопроса
 // в снимке канала (ссылок у опроса нет). В канал сайт ничего не пишет: опрос публикует юзербот minion2 (отдельный PR в его репозитории).
@@ -19,6 +20,8 @@ import { insertSystemNote } from "./board.mjs";
 export const POST_APPROVERS = ["admin", "audience-head"];
 /** Кто ставит опрос: пока те же, что решают (задача №518); общая модель прав на команды (grants, №496/№505) — отдельно, этот список заменит она. */
 export const POLL_CREATORS = ["admin", "audience-head"];
+/** Кто может: роль из POST_APPROVERS или та, кому Тёма выдал это действие (grants.mjs, область all; пауза и запрет — там же). */
+const maySign = async (env, by, action) => POST_APPROVERS.includes(by) || (await mayAct(env, by, action, { scope: "all" })).ok;
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
 /** Сколько черновиков из архива (baseline → pending, команда post_archive) можно собрать за сутки; отклонённые не считаются. */
@@ -87,7 +90,7 @@ export async function postsModel(env) {
  *  согласующий прочитал (rev из post_drafts): пост, дописанный опоздавшей сетью, нужно перечитать. */
 export async function decide(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")}` };
+  if (!(await maySign(env, by, "post_approve"))) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)` };
   const id = String(input?.id ?? ""), verdict = String(input?.verdict ?? ""), rev = String(input?.rev ?? "");
   if (!VERDICTS.includes(verdict)) return { status: 400, error: "verdict: yes или no" };
   const reason = oneLine(input?.reason, REASON_LIMIT);
@@ -112,7 +115,7 @@ export async function decide(env, input, now = Date.now()) {
  *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
 export async function setText(env, input) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `текст поста правит только ${POST_APPROVERS.join(" или ")}` };
+  if (!(await maySign(env, by, "post_text"))) return { status: 403, error: `текст поста правит только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_text»)` };
   const id = String(input?.id ?? ""), rev = String(input?.rev ?? "");
   const line = normalizeAuthorText(input?.text);
   if (!line) return { status: 400, error: "text: текст поста, не пустой" };
