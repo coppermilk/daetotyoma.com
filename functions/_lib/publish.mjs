@@ -188,7 +188,7 @@ export function driveHtml({ q, conn = {} }) {
   // Вход Google с правом Диска: адрес из «Подключений», а если их нет (источник не ответил) — прямой адрес входа воркера social.
   const base = conn.youtube?.login_url || `${SOCIAL_URL}/login/youtube`;
   const login = `${base}${base.includes("?") ? "&" : "?"}drive=1`;
-  const forbidden = !!last && !last.ok && /\b403\b|нет права|права читать|Google не подключён/i.test(String(last.error || ""));
+  const forbidden = !!last && !last.ok && /войдите|нет права|права читать|Google не подключён/i.test(String(last.error || ""));
   const need = d.access === false || forbidden;
   const hint = "Нужна галочка «Просмотр файлов на Google Диске» на экране входа Google.";
   const enter = `<a class="btn" href="${esc(login)}">Войти в Google для Диска</a>`;
