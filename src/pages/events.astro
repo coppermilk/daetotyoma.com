@@ -4,17 +4,19 @@ import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Cta from '../components/Cta.astro';
 import Button from '../components/Button.astro';
+import Arrow from '../components/Arrow.astro';
 import { links } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
 
-// Страница — четыре ролика, под каждым название и одна кнопка, внизу призыв (слова Тёмы 06.12 и 07.12.2026, №471/№472).
-// Файлы свои (public/video/). Порядок: Иноскэ → премьера → Андре Рьё → новогоднее. Кнопка Telegram идёт через сокращатель
-// (track), как на главной; строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
-const clips: { file: string; title: string; line?: string; href: string; label: string; external?: boolean }[] = [
-  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', href: track(links.telegram), label: 'Подписаться в Telegram', external: true },
-  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', href: '/premieres/', label: 'Смотреть все премьеры' },
-  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', href: '/contact/', label: 'Пригласить на событие' },
-  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', href: '/content/', label: 'Смотреть контент' },
+// Страница — четыре ролика, под каждым название и одна кнопка-призыв в письмо (/contact/), внизу призыв (слова Тёмы 06.12 и 07.12.2026,
+// №471/№472/№481: «призыв к действию написать, пригласить»). Файлы свои (public/video/). Порядок: Иноскэ → премьера → Андре Рьё →
+// новогоднее. Telegram — малой ссылкой под нижним призывом, через сокращатель (track), как на главной; строка `line` под названием —
+// текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
+const clips: { file: string; title: string; line?: string; label: string }[] = [
+  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', label: 'Пригласить на событие' },
+  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', label: 'Написать Тёме' },
+  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', label: 'Пригласить на событие' },
+  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', label: 'Написать Тёме' },
 ];
 ---
 <BaseLayout
@@ -30,7 +32,7 @@ const clips: { file: string; title: string; line?: string; href: string; label: 
         <figcaption>
           <h2>{c.title}</h2>
           {c.line && <p>{c.line}</p>}
-          <Button href={c.href} external={c.external} referrerpolicy={c.external ? REFERRER : undefined}>{c.label}</Button>
+          <Button href="/contact/">{c.label}</Button>
         </figcaption>
       </figure>
     ))}
@@ -39,6 +41,7 @@ const clips: { file: string; title: string; line?: string; href: string; label: 
   <Cta title="Позовите меня на событие!" href="/contact/" label="Пригласить">
     Показы, фестивали, встречи со зрителями — приду в образе, сниму и покажу своей аудитории.
   </Cta>
+  <p class="tg-line"><a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Или подпишитесь на мой Telegram-канал <Arrow /></a></p>
 </BaseLayout>
 
 <style>
@@ -61,6 +64,21 @@ const clips: { file: string; title: string; line?: string; href: string; label: 
     color: var(--ink);
   }
   .clips p { max-width: 640px; font-size: 16px; line-height: 1.6; color: var(--body); }
+
+  /* Telegram — малой ссылкой под призывом, сетку блока Cta не меняет (его нижний отступ 64px съедаем поднятием) */
+  .tg-line { margin: -40px 0 64px; text-align: center; font-size: 16px; line-height: 1.5; }
+  .tg-line a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .tg-line a:hover,
+  .tg-line a:focus-visible { color: var(--red); }
 
   @media (max-width: 600px) {
     .clips { gap: 32px; margin: 16px 0 48px; }

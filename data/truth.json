@@ -12,17 +12,17 @@
   }
  },
  "views": {
-  "all_time": 11767763,
+  "all_time": 11767778,
   "by": {
    "tiktok": 9476829,
-   "youtube": 1137509,
+   "youtube": 1137524,
    "instagram": 905663,
    "pinterest": 247762
   },
-  "year": 6715907,
+  "year": 6715919,
   "year_by": {
    "tiktok": 5034369,
-   "youtube": 609353,
+   "youtube": 609365,
    "instagram": 896762,
    "pinterest": 175423
   }
@@ -183,7 +183,7 @@
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-12-07T09:27:05.697Z",
+   "fetched_at": "2026-12-07T10:53:53.640Z",
    "items": 183
   },
   {
