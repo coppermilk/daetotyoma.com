@@ -4,6 +4,7 @@
 // решения, согласующему — заметка на доске. Публичный фид /post-approvals.json отдаёт только согласованные посты.
 // Самый первый обход ничего не собирает: все id фида записываются как baseline — бекфил в канал не идёт.
 // Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
+import { mayAct } from "./grants.mjs";
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
@@ -12,6 +13,8 @@ import { insertSystemNote } from "./board.mjs";
 
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
 export const POST_APPROVERS = ["admin", "audience-head"];
+/** Кто может: роль из POST_APPROVERS или та, кому Тёма выдал это действие (grants.mjs, область all; пауза и запрет — там же). */
+const maySign = async (env, by, action) => POST_APPROVERS.includes(by) || (await mayAct(env, by, action, { scope: "all" })).ok;
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
 /** Длина строки автора, которую подаёт согласующий (post_text). */
@@ -74,7 +77,7 @@ export async function postsModel(env) {
  *  согласующий прочитал (rev из post_drafts): пост, дописанный опоздавшей сетью, нужно перечитать. */
 export async function decide(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")}` };
+  if (!(await maySign(env, by, "post_approve"))) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)` };
   const id = String(input?.id ?? ""), verdict = String(input?.verdict ?? ""), rev = String(input?.rev ?? "");
   if (!VERDICTS.includes(verdict)) return { status: 400, error: "verdict: yes или no" };
   const reason = oneLine(input?.reason, REASON_LIMIT);
@@ -98,7 +101,7 @@ export async function decide(env, input, now = Date.now()) {
  *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
 export async function setText(env, input) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `текст поста правит только ${POST_APPROVERS.join(" или ")}` };
+  if (!(await maySign(env, by, "post_text"))) return { status: 403, error: `текст поста правит только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_text»)` };
   const id = String(input?.id ?? ""), rev = String(input?.rev ?? "");
   const line = oneLine(input?.text, TEXT_LIMIT + 1);
   if (!line) return { status: 400, error: "text: строка поста, не пустая" };

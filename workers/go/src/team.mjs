@@ -10,6 +10,7 @@ import { estimateParts, cleanText, createNote } from "./board.mjs";
 import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage, mentionsOf } from "../../../shared/wake.mjs";
 import { isFull, mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE, isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
+import { grantsForRole } from "./grants.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
 export const TEAM_SCHEMA = [
@@ -617,7 +618,7 @@ export async function handleTeam(request, env, url, parts) {
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const role = body.token ? await whois(env, body.token) : null;
-    return role ? json({ role }) : json({ error: "unknown" }, 404);
+    return role ? json({ role: { ...role, grants: await grantsForRole(env, role.id) } }) : json({ error: "unknown" }, 404);
   }
   const id = String(sub).toLowerCase();
   if (!action) {

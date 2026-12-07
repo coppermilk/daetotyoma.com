@@ -804,3 +804,10 @@ minion2 публикует его как есть. Сборка текста —
 
 `/version.json` берёт коммит из `src/build-info.mjs` (пишет `scripts/build-info.mjs` перед деплоем). Локально:
 `cd workers/go && npx wrangler dev` (`.dev.vars`, база в `.wrangler/`; `DEV=1` — маячок принимает `localhost`).
+
+## Разрешения ролей (grants)
+
+`GET /api/grants?role=<id>` — живые разрешения роли и список выдаваемых действий; `GET /api/grants?log=1` — журнал; `POST /api/grants`
+`{ op: "grant"|"revoke", actor_id, role_id, action, scope, expires_at, note, reason }` — только от `actor_id: admin` (запись страницы
+«Доступы» под паролем Тёмы). Таблицы `role_grants` и `grant_log`, правила — `shared/grants.mjs`, `docs/ADMIN.md` («Доступы: правки прав»).
+`POST /api/team/whois` и `/api/oauth/whois` отдают роли `grants`, catchup — `grants`.
