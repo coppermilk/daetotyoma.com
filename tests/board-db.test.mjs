@@ -266,9 +266,9 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.equal((await hire(env, { id: 'seo2', name: 'Сеошник' })).status, 409, 'подпись занята (и без учёта регистра кириллицы)');
   assert.match((await hire(env, { id: 'X!', name: 'плохой' })).body.error, /латиница/);
   assert.equal((await hire(env, { id: 'boss', name: 'хозяин', kind: 'owner' })).status, 400);
-  // правила паузы: Тёма — любому, ceo — тимлиду и работникам, контролёру — нет; снимает только Тёма
+  // правила паузы: Тёма и ceo — любой роли, кроме себя
   const owner = await getRole(env, 'admin'), ceo = await getRole(env, 'ceo'), sec = await getRole(env, 'security'), seo = await getRole(env, 'seo');
-  assert.deepEqual([mayPause(owner, seo, 'pause'), mayPause(ceo, seo, 'pause'), mayPause(ceo, sec, 'pause'), mayPause(ceo, seo, 'resume'), mayPause(owner, owner, 'pause')], [true, true, false, false, false]);
+  assert.deepEqual([mayPause(owner, seo, 'pause'), mayPause(ceo, seo, 'pause'), mayPause(ceo, sec, 'pause'), mayPause(ceo, seo, 'resume'), mayPause(owner, owner, 'pause'), mayPause(ceo, ceo, 'pause')], [true, true, true, true, false, false]);
   assert.equal((await setState(env, 'seo', 'pause', { by: 'ceo' })).status, 400, 'пауза без причины');
   const paused = await setState(env, 'seo', 'pause', { by: 'ceo', note: 'два прогона подряд ничего не сдано' });
   assert.deepEqual([paused.body.role.state, paused.body.role.paused_by], ['paused', 'ceo']);
@@ -296,6 +296,16 @@ test('команда: найм выдаёт токен один раз, пауз
   assert.match(mayTransition(lead, { assignee: 'director', assignee_kind: 'lead', status: 'done' }, 'approved'), /свою задачу/);
   assert.match(mayTransition(lead, { assignee: 'ceo', assignee_kind: 'ceo', status: 'done' }, 'approved'), /только Тёма/);
   assert.equal(mayTransition(owner, { assignee: 'ceo', assignee_kind: 'ceo', status: 'done' }, 'approved'), null);
+  // №436: ceo принимает СВОЮ задачу, если её поставил Тёма (poster = admin); больше никто и ничего больше
+  const ceoOwn = (poster, status = 'done') => ({ assignee: 'ceo', assignee_kind: 'ceo', status, poster });
+  assert.equal(mayTransition(ceo, ceoOwn('admin'), 'approved'), null, 'ceo принимает свою задачу от Тёмы');
+  assert.equal(mayTransition(ceo, ceoOwn('admin'), 'doing'), null, 'и возвращает в работу');
+  assert.match(mayTransition(ceo, ceoOwn('director'), 'approved'), /свою задачу/, 'ceo задачу не от Тёмы — нет');
+  assert.match(mayTransition(ceo, ceoOwn('admin'), 'rejected'), /свою задачу/, 'отклонять свою — нет: возврат делает Тёма');
+  assert.match(mayTransition(ceo, ceoOwn('admin', 'doing'), 'approved'), /свою задачу/, 'принимает только сданное');
+  assert.match(mayTransition(lead, { assignee: 'director', assignee_kind: 'lead', status: 'done', poster: 'admin' }, 'approved'), /свою задачу/, 'lead свою от Тёмы — 403');
+  assert.match(mayTransition(worker, { assignee: 'marketer', assignee_kind: 'worker', status: 'done', poster: 'admin' }, 'approved'), /свою задачу/, 'работник свою от Тёмы — 403');
+  assert.match(mayTransition(lead, ceoOwn('admin'), 'approved'), /только Тёма/, 'чужую задачу ceo руководитель не принимает');
   assert.deepEqual([mayAssign(lead, lead), mayAssign(ceo, ceo), mayAssign(worker, worker)], [false, false, false], 'сам себе задачу ставит только Тёма');
   // отделы ставят задачи друг другу через руководителей (решение Тёмы 24.11.2026): руководитель → руководителю другого отдела; принимает поставивший
   const lead2 = { id: 'growth', kind: 'lead', name: 'рост' };

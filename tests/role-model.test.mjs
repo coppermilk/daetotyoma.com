@@ -93,3 +93,19 @@ test('shared/agents.gen.mjs не разошёлся с .github/agents.json (ле
   assert.equal(fs.readFileSync(AGENTS_GEN, 'utf8'), renderAgentsGen(registry), 'shared/agents.gen.mjs устарел: выполните npm run agents:gen и закоммитьте файл');
   for (const a of registry.agents) assert.ok(a.models === undefined || a.models.includes(a.model) || a.models.length === 0, `у ${a.id} модель по умолчанию вне списка models`);
 });
+
+test('карточка роли: расход токенов за 7 дней — строка этой роли из команды tokens; нет сессий — «нет данных»; не получен — предупреждение', () => {
+  const me = { id: 'worker1', name: 'Работник', kind: 'worker', mode: 'agent', state: 'active', has_token: true, reports_to: 'admin' };
+  const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, me];
+  const card = (usage) => roleBody({ t: { roles, departments: [], days: 30 }, roles, base: '/admin/dashboard', id: 'worker1', tab: 'now', wake: null, tasks: [], usage });
+  const data = { days: 7, actors: [{ key: 'other', sessions: 9, turns: 99, output: 1, ctx_avg: 1, ctx_max: 1, usd: 9, partial: false }, { key: 'worker1', sessions: 3, turns: 40, output: 120_000, ctx_avg: 85_000, ctx_max: 140_000, usd: 4.5, partial: false }] };
+  const ok = card(data);
+  assert.match(ok, /Расход токенов за 7 дн\./);
+  assert.match(ok, /<b>3<\/b><span>сессий/);
+  assert.match(ok, /<b>40<\/b><span>ходов модели/);
+  assert.match(ok, /<b>≈ \$4,50<\/b>/);
+  assert.ok(!ok.includes('≈ $9'), 'чужая роль не попадает');
+  assert.match(card({ days: 7, actors: [] }), /сессий нет данных/);
+  assert.match(card(null), /Расход не получен/);
+  assert.ok(!card(undefined).includes('Расход токенов'), 'без данных блока нет (старые вызовы)');
+});

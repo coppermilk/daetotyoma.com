@@ -35,6 +35,7 @@ import { boardAdmin } from "../_lib/board-http.mjs";
 import { prefers } from "../_lib/board.mjs";
 import { versionsPage, historyPage } from "../_lib/versions.mjs";
 import { tgeditPage } from "../_lib/tgedit.mjs";
+import { competitorsPage } from "../_lib/competitors-page.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
@@ -65,10 +66,10 @@ const FORMS = [
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
   // время — «ближайший слот», «сегодня в 17:00» или своё «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене (publishAt); подпись — общая и своя для сети
   { path: "/autopost", name: "autopost_add", back: href("publish.queue"), input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: publishAt(f), caption: f?.get("caption"), captions: ownCaptions(f) }) },
-  { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), reason: f?.get("reason") || undefined }) },
+  { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), rev: f?.get("rev") || undefined, reason: f?.get("reason") || undefined }) },
   { path: "/autopost/cancel", name: "autopost_cancel", back: href("publish.queue"), input: (f) => ({ id: f?.get("id") }) },
   { path: "/autopost/check", name: "autopost_check", back: href("publish.queue"), input: () => ({}) },
-  { path: "/autopost/settings", name: "autopost_settings", back: href("publish.queue"), input: (f) => ({ folder: f?.get("folder") || "", days: (f?.getAll("days") || []).map(Number), from: f?.get("from"), to: f?.get("to"), networks: f?.getAll("networks") || [] }) },
+  { path: "/autopost/settings", name: "autopost_settings", back: href("publish.queue"), input: (f) => ({ folder: f?.get("folder") || "", days: (f?.getAll("days") || []).map(Number), from: f?.get("from"), to: f?.get("to"), networks: f?.getAll("networks") || [], publish: f?.get("publish") === "1" }) },
   { path: "/pages", name: "site_page", back: href("system.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
   { path: "/limit", name: "team_limit", back: href("team.limit"), input: limitInput },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
@@ -210,6 +211,10 @@ export async function onRequest({ request, env, waitUntil }) {
     const tokenDays = TOKEN_DAYS.some(([n]) => n === asked) ? asked : 7;
     const r = await run("tokens", ctx, { days: tokenDays });
     return tokensPage({ d: r.ok ? r.data : null, days: tokenDays, error: r.ok ? "" : r.error });
+  }
+  if (sub === "/analytics/competitors") {
+    const r = await run("competitors", ctx);
+    return competitorsPage({ d: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/system/site-pages") {
     const r = await run("site_pages", ctx);

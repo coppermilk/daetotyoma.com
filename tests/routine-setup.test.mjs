@@ -7,12 +7,13 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, statSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setup, withServer, withAllow, serverConfig, SERVER_NAME, ALLOW_RULE, TOOL_TIMEOUT_MS } from '../scripts/routine-setup.mjs';
+import { setup, withServer, withAllow, withHook, hookCommand, serverConfig, SERVER_NAME, ALLOW_RULE, TOOL_TIMEOUT_MS } from '../scripts/routine-setup.mjs';
 import { ROUTINE_SETUP_LINE, tokenPrompt, tokenHtml, transportOf, PROMPT_VERSION } from '../functions/_lib/team.mjs';
 import { SITE_URL } from '../shared/site.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 
 const home = () => mkdtempSync(join(tmpdir(), 'routine-setup-'));
+const HOOK = new URL('../scripts/usage-hook.mjs', import.meta.url).pathname;
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 
 test('сервер сайта: HTTP, адрес MCP из shared/site.mjs, вместо токена — заглушка для прокси', () => {
@@ -44,7 +45,7 @@ test('пустая домашняя папка: оба файла создают
   setup({ home: h });
   assert.equal(statSync(join(h, '.claude.json')).mode & 0o777, 0o600, 'новые настройки — только владельцу');
   assert.deepEqual(json(join(h, '.claude.json')), { mcpServers: { daetotyoma: serverConfig() } });
-  assert.deepEqual(json(join(h, '.claude', 'settings.json')), { permissions: { allow: [ALLOW_RULE] } });
+  assert.deepEqual(json(join(h, '.claude', 'settings.json')), withHook({ permissions: { allow: [ALLOW_RULE] } }, HOOK));
   const bad = home();
   writeFileSync(join(bad, '.claude.json'), '{не json');
   assert.throws(() => setup({ home: bad }), /\.claude\.json/);
@@ -94,4 +95,22 @@ test('transport по User-Agent; catchup отдаёт его и при curl на
   const viaCurl = await run('catchup', ctx('curl/8.5.0'), { prompt_version: String(PROMPT_VERSION) });
   assert.equal(viaCurl.data.transport, 'curl');
   assert.match(viaCurl.summary, /^сайт через curl: в сессии нет сервера daetotyoma/);
+});
+
+test('хук токенов в настройках пользователя: рутина стартует над репозиторием, проектный .claude/settings.json ей не виден', () => {
+  const cmd = hookCommand('/home/user/daetotyoma.com/scripts/usage-hook.mjs');
+  assert.match(cmd, /^NODE_USE_ENV_PROXY=1 node /, 'без прокси окружения токен роли не подставится — сайт ответит 401');
+  const h = home();
+  mkdirSync(join(h, '.claude'));
+  const other = { hooks: [{ type: 'command', command: 'echo stop' }] };
+  writeFileSync(join(h, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [other], PreToolUse: [{ hooks: [{ type: 'command', command: 'x' }] }] } }));
+  setup({ home: h, hookScript: '/old/place/usage-hook.mjs' });
+  setup({ home: h });
+  const stop = json(join(h, '.claude', 'settings.json')).hooks.Stop;
+  assert.equal(stop.length, 2, 'чужой хук остался, хук токенов один — старый путь заменён, не продублирован');
+  assert.deepEqual(stop[0], other);
+  assert.equal(stop[1].hooks[0].command, hookCommand(HOOK));
+  assert.ok(json(join(h, '.claude', 'settings.json')).hooks.PreToolUse, 'другие события не тронуты');
+  const project = json(new URL('../.claude/settings.json', import.meta.url).pathname).hooks.Stop[0].hooks[0].command;
+  assert.match(project, /^NODE_USE_ENV_PROXY=1 node .*usage-hook\.mjs/, 'тот же префикс у проектного хука');
 });

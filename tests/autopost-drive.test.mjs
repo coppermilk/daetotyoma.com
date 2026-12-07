@@ -68,7 +68,7 @@ test('настройки: папка ссылкой или id; новая пап
   assert.ok(!DEFAULT_AUTO_NETWORKS.includes('tiktok') && def.networks.length === 7);
   const input = { folder: FOLDER, days: [1, 4], from: '17:00', to: '19:00', networks: ['x', 'youtube'] };
   const first = parseSettings(input, def, SUN);
-  assert.deepEqual(first.value, { folder_id: FOLDER, since: iso(SUN), days: [1, 4], from: '17:00', to: '19:00', networks: ['youtube', 'x'], updated_at: iso(SUN) });
+  assert.deepEqual(first.value, { folder_id: FOLDER, since: iso(SUN), days: [1, 4], from: '17:00', to: '19:00', networks: ['youtube', 'x'], publish: false, updated_at: iso(SUN) });
   assert.equal(parseSettings({ ...input, to: '20:00' }, first.value, SUN + 5000).value.since, iso(SUN), 'смена слота точку отсчёта не двигает');
   assert.equal(parseSettings({ ...input, folder: '1AnotherFolderId0000' }, first.value, SUN + 5000).value.since, iso(SUN + 5000));
   assert.equal(parseSettings({ ...input, folder: '' }, first.value, SUN).value.since, null);

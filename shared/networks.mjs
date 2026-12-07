@@ -5,17 +5,18 @@
 // connections, которая накладывает на этот список живой статус воркера.
 //
 // Поля: id, name; feed — воркер social читает ленту сети (подписчики, ролики, история); audience — сеть отдаёт аудиторию;
-// publish — сеть есть в очереди публикаций; login — вход через воркер social (/login/<id>); planned — ещё не подключали;
+// publish — сеть есть в очереди публикаций; login — вход через воркер social (/login/<id>); login_via — сеть входит тем же входом, что указанная (Facebook — входом Meta через Instagram); planned — ещё не подключали;
 // kind — video (ролики), channel (канал с постами), storage (хранилище файлов); caption_limit — предел подписи в знаках у сетей
-// очереди (у YouTube это описание: заголовком станут первые 100 знаков).
+// очереди (у YouTube это описание: заголовком станут первые 100 знаков); publish_daily — сколько постов в сутки сеть принимает
+// через API, max_seconds — предел длины ролика в секундах (воркер social, publish.mjs: длиннее — ошибка в очереди словами).
 export const NETWORKS = [
   { id: "tiktok", name: "TikTok", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200 },
-  { id: "youtube", name: "YouTube", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 5000 },
-  { id: "instagram", name: "Instagram", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200 },
+  { id: "youtube", name: "YouTube", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 5000, publish_daily: 100 },
+  { id: "instagram", name: "Instagram", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200, publish_daily: 100 },
   { id: "pinterest", name: "Pinterest", kind: "video", feed: true, audience: false, publish: true, login: true, caption_limit: 500 },
   { id: "telegram", name: "Telegram", kind: "channel", feed: true, audience: false, publish: false, login: false },
-  { id: "facebook", name: "Facebook", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 5000 },
-  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 500 },
+  { id: "facebook", name: "Facebook", kind: "video", feed: false, audience: false, publish: true, login_via: "instagram", caption_limit: 5000, publish_daily: 30, max_seconds: 90 },
+  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 500, publish_daily: 250, max_seconds: 300 },
   { id: "x", name: "X", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 280 },
   { id: "snapchat", name: "Snapchat", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 250 },
   { id: "bluesky", name: "Bluesky", kind: "video", feed: false, audience: false, publish: false, planned: true },

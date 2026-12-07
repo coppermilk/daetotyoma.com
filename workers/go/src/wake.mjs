@@ -144,16 +144,34 @@ export const notStarted = (t, today) => t?.kind === "task" && !!t.start && t.sta
  *  её parent_id или она сама) есть открытая (open или doing) задача, которую поставил исполнитель этой задачи кому-то другому — Тёме
  *  (секрет, доступ, решение: регламент велит ставить ему задачу) или роли, на которую он разложил работу. Отдельной пометки «жду» нет:
  *  ожидание видно по самой доске. Две свои задачи в одном треде ждут вместе. */
-export function waitingOnOthers(tasks) {
+export function waitingOnOthers(tasks, today) {
   const threadOf = (t) => t.parent_id || t.id;
   const asks = new Set(); // «тред|кто поставил» у открытых задач, поставленных другому
   for (const t of tasks || []) if (t && (t.status === "open" || t.status === "doing") && t.role && t.assignee && t.role !== t.assignee) asks.add(`${threadOf(t)}|${t.role}`);
   const out = new Set();
   for (const t of tasks || []) if (t?.assignee && asks.has(`${threadOf(t)}|${t.assignee}`)) out.add(t.id);
+  if (today) for (const id of waitingOnSubtasks(tasks, today)) out.add(id);
+  return out;
+}
+
+/** Задачи в doing, которые ждут подзадачу другой роли (№446): у родителя (parent_no подзадачи = его task_no) есть открытая или идущая
+ *  подзадача у ДРУГОЙ роли — сигналом queue его исполнитель не будится: событие по подзадаче (сдача, ответ, отклонение) и упоминание будят как раньше.
+ *  Срок родителя наступил (due не позже сегодня по Вене) — снова делаемая, иначе он завис бы молча. Подзадача у той же роли и у Тёмы
+ *  (assignee=admin) — как прежде: «ждёт Тёму» обрабатывает waitingOnOthers по треду, здесь её нет. */
+export function waitingOnSubtasks(tasks, today) {
+  const open = new Map(); // task_no родителя → есть ли открытая подзадача у чужой роли
+  for (const c of tasks || []) {
+    if (c?.parent_no && (c.status === "open" || c.status === "doing") && c.assignee && c.assignee !== "admin") open.set(c.parent_no, [...(open.get(c.parent_no) || []), c.assignee]);
+  }
+  const out = new Set();
+  for (const t of tasks || []) {
+    if (t?.status !== "doing" || !t.task_no || !open.has(t.task_no) || (t.due && t.due <= today)) continue;
+    if (open.get(t.task_no).some((a) => a !== t.assignee)) out.add(t.id);
+  }
   return out;
 }
 /** Делаемые задачи роли (№357): её, open или doing, начало работы не позже сегодня по Вене, не ждут Тёму или другую роль (waitingOnOthers). Срочные первыми, потом по сроку. */
-export function workable(role, tasks, today, waiting = waitingOnOthers(tasks)) {
+export function workable(role, tasks, today, waiting = waitingOnOthers(tasks, today)) {
   const lvl = (t) => (t.level === "urgent" ? 0 : t.level === "week" ? 1 : t.level === "someday" ? 3 : 2);
   return (tasks || [])
     .filter((t) => t?.assignee === role && (t.status === "open" || t.status === "doing") && (t.kind ?? "task") === "task" && !(t.start && t.start > today) && !waiting.has(t.id))
@@ -438,7 +456,7 @@ export function wakeAfter(ctx, env, info) {
 }
 
 /** Задачи доски для workable: свои роли и их подзадачи в тредах (обход читает те же колонки). */
-const TASKS_SQL = "SELECT id, parent_id, role, assignee, status, due, start, level, created_at, updated_at, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL";
+const TASKS_SQL = "SELECT id, parent_id, role, assignee, status, due, start, level, created_at, updated_at, task_no, parent_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL";
 
 /** Роль записала памятку — последний шаг запуска (№357): есть делаемая задача — будим снова сразу, пустая очередь — нет. Ответ не ждёт. */
 export function wakeAfterRun(ctx, env, roleId, o = {}) {
@@ -504,7 +522,7 @@ export async function sweep(env, o = {}) {
     for (const [role, t] of pending) if (!(sent.get(role) > t) && !(readAt(byId.get(role)) >= t) && !events.some((e) => e.role === role)) events.push({ role, event: "deferred", note: null, from: null, urgent: false });
     // без простоя (№357): роль взяла прошлый сигнал, запуск кончился (по токену не ходит дольше runningMs), а делаемая задача осталась —
     // будим снова (памятку могла не записать: упала, кончились ходы). Не взяла сигнал или ни разу не будили — не будим: сломанную рутину не долбим.
-    const waiting = waitingOnOthers(tasks);
+    const waiting = waitingOnOthers(tasks, today);
     for (const r of roles) {
       if (!canWake(r) || events.some((e) => e.role === r.id)) continue;
       const seen = r.last_seen_at ? Date.parse(r.last_seen_at) || 0 : 0, last = sent.get(r.id) || (await store.lastSent(r.id));

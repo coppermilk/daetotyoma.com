@@ -152,6 +152,32 @@ test('страница токенов: цифры, таблицы по роля�
   assert.ok(html.includes('?days=30'), 'период — ссылкой');
 });
 
+test('страница токенов: работающая роль без сессий — строка «нет данных», числа не придуманы, роль экранируется', async () => {
+  const html = await tokensPage({ d: { ...DATA, no_data: [{ id: 'fincontrol', name: 'x' }, { id: '<b>z</b>', name: 'y' }] }, days: 7 }).text();
+  assert.ok(html.includes('<code>fincontrol</code></td><td class="num m-hide">—</td><td class="num muted" colspan="4">нет данных</td>'));
+  assert.equal(html.includes('<b>z</b>'), false);
+  const none = await tokensPage({ d: { ...DATA, total: GROUP('all', { sessions: 0 }), actors: [], models: [], daily: [], top_sessions: [], no_data: [{ id: 'analyst', name: 'a' }] }, days: 7 }).text();
+  assert.ok(none.includes('За этот период сессий нет') && none.includes('<code>analyst</code>') && none.includes('нет данных'));
+});
+
+test('команда tokens: no_data — активные агенты с токеном без сессий за период; список не получен — null', async () => {
+  const cmd = COMMANDS.find((c) => c.name === 'tokens');
+  const roles = [
+    { id: 'admin', kind: 'owner', state: 'active', has_token: true, mode: 'human', name: 'админ' },
+    { id: 'analyst', kind: 'worker', state: 'active', has_token: true, mode: 'agent', name: 'аналитик' },
+    { id: 'astro-dev', kind: 'worker', state: 'active', has_token: true, mode: 'agent', name: 'разработчик' },
+    { id: 'fincontrol', kind: 'controller', state: 'paused', has_token: true, mode: 'agent', name: 'фин' },
+    { id: 'plan', kind: 'worker', state: 'planned', has_token: false, mode: 'agent', name: 'план' },
+    { id: 'notoken', kind: 'worker', state: 'active', has_token: false, mode: 'agent', name: 'без токена' },
+  ];
+  const make = (team) => ({ role: { kind: 'owner', id: 'admin' }, callGo: async (path) => (path.startsWith('/api/tokens') ? { ok: true, status: 200, data: { ...DATA } } : team) });
+  const ok = await cmd.run(make({ ok: true, status: 200, data: { roles } }), { days: 7 });
+  assert.deepEqual(ok.data.no_data.map((r) => r.id), ['astro-dev'], 'analyst прислал сессии, остальные — не работающие агенты');
+  const lost = await cmd.run(make({ ok: false, status: 500, data: {} }), { days: 7 });
+  assert.equal(lost.ok, true);
+  assert.equal(lost.data.no_data, null);
+});
+
 test('страница токенов: пусто и ошибка — понятные состояния, без таблиц', async () => {
   const empty = await tokensPage({ d: { ...DATA, total: GROUP('all', { sessions: 0 }), actors: [], models: [], daily: [], top_sessions: [] }, days: 7 }).text();
   assert.ok(empty.includes('За этот период сессий нет'));

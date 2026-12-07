@@ -2,6 +2,7 @@
 // .chart-d / .chart-m), таблицы долей, тепловая карта, словари имён. Одна реализация на все разделы.
 import { esc, fmtN, fmtDur } from "./html.mjs";
 import { NET_NAMES } from "./commands.mjs";
+import { trendOf } from "../../shared/trend.mjs";
 
 export { NET_NAMES };
 export const PERIODS = [[7, "7 дней"], [30, "30 дней"], [90, "90 дней"], [365, "год"], [3660, "всё время"]];
@@ -34,7 +35,7 @@ export function spark(points) {
   if (v.length < 3) return "";
   const min = Math.min(...v), span = Math.max(...v) - min || 1, W = 120, H = 28;
   const pts = v.map((n, i) => `${((i / (v.length - 1)) * W).toFixed(1)},${(H - 3 - ((n - min) / span) * (H - 6)).toFixed(1)}`).join(" ");
-  return `<svg class="kspark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polygon points="0,${H} ${pts} ${W},${H}" fill="url(#g-area)"/><polyline points="${pts}"/></svg>`;
+  return `<svg class="kspark ${trendOf(v)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polygon points="0,${H} ${pts} ${W},${H}" fill="url(#g-area-${trendOf(v)})"/><polyline points="${pts}"/></svg>`;
 }
 /** KPI: крупное число, подпись, заметка (приросты со стрелками — delta()); opts.spark — история для спарклайна. */
 export const kpi = (value, label, note = "", { spark: history = null } = {}) => `<div class="card kpi"><b>${value}</b><span>${esc(label)}</span>${note ? `<small>${note}</small>` : ""}${history ? spark(history) : ""}</div>`;
@@ -77,6 +78,7 @@ export const dayBars = (days, pick, label, width = 1100) => {
 
 function lineSvg(points, width, height, label) {
   const vals = points.map((p) => p.v);
+  const trend = trendOf(vals); // up | down | flat: цвет линии по итогу (shared/trend.mjs)
   const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
   const left = 6, right = 6, top = 16, bottom = 18, w = width - left - right, h = height - top - bottom;
   const x = (i) => left + (points.length === 1 ? w / 2 : (i / (points.length - 1)) * w);
@@ -84,7 +86,7 @@ function lineSvg(points, width, height, label) {
   const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
   const first = points[0], last = points[points.length - 1];
   const area = `${left},${top + h} ${points.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} ${left + w},${top + h}`;
-  return `<svg class="chart line" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><polygon points="${area}" fill="url(#g-area)"/><path d="${d}"><title>${esc(label)}</title></path><circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="3"/><text class="val" x="${left}" y="${top - 4}">${fmtN(first.v)}</text><text class="val" x="${width - right}" y="${top - 4}" text-anchor="end">${fmtN(last.v)}</text><text class="tick" x="${left}" y="${height - 4}">${esc(dm(first.d))}</text><text class="tick" x="${width - right}" y="${height - 4}" text-anchor="end">${esc(dm(last.d))}</text></svg>`;
+  return `<svg class="chart line ${trend}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><polygon points="${area}" fill="url(#g-area-${trend})"/><path d="${d}"><title>${esc(label)}</title></path><circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="3"/><text class="val" x="${left}" y="${top - 4}">${fmtN(first.v)}</text><text class="val" x="${width - right}" y="${top - 4}" text-anchor="end">${fmtN(last.v)}</text><text class="tick" x="${left}" y="${height - 4}">${esc(dm(first.d))}</text><text class="tick" x="${width - right}" y="${height - 4}" text-anchor="end">${esc(dm(last.d))}</text></svg>`;
 }
 /** Линия по дням (подписчики, просмотры): points — [{ d, v }]; меньше двух точек — честное «данных пока нет». */
 export function line(points, label, { width = 760, height = 120 } = {}) {

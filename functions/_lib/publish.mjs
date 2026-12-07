@@ -5,6 +5,8 @@
 // post_drafts, autocomment, tgedit и connections; записи — autopost_add, autopost_cancel, autopost_check, autopost_settings,
 // post_approve (формы — таблица FORMS роутера). Ролики с Диска встают в очередь и сами: блок «Подхват с Диска» (driveHtml) — папка,
 // слоты и сети; правило слотов — shared/slots.mjs, расписание отдаёт воркер social (поле schedule очереди).
+// Публикация в сети (№427): включается галочкой в тех же настройках; у ролика — ссылки на вышедшие посты и причина по каждой
+// сети, где не вышло; блок «Публикация в сети» (publishHtml) — в какие сети сервис умеет и есть ли у входа право.
 // Выбор файла — Google Picker с правом drive.file: его ведёт внешний скрипт public/admin/autopost.js (CSP: скрипты только файлами;
 // Google — только на этой странице). Время — всегда по Вене, ДД.ММ.ГГГГ ЧЧ:ММ; подпись — общая и своя для сети с её пределом.
 import { esc, plain, fmtN, when, shell, ARROW, TZ } from "./html.mjs";
@@ -12,6 +14,7 @@ import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, devNote, empty, st, tabs } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shared/slots.mjs";
+import { SOCIAL_URL } from "../../shared/site.mjs";
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
 // Referrer — с адресом сайта: ключ Picker ограничен по HTTP-referrer, без него Google отвечает «ключ не принят».
@@ -74,6 +77,11 @@ const dmy = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeri
 const tm = (iso) => when(iso, { hour: "2-digit", minute: "2-digit" });
 /** Причина ошибки по-человечески: разметка вычищена, пусто — так и сказано. */
 const why = (text) => plain(text || "").trim() || "причина не названа";
+const POST_STATE = { pending: "ждёт", processing: "обрабатывается сетью", published: "вышел", error: "ошибка", skipped: "сервис ещё не умеет" };
+/** Вышедшие посты ролика: [[сеть, адрес]] — для ссылок в строке очереди. */
+const postLinks = (x) => (x.networks || []).filter((n) => x.posts?.[n]?.status === "published" && /^https:\/\//.test(x.posts[n].url || "")).map((n) => [n, x.posts[n].url]);
+/** Ход публикации по сетям одной строкой: «YouTube — вышел; Facebook — ошибка (причина)». */
+const postStates = (x) => (x.networks || []).filter((n) => x.posts?.[n]).map((n) => { const p = x.posts[n]; return `${networkName(n)} — ${POST_STATE[p.status] || p.status}${p.status !== "published" && p.error ? ` (${why(p.error)})` : ""}`; }).join("; ");
 
 /**
  * Единый список публикаций из четырёх источников. Строка: { id, channel, title, networks, at (ISO или null), status, note,
@@ -84,23 +92,19 @@ export function publications({ autopost = null, drafts = null, autocomment = nul
   for (const x of autopost?.items || []) {
     const title = x.name || "ролик с Диска";
     const base = { id: `video:${x.id}`, channel: "video", title, networks: x.networks || [], at: x.at || null, caption: x.caption || "", own: Object.keys(x.captions || {}) };
-    if (x.status === "error") rows.push({ ...base, status: "error", note: why(x.error), actions: [["retry"], ["cancel", x.id]] });
+    if (x.status === "error") rows.push({ ...base, status: "error", note: why(x.error), links: postLinks(x), actions: postLinks(x).length ? [["cancel", x.id]] : [["retry"], ["cancel", x.id]] }); // часть сетей уже вышла — «Повторить» выложило бы ролик туда второй раз
+    else if (x.status === "published") rows.push({ ...base, status: "published", note: postStates(x), links: postLinks(x) });
+    else if (x.status === "publishing") rows.push({ ...base, status: "queued", note: `публикуется: ${postStates(x) || "сети ещё не начаты"}`, links: postLinks(x) });
     else if (x.status === "cancelled") rows.push({ ...base, status: "closed", note: "снято из очереди", at: x.updated_at || x.at });
-    else rows.push({ ...base, status: "queued", note: [x.source === "drive" && "пришёл с Диска сам, слот — по расписанию", x.status === "copying" ? "файл копируется в хранилище" : autopost.publishing === false ? "файл в хранилище; публикация в сеть по графику ещё не включена" : ""].filter(Boolean).join("; "), actions: [["cancel", x.id]] });
+    else rows.push({ ...base, status: "queued", note: [x.source === "drive" && "пришёл с Диска сам, слот — по расписанию", x.status === "copying" ? "файл копируется в хранилище" : autopost.publishing === false ? "файл в хранилище; публикация в сети выключена" : ""].filter(Boolean).join("; "), actions: [["cancel", x.id]] });
   }
-  for (const d of drafts?.drafts || []) {
-    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || drafts.received_at || null, text: d.text || "" };
-    if (d.status === "pending") rows.push({ ...base, status: "approval", note: "черновик юзербота: опубликуется ровно этот текст", actions: [["approve", d.id]] });
+  // посты канала о новых роликах: ждущие решения и последние решения (команда post_drafts); показываем текст глазами читателя
+  for (const d of [...(drafts?.drafts || []), ...(drafts?.decided || [])]) {
+    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || null, text: d.plain || "" };
+    if (d.status === "pending") rows.push({ ...base, status: "approval", note: "пост собран сайтом: юзербот опубликует ровно этот текст", actions: [["approve", d.id, d.rev]] });
     else if (d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
-    else if (d.status === "published") rows.push({ ...base, status: "published", note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "" });
-    else if (d.status === "no") rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
-  }
-  // решения по черновикам, которых в файле юзербота уже нет (те, что есть, — строкой выше)
-  const listed = new Set((drafts?.drafts || []).map((d) => d.id));
-  for (const d of (drafts?.decided || []).filter((x) => !listed.has(x.id))) {
-    const base = { id: `telegram:${d.id}`, channel: "telegram", title: d.title || "пост о новом ролике", networks: ["telegram"], at: d.at || null, text: d.text || "" };
-    if (d.status === "published") rows.push({ ...base, status: "published", note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал" });
-    else if (d.verdict === "yes" || d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
+    else if (d.status === "stuck") rows.push({ ...base, status: "error", note: `согласован${d.by ? ` (${d.by})` : ""}, но в канале его нет: проверить юзербота` });
+    else if (d.status === "published") rows.push({ ...base, status: "published", at: d.published_at || d.at, note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал" });
     else rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
   }
   for (const [net, a] of Object.entries(autocomment?.networks || {})) {
@@ -144,11 +148,11 @@ export function weekModel(rows, { now = Date.now(), from = "", slots = SLOTS } =
 const nets = (ids = []) => ids.map(networkName).map(esc).join(", ");
 const post = (action, inner, cls = "") => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 function actionsHtml(r, { connections = {} } = {}) {
-  return (r.actions || []).map(([kind, arg]) => {
+  return (r.actions || []).map(([kind, arg, rev]) => {
     if (kind === "cancel") return post("/admin/autopost/cancel", `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost">Снять</button>`);
     if (kind === "retry") return `<a class="btn ghost" href="#new" title="Файл нужно выбрать заново: доступ к Диску выдаётся на час и не хранится">Повторить</a>`;
     if (kind === "connect") return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("system.connections"))}">Подключить</a>`;
-    if (kind === "approve") return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="yes"><button type="submit">Одобрить</button>`)}<details class="pb-no"><summary class="btn ghost">Отклонить</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>Почему нет <b>*</b></span><input name="reason" required maxlength="300" placeholder="что поправить в тексте"></label><button type="submit" class="danger">Отклонить пост</button>`)}</details>`;
+    if (kind === "approve") return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="rev" value="${esc(rev)}"><input type="hidden" name="verdict" value="yes"><button type="submit">Одобрить</button>`)}<details class="pb-no"><summary class="btn ghost">Отклонить</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>Почему нет <b>*</b></span><input name="reason" required maxlength="300" placeholder="что поправить в тексте"></label><button type="submit" class="danger">Отклонить пост</button>`)}</details>`;
     return "";
   }).join("");
 }
@@ -157,8 +161,9 @@ function rowHtml(r, opts) {
   const time = r.at ? `<span class="mono">${dmy(r.at)} ${tm(r.at)}</span> <span class="muted">Вена</span>` : '<span class="muted">время не задано</span>';
   const text = r.text ? `<details class="pb-text"><summary>текст поста</summary><p>${esc(r.text)}</p></details>` : r.caption ? `<details class="pb-text"><summary>подпись${r.own?.length ? ` · своя для: ${nets(r.own)}` : ""}</summary><p>${esc(r.caption)}</p></details>` : "";
   const acts = actionsHtml(r, opts);
+  const links = r.links?.length ? `<div class="pb-note muted">Посты: ${r.links.map(([n, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(networkName(n))} ${ARROW}</a>`).join(" · ")}</div>` : "";
   return `<li class="pb-row s-${r.status}"><div class="pb-main"><div class="pb-title">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)} ${ARROW}</a>` : r.page ? `<a href="${esc(r.page)}">${esc(r.title)}</a>` : `<b>${esc(r.title)}</b>`}</div>
-<div class="pb-facts muted">${esc(CHANNELS[r.channel] || r.channel)} · ${nets(r.networks) || "сети не выбраны"} · ${time}</div>${r.note ? `<div class="pb-note${r.status === "error" ? " down" : " muted"}">${esc(r.note)}</div>` : ""}${text}</div>
+<div class="pb-facts muted">${esc(CHANNELS[r.channel] || r.channel)} · ${nets(r.networks) || "сети не выбраны"} · ${time}</div>${r.note ? `<div class="pb-note${r.status === "error" ? " down" : " muted"}">${esc(r.note)}</div>` : ""}${links}${text}</div>
 <div class="pb-side">${st(label, tone)}${acts ? `<div class="pb-act">${acts}</div>` : ""}</div></li>`;
 }
 export function listHtml(rows, opts = {}) {
@@ -197,8 +202,29 @@ ${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_i
 <fieldset class="pb-nets"><legend class="pb-l">Дни слотов <b>*</b></legend>${[1, 2, 3, 4, 5, 6, 0].map(day).join("")}</fieldset>
 <fieldset class="pb-when"><legend class="pb-l">Окно слота <b>*</b> <small class="muted">время по Вене</small></legend><label>с <input name="from" value="${esc(slots.from)}" required inputmode="numeric" pattern="\\d{1,2}:\\d{2}" aria-label="Начало слота, ЧЧ:ММ"> до <input name="to" value="${esc(slots.to)}" required inputmode="numeric" pattern="\\d{1,2}:\\d{2}" aria-label="Конец слота, ЧЧ:ММ"></label></fieldset>
 <fieldset class="pb-nets"><legend class="pb-l">Сети для роликов с Диска <b>*</b></legend>${PUBLISH_NETWORKS.map(net).join("")}</fieldset>
+<label class="pb-net"><input type="checkbox" name="publish" value="1"${q.publishing ? " checked" : ""}> <span>Публиковать ролики очереди в сети по расписанию</span></label>
 <div class="savebar pb-save"><span class="what">Очередь пересчитается сразу.</span><button type="submit">Сохранить</button></div>
 </form></details></section>`;
+}
+
+/**
+ * «Публикация в сети»: включена ли, в какие сети сервис умеет публиковать и есть ли у входа каждой право публикации. Нет права —
+ * кнопка входа: YouTube — свой вход с правом загрузки, Instagram и Facebook — общий вход Meta, Threads — свой вход (в «Подключениях»
+ * его строки нет: ленты у сети нет). Очередь не ответила — блока нет.
+ */
+export function publishHtml({ q, conn = {} }) {
+  if (!q?.publish) return "";
+  const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
+  const login = { youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "", threads: `${SOCIAL_URL}/login/threads` };
+  const row = (id) => {
+    const has = q.publish.access?.[id];
+    const state = has === true ? st("доступ есть", "ok") : has === false ? st("нет права публикации", "warn") : st("доступ не проверен", "off");
+    return `<li class="pb-row"><div class="pb-main"><b>${esc(networkName(id))}</b></div><div class="pb-side">${state}${has !== true && login[id] ? `<div class="pb-act"><a class="btn ghost" href="${esc(login[id])}">Дать доступ</a></div>` : ""}</div></li>`;
+  };
+  const rest = PUBLISH_IDS.filter((id) => !q.publish.networks.includes(id)).map(networkName);
+  return `<section class="card pb-new" id="publish" aria-labelledby="h-publish"><h2 class="first" id="h-publish">Публикация в сети</h2>
+<p class="muted">${q.publish.enabled ? "Включена: ролик выходит в начале своего слота, проверка — раз в час; не вышло — повтор через час, до трёх попыток." : "Выключена: ролики копятся в очереди и никуда не уходят. Включается галочкой в настройках подхвата с Диска."} Подпись — как у ролика в очереди, видео — без изменений.</p>
+<ul class="pb-list">${q.publish.networks.map(row).join("")}</ul>${rest.length ? `<p class="muted">Ещё не построено: ${esc(rest.join(", "))} — ролик в эти сети сервис пропустит и скажет об этом в строке очереди.</p>` : ""}</section>`;
 }
 
 export function weekHtml(w, base) {
@@ -251,7 +277,7 @@ export function queueView({ q = null, drafts = null, autocomment = null, tgedit 
     dev: `Источники — команды <code>autopost_queue</code>, <code>post_drafts</code>, <code>autocomment</code>, <code>tgedit</code>, <code>connections</code>; записи — <code>autopost_add</code>, <code>autopost_cancel</code>, <code>autopost_check</code>, <code>autopost_settings</code>, <code>post_approve</code>. ${jsonLink("autopost_queue")}, ${jsonLink("post_drafts")}.` });
   const failed = errors.length ? alertBox("warn", "Часть источников не ответила", `${errors.map(esc).join("; ")}. <a href="${base}">Повторить</a>`) : "";
   const warns = q ? [
-    q.publishing === false && alertBox("info", "Публикация роликов в сети по графику ещё не включена", "Ролик копируется в хранилище и ждёт в очереди: отправка в сети — следующий этап автопостинга."),
+    q.publishing === false && alertBox("info", "Публикация роликов в сети выключена", "Ролик копируется в хранилище и ждёт в очереди. Включается галочкой в настройках подхвата с Диска — блок «Публикация в сети» ниже показывает, у каких сетей есть доступ."),
     !q.storage && `${alertBox("warn", "Хранилище роликов не подключено", "Поставить ролик в очередь пока нельзя.")}${devNote("У воркера social нет привязки R2 <code>AUTOPOST</code> — <code>docs/DEPLOY.md</code>.")}`,
     !q.picker?.configured && `${alertBox("warn", "Выбор файла с Диска не настроен", `Не хватает: ${esc((q.picker?.missing || []).join(", "))}. Пока это не сделано, кнопка «Выбрать на Диске» недоступна.`)}${devNote("Ключи Google Picker — <code>docs/SECRETS.md</code>, воркер social.")}`,
   ].filter(Boolean).join("") : "";
@@ -259,7 +285,7 @@ export function queueView({ q = null, drafts = null, autocomment = null, tgedit 
   const nav = tabs([[base, "Все", rows.filter((r) => r.status !== "closed").length], ...STATUS_ORDER.filter((s) => counts[s] || s === filter).map((s) => [`${base}?status=${s}`, GROUP_TITLES[s].replace(" за две недели", ""), counts[s]])], filter ? `${base}?status=${filter}` : base, "Статус публикаций");
   const shown = rows.filter((r) => (filter ? r.status === filter : r.status !== "closed"));
   const list = shown.length ? listHtml(shown, { connections: conn, full: !!filter }) : empty(filter ? "В этом статусе пусто" : "Публикаций пока нет", "Поставьте ролик с Диска в очередь: сети, время, подпись.", ["#new", "Поставить публикацию"]);
-  const body = `${head}${failed}${warns}${weekHtml(weekModel(rows, { now, from: week, slots: slotsOf(q) }), base)}<h2 id="list">Все публикации</h2>${nav}${list}${driveHtml({ q, conn })}${formHtml({ q, conn, now })}
+  const body = `${head}${failed}${warns}${weekHtml(weekModel(rows, { now, from: week, slots: slotsOf(q) }), base)}<h2 id="list">Все публикации</h2>${nav}${list}${driveHtml({ q, conn })}${publishHtml({ q, conn })}${formHtml({ q, conn, now })}
 <p class="muted">Готовые посты канала по каждому скетчу — <a href="${href("publish.telegram")}">Telegram</a>; что движок сделал с постами — <a href="${href("publish.channel-edits")}">Правки канала</a>.</p>`;
   return shell({ title: "Очередь публикаций", body, current, msg, head: `<script src="/admin/autopost.js" defer></script>` });
 }

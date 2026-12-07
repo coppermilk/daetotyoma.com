@@ -57,16 +57,19 @@ export function nextSlotStart(schedule, now = Date.now(), tz = SLOT_TZ) {
 
 const isOpen = (x) => x.status === "copying" || x.status === "ready";
 const isAuto = (x) => x.source === "drive";
+/** Ролик уже ушёл в сети (или уходит): его слот занят, второй ролик в тот же слот не встанет. */
+const isOut = (x) => x.status === "publishing" || x.status === "published";
 
 /**
  * Расставить ролики, пришедшие с Диска сами (source: "drive"), по слотам: один ролик на слот, новый файл (file_at) — в ближайший.
- * Слот, в котором уже стоит ролик с выбранным вручную временем, занят. Возвращает очередь с новыми at; остальные записи не трогает.
+ * Слот занят, если в нём стоит ролик с выбранным вручную временем или ролик, который уже вышел либо выходит. Возвращает
+ * очередь с новыми at; остальные записи не трогает.
  */
 export function planSlots(items = [], schedule = DEFAULT_SCHEDULE, now = Date.now(), tz = SLOT_TZ) {
   const auto = items.filter((x) => isOpen(x) && isAuto(x)).sort((a, b) => String(b.file_at).localeCompare(String(a.file_at)) || String(a.id).localeCompare(String(b.id)));
   if (!auto.length) return items;
-  const manual = items.filter((x) => isOpen(x) && !isAuto(x)).map((x) => Date.parse(x.at));
-  const free = upcomingSlots(schedule, now, auto.length + manual.length, tz).filter((s) => !manual.some((t) => t >= s.from && t < s.to));
+  const taken = items.filter((x) => (isOpen(x) && !isAuto(x)) || isOut(x)).map((x) => Date.parse(x.at));
+  const free = upcomingSlots(schedule, now, auto.length + taken.length, tz).filter((s) => !taken.some((t) => t >= s.from && t < s.to));
   const at = new Map(auto.map((x, i) => [x.id, new Date(free[i].from).toISOString()]));
   return items.map((x) => (at.has(x.id) ? { ...x, at: at.get(x.id) } : x));
 }

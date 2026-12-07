@@ -43,7 +43,7 @@ export function waitingModel({ tasks = [], roles = [], drafts = null, now = Date
     .map((n) => ({ id: n.id, no: taskNo(n) || null, title: titleOf(n.text), assignee: n.assignee, assignee_name: roles.find((r) => r.id === n.assignee)?.name || n.assignee, expect: n.expect || null, updated_at: n.updated_at }))
     .sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)));
   const minutes = todo.reduce((s, c) => s + (estimateMinutes(c.estimate) ?? 0), 0), unestimated = todo.filter((c) => estimateMinutes(c.estimate) == null).length;
-  const pending = drafts ? (drafts.drafts || []).length : 0;
+  const pending = drafts?.counts?.pending ?? 0;
   return { today: k.today, todo, snoozed, review, minutes, unestimated, urgent: todo.filter((c) => c.priority === 1).length, overdue: todo.filter((c) => c.overdue).length, drafts: pending, count: todo.length + review.length + pending };
 }
 

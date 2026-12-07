@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/usage-hook.mjs\"",
+            "command": "NODE_USE_ENV_PROXY=1 node --no-warnings \"$CLAUDE_PROJECT_DIR/scripts/usage-hook.mjs\"",
             "timeout": 10
           }
         ]

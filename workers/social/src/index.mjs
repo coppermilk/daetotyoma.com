@@ -5,9 +5,11 @@
 import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy, tokenDates } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
-import { FEED_NETWORKS } from "../../../shared/networks.mjs";
+import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
-import { handleAutopost, checkDrive, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
+import { handleAutopost, checkDrive, readQueue, readSettings, patchItem, DRIVE_SCOPE, DRIVE_KEY } from "./autopost.mjs";
+import { publishDue, fileResponse, YT_UPLOAD_SCOPE } from "./publish.mjs";
+import { THREADS_KEY, threadsConfigured, threadsAuthorizeUrl, threadsExchange, threadsRefreshIfNeeded } from "./threads.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
@@ -480,15 +482,17 @@ const YT_DAYS = 90; // дневной график
 // /login/youtube?drive=1 — тот же вход плюс чтение Google Диска (DRIVE_SCOPE): по нему автопостинг сам забирает новые ролики из
 // папки видеобиблиотеки (autopost.mjs, checkDrive). Тоже необязательное; выданные раньше права Google сохраняет сам
 // (include_granted_scopes).
+// /login/youtube?upload=1 — тот же вход плюс право загружать видео (YT_UPLOAD_SCOPE): по нему автопостинг публикует Shorts
+// (publish.mjs). Необязательное, как и два других.
 function ytAuthorizeUrl(env, request, state) {
   const url = new URL(YT_AUTH);
   const asked = new URL(request.url).searchParams;
-  const comments = asked.get("comments") === "1", drive = asked.get("drive") === "1";
+  const comments = asked.get("comments") === "1", drive = asked.get("drive") === "1", upload = asked.get("upload") === "1";
   url.search = new URLSearchParams({
     client_id: env.YOUTUBE_CLIENT_ID,
     redirect_uri: redirectUri("youtube"),
     response_type: "code",
-    scope: [...YT_SCOPES, ...(comments ? [COMMENT_SCOPES.youtube] : []), ...(drive ? [DRIVE_SCOPE] : [])].join(" "),
+    scope: [...YT_SCOPES, ...(comments ? [COMMENT_SCOPES.youtube] : []), ...(drive ? [DRIVE_SCOPE] : []), ...(upload ? [YT_UPLOAD_SCOPE] : [])].join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
@@ -1014,11 +1018,60 @@ async function logDriveCheck(env, last, prev = null) {
   if (!last.added.length && (last.ok || last.error === prev?.error)) return;
   await logEvent(env, { at: last.at, platform: "autopost", source: last.reason, ok: last.ok, items: last.added.length, ...(last.added.length ? { note: `с Диска в очередь: ${last.added.join(", ")}` } : {}), ...(last.error ? { error: last.error } : {}) });
 }
-const autopostDeps = (env) => ({ google: () => googleAccess(env), scope: async () => (await kvGet(env, "youtube:tokens"))?.scope ?? null, log: (last) => logDriveCheck(env, last) });
+const autopostDeps = (env) => ({ google: () => googleAccess(env), scope: async () => (await kvGet(env, "youtube:tokens"))?.scope ?? null, publishAccess: () => publishAccess(env), log: (last) => logDriveCheck(env, last) });
 async function driveCheck(env, reason) {
   const prev = (await kvGet(env, DRIVE_KEY))?.last || null;
   const last = await checkDrive(env, { google: () => googleAccess(env), reason });
   if (!last.idle) await logDriveCheck(env, last, prev);
+}
+
+// ---------- автопостинг: публикация в сети (publish.mjs) ----------
+const FB_PAGE_SCOPE = "pages_manage_posts";
+/** Есть ли у входов сетей право публикации — для страницы очереди, без запросов в сети: права Google лежат в токене, права Meta
+ *  записывает в статус Instagram каждая синхронизация (igScopes). null — ещё неизвестно. */
+async function publishAccess(env) {
+  const google = (await kvGet(env, "youtube:tokens"))?.scope ?? null;
+  const meta = (await kvGet(env, "instagram:status"))?.scopes ?? null;
+  const threads = await kvGet(env, THREADS_KEY);
+  return { youtube: google == null ? null : google.includes(YT_UPLOAD_SCOPE), instagram: meta ? meta.includes("instagram_content_publish") : null, facebook: meta ? meta.includes(FB_PAGE_SCOPE) : null, threads: !!threads && threads.expires_at > Date.now() };
+}
+/** Вход Threads для публикации: аккаунт и токен, продлённый, если пора; не подключён — null, истёк — ошибка словами. */
+async function threadsAccess(env) {
+  const tokens = await kvGet(env, THREADS_KEY);
+  if (!tokens) return null;
+  const fresh = await threadsRefreshIfNeeded(tokens, { save: (t) => kvPut(env, THREADS_KEY, t) });
+  return { user_id: fresh.user_id, token: fresh.access_token };
+}
+/** Вход Instagram для публикации: аккаунт, подпись запросов и права токена; не подключён — null. */
+async function instagramAccess(env) {
+  const tokens = await kvGet(env, "instagram:tokens");
+  if (!tokens) return null;
+  const fresh = await igRefreshIfNeeded(env, tokens);
+  return { user_id: fresh.user_id, auth: await igAuth(env, fresh.access_token), scopes: await igScopes(env, fresh.access_token) };
+}
+/**
+ * Страница Facebook для Reels: её id — из прав входа Meta (к каким страницам выдано pages_manage_posts), токен страницы — у
+ * самой страницы. Вход тот же, что у Instagram: отдельного входа Facebook нет. Нет входа — null, нет права — { error } словами.
+ */
+async function facebookAccess(env) {
+  const tokens = await kvGet(env, "instagram:tokens");
+  if (!tokens) return null;
+  const user = await igRefreshIfNeeded(env, tokens);
+  const debug = (await fetchJson(igUrl("debug_token", { input_token: user.access_token, access_token: `${env.INSTAGRAM_APP_ID}|${env.INSTAGRAM_APP_SECRET}` }))).data || {};
+  const pageId = (debug.granular_scopes || []).find((g) => g.scope === FB_PAGE_SCOPE)?.target_ids?.[0];
+  if (!pageId) return { error: `У входа Meta нет права публиковать на странице Facebook (${FB_PAGE_SCOPE}): добавьте права страницы в конфигурацию входа и войдите через /login/instagram, отметив страницу` };
+  const page = await fetchJson(igUrl(pageId, { fields: "access_token", ...(await igAuth(env, user.access_token)) }));
+  if (!page.access_token) return { error: "Meta не выдала токен страницы Facebook: войдите через /login/instagram и отметьте страницу" };
+  return { id: String(pageId), token: page.access_token, auth: await igAuth(env, page.access_token) };
+}
+/** Публикация того, чьё время пришло; итог — в журнал (platform autopost): что вышло со ссылками и что не вышло. */
+async function publishCheck(env) {
+  return publishDue(env, {
+    read: () => readQueue(env), patch: (id, patch) => patchItem(env, id, patch), settings: () => readSettings(env),
+    access: { google: () => googleAccess(env), instagram: () => instagramAccess(env), facebook: () => facebookAccess(env), threads: () => threadsAccess(env) },
+    fileUrl: (item) => `${SOCIAL_URL}/autopost/file/${item.id}/${item.file_token}`,
+    log: (out) => logEvent(env, { at: new Date().toISOString(), platform: "autopost", source: "publish", ok: out.ok, items: out.published.length, ...(out.published.length ? { note: `вышло: ${out.published.map((p) => `${networkName(p.network)} ${p.url || p.id}`).join(", ")}` } : {}), ...(out.errors.length ? { error: out.errors.join("; ") } : {}) }),
+  });
 }
 
 async function triggerDeploy(env, title) {
@@ -1034,32 +1087,59 @@ async function triggerDeploy(env, title) {
   }
 }
 
-async function handleLogin(env, request, platform) {
-  const adapter = adapters[platform];
+async function handleLogin(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
   const state = `${platform}.${crypto.randomUUID().replace(/-/g, "")}`;
   return new Response(null, {
     status: 302,
     headers: {
-      Location: adapter.authorizeUrl(env, request, state),
+      Location: authorizeUrl(env, request, state),
       "Set-Cookie": `social_state=${state}; Path=/callback; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
       "Cache-Control": "no-store",
     },
   });
 }
 
-async function handleCallback(env, request, platform, ctx) {
-  const adapter = adapters[platform];
+/** Код из адреса обратного вызова — { code }; сеть отказала или состояние не совпало с кукой этого входа — { refused: страница }. */
+function callbackCode(env, request, platform) {
   const params = new URL(request.url).searchParams;
   if (params.get("error")) {
-    return page(400, "Доступ не выдан", `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="/login/${platform}">войти снова</a>.`, env);
+    return { refused: page(400, "Доступ не выдан", `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="/login/${platform}">войти снова</a>.`, env) };
   }
   const cookieState = (request.headers.get("cookie") || "").match(/(?:^|;\s*)social_state=([^;]+)/)?.[1];
   if (!params.get("code") || !cookieState || cookieState !== params.get("state") || !cookieState.startsWith(`${platform}.`)) {
-    return page(400, "Ссылка устарела", `Начните заново: <a href="/login/${platform}">войти снова</a>.`, env);
+    return { refused: page(400, "Ссылка устарела", `Начните заново: <a href="/login/${platform}">войти снова</a>.`, env) };
   }
+  return { code: params.get("code") };
+}
+
+/**
+ * Вход Threads: сети без ленты общий handleCallback не подходит (он синхронизирует фид). Токен — в KV, аккаунт привязан к первому
+ * вошедшему, как у остальных сетей; итог — в журнал (platform threads).
+ */
+async function handleThreadsCallback(env, request) {
+  const { code, refused } = callbackCode(env, request, "threads");
+  if (refused) return refused;
   let tokens;
   try {
-    tokens = await adapter.exchange(env, request, params.get("code"));
+    tokens = await threadsExchange(env, redirectUri("threads"), code);
+  } catch (err) {
+    return page(500, "Не получилось", esc(err.message), env);
+  }
+  const owner = await kvGet(env, "threads:owner");
+  if (owner && owner.id !== tokens.user_id) return page(403, "Это другой аккаунт", "Сайт уже подключён к аккаунту Тёмы. Как сменить аккаунт — в README воркера.", env);
+  if (!owner) await kvPut(env, "threads:owner", { id: tokens.user_id, at: new Date().toISOString() });
+  await kvPut(env, THREADS_KEY, tokens);
+  await setStatus(env, "threads", { ok: true, source: "login", account: tokens.username });
+  return page(200, "Готово ✅", `Threads подключён${tokens.username ? `: @${esc(tokens.username)}` : ""}. Ролики из очереди автопостинга будут выходить и туда.`, env);
+}
+
+async function handleCallback(env, request, platform, ctx) {
+  const adapter = adapters[platform];
+  const { code, refused } = callbackCode(env, request, platform);
+  if (refused) return refused;
+  let tokens;
+  try {
+    tokens = await adapter.exchange(env, request, code);
   } catch (err) {
     return page(500, "Не получилось", esc(err.message), env);
   }
@@ -1128,6 +1208,9 @@ export default {
     }
     // Автопостинг, этап 1 (№374): очередь и копия ролика с Google Диска в R2 — только с паролем админки (autopost.mjs)
     if (head === "autopost") {
+      // файл ролика для сети, которая забирает его сама (Meta): без пароля, по одноразовому ключу записи (publish.mjs)
+      const file = url.pathname.match(/^\/autopost\/file\/([a-z0-9-]{1,40})\/([a-f0-9]{32})$/);
+      if (file && ["GET", "HEAD"].includes(request.method)) return fileResponse(env, await readQueue(env), file[1], file[2], request);
       const gate = await dashGate(env, request);
       if (gate) return gate;
       return handleAutopost(env, request, tail, ctx, json, fetch, autopostDeps(env));
@@ -1216,6 +1299,14 @@ export default {
       return handleLogin(env, request, tail);
     }
     if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
+    // Threads — вход только для публикации (threads.mjs): ленты нет, поэтому не в PLATFORMS
+    if (head === "login" && tail === "threads") {
+      const gate = await dashGate(env, request);
+      if (gate) return gate;
+      if (!threadsConfigured(env)) return page(500, "Threads не настроен", "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.", env);
+      return handleLogin(env, request, "threads", (e, _request, state) => threadsAuthorizeUrl(e, redirectUri("threads"), state));
+    }
+    if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
     if (ALL_FEEDS.includes(head) && tail === "feed.json") {
       const feed = await kvGet(env, `${head}:feed`);
       if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
@@ -1236,11 +1327,15 @@ export default {
         await freshCheck(env, "hourly");
         // раз в час — новые файлы папки Диска в очередь автопостинга; свой catch: сбой Диска не трогает проверку свежих роликов
         await driveCheck(env, "hourly").catch((err) => console.log(`autopost drive: ${err.message}`));
+        // и там же — публикация роликов, чьё время пришло; повтор после ошибки — через час, следующим запуском
+        await publishCheck(env).catch((err) => console.log(`autopost publish: ${err.message}`));
         return;
       }
       // ночной запуск — все сети, субтитры, пересборка; любой другой cron (например, ручной тест) — то же без Telegram
       for (const p of event.cron === NIGHTLY_CRON ? NIGHTLY : PLATFORMS) await syncPlatform(env, p, "daily");
       await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
+      // вход Threads живёт 60 дней и продлевается только запросом: продлеваем и в недели без публикаций
+      await threadsAccess(env).catch((err) => console.log(`threads: ${err.message}`));
       const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
       if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY)) await triggerDeploy(env, "daily social refresh");
     })());

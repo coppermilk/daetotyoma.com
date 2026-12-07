@@ -5,7 +5,7 @@
 import { NETWORKS } from "./networks.mjs";
 
 /** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
-export const CONNECTIONS = NETWORKS.map((n) => ({ id: n.id, name: n.name, ...(n.planned ? { planned: true } : { login: !!n.login }) }));
+export const CONNECTIONS = NETWORKS.map((n) => ({ id: n.id, name: n.name, ...(n.planned ? { planned: true } : { login: !!n.login, ...(n.login_via ? { login_via: n.login_via } : {}) }) }));
 
 /** soonDays — за сколько дней до срока входа сеть жёлтая и Тёме задача «на неделе»; alertHours — сколько часов без удачной синхронизации
  *  до задачи Тёме (ночной прогон раз в сутки: один сбой, который прошёл к следующей ночи, задачи не ставит); staleHours — статус старше,
@@ -55,7 +55,9 @@ export function connectionRow(net, status, events = [], now = Date.now(), rules 
 /** Все сети: строки и сводка по состояниям. statuses — ответ /status воркера social (null — воркер не ответил), log — его /log.json. */
 export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_RULES) {
   const events = log?.events ?? [];
-  const rows = CONNECTIONS.map((n) => connectionRow(n, statuses?.[n.id] ?? null, events, now, rules));
+  const own = CONNECTIONS.filter((n) => !n.login_via).map((n) => connectionRow(n, statuses?.[n.id] ?? null, events, now, rules));
+  // сеть с общим входом (Facebook — вход Meta): состояние входа — у той, через которую входят; своей задачи Тёме она не ставит
+  const rows = CONNECTIONS.map((n) => own.find((r) => r.id === n.id) ?? { ...own.find((r) => r.id === n.login_via), id: n.id, name: n.name, login: false, via: n.login_via, relogin_by: null, token: null, days_left: null, alert: null });
   const counts = {};
   for (const r of rows) counts[r.state] = (counts[r.state] || 0) + 1;
   return { worker_alive: !!statuses, rows, counts, known_deadline: rows.filter((r) => r.relogin_by || r.token?.never).length, connected: rows.filter((r) => r.connected).length };

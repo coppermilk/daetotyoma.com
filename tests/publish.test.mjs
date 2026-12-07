@@ -38,8 +38,8 @@ const SOURCES = {
     { id: 'a3', status: 'copying', name: 'draco.mp4', at: '2026-12-07T16:00:00Z', networks: ['tiktok'] },
     { id: 'a4', status: 'cancelled', name: 'old.mp4', at: '2026-11-01T16:00:00Z', updated_at: '2026-11-01T10:00:00Z', networks: ['x'] },
   ] },
-  drafts: { received_at: '2026-12-01T16:54:37Z', drafts: [{ id: 'd1', title: 'Пиджак', text: 'Новый <скетч>', status: 'pending' }, { id: 'd2', title: 'Согласован', text: 't', status: 'yes', by: 'админ' }],
-    decided: [{ id: 'd2', title: 'Согласован', verdict: 'yes', status: 'yes', at: '2026-12-01T10:00:00Z' }, { id: 'd0', title: 'Вышел', verdict: 'yes', status: 'published', posts: [1150], at: '2026-11-24T10:00:00Z' }, { id: 'dx', title: 'Отклонён', verdict: 'no', status: 'no', reason: 'длинно', at: '2026-11-30T10:00:00Z' }] },
+  drafts: { drafts: [{ id: 'd1', rev: 'abc12345', title: 'Пиджак', text: '<a href="https://x">Новый</a>', plain: 'Новый <скетч>', status: 'pending', at: '2026-12-01T16:54:37Z' }],
+    decided: [{ id: 'd2', title: 'Согласован', plain: 't', status: 'yes', by: 'админ', at: '2026-12-01T10:00:00Z' }, { id: 'd0', title: 'Вышел', status: 'published', posts: [1150], at: '2026-11-24T10:00:00Z', published_at: '2026-11-24T17:00:00Z' }, { id: 'dx', title: 'Отклонён', status: 'no', reason: 'длинно', at: '2026-11-30T10:00:00Z' }, { id: 'ds', title: 'Застрял', status: 'stuck', by: 'audience-head', at: '2026-11-29T10:00:00Z' }] },
   autocomment: { networks: {
     youtube: { connected: true, enabled: true, can_comment: true, commented: 1, used: { 1: '2026-11-26T21:01:49Z' }, preview: { action: 'skip', reason: 'уже был комментарий 2026-11-26T21:01:49.127Z (один на ролик)', video: { url: 'https://www.youtube.com/shorts/x' } } },
     instagram: { connected: true, enabled: true, can_comment: false, commented: 0, used: {} },
@@ -55,8 +55,10 @@ test('одна модель для четырёх каналов: статусы
   assert.ok(rows.every((r) => STATUSES[r.status] && r.channel && r.title && Array.isArray(r.networks)), 'у каждой строки канал, название, сети и статус из общего набора');
   const by = (s) => rows.filter((r) => r.status === s).map((r) => r.id);
   assert.deepEqual(by('approval'), ['telegram:d1']);
-  assert.deepEqual(by('error').sort(), ['comment:instagram', 'edit:error', 'video:a1']);
-  assert.deepEqual(by('queued').sort(), ['edit:queued', 'telegram:d2', 'video:a2', 'video:a3'], 'согласованный пост в списке один раз (черновик и решение — одна строка)');
+  assert.deepEqual(by('error').sort(), ['comment:instagram', 'edit:error', 'telegram:ds', 'video:a1'], 'согласованный пост, которого нет в канале, — ошибка, а не тихая очередь');
+  assert.equal(rows.find((r) => r.id === 'telegram:d1').text, 'Новый <скетч>', 'согласующий видит текст глазами читателя, без разметки');
+  assert.deepEqual(rows.find((r) => r.id === 'telegram:d1').actions, [['approve', 'd1', 'abc12345']]);
+  assert.deepEqual(by('queued').sort(), ['edit:queued', 'telegram:d2', 'video:a2', 'video:a3'], 'согласованный пост ждёт выхода');
   assert.deepEqual(by('draft'), ['comment:tiktok']);
   assert.deepEqual(by('published').sort(), ['comment:youtube', 'edit:published', 'telegram:d0']);
   assert.deepEqual(by('closed'), ['telegram:dx'], 'снятое больше двух недель назад в список не попадает');
@@ -64,7 +66,7 @@ test('одна модель для четырёх каналов: статусы
   assert.equal(rows.find((r) => r.id === 'video:a1').note, 'Файл больше 1 ГБ', 'причина ошибки — без чужой разметки');
   assert.match(rows.find((r) => r.id === 'edit:error').title, /пропущено — 1/, 'правки канала — строкой на статус; старше двух недель не считаются');
   assert.match(rows.find((r) => r.id === 'edit:published').title, /выполнено — 2/);
-  assert.deepEqual(countByStatus(rows), { approval: 1, error: 3, queued: 4, draft: 1, published: 3 });
+  assert.deepEqual(countByStatus(rows), { approval: 1, error: 4, queued: 4, draft: 1, published: 3 });
   assert.deepEqual(publications({}), [], 'источники не ответили — пустой список, а не падение');
 });
 
@@ -107,17 +109,17 @@ test('страница: каналы в одном списке, фильтр п
   const html = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, autocomment: SOURCES.autocomment, tgedit: SOURCES.tgedit, connections: { rows: [] }, errors: ['автокомментарий: не успел ответить'], now: NOW });
   for (const word of ['ролик в сети', 'пост в Telegram', 'автокомментарий', 'правка канала']) assert.ok(html.includes(word), word);
   assert.ok(html.includes('автокомментарий: не успел ответить') && html.includes('Повторить'));
-  assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети по графику ещё не включена'));
+  assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети выключена'));
   const only = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, status: 'approval', now: NOW });
   assert.ok(only.includes('Пиджак') && !only.includes('hogwarts.mp4</b>'), 'фильтр оставляет один статус');
   await withAdmin(async ({ hit, calls }) => {
     const page = await hit('/admin/publish/queue/?week=2026-12-07');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-security-policy'), /apis\.google\.com/);
-    const approve = await hit('/admin/publish/approve', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'id=d1&verdict=yes' });
+    const approve = await hit('/admin/publish/approve', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'id=d1&rev=abc12345&verdict=yes' });
     assert.equal(approve.status, 303);
     assert.ok(approve.headers.get('location').startsWith('/admin/publish/queue/?msg='));
-    assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/api/post-reviews'), 'решение ушло воркеру командой post_approve');
+    assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/api/tg-posts' && JSON.parse(c.body || '{}').rev === 'abc12345'), 'решение и rev ушли воркеру командой post_approve');
     const add = await hit('/admin/autopost', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'file_id=1AbCdEfGhIjKlMnOp&access_token=t&networks=youtube&when=slot&caption_youtube=x' });
     assert.equal(add.status, 303, 'постановка в очередь — на прежнем адресе формы, без редиректа на другой путь');
     assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/autopost/add'));

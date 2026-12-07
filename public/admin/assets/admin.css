@@ -12,7 +12,7 @@
 .limit-window{min-width:0;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel)}
 .limit-window h2{margin-top:0}
 .limit-window>label{display:block;margin-top:var(--s2)}
-.limit-used{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
+.limit-used,.limit-cap{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
 .limit-track{position:relative;height:var(--tap);display:flex;align-items:center}
 .limit-progress{position:absolute;left:9px;width:calc(100% - 18px);height:6px;appearance:none;border:0;border-radius:99px;background:var(--line2);overflow:hidden}
 .limit-progress::-webkit-progress-bar{background:var(--line2)}
@@ -291,6 +291,10 @@ dialog.rq::backdrop{background:rgba(4,4,14,.3);-webkit-backdrop-filter:none;back
 .chart{width:100%;height:auto;display:block}
 .chart.line path{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 55%,transparent))}
 .chart.line circle{fill:var(--accent2)}
+.chart.line.up path{stroke:var(--ok);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ok) 55%,transparent))}
+.chart.line.up circle{fill:var(--ok)}
+.chart.line.down path{stroke:var(--bad);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--bad) 55%,transparent))}
+.chart.line.down circle{fill:var(--bad)}
 /* столбики графика — только внутри svg.chart: голое .bar совпадало с нижней панелью телефона nav.bar и делало её прозрачной под пальцем */
 .chart .bar{transition:opacity var(--t1) var(--ease)}
 .chart .bar:hover{opacity:.78}
@@ -300,10 +304,16 @@ dialog.rq::backdrop{background:rgba(4,4,14,.3);-webkit-backdrop-filter:none;back
 .defs{position:absolute;width:0;height:0;overflow:hidden}
 #g-bar .a{stop-color:var(--accent2)}
 #g-bar .b{stop-color:color-mix(in srgb,var(--accent) 38%,var(--panel))}
-#g-area .a{stop-color:var(--accent);stop-opacity:.3}
-#g-area .b{stop-color:var(--accent);stop-opacity:0}
+#g-area-flat .a{stop-color:var(--accent);stop-opacity:.3}
+#g-area-flat .b{stop-color:var(--accent);stop-opacity:0}
+#g-area-up .a{stop-color:var(--ok);stop-opacity:.3}
+#g-area-up .b{stop-color:var(--ok);stop-opacity:0}
+#g-area-down .a{stop-color:var(--bad);stop-opacity:.3}
+#g-area-down .b{stop-color:var(--bad);stop-opacity:0}
 .kspark{display:block;width:100%;max-width:170px;height:28px;margin-top:var(--s2);overflow:visible}
 .kspark polyline{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.kspark.up polyline{stroke:var(--ok)}
+.kspark.down polyline{stroke:var(--bad)}
 .tick{font-size:12px;fill:var(--mute)}
 .val{font-size:12px;fill:var(--text);font-weight:700}
 .axis{stroke:var(--line2)}
@@ -585,6 +595,7 @@ summary.tc.bad::after{border-color:var(--bad)}
 .td-text{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch}
 .td-act{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
 .td-act form{margin:0}
+.conn-act{margin-top:var(--s2)}
 .td-reply{position:relative}
 .td-reply>summary{list-style:none}
 .td-reply>summary::-webkit-details-marker{display:none}
@@ -628,6 +639,7 @@ summary.tc.bad::after{border-color:var(--bad)}
   .td{gap:var(--s3)}
   .td-act{flex:1 1 100%}
   .td-act button,.td-act .btn{min-height:var(--tap);padding:0 var(--s3)}
+  .conn-act .btn{min-height:var(--tap)}
   .td-reply textarea{min-width:0;width:100%}
   .td-msg:has(.td-undo){bottom:calc(68px + env(safe-area-inset-bottom))}
   .td-reply form{justify-items:stretch}
