@@ -13,6 +13,8 @@ import { insertSystemNote } from "./board.mjs";
 export const POST_APPROVERS = ["admin", "audience-head"];
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
+/** Длина строки автора, которую подаёт согласующий (post_text). */
+export const TEXT_LIMIT = 300;
 /** Сколько последних решений отдаёт чтение. */
 export const DECIDED_LIMIT = 100;
 /** Сколько согласованных и ещё не вышедших постов отдаёт публичный фид за раз, от давно согласованных: запас на простой юзербота. */
@@ -86,6 +88,28 @@ export async function decide(env, input, now = Date.now()) {
   ).bind(id, verdict, reason || null, by, new Date(now).toISOString(), row.text).first();
   if (!saved) return { status: 409, error: `пост ${id} изменился, пока шло решение: перечитай post_drafts` };
   return { status: 201, review: { ...rowOut(saved), verdict } };
+}
+
+/** Свой текст согласующего: строка-анонс в первой строке поста заменяется его строкой, остальное (название, ссылки, обложку,
+ *  эмодзи) собирает сайт. Строка хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
+ *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
+export async function setText(env, input) {
+  const by = String(input?.actor_id ?? "");
+  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `текст поста правит только ${POST_APPROVERS.join(" или ")}` };
+  const id = String(input?.id ?? ""), rev = String(input?.rev ?? "");
+  const line = oneLine(input?.text, TEXT_LIMIT + 1);
+  if (!line) return { status: 400, error: "text: строка поста, не пустая" };
+  if (line.length > TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${TEXT_LIMIT} знаков, одна строка` };
+  const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
+  if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
+  if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
+  if (rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
+  const text = composePost({ title: row.title, links: parse(row.links, {}) }, { ...parse(row.picks, {}), announce: line });
+  const picks = JSON.stringify({ ...parse(row.picks, {}), announce: line });
+  const saved = await env.DB.prepare("UPDATE tg_posts SET text = ?2, picks = ?3 WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *")
+    .bind(id, text, picks, row.text).first();
+  if (!saved) return { status: 409, error: `пост ${id} изменился, пока шла правка: перечитай post_drafts` };
+  return { status: 201, draft: rowOut(saved) };
 }
 
 // Согласованные посты, которых ещё нет в канале, от давно согласованных: одна выборка для фида и для сверки с каналом.
@@ -196,10 +220,15 @@ export async function tgPostsTick(env, opts = {}) {
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
 }
 
-/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение. Доступ — api(). */
+/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { id, rev, text, actor_id } — своя строка поста. Доступ — api(). */
 export async function handleTgPosts(request, env, url) {
   if (request.method === "GET") return json(url.searchParams.get("feed") ? await approvedFeed(env) : await postsModel(env));
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  const r = await decide(env, await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  if (body && "text" in body) {
+    const t = await setText(env, body);
+    return t.draft ? json({ ok: true, draft: t.draft }, t.status) : json({ error: t.error }, t.status);
+  }
+  const r = await decide(env, body);
   return r.review ? json({ ok: true, review: r.review }, r.status) : json({ error: r.error }, r.status);
 }

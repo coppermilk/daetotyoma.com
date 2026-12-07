@@ -468,6 +468,17 @@ export const COMMANDS = [
     summary: (d) => `${d.review.id}: ${d.review.verdict === "yes" ? "да — юзербот опубликует" : `нет — ${d.review.reason}`}`,
   },
   {
+    name: "post_text", title: "Свой текст поста канала", scope: "write",
+    description: "Заменить строку-анонс ждущего поста из post_drafts своим текстом: id поста, rev поста (правка идёт на прочитанный текст) и text — одна строка до 300 знаков, без разметки (знаки & < > экранирует сайт). Ссылки сетей, название, обложку и эмодзи собирает сайт, ваша строка встаёт в первую строку поста после @da_eto_tyoma. Ответ — пост с новым rev: «да» post_approve даётся на него. Пост, к которому до решения вышла ещё одна сеть, пересобирается, ваша строка сохраняется, но rev меняется — перечитайте post_drafts. Правит только audience-head или Тёма; решённый пост не правится.",
+    input: { type: "object", required: ["id", "rev", "text"], properties: { id: { type: "string", description: "id поста из post_drafts" }, rev: { type: "string", description: "rev поста из post_drafts" }, text: { type: "string", description: "Строка-анонс, одна строка до 300 знаков" } } },
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return fail(NO_ROLE);
+      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), rev: text(input.rev), text: input.text == null ? "" : String(input.text), ...actorBody(ctx) }) });
+      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.draft.id}: текст принят, новый rev ${d.draft.rev}`,
+  },
+  {
     name: "tgedit", title: "Правки канала", scope: "read",
     description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Итог движок пишет на NAS, nas-update пересылает его во входящие сайта (вид ${REPORT_KIND}, команда inbox) и, пока NAS не переключён, в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
     input: { type: "object", properties: {} },

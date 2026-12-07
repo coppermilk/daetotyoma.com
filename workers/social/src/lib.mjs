@@ -472,3 +472,6 @@ export function tokenDates(platform, tokens) {
   const relogin_by = platform === "tiktok" || platform === "pinterest" ? refresh_expires_at : platform === "instagram" ? expires_at : null;
   return { expires_at, refresh_expires_at, relogin_by, never: platform === "instagram" && !tokens.expires_at, updated_at: tokens.updated_at ?? null };
 }
+
+// Shorts — ролик до 3 минут. Плейлист UULF сюда не входит: он держит и короткие ролики (45 с, 07.12.2026).
+export const ytIsShort = (seconds) => seconds != null && seconds > 0 && seconds <= 180;

@@ -2,7 +2,7 @@
 // продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
 
-import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy, tokenDates } from "./lib.mjs";
+import { normalizeInstagram, normalizePinterest, pinStats, pinEmptyReason, pinPages, pinAnalyticsQueue, pinAnalyticsStop, PIN_STATS_DAYS, PIN_PAGE_SIZE, parseSlots, inSlot, parseTelegramPage, tgNumber, parseInsightsBatch, insightsVerdict, appendLog, filterLog, LOG_MAX, pickCaptionTrack, captionQueue, refreshBusy, tokenDates, ytIsShort } from "./lib.mjs";
 // Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
@@ -564,21 +564,6 @@ async function ytFeed(env, tokens) {
     pageToken = r.nextPageToken || "";
     if (!pageToken) break;
   }
-  // Длинные видео канала — служебный плейлист UULF; всё остальное до 3 минут считаем Shorts
-  const longIds = new Set();
-  if (uploads?.startsWith("UU")) {
-    try {
-      let pt = "";
-      for (let i = 0; i < 4; i++) {
-        const r = await ytGet(token, `${YT_API}/playlistItems`, { part: "contentDetails", playlistId: `UULF${uploads.slice(2)}`, maxResults: "50", ...(pt ? { pageToken: pt } : {}) });
-        for (const it of r.items || []) longIds.add(it.contentDetails?.videoId);
-        pt = r.nextPageToken || "";
-        if (!pt) break;
-      }
-    } catch (err) {
-      // у канала без длинных видео этого плейлиста нет
-    }
-  }
   const videos = [];
   for (let i = 0; i < ids.length; i += 50) {
     const r = await ytGet(token, `${YT_API}/videos`, { part: "snippet,statistics,contentDetails,status", id: ids.slice(i, i + 50).join(","), maxResults: "50" });
@@ -587,7 +572,7 @@ async function ytFeed(env, tokens) {
   const items = videos
     .map((v) => {
       const seconds = ytSeconds(v.contentDetails?.duration);
-      const short = seconds != null && seconds > 0 && seconds <= 180 && !longIds.has(v.id);
+      const short = ytIsShort(seconds);
       const th = v.snippet?.thumbnails || {};
       return {
         id: v.id,

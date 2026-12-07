@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
-import { handleTgPosts, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
+import { handleTgPosts, TEXT_LIMIT, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -232,4 +232,36 @@ test('воркер не ответил: фид отвечает 503, а не п�
   const r = await withGo(async () => new Response('down', { status: 502 }), () => onRequestGet({ request: new Request('https://daetotyoma.com/post-approvals.json'), env: pages }));
   assert.equal(r.status, 503);
   assert.equal(r.headers.get('cache-control'), 'no-store');
+});
+
+test('свой текст: правит только audience-head и Тёма, на прочитанный rev; строка переживает пересборку, «да» — на новый rev', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const [draft] = (await run('post_drafts', await as(pages, 'admin'))).data.drafts;
+    const ah = await as(pages, 'audience-head');
+    assert.match((await run('post_text', await as(pages, 'site-lead'), { id: NEW.id, rev: draft.rev, text: 'чужой' })).error, /только admin или audience-head/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: '  ' })).error, /text/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'я'.repeat(TEXT_LIMIT + 1) })).error, /не длиннее/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: 'старый', text: 'новый ролик' })).error, /изменился/);
+    assert.match((await run('post_text', ah, { id: 'nope', rev: draft.rev, text: 'x' })).error, /нет среди ждущих/);
+    const done = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'вышло: <я> & кот\nвторая строка' });
+    assert.equal(done.ok, true, done.error);
+    const line = done.data.draft.text.split('\n')[0];
+    assert.ok(line.startsWith(`${STYLE.author} вышло: &lt;я&gt; &amp; кот вторая строка `), 'строка в одну, разметка экранирована');
+    assert.notEqual(done.data.draft.rev, draft.rev);
+    assert.equal(done.data.draft.text.split('\n').slice(1).join('\n'), draft.text.split('\n').slice(1).join('\n'), 'остальное собрал сайт');
+    // опоздавшая сеть: строка сохранена, rev новый
+    state.posts = [{ ...NEW, links: { ...NEW.links, instagram: 'https://instagram.daetotyoma.com/kot' } }, OLD];
+    await tick(T0 + 2 * H);
+    const [fresh] = (await run('post_drafts', ah)).data.drafts;
+    assert.ok(fresh.text.split('\n')[0].includes('вышло: &lt;я&gt;') && fresh.text.includes('instagram.daetotyoma.com/kot'));
+    assert.notEqual(fresh.rev, done.data.draft.rev);
+    assert.match((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: done.data.draft.rev })).error, /изменился/);
+    assert.equal((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: fresh.rev })).ok, true);
+    assert.equal((await feed(pages)).body.posts[0].text, fresh.text, 'в фиде ровно её текст');
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: fresh.rev, text: 'поздно' })).error, /уже решено/);
+  });
 });
