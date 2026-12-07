@@ -87,7 +87,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
 | TikTok | developers.tiktok.com → приложение → Login Kit | `https://social.daetotyoma.com/callback/tiktok` | `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list` |
 | YouTube | console.cloud.google.com → OAuth client (Web) | `https://social.daetotyoma.com/callback/youtube` | YouTube Data API v3 (readonly), YouTube Analytics API; для субтитров — `youtube.force-ssl` (необязательное: без него фиды и аналитика работают, субтитров нет) |
 | Instagram | developers.facebook.com → app → Use cases → «Manage messaging & content on Instagram» → **API setup with Unified login** (аккаунт профессиональный, в бизнес-портфолио Meta) → Facebook Login for Business → Configurations: System-user token, срок Never, актив Instagram accounts; Configuration ID → `INSTAGRAM_CONFIG_ID` | `https://social.daetotyoma.com/callback/instagram` | `instagram_basic`, `instagram_manage_insights`, `business_management` |
-| Pinterest | developers.pinterest.com → My apps (бизнес-аккаунт, trial access) | `https://social.daetotyoma.com/callback/pinterest` | `user_accounts:read`, `boards:read`, `pins:read` |
+| Pinterest | developers.pinterest.com → My apps (бизнес-аккаунт, trial access) | `https://social.daetotyoma.com/callback/pinterest` | `user_accounts:read`, `boards:read`, `pins:read`; для публикации — ещё `pins:write` (вход `/login/pinterest?publish=1`, нужен Standard-доступ, чтобы пины видели все) |
 | Threads | developers.facebook.com → приложение → Use cases → «Access the Threads API»; Threads App ID и Threads App Secret → секреты `THREADS_APP_ID`, `THREADS_APP_SECRET` | `https://social.daetotyoma.com/callback/threads` | `threads_basic`, `threads_content_publish` |
 | Telegram | ничего: публичная страница `t.me/s/<канал>` | — | — |
 
@@ -103,7 +103,7 @@ Import a repository, корневая папка `workers/social`, deploy comman
   action` — у токена нет права `instagram_manage_insights`: проверить права и уведомления приложения на
   developers.facebook.com (Data Use Checkup, конфигурация Unified login), снова `/login/instagram`, затем «Обновить». Права токена
   (`debug_token`) воркер кладёт в статус сети (`scopes`), подсказка словами — в «Фидах».
-- Pinterest: access на 30 дней (продлевается), refresh на год.
+- Pinterest: access на 30 дней (продлевается), refresh на год. Публикация видеопина (`src/publish.mjs`): регистрация загрузки → файл на выданный адрес → пин на первой доске аккаунта; права токена — в `pinterest:tokens.scope`, без `pins:write` очередь пишет ошибку словами.
 - Threads (KV `threads:tokens`): долгий токен на 60 дней; воркер продлевает его ещё на 60, когда осталось меньше 30 (при публикации и ночью); истёк — снова `/login/threads`.
 - Сменить аккаунт: удалить ключ `<platform>:owner` в KV.
 - **Инсайты аккаунта Instagram** (ключ `instagram:account`, наружу только `/instagram/account.json` под паролем; в открытой фиде их нет): охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней,

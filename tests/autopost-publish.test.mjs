@@ -289,13 +289,52 @@ test('обработка дольше одного запуска: ролик о
   assert.deepEqual([ctx.queue()[0].status, containers], ['published', 1]);
 });
 
+test('Pinterest: регистрация загрузки → файл на выданный адрес → ждём обработку → пин на первой доске, ссылка на пин', async () => {
+  const ctx = fakeEnv({ items: [ready('pn', ['pinterest'])] });
+  let polls = 0, uploaded = null;
+  const { calls } = await run(ctx, [
+    [(u, i) => u.endsWith('/v5/media') && i.method === 'POST', () => Response.json({ media_id: 'M1', upload_url: 'https://s3.example/up', upload_parameters: { key: 'k1', policy: 'p' } })],
+    ['s3.example/up', async (u, i) => { uploaded = Buffer.from(await new Response(i.body).arrayBuffer()).toString('latin1'); return new Response(null, { status: 204 }); }],
+    ['/v5/media/M1', () => Response.json({ status: ++polls < 2 ? 'processing' : 'succeeded' })],
+    ['/v5/boards', () => Response.json({ items: [{ id: 'B7' }] })],
+    [(u, i) => u.endsWith('/v5/pins') && i.method === 'POST', () => Response.json({ id: 'P9' })],
+  ], { access: { pinterest: async () => ({ token: 'PINT', scope: 'boards:read,pins:read,pins:write' }) } });
+  assert.ok(calls.every(([u, i]) => u.includes('s3.example') || i.headers?.Authorization === 'Bearer PINT'), 'токен — только в Pinterest, не на адрес загрузки');
+  assert.ok(uploaded.indexOf('name="key"') < uploaded.indexOf('name="file"') && uploaded.includes('name="policy"'), 'поля формы — до файла');
+  assert.ok(uploaded.includes('ftyp'), 'в форме лежит сам ролик');
+  const pin = JSON.parse(calls.find(([u, i]) => u.endsWith('/v5/pins') && i.method === 'POST')[1].body);
+  assert.deepEqual([pin.board_id, pin.media_source.source_type, pin.media_source.media_id, pin.title], ['B7', 'video_id', 'M1', 'Продаю чёрный пиджак. Почти не ношенный #новости #скетч']);
+  assert.equal(calls.filter(([u]) => u.endsWith('/v5/media')).length, 1, 'загрузка регистрируется один раз');
+  const [item] = ctx.queue();
+  assert.deepEqual([item.status, item.posts.pinterest.status, item.posts.pinterest.url], ['published', 'published', 'https://www.pinterest.com/pin/P9/']);
+});
+
+test('Pinterest: нет входа или права на запись — ошибка сразу и словами; сеть забраковала ролик — её причина', async () => {
+  const off = fakeEnv({ items: [ready('pn', ['pinterest'])] });
+  await run(off, [], { access: { pinterest: async () => null } });
+  assert.equal(off.queue()[0].error, 'Pinterest: Pinterest не подключён: войдите через /login/pinterest?publish=1');
+  const ro = fakeEnv({ items: [ready('pn', ['pinterest'])] });
+  const { calls } = await run(ro, [], { access: { pinterest: async () => ({ token: 'T', scope: 'boards:read,pins:read' }) } });
+  assert.match(ro.queue()[0].error, /нет права создавать пины \(pins:write\)/);
+  assert.equal(calls.length, 0, 'без права в сеть не ходим');
+  const bad = fakeEnv({ items: [ready('pn', ['pinterest'])] });
+  await run(bad, [
+    [(u, i) => u.endsWith('/v5/media') && i.method === 'POST', () => Response.json({ media_id: 'M1', upload_url: 'https://s3.example/up', upload_parameters: {} })],
+    ['s3.example/up', () => new Response(null, { status: 204 })],
+    ['/v5/media/M1', () => Response.json({ status: 'failed', failure_code: 'VIDEO_TOO_SHORT' })],
+  ], { access: { pinterest: async () => ({ token: 'T', scope: 'pins:write' }) } });
+  const post = bad.queue()[0].posts.pinterest;
+  assert.match(post.error, /VIDEO_TOO_SHORT/);
+  assert.equal(post.ref, null, 'забракованный ролик — повтор с начала');
+});
+
 test('сети, в которые сервис ещё не умеет, — «пропущено» словами; не умеет ни в одну — ошибка, а не тишина', async () => {
-  assert.deepEqual(Object.keys(PUBLISHERS), ['youtube', 'instagram', 'facebook', 'threads']);
+  assert.deepEqual(Object.keys(PUBLISHERS), ['youtube', 'instagram', 'facebook', 'threads', 'pinterest']);
   assert.ok(Object.keys(PUBLISHERS).every((n) => PUBLISH_IDS.includes(n)), 'сети публикации — из справочника сетей');
-  const ctx = fakeEnv({ items: [ready('mix', ['youtube', 'pinterest', 'x']), ready('none', ['x'])] });
+  const ctx = fakeEnv({ items: [ready('mix', ['youtube', 'snapchat', 'x']), ready('none', ['x'])] });
   await run(ctx, YT_OK);
   const [mix, none] = ctx.queue();
-  assert.deepEqual([mix.status, mix.posts.pinterest.status, mix.posts.x.status], ['published', 'skipped', 'skipped']);
+  assert.deepEqual([mix.status, mix.posts.snapchat.status, mix.posts.x.status], ['published', 'skipped', 'skipped']);
   assert.equal(none.status, 'error');
   assert.match(none.error, /публиковать ещё не умеет/);
   assert.deepEqual(settle({ networks: ['youtube'], posts: {} }), { status: 'publishing' });
@@ -347,7 +386,7 @@ test('настройки и очередь воркера: publish включа�
   const deps = { publishAccess: async () => ({ youtube: true, instagram: false }) };
   const q = await (await handleAutopost(ctx.env, new Request('https://s/autopost/queue.json'), 'queue.json', null, json, fetch, deps)).json();
   assert.deepEqual([q.stage, q.publishing, q.publish.enabled], [2, true, true]);
-  assert.deepEqual(q.publish, { enabled: true, networks: ['youtube', 'instagram', 'facebook', 'threads'], access: { youtube: true, instagram: false, facebook: null, threads: null } });
+  assert.deepEqual(q.publish, { enabled: true, networks: ['youtube', 'instagram', 'facebook', 'threads', 'pinterest'], access: { youtube: true, instagram: false, facebook: null, threads: null, pinterest: null } });
   assert.deepEqual([q.counts.publishing, q.counts.published], [1, 1]);
   assert.ok(!JSON.stringify(q).includes('f'.repeat(32)), 'ключ файла наружу не отдаётся');
   const post = (data) => new Request('https://s/autopost/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
