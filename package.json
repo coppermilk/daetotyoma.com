@@ -14,7 +14,7 @@
     "admin:preview": "node scripts/admin-preview.mjs",
     "admin:shots": "node scripts/admin-shots.mjs",
     "wake:tokens": "node scripts/wake-tokens.mjs",
-    "prebuild": "node scripts/site-gen.mjs && node scripts/agents-gen.mjs && node scripts/admin-assets.mjs && node scripts/fetch-feeds.mjs",
+    "prebuild": "node scripts/site-gen.mjs && node scripts/agents-gen.mjs && node scripts/admin-assets.mjs && node scripts/routine-assets.mjs && node scripts/fetch-feeds.mjs",
     "build": "astro build",
     "postbuild": "node scripts/truth-check.mjs && node scripts/charset-check.mjs",
     "truth": "node scripts/truth-check.mjs",
