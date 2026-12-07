@@ -49,6 +49,12 @@ export function upcomingSlots(schedule, now = Date.now(), count = 1, tz = SLOT_T
   return out;
 }
 
+/** Начало ближайшего слота (ISO): идущий сейчас слот — первый. Одно правило для подхвата с Диска и формы «Поставить публикацию». */
+export function nextSlotStart(schedule, now = Date.now(), tz = SLOT_TZ) {
+  const next = upcomingSlots(schedule, now, 1, tz)[0];
+  return next ? new Date(next.from).toISOString() : null;
+}
+
 const isOpen = (x) => x.status === "copying" || x.status === "ready";
 const isAuto = (x) => x.source === "drive";
 /** Ролик уже ушёл в сети (или уходит): его слот занят, второй ролик в тот же слот не встанет. */

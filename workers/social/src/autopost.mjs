@@ -31,6 +31,8 @@ export const DRIVE_KEY = "autopost:drive";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 export const MAX_PER_CHECK = 5; // новых файлов за одну проверку: остальные — следующей, чтобы запуск не упёрся во время
 const MAX_SEEN = 1000;
+/** Копия живёт в воркере не дольше 15 минут (потолок крона по времени стены): позже запись уже не копируется, а оборвалась. */
+export const COPY_TIMEOUT_MS = 15 * 60_000;
 const LIST_SIZE = 100; // сколько самых новых файлов папки смотрит одна проверка
 /** Сети роликов с Диска по умолчанию — те, чьи воркфлоу у Тёмы включены (№409): все, кроме TikTok. */
 export const DEFAULT_AUTO_NETWORKS = PUBLISH_IDS.filter((n) => n !== "tiktok");
@@ -110,8 +112,22 @@ export function parseSettings(input = {}, prev = withDefaults(), now = Date.now(
 
 /** Новые файлы папки для очереди: которых нет ни в очереди, ни в памяти опроса; самые новые первыми, не больше limit. */
 export function pickNew(files = [], items = [], seen = [], limit = MAX_PER_CHECK) {
-  const known = new Set([...seen, ...items.map((x) => x.drive_id)]);
+  const known = new Set([...seen, ...items.filter((x) => !x.stale).map((x) => x.drive_id)]);
   return files.filter((f) => f && DRIVE_ID.test(f.id || "") && !known.has(f.id)).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime))).slice(0, limit);
+}
+
+/**
+ * Записи, застрявшие в «копируется» дольше COPY_TIMEOUT_MS (запуск оборвался посреди копии), — в «ошибку» с причиной словами.
+ * Такая запись помечена stale: pickNew её не считает известной, и следующая проверка подхватит файл заново.
+ */
+export function expireCopying(items = [], now = Date.now()) {
+  const expired = [];
+  const next = items.map((x) => {
+    if (x.status !== "copying" || now - Date.parse(x.updated_at || x.created_at) <= COPY_TIMEOUT_MS) return x;
+    expired.push(x);
+    return { ...x, status: "error", stale: true, error: `Копия не закончилась за ${COPY_TIMEOUT_MS / 60_000} минут: запуск оборвался. Файл подхватится следующей проверкой`, updated_at: new Date(now).toISOString() };
+  });
+  return { items: next, expired };
 }
 
 /** Ключ объекта в R2: id записи и безопасное имя файла. */
@@ -231,9 +247,12 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
   if (!String(access.scope || "").includes(DRIVE_SCOPE)) return finish({ ok: false, error: "У входа Google нет права читать Диск: войдите через /login/youtube?drive=1 и оставьте галочку Диска" });
   const list = await listFolder(settings, access.token, fetchImpl);
   if (!list.ok) return finish({ ok: false, error: list.error });
-  const queue = await readQueue(env);
-  const fresh = pickNew(list.files, queue, state.seen);
-  if (!fresh.length) return finish({ ok: true });
+  const { items: queue, expired } = expireCopying(await readQueue(env), now);
+  if (expired.length) await writeQueue(env, queue);
+  const retry = new Set(expired.map((x) => x.drive_id));
+  const seenNow = state.seen.filter((id) => !retry.has(id));
+  const fresh = pickNew(list.files, queue, seenNow);
+  if (!fresh.length) return finish({ ok: true }, seenNow);
   const at = new Date(now).toISOString();
   const born = fresh.map((f) => ({ id: crypto.randomUUID().slice(0, 8), status: "copying", source: "drive", at, file_at: f.createdTime || at, networks: settings.networks, caption: captionFromName(f.name), captions: {}, drive_id: f.id, name: clean(f.name, 200) || null, size: null, key: null, error: null, created_at: at, updated_at: at }));
   let items = queue;
@@ -243,7 +262,7 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
     items = pushed.items;
   }
   await writeQueue(env, planSlots(items, settings, now));
-  const seen = [...state.seen, ...fresh.map((f) => f.id)];
+  const seen = [...seenNow, ...fresh.map((f) => f.id)];
   await finish({ ok: true, found: fresh.length }, seen);
   const errors = [];
   for (const item of born) {
