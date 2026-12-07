@@ -43,7 +43,9 @@ export function renderGen(core) {
   return `// Сгенерировано scripts/tg-emoji.mjs из data/tg-emoji/core.json (npm run emoji) — руками не править.\n`
     + `export const TG_EMOJI_IDS = ${JSON.stringify(ids)};\n`
     + `/** Эмодзи-«указатели вниз»: стрелку под названием ставит сайт, в строке автора они лишние. */\n`
-    + `export const TG_EMOJI_POINTING_DOWN = ${JSON.stringify(down)};\n`;
+    + `export const TG_EMOJI_POINTING_DOWN = ${JSON.stringify(down)};\n`
+    + `/** Номер карточки набора → [id, глиф]: по нему токен {eN} в тексте автора собирается в тег <tg-emoji>. */\n`
+    + `export const TG_EMOJI_BY_N = ${JSON.stringify(Object.fromEntries(core.emoji.map((e) => [e.n, [e.id, e.fallback]])))};\n`;
 }
 
 export function renderDoc(doc, core) {
