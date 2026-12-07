@@ -6,6 +6,7 @@ import HandNote from '../components/HandNote.astro';
 import Icon from '../components/Icon.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Button from '../components/Button.astro';
+import Arrow from '../components/Arrow.astro';
 import { resolveAsset } from '../lib/images';
 import { email, links } from '../lib/data';
 
@@ -29,6 +30,7 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
       <p class="lead">Реклама в скетчах, совместные ролики, премьеры и события, пресса — всё сюда. В письме уже есть короткий бриф: заполните пару строк, и я вернусь с идеей.</p>
       <EmailOff><a class="address" href={email.href}><Icon name="mail" />{email.display}</a></EmailOff>
       <Button href={track(links.telegram)} referrerpolicy={REFERRER} external>Или подпишитесь на мой Telegram-канал</Button>
+      <a class="events-link" href="/events/">События <Arrow /></a>
     </div>
 
     <div class="mail">
@@ -94,6 +96,9 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
   }
   .address:hover,
   .address:focus-visible { color: var(--red); }
+  .events-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+  .events-link:hover,
+  .events-link:focus-visible { color: var(--red); }
   .mail { display: flex; flex-direction: column; align-items: center; gap: 24px; }
   .art { display: block; width: 100%; max-width: 760px; }
   .art img {

@@ -61,6 +61,12 @@ const numbers = truth.views.year && truth.followers.total
     <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
   </PhotoStrip>
 
+  {/* Превью одного ролика «Событий» (№472): постер ролика-лидера страницы /events/ — ссылка туда же */}
+  <a class="ev-preview" href="/events/">
+    <img src="/video/events-inosuke.jpg" width="1280" height="720" alt="Тёма в образе Иноскэ на Vienna Comic Con" loading="lazy" decoding="async" />
+    <span class="ev-cap">Тёма в образе Иноскэ на Vienna Comic Con <Arrow /></span>
+  </a>
+
   <PhotoStrip cols={4} href="/content/" label="Контент">
     <PhotoSlot zoom="home-content" src="assets/snape_lantern.jpg" label="Тёма в образе Снейпа" />
     <PhotoSlot zoom="home-content" src="assets/snape_night.jpg" label="Тёма — Снейп ночью в кабинете зельеварения" />
@@ -162,6 +168,10 @@ const numbers = truth.views.year && truth.followers.total
   .star-3 { left: 86.4%; top: 4.5%; width: 3.2%; }
 
   .slogan { margin: 64px 0; }
+  .ev-preview { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 640px; margin: -32px auto 72px; color: var(--ink); text-decoration: none; }
+  .ev-preview img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--ink); }
+  .ev-cap { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; text-align: center; font-family: var(--font-text); font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .ev-preview:hover .ev-cap, .ev-preview:focus-visible .ev-cap { color: var(--red); }
 
   @media (max-width: 900px) {
     .hero { gap: 40px; }
@@ -173,5 +183,6 @@ const numbers = truth.views.year && truth.followers.total
     .tagline { font-size: 19px; }
     .lead { font-size: 17px; }
     .slogan { margin: 40px 0; }
+    .ev-preview { margin: -24px auto 56px; }
   }
 </style>
