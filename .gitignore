@@ -31,3 +31,6 @@ wake-tokens.json
 # Субтитры закрытых и неопубликованных роликов (scripts/subtitles.mjs): на сайт и в git не попадают
 data/subtitles/_private/
 .nas.env
+
+# Сборка скрипта настройки рутин для сайта пишет scripts/routine-assets.mjs (prebuild)
+public/routine-setup.mjs

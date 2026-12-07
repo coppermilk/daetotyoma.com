@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { setup, withServer, withAllow, withHook, hookCommand, serverConfig, SERVER_NAME, ALLOW_RULE, TOOL_TIMEOUT_MS } from '../scripts/routine-setup.mjs';
 import { ROUTINE_SETUP_LINE, tokenPrompt, tokenHtml, transportOf, PROMPT_VERSION } from '../functions/_lib/team.mjs';
 import { SITE_URL } from '../shared/site.mjs';
+import { routineSetupBundle } from '../scripts/routine-assets.mjs';
 import { esc } from '../functions/_lib/html.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 
@@ -55,22 +56,34 @@ test('пустая домашняя папка: оба файла создают
   assert.deepEqual(withServer({}).mcpServers, { daetotyoma: serverConfig() });
 });
 
-test('строка окружения работает без репозитория и пишет то же, что скрипт; повтор и чужие настройки целы', () => {
-  const a = home(), b = home(), cwd = home(); // cwd — пустая папка: клона репозитория нет, как у рутины
-  setup({ home: a });
-  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: b }, stdio: 'pipe' });
+test('строка окружения работает без репозитория: сборка с сайта пишет то же, что скрипт, и кладёт хук; повтор и чужие настройки целы', () => {
+  const dir = home(), bin = join(dir, 'bin'), cwd = join(dir, 'cwd'); // cwd — пустая папка: клона репозитория нет, как у рутины
+  mkdirSync(bin); mkdirSync(cwd);
+  writeFileSync(join(dir, 'bundle.mjs'), routineSetupBundle());
+  writeFileSync(join(bin, 'curl'), `#!/bin/sh\ncat "${join(dir, 'bundle.mjs')}"\n`, { mode: 0o755 }); // сайта в тесте нет: curl отдаёт сборку из файла
+  assert.match(ROUTINE_SETUP_LINE, new RegExp(`^curl -fsS ${SITE_URL.replaceAll('.', '\\.')}/routine-setup\\.mjs \\| node --input-type=module \\|\\| true$`));
+  const run = (h) => execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: h, PATH: `${bin}:${process.env.PATH}` }, stdio: 'pipe' });
+  const a = home(), b = home();
+  setup({ home: a, hookScript: join(b, '.claude', 'usage-hook.mjs') });
+  run(b);
   assert.deepEqual(json(join(b, '.claude.json')), json(join(a, '.claude.json')));
   assert.deepEqual(json(join(b, '.claude', 'settings.json')), json(join(a, '.claude', 'settings.json')));
-  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: b }, stdio: 'pipe' }); // повтор — без дублей
-  assert.deepEqual(json(join(b, '.claude', 'settings.json')).permissions.allow, [ALLOW_RULE]);
+  assert.ok(statSync(join(b, '.claude', 'usage-hook.mjs')).size > 1000, 'хук токенов вшит в сборку и записан');
+  execFileSync('node', [join(b, '.claude', 'usage-hook.mjs')], { input: '{}', stdio: 'pipe' }); // хук самодостаточен и молча выходит без стенограммы
+  run(b); // повтор — без дублей
+  const st = json(join(b, '.claude', 'settings.json'));
+  assert.deepEqual(st.permissions.allow, [ALLOW_RULE]); assert.equal(st.hooks.Stop.length, 1);
   const c = home();
   writeFileSync(join(c, '.claude.json'), JSON.stringify({ theme: 'dark', mcpServers: { other: { type: 'http', url: 'https://x.test' } } }));
-  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: c }, stdio: 'pipe' });
+  run(c);
   const cfg = json(join(c, '.claude.json'));
   assert.equal(cfg.theme, 'dark'); assert.ok(cfg.mcpServers.other); assert.deepEqual(cfg.mcpServers.daetotyoma, serverConfig());
   const broken = home(); writeFileSync(join(broken, '.claude.json'), '{oops');
-  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: broken }, stdio: 'pipe' }); // битый файл — сессия стартует
+  run(broken); // битый файл — сессия стартует (|| true), файл не тронут
   assert.equal(readFileSync(join(broken, '.claude.json'), 'utf8'), '{oops');
+  const noSite = home(); // сайт не отдал скрипт — тоже не падаем
+  writeFileSync(join(bin, 'curl'), '#!/bin/sh\nexit 22\n', { mode: 0o755 });
+  run(noSite);
 });
 
 test('строка окружения одна: та же в docs/MCP.md и на странице токена после найма', () => {

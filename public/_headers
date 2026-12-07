@@ -34,6 +34,10 @@
   Content-Type: image/svg+xml; charset=utf-8
 /*.js
   Content-Type: text/javascript; charset=utf-8
+/routine-setup.mjs
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
 /*.css
   Content-Type: text/css; charset=utf-8
 /*.txt
