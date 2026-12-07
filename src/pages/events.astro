@@ -3,13 +3,18 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Cta from '../components/Cta.astro';
+import Button from '../components/Button.astro';
+import { links } from '../lib/data';
+import { track, REFERRER } from '../lib/track';
 
-// Страница — четыре ролика без дат и призыв (слова Тёмы 06.12.2026). Файлы свои (public/video/), подписи — названия событий и слова из ролика.
-const clips = [
-  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', caption: 'Случайный зритель на концерте Андре Рьё' },
-  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', caption: 'С Новым годом!' },
-  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', caption: 'Inosuke IRL — Vienna Comic Con' },
-  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»: что говорят после показа', caption: 'Премьера «Yeah, It’s Inosuke»' },
+// Страница — четыре ролика, под каждым название и одна кнопка, внизу призыв (слова Тёмы 06.12 и 07.12.2026, №471/№472).
+// Файлы свои (public/video/). Порядок: Иноскэ → премьера → Андре Рьё → новогоднее. Кнопка Telegram идёт через сокращатель
+// (track), как на главной; строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
+const clips: { file: string; title: string; line?: string; href: string; label: string; external?: boolean }[] = [
+  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', href: track(links.telegram), label: 'Подписаться в Telegram', external: true },
+  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', href: '/premieres/', label: 'Смотреть все премьеры' },
+  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', href: '/contact/', label: 'Пригласить на событие' },
+  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', href: '/content/', label: 'Смотреть контент' },
 ];
 ---
 <BaseLayout
@@ -22,7 +27,11 @@ const clips = [
     {clips.map((c) => (
       <figure>
         <VideoFile src={`/video/${c.file}.mp4`} poster={`/video/${c.file}.jpg`} title={c.title} ratio="16/9" />
-        <figcaption>{c.caption}</figcaption>
+        <figcaption>
+          <h2>{c.title}</h2>
+          {c.line && <p>{c.line}</p>}
+          <Button href={c.href} external={c.external} referrerpolicy={c.external ? REFERRER : undefined}>{c.label}</Button>
+        </figcaption>
       </figure>
     ))}
   </section>
@@ -33,20 +42,25 @@ const clips = [
 </BaseLayout>
 
 <style>
-  /* Три ролика крупно, один под другим */
+  /* Четыре ролика крупно, один под другим */
   .clips { display: flex; flex-direction: column; gap: 56px; margin: 24px 0 64px; }
   .clips figure { margin: 0; min-width: 0; }
   .clips figcaption {
-    padding: 12px 8px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 8px 0;
     text-align: center;
-    font-family: var(--font-text);
-    font-weight: 700;
-    font-size: 13px;
-    line-height: 1.4;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--muted);
   }
+  .clips h2 {
+    font-family: var(--font-text);
+    font-weight: 800;
+    font-size: 18px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+  .clips p { max-width: 640px; font-size: 16px; line-height: 1.6; color: var(--body); }
 
   @media (max-width: 600px) {
     .clips { gap: 32px; margin: 16px 0 48px; }
