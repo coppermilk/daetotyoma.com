@@ -19,6 +19,7 @@ import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage } from "./admin-usage.mjs";
+import { titleWordsIn } from "../../shared/tgtext.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
@@ -165,6 +166,19 @@ async function transcriptOf(ctx, row) {
   if (!e) return null;
   const other = (e.tracks || []).filter((t) => !t.primary).map((t) => ({ source: t.source, quality: t.quality, words: t.words, text: t.text, cues: t.cues_list || [], vtt: t.vtt, srt: t.srt }));
   return { id: e.id, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, words: e.words, text: e.text, cues: e.cues, vtt: e.vtt, srt: e.srt, other };
+}
+
+/** Правило «без транскрипта содержание не описываем» (задача №498): у ролика поста нет текста (video → no_text) — строка не должна
+ *  повторять слова его названия. Ролик не нашёлся — текста нет тоже. Возвращает причину отказа или null. */
+async function withoutTranscript(ctx, id, line) {
+  const drafts = await ctx.callGo("/api/tg-posts");
+  const title = (drafts.data?.drafts || []).find((d) => d.id === id)?.title;
+  if (!title) return null; // поста нет среди ждущих — об этом скажет воркер
+  const find = COMMANDS.find((c) => c.name === "video");
+  const hit = [await find.run(ctx, { id }), await find.run(ctx, { id: title })].find((r) => r.ok && r.data?.id);
+  if (hit && !hit.data.no_text) return null;
+  const words = titleWordsIn(line, title);
+  return words.length ? `text: у ролика нет транскрипта (video → no_text), а строка повторяет слова названия (${words.join(", ")}) — это пересказ содержания, которого мы не знаем. Напиши нейтрально: «новый скетч, смотри где удобно»` : null;
 }
 
 /** Рост за N дней по истории точек { d, n, v }: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
@@ -469,11 +483,13 @@ export const COMMANDS = [
   },
   {
     name: "post_text", title: "Свой текст поста канала", scope: "write",
-    description: "Заменить строку-анонс ждущего поста из post_drafts своим текстом: id поста, rev поста (правка идёт на прочитанный текст) и text — одна строка до 300 знаков, без разметки (знаки & < > экранирует сайт). Ссылки сетей, название, обложку и эмодзи собирает сайт, ваша строка встаёт в первую строку поста после @da_eto_tyoma. Ответ — пост с новым rev: «да» post_approve даётся на него. Пост, к которому до решения вышла ещё одна сеть, пересобирается, ваша строка сохраняется, но rev меняется — перечитайте post_drafts. Правит только audience-head или Тёма; решённый пост не правится.",
-    input: { type: "object", required: ["id", "rev", "text"], properties: { id: { type: "string", description: "id поста из post_drafts" }, rev: { type: "string", description: "rev поста из post_drafts" }, text: { type: "string", description: "Строка-анонс, одна строка до 300 знаков" } } },
+    description: "Заменить строку-анонс ждущего поста из post_drafts своим текстом: id поста, rev поста (правка идёт на прочитанный текст) и text — одна строка до 300 знаков (знаки & < > экранирует сайт); basis — обязательное основание (от 20 знаков): какой пост канала или карточка конкурента взяты за образец, чем текст отличается от худших по просмотрам, есть ли транскрипт; оно сохраняется в черновике и видно в post_drafts. Правила кодом: эмодзи — только тегом <tg-emoji emoji-id=\"id\">глиф</tg-emoji> с id из docs://tg-emoji (не больше 3), обычный Unicode-эмодзи и ⬇️ — отказ (стрелку ставит сайт); у ролика без транскрипта (video → no_text) строка не повторяет слова названия, то есть не пересказывает содержание. Ссылки сетей, название, обложку и эмодзи собирает сайт, ваша строка встаёт в первую строку поста после @da_eto_tyoma. Ответ — пост с новым rev: «да» post_approve даётся на него. Пост, к которому до решения вышла ещё одна сеть, пересобирается, ваша строка сохраняется, но rev меняется — перечитайте post_drafts. Правит только audience-head или Тёма; решённый пост не правится.",
+    input: { type: "object", required: ["id", "rev", "text", "basis"], properties: { id: { type: "string", description: "id поста из post_drafts" }, rev: { type: "string", description: "rev поста из post_drafts" }, text: { type: "string", description: "Строка-анонс, одна строка до 300 знаков; эмодзи — только <tg-emoji> из docs://tg-emoji" }, basis: { type: "string", description: "Основание: образец (пост канала или карточка конкурента), отличие от худших постов, есть ли транскрипт" } } },
     run: async (ctx, input = {}) => {
       if (!ctx.role) return fail(NO_ROLE);
-      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), rev: text(input.rev), text: input.text == null ? "" : String(input.text), ...actorBody(ctx) }) });
+      const gap = await withoutTranscript(ctx, text(input.id), input.text);
+      if (gap) return fail(gap);
+      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), rev: text(input.rev), text: input.text == null ? "" : String(input.text), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.draft.id}: текст принят, новый rev ${d.draft.rev}`,

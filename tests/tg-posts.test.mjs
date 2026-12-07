@@ -2,6 +2,7 @@
 // (workers/go/src/tgposts.mjs), юзербот minion2 читает согласованное из публичного /post-approvals.json. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { checkAuthorLine, checkBasis, titleWordsIn } from '../shared/tgtext.mjs';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
 import { handleTgPosts, TEXT_LIMIT, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
 
@@ -12,6 +13,7 @@ const { migratedEnv } = sqlite ? await import('./setup/d1.mjs') : {};
 const H = 3_600_000, T0 = Date.parse('2026-12-03T16:30:00Z');
 const OLD = { id: 'old1111', title: 'Старый ролик', cover: null, links: { tiktok: 'https://tiktok.daetotyoma.com/staryy' } };
 const NEW = { id: 'n23x885', title: 'Кот & <пылесос>', cover: 'https://i.ytimg.com/vi/abc/hqdefault.jpg', links: { tiktok: 'https://tiktok.daetotyoma.com/kot', youtube: 'https://youtube.daetotyoma.com/kot' } };
+const BASIS = 'образец — пост 1170 канала; короче худших по просмотрам; транскрипта нет';
 const first = () => 0; // «случайность» тестов: всегда первый из свободных
 
 /** Воркер go понарошку: фид постов сайта и фид канала — из переменных теста. */
@@ -242,12 +244,12 @@ test('свой текст: правит только audience-head и Тёма, 
   await withGo(go, async () => {
     const [draft] = (await run('post_drafts', await as(pages, 'admin'))).data.drafts;
     const ah = await as(pages, 'audience-head');
-    assert.match((await run('post_text', await as(pages, 'site-lead'), { id: NEW.id, rev: draft.rev, text: 'чужой' })).error, /только admin или audience-head/);
-    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: '  ' })).error, /text/);
-    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'я'.repeat(TEXT_LIMIT + 1) })).error, /не длиннее/);
-    assert.match((await run('post_text', ah, { id: NEW.id, rev: 'старый', text: 'новый ролик' })).error, /изменился/);
-    assert.match((await run('post_text', ah, { id: 'nope', rev: draft.rev, text: 'x' })).error, /нет среди ждущих/);
-    const done = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'вышло: <я> & кот\nвторая строка' });
+    assert.match((await run('post_text', await as(pages, 'site-lead'), { id: NEW.id, rev: draft.rev, text: 'чужой', basis: BASIS })).error, /только admin или audience-head/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: '  ', basis: BASIS })).error, /text/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'я'.repeat(TEXT_LIMIT + 1), basis: BASIS })).error, /не длиннее/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: 'старый', text: 'новый ролик', basis: BASIS })).error, /изменился/);
+    assert.match((await run('post_text', ah, { id: 'nope', rev: draft.rev, text: 'x', basis: BASIS })).error, /нет среди ждущих/);
+    const done = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'вышло: <я> & кот\nвторая строка', basis: BASIS });
     assert.equal(done.ok, true, done.error);
     const line = done.data.draft.text.split('\n')[0];
     assert.ok(line.startsWith(`${STYLE.author} вышло: &lt;я&gt; &amp; кот вторая строка `), 'строка в одну, разметка экранирована');
@@ -262,6 +264,59 @@ test('свой текст: правит только audience-head и Тёма, 
     assert.match((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: done.data.draft.rev })).error, /изменился/);
     assert.equal((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: fresh.rev })).ok, true);
     assert.equal((await feed(pages)).body.posts[0].text, fresh.text, 'в фиде ровно её текст');
-    assert.match((await run('post_text', ah, { id: NEW.id, rev: fresh.rev, text: 'поздно' })).error, /уже решено/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: fresh.rev, text: 'поздно', basis: BASIS })).error, /уже решено/);
   });
+});
+
+const PREMIUM = '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji>';
+
+test('строка автора: эмодзи только из набора, без ⬇️ и тегов не по форме', () => {
+  assert.deepEqual(checkAuthorLine(`${PREMIUM} новый скетч, смотри где удобно`).errors, []);
+  assert.match(checkAuthorLine('🤭 новый скетч').errors[0], /обычный эмодзи 🤭.*docs:\/\/tg-emoji/);
+  assert.match(checkAuthorLine('смотри ⬇️').errors[0], /стрелки вниз/);
+  assert.match(checkAuthorLine('смотри <tg-emoji emoji-id="1">🤭</tg-emoji>').errors[0], /нет в наборе/);
+  assert.match(checkAuthorLine('<tg-emoji emoji-id="5411491272055627986">⬇️</tg-emoji>').errors[0], /стрелка вниз/);
+  assert.match(checkAuthorLine('<tg-emoji emoji-id=5413397065008981625>🤭</tg-emoji>').errors.join(), /не по форме/);
+  assert.match(checkAuthorLine(PREMIUM.repeat(4)).errors[0], /не больше 3/);
+  assert.deepEqual(checkAuthorLine('я <я> & ты').errors, [], 'простые знаки < > & — не разметка');
+});
+
+test('основание: пустое и общее — отказ, нормальное принимается', () => {
+  assert.match(checkBasis('  ').error, /обязательно/);
+  assert.match(checkBasis('по правилам').error, /слишком коротко/);
+  assert.match(checkBasis('я'.repeat(1001)).error, /не длиннее/);
+  assert.equal(checkBasis(BASIS).basis, BASIS);
+});
+
+test('без транскрипта строка не повторяет слова названия', () => {
+  assert.deepEqual(titleWordsIn('Гарри наконец разобрался с этажами', 'Гарри теперь ходит в туалет на втором этаже'), ['гарри']);
+  assert.deepEqual(titleWordsIn('новый скетч, смотри где удобно', 'Гарри теперь ходит в туалет на втором этаже'), []);
+});
+
+test('post_text: основание обязательно и видно в post_drafts; эмодзи набора рисуются тегом, чужие — отказ', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    const [draft] = (await run('post_drafts', ah)).data.drafts;
+    assert.equal(draft.basis, null);
+    const base = { id: NEW.id, rev: draft.rev };
+    assert.match((await run('post_text', ah, { ...base, text: 'новый скетч' })).error, /basis: основание обязательно/);
+    assert.match((await run('post_text', ah, { ...base, text: '🤭 новый скетч', basis: BASIS })).error, /обычный эмодзи 🤭/);
+    assert.match((await run('post_text', ah, { ...base, text: 'смотри ⬇️', basis: BASIS })).error, /стрелки вниз/);
+    const done = await run('post_text', ah, { ...base, text: `${PREMIUM} новый скетч`, basis: BASIS });
+    assert.equal(done.ok, true, done.error);
+    assert.ok(done.data.draft.text.startsWith(`${STYLE.author} ${PREMIUM} новый скетч `), 'тег набора остался тегом');
+    assert.equal(done.data.draft.basis, BASIS);
+    assert.equal((await run('post_drafts', ah)).data.drafts[0].basis, BASIS, 'основание видно в post_drafts');
+    assert.ok(plainOf(done.data.draft.text).startsWith(`${STYLE.author} 🤭 новый скетч `), 'глиф виден клиентам без премиума');
+  });
+});
+
+test('шаблон поста: id эмодзи строк 1, 3 и «вниз» есть в наборе Тёмы', async () => {
+  const core = (await import('../data/tg-emoji/core.json', { with: { type: 'json' } })).default;
+  const ids = new Set(core.emoji.map((e) => e.id));
+  for (const e of [...STYLE.love, ...STYLE.lead, ...STYLE.arrow]) assert.ok(ids.has(e.id), `${e.id} нет в core.json`);
 });
