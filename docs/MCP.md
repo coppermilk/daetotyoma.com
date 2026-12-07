@@ -159,10 +159,10 @@ claude mcp add --transport http daetotyoma https://daetotyoma.com/mcp
 `functions/_lib/team.mjs`; её же показывает страница токена после найма):
 
 ```bash
-if [ -f daetotyoma.com/scripts/routine-setup.mjs ]; then node daetotyoma.com/scripts/routine-setup.mjs || true; fi
+node -e "const fs=require('fs'),p=require('path'),h=require('os').homedir(),rd=f=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){if(e.code==='ENOENT')return{};throw e}},wr=(f,o)=>fs.writeFileSync(f,JSON.stringify(o,null,2)+'\n',{mode:384}),c=p.join(h,'.claude.json'),s=p.join(h,'.claude','settings.json'),j=rd(c),t=rd(s),a=Array.isArray((t.permissions||{}).allow)?t.permissions.allow:[];j.mcpServers={...j.mcpServers,daetotyoma:{type:'http',url:'https://daetotyoma.com/mcp',headers:{Authorization:'Bearer dummy'},timeout:600000}};wr(c,j);fs.mkdirSync(p.join(h,'.claude'),{recursive:true});a.includes('mcp__daetotyoma')||wr(s,{...t,permissions:{...t.permissions,allow:[...a,'mcp__daetotyoma']}})" || true
 ```
 
-- **Что делает** `scripts/routine-setup.mjs`: записывает сервер `daetotyoma` в настройки Claude Code на уровне пользователя
+- **Что делает** строка (репозиторий ей не нужен: у рутин клона нет; то же самое делает `scripts/routine-setup.mjs`, результат одинаковый — держит тест): записывает сервер `daetotyoma` в настройки Claude Code на уровне пользователя
   (`~/.claude.json` → `mcpServers`: HTTP, `https://daetotyoma.com/mcp`, `Authorization: Bearer dummy`, `timeout` 600000 — вопрос на
   лету ждёт до 540 с) и разрешает его инструменты
   (`~/.claude/settings.json` → `permissions.allow`: `mcp__daetotyoma`), а ещё ставит туда же хук Stop счётчика токенов

@@ -98,10 +98,11 @@ export const roleNumbers = (r, days) => {
 // catchup в шаблоне больше нет.
 export const PROMPT_VERSION = 5;
 
-/** Строка для скрипта настройки окружения рутины site:<id> — одна на все роли: регистрирует сервер сайта в Claude Code
- *  (scripts/routine-setup.mjs; docs/MCP.md, «Рутины ролей»). Скрипт стартует в папке над репозиторием; нет репозитория или
- *  сбой — сессия всё равно стартует, роль пойдёт curl'ом. */
-export const ROUTINE_SETUP_LINE = "if [ -f daetotyoma.com/scripts/routine-setup.mjs ]; then node daetotyoma.com/scripts/routine-setup.mjs || true; fi";
+/** Строка для скрипта настройки окружения рутины site:<id> — одна на все роли: регистрирует сервер сайта в Claude Code на уровне
+ *  пользователя (то же, что делает scripts/routine-setup.mjs; docs/MCP.md, «Рутины ролей»). Репозиторий ей не нужен: у рутин
+ *  (не кодинг-сессий) клона нет, и прежняя строка с файлом из репозитория молча ничего не делала — роль ходила curl'ом. Сбой —
+ *  сессия всё равно стартует. Что записывается, держит tests/routine-setup.test.mjs: результат равен результату скрипта. */
+export const ROUTINE_SETUP_LINE = `node -e "const fs=require('fs'),p=require('path'),h=require('os').homedir(),rd=f=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){if(e.code==='ENOENT')return{};throw e}},wr=(f,o)=>fs.writeFileSync(f,JSON.stringify(o,null,2)+'\\n',{mode:384}),c=p.join(h,'.claude.json'),s=p.join(h,'.claude','settings.json'),j=rd(c),t=rd(s),a=Array.isArray((t.permissions||{}).allow)?t.permissions.allow:[];j.mcpServers={...j.mcpServers,daetotyoma:{type:'http',url:'${SITE_URL}/mcp',headers:{Authorization:'Bearer dummy'},timeout:600000}};wr(c,j);fs.mkdirSync(p.join(h,'.claude'),{recursive:true});a.includes('mcp__daetotyoma')||wr(s,{...t,permissions:{...t.permissions,allow:[...a,'mcp__daetotyoma']}})" || true`;
 
 /** Чем пришла роль, по User-Agent запроса: mcp — родной клиент Claude Code (сервер подключён к сессии), curl — curl'ом, иначе other. */
 export const transportOf = (ua) => (/^claude-code\//i.test(String(ua ?? "")) ? "mcp" : /^curl\//i.test(String(ua ?? "")) ? "curl" : "other");
