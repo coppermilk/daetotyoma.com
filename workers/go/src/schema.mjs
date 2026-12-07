@@ -16,6 +16,7 @@ import { OAUTH_SCHEMA } from "./oauth.mjs";
 import { MCP_TASKS_SCHEMA } from "./tasks.mjs";
 import { MCP_CALLS_SCHEMA } from "./mcpcalls.mjs";
 import { NAMES_SCHEMA } from "./names.mjs";
+import { TG_POSTS_SCHEMA } from "./tgposts.mjs";
 import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
 import { TOKENS_SCHEMA } from "./tokens.mjs";
@@ -41,6 +42,7 @@ export const SCHEMA = [
   ...MCP_TASKS_SCHEMA,
   ...MCP_CALLS_SCHEMA,
   ...NAMES_SCHEMA,
+  ...TG_POSTS_SCHEMA,
   ...POST_REVIEW_SCHEMA,
   ...POST_LINKS_SCHEMA,
   ...TOKENS_SCHEMA,

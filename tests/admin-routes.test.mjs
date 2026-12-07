@@ -15,7 +15,7 @@ export async function withAdmin(fn, { kv = new Map() } = {}) {
   const real = globalThis.fetch, calls = [];
   globalThis.fetch = async (input, init = {}) => {
     const u = new URL(typeof input === 'string' ? input : input.url);
-    calls.push({ method: init.method || 'GET', path: u.pathname, query: u.searchParams });
+    calls.push({ method: init.method || 'GET', path: u.pathname, query: u.searchParams, body: typeof init.body === 'string' ? init.body : null });
     if (/^\/api\/board\/(task\/390|1255)$/.test(u.pathname)) return Response.json({ note: NOTE, replies: [], refs: {} });
     if (/^\/api\/board\/(task\/)?\d+$/.test(u.pathname)) return Response.json({ error: 'not found' }, { status: 404 });
     if (u.pathname === '/api/versions' && (init.method === 'PUT' || init.method === 'POST')) return Response.json({ ok: true, id: 1 }, { status: 201 });

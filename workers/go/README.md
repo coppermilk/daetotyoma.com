@@ -142,7 +142,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `POST /api/events` | события маячка, без пароля | `204` |
 | `/api/board…`, `/api/team…`, `/api/wake…` | доска, роли, будильник | см. ниже |
 | `/api/oauth…` | вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт) | см. «OAuth для MCP» |
-| `/api/versions…`, `/api/inbox…`, `/api/post-reviews` | версии проектов, входящие, согласование автопоста | см. ниже |
+| `/api/versions…`, `/api/inbox…`, `/api/tg-posts` | версии проектов, входящие, согласование автопоста | см. ниже |
 | `GET /version.json` | коммит и время сборки воркера, id версии Cloudflare (без пароля, CORS `*`) | JSON |
 
 Таблицы на странице ссылки считаются по последним 5 000 переходам (`sample`), итоги — по всем. `lifetime` — сколько переходов
@@ -662,7 +662,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `mail-in` (история 500) | апплет IFTTT «новое письмо» | команда `site`, поле `mail` |
 | `video-new` (история 200) | апплеты IFTTT «новый ролик» TikTok, YouTube, Instagram | функция сайта: синхронизация сети и пересборка (команда `refresh`) |
 | `tg-comments` (история 50) | юзербот minion2 (`outbox/tg-comments.json`, раз в 30 минут по последним 30 постам) | команда `telegram`: поле `comments` у поста, `comments_source`, `totals.comments` |
-| `post-drafts` (история 50) | юзербот minion2 (`outbox/post-drafts.json`: черновики автопоста, которые ждут решения, и вышедшие) | команды `post_drafts` и `post_approve`, публичный `/post-approvals.json` (ниже, «Согласование автопоста») |
+| `post-drafts` (история 50) | юзербот minion2 прежней схемы (`outbox/post-drafts.json`) | никто: пост собирает сайт (№421, ниже, «Согласование автопоста»); вид принимается, пока на NAS не обновлён юзербот, затем убирается |
 
 - **`tg-comments`** — `{"v": 1, "generated_at", "discussion": true | false, "posts": {"<id поста>": <комментариев>}}`. До записи
   остаются только эти поля; `posts` — до 100 постов, ключ — id, значение — целое ≥ 0, иначе `400` с причиной. Пост без комментариев
@@ -687,21 +687,34 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 - Где смотреть сбой: отказ — в журнале апплета IFTTT (Activity), `422` — в Workers Logs; синхронизация и пересборка — журнал фидов
   (`feeds_log`, источники `manual` и `deploy`). Пропущенное событие подхватит ежечасная проверка свежих роликов воркера social.
 
-Читают входящие команды `inbox`, `tgedit` и `post_drafts`, пишет — `inbox_report`.
+Читают входящие команды `inbox` и `tgedit`, пишет — `inbox_report`.
 
 ### Согласование автопоста
 
-`src/postreview.mjs` (задача №404, тест `tests/post-review.test.mjs`). Черновики — последнее сообщение вида `post-drafts`; решения —
-таблица `post_reviews` (`id` черновика — ключ, `title`, `text` — копия текста на миг решения, `verdict` `yes` | `no`, `reason`, `by`,
-`at`; индекс `post_reviews_at`). Строки не удаляются: это журнал согласований, по строке на черновик.
+`src/tgposts.mjs` (задача №421, тест `tests/tg-posts.test.mjs`): готовый пост канала о новом ролике собирает воркер, юзербот
+minion2 публикует его как есть. Сборка текста — `shared/tgpost.mjs` (оформление `STYLE`, выбор фразы и эмодзи, разметка).
+Таблица `tg_posts` — по строке на ролик: `id` (id поста из `/posts.json`), `title`, `text` (пост с разметкой), `links`, `cover`,
+`picks` (выбранные фраза и эмодзи), `status` (`baseline` — был до включения схемы, не собирается; `pending`; `yes`; `no`),
+`reason`, `by`, `created_at`, `decided_at`, `published_at`, `channel_posts`, `stuck_at` (время снимка канала, в котором согласованного
+поста не нашли); индекс `tg_posts_status`. Строки не удаляются: это
+журнал согласований и память «этот ролик уже был». Таблица `post_reviews` прежней схемы (№404) в боевой базе осталась как архив,
+код её не читает.
 
-- `GET /api/post-reviews` — `{ received_at, drafts: [черновик + status pending | yes | no | published, reason, by, at, posts],
-  decided: [последние 100 решений + status], counts: { pending, waiting } }` (команда `post_drafts`).
-- `POST /api/post-reviews` с `{ id, verdict, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
+- Крон (каждые 15 минут, `tgPostsTick`): `syncPosts` читает `/posts.json` сайта — пустая таблица: все `id` записаны `baseline`;
+  новый `id` — пост собран, `pending`, заметка `для-audience-head` (ref `tg-post:<id>`); у ждущего поста сменились название,
+  ссылки или обложка — пересобран с теми же `picks`; `id`, чьи ссылки уже есть у другой строки, пропущен (тот же ролик под новым
+  id). `checkPublished` сверяет согласованные посты с каналом (`/telegram/feed.json` воркера social): пост канала с одной из
+  ссылок — `published_at` и `channel_posts`; нет его в снимке, снятом позже 6 ч после «да», — `stuck_at` и заметка `для-audience-head` (ref
+  `tg-post-stuck:<id>`); статус `stuck` читается из `stuck_at`, а не из часов. Сбой чтения любого фида — строка в журнале воркера, база не меняется.
+- `GET /api/tg-posts` — `{ drafts: [ждущие: id, title, text, plain, rev, links, cover, status pending, at], decided: [последние 100
+  решений: status yes | stuck | published | no, reason, by, at, published_at, posts], counts: { pending, waiting, stuck } }`
+  (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и
+  ещё не вышедшие (`published_at IS NULL`), по `decided_at`, до 20 (`docs/FEEDS.md`).
+- `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`); `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
-  `404` — такого черновика нет в последнем файле юзербота; `409` — по нему уже решено (`INSERT … ON CONFLICT DO NOTHING`:
-  параллельный второй ответ решение не перепишет).
-- Публичный фид `/post-approvals.json` (функция Pages) строится из `decided`: согласованные тексты и id отклонённых (`docs/FEEDS.md`).
+  `404` — такого поста нет среди ждущих; `409` — по нему уже решено либо `rev` при `yes` не совпал с текстом (пост пересобран —
+  перечитать). Запись — `UPDATE … WHERE status = 'pending' AND text = <прочитанный>`: параллельный второй ответ и пересборка
+  между чтением и записью решение не перепишут.
 
 ## Реакции канала
 
