@@ -13,7 +13,7 @@ import { RIGHTS, isFull, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPE
 import { wakeRows } from "./wake.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "./timesheet.mjs";
 import { OWNER } from "./mcp-tokens.mjs";
-import { readReports, splitFeed, mergeReportHistory, REPORT_PROJECT, REPORT_KIND } from "../../shared/tgedit.mjs";
+import { readReports, splitFeed, mergeReportHistory, checkPackage, REPORT_PROJECT, REPORT_KIND } from "../../shared/tgedit.mjs";
 import { PAGES, HIDEABLE, HIDDEN_KEY, cleanHidden, pagePath } from "../../shared/pages.mjs";
 import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
@@ -172,8 +172,8 @@ async function transcriptOf(ctx, row) {
  *  повторять слова его названия. Ролик не нашёлся — текста нет тоже. Возвращает причину отказа или null. */
 async function withoutTranscript(ctx, id, line) {
   const drafts = await ctx.callGo("/api/tg-posts");
-  const title = (drafts.data?.drafts || []).find((d) => d.id === id)?.title;
-  if (!title) return null; // поста нет среди ждущих — об этом скажет воркер
+  const title = [...(drafts.data?.drafts || []), ...(drafts.data?.decided || [])].find((d) => d.id === id)?.title; // ждущий пост (post_text) или вышедший (tgedit_edit)
+  if (!title) return null; // поста нет в списках — об этом скажет воркер
   const find = COMMANDS.find((c) => c.name === "video");
   const hit = [await find.run(ctx, { id }), await find.run(ctx, { id: title })].find((r) => r.ok && r.data?.id);
   if (hit && !hit.data.no_text) return null;
@@ -496,17 +496,35 @@ export const COMMANDS = [
   },
   {
     name: "tgedit", title: "Правки канала", scope: "read",
-    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Итог движок пишет на NAS, nas-update пересылает его во входящие сайта (вид ${REPORT_KIND}, команда inbox) и, пока NAS не переключён, в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
+    description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Пакеты — из сборки (PR в data/tgedit/) и правки audience-head своих вышедших анонсов (tgedit_edit, база воркера). Итог движок пишет на NAS, nas-update пересылает его во входящие сайта (вид ${REPORT_KIND}, команда inbox) и, пока NAS не переключён, в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
     input: { type: "object", properties: {} },
     run: async (ctx) => {
-      const [feed, r, m] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`), ctx.callGo(`/api/inbox/${REPORT_KIND}?limit=50`)]);
-      if (!feed) return fail("фид /tgedit.json сборки не прочитан");
+      const [built, r, m, own] = await Promise.all([ctx.assets("/tgedit.json"), ctx.callGo(`/api/versions/${REPORT_PROJECT}?limit=50`), ctx.callGo(`/api/inbox/${REPORT_KIND}?limit=50`), ctx.callGo("/api/tg-edits")]);
+      if (!built) return fail("фид /tgedit.json сборки не прочитан");
+      // правки audience-head (№499) лежат в базе воркера, не в сборке: к пакетам сборки их добавляем, ломаный или с чужим id — отбрасываем.
+      // Сбой воркера не должен ронять фид: пакеты сборки отдаются как есть
+      const taken = new Set(built.packages.map((p) => p.id));
+      const added = (own.ok ? own.data?.packages || [] : []).filter((p) => p && !taken.has(p.id) && !checkPackage(p).length);
+      const feed = added.length ? { ...built, packages: [...built.packages, ...added] } : built;
       if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
       // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
       const inbox = m.ok ? m.data?.history || [] : [];
       return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
     },
     summary: (d) => `ждут движка ${d.feed.packages.length} пакетов; выполнено правок ${d.archive.length}, пропущено ${d.skipped.length}${d.lost ? `; итог потерян: ${d.lost}` : ""}${d.reported_at ? ` (итог движка от ${d.reported_at})` : " (итога движка ещё не было)"}`,
+  },
+  {
+    name: "tgedit_edit", title: "Правка своего анонса", scope: "write",
+    description: "Исправить первую строку вышедшего анонса о ролике без тимлида сайта (решение ceo, задача №499): id поста из post_drafts → decided (status published), post — номер поста в канале (из posts; один — можно не передавать), old — кусок первой строки обычным текстом, как он виден в канале (после «@da_eto_tyoma », встречается в посте ровно один раз, без премиум-эмодзи поста), new — его замена, одна строка до 300 знаков с теми же правилами, что у post_text (эмодзи только <tg-emoji> с id из docs://tg-emoji, не больше 3, без ⬇️), basis — основание от 20 знаков. Правка встаёт пакетом в /tgedit.json (вид tgedit: packages), юзербот применит её один раз; итог — в tgedit (archive или skipped с причиной). Другое — удаления, ссылки, чужие посты, ручное «опубликовать» — только пакетом тимлида сайта. Правит только audience-head или Тёма; не больше 10 правок на пост.",
+    input: { type: "object", required: ["id", "old", "new", "basis"], properties: { id: { type: "string", description: "id поста из post_drafts → decided (status published)" }, post: { type: "integer", description: "Номер поста в канале (post_drafts → posts); если он один — можно не передавать" }, old: { type: "string", description: "Кусок первой строки поста обычным текстом, ровно один раз, без премиум-эмодзи" }, new: { type: "string", description: "Замена, одна строка до 300 знаков; эмодзи — только <tg-emoji> из docs://tg-emoji" }, basis: { type: "string", description: "Основание, от 20 знаков: что исправлено и по какому правилу" } } },
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return fail(NO_ROLE);
+      const gap = await withoutTranscript(ctx, text(input.id), input.new);
+      if (gap) return fail(gap);
+      const r = await ctx.callGo("/api/tg-edits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), post: input.post, old: input.old == null ? "" : String(input.old), new: input.new == null ? "" : String(input.new), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });
+      return r.data?.edit ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `пакет ${d.edit.id}: правка поста ${d.edit.post} встала в фид, юзербот применит её один раз (итог — в tgedit)`,
   },
   {
     name: "growth", title: "Рост", scope: "read",
