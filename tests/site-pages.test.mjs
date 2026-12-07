@@ -14,11 +14,12 @@ const fakeKv = (init) => {
 };
 const owner = (env) => ({ env, role: { id: 'admin', kind: 'owner' } });
 
-test('донат: ссылка Revolut из data/links.json → «Поддержать» в меню последней, скрываемой', () => {
+test('донат: ссылка Revolut из data/links.json → «Поддержать» в меню предпоследней (последние «Контакты»), скрываемой', () => {
   const links = JSON.parse(fs.readFileSync(new URL('../data/links.json', import.meta.url), 'utf8'));
   assert.equal(DONATE_URL, links.donate.revolut);
   assert.match(DONATE_URL, /^https:\/\/revolut\.me\//);
-  assert.deepEqual(PAGES.at(-1), { href: DONATE_PATH, label: 'Поддержать' });
+  assert.deepEqual(PAGES.at(-2), { href: DONATE_PATH, label: 'Поддержать' });
+  assert.deepEqual(PAGES.at(-1), { href: '/contact/', label: 'Контакты' });
   assert.ok(HIDEABLE.includes(DONATE_PATH));
 });
 
@@ -133,7 +134,7 @@ test('middleware: на видимой странице вырезает пунк
   try {
     const { res } = await mw('/events/', ['/contact/', '/donate/']);
     assert.equal(res.status, 200);
-    assert.deepEqual(seen, ['[data-page="/contact/"], [data-page="/donate/"]']);
+    assert.deepEqual(seen, ['[data-page="/donate/"], [data-page="/contact/"]']);
   } finally { delete globalThis.HTMLRewriter; }
 });
 

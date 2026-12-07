@@ -1,6 +1,5 @@
 ---
 import { getImage } from 'astro:assets';
-import { track, REFERRER } from '../lib/track';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
 import Icon from '../components/Icon.astro';
@@ -8,7 +7,7 @@ import EmailOff from '../components/EmailOff.astro';
 import Button from '../components/Button.astro';
 import Arrow from '../components/Arrow.astro';
 import { resolveAsset } from '../lib/images';
-import { email, links } from '../lib/data';
+import { email } from '../lib/data';
 
 // Конверт и записка — картинка Тёмы (как конверт-ссылка у magicbymikaila.com/contact). На широком экране вся композиция
 // одной картинкой-ссылкой на почту; на телефоне конверт (ссылка) и записка одна под другой, чтобы текст записки читался.
@@ -29,8 +28,7 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
       <HandNote size={36} weight={700}>Давайте работать вместе!</HandNote>
       <p class="lead">Реклама в скетчах, совместные ролики, премьеры и события, пресса — всё сюда. В письме уже есть короткий бриф: заполните пару строк, и я вернусь с идеей.</p>
       <EmailOff><a class="address" href={email.href}><Icon name="mail" />{email.display}</a></EmailOff>
-      <Button href={track(links.telegram)} referrerpolicy={REFERRER} external>Или подпишитесь на мой Telegram-канал</Button>
-      <a class="events-link" href="/events/">События <Arrow /></a>
+      <a class="events-link" href="/events/">Ивенты <Arrow /></a>
     </div>
 
     <div class="mail">

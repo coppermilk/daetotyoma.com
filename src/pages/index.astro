@@ -10,8 +10,9 @@ import Cta from '../components/Cta.astro';
 import { formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { resolveAsset } from '../lib/images';
-import { links } from '../lib/data';
-import { track, REFERRER } from '../lib/track';
+import Button from '../components/Button.astro';
+import EmailOff from '../components/EmailOff.astro';
+import { email } from '../lib/data';
 
 // Аватар — настоящий круг с прозрачностью (npm run portrait:round из portrait.jpg) и увеличение по клику (№335, слова Тёмы №269 п.3)
 const portrait = resolveAsset('assets/photos/portrait-round.webp');
@@ -22,22 +23,22 @@ const truth = await computeTruth();
 const numbers = truth.views.year && truth.followers.total
   ? `${fmtStat(truth.views.year)} просмотров за последний год в ${listNetworks(truth)}`
   : null;
+// Единственный призыв первого экрана — письмо (слова Тёмы 07.12.2026, №482 п.4): сразу mailto с брифом, как «Написать мне» на «Коллаборациях»;
+// адрес не заполнен — на «Контакты». Цель «почта» маячка — нажатие на mailto: (workers/go/src/behavior.mjs, goalsOf).
+const writeHref = email.filled ? email.href : '/contact/';
 ---
 <BaseLayout
   title="Главная"
-  description="Привет, это Тёма! Пишу скетчи, играю в них все роли — и иногда снимаюсь в настоящем кино. Каждый скетч сам придумываю, снимаю, играю и монтирую."
+  description="Тёма — автор комедийных скетчей и актёр из Вены. Каждый скетч сам придумывает, снимает, играет и монтирует; главная роль в короткометражке «Yeah, It’s Inosuke». Реклама в скетчах, совместные ролики, премьеры и события."
 >
   <section class="hero">
     <div class="hero-text">
-      <h1>Привет, это Тёма!</h1>
-      <p class="tagline">Пишу скетчи, играю в них все&nbsp;роли&nbsp;— и&nbsp;иногда снимаюсь в&nbsp;настоящем кино.</p>
-      <p class="lead">Я из Вены и превращаюсь в кого попало: в Снейпа, Дамблдора, Миранду Пристли и Воланда с Бегемотом. Каждый скетч сам придумываю, снимаю, играю и монтирую, поэтому в титрах всегда одно имя.</p>
-      <p class="lead">Здесь — лучшие скетчи по любимым вселенным, пересказы фильмов за минуту, закулисье и короткий метр «Yeah, It’s Inosuke», где мне досталась главная роль. Спасибо, что заглянули!</p>
+      <h1>Тёма — автор комедийных скетчей и&nbsp;актёр</h1>
+      <p class="tagline">Каждый скетч сам придумываю, снимаю, играю и&nbsp;монтирую. Главная роль в&nbsp;короткометражном фильме «Yeah, It’s Inosuke».</p>
+      <p class="lead">Я из Вены. В моих скетчах — Снейп, Дамблдор, Миранда Пристли, Воланд с Бегемотом: все роли играю сам, поэтому в титрах всегда одно имя.</p>
+      <p class="lead">Реклама в скетчах, совместные ролики, премьеры и события, пресса — пишите. В письме уже есть короткий бриф: заполните пару строк, и я вернусь с идеей.</p>
       <div class="hero-actions">
-        <a class="explore" href="/content/">Смотреть скетчи <Arrow /></a>
-        {/* Вторая дорога с первого экрана — в канал (#292). Без хвоста ?s= (решение Тёмы, docs/DECISIONS.md): метку «home»
-            сокращатель ставит по referrer, а эту кнопку от подвала маячок отличает по подписи. */}
-        <a class="tg" href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Мой Telegram — «{links.telegram_name}» <Arrow /></a>
+        <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
       </div>
       {numbers && <p class="numbers">{numbers}</p>}
       {numbers && truth.as_of && <p class="numbers-date">по данным соцсетей на {formatDate(truth.as_of)}</p>}
@@ -54,8 +55,8 @@ const numbers = truth.views.year && truth.followers.total
 
   <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>Да это Тёма :)</HandNote></div>
 
-  {/* Открывающий коллаж (решение Тёмы 23.11.2026): три кадра событий сразу под слоганом, кнопка ведёт на «События» */}
-  <PhotoStrip cols={3} href="/events/" label="События">
+  {/* Открывающий коллаж (решение Тёмы 23.11.2026): три кадра событий сразу под слоганом, кнопка ведёт на «Ивенты» */}
+  <PhotoStrip cols={3} href="/events/" label="Ивенты">
     <PhotoSlot zoom="home-events" src="assets/photos/ev-eurovision.jpg" position="46% 50%" alt="Тёма в костюме у баннера «Евровидения-2026» в Вене" label="Тёма на Евровидении" sizes="(max-width: 700px) 50vw, 400px" />
     <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-concert.jpg" position="58% 50%" alt="Тёма в костюме в зале большого концерта: оркестр на сцене, люстры, полный зал" label="Тёма на концерте" sizes="(max-width: 700px) 50vw, 400px" />
     <PhotoSlot zoom="home-events" src="assets/photos/ev-collage-set.jpg" position="62% 40%" alt="Тёма в образе пирата у монитора на съёмочной площадке" label="Тёма на съёмочной площадке" sizes="(max-width: 700px) 100vw, 400px" />
@@ -117,37 +118,8 @@ const numbers = truth.views.year && truth.followers.total
   }
   .tagline { font-weight: 800; font-size: 22px; line-height: 1.4; color: var(--red); }
   .lead { font-size: 18px; line-height: 1.65; color: var(--body); }
-  /* Как у magicbymikaila.com: текстовая ссылка вместо кнопки и серая строка с цифрами */
+  /* Одно действие — письмо; серая строка с цифрами под ним, как у magicbymikaila.com */
   .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
-  .explore {
-    font-family: var(--font-text);
-    font-weight: 700;
-    font-size: 14px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ink);
-    text-decoration: none;
-    padding: 4px 0;
-  }
-  .explore:hover,
-  .explore:focus-visible { color: var(--red); }
-  .tg {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 48px;
-    padding: 0 22px;
-    background: var(--telegram);
-    color: var(--white);
-    font-family: var(--font-text);
-    font-weight: 800;
-    font-size: 14px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    text-decoration: none;
-  }
-  .tg:hover,
-  .tg:focus-visible { background: var(--red); color: var(--white); }
   .numbers { font-size: 16px; line-height: 1.5; color: var(--muted); }
   .numbers-date { margin-top: -10px; font-size: 13px; color: var(--muted); }
 
@@ -179,7 +151,7 @@ const numbers = truth.views.year && truth.followers.total
   @media (max-width: 600px) {
     .hero { gap: 32px; padding: 24px 0 16px; }
     .hero-text { gap: 18px; }
-    h1 { font-size: 34px; }
+    h1 { font-size: 30px; }
     .tagline { font-size: 19px; }
     .lead { font-size: 17px; }
     .slogan { margin: 40px 0; }

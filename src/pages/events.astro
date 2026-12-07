@@ -4,31 +4,30 @@ import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Cta from '../components/Cta.astro';
 import Button from '../components/Button.astro';
-import Arrow from '../components/Arrow.astro';
-import { links } from '../lib/data';
-import { track, REFERRER } from '../lib/track';
 
-// Страница — четыре ролика, под каждым название и одна кнопка-призыв в письмо (/contact/), внизу призыв (слова Тёмы 06.12 и 07.12.2026,
-// №471/№472/№481: «призыв к действию написать, пригласить»). Файлы свои (public/video/). Порядок: Иноскэ → премьера → Андре Рьё →
-// новогоднее. Telegram — малой ссылкой под нижним призывом, через сокращатель (track), как на главной; строка `line` под названием —
-// текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
-const clips: { file: string; title: string; line?: string; label: string }[] = [
-  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', label: 'Пригласить на событие' },
-  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', label: 'Написать Тёме' },
-  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', label: 'Пригласить на событие' },
-  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', label: 'Написать Тёме' },
+// «Ивенты» (переименовано по слову Тёмы 07.12.2026, №482 п.1). Четыре ролика, у каждого под названием одна кнопка-призыв в письмо
+// (/contact/), внизу призыв (слова Тёмы 06.12 и 07.12.2026, №471/№472/№481: «призыв к действию написать, пригласить»). Файлы свои
+// (public/video/). Порядок: Иноскэ → премьера → Андре Рьё → новогоднее. Telegram здесь нет: единственное действие — письмо (№482 п.4).
+// `start` — секунда, с которой ролик начинает играть (№482 п.2: с седьмой; клип короче семи секунд — с нуля, поле не ставят; длины
+// файлов 87 · 62 · 22 · 70 с). Строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
+const START = 7;
+const clips: { file: string; title: string; line?: string; label: string; start?: number }[] = [
+  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', label: 'Пригласить на событие', start: START },
+  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', label: 'Написать Тёме', start: START },
+  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', label: 'Пригласить на событие', start: START },
+  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', label: 'Написать Тёме', start: START },
 ];
 ---
 <BaseLayout
-  title="События"
-  description="Видео Тёмы с событий: концерт Андре Рьё, новогоднее поздравление, Иноскэ на Vienna Comic Con и премьера фильма."
+  title="Ивенты"
+  description="Видео Тёмы с ивентов: концерт Андре Рьё, новогоднее поздравление, Иноскэ на Vienna Comic Con и премьера фильма."
 >
-  <PageIntro title="События" />
+  <PageIntro title="Ивенты" />
 
-  <section class="clips" aria-label="Ролики с событий">
-    {clips.map((c) => (
-      <figure>
-        <VideoFile src={`/video/${c.file}.mp4`} poster={`/video/${c.file}.jpg`} title={c.title} ratio="16/9" />
+  <section class="clips" aria-label="Ролики с ивентов">
+    {clips.map((c, i) => (
+      <figure class:list={['clip', { lead: i === 0 }]}>
+        <VideoFile src={`/video/${c.file}.mp4`} poster={`/video/${c.file}.jpg`} title={c.title} ratio="16/9" start={c.start} />
         <figcaption>
           <h2>{c.title}</h2>
           {c.line && <p>{c.line}</p>}
@@ -41,46 +40,40 @@ const clips: { file: string; title: string; line?: string; label: string }[] = [
   <Cta title="Позовите меня на событие!" href="/contact/" label="Пригласить">
     Показы, фестивали, встречи со зрителями — приду в образе, сниму и покажу своей аудитории.
   </Cta>
-  <p class="tg-line"><a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener">Или подпишитесь на мой Telegram-канал <Arrow /></a></p>
 </BaseLayout>
 
 <style>
-  /* Четыре ролика крупно, один под другим */
-  .clips { display: flex; flex-direction: column; gap: 56px; margin: 24px 0 64px; }
-  .clips figure { margin: 0; min-width: 0; }
-  .clips figcaption {
+  /* Первый ролик — на всю ширину, остальные три — в ряд (на широком экране); на планшете и телефоне — один под другим.
+     Кнопки в ряду выровнены по нижнему краю подписей. */
+  .clips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 32px; margin: 24px 0 64px; }
+  .clip { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+  .clip.lead { grid-column: 1 / -1; }
+  .clip.lead :global(.video) { max-width: 980px; }
+  .clip figcaption {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
     gap: 12px;
     padding: 16px 8px 0;
     text-align: center;
   }
-  .clips h2 {
+  .clip h2 {
     font-family: var(--font-text);
     font-weight: 800;
     font-size: 18px;
     line-height: 1.4;
     color: var(--ink);
   }
-  .clips p { max-width: 640px; font-size: 16px; line-height: 1.6; color: var(--body); }
+  .clip.lead h2 { font-size: 22px; }
+  .clip p { max-width: 640px; font-size: 16px; line-height: 1.6; color: var(--body); }
+  .clip figcaption :global(.btn) { margin-top: auto; }
 
-  /* Telegram — малой ссылкой под призывом, сетку блока Cta не меняет (его нижний отступ 64px съедаем поднятием) */
-  .tg-line { margin: -40px 0 64px; text-align: center; font-size: 16px; line-height: 1.5; }
-  .tg-line a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 48px;
-    color: var(--ink);
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  @media (max-width: 900px) {
+    .clips { grid-template-columns: minmax(0, 1fr); gap: 40px; max-width: 720px; margin-inline: auto; }
   }
-  .tg-line a:hover,
-  .tg-line a:focus-visible { color: var(--red); }
-
   @media (max-width: 600px) {
-    .clips { gap: 32px; margin: 16px 0 48px; }
+    .clips { gap: 32px; margin: 16px auto 48px; }
+    .clip.lead h2 { font-size: 18px; }
   }
 </style>
