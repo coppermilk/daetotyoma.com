@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { setup, withServer, withAllow, serverConfig, SERVER_NAME, ALLOW_RULE, TOOL_TIMEOUT_MS } from '../scripts/routine-setup.mjs';
 import { ROUTINE_SETUP_LINE, tokenPrompt, tokenHtml, transportOf, PROMPT_VERSION } from '../functions/_lib/team.mjs';
 import { SITE_URL } from '../shared/site.mjs';
+import { esc } from '../functions/_lib/html.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 
 const home = () => mkdtempSync(join(tmpdir(), 'routine-setup-'));
@@ -53,22 +54,29 @@ test('пустая домашняя папка: оба файла создают
   assert.deepEqual(withServer({}).mcpServers, { daetotyoma: serverConfig() });
 });
 
-test('строка окружения запускает скрипт из папки над репозиторием и не роняет старт сессии', () => {
-  assert.match(ROUTINE_SETUP_LINE, /^if \[ -f daetotyoma\.com\/scripts\/routine-setup\.mjs \]; then node daetotyoma\.com\/scripts\/routine-setup\.mjs \|\| true; fi$/);
-  // как в окружении: из папки, где лежит клон, с домашней папкой роли
-  const h = home(), root = new URL('..', import.meta.url).pathname;
-  const parent = join(root, '..'), name = root.replace(/\/$/, '').split('/').pop();
-  const line = ROUTINE_SETUP_LINE.replaceAll('daetotyoma.com/', `${name}/`);
-  execFileSync('bash', ['-c', line], { cwd: parent, env: { ...process.env, HOME: h }, stdio: 'pipe' });
-  assert.deepEqual(json(join(h, '.claude.json')).mcpServers.daetotyoma, serverConfig());
-  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd: h, env: { ...process.env, HOME: h }, stdio: 'pipe' }); // репозитория нет — тихо мимо
+test('строка окружения работает без репозитория и пишет то же, что скрипт; повтор и чужие настройки целы', () => {
+  const a = home(), b = home(), cwd = home(); // cwd — пустая папка: клона репозитория нет, как у рутины
+  setup({ home: a });
+  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: b }, stdio: 'pipe' });
+  assert.deepEqual(json(join(b, '.claude.json')), json(join(a, '.claude.json')));
+  assert.deepEqual(json(join(b, '.claude', 'settings.json')), json(join(a, '.claude', 'settings.json')));
+  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: b }, stdio: 'pipe' }); // повтор — без дублей
+  assert.deepEqual(json(join(b, '.claude', 'settings.json')).permissions.allow, [ALLOW_RULE]);
+  const c = home();
+  writeFileSync(join(c, '.claude.json'), JSON.stringify({ theme: 'dark', mcpServers: { other: { type: 'http', url: 'https://x.test' } } }));
+  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: c }, stdio: 'pipe' });
+  const cfg = json(join(c, '.claude.json'));
+  assert.equal(cfg.theme, 'dark'); assert.ok(cfg.mcpServers.other); assert.deepEqual(cfg.mcpServers.daetotyoma, serverConfig());
+  const broken = home(); writeFileSync(join(broken, '.claude.json'), '{oops');
+  execFileSync('bash', ['-c', ROUTINE_SETUP_LINE], { cwd, env: { ...process.env, HOME: broken }, stdio: 'pipe' }); // битый файл — сессия стартует
+  assert.equal(readFileSync(join(broken, '.claude.json'), 'utf8'), '{oops');
 });
 
 test('строка окружения одна: та же в docs/MCP.md и на странице токена после найма', () => {
   const doc = readFileSync(new URL('../docs/MCP.md', import.meta.url), 'utf8');
   assert.ok(doc.includes(ROUTINE_SETUP_LINE), 'docs/MCP.md, «Рутины ролей»');
   const html = tokenHtml({ role: { id: 'analyst', name: 'Аналитик', kind: 'worker' }, token: 'dt_test' });
-  assert.ok(html.includes(ROUTINE_SETUP_LINE), 'страница токена показывает строку');
+  assert.ok(html.includes(esc(ROUTINE_SETUP_LINE)), 'страница токена показывает строку');
 });
 
 test('инструкция v3: родные инструменты mcp__daetotyoma__, curl — только запасной путь', () => {
