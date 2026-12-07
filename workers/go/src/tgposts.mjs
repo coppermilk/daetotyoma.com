@@ -6,6 +6,7 @@
 // Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
+import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 
@@ -48,7 +49,7 @@ export function feedPost(p) {
 const rowOut = (r) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   return {
-    id: r.id, title: r.title, text: r.text, plain: plainOf(r.text), rev: revOf(r.text), links: parse(r.links, {}), cover: r.cover,
+    id: r.id, title: r.title, text: r.text, plain: plainOf(r.text), rev: revOf(r.text), basis: parse(r.picks, {}).basis ?? null, links: parse(r.links, {}), cover: r.cover,
     status: r.published_at ? "published" : stuck ? "stuck" : r.status,
     ...(r.status === "pending" ? { at: r.created_at } : { reason: r.reason, by: r.by, at: r.decided_at }),
     ...(r.published_at ? { published_at: r.published_at, posts: parse(r.channel_posts, []) } : {}),
@@ -90,7 +91,9 @@ export async function decide(env, input, now = Date.now()) {
   return { status: 201, review: { ...rowOut(saved), verdict } };
 }
 
-/** Свой текст согласующего: строка-анонс в первой строке поста заменяется его строкой, остальное (название, ссылки, обложку,
+/** Свой текст согласующего (задача №498: правила кодом): строка автора — одна строка без обычных эмодзи и ⬇️, эмодзи только
+ *  тегом <tg-emoji> с id набора Тёмы (shared/tgtext.mjs); обязательное «основание» (basis) сохраняется в черновике и видно в
+ *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Строка-анонс в первой строке поста заменяется его строкой, остальное (название, ссылки, обложку,
  *  эмодзи) собирает сайт. Строка хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
  *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
 export async function setText(env, input) {
@@ -100,12 +103,17 @@ export async function setText(env, input) {
   const line = oneLine(input?.text, TEXT_LIMIT + 1);
   if (!line) return { status: 400, error: "text: строка поста, не пустая" };
   if (line.length > TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${TEXT_LIMIT} знаков, одна строка` };
+  const rules = checkAuthorLine(line);
+  if (rules.errors.length) return { status: 400, error: `text: ${rules.errors.join("; ")}` };
+  const why = checkBasis(input?.basis);
+  if (why.error) return { status: 400, error: why.error };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
   if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
   if (rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
-  const text = composePost({ title: row.title, links: parse(row.links, {}) }, { ...parse(row.picks, {}), announce: line });
-  const picks = JSON.stringify({ ...parse(row.picks, {}), announce: line });
+  const next = { ...parse(row.picks, {}), announce: line, basis: why.basis };
+  const text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
+  const picks = JSON.stringify(next);
   const saved = await env.DB.prepare("UPDATE tg_posts SET text = ?2, picks = ?3 WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *")
     .bind(id, text, picks, row.text).first();
   if (!saved) return { status: 409, error: `пост ${id} изменился, пока шла правка: перечитай post_drafts` };

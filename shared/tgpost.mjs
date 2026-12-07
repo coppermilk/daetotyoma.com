@@ -9,6 +9,7 @@
 // Остальной текст — как есть, только & < > записаны как &amp; &lt; &gt;.
 
 import { GO_URL } from "./site.mjs";
+import { renderAuthorLine } from "./tgtext.mjs";
 
 // короткая ссылка «для брендов» под каждым постом, с меткой размещения tg-post
 const COLLABS = `${GO_URL}/tg-collabs?s=tg-post`;
@@ -54,52 +55,36 @@ export const STYLE = {
   ],
   "love": [
     {
-      "id": "5359648353913167803",
-      "fallback": "🤩"
-    },
-    {
-      "id": "5255723571417719479",
+      "id": "5413397065008981625",
       "fallback": "🤭"
     },
     {
-      "id": "5253764727028326961",
-      "fallback": "🐰"
+      "id": "5467826000140216585",
+      "fallback": "😁"
+    },
+    {
+      "id": "5469994692336723547",
+      "fallback": "☺️"
     }
   ],
   "lead": [
     {
-      "id": "5285221303727462652",
+      "id": "5411262178500059433",
       "fallback": "🤩"
     },
     {
-      "id": "5215303874713245624",
+      "id": "5413855058846591572",
       "fallback": "👁‍🗨"
-    },
-    {
-      "id": "5215215643200093999",
-      "fallback": "🤩"
     }
   ],
   "arrow": [
     {
-      "id": "5352621830366571940",
+      "id": "5411491272055627986",
       "fallback": "⬇️"
     },
     {
-      "id": "5265108929657976016",
-      "fallback": "🔃"
-    },
-    {
-      "id": "5264753207581619060",
-      "fallback": "⤴️"
-    },
-    {
-      "id": "5262827460210209636",
+      "id": "5411480594766930183",
       "fallback": "⤵️"
-    },
-    {
-      "id": "5318867940085345673",
-      "fallback": "⏬"
     }
   ],
   "platform": {
@@ -170,7 +155,7 @@ export function composePost(post, picks, style = STYLE) {
   const grid = rows.filter((row) => row.length)
     .map((row) => `${row.map((net) => `${emoji(style.platform[net])} ${link(style.view_label, post.links[net])}`).join(escText(style.separator))}\n`).join("");
   const footer = grid && style.footer.text ? `${escText(style.footer.text)}${link(style.footer.label, style.footer.url)}` : "";
-  return `${escText(style.author)} ${picks.announce ? `${escText(picks.announce)} ` : ""}${emoji(picks.love)}\n\n`
+  return `${escText(style.author)} ${picks.announce ? `${renderAuthorLine(picks.announce)} ` : ""}${emoji(picks.love)}\n\n`
     + `${emoji(picks.lead)} ${escText(post.title)} ${emoji(picks.arrow)}\n\n${grid}${footer}`;
 }
 
