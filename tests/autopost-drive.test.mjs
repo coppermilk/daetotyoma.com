@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SCHEDULE, parseSchedule, upcomingSlots, nextSlotStart, planSlots, zonedMs } from '../shared/slots.mjs';
 import { captionFromName, parseFolder, parseSettings, withDefaults, pickNew, expireCopying, COPY_TIMEOUT_MS, checkDrive, driveLine, handleAutopost, AUTOPOST_KEY, SETTINGS_KEY, DRIVE_KEY, DRIVE_SCOPE, DEFAULT_AUTO_NETWORKS, MAX_PER_CHECK } from '../workers/social/src/autopost.mjs';
 import { queueView } from '../functions/_lib/publish.mjs';
+import { connectionsBody } from '../functions/_lib/connections.mjs';
+import { SOCIAL_URL } from '../shared/site.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
+import { withAdmin } from './admin-routes.test.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
 const SUN = Date.parse('2026-11-22T21:00:00Z'); // воскресенье 22.11, 22:00 по Вене — как в примере Тёмы (№409)
@@ -188,34 +191,61 @@ test('воркер: /autopost/check и queue.json — итог проверки,
   assert.equal(noScope.drive.access, false);
 });
 
-test('админка: блок «Подхват с Диска» — состояние, «Проверить сейчас», настройки; неделя и форма берут расписание очереди', () => {
+test('админка: блок «Подхват с Диска» в «Подключениях» — состояние, «Проверить сейчас», настройки; неделя и форма «Очереди» берут расписание очереди', async () => {
   const NOW = Date.parse('2026-12-01T12:00:00Z');
   const base = { storage: true, publishing: false, picker: { configured: true }, items: [], schedule: { days: [2, 5], from: '10:00', to: '12:30', tz: 'Europe/Vienna' } };
-  const conn = { rows: [{ id: 'youtube', connected: true, login_url: 'https://social.example/login/youtube' }] };
-  const html = queueView({ q: { ...base, drive: { folder_id: FOLDER, since: '2026-12-01T00:00:00Z', networks: ['youtube', 'x'], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 1, added: ['<b>новый</b>.mp4'] } } }, connections: conn, now: NOW });
-  assert.ok(html.includes('id="h-drive"') && html.includes('action="/admin/autopost/check"') && html.includes('action="/admin/autopost/settings"'));
+  const conn = { rows: [{ id: 'youtube', name: 'YouTube', state: 'ok', connected: true, login: true, login_url: 'https://social.example/login/youtube' }] };
+  const view = (drive, c = conn) => connectionsBody({ c, q: { ...base, drive } });
+  const section = (html) => html.split('<section class="card pb-new" aria-label="Подхват с Диска">')[1].split('</section>')[0];
+  const html = view({ folder_id: FOLDER, since: '2026-12-01T00:00:00Z', networks: ['youtube', 'x'], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 1, added: ['<b>новый</b>.mp4'] } });
+  // блок живёт в «Подключениях»: название — один раз, в строке блока; у карточки внутри заголовка нет, только подпись для читалок
+  assert.ok(html.includes('<details class="blk" id="drive"><summary><h2>Подхват с Диска</h2></summary><div class="blk-b"><section class="card pb-new" aria-label="Подхват с Диска">'), 'папка задана, проверка удалась — блок свёрнут');
+  assert.deepEqual([html.split('Подхват с Диска</h').length - 1, html.split('aria-label="Подхват с Диска"').length - 1, html.includes('id="h-drive"'), /<h[23][^>]*>/.test(section(html))], [1, 1, false, false], 'заголовок блока не повторяется внутри карточки');
+  assert.ok(section(html).includes('action="/admin/autopost/check"') && section(html).includes('action="/admin/autopost/settings"'));
   assert.ok(html.includes('&lt;b&gt;новый&lt;/b&gt;.mp4') && !html.includes('<b>новый</b>'), 'имя файла — экранировано');
   assert.ok(html.includes(`name="folder" value="${FOLDER}"`) && html.includes('name="days" value="2" checked') && html.includes('name="days" value="1">') && html.includes('name="from" value="10:00"') && html.includes('name="to" value="12:30"'));
-  assert.ok(/name="networks" value="x" checked/.test(html.split('id="h-drive"')[1].split('id="h-new"')[0]));
-  assert.ok(html.includes('слот 10:00–12:30') && html.includes('вт, пт, 10:00–12:30') && !html.includes('17:00–18:00'), 'неделя — по расписанию очереди');
-  assert.ok(html.includes('name="slot_iso" value="2026-12-04T09:00:00.000Z"'), 'ближайший слот формы — пятница 10:00 по Вене');
-  const noAccess = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: false, last: null } }, connections: conn, now: NOW });
+  assert.ok(/name="networks" value="x" checked/.test(section(html)) && /name="networks" value="youtube" checked/.test(section(html)) && /name="networks" value="tiktok">/.test(section(html)));
+  // неделя и форма «Поставить публикацию» остались на «Очереди» и берут то же расписание; самого блока там больше нет
+  const queue = queueView({ q: { ...base, drive: { folder_id: FOLDER, since: '2026-12-01T00:00:00Z', networks: ['youtube', 'x'], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 1, added: [] } } }, connections: conn, now: NOW });
+  assert.ok(queue.includes('слот 10:00–12:30') && queue.includes('вт, пт, 10:00–12:30') && !queue.includes('17:00–18:00'), 'неделя — по расписанию очереди');
+  assert.ok(queue.includes('name="slot_iso" value="2026-12-04T09:00:00.000Z"'), 'ближайший слот формы — пятница 10:00 по Вене');
+  assert.ok(!queue.includes('aria-label="Подхват с Диска"') && !queue.includes('id="h-drive"') && !queue.includes('action="/admin/autopost/check"') && !queue.includes('action="/admin/autopost/settings"') && !queue.includes('name="folder"'), 'на «Очереди» блока подхвата нет');
+  assert.ok(queue.includes('Подхват роликов с Диска и права публикации в сети — в <a href="/admin/settings/connections/#drive">Подключениях</a>'), '«Очередь» говорит, где он теперь');
+  const noAccess = view({ folder_id: FOLDER, networks: [], access: false, last: null });
   assert.ok(noAccess.includes('Нет доступа к Диску') && noAccess.includes('href="https://social.example/login/youtube?drive=1"'));
   assert.ok(noAccess.includes('Войти в Google для Диска') && noAccess.includes('Просмотр файлов на Google Диске'), 'access=false: кнопка и подсказка про галочку');
-  const f403 = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска' } } }, connections: conn, now: NOW });
+  const f403 = view({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска' } });
   assert.ok(f403.includes('Последняя проверка Диска не удалась') && f403.includes('href="https://social.example/login/youtube?drive=1"') && f403.includes('Войти в Google для Диска'), 'нет права: красная плашка с кнопкой входа');
-  const apiOff = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа' } } }, connections: conn, now: NOW });
+  assert.ok(f403.includes('<details class="blk" id="drive" open>'), 'проверка не удалась — блок раскрыт');
+  const apiOff = view({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа' } });
   assert.ok(apiOff.includes('Последняя проверка Диска не удалась') && apiOff.includes('Drive API выключен') && !apiOff.includes('Войти в Google для Диска'), 'API выключен: повторный вход не поможет — большой кнопки входа нет');
-  const noConn = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: false, last: null } }, now: NOW });
-  assert.ok(noConn.includes('/login/youtube?drive=1&') === false && /href="https:\/\/[^"]+\/login\/youtube\?drive=1"/.test(noConn), 'без «Подключений» адрес входа берётся из shared/site.mjs');
-  const okHtml = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 0, added: [] } } }, connections: conn, now: NOW });
-  assert.ok(okHtml.includes('Войти заново') && okHtml.includes('youtube?drive=1') && !okHtml.includes('Войти в Google для Диска'), 'доступ есть — маленькая «Войти заново»');
-  const off = queueView({ q: { ...base, drive: { folder_id: null, networks: [], access: null, last: null } }, now: NOW });
+  const noConn = view({ folder_id: FOLDER, networks: [], access: false, last: null }, null);
+  assert.ok(noConn.includes('/login/youtube?drive=1&') === false && noConn.includes(`href="${SOCIAL_URL}/login/youtube?drive=1"`) && /^https:\/\//.test(SOCIAL_URL), 'без ответа «Подключений» адрес входа берётся из shared/site.mjs');
+  assert.ok(noConn.includes('Состояние сетей не получено') && noConn.includes('aria-label="Подхват с Диска"'), 'сети не ответили — блок подхвата всё равно на месте');
+  const okHtml = view({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 0, added: [] } });
+  assert.ok(section(okHtml).includes('<a class="btn ghost" href="https://social.example/login/youtube?drive=1">Войти заново</a>') && !okHtml.includes('Войти в Google для Диска'), 'доступ есть — маленькая «Войти заново»');
+  const off = view({ folder_id: null, networks: [], access: null, last: null }, null);
   assert.ok(off.includes('Папка Диска не задана') && off.includes(' disabled>Проверить сейчас'));
-  const failed = queueView({ q: { ...base, drive: { folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Диск ответил 500' } } }, now: NOW });
+  assert.ok(off.includes('<details class="blk" id="drive" open>'), 'папка не задана — блок раскрыт');
+  const failed = view({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'Google Диск ответил 500' } }, null);
   assert.ok(failed.includes('Последняя проверка Диска не удалась') && failed.includes('Google Диск ответил 500'));
-  assert.ok(!queueView({ q: null, now: NOW }).includes('id="h-drive"'), 'очередь не ответила — блока нет');
+  const noQueue = connectionsBody({ c: conn, q: null });
+  assert.ok(!noQueue.includes('id="drive"') && !noQueue.includes('aria-label="Подхват с Диска"') && !noQueue.includes('action="/admin/autopost/settings"'), 'очередь не ответила — блока нет');
+  assert.ok(!connectionsBody({ c: conn, q: base }).includes('aria-label="Подхват с Диска"'), 'старый воркер без поля drive — карточки нет');
   assert.ok(!/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), 'скрипты только внешними файлами');
+  // страница и формы: «Проверить сейчас» и настройки возвращают в «Подключения», к блоку (#drive после запроса)
+  await withAdmin(async ({ hit, calls }) => {
+    const page = await hit('/admin/settings/connections/');
+    assert.equal(page.status, 200);
+    const text = await page.text();
+    assert.ok(text.includes('<a href="/admin/settings/connections/" class="cur" aria-current="page">Подключения</a>') && text.includes('<script src="/admin/autopost.js" defer></script>'));
+    for (const old of ['/admin/system/connections/', '/admin/feeds/connections']) { const r = await hit(old); assert.deepEqual([r.status, r.headers.get('location')], [302, '/admin/settings/connections/'], old); }
+    for (const [path, body, api] of [['/admin/autopost/check', '', '/autopost/check'], ['/admin/autopost/settings', 'folder=x&days=2&from=10%3A00&to=12%3A30&networks=youtube', '/autopost/settings']]) {
+      const res = await hit(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body }), to = new URL(res.headers.get('location'), 'https://daetotyoma.com');
+      assert.deepEqual([res.status, to.pathname, to.searchParams.has('msg'), to.hash], [303, '/admin/settings/connections/', true, '#drive'], path);
+      assert.ok(calls.some((c) => c.method === 'POST' && c.path === api), `${path} → воркер social ${api}`);
+    }
+  });
 });
 
 test('реестр: проверить Диск и настройки — только Тёма (scope admin)', async () => {
