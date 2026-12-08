@@ -362,6 +362,10 @@ test('строка состояния: то же чтение не шлётся,
   assert.deepEqual(parseVars('# локально\nDASHBOARD_PASSWORD="p=1 2"\r\nGO_URL=http://127.0.0.1:8787\n  X = \'y\' \nкривая строка'), { DASHBOARD_PASSWORD: 'p=1 2', GO_URL: 'http://127.0.0.1:8787', X: 'y' });
   const settings = JSON.parse((await import('node:fs')).readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
   assert.match(settings.statusLine.command, /scripts\/limit-status\.mjs/);
+  // Windows: путь из Git Bash и путь модуля пишутся по-разному — запуск узнаётся по имени файла
+  const { isDirect } = await import('../scripts/limit-status.mjs');
+  for (const p of ['C:\\Users\\tyoma\\site/scripts/limit-status.mjs', 'c:/users/tyoma/site/scripts/LIMIT-STATUS.MJS', './scripts/limit-status.mjs']) assert.equal(isDirect(p), true, p);
+  for (const p of [undefined, '', '/site/tests/limit.test.mjs']) assert.equal(isDirect(p), false);
 });
 
 test('чтение строки состояния на сервере: пороги и непрочитанное окно целы, сброс недели — из чтения, в одном окне число не понижается', async () => {
