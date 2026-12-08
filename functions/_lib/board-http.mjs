@@ -14,6 +14,7 @@ import { staffFilters, orgSection } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, viewSwitch, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
 import { timeModel, timeBody, TIME_DAYS, ACTIVITY_DAYS } from "./timesheet.mjs";
 import { callsByRole } from "./usage.mjs";
+import { loadGrants, writeGrant } from "./grants-page.mjs";
 import { accessModel, accessBody, loadAccess, readAccessLog, saveAccess, undoAccess } from "./access.mjs";
 import { toolsBody } from "./tools.mjs";
 import { usageBody } from "./usage.mjs";
@@ -129,14 +130,14 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       // страница роли (/admin/team/staff/<id>/): штат и то, что нужно открытой вкладке, — параллельно; очередь роли — её задачи с доски
       const rid = String(roleId || "").toLowerCase(), tab = url.searchParams.get("tab") || "now", all = tab === "all";
       const need = (tabs) => all || tabs.includes(tab);
-      const [t, wk, cu, rn, br, oa, bd, sk, tk] = await Promise.all([team(),
+      const [t, wk, cu, rn, br, oa, bd, sk, tk, rg] = await Promise.all([team(),
         need(["launch"]) ? run("wake", ctx, { id: rid }) : null, need(["now", "instructions"]) ? run("catchup", ctx, { role: rid }) : null, run("runs", ctx, { role: rid }),
         need(["instructions"]) ? run("role_brief", ctx, { id: rid }) : null, need(["launch"]) || rid === "admin" ? run("oauth_grants", ctx, { principal: rid }) : null,
-        run("board", ctx, { kind: "task", assignee: rid, limit: 200, all: true }), need(["instructions"]) ? ctx.assets("/admin/skills.json") : null, need(["now"]) ? run("tokens", ctx, { days: 7 }) : null]);
+        run("board", ctx, { kind: "task", assignee: rid, limit: 200, all: true }), need(["instructions"]) ? ctx.assets("/admin/skills.json") : null, need(["now"]) ? run("tokens", ctx, { days: 7 }) : null, need(["rights"]) ? loadGrants(env, rid) : null]);
       const r = (t?.roles || []).find((x) => x.id === rid);
       const body = t ? roleBody({ t, roles: t.roles || [], base: b.base, id: rid, tab, wake: wk?.ok ? { row: wk.data.rows?.[0] || null, dry: wk.data.dry } : null,
         work: { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, brief: br ? (br.ok ? br.data : null) : undefined, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) },
-        oauth: oa ? (oa.ok ? oa.data.grants : null) : undefined, tasks: bd.ok ? bd.data.notes || [] : null, skills: sk?.skills || null, usage: tk ? (tk.ok ? tk.data : null) : undefined })
+        oauth: oa ? (oa.ok ? oa.data.grants : null) : undefined, tasks: bd.ok ? bd.data.notes || [] : null, skills: sk?.skills || null, usage: tk ? (tk.ok ? tk.data : null) : undefined, rights: rg })
         : '<p class="msg">Команда не получена: сервис доски не ответил. Обновите страницу.</p>';
       return respond(shell({ title: r ? r.name : "Нет такой роли", body, current: "team.staff", msg: url.searchParams.get("msg") || "" }), "html", { status: t && !r ? 404 : 200 });
     }
@@ -243,6 +244,15 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     q.set("msg", r.text);
     if (fmt !== "html") return respond(JSON.stringify({ ok: r.ok, text: r.text }, null, 1), "json", { status: r.ok ? 200 : 400 });
     return redirect(`${href("team.access")}?${q}`);
+  }
+  // «Права» роли (эпик №496): выдать и снять разрешение — только эта страница под паролем Тёмы, команды реестра для этого нет нарочно
+  // (роль не должна выдать права себе). POST /team/<id>/grants/<grant|revoke>; назад — в карточку роли, вкладка «Права»
+  const gr = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/grants\/(grant|revoke)$/);
+  if (gr && method === "POST") {
+    const r = await writeGrant(env, gr[1], gr[2], await fieldsOf(request));
+    forgetRoles();
+    if (fmt === "html") return redirect(roleHref(gr[1], { tab: "rights", msg: r.text }));
+    return respond(JSON.stringify(r.ok ? { ok: true, summary: r.text } : { ok: false, error: r.text }, null, 1), "json", { status: r.ok ? 200 : 400 });
   }
   // Вкладка карточки роли одной кнопкой: POST /team/<id>/save/<instructions|launch> — меняется только изменённое (role.mjs, saveRoleTab)
   const sv = s.match(/^\/team\/([a-z][a-z0-9_-]{1,31})\/save\/(instructions|launch)$/);
