@@ -11,9 +11,12 @@ import EmailOff from '../components/EmailOff.astro';
 import Player from '../components/Player.astro';
 import Arrow from '../components/Arrow.astro';
 import { HANDLE, audience, cases, email, emailEn, collabVideos } from '../lib/data';
-import { statsMonth, formatDate, fmtStat, fmtStatEn } from '../lib/format';
+import { statsMonth, formatDate, fmtStat, fmtStatEn, fmtPercent } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
-import { mediaKitFormats } from '../lib/mediakit';
+import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
+import { faqFor } from '../lib/landing';
+import { serviceNode, faqNode } from '../lib/seo';
+import { SITE_URL } from '../../shared/site.mjs';
 
 // На странице вступление, «Кто смотрит», форматы и кейс из медиакита, «In English» и призыв сразу в письмо (задача #160 по #141,
 // решение Тёмы 24.11.2026 — сайт меняет команда через PR). Форматы — те же данные, что /media-kit.json → formats
@@ -28,14 +31,26 @@ const has = truth.followers.total > 0;
 const followersLabel = `подписчиков: ${Object.entries(truth.followers.by).map(([net, n]) => `${NETWORKS[net as keyof typeof NETWORKS]?.name ?? net} ${fmtStat(n)}`).join(' · ')}`;
 const stats4 = has
   ? [
-      { value: fmtStat(truth.views.year), label: `просмотров за год в ${listNetworks(truth)}` },
+      { value: fmtStat(truth.views.year), label: `просмотров роликов за год в ${listNetworks(truth)}` },
       { value: fmtStat(truth.views.all_time), label: 'просмотров за всё время' },
       { value: fmtStat(truth.followers.total), label: followersLabel },
+    ]
+  : [];
+// Сильные цифры, спрятанные в суммах (план «как ИИ найдёт Тёму», п. 4): просмотры на ролик и вовлечённость — формулы в shared/metrics.mjs, значения из истины
+const stats2 = has && truth.derived.views_per_video != null && truth.derived.engagement_rate != null
+  ? [
+      { value: fmtStat(truth.derived.views_per_video), label: 'просмотров в среднем на один ролик' },
+      { value: fmtPercent(truth.derived.engagement_rate), label: 'вовлечённость: лайки, репосты и комментарии к просмотрам' },
     ]
   : [];
 const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
 const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
+// Разметка Service (форматы как каталог услуг) и FAQPage — вопросы видны на странице целиком (src/lib/landing.ts → faqFor)
+const faq = await faqFor('collabs');
+const site = Astro.site ?? new URL(SITE_URL);
+const jsonLd = [serviceNode(site, { path: '/collabs/', name: 'Реклама у блогера', description: 'Реклама у блогера: скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии.', formats }), faqNode(site, '/collabs/', faq)];
+const landings = LANDINGS.filter((l) => l.id !== 'events');
 // «Продукт в скетче» (задачи №121, №167, просьба Тёмы): скетчи — data/videos.json → collabs (ключ скетча); плеер — копия с
 // наибольшими просмотрами, та же функция, что у «Контента» (src/lib/best.ts → bestCopy), нативный плеер сети (Player.astro);
 // подпись — название и просмотры суммарно по сетям из истины (truth.videos.collabs). Без плеера скетч не показываем.
@@ -54,7 +69,9 @@ const stats3 = [
 ---
 <BaseLayout
   title="Коллаборации"
-  description="Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии."
+  fullTitle="Реклама у блогера в Вене: скетчи, пересказы, косплей — Тёма (da_eto_tyoma)"
+  description="Реклама у блогера: скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии. Форматы, аудитория, кейс и как заказать."
+  jsonLd={jsonLd}
 >
   <PageIntro title="Коллаборации" note="ваш продукт тоже может попасть в хогвартс">
     Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии! Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч.
@@ -75,6 +92,11 @@ const stats3 = [
         {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
       </div>
     )}
+    {stats2.length > 0 && (
+      <div class="stats stats-2">
+        {stats2.map((s) => <StatCard value={s.value} label={s.label} />)}
+      </div>
+    )}
     <div class="stats stats-3">
       {stats3.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
@@ -86,6 +108,10 @@ const stats3 = [
     <div class="formats">
       {formats.map((f) => <FeatureCard title={f.title}>{f.text}</FeatureCard>)}
     </div>
+    <ul class="landings" aria-label="Подробнее о форматах">
+      {landings.map((l) => <li><a href={l.path}>{l.title} <Arrow /></a></li>)}
+      <li><a href="/events/">Актёр и косплеер на ивент в Вене <Arrow /></a></li>
+    </ul>
   </section>
 
   {productVideos.length > 0 && (
@@ -110,6 +136,15 @@ const stats3 = [
     </section>
   )}
 
+  <section class="block faq">
+    <SectionLabel title="Вопросы и ответы" />
+    <div class="qa">
+      {faq.map((f) => (
+        <div class="item"><h3>{f.q}</h3><p>{f.a}</p></div>
+      ))}
+    </div>
+  </section>
+
   <section class="block" lang="en">
     <SectionLabel title="In English" />
     <p class="pitch">
@@ -118,6 +153,7 @@ const stats3 = [
       {caseMain && caseMain.partner === 'Wiener Linien' && <> My animation for Wiener Linien was shown on Vienna's public transport screens in {caseMain.year}.</>}
       {email.filled && <> Write to me: <EmailOff><a href={emailEn}>{email.display}</a></EmailOff></>}
     </p>
+    <p class="pitch langs">Full pages: <a href="/en/" hreflang="en">English</a> · <a href="/de/" hreflang="de" lang="de">Deutsch</a></p>
   </section>
 
   <EmailOff>
@@ -135,6 +171,13 @@ const stats3 = [
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
   .stats { display: grid; gap: 28px 24px; }
   .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }
+  .stats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; width: 100%; margin: 0 auto; }
+  .landings { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; }
+  .landings a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+  .landings a:hover, .landings a:focus-visible { color: var(--red); }
+  .qa { display: flex; flex-direction: column; gap: 24px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .item h3 { font-family: var(--font-display); font-weight: 800; font-size: 18px; line-height: 1.35; color: var(--ink); margin-bottom: 8px; }
+  .item p { font-size: 17px; line-height: 1.6; color: var(--body); }
   .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
   .formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; max-width: 1000px; width: 100%; margin: 0 auto; }
@@ -152,7 +195,9 @@ const stats3 = [
   }
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 16px 0 48px; }
-    .stats-main, .stats-3 { gap: 20px 16px; }
+    .stats-main, .stats-3, .stats-2 { gap: 20px 16px; }
+    .item h3 { font-size: 17px; }
+    .item p { font-size: 16px; }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .product { grid-template-columns: minmax(0, 325px); gap: 28px; }
     .pitch { font-size: 17px; }

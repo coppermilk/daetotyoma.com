@@ -10,7 +10,12 @@ export default defineConfig({
   // служебные /admin/ и /developers/ в карту сайта не попадают; /links/ живёт на link.daetotyoma.com (на сайте — редирект туда)
   // lastmod — дата сборки: страницы собираются из свежих фидов при каждой пересборке (№337)
   // карта — один файл /sitemap.xml (urlset): singleSitemap сливает части @astrojs/sitemap после сборки
-  integrations: [sitemap({ lastmod: new Date(), filter: (page) => !page.includes('/admin/') && !page.includes('/developers/') && !/\/links\/?$/.test(page) }), singleSitemap()],
+  integrations: [sitemap({
+    lastmod: new Date(),
+    filter: (page) => !page.includes('/admin/') && !page.includes('/developers/') && !/\/links\/?$/.test(page),
+    // языковые версии: / ↔ /en/ ↔ /de/ — в карте у каждого адреса <xhtml:link rel="alternate" hreflang> (в <head> то же делает BaseLayout)
+    i18n: { defaultLocale: 'ru', locales: { ru: 'ru-RU', en: 'en-US', de: 'de-AT' } },
+  }), singleSitemap()],
   // Скрипты всегда внешними файлами, а не инлайном: так работает строгая Content-Security-Policy (script-src 'self')
   vite: { build: { assetsInlineLimit: 0 } },
   // /developers/ рендерит docs/*.md и README воркеров как есть; подсветка кода дала бы инлайновые стили — обходимся моноширинным

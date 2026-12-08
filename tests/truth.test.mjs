@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { followersOf, viewsAllTime, yearOf, itemsOf, sketchViews, historyPoint, summarize, incomplete, fmtStat, fmtStatEn, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
+import { followersOf, viewsAllTime, yearOf, itemsOf, sketchViews, historyPoint, summarize, incomplete, pinterestStats, deriveOf, pluralRu, fmtPercent, fmtPercentEn, fmtStat, fmtStatEn, fmtStatDe, fmtViews, NETWORKS, DEFINITIONS } from '../shared/metrics.mjs';
 
 const F = JSON.parse(fs.readFileSync(new URL('./fixtures/feeds.json', import.meta.url), 'utf8'));
 const NOW = Date.parse('2026-11-20T12:00:00Z');
@@ -51,6 +51,32 @@ test('точка истории воркера и сводка по всем ф�
   assert.equal(s.as_of, [F.tiktok, F.youtube, F.instagram, F.telegram].map((f) => f.fetched_at).sort()[0], 'дата — самый старый фид');
   assert.deepEqual(s.sources.map((x) => x.net), ['tiktok', 'youtube', 'instagram', 'telegram']);
   assert.equal(s.engagement_year.videos, 9);
+});
+
+test('сильные цифры из сумм: просмотры на ролик и вовлечённость за 365 дней (план «как ИИ найдёт Тёму», п. 4)', () => {
+  assert.deepEqual(deriveOf({ year: 6_809_411 }, { likes: 756_267, shares: 93_925, comments: 4_878, videos: 323 }), { views_per_video: 21_082, engagement_rate: 12.6 });
+  assert.deepEqual(deriveOf({ year: 0 }, { likes: 0, shares: 0, comments: 0, videos: 0 }), { views_per_video: null, engagement_rate: null }, 'нет роликов — null, не ноль и не деление на ноль');
+  assert.deepEqual(deriveOf({ year: 1000 }, { likes: 100, shares: null, comments: null, videos: 4 }), { views_per_video: 250, engagement_rate: 10 }, 'метрика, которую сеть не отдаёт, — ноль');
+  const s = summarize({ tiktok: F.tiktok, youtube: F.youtube, instagram: F.instagram }, NOW);
+  assert.deepEqual(s.derived, deriveOf(s.views, s.engagement_year), 'сводка считает ту же формулу');
+  assert.equal(fmtPercent(12.6), '12,6%');
+  assert.equal(fmtPercentEn(12.6), '12.6%');
+  assert.equal(fmtPercent(null), '—');
+  assert.deepEqual([1, 2, 4, 5, 11, 12, 21, 22, 111, 322].map((n) => pluralRu(n, ['ролик', 'ролика', 'роликов'])), ['1 ролик', '2 ролика', '4 ролика', '5 роликов', '11 роликов', '12 роликов', '21 ролик', '22 ролика', '111 роликов', '322 ролика']);
+  assert.equal(fmtStatDe(6_580_465), '6,6 Mio.');
+  assert.equal(fmtStatDe(30_750), '31 Tsd.');
+  assert.equal(fmtStatDe(940), '940');
+  assert.ok(DEFINITIONS.views_per_video && DEFINITIONS.engagement_rate, 'у цифр есть определения словами для truth.json');
+});
+
+test('окно Pinterest за 90 дней: from — за 90 дней до самого свежего замера, а не «день—день»', () => {
+  const pin = (id, as_of) => ({ id, stats: { impressions: 10, saves: 1, clicks: 1, outbound_clicks: 0, video_views: 5, as_of } });
+  const d90 = pinterestStats({ boards: [{ pins: [pin('1', '2026-12-07'), pin('2', '2026-12-08')] }] }).d90;
+  assert.equal(d90.to, '2026-12-08');
+  assert.equal(d90.from, '2026-09-09');
+  const same = pinterestStats({ boards: [{ pins: [pin('1', '2026-12-08')] }] }).d90;
+  assert.notEqual(same.from, same.to, 'один день замера не схлопывает окно');
+  assert.equal(pinterestStats({ boards: [{ pins: [{ id: '1', stats: { impressions: 1, video_views: 1 } }] }] }).d90.from, null, 'нет даты замера — нет окна');
 });
 
 test('просмотры скетча суммарно по сетям: TikTok и YouTube по id, Instagram по шорткоду из адреса', () => {

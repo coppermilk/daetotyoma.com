@@ -14,6 +14,8 @@ import { links, videos } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts, PLATFORM_NAMES } from '../lib/shorts';
 import { pinEmbedUrl } from '../lib/feeds';
+import { videoNode, itemListNode } from '../lib/seo';
+import { SITE_URL } from '../../shared/site.mjs';
 
 // Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
 // сначала короткие — 9:16 по два в ряд (до 367px), потом длинные видео (YouTube, одно в ряд, 560px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
@@ -33,10 +35,17 @@ const shorts: { platform: string; id: string; title: string; url: string; embed:
   : videos.slice(0, 10).map((v) => ({ platform: 'tiktok', id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
 const pinHref = (s: (typeof shorts)[number]) => (s.pin ? track(`https://www.pinterest.com/pin/${s.pin}/`) : null);
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
+// VideoObject на каждый показанный ролик (план «как ИИ найдёт Тёму», п. 3): название, дата, адрес ролика и плеер из фида; пины Pinterest
+// без плеера в разметку не идут. Обложка — только у YouTube (у TikTok ссылки на обложки временные, их в разметку не кладём).
+const site = Astro.site ?? new URL(SITE_URL);
+const videoLd = ranked.items.length
+  ? [itemListNode('Лучшие ролики Тёмы', ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform })))]
+  : [];
 ---
 <BaseLayout
   title="Контент"
   description="Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории."
+  jsonLd={videoLd}
 >
   <PageIntro title="Контент" note="спойлер: Снейпа будет много">
     Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории. Не знаете, с чего начать? Начните со Снейпа — не прогадаете.

@@ -24,6 +24,7 @@ import { NAME_RE } from "../../../shared/linknames.mjs";
 import { NETWORKS } from "../../../shared/metrics.mjs";
 import { pinNames, pinnedNames, nameTarget } from "./names.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
+import { handleBrief } from "./brief.mjs";
 import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
@@ -143,7 +144,7 @@ async function getLink(env, slug) {
   return url;
 }
 
-function sourceApp(ua, refHost) {
+export function sourceApp(ua, refHost) {
   if (/musical_ly|bytedancewebview|tiktok/i.test(ua) || /(^|\.)tiktok\.com$/.test(refHost)) return "tiktok";
   if (/instagram/i.test(ua) || /(^|\.)instagram\.com$/.test(refHost)) return "instagram";
   if (/fban|fbav|fb_iab/i.test(ua) || /(^|\.)facebook\.com$/.test(refHost)) return "facebook";
@@ -152,6 +153,8 @@ function sourceApp(ua, refHost) {
   if (/(^|\.)pinterest\./.test(refHost)) return "pinterest";
   if (/(^|\.)(twitter|x)\.com$|^t\.co$/.test(refHost)) return "x";
   if (/(^|\.)vk\.(com|ru)$/.test(refHost)) return "vk";
+  // ИИ-ассистенты и поисковые агенты (план «как ИИ найдёт Тёму», п. 6): ChatGPT, Perplexity, Gemini, Claude, Copilot, Алиса, You.com; хост остаётся в ref
+  if (/(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|gemini\.google\.com|claude\.ai|copilot\.microsoft\.com|you\.com|alice\.yandex\.(ru|com)|phind\.com)$/.test(refHost)) return "ai";
   return refHost ? "web" : "direct";
 }
 
@@ -915,6 +918,7 @@ async function route(request, env, ctx) {
   if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
   if (path === "/favicon.ico") return new Response(null, { status: 204 });
   if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
+  if (path === "/api/brief") return handleBrief(request, env, EVENT_HELPERS); // бриф с формы на /contact/ и от агентов, без пароля: задача Тёме на доске (brief.mjs)
   // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
   if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
   if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);

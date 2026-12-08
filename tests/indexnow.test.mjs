@@ -57,6 +57,15 @@ test('одна карта сайта: части сливаются в urlset б
   assert.equal(xml.match(/<lastmod>/g).length, 2);
 });
 
+test('карта: языковые альтернативы (xhtml:link) сохраняются и получают своё пространство имён', async () => {
+  const { mergeUrlsets } = await import('../scripts/sitemap-single.mjs');
+  const alt = '<url><loc>https://daetotyoma.com/</loc><xhtml:link rel="alternate" hreflang="ru-RU" href="https://daetotyoma.com/"/><xhtml:link rel="alternate" hreflang="en-US" href="https://daetotyoma.com/en/"/></url>';
+  const xml = mergeUrlsets([`<urlset xmlns:xhtml="http://www.w3.org/1999/xhtml">${alt}</urlset>`]);
+  assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9" xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml">/);
+  assert.match(xml, /hreflang="en-US" href="https:\/\/daetotyoma\.com\/en\/"/);
+  assert.deepEqual(sitemapLocs(xml), ['https://daetotyoma.com/']);
+});
+
 test('карта — ровно /sitemap.xml: robots.txt, <link rel="sitemap"> и llms.txt (№337)', () => {
   assert.match(fs.readFileSync('public/robots.txt', 'utf8'), /^Sitemap: https:\/\/daetotyoma\.com\/sitemap\.xml$/m);
   assert.match(fs.readFileSync('src/layouts/BaseLayout.astro', 'utf8'), /<link rel="sitemap" href="\/sitemap\.xml" \/>/);

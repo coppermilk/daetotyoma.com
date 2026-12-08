@@ -7,7 +7,11 @@ import EmailOff from '../components/EmailOff.astro';
 import Button from '../components/Button.astro';
 import Arrow from '../components/Arrow.astro';
 import { resolveAsset } from '../lib/images';
-import { email } from '../lib/data';
+import BriefForm from '../components/BriefForm.astro';
+import { email, agent, manager, mailHref } from '../lib/data';
+
+// Кому писать: на «Актёрстве» уже стоят агент и менеджер, а в media-kit.json — те же адреса; здесь они тоже (план «как ИИ найдёт Тёму», п. 5).
+const filled = (a?: string) => !!a && !a.trim().startsWith('[');
 
 // Конверт и записка — картинка Тёмы (как конверт-ссылка у magicbymikaila.com/contact). На широком экране вся композиция
 // одной картинкой-ссылкой на почту; на телефоне конверт (ссылка) и записка одна под другой, чтобы текст записки читался.
@@ -29,6 +33,12 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
       <p class="lead">Реклама в скетчах, совместные ролики, премьеры и события, пресса — всё сюда. В письме уже есть короткий бриф: заполните пару строк, и я вернусь с идеей.</p>
       <EmailOff><a class="address" href={email.href}><Icon name="mail" />{email.display}</a></EmailOff>
       <a class="events-link" href="/events/">Ивенты <Arrow /></a>
+      {(filled(agent.email) || filled(manager.email)) && (
+        <ul class="reps" aria-label="Кому писать">
+          {filled(agent.email) && <li><span class="who">Кастинги и роли — {agent.name}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
+          {filled(manager.email) && <li><span class="who">Предложения от компаний и пресса — {manager.name}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+        </ul>
+      )}
     </div>
 
     <div class="mail">
@@ -63,6 +73,8 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
       />
     </div>
   </section>
+
+  <BriefForm />
 </BaseLayout>
 
 <style>
@@ -97,6 +109,11 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
   .events-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
   .events-link:hover,
   .events-link:focus-visible { color: var(--red); }
+  .reps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: var(--body); }
+  .reps li { display: flex; flex-direction: column; gap: 2px; }
+  .reps .who { font-weight: 700; }
+  .reps a { color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }
+  .reps a:hover, .reps a:focus-visible { color: var(--red); }
   .mail { display: flex; flex-direction: column; align-items: center; gap: 24px; }
   .art { display: block; width: 100%; max-width: 760px; }
   .art img {

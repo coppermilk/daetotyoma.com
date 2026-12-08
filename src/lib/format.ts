@@ -1,6 +1,6 @@
 /** Форматы чисел — из единого источника истины (shared/metrics.mjs): fmtStat — «6,6 млн», «31 тыс.» (честное округление) для цифр
  *  аудитории; formatViews — «537,6 тыс.» с одной десятой для подписей просмотров у роликов. */
-export { fmtStat, fmtStatEn, fmtViews as formatViews } from '../../shared/metrics.mjs';
+export { fmtStat, fmtStatEn, fmtStatDe, pluralRu, fmtPercent, fmtPercentEn, fmtViews as formatViews } from '../../shared/metrics.mjs';
 
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 

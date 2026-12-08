@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { summarize, itemsOf, sketchViews, incomplete, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
+import { summarize, itemsOf, sketchViews, incomplete, deriveOf, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
 import type { WorkerYouTube } from './youtube';
 import { loadTikTok, loadInstagram, loadPinterest, loadTelegram } from './feeds';
 import { workerFeed, fetchLongAll, fetchShorts, cachedYouTube } from './youtube';
@@ -25,6 +25,7 @@ interface Summary {
   followers: { total: number; by: Record<string, number> };
   views: { all_time: number; by: Record<string, number>; year: number; year_by: Record<string, number> };
   engagement_year: { likes: number; shares: number; comments: number; videos: number };
+  derived: Derived;
   videos: { total: number; by: Record<string, number> };
   pinterest: PinterestTruth | null;
 }
@@ -36,6 +37,8 @@ export interface PinterestTruth {
   d90: { period: '90d'; days: number; from: string | null; to: string | null; pins: number; impressions: Num; saves: Num; clicks: Num; outbound_clicks: Num; video_views: Num } | null;
   lifetime: { period: 'lifetime'; pins: number; impressions: Num; saves: Num; clicks: Num; outbound_clicks: Num; reactions: Num; comments: Num } | null;
 }
+/** Сильные цифры из сумм (shared/metrics.mjs → deriveOf): просмотры на ролик и вовлечённость (%) за 365 дней. */
+export interface Derived { views_per_video: number | null; engagement_rate: number | null }
 export interface Featured { net: string; title: string; url: string | null; views: number | null }
 /** Ролик-пример «Коллабораций» (ключ — data/videos.json → collabs.sketch): просмотры суммарно по сетям (shared/metrics.mjs →
  *  sketchViews), by — по каждой сети; net, id, url, embed — копия, которую показывает плеер (src/lib/best.ts → bestCopy, как «Контент»). */
@@ -47,6 +50,7 @@ export interface Truth {
   followers: { total: number; by: Record<string, number> };
   views: { all_time: number; by: Record<string, number>; year: number; year_by: Record<string, number> };
   engagement_year: { likes: number; shares: number; comments: number; videos: number };
+  derived: Derived;                      // просмотры на ролик и вовлечённость за 365 дней — из тех же сумм
   videos: { total: number; by: Record<string, number>; featured: Record<string, Featured>; collabs?: Record<string, CollabTruth> };
   pinterest?: PinterestTruth | null;     // показы, сохранения, клики пинов — отдельно от просмотров
   demographics: { source: string; as_of: string | null; viewers_7_days: typeof audience.viewers_7_days; followers: typeof audience.followers; traffic: typeof audience.traffic; posting: string };
@@ -104,10 +108,10 @@ async function compute(): Promise<Truth> {
       const igErrors = (ig as { insights?: { errors?: string[] } } | null)?.insights?.errors ?? [];
       const why = [missing.length ? `в сборке нет фидов: ${missing.join(', ')}` : '', degraded.length ? `фид без просмотров: ${degraded.join(', ')}${igErrors.length ? ` (${igErrors.join('; ')})` : ''}` : ''].filter(Boolean).join('; ') || 'фидов при сборке нет';
       console.warn(`[truth] ${why} — цифры из снимка data/truth.json на ${snap.as_of} (stale)`);
-      return { ...snap, generated_at: new Date().toISOString(), stale: true, demographics: demographics(), profiles: snap.profiles ?? profilesOf(null) };
+      return { ...snap, derived: deriveOf(snap.views, snap.engagement_year), generated_at: new Date().toISOString(), stale: true, demographics: demographics(), profiles: snap.profiles ?? profilesOf(null) };
     }
     console.warn('[truth] фидов нет и снимка data/truth.json нет — цифр на сайте не будет');
-    return { generated_at: new Date().toISOString(), as_of: null, stale: true, followers: { total: 0, by: {} }, views: { all_time: 0, by: {}, year: 0, year_by: {} }, engagement_year: { likes: 0, shares: 0, comments: 0, videos: 0 }, videos: { total: 0, by: {}, featured: {} }, pinterest: null, demographics: demographics(), profiles: profilesOf(null), sources: [], definitions: DEFINITIONS };
+    return { generated_at: new Date().toISOString(), as_of: null, stale: true, followers: { total: 0, by: {} }, views: { all_time: 0, by: {}, year: 0, year_by: {} }, engagement_year: { likes: 0, shares: 0, comments: 0, videos: 0 }, derived: { views_per_video: null, engagement_rate: null }, videos: { total: 0, by: {}, featured: {} }, pinterest: null, demographics: demographics(), profiles: profilesOf(null), sources: [], definitions: DEFINITIONS };
   }
   // Ролики-кейсы со страниц (data/videos.json: только id, название, адрес) — их просмотры из фида по id
   const featured: Record<string, Featured> = {};
@@ -132,7 +136,7 @@ async function compute(): Promise<Truth> {
   }
   const truth: Truth = {
     generated_at: new Date().toISOString(), as_of: s.as_of, stale: false,
-    followers: s.followers, views: s.views, engagement_year: s.engagement_year,
+    followers: s.followers, views: s.views, engagement_year: s.engagement_year, derived: s.derived,
     videos: { total: s.videos.total, by: s.videos.by, featured, collabs }, pinterest: s.pinterest,
     demographics: demographics(), profiles: profilesOf(ig?.user?.username), sources: s.sources, definitions: DEFINITIONS,
   };

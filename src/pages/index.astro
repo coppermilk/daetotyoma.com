@@ -19,7 +19,7 @@ const portrait = resolveAsset('assets/photos/portrait-round.webp');
 // просмотры за год; подписчики — на «Коллаборациях». Без фидов и снимка — строки с цифрами просто нет.
 const truth = await computeTruth();
 const numbers = truth.views.year && truth.followers.total
-  ? `${fmtStat(truth.views.year)} просмотров за последний год в ${listNetworks(truth)}`
+  ? `${fmtStat(truth.views.year)} просмотров роликов за последний год в ${listNetworks(truth)}`
   : null;
 // Первый экран — как у magicbymikaila.com (открыта 07.12.2026): одна кнопка «Explore my work» → /content, строка с цифрой под ней; письма на
 // первом экране нет (mailto только в меню «Contact»). Основная кнопка — «Мои работы» → «Контент» (слова Тёмы 07.12, №482 п.4, №503);
@@ -27,6 +27,7 @@ const numbers = truth.views.year && truth.followers.total
 ---
 <BaseLayout
   title="Главная"
+  alternates={[{ hreflang: 'ru', href: '/' }, { hreflang: 'en', href: '/en/' }, { hreflang: 'de', href: '/de/' }, { hreflang: 'x-default', href: '/' }]}
   description="Тёма — автор комедийных скетчей и актёр из Вены. Каждый скетч сам придумывает, снимает, играет и монтирует; главная роль в короткометражке «Yeah, It’s Inosuke». Реклама в скетчах, совместные ролики, премьеры и события."
 >
   <section class="hero">

@@ -26,7 +26,7 @@ export const links = linksJson;
 export const subtitlesIndex = subtitlesJson;
 
 /** Кейс коллаборации: настоящий проект со слов Тёмы (data/cases.json). photo и video необязательны. */
-export interface Case { partner: string; project: string; year: number; text: string; fact: string; fact_en: string; photo?: string; video?: string }
+export interface Case { partner: string; project: string; year: number; text: string; fact: string; fact_en: string; fact_de: string; photo?: string; video?: string }
 export const cases: Case[] = casesJson.cases;
 
 export const SITE_NAME = 'Да это Тёма';
@@ -37,8 +37,8 @@ export const TITLE_SUFFIX = 'Тёма (da_eto_tyoma)';
 export const HOME_TITLE = 'Да это Тёма (da_eto_tyoma) — автор скетчей, актёр, косплеер';
 /** Одна фраза о Тёме для машин (llms.txt, JSON-LD): только то, что есть на сайте. */
 export const BIO = 'Тёма — автор комедийных скетчей, актёр и косплеер из Вены: короткие видео про Гарри Поттера, Снейпа, Воланда и бытовые ситуации с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.';
-/** Коды подтверждения владения сайтом для Search Console и Вебмастера (data/links.json → verification); пусто — метатег не ставится. */
-export const verification = { google: (links.verification?.google || '').trim(), yandex: (links.verification?.yandex || '').trim() };
+/** Коды подтверждения владения сайтом для Search Console, Вебмастера и Bing Webmaster Tools (data/links.json → verification); пусто — метатег не ставится. */
+export const verification = { google: (links.verification?.google || '').trim(), yandex: (links.verification?.yandex || '').trim(), bing: (links.verification?.bing || '').trim() };
 
 /** Текст в [квадратных скобках] — то, что заполнит Тёма. */
 const isPlaceholder = (s: string) => s.trim().startsWith('[');
@@ -51,7 +51,7 @@ const EMAIL_PLACEHOLDER = '[почта для сотрудничества]';
  * Адрес mailto: с готовыми темой и телом письма (data/links.json → mail): почта открывается уже с вопросами, на которые
  * нужно ответить, — брендам проще написать, а Тёме проще ответить. Пробелы кодируем как %20 («+» почтовые клиенты не понимают).
  */
-type MailKind = 'collab' | 'collab_en' | 'sketch' | 'casting' | 'manager';
+type MailKind = 'collab' | 'collab_en' | 'collab_de' | 'sketch' | 'casting' | 'manager';
 export const mailto = (addr: string, kind: MailKind = 'collab') => {
   const preset = links.mail?.[kind];
   const params = new URLSearchParams();
@@ -66,6 +66,8 @@ export const email = isPlaceholder(links.email)
   : { filled: true, display: links.email, href: mailto(links.email, 'collab') };
 /** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab_en). */
 export const emailEn = email.filled ? mailto(links.email, 'collab_en') : email.href;
+/** То же по-немецки — для /de/ (data/links.json → mail.collab_de). */
+export const emailDe = email.filled ? mailto(links.email, 'collab_de') : email.href;
 
 export const videoById = (id: string): Video => {
   const v = videos.find((x) => x.tiktok_id === id);

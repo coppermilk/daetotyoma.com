@@ -153,7 +153,7 @@ test('Pinterest: видео-просмотры входят в просмотр�
   assert.equal(s.views.by.pinterest, 40, 'в истине у Pinterest только видео-просмотры, не показы');
   assert.equal(s.views.all_time, 40);
   assert.deepEqual(s.pinterest, pinterestStats(feed), 'охват Pinterest — отдельным полем сводки');
-  assert.deepEqual(s.pinterest.d90, { period: '90d', days: 90, from: '2026-11-24', to: '2026-11-26', pins: 2, impressions: 1000, saves: 8, clicks: 33, outbound_clicks: 2, video_views: 40 });
+  assert.deepEqual(s.pinterest.d90, { period: '90d', days: 90, from: '2026-08-28', to: '2026-11-26', pins: 2, impressions: 1000, saves: 8, clicks: 33, outbound_clicks: 2, video_views: 40 });
   assert.deepEqual(s.pinterest.lifetime, { period: 'lifetime', pins: 1, impressions: 5000, saves: 20, clicks: 90, outbound_clicks: 4, reactions: 11, comments: 1 });
   assert.equal(s.pinterest.total_pins, 3);
   assert.equal(pinterestStats({ boards: [{ pins: [bare] }] }), null, 'нет цифр ни у одного пина — null');
