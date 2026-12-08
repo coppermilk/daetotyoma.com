@@ -110,11 +110,11 @@ export async function onRequest({ request, env, waitUntil }) {
   const rolePage = request.method === "GET" && sub.match(/^\/team\/staff\/([a-z][a-z0-9_-]{1,31})$/);
   if (rolePage) return boardAdmin(request, env, url, "", { view: "role", role: rolePage[1] });
   const ctx = context(env, request);
-  const { host, social } = ctx;
+  const { social } = ctx;
 
   // Страница скетча /admin/video/<id>/ — живая (функция), библиотека /admin/video/ — статика сборки ниже
   const sketch = sub.match(/^\/video\/([A-Za-z0-9_-]{3,40})(?:\/(merge|split|unmerge))?$/);
-  if (sketch && !sketch[2] && request.method === "GET") return sketchPage({ id: sketch[1], ctx, run, url, host });
+  if (sketch && !sketch[2] && request.method === "GET") return sketchPage({ id: sketch[1], ctx, run, url });
   // Статика сборки под /admin/ — после пароля (адреса страницы скетча и её действий — не статика)
   if (STATIC.test(sub) && !sketch) {
     const res = await env.ASSETS.fetch(request);
@@ -175,7 +175,7 @@ export async function onRequest({ request, env, waitUntil }) {
   }
   // Вход в админку — первый экран карты разделов (nav.mjs, HOME): туда же ведёт логотип (план рефакторинга, решение Тёмы 01.12.2026)
   if (sub === "/") return new Response(null, { status: 302, headers: { Location: `${HOME}${url.search}`, "Cache-Control": "no-store" } });
-  if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run, host });
+  if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run });
   if (sub === "/publish/queue") {
     // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает
     const soft = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), 9_000))]);
@@ -261,7 +261,7 @@ export async function onRequest({ request, env, waitUntil }) {
   if (sub === "/analytics/links") {
     const [r, st] = await Promise.all([run("links", ctx), run("links_stats", ctx, { days })]);
     // Форма «Сократить ссылку» видна всегда, даже когда воркер не ответил: тогда под ней объяснение, что не так
-    return linksList({ rows: r.ok ? r.data.links : null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, host, msg, error: r.ok ? "" : r.error, newUrl: url.searchParams.get("url") || "" });
+    return linksList({ rows: r.ok ? r.data.links : null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, msg, error: r.ok ? "" : r.error, newUrl: url.searchParams.get("url") || "" });
   }
   if (sub === "/analytics/links.csv") return proxy(env, `${ctx.go}/api/export.csv`, "clicks.csv");
   const csv = sub.match(new RegExp(`^/analytics/links/${NAME}\\.csv$`));
@@ -270,7 +270,7 @@ export async function onRequest({ request, env, waitUntil }) {
   if (one) {
     const r = await run("link", ctx, { name: one[1] });
     if (!r.ok) return page("Ссылки", `<h1>Такой ссылки нет</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/links/">Ко всем ссылкам</a></p>`, { current: "/admin/analytics/links/", status: 404 });
-    return linkDetail({ d: r.data, host });
+    return linkDetail({ d: r.data });
   }
   return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">В админку</a></p>`, { status: 404 });
 }

@@ -41,11 +41,11 @@ function netsTab(v) {
 <p class="muted">Копий ${copies} из ${VIDEO_NETS.length}. Цифры — из сборки сайта; просмотры пина Pinterest — видео-просмотры за 90 дней.</p>`;
 }
 
-function linksTab(v, { links = null, error = "", host = "" } = {}) {
+function linksTab(v, { links = null, error = "" } = {}) {
   const bySource = new Map((links || []).filter((l) => l.source).map((l) => [l.slug, l]));
   const rows = VIDEO_NETS.filter((n) => v.by?.[n] && v.links?.[n]).map((net) => {
     const slug = v.links[net], live = bySource.get(slug), b = v.by[net];
-    const shortUrl = live?.short || b.short || (host ? `https://${host}/${slug}` : slug);
+    const shortUrl = live?.short || b.short || slug;
     const clicks = live ? live.clicks : b.short_clicks;
     return `<tr><td><b>${esc(networkName(net))}</b></td><td class="wrap"><a class="short" href="${esc(href("analytics.links"))}${esc(slug)}">${esc(String(shortUrl).replace(/^https?:\/\//, ""))}</a>${live ? "" : '<div class="muted">ещё не заведена: появится после синхронизации ссылок</div>'}</td><td class="num"><b>${clicks != null ? fmtN(clicks) : "—"}</b></td><td class="num m-hide">${live ? fmtN(live.week || 0) : "—"}</td><td class="num m-hide">${live ? fmtN(live.today || 0) : "—"}</td><td class="m-hide">${live?.last ? when(live.last) : "—"}</td></tr>`;
   });
@@ -100,7 +100,7 @@ function mergeBlock(v, { base, others = [] }) {
 
 // ---------- страница ----------
 
-export function sketchBody({ v, tab = "nets", yearMedian = null, links = null, linksError = "", posts = null, drafts = null, autopost = null, queueError = "", others = [], host = "" }) {
+export function sketchBody({ v, tab = "nets", yearMedian = null, links = null, linksError = "", posts = null, drafts = null, autopost = null, queueError = "", others = [] }) {
   const base = sketchHref(v), active = TABS.some(([id]) => id === tab) ? tab : "nets";
   const ratio = yearMedian ? v.views / yearMedian : null;
   const vs = ratio == null ? "" : ratio >= 1 ? `<span class="up">×${(Math.round(ratio * 10) / 10).toString().replace(".", ",")} медианы года</span>` : `<span class="${ratio < 0.5 ? "down" : "muted"}">${Math.round(ratio * 100)}% медианы года</span>`;
@@ -111,7 +111,7 @@ export function sketchBody({ v, tab = "nets", yearMedian = null, links = null, l
     dev: `Скетч — строка <a href="/admin/videos.json">/admin/videos.json</a>, ключ <code>${esc(v.key)}</code>; JSON — <a href="/admin/api/video?id=${encodeURIComponent(sketchId(v) || v.title)}">/admin/api/video</a>; решения по склейке — команда <code>video_merge</code>, фид <a href="/merge-overrides.json">/merge-overrides.json</a>.` });
   const kpis = `<div class="grid vd-kpis"><div class="card kpi"><b>${short(v.views)}</b><span>просмотров во всех сетях</span><small>${vs}${yearMedian ? ` · медиана ${short(yearMedian)}` : ""}</small></div><div class="card kpi"><b>${fmtN(v.likes ?? 0)}</b><span>лайков</span><small>комментариев ${fmtN(v.comments ?? 0)}${v.shares ? ` · репостов ${fmtN(v.shares)}` : ""}</small></div><div class="card kpi"><b>${esc(networkName(v.best))}</b><span>сильнее всего</span><small>${v.by?.[v.best]?.views != null ? `${fmtN(v.by[v.best].views)} просмотров` : ""}</small></div></div>`;
   const nav = tabs(TABS.map(([id, name]) => [id === "nets" ? base : `${base}?tab=${id}`, name]), active === "nets" ? base : `${base}?tab=${active}`, "Вкладки скетча");
-  const body = active === "links" ? linksTab(v, { links, error: linksError, host }) : active === "telegram" ? telegramTab(v, { posts, drafts }) : active === "text" ? textTab(v) : active === "queue" ? queueTab(v, { autopost, error: queueError }) : netsTab(v);
+  const body = active === "links" ? linksTab(v, { links, error: linksError }) : active === "telegram" ? telegramTab(v, { posts, drafts }) : active === "text" ? textTab(v) : active === "queue" ? queueTab(v, { autopost, error: queueError }) : netsTab(v);
   return `${head}${tags}${kpis}${nav}<div class="vd-tab">${body}</div>${mergeBlock(v, { base, others })}`;
 }
 
@@ -119,7 +119,7 @@ const soft = (p, ms = 9_000) => Promise.race([p, new Promise((res) => setTimeout
 /** Медиана просмотров скетчей, вышедших за последние 365 дней. */
 export const yearMedianOf = (videos, now = Date.now()) => { const from = new Date(now - 365 * 86_400_000).toISOString(); return median((videos || []).filter((x) => x.published && x.published >= from && x.kind !== "long").map((x) => x.views)); };
 
-export async function sketchPage({ id, ctx, run, url, host }) {
+export async function sketchPage({ id, ctx, run, url }) {
   const tab = url.searchParams.get("tab") || "nets", msg = url.searchParams.get("msg") || "";
   const [r, all] = await Promise.all([run("video", ctx, { id }), ctx.assets("/admin/videos.json")]);
   if (!r.ok || !r.data?.key) return page("Видео", `${pageHead({ title: "Такого скетча нет", back: [href("video"), "Видео"], lead: esc(r.error || "По этому id ролик не нашёлся: возможно, копию удалили из сети.") })}${empty("Поищите по названию", "Скетч открывается по id копии в любой сети, коду короткой ссылки или точному названию.", [href("video"), "Все скетчи"])}`, { current: "video", status: 404 });

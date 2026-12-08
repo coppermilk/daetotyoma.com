@@ -18,7 +18,7 @@
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из фидов social.daetotyoma.com.
 
 import { syncTraffic, readTraffic } from "./traffic.mjs";
-import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
+import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS, isGoAddress } from "../../../shared/site.mjs";
 import { networkName } from "../../../shared/networks.mjs";
 import { NAME_RE } from "../../../shared/linknames.mjs";
 import { NETWORKS } from "../../../shared/metrics.mjs";
@@ -73,14 +73,28 @@ export const ROOT_RESERVED = new Set(["admin", "api", "mcp", "dashboard", "board
 /** Слово, которое может быть корнем поддомена: имя-слово, не go, не поддомен другого сервиса и не служебное. */
 const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !PASS_HOSTS.has(w) && !ROOT_RESERVED.has(w);
 const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(slug)) || Boolean(source && source.startsWith("url:")));
-/** name — читаемое имя ролика (shared/linknames.mjs): tiktok.daetotyoma.com/chernyy-pidzhak вместо хешевого кода. */
-export const publicUrl = (env, slug, origin, source = null, name = null) => {
+/** Адрес страницы нашего сайта, если ссылка ведёт на неё: daetotyoma.com/collabs/. Иначе null. */
+const sitePage = (target) => {
+  try {
+    const u = new URL(target);
+    return u.hostname === LINK_DOMAIN || u.hostname === `www.${LINK_DOMAIN}` ? `${SITE_URL}${u.pathname}${u.search}` : null;
+  } catch { return null; }
+};
+/** Слово бренда из имени «бренд-код»: at-pinterest → pinterest (поиск идёт по коду, слово — подсказка). */
+const brandWord = (brand) => (WORD_RE.test(brand) ? brand : brand.split("-").filter((w) => WORD_RE.test(w)).pop() || null);
+/**
+ * Адрес ссылки для людей (правило Тёмы 08.12.2026: первое слово адреса — место, куда ведёт ссылка; служебный хост go. не показываем):
+ * ролик — сеть и читаемое имя (name) или код, профиль и чужой адрес — слово бренда, ссылка на страницу сайта — прямой адрес страницы.
+ * Остальным (своё имя на чужой адрес без бренда) публичного адреса нет — null; ссылка при этом работает на старом адресе.
+ */
+export const publicUrl = (env, slug, source = null, name = null, target = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${LINK_DOMAIN}/${name || v[2]}`;
   if (isRootName(env, slug, source)) return `https://${slug}.${LINK_DOMAIN}/`; // профиль или своя страница: слово и есть адрес
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
-  if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${LINK_DOMAIN}/${f[2]}`;
-  return `${origin}/${slug}`;
+  const brand = f && brandWord(f[1]);
+  if (brand && rootWord(env, brand)) return `https://${brand}.${LINK_DOMAIN}/${f[2]}`;
+  return sitePage(target);
 };
 // сети роликов (shared/metrics.mjs, kind video): поддомен перед читаемым именем ролика
 const VIDEO_NETS = new Set(Object.entries(NETWORKS).filter(([, n]) => n.kind === "video").map(([id]) => id));
@@ -336,6 +350,7 @@ async function createLink(env, input) {
   try {
     const raw = String(input.url || "").trim();
     if (!/^https?:\/\//i.test(raw)) throw new Error("protocol");
+    if (isGoAddress(raw)) return { error: "Адрес на служебном хосте go. не заводим: короткая ссылка не начинается с go. — укажите адрес, куда она ведёт (ролик, страница, профиль), а не адрес сокращателя" };
     t = parseTarget(await expandShort(raw));
   } catch {
     return { error: "Нужен адрес вида https://…" };
@@ -731,11 +746,11 @@ async function api(request, env, url, ctx = null) {
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
   // ролики (читаемым именем, если оно есть), чужие адреса и имена-слова — на поддомене, остальные свои имена — go.daetotyoma.com/<имя>
   let names = null; // выданные имена роликов: читаются один раз на запрос
-  const short = async (s, source = null) => {
-    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, url.origin, source);
+  const short = async (s, source = null, target = null) => {
+    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, source, null, target);
     names ??= await namesNow(env);
     if (!names.has(source) && request.method === "POST") names = await namesNow(env, true); // новый ролик из create_link: имя сразу
-    return publicUrl(env, s, url.origin, source, names.get(source) || null);
+    return publicUrl(env, s, source, names.get(source) || null, target);
   };
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -762,7 +777,7 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
     const sources = new Map((await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]));
-    st.top_links = await Promise.all(st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null) }))); // публичный вид имени для админки
+    st.top_links = await Promise.all(st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null, l.url) }))); // публичный вид имени для админки
     return json({ ...st, ...saltWarning(env) });
   }
   if (parts[1] === "import" && parts.length === 2) {
@@ -832,24 +847,24 @@ async function api(request, env, url, ctx = null) {
     if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
     const r = await createLink(env, body);
     if (r.error) return json({ error: r.error }, 400);
-    return json({ short: await short(r.slug, r.source), ...r }, r.existing || r.updated ? 200 : 201);
+    return json({ short: await short(r.slug, r.source, r.url), ...r }, r.existing || r.updated ? 200 : 201);
   }
   if (request.method === "GET" && !slug && url.searchParams.get("url")) {
     try {
       const { source, link } = await findLink(env, url.searchParams.get("url"));
-      return link ? json({ short: await short(link.slug, link.source), ...link, existing: true }) : json({ error: "not found", source }, 404);
+      return link ? json({ short: await short(link.slug, link.source, link.url), ...link, existing: true }) : json({ error: "not found", source }, 404);
     } catch { return json({ error: "Нужен адрес вида https://…" }, 400); }
   }
   if (request.method === "GET" && !slug) {
     names = await namesNow(env);
-    const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source), ...r })));
+    const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source, r.url), ...r })));
     // names — все выданные имена (source → имя): по ним сборка пишет ссылки в посты канала, сама имён не считает
     return json({ generated_at: new Date().toISOString(), links, names: Object.fromEntries(names), check: await lastCheck(env) });
   }
   if (request.method === "GET" && slug) {
     // имени нет — возможно, это адрес из поста без домена: youtube/ajjd → youtube-ajjd, tiktok/chernyy-pidzhak → хешевая ссылка ролика
     const known = (await linkSummary(env, slug)) || (await linkSummary(env, (await resolveSlug(env, "", `/${slug}`, false)) || ""));
-    return known ? json({ short: await short(known.slug, known.source), ...known }) : json({ error: "not found" }, 404);
+    return known ? json({ short: await short(known.slug, known.source, known.url), ...known }) : json({ error: "not found" }, 404);
   }
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
