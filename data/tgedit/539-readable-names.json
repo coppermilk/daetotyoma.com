@@ -1,0 +1,373 @@
+{
+  "id": "539-readable-names",
+  "author": "senior-dev",
+  "why": "№539 (часть №516, п.5): в вышедших постах за 90 дней адреса роликов с кодом заменены на читаемое имя из таблицы имён сайта (tiktok.daetotyoma.com/odna-krasavitsa); пост 1133 и три адреса без проверенного имени не тронуты, код продолжает работать",
+  "edits": [
+    {
+      "post": 1175,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/jb4nw3g",
+      "new": "https://tiktok.daetotyoma.com/chernyy-pidzhak"
+    },
+    {
+      "post": 1175,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/6vk4hdd",
+      "new": "https://youtube.daetotyoma.com/chernyy-pidzhak"
+    },
+    {
+      "post": 1175,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/a52feuz",
+      "new": "https://instagram.daetotyoma.com/chernyy-pidzhak"
+    },
+    {
+      "post": 1175,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/5u95ysg",
+      "new": "https://pinterest.daetotyoma.com/chernyy-pidzhak"
+    },
+    {
+      "post": 1170,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/y8thg5s",
+      "new": "https://tiktok.daetotyoma.com/odna-krasavitsa"
+    },
+    {
+      "post": 1170,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/a54yxhu",
+      "new": "https://youtube.daetotyoma.com/odna-krasavitsa"
+    },
+    {
+      "post": 1170,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/sve9wwh",
+      "new": "https://instagram.daetotyoma.com/odna-krasavitsa"
+    },
+    {
+      "post": 1170,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/p5e3fj6",
+      "new": "https://pinterest.daetotyoma.com/odna-krasavitsa"
+    },
+    {
+      "post": 1169,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/xkc743t",
+      "new": "https://tiktok.daetotyoma.com/drako-khodit-kruzhok"
+    },
+    {
+      "post": 1169,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/nhx5bkc",
+      "new": "https://youtube.daetotyoma.com/drako-khodit-kruzhok"
+    },
+    {
+      "post": 1169,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/fm38beu",
+      "new": "https://instagram.daetotyoma.com/drako-khodit-kruzhok"
+    },
+    {
+      "post": 1169,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/y4yrj3a",
+      "new": "https://pinterest.daetotyoma.com/drako-khodit-kruzhok"
+    },
+    {
+      "post": 1163,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/n23x885",
+      "new": "https://tiktok.daetotyoma.com/manyak-zhdet-vtoruyu"
+    },
+    {
+      "post": 1163,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/jt5ukdv",
+      "new": "https://youtube.daetotyoma.com/manyak-zhdet-vtoruyu"
+    },
+    {
+      "post": 1163,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/zdfv3tc",
+      "new": "https://instagram.daetotyoma.com/manyak-zhdet-vtoruyu"
+    },
+    {
+      "post": 1163,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/rty8dyt",
+      "new": "https://pinterest.daetotyoma.com/manyak-zhdet-vtoruyu"
+    },
+    {
+      "post": 1161,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/acwasbt",
+      "new": "https://tiktok.daetotyoma.com/god-garri-prishel"
+    },
+    {
+      "post": 1161,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/me87h5d",
+      "new": "https://youtube.daetotyoma.com/god-garri-prishel"
+    },
+    {
+      "post": 1161,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/nmahjne",
+      "new": "https://instagram.daetotyoma.com/god-garri-prishel"
+    },
+    {
+      "post": 1161,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/p8d3ddw",
+      "new": "https://pinterest.daetotyoma.com/god-garri-prishel"
+    },
+    {
+      "post": 1157,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/2ghuct7",
+      "new": "https://tiktok.daetotyoma.com/lopatu-kstati-nashli"
+    },
+    {
+      "post": 1157,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/upqcgg2",
+      "new": "https://youtube.daetotyoma.com/dedushka-nachinal-plana"
+    },
+    {
+      "post": 1157,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/ju8z82w",
+      "new": "https://instagram.daetotyoma.com/dedushka-nachinal-plana"
+    },
+    {
+      "post": 1157,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/uw3rqb6",
+      "new": "https://pinterest.daetotyoma.com/dedushka-nachinal-plana"
+    },
+    {
+      "post": 1148,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/n7su53s",
+      "new": "https://tiktok.daetotyoma.com/roberto-poryadke"
+    },
+    {
+      "post": 1148,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/xcdzzzk",
+      "new": "https://youtube.daetotyoma.com/roberto-poryadke"
+    },
+    {
+      "post": 1148,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/qq9js2c",
+      "new": "https://instagram.daetotyoma.com/roberto-poryadke"
+    },
+    {
+      "post": 1148,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/qtr27dq",
+      "new": "https://pinterest.daetotyoma.com/roberto-poryadke"
+    },
+    {
+      "post": 1135,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/egdcn93",
+      "new": "https://tiktok.daetotyoma.com/lozhku-otdam"
+    },
+    {
+      "post": 1135,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/289ygvt",
+      "new": "https://youtube.daetotyoma.com/lozhku-otdam"
+    },
+    {
+      "post": 1135,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/223nxap",
+      "new": "https://instagram.daetotyoma.com/lozhku-otdam"
+    },
+    {
+      "post": 1135,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/s8v4qx4",
+      "new": "https://pinterest.daetotyoma.com/lozhku-otdam"
+    },
+    {
+      "post": 1127,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/wp9zupv",
+      "new": "https://tiktok.daetotyoma.com/prikhodite-pochashche"
+    },
+    {
+      "post": 1127,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/jjrvjvr",
+      "new": "https://youtube.daetotyoma.com/prikhodite-pochashche"
+    },
+    {
+      "post": 1127,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/7unfke9",
+      "new": "https://instagram.daetotyoma.com/prikhodite-pochashche"
+    },
+    {
+      "post": 1127,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/5skzhuh",
+      "new": "https://pinterest.daetotyoma.com/prikhodite-pochashche"
+    },
+    {
+      "post": 1125,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/bpwx3bp",
+      "new": "https://tiktok.daetotyoma.com/posmel"
+    },
+    {
+      "post": 1125,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/5md9hrz",
+      "new": "https://youtube.daetotyoma.com/posmel"
+    },
+    {
+      "post": 1125,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/qc3k3qu",
+      "new": "https://instagram.daetotyoma.com/posmel"
+    },
+    {
+      "post": 1125,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/3cp2vh2",
+      "new": "https://pinterest.daetotyoma.com/posmel"
+    },
+    {
+      "post": 1116,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/cnhbbm4",
+      "new": "https://tiktok.daetotyoma.com/sleduyte-tutorialu"
+    },
+    {
+      "post": 1116,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/9wkpmkk",
+      "new": "https://youtube.daetotyoma.com/sleduyte-tutorialu"
+    },
+    {
+      "post": 1116,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/jqsmbxu",
+      "new": "https://instagram.daetotyoma.com/sleduyte-tutorialu"
+    },
+    {
+      "post": 1116,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/erf93nr",
+      "new": "https://pinterest.daetotyoma.com/sleduyte-tutorialu"
+    },
+    {
+      "post": 1113,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/z69u326",
+      "new": "https://tiktok.daetotyoma.com/chast"
+    },
+    {
+      "post": 1113,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/j4r2qtx",
+      "new": "https://youtube.daetotyoma.com/chast"
+    },
+    {
+      "post": 1113,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/raxdtct",
+      "new": "https://instagram.daetotyoma.com/chast"
+    },
+    {
+      "post": 1113,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/wa4srsj",
+      "new": "https://pinterest.daetotyoma.com/chast"
+    },
+    {
+      "post": 1100,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/8ahbzwp",
+      "new": "https://tiktok.daetotyoma.com/sluzhil-slishkom"
+    },
+    {
+      "post": 1100,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/zkh3kqe",
+      "new": "https://youtube.daetotyoma.com/sluzhil-slishkom"
+    },
+    {
+      "post": 1100,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/2dtq3p2",
+      "new": "https://instagram.daetotyoma.com/sluzhil-slishkom"
+    },
+    {
+      "post": 1100,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/74z9cck",
+      "new": "https://pinterest.daetotyoma.com/sluzhil-slishkom"
+    },
+    {
+      "post": 1099,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/mqqy9qx",
+      "new": "https://tiktok.daetotyoma.com/kolichestvo-mest"
+    },
+    {
+      "post": 1099,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/f6umdk2",
+      "new": "https://youtube.daetotyoma.com/kolichestvo-mest"
+    },
+    {
+      "post": 1099,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/btuy3gy",
+      "new": "https://instagram.daetotyoma.com/kolichestvo-mest"
+    },
+    {
+      "post": 1099,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/nbjj7yf",
+      "new": "https://pinterest.daetotyoma.com/kolichestvo-mest"
+    },
+    {
+      "post": 1098,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/mwnechk",
+      "new": "https://tiktok.daetotyoma.com/potter-posmel"
+    },
+    {
+      "post": 1098,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/pf5a6nn",
+      "new": "https://youtube.daetotyoma.com/potter-posmel"
+    },
+    {
+      "post": 1098,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/8ktrp24",
+      "new": "https://pinterest.daetotyoma.com/potter-posmel"
+    },
+    {
+      "post": 1092,
+      "action": "link",
+      "old": "https://tiktok.daetotyoma.com/evkf6we",
+      "new": "https://tiktok.daetotyoma.com/dolzhen-priznat-oba"
+    },
+    {
+      "post": 1092,
+      "action": "link",
+      "old": "https://pinterest.daetotyoma.com/t574x8d",
+      "new": "https://pinterest.daetotyoma.com/dolzhen-priznat-oba"
+    }
+  ]
+}

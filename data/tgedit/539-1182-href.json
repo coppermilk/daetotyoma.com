@@ -1,0 +1,13 @@
+{
+  "id": "539-1182-href",
+  "author": "senior-dev",
+  "why": "№539 (часть №516): в посте 1182 пакет 517-no-go заменил только видимый текст, адрес ссылки «сотрудничество» остался на go.; ссылка получает прямой адрес страницы сайта, старый go.-адрес продолжает работать",
+  "edits": [
+    {
+      "post": 1182,
+      "action": "link",
+      "old": "https://go.daetotyoma.com/tg-collabs?s=tg-post",
+      "new": "https://daetotyoma.com/collabs/?s=tg-post"
+    }
+  ]
+}
