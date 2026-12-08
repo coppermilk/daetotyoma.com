@@ -122,8 +122,8 @@ test('тексты скиллов — из реестра и документо�
 
 test('skills/get: известный — та же запись, что в списке; неизвестный — -32602 в обеих эпохах', async () => {
   const list = (await modern('skills/list')).body.result.skills;
-  const got = await modern('skills/get', { uri: 'skill://live-text/SKILL.md' });
-  assert.deepEqual(got.body.result.skill, list.find((s) => s.uri === 'skill://live-text/SKILL.md'));
+  const got = await modern('skills/get', { uri: 'skill://tg-emoji/SKILL.md' });
+  assert.deepEqual(got.body.result.skill, list.find((s) => s.uri === 'skill://tg-emoji/SKILL.md'));
   assert.equal(got.body.result.ttlMs, 3_600_000);
   assert.equal((await modern('skills/get', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32602);
   assert.equal((await legacy('skills/get', { uri: 'skill://nope/SKILL.md' })).body.error.code, -32602);
