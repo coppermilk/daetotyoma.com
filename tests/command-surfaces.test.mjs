@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { surfaceOf, noteCommand, flushCommands, readCommands, COMMANDS_PREFIX, viennaDay } from '../functions/_lib/admin-usage.mjs';
 import { commandsUsage, commandsBlock } from '../functions/_lib/usage.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const req = (path, method = 'GET') => new Request(`https://daetotyoma.com${path}`, { method });
 const kvOf = () => { const store = new Map(); return { store, get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => { store.set(k, v); } }; };
@@ -40,7 +40,7 @@ test('через роутер: страница, форма и JSON считаю
     await hit('/admin/api/links');
     await hit('/admin/api/links');
     await hit('/admin/analytics/links/');
-    await hit('/admin/system/commands/links_backup/', {});
+    await hit('/admin/team/commands/links_backup/', {});
     const day = JSON.parse([...kv].find(([k]) => k.startsWith(COMMANDS_PREFIX))[1]);
     assert.equal(day.links.a, 2, 'два вызова JSON');
     assert.ok(day.links.p >= 1, 'отрисовка страницы ссылок');
@@ -57,6 +57,6 @@ test('блок «Команды: откуда вызывают»: строка �
   assert.deepEqual(u.rows.map((r) => [r.name, r.mcp, r.admin, r.api, r.total]), [['a', 5, 3, 0, 8], ['b', 0, 0, 3, 3], ['c', 0, 0, 0, 0]]);
   assert.deepEqual(u.never, ['c']);
   const html = commandsBlock(u, 30);
-  assert.match(html, /откуда вызывают за 30 дн/); assert.match(html, /Без вызовов ни с одной поверхности \(1\)/); assert.match(html, /\/admin\/system\/commands\/a\//);
+  assert.match(html, /откуда вызывают за 30 дн/); assert.match(html, /Без вызовов ни с одной поверхности \(1\)/); assert.match(html, /\/admin\/team\/commands\/a\//);
   assert.equal(commandsBlock(null, 30), '');
 });

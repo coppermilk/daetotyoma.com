@@ -84,7 +84,7 @@ export function forOwner(tasks, now = Date.now()) {
 export const roleNumbers = (r, days) => {
   const s = r.stats || {};
   // вход по токену: роль действительно ходит в MCP своим токеном; после выдачи нового токена входа ещё не было — секрет в окружении не тот
-  const seen = r.kind === "human" || r.kind === "owner" || !r.has_token ? "" : r.last_seen_at ? `вход по токену: ${esc(when(r.last_seen_at))} · ` : `<span class="down">после выдачи токена входа не было</span> · `;
+  const seen = r.kind === "human" || r.kind === "owner" || !r.has_token ? "" : r.last_seen_at ? `вход по ключу: ${esc(when(r.last_seen_at))} · ` : `<span class="down">после выдачи ключа входа не было</span> · `;
   // рейтинг (№346): место среди нанятых агентов, балл и из чего он сложен (формула — docs/BOARD.md, «Рейтинг ролей»)
   const g = r.rating, rate = g ? `<div class="muted og-rate">рейтинг: <b>${fmtN(g.place)}-е место из ${fmtN(g.of)}</b> · балл ${g.score > 0 ? "+" : ""}${fmtN(g.score)} = с первого раза ${fmtN(s.first_time || 0)}×3 + сдвиг метрики ${fmtN(s.metric_moved || 0)}×2 − возвраты ${fmtN(s.returned || 0)}×2 − просрочки ${fmtN(s.overdue || 0)}</div>` : "";
   return r.kind === "human" || r.kind === "owner" ? "" :     `${rate}<div class="muted">${seen}за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)}${s.first_time ? ` (с первого раза ${fmtN(s.first_time)})` : ""} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""}${s.overdue ? ` · <span class="down">просрочено ${fmtN(s.overdue)}</span>` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
@@ -160,15 +160,15 @@ export function tokenPrompt({ origin = SITE_URL } = {}) {
 export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SITE_URL }) {
   if (role.kind === "service") return serviceTokenHtml({ role, token, base, origin });
   const prompt = tokenPrompt({ origin });
-  return `<h1>Роль «${esc(role.name)}»: токен</h1>
+  return `<h1>Роль «${esc(role.name)}»: ключ</h1>
 <p class="muted">id роли: <code class="og-id">${esc(role.id)}</code> — по нему её находят на доске и в тегах «для-…».</p>
-<p class="card"><b>Токен показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый токен» в карточке роли.</p>
+<p class="card"><b>Ключ показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый ключ» в карточке роли.</p>
 <pre class="card">${esc(token)}</pre>
 <h2>Куда его положить</h2>
 <ol>${routineFor(role).trig
     ? `<li>Запланированная задача роли уже заведена: <a href="${routinePage(routineFor(role).trig)}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>, окружение у неё <code>${esc(envName(role.id))}</code>. Зона, метрика и расписание — в брифе роли (карточка в «Штате»); инструкция задачи у всех ролей одна.</li>`
     : "<li>Создать запланированную задачу для этой роли (cron — её расписание); зона, метрика и расписание словами — в брифе роли (карточка в «Штате»).</li>"}
-<li>В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — токен выше (только токен, без слова Bearer). Заодно разрешить этому окружению сеть до daetotyoma.com.</li>
+<li>В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — ключ выше (только ключ, без слова Bearer). Заодно разрешить этому окружению сеть до daetotyoma.com.</li>
 <li>В скрипт настройки того же окружения (Setup script) — последней строкой, как есть: она подключает сайт к сессии роли родными инструментами MCP, без неё роль ходит curl'ом и тратит больше токенов.</li></ol>
 <pre class="card">${esc(ROUTINE_SETUP_LINE)}</pre>
 <ol start="4"><li>Бриф роли — в её карточке в «Штате»: без него роль работает только по задачам доски.</li>
@@ -178,13 +178,13 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 }
 /** Токен служебной учётки (бот, скрипт): рутины, брифа и инструкции у неё нет — только куда положить токен и что ей можно. */
 function serviceTokenHtml({ role, token, base, origin }) {
-  return `<h1>Служебная учётка «${esc(role.name)}»: токен</h1>
+  return `<h1>Служебная учётка «${esc(role.name)}»: ключ</h1>
 <p class="muted">id: <code class="og-id">${esc(role.id)}</code> — так подписаны её заметки на доске.</p>
-<p class="card"><b>Токен показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый токен» в карточке.</p>
+<p class="card"><b>Ключ показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый ключ» в карточке.</p>
 <pre class="card">${esc(token)}</pre>
 <h2>Куда его положить</h2>
 <ol><li>В секреты самой программы, на той машине, где она работает; в код и в репозиторий — никогда.</li>
-<li>Программа ходит на сервер MCP <code>${esc(origin)}/mcp</code> с заголовком Authorization: Bearer и этим токеном.</li>
+<li>Программа ходит на сервер MCP <code>${esc(origin)}/mcp</code> с заголовком Authorization: Bearer и этим ключом.</li>
 <li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
 <p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }

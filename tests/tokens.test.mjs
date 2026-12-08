@@ -127,9 +127,9 @@ test('реестр: tokens_report — запись роли, tokens — толь
   assert.equal(sent[0][1].actor, 'analyst', 'роль берётся из токена, а не из тела: подменить чужую нельзя');
 });
 
-// ---- страница «Система → Токены» (functions/_lib/tokens-page.mjs, маршрут /admin/system/tokens/) ----
+// ---- блок «Расход токенов по ролям» страницы «Команда» → «Расход» (functions/_lib/tokens-page.mjs, /admin/team/spend/#tokens; бывш. «Система» → «Токены») ----
 import { tokensPage, mln, usd } from '../functions/_lib/tokens-page.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const GROUP = (key, extra = {}) => ({ key, sessions: 2, turns: 30, input: 100, output: 5000, cache_read: 900000, cache_create: 20000, usd: 1.23, partial: false, ctx_max: 150000, ctx_avg: 31000, ...extra });
 const DATA = {
@@ -149,7 +149,15 @@ test('страница токенов: цифры, таблицы по роля�
   assert.ok(html.includes('m-hide'), 'второстепенные колонки скрываются на телефоне');
   assert.ok(html.includes('class="scroll wide"'), 'широкая таблица — в .scroll.wide');
   assert.ok(html.includes('≈ $1,23') && html.includes('≈ $1,23+'), 'деньги — оценка; «+» у неполной суммы');
-  assert.ok(html.includes('?days=30'), 'период — ссылкой');
+  assert.ok(html.includes('<p class="periods"><a href="/admin/team/spend/?days=1">сегодня</a><a href="/admin/team/spend/?days=7" class="cur">7 дней</a><a href="/admin/team/spend/?days=30">30 дней</a><a href="/admin/team/spend/?days=90">90 дней</a></p>'), 'период — ссылками на «Расход», слова — из общего словаря периодов');
+  assert.equal((await tokensPage({ d: DATA, days: 7, nav: false }).text()).includes('class="periods"'), false, 'блоком «Расхода» — без своего переключателя: период у страницы один');
+  // роль из штата — чипом со ссылкой на карточку, как на доске; ключ вне штата остаётся кодом, сессия без роли — «без роли»
+  const roles = [{ id: 'analyst', name: 'Аналитик', kind: 'worker', mode: 'agent', state: 'active' }];
+  const chips = await tokensPage({ d: { ...DATA, actors: [GROUP('analyst'), GROUP('stranger'), GROUP('')], no_data: [{ id: 'analyst', name: 'Аналитик' }] }, days: 7, roles }).text();
+  assert.match(chips, /<tr><td><a class="tc" data-role="analyst" href="\/admin\/team\/staff\/analyst\/"[^>]*>(?:(?!<\/a>)[^])*<span class="tc-n">Аналитик<\/span><\/a><\/td><td class="num m-hide">2<\/td>/, 'по ролям — чип роли');
+  assert.match(chips, /<tr><td><a class="tc" data-role="analyst" href="\/admin\/team\/staff\/analyst\/"[^>]*>(?:(?!<\/a>)[^])*<span class="tc-n">Аналитик<\/span><\/a><br><small class="muted">claude-sonnet-5-5<\/small><\/td>/, 'в дорогих сессиях — тоже чип');
+  assert.match(chips, /<tr><td><a class="tc" data-role="analyst"[^>]*>(?:(?!<\/a>)[^])*<\/a><\/td><td class="num m-hide">—<\/td><td class="num muted" colspan="4">нет данных<\/td>/, 'и в строке «нет данных»');
+  assert.ok(!chips.includes('<code>analyst</code>') && chips.includes('<td><code>stranger</code></td>') && />без роли<\/span>/.test(chips), 'латинского ключа роли штата нет; чужой ключ — кодом, пустой — «без роли»');
 });
 
 test('страница токенов: работающая роль без сессий — строка «нет данных», числа не придуманы, роль экранируется', async () => {
@@ -194,11 +202,20 @@ test('mln и usd: токены словами, доллары с запятой 
   assert.equal(usd(1, true), '≈ $1,00+');
 });
 
-test('маршрут /admin/system/tokens/: страница открывается, период идёт в команду, меню знает адрес', async () => {
+test('маршрут: токены — блок «Расхода» (/admin/team/spend/#tokens); прежний адрес /admin/system/tokens/ переезжает, период идёт в команду, меню знает адрес', async () => {
   await withAdmin(async ({ hit, calls }) => {
-    const res = await hit('/admin/system/tokens/?days=30');
+    const was = await hit('/admin/system/tokens/?days=30');
+    assert.deepEqual([was.status, was.headers.get('location')], [302, '/admin/team/spend/?days=30#tokens']);
+    assert.equal((await hit('/admin/system/tokens/')).headers.get('location'), '/admin/team/spend/#tokens');
+    assert.ok(!calls.some((c) => c.path === '/api/tokens'), 'редирект команду не зовёт');
+    const res = await hit('/admin/team/spend/?days=30');
     assert.equal(res.status, 200);
-    assert.ok((await res.text()).includes('Токены'));
+    const html = await res.text();
+    assert.ok(html.includes('<title>Расход — админка daetotyoma.com</title>') && html.includes('<details class="blk" id="tokens" open><summary><h2>Расход токенов по ролям</h2></summary>'));
+    assert.match(html, /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/, 'пункт меню подсвечен');
+    assert.doesNotMatch(html, />Токены<\/a>/, 'пункта «Токены» в меню нет');
+    assert.equal(html.split('class="periods"').length - 1, 1, 'переключатель периода один на страницу');
+    assert.ok(html.includes('<a href="/admin/team/spend/?days=30" class="cur">30 дней</a>'));
     assert.ok(calls.some((c) => c.path === '/api/tokens' && c.query.get('days') === '30'), 'период ушёл в воркер go');
   });
 });

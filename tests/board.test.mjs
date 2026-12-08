@@ -112,10 +112,10 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.deepEqual(html.match(/<script\b[^>]*>/gi).map((t) => t.replace(/\?v=[0-9a-f]+/, '')), ['<script src="/admin/assets/admin.js" defer>', '<script src="/admin/mention.js" defer>'], 'скрипты только внешние: оболочка и подсказка «@», встроенных нет (CSP)');
   assert.ok(!/<script\b[^>]*>\s*[^<\s]/i.test(html), 'внутри тега script ничего нет');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
-  assert.ok(/кому → (<a class="tc"[^>]*>.*?<span class="tc-n">)?маркетолог/.test(html) && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
+  assert.ok(/кому → (<a class="tc"[^>]*>.*?<span class="tc-n">)?маркетолог/.test(html) && html.includes('срок 30.11.2026') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
   assert.ok(!html.includes('/dashboard/public') && !html.includes('X-Board-Key'), 'публичной доски и ключа нет');
   const txt = boardTxt({ data });
-  assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · открыта') && txt.includes('→ marketer') && txt.includes('(человек)'));
+  assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · в бэклоге · от @') && txt.includes('→ marketer') && txt.includes('(человек)'));
   assert.ok(boardMd({ data }).includes('**[#1](https://daetotyoma.com/admin/dashboard/1)**'));
   // у задачи везде написано, кому она и от кого (подпись сервера по роли): в треде, в тексте и в Markdown для агентов
   const sub = { ...TASK, id: 111, parent_id: 110, author: 'директор', assignee: 'marketer', status: 'open' };
@@ -162,7 +162,7 @@ test('тред: номера в тексте — ссылки, теги — пр
   assert.ok(boardHtml({ thread: { note, replies: [] }, roles: ROLES }).includes('action="/admin/dashboard/5/reply"') && !html.includes('name="assignee"><option value="">—</option>'), 'форма ответа, а не новой задачи');
 
   const card = (n) => boardHtml({ thread: { note: n, replies: [] }, canArchive: true, roles: ROLES });
-  assert.ok(card(TASK).includes('class="card note st-doing" id="n5"') && card(TASK).includes('<b class="stt stt-doing">в работе</b>'));
+  assert.ok(card(TASK).includes('class="card note st-doing" id="n5"') && card(TASK).includes('<b class="stt stt-doing">в процессе</b>'));
   assert.ok(card({ ...TASK, status: 'approved' }).includes('class="card note st-approved" id="n5"'));
   assert.ok(card({ ...TASK, kind: 'idea', status: null }).includes('class="card note" id="n5"'), 'у идеи статуса и цвета нет');
   const arch = card({ ...TASK, status: 'open', archived: true, archive_note: 'заменена → #9', archived_by: 'директор' });

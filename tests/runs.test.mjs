@@ -121,12 +121,12 @@ test('страница роли: памятка (не обновлена), за�
   assert.ok(html.includes('не обновлена'), 'памятка старше последнего запуска');
   assert.ok(html.includes('жду &lt;b&gt;ответа&lt;/b&gt;') && !html.includes('<b>ответа'), 'текст памятки экранирован');
   assert.ok(html.includes('пустой запуск') && html.includes('3 действия') && html.includes('двойной'));
-  assert.ok(html.includes('href="/admin/dashboard/task/151"') && html.includes('href="/admin/dashboard/942"'));
+  assert.ok(html.includes('href="/admin/team/board/task/151">№151') && html.includes('href="/admin/dashboard/942">#942') && !html.includes('/admin/dashboard/task/'), 'задача — страницей под доской, тред заметки без номера — на прежнем адресе');
   assert.match(html, /получит в начале запуска: \d+,\d КБ/);
   assert.ok(html.includes('11.12.2026'), 'дата проверки метрики');
-  // запуски собраны по дням: «27.11: 2 запуска, 1 пустой, 1 двойной», номера задач — чипами
+  // запуски собраны по дням: «27.11.2026: 2 запуска, 1 пустой, 1 двойной», номера задач — чипами
   assert.deepEqual(runsByDay(work.runs.runs).map((d) => [d.day, d.runs, d.empty, d.doubles, d.actions]), [['2026-11-27', 2, 1, 1, 3]]);
-  assert.ok(/<b class="mono">27\.11<\/b>: 2 запуска, <span class="warn">1 пустой<\/span>, <span class="down">1 двойной<\/span>/.test(html) && html.includes('<a class="chip" href="/admin/dashboard/task/214">№214</a>'));
+  assert.ok(/<b class="mono">27\.11\.2026<\/b>: 2 запуска, <span class="warn">1 пустой<\/span>, <span class="down">1 двойной<\/span>/.test(html) && html.includes('<a class="chip" href="/admin/team/board/task/214">№214</a>'));
   // полоса цифр: запусков и пустых за 7 дней, последний пуск
   assert.ok(html.includes('class="rp-strip"') && html.includes('запусков за 7 дней') && html.includes('последний пуск'));
   const fresh = card({ ...work, catchup: { ...work.catchup, memo: { ...work.catchup.memo, updated_at: at(35) } } });

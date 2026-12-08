@@ -3,11 +3,11 @@
 // Что известно о каждом переходе — workers/go/README.md, «Что записывается о переходе» (то же на /developers/).
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
-import { pageHead, jsonLink, blockError } from "./components.mjs";
+import { pageHead, jsonLink, blockError, tabs } from "./components.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 
-const PAGE = 100; // ссылок на странице списка
+const PAGE = 50; // ссылок на странице списка (шаг 3 плана упрощения админки: длинные списки — порциями по 50)
 
 const where = (r) => [r.country ? countryName(r.country) : null, r.region, r.city].filter(Boolean).join(" · ") || "—";
 const deviceOf = (r) => [DEVICE_NAMES[r.device] || r.device, r.os_version || r.os, r.model].filter(Boolean).join(" · ");
@@ -34,16 +34,20 @@ const slices = (st, total) => `<div class="cols">
 <div class="card">${topTable(st.by_referrer, (k) => k, total, "Сайт-источник")}</div>
 </div>`;
 
-export function linksList({ rows, stats, days = 30, q, pageNo = 1, msg, error = "", newUrl = "" }) {
+export function linksList({ rows, stats, days = 30, q, pageNo = 1, msg, error = "", newUrl = "", all = false }) {
   const list = rows || [];
-  const shown = q ? list.filter((r) => linkMatches(r, q)) : list;
+  // по умолчанию — только ссылки, по которым переходили (шаг 7 плана упрощения: из 751 ссылки переходы были у 31); ссылки без
+  // переходов не удаляются — они открываются переключателем «все» и находятся поиском
+  const clicked = list.filter((r) => (r.clicks || 0) > 0);
+  const scope = all || q ? list : clicked;
+  const shown = q ? list.filter((r) => linkMatches(r, q)) : scope;
   const auto = list.filter((r) => r.source).length;
   const dom = LINK_DOMAIN;
   // Постранично по PAGE: списку в полтысячи строк на телефоне не место на одной странице
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pg = Math.min(Math.max(1, Math.floor(+pageNo) || 1), pages);
   const slice = shown.slice((pg - 1) * PAGE, pg * PAGE);
-  const link = (n, label) => `<a href="/admin/analytics/links/?${new URLSearchParams({ ...(q ? { q } : {}), ...(days !== 30 ? { days: String(days) } : {}), page: String(n) })}">${label}</a>`;
+  const link = (n, label) => `<a href="/admin/analytics/links/?${new URLSearchParams({ ...(q ? { q } : {}), ...(all ? { all: "1" } : {}), ...(days !== 30 ? { days: String(days) } : {}), page: String(n) })}">${label}</a>`;
   const pager = pages > 1 ? `<p class="pager"><span>Показаны <b>${fmtN((pg - 1) * PAGE + 1)}–${fmtN(Math.min(pg * PAGE, shown.length))}</b> из ${fmtN(shown.length)}</span>${pg > 1 ? link(pg - 1, "← назад") : ""}${Array.from({ length: pages }, (_, i) => i + 1).filter((n) => pages <= 8 || Math.abs(n - pg) <= 2 || n === 1 || n === pages).map((n) => (n === pg ? `<b>${n}</b>` : link(n, String(n)))).join("")}${pg < pages ? link(pg + 1, "дальше →") : ""}</p>` : "";
   const form = `<div class="card" id="new"><h2 class="first">Сократить ссылку</h2><form class="row" method="post" action="/admin/analytics/links">
 <label>Адрес: ролик, товар, страница, что угодно<input name="url" type="url" required${/^https?:\/\//.test(newUrl) ? ` value="${esc(newUrl)}"` : ""} placeholder="https://www.amazon.de/dp/… или https://www.tiktok.com/@da_eto_tyoma/video/…"></label>
@@ -78,8 +82,9 @@ ${slice.map((r) => { const target = esc(r.url.replace(/^https?:\/\/(www\.)?/, ""
 ${form}
 ${overview}
 <h2>Все ссылки</h2>
-<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, заметке или адресу, в том числе короткому из поста<input name="q" value="${esc(q)}" placeholder="снейп"></label><button type="submit">Найти</button></form>
-<p class="muted">Ссылок: ${fmtN(list.length)}, из них на ролики: ${fmtN(auto)}. Цифры накоплены за всё время: «Людей» — разных людей по коду на сутки, «Откуда чаще» и «Страна чаще» — главный источник и страна с долей, «Телефон» — доля переходов с телефона. Подробный портрет каждой ссылки — по клику на имя${shown.length > PAGE ? `; по ${PAGE} ссылок на странице` : ""}.</p>${table}</div>
+<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Фильтр: имя, заметка или адрес, в том числе короткий из поста<input name="q" value="${esc(q)}" placeholder="снейп" type="search"></label><button type="submit">Применить</button></form>
+${q ? "" : tabs([["/admin/analytics/links/", "С переходами", clicked.length], ["/admin/analytics/links/?all=1", "Все", list.length]], all ? "/admin/analytics/links/?all=1" : "/admin/analytics/links/", "Какие ссылки показать")}
+<p class="muted">Ссылок: ${fmtN(list.length)}, из них на ролики: ${fmtN(auto)}, с переходами: ${fmtN(clicked.length)}. Ссылки без переходов не удаляются — они во вкладке «Все» и в поиске. Цифры накоплены за всё время: «Людей» — разных людей по коду на сутки, «Откуда чаще» и «Страна чаще» — главный источник и страна с долей, «Телефон» — доля переходов с телефона. Подробный портрет каждой ссылки — по клику на имя${shown.length > PAGE ? `; по ${PAGE} ссылок на странице` : ""}.</p>${table}</div>
 <div class="card"><form method="post" action="/admin/analytics/links/sync" class="act"><button type="submit">Завести ссылки на все видео</button>
 <span class="muted">Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются, с переходами остаются.</span></form>
 <p class="muted">Выгрузки: <a href="/admin/analytics/links.csv">все переходы CSV</a> (все поля) · <a href="/admin/api/links">ссылки JSON</a> · <a href="/admin/api/links_stats?days=30">переходы JSON</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстановление — POST /api/import, см. <a href="/developers/">/developers/</a>).</p></div>`, { current: "/admin/analytics/links/", msg });

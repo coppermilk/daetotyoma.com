@@ -221,7 +221,7 @@ export async function stopNow(env, now = Date.now()) {
   return limitStop(await readLimit(env).catch(() => null), now);
 }
 
-const viennaTime = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms);
+const viennaTime = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(ms);
 /** Задача Тёме о стопе: одна на окно и время сброса (ref — повтор не плодит дубли). */
 export function ownerStopTask(stop) {
   const what = stop.reason === "all" ? "«отключить всех»"
@@ -234,7 +234,7 @@ export function ownerStopTask(stop) {
     board: "admin", kind: "task", assignee: "admin", level: "week", actor_id: "admin", author: "Стоп запусков", estimate: "1 мин",
     // проба продлевается каждый час, пока лимит не отпустит: задача Тёме — одна на день, а не на каждую пробу
     ref: stop.probe ? `limit-stop:${stop.reason}:probe:${new Date(stop.resets_at).toISOString().slice(0, 10)}` : `limit-stop:${stop.reason}:${stop.resets_at ?? "manual"}`,
-    text: `Стоп запусков агентов: ${what}; ${when}. Будильник никого не будит, роли, пришедшие по расписанию, получают отказ. Снять раньше — «Команда» → «Стоп запусков» (/admin/team/limit/).`,
+    text: `Стоп запусков агентов: ${what}; ${when}. Будильник никого не будит, роли, пришедшие по расписанию, получают отказ. Снять раньше — «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit).`,
     expect: "Стоп увиден: ждём сброса или стоп снят в админке",
   };
 }

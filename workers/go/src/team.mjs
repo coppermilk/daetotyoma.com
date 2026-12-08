@@ -506,7 +506,13 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
     // новый токен — новая история входов: пока роль не вошла по нему, в «Штате» будет «после смены токена входа не было»
     await env.DB.prepare("UPDATE team_roles SET token_hash = ?, updated_at = ?, last_seen_at = NULL WHERE id = ?").bind(await tokenHash(token), at, id).run();
     return { status: 200, body: { role: await getRole(env, id), token } };
-  } else return bad("Действие: pause, resume, fire, confirm, rotate, activate");
+  } else if (action === "remove") {
+    // Удалить роль, с которой расстались (план упрощения админки 08.12.2026, шаг 7): карточка и её брифы уходят из базы; заметки
+    // и задачи остаются с её подписью. Работающую роль так не убрать — сначала «расстаться».
+    if (role.state !== "fired") return bad("Удалить можно только роль, с которой расстались: сначала «расстаться»", 409);
+    await env.DB.batch([env.DB.prepare("DELETE FROM team_briefs WHERE role = ?").bind(id), env.DB.prepare("DELETE FROM team_roles WHERE id = ? AND state = 'fired'").bind(id)]);
+    return { status: 200, body: { role: { ...role, removed: true } } };
+  } else return bad("Действие: pause, resume, fire, remove, confirm, rotate, activate");
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
@@ -655,7 +661,7 @@ export async function handleTeam(request, env, url, parts) {
     const r = await setWake(env, id, body, actor, await listRoles(env));
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
-  const allowed = action === "activate" ? mayActivate(actor) : ["fire", "rotate"].includes(action) ? (actor?.kind === "owner" || (isFull(actor) && actor.id !== id)) : mayPause(actor, target, action);
+  const allowed = action === "activate" ? mayActivate(actor) : action === "remove" ? actor?.kind === "owner" : ["fire", "rotate"].includes(action) ? (actor?.kind === "owner" || (isFull(actor) && actor.id !== id)) : mayPause(actor, target, action);
   if (!allowed) return json({ error: action === "pause" ? "Паузу ставят Тёма и ceo (ceo — не себе)" : action === "resume" ? "Снимают паузу Тёма и ceo" : action === "activate" ? "Нанимают Тёма, ceo и роль hr (агенты — только агентов и по обоснованию)" : "Увольнять и менять токен может только Тёма" }, 403);
   const r = await setState(env, id, action, { by: actor?.name || body.by, note: body.note, actor });
   return json(r.body ?? { error: r.error }, r.status ?? 400);

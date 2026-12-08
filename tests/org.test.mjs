@@ -2,7 +2,7 @@
 // Решающие проверки круга и увольнения — в воркере (tests/board-db.test.mjs); здесь чистая логика и то, что видит Тёма.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, kindFor, RIGHTS, hired, isLive, LIVE_MS } from '../shared/org.mjs';
+import { descendants, wouldCycle, bossProblem, bossOptions, headProblem, deptHead, defaultBoss, buildTree, kindFor, RIGHTS, hired, isLive, teamSize, LIVE_MS } from '../shared/org.mjs';
 import { POLICY } from '../workers/go/src/wake.mjs';
 import { orgSection, orgInner, hirePanel, deptPanel, staffFilters } from '../functions/_lib/org.mjs';
 import { roleBody } from '../functions/_lib/role.mjs';
@@ -67,6 +67,16 @@ test('дерево: от владельца вниз, расставшиеся �
   assert.equal(buildTree([]).root, null);
 });
 
+test('размер команды — одно определение (teamSize): Тёма и нанятые роли; «в плане» и «расстались» — отдельно; Тёма — человек', () => {
+  assert.deepEqual(teamSize(roles), { team: 7, hired: 6, agents: 5, humans: 2, planned: 0, fired: 1 }, 'Тёма + почта, ceo, директор, маркетолог, сеошник, проверка; расставшийся — отдельно');
+  const mixed = [R('admin', 'owner'), R('ceo', 'ceo', 'admin', { state: 'paused' }), R('soon', 'worker', 'ceo', { state: 'planned' }), R('gone', 'worker', 'ceo', { state: 'fired' }), R('hand', 'worker', 'ceo', { mode: 'human' }), R('duo', 'worker', 'ceo', { mode: 'mixed' })];
+  assert.deepEqual(teamSize(mixed), { team: 4, hired: 3, agents: 2, humans: 2, planned: 1, fired: 1 }, 'на паузе — в команде; в плане и расставшиеся — нет; «кто делает: человек» — человек, «вместе» — агент');
+  assert.deepEqual(teamSize(mixed.filter((r) => r.kind !== 'owner')), { team: 3, hired: 3, agents: 2, humans: 1, planned: 1, fired: 1 }, 'без владельца в списке Тёма не придумывается');
+  assert.deepEqual([teamSize([]), teamSize(null)], [{ team: 0, hired: 0, agents: 0, humans: 0, planned: 0, fired: 0 }, { team: 0, hired: 0, agents: 0, humans: 0, planned: 0, fired: 0 }]);
+  const n = teamSize(mixed);
+  assert.deepEqual([n.team, n.agents + n.humans], [n.hired + 1, n.team], 'числа сходятся: команда = Тёма + нанятые = агенты + люди');
+});
+
 test('граф: узлы, плюс, флаги; владельца не таскают, у людей нет плюса; имена экранированы', () => {
   const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' ? { ...r, name: '<i>маркетолог</i>', state: 'paused', stats: { queue: 3 } } : r.id === 'seo' ? { ...r, has_token: false } : r)) } });
   assert.equal((html.match(/class="og-node /g) || []).length, 7, 'живые роли; расставшиеся — в списке');
@@ -75,18 +85,24 @@ test('граф: узлы, плюс, флаги; владельца не таск
   assert.ok(/id="r-ceo"[^>]*draggable="true"/.test(html) && html.includes('data-boss="director"'));
   assert.ok(html.includes('href="/admin/team/staff/?add=ceo#og-panel"') && !html.includes('add=mail'), 'у людей «+» нет');
   assert.ok(html.includes('&lt;i&gt;маркетолог&lt;/i&gt;') && !html.includes('<i>маркетолог'), 'имена экранированы');
-  assert.ok(html.includes('og-st bad">пауза') && !html.includes('испытание') && html.includes('без токена') && html.includes('очередь 3'));
+  assert.ok(html.includes('og-st bad">пауза') && !html.includes('испытание') && html.includes('<span class="og-st bad">без ключа</span>') && !html.includes('og-st bad">без токена') && html.includes('очередь 3'));
   assert.ok(html.includes('<a class="og-st og-queue" href="/admin/team/board/?who=marketer" draggable="false"') && html.includes('>очередь 3</a>'), 'очередь — ссылка на доску с фильтром по исполнителю');
   assert.ok(!html.includes('?who=ceo'), 'нет очереди — нет ссылки');
   assert.ok(html.includes('Расстались · 1') && html.includes('не тянет'));
-  assert.ok(html.includes('на паузе') && html.includes('без токена: 1'), 'строка состояния');
+  assert.ok(/<details class="og-fired"><summary>Расстались · 1<\/summary><ul><li><a href="\/admin\/team\/staff\/old\/"><b>old<\/b><\/a> /.test(html), 'расставшаяся роль — ссылкой на свою карточку: там её можно удалить насовсем');
+  assert.ok(html.includes('на паузе') && html.includes('без ключа: 1'), 'строка состояния');
+  // размер команды — одно определение (shared/org.mjs teamSize): в команде Тёма и нанятые роли (на паузе — тоже), расставшиеся отдельно
+  assert.ok(html.includes('<p class="kb-status" role="note">&gt; в команде <b>7</b>: Тёма и 6 ролей <span>(агентов 5, людей с Тёмой 2)</span> · в плане <b>0</b> · <span class="bad">1 на паузе</span> · <span class="bad">без ключа: 1</span> · расстались: <b>1</b></p>'), 'строка состояния целиком');
+  assert.ok(!html.includes('нанято <b>'), 'прежнего счёта «нанято N» без Тёмы нет');
   assert.ok(html.includes('id="kb-overlay" hidden') && html.includes('id="kb-toast"'));
   assert.ok(orgSection({ t: null }).includes('воркер go ещё не отвечает'), 'без ответа воркера — сообщение, а не пустая страница');
   assert.ok(orgInner([]).includes('никого нет'));
-  assert.ok(ORG_CSS.includes('@media(max-width:700px)') && ORG_CSS.includes('.og-tree ul>li::before'), 'на телефоне — вертикальное дерево');
+  // брейкпоинты админки сведены к 600 · 900 · 1200: дерево штата вертикальное до 900px, горизонтальное — с 901px (пара без зазора)
+  assert.ok(/@media\(max-width:900px\)\{\.og-scroll\{overflow-x:visible\}[^@]*\.og-tree ul>li::before\{/.test(ORG_CSS) && ORG_CSS.includes('.og-tree ul>li::before'), 'на телефоне — вертикальное дерево');
+  assert.ok(/@media\(min-width:901px\)\{\.og-tree\{display:flex;/.test(ORG_CSS), 'горизонтальное дерево — со следующего пикселя, без зазора между правилами');
 });
 
-test('карточка роли: правка, токен, пауза, увольнение; без скриптов всё — формы', () => {
+test('карточка роли: правка, ключ роли, пауза, увольнение, удаление расставшейся; без скриптов всё — формы', () => {
   const t = { days: 30, roles };
   const html = rolePanel({ t, roles, base: '/admin/dashboard', id: 'director' });
   assert.ok(html.includes('class="ph rp-head"') && html.includes('← Штат'), 'карточка — страница со своей шапкой и возвратом в штат');
@@ -95,22 +111,28 @@ test('карточка роли: правка, токен, пауза, увол�
   // начальник — без самой роли и её подчинённых
   const sel = html.match(/<select name="reports_to">([\s\S]*?)<\/select>/)[1];
   assert.ok(sel.includes('value="ceo" selected') && !sel.includes('value="admin"') && !sel.includes('value="marketer"') && !sel.includes('value="director"') && !sel.includes('value="mail"') && !sel.includes('value="old"'), 'руководителю — только ceo');
-  assert.ok(html.includes('action="/admin/dashboard/team/director/rotate"') && html.includes('Старый токен перестанет работать сразу') && html.includes('Выпустить новый токен'));
+  assert.ok(html.includes('action="/admin/dashboard/team/director/rotate"') && html.includes('Старый ключ перестанет работать сразу') && html.includes('>Выпустить новый ключ</button>') && !html.includes('Выпустить новый токен'));
   assert.ok(html.includes('action="/admin/dashboard/team/director/pause"') && html.includes('action="/admin/dashboard/team/director/fire"') && html.includes('подчинённые (2) перейдут к «ceo»'));
   assert.ok(html.includes('add=director') && html.includes('+ роль под этой'));
+  assert.deepEqual([...html.matchAll(/<h2 class="rp-tabname">([^<]*)<\/h2>/g)].map((m) => m[1]), ['Сейчас', 'Инструкции', 'Запуск', 'Отдел и права'], 'вкладки карточки агента; «Запуск» — без «и доступ»');
   // без токена — «выдать токен» без вопроса; на паузе — «снять паузу»; испытательного срока нет — и кнопки «испытание пройдено» тоже
   const noTok = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, has_token: false } : r)), base: '/admin/dashboard', id: 'seo' });
-  assert.ok(noTok.includes('Выдать токен') && !noTok.includes('Старый токен перестанет') && !noTok.includes('/confirm') && !noTok.includes('испытани'));
+  assert.ok(noTok.includes('>Выдать ключ</button>') && !noTok.includes('Выдать токен') && !noTok.includes('Старый ключ перестанет') && !noTok.includes('/confirm') && !noTok.includes('испытани'));
   const paused = rolePanel({ t, roles: roles.map((r) => (r.id === 'seo' ? { ...r, state: 'paused', pause_note: 'два прогона <пусто>' } : r)), base: '/admin/dashboard', id: 'seo' });
   assert.ok(paused.includes('/team/seo/resume') && !paused.includes('/team/seo/pause') && paused.includes('два прогона &lt;пусто&gt;'));
   // человек: токена и паузы нет, плюса нет
   const human = rolePanel({ t, roles, base: '/admin/dashboard', id: 'mail' });
-  assert.ok(human.includes('токена и рутины нет') && !human.includes('/team/mail/rotate') && !human.includes('/team/mail/pause') && !human.includes('add=mail'));
+  assert.ok(human.includes('У людей ключа и рутины нет') && !human.includes('токена и рутины нет') && !human.includes('/team/mail/rotate') && !human.includes('/team/mail/pause') && !human.includes('add=mail'));
   // владелец: только чтение и «+ подчинённый»; расставшийся — только чтение; несуществующий — сообщение
   const owner = rolePanel({ t, roles, base: '/admin/dashboard', id: 'admin' });
   assert.ok(!owner.includes('<form') && owner.includes('вершина штата') && owner.includes('add=admin'));
   const gone = rolePanel({ t, roles, base: '/admin/dashboard', id: 'old' });
-  assert.ok(!gone.includes('<form') && gone.includes('добавьте роль заново'));
+  assert.ok(gone.includes('добавьте роль заново') && gone.includes('ключ роли погашен'));
+  // расставшаяся роль — только чтение и одно действие: «удалить» насовсем, под подтверждением (кнопка записи спрятана под раскрывашкой)
+  assert.ok(gone.includes('<details class="confirm"><summary class="btn ghost">Удалить роль…</summary><form method="post" action="/admin/dashboard/team/old/remove"><p>Удалить «old» из штата насовсем?') && gone.includes('<button type="submit" class="danger">Да, удалить</button></form></details>'), 'удаление — с подтверждением');
+  assert.equal(gone.split('<form').length - 1, 1, 'других форм у расставшейся роли нет');
+  for (const act of ['update', 'rotate', 'pause', 'resume', 'fire', 'activate']) assert.ok(!gone.includes(`/team/old/${act}"`), `у расставшейся роли нет действия ${act}`);
+  assert.ok(!html.includes('/team/director/remove"') && !human.includes('/team/mail/remove"') && !owner.includes('/remove"'), '«удалить» — только у расставшихся');
   assert.ok(rolePanel({ t, roles, base: '/admin/dashboard', id: 'zzz' }).includes('Нет такой роли'));
 });
 
@@ -140,8 +162,8 @@ test('отделы: граф ветвится по отделам, роли в �
   // схемы команды в коде нет — и кнопок «Завести схему» / «Подтянуть по схеме» тоже
   assert.ok(!html.includes('og-import') && !html.includes('схему') && !html.includes('по схеме'), 'кнопок схемы нет');
   assert.ok(!html.includes('по Тиньков') && !/mentor/.test(html), '«чей метод» на сайте нет (24.11.2026): это дело промптов');
-  assert.ok(html.includes('нанято <b>2</b>') && html.includes(`в плане <b>${CHART.length - 1}</b>`), 'строка состояния: нанято (почта и аналитик) и в плане');
-  assert.ok(!html.includes('без токена: '), 'у ролей в плане нет пометки «без токена»');
+  assert.ok(html.includes(`&gt; в команде <b>3</b>: Тёма и 2 роли <span>(агентов 1, людей с Тёмой 2)</span> · в плане <b>${CHART.length - 1}</b> · пауз нет · расстались: <b>0</b></p>`), 'строка состояния: в команде Тёма и нанятые (почта и аналитик), в плане — отдельно');
+  assert.ok(!html.includes('без ключа: ') && !html.includes('без токена: '), 'у ролей в плане нет пометки «без ключа»');
   assert.ok(html.includes('/admin/team/staff/?dept=audience"') && !html.includes('phase=') && html.includes('/admin/team/staff/?planned=0"'), 'чипы отделов и «в плане» — ссылки, чипов фаз нет');
   // ярлыков вида нет ни в бейджах, ни в подсказках (названия ролей из схемы Тёмы — «Финконтролёр», «Тимлид сайта» — его слова, остаются)
   assert.ok(!/og-sub">[^<]*(контролёр|тимлид|работник)/.test(html) && !/[Ии]сполнител/.test(html) && !/>(контролёр|тимлид|работник|владелец)</.test(html), 'ярлыков вида в интерфейсе нет');
@@ -156,14 +178,14 @@ test('отделы: граф ветвится по отделам, роли в �
   assert.deepEqual(staffFilters(new URLSearchParams('dept=zzz&phase=9')), { dept: '', planned: true });
   // карточка роли в плане: главная кнопка «нанять», токена и паузы нет; человеку — просто «нанять»
   const planned = rolePanel({ t: T(all), roles: all, base: '/admin/dashboard', id: 'strateg' });
-  assert.ok(planned.includes('action="/admin/dashboard/team/strateg/activate"') && planned.includes('Нанять и выдать токен') && !planned.includes('/team/strateg/rotate') && !planned.includes('/team/strateg/pause') && planned.includes('Убрать из плана'));
+  assert.ok(planned.includes('action="/admin/dashboard/team/strateg/activate"') && planned.includes('>Нанять и выдать ключ</button>') && !planned.includes('/team/strateg/rotate') && !planned.includes('/team/strateg/pause') && planned.includes('Убрать из плана'));
   assert.ok(!/[Фф]аз|>Ф\d|name="phase"/.test(planned), 'в карточке роли нет фазы');
   assert.ok(planned.includes('Права: ' + RIGHTS.ceo) && planned.includes('Штаб') && !planned.includes('Чей метод'), 'в карточке нет поля «чей метод»');
   const withHuman = [...all, R('courier', 'human', 'content-head', { mode: 'human', state: 'planned', dept: 'content', has_token: false })];
   const human = rolePanel({ t: T(withHuman), roles: withHuman, base: '/admin/dashboard', id: 'courier' });
-  assert.ok(human.includes('/team/courier/activate') && human.includes('>Нанять</button>') && !human.includes('выдать токен'), 'человека без токена нанимают без токена');
+  assert.ok(human.includes('/team/courier/activate') && human.includes('>Нанять</button>') && !human.includes('выдать ключ') && !human.includes('выдать токен') && human.includes('Человек без ключа:'), 'человека без ключа нанимают без ключа');
   const agent = rolePanel({ t: T(all), roles: all, base: '/admin/dashboard', id: 'editor' });
-  assert.ok(agent.includes('Нанять и выдать токен'), 'агент в плане: найм с токеном');
+  assert.ok(agent.includes('>Нанять и выдать ключ</button>') && agent.includes('Агенту выдаётся ключ — один раз'), 'агент в плане: найм с ключом роли');
   // форма добавления: без полей «вид» и «фаза», с отделом, «кто делает», галочками прав и «пока в план»
   const hire = hirePanel({ roles: all, base: '/admin/dashboard', boss: 'admin' });
   assert.ok(hire.includes('name="dept"') && !hire.includes('name="phase"') && !/[Фф]аз/.test(hire) && hire.includes('name="mode"') && hire.includes('name="leads"') && hire.includes('name="controls"') && hire.includes('name="planned"') && !hire.includes('name="mentor"') && !hire.includes('name="kind"'));
@@ -267,7 +289,7 @@ test('на связи: зелёная точка у агента по токен
   const withOwner = orgSection({ t: { days: 30, roles: roles.map((r) => (r.kind === 'owner' ? { ...r, last_seen_at: seen } : r)) } });
   assert.ok(/id="r-admin"[^]*?class="av md top on"/.test(withOwner) && withOwner.includes('на связи: в админке с '), 'у владельца точка на чёрной плитке, подсказка — про админку, а не токен');
   assert.ok(/id="r-marketer"/.test(html) && /class="og-node k-worker st-active live"/.test(html), 'узел помечен классом live');
-  assert.ok(html.includes('<span class="sr-only"> (на связи)</span>') && html.includes('на связи: вход по токену в '), 'не только цвет: текст для читалок и подсказка с временем');
+  assert.ok(html.includes('<span class="sr-only"> (на связи)</span>') && html.includes('на связи: вход по ключу в ') && !html.includes('вход по токену'), 'не только цвет: текст для читалок и подсказка с временем');
   assert.ok(!/class="av md[^"]*\bon\b/.test(orgSection({ t: { days: 30, roles } })), 'без входа по токену точки нет');
   assert.ok(!html.includes('og-live') && !ORG_CSS.includes('og-live') && !ORG_CSS.includes('kb-dot'), 'отдельной лампы и старой плитки нет: точка — часть аватарки (html.mjs)');
 });

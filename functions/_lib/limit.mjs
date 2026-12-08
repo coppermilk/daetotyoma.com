@@ -1,10 +1,10 @@
-// «Команда» → «Стоп запусков» (/admin/team/limit/): процент лимита плана Claude и «отключить всех» — представление команды team_limit
+// «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit): процент лимита плана Claude и «отключить всех» — представление команды team_limit
 // реестра (commands.mjs, задача №345). Решает код воркера go (workers/go/src/limit.mjs); агентам страница и команда не видны.
 import { esc, page } from "./html.mjs";
 import { pageHead, alertBox } from "./components.mjs";
 import { href } from "./nav.mjs";
 
-const at = (ms) => (ms ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms) : "");
+const at = (ms) => (ms ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(ms) : "");
 /** Значение для поля datetime-local по Вене: «ГГГГ-ММ-ДДTЧЧ:ММ». */
 const local = (ms) => {
   if (!ms) return "";
@@ -15,10 +15,10 @@ const WEEKDAYS = ["Воскресенье", "Понедельник", "Втор�
 const WINDOWS = [["five_hour", "Окно 5 часов"], ["seven_day", "Неделя"], ["gateway", "Шлюз AI"]];
 const pct = (w) => Number.isFinite(w?.pct) ? w.pct : 0;
 
-export function limitPage({ d, msg, error = "", now = Date.now() }) {
-  const current = href("team.limit");
+export function limitPage({ d, msg, error = "", now = Date.now(), wrap = page }) {
+  const current = href("team.spend");
   const intro = pageHead({ title: "Стоп запусков", lead: "Процент лимита Claude сервер сам не видит: его показывает только Claude Code. Пока он открыт в терминале в папке сайта, процент приходит сюда сам; иначе его вводят из /usage. Ещё сервер сам узнаёт, что сессия роли упёрлась в лимит: тогда окно встаёт на 100 % до сброса. Для каждого окна свой порог: расход его достиг — запуски приостанавливаются. После сброса расход неизвестен, пока его не ввели. Третья строка — расход Cloudflare AI Gateway за месяц: его воркер читает сам." });
-  if (!d) return page("Стоп запусков", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
+  if (!d) return wrap("Стоп запусков", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
   const until = d.stop?.reason === "all" ? "Отключены все — до снятия." : d.stop ? `${esc(WINDOWS.find(([k]) => k === d.stop.reason)?.[1] || d.stop.reason)}, до ${esc(at(d.stop.resets_at))} по Вене.` : "";
   const state = error ? alertBox("bad", "Не сохранено", error) : msg ? alertBox("ok", msg) : d.stop ? alertBox("warn", "Запуски стоят", until) : alertBox("ok", "Запуски идут");
   const five = d.five_hour, week = d.seven_day;
@@ -38,7 +38,7 @@ export function limitPage({ d, msg, error = "", now = Date.now() }) {
   const all = `<form method="post" action="/admin/limit" class="card"><input type="hidden" name="only" value="stop_all"><input type="hidden" name="stop_all" value="${d.stop_all ? "0" : "1"}">
     <p><button type="submit"${d.stop_all ? ' class="light"' : ""}>${d.stop_all ? "Включить всех обратно" : "Отключить всех"}</button></p></form>`;
   const upd = !msg && d.updated_at ? `<p class="muted">Сохранено ${esc(at(Date.parse(d.updated_at)))}</p>` : "";
-  return page("Стоп запусков", `${intro}${state}${form}${all}${upd}`, { current, msg });
+  return wrap("Стоп запусков", `${intro}${state}${form}${all}${upd}`, { current, msg });
 }
 
 /** Форма → вход команды: кнопка «отключить всех» шлёт только флаг; форма процентов — оба окна (пустое поле — окно убрано). */

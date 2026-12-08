@@ -632,13 +632,21 @@ export async function hide(env, id, body) {
 /** В архив с причиной или обратно. Уходит заметка целиком (корень треда) или задача — она на доске, даже если поставлена ответом в треде;
  *  ничего не удаляется, тред по номеру открывается как раньше. */
 export async function archive(env, id, body, client) {
-  const cur = await env.DB.prepare("SELECT id, board, parent_id, kind, hidden FROM board_notes WHERE id = ?").bind(id).first();
+  const cur = await env.DB.prepare("SELECT id, board, parent_id, kind, hidden, archived_at, task_no FROM board_notes WHERE id = ?").bind(id).first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
   if (cur.parent_id && cur.kind !== "task") return { status: 400, body: { error: "В архив уходит заметка целиком: ответ отдельно не архивируется (кроме задачи)" } };
   const at = iso(Date.now());
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
   if (!mayArchive(gate.actor.kind)) return { status: 403, body: { error: ARCHIVE_DENIED } };
+  // Убрать из архива насовсем (план упрощения админки 08.12.2026, шаг 7): только Тёма и только то, что уже в архиве. Строка в базе
+  // остаётся скрытой (hidden) — из списков, поиска и по номеру она больше не открывается; вернуть можно только руками в D1.
+  if (body?.remove === true || body?.remove === "1" || body?.remove === 1) {
+    if (gate.actor.kind !== "owner") return { status: 403, body: { error: "Удалять из архива может только Тёма" } };
+    if (!cur.archived_at) return { status: 400, body: { error: "Удалить можно только то, что уже в архиве: сначала уберите задачу в архив с причиной" } };
+    await env.DB.prepare("UPDATE board_notes SET hidden = 1, updated_at = ? WHERE id = ?").bind(at, id).run();
+    return { status: 200, body: { note: { id: cur.id, kind: cur.kind, parent_id: cur.parent_id, task_no: cur.task_no ?? null, removed: true } } };
+  }
   if (body?.archived === false || body?.archived === "0" || body?.archived === 0) {
     await env.DB.prepare("UPDATE board_notes SET archived_at = NULL, archived_by = NULL, archive_note = NULL, updated_at = ? WHERE id = ?").bind(at, id).run();
   } else {

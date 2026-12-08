@@ -194,10 +194,10 @@ test('менять права может только страница адми�
     assert.equal(kv.map.has('access:rules'), false);
     const mine = await post({ 'sec-fetch-site': 'same-origin', origin: 'https://daetotyoma.com' });
     assert.equal(mine.status, 303);
-    assert.match(decodeURIComponent(mine.headers.get('location')), /^\/admin\/team\/access\/\?open=same&msg=Права\+сохранены:\+1\+изменение$/);
+    assert.match(decodeURIComponent(mine.headers.get('location')), /^\/admin\/team\/commands\/access\/\?open=same&msg=Права\+сохранены:\+1\+изменение$/);
     assert.deepEqual(JSON.parse(kv.map.get('access:rules')).roles, { dev: { growth: false } });
     // страница показывает сохранённое и журнал
-    const page = new URL('https://daetotyoma.com/admin/team/access/');
+    const page = new URL('https://daetotyoma.com/admin/team/commands/access/');
     const html = await (await boardAdmin(new Request(page, { headers: { accept: 'text/html' } }), env, page, '', { view: 'access' })).text();
     assert.ok(html.includes('Различия · 1') && html.includes('value="r:dev:growth" aria-label="Разработчик · growth"') && html.includes('<input type="hidden" name="rev" value="1">'));
     assert.ok(html.includes('action="/admin/dashboard/access/undo"><input type="hidden" name="id" value="1.1">') && html.includes('можно → <b>нельзя</b>'));

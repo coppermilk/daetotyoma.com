@@ -11,6 +11,8 @@ const { parse } = globalThis.tyomaMd;
 const BASE = '/admin/dashboard';
 const ext = ' target="_blank" rel="noopener noreferrer"';
 const N = (text) => noteHtml(text, BASE);
+// страница задачи — под доской (nav.mjs taskPage); «#N» — тред заметки — и записи остаются на /admin/dashboard
+const TASK = '/admin/team/board/task';
 
 test('markdown → HTML: заголовки, списки, жирный и курсив, код, цитаты, ссылки, таблицы, черта', () => {
   assert.equal(N('# Отчёт\n## Итог\n####### семь'), '<h3 class="md-h md-h1">Отчёт</h3><h4 class="md-h md-h2">Итог</h4><p class="note-text">####### семь</p>', 'заголовки — h3 и ниже (h1 и h2 заняты страницей)');
@@ -21,14 +23,14 @@ test('markdown → HTML: заголовки, списки, жирный и ку�
   assert.equal(N('```js\nconst a = "<b>";\n**не жирный** №5\n```\nпосле'), '<div class="scroll md-pre" tabindex="0"><pre><code>const a = &quot;&lt;b&gt;&quot;;\n**не жирный** №5</code></pre></div><p class="note-text">после</p>', 'блок кода — в .scroll, внутри ни разметки, ни автоссылок');
   assert.equal(N('> цитата\n> **вторая**\n\nответ'), '<blockquote class="md-quote"><p class="note-text">цитата<br><strong>вторая</strong></p></blockquote><p class="note-text">ответ</p>');
   assert.equal(N('см. [отчёт **за неделю**](https://example.com/a?b=1&c=2) и [тред](https://daetotyoma.com/admin/dashboard/5)'), `<p class="note-text">см. <a href="https://example.com/a?b=1&amp;c=2"${ext}>отчёт <strong>за неделю</strong></a> и <a href="https://daetotyoma.com/admin/dashboard/5">тред</a></p>`, 'чужой сайт — в новой вкладке без opener, админка — в этой');
-  assert.equal(N('| Бренд | Контакт |\n|---|---|\n| Flo & Co | **№5** |\nконец'), `<div class="scroll"><table class="md"><thead><tr><th>Бренд</th><th>Контакт</th></tr></thead><tbody><tr><td>Flo &amp; Co</td><td><strong><a href="${BASE}/task/5">№5</a></strong></td></tr></tbody></table></div><p class="note-text">конец</p>`, 'таблица — в .scroll');
+  assert.equal(N('| Бренд | Контакт |\n|---|---|\n| Flo & Co | **№5** |\nконец'), `<div class="scroll"><table class="md"><thead><tr><th>Бренд</th><th>Контакт</th></tr></thead><tbody><tr><td>Flo &amp; Co</td><td><strong><a href="${TASK}/5">№5</a></strong></td></tr></tbody></table></div><p class="note-text">конец</p>`, 'таблица — в .scroll');
   assert.equal(N('до\n\n---\n\nпосле'), '<p class="note-text">до</p><hr class="md-hr"><p class="note-text">после</p>');
 });
 
 test('автоссылки №N, #N, @роль и адреса работают внутри разметки; подписи полей задачи — как раньше', () => {
   const roles = [{ id: 'dev', name: 'Разработчик', kind: 'worker' }];
   const html = noteHtml('- см. №12 и #7\n- **@dev**, глянь https://example.com/x.', BASE, null, roles);
-  assert.ok(html.includes(`<a href="${BASE}/task/12">№12</a>`) && html.includes(`<a href="${BASE}/7">#7</a>`), html);
+  assert.ok(html.includes(`<a href="${TASK}/12">№12</a>`) && html.includes(`<a href="${BASE}/7">#7</a>`) && !html.includes(`${BASE}/task/`), html);
   assert.ok(/<strong><a class="tc"[^>]* href="\/admin\/team\/staff\/dev\/"/.test(html) && html.includes(`<a href="https://example.com/x"${ext}>https://example.com/x</a>.`), html);
   assert.equal(N('ЧТО: выложить пост\nЗАЧЕМ: охват'), '<p class="note-text"><b class="fld">ЧТО:</b> выложить пост<br><b class="fld">ЗАЧЕМ:</b> охват</p>', 'строки абзаца — через <br>');
   assert.equal(N('[№5](https://example.com/)'), `<p class="note-text"><a href="https://example.com/"${ext}>№5</a></p>`, 'в подписи ссылки автоссылок нет: ссылка в ссылке не получается');

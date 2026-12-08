@@ -1,17 +1,19 @@
-// «Система» → «Команды» (/admin/system/commands/, этап 1 плана реорганизации 08.12.2026): у каждой команды реестра есть форма,
+// «Команда» → «Команды» (/admin/team/commands/, этап 1 плана реорганизации 08.12.2026): у каждой команды реестра есть форма,
 // собранная из её схемы входа, — без ручной вёрстки. Реестр (commands.mjs) уже даёт название, описание, право и JSON Schema входа;
 // из них строятся инструмент MCP и JSON на /admin/api/, форма — третье представление той же команды (правило 11 репозитория).
 // Что нарисовано продуманным экраном, помечено ui.page у команды (ссылка туда); ui.caller — команду зовут только агенты или машины;
 // ui.danger — необратимое: подтверждение и причина. Тест tests/commands-ui.test.mjs держит паритет: новая команда без интерфейса
 // не проходит сборку.
-import { esc, page } from "./html.mjs";
-import { pageHead, alertBox, empty, st, jsonLink } from "./components.mjs";
-import { PAGES } from "./nav.mjs";
-import { commandsUsage, mcpUsage } from "./usage.mjs";
-import { COMMANDS, command, run } from "./commands.mjs";
+import { esc, page, when } from "./html.mjs";
+import { pageHead, alertBox, empty, st, jsonLink, block } from "./components.mjs";
+import { PAGES, SUBPAGE_NAMES, href } from "./nav.mjs";
+import { commandsUsage, mcpUsage, usageBody } from "./usage.mjs";
+import { COMMANDS, command, run, cached } from "./commands.mjs";
+import { loadAccess, visible, whoOfRole } from "./access.mjs";
 import { readCommands } from "./admin-usage.mjs";
 
-export const LIST_HREF = "/admin/system/commands/";
+export const LIST_HREF = "/admin/team/commands/";
+const ACCESS_HREF = "/admin/team/commands/access/";
 export const commandHref = (name) => `${LIST_HREF}${encodeURIComponent(name)}/`;
 /** Журнал необратимых действий из «Команд»: KV ADMIN_KV, последние DANGER_KEEP записей (причина — обязательная). */
 export const DANGER_KEY = "commands:danger", DANGER_KEEP = 50;
@@ -19,8 +21,9 @@ export const SCOPE_WORDS = { read: "чтение", write: "запись", admin:
 const SCOPE_TONE = { read: "info", write: "warn", admin: "bad" };
 const CALLER_WORDS = { agent: "Эту команду вызывают только агенты — форма не нужна.", machine: "Эту команду вызывают только машины (NAS, Windows, хуки рутин) — форма не нужна." };
 const AREA_NAMES = new Set(["text", "body", "caption", "question", "note", "reason", "description", "basis", "brief"]);
-const pageName = (id) => PAGES.find((p) => p.id === id)?.name || id;
-const pageHref = (id) => PAGES.find((p) => p.id === id)?.href || "/admin/";
+// страница команды — пункт меню или страница внутри пункта (SUBPAGES): имя и адрес берём из карты разделов
+const pageName = (id) => PAGES.find((p) => p.id === id)?.name || SUBPAGE_NAMES[id] || id;
+const pageHref = (id) => href(id);
 
 // ---------- форма из схемы ----------
 
@@ -133,19 +136,21 @@ export function resultHtml(c, r) {
 
 const where = (c) => c.ui?.page ? `<a href="${esc(pageHref(c.ui.page))}">${esc(pageName(c.ui.page))}</a>` : c.ui?.caller ? `<span class="muted">${c.ui.caller === "agent" ? "только агенты" : "только машины"}</span>` : '<span class="muted">форма из схемы</span>';
 /** Список всех команд: поиск ?q=, права, где нарисована, вызовы за период по MCP · админка · JSON. */
-export function commandsList({ commands, q = "", usage = null, days = 30, danger = [] }) {
+/** access — Map «команда → сколько ролей может её вызвать» и total — сколько ролей всего (права — в строке команды, матрица — по
+ *  кнопке: шаг 8 плана упрощения); calls — готовая разметка блока «Вызовы MCP» (бывшее «Использование»). */
+export function commandsList({ commands, q = "", usage = null, days = 30, danger = [], access = null, total = 0, calls: callsHtml = "" }) {
   const needle = q.trim().toLowerCase();
   const list = commands.filter((c) => !needle || `${c.name} ${c.title} ${c.description}`.toLowerCase().includes(needle));
   const calls = new Map((usage?.rows || []).map((r) => [r.name, r]));
   const rows = list.map((c) => {
     const u = calls.get(c.name);
     const n = u ? `${u.mcp} · ${u.admin} · ${u.api}` : "—";
-    return `<tr><td class="wrap"><a href="${esc(commandHref(c.name))}"><code>${esc(c.name)}</code></a><br><span class="muted">${esc(c.title)}</span></td><td>${st(SCOPE_WORDS[c.scope], SCOPE_TONE[c.scope])}${c.ui?.danger ? ` ${st("необратимое", "bad")}` : ""}</td><td class="m-hide">${where(c)}</td><td class="num m-hide" title="MCP · админка · JSON за ${days} дн.">${n}</td></tr>`;
+    return `<tr><td class="wrap"><a href="${esc(commandHref(c.name))}"><code>${esc(c.name)}</code></a><br><span class="muted">${esc(c.title)}</span></td><td>${st(SCOPE_WORDS[c.scope], SCOPE_TONE[c.scope])}${c.ui?.danger ? ` ${st("необратимое", "bad")}` : ""}${access ? `<div class="muted">${c.scope === "admin" && !access.get(c.name) ? "ролям закрыта" : `ролей: ${access.get(c.name) || 0} из ${total}`}</div>` : ""}</td><td class="m-hide">${where(c)}</td><td class="num m-hide" title="MCP · админка · JSON за ${days} дн.">${n}</td></tr>`;
   }).join("");
-  const form = `<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, названию и описанию<input name="q" value="${esc(q)}" placeholder="telegram" type="search"></label><button type="submit">Найти</button></form></div>`;
-  const journal = danger.length ? `<details class="card"><summary>Необратимые действия отсюда (${danger.length})</summary><ul class="us-list">${danger.slice(0, 10).map((d) => `<li><code>${esc(d.name)}</code> ${d.ok ? st("выполнено", "ok") : st("не вышло", "bad")} <small class="muted">${esc(String(d.at).slice(0, 16).replace("T", " "))} UTC · причина: ${esc(d.reason)}</small></li>`).join("")}</ul></details>` : "";
-  const body = `${pageHead({ title: "Команды", lead: `Все команды реестра, ${commands.length}: то же, что умеет агент через MCP, — формой. Форму строит страница из схемы команды, поэтому новая команда появляется здесь сама.`, dev: `Реестр — <code>functions/_lib/commands.mjs</code> (правило 11); поле <code>ui</code> команды: <code>page</code> — где нарисована, <code>caller</code> — только агенты или машины, <code>danger</code> — необратимое. Паритет держит <code>tests/commands-ui.test.mjs</code>. ${jsonLink("usage")}.` })}${form}${rows ? `<div class="card scroll wide" tabindex="0" role="region" aria-label="Список команд"><table><tr><th>Команда</th><th>Право</th><th class="m-hide">Где в админке</th><th class="m-hide">Вызовов: MCP · админка · JSON</th></tr>${rows}</table></div>` : empty("Ничего не нашли", "Попробуйте другое слово.", [LIST_HREF, "Все команды"])}${journal}`;
-  return page("Команды", body, { current: LIST_HREF });
+  const form = `<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Фильтр: имя, название или описание команды<input name="q" value="${esc(q)}" placeholder="telegram" type="search"></label><button type="submit">Применить</button></form></div>`;
+  const journal = danger.length ? `<details class="card"><summary>Необратимые действия отсюда (${danger.length})</summary><ul class="us-list">${danger.slice(0, 10).map((d) => `<li><code>${esc(d.name)}</code> ${d.ok ? st("выполнено", "ok") : st("не вышло", "bad")} <small class="muted">${esc(when(d.at))} · причина: ${esc(d.reason)}</small></li>`).join("")}</ul></details>` : "";
+  const body = `${pageHead({ title: "Команды", lead: `Все команды реестра, ${commands.length}: то же, что умеет агент через MCP, — формой. В строке — кому команда доступна; изменить права — в матрице.`, actions: `<a class="btn ghost" href="${ACCESS_HREF}">Матрица прав</a>`, dev: `Реестр — <code>functions/_lib/commands.mjs</code> (правило 11); поле <code>ui</code> команды: <code>page</code> — где нарисована, <code>caller</code> — только агенты или машины, <code>danger</code> — необратимое. Паритет держит <code>tests/commands-ui.test.mjs</code>. ${jsonLink("usage")}.` })}${form}${rows ? `<div class="card scroll wide" tabindex="0" role="region" aria-label="Список команд"><table><tr><th>Команда</th><th>Право</th><th class="m-hide">Где в админке</th><th class="m-hide">Вызовов: MCP · админка · JSON</th></tr>${rows}</table></div>` : empty("Ничего не нашли", "Попробуйте другое слово.", [LIST_HREF, "Все команды"])}${journal}`;
+  return page("Команды", `${body}${callsHtml}`, { current: LIST_HREF });
 }
 
 /** Описание: первые предложения сразу (до ~240 знаков), остальное — в свёрнутом «Полное описание»: у команд оно на целый абзац. */
@@ -165,7 +170,7 @@ export function commandPage({ c, raw = {}, errors = {}, result = null, confirm =
   else if (confirm) main = `${alertBox("warn", confirm.question, "Это нельзя отменить. Укажите причину — она останется в журнале.")}<form method="post" action="${esc(commandHref(c.name))}" class="cmd-form"><input type="hidden" name="_form" value="1"><input type="hidden" name="confirmed" value="1">${confirm.raw.map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("")}<label class="fld" for="cf-reason"><span>Причина <b aria-hidden="true">*</b></span><input id="cf-reason" type="text" name="reason" required maxlength="300" autocomplete="off"></label><p class="act"><button type="submit" class="danger">Да, выполнить</button> <a class="btn ghost" href="${esc(commandHref(c.name))}">Отмена</a></p></form>`;
   else if (fields && formable(c)) main = formHtml(c, { raw, errors });
   else main = '<p class="muted">Схему входа этой команды форма не умеет: вызовите её через MCP или JSON.</p>';
-  const body = `${pageHead({ title: c.title, back: [LIST_HREF, "Все команды"], dev: `Команда <code>${esc(c.name)}</code> реестра; ${read ? `JSON — <a href="/admin/api/${esc(c.name)}">/admin/api/${esc(c.name)}</a>` : "запись — <code>POST /admin/system/commands/" + esc(c.name) + "</code> (только со своих страниц)"}.` })}${desc}<div class="card">${main}</div>${resultHtml(c, result)}`;
+  const body = `${pageHead({ title: c.title, back: [LIST_HREF, "Все команды"], dev: `Команда <code>${esc(c.name)}</code> реестра; ${read ? `JSON — <a href="/admin/api/${esc(c.name)}">/admin/api/${esc(c.name)}</a>` : "запись — <code>POST /admin/team/commands/" + esc(c.name) + "</code> (только со своих страниц)"}.` })}${desc}<div class="card">${main}</div>${resultHtml(c, result)}`;
   return page(c.title, body, { current: LIST_HREF, msg });
 }
 /** Нет такой команды. */
@@ -173,14 +178,22 @@ export const unknownCommand = (name) => page("Команды", `${pageHead({ tit
 
 // ---------- маршруты ----------
 
-/** GET /admin/system/commands/ и /admin/system/commands/<имя>/: список с вызовами за 30 дней или страница команды (чтение выполняется сразу). */
+/** GET /admin/team/commands/ и /admin/team/commands/<имя>/: список с вызовами за 30 дней или страница команды (чтение выполняется сразу). */
 export async function commandsGet({ ctx, url, name }) {
   if (!name) {
     const days = 30;
     const [calls, surfaces, danger] = await Promise.all([ctx.callGo(`/api/mcp-calls?days=${days}`).catch(() => null), readCommands(ctx.env, days).catch(() => null), readDanger(ctx.env)]);
     const mcp = calls?.ok && calls.data && !calls.data.error ? mcpUsage(calls.data, COMMANDS.map((c) => c.name)) : null;
     const usage = mcp || surfaces ? commandsUsage(mcp, surfaces, COMMANDS.map((c) => ({ name: c.name, scope: c.scope }))) : null;
-    return commandsList({ commands: COMMANDS, q: url.searchParams.get("q") || "", usage, days, danger });
+    // кому команда доступна — та же проверка, что у сервера MCP (access.mjs, visible); штат и правки прав — короткой копией
+    const [team, rules] = await Promise.all([cached("team", ctx, {}, { ttl: 60 }), loadAccess(ctx.env).catch(() => null)]);
+    const roles = team.ok ? (team.data.roles || []).filter((r) => r.kind !== "owner" && r.state !== "fired") : [];
+    const access = team.ok ? new Map() : null;
+    for (const r of roles) for (const c of visible(whoOfRole(r, rules))) access.set(c.name, (access.get(c.name) || 0) + 1);
+    // вызовы MCP (бывшее «Использование»): свёрнутый блок под списком, период — тот же, что у счётчика в строках
+    const us = url.searchParams.get("calls") === "1" ? await cached("usage", ctx, { days }, { ttl: 300 }) : null;
+    const callsBlock = block("calls", `Вызовы MCP за ${days} дн.`, us ? (us.ok ? usageBody({ d: us.data, roles: team.ok ? team.data.roles || [] : [], part: "mcp" }) : `<p class="msg">Вызовы не получены: ${esc(us.error)}</p>`) : `<p><a class="btn ghost" href="${LIST_HREF}?calls=1#calls">Показать вызовы</a> <span class="muted">какие инструменты вызывали роли и какие не вызывал никто</span></p>`, { open: !!us }).html;
+    return commandsList({ commands: COMMANDS, q: url.searchParams.get("q") || "", usage, days, danger, access, total: roles.length, calls: callsBlock });
   }
   const c = command(name);
   if (!c) return unknownCommand(name);
@@ -197,7 +210,7 @@ async function logDanger(env, entry) {
 }
 
 /**
- * POST /admin/system/commands/<имя>: команда с формы. Необратимая (ui.danger) сперва спрашивает словами команды (confirm) и причину,
+ * POST /admin/team/commands/<имя>: команда с формы. Необратимая (ui.danger) сперва спрашивает словами команды (confirm) и причину,
  * потом выполняется; причина идёт в журнал и — в поле note или reason команды, если оно есть и пусто.
  */
 export async function commandsPost({ ctx, form, name, now = Date.now() }) {

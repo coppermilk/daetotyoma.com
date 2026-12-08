@@ -19,6 +19,9 @@ export const fmtDur = (s) => {
 export const TZ = "Europe/Vienna";
 export const when = (iso, opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) =>
   iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—";
+// Один формат даты в админке: «08.12.2026» и «08.12.2026, 17:07», время по Вене. Свой формат на странице не заводить.
+export const DAY = { day: "2-digit", month: "2-digit", year: "numeric" };
+export const whenDay = (iso) => when(iso, DAY);
 export const plural = (k, one, few, many) => {
   const m10 = k % 10, m100 = k % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
@@ -28,7 +31,7 @@ export const countryName = (code) => {
   try { return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code; } catch { return code; }
 };
 
-// Разделы админки — карта functions/_lib/nav.mjs: шесть разделов, у страницы один раздел. Шапка (header), нижняя панель телефона
+// Разделы админки — карта functions/_lib/nav.mjs: пять разделов, у страницы один раздел. Шапка (header), нижняя панель телефона
 // (bottomNav) и подключение стилей (HEAD_ASSETS) одни на всё: функции рисуют их при запросе, страницы сборки
 // (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export { SECTIONS, sectionOf, pageOf, href, HOME } from "./nav.mjs";
@@ -51,7 +54,7 @@ export const HEAD_ASSETS = `${preloadFont}inter-cyrillic.woff2?v=${FONT_V}" cros
  *  цвета ступеней задаёт общий файл стилей из токенов. */
 const CHART_DEFS = '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-up" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-down" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-flat" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
 /** «+ Создать» в шапке: задача, ссылка, публикация — откуда угодно. */
-const CREATE = [["team.board", "?new=1#new", "Задача"], ["analytics.links", "#new", "Ссылка"], ["publish.queue", "#new", "Публикация"]];
+const CREATE = [["team.board", "?new=1#new", "Задача"], ["analytics.links", "#new", "Ссылка"], ["content.queue", "#new", "Публикация"]];
 const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");
 /** Шапка админки — одна липкая «стеклянная» строка: ссылка «к содержимому», логотип (ведёт на первый экран), шесть разделов со
  *  значками (data-i — значок рисует общий файл стилей), поиск (⌘K; без скриптов — обычная форма), «+ Создать» и меню профиля
@@ -66,7 +69,7 @@ export function header(current = HOME) {
   const me = `<details class="me"><summary class="btn ghost" data-i="user" aria-label="Профиль: на сайт, выйти"></summary><div class="menu"><a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form></div></details>`;
   return `<a class="skip" href="#main">К содержимому</a>${CHART_DEFS}<header class="top"><a class="brand" href="${HOME}">да это Тёма<span> · админка</span><i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="Поиск"></a>${create}${me}${subNav}</header>`;
 }
-/** Нижняя панель телефона (≤600px): «Сегодня», «Видео», «Публикации» и «Ещё» — остальные разделы со страницами, сайт и выход.
+/** Нижняя панель телефона (≤600px): «Сегодня», «Команда», «Контент» и «Ещё» — остальные разделы со страницами, сайт и выход.
  *  У пунктов значки (data-i), у текущего — неоновый индикатор; «Ещё» открывает лист с размытием. */
 export function bottomNav(current = HOME) {
   const { section, page } = sectionOf(current);
@@ -93,7 +96,7 @@ export function shell({ title, body, current = HOME, msg = "", head = "", wide =
 }
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
-  return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: HEADERS });
+  return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: opts.headers ? { ...HEADERS, ...opts.headers } : HEADERS });
 }
 /**
  * Форма со своей страницы? Fetch Metadata (Sec-Fetch-Site) — главный признак: same-origin или none (адрес набран руками).
@@ -109,7 +112,8 @@ export function foreignForm(request, url) {
   return `форма пришла с другого адреса (Origin: ${origin}, ожидался ${url.origin})`;
 }
 export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
-export const back = (section, msg) => redirect(`${section}?msg=${encodeURIComponent(msg)}`);
+// Адрес может нести якорь («…/queue/#list»): сообщение ставится перед ним, иначе сервер его не увидит, а якорь не сработает.
+export const back = (section, msg) => { const [path, hash] = String(section).split("#"); return redirect(`${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}${hash ? `#${hash}` : ""}`); };
 export const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
 
 // ---------- пароль ----------

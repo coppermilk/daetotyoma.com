@@ -1,12 +1,12 @@
-// «Аналитика» → «Конкуренты» (/admin/analytics/competitors/): карточки конкурентов — представление команды competitors реестра
+// «Аналитика» → «Конкуренты» (/admin/team/docs/competitors/): карточки конкурентов — представление команды competitors реестра
 // (commands.mjs, задача №437). Карточки пишет команда competitor_set; форма под списком (08.12.2026) строится из её схемы (commands-page.mjs) и
-// отправляется на «Система → Команды». Текст карточек — чужой, везде через esc().
+// отправляется на «Команда → Команды». Текст карточек — чужой, везде через esc().
 import { esc, page } from "./html.mjs";
 import { pageHead, jsonLink, empty, blockError, devNote } from "./components.mjs";
 import { command } from "./commands.mjs";
 import { formHtml } from "./commands-page.mjs";
 
-const current = "/admin/analytics/competitors/";
+const current = "/admin/team/docs/competitors/";
 const dateOf = (iso) => String(iso || "").slice(0, 10);
 /** Ссылка только на http(s): иначе просто текст, чтобы javascript: из чужой карточки не стал адресом. */
 const link = (v) => (/^https?:\/\//i.test(v) ? `<a href="${esc(v)}" rel="noopener noreferrer">${esc(v.replace(/^https?:\/\//i, "").replace(/\/$/, ""))}</a>` : esc(v));

@@ -1,60 +1,60 @@
-// Карта админки: шесть разделов, у каждой страницы ровно один раздел и один адрес (docs/ADMIN.md, «Разделы»).
-// Меню строится от задач Тёмы («что мне делать», «что опубликовать», «как идут дела», «что сделала команда», «что сломалось»),
-// а не от реестра команд: реестр остаётся агентам (functions/_lib/commands.mjs). Отсюда берут адреса шапка (html.mjs), поиск
-// (search.mjs), карта переезда со старых адресов (moved() ниже) и тест маршрутов (tests/admin-routes.test.mjs).
-// Новая страница = строка здесь + маршрут в роутере; ссылку на страницу админки в коде брать через href(id), не строкой.
-// Адреса — вида /admin/<раздел>/<страница>/ (этап 2 плана рефакторинга); прежние адреса отвечают редиректом — moved() ниже.
-// Адреса для машин (/admin/api/…, /admin/dashboard/N и /task/N, PUT /admin/versions/<проект>, вход) не переезжают: «Не ломать».
+// Карта админки: пять разделов и 14 страниц, у каждой страницы ровно один раздел и один адрес (docs/ADMIN.md, «Разделы»; план упрощения
+// админки 08.12.2026, шаг 8: было шесть разделов и 25 страниц). Три правила: одна сущность — одно место (всё про агентов — в «Команде»,
+// всё про сети — в «Подключениях»), разделы стоят в порядке частоты использования, диагностика для разработчика убрана с ежедневных
+// страниц. Меню строится от задач Тёмы, а не от реестра команд: реестр остаётся агентам (functions/_lib/commands.mjs). Отсюда берут
+// адреса шапка (html.mjs), поиск (search.mjs), карта переезда со старых адресов (moved() ниже) и тест маршрутов
+// (tests/admin-routes.test.mjs). Новая страница = строка здесь + маршрут в роутере; ссылку на страницу админки в коде брать через
+// href(id), не строкой. Адреса — вида /admin/<раздел>/<страница>/; прежние адреса отвечают редиректом — moved() ниже.
+// Адреса для машин (/admin/api/…, записи POST /admin/dashboard…, PUT /admin/versions/<проект>, вход) не переезжают: «Не ломать».
 
-/** Разделы и их страницы. id страницы — «раздел.страница»; was — прежние названия: только подсказки поиска, в меню их нет. */
+/** Разделы и их страницы. id страницы — «раздел.страница»; was — прежние названия и слитые сюда страницы: только подсказки поиска. */
 export const SECTIONS = [
   { id: "today", name: "Сегодня", pages: [
     { id: "today", name: "Сегодня", href: "/admin/today/", was: ["Обзор"] },
   ] },
-  { id: "video", name: "Видео", pages: [
-    { id: "video", name: "Видео", href: "/admin/video/", was: ["Ролики", "Скетчи"] },
+  { id: "team", name: "Команда", pages: [
+    { id: "team.board", name: "Доска", href: "/admin/team/board/", was: ["Архив", "Заявки", "Инструменты", "Задача"] },
+    { id: "team.staff", name: "Штат", href: "/admin/team/staff/" },
+    { id: "team.spend", name: "Расход", href: "/admin/team/spend/", was: ["Токены", "Активность", "Стоп запусков", "Табель", "Время", "Лимит", "Лимит Claude", "Отключить всех"] },
+    { id: "team.docs", name: "Документы", href: "/admin/team/docs/", was: ["Документация", "Правила", "Регламент", "Конкуренты", "Скиллы"] },
+    { id: "team.commands", name: "Команды", href: "/admin/team/commands/", was: ["Доступы", "Права", "API", "MCP", "Реестр", "Использование", "Вызовы"] },
   ] },
-  { id: "publish", name: "Публикации", pages: [
-    { id: "publish.queue", name: "Очередь", href: "/admin/publish/queue/", was: ["Автопостинг"] },
-    { id: "publish.telegram", name: "Telegram", href: "/admin/publish/telegram/", was: ["Посты"] },
-    { id: "publish.channel-edits", name: "Правки канала", href: "/admin/publish/channel-edits/", was: ["tgedit"] },
+  { id: "content", name: "Контент", pages: [
+    { id: "content.video", name: "Видео", href: "/admin/content/video/", was: ["Ролики", "Скетчи", "Telegram", "Посты"] },
+    { id: "content.queue", name: "Очередь", href: "/admin/content/queue/", was: ["Автопостинг", "Публикации"] },
   ] },
   { id: "analytics", name: "Аналитика", pages: [
-    { id: "analytics.growth", name: "Рост", href: "/admin/analytics/growth/" },
-    { id: "analytics.audience", name: "Аудитория", href: "/admin/analytics/audience/" },
+    { id: "analytics.growth", name: "Рост", href: "/admin/analytics/growth/", was: ["Аудитория"] },
     { id: "analytics.site", name: "Сайт", href: "/admin/analytics/site/" },
     { id: "analytics.links", name: "Ссылки", href: "/admin/analytics/links/" },
-    { id: "analytics.competitors", name: "Конкуренты", href: "/admin/analytics/competitors/" },
   ] },
-  { id: "team", name: "Команда", pages: [
-    { id: "team.board", name: "Доска", href: "/admin/team/board/", was: ["Архив", "Заявки", "Инструменты"] },
-    { id: "team.staff", name: "Штат", href: "/admin/team/staff/" },
-    { id: "team.activity", name: "Активность", href: "/admin/team/activity/", was: ["Табель", "Время"] },
-    { id: "team.access", name: "Доступы", href: "/admin/team/access/" },
-    { id: "team.limit", name: "Стоп запусков", href: "/admin/team/limit/", was: ["Лимит", "Отключить всех"] },
-    { id: "team.rules", name: "Правила", href: "/admin/team/rules/", was: ["Регламент"] },
-  ] },
-  { id: "system", name: "Система", pages: [
-    { id: "system.connections", name: "Подключения", href: "/admin/system/connections/" },
-    { id: "system.data", name: "Источники данных", href: "/admin/system/data/", was: ["Фиды"] },
-    { id: "system.log", name: "Журнал", href: "/admin/system/data/log/" },
-    { id: "system.versions", name: "Версии", href: "/admin/system/versions/" },
-    { id: "system.site-pages", name: "Страницы сайта", href: "/admin/system/site-pages/" },
-    { id: "system.commands", name: "Команды", href: "/admin/system/commands/", was: ["API", "MCP", "Реестр"] },
-    { id: "system.usage", name: "Использование", href: "/admin/system/usage/", was: ["Вызовы"] },
-    { id: "system.tokens", name: "Токены", href: "/admin/system/tokens/", was: ["Лимит Claude", "Расход"] },
-    { id: "system.docs", name: "Документация", href: "/admin/system/docs/" },
+  { id: "settings", name: "Настройки", pages: [
+    { id: "settings.connections", name: "Подключения", href: "/admin/settings/connections/", was: ["Источники данных", "Фиды", "Подхват с Диска", "Публикация в сети"] },
+    { id: "settings.status", name: "Состояние", href: "/admin/settings/status/", was: ["Версии", "Журнал", "Правки канала", "tgedit", "Система"] },
+    { id: "settings.site-pages", name: "Страницы сайта", href: "/admin/settings/site-pages/" },
   ] },
 ];
 
+/** Страницы внутри страниц меню — у них свой адрес, но не свой пункт: открываются кнопкой или ссылкой со страницы-хозяина. */
+export const SUBPAGES = {
+  "team.commands.access": "/admin/team/commands/access/", // матрица прав: «права показаны в строке команды, матрица открывается по кнопке»
+  "team.docs.start": "/admin/team/docs/start/", // что получает агент при запуске (бывш. «Правила»)
+  "team.docs.competitors": "/admin/team/docs/competitors/",
+  "content.video.posts": "/admin/content/video/posts/", // готовые посты канала по скетчам (бывш. «Telegram»)
+  "settings.connections.sources": "/admin/settings/connections/sources/", // цепочки «откуда берётся» (бывш. «Источники данных»)
+};
+
+/** Как страница внутри пункта называется в ссылках («У команды есть своя страница: …»). */
+export const SUBPAGE_NAMES = { "team.commands.access": "Матрица прав", "team.docs.start": "Что получает агент", "team.docs.competitors": "Конкуренты", "content.video.posts": "Посты канала", "settings.connections.sources": "Цепочки данных" };
+
 export const PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.id })));
 const BY_ID = new Map(PAGES.map((p) => [p.id, p]));
+for (const [id, to] of Object.entries(SUBPAGES)) BY_ID.set(id, { id, href: to, name: PAGES.find((p) => to.startsWith(p.href)).name, section: id.split(".")[0], sub: true });
 /** Первый экран: логотип и /admin/ ведут сюда. */
 export const HOME = SECTIONS[0].pages[0].href;
-/** Нижняя панель телефона: три раздела и «Ещё», в этом порядке. С 08.12.2026 — «Сегодня», «Команда», «Видео»: за 8 дней журнала с телефона
- *  «Команду» открыли 241 раз из 497 (48%), «Видео» — 26, «Публикации» — 9 (аудит админки); «Публикации» ушли в «Ещё». Состав пересматривается
- *  по журналу использования (этап 5 плана: после 30 дней сбора). */
-export const BAR = ["today", "team", "video"];
+/** Нижняя панель телефона: три раздела и «Ещё», в этом порядке — «Сегодня», «Команда», «Контент»: за 7 дней журнала «Команда» и
+ *  «Сегодня» дали 71% открытий (аудит 08.12.2026), с телефона идёт 28% открытий. Состав пересматривается по журналу использования. */
+export const BAR = ["today", "team", "content"];
 
 /** Адрес страницы по id; незнакомый id — ошибка сразу, а не битая ссылка на странице. */
 export function href(id) {
@@ -69,27 +69,46 @@ export function pageOf(current) {
   if (BY_ID.has(current)) return BY_ID.get(current);
   if (current === "search") return null; // страница вне разделов: в меню ничего не подсвечено
   const cur = norm(current);
-  if (cur.startsWith("/developers/")) return BY_ID.get("system.docs");
+  if (cur.startsWith("/developers/")) return BY_ID.get("team.docs");
+  // тред задачи и заметки живёт под доской; записи и форматы для машин — на прежнем /admin/dashboard…
+  if (cur.startsWith("/admin/dashboard/")) return BY_ID.get("team.board");
   return PAGES.filter((p) => cur.startsWith(p.href)).sort((a, b) => b.href.length - a.href.length)[0] || PAGES[0];
 }
-export const sectionOf = (current) => { const page = pageOf(current); return { section: page ? SECTIONS.find((s) => s.id === page.section) : null, page }; };
+export const sectionOf = (current) => { const found = pageOf(current), page = found?.sub ? PAGES.find((p) => found.href.startsWith(p.href)) : found; return { section: page ? SECTIONS.find((s) => s.id === page.section) : null, page }; };
 
 // ---------- переезд со старых адресов ----------
 
 /** Постоянный ли редирект со старых адресов. Пока переезд не принят — временный 302: браузеры запоминают 301 надолго, и откат стал
- *  бы невозможен. После приёмки этапа 2 контролёром — true (301), меняется одной строкой. */
+ *  бы невозможен. После приёмки шага 8 — true (301), меняется одной строкой. */
 export const MOVED_PERMANENT = false;
-/** Прежние адреса страниц → id страницы (хвост пути после /admin, без завершающего «/»). */
+/**
+ * Прежние адреса страниц → id страницы (хвост пути после /admin, без завершающего «/»). Два поколения адресов: до шести разделов
+ * (/admin/overview, /admin/feeds…) и шесть разделов 01.12.2026 (/admin/publish/…, /admin/system/…) — оба ведут в сегодняшние 14 страниц.
+ * Значение со «#» — якорь блока на объединённой странице; «?…» — её вид.
+ */
 export const MOVED_PAGES = {
-  "/overview": "today", "/autopost": "publish.queue", "/feeds/posts": "publish.telegram", "/tgedit": "publish.channel-edits",
-  "/analytics/videos": "video", "/analytics": "analytics.growth", "/rules": "team.rules",
-  "/feeds": "system.data", "/feeds/log": "system.log", "/feeds/connections": "system.connections",
-  "/versions": "system.versions", "/pages": "system.site-pages", "/docs": "system.docs",
+  // до шести разделов
+  "/overview": "today", "/autopost": "content.queue", "/feeds/posts": "content.video.posts", "/tgedit": "settings.status?log=edits#log",
+  "/analytics/videos": "content.video", "/analytics": "analytics.growth", "/rules": "team.docs.start",
+  "/feeds": "settings.connections.sources", "/feeds/log": "settings.status#log", "/feeds/connections": "settings.connections",
+  "/versions": "settings.status", "/pages": "settings.site-pages", "/docs": "team.docs",
+  // шесть разделов (01.12.2026) → пять (08.12.2026)
+  "/video": "content.video", "/publish/queue": "content.queue", "/publish/telegram": "content.video.posts", "/publish/channel-edits": "settings.status?log=edits#log",
+  "/analytics/audience": "analytics.growth#audience", "/analytics/competitors": "team.docs.competitors",
+  "/team/activity": "team.spend#activity", "/team/limit": "team.spend#limit", "/team/access": "team.commands.access", "/team/rules": "team.docs.start",
+  "/system/connections": "settings.connections", "/system/data": "settings.connections.sources", "/system/data/log": "settings.status#log",
+  "/system/versions": "settings.status", "/system/site-pages": "settings.site-pages", "/system/commands": "team.commands",
+  "/system/usage": "settings.status?dev=1#usage", "/system/tokens": "team.spend#tokens", "/system/docs": "team.docs",
 };
+/** Прежние адреса с хвостом: [образец пути после /admin, id страницы, как собрать хвост]. Скетч, документ, команда, история проекта. */
+const MOVED_TAILS = [
+  [/^\/video\/([A-Za-z0-9_-]{3,40})$/, "content.video", (m) => `${m[1]}/`],
+  [/^\/system\/docs\/([a-z0-9-]{1,60})$/, "team.docs", (m) => `${m[1]}/`],
+  [/^\/system\/commands\/([a-z0-9_]+)$/, "team.commands", (m) => `${m[1]}/`],
+  [/^\/(?:system\/)?versions\/([a-z0-9][a-z0-9._-]{0,39})$/, "settings.status", (m) => `${m[1]}/`], // GET — история проекта; PUT и POST — отчёт (не сюда)
+];
 /** Виды прежней страницы «Команда» (/admin/dashboard?view=…) → страница; архив и заявки остаются видами доски. */
-export const MOVED_VIEWS = { board: "team.board", archive: "team.board", tools: "team.board", staff: "team.staff", time: "team.activity", access: "team.access", usage: "system.usage", rules: "team.rules" };
-/** Вид страницы «Команды» по её адресу в карте: team.staff → staff. */
-export const VIEW_OF_PAGE = { "team.board": "board", "team.staff": "staff", "team.activity": "time", "team.access": "access", "system.usage": "usage" };
+export const MOVED_VIEWS = { board: "team.board", archive: "team.board", tools: "team.board", staff: "team.staff", time: "team.spend", access: "team.commands.access", usage: "team.commands", rules: "team.docs.start" };
 /** Адрес вида «Команды» с параметрами: viewHref("staff", { role: "ceo" }) → /admin/team/staff/?role=ceo. Архив и заявки — ?view=. */
 export function viewHref(view, params = {}) {
   const q = new URLSearchParams();
@@ -105,6 +124,16 @@ export function roleHref(id, params = {}) {
   const s = q.toString();
   return `${href("team.staff")}${encodeURIComponent(id)}/${s ? `?${s}` : ""}`;
 }
+/** Страница задачи — под доской (шаг 8: «задача переезжает с /admin/dashboard/task/ под /admin/team/board/»). */
+export const taskPage = (no) => `${href("team.board")}task/${Number(no)}`;
+/** Адрес из карты переезда: «id», «id#якорь» или «id?запрос#якорь» → адрес с запросом rest и якорем. */
+function target(spec, rest, tail = "") {
+  const [, id, query = "", hash = ""] = spec.match(/^([^?#]+)(?:\?([^#]*))?(#.*)?$/);
+  const q = new URLSearchParams(query);
+  for (const [k, v] of rest) if (!q.has(k)) q.append(k, v);
+  const s = q.toString();
+  return `${href(id)}${tail}${s ? `?${s}` : ""}${hash}`;
+}
 /**
  * Куда переехал прежний адрес страницы: sub — путь после /admin без завершающего «/», params — запрос. null — адрес не переезжал.
  * Только для GET страницы: записи (POST, PUT) и форматы для машин (.json, .txt, .md, Atom) роутер сюда не отдаёт. Запрос
@@ -112,16 +141,21 @@ export function roleHref(id, params = {}) {
  */
 export function moved(sub, params = new URLSearchParams()) {
   const rest = new URLSearchParams(params);
-  const tail = () => { const s = rest.toString(); return s ? `?${s}` : ""; };
   if (sub === "/dashboard") {
     const view = Object.hasOwn(MOVED_VIEWS, rest.get("view")) ? rest.get("view") : rest.get("archived") === "1" ? "archive" : "board";
     rest.delete("view"); rest.delete("archived");
+    const tail = () => { const s = rest.toString(); return s ? `?${s}` : ""; };
     if (view === "staff" && /^[a-z][a-z0-9_-]{1,31}$/.test(rest.get("role") || "")) { const id = rest.get("role"); rest.delete("role"); return `${roleHref(id)}${tail()}`; }
     if (view === "archive" || view === "tools") { const q = new URLSearchParams({ view }); for (const [k, v] of rest) q.append(k, v); return `${href("team.board")}?${q}`; }
+    // прежние виды, ставшие блоками: открыть блок, а не свёрнутую страницу
+    if (view === "usage") { rest.set("calls", "1"); return `${href("team.commands")}${tail()}#calls`; }
+    if (view === "time") return `${href("team.spend")}${tail()}#activity`;
     return `${href(MOVED_VIEWS[view])}${tail()}`;
   }
-  if (Object.hasOwn(MOVED_PAGES, sub)) return `${href(MOVED_PAGES[sub])}${tail()}`;
-  const project = sub.match(/^\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/); // история проекта: GET — страница, PUT и POST — отчёт (не сюда)
-  if (project) return `${href("system.versions")}${project[1]}/${tail()}`;
+  // задача в браузере: /admin/dashboard/task/N → под доску (тред заметки без номера задачи остаётся на /admin/dashboard/N)
+  const task = sub.match(/^\/dashboard\/task\/(\d{1,9})$/);
+  if (task) { const s = rest.toString(); return `${taskPage(task[1])}${s ? `?${s}` : ""}`; }
+  if (Object.hasOwn(MOVED_PAGES, sub)) return target(MOVED_PAGES[sub], rest);
+  for (const [re, id, tail] of MOVED_TAILS) { const m = sub.match(re); if (m) return target(id, rest, tail(m)); }
   return null;
 }

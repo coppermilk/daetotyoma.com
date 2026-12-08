@@ -38,7 +38,7 @@ test('оценка: откат — failed, молчание дольше heartbe
   assert.equal(assess(nas, old, null, NOW).state, 'stale');
   const fresh = { ...old, reported_at: '2026-11-23T03:00:00Z', last_deploy: { event: 'deploy', ok: true, commit: '2209f14', reported_at: '2026-11-22T09:44:00Z' } };
   assert.equal(assess(nas, fresh, null, NOW).state, 'ok');
-  assert.equal(assess(nas, null, null, NOW).state, 'unknown');
+  assert.equal(assess(nas, null, null, NOW).state, 'unset');
 });
 
 test('оценка: живой опрос — ok, расхождение с отчётом — mismatch, нет ответа — unknown', () => {

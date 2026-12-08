@@ -7,6 +7,7 @@ import { handleAutopost, parseSettings, withDefaults, readQueue, readSettings, p
 import { planSlots, DEFAULT_SCHEDULE } from '../shared/slots.mjs';
 import { NETWORK, PUBLISH_IDS } from '../shared/networks.mjs';
 import { queueView, publications } from '../functions/_lib/publish.mjs';
+import { connectionsBody } from '../functions/_lib/connections.mjs';
 import { SOCIAL_URL } from '../shared/site.mjs';
 
 const NOW = Date.parse('2026-12-03T16:00:30Z'); // четверг, 17:00 по Вене — начало слота
@@ -394,7 +395,7 @@ test('настройки и очередь воркера: publish включа�
   assert.equal(ctx.r2.size, 2, 'файл публикуемого ролика на месте');
 });
 
-test('админка: ссылки на посты и ход по сетям, блок «Публикация в сети» с доступами, галочка включения; всё экранировано', () => {
+test('админка: ссылки на посты и ход по сетям — в «Очереди»; права публикации по сетям и галочка включения — в «Подключениях»; всё экранировано', () => {
   const posts = { youtube: { status: 'published', url: 'https://www.youtube.com/shorts/YT123' }, facebook: { status: 'error', error: 'Ролик длиннее 90 секунд <b>' }, x: { status: 'skipped', error: 'публикация в эту сеть ещё не построена' }, instagram: { status: 'published', url: 'javascript:alert(1)' } };
   const items = [
     { id: 'e1', status: 'error', name: 'long.mp4', at: AT, networks: ['youtube', 'instagram', 'facebook', 'x'], error: 'Facebook: Ролик длиннее 90 секунд', posts },
@@ -409,19 +410,41 @@ test('админка: ссылки на посты и ход по сетям, б
   assert.ok(!rows[1].actions && !rows[2].actions, 'идущую и вышедшую публикацию снять нельзя');
   assert.deepEqual(rows[0].actions, [['cancel', 'e1']], 'часть сетей вышла — «Повторить» нет: ролик ушёл бы туда второй раз');
   const q = { storage: true, publishing: true, picker: { configured: true }, items, schedule: { days: [1, 4], from: '17:00', to: '19:00', tz: 'Europe/Vienna' }, drive: { folder_id: null, networks: [], access: null, last: null }, publish: { enabled: true, networks: ['youtube', 'instagram', 'facebook'], access: { youtube: true, instagram: false, facebook: null } } };
-  const conn = { rows: [{ id: 'youtube', login_url: 'https://social.example/login/youtube' }, { id: 'instagram', login_url: 'https://social.example/login/instagram' }] };
+  const conn = { rows: [
+    { id: 'youtube', name: 'YouTube', state: 'ok', login: true, login_url: 'https://social.example/login/youtube' },
+    { id: 'instagram', name: 'Instagram', state: 'off', login: true, login_url: 'https://social.example/login/instagram' },
+    { id: 'pinterest', name: 'Pinterest', state: 'ok', login: true, login_url: 'https://social.example/login/pinterest' },
+    { id: 'telegram', name: 'Telegram', state: 'ok' },
+    { id: 'facebook', name: 'Facebook', state: 'ok' },
+    { id: 'threads', name: 'Threads', state: 'planned' },
+  ] };
   const html = queueView({ q, connections: conn, now: NOW });
   assert.ok(html.includes('href="https://www.youtube.com/shorts/YT123" target="_blank" rel="noopener">YouTube') && !html.includes('javascript:'));
-  const block = html.split('id="h-publish"')[1].split('</section>')[0];
-  assert.ok(block.includes('Включена') && block.includes('доступ есть') && block.includes('нет права публикации') && block.includes('доступ не проверен'));
-  assert.ok(block.includes('href="https://social.example/login/instagram"') && !block.includes('login/youtube'), 'кнопка входа — только там, где права нет');
-  assert.ok(block.includes('Ещё не построено: TikTok, Pinterest, Threads, X, Snapchat'));
-  assert.ok(html.includes('name="publish" value="1" checked') && !html.includes('Публикация роликов в сети выключена'));
-  const off = queueView({ q: { ...q, publishing: false, publish: { ...q.publish, enabled: false, access: { youtube: false } } }, connections: conn, now: NOW });
-  assert.ok(off.includes('Публикация роликов в сети выключена') && off.includes('name="publish" value="1">') && off.includes('href="https://social.example/login/youtube?upload=1"'));
-  assert.ok(!queueView({ q: { storage: true, publishing: false, picker: { configured: true }, items: [] }, now: NOW }).includes('id="h-publish"'), 'старый воркер без поля publish — блока нет');
-  const th = queueView({ q: { ...q, publish: { enabled: true, networks: ['youtube', 'threads'], access: { youtube: true, threads: false } } }, connections: conn, now: NOW }).split('id="h-publish"')[1].split('</section>')[0];
-  assert.ok(th.includes(`href="${SOCIAL_URL}/login/threads"`) && !th.includes('Threads, X'), 'у Threads свой вход: кнопка ведёт на него');
+  // «Очередь» больше не показывает блок «Публикация в сети»: право публикации — столбец «Публикация» в строке сети на «Подключениях»
+  assert.ok(!html.includes('id="h-publish"') && !html.includes('id="publish"') && !html.includes('name="publish" value="1"') && !html.includes('Публикация роликов в сети выключена'), 'на «Очереди» ни блока прав, ни галочки включения');
+  const page = connectionsBody({ c: conn, q });
+  const cell = (id) => page.split(`<tr id="net-${id}">`)[1].split('</tr>')[0].split('<td>')[2].split('</td>')[0]; // столбец «Публикация» (виден и на телефоне)
+  assert.ok(page.includes('<th>Публикация</th>'));
+  assert.equal(cell('youtube'), '<span class="st ok">право есть</span>', 'право есть — кнопки входа нет');
+  assert.equal(cell('instagram'), '<span class="st warn">права публикации нет</span><div class="conn-act"><a class="btn ghost" href="https://social.example/login/instagram">Дать право публикации</a></div>');
+  assert.equal(cell('facebook'), '<span class="st off">не проверено</span><div class="conn-act"><a class="btn ghost" href="https://social.example/login/instagram">Дать право публикации</a></div>', 'Facebook входит общим входом Meta');
+  for (const id of ['pinterest', 'telegram', 'threads']) assert.equal(cell(id), '<span class="muted">сервис не публикует</span>', `${id}: сети нет в списке сервиса — кнопки нет`);
+  assert.equal(page.split('Дать право публикации</a>').length - 1, 2, 'кнопка — только там, где права нет');
+  assert.ok(!page.includes('Дать доступ'), 'один словарь: «право публикации», а не «доступ»');
+  // вход — отдельное слово: «Войти» — входа не было, «Войти заново» — обновить вход
+  assert.ok(page.includes('<a class="btn ghost" href="https://social.example/login/youtube">Войти заново</a>') && page.includes('<a class="btn" href="https://social.example/login/instagram">Войти</a>') && !page.includes('>Подключить</a>'));
+  assert.ok(page.includes('<p class="muted">Публикация роликов в сети включена: ролик выходит в начале своего слота, проверка — раз в час; не вышло — повтор через час, до трёх попыток. Подпись — как у ролика в очереди, видео — без изменений.') && page.includes('name="publish" value="1" checked'), 'включена — сказано; галочка — в настройках подхвата с Диска');
+  const off = connectionsBody({ c: conn, q: { ...q, publishing: false, publish: { ...q.publish, enabled: false, access: { youtube: false } } } });
+  assert.ok(off.includes('<p class="muted">Публикация роликов в сети выключена: ролики копятся в очереди; включается галочкой в настройках подхвата ниже. Подпись — как у ролика в очереди, видео — без изменений.') && off.includes('name="publish" value="1">') && off.includes('<a class="btn ghost" href="https://social.example/login/youtube?upload=1">Дать право публикации</a>'), 'YouTube — вход с правом загрузки');
+  const offQueue = queueView({ q: { ...q, publishing: false, publish: { ...q.publish, enabled: false, access: { youtube: false } } }, connections: conn, now: NOW });
+  assert.ok(offQueue.includes('Публикация роликов в сети выключена') && offQueue.includes('Включается галочкой в настройках подхвата с Диска — <a href="/admin/settings/connections/#drive">Подключения</a>; там же видно, у каких сетей есть право публикации.') && !offQueue.includes('name="publish" value="1"'), '«Очередь» говорит, что выключено и где включить');
+  const old = connectionsBody({ c: conn, q: { storage: true, publishing: false, picker: { configured: true }, items: [] } });
+  assert.ok(!old.includes('Публикация роликов в сети') && !old.includes('Дать право публикации') && old.split('<span class="muted">очередь не ответила</span>').length - 1 === conn.rows.length, 'старый воркер без поля publish — прав не знаем: так и сказано в каждой строке');
+  const th = connectionsBody({ c: conn, q: { ...q, publish: { enabled: true, networks: ['youtube', 'threads', 'pinterest'], access: { youtube: true, threads: false, pinterest: false } } } });
+  const thCell = th.split('<tr id="net-threads">')[1].split('</tr>')[0], pinCell = th.split('<tr id="net-pinterest">')[1].split('</tr>')[0];
+  assert.ok(thCell.includes(`<a class="btn ghost" href="${SOCIAL_URL}/login/threads">Дать право публикации</a>`), 'у Threads свой вход: кнопка ведёт на него');
+  assert.ok(pinCell.includes('<a class="btn ghost" href="https://social.example/login/pinterest?publish=1">Дать право публикации</a>'), 'Pinterest — вход с правом записи');
+  assert.ok(!/\son[a-z]+="/.test(page) && !/<script/.test(page), 'в теле «Подключений» скриптов и обработчиков нет');
   assert.ok(!/\son[a-z]+="/.test(html), 'обработчиков в атрибутах нет');
 });
 

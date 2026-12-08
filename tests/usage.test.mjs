@@ -1,15 +1,22 @@
-// «Команда» → «Табель» → «Вызовы» (№342, слова Тёмы в №269 п.6): вызовы инструментов MCP, страницы и кнопки без нажатий, функции без
-// вызовов — команда usage реестра и страница ?view=usage — два её представления; поиск мёртвого кода — scripts/deadcode.mjs.
+// Бывшее «Использование» (№342, слова Тёмы в №269 п.6): вызовы инструментов MCP, страницы и кнопки без нажатий, функции без
+// вызовов — команда usage реестра; своей страницы больше нет (шаг 8 плана 08.12.2026): вызовы MCP — блок «Команд» (?calls=1, #calls),
+// счётчики админки, сайта и кода — «Состояние» (?dev=1, #usage). Поиск мёртвого кода — scripts/deadcode.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deadExports, deadcodeReport } from '../scripts/deadcode.mjs';
 import { mcpUsage, siteUsage, usageBody } from '../functions/_lib/usage.mjs';
 import { ADMIN_CSS } from './setup/admin-css.mjs';
 import { COMMANDS, context, run } from '../functions/_lib/commands.mjs';
-import { headBar } from '../functions/_lib/kanban.mjs';
-import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
 const f = (file, text) => ({ file, text });
+/** Страница админки через роутер, как её просит браузер под паролем (воркеры — подставной fetch теста). */
+const ADMIN_PASSWORD = 'p'.repeat(24), ADMIN_STORE = new Map();
+const ADMIN_KV = { get: async (k, type) => (ADMIN_STORE.has(k) ? (type === 'json' ? JSON.parse(ADMIN_STORE.get(k)) : ADMIN_STORE.get(k)) : null), put: async (k, v) => { ADMIN_STORE.set(k, v); } };
+async function hitAdmin(path, env = {}) {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const headers = { accept: 'text/html', 'sec-fetch-site': 'same-origin', authorization: `Basic ${Buffer.from(`tema:${ADMIN_PASSWORD}`).toString('base64')}` };
+  return onRequest({ request: new Request(`https://daetotyoma.com${path}`, { headers }), env: { GO_URL: 'https://go.test', SOCIAL_URL: 'https://social.test', ADMIN_KV, ...env, DASHBOARD_PASSWORD: ADMIN_PASSWORD } });
+}
 
 test('мёртвый код: экспорт без упоминаний в других файлах и без вызова в своём — кандидат; тесты только отмечаются', () => {
   const files = [
@@ -66,12 +73,19 @@ const DATA = {
 
 test('страница: итоги, инструменты с ролями по имени, страницы, кнопки, код; текст экранирован; без скриптов; на телефоне — карточки', () => {
   const html = usageBody({ d: DATA, roles: [{ id: 'site-lead', name: 'Тимлид сайта' }] });
-  assert.ok(html.includes('1 из 2') && /<span class="us-a"><a class="tc" data-role="[a-z-]+" href="\/admin\/team\/staff\/[a-z-]+\/"[^>]*>[^]*?<span class="tc-n">Тимлид сайта<\/span><\/a><b>3<\/b><\/span>/.test(html) && html.includes('ошибок 1') && html.includes('01.12 10:05'));
+  assert.ok(html.includes('1 из 2') && /<span class="us-a"><a class="tc" data-role="[a-z-]+" href="\/admin\/team\/staff\/[a-z-]+\/"[^>]*>[^]*?<span class="tc-n">Тимлид сайта<\/span><\/a><b>3<\/b><\/span>/.test(html) && html.includes('ошибок 1') && html.includes('01.12.2026, 11:05'));
   assert.ok(/class="us-zero"><code>board<\/code>/.test(html) && !html.includes('<td><code>board</code>'), 'инструменты без вызовов — одной строкой под таблицей, не строками с нулём');
   assert.ok(html.includes('daetotyoma.com/events') && html.includes('wouldCycle') && html.includes('только в тестах (1)'));
   assert.ok(!html.includes('<b>x</b>') && html.includes('&lt;b&gt;x&lt;/b&gt;'), 'подпись кнопки — чужой текст, только экранированным');
   assert.ok(!/<script|\son[a-z]+=/i.test(html), 'без скриптов и обработчиков');
-  assert.ok(html.includes('href="/admin/system/usage/?days=30"'), 'период — ссылками');
+  assert.ok(html.includes('Кто из ролей что вызывал — в <a href="/admin/team/spend/#activity">«Расходе»</a>.') && !/href="\/admin\/(system|team\/activity)\//.test(html), 'ссылки — на сегодняшние адреса: «Активность» — блок «Расхода»');
+  // своей страницы у «Использования» нет: «Команды» берут часть mcp, «Состояние» — часть dev; период задаёт страница-хозяин (nav: false)
+  const mcp = usageBody({ d: DATA, roles: [{ id: 'site-lead', name: 'Тимлид сайта' }], part: 'mcp', nav: false });
+  assert.ok(mcp.includes('1 из 2') && mcp.includes('<span class="tc-n">Тимлид сайта</span></a><b>3</b>') && /class="us-zero"><code>board<\/code>/.test(mcp), 'часть mcp — итоги и инструменты с ролями');
+  assert.ok(!mcp.includes('daetotyoma.com/events') && !mcp.includes('wouldCycle') && !mcp.includes('tl-intro') && !mcp.includes('us-days'), 'часть mcp — без сайта, кода, подводки и своего периода');
+  const dev = usageBody({ d: DATA, part: 'dev', nav: false });
+  assert.ok(dev.includes('daetotyoma.com/events') && dev.includes('&lt;b&gt;x&lt;/b&gt;') && dev.includes('wouldCycle') && dev.includes('только в тестах (1)'), 'часть dev — страницы, кнопки, код');
+  assert.ok(!dev.includes('Инструменты MCP за') && !dev.includes('tl-kpis') && !dev.includes('us-days') && !dev.includes('<b>x</b>'), 'часть dev — без таблицы MCP, итогов и своего периода');
   assert.ok(usageBody({ d: { ...DATA, site: null, site_error: 'нет маячка', code: null } }).includes('нет маячка'));
   assert.ok(usageBody({ d: null, error: 'Вызовы не получены: нет' }).includes('Вызовы не получены'));
   assert.ok(/\.us-[^{]*\{[^}]*overflow-wrap:anywhere/.test(ADMIN_CSS), 'длинные адреса переносятся: без прокрутки вбок на 390px');
@@ -90,7 +104,7 @@ const ENV = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test', ASSETS: { fetc
 
 test('команда usage: в реестре (чтение); вызовы за период, 30 дней и всё время маячка, код из сборки', async () => {
   const c = COMMANDS.find((x) => x.name === 'usage');
-  assert.ok(c && c.scope === 'read' && c.description.includes('«Использование»'));
+  assert.ok(c && c.scope === 'read' && c.description.includes('блок «Вызовы MCP»') && c.description.includes('«Состояние»'));
   const real = globalThis.fetch, asked = [];
   globalThis.fetch = GO_ROUTES(asked);
   try {
@@ -109,25 +123,32 @@ test('команда usage: в реестре (чтение); вызовы за 
   } finally { globalThis.fetch = real; }
 });
 
-test('«Табель» → «Вызовы»: вкладка и страница ?view=usage из команды usage', async () => {
-  const h = headBar('/admin/dashboard', 'usage');
-  assert.ok(h.includes('<h1>Использование</h1>') && !h.includes('Архив'), '«Использование» — страница «Системы», вкладок доски на ней нет');
-  const real = globalThis.fetch;
+test('бывшее «Использование»: вызовы MCP — блок «Команд» (?calls=1, #calls), счётчики админки, сайта и кода — «Состояние» (?dev=1, #usage); прежний адрес переезжает', async () => {
+  const real = globalThis.fetch, hit = (path) => hitAdmin(path, { ASSETS: ENV.ASSETS });
   globalThis.fetch = GO_ROUTES([]);
   try {
-    const url = new URL('https://daetotyoma.com/admin/system/usage/?days=7');
-    const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' });
+    const was = await hit('/admin/system/usage/');
+    assert.deepEqual([was.status, was.headers.get('location')], [302, '/admin/settings/status/?dev=1#usage'], 'страницы «Использование» нет: прежний адрес — на блок «Состояния»');
+    const closed = await (await hit('/admin/team/commands/')).text();
+    assert.ok(closed.includes('<details class="blk" id="calls"><summary><h2>Вызовы MCP за 30 дн.</h2></summary>') && closed.includes('<a class="btn ghost" href="/admin/team/commands/?calls=1#calls">Показать вызовы</a>') && !closed.includes('Инструменты MCP за'), 'без ?calls=1 блок свёрнут, счётчик по ролям не рисуется');
+    const res = await hit('/admin/team/commands/?calls=1');
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes('<title>Использование — админка daetotyoma.com</title>') && /<span class="tc-n">Директор<\/span><\/a><b>2<\/b>/.test(html) && html.includes('daetotyoma.com/old'));
+    assert.ok(html.includes('<title>Команды — админка daetotyoma.com</title>') && html.includes('<details class="blk" id="calls" open><summary><h2>Вызовы MCP за 30 дн.</h2></summary>') && html.includes(`<b>1 из ${COMMANDS.length}</b>`) && /<span class="tc-n">Директор<\/span><\/a><b>2<\/b>/.test(html));
+    assert.ok(!html.includes('daetotyoma.com/old') && !html.includes('us-days'), 'на «Командах» — только вызовы: страниц сайта и своего переключателя периода нет');
+    const quiet = await (await hit('/admin/settings/status/')).text();
+    assert.ok(quiet.includes('<title>Состояние — админка daetotyoma.com</title>') && quiet.includes('<p id="usage"><a href="/admin/settings/status/?dev=1#usage">Показать счётчики админки и кода</a>') && !quiet.includes('daetotyoma.com/old'), 'счётчики для разработчика — по ссылке');
+    const dev = await (await hit('/admin/settings/status/?dev=1')).text();
+    assert.ok(dev.includes('<details class="dev" open>') && dev.includes('<div id="usage">') && dev.includes('<code>daetotyoma.com/old</code> <small class="muted">за всё время 4</small>') && dev.includes('<code>dead</code>') && !dev.includes('Инструменты MCP за'), 'страницы без просмотров и код — в «Состоянии», таблицы MCP там нет');
     globalThis.fetch = async () => new Response('x', { status: 503 });
-    const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' })).text();
-    assert.ok(down.includes('Вызовы не получены'), 'воркер не ответил — сказано на самой странице');
+    const down = await (await hit('/admin/team/commands/?calls=1')).text();
+    assert.ok(down.includes('<details class="blk" id="calls" open>') && down.includes('Вызовы не получены'), 'воркер не ответил — сказано в самом блоке');
+    assert.ok((await (await hit('/admin/settings/status/?dev=1')).text()).includes('<div id="usage"><p class="msg">Счётчики не получены'), 'и в «Состоянии» — тоже');
   } finally { globalThis.fetch = real; }
 });
 
 test('вызовы по ролям (для «Активности»): кто сколько и чем чаще всего; команда usage умеет «сегодня» и часть «только MCP»', async () => {
-  const { callsByRole, CALL_DAYS, USAGE_DAYS } = await import('../functions/_lib/usage.mjs');
+  const { callsByRole, CALL_DAYS } = await import('../functions/_lib/usage.mjs');
   const mcp = { tools: [
     { tool: 'board', n: 9, actors: [{ actor: 'lead', n: 6 }, { actor: 'ceo', n: 3 }] },
     { tool: 'start', n: 4, actors: [{ actor: 'ceo', n: 4 }] },
@@ -137,7 +158,7 @@ test('вызовы по ролям (для «Активности»): кто с�
     { actor: 'lead', n: 8, tools: [{ tool: 'board', n: 6 }, { tool: 'memo', n: 2 }] },
     { actor: 'ceo', n: 7, tools: [{ tool: 'start', n: 4 }, { tool: 'board', n: 3 }] }], 'самые активные сверху; нулевых нет');
   assert.deepEqual(callsByRole(null), []);
-  assert.deepEqual([CALL_DAYS, USAGE_DAYS], [[1, 7, 30, 90], [7, 30, 90]], '«сегодня» — только для «Активности»; у «Использования» переключатель прежний');
+  assert.deepEqual(CALL_DAYS, [1, 7, 30, 90], '«сегодня» — для «Активности»; своего переключателя периода у блока вызовов нет');
   const { COMMANDS } = await import('../functions/_lib/commands.mjs');
   const cmd = COMMANDS.find((c) => c.name === 'usage');
   assert.deepEqual(cmd.input.properties.days.enum, [1, 7, 30, 90]);

@@ -1,4 +1,4 @@
-// «Команда» → «Доступы»: кто из ролей какой инструмент MCP может вызвать и переключатели этого права (просьба Тёмы 29.11.2026,
+// «Команда» → «Команды» → «Матрица прав» (бывш. «Доступы»): кто из ролей какой инструмент MCP может вызвать и переключатели этого права (просьба Тёмы 29.11.2026,
 // задача №272; переключатели — этап 6в плана рефакторинга админки, решение 01.12.2026). Таблица не держит своего списка прав: она
 // спрашивает ту же функцию visible(), которой сервер MCP (mcp-server.mjs) отбирает инструменты в tools/list и отказывает в
 // tools/call. Право складывается из трёх слоёв: реестр COMMANDS (чтение — все, запись — кроме ролей на паузе, scope admin — только
@@ -11,7 +11,7 @@ import { OWNER, rightOf } from "./mcp-tokens.mjs";
 import { RIGHTS, hired, isFull } from "../../shared/org.mjs";
 import { ACCESS_KINDS, KIND_WORDS, cleanRules, allows, kindAllows, isException, applyChanges, needReason, appendLog } from "../../shared/access.mjs";
 import { decide, ACTIONS } from "../../shared/grants.mjs";
-import { esc, href } from "./html.mjs";
+import { esc, href, when } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
 import { look, av, chip } from "./tchip.mjs";
 
@@ -158,7 +158,7 @@ export async function undoAccess({ env, id, roles = [], by = "Тёма", now = n
 // ---------- разметка ----------
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many; };
-const dm = (iso) => new Date(iso).toLocaleString("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+const dm = when; // один формат даты: html.mjs
 const nameOf = (m, ch) => (ch.level === "kind" ? KIND_WORDS[ch.id] || ch.id : m.cols.find((r) => r.id === ch.id)?.name || ch.id);
 const SCOPE_WORD = { read: "чтение", write: "запись", admin: "только Тёма" };
 
@@ -169,7 +169,7 @@ function deptSpans(cols) {
   return out;
 }
 
-const pageUrl = ({ open = [], col = "" } = {}) => { const q = new URLSearchParams(); if (open.length) q.set("open", open.join(",")); if (col) q.set("col", col); const s = q.toString(); return `${href("team.access")}${s ? `?${s}` : ""}`; };
+const pageUrl = ({ open = [], col = "" } = {}) => { const q = new URLSearchParams(); if (open.length) q.set("open", open.join(",")); if (col) q.set("col", col); const s = q.toString(); return `${href("team.commands.access")}${s ? `?${s}` : ""}`; };
 
 /** Клетка-переключатель: флажок с подписью «роль · команда» (состояние читается из самого флажка: отмечен — разрешено). */
 const box = (key, on, label, extra = "") => `<input type="checkbox" name="c" value="${esc(key)}"${on ? " checked" : ""} aria-label="${esc(label)}"${extra}>`;
@@ -192,15 +192,15 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   const intro = `<p class="muted ac-intro">Что каждая роль может вызвать через MCP — ровно то, что решит сервер. Флажок включает или выключает команду: у вида ролей — сразу для всех его ролей, у роли — как исключение (отмечено точкой). Команды Тёмы под замком; запись у роли на паузе закрыта до снятия паузы${paused.length ? ` (сейчас: ${paused.map((c) => esc(c.name)).join(", ")})` : ""}.</p>`;
   // выбор колонки: на большом экране — список, на телефоне — чипы ролей (матрица там не помещается)
   const opt = (v, label) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(label)}</option>`;
-  const picker = `<form method="get" action="${href("team.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>Показать</span><select name="col" data-ac-pick><option value="">все роли</option><optgroup label="Виды ролей">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="Роли">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">Показать</button></form>`;
-  const find = `<label class="fld ac-find"><span>Найти команду</span><input type="search" data-ac-find placeholder="board_post, ссылка…" autocomplete="off" spellcheck="false"></label>`;
+  const picker = `<form method="get" action="${href("team.commands.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>Показать</span><select name="col" data-ac-pick><option value="">все роли</option><optgroup label="Виды ролей">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="Роли">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">Показать</button></form>`;
+  const find = `<label class="fld ac-find"><span>Фильтр команд</span><input type="search" data-ac-find placeholder="board_post, ссылка…" autocomplete="off" spellcheck="false"></label>`;
   const chips = sel ? "" : `<nav class="ac-roles m-only" aria-label="Выбрать роль"><p class="muted">На телефоне права показаны по одной роли. Выбери, чьи открыть:</p><div>${agents.map((r) => chip(look(r), r.name, { tag: "a", attrs: ` href="${pageUrl({ open, col: `r:${r.id}` })}"` })).join("")}</div><p class="muted">Виды ролей:</p><div>${m.kinds.map((k) => `<a class="chip" href="${pageUrl({ open, col: `k:${k.id}` })}">${esc(k.label)} · ${k.n}</a>`).join("")}</div></nav>`;
 
   // шапка: отделы, имена (аватар и имя), сколько может
   const depts = sel ? "" : `<tr class="ac-dept"><th class="ac-tool"></th>${kinds.length ? `<th colspan="${kinds.length}">виды ролей</th>` : ""}${deptSpans(cols.map((x) => x.c)).map(([name, n]) => `<th colspan="${n}">${esc(name)}</th>`).join("")}</tr>`;
   const kindHead = (k) => `<th scope="col" class="ac-kind" title="${esc(`вид ролей: ${k.label} — ${k.n} ${plural(k.n, "роль", "роли", "ролей")}; флажок действует на все сразу`)}"><span class="ac-vn">${esc(k.label)}</span></th>`;
   const roleHead = (c, j) => {
-    const title = `${c.name}${c.kind !== "owner" ? ` · ${KIND_WORDS[c.kind] || c.kind}` : ""}${c.state === "paused" ? " · на паузе" : ""}${c.has_token === false && c.kind !== "owner" ? " · токена нет" : ""} · может ${m.counts[j]} из ${m.tools}`;
+    const title = `${c.name}${c.kind !== "owner" ? ` · ${KIND_WORDS[c.kind] || c.kind}` : ""}${c.state === "paused" ? " · на паузе" : ""}${c.has_token === false && c.kind !== "owner" ? " · ключа роли нет" : ""} · может ${m.counts[j]} из ${m.tools}`;
     const inner = `${av(look(c), "xs")}<span class="ac-vn">${esc(c.name)}</span>`;
     return `<th scope="col" title="${esc(title)}"${c.state === "paused" ? ' class="ac-paused"' : ""}>${c.kind === "owner" ? `<span class="ac-h">${inner}</span>` : `<a class="ac-h" href="${roleHref(c.id, { tab: "org" })}">${inner}</a>`}</th>`;
   };
@@ -224,7 +224,10 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   };
   const table = `<div class="${sel ? "" : "scroll wide "}ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table${sel ? " one" : ""}" data-ac-grid><thead>${depts}${names}${counts}</thead>${SETS.map(([set, label]) => bodyOf(set, label)).join("")}</table></div>`;
   const bar = `<div class="savebar" hidden><span class="what" role="status">Есть несохранённые изменения</span><p class="ac-ask" data-ac-ask hidden></p><label class="fld ac-reason"><span>Причина</span><input name="reason" maxlength="300" placeholder="зачем меняем — нужна, когда включается запись" data-ac-reason></label><button type="reset" class="ghost">Отменить</button><button type="submit">Сохранить</button></div><noscript><label class="fld"><span>Причина (нужна, когда включается запись)</span><input name="reason" maxlength="300"></label><button type="submit">Сохранить</button></noscript>`;
-  const form = m.locked ? `<div class="alert bad" role="alert"><b>Правки прав не прочитаны</b><p>Хранилище не ответило: на это время роли только читают. Обнови страницу через минуту.</p></div>${table}`
+  // различий нет и ничего не раскрыто — пустую матрицу не рисуем (план упрощения, шаг 4): одна фраза и кнопка «показать»
+  const nothing = !diffs && !sel && !open.length && !m.locked;
+  const quiet = `<div class="empty"><b>Различий нет</b><span>Каждая роль может всё, кроме команд, которые делает только Тёма.</span><br><a class="btn ghost" href="${pageUrl({ open: ["same"], col: sel })}#ac-same">Показать матрицу</a></div>`;
+  const form = nothing ? quiet : m.locked ? `<div class="alert bad" role="alert"><b>Правки прав не прочитаны</b><p>Хранилище не ответило: на это время роли только читают. Обнови страницу через минуту.</p></div>${table}`
     : `<form method="post" action="${base}/access/save" data-guard data-ac class="ac-form"><input type="hidden" name="rev" value="${m.rev}"><input type="hidden" name="shown" value="${shown.join(",")}"><input type="hidden" name="col" value="${esc(sel)}">${table}${bar}</form>`;
   const head = one ? `<p class="ac-one"><a class="back" href="${pageUrl({ open })}">← все роли</a> ${sel.startsWith("k:") ? `<span class="chip">вид: ${esc(one.label)} · ${one.n}</span>` : chip(look(one), one.name, { tag: "a", size: "md", attrs: ` href="${roleHref(one.id)}"` })}</p>` : "";
 
@@ -235,7 +238,7 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   const journal = `<section class="card" aria-label="Журнал правок прав"><h2>Журнал правок</h2>${!logOk ? '<p class="muted">Журнал не прочитан: обнови страницу.</p>' : log.length ? `<ol class="ac-log">${logRows}</ol>${log.length > 30 ? `<p class="muted">Показаны последние 30 из ${log.length}.</p>` : ""}` : '<p class="muted">Правок пока нет: действуют права по умолчанию. Каждое изменение появится здесь — с датой, причиной и кнопкой «Откатить».</p>'}</section>`;
   const legend = `<dl class="ac-legend">${Object.entries(RIGHTS).map(([kind, text]) => `<dt>${esc(kind)}</dt><dd>${esc(text)}</dd>`).join("")}</dl>`;
   return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${intro}${head}
-<div class="ac-bar${sel ? "" : " m-hide"}">${find}${picker}</div>${chips}
+<div class="ac-bar${sel ? "" : " m-hide"}">${nothing ? "" : find}${picker}</div>${chips}
 <section class="card ac-card${sel ? "" : " m-hide"}" aria-label="Доступы ролей к инструментам MCP">${form}<p class="muted ac-key"><span class="ac-dot" aria-hidden="true"></span> исключение роли · <span class="ac-lock" aria-hidden="true"></span> только Тёма · <span class="ac-pause" aria-hidden="true"></span> пауза · различий: ${diffs} · стрелки ходят по клеткам, пробел переключает</p></section>
 ${journal}
 <section class="card" aria-label="Права по видам ролей"><h2>Права по видам ролей</h2><p class="muted">Внутри команды решает вид роли: кому можно ставить задачи и кто принимает работу.</p>${legend}</section>`;

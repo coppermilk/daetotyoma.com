@@ -45,7 +45,7 @@ export async function onRequest({ request, env, waitUntil }) {
   const auth = request.headers.get("authorization");
   const meta = endpoints(new URL(request.url).origin);
   const found = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth, { resource: meta.resource });
-  // правки прав Тёмы («Команда» → «Доступы») — к роли, не к владельцу: по ним visible() и refusal() решают, что роль может вызвать
+  // правки прав Тёмы («Команда» → «Команды» → «Матрица прав») — к роли, не к владельцу: по ним visible() и refusal() решают, что роль может вызвать
   const who = found && found.right != null && found.kind !== "owner" ? { ...found, access: await loadAccess(env) } : found;
   const right = who?.right ?? null;
   // 401 называет метаданные входа (RFC 9728): клиент без токена или с погасшим токеном OAuth сам находит /oauth/authorize

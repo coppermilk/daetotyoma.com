@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { kanban, kanbanInner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, viewSwitch, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
+import { kanban, kanbanInner, awaitingOwner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, viewSwitch, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
 import { LEVELS } from '../functions/_lib/team.mjs';
-import { NEXT, noteFromRequest } from '../functions/_lib/board.mjs';
+import { NEXT, STEP_LABELS, STATUS_NAMES, noteFromRequest } from '../functions/_lib/board.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -40,9 +40,9 @@ test('приоритет — это уровень задачи: срочно �
   assert.equal(priorityOf({ level: 'мусор' }), 3, 'негодный уровень не считается');
 });
 
-test('срок словами: просрочено, сегодня, завтра, дата; у принятых подсветки нет', () => {
+test('срок словами: просрочено, сегодня, завтра, дата «до ДД.ММ.ГГГГ»; у принятых подсветки нет', () => {
   const today = '2026-11-23';
-  assert.deepEqual([null, '2026-11-20', today, '2026-11-24', '2026-11-26', '2026-12-01'].map((d) => dueInfo(d, today)?.txt ?? null), [null, 'просрочено на 3 дн.', 'сегодня', 'завтра', 'до 26.11', 'до 01.12']);
+  assert.deepEqual([null, '2026-11-20', today, '2026-11-24', '2026-11-26', '2026-12-01'].map((d) => dueInfo(d, today)?.txt ?? null), [null, 'просрочено на 3 дн.', 'сегодня', 'завтра', 'до 26.11.2026', 'до 01.12.2026']);
   assert.deepEqual(['2026-11-20', today, '2026-11-26', '2026-12-01'].map((d) => dueInfo(d, today).cls), ['late', 'soon', 'soon', '']);
   assert.equal(dueInfo('2026-11-20', today, 'approved').cls, '');
 });
@@ -147,13 +147,13 @@ test('рендер: заголовок и подробности раздель�
   assert.ok(html.includes('class="av xs" style="--c:#8b949e"'), 'роль без отдела — нейтральная плитка (цвета по отделам — в tests/tchip.test.mjs)');
   assert.ok(html.includes('<span class="kb-from" title="Поставил: директор"><span class="kb-by">от</span><a class="tc kb-chip" data-role="director" href="/admin/team/staff/director/" draggable="false" title="директор · карточка роли в «Штате»" style="--dc:') && html.includes('директор</span></a></span><span class="kb-to" aria-hidden="true">→</span><details class="kb-who">'), 'на карточке — от кого и кому, подряд, обе плашки с аватаркой; «от» — ссылка на карточку роли');
   assert.ok(html.includes('kb-f warn') && html.includes('?who=none') && html.includes('⚠ проверить исполнителя'), 'пустой исполнитель — в панели фильтров отдельным чипом');
-  assert.ok(html.includes('<span class="kb-due late" title="срок проверки 2026-11-22">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
+  assert.ok(html.includes('<span class="kb-due late" title="срок проверки 22.11.2026">просрочено на 1 дн.</span>') && html.includes('возвратов 2') && html.includes('ответов 3'));
   assert.ok(html.includes('>P3 · обычная</button>') && html.includes('class="kb-card p3 '), 'приоритет — кнопка с названием, цвет — по классу');
   assert.ok(html.includes(`action="/admin/dashboard/${t.id}/status/doing?back=board"`) && html.includes(`action="/admin/dashboard/${t.id}/archive?back=board"`) && html.includes(`action="/admin/dashboard/${t.id}/plan?back=board"`));
   assert.ok(html.includes('>в процесс →</button>') && html.includes('>← в процесс</button>'), 'стрелка — по направлению колонок: из бэклога вперёд, с ревью назад');
   assert.ok(kanbanInner({ k: kanban([task({ status: 'rejected' })], { now: NOW }), roles: ROLES }).includes('>в бэклог</button>'), 'возврат отклонённой остаётся в той же колонке — без стрелки');
   assert.ok(html.includes('draggable="true"') && html.includes(`data-task="{&quot;id&quot;:${t.id},`), 'данные карточки для окна правки — в атрибуте, а не в скрипте');
-  assert.ok(html.includes('>принять →</button>') && html.includes('>отклонить</button>'), 'на ревью — принять и отклонить');
+  assert.ok(html.includes('>принять →</button>') && html.includes('<button type="submit" class="kb-mv mv-rejected">вернуть</button>') && !html.includes('отклонить'), 'на ревью — принять и вернуть (один словарь действий: STEP_LABELS)');
   for (const r of ['сделано', 'не нужна', 'заменена', 'дубль']) assert.ok(html.includes(`<option>${r}</option>`), r);
   assert.ok(html.includes('срочных: <span class="pr">0</span>') && html.includes('просрочено 1') && html.includes('<b>3</b> бэклог') && html.includes('<b>1</b> ревью'), 'строка состояния: числа по колонкам, срочные, просрочено');
 });
@@ -214,14 +214,16 @@ test('эпики и подзадачи на доске: чип типа, «ча�
   const card = k.columns.flatMap((c) => c.cards).find((c) => c.no === 500);
   assert.deepEqual([card.subtasks.done, card.subtasks.total], [2, 3], 'сделано — принятые и сданные; архивные не считаются');
   const html = kanbanInner({ k, roles: ROLES });
-  assert.ok(html.includes('подзадач 2 из 3</summary>') && html.includes('href="/admin/dashboard/task/501"') && html.includes('type-epic'));
+  assert.ok(html.includes('подзадач 2 из 3</summary>') && html.includes('href="/admin/team/board/task/501"') && !html.includes('href="/admin/dashboard/task/') && html.includes('type-epic'));
   assert.ok(html.includes('title="Часть задачи №500">часть №500</a>'), 'у подзадачи — ссылка на эпик');
   assert.equal(k.columns.flatMap((c) => c.cards).find((c) => c.no === 501).subtasks, null, 'у обычной задачи счётчика нет');
 });
 
-test('страницы: архив с «вернуть», доска показывает ошибку воркера словами', () => {
+test('страницы: архив с «вернуть» и «удалить» под подтверждением, доска показывает ошибку воркера словами', () => {
   const a = archiveBody({ tasks: [task({ archived: true, archive_note: 'заменена → #9', archived_by: 'Тёма', status: 'done' })], roles: ROLES });
   assert.ok(a.includes('/unarchive?back=archive') && a.includes('в архиве: заменена → <a href="/admin/dashboard/9">#9</a> — Тёма'));
+  const gone = a.match(/<details class="confirm"><summary class="linkbtn">удалить<\/summary><form method="post" action="\/admin\/dashboard\/(\d+)\/remove\?back=archive"[^>]*><p>Удалить #\1 из архива насовсем\?<\/p><button type="submit" class="danger">Да, удалить<\/button><\/form><\/details>/);
+  assert.ok(gone && a.includes('«удалить» убирает насовсем'), 'у архивной задачи — «удалить» с подтверждением: кнопка записи спрятана под раскрывашкой');
   assert.ok(archiveBody({ tasks: [], roles: ROLES }).includes('В архиве пусто.'));
   const ext = 'target="_blank" rel="noopener noreferrer"';
   assert.ok(archiveBody({ tasks: [task({ archived: true, archive_note: 'не нужна, см. https://x.example/a.', status: 'done' })], roles: ROLES }).includes(`см. <a href="https://x.example/a" ${ext}>https://x.example/a</a>.`), 'адрес в причине архива — ссылка');
@@ -302,11 +304,11 @@ test('страница «Команда»: доска по умолчанию, �
     assert.ok((await (await hit('?archived=1&kind=task')).text()).includes('Задачи, убранные с доски'), 'старый адрес архива ведёт в архив');
     assert.ok((await (await hit('?view=archive')).text()).includes('Задачи, убранные с доски'));
     assert.ok((await (await hit('?view=staff')).text()).includes('class="og-tree"'), 'вид штата — граф');
-    assert.ok(html.includes('<a href="/admin/team/rules/">Правила</a>'), '«Правила» (бывш. «Регламент») — страница сборки с зеркалом документа, пункт раздела «Команда»');
+    assert.ok(html.includes('<a href="/admin/team/docs/">Документы</a>') && !html.includes('/admin/team/rules/'), '«Правила» (бывш. «Регламент») — теперь страница «Что получает агент» внутри пункта «Документы» раздела «Команда»; своего пункта и прежнего адреса в меню нет');
     assert.ok(html.includes('<link rel="stylesheet" href="/admin/assets/admin.css?v=') && !/<style[\s>]/.test(html), 'стили — только общим файлом, встроенного CSS нет');
     const rules = await hit('?view=rules');
     assert.equal(rules.status, 303);
-    assert.equal(rules.headers.get('location'), '/admin/team/rules/', '?view=rules ведёт на страницу регламента');
+    assert.equal(rules.headers.get('location'), '/admin/team/docs/start/', '?view=rules ведёт на страницу «Что получает агент» (бывш. «Правила»)');
     assert.ok((await (await hit('.json', { headers: { accept: '*/*' } })).text()).includes('"notes"'), 'JSON ленты — как прежде');
   });
 });
@@ -376,14 +378,15 @@ test('тред несуществующей заметки: в браузере 
   });
 });
 
-test('воркер недоступен: страница доски открывается с сообщением, а не уходит в бесконечный редирект', async () => {
+test('воркер недоступен: страница доски открывается с сообщением и кодом 503, а не уходит в бесконечный редирект', async () => {
   const real = globalThis.fetch;
   globalThis.fetch = async () => new Response('x', { status: 503 });
   try {
     const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
     const url = new URL('https://daetotyoma.com/admin/dashboard');
     const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html', 'sec-fetch-site': 'same-origin' } }), env, url, '');
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503, 'сервис доски не ответил и копии нет — код ошибки, а не пустая доска с кодом 200');
+    assert.equal(res.headers.get('location'), null, 'не редирект: страница отвечает сама');
     const html = await res.text();
     assert.ok(html.includes('Доска не получена') && html.includes('id="kb"'));
   } finally { globalThis.fetch = real; }
@@ -421,7 +424,9 @@ test('скрипт доски: внешний файл, роутер отдаё�
   assert.ok(js.includes('Accept: "application/json"'), 'ходит за JSON, как MCP и админка');
   const router = readFileSync(new URL('../functions/admin/[[path]].js', import.meta.url), 'utf8');
   assert.ok(/STATIC = [^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
-  assert.ok(/STATIC = [^\n]*\|team\\\/rules\|/.test(router), '«Правила» (/admin/team/rules/) отдаются роутером только после пароля');
+  assert.ok(/STATIC = [^\n]*\|team\\\/docs\|/.test(router) && !/STATIC = [^\n]*team\\\/rules/.test(router), '«Документы» с «Что получает агент» (/admin/team/docs/start/, бывш. «Правила» /admin/team/rules/) отдаются роутером только после пароля');
+  const STATIC = new RegExp(router.match(/const STATIC = \/(.+)\/;/)[1]);
+  assert.ok(STATIC.test('/team/docs/start/') && STATIC.test('/board.js') && !STATIC.test('/team/rules/'), 'страница сборки по новому адресу — в списке, прежнего адреса в нём нет (его ведёт moved())');
   assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
 });
 
@@ -476,7 +481,13 @@ test('режимы доски: «Мне» — задачи владельца, �
   const me = kanban(t, { now: NOW, roles: ROLES, scope: 'me' });
   assert.deepEqual([me.scope, shown(me)], ['me', 4], 'три открытых и одна принятая задача Тёмы');
   assert.deepEqual(me.scopes, { me: 3, agents: 1, all: 5 }, 'числа переключателя — по незавершённому, от режима не зависят');
-  assert.deepEqual(me.mine, { count: 2, urgent: 1, overdue: 0, minutes: 15, unestimated: 0, review: 1 }, '«ждёт меня» — то, что надо сделать самому: открытые и в работе, без сданных на проверку');
+  assert.deepEqual(me.mine, { count: 2, urgent: 1, overdue: 0, minutes: 15, unestimated: 0, review: 1, accept: 0 }, '«ждёт меня» — то, что надо сделать самому: открытые и в работе, без сданных на проверку; «ждёт приёмки» — отдельным числом');
+  // «ждёт приёмки» — одно определение (awaitingOwner): сданная задача не из архива, исполнитель которой подчиняется прямо владельцу и не человек
+  const R = [...ROLES.map((r) => (r.id === 'director' || r.id === 'mail' ? { ...r, reports_to: 'admin' } : r.id === 'marketer' ? { ...r, reports_to: 'director' } : r))];
+  const sent = [task({ assignee: 'director', status: 'done' }), task({ assignee: 'director', status: 'done', archived: true }), task({ assignee: 'director', status: 'doing' }), task({ assignee: 'marketer', status: 'done' }), task({ assignee: 'mail', status: 'done' }), task({ assignee: 'admin', status: 'done' })];
+  assert.deepEqual(awaitingOwner(sent, R).map((n) => n.id), [sent[0].id], 'только сданная задача прямого подчинённого-агента');
+  assert.equal(kanban(sent, { now: NOW, roles: R, scope: 'me' }).mine.accept, 1, 'число на доске — то же определение');
+  assert.equal(kanban(sent, { now: NOW, roles: R, scope: 'agents', who: 'marketer' }).mine.accept, 1, 'от режима и фильтров не зависит');
   assert.equal(shown(kanban(t, { now: NOW, roles: ROLES, scope: 'agents' })), 1, 'агентам — с исполнителем-не-владельцем, без «никому»');
   assert.equal(shown(kanban(t, { now: NOW, roles: ROLES, scope: 'all' })), 6);
   assert.equal(shown(kanban(t, { now: NOW, roles: ROLES })), 6, 'без режима — вся доска (так работала доска раньше)');
@@ -520,6 +531,8 @@ test('доска: переключатель режимов, строка «жд
   const one = kanbanInner({ k: kanban(t, { now: NOW, roles: ROLES, scope: 'all', col: 'backlog' }), roles: ROLES });
   assert.ok(one.includes('class="kb-cols kb-cols-one"') && one.match(/<section class="kb-col"/g).length === 1 && one.includes('class="kb-f kb-n cur" href="/admin/team/board/?scope=all"'), 'счётчик колонки оставляет одну колонку, повторное нажатие возвращает все');
   assert.equal(kanban(t, { now: NOW, roles: ROLES, col: 'nope' }).col, '', 'незнакомая колонка — без фильтра');
+  assert.ok(all.includes('placeholder="фильтр: слова, №задачи, @роль" aria-label="Фильтр доски: слова, номер задачи, роль"') && all.includes('<button type="submit" class="kb-btn">применить</button>') && !/поиск|>найти</i.test(all), 'поле над доской — «фильтр» с кнопкой «применить», не «поиск»');
+  assert.ok(/<span class="kb-id"><span class="kb-badge kb-type type-task"[^>]*>задача<\/span><a class="kb-num" href="\/admin\/dashboard\/\d+"/.test(me), 'номер задачи — внутри карточки (.kb-id), рядом с типом');
   assert.ok(!/<script/i.test(me + all) && !/\son[a-z]+=/i.test(me + all));
 });
 
@@ -530,6 +543,11 @@ test('один переключатель вида доски: Мне · Аге�
   assert.ok(sw.includes('class="kb-f kb-seg on" href="/admin/team/board/?scope=me" data-scope="me" aria-current="true">Мне <span class="n">4</span>') && sw.includes('Архив (4)') && sw.includes('href="/admin/team/board/?view=tools"'));
   assert.ok(viewSwitch({ active: 'archive', archived: 7 }).includes('kb-view on" href="/admin/team/board/?view=archive" aria-current="page">Архив (7)</a>'), 'в архиве отмечен «Архив», режимы — ссылками назад на доску');
   assert.equal((viewSwitch({ active: 'tools' }).match(/aria-current/g) || []).length, 1);
+  const noTools = viewSwitch({ active: 'board', scope: 'me', counts: { me: 4, agents: 56, all: 65 }, archived: 4, tools: 0 });
+  assert.deepEqual([...noTools.matchAll(/>(Мне|Агентам|Все|Заявки|Архив)[ <(]/g)].map((m) => m[1]), ['Мне', 'Агентам', 'Все', 'Архив'], 'заявок нет — вкладки «Заявки» нет');
+  assert.ok(!noTools.includes('view=tools'));
+  assert.ok(viewSwitch({ active: 'tools', tools: 0 }).includes('kb-view on" href="/admin/team/board/?view=tools" aria-current="page">Заявки</a>'), 'но на самих «Заявках» вкладка остаётся');
+  assert.ok(viewSwitch({ active: 'board', tools: 3 }).includes('href="/admin/team/board/?view=tools">Заявки (3)</a>'), 'заявки есть — вкладка с числом');
 });
 
 test('страница «Команда»: без параметров — «Мне», ?scope= — режим, исполнитель, отдел и поиск открывают всю доску', async () => {
@@ -553,8 +571,13 @@ test('окно задачи (public/admin/board.js): справа, с крест
   assert.ok(js.includes('PREVIEW = 3') && js.includes('Показать все ${all.length}') && js.includes('Показать только последние'), 'тред: последние три и «Показать все»');
   assert.ok(js.includes('function richText') && js.includes('h("table"') && !/innerHTML\s*=\s*[^n]/.test(js.replace('root.innerHTML = next.innerHTML', '')), 'таблицы строятся из узлов');
   assert.ok(js.includes('".kb-more-btn"') && js.includes("[data-open=\"thread\"]") && js.includes('hint?.thread'), '«⋯» и «ответов N» открывают окно');
-  assert.ok(js.includes('cfg.moves') && js.includes('Готово — на проверку'), 'кнопки следующего шага — из машины переходов');
+  assert.ok(js.includes('cfg.moves') && js.includes('const NOW_LABELS = cfg.stepLabels ||') && !js.includes('Готово — на проверку') && !js.includes('Взять в работу'), 'кнопки следующего шага — из машины переходов, слова — из настроек страницы (один словарь с сервером)');
   assert.ok(boardConfig({ roles: ROLES }).moves.open.includes('done') && boardConfig({ roles: ROLES }).moveLabels.done === 'на ревью', 'скрипт получает переходы карточки');
+  assert.deepEqual(STEP_LABELS, { open: 'В бэклог', doing: 'В процесс', done: 'На ревью', approved: 'Принять', rejected: 'Вернуть' }, 'один словарь действий задачи');
+  assert.deepEqual(STATUS_NAMES, { open: 'в бэклоге', doing: 'в процессе', done: 'на ревью', approved: 'сделано', rejected: 'возврат' }, 'и один словарь статусов — по колонкам доски');
+  assert.deepEqual(boardConfig({ roles: ROLES }).stepLabels, STEP_LABELS, 'окну задачи слова действий приходят в настройках');
+  assert.deepEqual(boardConfig({ roles: ROLES }).moveLabels, { open: 'в бэклог', doing: 'в процесс', done: 'на ревью', approved: 'принять', rejected: 'вернуть' }, 'кнопки карточки — те же слова со строчной');
+  for (const [to, label] of Object.entries(STEP_LABELS)) assert.ok(js.includes(`${to}: "${label}"`), `запасной словарь скрипта совпадает с сервером: ${to}`);
 });
 
 test('загрузка агентов: бэклог + в процессе на каждом, ревью не считается, свободные — списком, режим и фильтры счёт не меняют', () => {
@@ -629,11 +652,11 @@ test('новая задача: «Кому» по умолчанию — ceo, в 
   assert.ok(js.includes('assignee: roles.has(cfg.assignee) ? cfg.assignee : ""'), 'окно «+ Задача» подставляет ceo из настроек');
 });
 
-test('начало работы: на карточке «с ДД.ММ», пока день не настал; поле в форме без скриптов, в окне и в форме плана треда; разбор формы передаёт start', async () => {
+test('начало работы: на карточке «запланирована · ДД.ММ.ГГГГ», пока день не настал; поле в форме без скриптов, в окне и в форме плана треда; разбор формы передаёт start', async () => {
   const k = kanban([task({ start: '2026-11-28' }), task({ start: '2026-11-23' }), task({ start: '2026-11-28', status: 'doing' })], { now: NOW, roles: ROLES });
   const html = kanbanInner({ k, roles: ROLES });
   assert.equal(html.split('class="kb-badge kb-start"').length - 1, 1, 'только у открытой задачи, чей день ещё не настал');
-  assert.ok(html.includes('title="Начало работы 28.11: исполнитель получит сигнал взяться за задачу в этот день, не раньше">запланирована · 28.11</span>'), 'подсказка — понятным языком, дата как на значке');
+  assert.ok(html.includes('title="Начало работы 28.11.2026: исполнитель получит сигнал взяться за задачу в этот день, не раньше">запланирована · 28.11.2026</span>'), 'подсказка — понятным языком, дата как на значке');
   assert.ok(html.includes('&quot;start&quot;:&quot;2026-11-28&quot;'), 'окно задачи получает начало в данных карточки');
   assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start"'), 'форма без скриптов — поле «Начало работы»');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
@@ -647,7 +670,7 @@ test('начало работы: на карточке «с ДД.ММ», пок�
   const { boardHtml, boardTxt } = await import('../functions/_lib/board.mjs');
   const t = task({ start: '2026-11-28', due: '2026-12-01', score: 0 });
   const page = boardHtml({ thread: { note: t, replies: [] }, roles: ROLES, today: '2026-11-26' });
-  assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 2026-11-28</span>'), 'тред: начало в фактах и в форме плана');
+  assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 28.11.2026</span>'), 'тред: начало в фактах и в форме плана');
   assert.match(boardTxt({ data: { notes: [t] } }), /· начало 2026-11-28 · срок/, 'агенту в тексте доски — начало рядом со сроком');
 });
 
@@ -669,7 +692,7 @@ test('начало работы по умолчанию — сегодня и с
   assert.ok(js.includes('fDue.value = shiftDay(from, off)'), 'срок, выбранный чипом, едет вместе с началом');
 });
 
-test('запланированные задачи отличаются от обычных: пунктирная карточка, значок «запланирована · ДД.ММ», в бэклоге — после готовых, по дню начала; счётчик в строке состояния (решение Тёмы 27.11.2026)', () => {
+test('запланированные задачи отличаются от обычных: пунктирная карточка, значок «запланирована · ДД.ММ.ГГГГ», в бэклоге — после готовых, по дню начала; счётчик в строке состояния (решение Тёмы 27.11.2026)', () => {
   const ready = task({ level: 'someday' }), later = task({ start: '2026-11-30', level: 'urgent' }), sooner = task({ start: '2026-11-25', level: 'week' }), started = task({ start: '2026-11-23' });
   const k = kanban([later, ready, sooner, started], { now: NOW, roles: ROLES });
   const backlog = k.columns.find((c) => c.id === 'backlog');
@@ -681,7 +704,7 @@ test('запланированные задачи отличаются от об
   assert.ok(html.includes('<span class="kb-sched-n">запланировано 2</span>'), 'в строке состояния — сколько запланировано');
   assert.ok(html.includes('.kb-card.sched{border-style:dashed') === false, 'стили — в CSS страницы, не в карточке');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
-  assert.ok(js.includes('h("span", { class: "kb-st kb-sched"') && js.includes('`запланирована · ${d.start.slice(8, 10)}.${d.start.slice(5, 7)}`'), 'в окне задачи — тот же значок');
+  assert.ok(js.includes('h("span", { class: "kb-st kb-sched"') && js.includes('`запланирована · ${dmy(d.start)}`') && js.includes('const dmy = (day) => String(day || "").split("-").reverse().join(".")'), 'в окне задачи — тот же значок');
 });
 
 test('тип задачи на доске (№425): значок у каждой карточки, «связана: №…», чипы-фильтр со счётчиками; ?type= оставляет один тип и сохраняется в ссылках', async () => {
@@ -692,7 +715,7 @@ test('тип задачи на доске (№425): значок у каждой
   const html = kanbanInner({ k: all, roles: ROLES });
   assert.ok(html.includes('<span class="kb-badge kb-type type-epic" title="Тип задачи: эпик">эпик</span>') && html.includes('kb-type type-defect" title="Тип задачи: дефект">дефект</span>') && html.includes('kb-type type-task" title="Тип задачи: задача">задача</span>'), 'значок типа — у каждой карточки, в первой строке');
   assert.ok(!html.includes('<x>') && !html.includes('type-&lt;x'), 'неизвестный тип в разметку не попадает');
-  assert.ok(html.includes('связана: <a href="/admin/dashboard/task/503" draggable="false">№503</a>') && html.includes('часть №501'), 'связи и родитель — на карточке');
+  assert.ok(html.includes('связана: <a href="/admin/team/board/task/503" draggable="false">№503</a>') && html.includes('часть №501'), 'связи и родитель — на карточке');
   assert.ok(/aria-label="Фильтр по типу задачи">.*эпики <span class="n">1<\/span>.*задачи <span class="n">2<\/span>.*дефекты <span class="n">1<\/span>/s.test(html) && html.includes('type=defect'), 'чипы типа со счётчиками и ссылкой ?type=');
   const def = kanban(tasks, { now: NOW, roles: ROLES, scope: 'all', type: 'defect' });
   assert.deepEqual(def.columns.flatMap((c) => c.cards).map((c) => c.no), [502], 'фильтр оставляет только дефекты');

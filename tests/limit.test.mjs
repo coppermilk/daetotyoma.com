@@ -87,7 +87,7 @@ test('агент о лимите не знает: отказ роли без п�
   const t = ownerStopTask({ reason: 'five_hour', resets_at: NOW + H });
   assert.equal(t.assignee, 'admin');
   assert.equal(t.ref, `limit-stop:five_hour:${NOW + H}`);
-  assert.match(t.text, /сброс 01\.12, 12:00 по Вене/);
+  assert.match(t.text, /сброс 01\.12\.2026, 12:00 по Вене/);
   assert.match(ownerStopTask({ reason: 'all', resets_at: null }).text, /до снятия в админке/);
 });
 
@@ -112,22 +112,33 @@ test('лимит живёт только в коде: в инструкции р
   }
 });
 
-test('страница «Стоп запусков»: раздел «Команда», формы пишут в /admin/limit, стилей и скриптов в разметке нет', async () => {
+test('«Стоп запусков» — блок страницы «Расход» раздела «Команда»: формы пишут в /admin/limit, стилей и скриптов в разметке нет', async () => {
   const { limitPage, limitInput } = await import('../functions/_lib/limit.mjs');
-  const { href, pageOf } = await import('../functions/_lib/nav.mjs');
-  assert.equal(href('team.limit'), '/admin/team/limit/');
-  assert.equal(pageOf('/admin/team/limit/').section, 'team');
+  const { href, pageOf, moved } = await import('../functions/_lib/nav.mjs');
+  const { block, bodyOf } = await import('../functions/_lib/components.mjs');
+  assert.equal(href('team.spend'), '/admin/team/spend/');
+  assert.deepEqual([pageOf('/admin/team/spend/').id, pageOf('/admin/team/spend/').section], ['team.spend', 'team']);
+  assert.equal(moved('/team/limit'), '/admin/team/spend/#limit', 'прежний адрес страницы — на блок «Расхода»');
+  assert.equal(moved('/team/limit', new URLSearchParams('saved=1')), '/admin/team/spend/?saved=1#limit', 'запрос при переезде сохраняется');
   const stopped = await limitPage({ d: { five_hour: { pct: 80, resets_at: NOW + H }, seven_day: null, stop_all: false, stop: { reason: 'five_hour', resets_at: NOW + H }, stop_pct: 75 }, msg: '', now: NOW }).text();
   assert.match(stopped, /Запуски стоят/);
-  assert.match(stopped, /Окно 5 часов, до 01\.12, 12:00 по Вене/);
+  assert.match(stopped, /Окно 5 часов, до 01\.12\.2026, 12:00 по Вене/);
   assert.equal(stopped.match(/<form method="post" action="\/admin\/limit"/g).length, 2, 'проценты и «отключить всех»');
   assert.match(stopped, /type="range" name="five_hour_stop_pct"/);
   assert.match(stopped, /стоп: 75 %/);
   assert.match(stopped, /Сейчас использовано, %/);
-  assert.match(stopped, /Разовое, до 01\.12, 12:00 по Вене/);
+  assert.match(stopped, /Разовое, до 01\.12\.2026, 12:00 по Вене/);
   assert.match(stopped, /Повторяется каждую неделю/);
   const main = stopped.slice(stopped.indexOf('<main'));
   assert.doesNotMatch(main, /<style|<script(?![^>]*\ssrc=)|\sstyle=/, 'стили — только admin.css (CSP)');
+  assert.match(stopped, /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/, 'в меню подсвечен «Расход»');
+  // на «Расходе» страница — блок: тело без оболочки, заголовок уходит в строку блока, фраза-лид — подписью, формы и якорь #limit на месте
+  const d = { five_hour: { pct: 80, resets_at: NOW + H }, seven_day: null, stop_all: false, stop: { reason: 'five_hour', resets_at: NOW + H }, stop_pct: 75 };
+  const blk = block('limit', 'Лимиты и стоп запусков', limitPage({ d, msg: '', now: NOW, wrap: bodyOf })).html;
+  assert.ok(blk.startsWith('<details class="blk" id="limit" open><summary><h2>Лимиты и стоп запусков</h2></summary><div class="blk-b"><p class="muted blk-lead">Процент лимита Claude сервер сам не видит'));
+  assert.ok(!/<h1|<!doctype|<header/.test(blk) && blk.includes('<h3>Окно 5 часов</h3>') && !blk.includes('<h2>Окно 5 часов</h2>'), 'без шапки страницы; заголовки окон — на уровень ниже');
+  assert.equal(blk.match(/<form method="post" action="\/admin\/limit"/g).length, 2);
+  assert.match(blk, /Запуски стоят<\/b><p>Окно 5 часов, до 01\.12\.2026, 12:00 по Вене\.<\/p>/);
   const idle = await limitPage({ d: { five_hour: null, seven_day: null, stop_all: false, stop: null, stop_pct: 75 }, msg: '' }).text();
   assert.match(idle, /Запуски идут/);
   assert.deepEqual(limitInput(new Map([['only', 'stop_all'], ['stop_all', '1']])), { stop_all: true });
@@ -170,7 +181,7 @@ test('шлюз AI: ввод потолка и порога проверяетс�
   assert.equal(t.assignee, 'admin');
   assert.equal(t.ref, 'limit-stop:gateway:1798761600000');
   assert.match(t.text, /75 % потолка Cloudflare AI Gateway \(15\.2 \$ из 20 \$/);
-  assert.match(t.text, /обнулится 01\.01, 01:00 по Вене/);
+  assert.match(t.text, /обнулится 01\.01\.2027, 01:00 по Вене/);
 });
 
 test('шлюз AI: fetchGatewaySpend суммирует cost из GraphQL; refreshGateway раз в час, ошибка не стирает число и не включает стоп', async () => {
@@ -214,10 +225,10 @@ test('страница «Стоп запусков»: третья строка 
   const gateway = { cap_usd: 20, stop_pct: 75, spend_usd: 15.2, pct: 76, resets_at: Date.parse('2027-01-01T00:00:00Z'), fetched_at: '2026-12-01T09:30:00Z', error: null };
   const html = await limitPage({ d: { five_hour: null, seven_day: null, gateway, stop_all: false, stop: { reason: 'gateway', resets_at: gateway.resets_at }, stop_pct: 75 }, msg: '', now: NOW }).text();
   assert.match(html, /шлюз: 15\.20 \$ из 20 \$/);
-  assert.match(html, /Обновлено 01\.12, 10:30 по Вене/);
+  assert.match(html, /Обновлено 01\.12\.2026, 10:30 по Вене/);
   assert.match(html, /name="gateway_cap_usd"/);
   assert.match(html, /type="range" name="gateway_stop_pct"/);
-  assert.match(html, /Шлюз AI, до 01\.01, 01:00 по Вене/);
+  assert.match(html, /Шлюз AI, до 01\.01\.2027, 01:00 по Вене/);
   const none = await limitPage({ d: { five_hour: null, seven_day: null, gateway: { ...gateway, spend_usd: null, pct: null, fetched_at: null, error: 'не настроено: нужны CF_API_TOKEN и CF_ACCOUNT_ID' }, stop_all: false, stop: null, stop_pct: 75 }, msg: '', now: NOW }).text();
   assert.match(none, /шлюз: нет данных \(потолок 20 \$\)/);
   assert.match(none, /Не удалось прочитать расход: не настроено/);
@@ -267,7 +278,7 @@ test('applyHit: сессия упёрлась — окно 100 % до сброс
   assert.equal(limitStop(r.state, until + 1), null, 'сброс прошёл — работают сами');
   const back = parseLimit(JSON.stringify(r.state), NOW);
   assert.deepEqual([back.seven_day.pct, back.seven_day.stop_pct, back.seven_day.known, back.gateway.cap_usd, back.by], [30, 42, true, 50, 'Тёма'], 'ввод Тёмы цел');
-  assert.match(ownerStopTask(limitStop(r.state, NOW)).text, /сессия роли упёрлась в лимит плана Claude, окно «5 часов»; сброс 01\.12, 14:00 по Вене/);
+  assert.match(ownerStopTask(limitStop(r.state, NOW)).text, /сессия роли упёрлась в лимит плана Claude, окно «5 часов»; сброс 01\.12\.2026, 14:00 по Вене/);
   assert.match(applyHit(prev, { error: 'server_error', message: '' }, NOW).error, /rate_limit/);
   // сигнал только останавливает: неизвестная неделя остаётся неизвестной, порог окна — прежним
   const strict = applyLimit(null, { five_hour: 20, five_hour_stop_pct: 60, five_hour_resets: NOW + 2 * H }, NOW - H).state;
@@ -285,7 +296,7 @@ test('applyHit: сброс не разобран — проба на час, з�
   const next = applyHit(r.state, { error: 'rate_limit', message: '' }, NOW + LIMIT.probeMs + 60_000, 'dev');
   assert.equal(next.state.five_hour.resets_at, NOW + 2 * LIMIT.probeMs + 60_000, 'снова упёрлась — проба продлена');
   assert.equal(ownerStopTask(stop).ref, ownerStopTask(limitStop(next.state, NOW + LIMIT.probeMs + 60_000)).ref, 'продление пробы не плодит задачи');
-  assert.match(ownerStopTask(stop).text, /не разобрано: стоим до 01\.12, 12:00 по Вене, потом одна роль попробует снова/);
+  assert.match(ownerStopTask(stop).text, /не разобрано: стоим до 01\.12\.2026, 12:00 по Вене, потом одна роль попробует снова/);
   // сброс дальше длины окна — строке не верим (в 11:00 окно 5 часов не может сброситься в 17:00)
   assert.equal(applyHit(null, { error: 'rate_limit', message: HIT_5H }, NOW).state.five_hour.probe, true);
   assert.equal(applyHit(null, { error: 'rate_limit', message: "You've hit your 5-hour limit · resets Dec 20, 4am (Europe/Vienna)" }, NOW).state.five_hour.probe, true);
@@ -325,9 +336,9 @@ test('страница «Стоп запусков»: неизвестный р�
   assert.match(idle, /стоп: 42 %/, 'порог недели на месте');
   const known = await limitPage({ d: { ...base, five_hour: { pct: 100, stop_pct: 75, resets_at: NOW + H, at: NOW, src: 'session', probe: true }, seven_day: { pct: 12, stop_pct: 42, resets_at: NOW + 24 * H, known: true, at: NOW - H, src: 'manual' }, stop: { reason: 'five_hour', resets_at: NOW + H } }, msg: '', now: NOW }).text();
   assert.match(known, /использовано 100 %<\/strong> <span id="five_hour-remaining">· осталось 0 %/);
-  assert.match(known, /сессия роли упёрлась в лимит 01\.12, 11:00 по Вене; время сброса из текста ошибки не разобрано/);
+  assert.match(known, /сессия роли упёрлась в лимит 01\.12\.2026, 11:00 по Вене; время сброса из текста ошибки не разобрано/);
   assert.match(known, /использовано 12 %/);
-  assert.match(known, /введено вручную 01\.12, 10:00 по Вене/);
+  assert.match(known, /введено вручную 01\.12\.2026, 10:00 по Вене/);
   const gone = await limitPage({ d: { ...base, five_hour: { pct: 0, stop_pct: 75, resets_at: NOW - H }, seven_day: null }, msg: '', now: NOW }).text();
   assert.match(gone, /Нет данных после сброса/);
   assert.equal(limitInput(new Map([['five_hour', ''], ['seven_day', '']])).seven_day, '', 'пустое поле уходит пустым, а не нулём');
@@ -396,6 +407,6 @@ test('чтение строки состояния на сервере: поро
   assert.equal(applyLimit(st, { five_hour: 40, five_hour_resets: NOW + 2 * H }, NOW + 5).state.five_hour.src, 'manual');
   assert.equal(applyLimit(st, { five_hour: 34.6, five_hour_resets: NOW + 2 * H, seven_day: 12 }, NOW + 5).state.five_hour.src, 'status');
   const html = await limitPage({ d: { ...parseLimit(st, NOW), stop: null, stop_pct: 75 }, msg: '', now: NOW }).text();
-  assert.equal(html.match(/из Claude Code в терминале 01\.12, 11:00 по Вене/g).length, 2);
+  assert.equal(html.match(/из Claude Code в терминале 01\.12\.2026, 11:00 по Вене/g).length, 2);
   assert.match(html, /стоп: 60 %/);
 });
