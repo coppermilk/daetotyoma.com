@@ -60,6 +60,7 @@ export const POLICY = {
   keepMs: 14 * DAY,          // журнал хранится две недели
   timeoutMs: 8000,
   liveDedupMs: 90_000,       // вопрос на лету будит без паузы, но два сигнала одной роли за полторы минуты — один запуск
+  queueGapMs: HOUR,          // сигнал queue — не чаще раза в час на роль (№509: пустые и двойные запуски); остальные события не затронуты
 };
 /** Пауза между запусками роли этого вида (POLICY.cooldownMs — единственное место чисел). */
 export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cooldownMs.default;
@@ -263,6 +264,13 @@ export function d1Store(env) {
     finish: async (id, state, http, detail) => { await db.prepare("UPDATE board_wakes SET state = ?, http = ?, detail = ? WHERE id = ?").bind(state, http ?? null, detail || "", id).run(); },
     release: async (id) => { await db.prepare("DELETE FROM board_wakes WHERE id = ?").bind(id).run(); },
     heldSince: async (role, since) => (await db.prepare(`SELECT event, note_id, at FROM board_wakes WHERE role = ? AND state = 'held' AND at > ? ORDER BY id LIMIT ${HELD_MAX}`).bind(role, since).all()).results,
+    // действия роли на доске с момента since (заметки и голоса — как считает runs.mjs) и новые события по её задачам с тех пор (№509)
+    actionsSince: async (role, since) => {
+      const iso = new Date(since).toISOString();
+      const n = (await one("SELECT COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND role = ? AND hidden = 0 AND created_at >= ?", role, iso)).n || 0;
+      return n + ((await one("SELECT COUNT(*) AS n FROM board_votes WHERE voter = ? AND created_at >= ?", `agent:${role}`, iso)).n || 0);
+    },
+    newEventsSince: async (role, since) => (await one("SELECT COUNT(*) AS n FROM board_wakes WHERE role = ? AND at > ? AND state IN ('held','deferred') AND event NOT IN ('queue','deferred')", role, since)).n || 0,
     // номера задач для указателей копилки (в журнале — только id заметки): по первичному ключу, не больше HELD_MAX
     taskNos: async (ids) => {
       const list = [...new Set(ids.filter((x) => Number.isInteger(x)))].slice(0, HELD_MAX);
@@ -278,13 +286,13 @@ export function d1Store(env) {
 }
 /** nos — Map(id заметки → №задачи): то, что в D1 берётся из board_notes. */
 export function memoryStore(nos = new Map()) {
-  const rows = [];
+  const rows = [], actions = []; // actions — действия роли на доске: { role, at } (в D1 — board_notes и board_votes)
   let seq = 0;
   const sent = (r) => r.state === "sent" || r.state === "dry";
   const latest = (list) => list.reduce((m, r) => Math.max(m, r.at), 0);
   const byRole = (since, pred) => { const m = new Map(); for (const r of rows) if (pred(r) && r.at >= since) m.set(r.role, Math.max(m.get(r.role) || 0, r.at)); return m; };
   return {
-    rows,
+    rows, actions,
     sentSince: async (role, since) => rows.filter((r) => r.role === role && sent(r) && r.at >= since).length,
     globalSince: async (since) => rows.filter((r) => sent(r) && r.at >= since).length,
     lastSent: async (role) => latest(rows.filter((r) => r.role === role && sent(r))),
@@ -299,6 +307,8 @@ export function memoryStore(nos = new Map()) {
     finish: async (id, state, http, detail) => { Object.assign(rows.find((x) => x.id === id), { state, http: http ?? null, detail: detail || "" }); },
     release: async (id) => { rows.splice(rows.findIndex((x) => x.id === id), 1); },
     heldSince: async (role, since) => rows.filter((x) => x.role === role && x.state === "held" && x.at > since).slice(0, HELD_MAX),
+    actionsSince: async (role, since) => actions.filter((a) => a.role === role && a.at >= since).length,
+    newEventsSince: async (role, since) => rows.filter((r) => r.role === role && r.at > since && (r.state === "held" || r.state === "deferred") && r.event !== "queue" && r.event !== "deferred").length,
     taskNos: async (ids) => new Map(ids.filter((id) => nos.has(id)).map((id) => [id, nos.get(id)])),
     pendingSince: async (since) => byRole(since, (r) => r.state === "deferred"),
     lastSentAll: async (since) => byRole(since, sent),
@@ -309,12 +319,29 @@ export function memoryStore(nos = new Map()) {
 
 // ---------- отправка ----------
 
+/** Сигнал queue роли сейчас не нужен (№509) — причина словами, иначе null: (а) её сигнал ушёл меньше POLICY.queueGapMs назад или (б) её
+ *  последний запуск не оставил на доске ни одного действия (ждёт PR, данных к дате или Тёму), и с тех пор по её задачам не было новых
+ *  событий (копилка и «отложено», кроме самого queue): будить повторно нечем. Остальные события (задача, ответ исполнителю, @id, для-<id>,
+ *  просрочка) этой проверки не знают и будят как раньше. */
+export async function queueQuiet(store, role, now) {
+  const last = await store.lastSent(role);
+  if (!last) return null;
+  if (now - last < POLICY.queueGapMs) return "queue не чаще раза в час";
+  if (!(await store.actionsSince(role, last)) && !(await store.newEventsSince(role, last))) return "прошлый запуск без действий, новых событий нет";
+  return null;
+}
+
 async function wakeRole(env, role, evs, o) {
   const { store, fetchFn, now, byId, cfg, dry, manual, stop } = o;
   const entry = cfg.get(role);
   if (!entry && !dry) return { role, state: "skipped", detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса рутины (поле «Адрес рутины» в карточке роли)` };
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
+  // queue без дела не шлём (№509): ни в копилку, ни в «отложено» — очередь на доске источник правды, следующий обход решит заново
+  if (!manual && evs.some((e) => e.event === "queue")) {
+    const why = await queueQuiet(store, role, now);
+    if (why) { evs = evs.filter((e) => e.event !== "queue"); if (!evs.length) return { role, state: "skipped", detail: why }; }
+  }
   // Копилка: событие без решения роли пишется строкой «held» и уходит указателем со следующим её запуском, сам запуск не ставит.
   // Туда же — события, которые сейчас отложены (пауза, тихие часы, потолок): сигнал «отложено» потом придёт с ними, а не пустым (№151).
   // Копилка берётся с последнего сигнала или с «прочитано до», что позже: прочитанное в catchup второй раз не приходит (№252)
