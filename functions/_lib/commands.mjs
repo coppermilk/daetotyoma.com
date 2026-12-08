@@ -1660,6 +1660,7 @@ export const SKILLS = [
   { name: "audience-hound", file: "skills/audience-hound/SKILL.md" },
   { name: "bernays-audience-head", file: "skills/bernays-audience-head/SKILL.md" },
   { name: "call-saul-lawyer", file: "skills/call-saul-lawyer/SKILL.md" },
+  { name: "personal-channel-style", file: "skills/personal-channel-style/SKILL.md" },
 ];
 /** Скиллы ролей, которые можно назначить (team_skills): имена записей SKILLS с file. */
 export const roleSkillPool = () => SKILLS.filter((s) => s.file).map((s) => s.name);

@@ -93,7 +93,12 @@ test('перенос из реестра: прежние назначения �
   assert.deepEqual(skillsOf((await role('architect')).skills), [], 'снятое Тёмой не возвращается при следующей миграции');
   assert.equal((await role('analyst')).skills, null, 'кому в реестре ничего не было — ничего');
   const moved = TEAM_FIXUPS.join(' ');
-  for (const name of roleSkillPool()) assert.ok(moved.includes(`"${name}"`), `${name}: назначение перенесено`);
+  // перенос касается только скиллов, которые были назначены в реестре на 28.11.2026; добавленные позже назначает team_skills
+  const migrated = ['tinkov-management', 'clean-code-martin', 'mitnick-privacy', 'audience-hound', 'bernays-audience-head', 'call-saul-lawyer'];
+  for (const name of migrated) {
+    assert.ok(roleSkillPool().includes(name), `${name}: скилл остался в реестре`);
+    assert.ok(moved.includes(`"${name}"`), `${name}: назначение перенесено`);
+  }
 });
 
 test('MCP: ceo назначает руководителю скилл командой team_skills — руководитель видит его в списке, в инструкции и в catchup', async () => {
