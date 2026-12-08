@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SITE_URL } from "../shared/site.mjs";
 
@@ -114,4 +114,7 @@ async function main() {
   child.unref();
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === SELF) main().catch(() => {}).finally(() => { process.exitCode = 0; });
+// Запущен ли файл сам (а не импортирован тестом) — по имени, а не по полному пути: на Windows путь из Git Bash и путь модуля
+// расходятся регистром диска, косыми чертами и ссылками на папку, и сравнение путей молча оставило бы строку пустой.
+export const isDirect = (argv1) => !!argv1 && basename(String(argv1).replace(/\\/g, "/")).toLowerCase() === basename(SELF).toLowerCase();
+if (isDirect(process.argv[1])) main().catch(() => {}).finally(() => { process.exitCode = 0; });
