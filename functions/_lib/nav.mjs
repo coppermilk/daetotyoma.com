@@ -40,6 +40,7 @@ export const SECTIONS = [
     { id: "system.log", name: "Журнал", href: "/admin/system/data/log/" },
     { id: "system.versions", name: "Версии", href: "/admin/system/versions/" },
     { id: "system.site-pages", name: "Страницы сайта", href: "/admin/system/site-pages/" },
+    { id: "system.commands", name: "Команды", href: "/admin/system/commands/", was: ["API", "MCP", "Реестр"] },
     { id: "system.usage", name: "Использование", href: "/admin/system/usage/", was: ["Вызовы"] },
     { id: "system.tokens", name: "Токены", href: "/admin/system/tokens/", was: ["Лимит Claude", "Расход"] },
     { id: "system.docs", name: "Документация", href: "/admin/system/docs/" },
@@ -50,8 +51,10 @@ export const PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => ({ ...p, section
 const BY_ID = new Map(PAGES.map((p) => [p.id, p]));
 /** Первый экран: логотип и /admin/ ведут сюда. */
 export const HOME = SECTIONS[0].pages[0].href;
-/** Нижняя панель телефона: три раздела и «Ещё» (состав — гипотеза плана, пересматривается по журналу использования). */
-export const BAR = ["today", "video", "publish"];
+/** Нижняя панель телефона: три раздела и «Ещё», в этом порядке. С 08.12.2026 — «Сегодня», «Команда», «Видео»: за 8 дней журнала с телефона
+ *  «Команду» открыли 241 раз из 497 (48%), «Видео» — 26, «Публикации» — 9 (аудит админки); «Публикации» ушли в «Ещё». Состав пересматривается
+ *  по журналу использования (этап 5 плана: после 30 дней сбора). */
+export const BAR = ["today", "team", "video"];
 
 /** Адрес страницы по id; незнакомый id — ошибка сразу, а не битая ссылка на странице. */
 export function href(id) {

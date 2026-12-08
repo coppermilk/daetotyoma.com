@@ -40,10 +40,11 @@ import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
 import { searchPage } from "../_lib/search.mjs";
-import { noteVisit } from "../_lib/admin-usage.mjs";
+import { noteVisit, noteHit, flushCommands, HIT_BYTES } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
 import { limitPage, limitInput } from "../_lib/limit.mjs";
 import { tokensPage, TOKEN_DAYS } from "../_lib/tokens-page.mjs";
+import { commandsGet, commandsPost } from "../_lib/commands-page.mjs";
 
 const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
 /** Адреса видов «Команды»: путь после /admin → вид обработчика доски (board, staff, time, access, usage). */
@@ -75,7 +76,15 @@ const FORMS = [
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
 
-export async function onRequest({ request, env, waitUntil }) {
+/** Обёртка: после ответа сбросить в счётчик то, что команды набрали за запрос (поверхности — admin-usage.mjs), не задерживая ответ. */
+export async function onRequest(args) {
+  const res = await handle(args);
+  const flush = flushCommands(args.env, args.request);
+  if (args.waitUntil) args.waitUntil(flush); else await flush;
+  return res;
+}
+
+async function handle({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const sub = path.slice("/admin".length) || "/";
@@ -95,6 +104,17 @@ export async function onRequest({ request, env, waitUntil }) {
   if (login) return login;
   const blocked = await gate(env, request);
   if (blocked) return blocked;
+  // Счётчик кнопок и ссылок (admin-usage.mjs): скрипт оболочки сообщает, что было на странице и что нажали. Только со своих страниц;
+  // ответ пустой и сразу — запись идёт следом, на «Тёма в админке» и журнал переходов сообщение не влияет
+  if (sub === "/usage/hit" && request.method === "POST") {
+    if (foreignForm(request, url)) return new Response(null, { status: 403 });
+    const raw = await request.text().catch(() => "");
+    let body = null;
+    try { body = raw.length <= HIT_BYTES ? JSON.parse(raw) : null; } catch { body = null; }
+    const job = noteHit(env, request, body);
+    if (waitUntil) waitUntil(job); else await job;
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
   if (waitUntil) waitUntil(noteVisit(env, request, path)); else await noteVisit(env, request, path); // журнал использования админки (admin-usage.mjs)
   await touchAdmin(env, request); // «Тёма в админке»: зелёная точка у роли admin (functions/_lib/presence.mjs)
   // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
@@ -140,6 +160,9 @@ export async function onRequest({ request, env, waitUntil }) {
     if (sketch?.[2]) return back(`${href("video")}${sketch[1]}/`, await sketchAction({ id: sketch[1], what: sketch[2], form, ctx, run }));
     // «Сегодня»: принять тревогу к сведению на сутки или вернуть её (отметка вида в KV сайта, today.mjs)
     if (sub === "/today/ack" || sub === "/today/unack") return back(href("today"), await setAck(env, form?.get("key"), sub === "/today/ack"));
+    // «Система» → «Команды»: форма из схемы любой команды реестра (commands-page.mjs); необратимое спрашивает подтверждение и причину
+    const cmd = sub.match(/^\/system\/commands\/([a-z0-9_]+)$/);
+    if (cmd) return commandsPost({ ctx, form, name: cmd[1] });
     const f = FORMS.find((x) => x.path === sub);
     if (f) {
       const r = await run(f.name, ctx, f.input(form));
@@ -175,6 +198,8 @@ export async function onRequest({ request, env, waitUntil }) {
   }
   // Вход в админку — первый экран карты разделов (nav.mjs, HOME): туда же ведёт логотип (план рефакторинга, решение Тёмы 01.12.2026)
   if (sub === "/") return new Response(null, { status: 302, headers: { Location: `${HOME}${url.search}`, "Cache-Control": "no-store" } });
+  const cmds = sub.match(/^\/system\/commands(?:\/([a-z0-9_]+))?$/);
+  if (cmds) return commandsGet({ ctx, url, name: cmds[1] || "" });
   if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run });
   if (sub === "/publish/queue") {
     // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает

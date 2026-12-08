@@ -119,7 +119,7 @@ test('«Табель» → «Вызовы»: вкладка и страница 
     const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' });
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes('· использование') && /<span class="tc-n">Директор<\/span><\/a><b>2<\/b>/.test(html) && html.includes('daetotyoma.com/old'));
+    assert.ok(html.includes('<title>Использование — админка daetotyoma.com</title>') && /<span class="tc-n">Директор<\/span><\/a><b>2<\/b>/.test(html) && html.includes('daetotyoma.com/old'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), ENV, url, '', { view: 'usage' })).text();
     assert.ok(down.includes('Вызовы не получены'), 'воркер не ответил — сказано на самой странице');

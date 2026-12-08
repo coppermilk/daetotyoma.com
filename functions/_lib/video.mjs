@@ -130,7 +130,7 @@ export async function sketchPage({ id, ctx, run, url }) {
     tab === "telegram" ? ctx.assets("/admin/posts.json") : null, tab === "queue" ? soft(run("autopost_queue", ctx)) : null,
   ]);
   const others = (all?.videos || []).filter((x) => x.key !== v.key && x.kind !== "long").sort((a, b) => Math.abs(Date.parse(a.published || 0) - Date.parse(v.published || 0)) - Math.abs(Date.parse(b.published || 0) - Date.parse(v.published || 0))).slice(0, 30).map((x) => x.title);
-  return page(v.title, sketchBody({ v, tab, yearMedian: yearMedianOf(all?.videos), links: links?.ok ? links.data.links : null, linksError: links && !links.ok ? links.error : "", drafts: drafts?.ok ? drafts.data : null, posts: posts?.posts || null, autopost: queue?.ok ? queue.data : null, queueError: queue && !queue.ok ? queue.error : "", others, host }), { current: "video", msg });
+  return page(v.title, sketchBody({ v, tab, yearMedian: yearMedianOf(all?.videos), links: links?.ok ? links.data.links : null, linksError: links && !links.ok ? links.error : "", drafts: drafts?.ok ? drafts.data : null, posts: posts?.posts || null, autopost: queue?.ok ? queue.data : null, queueError: queue && !queue.ok ? queue.error : "", others }), { current: "video", msg });
 }
 
 /**
