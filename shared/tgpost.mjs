@@ -11,11 +11,12 @@
 import { SITE_URL } from "./site.mjs";
 import { renderAuthorLine } from "./tgtext.mjs";
 
-// короткая ссылка «для брендов» под каждым постом, с меткой размещения tg-post
+// ссылка «для брендов» под каждым постом, с меткой размещения tg-post. В посте она стоит словом «сотрудничество», голого адреса на
+// виду нет (слова Тёмы 08.12.2026, №524: «сотрудничество дикая тупая ссылка»); эмодзи — №7 набора Тёмы (docs://tg-emoji).
 const COLLABS = `${SITE_URL}/collabs/?s=tg-post`;
 
 /** Оформление поста: author — начало первой строки; announce — фразы от первого лица; love, lead, arrow — премиум-эмодзи строк;
- *  platform — эмодзи сети в сетке; rows — раскладка сетки; view_label и separator — подпись и разделитель ячеек; footer — строка под сеткой. */
+ *  platform — эмодзи сети в сетке; rows — раскладка сетки; view_label и separator — подпись и разделитель ячеек; footer — строка под сеткой: премиум-эмодзи и слово-ссылка. */
 export const STYLE = {
   "author": "@da_eto_tyoma",
   "announce": [
@@ -118,8 +119,11 @@ export const STYLE = {
   "view_label": "Посмотреть",
   "separator": "  |  ",
   "footer": {
-    "text": "\n🤝 сотрудничество → ",
-    "label": COLLABS.replace(/^https:\/\//, ""),
+    "emoji": {
+      "id": "5461051092957700947",
+      "fallback": "🤝"
+    },
+    "label": "сотрудничество",
     "url": COLLABS
   }
 };
@@ -154,7 +158,7 @@ export function composePost(post, picks, style = STYLE) {
   const rows = style.rows.map((row) => row.filter((net) => post.links?.[net]));
   const grid = rows.filter((row) => row.length)
     .map((row) => `${row.map((net) => `${emoji(style.platform[net])} ${link(style.view_label, post.links[net])}`).join(escText(style.separator))}\n`).join("");
-  const footer = grid && style.footer.text ? `${escText(style.footer.text)}${link(style.footer.label, style.footer.url)}` : "";
+  const footer = grid && style.footer.label ? `\n${emoji(style.footer.emoji)} ${link(style.footer.label, style.footer.url)}` : "";
   return `${escText(style.author)} ${picks.announce ? `${renderAuthorLine(picks.announce)} ` : ""}${emoji(picks.love)}\n\n`
     + `${emoji(picks.lead)} ${escText(post.title)} ${emoji(picks.arrow)}\n\n${grid}${footer}`;
 }

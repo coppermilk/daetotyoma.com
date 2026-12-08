@@ -61,6 +61,9 @@ test('сборка: строка автора с фразой, название,
     + `<tg-emoji emoji-id="${STYLE.platform.youtube.id}">${STYLE.platform.youtube.fallback}</tg-emoji> <a href="${NEW.links.youtube}">Посмотреть</a>`);
   assert.ok(!text.includes('instagram') && !text.includes('pinterest'), 'сети, где ролик не вышел, в сетке нет');
   assert.ok(text.endsWith(`<a href="${STYLE.footer.url}">${STYLE.footer.label}</a>`));
+  // строка под сеткой — премиум-эмодзи набора и слово-ссылка: голого адреса читатель не видит (слова Тёмы 08.12.2026, №524)
+  assert.equal(lines.at(-1), `<tg-emoji emoji-id="${STYLE.footer.emoji.id}">${STYLE.footer.emoji.fallback}</tg-emoji> <a href="${STYLE.footer.url}">сотрудничество</a>`);
+  assert.ok(!plainOf(text).includes('collabs') && !plainOf(text).includes('→'), 'в тексте глазами читателя нет адреса и стрелки к нему');
   assert.ok(plainOf(text).includes('Кот & <пылесос>') && !plainOf(text).includes('tg-emoji'), 'plain — текст глазами читателя');
   assert.equal(composePost(NEW, picks), text, 'те же данные и выборы — тот же текст');
   assert.notEqual(revOf(text), revOf(`${text} `));
