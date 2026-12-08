@@ -373,7 +373,8 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
   - общие: `weekly-report`, `video-review`, `telegram-relink` (промпты со справочниками), `live-text`, `tg-emoji`, `team-rules`
     (документы);
   - скиллы ролей: доктрины: `tinkov-management`, `clean-code-martin`,
-    `mitnick-privacy`, `audience-hound`, `bernays-audience-head`, `call-saul-lawyer`. У кого какой — в карточке роли
+    `mitnick-privacy`, `audience-hound`, `bernays-audience-head`, `call-saul-lawyer`; устройство личного канала
+    (рубрики, ритм, каркасы постов): `personal-channel-style`. У кого какой — в карточке роли
     (`team`: `roles[].skills`).
 - **Скиллы ролей — изоляция по токену.**
   - **Где лежат.** `SKILL.md` — в папке `skills/<имя>/` репозитория, это единственный источник. Сервер отдаёт файл как есть, сборка
