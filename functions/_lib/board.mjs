@@ -223,7 +223,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   // автор и исполнитель — роли из «Штата»: имя автора и аватарка ведут на его карточку, исполнитель — тем же чипом, что везде
   const authorRole = n.role ? (roles || []).find((r) => r.id === n.role) : null, toRole = n.assignee ? (roles || []).find((r) => r.id === n.assignee) : null;
   const who = `${authorRole ? `<a class="mention" href="${roleHref(authorRole.id)}" title="карточка роли в «Штате»">@${esc(n.author || authorRole.name)}</a>` : `@${esc(n.author || "—")}`}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
-  const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(whenDay(n.due))}</span>` : `срок ${esc(n.due)}`) : "";
+  const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(whenDay(n.due))}</span>` : `срок ${esc(whenDay(n.due))}`) : "";
   // шапка в две строки: кто, что, когда — и отдельно факты (кому, срок, возвраты, теги, кто сделал и решил, архив)
   const taskLink = (no) => `<a href="${taskHref(base, no)}">№${Number(no)}</a>`;
   // тип задачи — чипом в первой строке вместо слова «задача» (№425); родитель и связи главной задачи страницы — отдельным блоком
@@ -234,7 +234,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
     !thread && n.parent_no ? `часть ${taskLink(n.parent_no)}` : "",
     !thread && n.related?.length ? `связана: ${n.related.map(taskLink).join(", ")}` : "",
     n.assignee ? `кому → ${toRole ? chip(look(toRole), toRole.name) : esc(roleName(roles, n.assignee))}${n.level ? ` (${esc(LEVEL_NAMES[n.level] || n.level)})` : ""}` : "",
-    n.start ? (today && n.start > today ? `<span title="Исполнитель получит сигнал взяться за задачу в этот день, не раньше">начало ${esc(n.start)}</span>` : `начало ${esc(n.start)}`) : "",
+    n.start ? (today && n.start > today ? `<span title="Исполнитель получит сигнал взяться за задачу в этот день, не раньше">начало ${esc(whenDay(n.start))}</span>` : `начало ${esc(whenDay(n.start))}`) : "",
     due,
     n.returns ? `<span class="down">возвратов ${n.returns}</span>` : "",
     n.tags?.length ? n.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join(" ") : "",

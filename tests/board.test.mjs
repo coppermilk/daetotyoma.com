@@ -112,7 +112,7 @@ test('рендеры: чужой текст экранирован, роль и 
   assert.deepEqual(html.match(/<script\b[^>]*>/gi).map((t) => t.replace(/\?v=[0-9a-f]+/, '')), ['<script src="/admin/assets/admin.js" defer>', '<script src="/admin/mention.js" defer>'], 'скрипты только внешние: оболочка и подсказка «@», встроенных нет (CSP)');
   assert.ok(!/<script\b[^>]*>\s*[^<\s]/i.test(html), 'внутри тега script ничего нет');
   assert.ok(html.includes('<span class="chip agent">агент</span>') && html.includes('<span class="chip human">человек</span>'), 'люди и агенты различимы');
-  assert.ok(/кому → (<a class="tc"[^>]*>.*?<span class="tc-n">)?маркетолог/.test(html) && html.includes('срок 2026-11-30') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
+  assert.ok(/кому → (<a class="tc"[^>]*>.*?<span class="tc-n">)?маркетолог/.test(html) && html.includes('срок 30.11.2026') && html.includes('готово, когда: пост вышел') && html.includes('оценка: 2 прогона') && html.includes('возвратов 1'), 'план задачи виден');
   assert.ok(!html.includes('/dashboard/public') && !html.includes('X-Board-Key'), 'публичной доски и ключа нет');
   const txt = boardTxt({ data });
   assert.ok(txt.startsWith('Доска команды «Да это Тёма» · https://daetotyoma.com/admin/dashboard') && txt.includes('#1 · задача · в бэклоге · от @') && txt.includes('→ marketer') && txt.includes('(человек)'));

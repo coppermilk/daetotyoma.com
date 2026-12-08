@@ -91,7 +91,7 @@ test('блок «Подключение»: ссылка на рутину нар
   assert.ok(html.includes('site:analyst') && html.includes('WAKE_TOKENS') && html.includes('wake-tokens.example.json'));
   assert.ok(/<details class="rp-confirm"><summary class="btn ghost">Проверить пуск<\/summary>[^]*?action="\/admin\/dashboard\/wake\/analyst\/test"[^]*?Да, запустить роль/.test(html), 'проверка пуска — с подтверждением вторым нажатием: это расход');
   assert.match(html, /сухом режиме/);
-  assert.match(html, /На этой вкладке, блок «Токен роли»/, 'шаги говорят про эту вкладку, а не про отдельную страницу');
+  assert.match(html, /На этой вкладке, блок «Ключ роли»/, 'шаги говорят про эту вкладку, а не про отдельную страницу');
   assert.ok(/<details class="rp-tech"><summary>Технические детали<\/summary>[^]*WAKE_TOKENS/.test(html) && !/WAKE_TOKENS|trig_|cron/.test(html.split('<details class="rp-tech">')[0].replace(/href="[^"]*"/g, '').replace(/placeholder="[^"]*"/g, '')), 'cron, trig_ и WAKE_TOKENS — только в «Технических деталях»');
   assert.ok(!html.includes('<script') && !/\son[a-z]+=/.test(html), 'без скриптов и обработчиков в атрибутах (CSP)');
   assert.ok(!html.includes(TOKEN) && !html.includes('sk-ant-oat01-' + 'q'), 'токенов нет');

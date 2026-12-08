@@ -156,7 +156,7 @@
         h("li", null, "Промпт задачи — ниже, можно как есть.")),
       promptEl, copyBtn(promptEl),
       h("div", { class: "kb-mbtns" }, h("button", { class: "kb-save", type: "button", onclick: () => closeModal(true) }, "Сохранил, закрыть"))),
-    { lock: true, label: "Токен роли" });
+    { lock: true, label: "Ключ роли" });
   }
 
   // ---------- формы карточки и найма ----------

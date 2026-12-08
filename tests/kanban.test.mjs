@@ -670,7 +670,7 @@ test('начало работы: на карточке «запланирова�
   const { boardHtml, boardTxt } = await import('../functions/_lib/board.mjs');
   const t = task({ start: '2026-11-28', due: '2026-12-01', score: 0 });
   const page = boardHtml({ thread: { note: t, replies: [] }, roles: ROLES, today: '2026-11-26' });
-  assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 2026-11-28</span>'), 'тред: начало в фактах и в форме плана');
+  assert.ok(page.includes('<input type="date" name="start" value="2026-11-28">') && page.includes('>начало 28.11.2026</span>'), 'тред: начало в фактах и в форме плана');
   assert.match(boardTxt({ data: { notes: [t] } }), /· начало 2026-11-28 · срок/, 'агенту в тексте доски — начало рядом со сроком');
 });
 
