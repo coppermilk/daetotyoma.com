@@ -26,10 +26,10 @@ export function competitorsPage({ d, msg, error = "" }) {
     lead: "Карточки конкурентов: чем сильны и какой приём можно взять себе. Тем роликов здесь нет — что снимать, решает Тёма.",
     dev: `Карточки пишут Тёма, ceo и руководители отделов командой <code>competitor_set</code>; хранилище — воркер go. ${jsonLink("competitors")}.`,
   });
-  if (!d) return page("Конкуренты", `${head}${blockError("Карточки конкурентов", error, current)}`, { current, msg });
+  const add = `<details class="card"><summary>Добавить или дополнить карточку</summary><p class="muted">Пустые поля остаются как были; новую карточку заводит название, существующую — её id (он в адресе карточки после #). «Чем силён» — по одному пункту в строке, не больше трёх; пустой список очищает.</p>${formHtml(command("competitor_set"), { label: "Сохранить карточку" })}</details>`;
+  if (!d) return page("Конкуренты", `${head}${blockError("Карточки конкурентов", error, current)}${add}`, { current, msg });
   const body = d.cards.length
     ? d.cards.map(card).join("")
     : empty("Карточек пока нет", "Их вписывает руководитель командой competitor_set.");
-  const add = `<details class="card"><summary>Добавить или дополнить карточку</summary><p class="muted">Пустые поля остаются как были; новую карточку заводит название, существующую — её id (он в адресе карточки после #). «Чем силён» — по одному пункту в строке, не больше трёх; пустой список очищает.</p>${formHtml(command("competitor_set"), { label: "Сохранить карточку" })}</details>`;
   return page("Конкуренты", `${head}${body}${add}`, { current, msg });
 }
