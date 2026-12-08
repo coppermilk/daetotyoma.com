@@ -482,7 +482,7 @@ async function feedItems(env) {
   for (const v of tt?.videos || []) add(v.share_url || `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`, [v.title, v.video_description], v.create_time ? new Date(v.create_time * 1000).toISOString() : null);
   for (const v of yt?.items || []) add(v.url || `https://www.youtube.com/watch?v=${v.id}`, [v.title], v.published_at || null);
   for (const i of ig?.items || []) if (i.permalink && (i.type === "REELS" || i.type === "VIDEO")) add(i.permalink, [i.title, i.caption], i.timestamp || null);
-  for (const b of pin?.boards || []) for (const x of b.pins || []) add(x.url || `https://www.pinterest.com/pin/${x.id}/`, [x.title, x.description, b.name], x.created_at || null);
+  for (const b of pin?.boards || []) for (const x of b.pins || []) add(x.url || `https://www.pinterest.com/pin/${x.id}/`, [x.title, x.description], x.created_at || null);
   return { items, feeds: { tiktok: !!tt, youtube: !!yt, instagram: !!ig, pinterest: !!pin } };
 }
 

@@ -64,7 +64,7 @@ function stubFeeds(feed = { tiktok: feeds.tiktok_raw, down: false }) {
   globalThis.fetch = async (input) => {
     const m = String(input.url ?? input).match(/\/(tiktok|youtube|instagram|pinterest)\/feed\.json$/);
     if (!m || feed.down) return new Response('{}', { status: m ? 503 : 404 });
-    const body = m[1] === 'tiktok' ? feed.tiktok : m[1] === 'instagram' ? { ...feeds.instagram, items: feeds.instagram.items.map((i) => ({ type: 'REELS', ...i })) } : feeds[m[1]];
+    const body = m[1] === 'tiktok' ? feed.tiktok : m[1] === 'pinterest' && feed.pinterest ? feed.pinterest : m[1] === 'instagram' ? { ...feeds.instagram, items: feeds.instagram.items.map((i) => ({ type: 'REELS', ...i })) } : feeds[m[1]];
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   };
   return () => { globalThis.fetch = real; };
@@ -171,4 +171,15 @@ test('название из одних служебных слов всё же �
   assert.deepEqual(nameCandidates('я ещё думаю #пожерательсмерти #скетч'), ['eshche-dumayu']);
   assert.deepEqual(nameCandidates('я ещё думаю', 'Маньяк ждёт галочку'), ['manyak-zhdet-galochku']);
   assert.deepEqual(nameCandidates('#skit #fyp'), []);
+});
+
+test('пин из одних служебных слов получает своё имя, а не имя доски — оно занято другим пином (№542)', { skip }, async () => {
+  const pin = (id, title, created_at) => ({ id, title, description: title, url: `https://www.pinterest.com/pin/${id}/`, created_at });
+  const pinterest = { boards: [{ name: 'Скетчи', pins: [pin('1010354497000000011', '#скетч', '2026-10-01T10:00:00'), pin('1010354497000000012', 'я ещё думаю #скетч', '2026-10-26T14:12:33')] }] };
+  const restore = stubFeeds({ tiktok: feeds.tiktok_raw, pinterest, down: false });
+  try {
+    const got = pinned(await syncedEnv());
+    assert.equal(got['pinterest:1010354497000000012'], 'eshche-dumayu');
+    assert.equal(got['pinterest:1010354497000000011'], undefined, 'у пина без названия нет читаемого имени: имя доски ролик не называет');
+  } finally { restore(); }
 });
