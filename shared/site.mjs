@@ -16,14 +16,10 @@ export const SITE_URL = `https://${LINK_DOMAIN}`;
 export const GO_URL = clean(raw.go).replace(/\/+$/, "");
 /** Хост сокращателя (go.<домен>): служебный, людям его не показываем и не выдаём (решение Тёмы 08.12.2026: «go.» — флаг нейрослопа). */
 export const GO_HOST = GO_URL.replace(/^https?:\/\//, "").replace(/[/:?#].*$/, "").toLowerCase();
-/** Публичный адрес коротких имён без сети (своё имя, tg-collabs): telegram.<домен>/<имя>, пока у имени нет своего поддомена. */
-export const SHORT_URL = `https://telegram.${LINK_DOMAIN}`;
 // без new URL: этот файл попадает и в окна MCP Apps, а их сборку проверяет тест на «url(» (внешние файлы)
 const GO_ADDRESS_RE = /^https?:\/\/([^/:?#\s]+)(?::\d+)?(\/[^\s]*)?$/i;
 /** Адрес на служебном хосте go.? Такие ссылки продолжают работать, но их не создают и не показывают. */
 export const isGoAddress = (s) => GO_ADDRESS_RE.exec(String(s).trim())?.[1].toLowerCase() === GO_HOST;
-/** Адрес для показа людям: хост go. заменён на SHORT_URL (путь и метка сохранены), остальные адреса — как есть. */
-export const shownAddress = (s) => (isGoAddress(s) ? `${SHORT_URL}${GO_ADDRESS_RE.exec(String(s).trim())[2] || ""}` : String(s));
 /** Поддомены сервисов зоны (кроме go и коротких ссылок): страница ссылок, алиас сайта, воркер фидов. Новый поддомен сервиса — сюда
  *  и передеплоить воркер go: wildcard-маршрут `*.<домен>/*` ловит все поддомены, и без этой записи вместо сервиса ответит сокращатель. */
 export const SERVICE_SUBDOMAINS = Object.freeze({ links: "link", site: "www", social: "social" });

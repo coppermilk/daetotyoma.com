@@ -61,7 +61,7 @@ export function context(env, request, extra = {}) {
   const go = goUrl(env), social = socialUrl(env), origin = new URL(request.url).origin;
   const h = request.headers;
   return {
-    env, go, social, host: SHORT_URL.replace(/^https?:\/\//, ""), // показываем telegram.<домен>, не служебный go.
+    env, go, social,
     // Кто вызывает (admin — пароль админки, public — открытая доска, key — ключ доски команды, mcp — токен MCP) и клиент за
     // ним: IP и User-Agent человека уходят воркеру заголовками, чтобы код голосующего на доске считался по ним, а не по Pages
     actor: extra.actor || "admin", agent: extra.agent || null,
@@ -874,9 +874,9 @@ export const COMMANDS = [
     input: { type: "object", properties: { url: { type: "string", description: "Адрес ролика, товара, страницы" }, slug: { type: "string", description: "Своё имя (латиница, цифры, дефис), необязательно" }, note: { type: "string", description: "Заметка до 120 знаков" } }, required: ["url"] },
     run: (ctx, input = {}) => ctx.callGo("/api/links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: text(input.url), slug: text(input.slug) || undefined, note: text(input.note) || undefined }) }).then(fromGo),
     summary: (d, ctx) => {
-      const shown = d.short ? d.short.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${ctx.host}/${d.slug}`;
+      const shown = d.short ? d.short.replace(/^https?:\/\//, "").replace(/\/$/, "") : `«${d.slug}» (без публичного адреса: имя не привязано к сети или странице сайта)`;
       if (d.existing) return `На этот адрес ссылка уже есть: ${shown} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`;
-      return `${d.updated ? "Обновлена" : "Создана"} ссылка ${shown}${d.canonical ? ` (основная на этот ролик — ${ctx.host}/${d.canonical})` : ""}`;
+      return `${d.updated ? "Обновлена" : "Создана"} ссылка ${shown}${d.canonical ? ` (основная на этот ролик — «${d.canonical}»)` : ""}`;
     },
   },
   {
@@ -1536,7 +1536,7 @@ export const COMMANDS = [
     input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
     run: (ctx, { name } = {}) => (NAME_RE.test(lower(name)) ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo) : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта"))),
     confirm: (input) => `Удалить короткую ссылку ${lower(input.name)}? Переходы по ней перестанут работать, архив переходов останется.`,
-    summary: (d, ctx) => `Удалена ссылка ${ctx.host}/${d.deleted}; её переходы остались в архиве`,
+    summary: (d, ctx) => `Удалена ссылка «${d.deleted}»; её переходы остались в архиве`,
   },
 ];
 

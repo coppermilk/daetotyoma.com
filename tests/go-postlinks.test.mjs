@@ -174,7 +174,7 @@ test('ссылка находится по адресу из поста: youtube
     for (const q of ['https://youtube.daetotyoma.com/ajjd', 'youtube.daetotyoma.com/ajjd/', 'https://go.daetotyoma.com/youtube/ajjd']) {
       const r = await get(`/api/links?url=${encodeURIComponent(q)}`);
       assert.equal(r.slug, 'youtube-ajjd', q);
-      assert.equal(r.short, 'https://telegram.daetotyoma.com/youtube-ajjd', 'без source публичный вид — имя на telegram., не на go.');
+      assert.equal(r.short, null, 'имя без сети и без страницы сайта — публичного адреса нет: ни go., ни telegram.');
     }
     assert.equal((await get(`/api/links?url=${encodeURIComponent(`https://tiktok.daetotyoma.com/${code}`)}`)).slug, `tiktok/${code}`);
     assert.equal((await get('/api/links/youtube/zzzz')).status, 404);

@@ -1,0 +1,31 @@
+{
+ "id": "517-no-go",
+ "author": "senior-dev",
+ "why": "№516/№517: правило Тёмы 08.12 — адрес со словом go. людям не показываем; три вышедших поста (1182, 1175, 973) получают прямой адрес страницы сайта и адрес Pinterest, старые go.-адреса продолжают работать",
+ "edits": [
+  {
+   "post": 1182,
+   "action": "edit",
+   "old": "go.daetotyoma.com/tg-collabs?s=tg-post",
+   "new": "daetotyoma.com/collabs/?s=tg-post"
+  },
+  {
+   "post": 1175,
+   "action": "edit",
+   "old": "daetotyoma.com/tg-collabs?s=tg-post",
+   "new": "daetotyoma.com/collabs/?s=tg-post"
+  },
+  {
+   "post": 1175,
+   "action": "link",
+   "old": "https://go.daetotyoma.com/tg-collabs?s=tg-post",
+   "new": "https://daetotyoma.com/collabs/?s=tg-post"
+  },
+  {
+   "post": 973,
+   "action": "link",
+   "old": "https://go.daetotyoma.com/at-pinterest-wgab",
+   "new": "https://pinterest.daetotyoma.com/wgab"
+  }
+ ]
+}
