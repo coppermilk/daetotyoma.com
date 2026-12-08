@@ -2,7 +2,7 @@
 // таблица, карточка, вкладки, форма, плашка-тревога, пустое состояние, боковая панель, шапка страницы. Здесь — разметка тех, у
 // кого она своя; стили всех — public/admin/assets/admin.css, раздел 4. Модуль зависит только от html.mjs: его берут и отрисовщики,
 // которые импортирует реестр команд (иначе круг импортов).
-import { esc, fmtN } from "./html.mjs";
+import { esc, fmtN, when, plain } from "./html.mjs";
 
 /** Чип статуса: слово и точка; tone — ok · bad · warn · info · off (без заливки) или пусто. Цвет — не единственный признак. */
 export const st = (label, tone = "") => `<span class="st${tone ? ` ${tone}` : ""}">${esc(label)}</span>`;
@@ -25,3 +25,8 @@ export const blockError = (what, error, retry = "") =>
 /** Вкладки внутри страницы: items — [[адрес, подпись, число?]], cur — адрес текущей. */
 export const tabs = (items, cur, label = "Вид страницы") =>
   `<nav class="tabs" aria-label="${esc(label)}">${items.map(([to, name, n]) => `<a href="${esc(to)}"${to === cur ? ' class="cur" aria-current="page"' : ""}>${esc(name)}${n != null ? `<span class="n">${fmtN(n)}</span>` : ""}</a>`).join("")}</nav>`;
+/** Плашка «показана копия»: какие блоки пришли не живьём (сервис не ответил) и от какого времени копия (cache.mjs); stale —
+ *  [{ name, at, error }], retry — адрес «Обновить» (страница с ?fresh=1 спрашивает сервисы заново). */
+export const staleNote = (stale = [], retry = "") => (stale.length
+  ? alertBox("warn", "Часть данных — последняя удачная копия", `${stale.map((x) => `${esc(x.name)} — от ${when(x.at, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`).join("; ")}. Сервис не ответил${stale[0].error ? `: ${esc(plain(stale[0].error).slice(0, 200))}` : ""}.`, retry ? `<a class="btn ghost" href="${esc(retry)}">Обновить</a>` : "")
+  : "");

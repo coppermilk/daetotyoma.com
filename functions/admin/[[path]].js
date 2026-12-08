@@ -22,7 +22,8 @@
 // Статические файлы сборки под /admin/ (video/, publish/telegram/, team/rules/, system/docs/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { touchAdmin } from "../_lib/presence.mjs";
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
-import { context, command, run, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
+import { context, command, run, cached, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
+import { writeCookie, serverTiming } from "../_lib/cache.mjs";
 import { todayPage, setAck } from "../_lib/today.mjs";
 import { sketchPage, sketchAction } from "../_lib/video.mjs";
 import { feedsPage, logPage } from "../_lib/feeds.mjs";
@@ -78,10 +79,19 @@ const FORMS = [
 
 /** Обёртка: после ответа сбросить в счётчик то, что команды набрали за запрос (поверхности — admin-usage.mjs), не задерживая ответ. */
 export async function onRequest(args) {
-  const res = await handle(args);
+  const res = wrote(args.request, await handle(args));
   const flush = flushCommands(args.env, args.request);
   if (args.waitUntil) args.waitUntil(flush); else await flush;
   return res;
+}
+/** После своей записи (любой POST и PUT, кроме счётчика нажатий) — cookie со временем записи: копии команд, снятые раньше, страницы
+ *  свежими не считают (cache.mjs). Отказы (401, 403, 429) и ответы машинам по ключу cookie не получают. */
+function wrote(request, res) {
+  if (request.method === "GET" || request.method === "HEAD" || [401, 403, 404, 405, 429].includes(res.status)) return res;
+  if (/\/admin\/(usage\/hit|versions\/)/.test(new URL(request.url).pathname)) return res;
+  const h = new Headers(res.headers);
+  h.append("Set-Cookie", writeCookie());
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
 async function handle({ request, env, waitUntil }) {
@@ -202,11 +212,14 @@ async function handle({ request, env, waitUntil }) {
   if (cmds) return commandsGet({ ctx, url, name: cmds[1] || "" });
   if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run });
   if (sub === "/publish/queue") {
-    // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает
-    const soft = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), 9_000))]);
-    const [q, dr, ac, te, cn] = await Promise.all([soft(run("autopost_queue", ctx)), soft(run("post_drafts", ctx)), soft(run("autocomment", ctx)), soft(run("tgedit", ctx)), soft(run("connections", ctx))]);
+    // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает.
+    // Ответы живут полминуты-минуту (cache.mjs): страница не ходит в воркеры при каждом открытии, своя запись сбрасывает копии
+    const started = Date.now(), fresh = url.searchParams.get("fresh") === "1";
+    const soft = (name, ttl) => Promise.race([cached(name, ctx, {}, { ttl, fresh }), new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), 9_000))]);
+    const [q, dr, ac, te, cn] = await Promise.all([soft("autopost_queue", 30), soft("post_drafts", 30), soft("autocomment", 30), soft("tgedit", 60), soft("connections", 60)]);
     const errors = [[q, "очередь роликов"], [dr, "черновики постов"], [ac, "автокомментарий"], [te, "правки канала"], [cn, "подключения"]].filter(([r]) => !r.ok).map(([r, name]) => `${name}: ${r.error}`);
-    return queuePage({ q: q.ok ? q.data : null, drafts: dr.ok ? dr.data : null, autocomment: ac.ok ? ac.data : null, tgedit: te.ok ? te.data : null, connections: cn.ok ? cn.data : null, errors, status: url.searchParams.get("status") || "", week: url.searchParams.get("week") || "", msg });
+    const stale = [[q, "очередь роликов"], [dr, "черновики постов"], [ac, "автокомментарий"], [te, "правки канала"], [cn, "подключения"]].filter(([r]) => r.cache?.from === "stale").map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
+    return queuePage({ q: q.ok ? q.data : null, drafts: dr.ok ? dr.data : null, autocomment: ac.ok ? ac.data : null, tgedit: te.ok ? te.data : null, connections: cn.ok ? cn.data : null, errors, stale, status: url.searchParams.get("status") || "", week: url.searchParams.get("week") || "", msg, timing: serverTiming(ctx, started) });
   }
   if (sub === "/today") return todayPage({ ctx, run, url, env });
   if (sub === "/system/data") {

@@ -26,6 +26,7 @@ import { linkMatches } from "../../shared/linksearch.mjs";
 import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 import ROLE_SKILLS from "../../shared/skills.gen.mjs";
 import { COMPETITORS_URI, COMPETITORS_NOTE, competitorsMarkdown } from "./competitors.mjs";
+import { cachedRun, writtenAt } from "./cache.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
 const DAYS = { days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 } };
@@ -64,6 +65,8 @@ export function context(env, request, extra = {}) {
   const surface = surfaceOf(request, extra.actor || "admin");
   return {
     env, go, social, surface,
+    // кэш страниц (cache.mjs): копии старше своей последней записи свежими не считаются; timings — замеры для Server-Timing
+    freshAfter: writtenAt(request), timings: [],
     /** run() сообщает сюда каждый вызов: роутер сбрасывает набранное в счётчик поверхностей (admin-usage.mjs); MCP считает воркер go */
     note: (name, ok) => noteCommand(request, name, surface, ok),
     // Кто вызывает (admin — пароль админки, public — открытая доска, key — ключ доски команды, mcp — токен MCP) и клиент за
@@ -1699,6 +1702,8 @@ for (const c of COMMANDS) if (c.task && !c.run) c.run = (ctx, input = {}) => cal
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
 
 /** Выполнить команду: всегда { ok, data, error, summary }, исключения — тоже в error. */
+/** Команда чтения через короткий кэш страниц (cache.mjs): только для отрисовки страниц админки; MCP и /admin/api/ зовут run(). */
+export const cached = (name, ctx, input = {}, opts = {}) => cachedRun(run, name, ctx, input, opts);
 export async function run(name, ctx, input = {}) {
   const c = command(name);
   if (!c) return { ok: false, error: `Нет команды ${name}`, data: null };

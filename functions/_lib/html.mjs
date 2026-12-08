@@ -93,7 +93,7 @@ export function shell({ title, body, current = HOME, msg = "", head = "", wide =
 }
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
-  return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: HEADERS });
+  return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: opts.headers ? { ...HEADERS, ...opts.headers } : HEADERS });
 }
 /**
  * Форма со своей страницы? Fetch Metadata (Sec-Fetch-Site) — главный признак: same-origin или none (адрес набран руками).

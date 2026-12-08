@@ -8,12 +8,13 @@
 // (ADMIN_KV, ключ today:acks): причина осталась — тревога загорается снова.
 import { esc, plain, fmtN, when, page, ARROW } from "./html.mjs";
 import { href, viewHref } from "./nav.mjs";
-import { pageHead, alertBox, empty, blockError, st } from "./components.mjs";
+import { pageHead, alertBox, empty, blockError, st, staleNote } from "./components.mjs";
 import { kanban, estimateMinutes, titleOf, PRIORITY_NAMES, tomorrowOf } from "./kanban.mjs";
 import { taskNo } from "./board.mjs";
 import { chip, look, guestLook } from "./tchip.mjs";
 import { networkName } from "../../shared/networks.mjs";
 import { sketchId } from "../../shared/sketch.mjs";
+import { cachedRun, timed, serverTiming } from "./cache.mjs";
 
 export const ACKS_KEY = "today:acks";
 export const ACK_MS = 24 * 3_600_000;
@@ -204,8 +205,8 @@ export function undoForm(undo) {
   return post(action, `${m[3] ? '<input type="hidden" name="start" value="">' : ""}<button type="submit" class="ghost">Отменить</button>`, "td-undo");
 }
 
-export function todayBody({ waiting, alerts, goals, shipped, roles = [], errors = {}, now = Date.now(), msg = "", undo = "" }) {
-  const said = msg ? `<div class="msg td-msg" role="status"><span>${esc(msg)}</span>${undoForm(undo)}</div>` : "";
+export function todayBody({ waiting, alerts, goals, shipped, roles = [], errors = {}, stale = [], now = Date.now(), msg = "", undo = "" }) {
+  const said = `${msg ? `<div class="msg td-msg" role="status"><span>${esc(msg)}</span>${undoForm(undo)}</div>` : ""}${staleNote(stale, `${href("today")}?fresh=1`)}`;
   const head = pageHead({ title: "Сегодня", lead: `Что требует тебя, что сломано и движутся ли цели. ${when(now, { weekday: "long", day: "numeric", month: "long" })}, ${when(now, HM)} по Вене.`,
     dev: `Страница собирает команды <code>board</code>, <code>team</code>, <code>connections</code>, <code>feeds</code>, <code>versions</code>, <code>autopost_queue</code>, <code>post_drafts</code>, <code>site</code>, <code>links_stats</code>, <code>growth</code> и снимок сборки <a href="/admin/videos.json">/admin/videos.json</a>; отметки «принято к сведению» — KV <code>ADMIN_KV</code>, ключ <code>${ACKS_KEY}</code>.` });
   // на широком экране три ответа видны сразу: слева — что ждёт, справа — что сломано и цели; на телефоне — один столбец, «Ждёт Тёму» первым
@@ -227,13 +228,18 @@ export async function setAck(env, key, on, now = Date.now()) {
   return on ? "Принято к сведению на сутки: если причина останется, тревога загорится снова" : "Тревога возвращена";
 }
 
+/** Сколько секунд свежа копия каждой команды страницы (cache.mjs): задачи и очередь — 30, версии — 5 минут (их опрос — самый долгий), остальное — минута. */
+export const TODAY_TTL = { board: 30, team: 60, connections: 60, feeds: 60, versions: 300, autopost_queue: 30, autocomment: 30, post_drafts: 30, site: 60, links_stats: 60, growth: 60 };
+
 export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
-  const [board, team, conn, feeds, vers, queue, drafts, site, links, growth, videos, acks] = await Promise.all([
-    soft(run("board", ctx, { kind: "task", limit: 500, all: true })), soft(run("team", ctx, { days: 1 })),
-    soft(run("connections", ctx)), soft(run("feeds", ctx)), soft(run("versions", ctx)), soft(run("autopost_queue", ctx)), soft(run("post_drafts", ctx)),
-    soft(run("site", ctx, { days: 30 })), soft(run("links_stats", ctx, { days: 30 })), soft(run("growth", ctx, { days: 30 })),
-    soft(ctx.assets("/admin/videos.json").then((j) => (j?.videos ? { ok: true, data: j } : { ok: false, error: "снимок сборки не открылся" }))),
-    readAcks(env),
+  const started = Date.now(), fresh = url.searchParams.get("fresh") === "1";
+  const get = (name, input = {}) => soft(cachedRun(run, name, ctx, input, { ttl: TODAY_TTL[name] ?? 45, fresh, now }));
+  const [board, team, conn, feeds, vers, queue, autoc, drafts, site, links, growth, videos, acks] = await Promise.all([
+    get("board", { kind: "task", limit: 500, all: true }), get("team", { days: 1 }),
+    get("connections"), get("feeds"), get("versions"), get("autopost_queue"), get("autocomment"), get("post_drafts"),
+    get("site", { days: 30 }), get("links_stats", { days: 30 }), get("growth", { days: 30 }),
+    soft(timed(ctx, "videos_json", ctx.assets("/admin/videos.json").then((j) => (j?.videos ? { ok: true, data: j } : { ok: false, error: "снимок сборки не открылся" })))),
+    timed(ctx, "acks", readAcks(env)),
   ]);
   const roles = team.ok ? team.data.roles || [] : [];
   const errors = {
@@ -242,12 +248,18 @@ export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
     goals: [[site, "сайт"], [links, "ссылки"], [growth, "рост"]].filter(([r]) => !r.ok).map(([r, name]) => `${name}: ${r.error}`),
     shipped: videos.ok ? "" : videos.error,
   };
+  // что пришло не живьём, а последней удачной копией (сервис не ответил): страница честно говорит, от какого времени копия
+  const stale = [[board, "задачи"], [team, "команда"], [conn, "подключения"], [feeds, "журнал синхронизаций"], [vers, "версии"], [queue, "очередь публикаций"], [drafts, "черновики постов"], [site, "сайт"], [links, "ссылки"], [growth, "рост"]]
+    .filter(([r]) => r.cache?.from === "stale").map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
   const anyAlerts = conn.ok || feeds.ok || vers.ok || queue.ok;
   const model = {
     waiting: board.ok ? waitingModel({ tasks: board.data.notes || [], roles, drafts: drafts.ok ? drafts.data : null, now }) : null,
     alerts: anyAlerts ? splitAcks(alertsModel({ connections: conn.ok ? conn.data : null, feeds: feeds.ok ? feeds.data : null, versions: vers.ok ? vers.data : null, autopost: queue.ok ? queue.data : null, now }), acks, now) : null,
     goals: site.ok || links.ok || growth.ok ? goalsModel({ site: site.ok ? site.data : null, links: links.ok ? links.data : null, growth: growth.ok ? growth.data : null }) : null,
-    shipped: videos.ok ? shippedModel({ videos: videos.data.videos, autopost: queue.ok ? queue.data : null, now }) : null,
+    shipped: videos.ok ? shippedModel({ videos: videos.data.videos, autopost: queue.ok ? queue.data : null, autocomment: autoc.ok ? autoc.data : null, now }) : null,
   };
-  return page("Сегодня", todayBody({ ...model, roles, errors, now, msg: url.searchParams.get("msg") || "", undo: url.searchParams.get("undo") || "" }), { current: "today" });
+  // сервис доски не ответил ни живьём, ни копией (нет ни задач, ни команды) — это отказ главного блока, а не страница: причины
+  // на месте, но код ответа — ошибка, а не 200 (шаг 2 плана: так отказ видят и проверки, и журнал)
+  const status = !board.ok && !team.ok ? 503 : 200;
+  return page("Сегодня", todayBody({ ...model, roles, errors, stale, now, msg: url.searchParams.get("msg") || "", undo: url.searchParams.get("undo") || "" }), { current: "today", status, headers: { "Server-Timing": serverTiming(ctx, started) } });
 }

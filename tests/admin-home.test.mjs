@@ -50,7 +50,8 @@ test('/admin/ после пароля перенаправляет на перв
     assert.equal(root.headers.get('cache-control'), 'no-store');
     assert.equal((await hit('/admin/?msg=ok')).headers.get('location'), `${HOME}?msg=ok`, 'сообщение доходит до страницы');
     const first = await hit(HOME);
-    assert.equal(first.status, 200);
+    assert.equal(first.status, 503, 'ни один блок не получен — страница с причинами, но код ответа — ошибка, а не 200');
+    assert.match(first.headers.get('server-timing') || '', /board;dur=\d+;desc="fail".*total;dur=\d+/, 'замер блоков — в Server-Timing');
     const html = await first.text();
     assert.ok(/class="cur" aria-current="page">Сегодня<\/a>/.test(html), 'в меню отмечен первый раздел');
     assert.ok(html.indexOf('>Сегодня</a>') < html.indexOf('>Видео</a>') && html.indexOf('>Видео</a>') < html.indexOf('>Публикации</a>'));

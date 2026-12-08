@@ -11,7 +11,7 @@
 // Google — только на этой странице). Время — всегда по Вене, ДД.ММ.ГГГГ ЧЧ:ММ; подпись — общая и своя для сети с её пределом.
 import { esc, plain, fmtN, when, shell, ARROW, TZ } from "./html.mjs";
 import { href } from "./nav.mjs";
-import { pageHead, jsonLink, alertBox, devNote, empty, st, tabs } from "./components.mjs";
+import { pageHead, jsonLink, alertBox, devNote, empty, st, tabs, staleNote } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shared/slots.mjs";
 import { SOCIAL_URL } from "../../shared/site.mjs";
@@ -277,14 +277,14 @@ ${slot ? `<input type="hidden" name="slot_iso" value="${esc(slot)}"><label><inpu
 </form></section>`;
 }
 
-export function queueView({ q = null, drafts = null, autocomment = null, tgedit = null, connections = null, errors = [], status = "", week = "", msg = "", now = Date.now() }) {
+export function queueView({ q = null, drafts = null, autocomment = null, tgedit = null, connections = null, errors = [], stale = [], status = "", week = "", msg = "", now = Date.now() }) {
   const current = "publish.queue", base = href(current);
   const rows = publications({ autopost: q, drafts, autocomment, tgedit, now });
   const counts = countByStatus(rows);
   const conn = Object.fromEntries((connections?.rows || []).map((r) => [r.id, r]));
   const head = pageHead({ title: "Очередь публикаций", lead: "Всё, что уходит в сети, одним списком: ролики, посты в Telegram, автокомментарии и правки канала. Статусы одни для всех: ждёт согласования, в очереди, опубликовано, ошибка.", actions: `<a class="btn" href="#new">Поставить публикацию</a>`,
     dev: `Источники — команды <code>autopost_queue</code>, <code>post_drafts</code>, <code>autocomment</code>, <code>tgedit</code>, <code>connections</code>; записи — <code>autopost_add</code>, <code>autopost_cancel</code>, <code>autopost_check</code>, <code>autopost_settings</code>, <code>post_approve</code>. ${jsonLink("autopost_queue")}, ${jsonLink("post_drafts")}.` });
-  const failed = errors.length ? alertBox("warn", "Часть источников не ответила", `${errors.map(esc).join("; ")}. <a href="${base}">Повторить</a>`) : "";
+  const failed = `${errors.length ? alertBox("warn", "Часть источников не ответила", `${errors.map(esc).join("; ")}. <a href="${base}">Повторить</a>`) : ""}${staleNote(stale, `${base}?fresh=1`)}`;
   const warns = q ? [
     q.publishing === false && alertBox("info", "Публикация роликов в сети выключена", "Ролик копируется в хранилище и ждёт в очереди. Включается галочкой в настройках подхвата с Диска — блок «Публикация в сети» ниже показывает, у каких сетей есть доступ."),
     !q.storage && `${alertBox("warn", "Хранилище роликов не подключено", "Поставить ролик в очередь пока нельзя.")}${devNote("У воркера social нет привязки R2 <code>AUTOPOST</code> — <code>docs/DEPLOY.md</code>.")}`,
@@ -299,4 +299,4 @@ export function queueView({ q = null, drafts = null, autocomment = null, tgedit 
   return shell({ title: "Очередь публикаций", body, current, msg, head: `<script src="/admin/autopost.js" defer></script>` });
 }
 
-export const queuePage = (opts) => new Response(queueView(opts), { status: 200, headers: HEADERS });
+export const queuePage = (opts) => new Response(queueView(opts), { status: 200, headers: opts.timing ? { ...HEADERS, "Server-Timing": opts.timing } : HEADERS });
