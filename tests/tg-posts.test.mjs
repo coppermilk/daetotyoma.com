@@ -2,7 +2,7 @@
 // (workers/go/src/tgposts.mjs), юзербот minion2 читает согласованное из публичного /post-approvals.json. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAuthorLine, checkBasis, expandTokens, titleWordsIn } from '../shared/tgtext.mjs';
+import { AUTHOR_EMOJI_MAX, AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, expandTokens, normalizeAuthorText, splitAuthorText, titleWordsIn } from '../shared/tgtext.mjs';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
 import { checkPoll, plainPoll, canonicalPoll, parsePoll, foldPoll, QUESTION_LIMIT, OPTIONS_MAX, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, DUPLICATE_DAYS } from '../shared/tgpoll.mjs';
 import { addEdit } from '../workers/go/src/tgedits.mjs';
@@ -251,15 +251,22 @@ test('свой текст: правит только audience-head и Тёма, 
     const ah = await as(pages, 'audience-head');
     assert.match((await run('post_text', await as(pages, 'site-lead'), { id: NEW.id, rev: draft.rev, text: 'чужой', basis: BASIS })).error, /только admin или audience-head/);
     assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: '  ', basis: BASIS })).error, /text/);
-    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'я'.repeat(TEXT_LIMIT + 1), basis: BASIS })).error, /не длиннее/);
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'я'.repeat(AUTHOR_TEXT_LIMIT + 1), basis: BASIS })).error, /не длиннее/);
+    assert.ok(TEXT_LIMIT < AUTHOR_TEXT_LIMIT, 'текст поста длиннее одной строки правки');
+    assert.match((await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: Array.from({ length: AUTHOR_LINES_MAX + 1 }, (_, i) => `строка ${i}`).join('\n'), basis: BASIS })).error, /не больше \d+ строк/);
     assert.match((await run('post_text', ah, { id: NEW.id, rev: 'старый', text: 'новый ролик', basis: BASIS })).error, /изменился/);
     assert.match((await run('post_text', ah, { id: 'nope', rev: draft.rev, text: 'x', basis: BASIS })).error, /нет среди ждущих/);
     const done = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'вышло: <я> & кот\nвторая строка', basis: BASIS });
     assert.equal(done.ok, true, done.error);
     const line = done.data.draft.text.split('\n')[0];
-    assert.ok(line.startsWith(`${STYLE.author} вышло: &lt;я&gt; &amp; кот вторая строка `), 'строка в одну, разметка экранирована');
+    // текст блоками (слова Тёмы 08.12.2026): первая строка — заголовок после автора, вторая — тело под сеткой ссылок
+    assert.ok(line.startsWith(`${STYLE.author} вышло: &lt;я&gt; &amp; кот `) && !line.includes('вторая строка'), 'первая строка — заголовок, разметка экранирована');
     assert.notEqual(done.data.draft.rev, draft.rev);
-    assert.equal(done.data.draft.text.split('\n').slice(1).join('\n'), draft.text.split('\n').slice(1).join('\n'), 'остальное собрал сайт');
+    const made = done.data.draft.text.split('\n');
+    const bodyAt = made.indexOf('вторая строка');
+    assert.ok(bodyAt > made.findIndex((l) => l.includes('Посмотреть')) && bodyAt < made.length - 2, 'тело — под ссылками и над строкой «сотрудничество»');
+    assert.deepEqual([made[bodyAt - 1], made[bodyAt + 1]], ['', ''], 'тело отделено пустыми строками');
+    assert.equal(made.filter((_, i) => i !== bodyAt && i !== bodyAt + 1).slice(1).join('\n'), draft.text.split('\n').slice(1).join('\n'), 'остальное собрал сайт');
     // опоздавшая сеть: строка сохранена, rev новый
     state.posts = [{ ...NEW, links: { ...NEW.links, instagram: 'https://instagram.daetotyoma.com/kot' } }, OLD];
     await tick(T0 + 2 * H);
@@ -273,6 +280,22 @@ test('свой текст: правит только audience-head и Тёма, 
   });
 });
 
+test('свой текст: пост целиком не длиннее подписи к обложке — длинный текст при длинном названии не принимается', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [{ ...NEW, title: 'очень '.repeat(40).trim() }, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    const [draft] = (await run('post_drafts', ah)).data.drafts;
+    const tooLong = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: `ЗАГОЛОВОК\n\n${'слово '.repeat(130).trim()}`, basis: BASIS });
+    assert.match(tooLong.error, /подпись к обложке — не длиннее 1000/);
+    const fits = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'ЗАГОЛОВОК\n\nкороткое тело', basis: BASIS });
+    assert.equal(fits.ok, true, fits.error);
+    assert.ok(plainOf(fits.data.draft.text).length <= POST_PLAIN_LIMIT);
+  });
+});
+
 const PREMIUM = '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji>';
 
 test('строка автора: эмодзи только из набора, без ⬇️ и тегов не по форме', () => {
@@ -282,8 +305,21 @@ test('строка автора: эмодзи только из набора, б
   assert.match(checkAuthorLine('смотри <tg-emoji emoji-id="1">🤭</tg-emoji>').errors[0], /нет в наборе/);
   assert.match(checkAuthorLine('<tg-emoji emoji-id="5411491272055627986">⬇️</tg-emoji>').errors[0], /стрелка вниз/);
   assert.match(checkAuthorLine('<tg-emoji emoji-id=5413397065008981625>🤭</tg-emoji>').errors.join(), /не по форме/);
-  assert.match(checkAuthorLine(PREMIUM.repeat(4)).errors[0], /не больше 3/);
+  assert.deepEqual(checkAuthorLine(PREMIUM.repeat(AUTHOR_EMOJI_MAX)).errors, [], 'длинный пост по скиллу personal-channel-style — до 12 эмодзи');
+  assert.match(checkAuthorLine(PREMIUM.repeat(AUTHOR_EMOJI_MAX + 1)).errors[0], /не больше 12/);
+  assert.match(checkAuthorLine(PREMIUM.repeat(4), 3).errors[0], /не больше 3/, 'правка одной строки вышедшего поста — прежний лимит');
   assert.deepEqual(checkAuthorLine('я <я> & ты').errors, [], 'простые знаки < > & — не разметка');
+});
+
+test('текст автора блоками: переводы строк сохраняются, лишние пустые строки и пробелы убираются; заголовок и тело', () => {
+  assert.equal(normalizeAuthorText('  ЗАГОЛОВОК  \r\n\r\n\r\n\r\nпункт   один \n пункт два\t\n\n'), 'ЗАГОЛОВОК\n\nпункт один\nпункт два');
+  assert.deepEqual(splitAuthorText('ЗАГОЛОВОК\n\nпункт один\nпункт два'), { head: 'ЗАГОЛОВОК', body: 'пункт один\nпункт два' });
+  assert.deepEqual(splitAuthorText('одна строка'), { head: 'одна строка', body: '' });
+  const picks = drawPicks([], () => 0);
+  const short = composePost(NEW, { ...picks, announce: 'одна строка' });
+  const long = composePost(NEW, { ...picks, announce: 'ЗАГОЛОВОК\n\nпункт один\nпункт два\n\nвопрос?' });
+  assert.equal(long.replace('\nпункт один\nпункт два\n\nвопрос?\n', '').replace('ЗАГОЛОВОК', 'одна строка'), short, 'пост с телом = короткий пост + тело под сеткой');
+  assert.ok(plainOf(long).length < POST_PLAIN_LIMIT);
 });
 
 test('токены {eN}: собираются в тег набора, неизвестный номер — ошибка, обычный эмодзи — подсказка {eN}', () => {

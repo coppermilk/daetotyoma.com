@@ -1,11 +1,17 @@
-// Строка автора поста канала (post_text, задача №498): правила кодом, а не памяткой. Чистые функции без сети — их используют
+// Текст автора поста канала (post_text, задача №498): правила кодом, а не памяткой. Чистые функции без сети — их используют
 // воркер go (эмодзи, стрелка, основание), Pages Functions (транскрипт) и тесты.
+// Текст — блоками, а не одной строкой (слова Тёмы 08.12.2026: «роль пишет одну строку, остальное зашито в коде… это в корне
+// неправильно»): первая строка — заголовок поста, остальные — тело, оно встаёт под ссылками (shared/tgpost.mjs, composePost).
 // Правило Тёмы (07.12.2026): эмодзи вне набора docs://tg-emoji в канале не используем вообще — только <tg-emoji> с id из набора;
 // стрелку «вниз» под названием ставит сайт; текст о ролике без транскрипта содержание не описывает.
 import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN, TG_EMOJI_BY_N } from "./tg-emoji.gen.mjs";
 
-/** Сколько эмодзи набора можно поставить в строке автора. */
-export const AUTHOR_EMOJI_MAX = 3;
+/** Сколько эмодзи набора можно поставить в тексте автора: длинный пост по скиллу personal-channel-style — до 10–12. */
+export const AUTHOR_EMOJI_MAX = 12;
+/** Текст автора: сколько знаков и строк (пустые считаются). */
+export const AUTHOR_TEXT_LIMIT = 800, AUTHOR_LINES_MAX = 16;
+/** Весь пост глазами читателя: пост уходит подписью к обложке, длиннее Telegram подпись не примет (1024 знака). */
+export const POST_PLAIN_LIMIT = 1000;
 /** Основание: от скольки знаков (не «по правилам канала») и до скольки. */
 export const BASIS_MIN = 20, BASIS_LIMIT = 1000;
 
@@ -17,6 +23,19 @@ const HINT = "используй {eN} — номер карточки из docs:
 const TOKEN = /\{e(\d{1,3})\}/g;
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Текст автора как его набрали → чистый текст блоками: переводы строк сохраняются, управляющие знаки и хвостовые пробелы
+ *  убираются, пробелы внутри строки схлопываются, пустых строк подряд — не больше одной. */
+export function normalizeAuthorText(raw) {
+  return String(raw ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, " ")
+    .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Текст автора → заголовок (первая строка) и тело (всё остальное, без пустых строк по краям). */
+export function splitAuthorText(text) {
+  const [head = "", ...rest] = String(text ?? "").split("\n");
+  return { head: head.trim(), body: rest.join("\n").replace(/^\n+|\n+$/g, "") };
+}
 
 /** Токены {eN} (N — номер карточки docs://tg-emoji) → теги <tg-emoji>; остальной текст как есть. Неизвестный номер — ошибка.
  *  Прежний вид тега остаётся рабочим: его проверяет checkAuthorLine. */
@@ -30,9 +49,9 @@ export function expandTokens(line) {
   return { text, errors };
 }
 
-/** Строка автора → { errors, markup }: markup — та же строка, если ошибок нет. Теги <tg-emoji> узнаются только точной формы
- *  и только с id набора; любой другой эмодзи и ⬇ — отказ с причиной. */
-export function checkAuthorLine(line) {
+/** Текст автора → { errors, markup }: markup — тот же текст, если ошибок нет. Теги <tg-emoji> узнаются только точной формы
+ *  и только с id набора; любой другой эмодзи и ⬇ — отказ с причиной. max — сколько эмодзи можно (правка одной строки — меньше). */
+export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   const text = String(line ?? "");
   const errors = [];
   const tags = [...text.matchAll(TAG)];
@@ -40,7 +59,7 @@ export function checkAuthorLine(line) {
     if (!IDS.has(id)) errors.push(`эмодзи ${id} нет в наборе Тёмы: ${HINT}`);
     else if (DOWN.has(id) || ARROW_DOWN.test(glyph)) errors.push(`эмодзи ${id} — стрелка вниз: её под названием ставит сайт, в строке автора не нужна`);
   }
-  if (tags.length > AUTHOR_EMOJI_MAX) errors.push(`эмодзи в строке автора не больше ${AUTHOR_EMOJI_MAX}, сейчас ${tags.length}`);
+  if (tags.length > max) errors.push(`эмодзи в тексте автора не больше ${max}, сейчас ${tags.length}`);
   const rest = text.replace(TAG, "");
   if (/<\/?tg-emoji/i.test(rest)) errors.push("тег <tg-emoji> написан не по форме: <tg-emoji emoji-id=\"id\">глиф</tg-emoji>");
   if (ARROW_DOWN.test(rest)) errors.push("стрелки вниз (⬇️) в строке автора нет: её под названием ставит сайт");
@@ -60,11 +79,11 @@ export function renderAuthorLine(markup) {
   return out + esc(String(markup ?? "").slice(at));
 }
 
-/** Основание текста: что взято за образец, чем отличается от худших постов, есть ли транскрипт. Одной строкой. */
+/** Основание текста: какая живая деталь в нём и откуда она, какой пост Тёмы взят за образец. Одной строкой. */
 export function checkBasis(raw) {
   const basis = String(raw ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim();
-  if (!basis) return { error: "basis: основание обязательно — какой пост канала или карточка конкурента взяты за образец, чем текст отличается от худших по просмотрам, есть ли транскрипт" };
-  if (basis.length < BASIS_MIN) return { error: `basis: слишком коротко (${basis.length} знаков, нужно от ${BASIS_MIN}): назови образец, отличие от худших постов и есть ли транскрипт` };
+  if (!basis) return { error: "basis: основание обязательно — какая живая деталь стоит в тексте и откуда она (транскрипт, video, номер поста Тёмы), какой пост Тёмы взят за образец" };
+  if (basis.length < BASIS_MIN) return { error: `basis: слишком коротко (${basis.length} знаков, нужно от ${BASIS_MIN}): назови живую деталь, её источник и пост-образец` };
   if (basis.length > BASIS_LIMIT) return { error: `basis: не длиннее ${BASIS_LIMIT} знаков` };
   return { basis };
 }
