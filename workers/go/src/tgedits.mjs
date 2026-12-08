@@ -90,8 +90,9 @@ export async function addEdit(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
   if (!POST_APPROVERS.includes(by)) return { status: 403, error: `правит вышедший анонс только ${POST_APPROVERS.join(" или ")}` };
   const draft = String(input?.id ?? "");
-  const row = await env.DB.prepare("SELECT id, text, status, published_at, channel_posts FROM tg_posts WHERE id = ?1").bind(draft).first();
+  const row = await env.DB.prepare("SELECT id, text, status, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
   if (!row || row.status !== "yes") return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
+  if (row.kind === "poll") return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
   if (!row.published_at) return { status: 409, error: `пост ${draft} ещё не вышел в канал: пока он ждёт, строку меняет post_text` };
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
   const post = input?.post == null || input.post === "" ? (channel.length === 1 ? channel[0] : null) : Number(input.post);

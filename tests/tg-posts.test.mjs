@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkAuthorLine, checkBasis, expandTokens, titleWordsIn } from '../shared/tgtext.mjs';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
+import { checkPoll, plainPoll, canonicalPoll, parsePoll, foldPoll, QUESTION_LIMIT, OPTIONS_MAX, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, DUPLICATE_DAYS } from '../shared/tgpoll.mjs';
+import { addEdit } from '../workers/go/src/tgedits.mjs';
 import { handleTgPosts, TEXT_LIMIT, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
@@ -331,4 +333,188 @@ test('шаблон поста: id эмодзи строк 1, 3 и «вниз» �
   const core = (await import('../data/tg-emoji/core.json', { with: { type: 'json' } })).default;
   const ids = new Set(core.emoji.map((e) => e.id));
   for (const e of [...STYLE.love, ...STYLE.lead, ...STYLE.arrow]) assert.ok(ids.has(e.id), `${e.id} нет в core.json`);
+});
+
+// ---------- опросы (эпик №501, задача №518) ----------
+const Q = { question: 'Какой скетч снять следующим?', options: ['Про соседа', 'Про курьера', 'Про отпуск'], basis: BASIS };
+const D = 86_400_000;
+
+test('опрос, правила кодом: вопрос 1–255 знаков в одну строку, 2–10 вариантов по 1–100 без повторов, без эмодзи, без викторины и множественного выбора', () => {
+  const ok = checkPoll(Q);
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.poll, { question: Q.question, options: Q.options });
+  assert.equal(ok.basis, BASIS);
+  const bad = (patch) => checkPoll({ ...Q, ...patch }).errors.join('; ');
+  assert.match(bad({ question: '  ' }), /question: вопрос опроса/);
+  assert.match(bad({ question: 'я'.repeat(QUESTION_LIMIT + 1) }), /question: не длиннее 255/);
+  assert.equal(checkPoll({ ...Q, question: 'я'.repeat(QUESTION_LIMIT) }).errors.length, 0, '255 знаков — можно');
+  assert.match(bad({ question: 'раз\nдва' }), /одна строка/);
+  assert.match(bad({ question: 'Снять скетч? 🤭' }), /question: эмодзи в опросе нельзя/);
+  assert.match(bad({ question: '{e3} снять скетч?' }), /question: эмодзи/);
+  assert.match(bad({ question: '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji> да?' }), /question: эмодзи/);
+  assert.match(bad({ options: ['один'] }), /от 2 до 10 вариантов, сейчас 1/);
+  assert.match(bad({ options: Array.from({ length: OPTIONS_MAX + 1 }, (_, i) => `в${i}`) }), /от 2 до 10/);
+  assert.equal(checkPoll({ ...Q, options: Array.from({ length: OPTIONS_MAX }, (_, i) => `в${i}`) }).errors.length, 0, '10 вариантов — можно');
+  assert.match(bad({ options: 'да, нет' }), /options: список/);
+  assert.match(bad({ options: ['да', ' '] }), /options\[2\]: вариант — непустая/);
+  assert.match(bad({ options: ['да', 'я'.repeat(OPTION_LIMIT + 1)] }), /options\[2\]: не длиннее 100/);
+  assert.match(bad({ options: ['Да', 'нет', ' ДА '] }), /options\[3\]: повторяет вариант 1/);
+  assert.match(bad({ options: ['ёжик', 'ЕЖИК'] }), /повторяет вариант 1/, 'ё и е — одно и то же');
+  assert.match(bad({ options: ['да', 'нет 👍'] }), /options\[2\]: эмодзи/);
+  assert.match(bad({ options: ['да', 42] }), /options\[2\]: вариант — непустая строка/);
+  assert.match(bad({ quiz: true }), /quiz: викторины/);
+  assert.match(bad({ multiple_choice: true }), /multiple_choice: множественного выбора нет/);
+  assert.equal(checkPoll({ ...Q, quiz: false, multiple_choice: false }).errors.length, 0);
+  assert.match(bad({ basis: 'коротко' }), /basis: слишком коротко/);
+  assert.match(bad({ basis: '' }), /basis: основание обязательно/);
+  assert.equal(checkPoll({ question: '', options: [], basis: '' }).poll, null, 'с ошибками опроса нет');
+});
+
+test('опрос: канонический вид и разбор — те же вопрос и варианты, rev зависит от обоих; plain — вопрос и пронумерованные варианты', () => {
+  const poll = checkPoll({ ...Q, question: '  Какой   скетч снять следующим?  ' }).poll;
+  assert.equal(canonicalPoll(poll), canonicalPoll(Q), 'пробелы схлопнуты');
+  assert.deepEqual(parsePoll(canonicalPoll(poll)), { question: Q.question, options: Q.options });
+  assert.equal(parsePoll('не json'), null);
+  assert.equal(parsePoll('{"question":1}'), null);
+  assert.notEqual(revOf(canonicalPoll(poll)), revOf(canonicalPoll({ ...poll, options: [...poll.options].reverse() })));
+  assert.equal(plainPoll(poll), 'Какой скетч снять следующим?\n1. Про соседа\n2. Про курьера\n3. Про отпуск');
+  assert.equal(foldPoll(' ЁЖ  и  Ёлка '), 'еж и елка');
+});
+
+test('poll: ставят только audience-head и Тёма; опрос ждёт «да», заметка согласующему; в публичный фид — только после «да», {id, kind, question, options, approved_at}', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    assert.match((await run('poll', await as(pages, 'site-lead'), Q)).error, /опрос ставит только admin или audience-head/);
+    assert.match((await run('poll', await as(pages, 'admin'), { ...Q, basis: 'нет' })).error, /basis: слишком коротко/);
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM tg_posts WHERE kind = 'poll'").get().n, 0, 'отказы ничего не записали');
+    const made = await run('poll', await as(pages, 'admin'), Q);
+    assert.equal(made.ok, true, made.error);
+    const draft = made.data.draft;
+    assert.match(draft.id, /^poll-[0-9a-f]{8}$/);
+    assert.deepEqual([draft.kind, draft.status, draft.question, draft.options, draft.basis], ['poll', 'pending', Q.question, Q.options, BASIS]);
+    assert.equal(draft.rev, revOf(canonicalPoll(Q)));
+    assert.match(made.summary ?? '', /./);
+    // в post_drafts опрос и пост о ролике рядом; счётчики общие
+    const d = (await run('post_drafts', await as(pages, 'audience-head'))).data;
+    assert.deepEqual(d.drafts.map((x) => [x.kind, x.title]).sort(), [['poll', Q.question], ['post', NEW.title]].sort());
+    assert.equal(d.counts.pending, 2);
+    assert.deepEqual((await feed(pages)).body.posts, [], 'ждущий опрос в публичный фид не попадает');
+    // заметка согласующему (создал Тёма — будильник идёт)
+    const n = notes(env).filter((x) => x.ref === `tg-post:${draft.id}`);
+    assert.equal(n.length, 1);
+    assert.ok(n[0].tags.includes('для-audience-head') && n[0].text.includes(draft.id) && n[0].text.includes(Q.question));
+    // решение — те же правила, что у поста: только свои, «да» на rev, одно и окончательное
+    assert.match((await run('post_approve', await as(pages, 'site-lead'), { id: draft.id, verdict: 'yes', rev: draft.rev })).error, /только admin или audience-head/);
+    assert.match((await run('post_approve', await as(pages, 'audience-head'), { id: draft.id, verdict: 'yes', rev: 'старый' })).error, /изменился/);
+    const yes = await run('post_approve', await as(pages, 'audience-head'), { id: draft.id, verdict: 'yes', rev: draft.rev });
+    assert.equal(yes.ok, true, yes.error);
+    assert.equal(yes.data.review.kind, 'poll');
+    assert.match((await run('post_approve', await as(pages, 'admin'), { id: draft.id, verdict: 'no', reason: 'передумал' })).error, /уже решено: yes/);
+    const f = await feed(pages);
+    assert.equal(f.body.version, 2, 'версия фида та же');
+    const [item] = f.body.posts;
+    assert.deepEqual(Object.keys(item).sort(), ['approved_at', 'id', 'kind', 'options', 'question']);
+    assert.deepEqual([item.id, item.kind, item.question, item.options], [draft.id, 'poll', Q.question, Q.options]);
+    assert.ok(!JSON.stringify(f.body).includes('audience-head') && !JSON.stringify(f.body).includes(BASIS), 'кто решил и основание — не публично');
+  });
+});
+
+test('poll: создал сам audience-head — заметка есть, будильник на себя не идёт; опрос не правится post_text и не попадает в правки анонсов', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await tick(T0);
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    const made = (await run('poll', ah, Q)).data.draft;
+    assert.equal(notes(env).filter((x) => x.ref === `tg-post:${made.id}`).length, 1);
+    assert.match((await run('post_text', ah, { id: made.id, rev: made.rev, text: 'новый', basis: BASIS })).error, /опрос: его текст не правится/);
+    await run('post_approve', ah, { id: made.id, verdict: 'yes', rev: made.rev });
+    const approvedAt = Date.parse(env.DB.raw.prepare('SELECT decided_at FROM tg_posts WHERE id = ?').get(made.id).decided_at);
+    state.channel = { fetched_at: new Date(approvedAt + 2 * H).toISOString(), posts: [{ id: 1500, date: new Date(approvedAt + H).toISOString(), text: made.question, links: [] }] };
+    assert.deepEqual((await tick(approvedAt + 2 * H)).channel.published, [made.id]);
+    const edit = await addEdit(env, { id: made.id, old: 'скетч', new: 'ролик', basis: BASIS, actor_id: 'audience-head' });
+    assert.deepEqual([edit.status, /опрос/.test(edit.error)], [400, true]);
+  });
+});
+
+test('poll: повтор вопроса за 30 дней — 409 с id прежнего; больше 1 в сутки и 3 в неделю — 429; отклонённый опрос не считается', { skip }, async () => {
+  const { env, tick, go, pages } = await stack();
+  await tick(T0);
+  const ah = await as(pages, 'audience-head');
+  const make = (n, extra = {}) => run('poll', ah, { ...Q, question: `Вопрос номер ${n}?`, ...extra });
+  const at = async (days, fn) => { const real = Date.now; Date.now = () => T0 + days * D; try { return await fn(); } finally { Date.now = real; } };
+  await withGo(go, async () => {
+    const first = await at(0, () => make(1));
+    assert.equal(first.ok, true, first.error);
+    const dup = await at(0.5, () => make(1, { question: '  ВОПРОС номер 1?  ' }));
+    assert.equal(dup.ok, false);
+    assert.match(dup.error, /такой вопрос уже ставили/);
+    assert.equal(dup.data.duplicate_of, first.data.draft.id, '409 с id прежнего');
+    assert.match((await at(0.5, () => make(2))).error, /не больше 1 опроса в сутки/);
+    assert.equal(POLLS_PER_DAY, 1);
+    assert.equal((await at(1.5, () => make(2))).ok, true, 'через сутки — можно');
+    assert.equal((await at(3, () => make(3))).ok, true);
+    assert.match((await at(4.5, () => make(4))).error, /не больше 3 опросов за семь дней/);
+    assert.equal(POLLS_PER_WEEK, 3);
+    assert.equal((await at(8.5, () => make(4))).ok, true, 'первый опрос ушёл из недели');
+    // отклонённый опрос ни повтор, ни лимит: исправленный вопрос ставится сразу
+    const last = env.DB.raw.prepare("SELECT id FROM tg_posts WHERE kind = 'poll' ORDER BY created_at DESC").get().id;
+    await run('post_approve', ah, { id: last, verdict: 'no', reason: 'вопрос с опечаткой' });
+    const again = await at(8.6, () => make(4, { question: 'Вопрос номер 4, поправленный?' }));
+    assert.equal(again.ok, true, again.error);
+    // за 30 дней вопрос забыт
+    assert.equal((await at(40, () => make(1))).ok, true, 'вопрос из прошлого месяца можно повторить');
+    assert.equal(DUPLICATE_DAYS, 30);
+  });
+});
+
+test('опрос не мешает роликам: фид роликов не считает его постом, первый запуск с опросом в базе остаётся baseline, фразы не сбиваются', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await withGo(go, async () => {
+    assert.equal((await run('poll', await as(pages, 'admin'), Q)).ok, true);
+    assert.equal((await tick(T0)).sync.baseline, 1, 'опрос в пустой таблице не отменяет baseline: бекфил в канал не идёт');
+    state.posts = [NEW, OLD];
+    assert.deepEqual((await tick(T0 + H)).sync.created, [NEW.id]);
+    assert.deepEqual((await tick(T0 + 2 * H)).sync, { baseline: 0, created: [], updated: [] });
+    const post = env.DB.raw.prepare('SELECT picks FROM tg_posts WHERE id = ?').get(NEW.id);
+    assert.equal(JSON.parse(post.picks).announce, STYLE.announce[0], 'история выбора фраз не видит опрос');
+  });
+});
+
+test('опрос: вышел — по тексту вопроса в снимке канала (не раньше «да»), нет его позже 6 ч — stuck и заметка согласующему', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await tick(T0);
+  const ah = await as(pages, 'audience-head');
+  await withGo(go, async () => {
+    const made = (await run('poll', await as(pages, 'admin'), Q)).data.draft;
+    await run('post_approve', ah, { id: made.id, verdict: 'yes', rev: made.rev });
+    const approvedAt = Date.parse(env.DB.raw.prepare('SELECT decided_at FROM tg_posts WHERE id = ?').get(made.id).decided_at);
+    const model = async () => (await run('post_drafts', ah)).data;
+    // снимок канала позже 6 ч, а опроса в нём нет (чужой пост с другим текстом)
+    state.channel = { fetched_at: new Date(approvedAt + STUCK_MS + H).toISOString(), posts: [{ id: 1, date: new Date(approvedAt + H).toISOString(), text: 'другой пост', links: [] }] };
+    assert.deepEqual((await tick(approvedAt + STUCK_MS + H)).channel.stuck, [`tg-post-stuck:${made.id}`]);
+    assert.equal((await model()).decided[0].status, 'stuck');
+    assert.ok(notes(env).some((n) => n.ref === `tg-post-stuck:${made.id}` && n.text.includes(Q.question)));
+    // пост канала с таким же вопросом, но вышедший ДО «да», — не он
+    state.channel.posts.push({ id: 2, date: new Date(approvedAt - 10 * D).toISOString(), poll: { question: Q.question }, links: [] });
+    assert.deepEqual((await tick(approvedAt + STUCK_MS + 2 * H)).channel.published, []);
+    // блок опроса (poll.question) после «да» — вышел
+    state.channel.posts.push({ id: 1501, date: new Date(approvedAt + 2 * H).toISOString(), poll: { question: ` ${Q.question.toUpperCase()} ` }, links: [] });
+    assert.deepEqual((await tick(approvedAt + STUCK_MS + 3 * H)).channel.published, [made.id]);
+    const d = (await model()).decided[0];
+    assert.deepEqual([d.status, d.posts], ['published', [1501]]);
+    assert.deepEqual((await feed(pages)).body.posts, [], 'вышедший опрос из фида уходит');
+  });
+});
+
+test('старые строки tg_posts после миграции — kind post; фид роликов прежний (title, text, links, cover)', { skip }, async () => {
+  const { env, tick, go, pages } = await stack();
+  await tick(T0);
+  env.DB.raw.prepare("INSERT INTO tg_posts (id, title, text, links, status, by, created_at, decided_at) VALUES ('legacy', 't', 'x', '{}', 'yes', 'admin', ?, ?)").run(new Date(T0).toISOString(), new Date(T0).toISOString());
+  assert.equal(env.DB.raw.prepare("SELECT kind FROM tg_posts WHERE id = 'legacy'").get().kind, 'post');
+  await withGo(go, async () => {
+    assert.deepEqual(Object.keys((await feed(pages)).body.posts[0]).sort(), ['approved_at', 'cover', 'id', 'links', 'text', 'title']);
+  });
 });

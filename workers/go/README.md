@@ -716,6 +716,16 @@ minion2 публикует его как есть. Сборка текста —
   (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и
   ещё не вышедшие (`published_at IS NULL`), по `decided_at`, до 20 (`docs/FEEDS.md`).
 - `POST /api/tg-posts` с `{ id, rev, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_text`): строка-анонс поста (одна строка до 300 знаков; эмодзи — токеном `{eN}` (номер карточки `docs/TG-EMOJI.md`, сервер собирает `<tg-emoji>`; `author_html` — итоговая строка) или прежним тегом `<tg-emoji>` с id набора `data/tg-emoji/core.json`, не больше 3, обычный эмодзи — `400` с подсказкой «используй {eN}», ⬇️ — `400`; `basis` — обязательное основание от 20 знаков, хранится в `picks.basis` и видно в `post_drafts`; правила — `shared/tgtext.mjs`, транскрипт ролика проверяет команда на стороне сайта; `403` — не из `POST_APPROVERS`, `400` — пусто или длиннее, `404`/`409` — как у решения; строка хранится в `picks.announce`, пересборка её сохраняет, `rev` меняется).
+- `POST /api/tg-posts` с `{ question, options, basis, quiz?, multiple_choice?, actor_id }` → `201 { ok, draft }` (команда `poll`, задача №518):
+  опрос в ту же таблицу `tg_posts` — колонка `kind = 'poll'` (поздняя колонка, `TG_POSTS_EXTRA`; у старых строк `post`), id `poll-<8 знаков>`,
+  `title` — вопрос, `text` — канонический JSON `{ question, options }` (от него `rev`). Проверки — `shared/tgpoll.mjs` (`checkPoll`):
+  вопрос 1–255 знаков в одну строку, 2–10 вариантов по 1–100 без повторов без учёта регистра, без эмодзи, основание от 20 знаков;
+  `400` — любое нарушение, в том числе `quiz` и `multiple_choice`; `403` — `actor_id` не из `POLL_CREATORS` (`admin`, `audience-head`);
+  `409` — тот же вопрос уже есть за 30 дней (`duplicate_of` — id прежнего); `429` — больше 1 опроса в сутки или 3 за семь дней
+  (считаются `pending` и `yes`, отклонённые — нет). Согласующему — заметка `для-audience-head` (ref `tg-post:<id>`); создал сам
+  `audience-head` — заметка без будильника. Публичный фид `?feed=1` отдаёт опрос как `{ id, kind: "poll", question, options, approved_at }`;
+  `checkPublished` сверяет его по `poll.question` или тексту поста канала не раньше «да». Тексту опроса `post_text` отказывает (`409`),
+  правкам анонса (`tg-edits`) — `400`. Обход фида роликов (`syncPosts`) опросов не видит: ни как «известные посты», ни как историю фраз.
 - `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`); `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
   `404` — такого поста нет среди ждущих; `409` — по нему уже решено либо `rev` при `yes` не совпал с текстом (пост пересобран —

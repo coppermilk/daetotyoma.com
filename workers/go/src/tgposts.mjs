@@ -4,14 +4,20 @@
 // решения, согласующему — заметка на доске. Публичный фид /post-approvals.json отдаёт только согласованные посты.
 // Самый первый обход ничего не собирает: все id фида записываются как baseline — бекфил в канал не идёт.
 // Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
+// Опрос (эпик №501, дизайн №504): та же таблица и те же «да»/rev, строка с kind = 'poll' и id poll-<8 знаков>; создаёт его команда poll
+// (createPoll), а не фид роликов; в публичном фиде это {id, kind: "poll", question, options, approved_at}; вышел ли он — по тексту вопроса
+// в снимке канала (ссылок у опроса нет). В канал сайт ничего не пишет: опрос публикует юзербот minion2 (отдельный PR в его репозитории).
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, expandTokens, renderAuthorLine } from "../../../shared/tgtext.mjs";
+import { DUPLICATE_DAYS, POLLS_PER_DAY, POLLS_PER_WEEK, canonicalPoll, checkPoll, foldPoll, parsePoll, plainPoll, pollId } from "../../../shared/tgpoll.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
 export const POST_APPROVERS = ["admin", "audience-head"];
+/** Кто ставит опрос: пока те же, что решают (задача №518); общая модель прав на команды (grants, №496/№505) — отдельно, этот список заменит она. */
+export const POLL_CREATORS = ["admin", "audience-head"];
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
 /** Длина строки автора, которую подаёт согласующий (post_text). */
@@ -30,6 +36,8 @@ export const TG_POSTS_SCHEMA = [
     picks TEXT, status TEXT NOT NULL, reason TEXT, by TEXT, created_at TEXT NOT NULL, decided_at TEXT, published_at TEXT, channel_posts TEXT, stuck_at TEXT)`,
   "CREATE INDEX IF NOT EXISTS tg_posts_status ON tg_posts (status, created_at)",
 ];
+/** Поздняя колонка (schema.mjs, LATE_COLUMNS): вид строки — 'post' (пост о ролике) или 'poll' (опрос). У старых строк — 'post'. */
+export const TG_POSTS_EXTRA = ["kind TEXT NOT NULL DEFAULT 'post'"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
@@ -48,8 +56,10 @@ export function feedPost(p) {
 // после «да», по часам числился бы ошибкой до следующего снимка.
 const rowOut = (r) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
+  const poll = r.kind === "poll" ? parsePoll(r.text) : null; // у опроса text — канонический JSON вопроса и вариантов, title — вопрос
   return {
-    id: r.id, title: r.title, text: r.text, plain: plainOf(r.text), rev: revOf(r.text), basis: parse(r.picks, {}).basis ?? null, links: parse(r.links, {}), cover: r.cover,
+    id: r.id, kind: poll ? "poll" : "post", title: r.title, text: r.text, plain: poll ? plainPoll(poll) : plainOf(r.text), rev: revOf(r.text), basis: parse(r.picks, {}).basis ?? null, links: parse(r.links, {}), cover: r.cover,
+    ...(poll ? { question: poll.question, options: poll.options } : {}),
     status: r.published_at ? "published" : stuck ? "stuck" : r.status,
     ...(r.status === "pending" ? { at: r.created_at } : { reason: r.reason, by: r.by, at: r.decided_at }),
     ...(r.published_at ? { published_at: r.published_at, posts: parse(r.channel_posts, []) } : {}),
@@ -111,6 +121,7 @@ export async function setText(env, input) {
   if (why.error) return { status: 400, error: why.error };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
+  if (row.kind === "poll") return { status: 409, error: `${id} — опрос: его текст не правится, отклони его (post_approve → no) и поставь новый командой poll` };
   if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
   if (rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
   const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
@@ -133,7 +144,12 @@ export async function approvedFeed(env, now = Date.now()) {
   const rows = await unpublished(env);
   return {
     version: 2, generated_at: new Date(now).toISOString(),
-    posts: rows.map((r) => ({ id: r.id, title: r.title, text: r.text, links: parse(r.links, {}), cover: r.cover, approved_at: r.decided_at })),
+    // опрос — без text, title, links и cover: юзербот прежней версии такой элемент пропускает как «не пост», порядок выкладки любой
+    posts: rows.map((r) => {
+      const poll = r.kind === "poll" ? parsePoll(r.text) : null;
+      return poll ? { id: r.id, kind: "poll", question: poll.question, options: poll.options, approved_at: r.decided_at }
+        : { id: r.id, title: r.title, text: r.text, links: parse(r.links, {}), cover: r.cover, approved_at: r.decided_at };
+    }),
   };
 }
 
@@ -145,6 +161,8 @@ async function readJson(fetchFn, url, what) {
 
 const noteText = (p) => `Пост о новом ролике «${p.title}» собран и ждёт решения (id ${p.id}).\n`
   + "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
+const pollNoteText = (r, poll) => `Опрос «${poll.question}» собран и ждёт решения (id ${r.id}, вариантов ${poll.options.length}).\n`
+  + "Прочитай его командой post_drafts и ответь post_approve: yes с rev опроса — юзербот опубликует ровно этот вопрос и эти варианты один раз; no с причиной — опрос не выйдет.";
 const stuckText = (r, fetchedAt) => `Пост «${r.title}» (id ${r.id}) согласован ${r.decided_at}, но в канале его нет: снимок канала ${fetchedAt} (инструмент telegram).\n`
   + "Юзербот его не опубликовал — проверить юзербота на NAS (лог userbot, строки poster). Статус в post_drafts — stuck.";
 
@@ -166,7 +184,9 @@ async function notify(env, notes, o) {
 export async function syncPosts(env, o) {
   const feed = await readJson(o.fetchFn, `${SITE_URL}/posts.json`, "фид постов");
   const posts = (Array.isArray(feed?.posts) ? feed.posts : []).map(feedPost).filter(Boolean);
-  const known = (await env.DB.prepare("SELECT id, title, text, links, cover, picks, status FROM tg_posts /* scan: сверка фида со всеми постами, по строке на ролик */ ORDER BY created_at DESC").all()).results;
+  // опросы в сверке фида роликов не участвуют: без них «пустая таблица» остаётся первым запуском, а выбор фраз — историей постов
+  const known = (await env.DB.prepare("SELECT id, title, text, links, cover, picks, status, kind FROM tg_posts /* scan: сверка фида со всеми постами, по строке на ролик */ ORDER BY created_at DESC").all()).results
+    .filter((r) => r.kind !== "poll");
   const at = new Date(o.now).toISOString();
   const insert = (p, status, text, picks) => env.DB.prepare(
     "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING",
@@ -209,7 +229,13 @@ export async function checkPublished(env, o) {
   const published = [], stuck = [];
   for (const r of waiting) {
     const links = new Set(Object.values(parse(r.links, {})));
-    const hits = (channel?.posts || []).filter((p) => Number.isInteger(p?.id) && (p.links || []).some((l) => links.has(l?.href)));
+    const asked = r.kind === "poll" ? foldPoll(parsePoll(r.text)?.question) : "";
+    // пост — по ссылке; опрос ссылок не имеет: пост канала с тем же вопросом (блок опроса poll.question или текст поста), не раньше «да»
+    const same = (p) => {
+      if (!asked || (p.date && Date.parse(p.date) < Date.parse(r.decided_at) - 60_000)) return false;
+      return foldPoll(p.poll?.question) === asked || foldPoll(p.text).includes(asked);
+    };
+    const hits = (channel?.posts || []).filter((p) => Number.isInteger(p?.id) && (r.kind === "poll" ? same(p) : (p.links || []).some((l) => links.has(l?.href))));
     if (hits.length) {
       const first = hits.map((p) => p.date).filter(Boolean).sort()[0] || new Date(o.now).toISOString();
       await env.DB.prepare("UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1").bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b))).run();
@@ -223,6 +249,38 @@ export async function checkPublished(env, o) {
   return { published, stuck: stuck.map((s) => s.ref) };
 }
 
+/**
+ * Опрос в канале (команда poll, задача №518): проверки по порядку — кто, что вводится (shared/tgpoll.mjs), повтор вопроса за
+ * DUPLICATE_DAYS дней (409 с id прежнего), лимиты (429: POLLS_PER_DAY за сутки, POLLS_PER_WEEK за семь дней). Отклонённые опросы
+ * не считаются ни повтором, ни лимитом: исправленный вопрос можно поставить сразу. Опрос встаёт ждать «да» audience-head
+ * (post_approve с rev) и согласующему идёт заметка, как у поста о ролике; создал сам audience-head — заметка без будильника.
+ * Ничего в канал не пишется: опрос публикует юзербот после «да», когда прочитает /post-approvals.json.
+ */
+export async function createPoll(env, input, o = {}) {
+  const by = String(input?.actor_id ?? "");
+  if (!POLL_CREATORS.includes(by)) return { status: 403, error: `опрос ставит только ${POLL_CREATORS.join(" или ")}` };
+  const checked = checkPoll(input);
+  if (checked.errors.length) return { status: 400, error: checked.errors.join("; ") };
+  const now = o.now ?? Date.now(), at = new Date(now).toISOString();
+  const since = new Date(now - DUPLICATE_DAYS * 86_400_000).toISOString();
+  const recent = (await env.DB.prepare("SELECT id, text, created_at FROM tg_posts WHERE status IN ('pending', 'yes') AND created_at >= ?1 AND kind = 'poll' ORDER BY created_at DESC").bind(since).all()).results;
+  const asked = foldPoll(checked.poll.question);
+  const twin = recent.find((r) => foldPoll(parsePoll(r.text)?.question) === asked);
+  if (twin) return { status: 409, error: `такой вопрос уже ставили ${twin.created_at.slice(0, 10)}: опрос ${twin.id} — повторять вопрос можно не раньше чем через ${DUPLICATE_DAYS} дней`, duplicate_of: twin.id };
+  const inLast = (ms) => recent.filter((r) => Date.parse(r.created_at) > now - ms).length;
+  if (inLast(86_400_000) >= POLLS_PER_DAY) return { status: 429, error: `не больше ${POLLS_PER_DAY} опроса в сутки: следующий можно ставить через сутки после предыдущего` };
+  if (inLast(7 * 86_400_000) >= POLLS_PER_WEEK) return { status: 429, error: `не больше ${POLLS_PER_WEEK} опросов за семь дней` };
+  const id = pollId(o.rand), text = canonicalPoll(checked.poll);
+  const saved = await env.DB.prepare(
+    "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at, kind) VALUES (?1, ?2, ?3, '{}', NULL, ?4, 'pending', ?5, 'poll') ON CONFLICT (id) DO NOTHING RETURNING *",
+  ).bind(id, checked.poll.question, text, JSON.stringify({ basis: checked.basis, by }), at).first();
+  if (!saved) return { status: 409, error: "не удалось занять номер опроса: повтори вызов" };
+  const n = { ref: `tg-post:${id}`, text: pollNoteText(saved, checked.poll) };
+  if (by === SYSTEM.addressee) await insertSystemNote(env, { author: SYSTEM.author, text: n.text, tags: `для-${SYSTEM.addressee},telegram`, voter: SYSTEM.voter, ref: n.ref, at });
+  else await notify(env, [n], { now, wake: o.wake || {} });
+  return { status: 201, draft: rowOut(saved) };
+}
+
 /** Шаг крона: фид постов, затем сверка с каналом. Никогда не бросает; сбой одного шага не мешает другому. */
 export async function tgPostsTick(env, opts = {}) {
   const o = { fetchFn: fetch, now: Date.now(), rng: Math.random, ...opts };
@@ -230,11 +288,15 @@ export async function tgPostsTick(env, opts = {}) {
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
 }
 
-/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { id, rev, text, actor_id } — своя строка поста. Доступ — api(). */
+/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { id, rev, text, basis, actor_id } — своя строка поста; POST { question, options, basis, actor_id } — опрос. Доступ — api(). */
 export async function handleTgPosts(request, env, url) {
   if (request.method === "GET") return json(url.searchParams.get("feed") ? await approvedFeed(env) : await postsModel(env));
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const body = await request.json().catch(() => null);
+  if (body && "question" in body) {
+    const p = await createPoll(env, body);
+    return p.draft ? json({ ok: true, draft: p.draft }, p.status) : json({ error: p.error, ...(p.duplicate_of ? { duplicate_of: p.duplicate_of } : {}) }, p.status);
+  }
   if (body && "text" in body) {
     const t = await setText(env, body);
     return t.draft ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status) : json({ error: t.error }, t.status);
