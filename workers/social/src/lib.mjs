@@ -331,7 +331,28 @@ export function parseTgReactions(block) {
   return out;
 }
 
-/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, text/html/links, фото, видео, просмотры как на странице, реакции — parseTgReactions) и адрес
+/** Опрос поста из блока tgme_widget_message_poll: { question, options: [{ text, percent? }], total_votes }. percent — доля варианта, как её рисует
+ *  страница (число 0–100; «<1%» и нечитаемое — без поля); total_votes — число проголосовавших из tgme_widget_message_voters или null, если страница его
+ *  не показала. Голосов по вариантам страница не отдаёт, из долей их не выводим. Нет блока (или в нём нет вопроса и вариантов) — null. */
+export function parseTgPoll(block) {
+  const b = String(block ?? "");
+  if (!/class="tgme_widget_message_poll\b/.test(b)) return null;
+  const clean = (s) => decodeEntities(stripTags(String(s ?? "").replace(/<br\s*\/?>/gi, " "))).replace(/\s+/g, " ").trim();
+  const question = clean(b.match(/class="tgme_widget_message_poll_question"[^>]*>([\s\S]*?)<\/div>/)?.[1]);
+  const options = [];
+  for (const part of b.split(/<div class="tgme_widget_message_poll_option"[^>]*>/).slice(1)) {
+    const text = clean(part.match(/class="tgme_widget_message_poll_option_text"[^>]*>([\s\S]*?)<\/div>/)?.[1]);
+    if (!text) continue;
+    const pct = clean(part.match(/class="tgme_widget_message_poll_option_percent"[^>]*>([\s\S]*?)<\/div>/)?.[1]);
+    const n = /^\d+(?:[.,]\d+)?\s*%$/.test(pct) ? Number(pct.replace(",", ".").replace(/\s*%$/, "")) : null;
+    options.push(n != null && n >= 0 && n <= 100 ? { text, percent: n } : { text });
+  }
+  if (!question && !options.length) return null;
+  const total = tgNumber(clean(b.match(/class="tgme_widget_message_voters"[^>]*>([\s\S]*?)<\/span>/)?.[1]).replace(/\s*(?:voters?|votes?|голос\S*)\s*$/i, ""));
+  return { question, options, total_votes: total };
+}
+
+/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, text/html/links, фото, видео, просмотры как на странице, реакции — parseTgReactions, опрос — parseTgPoll, только у постов с опросом) и адрес
  *  страницы «ещё» (постарее). Та же логика у scripts/telegram.mjs сайта (он импортирует эту функцию). opts.linkDomain — домен
  *  коротких ссылок для флага short. */
 export function parseTelegramPage(html, channel, opts = {}) {
@@ -361,7 +382,8 @@ export function parseTelegramPage(html, channel, opts = {}) {
     const video = /tgme_widget_message_video/.test(block);
     const views = block.match(/<span class="tgme_widget_message_views">([^<]+)<\/span>/)?.[1] ?? "";
     const reactions = parseTgReactions(block);
-    posts.push({ id, date, text, html: rich, links, photos, video, views, reactions, url: `https://t.me/${channel}/${id}` });
+    const poll = parseTgPoll(block);
+    posts.push({ id, date, text, html: rich, links, photos, video, views, reactions, ...(poll ? { poll } : {}), url: `https://t.me/${channel}/${id}` });
   }
   // «Ещё» (постарее): на странице t.me надёжен только data-before — href у этой ссылки бывает и до class, и после, и без него
   const before = html.match(/tme_messages_more[^>]*data-before="(\d+)"/)?.[1] ?? html.match(/data-before="(\d+)"[^>]*tme_messages_more/)?.[1];

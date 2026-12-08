@@ -790,7 +790,7 @@ async function tgFeed(env) {
     const oldest = Math.min(...posts.map((p) => p.id));
     url = more ? (more.startsWith("http") ? more : base + more) : `${base}/s/${channel}?before=${oldest}`;
   }
-  const posts = [...all.values()].sort((a, b) => b.id - a.id).map((p) => ({ id: p.id, date: p.date, text: p.text, html: p.html, links: p.links, video: p.video, photos: p.photos.length, views: tgNumber(p.views), reactions: p.reactions, url: p.url }));
+  const posts = [...all.values()].sort((a, b) => b.id - a.id).map((p) => ({ id: p.id, date: p.date, text: p.text, html: p.html, links: p.links, video: p.video, photos: p.photos.length, views: tgNumber(p.views), reactions: p.reactions, ...(p.poll ? { poll: p.poll } : {}), url: p.url }));
   return { fetched_at: new Date().toISOString(), channel, url: `https://t.me/${channel}`, subscribers, posts };
 }
 
