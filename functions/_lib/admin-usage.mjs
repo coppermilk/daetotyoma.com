@@ -3,6 +3,11 @@
 // из метрик плана было чем мерить. Хранилище — KV проекта Pages (ADMIN_KV), ключ на день по Вене, запись живёт 120 дней; воркеры не
 // задействованы. Считаются только переходы на страницы (не фоновые запросы и не статика). Личных данных нет: в админку ходит Тёма.
 // Читает команда usage (поле admin), показывает «Система» → «Использование».
+// Счётчик элементов (просьба Тёмы 08.12.2026: «счётчик в каждую кнопку и каждую ссылку»): скрипт оболочки (public/admin/assets/admin.js)
+// шлёт на POST /admin/usage/hit, какие кнопки и ссылки были на открытой странице (показы) и какую нажали. Элемент руками не
+// размечается: ключ выводится из вида (ссылка, кнопка, раскрытие), места (шапка, страницы раздела, нижняя панель, окно, страница),
+// цели (адрес ссылки или формы — приведён к маршруту, без номеров и имён) и подписи кнопки; атрибут data-u у элемента или его
+// контейнера даёт своё имя. Показы и нажатия лежат в двух своих ключах дня, чтобы записи не затирали друг друга и переходы.
 import { pageOf } from "./nav.mjs";
 
 export const USAGE_PREFIX = "usage:admin:";
@@ -67,4 +72,119 @@ export function summarize(recs, days) {
     minutes_per_day: by_day.length ? Math.round(by_day.reduce((s, x) => s + x.minutes, 0) / by_day.length) : null,
     by_day, pages: [...pages.values()].map((p) => ({ ...p, n: p.d + p.m })).sort((a, b) => b.n - a.n),
   };
+}
+
+// ---------- элементы: кнопки и ссылки ----------
+
+export const CLICKS_PREFIX = "usage:clicks:";
+export const SHOWN_PREFIX = "usage:shown:";
+/** Потолки: длина части ключа, сколько разных элементов помнит страница за день (остальное — в «прочее»), элементов в одном сообщении. */
+export const PART_MAX = 60, KEYS_PER_PAGE = 150, HIT_KEYS = 400, HIT_BYTES = 64_000;
+export const ELEMENTS_LIMIT = 200;
+export const KINDS = ["a", "b", "s"]; // ссылка, кнопка, раскрытие (<summary>)
+export const ZONES = ["top", "sub", "bar", "pop", "main"]; // шапка, страницы раздела, нижняя панель телефона, окно, сама страница
+export const OTHER_KEY = "x|main||прочее";
+/** Маршруты с номером, именем или id внутри: счётчику нужен маршрут, а не тысяча адресов. Первое совпадение выигрывает. */
+const SHAPES = [
+  [/^\/admin\/dashboard\/task\/[^/]+/, "/admin/dashboard/task/*"],
+  [/^\/admin\/dashboard\/(team|wake)\/[^/]+/, "/admin/dashboard/$1/*"],
+  [/^\/admin\/dashboard\/\d+/, "/admin/dashboard/*"],
+  [/^\/admin\/analytics\/links\/(?!sync$).+?(\/delete)?$/, "/admin/analytics/links/*$1"],
+  [/^\/admin\/analytics\/site\/people\/.+/, "/admin/analytics/site/people/*"],
+  [/^\/admin\/video\/[^/]+/, "/admin/video/*"],
+  [/^\/admin\/team\/staff\/[^/]+/, "/admin/team/staff/*"],
+  [/^\/admin\/system\/versions\/[^/]+/, "/admin/system/versions/*"],
+  [/^\/admin\/subtitles\/.+/, "/admin/subtitles/*"],
+];
+const part = (v) => String(v ?? "").replace(/[\u0000-\u001f|]/g, " ").replace(/\s+/g, " ").trim().slice(0, PART_MAX);
+/**
+ * Цель элемента → маршрут: «ext:хост» остаётся, у своего адреса номера и имена внутри заменяются на «*» (хвост маршрута — действие —
+ * сохраняется: /admin/dashboard/2073/status/done → /admin/dashboard/*\/status/done), запрос и якорь — как прислал скрипт.
+ */
+export function shapeOf(target) {
+  const t = part(target);
+  if (!t || t.startsWith("ext:") || !t.startsWith("/")) return t;
+  const cut = t.search(/[?#]/), path = (cut < 0 ? t : t.slice(0, cut)).replace(/\/+$/, "") || "/", tail = cut < 0 ? "" : t.slice(cut);
+  for (const [re, to] of SHAPES) {
+    const m = path.match(re);
+    if (m) return `${path.replace(re, to)}${tail}`.replace(/\/\d+(?=\/|$)/g, "/*").slice(0, PART_MAX);
+  }
+  return `${path.replace(/\/\d+(?=\/|$)/g, "/*")}${tail}`.slice(0, PART_MAX);
+}
+/** Сообщение скрипта об элементе («вид|место|цель|подпись») → ключ счётчика; мусор — null. */
+export function elementKey(raw) {
+  const [kind, zone, target = "", ...label] = String(raw ?? "").slice(0, 400).split("|");
+  if (!KINDS.includes(kind) || !ZONES.includes(zone)) return null;
+  const key = `${kind}|${zone}|${shapeOf(target)}|${part(label.join(" "))}`;
+  return key.endsWith("||") ? null : key; // ни цели, ни подписи — считать нечего
+}
+export const parseKey = (key) => { const [kind, zone, target = "", ...label] = String(key).split("|"); return { kind, zone, target, label: label.join("|") }; };
+/** Ключ в записи страницы: знакомый или новый, пока страница не набрала KEYS_PER_PAGE разных, дальше — «прочее». */
+const slot = (row, key) => (key in row || Object.keys(row).length < KEYS_PER_PAGE ? key : OTHER_KEY);
+/** Нажатие в запись дня: { страница: { ключ: [с компьютера, с телефона] } }. */
+export function addClick(rec, { page, key, device }) {
+  const next = { ...(rec || {}) }, row = { ...(next[page] || {}) }, k = slot(row, key), cell = [...(row[k] || [0, 0])];
+  cell[device === "m" ? 1 : 0] += 1;
+  row[k] = cell; next[page] = row;
+  return next;
+}
+/** Показы в запись дня: { страница: { ключ: сколько раз страница открылась с этим элементом } }; повтор ключа в одном сообщении — один показ. */
+export function addShown(rec, { page, keys }) {
+  const next = { ...(rec || {}) }, row = { ...(next[page] || {}) };
+  for (const key of new Set(keys)) { const k = slot(row, key); row[k] = (row[k] || 0) + 1; }
+  next[page] = row;
+  return next;
+}
+/**
+ * Принять сообщение скрипта оболочки: { t: "c", p: путь страницы, k: элемент } — нажатие, { t: "s", p, keys: [элементы] } — показы.
+ * Возвращает, сколько элементов учтено; сбой хранилища и мусор — 0, страница этого не замечает.
+ */
+export async function noteHit(env, request, body, now = Date.now()) {
+  const kv = env?.ADMIN_KV;
+  if (!kv || !body || typeof body !== "object") return 0;
+  const page = pageKey(String(body.p || "").split(/[?#]/)[0]);
+  try {
+    const { day } = viennaDay(now);
+    if (body.t === "c") {
+      const key = elementKey(body.k);
+      if (!key) return 0;
+      const rec = await kv.get(`${CLICKS_PREFIX}${day}`, "json");
+      await kv.put(`${CLICKS_PREFIX}${day}`, JSON.stringify(addClick(rec, { page, key, device: deviceOf(request.headers.get("user-agent")) })), { expirationTtl: USAGE_TTL });
+      return 1;
+    }
+    if (body.t === "s" && Array.isArray(body.keys)) {
+      const keys = [...new Set(body.keys.slice(0, HIT_KEYS).map(elementKey).filter(Boolean))];
+      if (!keys.length) return 0;
+      const rec = await kv.get(`${SHOWN_PREFIX}${day}`, "json");
+      await kv.put(`${SHOWN_PREFIX}${day}`, JSON.stringify(addShown(rec, { page, keys })), { expirationTtl: USAGE_TTL });
+      return keys.length;
+    }
+  } catch { /* счётчик не мешает работе */ }
+  return 0;
+}
+/**
+ * Сводка элементов из записей дней: clicks и shown — [{ day, rec }]. elements — нажатые, частые сверху: { page, kind, zone, target,
+ * label, n, d, m, shown }; never — показанные за период, но не нажатые ни разу (shown — сколько раз были на открытой странице).
+ */
+export function summarizeElements(clicks, shown, days) {
+  const all = new Map(), at = (page, key) => { const id = `${page}\n${key}`; if (!all.has(id)) all.set(id, { page, ...parseKey(key), n: 0, d: 0, m: 0, shown: 0 }); return all.get(id); };
+  for (const { rec } of clicks) for (const [page, row] of Object.entries(rec || {})) for (const [key, c] of Object.entries(row || {})) { const e = at(page, key); e.d += c?.[0] || 0; e.m += c?.[1] || 0; e.n = e.d + e.m; }
+  for (const { rec } of shown) for (const [page, row] of Object.entries(rec || {})) for (const [key, n] of Object.entries(row || {})) at(page, key).shown += n || 0;
+  const list = [...all.values()];
+  const elements = list.filter((e) => e.n).sort((a, b) => b.n - a.n || a.page.localeCompare(b.page) || a.target.localeCompare(b.target));
+  const never = list.filter((e) => !e.n).sort((a, b) => b.shown - a.shown || a.page.localeCompare(b.page) || a.target.localeCompare(b.target));
+  return { days, days_with_data: new Set([...clicks, ...shown].map((x) => x.day)).size, known: list.length, clicked: elements.length, clicks: elements.reduce((s, e) => s + e.n, 0), elements, never };
+}
+/**
+ * Кнопки и ссылки админки за days дней: что нажимают и что показывают, но не нажимают. Списки — не длиннее limit строк
+ * (сколько всего — clicked и never_total). Без KV — null.
+ */
+export async function readElements(env, days = 30, now = Date.now(), limit = ELEMENTS_LIMIT) {
+  const kv = env?.ADMIN_KV;
+  if (!kv) return null;
+  const dayList = [...new Set(Array.from({ length: days }, (_, i) => viennaDay(now - i * 86_400_000).day))];
+  const load = (prefix) => Promise.all(dayList.map(async (day) => ({ day, rec: await kv.get(`${prefix}${day}`, "json").catch(() => null) }))).then((l) => l.filter((x) => x.rec));
+  const [clicks, shown] = await Promise.all([load(CLICKS_PREFIX), load(SHOWN_PREFIX)]);
+  const sum = summarizeElements(clicks, shown, days);
+  return { ...sum, never_total: sum.never.length, elements: sum.elements.slice(0, limit), never: sum.never.slice(0, limit) };
 }

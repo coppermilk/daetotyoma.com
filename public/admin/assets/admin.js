@@ -132,6 +132,58 @@
     openRole(c);
   });
 
+  // ---------- счётчик кнопок и ссылок ----------
+  // Каждая ссылка, кнопка и раскрытие (<summary>) считаются сами, без разметки: через секунду после загрузки скрипт сообщает,
+  // какие элементы были видны на странице (показы), при нажатии — какой нажали. Сообщение — «вид|место|цель|подпись»: вид —
+  // a, b или s; место — шапка (top), страницы раздела (sub), нижняя панель (bar), окно (pop) или сама страница (main); цель —
+  // адрес ссылки или формы; подпись — у кнопок и раскрытий. Номера и имена внутри адресов к маршруту приводит сервер
+  // (functions/_lib/admin-usage.mjs). Своё имя элементу или целой группе даёт атрибут data-u. Итог — «Система» → «Использование».
+  const HIT = "/admin/usage/hit", HIT_SEL = "a[href], button, summary, input[type=submit], [role=button]", HIT_MAX = 300;
+  const HIT_DROP = new Set(["q", "msg", "url", "rev", "id", "code", "state", "access_token"]);
+  const flat = (s, n) => String(s || "").replace(/[|\s]+/g, " ").trim().slice(0, n);
+  const zoneOf = (el) => (el.closest("dialog") ? "pop" : el.closest("nav.bar") ? "bar" : el.closest("nav.sub") ? "sub" : el.closest("header.top") ? "top" : "main");
+  function targetOf(link) {
+    let u;
+    try { u = new URL(link, location.href); } catch { return ""; }
+    if (!/^https?:$/.test(u.protocol)) return `ext:${u.protocol.replace(":", "")}`;
+    if (u.origin !== location.origin) return `ext:${u.host}`;
+    const q = [...u.searchParams].filter(([k]) => !HIT_DROP.has(k)).map(([k, v]) => `${k}=${/\d{4}/.test(v) || v.length > 16 ? "*" : v}`).join("&");
+    return `${u.pathname.replace(/\/\d+(?=\/|$)/g, "/*")}${q && q.length <= 40 ? `?${q}` : ""}${u.hash.length > 1 && u.hash.length <= 24 ? u.hash : ""}`;
+  }
+  const captionOf = (el) => { const t = flat(el.textContent, 40); return (t.length > 1 ? t : flat(el.getAttribute("aria-label") || el.getAttribute("title") || el.value || t, 40)).replace(/\d+/g, "N").replace(/^#\S+$/, "#хештег"); };
+  function hitKey(el) {
+    const named = flat(el.closest("[data-u]")?.dataset.u, 40), zone = zoneOf(el);
+    if (el.tagName === "A") return `a|${zone}|${targetOf(el.getAttribute("href"))}|${named}`;
+    if (el.matches(".tc[data-role]")) return `b|${zone}||${named || "чип роли"}`;
+    if (el.tagName === "SUMMARY") return `s|${zone}||${named || captionOf(el)}`;
+    const action = el.form?.getAttribute("action");
+    return `b|${zone}|${action ? targetOf(action).split(/[?#]/)[0] : ""}|${named || captionOf(el)}`;
+  }
+  const hit = (body) => { try { fetch(HIT, { method: "POST", body: JSON.stringify(body), keepalive: true, credentials: "same-origin" }).catch(() => {}); } catch { /* счётчик не мешает работе */ } };
+  // Список из сотен строк (188 скетчей, у каждого свои адреса ссылок) шлёт по одному представителю на группу «вид, место, начало
+  // адреса до страницы раздела, подпись»: сервер всё равно сведёт их к одному маршруту, а сообщение остаётся коротким.
+  const groupOf = (key) => {
+    const [kind, zone, target, label] = key.split("|"), segs = target.split(/[?#]/)[0].replace(/\/+$/, "").split("/");
+    return target.startsWith("/") && segs.length > 4 ? `${kind}|${zone}|${segs.slice(0, 4).join("/")}+|${label}` : key;
+  };
+  const shown = () => {
+    const groups = new Set(), keys = [];
+    for (const el of document.querySelectorAll(HIT_SEL)) {
+      if (!el.getClientRects().length) continue; // только то, что нарисовано: закрытые меню и панель другого экрана — нет
+      const key = hitKey(el), group = groupOf(key);
+      if (groups.has(group)) continue;
+      groups.add(group); keys.push(key);
+      if (keys.length >= HIT_MAX) break;
+    }
+    if (keys.length) hit({ t: "s", p: location.pathname, keys });
+  };
+  if (document.readyState === "complete") setTimeout(shown, 1000); else window.addEventListener("load", () => setTimeout(shown, 1000), { once: true });
+  // на этапе перехвата: нажатие считается, даже если обработчик страницы остановит событие; Enter на ссылке и в поле формы — тоже нажатие
+  document.addEventListener("click", (e) => {
+    const el = e.target instanceof Element ? e.target.closest(HIT_SEL) : null;
+    if (el && !el.disabled) hit({ t: "c", p: location.pathname, k: hitKey(el) });
+  }, true);
+
   // ---------- несохранённое ----------
   // форма с data-guard: уход со страницы с изменёнными полями спрашивает; панель .savebar внутри неё видна только при изменениях
   // и называет изменённые поля («Изменено: бриф, расписание»)

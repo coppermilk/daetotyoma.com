@@ -18,7 +18,7 @@ import { PAGES, HIDEABLE, HIDDEN_KEY, cleanHidden, pagePath } from "../../shared
 import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
-import { readUsage } from "./admin-usage.mjs";
+import { readUsage, readElements } from "./admin-usage.mjs";
 import { titleWordsIn } from "../../shared/tgtext.mjs";
 import { DUPLICATE_DAYS, OPTIONS_MAX, OPTIONS_MIN, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, QUESTION_LIMIT } from "../../shared/tgpoll.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
@@ -1194,7 +1194,7 @@ export const COMMANDS = [
   },
   {
     name: "usage", title: "Что используется: MCP, страницы, кнопки, код", scope: "read",
-    description: `Что из сделанного используют (слова Тёмы 29.11, №269 п.6; задача №342). mcp — вызовы каждого инструмента MCP за days дней (${CALL_DAYS.join(", ")}; 1 — сегодня; по умолчанию 7; день — UTC): tools [{ tool, n, errors, last_at, actors: [{ actor — id роли или owner, n, last_at }] }], частые сверху, инструменты реестра без вызовов — с n=0; called — сколько вызывали, unused — имена без вызовов, total. site — страницы и кнопки без нажатий за ${SITE_DAYS} дней по маячку: pages [{ page, views_ever }] — страницы меню и все, что открывали хоть раз, без просмотров за ${SITE_DAYS} дней; buttons [{ page, target, url, clicks_ever }] — нажатые хоть раз, но не за ${SITE_DAYS} дней (не нажатых ни разу маячок не знает). code — admin — журнал использования самой админки за те же days дней (KV, день — Вена): views, phone_share — доля переходов с телефона, minutes_per_day — минут в день с активностью, by_day [{ day, views, desktop, phone, minutes }], pages [{ page — id страницы, d — с компьютера, m — с телефона, n }]; null — хранилище не подключено. code — функции без вызовов по статическому поиску при сборке (scripts/deadcode.mjs): candidates [{ file, name, line, tests — в скольких тестах имя есть }], files, exports. Всё — кандидаты, не приговор: удалять задачей. Та же страница — «Система» → «Использование».`,
+    description: `Что из сделанного используют (слова Тёмы 29.11, №269 п.6; задача №342). mcp — вызовы каждого инструмента MCP за days дней (${CALL_DAYS.join(", ")}; 1 — сегодня; по умолчанию 7; день — UTC): tools [{ tool, n, errors, last_at, actors: [{ actor — id роли или owner, n, last_at }] }], частые сверху, инструменты реестра без вызовов — с n=0; called — сколько вызывали, unused — имена без вызовов, total. site — страницы и кнопки без нажатий за ${SITE_DAYS} дней по маячку: pages [{ page, views_ever }] — страницы меню и все, что открывали хоть раз, без просмотров за ${SITE_DAYS} дней; buttons [{ page, target, url, clicks_ever }] — нажатые хоть раз, но не за ${SITE_DAYS} дней (не нажатых ни разу маячок не знает). code — admin — журнал использования самой админки за те же days дней (KV, день — Вена): views, phone_share — доля переходов с телефона, minutes_per_day — минут в день с активностью, by_day [{ day, views, desktop, phone, minutes }], pages [{ page — id страницы, d — с компьютера, m — с телефона, n }], elements — кнопки и ссылки админки (счётчик у каждого элемента, 08.12.2026): known — сколько разных элементов показано или нажато, clicked, clicks, elements [{ page, kind — a ссылка · b кнопка · s раскрытие, zone — top шапка · sub страницы раздела · bar нижняя панель · pop окно · main страница, target — маршрут ссылки или формы, label — подпись, n, d, m, shown — сколько раз элемент был на открытой странице }] — нажатые, частые сверху, never — показанные за период, но не нажатые ни разу (never_total — сколько их всего; оба списка — до 200 строк); null — хранилище не подключено. code — функции без вызовов по статическому поиску при сборке (scripts/deadcode.mjs): candidates [{ file, name, line, tests — в скольких тестах имя есть }], files, exports. Всё — кандидаты, не приговор: удалять задачей. Та же страница — «Система» → «Использование».`,
     input: { type: "object", properties: { days: { type: "integer", enum: CALL_DAYS, default: 7, description: "Период вызовов MCP в днях (1 — сегодня)" }, part: { type: "string", enum: ["all", "mcp"], default: "all", description: "mcp — только счётчик вызовов MCP, без страниц, кнопок и кода (быстрее)" } } },
     run: async (ctx, input = {}) => {
       const days = CALL_DAYS.includes(Number(input.days)) ? Number(input.days) : 7;
@@ -1202,7 +1202,7 @@ export const COMMANDS = [
         const only = await ctx.callGo(`/api/mcp-calls?days=${days}`).then(fromGo);
         return only.ok ? ok({ generated_at: new Date().toISOString(), mcp: mcpUsage(only.data, COMMANDS.map((c) => c.name)) }) : fail(only.error);
       }
-      const [calls, recent, ever, code, admin] = await Promise.all([ctx.callGo(`/api/mcp-calls?days=${days}`).then(fromGo), ctx.callGo(`/api/behavior?days=${SITE_DAYS}`).then(fromGo), ctx.callGo(`/api/behavior?days=${EVER_DAYS}`).then(fromGo), ctx.assets("/admin/deadcode.json"), readUsage(ctx.env, days).catch(() => null)]);
+      const [calls, recent, ever, code, admin] = await Promise.all([ctx.callGo(`/api/mcp-calls?days=${days}`).then(fromGo), ctx.callGo(`/api/behavior?days=${SITE_DAYS}`).then(fromGo), ctx.callGo(`/api/behavior?days=${EVER_DAYS}`).then(fromGo), ctx.assets("/admin/deadcode.json"), readUsage(ctx.env, days).then(async (a) => (a ? { ...a, elements: await readElements(ctx.env, days).catch(() => null) } : a)).catch(() => null)]);
       if (!calls.ok) return fail(calls.error === "not found" ? "Воркер go ещё не знает /api/mcp-calls: дождитесь деплоя воркера" : calls.error);
       const siteOk = recent.ok && ever.ok;
       return ok({
@@ -1212,7 +1212,7 @@ export const COMMANDS = [
         site_error: siteOk ? null : (recent.ok ? ever : recent).error,
         code: code ? { generated_at: code.generated_at, files: code.files, exports: code.exports, candidates: code.candidates } : null,
         code_error: code ? null : "В сборке сайта нет /admin/deadcode.json",
-        admin, // журнал использования админки (functions/_lib/admin-usage.mjs): страницы, телефон или компьютер, минут в день
+        admin, // журнал использования админки (functions/_lib/admin-usage.mjs): страницы, телефон или компьютер, минут в день; elements — кнопки и ссылки
       });
     },
     summary: (d) => `MCP за ${d.mcp.days} дн.: вызывали ${d.mcp.called} из ${d.mcp.tools.length} инструментов, вызовов ${d.mcp.total}; без нажатий за ${SITE_DAYS} дн.: ${d.site ? `страниц ${d.site.pages.length}, кнопок ${d.site.buttons.length}` : "нет данных"}; функций без вызовов: ${d.code ? d.code.candidates.length : "нет данных"}`,

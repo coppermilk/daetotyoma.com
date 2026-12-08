@@ -99,6 +99,40 @@ export function adminBlock(a) {
   const rows = a.pages.map((p) => `<tr><td>${esc(name(p.page))}</td><td class="num">${p.n}</td><td class="num">${p.d}</td><td class="num">${p.m}</td></tr>`).join("");
   return `<section class="card" aria-label="Использование админки"><h2>Админка: что открывают за ${a.days} дн.</h2>
 <p class="muted">Дней с данными: ${a.days_with_data}. Переходов ${a.views}, с телефона ${a.phone_share ?? 0}%. В среднем ${a.minutes_per_day ?? 0} мин в день с активностью (минута считается, если в неё открыли хоть одну страницу).</p>
-<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">страница</th><th scope="col">переходов</th><th scope="col">компьютер</th><th scope="col">телефон</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">страница</th><th scope="col">переходов</th><th scope="col">компьютер</th><th scope="col">телефон</th></tr></thead><tbody>${rows}</tbody></table></div></section>${elementsBlock(a.elements, a.days)}`;
+}
+
+const ZONE_NAMES = { top: "шапка", sub: "страницы раздела", bar: "нижняя панель", pop: "окно", main: "" };
+const KIND_NAMES = { a: "ссылка", b: "кнопка", s: "раскрытие", x: "" };
+const pageName = (id) => PAGE_NAMES[id] || id;
+/** Куда ведёт цель элемента словами: страница админки по карте разделов, иначе сам маршрут; «ext:хост» — наружу. */
+export function targetName(target) {
+  const t = String(target || "");
+  if (!t) return "";
+  if (t.startsWith("ext:")) return `наружу: ${t.slice(4)}`;
+  const cut = t.search(/[?#]/), path = cut < 0 ? t : t.slice(0, cut), tail = cut < 0 ? "" : t.slice(cut);
+  const hit = NAV_PAGES.find((p) => p.href.replace(/\/$/, "") === path);
+  return hit ? `${pageName(hit.id)}${tail}` : t;
+}
+/** Элемент словами: «кнопка «Принять» → /admin/dashboard/*\/status/approved · шапка». */
+export function elementName(e) {
+  const to = targetName(e.target);
+  return [KIND_NAMES[e.kind] || "", e.label ? `«${e.label}»` : "", to ? `→ ${to}` : "", ZONE_NAMES[e.zone] ? `· ${ZONE_NAMES[e.zone]}` : ""].filter(Boolean).join(" ");
+}
+export const ELEMENTS_TOP = 50;
+/** Кнопки и ссылки админки (счётчик у каждого элемента, admin-usage.mjs): что нажимают и что показывают, но не нажимают. */
+export function elementsBlock(el, days) {
+  if (el === undefined) return "";
+  const head = '<section class="card" aria-label="Кнопки и ссылки админки"><h2>Админка: кнопки и ссылки';
+  if (!el || !el.known) return `${head}</h2><p class="muted">Счётчик стоит на каждой кнопке и ссылке админки и копится с этого релиза: за ${days} дн. нажатий и показов пока нет.</p></section>`;
+  const row = (e) => `<tr><td>${esc(pageName(e.page))}</td><td>${esc(elementName(e))}</td><td class="num">${e.n}</td><td class="num">${e.d}</td><td class="num">${e.m}</td><td class="num">${e.shown || "—"}</td></tr>`;
+  const top = el.elements.slice(0, ELEMENTS_TOP).map(row).join("");
+  const byPage = new Map();
+  for (const e of el.never) byPage.set(e.page, [...(byPage.get(e.page) || []), e]);
+  const never = [...byPage].map(([page, list]) => `<h3>${esc(pageName(page))} (${list.length})</h3><ul class="us-list">${list.map((e) => `<li>${esc(elementName(e))} <small class="muted">показов ${e.shown}</small></li>`).join("")}</ul>`).join("");
+  return `${head} за ${days} дн.</h2>
+<p class="muted">Счётчик стоит на каждой кнопке, ссылке и раскрытии: элементов ${el.known}, нажимали ${el.clicked}, нажатий ${el.clicks}. Одинаковые элементы списка (ссылки на задачи, скетчи, короткие ссылки) считаются одним маршрутом со звёздочкой. «Показов» — сколько раз элемент был на открытой странице.</p>
+${top ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">страница</th><th scope="col">элемент</th><th scope="col">нажатий</th><th scope="col">компьютер</th><th scope="col">телефон</th><th scope="col">показов</th></tr></thead><tbody>${top}</tbody></table></div>${el.elements.length > ELEMENTS_TOP ? `<p class="muted">Показаны первые ${ELEMENTS_TOP} из ${el.elements.length}; все — в JSON команды usage.</p>` : ""}` : '<p class="kb-empty">Нажатий за период нет.</p>'}
+<details><summary>Показывали, но не нажимали (${el.never_total ?? el.never.length})</summary>${(el.never_total ?? 0) > el.never.length ? `<p class="muted">Показаны первые ${el.never.length}: самые частые по показам.</p>` : ""}${never || '<p class="kb-empty">Таких нет.</p>'}</details></section>`;
 }
 const PAGE_NAMES = { ...Object.fromEntries(NAV_PAGES.map((p) => [p.id, `${NAV_SECTIONS.find((s) => s.id === p.section).name === p.name ? "" : `${NAV_SECTIONS.find((s) => s.id === p.section).name} → `}${p.name}`])), task: "Задача (тред)", search: "Поиск", other: "Прочее" };
