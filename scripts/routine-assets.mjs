@@ -10,7 +10,9 @@ import { SITE_URL } from "../shared/site.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f) => readFileSync(resolve(root, f), "utf8");
-const dropImports = (src) => src.replace(/^import .*;\n/gm, "");
+// Убираем только импорты своих файлов (./, ../): их текст вклеивается в сборку. Импорты встроенных модулей Node (node:fs) остаются —
+// без них хук падал на readFileSync, ошибку глотал catch, и от рутин не приходило ни одного отчёта о токенах (№476).
+const dropImports = (src) => src.replace(/^import .* from ["']\.{1,2}\/[^"']*["'];\n/gm, "");
 const must = (src, from, to) => { if (!src.includes(from)) throw new Error(`routine-assets: в исходнике нет «${from}»`); return src.replace(from, to); };
 
 /** Хук токенов одним файлом: адрес сайта, shared/tokens.mjs и сам хук без импортов. */
