@@ -41,7 +41,7 @@ const wrote = (env, stmts) => env.DB.batch(stmts); // одна транзакц�
 
 /** Выдать: запись grant и строка журнала вместе. Повторная выдача того же действия заменяет прежнюю (область и срок меняются). */
 export async function grant(env, { by, role_id, action, scope, expires_at = null, note = "", reason = "" }, now = Date.now()) {
-  if (by !== "admin") return { status: 403, error: "выдаёт права только Тёма со страницы «Доступы»" };
+  if (by !== "admin") return { status: 403, error: "выдаёт права только Тёма со страницы «Матрица прав» («Команда» → «Команды»)" };
   const target = await env.DB.prepare("SELECT id, kind FROM team_roles WHERE id = ?1 AND state != 'fired'").bind(String(role_id)).first();
   if (!target) return { status: 404, error: `нет роли ${role_id}` };
   if (target.kind === "owner") return { status: 400, error: "владельцу выдавать нечего: у него и так всё, кроме запретного списка" };
@@ -60,7 +60,7 @@ export async function grant(env, { by, role_id, action, scope, expires_at = null
 
 /** Снять: отметка revoked_at и строка журнала вместе. Снять можно и запретное, если оно как-то попало в базу. */
 export async function revoke(env, { by, role_id, action, reason = "" }, now = Date.now()) {
-  if (by !== "admin") return { status: 403, error: "снимает права только Тёма со страницы «Доступы»" };
+  if (by !== "admin") return { status: 403, error: "снимает права только Тёма со страницы «Матрица прав» («Команда» → «Команды»)" };
   const row = await env.DB.prepare("SELECT scope FROM role_grants WHERE role_id = ?1 AND action = ?2 AND revoked_at IS NULL").bind(String(role_id), String(action)).first();
   if (!row) return { status: 404, error: `у ${role_id} нет выданного «${action}»` };
   const at = new Date(now).toISOString();
