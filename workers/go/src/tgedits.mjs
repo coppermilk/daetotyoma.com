@@ -1,4 +1,4 @@
-// Правки своих вышедших анонсов без тимлида сайта (задача №499, решение ceo по просьбе Тёмы, №495): audience-head (или Тёма)
+// Правки вышедших анонсов без тимлида сайта (задача №499, №495; с №534 — по grant tgedit.edit, эпик №496): роль с выданным grant (или Тёма)
 // ставит правку первой строки поста канала, который вышел по её «да» (tg_posts: status yes, published_at). Правка — один пакет
 // action=edit; воркер проверяет её по тексту поста, а фид /tgedit.json добавляет его к пакетам сборки (functions/_lib/commands.mjs,
 // команда tgedit), движок minion2 выполняет его по тем же правилам, что пакет из PR. Удалений, чужих постов и ручного
@@ -7,7 +7,9 @@ import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
 /** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
 export const LINE_EMOJI_MAX = 3;
-import { POST_APPROVERS, TEXT_LIMIT } from "./tgposts.mjs";
+import { TEXT_LIMIT } from "./tgposts.mjs";
+import { mayAct } from "./grants.mjs";
+import { refusal } from "../../../shared/grants.mjs";
 
 /** Сколько правок одного поста можно поставить и как долго пакет остаётся в фиде. */
 export const EDITS_PER_POST = 10;
@@ -98,15 +100,34 @@ export function checkEdit(cells, old, next) {
   return { ok: true, at: i };
 }
 
+/** Тёма — владелец: правит без grant. Остальные — только по выданному tgedit.edit (shared/grants.mjs). */
+const OWNER = "admin";
+
+/** Автор строки поста: роль, сохранившая текст через post_text (picks.announce_by); у постов без неё — роль, давшая «да». */
+const authorOf = (row) => parse(row.picks, {}).announce_by || row.by || "";
+
+/** Отказ с причиной и готовой заявкой (refusal): { status: 403, error, request }. */
+async function denied(env, by, scope, why) {
+  const role = await env.DB.prepare("SELECT id, name, reports_to FROM team_roles WHERE id = ?1").bind(by).first();
+  const r = refusal({ role: role || { id: by }, action: "tgedit.edit", scope, why, boss: role?.reports_to || null });
+  return { status: 403, error: r.text, request: r.request };
+}
+
 /** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error }. */
 export async function addEdit(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `правит вышедший анонс только ${POST_APPROVERS.join(" или ")}` };
+  // Тёма правит всё; остальным нужен выданный grant tgedit.edit (область own — свои посты, all — любые). Нет grant — отказ с готовой заявкой.
+  const mine = by === OWNER ? { ok: true } : await mayAct(env, by, "tgedit.edit", { scope: "own", now });
+  if (!mine.ok) return denied(env, by, "own", mine.why);
   const draft = String(input?.id ?? "");
-  const row = await env.DB.prepare("SELECT id, text, status, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
+  const row = await env.DB.prepare("SELECT id, text, status, published_at, channel_posts, kind, by, picks FROM tg_posts WHERE id = ?1").bind(draft).first();
   if (!row || row.status !== "yes") return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
   if (row.kind === "poll") return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
   if (!row.published_at) return { status: 409, error: `пост ${draft} ещё не вышел в канал: пока он ждёт, строку меняет post_text` };
+  if (by !== OWNER && authorOf(row) !== by) {
+    const all = await mayAct(env, by, "tgedit.edit", { scope: "all", now });
+    if (!all.ok) return denied(env, by, "all", `пост ${draft} не её: автор строки — ${authorOf(row) || "не записан"}, а у роли grant только на свои посты`);
+  }
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
   const post = input?.post == null || input.post === "" ? (channel.length === 1 ? channel[0] : null) : Number(input.post);
   if (!Number.isInteger(post) || !channel.includes(post)) return { status: 400, error: `post: номер поста канала из post_drafts → posts (${channel.join(", ") || "нет"})` };
@@ -155,5 +176,5 @@ export async function handleTgEdits(request, env) {
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const r = await addEdit(env, await request.json().catch(() => null));
-  return r.edit ? json({ ok: true, edit: r.edit }, r.status) : json({ error: r.error }, r.status);
+  return r.edit ? json({ ok: true, edit: r.edit }, r.status) : json({ error: r.error, ...(r.request ? { request: r.request } : {}) }, r.status);
 }

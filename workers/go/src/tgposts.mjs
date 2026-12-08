@@ -133,7 +133,7 @@ export async function setText(env, input) {
   if (row.kind === "poll") return { status: 409, error: `${id} — опрос: его текст не правится, отклони его (post_approve → no) и поставь новый командой poll` };
   if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
   if (rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
-  const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
+  const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis, announce_by: by }; // announce_by — автор строки: по нему область own у tgedit.edit
   const text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
   const seen = plainOf(text).length;
   if (seen > POST_PLAIN_LIMIT) return { status: 400, error: `text: пост целиком выходит ${seen} знаков, а подпись к обложке — не длиннее ${POST_PLAIN_LIMIT}: сократи текст` };
