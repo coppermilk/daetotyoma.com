@@ -1,0 +1,10 @@
+{
+  "id": "539-1133-names",
+  "author": "senior-dev",
+  "why": "№540 (часть №516): в посте 1133 («я ещё думаю») адреса роликов с кодом заменены на выданное воркером имя eshche-dumayu; сеть не меняется, старые адреса с кодом продолжают работать. Pinterest не тронут: имя для него воркер ещё не выдал",
+  "edits": [
+    { "post": 1133, "action": "link", "old": "https://tiktok.daetotyoma.com/me4hj92", "new": "https://tiktok.daetotyoma.com/eshche-dumayu" },
+    { "post": 1133, "action": "link", "old": "https://youtube.daetotyoma.com/4wm5z8k", "new": "https://youtube.daetotyoma.com/eshche-dumayu" },
+    { "post": 1133, "action": "link", "old": "https://instagram.daetotyoma.com/2j7erha", "new": "https://instagram.daetotyoma.com/eshche-dumayu" }
+  ]
+}
