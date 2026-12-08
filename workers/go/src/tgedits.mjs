@@ -67,7 +67,9 @@ const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/
  *  Старый кусок — ровно один раз, целиком внутри первой строки после «@da_eto_tyoma » и мимо премиум-эмодзи; новый — строка автора
  *  по правилам post_text (эмодзи только из набора, без ⬇️, не больше LINE_EMOJI_MAX), без угловых скобок вне тегов. */
 export function checkEdit(cells, old, next) {
-  const head = plainOf(STYLE.author).length + 1;
+  // посты прежнего вида начинаются с «@da_eto_tyoma »: правка идёт после него; у постов нового вида первая строка — заголовок целиком
+  const legacy = `${plainOf(STYLE.author)} `;
+  const head = cells.text.startsWith(legacy) ? legacy.length : 0;
   if (!old) return { error: "old: какой кусок первой строки поста заменить — обычным текстом, как он виден в канале" };
   if (old.length > TEXT_LIMIT) return { error: `old: не длиннее ${TEXT_LIMIT} знаков` };
   if (/[\r\n]/.test(old)) return { error: "old: только первая строка поста, без переносов" };
@@ -82,7 +84,7 @@ export function checkEdit(cells, old, next) {
   if (found.length !== 1) return { error: found.length ? `old встречается в посте ${found.length} раза: нужно ровно один, возьми кусок подлиннее` : "old не найден в тексте поста: правка идёт на обычный текст первой строки без эмодзи-тегов (прочитай post_drafts → decided → plain)" };
   const [i] = found;
   const lineEnd = cells.text.indexOf("\n") < 0 ? cells.text.length : cells.text.indexOf("\n");
-  if (i < head || i + old.length > lineEnd) return { error: "old должен лежать в первой строке поста после «@da_eto_tyoma »: название, ссылки и подпись под ним — не её" };
+  if (i < head || i + old.length > lineEnd) return { error: "old должен лежать в первой строке поста (в постах прежнего вида — после «@da_eto_tyoma »): строка ссылок и текст под ней — не её" };
   if (cells.prot.slice(i, i + old.length).some(Boolean)) return { error: "old задевает премиум-эмодзи поста: движок их не трогает, возьми кусок текста без них" };
   return { ok: true, at: i };
 }

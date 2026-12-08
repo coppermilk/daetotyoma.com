@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import worker, { publicUrl } from '../workers/go/src/index.mjs';
 import { LINK_DOMAIN, SITE_URL, PROFILES } from '../shared/site.mjs';
 import { NETWORKS } from '../shared/networks.mjs';
-import { STYLE } from '../shared/tgpost.mjs';
+import { STYLE, composePost, plainOf } from '../shared/tgpost.mjs';
 import { postPlacement } from '../workers/go/src/postlinks.mjs';
 import { migratedEnv } from './setup/d1.mjs';
 
@@ -71,12 +71,11 @@ test('старый go.-адрес и новый адрес страницы ве
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM links').get().n, 1, 'новой строки не появилось');
 });
 
-test('футер постов ведёт прямо на страницу сайта с меткой tg-post', () => {
-  assert.equal(STYLE.footer.url, `${SITE_URL}/collabs/?s=tg-post`);
-  assert.ok(!/go\./.test(STYLE.footer.label));
-  // слова Тёмы 08.12.2026 (№524): ссылка стоит словом, голого адреса на виду нет; эмодзи — из набора Тёмы
-  assert.equal(STYLE.footer.label, 'сотрудничество');
-  assert.ok(!/[./?=]/.test(STYLE.footer.label), 'подпись ссылки — слово, а не адрес');
+test('в посте канала нет строки сотрудничества и адресов на виду: только заголовок, ссылки словами и текст автора', () => {
+  // решение Тёмы 08.12.2026: вид поста — по образцу, прежний стиль канала (в том числе строка «сотрудничество») не сохраняется
+  const text = composePost({ title: 'Ролик', links: { tiktok: `https://tiktok.${LINK_DOMAIN}/rolik`, youtube: `https://youtube.${LINK_DOMAIN}/rolik` } }, {});
+  assert.equal(STYLE.footer, undefined);
+  assert.ok(!plainOf(text).includes('go.') && !plainOf(text).includes('collabs') && !plainOf(text).includes('http'), plainOf(text));
 });
 
 test('заход на страницу с меткой tg-… без источника — Telegram (метку ставит ссылка в посте, закрепе или описании)', () => {
