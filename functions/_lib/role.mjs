@@ -15,12 +15,13 @@ import { steps as wakeSteps } from "./wake.mjs";
 import { titleOf } from "./kanban.mjs";
 import { taskNo } from "./board.mjs";
 import { mln, usd } from "./tokens-page.mjs";
+import { rightsTab } from "./grants-page.mjs";
 import { viennaMs, viennaDay } from "./publish.mjs";
 import { buildTree, bossOptions, hired, MODE_NAMES, RIGHTS } from "../../shared/org.mjs";
 import { agentForRole, modelOptions } from "../../shared/agent-registry.mjs";
 import { EVENT_NAMES, routineFor, routinePage, envName, TOKENS_VAR } from "../../shared/wake.mjs";
 
-export const ROLE_TABS = [["now", "Сейчас"], ["instructions", "Инструкции"], ["launch", "Запуск и доступ"], ["org", "Отдел и права"]];
+export const ROLE_TABS = [["now", "Сейчас"], ["instructions", "Инструкции"], ["launch", "Запуск и доступ"], ["rights", "Права"], ["org", "Отдел и права"]];
 const plural = (k, one, few, many) => { const a = k % 10, b = k % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
 const DMHM = { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }, HM = { hour: "2-digit", minute: "2-digit" };
 const isHuman = (r) => r.kind === "human" || r.kind === "owner";
@@ -221,11 +222,11 @@ function results({ r, boss, days, tasks }) {
 }
 
 /**
- * Тело страницы роли. tab — now · instructions · launch · org; all — все вкладки подряд (печать и проверка одной страницей).
+ * Тело страницы роли. tab — now · instructions · launch · rights · org; all — все вкладки подряд (печать и проверка одной страницей).
  * wake — { row, dry } команды wake; work — { catchup, runs, brief, errors }; oauth — подключения OAuth роли (undefined — не показывать,
  * null — не получены); tasks — задачи роли с доски (null — не получены); skills — тексты скиллов из сборки.
  */
-export function roleBody({ t, roles = [], base = "/admin/dashboard", id, tab = "all", wake = null, work = null, oauth = undefined, tasks = null, skills = null, usage = undefined, now = Date.now() }) {
+export function roleBody({ t, roles = [], base = "/admin/dashboard", id, tab = "all", wake = null, work = null, oauth = undefined, tasks = null, skills = null, usage = undefined, rights = null, now = Date.now() }) {
   const r = roles.find((x) => x.id === id);
   const back = [href("team.staff"), "Штат"];
   if (!r) return `${pageHead({ title: "Нет такой роли", back, lead: `«${esc(id)}» в штате не найдена.` })}${empty("Роль не нашлась", "Проверьте id роли или откройте её из графа штата.", [href("team.staff"), "Открыть штат"])}`;
@@ -248,7 +249,7 @@ ${r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, '<button type=
   const active = tab === "all" ? "all" : shownTabs.some(([k]) => k === tab) ? tab : shownTabs[0][0];
   const nav = active === "all" ? "" : tabs(shownTabs.map(([k, name], i) => [i === 0 ? roleHref(r.id) : roleHref(r.id, { tab: k }), name]), active === shownTabs[0][0] ? roleHref(r.id) : roleHref(r.id, { tab: active }), "Вкладки карточки роли");
   const pool = t?.skill_pool || [];
-  const part = (k) => (k === "now" ? nowTab({ r, work, tasks, base, roles, now, usage }) : k === "instructions" ? instructionsTab({ r, work, base, skills, pool }) : k === "launch" ? launchTab({ r, wake, oauth, base, now }) : orgTab({ r, t, roles, base }));
+  const part = (k) => (k === "now" ? nowTab({ r, work, tasks, base, roles, now, usage }) : k === "instructions" ? instructionsTab({ r, work, base, skills, pool }) : k === "launch" ? launchTab({ r, wake, oauth, base, now }) : k === "rights" ? rightsTab({ r, base, data: rights, now }) : orgTab({ r, t, roles, base }));
   const body = active === "all" ? shownTabs.map(([k, name]) => `<section class="rp-all"><h2 class="rp-tabname">${name}</h2>${part(k)}</section>`).join("") : `<div class="rp-tab">${part(active)}</div>`;
   const human = !agent && r.state !== "planned" ? '<p class="muted">У людей токена и рутины нет: задачи им ставят на доске, отвечают через Тёму.</p>' : "";
   return `${head}${agent ? `${strip({ r, work, tasks })}${results({ r, boss, days: t?.days ?? 30, tasks })}` : ""}${hire}${human}${nav}${body}${active === "all" ? "" : `<p class="muted rp-foot"><a href="${roleHref(r.id, { tab: "all" })}">Всё на одной странице</a></p>`}${devNote(`Команды <code>team</code>, <code>wake</code>, <code>catchup</code>, <code>runs</code>, <code>role_brief</code>, <code>oauth_grants</code>; записи — <code>team_update</code>, <code>team_brief</code>, <code>team_skills</code>, <code>team_wake</code>, <code>team_state</code>.`)}`;
