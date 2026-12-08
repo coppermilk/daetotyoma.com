@@ -10,7 +10,7 @@
 // в снимке канала (ссылок у опроса нет). В канал сайт ничего не пишет: опрос публикует юзербот minion2 (отдельный PR в его репозитории).
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
-import { checkAuthorLine, checkBasis, expandTokens, renderAuthorLine } from "../../../shared/tgtext.mjs";
+import { AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, expandTokens, normalizeAuthorText, renderAuthorLine, splitAuthorText } from "../../../shared/tgtext.mjs";
 import { DUPLICATE_DAYS, POLLS_PER_DAY, POLLS_PER_WEEK, canonicalPoll, checkPoll, foldPoll, parsePoll, plainPoll, pollId } from "../../../shared/tgpoll.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -23,7 +23,7 @@ export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
 /** Сколько черновиков из архива (baseline → pending, команда post_archive) можно собрать за сутки; отклонённые не считаются. */
 export const ARCHIVE_PER_DAY = 1;
-/** Длина строки автора, которую подаёт согласующий (post_text). */
+/** Длина одной строки: кусок первой строки в правке вышедшего поста (tgedit_edit). Текст поста целиком (post_text) — AUTHOR_TEXT_LIMIT. */
 export const TEXT_LIMIT = 300;
 /** Сколько последних решений отдаёт чтение. */
 export const DECIDED_LIMIT = 100;
@@ -104,7 +104,8 @@ export async function decide(env, input, now = Date.now()) {
   return { status: 201, review: { ...rowOut(saved), verdict } };
 }
 
-/** Свой текст согласующего (задача №498: правила кодом): строка автора — одна строка без обычных эмодзи и ⬇️, эмодзи только
+/** Свой текст согласующего (задача №498: правила кодом): текст автора блоками (первая строка — заголовок, остальное — тело под
+ *  ссылками; слова Тёмы 08.12.2026), без обычных эмодзи и ⬇️, эмодзи только
  *  тегом <tg-emoji> с id набора Тёмы (shared/tgtext.mjs); обязательное «основание» (basis) сохраняется в черновике и видно в
  *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Строка-анонс в первой строке поста заменяется его строкой, остальное (название, ссылки, обложку,
  *  эмодзи) собирает сайт. Строка хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
@@ -113,9 +114,11 @@ export async function setText(env, input) {
   const by = String(input?.actor_id ?? "");
   if (!POST_APPROVERS.includes(by)) return { status: 403, error: `текст поста правит только ${POST_APPROVERS.join(" или ")}` };
   const id = String(input?.id ?? ""), rev = String(input?.rev ?? "");
-  const line = oneLine(input?.text, TEXT_LIMIT + 1);
-  if (!line) return { status: 400, error: "text: строка поста, не пустая" };
-  if (line.length > TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${TEXT_LIMIT} знаков, одна строка` };
+  const line = normalizeAuthorText(input?.text);
+  if (!line) return { status: 400, error: "text: текст поста, не пустой" };
+  if (line.length > AUTHOR_TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${AUTHOR_TEXT_LIMIT} знаков, сейчас ${line.length}` };
+  if (line.split("\n").length > AUTHOR_LINES_MAX) return { status: 400, error: `text: не больше ${AUTHOR_LINES_MAX} строк вместе с пустыми` };
+  if (!splitAuthorText(line).head) return { status: 400, error: "text: первая строка — заголовок поста, она не пустая" };
   const tokens = expandTokens(line);
   const rules = checkAuthorLine(tokens.text);
   const errors = [...tokens.errors, ...rules.errors];
@@ -129,6 +132,8 @@ export async function setText(env, input) {
   if (rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
   const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
   const text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
+  const seen = plainOf(text).length;
+  if (seen > POST_PLAIN_LIMIT) return { status: 400, error: `text: пост целиком выходит ${seen} знаков, а подпись к обложке — не длиннее ${POST_PLAIN_LIMIT}: сократи текст` };
   const picks = JSON.stringify(next);
   const saved = await env.DB.prepare("UPDATE tg_posts SET text = ?2, picks = ?3 WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *")
     .bind(id, text, picks, row.text).first();

@@ -4,7 +4,9 @@
 // команда tgedit), движок minion2 выполняет его по тем же правилам, что пакет из PR. Удалений, чужих постов и ручного
 // «опубликовать» здесь нет: одно действие, одна роль, без новой модели прав (эпик №496 расширит это).
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
-import { AUTHOR_EMOJI_MAX, checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
+import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
+/** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
+export const LINE_EMOJI_MAX = 3;
 import { POST_APPROVERS, TEXT_LIMIT } from "./tgposts.mjs";
 
 /** Сколько правок одного поста можно поставить и как долго пакет остаётся в фиде. */
@@ -63,7 +65,7 @@ const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/
 
 /** Проверки правки по тексту поста (чистая функция, без базы): { error } или { ok: true }. cells — текст поста с прежними правками.
  *  Старый кусок — ровно один раз, целиком внутри первой строки после «@da_eto_tyoma » и мимо премиум-эмодзи; новый — строка автора
- *  по правилам post_text (эмодзи только из набора, без ⬇️, не больше AUTHOR_EMOJI_MAX), без угловых скобок вне тегов. */
+ *  по правилам post_text (эмодзи только из набора, без ⬇️, не больше LINE_EMOJI_MAX), без угловых скобок вне тегов. */
 export function checkEdit(cells, old, next) {
   const head = plainOf(STYLE.author).length + 1;
   if (!old) return { error: "old: какой кусок первой строки поста заменить — обычным текстом, как он виден в канале" };
@@ -73,7 +75,7 @@ export function checkEdit(cells, old, next) {
   if (next.length > TEXT_LIMIT) return { error: `new: не длиннее ${TEXT_LIMIT} знаков, одна строка` };
   if (/[\r\n]/.test(next)) return { error: "new: одна строка, без переносов" };
   if (next === old) return { error: "new совпадает с old: править нечего" };
-  const rules = checkAuthorLine(next);
+  const rules = checkAuthorLine(next, LINE_EMOJI_MAX);
   if (rules.errors.length) return { error: `new: ${rules.errors.join("; ")}` };
   if (/[<>]/.test(next.replace(TAG, ""))) return { error: "new: знаки < и > в тексте не ставим" };
   const found = hits(cells.text, old);
@@ -136,7 +138,7 @@ export async function handleTgEdits(request, env) {
   if (request.method === "GET") {
     const since = new Date(Date.now() - FEED_DAYS * 86_400_000).toISOString();
     const log = (await env.DB.prepare("SELECT * FROM tg_edits WHERE created_at >= ?1 ORDER BY created_at DESC, id DESC LIMIT ?2").bind(since, FEED_LIMIT).all()).results;
-    return json({ packages: await editsFeed(env), edits: log.map(rowOut), limits: { per_post: EDITS_PER_POST, emoji: AUTHOR_EMOJI_MAX } });
+    return json({ packages: await editsFeed(env), edits: log.map(rowOut), limits: { per_post: EDITS_PER_POST, emoji: LINE_EMOJI_MAX } });
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const r = await addEdit(env, await request.json().catch(() => null));

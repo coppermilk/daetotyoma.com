@@ -9,13 +9,14 @@
 // Остальной текст — как есть, только & < > записаны как &amp; &lt; &gt;.
 
 import { SITE_URL } from "./site.mjs";
-import { renderAuthorLine } from "./tgtext.mjs";
+import { renderAuthorLine, splitAuthorText } from "./tgtext.mjs";
 
-// короткая ссылка «для брендов» под каждым постом, с меткой размещения tg-post
+// ссылка «для брендов» под каждым постом, с меткой размещения tg-post. В посте она стоит словом «сотрудничество», голого адреса на
+// виду нет (слова Тёмы 08.12.2026, №524: «сотрудничество дикая тупая ссылка»); эмодзи — №7 набора Тёмы (docs://tg-emoji).
 const COLLABS = `${SITE_URL}/collabs/?s=tg-post`;
 
 /** Оформление поста: author — начало первой строки; announce — фразы от первого лица; love, lead, arrow — премиум-эмодзи строк;
- *  platform — эмодзи сети в сетке; rows — раскладка сетки; view_label и separator — подпись и разделитель ячеек; footer — строка под сеткой. */
+ *  platform — эмодзи сети в сетке; rows — раскладка сетки; view_label и separator — подпись и разделитель ячеек; footer — строка под сеткой: премиум-эмодзи и слово-ссылка. */
 export const STYLE = {
   "author": "@da_eto_tyoma",
   "announce": [
@@ -118,8 +119,11 @@ export const STYLE = {
   "view_label": "Посмотреть",
   "separator": "  |  ",
   "footer": {
-    "text": "\n🤝 сотрудничество → ",
-    "label": COLLABS.replace(/^https:\/\//, ""),
+    "emoji": {
+      "id": "5461051092957700947",
+      "fallback": "🤝"
+    },
+    "label": "сотрудничество",
     "url": COLLABS
   }
 };
@@ -148,15 +152,19 @@ export function drawPicks(history = [], rng = Math.random, style = STYLE) {
   };
 }
 
-/** Текст поста с разметкой: строка автора с фразой, строка названия, сетка «Посмотреть» из сетей, где ролик вышел, и строка под ней.
+/** Текст поста с разметкой: строка автора с заголовком, строка названия, сетка «Посмотреть» из сетей, где ролик вышел, тело
+ *  текста автора (если он написал больше одной строки) и строка под ним. Порядок — как в анонсе, который взят за образец: заголовок,
+ *  ссылки сразу под ним, потом «что внутри» и вопрос. Текст из одной строки даёт прежний пост без тела.
  *  post — элемент фида /posts.json ({ title, links }), picks — из drawPicks. Одни и те же данные дают один и тот же текст. */
 export function composePost(post, picks, style = STYLE) {
   const rows = style.rows.map((row) => row.filter((net) => post.links?.[net]));
   const grid = rows.filter((row) => row.length)
     .map((row) => `${row.map((net) => `${emoji(style.platform[net])} ${link(style.view_label, post.links[net])}`).join(escText(style.separator))}\n`).join("");
-  const footer = grid && style.footer.text ? `${escText(style.footer.text)}${link(style.footer.label, style.footer.url)}` : "";
-  return `${escText(style.author)} ${picks.announce ? `${renderAuthorLine(picks.announce)} ` : ""}${emoji(picks.love)}\n\n`
-    + `${emoji(picks.lead)} ${escText(post.title)} ${emoji(picks.arrow)}\n\n${grid}${footer}`;
+  const footer = grid && style.footer.label ? `\n${emoji(style.footer.emoji)} ${link(style.footer.label, style.footer.url)}` : "";
+  const { head, body } = splitAuthorText(picks.announce);
+  const bodyBlock = body ? `\n${renderAuthorLine(body)}\n` : "";
+  return `${escText(style.author)} ${head ? `${renderAuthorLine(head)} ` : ""}${emoji(picks.love)}\n\n`
+    + `${emoji(picks.lead)} ${escText(post.title)} ${emoji(picks.arrow)}\n\n${grid}${bodyBlock}${footer}`;
 }
 
 /** Текст без разметки — как его прочтёт человек в канале (для показа согласующему). */
