@@ -46,13 +46,21 @@ export function pinterestStats(feed) {
   const d90 = block("stats", PIN_D90), lifetime = block("lifetime", PIN_LIFE);
   if (!d90 && !lifetime) return null;
   const dates = pins.map((p) => p?.stats?.as_of).filter(Boolean).sort();
+  const to = dates[dates.length - 1] ?? null;
   return {
     total_pins: pins.length,
-    d90: d90 ? { period: "90d", days: 90, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null, ...d90 } : null,
+    // окно — 90 дней до самого свежего замера: from = to − 90 дней (раньше from был самым ранним замером пина, и окно выглядело как «день—день»)
+    d90: d90 ? { period: "90d", days: 90, from: to ? shiftDay(to, -90) : null, to, ...d90 } : null,
     lifetime: lifetime ? { period: "lifetime", ...lifetime } : null,
   };
 }
 export const YEAR_MS = 365 * 86_400_000;
+
+/** Дата «ГГГГ-ММ-ДД» (или ISO-время) со сдвигом на days дней — «ГГГГ-ММ-ДД». */
+function shiftDay(iso, days) {
+  const t = Date.parse(String(iso).slice(0, 10));
+  return Number.isNaN(t) ? null : new Date(t + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 const num = (v) => (v == null || v === "" || Number.isNaN(+v) ? null : +v);
 const sum = (list, f) => list.reduce((s, x) => s + (num(f(x)) ?? 0), 0);
@@ -117,6 +125,21 @@ export function yearOf(net, feed, now = Date.now()) {
 export const historyPoint = (net, feed) => ({ n: followersOf(net, feed), v: viewsAllTime(net, feed) });
 
 /**
+ * Сильные цифры, спрятанные в суммах (план «как ИИ найдёт Тёму», п. 4): просмотры на один ролик и вовлечённость за 365 дней.
+ * views_per_video — просмотры роликов, вышедших за 365 дней, на число этих роликов (целое); engagement_rate — (лайки + репосты +
+ * комментарии) этих же роликов к их просмотрам, в процентах с одним знаком; сеть, не отдающая метрику, даёт ноль, так что число
+ * не завышено. Нет роликов или просмотров — null.
+ */
+export function deriveOf(views, engagement) {
+  const videos = num(engagement?.videos), year = num(views?.year);
+  const interactions = (num(engagement?.likes) ?? 0) + (num(engagement?.shares) ?? 0) + (num(engagement?.comments) ?? 0);
+  return {
+    views_per_video: videos && year != null ? Math.round(year / videos) : null,
+    engagement_rate: year ? Math.round((interactions / year) * 1000) / 10 : null,
+  };
+}
+
+/**
  * Сводка по всем фидам: feeds — { tiktok, youtube, instagram, pinterest, telegram } (null, если фида нет).
  * followers.by и views.by — только сети с данными; as_of — самый старый fetched_at среди учтённых фидов.
  */
@@ -141,7 +164,8 @@ export function summarize(feeds, now = Date.now()) {
     sources,
     followers: { total: Object.values(followersBy).reduce((s, n) => s + n, 0), by: followersBy },
     views: { all_time: Object.values(viewsBy).reduce((s, n) => s + n, 0), by: viewsBy, year: year.views, year_by: Object.fromEntries(Object.entries(yearBy).map(([k, y]) => [k, y.views])) },
-    engagement_year: { likes: year.likes, shares: year.shares, comments: year.comments, videos: year.videos },
+  engagement_year: { likes: year.likes, shares: year.shares, comments: year.comments, videos: year.videos },
+    derived: deriveOf({ year: year.views }, year),
     videos: { total: Object.values(videosBy).reduce((s, n) => s + n, 0), by: videosBy },
     pinterest: pinterestStats(feeds?.pinterest),
   };
@@ -164,8 +188,10 @@ export function incomplete(summary, snapshot) {
 export const DEFINITIONS = {
   followers: "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
   views_all_time: "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида плюс видео-просмотры пинов Pinterest за 90 дней до замера",
-  pinterest: "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90) и за всё время (lifetime); в просмотры не входят",
+  pinterest: "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90: окно from–to, to — самый свежий замер, from — 90 дней до него) и за всё время (lifetime); в просмотры не входят",
   views_year: "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
+  views_per_video: "просмотры роликов за 365 дней, делённые на их число (среднее на ролик, целое)",
+  engagement_rate: "лайки, репосты и комментарии роликов за 365 дней к их просмотрам, в процентах; сеть, не отдающая метрику, даёт ноль — число не завышено",
   engagement_year: "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
   demographics: "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров",
 };
@@ -189,6 +215,23 @@ export function fmtStatEn(n) {
   if (x >= 1_000) return `${Math.round(x / 1000)}K`;
   return String(Math.round(x));
 }
+/** Русское число с существительным: 1 ролик, 2 ролика, 5 роликов, 21 ролик, 322 ролика (forms — [один, два, пять]). */
+export function pluralRu(n, forms) {
+  const x = Math.abs(Math.round(+n)), a = x % 10, b = x % 100;
+  return `${x} ${a === 1 && b !== 11 ? forms[0] : a >= 2 && a <= 4 && (b < 12 || b > 14) ? forms[1] : forms[2]}`;
+}
+/** То же для /de/: 6 580 465 → «6,6 Mio.», 30 750 → «31 Tsd.», 940 → «940» (запятая, как в русском). */
+export function fmtStatDe(n) {
+  if (n == null || Number.isNaN(+n)) return "—";
+  const x = +n;
+  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000)} Mio.`;
+  if (x >= 1_000) return `${Math.round(x / 1000)} Tsd.`;
+  return String(Math.round(x));
+}
+/** 12,6 → «12,6%» (процент уже в процентах, одна десятая). */
+export const fmtPercent = (p) => (p == null || Number.isNaN(+p) ? "—" : `${String(Math.round(+p * 10) / 10).replace(".", ",")}%`);
+/** То же с точкой: 12.6 → «12.6%». */
+export const fmtPercentEn = (p) => fmtPercent(p).replace(",", ".");
 /** 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — подписи просмотров у роликов (одна десятая). */
 export function fmtViews(n) {
   if (n == null || Number.isNaN(+n)) return "—";

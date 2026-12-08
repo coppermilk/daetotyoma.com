@@ -4,7 +4,7 @@
 // data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
 import fs from "node:fs";
 import path from "node:path";
-import { fmtStat, fmtStatEn, NETWORKS } from "../shared/metrics.mjs";
+import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent, fmtPercentEn, deriveOf, NETWORKS } from "../shared/metrics.mjs";
 
 const DIST = path.resolve("dist");
 const problems = [];
@@ -28,6 +28,12 @@ const collabs = read("collabs/index.html");
 const llms = read("llms.txt");
 const kit = parse("media-kit.json");
 const kitPage = read("media-kit/index.html");
+const bloggerPage = read("collabs/blogger/index.html");
+const hpPage = read("collabs/harry-potter/index.html");
+const recapPage = read("collabs/recaps/index.html");
+const enPage = read("en/index.html");
+const dePage = read("de/index.html");
+const llmsTxt = llms;
 const data = parse("admin/data.json");
 const videosPage = read("admin/video/index.html");
 
@@ -38,7 +44,7 @@ if (!F.total) {
   must(kit && kit.audience === null, "media-kit.json", "audience должен быть null при пустой истине");
 } else {
   // Главная: строка цифр и JSON-LD (InteractionCounter по сетям)
-  has(home, `${fmtStat(V.year)} просмотров за последний год`, "index.html");
+  has(home, `${fmtStat(V.year)} просмотров роликов за последний год`, "index.html");
   const ld = [...(home ?? "").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => { try { return JSON.parse(m[1].replace(/\\u003c/g, "<")); } catch { return null; } }).filter(Boolean);
   const nodes = ld.flatMap((x) => x["@graph"] ?? [x]);
   const person = nodes.find((n) => n["@type"] === "Person");
@@ -47,6 +53,34 @@ if (!F.total) {
   for (const [net, n] of Object.entries(F.by)) if (truth.profiles?.[net]) must(counters[nameOf(net)] === n, "index.html JSON-LD", `${nameOf(net)}: ${counters[nameOf(net)] ?? "нет счётчика"} ≠ ${n}`);
   must(Object.keys(counters).length === Object.keys(F.by).filter((net) => truth.profiles?.[net]).length, "index.html JSON-LD", "лишний или недостающий InteractionCounter");
 
+  // Сильные цифры из сумм (п. 4 плана «как ИИ найдёт Тёму»): считаются из тех же сумм одной формулой, везде одни и те же
+  const D = truth.derived ?? {};
+  must(same(D, deriveOf(V, truth.engagement_year)), "truth.json derived", "просмотры на ролик и вовлечённость не сходятся с формулой по суммам");
+  if (D.views_per_video != null && D.engagement_rate != null) {
+    has(collabs, `${fmtStat(D.views_per_video)}</`, "collabs (просмотров на ролик)");
+    has(collabs, `${fmtPercent(D.engagement_rate)}</`, "collabs (вовлечённость)");
+    has(llms, `В среднем ${fmtStat(D.views_per_video)} просмотров на ролик`, "llms.txt (просмотров на ролик)");
+    has(llms, `вовлечённость ${fmtPercent(D.engagement_rate)}`, "llms.txt (вовлечённость)");
+    must(kit?.audience?.views_per_video_last_365_days === D.views_per_video && kit?.audience?.engagement_rate_percent_last_365_days === D.engagement_rate, "media-kit.json", "views_per_video / engagement_rate ≠ truth.derived");
+    has(kitPage, `>${fmtStatEn(D.views_per_video)}</b>`, "media-kit (views per video)");
+    has(kitPage, `>${fmtPercentEn(D.engagement_rate)}</b>`, "media-kit (engagement)");
+    for (const [name, html] of [["collabs/blogger", bloggerPage], ["collabs/harry-potter", hpPage], ["collabs/recaps", recapPage]]) {
+      has(html, `${fmtStat(V.year)}</`, name);
+      has(html, `${fmtStat(D.views_per_video)}</`, name);
+    }
+    has(enPage, `>${fmtStatEn(V.year)}</b>`, "en (views 365 days)");
+    has(enPage, `>${fmtStatEn(F.total)}</b>`, "en (followers)");
+    has(enPage, `>${fmtStatEn(D.views_per_video)}</b>`, "en (views per video)");
+    has(enPage, `>${fmtPercentEn(D.engagement_rate)}</b>`, "en (engagement)");
+    has(dePage, `>${fmtStatDe(V.year)}</b>`, "de (Aufrufe 365 Tage)");
+    has(dePage, `>${fmtStatDe(F.total)}</b>`, "de (Follower)");
+    has(dePage, `>${fmtStatDe(D.views_per_video)}</b>`, "de (Aufrufe pro Video)");
+    has(dePage, `>${fmtPercent(D.engagement_rate)}</b>`, "de (Interaktion)");
+  }
+  // hreflang: главная, /en/ и /de/ ссылаются друг на друга (ru ↔ en ↔ de) и на x-default
+  for (const [name, html] of [["index.html", home], ["en", enPage], ["de", dePage]]) {
+    for (const code of ["ru", "en", "de", "x-default"]) must(html != null && new RegExp(`<link rel="alternate" hreflang="${code}" href="https://daetotyoma\\.com/(en/|de/)?"`).test(html), name, `нет hreflang="${code}"`);
+  }
   // Коллаборации: три карточки, подпись по сетям, ролик-кейс
   has(collabs, `${fmtStat(V.year)}</`, "collabs");
   has(collabs, `${fmtStat(V.all_time)}</`, "collabs");

@@ -19,7 +19,9 @@ export function mergeUrlsets(xmls) {
       urls.push(block);
     }
   }
-  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
+  // языковые альтернативы (<xhtml:link hreflang>) живут в пространстве имён xhtml — объявляем его, только если оно нужно
+  const xhtml = urls.some((u) => u.includes('xhtml:')) ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : '';
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${xhtml}>${urls.join('')}</urlset>`;
 }
 
 /** Интеграция Astro: после сборки — один dist/sitemap.xml вместо индекса и частей. */

@@ -24,3 +24,17 @@ test('«In English» на «Коллаборациях» ведёт на анг�
   const block = page.slice(page.indexOf('title="In English"'), page.indexOf('</section>', page.indexOf('title="In English"')));
   assert.match(block, /href=\{emailEn\}/);
 });
+
+test('mail.collab_de: немецкая тема и бриф без кириллицы, с вопросом «откуда узнали»', () => {
+  const de = links.mail.collab_de;
+  assert.ok(de, 'нет mail.collab_de');
+  assert.doesNotMatch(de.subject + de.body, /[а-яё]/i);
+  assert.match(de.body, /aufmerksam wurden/);
+});
+
+test('«откуда узнали»: строка есть в каждом готовом письме (план «как ИИ найдёт Тёму», п. 4)', () => {
+  for (const [kind, preset] of Object.entries(links.mail)) {
+    if (kind.startsWith('_')) continue;
+    assert.match(preset.body, /Откуда узнали о Тёме|How you found Tyoma|Wie wir auf Tyoma aufmerksam wurden/, kind);
+  }
+});

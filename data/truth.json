@@ -1,37 +1,41 @@
 {
- "as_of": "2026-12-08T08:33:35.666Z",
+ "as_of": "2026-12-08T11:39:35.059Z",
  "stale": false,
  "followers": {
-  "total": 32801,
+  "total": 32831,
   "by": {
-   "tiktok": 19179,
+   "tiktok": 19198,
    "youtube": 10900,
-   "instagram": 1116,
-   "pinterest": 1326,
+   "instagram": 1126,
+   "pinterest": 1327,
    "telegram": 280
   }
  },
  "views": {
-  "all_time": 11863715,
+  "all_time": 11876812,
   "by": {
-   "tiktok": 9524980,
-   "youtube": 1146070,
-   "instagram": 941885,
-   "pinterest": 250780
+   "tiktok": 9529550,
+   "youtube": 1148379,
+   "instagram": 948101,
+   "pinterest": 250782
   },
-  "year": 6809411,
+  "year": 6704187,
   "year_by": {
-   "tiktok": 5081206,
-   "youtube": 617511,
-   "instagram": 933275,
+   "tiktok": 4967670,
+   "youtube": 619703,
+   "instagram": 939395,
    "pinterest": 177419
   }
  },
  "engagement_year": {
-  "likes": 756267,
-  "shares": 93925,
-  "comments": 4878,
-  "videos": 323
+  "likes": 747360,
+  "shares": 93462,
+  "comments": 4810,
+  "videos": 322
+ },
+ "derived": {
+  "views_per_video": 20820,
+  "engagement_rate": 12.6
  },
  "videos": {
   "total": 711,
@@ -46,40 +50,40 @@
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 403309
+    "views": 403365
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 384230
+    "views": 384235
    },
    "7580035271505349910": {
     "net": "tiktok",
     "title": "«А почему мне до сих пор не принесли сумку?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
-    "views": 158955
+    "views": 158957
    },
    "7620482691514879254": {
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 105004
+    "views": 105007
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 544041
+    "views": 544065
    }
   },
   "collabs": {
    "бедный дракончик|2025-08-21": {
     "title": "Бедный дракончик",
-    "views": 172626,
+    "views": 172633,
     "by": {
-     "tiktok": 146691,
-     "youtube": 25935
+     "tiktok": 146693,
+     "youtube": 25940
     },
     "net": "tiktok",
     "id": "7541047676293434646",
@@ -88,10 +92,10 @@
    },
    "если бы я учился в хогвартсе|2025-04-21": {
     "title": "Если бы я учился в Хогвартсе",
-    "views": 55395,
+    "views": 55399,
     "by": {
-     "tiktok": 29860,
-     "youtube": 25535
+     "tiktok": 29861,
+     "youtube": 25538
     },
     "net": "tiktok",
     "id": "7495655087243529494",
@@ -100,11 +104,11 @@
    },
    "часть 1|2026-10-05": {
     "title": "часть 1",
-    "views": 24449,
+    "views": 24479,
     "by": {
-     "tiktok": 18268,
-     "instagram": 2879,
-     "youtube": 3302
+     "tiktok": 18274,
+     "instagram": 2898,
+     "youtube": 3307
     },
     "net": "tiktok",
     "id": "7693199980521098518",
@@ -118,14 +122,14 @@
   "d90": {
    "period": "90d",
    "days": 90,
-   "from": "2026-12-07",
+   "from": "2026-09-09",
    "to": "2026-12-08",
    "pins": 179,
-   "impressions": 932141,
-   "saves": 19287,
-   "clicks": 155710,
+   "impressions": 932091,
+   "saves": 19271,
+   "clicks": 155735,
    "outbound_clicks": 380,
-   "video_views": 250780
+   "video_views": 250782
   },
   "lifetime": {
    "period": "lifetime",
@@ -134,8 +138,8 @@
    "saves": 79914,
    "clicks": 1102551,
    "outbound_clicks": 3381,
-   "reactions": 45505,
-   "comments": 1271
+   "reactions": 45548,
+   "comments": 1273
   }
  },
  "demographics": {
@@ -176,43 +180,45 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:33:35.666Z",
+   "fetched_at": "2026-12-08T11:39:35.059Z",
    "items": 182
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:34:48.159Z",
+   "fetched_at": "2026-12-08T11:40:46.322Z",
    "items": 184
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:33:51.638Z",
+   "fetched_at": "2026-12-08T11:39:47.428Z",
    "items": 162
   },
   {
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:34:07.513Z",
+   "fetched_at": "2026-12-08T11:39:57.252Z",
    "items": 183
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-12-08T08:34:54.174Z",
-   "items": 166
+   "fetched_at": "2026-12-08T11:40:52.380Z",
+   "items": 167
   }
  ],
  "definitions": {
   "followers": "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
   "views_all_time": "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида плюс видео-просмотры пинов Pinterest за 90 дней до замера",
-  "pinterest": "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90) и за всё время (lifetime); в просмотры не входят",
+  "pinterest": "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90: окно from–to, to — самый свежий замер, from — 90 дней до него) и за всё время (lifetime); в просмотры не входят",
   "views_year": "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
+  "views_per_video": "просмотры роликов за 365 дней, делённые на их число (среднее на ролик, целое)",
+  "engagement_rate": "лайки, репосты и комментарии роликов за 365 дней к их просмотрам, в процентах; сеть, не отдающая метрику, даёт ноль — число не завышено",
   "engagement_year": "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
   "demographics": "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров"
  }

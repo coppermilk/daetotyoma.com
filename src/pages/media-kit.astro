@@ -3,9 +3,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Button from '../components/Button.astro';
 import EmailOff from '../components/EmailOff.astro';
 import { email, emailEn } from '../lib/data';
-import { fmtStatEn } from '../lib/format';
+import { fmtStatEn, fmtPercentEn } from '../lib/format';
 import { NETWORKS } from '../lib/truth';
 import { mediaKit } from '../lib/mediakit';
+import { OFFER_LABELS } from '../lib/offer';
 import { SITE_URL } from '../../shared/site.mjs';
 
 // /media-kit/ — медиакит для людей (бренды, агентства): один экран по-английски, печатается в PDF (Ctrl+P, @media print).
@@ -36,6 +37,8 @@ const numbers = [
           source: feedsNote(a.views_last_365_days.by_network),
         },
         { value: fmtStatEn(a.followers.total), label: 'followers across social networks', source: feedsNote(a.followers.by_network) },
+        ...(a.views_per_video_last_365_days != null ? [{ value: fmtStatEn(a.views_per_video_last_365_days), label: 'views per video on average', source: feedsNote(a.views_last_365_days.by_network) }] : []),
+        ...(a.engagement_rate_percent_last_365_days != null ? [{ value: fmtPercentEn(a.engagement_rate_percent_last_365_days), label: 'likes, shares and comments per view', source: feedsNote(a.views_last_365_days.by_network) }] : []),
       ]
     : []),
   { value: d.viewers_7_days.age_18_34, label: 'of TikTok viewers are 18–34', source: studioNote },
@@ -99,6 +102,17 @@ const write = email.filled ? emailEn : '/contact/';
       </section>
     )}
 
+    {kit.en.offer && (
+      <section class="case terms" aria-label="Terms">
+        <h2>Terms</h2>
+        <ul>
+          {Object.entries(kit.en.offer).map(([k, v]) => (
+            <li><b>{OFFER_LABELS.en[k as keyof typeof OFFER_LABELS.en]}</b> {k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)}</li>
+          ))}
+        </ul>
+      </section>
+    )}
+
     <footer class="contact">
       <EmailOff>
         <Button href={write}>{email.filled ? email.display : 'Write to me'}</Button>
@@ -144,6 +158,7 @@ const write = email.filled ? emailEn : '/contact/';
   .formats li { font-size: 15px; line-height: 1.5; }
   .formats li b, .case b { display: block; color: var(--ink); }
   .case p { margin: 0 auto; max-width: 680px; text-align: center; font-size: 16px; line-height: 1.5; }
+  .terms ul { list-style: none; margin: 0 auto; padding: 0; max-width: 680px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; text-align: center; }
   .contact { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
   .built { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .built a { color: var(--ink); }
@@ -171,7 +186,7 @@ const write = email.filled ? emailEn : '/contact/';
     .kit { margin: 0; gap: 18px; max-width: none; }
     h1 { font-size: 30px; }
     .what { font-size: 14px; }
-    .numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .num b { font-size: 26px; }
     .formats ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
     .formats li, .case p { font-size: 12.5px; }

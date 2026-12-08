@@ -117,7 +117,10 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 
 1. Google Search Console → добавить свойство. Доменное (`daetotyoma.com`) подтверждается TXT-записью в DNS Cloudflare; свойство
    с префиксом (`https://daetotyoma.com/`) — метатегом: код из «HTML-тег» → `data/links.json` → `verification.google`, пересборка
-   (`BaseLayout` поставит `<meta name="google-site-verification">`). Яндекс.Вебмастер — так же через `verification.yandex`.
+   (`BaseLayout` поставит `<meta name="google-site-verification">`). Яндекс.Вебмастер — так же через `verification.yandex`. Bing Webmaster Tools — `verification.bing` (метатег `msvalidate.01`; можно импортировать свойство из Search Console).
+   `robots.txt` явно разрешает ИИ-ботов (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended и др.); в Cloudflare
+   («Security» → «Bots» → «AI Crawl Control») блокировка ИИ-ботов должна быть выключена, иначе правило из файла перекрывается.
+   Языковые версии `/en/` и `/de/` связаны hreflang в `<head>` и в `sitemap.xml`. Публичный `POST /api/brief` живёт в воркере go — после изменений его надо передеплоить.
 2. В Search Console отправить карту сайта `https://daetotyoma.com/sitemap.xml` и запросить индексирование главной
    («Проверка URL» → «Запросить индексирование»).
 3. Ссылка на `daetotyoma.com` в био TikTok, Instagram, YouTube, в описании канала Telegram и в профиле Letterboxd — главный

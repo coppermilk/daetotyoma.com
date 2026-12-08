@@ -1,7 +1,27 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
-Disallow: /developers/
+
+# ИИ-ассистенты и поисковые агенты: читать сайт можно всем. Группа бота заменяет общую, поэтому закрытое повторено в каждой.
+# Обучение: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended. Поиск: OAI-SearchBot, Claude-SearchBot, PerplexityBot.
+# По запросу человека: ChatGPT-User, Claude-User, Perplexity-User.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Amazonbot
+User-agent: Bingbot
+User-agent: YandexBot
+User-agent: YandexAdditional
+Allow: /
+Disallow: /admin/
 
 # Для ИИ-ассистентов: https://daetotyoma.com/llms.txt и https://daetotyoma.com/media-kit.json
+# /developers/ открыт для чтения агентам: из поисковой выдачи его убирает заголовок X-Robots-Tag (public/_headers), а не запрет здесь.
 Sitemap: https://daetotyoma.com/sitemap.xml

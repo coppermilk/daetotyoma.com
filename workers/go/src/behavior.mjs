@@ -28,15 +28,15 @@ const clean = (v, n) => (v == null ? null : String(v).replace(/\s+/g, " ").trim(
 const refHostOf = (r) => { try { return r ? new URL(String(r)).hostname.replace(/^www\./, "").slice(0, 80) : null; } catch { return null; } };
 
 /** Хосты, события с которых принимаем: сайт, www и link на домене ссылок; адреса разработки — только при DEV=1 (.dev.vars). */
-function hostAllowed(env, host) {
+export function hostAllowed(env, host) {
   const domain = LINK_DOMAIN;
   const site = SITE_URL.replace(/^https?:\/\//, "").replace(/[/:].*$/, "").toLowerCase();
   if (host === domain || host === site || host === `www.${domain}` || host === `link.${domain}`) return true;
   return String(env.DEV || "") === "1" && (host === "localhost" || host === "127.0.0.1");
 }
-const originAllowed = (env, request) => { try { return hostAllowed(env, new URL(request.headers.get("origin") || "").hostname.toLowerCase()); } catch { return false; } };
+export const originAllowed = (env, request) => { try { return hostAllowed(env, new URL(request.headers.get("origin") || "").hostname.toLowerCase()); } catch { return false; } };
 /** Тело не больше max байт: по Content-Length до чтения, а поток — по счётчику, чтобы не буферизовать мегабайты. */
-async function readLimited(request, max) {
+export async function readLimited(request, max) {
   if (Number(request.headers.get("content-length") || 0) > max) return null;
   const reader = request.body?.getReader();
   if (!reader) return "";
@@ -54,7 +54,7 @@ async function readLimited(request, max) {
   for (const c of chunks) { all.set(c, offset); offset += c.byteLength; }
   return new TextDecoder().decode(all);
 }
-function corsHeaders(env, request) {
+export function corsHeaders(env, request) {
   const origin = request.headers.get("origin") || "";
   let ok = false;
   try { ok = hostAllowed(env, new URL(origin).hostname.toLowerCase()); } catch { ok = false; }

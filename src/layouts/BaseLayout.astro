@@ -29,7 +29,7 @@ interface Props {
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
   lang?: 'ru' | 'en';                      // язык страницы (/media-kit/ — по-английски, без шапки и футера: chrome={false})
 }
-const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru' } = Astro.props;
+const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru', alternates = [] } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const path = Astro.url.pathname;
 // Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «Страница — Тёма (da_eto_tyoma)»: имя есть в каждом title
@@ -51,9 +51,11 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical.href} />
+    {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={new URL(a.href, site).href} />)}
     {noindex && <meta name="robots" content="noindex" />}
     {verification.google && <meta name="google-site-verification" content={verification.google} />}
     {verification.yandex && <meta name="yandex-verification" content={verification.yandex} />}
+    {verification.bing && <meta name="msvalidate.01" content={verification.bing} />}
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -62,7 +64,7 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     <meta name="theme-color" content="#F6F1E9" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
-    <meta property="og:locale" content={lang === 'en' ? 'en_US' : 'ru_RU'} />
+    <meta property="og:locale" content={lang === 'en' ? 'en_US' : lang === 'de' ? 'de_AT' : 'ru_RU'} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical.href} />

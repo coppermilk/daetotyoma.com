@@ -6,7 +6,7 @@ import { trendOf } from "../../shared/trend.mjs";
 
 export { NET_NAMES };
 export const PERIODS = [[7, "7 дней"], [30, "30 дней"], [90, "90 дней"], [365, "год"], [3660, "всё время"]];
-export const APP_NAMES = { tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", telegram: "Telegram", youtube: "YouTube", pinterest: "Pinterest", x: "X (Twitter)", vk: "VK", web: "другие сайты", direct: "напрямую (без referrer)" };
+export const APP_NAMES = { tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", telegram: "Telegram", youtube: "YouTube", pinterest: "Pinterest", x: "X (Twitter)", vk: "VK", ai: "ИИ-ассистенты (ChatGPT, Perplexity, Gemini, Claude…)", web: "другие сайты", direct: "напрямую (без referrer)" };
 export const DEVICE_NAMES = { phone: "телефон", mobile: "телефон", tablet: "планшет", desktop: "компьютер", "—": "неизвестно" };
 export const PLATFORM_NAMES = { ...NET_NAMES, other: "другие адреса" };
 export const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
