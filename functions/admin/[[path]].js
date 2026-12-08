@@ -40,7 +40,7 @@ import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
 import { searchPage } from "../_lib/search.mjs";
-import { noteVisit } from "../_lib/admin-usage.mjs";
+import { noteVisit, noteHit, HIT_BYTES } from "../_lib/admin-usage.mjs";
 import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
 import { limitPage, limitInput } from "../_lib/limit.mjs";
 import { tokensPage, TOKEN_DAYS } from "../_lib/tokens-page.mjs";
@@ -95,6 +95,17 @@ export async function onRequest({ request, env, waitUntil }) {
   if (login) return login;
   const blocked = await gate(env, request);
   if (blocked) return blocked;
+  // Счётчик кнопок и ссылок (admin-usage.mjs): скрипт оболочки сообщает, что было на странице и что нажали. Только со своих страниц;
+  // ответ пустой и сразу — запись идёт следом, на «Тёма в админке» и журнал переходов сообщение не влияет
+  if (sub === "/usage/hit" && request.method === "POST") {
+    if (foreignForm(request, url)) return new Response(null, { status: 403 });
+    const raw = await request.text().catch(() => "");
+    let body = null;
+    try { body = raw.length <= HIT_BYTES ? JSON.parse(raw) : null; } catch { body = null; }
+    const job = noteHit(env, request, body);
+    if (waitUntil) waitUntil(job); else await job;
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
   if (waitUntil) waitUntil(noteVisit(env, request, path)); else await noteVisit(env, request, path); // журнал использования админки (admin-usage.mjs)
   await touchAdmin(env, request); // «Тёма в админке»: зелёная точка у роли admin (functions/_lib/presence.mjs)
   // Команда (/admin/dashboard*): под паролем — Тёма; агентам сюда не нужно, у них MCP по токену роли (ключ VERSIONS_KEY на доску не действует)
