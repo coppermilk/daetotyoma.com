@@ -1130,6 +1130,21 @@ export const COMMANDS = [
     summary: () => "итоги токенов записаны",
   },
   {
+    name: "session_fail", title: "Сбой сессии (шлёт хук)", scope: "write", ui: { caller: "machine" },
+    description: "Ход сессии Claude Code оборвала ошибка API: её шлёт хук StopFailure (scripts/usage-hook.mjs) от имени роли, агент сам эту команду не вызывает. error — вид ошибки (сейчас принимается только rate_limit), message — строка ошибки, до 300 знаков; текста переписки в ней нет. В ответе — только «принято».",
+    input: { type: "object", required: ["error"], properties: {
+      error: { type: "string", enum: ["rate_limit"], description: "вид ошибки из хука StopFailure" },
+      message: { type: "string", description: "строка ошибки, как её показал Claude Code" },
+    } },
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx); if (no) return no;
+      const r = await ctx.callGo("/api/limit/hit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: input.error, message: text(input.message).slice(0, 300), by: ctx.role.id }) });
+      if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/limit/hit: дождитесь деплоя воркера");
+      return r.ok && r.data?.ok ? ok({ ok: true }) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: () => "принято",
+  },
+  {
     name: "tokens", title: "Токены сессий по ролям и моделям", scope: "admin", ui: { page: "system.tokens" },
     description: "Сколько токенов тратят сессии Claude Code (только Тёма; агентам команда не видна). За days дней (1, 7, 30, 90; по умолчанию 7; день — UTC): total, actors (по ролям), models (по моделям), daily (по дням), top_sessions (самые дорогие), no_data (работающие агенты с токеном, от которых за период нет ни одной сессии; null — список ролей не получен). В каждой группе: sessions, turns, input, output, cache_read, cache_create, usd — оценка по прайсу API (подписка токены в доллары не переводит, это способ сравнить), partial — у какой-то модели цены нет, ctx_max и ctx_avg — самый длинный и средний контекст хода (вход + кэш): чем длиннее контекст, тем дороже каждый ход. Данные приходят от хука Stop (scripts/usage-hook.mjs) из сессий репозитория; сессии без хука сюда не попадают.",
     input: { type: "object", properties: { days: { type: "integer", enum: [1, 7, 30, 90], default: 7, description: "Период в днях" } } },
@@ -1270,7 +1285,7 @@ export const COMMANDS = [
   },
   {
     name: "team_limit", title: "Стоп запусков по лимиту плана", scope: "admin", ui: { page: "team.limit" },
-    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): текущий расход (five_hour, seven_day), индивидуальный порог остановки (five_hour_stop_pct, seven_day_stop_pct; по умолчанию 75), разовый сброс пятичасового окна (five_hour_resets) и правило недельного сброса (seven_day_weekday 0–6, seven_day_time по Вене), либо stop_all. При достижении расходом порога соответствующего окна будильник никого не будит; сброс прошёл — расход становится 0. Пустой пятичасовой расход снимает окно. Третья строка — расход Cloudflare AI Gateway за месяц (воркер читает его сам раз в час): потолок gateway_cap_usd в долларах (по умолчанию 20) и порог gateway_stop_pct. Без параметров — только показать.",
+    description: "Стоп запусков агентов (только Тёма; агентам команда не видна): текущий расход (five_hour, seven_day), индивидуальный порог остановки (five_hour_stop_pct, seven_day_stop_pct; по умолчанию 75), разовый сброс пятичасового окна (five_hour_resets) и правило недельного сброса (seven_day_weekday 0–6, seven_day_time по Вене), либо stop_all. При достижении расходом порога соответствующего окна будильник никого не будит; сброс прошёл — расход снова неизвестен (seven_day.known = false, five_hour — прошедшее окно). Пустой расход — «неизвестен»: пятичасовое окно снимается, у недели остаются порог и сброс. Процент сервер сам не видит (он есть только в /usage Claude Code); сам он узнаёт, что сессия роли упёрлась в лимит (хук StopFailure → session_fail): окно встаёт на 100 % до сброса, src = session, hit — когда и от какой роли, probe — время сброса не разобрано, стоим час и пробуем снова. at и src окна — когда и кем записано число (manual — ввод Тёмы). Третья строка — расход Cloudflare AI Gateway за месяц (воркер читает его сам раз в час): потолок gateway_cap_usd в долларах (по умолчанию 20) и порог gateway_stop_pct. Без параметров — только показать.",
     input: { type: "object", properties: {
       five_hour: { type: ["number", "string"], description: "% окна 5 часов, 0–100; пусто — убрать" },
       five_hour_stop_pct: { type: ["number", "string"], description: "порог остановки окна 5 часов, 0–100; по умолчанию 75" },

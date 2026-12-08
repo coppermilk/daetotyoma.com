@@ -813,7 +813,8 @@ async function api(request, env, url, ctx = null) {
   // Будильник ролей: GET /api/wake (настройка и журнал), POST /api/wake/<роль> (проверка подключения) — wake.mjs
   if (parts[1] === "wake") return handleWake(request, env, url, parts);
   // Стоп запусков по лимиту плана: GET /api/limit (состояние), POST /api/limit (ввод Тёмы; Pages пускает только владельца) — limit.mjs
-  if (parts[1] === "limit" && parts.length === 2) return handleLimit(request, env, json);
+  // POST /api/limit/hit — сессия роли упёрлась в лимит (хук StopFailure → команда session_fail)
+  if (parts[1] === "limit" && (parts.length === 2 || parts.length === 3)) return handleLimit(request, env, json, parts[2] || "");
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   // Последний коммит main на GitHub (по секрету GITHUB_TOKEN воркера): GET /api/upstream?repo=owner/name — versions.mjs

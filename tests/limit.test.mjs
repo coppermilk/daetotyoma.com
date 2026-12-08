@@ -3,7 +3,8 @@
 // Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMIT, STOP_REPLY, parseLimit, limitStop, applyLimit, ownerStopTask, nextWeeklyReset } from '../workers/go/src/limit.mjs';
+import { LIMIT, STOP_REPLY, parseLimit, limitStop, applyLimit, applyHit, parseHit, ownerStopTask, nextWeeklyReset } from '../workers/go/src/limit.mjs';
+import { failFor, rpcBody } from '../scripts/usage-hook.mjs';
 import { dispatch, sweep, memoryStore } from '../workers/go/src/wake.mjs';
 import { ROUTINES, TOKENS_VAR } from '../shared/wake.mjs';
 import { viennaIso } from '../functions/_lib/commands.mjs';
@@ -33,11 +34,11 @@ test('limitStop: порог 75 % любого окна; ниже — null; пр�
 
 test('applyLimit: проверяет ввод, пустой процент убирает окно, не переданное остаётся', () => {
   const r = applyLimit(null, { five_hour: '80', five_hour_resets: new Date(NOW + 2 * H).toISOString() }, NOW, 'Тёма');
-  assert.deepEqual(r.state.five_hour, { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H });
+  assert.deepEqual(r.state.five_hour, { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H, at: NOW, src: 'manual' }, 'когда и кем записано число');
   assert.equal(r.state.by, 'Тёма');
   assert.equal(applyLimit(null, { five_hour: 65, five_hour_stop_pct: 60, five_hour_resets: NOW + H }, NOW).state.five_hour.stop_pct, 60);
   const kept = applyLimit(r.state, { stop_all: true }, NOW).state;
-  assert.deepEqual(kept.five_hour, { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H }, 'флаг не стирает проценты');
+  assert.deepEqual(kept.five_hour, { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H, at: NOW, src: 'manual' }, 'флаг не стирает проценты');
   assert.equal(kept.stop_all, true);
   assert.equal(applyLimit(kept, { five_hour: '' }, NOW).state.five_hour, null, 'пусто — окно убрано');
   assert.equal(applyLimit(kept, { stop_all: '0' }, NOW).state.stop_all, false);
@@ -224,4 +225,110 @@ test('страница «Стоп запусков»: третья строка 
   const form = new Map([['five_hour', '0'], ['gateway_cap_usd', '25'], ['gateway_stop_pct', '70']]);
   const input = limitInput(Object.assign(form, { has: (k) => Map.prototype.has.call(form, k) }));
   assert.deepEqual([input.gateway_cap_usd, input.gateway_stop_pct], ['25', '70']);
+});
+
+// ── расход неизвестен — не 0 %; сессия упёрлась в лимит — стоп без ввода (слова Тёмы 08.12.2026: «через код это должно работать») ──
+const HIT_5H = "You've hit your 5-hour limit · resets 5pm (Europe/Vienna)"; // строка Claude Code 2.1.339, 08.12.2026
+
+test('неизвестный расход — не 0 %: пустая неделя и неделя после сброса — known: false; введённый 0 — известен; отметка «когда» живёт с числом', () => {
+  assert.equal(parseLimit(null, NOW).seven_day.known, false, 'ничего не вводили');
+  const empty = applyLimit(null, { seven_day: '', seven_day_stop_pct: 42 }, NOW).state;
+  assert.equal(parseLimit(empty, NOW).seven_day.known, false, 'пустое поле — неизвестен');
+  assert.equal(parseLimit(empty, NOW).seven_day.stop_pct, 42, 'порог при этом сохранён');
+  const zero = applyLimit(null, { seven_day: 0 }, NOW).state, z = parseLimit(zero, NOW).seven_day;
+  assert.deepEqual([z.known, z.pct, z.src, z.at], [true, 0, 'manual', NOW], 'ноль, который ввели, — число');
+  assert.equal(parseLimit(zero, z.resets_at + 1).seven_day.known, false, 'после сброса расход снова неизвестен');
+  // форма шлёт оба окна при правке любого поля: то же число — прежняя отметка, другое — новая
+  const again = applyLimit(zero, { seven_day: 0, seven_day_stop_pct: 60 }, NOW + H).state;
+  assert.equal(parseLimit(again, NOW + H).seven_day.at, NOW);
+  assert.equal(parseLimit(applyLimit(zero, { seven_day: 12 }, NOW + H).state, NOW + H).seven_day.at, NOW + H);
+  // правка порога другого окна не делает неизвестную неделю «известным нулём»
+  const other = applyLimit(empty, { five_hour: 10, five_hour_resets: NOW + H }, NOW).state;
+  assert.equal(parseLimit(other, NOW).seven_day.known, false);
+});
+
+test('parseHit: окно и время сброса из строки ошибки; чего нет в строке — null, без догадок', () => {
+  assert.deepEqual(parseHit(HIT_5H, NOW), { window: 'five_hour', resets_at: Date.parse('2026-12-01T16:00:00Z') }, '5pm по Вене зимой — 16:00 UTC');
+  assert.deepEqual(parseHit("You've hit your 5-hour limit · resets 9:30am (Europe/Vienna)", NOW), { window: 'five_hour', resets_at: Date.parse('2026-12-02T08:30:00Z') }, 'время сегодня прошло — завтра');
+  assert.deepEqual(parseHit("You've hit your weekly limit · resets Dec 8, 4am (Europe/Vienna)", NOW), { window: 'seven_day', resets_at: Date.parse('2026-12-08T03:00:00Z') });
+  assert.deepEqual(parseHit('API Error: Rate limit reached', NOW), { window: null, resets_at: null });
+  assert.deepEqual(parseHit("You've hit your 5-hour limit · resets 5pm (Mars/Olympus)", NOW), { window: 'five_hour', resets_at: null }, 'незнакомая зона');
+  assert.deepEqual(parseHit("You've hit your 5-hour limit · resets 25pm (Europe/Vienna)", NOW), { window: 'five_hour', resets_at: null });
+  assert.deepEqual(parseHit(undefined, NOW), { window: null, resets_at: null });
+});
+
+test('applyHit: сессия упёрлась — окно 100 % до сброса из строки; стоп ставится сам, порог и остальное не трогаются', () => {
+  const prev = applyLimit(null, { seven_day: 30, seven_day_stop_pct: 42, gateway_cap_usd: 50 }, NOW - H, 'Тёма').state;
+  const r = applyHit(prev, { error: 'rate_limit', message: HIT_5H.replace('5pm', '2pm') }, NOW, 'dev'); // сейчас 11:00 по Вене
+  const until = Date.parse('2026-12-01T13:00:00Z');
+  assert.deepEqual(r.state.five_hour, { pct: 100, stop_pct: 75, resets_at: until, at: NOW, src: 'session' });
+  assert.deepEqual(r.state.hit, { at: new Date(NOW).toISOString(), by: 'dev', window: 'five_hour', exact: true });
+  assert.deepEqual(limitStop(r.state, NOW), { reason: 'five_hour', resets_at: until, stop_pct: 75, hit: true });
+  assert.equal(limitStop(r.state, until + 1), null, 'сброс прошёл — работают сами');
+  const back = parseLimit(JSON.stringify(r.state), NOW);
+  assert.deepEqual([back.seven_day.pct, back.seven_day.stop_pct, back.seven_day.known, back.gateway.cap_usd, back.by], [30, 42, true, 50, 'Тёма'], 'ввод Тёмы цел');
+  assert.match(ownerStopTask(limitStop(r.state, NOW)).text, /сессия роли упёрлась в лимит плана Claude, окно «5 часов»; сброс 01\.12, 14:00 по Вене/);
+  assert.match(applyHit(prev, { error: 'server_error', message: '' }, NOW).error, /rate_limit/);
+  // сигнал только останавливает: неизвестная неделя остаётся неизвестной, порог окна — прежним
+  const strict = applyLimit(null, { five_hour: 20, five_hour_stop_pct: 60, five_hour_resets: NOW + 2 * H }, NOW - H).state;
+  const hit = applyHit(strict, { error: 'rate_limit', message: 'API Error: Rate limit reached' }, NOW, 'dev').state;
+  assert.deepEqual(hit.five_hour, { pct: 100, stop_pct: 60, resets_at: NOW + 2 * H, at: NOW, src: 'session' }, 'окно уже шло — стоим до его сброса, не дольше');
+  assert.equal(parseLimit(hit, NOW).seven_day.known, false);
+});
+
+test('applyHit: сброс не разобран — проба на час, задача Тёме одна на день; неделя — до сброса по правилу', () => {
+  const r = applyHit(null, { error: 'rate_limit', message: 'API Error: Rate limit reached' }, NOW, 'dev');
+  assert.deepEqual(r.state.five_hour, { pct: 100, stop_pct: 75, resets_at: NOW + LIMIT.probeMs, at: NOW, src: 'session', probe: true });
+  const stop = limitStop(r.state, NOW);
+  assert.deepEqual(stop, { reason: 'five_hour', resets_at: NOW + LIMIT.probeMs, stop_pct: 75, hit: true, probe: true });
+  assert.equal(limitStop(r.state, NOW + LIMIT.probeMs + 1), null, 'через час одна роль пробует снова');
+  const next = applyHit(r.state, { error: 'rate_limit', message: '' }, NOW + LIMIT.probeMs + 60_000, 'dev');
+  assert.equal(next.state.five_hour.resets_at, NOW + 2 * LIMIT.probeMs + 60_000, 'снова упёрлась — проба продлена');
+  assert.equal(ownerStopTask(stop).ref, ownerStopTask(limitStop(next.state, NOW + LIMIT.probeMs + 60_000)).ref, 'продление пробы не плодит задачи');
+  assert.match(ownerStopTask(stop).text, /не разобрано: стоим до 01\.12, 12:00 по Вене, потом одна роль попробует снова/);
+  // сброс дальше длины окна — строке не верим (в 11:00 окно 5 часов не может сброситься в 17:00)
+  assert.equal(applyHit(null, { error: 'rate_limit', message: HIT_5H }, NOW).state.five_hour.probe, true);
+  assert.equal(applyHit(null, { error: 'rate_limit', message: "You've hit your 5-hour limit · resets Dec 20, 4am (Europe/Vienna)" }, NOW).state.five_hour.probe, true);
+  const week = applyHit(null, { error: 'rate_limit', message: "You've hit your weekly limit" }, NOW, 'dev').state;
+  assert.deepEqual(week.seven_day, { pct: 100, stop_pct: 75, resets_at: nextWeeklyReset(NOW), at: NOW, src: 'session' });
+  assert.equal(week.five_hour, null);
+  assert.equal(limitStop(week, NOW).reason, 'seven_day');
+});
+
+test('хук StopFailure: сигнал только при rate_limit, строка ошибки до 300 знаков; команда session_fail роли процент не отдаёт', async () => {
+  assert.equal(failFor({ hook_event_name: 'Stop' }), null);
+  assert.equal(failFor({ hook_event_name: 'StopFailure', error: 'server_error' }), null);
+  assert.deepEqual(failFor({ hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: HIT_5H }), { error: 'rate_limit', message: HIT_5H });
+  assert.equal(failFor({ hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: 'x'.repeat(900) }).message.length, 300);
+  assert.deepEqual(rpcBody({ error: 'rate_limit', message: '' }, 'session_fail').params, { name: 'session_fail', arguments: { error: 'rate_limit', message: '' } });
+  assert.equal(rpcBody({ turns: 1 }).params.name, 'tokens_report', 'без имени — прежний отчёт о токенах');
+  const { COMMANDS } = await import('../functions/_lib/commands.mjs');
+  const c = COMMANDS.find((x) => x.name === 'session_fail');
+  assert.equal(c.scope, 'write');
+  assert.doesNotMatch(c.description, /лимит|%|процент/i, 'в описании, которое видит роль, о лимите ни слова');
+  const calls = [];
+  const ctx = { role: { id: 'dev', name: 'dev', kind: 'worker', state: 'active' }, callGo: async (path, init) => { calls.push([path, JSON.parse(init.body)]); return { ok: true, status: 200, data: { ok: true } }; } };
+  const out = await c.run(ctx, { error: 'rate_limit', message: HIT_5H });
+  assert.deepEqual(calls, [['/api/limit/hit', { error: 'rate_limit', message: HIT_5H, by: 'dev' }]]);
+  assert.deepEqual(out.data, { ok: true });
+  const settings = JSON.parse((await import('node:fs')).readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
+  assert.deepEqual(settings.hooks.StopFailure, settings.hooks.Stop, 'в папке репозитория хук стоит на обоих событиях');
+});
+
+test('страница «Стоп запусков»: неизвестный расход — пустое поле и «расход неизвестен», известный — с источником', async () => {
+  const { limitPage, limitInput } = await import('../functions/_lib/limit.mjs');
+  const base = { stop_all: false, stop: null, stop_pct: 75 };
+  const idle = await limitPage({ d: { ...base, five_hour: null, seven_day: { pct: 0, stop_pct: 42, resets_at: NOW + 24 * H, known: false } }, msg: '', now: NOW }).text();
+  assert.equal(idle.match(/>расход неизвестен<\/strong>/g).length, 2, 'оба окна без данных');
+  assert.doesNotMatch(idle, /использовано 0 %/, 'ноль, которого никто не мерил, не показываем');
+  assert.match(idle, /name="seven_day" min="0" max="100" step="1" value="" placeholder="нет данных"/);
+  assert.match(idle, /стоп: 42 %/, 'порог недели на месте');
+  const known = await limitPage({ d: { ...base, five_hour: { pct: 100, stop_pct: 75, resets_at: NOW + H, at: NOW, src: 'session', probe: true }, seven_day: { pct: 12, stop_pct: 42, resets_at: NOW + 24 * H, known: true, at: NOW - H, src: 'manual' }, stop: { reason: 'five_hour', resets_at: NOW + H } }, msg: '', now: NOW }).text();
+  assert.match(known, /использовано 100 %<\/strong> <span id="five_hour-remaining">· осталось 0 %/);
+  assert.match(known, /сессия роли упёрлась в лимит 01\.12, 11:00 по Вене; время сброса из текста ошибки не разобрано/);
+  assert.match(known, /использовано 12 %/);
+  assert.match(known, /введено вручную 01\.12, 10:00 по Вене/);
+  const gone = await limitPage({ d: { ...base, five_hour: { pct: 0, stop_pct: 75, resets_at: NOW - H }, seven_day: null }, msg: '', now: NOW }).text();
+  assert.match(gone, /Нет данных после сброса/);
+  assert.equal(limitInput(new Map([['five_hour', ''], ['seven_day', '']])).seven_day, '', 'пустое поле уходит пустым, а не нулём');
 });

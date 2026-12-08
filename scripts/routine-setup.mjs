@@ -1,7 +1,7 @@
 // Настройка окружения рутины роли: сайт — родными инструментами MCP, а не curl'ом (решение Тёмы 29.11.2026: «native mcp критически
 // важен для уменьшения расхода токенов»; docs/MCP.md, «Рутины ролей»). Регистрирует сервер сайта в Claude Code на уровне пользователя
 // (~/.claude.json → mcpServers.daetotyoma) и разрешает его инструменты без вопросов (~/.claude/settings.json → permissions.allow).
-// Туда же — хук Stop счётчика токенов (scripts/usage-hook.mjs): проектный .claude/settings.json рутине не виден по той же причине.
+// Туда же — хук Stop и StopFailure счётчика токенов (scripts/usage-hook.mjs): проектный .claude/settings.json рутине не виден по той же причине.
 // Проектный .mcp.json рутине не годится: её сессия стартует в /home/user, над репозиторием (опыт 28.11.2026, тред #1239), а настройки
 // пользователя Claude Code читает из любой папки.
 // Токена здесь нет и быть не может: Authorization: Bearer dummy — настоящий токен роли подставляет прокси окружения (сетевой секрет
@@ -45,12 +45,17 @@ export const withAllow = (settings = {}) => {
 export const hookCommand = (script) => `NODE_USE_ENV_PROXY=1 node --no-warnings "${script}"`;
 const isUsageHook = (h) => h && typeof h.command === "string" && h.command.includes("usage-hook.mjs");
 
-/** ~/.claude/settings.json с хуком Stop: прежняя запись хука токенов заменяется (путь мог смениться), чужие хуки остаются. */
+/** События хука: Stop — ход закончен; StopFailure — ход оборвала ошибка API (Stop тогда не срабатывает; при rate_limit хук шлёт сайту сигнал). */
+export const HOOK_EVENTS = ["Stop", "StopFailure"];
+/** ~/.claude/settings.json с хуком на HOOK_EVENTS: прежняя запись хука токенов заменяется (путь мог смениться), чужие хуки остаются. */
 export const withHook = (settings = {}, script) => {
-  const command = hookCommand(script);
-  const stop = Array.isArray(settings.hooks?.Stop) ? settings.hooks.Stop : [];
-  const kept = stop.map((g) => ({ ...g, hooks: (Array.isArray(g?.hooks) ? g.hooks : []).filter((h) => !isUsageHook(h)) })).filter((g) => g.hooks.length);
-  return { ...settings, hooks: { ...(settings.hooks || {}), Stop: [...kept, { hooks: [{ type: "command", command, timeout: 10 }] }] } };
+  const command = hookCommand(script), hooks = { ...(settings.hooks || {}) };
+  for (const event of HOOK_EVENTS) {
+    const groups = Array.isArray(hooks[event]) ? hooks[event] : [];
+    const kept = groups.map((g) => ({ ...g, hooks: (Array.isArray(g?.hooks) ? g.hooks : []).filter((h) => !isUsageHook(h)) })).filter((g) => g.hooks.length);
+    hooks[event] = [...kept, { hooks: [{ type: "command", command, timeout: 10 }] }];
+  }
+  return { ...settings, hooks };
 };
 
 // Нет файла — пустой объект; битый JSON — ошибка: чужой файл не перезаписываем вслепую.
@@ -77,6 +82,6 @@ if (EMBEDDED_HOOK !== null || (process.argv[1] && resolve(process.argv[1]) === f
     console.log(JSON.stringify({ home, mcpServers: { [SERVER_NAME]: serverConfig() }, allow: ALLOW_RULE, stopHook: hookCommand(join(dirname(fileURLToPath(import.meta.url)), "usage-hook.mjs")) }, null, 2));
   } else {
     const out = setup({ home });
-    console.log(`MCP: сервер ${SERVER_NAME} → ${serverConfig().url} (${out.config}); разрешены ${ALLOW_RULE}, хук токенов Stop (${out.settings})`);
+    console.log(`MCP: сервер ${SERVER_NAME} → ${serverConfig().url} (${out.config}); разрешены ${ALLOW_RULE}, хук токенов ${HOOK_EVENTS.join(" и ")} (${out.settings})`);
   }
 }
