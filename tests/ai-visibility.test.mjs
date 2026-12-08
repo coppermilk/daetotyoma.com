@@ -9,7 +9,7 @@ const robots = fs.readFileSync('public/robots.txt', 'utf8');
 const groups = robots.split(/\n\s*\n/).map((g) => g.split('\n').filter((l) => l && !l.startsWith('#')));
 
 test('robots.txt: ИИ-боты названы явно, закрыта только админка, /developers/ открыт (его прячет X-Robots-Tag)', () => {
-  const bots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended'];
+  const bots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'Googlebot', 'Applebot', 'DuckDuckBot', 'Meta-ExternalAgent', 'Bytespider', 'CCBot', 'cohere-ai', 'MistralAI-User', 'Twitterbot', 'TelegramBot', 'anthropic-ai'];
   for (const bot of bots) {
     const g = groups.find((x) => x.includes(`User-agent: ${bot}`));
     assert.ok(g, `${bot}: нет группы`);
