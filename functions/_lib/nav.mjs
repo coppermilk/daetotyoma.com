@@ -40,6 +40,7 @@ export const SECTIONS = [
     { id: "system.log", name: "Журнал", href: "/admin/system/data/log/" },
     { id: "system.versions", name: "Версии", href: "/admin/system/versions/" },
     { id: "system.site-pages", name: "Страницы сайта", href: "/admin/system/site-pages/" },
+    { id: "system.commands", name: "Команды", href: "/admin/system/commands/", was: ["API", "MCP", "Реестр"] },
     { id: "system.usage", name: "Использование", href: "/admin/system/usage/", was: ["Вызовы"] },
     { id: "system.tokens", name: "Токены", href: "/admin/system/tokens/", was: ["Лимит Claude", "Расход"] },
     { id: "system.docs", name: "Документация", href: "/admin/system/docs/" },

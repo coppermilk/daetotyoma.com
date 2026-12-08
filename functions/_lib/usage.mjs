@@ -28,6 +28,24 @@ export function mcpUsage(stats, names) {
 }
 
 /**
+ * Каждая команда реестра — одной строкой «MCP · админка · JSON»: mcp — ответ mcpUsage (счётчик воркера go), surfaces — { имя: { form, api,
+ * page, machine, errors } } из admin-usage.mjs (null — хранилища нет), list — [{ name, scope }] реестра. Админка = форма + страница (её
+ * отрисовка), api — JSON /admin/api/, machine — NAS, IFTTT и открытые фиды. never — команды без вызовов ни с одной поверхности:
+ * кандидаты на удаление задачей после 30 дней сбора (решать по ним раньше нельзя: счёт по поверхностям копится с 08.12.2026).
+ */
+export function commandsUsage(mcp, surfaces, list) {
+  const calls = new Map((mcp?.tools || []).map((t) => [t.tool, t]));
+  const rows = list.map(({ name, scope }) => {
+    const m = calls.get(name), s = surfaces?.[name] || {};
+    const row = { name, scope, mcp: m?.n || 0, form: s.form || 0, page: s.page || 0, api: s.api || 0, machine: s.machine || 0, errors: (m?.errors || 0) + (s.errors || 0) };
+    row.admin = row.form + row.page;
+    row.total = row.mcp + row.admin + row.api + row.machine;
+    return row;
+  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  return { surfaces_known: !!surfaces, rows, never: rows.filter((r) => !r.total).map((r) => r.name) };
+}
+
+/**
  * Страницы и кнопки без нажатий за SITE_DAYS: recent и ever — ответы behavior за SITE_DAYS и за всё время, menu — пути меню сайта
  * (shared/pages.mjs), host — домен сайта. Страница «мёртвая», если в recent у неё нет просмотров; кнопка — если её (страница, подпись,
  * адрес) нет среди нажатий recent. Кнопки, которых не нажимали ни разу, маячок не знает: их здесь нет.
@@ -87,8 +105,21 @@ ${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p c
     ? `<section class="card" aria-label="Функции без вызовов"><h2>Код: функции без вызовов (${code.candidates.length})</h2>
 <p class="muted">Поиск при сборке ${when(code.generated_at)}: файлов ${code.files}, экспортов ${code.exports}. Кандидат — экспорт, имени которого нет больше нигде в коде.</p>${code.candidates.length ? `<ul class="us-list">${code.candidates.map((c) => `<li><code>${esc(c.name)}</code> <small class="muted">${esc(c.file)}:${c.line}${c.tests ? ` · только в тестах (${c.tests})` : ""}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Кандидатов нет.</p>'}</section>`
     : `<p class="msg">${esc(d.code_error || "Поиск по коду не получен")}</p>`;
-  return `${msg}${intro}${head}${adminBlock(d.admin)}${mcpTable}${siteBlock}${codeBlock}`;
+  return `${msg}${intro}${head}${adminBlock(d.admin)}${commandsBlock(d.commands, mcp.days)}${mcpTable}${siteBlock}${codeBlock}`;
 }
+
+/** Команды реестра по поверхностям: сколько раз вызвали по MCP, из админки (форма и страница) и JSON, одна строка на команду. */
+export function commandsBlock(c, days) {
+  if (!c) return "";
+  const cell = (n) => (n ? n : '<span class="muted">0</span>');
+  const row = (r) => `<tr><td><a href="${esc(commandHref(r.name))}"><code>${esc(r.name)}</code></a></td><td class="num">${cell(r.mcp)}</td><td class="num">${cell(r.admin)}</td><td class="num">${cell(r.api)}</td><td class="num">${cell(r.machine)}</td>${r.errors ? `<td class="num us-err">${r.errors}</td>` : '<td class="num muted">0</td>'}</tr>`;
+  const used = c.rows.filter((r) => r.total).map(row).join("");
+  return `<section class="card" aria-label="Команды по поверхностям"><h2>Команды: откуда вызывают за ${days} дн.</h2>
+<p class="muted">Одна строка на команду реестра: MCP — агенты (счётчик воркера), админка — формы и отрисовка страниц, JSON — <code>/admin/api/</code>, машины — NAS, IFTTT и открытые фиды. ${c.surfaces_known ? "Счёт по поверхностям копится с 08.12.2026: «0» в первые недели ещё не значит, что команда не нужна." : "Хранилище настроек сайта не подключено: считается только MCP."}</p>
+${used ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">команда</th><th scope="col">MCP</th><th scope="col">админка</th><th scope="col">JSON</th><th scope="col">машины</th><th scope="col">ошибок</th></tr></thead><tbody>${used}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
+${c.never.length ? `<details><summary>Без вызовов ни с одной поверхности (${c.never.length})</summary><p class="us-zero">${c.never.map((n) => `<a href="${esc(commandHref(n))}"><code>${esc(n)}</code></a>`).join(" ")}</p></details>` : ""}</section>`;
+}
+const commandHref = (name) => `/admin/system/commands/${encodeURIComponent(name)}/`;
 
 /** Журнал использования самой админки (functions/_lib/admin-usage.mjs): страницы, с чего открывали, минут в день. */
 export function adminBlock(a) {
