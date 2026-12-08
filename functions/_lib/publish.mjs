@@ -190,14 +190,16 @@ const slotDays = (slots) => [1, 2, 3, 4, 5, 6, 0].filter((d) => slots.days.inclu
  * «Подхват с Диска»: новые ролики папки сами встают в очередь. Состояние одной строкой, «Проверить сейчас» и настройки —
  * папка, дни и окно слота, сети. Очередь не ответила — блока нет.
  */
+/** Вход Google с правом Диска: адрес из «Подключений», а если их нет (источник не ответил) — прямой адрес входа воркера social. */
+export const driveLogin = (conn = {}) => { const base = conn.youtube?.login_url || `${SOCIAL_URL}/login/youtube`; return `${base}${base.includes("?") ? "&" : "?"}drive=1`; };
+/** Нужен ли вход с правом Диска: права нет или последняя проверка упёрлась в него. Одно определение — для строки сети и для блока. */
+export const driveNeed = (d) => d?.access === false || (!!d?.last && !d.last.ok && /войдите|нет права|права читать|Google не подключён/i.test(String(d.last.error || "")));
+export const driveWhy = (text) => why(text);
+
 export function driveHtml({ q, conn = {} }) {
   if (!q?.drive) return "";
   const d = q.drive, slots = slotsOf(q), last = d.last;
-  // Вход Google с правом Диска: адрес из «Подключений», а если их нет (источник не ответил) — прямой адрес входа воркера social.
-  const base = conn.youtube?.login_url || `${SOCIAL_URL}/login/youtube`;
-  const login = `${base}${base.includes("?") ? "&" : "?"}drive=1`;
-  const forbidden = !!last && !last.ok && /войдите|нет права|права читать|Google не подключён/i.test(String(last.error || ""));
-  const need = d.access === false || forbidden;
+  const login = driveLogin(conn), need = driveNeed(d);
   const hint = "Нужна галочка «Просмотр файлов на Google Диске» на экране входа Google.";
   const enter = `<a class="btn" href="${esc(login)}">Войти в Google для Диска</a>`;
   const state = !d.folder_id ? alertBox("info", "Папка Диска не задана", "Вставьте ссылку на папку с роликами в настройках ниже — новые файлы из неё будут вставать в очередь сами.")
@@ -205,14 +207,13 @@ export function driveHtml({ q, conn = {} }) {
     : d.access === false ? alertBox("warn", "Нет доступа к Диску", `Вход Google сайта не может читать папку. ${esc(hint)}`, enter)
     : last && !last.ok ? alertBox("bad", "Последняя проверка Диска не удалась", esc(why(last.error)))
     : "";
-  // Нужен вход — большая кнопка в плашке; доступ есть — маленькая «Войти заново» рядом с «Проверить сейчас».
-  const again = need && d.folder_id ? "" : `<a class="btn ghost" href="${esc(login)}">${need ? "Войти в Google для Диска" : "Войти заново"}</a>`;
+  // Кнопка входа с правом Диска — в строке «Google Диск» таблицы сетей («Подключения»); здесь она только в плашке о неудачной проверке.
   const checked = last ? `Проверено <span class="mono">${when(last.at)}</span> — ${last.added?.length ? `в очередь: ${esc(last.added.join(", "))}` : "новых роликов нет"}.` : "Диск ещё не проверялся.";
   const day = (n) => `<label class="pb-net"><input type="checkbox" name="days" value="${n}"${slots.days.includes(n) ? " checked" : ""}> <span>${WD[n]}</span></label>`;
   const net = (n) => `<label class="pb-net"><input type="checkbox" name="networks" value="${esc(n.id)}"${(d.networks || []).includes(n.id) ? " checked" : ""}> <span>${esc(n.name)}</span></label>`;
   return `<section class="card pb-new" aria-label="Подхват с Диска">
 <p class="muted">Новый ролик в папке Диска сам встаёт в очередь: один ролик на слот, новые файлы первыми; подпись — имя файла как есть, видео — без изменений. Диск проверяется раз в час. ${checked}</p>${state}
-<div class="pb-act start">${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_id ? "" : " disabled"}>Проверить сейчас</button>`)}${again}</div>
+<div class="pb-act start">${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_id ? "" : " disabled"}>Проверить сейчас</button>`)}</div>
 <details class="pb-own"${d.folder_id ? "" : " open"}><summary>Настройки: папка, слоты, сети</summary>
 <form class="pb-form" method="post" action="/admin/autopost/settings">
 <label class="fld"><span class="pb-l">Папка Google Диска</span><input name="folder" value="${esc(d.folder_id || "")}" maxlength="300" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…"><small>Ссылка на папку или её id. В очередь идут файлы, которые появятся после сохранения; пусто — подхват выключен.</small></label>

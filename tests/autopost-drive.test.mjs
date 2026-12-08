@@ -223,7 +223,18 @@ test('админка: блок «Подхват с Диска» в «Подкл�
   assert.ok(noConn.includes('/login/youtube?drive=1&') === false && noConn.includes(`href="${SOCIAL_URL}/login/youtube?drive=1"`) && /^https:\/\//.test(SOCIAL_URL), 'без ответа «Подключений» адрес входа берётся из shared/site.mjs');
   assert.ok(noConn.includes('Состояние сетей не получено') && noConn.includes('aria-label="Подхват с Диска"'), 'сети не ответили — блок подхвата всё равно на месте');
   const okHtml = view({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 0, added: [] } });
-  assert.ok(section(okHtml).includes('<a class="btn ghost" href="https://social.example/login/youtube?drive=1">Войти заново</a>') && !okHtml.includes('Войти в Google для Диска'), 'доступ есть — маленькая «Войти заново»');
+  assert.ok(!section(okHtml).includes('Войти заново') && !okHtml.includes('Войти в Google для Диска'), 'доступ есть — кнопки входа в блоке нет: она в строке «Google Диск» таблицы сетей');
+  // право на Диск — в таблице сетей, строкой «Google Диск»: состояние, кнопка входа, последняя проверка папки и её ошибка
+  const withDrive = { rows: [...conn.rows, { id: 'gdrive', name: 'Google Диск', state: 'planned' }] };
+  const driveCells = (drive, c = withDrive) => view(drive, c).split('<tr id="net-gdrive">')[1].split('</tr>')[0];
+  const rowOk = driveCells({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: true, found: 0, added: [] } });
+  assert.ok(rowOk.includes('<span class="st ok">право есть</span>') && rowOk.includes('<a class="btn ghost" href="https://social.example/login/youtube?drive=1">Войти заново</a>') && rowOk.includes('01.12.2026, 12:00') && rowOk.includes('<a href="#drive">папка задана</a>') && !rowOk.includes('не подключено') && !rowOk.includes('сервис не публикует'), 'право есть: строка Диска живая, вход — «Войти заново»');
+  const rowNo = driveCells({ folder_id: null, networks: [], access: false, last: null });
+  assert.ok(rowNo.includes('<span class="st warn">нет права на Диск</span>') && rowNo.includes('<a class="btn" href="https://social.example/login/youtube?drive=1">Войти в Google для Диска</a>') && rowNo.includes('папка не задана') && rowNo.includes('ещё не проверялся'), 'права нет: главная кнопка входа — в строке сети');
+  const rowErr = driveCells({ folder_id: FOLDER, networks: [], access: true, last: { at: '2026-12-01T11:00:00Z', ok: false, added: [], error: 'У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска' } });
+  assert.ok(rowErr.includes('нет права на Диск') && rowErr.includes('Войти в Google для Диска') && rowErr.includes('class="m-hide wrap down">У входа нет права читать Диск'), 'проверка упёрлась в право — то же в строке, с причиной');
+  assert.ok(driveCells({ folder_id: FOLDER, networks: [], access: null, last: null }).includes('<span class="st off">не проверено</span>'), 'право не проверено — так и сказано');
+  assert.ok(connectionsBody({ c: withDrive, q: null }).split('<tr id="net-gdrive">')[1].split('</tr>')[0].includes('не подключено'), 'очередь не ответила — строка как у остальных, без выдуманного состояния');
   const off = view({ folder_id: null, networks: [], access: null, last: null }, null);
   assert.ok(off.includes('Папка Диска не задана') && off.includes(' disabled>Проверить сейчас'));
   assert.ok(off.includes('<details class="blk" id="drive" open>'), 'папка не задана — блок раскрыт');

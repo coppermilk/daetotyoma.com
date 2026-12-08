@@ -4,7 +4,7 @@
 import { esc, plain, when, page } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { SOCIAL_URL } from "../../shared/site.mjs";
-import { driveHtml } from "./publish.mjs";
+import { driveHtml, driveLogin, driveNeed, driveWhy } from "./publish.mjs";
 import { NETWORK, PUBLISH_IDS, networkName, capabilities } from "../../shared/networks.mjs";
 import { pageHead, jsonLink, st, alertBox, block, mergedBody, staleNote } from "./components.mjs";
 
@@ -30,7 +30,24 @@ const publishLogin = (id, conn) => ({ youtube: withParam(conn.youtube?.login_url
  * «Журнал»): вход и срок, последняя синхронизация и «Обновить», право публикации и «Дать право публикации», последняя ошибка.
  * pub — { networks, access } из очереди публикаций (null — очередь не ответила), conn — строки по id.
  */
-function row(r, { pub = null, conn = {} } = {}) {
+/**
+ * Строка «Google Диск»: право читать Диск — такой же вход, как у сети, и кнопка его — здесь, а не только в блоке подхвата ниже.
+ * d — поле drive очереди публикаций (access: true | false | null — не проверено; last — последняя проверка папки).
+ */
+function driveRow(r, d, conn) {
+  const need = driveNeed(d), login = driveLogin(conn);
+  const state = need ? st("нет права на Диск", "warn") : d.access === true ? st("право есть", "ok") : st("не проверено", "off");
+  const enter = `<div class="conn-act"><a class="btn${need ? "" : " ghost"}" href="${esc(login)}">${need ? "Войти в Google для Диска" : "Войти заново"}</a></div>`;
+  const term = '<div class="muted">вход: общий с YouTube, с галочкой «Просмотр файлов на Google Диске»</div>';
+  const checked = d.last ? when(d.last.at) : '<span class="muted">ещё не проверялся</span>';
+  const folder = `<a href="#drive">${d.folder_id ? "папка задана" : "папка не задана"}</a>`;
+  const errors = d.last && !d.last.ok ? esc(driveWhy(d.last.error)) : "";
+  return `<tr id="net-${esc(r.id)}"><td><b>${esc(r.name)}</b><div class="muted">файлы · ${folder}</div><div class="m-only">${state}${term}</div><div class="muted m-only">проверка папки: ${d.last ? when(d.last.at) : "—"}</div>${errors ? `<div class="down m-only">${errors}</div>` : ""}<div class="m-only">${enter}</div></td>
+<td class="m-hide">${state}${term}${enter}</td><td class="m-hide">${checked}</td><td><span class="muted">—</span></td><td class="m-hide wrap${errors ? " down" : " muted"}">${errors || "—"}</td></tr>`;
+}
+
+function row(r, { pub = null, conn = {}, drive = null } = {}) {
+  if (r.id === "gdrive" && drive) return driveRow(r, drive, conn);
   const [tone, label] = STATE[r.state] || ["off", r.state];
   // у сети два слова: «вход» и «право публикации» (словарь, шаг 6). «Войти» — входа не было, «Войти заново» — обновить вход
   const enter = r.login_url ? `<div class="conn-act"><a class="btn${r.state === "ok" ? " ghost" : ""}" href="${esc(r.login_url)}">${r.state === "off" ? "Войти" : "Войти заново"}</a></div>` : "";
@@ -51,7 +68,7 @@ export function connectionsBody({ c, q = null, error = "", stale = [] }) {
   const pub = q?.publish || null, conn = Object.fromEntries((c?.rows || []).map((r) => [r.id, r]));
   const red = (c?.rows || []).filter((r) => ["expired", "failing", "off"].includes(r.state)).length;
   const head = !c ? alertBox("bad", "Состояние сетей не получено", esc(error || "нет ответа"), `<a class="btn ghost" href="${href("settings.connections")}?fresh=1">Повторить</a>`) : red ? alertBox("bad", `Сломано: ${red}`, "Ниже — что именно и где войти заново.") : alertBox("ok", "Все подключённые работают");
-  const table = c ? `<div class="card scroll wide" tabindex="0"><table class="conn"><tr><th>Сеть</th><th class="m-hide">Вход</th><th class="m-hide">Синхронизация</th><th>Публикация</th><th class="m-hide">Последняя ошибка</th></tr>${c.rows.map((r) => row(r, { pub, conn })).join("")}</table></div>
+  const table = c ? `<div class="card scroll wide" tabindex="0"><table class="conn"><tr><th>Сеть</th><th class="m-hide">Вход</th><th class="m-hide">Синхронизация</th><th>Публикация</th><th class="m-hide">Последняя ошибка</th></tr>${c.rows.map((r) => row(r, { pub, conn, drive: q?.drive || null })).join("")}</table></div>
 <form method="post" action="/admin/refresh" class="act"><input type="hidden" name="from" value="connections"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка</span></form>` : "";
   const unbuilt = q?.publish ? PUBLISH_IDS.filter((id) => !q.publish.networks.includes(id)).map(networkName) : [];
   const pubNote = q?.publish ? `<p class="muted">Публикация роликов в сети ${q.publish.enabled ? "включена: ролик выходит в начале своего слота, проверка — раз в час; не вышло — повтор через час, до трёх попыток" : "выключена: ролики копятся в очереди; включается галочкой в настройках подхвата ниже"}. Подпись — как у ролика в очереди, видео — без изменений.${unbuilt.length ? ` Ещё не построено: ${esc(unbuilt.join(", "))} — ролик в эти сети сервис пропустит и скажет об этом в строке очереди.` : ""}</p>` : "";
