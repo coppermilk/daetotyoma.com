@@ -59,6 +59,15 @@ function apply(cells, old, next) {
   };
 }
 
+/** Правки поста из пакетов сборки (data/tgedit/*.json, порядок фида): { post, old, new }[] → только edit этого поста с текстовым old.
+ *  Пакеты сборки живут в статике сайта, воркер их не видит, поэтому команда tgedit_edit присылает их в теле запроса (built). */
+export function builtEditsOf(raw, post) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, FEED_LIMIT * 10)
+    .filter((e) => e && typeof e === "object" && e.post === post && (e.action === undefined || e.action === "edit") && typeof e.old === "string" && e.old && typeof e.new === "string" && e.old.length <= TEXT_LIMIT * 2 && e.new.length <= TEXT_LIMIT * 2)
+    .map((e) => ({ old: e.old, new: e.new }));
+}
+
 const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 /** Проверки правки по тексту поста (чистая функция, без базы): { error } или { ok: true }. cells — текст поста с прежними правками.
@@ -102,8 +111,10 @@ export async function addEdit(env, input, now = Date.now()) {
   const old = String(input?.old ?? ""), next = String(input?.new ?? "");
   const earlier = (await env.DB.prepare("SELECT old, new FROM tg_edits WHERE draft_id = ?1 AND post = ?2 ORDER BY created_at, id").bind(draft, post).all()).results;
   if (earlier.length >= EDITS_PER_POST) return { status: 429, error: `у поста уже ${EDITS_PER_POST} правок: хватит, дальше — тимлид сайта пакетом` };
-  // прежние правки поста считаем легшими: не легшая — пропущена движком, тогда эта тоже пропустится и это видно в tgedit
+  // прежние правки поста считаем легшими: не легшая — пропущена движком, тогда эта тоже пропустится и это видно в tgedit.
+  // Порядок как в фиде /tgedit.json: сначала пакеты сборки (по номеру пакета), затем правки из tg_edits по времени (№528)
   let cells = cellsOf(row.text);
+  for (const e of builtEditsOf(input?.built, post)) cells = apply(cells, e.old, e.new);
   for (const e of earlier) cells = apply(cells, e.old, e.new);
   const checked = checkEdit(cells, old, next);
   if (checked.error) return { status: 400, error: checked.error };

@@ -545,7 +545,9 @@ export const COMMANDS = [
       if (!ctx.role) return fail(NO_ROLE);
       const gap = await withoutTranscript(ctx, text(input.id), input.new);
       if (gap) return fail(gap);
-      const r = await ctx.callGo("/api/tg-edits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), post: input.post, old: input.old == null ? "" : String(input.old), new: input.new == null ? "" : String(input.new), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });
+      // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
+      const built = (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];
+      const r = await ctx.callGo("/api/tg-edits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), post: input.post, built, old: input.old == null ? "" : String(input.old), new: input.new == null ? "" : String(input.new), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });
       return r.data?.edit ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `пакет ${d.edit.id}: правка поста ${d.edit.post} встала в фид, юзербот применит её один раз (итог — в tgedit)`,
