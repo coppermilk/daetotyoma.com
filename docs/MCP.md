@@ -370,8 +370,8 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
   - `SKILL.md` — фронтматтер (`name` — имя скилла, `description` — описание промпта или ресурса) и текст промпта или документа сборки;
   - у скиллов из промптов — справочники `references/<ключ>.md`: документы из `RESOURCES` как есть, ссылки на них — относительные.
 - **Какие есть:**
-  - общие: `weekly-report`, `video-review`, `telegram-relink` (промпты со справочниками), `live-text`, `tg-emoji`, `team-rules`
-    (документы);
+  - общие: `weekly-report`, `video-review`, `telegram-relink` (промпты со справочниками), `tg-emoji`, `team-rules`
+    (документы). «Живой текст» скиллом не отдаётся (решение Тёмы 08.12.2026): это документ `docs://live-text`;
   - скиллы ролей: каждая папка `skills/<имя>/` — скилл (доктрины вроде `tinkov-management`, устройство личного канала
     `personal-channel-style`). Списка имён здесь нет, чтобы он не расходился с папкой: какие есть — `team` → `skill_pool` и
     «Система» → «Документация» → «Скиллы ролей». У кого какой — в карточке роли (`team`: `roles[].skills`).

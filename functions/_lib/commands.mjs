@@ -1653,7 +1653,6 @@ export const SKILLS = [
   { name: "weekly-report", prompt: "weekly_report", refs: ["analytics"] },
   { name: "video-review", prompt: "video_review", refs: ["analytics", "announce"] },
   { name: "telegram-relink", prompt: "telegram_relink", refs: ["golinks"] },
-  { name: "live-text", resource: "live-text" },
   { name: "tg-emoji", resource: "tg-emoji" },
   { name: "team-rules", resource: "team" },
   ...ROLE_SKILLS,
