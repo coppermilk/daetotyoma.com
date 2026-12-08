@@ -3,14 +3,15 @@
 // Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, statSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, statSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { setup, withServer, withAllow, withHook, hookCommand, serverConfig, SERVER_NAME, ALLOW_RULE, TOOL_TIMEOUT_MS } from '../scripts/routine-setup.mjs';
 import { ROUTINE_SETUP_LINE, tokenPrompt, tokenHtml, transportOf, PROMPT_VERSION } from '../functions/_lib/team.mjs';
 import { SITE_URL } from '../shared/site.mjs';
-import { routineSetupBundle } from '../scripts/routine-assets.mjs';
+import { routineSetupBundle, hookBundle } from '../scripts/routine-assets.mjs';
 import { esc } from '../functions/_lib/html.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 
@@ -134,4 +135,39 @@ test('хук токенов в настройках пользователя: р
   assert.ok(json(join(h, '.claude', 'settings.json')).hooks.PreToolUse, 'другие события не тронуты');
   const project = json(new URL('../.claude/settings.json', import.meta.url).pathname).hooks.Stop[0].hooks[0].command;
   assert.match(project, /^NODE_USE_ENV_PROXY=1 node .*usage-hook\.mjs/, 'тот же префикс у проектного хука');
+});
+
+test('вшитый хук рутины доходит до сайта: читает стенограмму с диска и шлёт tokens_report (№476)', async () => {
+  // Прежняя сборка вырезала из хука и import node:fs: хук падал на readFileSync, ошибку глотал catch — отчётов от рутин не было,
+  // а проверка выше ({} без стенограммы) до чтения файла не доходила. Здесь хук запускается как у рутины, только адрес сайта — локальный.
+  const seen = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => { seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, body }); res.end('{}'); });
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  try {
+    const dir = realpathSync(home()), hook = join(dir, 'usage-hook.mjs'), transcript = join(dir, 'session.jsonl');
+    const bundle = hookBundle();
+    assert.ok(bundle.includes(JSON.stringify(SITE_URL)), 'адрес сайта вшит в хук');
+    assert.ok(!/^import .* from ["']\.{1,2}\//m.test(bundle), 'импортов своих файлов в сборке нет: клона репозитория у рутины нет');
+    writeFileSync(hook, bundle.replace(JSON.stringify(SITE_URL), JSON.stringify(`http://127.0.0.1:${server.address().port}`)));
+    const usage = { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 200 };
+    writeFileSync(transcript, `${JSON.stringify({ sessionId: 'sess-routine', timestamp: '2026-12-08T10:00:00Z', message: { id: 'm1', model: 'claude-sonnet-5-5', usage } })}\n`);
+    const { NODE_USE_ENV_PROXY: _proxy, ...env } = process.env; // локальный адрес — мимо прокси окружения
+    const child = spawn('node', ['--no-warnings', hook], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (c) => { out += c; });
+    child.stdin.end(JSON.stringify({ session_id: 'sess-routine', transcript_path: transcript }));
+    const code = await new Promise((ok) => child.on('close', ok));
+    assert.equal(code, 0);
+    assert.equal(out, '', 'хук ничего не пишет в stdout: его вывод попал бы в контекст модели');
+    assert.equal(seen.length, 1, 'хук дошёл до сайта');
+    assert.equal(seen[0].method, 'POST'); assert.equal(seen[0].url, '/mcp'); assert.equal(seen[0].auth, 'Bearer dummy');
+    const rpc = JSON.parse(seen[0].body);
+    assert.equal(rpc.method, 'tools/call'); assert.equal(rpc.params.name, 'tokens_report');
+    assert.equal(rpc.params.arguments.session_id, 'sess-routine'); assert.equal(rpc.params.arguments.turns, 1);
+    assert.deepEqual(rpc.params.arguments.models['claude-sonnet-5-5'], { turns: 1, input: 10, output: 100, cache_read: 1000, cache_create: 200 });
+  } finally { server.close(); }
 });
