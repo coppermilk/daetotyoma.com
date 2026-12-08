@@ -24,6 +24,7 @@ import { DUPLICATE_DAYS, OPTIONS_MAX, OPTIONS_MIN, OPTION_LIMIT, POLLS_PER_DAY, 
 import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
+import ROLE_SKILLS from "../../shared/skills.gen.mjs";
 import { COMPETITORS_URI, COMPETITORS_NOTE, competitorsMarkdown } from "./competitors.mjs";
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
@@ -1645,7 +1646,8 @@ export const PROMPTS = [
  * нет: SKILL.md = фронтматтер (name — имя скилла, description — описание промпта или ресурса) + текст промпта или документа;
  * refs — справочники references/<ключ>.md из RESOURCES. Файлы собирает functions/_lib/skills.mjs, отдаёт functions/mcp.js.
  * Скиллы ролей (решение Тёмы 28.11.2026 «изоляция скиллов по роли, сразу два варианта»): file — SKILL.md из папки skills/ репозитория
- * как есть (доктрины, раньше вклеенные целиком в инструкции рутин). Кому какой скилл роли виден — не здесь, а в карточке роли в базе
+ * как есть (доктрины, раньше вклеенные целиком в инструкции рутин). Их список здесь руками не ведётся: ROLE_SKILLS собирает
+ * scripts/skills-gen.mjs из папки skills/ (shared/skills.gen.mjs, npm run skills; идёт и в prebuild) — новый скилл роли = новая папка. Кому какой скилл роли виден — не здесь, а в карточке роли в базе
  * (решение Тёмы 28.11.2026 «точно не в коде»; назначают Тёма и ceo командой team_skills): остальным он не виден ни в skills/list,
  * ни в skills/get, ни в resources/read. Тёма (владелец) видит все. Без file — скилл общий, его видят все.
  */
@@ -1653,15 +1655,9 @@ export const SKILLS = [
   { name: "weekly-report", prompt: "weekly_report", refs: ["analytics"] },
   { name: "video-review", prompt: "video_review", refs: ["analytics", "announce"] },
   { name: "telegram-relink", prompt: "telegram_relink", refs: ["golinks"] },
-  { name: "live-text", resource: "live-text" },
   { name: "tg-emoji", resource: "tg-emoji" },
   { name: "team-rules", resource: "team" },
-  { name: "tinkov-management", file: "skills/tinkov-management/SKILL.md" },
-  { name: "clean-code-martin", file: "skills/clean-code-martin/SKILL.md" },
-  { name: "mitnick-privacy", file: "skills/mitnick-privacy/SKILL.md" },
-  { name: "audience-hound", file: "skills/audience-hound/SKILL.md" },
-  { name: "bernays-audience-head", file: "skills/bernays-audience-head/SKILL.md" },
-  { name: "call-saul-lawyer", file: "skills/call-saul-lawyer/SKILL.md" },
+  ...ROLE_SKILLS,
 ];
 /** Скиллы ролей, которые можно назначить (team_skills): имена записей SKILLS с file. */
 export const roleSkillPool = () => SKILLS.filter((s) => s.file).map((s) => s.name);
