@@ -114,7 +114,7 @@ test('«Доступы» — страница раздела «Команда» 
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
-    assert.ok(html.includes('<title>') && html.includes('доступы'));
+    assert.ok(html.includes('<title>Доступы — админка daetotyoma.com</title>'));
     assert.ok(html.includes('<span class="ac-vn">Разработчик</span>') && html.includes(`может, из ${COMMANDS.length}`));
     assert.ok(html.includes('<script src="/admin/access.js" defer></script>') && html.includes('action="/admin/dashboard/access/save"') && html.includes('Журнал правок'));
     globalThis.fetch = async () => new Response('x', { status: 503 });

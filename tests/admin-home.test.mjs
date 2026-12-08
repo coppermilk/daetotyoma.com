@@ -33,9 +33,11 @@ test('меню: шесть разделов, у страницы один раз
   assert.equal(h.match(/aria-current="page"/g).length, 2, 'ровно один раздел и одна страница');
   assert.ok(h.includes('<a class="skip" href="#main">') && h.includes('action="/admin/search/"') && h.includes('+ Создать'), 'ссылка «к содержимому», поиск и «+ Создать» — в шапке каждой страницы');
   assert.ok(!header('search').includes('aria-current'), 'поиск — вне разделов');
-  const bar = bottomNav('analytics.links');
-  assert.deepEqual(BAR, ['today', 'video', 'publish']);
-  assert.ok(/<details class="cur"><summary data-i="more">Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Ссылки<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
+  const bar = bottomNav('publish.queue');
+  assert.deepEqual(BAR, ['today', 'team', 'video'], '«Команда» — 48% телефонных открытий, «Публикации» — 9: аудит 08.12.2026');
+  assert.ok(/data-i="today"[^>]*>Сегодня<\/a><a [^>]*data-i="team"[^>]*>Команда<\/a><a [^>]*data-i="video"[^>]*>Видео<\/a>/.test(bottomNav('today')), 'порядок панели: Сегодня, Команда, Видео');
+  assert.ok(bottomNav('today').includes('Публикации') && /<details>/.test(bottomNav('today')), '«Публикации» — в «Ещё»');
+  assert.ok(/<details class="cur"><summary data-i="more">Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Очередь<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
   assert.equal((bottomNav('today').match(/<a [^>]*class="cur"/g) || []).length, 1);
 });
 

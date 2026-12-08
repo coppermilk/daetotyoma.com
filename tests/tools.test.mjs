@@ -93,7 +93,7 @@ test('«Табель» → «Инструменты»: вкладка и стр�
     const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '');
     const html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes('инструменты</title>') || html.includes('· инструменты'));
+    assert.ok(html.includes('<title>Инструменты — админка daetotyoma.com</title>'));
     assert.ok(html.includes('Разработчик Astro') && html.includes('ждут ответа'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '')).text();
