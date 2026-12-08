@@ -20,7 +20,8 @@ import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage } from "./admin-usage.mjs";
 import { titleWordsIn } from "../../shared/tgtext.mjs";
-import { LINK_DOMAIN, SHORT_URL } from "../../shared/site.mjs";
+import { DUPLICATE_DAYS, OPTIONS_MAX, OPTIONS_MIN, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, QUESTION_LIMIT } from "../../shared/tgpoll.mjs";
+import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 import { COMPETITORS_URI, COMPETITORS_NOTE, competitorsMarkdown } from "./competitors.mjs";
@@ -172,8 +173,9 @@ async function transcriptOf(ctx, row) {
  *  повторять слова его названия. Ролик не нашёлся — текста нет тоже. Возвращает причину отказа или null. */
 async function withoutTranscript(ctx, id, line) {
   const drafts = await ctx.callGo("/api/tg-posts");
-  const title = [...(drafts.data?.drafts || []), ...(drafts.data?.decided || [])].find((d) => d.id === id)?.title; // ждущий пост (post_text) или вышедший (tgedit_edit)
-  if (!title) return null; // поста нет в списках — об этом скажет воркер
+  const draft = [...(drafts.data?.drafts || []), ...(drafts.data?.decided || [])].find((d) => d.id === id); // ждущий пост (post_text) или вышедший (tgedit_edit)
+  const title = draft?.title;
+  if (!title || draft.kind === "poll") return null; // поста нет в списках или это опрос — об этом скажет воркер
   const find = COMMANDS.find((c) => c.name === "video");
   const hit = [await find.run(ctx, { id }), await find.run(ctx, { id: title })].find((r) => r.ok && r.data?.id);
   if (hit && !hit.data.no_text) return null;
@@ -493,6 +495,17 @@ export const COMMANDS = [
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.draft.id}: текст принят, новый rev ${d.draft.rev}`,
+  },
+  {
+    name: "poll", title: "Опрос в канале", scope: "write",
+    description: `Поставить опрос в Telegram-канал на согласование (эпик №501): вопрос — одна строка до 255 знаков, options — 2–10 вариантов по 1–100 знаков без повторов (регистр не различаем), basis — основание от 20 знаков (какой пост канала или карточка конкурента взяты за образец, какую реакцию ждём, чем отличается от прошлых опросов); оно видно в post_drafts. Правила кодом: эмодзи в вопросе и вариантах — отказ (идут простым текстом, премиум-эмодзи в опросе не рисуются), викторина (quiz) и множественный выбор (multiple_choice) — отказ с причиной, опрос в канале анонимный; тот же вопрос за ${DUPLICATE_DAYS} дней — 409 с id прежнего опроса (duplicate_of), не больше ${POLLS_PER_DAY} опроса в сутки и ${POLLS_PER_WEEK} за семь дней — 429 (отклонённые не считаются). Ответ — опрос с id poll-<8 знаков> и rev: он встаёт в post_drafts (kind poll, question, options, plain) и ждёт «да» audience-head или Тёмы — post_approve с этим rev; согласованный, он выходит в /post-approvals.json как {id, kind: "poll", question, options, approved_at}, а юзербот minion2 публикует его один раз. Сам по себе poll в канал ничего не пишет. Ставит только audience-head или Тёма (общая модель прав на команды — отдельная задача); текст поставленного опроса не правится — отклони его и поставь новый. Итоги голосования видны в telegram у поста канала.`,
+    input: { type: "object", required: ["question", "options", "basis"], properties: { question: { type: "string", description: `Вопрос опроса: одна строка до ${QUESTION_LIMIT} знаков, без эмодзи` }, options: { type: "array", items: { type: "string" }, minItems: OPTIONS_MIN, maxItems: OPTIONS_MAX, description: `Варианты ответа: от ${OPTIONS_MIN} до ${OPTIONS_MAX}, каждый до ${OPTION_LIMIT} знаков, без повторов и эмодзи` }, basis: { type: "string", description: "Основание, от 20 знаков: образец (пост канала или карточка конкурента), что хотим узнать, чем отличается от прошлых опросов" }, quiz: { type: "boolean", description: "Всегда false: викторины в канале не ставим — true вернёт отказ" }, multiple_choice: { type: "boolean", description: "Всегда false: множественного выбора нет — true вернёт отказ" } } },
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return fail(NO_ROLE);
+      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: input.question == null ? "" : String(input.question), options: input.options, basis: input.basis == null ? "" : String(input.basis), quiz: input.quiz, multiple_choice: input.multiple_choice, ...actorBody(ctx) }) });
+      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.draft.id}: опрос «${d.draft.question}» (${d.draft.options.length} вар.) ждёт «да» — post_approve с rev ${d.draft.rev}`,
   },
   {
     name: "tgedit", title: "Правки канала", scope: "read",
