@@ -26,7 +26,7 @@ const block = (title, n, inner) => `<section class="card sr-block"><h2 class="fi
 const list = (items) => `<ul class="sr-list">${items.join("")}</ul>`;
 const failed = (what, error) => `<p class="muted">${esc(what)} не получены: ${esc(error)}</p>`;
 
-export function searchBody({ q, pages = [], no = 0, board = null, videos = null, links = null, team = null, host = "" }) {
+export function searchBody({ q, pages = [], no = 0, board = null, videos = null, links = null, team = null }) {
   const head = pageHead({ title: "Поиск", lead: "Задача по номеру, слова с доски, скетч по названию, короткая ссылка, роль или страница админки." });
   const form = `<form class="sr-form" role="search" method="get" action="/admin/search/"><label class="sr-only" for="sr-q">Что найти</label><input id="sr-q" type="search" name="q" value="${esc(q)}" maxlength="200" autofocus placeholder="№390, хогвартс, go/tg, аналитик, фиды"><button type="submit">Найти</button></form>`;
   if (!q) return `${head}${form}${empty("Введите запрос", "Примеры: «№390» — задача, «хогвартс» — скетч, «табель» — страница по прежнему названию, «@analyst» — задачи роли.")}`;
@@ -46,7 +46,7 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
   }
   if (links) {
     if (!links.ok) out.push(block("Короткие ссылки", null, failed("Ссылки", links.error)));
-    else if (links.rows.length) out.push(block("Короткие ссылки", links.rows.length, list(links.rows.slice(0, LIMIT).map((l) => `<li><a href="${esc(href("analytics.links"))}${encodeURIComponent(l.slug).replace(/%2F/g, "/")}"><b class="mono">${esc(host ? `${host}/${l.slug}` : l.slug)}</b></a> <span class="muted">${esc(l.note || l.url || "")}</span></li>`))));
+    else if (links.rows.length) out.push(block("Короткие ссылки", links.rows.length, list(links.rows.slice(0, LIMIT).map((l) => `<li><a href="${esc(href("analytics.links"))}${encodeURIComponent(l.slug).replace(/%2F/g, "/")}"><b class="mono">${esc(l.slug)}</b></a> <span class="muted">${esc(l.note || l.url || "")}</span></li>`))));
   }
   if (team) {
     if (!team.ok) out.push(block("Роли", null, failed("Роли", team.error)));
@@ -58,7 +58,7 @@ export function searchBody({ q, pages = [], no = 0, board = null, videos = null,
 }
 
 /** Страница поиска: команды запускаются параллельно, каждая — со своим исходом. */
-export async function searchPage({ q, ctx, run, host }) {
+export async function searchPage({ q, ctx, run }) {
   q = String(q || "").trim().slice(0, 200);
   if (!q) return page("Поиск", searchBody({ q }), { current: "search" });
   const f = fold(q);
@@ -69,7 +69,7 @@ export async function searchPage({ q, ctx, run, host }) {
     run("team", ctx, { days: 1 }),
   ]);
   return page(`Поиск: ${q}`, searchBody({
-    q, host, no: taskNumber(q), pages: findPages(q),
+    q, no: taskNumber(q), pages: findPages(q),
     board: b.ok ? { ok: true, notes: b.data.notes || [], found: b.data.found, refs: b.data.refs } : { ok: false, error: b.error },
     videos: v.ok ? { ok: true, rows: v.data.videos.filter((x) => fold(`${x.title} ${x.series || ""} ${(x.tags || []).join(" ")}`).includes(f)) } : v,
     links: l.ok ? { ok: true, rows: l.data.links || [] } : { ok: false, error: l.error },

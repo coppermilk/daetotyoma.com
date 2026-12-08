@@ -9,6 +9,7 @@
 // refresh-токен меняется при каждом обновлении; предыдущий, пришедший позже двух минут, гасит подключение целиком (утечка).
 // Подробно — docs/MCP.md («Доступ»), workers/go/README.md («OAuth для MCP»).
 
+import { grantsForRole } from "./grants.mjs";
 import { tokenHash, getRole } from "./team.mjs";
 import {
   SCOPE, AGENT_KINDS, CODE_TTL_MS, ACCESS_TTL_MS, REFRESH_TTL_MS, VERIFIER_RE, CHALLENGE_RE,
@@ -316,7 +317,7 @@ export async function whoisAccess(env, accessToken, resource, { now = Date.now()
   const grant = { id: g.id, client_name: g.client_name, redirect_host: g.redirect_host, expires_at: g.access_expires };
   if (g.principal === OWNER_ID) return { status: 200, body: { grant, owner: true } };
   const role = (await principalOk(env, g.principal)).role;
-  return { status: 200, body: { grant, role: { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: role.skills || [] } } };
+  return { status: 200, body: { grant, role: { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: role.skills || [], grants: await grantsForRole(env, role.id) } } };
 }
 
 /** Отзыв по токену (RFC 7009): access или refresh — гаснет всё подключение. Неизвестный токен — тоже «готово» (так велит RFC). */

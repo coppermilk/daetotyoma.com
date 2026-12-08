@@ -16,9 +16,13 @@ import { OAUTH_SCHEMA } from "./oauth.mjs";
 import { MCP_TASKS_SCHEMA } from "./tasks.mjs";
 import { MCP_CALLS_SCHEMA } from "./mcpcalls.mjs";
 import { NAMES_SCHEMA } from "./names.mjs";
+import { TG_POSTS_SCHEMA, TG_POSTS_EXTRA } from "./tgposts.mjs";
+import { TG_EDITS_SCHEMA } from "./tgedits.mjs";
 import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
 import { TOKENS_SCHEMA } from "./tokens.mjs";
+import { COMPETITORS_SCHEMA } from "./competitors.mjs";
+import { GRANTS_SCHEMA } from "./grants.mjs";
 
 export const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 
@@ -40,9 +44,13 @@ export const SCHEMA = [
   ...MCP_TASKS_SCHEMA,
   ...MCP_CALLS_SCHEMA,
   ...NAMES_SCHEMA,
+  ...TG_POSTS_SCHEMA,
+  ...TG_EDITS_SCHEMA,
   ...POST_REVIEW_SCHEMA,
   ...POST_LINKS_SCHEMA,
   ...TOKENS_SCHEMA,
+  ...COMPETITORS_SCHEMA,
+  ...GRANTS_SCHEMA,
 ];
 
 /** Колонки, появившиеся после первого выпуска таблицы: в старой базе их нет, migrate() добавляет. */
@@ -52,6 +60,7 @@ export const LATE_COLUMNS = {
   events: BEHAVIOR_EXTRA,
   board_notes: BOARD_EXTRA,
   team_roles: TEAM_EXTRA,
+  tg_posts: TG_POSTS_EXTRA,
 };
 
 /** Индексы на поздних колонках: создаются после ALTER, иначе на старой базе CREATE INDEX упал бы раньше, чем колонка появилась. */

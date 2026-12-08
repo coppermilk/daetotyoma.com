@@ -7,9 +7,10 @@
 
 import { estimateParts, cleanText, createNote } from "./board.mjs";
 // Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
-import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage } from "../../../shared/wake.mjs";
+import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage, mentionsOf } from "../../../shared/wake.mjs";
 import { isFull, mayTuneWake, TUNE_DENIED, bossProblem, headProblem, buildTree, defaultBoss, MODES, PHASES, kindFor, rankRoles, MOVED_RE, isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { teamTime } from "./timesheet.mjs";
+import { grantsForRole } from "./grants.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
 export const TEAM_SCHEMA = [
@@ -354,6 +355,25 @@ export function mayAssign(actor, target) {
   if (actor.kind === "lead") return target.kind === "worker" || (target.kind === "lead" && target.id !== actor.id); // руководитель → руководителю другого отдела: он сам раскладывает на своих
   return false;
 }
+/** Агент не зовёт роль, которой нет в работе (решение Тёмы 04.12.2026, №455: «агенты не могли тегать агентов, которые на паузе»).
+ *  Проверка на сервере: @<id> в тексте, тег для-<id> и исполнитель (assignee) — роль на паузе, «в плане» или расставшаяся (fired) даёт
+ *  отказ 422 с одной строкой «пиши её руководителю»; заметка целиком не записывается. Тёма и люди (почта) звать могут, как раньше.
+ *  Неизвестный id игнорируется (проверку «нет в команде» делают вызывающие). Возвращает текст отказа или null. */
+export async function unreachableProblem(env, actor, { text = "", tags = [], assignee = null } = {}) {
+  if (!actor || actor.kind === "owner" || actor.kind === "human" || actor.mode === "human") return null;
+  const ids = [...mentionsOf(text), ...(tags || []).map((t) => String(t).match(/^для-([a-z][a-z0-9_-]{1,31})$/)?.[1]), assignee ? String(assignee).toLowerCase() : null].filter(Boolean);
+  const want = [...new Set(ids)].filter((id) => id !== actor.id);
+  if (!want.length) return null;
+  const rows = (await env.DB.prepare(`SELECT id, kind, state, reports_to, mode FROM team_roles WHERE id IN (${want.map(() => "?").join(",")})`).bind(...want).all()).results;
+  for (const id of want) {
+    const r = rows.find((x) => x.id === id);
+    if (!r || r.kind === "owner" || r.kind === "human" || r.mode === "human" || !["paused", "planned", "fired"].includes(r.state)) continue;
+    const why = r.state === "paused" ? "на паузе" : r.state === "planned" ? "ещё в плане, не нанята" : "расстались с командой";
+    return `роль ${id} ${why} — пиши её руководителю ${r.reports_to || "strateg"}`;
+  }
+  return null;
+}
+
 /** Работник, у которого начальник не Тёма, задачу Тёме не ставит: просит руководителя заявкой, тот решает, ставить ли (слова Тёмы
  *  01.12.2026, №382: «нижнее звено лишается права писать напрямую, только через фильтр руководства»). Работник прямо под Тёмой,
  *  независимая проверка, руководители и ceo — как раньше. Возвращает текст отказа для 403 или null. */
@@ -618,7 +638,7 @@ export async function handleTeam(request, env, url, parts) {
   if (sub === "whois") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const role = body.token ? await whois(env, body.token) : null;
-    return role ? json({ role }) : json({ error: "unknown" }, 404);
+    return role ? json({ role: { ...role, grants: await grantsForRole(env, role.id) } }) : json({ error: "unknown" }, 404);
   }
   const id = String(sub).toLowerCase();
   if (!action) {

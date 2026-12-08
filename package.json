@@ -10,11 +10,12 @@
     "dev": "astro dev",
     "site": "node scripts/site-gen.mjs",
     "agents:gen": "node scripts/agents-gen.mjs",
+    "skills": "node scripts/skills-gen.mjs",
     "admin:assets": "node scripts/admin-assets.mjs",
     "admin:preview": "node scripts/admin-preview.mjs",
     "admin:shots": "node scripts/admin-shots.mjs",
     "wake:tokens": "node scripts/wake-tokens.mjs",
-    "prebuild": "node scripts/site-gen.mjs && node scripts/agents-gen.mjs && node scripts/admin-assets.mjs && node scripts/fetch-feeds.mjs",
+    "prebuild": "node scripts/site-gen.mjs && node scripts/agents-gen.mjs && node scripts/skills-gen.mjs && node scripts/admin-assets.mjs && node scripts/routine-assets.mjs && node scripts/fetch-feeds.mjs",
     "build": "astro build",
     "postbuild": "node scripts/truth-check.mjs && node scripts/charset-check.mjs",
     "truth": "node scripts/truth-check.mjs",
@@ -38,22 +39,22 @@
     "test": "node --experimental-strip-types --import ./tests/setup/d1-guard.mjs --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/sitemap": "^3.7.7",
     "@fontsource-variable/caveat": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource-variable/unbounded": "^5.3.0",
     "@fontsource/cormorant-sc": "^5.3.0",
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "2.4.0",
-    "astro": "^7.4.13",
-    "sharp": "^0.35.4",
+    "astro": "^7.4.14",
+    "sharp": "^0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "axe-core": "^4.14.1",
-    "html-validate": "^11.23.0",
-    "rolldown": "1.3.4",
+    "html-validate": "^11.25.0",
+    "rolldown": "1.4.0",
     "typescript": "^5.0.0"
   }
 }

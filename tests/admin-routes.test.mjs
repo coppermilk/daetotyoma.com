@@ -15,7 +15,7 @@ export async function withAdmin(fn, { kv = new Map() } = {}) {
   const real = globalThis.fetch, calls = [];
   globalThis.fetch = async (input, init = {}) => {
     const u = new URL(typeof input === 'string' ? input : input.url);
-    calls.push({ method: init.method || 'GET', path: u.pathname, query: u.searchParams });
+    calls.push({ method: init.method || 'GET', path: u.pathname, query: u.searchParams, body: typeof init.body === 'string' ? init.body : null });
     if (/^\/api\/board\/(task\/390|1255)$/.test(u.pathname)) return Response.json({ note: NOTE, replies: [], refs: {} });
     if (/^\/api\/board\/(task\/)?\d+$/.test(u.pathname)) return Response.json({ error: 'not found' }, { status: 404 });
     if (u.pathname === '/api/versions' && (init.method === 'PUT' || init.method === 'POST')) return Response.json({ ok: true, id: 1 }, { status: 201 });
@@ -49,7 +49,7 @@ test('не ломать: /admin/api/ — оглавление команд чт�
 
 test('не ломать: имена команд реестра, на которые ссылаются промпты ролей и страницы', () => {
   const names = new Set(COMMANDS.map((c) => c.name));
-  for (const n of ['start', 'memo', 'team', 'board', 'board_post', 'board_status', 'board_plan', 'board_vote', 'board_archive', 'ask', 'catchup', 'runs', 'overview', 'feeds', 'feeds_log', 'connections', 'growth', 'audience', 'videos', 'video', 'subtitles', 'site', 'traffic', 'links', 'link', 'links_stats', 'create_link', 'versions', 'version_report', 'usage', 'autopost_queue', 'post_drafts', 'post_approve', 'posts_feed', 'tgedit', 'site_pages', 'refresh']) assert.ok(names.has(n), `команда ${n}`);
+  for (const n of ['start', 'memo', 'team', 'board', 'board_post', 'board_status', 'board_plan', 'board_vote', 'board_archive', 'ask', 'catchup', 'runs', 'overview', 'feeds', 'feeds_log', 'connections', 'growth', 'audience', 'videos', 'video', 'subtitles', 'site', 'traffic', 'links', 'link', 'links_stats', 'create_link', 'versions', 'version_report', 'usage', 'autopost_queue', 'post_drafts', 'post_approve', 'post_text', 'post_archive', 'posts_feed', 'tgedit', 'site_pages', 'refresh']) assert.ok(names.has(n), `команда ${n}`);
 });
 
 test('не ломать: ссылки будильника /admin/dashboard/task/N и /admin/dashboard/N открывают тред, а не уводят на другой раздел', async () => {

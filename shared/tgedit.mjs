@@ -158,7 +158,7 @@ export const QUOTE_ID = /^\d+-v3$/;
 const QUOTE_WHY = /^В3 · ролик (\S+) · /;
 const QUOTE_TAIL = /^\n\n«([^«»\n]+)»\n(<tg-emoji emoji-id="\d{1,20}">[^<>]{1,16}<\/tg-emoji> [^\n<>]*\?[^\n<>]*)$/;
 const EMOJI_GLYPH = /\p{Extended_Pictographic}/u;
-const BUTTONS = /Посмотреть|сотрудничество/;
+const BUTTONS = /Посмотреть|сотрудничество|Смотреть видео|Смотреть:/;
 /** Сплошной текст для сверки «дословно»: пробелы и переносы — один пробел. */
 const flat = (s) => String(s).replace(/\s+/g, ' ').trim();
 

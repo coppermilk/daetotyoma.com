@@ -27,7 +27,7 @@ test('«Ждёт Тёму»: его задачи к действию — сро�
     task({ assignee: 'mail', status: 'done' }), // человек — не агент на приёмке
     task({ archived: true, level: 'urgent' }),
   ];
-  const w = waitingModel({ tasks, roles: ROLES, drafts: { drafts: [{}, {}] }, now: NOW });
+  const w = waitingModel({ tasks, roles: ROLES, drafts: { counts: { pending: 2 } }, now: NOW });
   assert.deepEqual(w.todo.map((c) => c.priority), [1, 2], 'срочная первой');
   assert.deepEqual([w.todo.length, w.snoozed.length, w.review.length, w.drafts, w.count], [2, 1, 1, 2, 5]);
   assert.deepEqual([w.minutes, w.unestimated, w.urgent, w.overdue], [5, 1, 1, 1]);

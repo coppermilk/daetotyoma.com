@@ -71,7 +71,7 @@ export function header(current = HOME) {
 export function bottomNav(current = HOME) {
   const { section, page } = sectionOf(current);
   const cur = ' class="cur" aria-current="page"';
-  const main = SECTIONS.filter((s) => BAR.includes(s.id)), rest = SECTIONS.filter((s) => !BAR.includes(s.id));
+  const main = BAR.map((id) => SECTIONS.find((s) => s.id === id)), rest = SECTIONS.filter((s) => !BAR.includes(s.id));
   const sheet = rest.map((s) => `<b class="h">${s.name}</b>${s.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page?.id ? cur : ""}>${p.name}</a>`).join("")}`).join("");
   return `<nav class="bar" aria-label="Разделы админки (телефон)">${main.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("")}<details${rest.includes(section) ? ' class="cur"' : ""}><summary data-i="more">Ещё</summary><div class="sheet">${sheet}<b class="h">Прочее</b><a href="/">на сайт ${ARROW}</a><form method="post" action="/admin/auth/logout"><button class="ghost" type="submit">выйти</button></form></div></details></nav>`;
 }

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 export const DATA = new URL('data/tg-emoji/core.json', root);
 export const DOC = new URL('docs/TG-EMOJI.md', root);
+export const GEN = new URL('shared/tg-emoji.gen.mjs', root);
 const START = '<!-- tg-emoji:start -->';
 const END = '<!-- tg-emoji:end -->';
 
@@ -35,6 +36,18 @@ export function renderBlock(core) {
   return out.join('\n');
 }
 
+/** shared/tg-emoji.gen.mjs: id набора для проверки текста поста (воркер go и Pages Functions не читают JSON напрямую). */
+export function renderGen(core) {
+  const ids = core.emoji.map((e) => e.id);
+  const down = core.emoji.filter((e) => e.intents.includes('pointing_down')).map((e) => e.id);
+  return `// Сгенерировано scripts/tg-emoji.mjs из data/tg-emoji/core.json (npm run emoji) — руками не править.\n`
+    + `export const TG_EMOJI_IDS = ${JSON.stringify(ids)};\n`
+    + `/** Эмодзи-«указатели вниз»: стрелку под названием ставит сайт, в строке автора они лишние. */\n`
+    + `export const TG_EMOJI_POINTING_DOWN = ${JSON.stringify(down)};\n`
+    + `/** Номер карточки набора → [id, глиф]: по нему токен {eN} в тексте автора собирается в тег <tg-emoji>. */\n`
+    + `export const TG_EMOJI_BY_N = ${JSON.stringify(Object.fromEntries(core.emoji.map((e) => [e.n, [e.id, e.fallback]])))};\n`;
+}
+
 export function renderDoc(doc, core) {
   const a = doc.indexOf(START), b = doc.indexOf(END);
   if (a < 0 || b < a) throw new Error('docs/TG-EMOJI.md: нет меток tg-emoji:start/end');
@@ -46,10 +59,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const doc = fs.readFileSync(DOC, 'utf8');
   const next = renderDoc(doc, core);
   if (process.argv.includes('--check')) {
+    if (fs.readFileSync(GEN, 'utf8') !== renderGen(core)) { console.error('shared/tg-emoji.gen.mjs отстал от data/tg-emoji/core.json: npm run emoji'); process.exit(1); }
     if (next !== doc) { console.error('docs/TG-EMOJI.md отстал от data/tg-emoji/core.json: npm run emoji'); process.exit(1); }
     console.log('docs/TG-EMOJI.md совпадает с данными');
   } else {
     fs.writeFileSync(DOC, next);
+    fs.writeFileSync(GEN, renderGen(core));
     console.log(`docs/TG-EMOJI.md: ${core.emoji.length} карточек, ${intentIndex(core).size} намерений`);
   }
 }

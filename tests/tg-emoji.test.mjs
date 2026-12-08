@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { RESOURCES } from '../functions/_lib/commands.mjs';
-import { intentIndex, renderDoc } from '../scripts/tg-emoji.mjs';
+import { intentIndex, renderDoc, renderGen, GEN } from '../scripts/tg-emoji.mjs';
 
 const root = new URL('../', import.meta.url);
 const core = JSON.parse(fs.readFileSync(new URL('data/tg-emoji/core.json', root), 'utf8'));
@@ -53,4 +53,8 @@ test('№5 и №44 — дословно с файлом Тёмы (тред #777
   assert.ok(fortyFour.includes('- **Когда ставить:** Трогательная грусть, «я плачу, но улыбаюсь», безответная любовь, мольба.'));
   assert.ok(fortyFour.includes('- **Не ставить:** Шутки без драматизма; серьёзное горе.'));
   assert.ok(fortyFour.includes('- **Пример:** Он не ответил на моё сообщение {e}'));
+});
+
+test('shared/tg-emoji.gen.mjs — зеркало core.json (npm run emoji)', () => {
+  assert.equal(fs.readFileSync(GEN, 'utf8'), renderGen(core));
 });

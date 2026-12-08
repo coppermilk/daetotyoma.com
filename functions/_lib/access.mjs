@@ -10,6 +10,7 @@ import { COMMANDS } from "./commands.mjs";
 import { OWNER, rightOf } from "./mcp-tokens.mjs";
 import { RIGHTS, hired, isFull } from "../../shared/org.mjs";
 import { ACCESS_KINDS, KIND_WORDS, cleanRules, allows, kindAllows, isException, applyChanges, needReason, appendLog } from "../../shared/access.mjs";
+import { decide, ACTIONS } from "../../shared/grants.mjs";
 import { esc, href } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
 import { look, av, chip } from "./tchip.mjs";
@@ -20,7 +21,12 @@ const BY_NAME = new Map(COMMANDS.map((c) => [c.name, c]));
 /** Право по реестру и по входу, без правок Тёмы: чтение — все; запись — право write; scope admin — только владелец через OAuth. */
 export const byScope = (c, who) => c.scope === "read" || (who?.right === "write" && c.scope === "write") || ((who?.admin === true || isFull(who)) && who.right === "write" && c.scope === "admin");
 /** Что видит вызывающий: право по реестру и правки Тёмы для его роли (who.access; владельца правки не касаются). */
-export const visible = (who) => COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c)));
+const ADMIN_COMMANDS = COMMANDS.filter((c) => c.scope === "admin").map((c) => c.name);
+/** Разрешение, выданное Тёмой сверх прав по умолчанию (эпик №496, shared/grants.mjs): команда реестра с действием того же имени.
+ *  Запретное, пауза и явный запрет Тёмы для этой роли сильнее выданного; область проверяет точка исполнения в воркере go. */
+export const grantedCommand = (who, c) => !!ACTIONS[c.name] && (who?.grants || []).some((g) => g.action === c.name)
+  && decide({ role: who, action: c.name, scope: "all", grants: who.grants, rules: who.access, adminCommands: ADMIN_COMMANDS }).ok;
+export const visible = (who) => COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c) || grantedCommand(who, c)));
 
 /** Кто за ролью штата для сервера MCP — как его собирает вход (mcp-tokens.mjs): владелец — с флагом admin, роль — с правом rightOf. */
 export const whoOfRole = (role, rules = null) => (role?.kind === "owner" ? { ...OWNER, admin: true } : { id: role.id, name: role.name, kind: role.kind, state: role.state, right: rightOf(role), access: rules });

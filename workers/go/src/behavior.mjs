@@ -9,6 +9,7 @@ import { SITE_URL, LINK_DOMAIN } from "../../../shared/site.mjs";
 import { overRate } from "./rate.mjs";
 import { eventDaysSince } from "./retention.mjs";
 import { hostingNet } from "./hosting.mjs";
+import { postPlacement } from "./postlinks.mjs";
 
 export const BEHAVIOR_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, visitor TEXT, host TEXT, path TEXT, type TEXT NOT NULL, target TEXT, url TEXT, value INTEGER, ref TEXT, country TEXT, device TEXT, os TEXT, browser TEXT, session TEXT, campaign TEXT, app TEXT, city TEXT, region TEXT, tz TEXT, lang TEXT, screen TEXT)",
@@ -105,9 +106,10 @@ async function recordEvents(txt, request, env, helpers, ua) {
   const ts = new Date().toISOString(), refHost = refHostOf(body.r);
   const device = helpers.deviceOf(ua), os = helpers.osOf(ua), browser = helpers.browserOf(ua);
   // метка источника визита — из хвоста адреса посадочной страницы (?s=…, utm_…), как у переходов по ссылкам
-  let campaign = null;
-  try { campaign = helpers.campaignOf(new URL(`https://x${path}${String(body.q || "").startsWith("?") ? String(body.q).slice(0, 200) : ""}`)); } catch { campaign = null; }
-  const app = helpers.sourceApp(ua, refHost || "");
+  let tag = null;
+  try { tag = helpers.campaignOf(new URL(`https://x${path}${String(body.q || "").startsWith("?") ? String(body.q).slice(0, 200) : ""}`)); } catch { tag = null; }
+  // Telegram не отдаёт referrer: заход на страницу с меткой tg-… (?s=tg-post, tg-pin, tg-desc) без источника — это Telegram, как у перехода по короткой ссылке
+  const { app, campaign } = postPlacement({ app: helpers.sourceApp(ua, refHost || ""), campaign: tag }, false);
   const lang = (request.headers.get("accept-language") || "").split(",")[0]?.split(";")[0]?.trim().slice(0, 12) || null;
   // сеть дата-центра (тот же список, что у переходов) — робот: страница открыта сканером или предпросмотром, а не человеком
   const bot = hostingNet(cf.asn, cf.asOrganization) ? 1 : 0;

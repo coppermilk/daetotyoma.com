@@ -3,14 +3,17 @@
  * Свой видеофайл (шоурил на «Актёрстве») в таком же кадре, как Player: 16:9 до 980px или 9:16 до 325px, фон --ink,
  * стандартные элементы управления браузера, без автозапуска. Файл лежит в public/video/ и отдаётся с нашего домена
  * (CSP default-src 'self'). preload="metadata": до нажатия качается только заголовок файла, постер — отдельная картинка.
- * Субтитры: положить VTT рядом и передать captions="/video/showreel.vtt".
+ * start={7} — начинать с седьмой секунды (медиа-фрагмент #t=7). Субтитры: положить VTT рядом и передать captions="/video/showreel.vtt".
  */
-interface Props { src: string; poster?: string; title: string; ratio?: '16/9' | '9/16'; width?: number; class?: string; captions?: string }
-const { src, poster, title, ratio = '16/9', width = ratio === '16/9' ? 980 : 325, class: className, captions } = Astro.props;
+interface Props { src: string; poster?: string; title: string; ratio?: '16/9' | '9/16'; width?: number; class?: string; captions?: string; start?: number }
+const { src, poster, title, ratio = '16/9', width = ratio === '16/9' ? 980 : 325, class: className, captions, start } = Astro.props;
+// start — секунда, с которой начинать воспроизведение (медиа-фрагмент #t=): постер остаётся до нажатия, play стартует с этой секунды;
+// клипу короче start передавать нельзя — вызывающий страницу сам не ставит start таким роликам.
+const source = start ? `${src}#t=${start}` : src;
 ---
 <div class:list={['video', className]} style={`--w: ${width}px; --ratio: ${ratio}`}>
   <video controls playsinline preload="metadata" poster={poster} aria-label={title}>
-    <source src={src} type="video/mp4" />
+    <source src={source} type="video/mp4" />
     {captions && <track kind="captions" src={captions} srclang="ru" label="Русский" />}
     <a href={src}>Скачать видео: {title}</a>
   </video>

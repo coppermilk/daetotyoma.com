@@ -25,7 +25,12 @@
   "team_briefs": ["id", "role", "text", "by", "at"],
  "mcp_calls": ["day", "tool", "actor", "n", "errors", "last_at"],
  "agent_tokens": ["session_id", "actor", "day", "started_at", "last_at", "effort", "turns", "ctx_max", "models"],
+ "role_grants": ["id", "role_id", "action", "scope", "granted_at", "granted_by", "expires_at", "note", "revoked_at"],
+ "grant_log": ["id", "ts", "by", "role_id", "action", "scope", "op", "reason"],
  "post_reviews": ["id", "title", "text", "verdict", "reason", "by", "at"],
  "post_links": ["slug", "post", "seen_at"],
- "link_check": ["id", "at", "result"]
+ "link_check": ["id", "at", "result"],
+ "competitors": ["id", "name", "tiktok", "telegram", "site", "strengths", "borrow", "example_url", "example_opened", "author", "author_name", "created_at", "updated_at"],
+ "tg_posts": ["id", "title", "text", "links", "cover", "picks", "status", "reason", "by", "created_at", "decided_at", "published_at", "channel_posts", "stuck_at"],
+ "tg_edits": ["id", "draft_id", "post", "old", "new", "basis", "by", "created_at"]
 }

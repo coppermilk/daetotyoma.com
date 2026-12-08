@@ -18,7 +18,7 @@
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из фидов social.daetotyoma.com.
 
 import { syncTraffic, readTraffic } from "./traffic.mjs";
-import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
+import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS, isGoAddress } from "../../../shared/site.mjs";
 import { networkName } from "../../../shared/networks.mjs";
 import { NAME_RE } from "../../../shared/linknames.mjs";
 import { NETWORKS } from "../../../shared/metrics.mjs";
@@ -30,7 +30,11 @@ import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions, handleUpstream } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
+import { handleTgPosts, tgPostsTick } from "./tgposts.mjs";
+import { handleTgEdits } from "./tgedits.mjs";
+import { handleCompetitors } from "./competitors.mjs";
 import { handlePostReviews } from "./postreview.mjs";
+import { handleGrants } from "./grants.mjs";
 import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
@@ -38,6 +42,7 @@ import { handleMcpCalls } from "./mcpcalls.mjs";
 import { handleTokens } from "./tokens.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { handleLimit } from "./limit.mjs";
+import { refreshGateway } from "./gateway.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
 import { checkConnections } from "./connections.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -69,14 +74,28 @@ export const ROOT_RESERVED = new Set(["admin", "api", "mcp", "dashboard", "board
 /** Слово, которое может быть корнем поддомена: имя-слово, не go, не поддомен другого сервиса и не служебное. */
 const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !PASS_HOSTS.has(w) && !ROOT_RESERVED.has(w);
 const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(slug)) || Boolean(source && source.startsWith("url:")));
-/** name — читаемое имя ролика (shared/linknames.mjs): tiktok.daetotyoma.com/chernyy-pidzhak вместо хешевого кода. */
-export const publicUrl = (env, slug, origin, source = null, name = null) => {
+/** Адрес страницы нашего сайта, если ссылка ведёт на неё: daetotyoma.com/collabs/. Иначе null. */
+const sitePage = (target) => {
+  try {
+    const u = new URL(target);
+    return u.hostname === LINK_DOMAIN || u.hostname === `www.${LINK_DOMAIN}` ? `${SITE_URL}${u.pathname}${u.search}` : null;
+  } catch { return null; }
+};
+/** Слово бренда из имени «бренд-код»: at-pinterest → pinterest (поиск идёт по коду, слово — подсказка). */
+const brandWord = (brand) => (WORD_RE.test(brand) ? brand : brand.split("-").filter((w) => WORD_RE.test(w)).pop() || null);
+/**
+ * Адрес ссылки для людей (правило Тёмы 08.12.2026: первое слово адреса — место, куда ведёт ссылка; служебный хост go. не показываем):
+ * ролик — сеть и читаемое имя (name) или код, профиль и чужой адрес — слово бренда, ссылка на страницу сайта — прямой адрес страницы.
+ * Остальным (своё имя на чужой адрес без бренда) публичного адреса нет — null; ссылка при этом работает на старом адресе.
+ */
+export const publicUrl = (env, slug, source = null, name = null, target = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${LINK_DOMAIN}/${name || v[2]}`;
   if (isRootName(env, slug, source)) return `https://${slug}.${LINK_DOMAIN}/`; // профиль или своя страница: слово и есть адрес
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
-  if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${LINK_DOMAIN}/${f[2]}`;
-  return `${origin}/${slug}`;
+  const brand = f && brandWord(f[1]);
+  if (brand && rootWord(env, brand)) return `https://${brand}.${LINK_DOMAIN}/${f[2]}`;
+  return sitePage(target);
 };
 // сети роликов (shared/metrics.mjs, kind video): поддомен перед читаемым именем ролика
 const VIDEO_NETS = new Set(Object.entries(NETWORKS).filter(([, n]) => n.kind === "video").map(([id]) => id));
@@ -217,7 +236,7 @@ export async function logClick(env, request, slug) {
   const visitor = bot ? null : await visitorOf(env, request, ua);
   // Telegram источник не отдаёт: переход без источника по ссылке из поста канала (не профиль — профили стоят и в шапках сетей) — telegram
   const seen = { app: sourceApp(ua, refHost), campaign: campaignOf(url) || placementOf(env, refUrl) };
-  const { app, campaign } = postPlacement(seen, seen.app === "direct" && !seen.campaign && !profileUrl(slug) && (await inPost(env, slug)));
+  const { app, campaign } = postPlacement(seen, seen.app === "direct" && !seen.campaign && !profileUrl(slug) && (await inPost(env, slug).catch((err) => { console.error(`go: чтение post_links для ${slug}: ${err?.message || err}`); return false; })));
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
     .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, app, device, os, lang, bot,
       visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaign, langs)
@@ -332,6 +351,7 @@ async function createLink(env, input) {
   try {
     const raw = String(input.url || "").trim();
     if (!/^https?:\/\//i.test(raw)) throw new Error("protocol");
+    if (isGoAddress(raw)) return { error: "Адрес на служебном хосте go. не заводим: короткая ссылка не начинается с go. — укажите адрес, куда она ведёт (ролик, страница, профиль), а не адрес сокращателя" };
     t = parseTarget(await expandShort(raw));
   } catch {
     return { error: "Нужен адрес вида https://…" };
@@ -727,11 +747,11 @@ async function api(request, env, url, ctx = null) {
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
   // ролики (читаемым именем, если оно есть), чужие адреса и имена-слова — на поддомене, остальные свои имена — go.daetotyoma.com/<имя>
   let names = null; // выданные имена роликов: читаются один раз на запрос
-  const short = async (s, source = null) => {
-    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, url.origin, source);
+  const short = async (s, source = null, target = null) => {
+    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, source, null, target);
     names ??= await namesNow(env);
     if (!names.has(source) && request.method === "POST") names = await namesNow(env, true); // новый ролик из create_link: имя сразу
-    return publicUrl(env, s, url.origin, source, names.get(source) || null);
+    return publicUrl(env, s, source, names.get(source) || null, target);
   };
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -758,7 +778,7 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
     const sources = new Map((await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]));
-    st.top_links = await Promise.all(st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null) }))); // публичный вид имени для админки
+    st.top_links = await Promise.all(st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null, l.url) }))); // публичный вид имени для админки
     return json({ ...st, ...saltWarning(env) });
   }
   if (parts[1] === "import" && parts.length === 2) {
@@ -800,8 +820,16 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "upstream" && parts.length === 2) return handleUpstream(request, env, url);
   // Входящие с машин: GET /api/inbox (виды и последнее), GET /api/inbox/<вид> (история), PUT /api/inbox/<project>/<вид> (сообщение) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
+  // Автопост канала (№421): GET /api/tg-posts (посты со статусом; ?feed=1 — согласованные), POST /api/tg-posts (решение) — tgposts.mjs
+  if (parts[1] === "tg-posts" && parts.length === 2) return handleTgPosts(request, env, url);
+  // Правки своих вышедших анонсов (№499): GET /api/tg-edits (пакеты для /tgedit.json и журнал), POST /api/tg-edits (правка) — tgedits.mjs
+  if (parts[1] === "tg-edits" && parts.length === 2) return handleTgEdits(request, env);
+  // Карточки конкурентов (№437): GET /api/competitors (список), GET /api/competitors/<id>, POST|PUT /api/competitors (добавить или дополнить) — competitors.mjs
+  if (parts[1] === "competitors") return handleCompetitors(request, env, url, parts);
   // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
   if (parts[1] === "post-reviews" && parts.length === 2) return handlePostReviews(request, env);
+  // Разрешения ролей (эпик №496): GET /api/grants?role=, POST { op: grant|revoke } — только запись страницы «Доступы» под паролем Тёмы, grants.mjs
+  if (parts[1] === "grants" && parts.length === 2) return handleGrants(request, env, url);
   // Команда: GET /api/team (роли с числами), POST /api/team (нанять), POST /api/team/whois, PATCH /api/team/<id>, POST /api/team/<id>/<pause|resume|fire|confirm|rotate> — team.mjs
   if (parts[1] === "team") return handleTeam(request, env, url, parts);
   // Вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт под паролем) — oauth.mjs
@@ -822,24 +850,24 @@ async function api(request, env, url, ctx = null) {
     if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
     const r = await createLink(env, body);
     if (r.error) return json({ error: r.error }, 400);
-    return json({ short: await short(r.slug, r.source), ...r }, r.existing || r.updated ? 200 : 201);
+    return json({ short: await short(r.slug, r.source, r.url), ...r }, r.existing || r.updated ? 200 : 201);
   }
   if (request.method === "GET" && !slug && url.searchParams.get("url")) {
     try {
       const { source, link } = await findLink(env, url.searchParams.get("url"));
-      return link ? json({ short: await short(link.slug, link.source), ...link, existing: true }) : json({ error: "not found", source }, 404);
+      return link ? json({ short: await short(link.slug, link.source, link.url), ...link, existing: true }) : json({ error: "not found", source }, 404);
     } catch { return json({ error: "Нужен адрес вида https://…" }, 400); }
   }
   if (request.method === "GET" && !slug) {
     names = await namesNow(env);
-    const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source), ...r })));
+    const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source, r.url), ...r })));
     // names — все выданные имена (source → имя): по ним сборка пишет ссылки в посты канала, сама имён не считает
     return json({ generated_at: new Date().toISOString(), links, names: Object.fromEntries(names), check: await lastCheck(env) });
   }
   if (request.method === "GET" && slug) {
     // имени нет — возможно, это адрес из поста без домена: youtube/ajjd → youtube-ajjd, tiktok/chernyy-pidzhak → хешевая ссылка ролика
     const known = (await linkSummary(env, slug)) || (await linkSummary(env, (await resolveSlug(env, "", `/${slug}`, false)) || ""));
-    return known ? json({ short: await short(known.slug, known.source), ...known }) : json({ error: "not found" }, 404);
+    return known ? json({ short: await short(known.slug, known.source, known.url), ...known }) : json({ error: "not found" }, 404);
   }
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
@@ -863,13 +891,16 @@ async function exportCsv(env, slug) {
   return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug.replace(/[^a-z0-9/-]/g, "") : ""}.csv"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 
+/** Слово поддомена коротких ссылок: tiktok у tiktok.daetotyoma.com; "" — домен не наш или без поддомена. Одно правило на редирект и на адреса постов. */
+export const hostWord = (host) => (host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "");
+
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
   // Корень поддомена с именем профиля (tiktok.daetotyoma.com/) ведёт на сам профиль, корень остальных — на сайт.
   const host = url.hostname.toLowerCase();
-  const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
+  const word = hostWord(host);
   // Wildcard-маршрут *.daetotyoma.com/* ловит ВСЕ поддомены зоны, в том числе явные: сайт (link., www.) и воркер фидов (social.).
   // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
   // другого сервиса — сразу в SERVICE_SUBDOMAINS (shared/site.mjs), иначе вместо него отвечает сокращатель (так 20.11.2026 пропал
@@ -943,7 +974,7 @@ async function addressSlug(env, raw) {
   let u;
   try { u = new URL(/^https?:\/\//i.test(String(raw)) ? raw : `https://${raw}`); } catch { return undefined; }
   const host = u.hostname.toLowerCase();
-  const word = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
+  const word = hostWord(host);
   if (!word || PASS_HOSTS.has(word)) return undefined;
   return resolveSlug(env, word, u.pathname.replace(/\/+$/, "") || "/", false);
 }
@@ -1006,8 +1037,12 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       await ensureSchema(env);
+      // раз в час (первый запуск часа): расход Cloudflare AI Gateway за месяц для стопа запусков (gateway.mjs, №454); до обхода — он читает стоп
+      if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 15) await refreshGateway(env).catch(logError("крон: расход шлюза"));
       // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
       await sweep(env).catch(logError("крон: будильник"));
+      // каждый обход: фид готовых постов сайта → новый пост ждёт «да»; согласованные сверяются с каналом (tgposts.mjs)
+      await tgPostsTick(env);
       const at = new Date(event.scheduledTime ?? Date.now());
       // раз в час (первый запуск часа): посты канала с 0 реакций через 24 ч → заметка для-audience-head (tgreact.mjs)
       if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);

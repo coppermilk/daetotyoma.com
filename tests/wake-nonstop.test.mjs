@@ -3,7 +3,7 @@
 // WAKE_NONSTOP — только вместе со стопом по лимиту (№345, LIMIT_STOP.ready). Без сети и базы. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workable, waitingOnOthers, queueEvent, nonstop, LIMIT_STOP, dispatch, sweep, memoryStore, wakeAfterRun, POLICY } from '../workers/go/src/wake.mjs';
+import { workable, waitingOnOthers, waitingOnSubtasks, queueEvent, nonstop, LIMIT_STOP, dispatch, sweep, memoryStore, wakeAfterRun, POLICY } from '../workers/go/src/wake.mjs';
 import { ROUTINES, TOKENS_VAR, wakeText } from '../shared/wake.mjs';
 
 const TOK = 'sk-ant-oat01-' + 'n'.repeat(24);
@@ -38,17 +38,33 @@ test('workable: open и doing, начало не позже сегодня; бу
   assert.deepEqual(queueEvent('dev', tasks, TODAY, true), { role: 'dev', event: 'queue', note: 9, no: 357, from: null, urgent: true, afterRun: true });
 });
 
+test('№446: задача в doing с открытой подзадачей у другой роли сигналом queue не будит; срок родителя, закрытая подзадача, своя роль и Тёма — как прежде', () => {
+  const parent = (o) => T({ id: 1, task_no: 10, status: 'doing', due: '2026-12-05', ...o });
+  const child = (o) => T({ id: 2, task_no: 11, parent_no: 10, assignee: 'ceo', role: 'lead-site', status: 'open', ...o });
+  const ids = (tasks) => workable('dev', tasks, TODAY).map((t) => t.id);
+  assert.deepEqual(ids([parent(), child()]), [], 'ждёт подзадачу чужой роли (open)');
+  assert.deepEqual(ids([parent(), child({ status: 'doing' })]), [], 'подзадача в работе — тоже ждёт');
+  assert.deepEqual(ids([parent({ due: TODAY }), child()]), [1], 'срок родителя наступил — снова делаемая');
+  assert.deepEqual(ids([parent(), child({ status: 'done' })]), [1], 'подзадача сдана — родитель делаемый');
+  assert.ok(ids([parent(), child({ assignee: 'dev' })]).includes(1), 'подзадача у той же роли — как сейчас');
+  assert.deepEqual(ids([parent(), child({ assignee: 'admin' })]), [1], 'подзадача у Тёмы — как сейчас (ждёт Тёму решает тред)');
+  assert.deepEqual(ids([parent({ status: 'open' }), child()]), [1], 'родитель ещё не в работе — делаемый');
+  assert.deepEqual([...waitingOnSubtasks([parent(), child()], TODAY)], [1]);
+  assert.deepEqual(queueEvent('dev', [parent(), child()], TODAY), null, 'очередь пуста — события queue нет');
+});
+
 test('после памятки: роль «на связи» и пауза не мешают — будится сразу, один запуск; без делаемой задачи — нет', async () => {
   const roles = new Map([['dev', R('dev', 'worker', { last_seen_at: new Date(NOW - 10_000).toISOString() })]]);
-  const store = memoryStore(); store.rows.push({ role: 'dev', event: 'task_assigned', note_id: 1, at: NOW - 3 * 60_000, state: 'sent' });
+  // прошлый запуск был два часа назад и оставил действие на доске: queue (№509) его не гасит
+  const store = memoryStore(); store.rows.push({ role: 'dev', event: 'task_assigned', note_id: 1, at: NOW - 120 * 60_000, state: 'sent' }); store.actions.push({ role: 'dev', at: NOW - 100 * 60_000 });
   const f = fakeFetch();
   const e = queueEvent('dev', [T({})], TODAY, true);
   const [r1] = await dispatch(env(), [e], { store, fetchFn: f, byId: roles, now: NOW });
   assert.equal(r1.state, 'sent');
   assert.match(JSON.parse(f.calls[0].init.body).text, /в твоей очереди есть задача в работу — продолжай с неё \(запуск без простоя\) · №357/);
-  // вторая памятка через 30 с (двойная запись) — второго запуска нет (№148: одна роль — один запуск)
+  // вторая памятка через 30 с (двойная запись) — второго запуска нет (№148: одна роль — один запуск; №509: queue не чаще раза в час)
   const [r2] = await dispatch(env(), [e], { store, fetchFn: f, byId: roles, now: NOW + 30_000 });
-  assert.equal(r2.state, 'deferred');
+  assert.equal(r2.state, 'skipped');
   assert.equal(f.calls.length, 1);
   // без отметки afterRun то же событие в паузе и «на связи» откладывается, как раньше
   const [r3] = await dispatch(env(), [{ ...e, afterRun: undefined }], { store: memoryStore(), fetchFn: fakeFetch(), byId: roles, now: NOW });
@@ -73,17 +89,17 @@ test('обход: роль взяла прошлый сигнал и закон�
   const go = async (seenAgo, lastAgo) => {
     const roles = [R('dev', 'worker', { last_seen_at: seenAgo == null ? null : new Date(NOW - seenAgo).toISOString() })];
     const store = memoryStore();
-    if (lastAgo != null) store.rows.push({ role: 'dev', event: 'task_assigned', note_id: 1, at: NOW - lastAgo, state: 'sent' });
+    if (lastAgo != null) { store.rows.push({ role: 'dev', event: 'task_assigned', note_id: 1, at: NOW - lastAgo, state: 'sent' }); store.actions.push({ role: 'dev', at: NOW - lastAgo + 60_000 }); }
     const f = fakeFetch();
     const res = await sweep(env(), { store, fetchFn: f, now: NOW, roles, tasks });
     return res.map((r) => `${r.role}:${r.state}`).join(',') + (f.calls.length ? ' ' + JSON.parse(f.calls[0].init.body).text.split('\n')[1] : '');
   };
-  assert.match(await go(15 * 60_000, 40 * 60_000), /^dev:sent • в твоей очереди есть задача в работу .* · №357/);
-  assert.equal(await go(60_000, 40 * 60_000), '', 'ходил минуту назад — запуск ещё идёт');
-  assert.equal(await go(50 * 60_000, 40 * 60_000), '', 'сигнал не взят — сломанную рутину не долбим');
+  assert.match(await go(15 * 60_000, 90 * 60_000), /^dev:sent • в твоей очереди есть задача в работу .* · №357/);
+  assert.equal(await go(60_000, 90 * 60_000), '', 'ходил минуту назад — запуск ещё идёт');
+  assert.equal(await go(100 * 60_000, 90 * 60_000), '', 'сигнал не взят — сломанную рутину не долбим');
   assert.equal(await go(15 * 60_000, null), '', 'ни разу не будили — страховка расписанием, не обходом');
   // задачи с будущим началом не будят
-  const store = memoryStore(); store.rows.push({ role: 'dev', event: 'task_assigned', note_id: 1, at: NOW - 40 * 60_000, state: 'sent' });
+  const store = memoryStore(); store.rows.push({ role: 'dev', event: 'task_assigned', note_id: 1, at: NOW - 90 * 60_000, state: 'sent' });
   const roles = [R('dev', 'worker', { last_seen_at: new Date(NOW - 15 * 60_000).toISOString() })];
   assert.deepEqual(await sweep(env(), { store, fetchFn: fakeFetch(), now: NOW, roles, tasks: [T({ start: '2026-12-04' })] }), []);
 });
@@ -91,7 +107,7 @@ test('обход: роль взяла прошлый сигнал и закон�
 test('WAKE_NONSTOP: без стопа по лимиту (№345) ничего не меняет; со стопом — тихие часы и потолки для агентов сняты, Тёму не будят', async () => {
   const night = Date.parse('2026-12-01T23:30:00Z'); // 00:30 по Вене
   const roles = new Map([['dev', R('dev', 'worker')], ['admin', R('admin', 'owner')]]);
-  const ev = { role: 'dev', event: 'queue', note: 1, from: null, urgent: false };
+  const ev = { role: 'dev', event: 'reply', note: 1, from: null, urgent: false }; // не queue: тот гасится раньше потолков (№509)
   const quiet = env({ WAKE_QUIET: '23-7', WAKE_NONSTOP: 'on' });
   const full = () => { const s = memoryStore(); for (let i = 0; i < POLICY.perRoleHour; i++) s.rows.push({ role: 'dev', event: 'reply', note_id: i, at: NOW - 59 * 60_000 + i, state: 'sent' }); return s; };
   assert.equal(LIMIT_STOP.ready, true, 'стоп по лимиту в коде есть (№345, limit.mjs)');

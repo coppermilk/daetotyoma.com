@@ -98,10 +98,12 @@ export const roleNumbers = (r, days) => {
 // catchup в шаблоне больше нет.
 export const PROMPT_VERSION = 5;
 
-/** Строка для скрипта настройки окружения рутины site:<id> — одна на все роли: регистрирует сервер сайта в Claude Code
- *  (scripts/routine-setup.mjs; docs/MCP.md, «Рутины ролей»). Скрипт стартует в папке над репозиторием; нет репозитория или
- *  сбой — сессия всё равно стартует, роль пойдёт curl'ом. */
-export const ROUTINE_SETUP_LINE = "if [ -f daetotyoma.com/scripts/routine-setup.mjs ]; then node daetotyoma.com/scripts/routine-setup.mjs || true; fi";
+/** Строка для скрипта настройки окружения рутины site:<id> — одна на все роли: скачивает с сайта сборку scripts/routine-setup.mjs
+ *  (/routine-setup.mjs, её делает scripts/routine-assets.mjs при сборке) и запускает: сервер сайта в Claude Code на уровне
+ *  пользователя, разрешение его инструментов и хук токенов (docs/MCP.md, «Рутины ролей»). Клон репозитория не нужен: у рутин
+ *  (не кодинг-сессий) его нет, и прежняя строка с файлом из репозитория молча ничего не делала. Что настраивается, меняется
+ *  в репозитории, без правки окружений. Сайт недоступен или сбой — сессия всё равно стартует, роль пойдёт curl'ом. */
+export const ROUTINE_SETUP_LINE = `curl -fsS ${SITE_URL}/routine-setup.mjs | node --input-type=module || true`;
 
 /** Чем пришла роль, по User-Agent запроса: mcp — родной клиент Claude Code (сервер подключён к сессии), curl — curl'ом, иначе other. */
 export const transportOf = (ua) => (/^claude-code\//i.test(String(ua ?? "")) ? "mcp" : /^curl\//i.test(String(ua ?? "")) ? "curl" : "other");

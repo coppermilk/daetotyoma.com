@@ -7,7 +7,7 @@
 /** Текстовые расширения → тип без параметров. У каждого — блок «/*.<ext>» в public/_headers с «Content-Type: <тип>; charset=utf-8». */
 export const TEXT_TYPES = {
   json: 'application/json', webmanifest: 'application/manifest+json', xml: 'application/xml', svg: 'image/svg+xml',
-  js: 'text/javascript', css: 'text/css', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown', vtt: 'text/vtt', srt: 'text/plain',
+  js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown', vtt: 'text/vtt', srt: 'text/plain',
 };
 /** HTML правилом по расширению не накрыть (страницы живут по адресам «/папка/»); Pages отдаёт его как text/html; charset=utf-8 сам. */
 export const HTML_TYPE = 'text/html; charset=utf-8';

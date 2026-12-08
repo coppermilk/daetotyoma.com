@@ -12,7 +12,7 @@
 .limit-window{min-width:0;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel)}
 .limit-window h2{margin-top:0}
 .limit-window>label{display:block;margin-top:var(--s2)}
-.limit-used{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
+.limit-used,.limit-cap{display:block;width:100%;max-width:9rem;margin-top:var(--s1)}
 .limit-track{position:relative;height:var(--tap);display:flex;align-items:center}
 .limit-progress{position:absolute;left:9px;width:calc(100% - 18px);height:6px;appearance:none;border:0;border-radius:99px;background:var(--line2);overflow:hidden}
 .limit-progress::-webkit-progress-bar{background:var(--line2)}
@@ -230,6 +230,10 @@ textarea{resize:vertical}
 .fld input[aria-invalid=true],.fld textarea[aria-invalid=true],.fld select[aria-invalid=true]{border-color:var(--bad)}
 form.row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr auto;align-items:end}
 form.row label{display:grid;gap:4px;font-size:var(--fs-s);color:var(--mute)}
+.cmd-form .cmd-f{margin:0 0 var(--s3)}
+.cmd-form .cmd-f small{display:block;margin-top:2px}
+.cmd-form .cmd-f .fld{margin-bottom:var(--s1)}
+.chk{display:flex;gap:var(--s2);align-items:center;font-size:var(--fs-s);color:var(--text);margin:var(--s2) 0 var(--s1)}
 form.act{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .savebar{position:sticky;bottom:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin:var(--s3) 0 0;padding:10px var(--s3);border:1px solid var(--accent);border-radius:var(--r-l);background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--glow-s),var(--sh-2);animation:rise var(--t3) var(--ease)}
 .savebar .what{flex:1 1 200px;min-width:0;font-weight:600}
@@ -595,6 +599,7 @@ summary.tc.bad::after{border-color:var(--bad)}
 .td-text{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch}
 .td-act{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
 .td-act form{margin:0}
+.conn-act{margin-top:var(--s2)}
 .td-reply{position:relative}
 .td-reply>summary{list-style:none}
 .td-reply>summary::-webkit-details-marker{display:none}
@@ -638,6 +643,7 @@ summary.tc.bad::after{border-color:var(--bad)}
   .td{gap:var(--s3)}
   .td-act{flex:1 1 100%}
   .td-act button,.td-act .btn{min-height:var(--tap);padding:0 var(--s3)}
+  .conn-act .btn{min-height:var(--tap)}
   .td-reply textarea{min-width:0;width:100%}
   .td-msg:has(.td-undo){bottom:calc(68px + env(safe-area-inset-bottom))}
   .td-reply form{justify-items:stretch}
@@ -1523,6 +1529,7 @@ a.ac-h:hover .ac-vn{color:var(--text);text-decoration:underline}
 .pb-side{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s2)}
 .pb-act{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s2)}
 .pb-act form{margin:0}
+.pb-act.start{justify-content:flex-start}
 .pb-no>summary{list-style:none}
 .pb-no>summary::-webkit-details-marker{display:none}
 .pb-no[open]>summary{margin-bottom:var(--s2)}

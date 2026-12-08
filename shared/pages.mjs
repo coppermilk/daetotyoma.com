@@ -9,18 +9,18 @@ export const DONATE_PATH = "/donate/";
 export const HIDDEN_KEY = "site:hidden-pages";
 
 /** Меню сайта в порядке эталона; fixed — страницы, которые не скрываются (главная; «Ссылки» живут на своём поддомене).
- *  «Поддержать» — только когда в data/links.json есть ссылка Revolut (donate.revolut): нет ссылки — нет страницы и пункта. */
+ *  «Контакты» — последний пункт, «Поддержать» перед ним (слова Тёмы 07.12.2026). «Поддержать» — только когда в data/links.json есть ссылка Revolut (donate.revolut): нет ссылки — нет страницы и пункта. */
 export const PAGES = Object.freeze([
   { href: "/", label: "Главная", fixed: true },
   { href: "/content/", label: "Контент" },
   { href: "/backstage/", label: "За кадром" },
   { href: "/collabs/", label: "Коллаборации" },
   { href: "/premieres/", label: "Премьеры" },
-  { href: "/events/", label: "События" },
+  { href: "/events/", label: "Ивенты" },
   { href: LINKS_URL, label: "Ссылки", fixed: true },
   { href: "/acting/", label: "Актёрство" },
-  { href: "/contact/", label: "Контакты" },
   ...(DONATE_URL ? [{ href: DONATE_PATH, label: "Поддержать" }] : []),
+  { href: "/contact/", label: "Контакты" },
 ]);
 
 /** Пути, которые можно скрыть из админки. */

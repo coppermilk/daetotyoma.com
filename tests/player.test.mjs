@@ -38,7 +38,8 @@ test('в собранных страницах: iframe = число плееро
     }
     count[rel] = frames.length;
   }
-  for (const p of ['content/index.html', 'events/index.html', 'collabs/index.html']) {
+  // «События» — свои видеофайлы (VideoFile, решение Тёмы 06.12), iframe-плееров там нет
+  for (const p of ['content/index.html', 'collabs/index.html']) {
     assert.ok(count[p] > 0, `${p}: нет ни одного плеера`);
   }
 });

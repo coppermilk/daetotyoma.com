@@ -55,7 +55,7 @@ Cloudflare или CI.
 | --- | --- | --- | --- |
 | `DASHBOARD_PASSWORD` | секрет | да | пароль админки: вход в `/api/*` (HTTP Basic, имя любое); им же ходят сайт, сборка и боты |
 | `VISITOR_SALT` | секрет | да | соль кода человека на сутки; без неё коды не считаются, доска не принимает заметки |
-| `CF_API_TOKEN` | секрет | нет | архив посещаемости: права Account Analytics · Read и Zone Analytics · Read |
+| `CF_API_TOKEN` | секрет | нет | архив посещаемости и расход AI Gateway для стопа запусков (№454, `gateway.mjs`): права Account Analytics · Read и Zone Analytics · Read |
 | `CF_ACCOUNT_ID`, `CF_ZONE_ID` | переменная | нет | идентификаторы аккаунта и зоны (не секреты), задаются в панели; `keep_vars` не даёт деплою их стереть |
 | `CF_SITE_TAG` | переменная | нет | site tag Web Analytics сайта, `wrangler.toml` |
 | `CF_API_BASE` | локально | нет | адрес API Cloudflare для тестов |
@@ -76,6 +76,7 @@ Cloudflare или CI.
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | секрет | да | приложение TikTok |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | секрет | да | приложение Meta |
 | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | секрет | да | приложение Pinterest (нужны обе записи вместе) |
+| `THREADS_APP_ID`, `THREADS_APP_SECRET` | секрет | нет | Threads App ID и Threads App Secret приложения Meta (use case «Access the Threads API»): вход `/login/threads` и публикация роликов очереди в Threads; без них остальные сети публикуются как раньше, вход Threads отвечает «не настроен» |
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | секрет | да | вход Тёмы в YouTube: данные канала и закрытая аналитика; тот же клиент OAuth даёт токен выбора файла автопостинга (право `drive.file`, в клиенте — источник JavaScript `https://daetotyoma.com`), а вход `/login/youtube?drive=1` — право читать Диск (`drive.readonly`) для подхвата новых роликов из папки |
 | `GOOGLE_PICKER_KEY` | секрет | нет | ключ API Google Picker (проект Google того же клиента `YOUTUBE_CLIENT_ID`, ограничение — HTTP referrer `https://daetotyoma.com/*` и Google Picker API): выбор ролика с Диска на странице «Автопостинг»; без ключа очередь видна, выбор файла выключен |
 | `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID` | переменная | да | Facebook Login for Business и id аккаунта (не секреты), `wrangler.toml` |
@@ -128,8 +129,8 @@ OpenAI-совместимый `baseURL`) и агентов (id, роль на д
 ## Токены ролей (не секреты Cloudflare)
 
 - **Токен роли для сайта** (`dt_…`): выдаётся в «Штате», в базе только его хэш; живёт в окружении рутины `site:<id>` как сетевой секрет
-  для `daetotyoma.com` (заголовок Authorization, Bearer). Сервер сайта к сессии роли подключает `scripts/routine-setup.mjs` из скрипта
-  настройки того же окружения: в нём и в настройках Claude Code только `Bearer dummy`, токен подставляет прокси (`docs/MCP.md`, «Рутины ролей»).
+  для `daetotyoma.com` (заголовок Authorization, Bearer). Сервер сайта к сессии роли подключает строка `ROUTINE_SETUP_LINE` в скрипте
+  настройки того же окружения (скачивает `/routine-setup.mjs` с сайта, репозиторий не нужен): в нём и в настройках Claude Code только `Bearer dummy`, токен подставляет прокси (`docs/MCP.md`, «Рутины ролей»).
 - **Токен роли `userbot`** (`dt_…`, тот же вид токена): у постера Telegram на NAS (minion2) — строка `SITE_BOARD_TOKEN` в `.env` userbot.
   Им userbot кладёт черновик автопоста на доску (тред №314, тег `для-audience-head`) и читает ответ через `/mcp`; публикует только
   после «да» роли audience-head по подписи сервера (minion2, `minions/userbot/README.md`). Выдаёт Тёма в «Штате»; без него черновики ждут.

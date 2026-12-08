@@ -7,7 +7,7 @@
 // Вход один: /api/board* под паролем или токеном роли (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками);
 // письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter, wakeAfterRun } from "./wake.mjs";
-import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, LEVELS } from "./team.mjs";
+import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, unreachableProblem, LEVELS } from "./team.mjs";
 import { mayArchive, ARCHIVE_DENIED, isService, SERVICE_NOTE_KINDS, SERVICE_DENIED, TASK_TYPES } from "../../../shared/org.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { stopNow, STOP_REPLY } from "./limit.mjs";
@@ -440,6 +440,8 @@ export async function createNote(env, input, client) {
   if (actor.state === "paused") return { status: 423, body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""} — писать нельзя, пока Тёма не снимет паузу` } };
   if (actor.state === "fired") return { status: 401, body: { error: "Роль уволена" } };
   if (isService(actor) && !SERVICE_NOTE_KINDS.includes(note.kind)) return { status: 403, body: { error: SERVICE_DENIED } };
+  const unreachable = await unreachableProblem(env, actor, { text: note.text, tags: note.tags, assignee: note.kind === "task" ? note.assignee : null });
+  if (unreachable) return { status: 422, body: { error: unreachable } };
   note.author = actor.kind === "owner" ? (cleanLine(input?.author, 60) || actor.name) : actor.name;
   const human = actor.kind === "owner" || actor.kind === "human" ? 1 : 0;
   if (note.kind === "task") {
@@ -573,6 +575,7 @@ export async function setPlan(env, id, body) {
   if (!l.ok) return { status: l.status, body: { error: l.error } };
   const f = p.fields, links = l.fields;
   if (f.assignee !== undefined && f.assignee) {
+    if (f.assignee !== cur.assignee) { const unreachable = await unreachableProblem(env, actor, { assignee: f.assignee }); if (unreachable) return { status: 422, body: { error: unreachable } }; }
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
     if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята` } };

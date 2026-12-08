@@ -4,6 +4,7 @@
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
 import { pageHead, jsonLink, blockError } from "./components.mjs";
+import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 
 const PAGE = 100; // ссылок на странице списка
@@ -33,11 +34,11 @@ const slices = (st, total) => `<div class="cols">
 <div class="card">${topTable(st.by_referrer, (k) => k, total, "Сайт-источник")}</div>
 </div>`;
 
-export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, error = "", newUrl = "" }) {
+export function linksList({ rows, stats, days = 30, q, pageNo = 1, msg, error = "", newUrl = "" }) {
   const list = rows || [];
   const shown = q ? list.filter((r) => linkMatches(r, q)) : list;
   const auto = list.filter((r) => r.source).length;
-  const dom = host.replace(/^go\./, ""); // домен ссылок: go.daetotyoma.com → daetotyoma.com
+  const dom = LINK_DOMAIN;
   // Постранично по PAGE: списку в полтысячи строк на телефоне не место на одной странице
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pg = Math.min(Math.max(1, Math.floor(+pageNo) || 1), pages);
@@ -49,7 +50,7 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, er
 <label>Своё имя (необязательно)<input name="slug" pattern="[a-zA-Z0-9][a-zA-Z0-9-]{0,39}" placeholder="mikrofon"></label>
 <label>Заметка<input name="note" maxlength="120" placeholder="Микрофон из ролика про Снейпа"></label>
 <button type="submit">Найти или создать</button></form>
-<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: tiktok.${esc(dom)}/n23x885 — слово впереди говорит, куда ведёт, важен только код. Чужой адрес — бренд и четыре знака: amazon.${esc(dom)}/k7mq; понятнее — задайте своё имя: ${esc(host)}/mikrofon. Профили соцсетей — просто слово: telegram.${esc(dom)}. Откуда нажали на сайте, видно само (метка размещения по странице: links, home, contact…); для ссылки в чужом месте метку можно задать хвостом ?s=story (или utm_source), он же передаётся дальше.</p></div>`;
+<p class="muted">Ролик получает имя из сети и id, одно на ролик, какой бы формой адреса ни пришли: tiktok.${esc(dom)}/n23x885 — слово впереди говорит, куда ведёт, важен только код. Чужой адрес — бренд и четыре знака: amazon.${esc(dom)}/k7mq; понятнее — задайте своё имя (mikrofon): людям его адрес покажется, только если ссылка ведёт на страницу сайта. Профили соцсетей — просто слово: telegram.${esc(dom)}. Откуда нажали на сайте, видно само (метка размещения по странице: links, home, contact…); для ссылки в чужом месте метку можно задать хвостом ?s=story (или utm_source), он же передаётся дальше.</p></div>`;
   if (error) {
     return page("Ссылки", `${pageHead({ title: "Короткие ссылки" })}${form}${blockError("Список ссылок", error, "/admin/analytics/links/")}<p class="muted">Переходы по уже существующим коротким ссылкам это не затрагивает: редирект работает без пароля.</p>`, { current: "/admin/analytics/links/", msg });
   }
@@ -66,11 +67,11 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, er
 <div class="cols"><div class="card"><h2 class="first">По часам суток</h2>${bars((st.by_hour || []).map((x) => ({ ...x, tick: String(x.h) })), (x) => `${x.h}:00`, 760, 24)}</div>
 <div class="card"><h2 class="first">День недели × час</h2>${heat(st.by_weekday_hour)}</div></div>
 ${slices(st, T.clicks)}
-<h2>Самые кликаемые ссылки</h2><div class="card">${st.top_links?.length ? `<div class="scroll"><table><tr><th>Ссылка</th><th>Куда ведёт</th><th class="num">Переходов</th><th class="num">Людей</th></tr>${st.top_links.map((l) => `<tr><td><a class="short" href="/admin/analytics/links/${esc(l.key)}">${esc(l.short ? bare(l.short) : `${host}/${l.key}`)}</a></td><td>${esc(l.note || (l.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</td><td class="num"><b>${fmtN(l.n)}</b></td><td class="num muted">${fmtN(l.u)}</td></tr>`).join("")}</table></div>` : '<p class="muted">нет переходов за период</p>'}</div>` : "";
+<h2>Самые кликаемые ссылки</h2><div class="card">${st.top_links?.length ? `<div class="scroll"><table><tr><th>Ссылка</th><th>Куда ведёт</th><th class="num">Переходов</th><th class="num">Людей</th></tr>${st.top_links.map((l) => `<tr><td><a class="short" href="/admin/analytics/links/${esc(l.key)}">${esc(l.short ? bare(l.short) : l.key)}</a></td><td>${esc(l.note || (l.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</td><td class="num"><b>${fmtN(l.n)}</b></td><td class="num muted">${fmtN(l.u)}</td></tr>`).join("")}</table></div>` : '<p class="muted">нет переходов за период</p>'}</div>` : "";
 
   const table = shown.length
     ? `${pager}<div class="scroll"><table><tr><th>Короткая ссылка</th><th class="m-hide">Куда ведёт</th><th class="num m-hide">Сегодня</th><th class="num m-hide">7 дней</th><th class="num">Всего</th><th class="num m-hide">Людей</th><th class="m-hide">Откуда чаще</th><th class="m-hide">Страна чаще</th><th class="num m-hide">Телефон</th><th class="m-hide">Последний переход</th><th class="m-hide"></th></tr>
-${slice.map((r) => { const target = esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 50)); return `<tr><td class="wrap"><a class="short" href="/admin/analytics/links/${esc(r.slug)}">${esc(r.short ? bare(r.short) : `${host}/${r.slug}`)}</a>${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : r.source ? '<br><span class="muted">на ролик</span>' : ""}<span class="m-only muted">→ <a href="${esc(r.url)}" target="_blank" rel="noopener">${target}</a></span><form class="m-only" method="post" action="/admin/analytics/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td><td class="wrap m-hide"><a href="${esc(r.url)}" target="_blank" rel="noopener">${target}</a></td><td class="num m-hide">${fmtN(r.today || 0)}</td><td class="num m-hide">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted m-hide">${fmtN(r.uniques)}</td><td class="m-hide">${r.top_app ? `${esc(APP_NAMES[r.top_app] || r.top_app)} <span class="muted">${pct(r.top_app_share)}</span>` : '<span class="muted">—</span>'}</td><td class="m-hide">${r.top_country ? `${esc(countryName(r.top_country))} <span class="muted">${pct(r.top_country_share)}</span>` : '<span class="muted">—</span>'}</td><td class="num muted m-hide">${pct(r.phone_share) || "—"}</td><td class="muted m-hide">${when(r.last)}</td><td class="m-hide"><form method="post" action="/admin/analytics/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`; }).join("\n")}</table></div>${pager}`
+${slice.map((r) => { const target = esc(r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").slice(0, 50)); return `<tr><td class="wrap"><a class="short" href="/admin/analytics/links/${esc(r.slug)}">${esc(r.short ? bare(r.short) : r.slug)}</a>${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : r.source ? '<br><span class="muted">на ролик</span>' : ""}<span class="m-only muted">→ <a href="${esc(r.url)}" target="_blank" rel="noopener">${target}</a></span><form class="m-only" method="post" action="/admin/analytics/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td><td class="wrap m-hide"><a href="${esc(r.url)}" target="_blank" rel="noopener">${target}</a></td><td class="num m-hide">${fmtN(r.today || 0)}</td><td class="num m-hide">${fmtN(r.week)}</td><td class="num"><b>${fmtN(r.clicks)}</b></td><td class="num muted m-hide">${fmtN(r.uniques)}</td><td class="m-hide">${r.top_app ? `${esc(APP_NAMES[r.top_app] || r.top_app)} <span class="muted">${pct(r.top_app_share)}</span>` : '<span class="muted">—</span>'}</td><td class="m-hide">${r.top_country ? `${esc(countryName(r.top_country))} <span class="muted">${pct(r.top_country_share)}</span>` : '<span class="muted">—</span>'}</td><td class="num muted m-hide">${pct(r.phone_share) || "—"}</td><td class="muted m-hide">${when(r.last)}</td><td class="m-hide"><form method="post" action="/admin/analytics/links/${esc(r.slug)}/delete"><button class="light" type="submit">удалить</button></form></td></tr>`; }).join("\n")}</table></div>${pager}`
     : `<p class="muted">${q ? "Ничего не нашлось." : "Пока ни одной ссылки — создайте первую выше."}</p>`;
 
   return page("Ссылки", `${pageHead({ title: "Короткие ссылки", lead: "Сократить ссылку и увидеть, кто и откуда по ней переходит. На один ролик — одна ссылка; для отдельного места размещения (сторис, афиша с QR, другой канал) задайте своё имя — оно посчитается отдельно.", dev: `Переход мгновенный: редирект сразу, запись о переходе — после. Метка размещения — хвост <code>?s=…</code> (или utm_source); переходы со страниц сайта получают метку сами (links, home, contact…). Здесь накопленные цифры; отдельные переходы — в CSV, в API и свёрнутым списком на странице ссылки. ${jsonLink("links")}, ${jsonLink("links_stats")}.` })}
@@ -84,7 +85,7 @@ ${overview}
 <p class="muted">Выгрузки: <a href="/admin/analytics/links.csv">все переходы CSV</a> (все поля) · <a href="/admin/api/links">ссылки JSON</a> · <a href="/admin/api/links_stats?days=30">переходы JSON</a> · <a href="/admin/links.json">снимок всех ссылок JSON</a> (резервная копия со сборки сайта, восстановление — POST /api/import, см. <a href="/developers/">/developers/</a>).</p></div>`, { current: "/admin/analytics/links/", msg });
 }
 
-export function linkDetail({ d, host }) {
+export function linkDetail({ d }) {
   const hours = (d.by_hour || []).map((x) => ({ ...x, tick: String(x.h) }));
   const days = (d.by_day_vienna || []).map((x) => ({ ...x, tick: x.d.slice(8, 10) + "." + x.d.slice(5, 7) }));
   const n = d.clicks || 0;
@@ -93,7 +94,7 @@ export function linkDetail({ d, host }) {
   let acc = 0;
   const lifetime = (d.lifetime || []).map((x) => { acc += x.n; return { ...x, acc }; });
   const sampleN = d.sample || 0;
-  const name = d.short ? bare(d.short) : `${host}/${d.slug}`;
+  const name = d.short ? bare(d.short) : d.slug;
   return page(name, `<h1>${esc(name).replace(/\//g, "/<wbr>")}</h1>
 <p class="wrap">Ведёт на <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a>${d.note ? ` · ${esc(d.note)}` : ""} · создана ${when(d.created_at)} · <a href="/admin/analytics/links/${esc(d.slug)}.csv">переходы CSV</a> · <a href="/admin/analytics/links/">ко всем ссылкам</a></p>
 <div class="grid">
