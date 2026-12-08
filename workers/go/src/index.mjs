@@ -31,6 +31,7 @@ import { overRate } from "./rate.mjs";
 import { handleVersions, handleUpstream } from "./versions.mjs";
 import { handleInbox } from "./inbox.mjs";
 import { handleTgPosts, tgPostsTick } from "./tgposts.mjs";
+import { handleTgEdits } from "./tgedits.mjs";
 import { handleCompetitors } from "./competitors.mjs";
 import { handlePostReviews } from "./postreview.mjs";
 import { handleTeam } from "./team.mjs";
@@ -805,6 +806,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
   // Автопост канала (№421): GET /api/tg-posts (посты со статусом; ?feed=1 — согласованные), POST /api/tg-posts (решение) — tgposts.mjs
   if (parts[1] === "tg-posts" && parts.length === 2) return handleTgPosts(request, env, url);
+  // Правки своих вышедших анонсов (№499): GET /api/tg-edits (пакеты для /tgedit.json и журнал), POST /api/tg-edits (правка) — tgedits.mjs
+  if (parts[1] === "tg-edits" && parts.length === 2) return handleTgEdits(request, env);
   // Карточки конкурентов (№437): GET /api/competitors (список), GET /api/competitors/<id>, POST|PUT /api/competitors (добавить или дополнить) — competitors.mjs
   if (parts[1] === "competitors") return handleCompetitors(request, env, url, parts);
   // Согласование автопоста (№404): GET /api/post-reviews (черновики со статусом), POST /api/post-reviews (решение) — postreview.mjs
