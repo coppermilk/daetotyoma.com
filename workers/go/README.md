@@ -754,7 +754,9 @@ minion2 публикует его как есть. Сборка текста —
 поста из `tg_posts`), `post` (номер поста в канале), `old`, `new`, `basis`, `by`, `created_at`; индексы `tg_edits_draft`, `tg_edits_at`.
 Строки не удаляются: это журнал правок.
 
-- `POST /api/tg-edits` с `{ id, post, old, new, basis, actor_id }` → `201 { ok, edit }` (команда `tgedit_edit`). `403` — `actor_id`
+- `POST /api/tg-edits` с `{ id, post, old, new, basis, actor_id, built }` → `201 { ok, edit }` (команда `tgedit_edit`). `built` — правки пакетов сборки
+  (`data/tgedit/*.json`) из `/tgedit.json`: воркер статику сайта не видит, поэтому их присылает `tgedit_edit`; берутся только `edit` с текстовым
+  `old` по этому посту, в порядке фида, и применяются к тексту поста до правок из `tg_edits`. `403` — `actor_id`
   не из `POST_APPROVERS`; `404` — поста нет среди согласованных; `409` — он ещё не вышел (`published_at`), строку ждущего поста
   меняет `post_text`; `400` — `post` не из `channel_posts`, плохое основание (`checkBasis`), `old` не найден или встречается
   не один раз, лежит вне первой строки после `@da_eto_tyoma ` или задевает премиум-эмодзи поста (движок их не трогает), `new`

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { STYLE } from '../shared/tgpost.mjs';
 import { checkPackage } from '../shared/tgedit.mjs';
 import { handleTgPosts, tgPostsTick } from '../workers/go/src/tgposts.mjs';
-import { handleTgEdits, cellsOf, checkEdit, EDITS_PER_POST } from '../workers/go/src/tgedits.mjs';
+import { handleTgEdits, cellsOf, checkEdit, builtEditsOf, EDITS_PER_POST } from '../workers/go/src/tgedits.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -112,5 +112,29 @@ test('tgedit_edit: у поста не больше EDITS_PER_POST правок; 
     assert.match((await run('tgedit_edit', ah, { id: NEW.id, old: `слово${EDITS_PER_POST - 1}`, new: 'х', basis: BASIS })).error, /уже 10 правок/);
     await env.DB.prepare("UPDATE tg_posts SET published_at = NULL WHERE id = ?1").bind(NEW.id).run();
     assert.match((await run('tgedit_edit', ah, { id: NEW.id, old: 'слово9', new: 'х', basis: BASIS })).error, /ещё не вышел/);
+  } finally { done(); }
+});
+
+test('builtEditsOf: из пакетов сборки берутся только правки текста этого поста', () => {
+  const raw = [{ post: 1182, action: 'edit', old: 'а', new: 'б' }, { post: 1182, action: 'delete' }, { post: 1182, action: 'link', old: 'x', new: 'y' }, { post: 7, action: 'edit', old: 'в', new: 'г' }, { post: 1182, old: 5, new: 'z' }, null];
+  assert.deepEqual(builtEditsOf(raw, 1182), [{ old: 'а', new: 'б' }]);
+  assert.deepEqual(builtEditsOf('нет', 1182), []);
+});
+
+test('tgedit_edit: пакет сборки уже заменил строку в канале — old берётся из канала, а не из черновика (№528)', { skip }, async () => {
+  const { pages, ah, built, done } = await published();
+  try {
+    // пакет вида 493-cbfwq5s: заменил кусок первой строки поста 1182 в канале; черновик в базе остался прежним
+    built.packages.push({ id: '493-test', author: 'audience-head', why: 'проверка', edits: [{ post: 1182, action: 'edit', old: 'смотри где удобно', new: 'всего 44 секунды' }] });
+    const base = { id: NEW.id, post: 1182, new: 'ровно 44 секунды', basis: BASIS };
+    assert.match((await run('tgedit_edit', ah, { ...base, old: 'смотри где удобно' })).error, /не найден/, 'текста из черновика в канале уже нет');
+    const r = await run('tgedit_edit', ah, { ...base, old: 'всего 44 секунды' });
+    assert.equal(r.ok, true, r.error);
+    // правка из tg_edits ложится поверх пакета сборки
+    const second = await run('tgedit_edit', ah, { id: NEW.id, old: 'ровно 44 секунды', new: 'ровно 45 секунд', basis: BASIS });
+    assert.equal(second.ok, true, second.error);
+    // чужой пост и посторонние действия пакетов на проверку не влияют
+    built.packages.push({ id: '494-test', author: 'site-lead', why: 'проверка', edits: [{ post: 5, action: 'edit', old: 'ну правда', new: 'х' }, { post: 1182, action: 'delete' }] });
+    assert.equal((await run('tgedit_edit', ah, { id: NEW.id, old: 'ну правда', new: 'честно', basis: BASIS })).ok, true);
   } finally { done(); }
 });
