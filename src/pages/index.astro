@@ -11,8 +11,6 @@ import { formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { resolveAsset } from '../lib/images';
 import Button from '../components/Button.astro';
-import EmailOff from '../components/EmailOff.astro';
-import { email } from '../lib/data';
 
 // Аватар — настоящий круг с прозрачностью (npm run portrait:round из portrait.jpg) и увеличение по клику (№335, слова Тёмы №269 п.3)
 const portrait = resolveAsset('assets/photos/portrait-round.webp');
@@ -23,9 +21,9 @@ const truth = await computeTruth();
 const numbers = truth.views.year && truth.followers.total
   ? `${fmtStat(truth.views.year)} просмотров за последний год в ${listNetworks(truth)}`
   : null;
-// Единственный призыв первого экрана — письмо (слова Тёмы 07.12.2026, №482 п.4): сразу mailto с брифом, как «Написать мне» на «Коллаборациях»;
-// адрес не заполнен — на «Контакты». Цель «почта» маячка — нажатие на mailto: (workers/go/src/behavior.mjs, goalsOf).
-const writeHref = email.filled ? email.href : '/contact/';
+// Первый экран — как у magicbymikaila.com (открыта 07.12.2026): одна кнопка «Explore my work» → /content, строка с цифрой под ней; письма на
+// первом экране нет (mailto только в меню «Contact»). Основная кнопка — «Мои работы» → «Контент» (слова Тёмы 07.12, №482 п.4, №503);
+// письмо — ясным шагом: текстовая ссылка на «Контакты» (там конверт и mailto с брифом), итоговый призыв — блок внизу. mailto с первого экрана нет.
 ---
 <BaseLayout
   title="Главная"
@@ -38,7 +36,8 @@ const writeHref = email.filled ? email.href : '/contact/';
       <p class="lead">Я из Вены. В моих скетчах — Снейп, Дамблдор, Миранда Пристли, Воланд с Бегемотом: все роли играю сам, поэтому в титрах всегда одно имя.</p>
       <p class="lead">Реклама в скетчах, совместные ролики, премьеры и события, пресса — пишите. В письме уже есть короткий бриф: заполните пару строк, и я вернусь с идеей.</p>
       <div class="hero-actions">
-        <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+        <Button href="/content/">Мои работы</Button>
+        <a class="write" href="/contact/">Написать мне <Arrow /></a>
       </div>
       {numbers && <p class="numbers">{numbers}</p>}
       {numbers && truth.as_of && <p class="numbers-date">по данным соцсетей на {formatDate(truth.as_of)}</p>}
@@ -118,8 +117,10 @@ const writeHref = email.filled ? email.href : '/contact/';
   }
   .tagline { font-weight: 800; font-size: 22px; line-height: 1.4; color: var(--red); }
   .lead { font-size: 18px; line-height: 1.65; color: var(--body); }
-  /* Одно действие — письмо; серая строка с цифрами под ним, как у magicbymikaila.com */
+  /* Одна кнопка «Мои работы»; рядом текстовая ссылка на «Контакты»; серая строка с цифрами под ними, как у magicbymikaila.com */
   .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+  .write { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-family: var(--font-text); font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+  .write:hover, .write:focus-visible { color: var(--red); }
   .numbers { font-size: 16px; line-height: 1.5; color: var(--muted); }
   .numbers-date { margin-top: -10px; font-size: 13px; color: var(--muted); }
 
