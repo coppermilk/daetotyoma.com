@@ -1,12 +1,12 @@
-// «Система» → «Документация»: поиск по тексту всех документов (src/pages/admin/system/docs/index.astro). Указатель —
+// «Система» → «Документация»: поиск по тексту всех документов (src/pages/admin/team/docs/index.astro). Указатель —
 // /admin/docs-index.json — грузится при первом поиске, а не со страницей. Без скрипта остаются список документов и их разделы.
-// Старые ссылки на якоря одной длинной страницы (/admin/system/docs/#deploy-…) скрипт переводит на страницу документа.
+// Старые ссылки на якоря одной длинной страницы (/admin/team/docs/#deploy-…) скрипт переводит на страницу документа.
 (() => {
   "use strict";
   const input = document.querySelector("[data-docs-find]"), out = document.querySelector("[data-docs-results]"), list = document.querySelector("[data-docs-list]");
   if (!input || !out || !list) return;
   const keys = [...list.querySelectorAll("[data-doc]")].map((li) => li.dataset.doc).sort((a, b) => b.length - a.length);
-  const pageOf = (key) => `/admin/system/docs/${key}/`;
+  const pageOf = (key) => `/admin/team/docs/${key}/`;
 
   // старый якорь: «#<ключ>» открывал документ, «#<ключ>-<раздел>» — его раздел
   const hash = decodeURIComponent(location.hash.slice(1));

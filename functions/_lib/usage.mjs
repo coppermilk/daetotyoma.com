@@ -86,12 +86,14 @@ const daysNav = (base, cur) => `<nav class="views tabel us-days" aria-label="П�
 const kpi = (n, label, cls = "") => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`;
 
 /** Разметка подраздела «Вызовы»: итоги, таблица инструментов MCP, страницы и кнопки без нажатий, кандидаты в мёртвый код. */
-export function usageBody({ d, base = "/admin/dashboard", roles = [], error = "" }) {
+/** part: "mcp" — только вызовы инструментов и команд (блок «Команд»), "dev" — что открывают в админке, страницы и кнопки сайта без
+ *  нажатий, функции без вызовов (блок «Для разработчика» в «Состоянии»); без part — всё подряд. nav: false — без своего периода. */
+export function usageBody({ d, base = "/admin/dashboard", roles = [], error = "", part = "", nav = true }) {
   const msg = error ? `<p class="msg">${esc(error)}</p>` : "";
-  const intro = `<p class="muted tl-intro">Что из сделанного используют: инструменты MCP, страницы и кнопки сайта — без нажатий за 30 дней, функции кода — без вызовов. Это кандидаты, а не приговор: убрать — задачей после проверки. Кто из ролей что вызывал — в <a href="${href("team.activity")}">«Активности»</a>.</p>`;
-  if (!d) return `${msg}${intro}`;
+  const intro = `<p class="muted tl-intro">Что из сделанного используют: инструменты MCP, страницы и кнопки сайта — без нажатий за 30 дней, функции кода — без вызовов. Это кандидаты, а не приговор: убрать — задачей после проверки. Кто из ролей что вызывал — в <a href="${href("team.spend")}#activity">«Расходе»</a>.</p>`;
+  if (!d) return `${msg}${part ? "" : intro}`;
   const { mcp, site, code } = d;
-  const head = `${daysNav(base, mcp.days)}<div class="tl-kpis">${kpi(`${mcp.called} из ${mcp.tools.length}`, `инструментов MCP вызывали за ${mcp.days} дн.`)}${kpi(mcp.total, "вызовов всего")}${kpi(site ? site.pages.length + site.buttons.length : "—", `страниц и кнопок без нажатий за ${SITE_DAYS} дн.`, site?.pages.length ? " tl-warn" : "")}${kpi(code ? code.candidates.length : "—", "функций без вызовов")}</div>`;
+  const head = `${nav ? daysNav(base, mcp.days) : ""}<div class="tl-kpis">${kpi(`${mcp.called} из ${mcp.tools.length}`, `инструментов MCP вызывали за ${mcp.days} дн.`)}${kpi(mcp.total, "вызовов всего")}${kpi(site ? site.pages.length + site.buttons.length : "—", `страниц и кнопок без нажатий за ${SITE_DAYS} дн.`, site?.pages.length ? " tl-warn" : "")}${kpi(code ? code.candidates.length : "—", "функций без вызовов")}</div>`;
   const rows = mcp.tools.filter((t) => t.n).map((t) => `<tr><td><code>${esc(t.tool)}</code>${t.known ? "" : ' <small class="muted">нет в реестре</small>'}</td><td class="us-n">${t.n}${t.errors ? ` <small class="us-err">ошибок ${t.errors}</small>` : ""}</td><td data-l="последний">${when(t.last_at)}</td><td data-l="кто"><span class="us-who">${t.actors.map((a) => who(roles, a)).join("") || "—"}</span></td></tr>`).join("");
   const mcpTable = `<section class="card" aria-label="Вызовы инструментов MCP"><h2>Инструменты MCP за ${mcp.days} дн.${mcp.since ? ` <small class="muted">с ${esc(mcp.since)}, UTC</small>` : ""}</h2>${rows ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">инструмент</th><th scope="col">вызовов</th><th scope="col">последний</th><th scope="col">кто сколько</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
 ${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p class="us-zero">${mcp.unused.map((n) => `<code>${esc(n)}</code>`).join(" ")}</p>` : ""}</section>`;
@@ -105,6 +107,8 @@ ${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p c
     ? `<section class="card" aria-label="Функции без вызовов"><h2>Код: функции без вызовов (${code.candidates.length})</h2>
 <p class="muted">Поиск при сборке ${when(code.generated_at)}: файлов ${code.files}, экспортов ${code.exports}. Кандидат — экспорт, имени которого нет больше нигде в коде.</p>${code.candidates.length ? `<ul class="us-list">${code.candidates.map((c) => `<li><code>${esc(c.name)}</code> <small class="muted">${esc(c.file)}:${c.line}${c.tests ? ` · только в тестах (${c.tests})` : ""}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Кандидатов нет.</p>'}</section>`
     : `<p class="msg">${esc(d.code_error || "Поиск по коду не получен")}</p>`;
+  if (part === "mcp") return `${msg}${head}${commandsBlock(d.commands, mcp.days)}${mcpTable}`;
+  if (part === "dev") return `${msg}${adminBlock(d.admin)}${siteBlock}${codeBlock}`;
   return `${msg}${intro}${head}${adminBlock(d.admin)}${commandsBlock(d.commands, mcp.days)}${mcpTable}${siteBlock}${codeBlock}`;
 }
 
@@ -119,7 +123,7 @@ export function commandsBlock(c, days) {
 ${used ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">команда</th><th scope="col">MCP</th><th scope="col">админка</th><th scope="col">JSON</th><th scope="col">машины</th><th scope="col">ошибок</th></tr></thead><tbody>${used}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
 ${c.never.length ? `<details><summary>Без вызовов ни с одной поверхности (${c.never.length})</summary><p class="us-zero">${c.never.map((n) => `<a href="${esc(commandHref(n))}"><code>${esc(n)}</code></a>`).join(" ")}</p></details>` : ""}</section>`;
 }
-const commandHref = (name) => `/admin/system/commands/${encodeURIComponent(name)}/`;
+const commandHref = (name) => `/admin/team/commands/${encodeURIComponent(name)}/`;
 
 /** Журнал использования самой админки (functions/_lib/admin-usage.mjs): страницы, с чего открывали, минут в день. */
 export function adminBlock(a) {

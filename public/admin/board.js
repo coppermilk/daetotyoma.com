@@ -39,7 +39,7 @@
     post: `${base}?back=board`,
     reply: (id) => `${base}/${id}/reply`,
     thread: (id) => `${base}/${id}`,
-    task: (no) => `${base}/task/${no}`,
+    task: (no) => `/admin/team/board/task/${no}`,
   };
   // номер задачи — свой сквозной ряд №N (#384); без номера — #id, как раньше
   const lbl = (t) => (t && t.no ? `№${t.no}` : `#${t && t.id}`);
@@ -398,7 +398,7 @@
     const note = h("p", { class: "kb-err", role: "alert" });
     const showAll = h("button", { class: "linkbtn kb-showall", type: "button", hidden: true });
     let all = [], expanded = false;
-    const when = (iso) => { try { return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" }); } catch { return ""; } };
+    const when = (iso) => { try { return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" }); } catch { return ""; } };
     const item = (n) => {
       const long = String(n.text || "").length > LONG_REPLY, body = h("div", { class: `txt${long ? " clamp" : ""}` }, richText(n.text || ""));
       return h("li", { class: n.human ? "me" : null, id: `kb-r${n.id}` },
@@ -454,7 +454,7 @@
   // Одно окно справа: сверху — что за задача и что с ней делать (кнопки следующего шага), ниже — подробности и тред, в самом низу
   // под раскрывашкой — правка плана. Закрывается крестиком, Esc и щелчком по затемнению; всегда открывается сверху.
   let opener = null;
-  const NOW_LABELS = { doing: "Взять в работу", done: "Готово — на проверку", approved: "Принять", rejected: "Отклонить", open: "Вернуть в бэклог" };
+  const NOW_LABELS = cfg.stepLabels || { doing: "В процесс", done: "На ревью", approved: "Принять", rejected: "Вернуть", open: "В бэклог" }; // один словарь с сервером (board.mjs → STEP_LABELS)
   const NOW_MAIN = { open: "done", doing: "done", done: "approved", rejected: "open", approved: "open" };
   function closeEditor() {
     overlay.hidden = true;
@@ -505,6 +505,7 @@
     fStart.value = patch.start ?? (isNew ? today : d.start || "");
     // Срок: быстрые чипы считаются от начала работы (без начала или с прошедшим — от сегодня) и своя дата рядом; чипы и поле показывают одно и то же
     const DUE_STEPS = [0, 1, 3, 7, 14];
+    const dmy = (day) => String(day || "").split("-").reverse().join("."); // один формат даты админки: 08.12.2026
     const daysFrom = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
     const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today);
     const fDue = h("input", { type: "date", class: "kb-date", "aria-label": "Своя дата срока" });
@@ -599,8 +600,8 @@
       h("span", { class: "kb-st" }, `${colName(d.column)}`),
       role ? h("span", { class: "tc kb-chip", style: `--dc:${role.color || "#8b949e"}` }, av(role), h("span", { class: "tc-n" }, role.name)) : h("span", { class: "tc bad kb-chip" }, "кому?"),
       h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
-      d.start && d.start > today ? h("span", { class: "kb-st kb-sched", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `запланирована · ${d.start.slice(8, 10)}.${d.start.slice(5, 7)}`) : null,
-      d.due ? h("span", { class: "kb-st mute" }, `срок ${d.due}`) : null);
+      d.start && d.start > today ? h("span", { class: "kb-st kb-sched", title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше" }, `запланирована · ${dmy(d.start)}`) : null,
+      d.due ? h("span", { class: "kb-st mute" }, `срок ${dmy(d.due)}`) : null);
     const longDetails = !isNew && d.details && d.details.length > 900;
     const detailsBox = !isNew && d.details ? h("div", { class: `ro${longDetails ? " kb-clamp" : ""}` }, richText(d.details)) : null;
     const body = h("div", { class: "kb-mb" },

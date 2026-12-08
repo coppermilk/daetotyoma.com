@@ -1,4 +1,4 @@
-// Вкладка «Права» карточки роли (эпик №496, часть 3): рендер, запись только со страницы под паролем, подпись «admin» ставит страница.
+// Права в карточке роли (эпик №496, часть 3; с шага 8 плана 08.12.2026 «Права» и «Отдел и права» — одна вкладка ?tab=org): рендер, запись только со страницы под паролем, подпись «admin» ставит страница.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { roleBody } from '../functions/_lib/role.mjs';
@@ -30,10 +30,13 @@ test('вкладка «Права»: пусто, истёкший с помет�
   assert.equal(rightsTab({ r: R, base: '/b', data: null }), '');
 });
 
-test('карточка роли: вкладка «Права» у агента есть, на 390px без горизонтальной прокрутки — таблицы в .scroll', () => {
+test('карточка роли: права у агента — на вкладке «Отдел и права» (прежний ?tab=rights открывает её же), на 390px без горизонтальной прокрутки — таблицы в .scroll', () => {
   const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, R];
   const html = roleBody({ t: { roles, departments: [], days: 30 }, roles, id: R.id, tab: 'rights', tasks: [], rights: { grants: [G], log: LOG }, now: NOW });
-  assert.match(html, /href="[^"]*tab=rights"[^>]*>Права</);
+  assert.match(html, /<a href="\/admin\/team\/staff\/audience-head\/\?tab=org" class="cur" aria-current="page">Отдел и права<\/a>/, 'прежний адрес ?tab=rights открывает вкладку «Отдел и права»');
+  assert.doesNotMatch(html, /tab=rights|>Права<\/a>/, 'отдельной вкладки «Права» нет');
+  assert.match(html, /<h2>Выдано сейчас<\/h2>[^]*action="\/admin\/dashboard\/team\/audience-head\/grants\/revoke"[^]*<h2>Выдать<\/h2>[^]*action="\/admin\/dashboard\/team\/audience-head\/grants\/grant"/, 'выданное и форма выдачи — на этой вкладке');
+  assert.equal(roleBody({ t: { roles, departments: [], days: 30 }, roles, id: R.id, tab: 'org', tasks: [], rights: { grants: [G], log: LOG }, now: NOW }), html, 'по новому адресу — та же вкладка');
   assert.match(html, /class="scroll"/);
 });
 
@@ -66,6 +69,6 @@ test('запись: ошибка воркера — текстом, форма �
     assert.equal(calls, before, 'до воркера запрос не дошёл');
     const ok = await boardAdmin(new Request(url, { method: 'POST', headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', origin: 'https://daetotyoma.com' }, body: 'action=team_hire&reason=xxx' }), env, url, '/team/audience-head/grants/grant');
     assert.equal(ok.status, 303);
-    assert.match(decodeURIComponent(ok.headers.get('location')), /tab=rights&msg=запретный.список/);
+    assert.match(decodeURIComponent(ok.headers.get('location')), /^\/admin\/team\/staff\/audience-head\/\?tab=org&msg=запретный.список$/);
   } finally { globalThis.fetch = real; }
 });

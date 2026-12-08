@@ -2,7 +2,7 @@
 // компьютера, и сколько минут в день в админке — чтобы нижняя панель телефона и состав меню решались по факту, а «минут в день»
 // из метрик плана было чем мерить. Хранилище — KV проекта Pages (ADMIN_KV), ключ на день по Вене, запись живёт 120 дней; воркеры не
 // задействованы. Считаются только переходы на страницы (не фоновые запросы и не статика). Личных данных нет: в админку ходит Тёма.
-// Читает команда usage (поле admin), показывает «Система» → «Использование».
+// Читает команда usage (поле admin), показывает «Настройки» → «Состояние» (счётчики) и «Команда» → «Команды» (вызовы).
 // Счётчик элементов (просьба Тёмы 08.12.2026: «счётчик в каждую кнопку и каждую ссылку»): скрипт оболочки (public/admin/assets/admin.js)
 // шлёт на POST /admin/usage/hit, какие кнопки и ссылки были на открытой странице (показы) и какую нажали. Элемент руками не
 // размечается: ключ выводится из вида (ссылка, кнопка, раскрытие), места (шапка, страницы раздела, нижняя панель, окно, страница),
@@ -21,7 +21,7 @@ export const deviceOf = (ua) => (/Mobi|Android|iPhone|iPad|iPod/i.test(String(ua
 /** Ключ страницы для счётчика: id страницы карты разделов; задача, поиск и прочее вне карты — своим словом. */
 export function pageKey(path) {
   const p = String(path || "").replace(/\/+$/, "") || "/";
-  if (/^\/admin\/dashboard\/(task\/)?\d+/.test(p)) return "task";
+  if (/^\/admin\/(dashboard|team\/board)\/(task\/)?\d+/.test(p)) return "task";
   if (p === "/admin/search") return "search";
   return pageOf(`${p}/`)?.id || "other";
 }
@@ -86,14 +86,15 @@ export const ZONES = ["top", "sub", "bar", "pop", "main"]; // шапка, стр
 export const OTHER_KEY = "x|main||прочее";
 /** Маршруты с номером, именем или id внутри: счётчику нужен маршрут, а не тысяча адресов. Первое совпадение выигрывает. */
 const SHAPES = [
+  [/^\/admin\/team\/board\/task\/[^/]+/, "/admin/team/board/task/*"],
   [/^\/admin\/dashboard\/task\/[^/]+/, "/admin/dashboard/task/*"],
   [/^\/admin\/dashboard\/(team|wake)\/[^/]+/, "/admin/dashboard/$1/*"],
   [/^\/admin\/dashboard\/\d+/, "/admin/dashboard/*"],
   [/^\/admin\/analytics\/links\/(?!sync$).+?(\/delete)?$/, "/admin/analytics/links/*$1"],
   [/^\/admin\/analytics\/site\/people\/.+/, "/admin/analytics/site/people/*"],
-  [/^\/admin\/video\/[^/]+/, "/admin/video/*"],
+  [/^\/admin\/content\/video\/(?!posts(\/|$)|part\/)[^/]+/, "/admin/content/video/*"],
+  [/^\/admin\/team\/docs\/(?!start(\/|$)|competitors(\/|$))[^/]+/, "/admin/team/docs/*"],
   [/^\/admin\/team\/staff\/[^/]+/, "/admin/team/staff/*"],
-  [/^\/admin\/system\/versions\/[^/]+/, "/admin/system/versions/*"],
   [/^\/admin\/subtitles\/.+/, "/admin/subtitles/*"],
 ];
 const part = (v) => String(v ?? "").replace(/[\u0000-\u001f|]/g, " ").replace(/\s+/g, " ").trim().slice(0, PART_MAX);

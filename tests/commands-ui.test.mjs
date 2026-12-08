@@ -1,15 +1,16 @@
-// «Система» → «Команды» (functions/_lib/commands-page.mjs, этап 1 плана реорганизации 08.12.2026) и паритет реестра с интерфейсом:
-// у каждой команды есть форма из схемы, страница админки (ui.page) или пометка «зовут только агенты или машины» (ui.caller);
+// «Команда» → «Команды» (/admin/team/commands/, functions/_lib/commands-page.mjs; до шага 8 плана 08.12.2026 — «Система» → «Команды») и паритет реестра с интерфейсом:
+// у каждой команды есть форма из схемы, страница админки (ui.page: пункт меню или страница внутри пункта — SUBPAGES) или пометка «зовут только агенты или машины» (ui.caller);
 // необратимое (confirm) помечено ui.danger. Новая команда без интерфейса роняет этот тест — «когда дойдут руки» не бывает.
 // Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
-import { PAGES } from '../functions/_lib/nav.mjs';
+import { PAGES, SUBPAGES, href } from '../functions/_lib/nav.mjs';
 import { fieldsOf, formable, parseInput, tableRows, formHtml } from '../functions/_lib/commands-page.mjs';
 import { withAdmin } from './admin-routes.test.mjs';
 
-const ids = new Set(PAGES.map((p) => p.id));
+// ui.page — id пункта меню или страницы внутри пункта: годится всё, что знает href(id), и ничего сверх карты разделов
+const ids = new Set([...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)]);
 const post = (hit, path, fields, headers = {}) => hit(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields) });
 
 test('паритет: у каждой из команд реестра есть интерфейс — страница, форма из схемы или пометка «только агенты/машины»', () => {
@@ -17,7 +18,7 @@ test('паритет: у каждой из команд реестра есть 
   for (const c of COMMANDS) {
     const ui = c.ui || {};
     assert.ok(ui.page || ui.caller || formable(c), `${c.name}: нет ни ui.page, ни ui.caller, и формой из схемы её не выполнить — дайте команде интерфейс`);
-    if (ui.page) assert.ok(ids.has(ui.page), `${c.name}: ui.page «${ui.page}» — нет такой страницы в nav.mjs`);
+    if (ui.page) { assert.ok(ids.has(ui.page), `${c.name}: ui.page «${ui.page}» — нет такой страницы в nav.mjs`); assert.match(href(ui.page), /^\/admin\/[a-z-]+\/(?:[a-z-]+\/)*$/, `${c.name}: href(«${ui.page}») отдаёт адрес страницы`); }
     if (ui.caller) assert.ok(['agent', 'machine'].includes(ui.caller), `${c.name}: ui.caller — agent или machine`);
     assert.ok(!(ui.page && ui.caller), `${c.name}: либо своя страница, либо «только агенты/машины»`);
     if (c.confirm) assert.equal(ui.danger, true, `${c.name}: у команды есть confirm — ей нужен ui.danger (подтверждение и причина)`);
@@ -61,33 +62,37 @@ test('разбор формы: пустое не попадает во вход,
 
 test('маршруты: список со всеми командами и поиском, страница команды, чтение выполняется сразу, меню знает адрес', async () => {
   await withAdmin(async ({ hit }) => {
-    const list = await hit('/admin/system/commands/');
+    const list = await hit('/admin/team/commands/');
     assert.equal(list.status, 200);
     const html = await list.text();
-    for (const c of COMMANDS) assert.ok(html.includes(`/admin/system/commands/${c.name}/`), `в списке есть ${c.name}`);
+    for (const c of COMMANDS) assert.ok(html.includes(`/admin/team/commands/${c.name}/`), `в списке есть ${c.name}`);
     assert.match(html, /<title>Команды — админка daetotyoma\.com<\/title>/);
-    assert.match(html, /<a href="\/admin\/system\/commands\/"[^>]*aria-current="page">Команды<\/a>/, 'пункт меню подсвечен');
-    const found = await (await hit('/admin/system/commands/?q=poll')).text();
-    assert.ok(found.includes('/admin/system/commands/poll/') && !found.includes('/admin/system/commands/feeds/'));
-    assert.equal((await hit('/admin/system/commands')).status, 200, 'и без завершающего «/»');
-    const one = await hit('/admin/system/commands/poll/');
+    assert.match(html, /<a href="\/admin\/team\/commands\/"[^>]*aria-current="page">Команды<\/a>/, 'пункт меню подсвечен');
+    const found = await (await hit('/admin/team/commands/?q=poll')).text();
+    assert.ok(found.includes('/admin/team/commands/poll/') && !found.includes('/admin/team/commands/feeds/'));
+    assert.equal((await hit('/admin/team/commands')).status, 200, 'и без завершающего «/»');
+    for (const [was, now] of [['/admin/system/commands/', '/admin/team/commands/'], ['/admin/system/commands/poll/', '/admin/team/commands/poll/'], ['/admin/system/commands/?q=poll', '/admin/team/commands/?q=poll']]) {
+      const r = await hit(was);
+      assert.deepEqual([r.status, r.headers.get('location')], [302, now], `прежний адрес ${was} переехал`);
+    }
+    const one = await hit('/admin/team/commands/poll/');
     assert.equal(one.status, 200); assert.match(await one.text(), /name="options"/);
-    assert.equal((await hit('/admin/system/commands/nope/')).status, 404);
-    const read = await hit('/admin/system/commands/links/?limit=3&_form=1');
+    assert.equal((await hit('/admin/team/commands/nope/')).status, 404);
+    const read = await hit('/admin/team/commands/links/?limit=3&_form=1');
     assert.equal(read.status, 200); assert.match(await read.text(), /Готово|не получилось/, 'чтение выполнено сразу, результат или причина на странице');
-    const agent = await (await hit('/admin/system/commands/memo/')).text();
-    assert.match(agent, /только агенты/); assert.doesNotMatch(agent, /<form method="post" action="\/admin\/system\/commands\/memo\/"/);
+    const agent = await (await hit('/admin/team/commands/memo/')).text();
+    assert.match(agent, /только агенты/); assert.doesNotMatch(agent, /<form method="post" action="\/admin\/team\/commands\/memo\/"/);
   });
 });
 
 test('запись: форма со своей страницы выполняет команду, с чужого сайта — отказ; ошибки полей не вызывают команду', async () => {
   await withAdmin(async ({ hit, calls }) => {
-    const foreign = await post(hit, '/admin/system/commands/poll', { question: 'a', options: 'x\ny' }, { 'sec-fetch-site': 'cross-site' });
+    const foreign = await post(hit, '/admin/team/commands/poll', { question: 'a', options: 'x\ny' }, { 'sec-fetch-site': 'cross-site' });
     assert.equal(foreign.status, 403);
-    const bad = await post(hit, '/admin/system/commands/poll', { question: '', options: 'x' });
+    const bad = await post(hit, '/admin/team/commands/poll', { question: '', options: 'x' });
     assert.match(await bad.text(), /обязательное поле/);
     assert.equal(calls.filter((c) => c.method === 'POST').length, 0, 'с ошибкой в поле команда не вызвана');
-    const ok = await post(hit, '/admin/system/commands/create_link', { url: 'https://example.com/a', slug: 'proba', note: 'проба', _form: '1' });
+    const ok = await post(hit, '/admin/team/commands/create_link', { url: 'https://example.com/a', slug: 'proba', note: 'проба', _form: '1' });
     assert.equal(ok.status, 200);
     assert.ok(calls.some((c) => c.method === 'POST' && /links/.test(c.path)), 'команда дошла до воркера');
     assert.match(await ok.text(), /Готово|не получилось/);
@@ -96,24 +101,26 @@ test('запись: форма со своей страницы выполняе
 
 test('необратимое: сначала вопрос словами команды, без причины не выполняется, с причиной — выполняется и пишется в журнал', async () => {
   await withAdmin(async ({ hit, calls, kv }) => {
-    const first = await post(hit, '/admin/system/commands/delete_link', { name: 'snape', _form: '1' });
+    const first = await post(hit, '/admin/team/commands/delete_link', { name: 'snape', _form: '1' });
     const t = await first.text();
     assert.match(t, /Удалить короткую ссылку snape\?/); assert.match(t, /name="reason"/);
     assert.ok(!calls.some((c) => c.method === 'DELETE' || /delete/i.test(c.path)), 'на первом шаге ничего не удалено');
-    const noReason = await post(hit, '/admin/system/commands/delete_link', { name: 'snape', _form: '1', confirmed: '1', reason: '  ' });
+    const noReason = await post(hit, '/admin/team/commands/delete_link', { name: 'snape', _form: '1', confirmed: '1', reason: '  ' });
     assert.match(await noReason.text(), /Причина обязательна/);
-    const done = await post(hit, '/admin/system/commands/delete_link', { name: 'snape', _form: '1', confirmed: '1', reason: 'дубль ссылки' });
+    const done = await post(hit, '/admin/team/commands/delete_link', { name: 'snape', _form: '1', confirmed: '1', reason: 'дубль ссылки' });
     assert.equal(done.status, 200);
     const log = JSON.parse(kv.get('commands:danger'));
     assert.equal(log[0].name, 'delete_link'); assert.equal(log[0].reason, 'дубль ссылки');
-    assert.match(await (await hit('/admin/system/commands/')).text(), /дубль ссылки/, 'журнал виден на списке');
+    assert.match(await (await hit('/admin/team/commands/')).text(), /дубль ссылки/, 'журнал виден на списке');
   });
 });
 
 test('«Конкуренты»: под карточками форма из схемы competitor_set, отправка — на страницу команд', async () => {
   await withAdmin(async ({ hit }) => {
-    const html = await (await hit('/admin/analytics/competitors/')).text();
-    assert.match(html, /<form method="post" action="\/admin\/system\/commands\/competitor_set\/"/);
+    const was = await hit('/admin/analytics/competitors/');
+    assert.deepEqual([was.status, was.headers.get('location')], [302, '/admin/team/docs/competitors/'], 'прежний адрес «Конкурентов» переехал в «Документы»');
+    const html = await (await hit('/admin/team/docs/competitors/')).text();
+    assert.match(html, /<form method="post" action="\/admin\/team\/commands\/competitor_set\/"/);
     assert.match(html, /name="strengths"/); assert.match(html, /Сохранить карточку/);
   });
 });

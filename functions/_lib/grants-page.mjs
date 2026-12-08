@@ -58,12 +58,12 @@ export function rightsTab({ r, base, data, now = Date.now() }) {
   if (data.error) return alertBox("bad", "Права не получены", esc(data.error));
   const list = data.grants.length
     ? `<div class="scroll"><table class="md"><thead><tr><th>Действие</th><th>Область</th><th>Срок</th><th class="m-hide">Кто и когда</th><th></th></tr></thead><tbody>${data.grants.map((g) => grantRow(g, r.id, base, now)).join("")}</tbody></table></div>`
-    : empty("Ничего не выдано", "Роль работает только с правами своего вида и правками из «Доступов».");
+    : empty("Ничего не выдано", "Роль работает только с правами своего вида и правками из матрицы прав («Команды» → «Матрица прав»).");
   const log = data.log === null ? alertBox("warn", "Журнал не получен", "Список выданного выше верный; журнал откроется после обновления страницы.")
     : data.log.length ? `<div class="scroll"><table class="md"><thead><tr><th>Когда</th><th>Что</th><th>Действие</th><th>Причина</th></tr></thead><tbody>${data.log.map((l) => `<tr><td>${esc(gmt(l.ts))}</td><td>${l.op === "grant" ? "выдано" : "снято"} · ${esc(SCOPE_WORDS[l.scope] || l.scope)}</td><td class="mono">${esc(l.action)}</td><td>${esc(l.reason)}</td></tr>`).join("")}</tbody></table></div>`
       : '<p class="muted">Выдач и снятий не было.</p>';
   const paused = r.state === "paused" ? alertBox("warn", "Роль на паузе", "Пока пауза, выданное не действует: пауза закрывает и разрешения.") : "";
   return `${paused}<section><h2>Выдано сейчас</h2>${list}<p class="muted">Всё, чего здесь нет, закрыто. Отзыв действует сразу для публикации постов; список инструментов у роли обновится в течение минуты.</p></section>
-<section><h2>Выдать</h2>${grantForm(r.id, base)}<p class="muted">Нельзя выдать никому: права и токены, найм, бриф, доступы, приёмку и всё, что есть только у Тёмы. Повторная выдача того же действия заменяет прежнюю.</p></section>
+<section><h2>Выдать</h2>${grantForm(r.id, base)}<p class="muted">Нельзя выдать никому: права и ключи, найм, бриф, доступы, приёмку и всё, что есть только у Тёмы. Повторная выдача того же действия заменяет прежнюю.</p></section>
 <section><h2>Журнал</h2>${log}</section>`;
 }

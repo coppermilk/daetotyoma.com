@@ -55,6 +55,18 @@ export function pinterestStats(feed) {
   };
 }
 export const YEAR_MS = 365 * 86_400_000;
+/**
+ * Медиана просмотров скетча за год — одно определение для «Сегодня» и «Видео» админки (план упрощения 08.12.2026, шаг 5: было
+ * 24,3 тыс. у 82 скетчей на одной странице и 24,8 тыс. у 80 на другой). Считаются короткие ролики (kind "short") с датой выхода за
+ * 365 дней до asOf; asOf — момент сборки данных (generated_at выгрузки), а не «сейчас»: иначе число зависит от часа открытия.
+ * rows — строки скетчей { kind, published, views }. Возвращает { median, count }; скетчей нет — median null.
+ */
+export function yearMedian(rows, asOf = Date.now()) {
+  const since = asOf - YEAR_MS;
+  const list = (rows || []).filter((r) => r.kind === "short" && r.published && Date.parse(r.published) >= since).map((r) => Number(r.views)).filter(Number.isFinite).sort((a, b) => a - b);
+  const median = list.length ? (list.length % 2 ? list[(list.length - 1) / 2] : Math.round((list[list.length / 2 - 1] + list[list.length / 2]) / 2)) : null;
+  return { median, count: list.length };
+}
 
 /** Дата «ГГГГ-ММ-ДД» (или ISO-время) со сдвигом на days дней — «ГГГГ-ММ-ДД». */
 function shiftDay(iso, days) {

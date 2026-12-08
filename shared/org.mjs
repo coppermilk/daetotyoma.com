@@ -6,6 +6,21 @@ const alive = (r) => !!r && r.state !== "fired";
 /** Нанята ли роль: живая и не «в плане» (planned — есть в схеме, но ещё не нанята: без токена, задачи ей не ставят). */
 export const hired = (r) => alive(r) && r.state !== "planned";
 
+/**
+ * Размер команды — одно определение на «Штат», «Расход» и карточки (план упрощения админки, шаг 5: раньше «нанято 24»,
+ * «агентов 29» и «2 из 25» считались по-разному и стояли рядом без пояснения). В команде — Тёма и нанятые роли (работают
+ * или на паузе); «в плане» и «расстались» — отдельно и в команду не входят. Тёма — человек: людей не бывает ноль.
+ * → { team (Тёма + нанятые), hired (нанятые роли без Тёмы), agents, humans (вместе с Тёмой), planned, fired }
+ */
+export function teamSize(roles = []) {
+  const list = roles || [], owner = list.some((r) => r.kind === "owner") ? 1 : 0;
+  const staff = list.filter((r) => r.kind !== "owner" && hired(r));
+  const human = (r) => r.mode ? r.mode === "human" : r.kind === "human";
+  const people = staff.filter(human).length;
+  return { team: staff.length + owner, hired: staff.length, agents: staff.length - people, humans: people + owner,
+    planned: list.filter((r) => r.kind !== "owner" && r.state === "planned").length, fired: list.filter((r) => r.state === "fired").length };
+}
+
 /** Окно «на связи»: агент входил на сайт по своему токену не раньше этого времени назад — его сессия, видимо, ещё идёт. То же окно,
  *  что POLICY.runningMs в workers/go/src/wake.mjs (будильник не будит роль, пока она на связи); тест держит их равными. */
 export const LIVE_MS = 5 * 60_000;

@@ -1,79 +1,84 @@
-// Админка daetotyoma.com/admin — шесть разделов (карта — functions/_lib/nav.mjs; Cloudflare Pages Functions вместе со статическим сайтом):
+// Админка daetotyoma.com/admin — пять разделов, 14 страниц (карта — functions/_lib/nav.mjs; Cloudflare Pages Functions вместе со статическим сайтом):
 //   /admin/                      открывает первый экран (302 на /admin/today/)
 //   /admin/today/                Сегодня: что ждёт Тёму, что сломалось, цели, что вышло и выйдет
-//   /admin/video/                Видео: все скетчи (статика сборки); /admin/video/<ключ>/ — страница скетча
-//   /admin/publish/              Публикации: /queue/ очередь (команды autopost_*), /telegram/ посты канала (статика), /channel-edits/ правки канала
-//   /admin/analytics/            Аналитика: /growth/ Рост, /audience/ Аудитория, /site/ Сайт (/site/people/<код> — один человек), /links/ Ссылки
-//   /admin/team/                 Команда: /board/ доска (архив и заявки — её виды), /staff/ штат, /activity/ активность, /access/ доступы,
-//                                /limit/ стоп запусков (команда team_limit; воркер go — limit.mjs),
-//                                /rules/ правила (статика); записи и треды — по-прежнему /admin/dashboard… (не переезжают)
-//   /admin/system/               Система: /connections/ подключения, /data/ источники данных и /data/log/ журнал, /versions/ версии
-//                                (/versions/<проект>/ — история), /site-pages/ страницы сайта, /usage/ использование, /tokens/ токены сессий, /docs/ документация (статика)
+//   /admin/team/                 Команда: /board/ доска (архив и заявки — её виды; /board/task/<№> — задача), /staff/ штат
+//                                (/staff/<id>/ — роль), /spend/ расход (лимиты и стоп, токены, активность), /docs/ документы
+//                                (статика; /docs/start/ — что получает агент, /docs/competitors/ — конкуренты), /commands/ команды
+//                                (/commands/<имя>/ — форма команды, /commands/access/ — матрица прав)
+//   /admin/content/              Контент: /video/ все скетчи (статика сборки; /video/<ключ>/ — скетч, /video/posts/ — посты канала),
+//                                /queue/ очередь публикаций (команды autopost_*)
+//   /admin/analytics/            Аналитика: /growth/ рост и аудитория, /site/ сайт (/site/people/<код> — один человек), /links/ ссылки
+//   /admin/settings/             Настройки: /connections/ подключения (/connections/sources/ — цепочки данных), /status/ состояние:
+//                                версии и журнал (/status/<проект>/ — история проекта), /site-pages/ страницы сайта
 //   /admin/search/               поиск по админке (поле в шапке)
 //   /admin/assets/               общие файлы оболочки: admin.css, admin.js, шрифты *.woff2 (без пароля, с кэшем)
-//   /admin/dashboard/N, /task/N  тред заметки и задачи; POST /admin/dashboard… — запись на доску и в штат (адреса будильника и форм)
+//   POST /admin/dashboard…       запись на доску и в штат (адреса будильника и форм); /admin/dashboard/N и /task/N.json|.txt|.md —
+//                                тред для машин; в браузере задача открывается под доской
 //   PUT /admin/versions/<project> с ключом VERSIONS_KEY — отчёт деплоя; PUT /admin/versions/<project>/<вид> — сообщение во входящие
 //   /developers/                 Документация: markdown из репозитория по списку RESOURCES и таблица реестра (публично, без пароля)
 //   /admin/api/                  оглавление команд чтения со схемами; /admin/api/<команда>?параметры — команда как JSON (агенты без MCP, скрипты)
-// Прежние адреса страниц (/admin/overview/, /admin/feeds/…, /admin/dashboard?view=…) отвечают редиректом — nav.mjs, moved().
+// Прежние адреса страниц (/admin/overview/, /admin/feeds/…, /admin/system/…, /admin/publish/…, /admin/dashboard?view=…) отвечают
+// редиректом — nav.mjs, moved().
 // Данные берутся только через реестр команд functions/_lib/commands.mjs (он же — инструменты MCP, functions/mcp.js): роутер
 // превращает маршрут в команду, отрисовщики (_lib/*.mjs) рисуют результат. Всё под одним паролем DASHBOARD_PASSWORD (секрет
 // проекта Pages) или вход через Google из списка ADMIN_GOOGLE_EMAILS (/admin/auth/*, _lib/google-login.mjs); паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
-// Статические файлы сборки под /admin/ (video/, publish/telegram/, team/rules/, system/docs/, *.json, *.csv) отдаются после пароля через ASSETS.
+// Статические файлы сборки под /admin/ (content/video/, team/docs/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { touchAdmin } from "../_lib/presence.mjs";
 import { gate, page, back, text, esc, basicAuth, workerProblem, GO_NAME, STATIC_ADMIN_CSP, foreignForm, authorized, safeEqual, throttle } from "../_lib/html.mjs";
 import { context, command, run, cached, clampDays, COMMANDS, RESOURCES, PROMPTS } from "../_lib/commands.mjs";
 import { writeCookie, serverTiming } from "../_lib/cache.mjs";
 import { todayPage, setAck } from "../_lib/today.mjs";
+import { setMark, readAcks } from "../_lib/acks.mjs";
 import { sketchPage, sketchAction } from "../_lib/video.mjs";
-import { feedsPage, logPage } from "../_lib/feeds.mjs";
+import { feedsPage } from "../_lib/feeds.mjs";
 import { connectionsPage } from "../_lib/connections.mjs";
 import { growthPage } from "../_lib/growth.mjs";
 import { audiencePage } from "../_lib/audience.mjs";
+import { block, bodyOf, staleNote } from "../_lib/components.mjs";
+import { spendPage } from "../_lib/spend.mjs";
+import { statusPage } from "../_lib/status.mjs";
 import { sitePage, visitorPage, trafficCsv } from "../_lib/site.mjs";
 import { linksList, linkDetail } from "../_lib/links.mjs";
 import { boardAdmin } from "../_lib/board-http.mjs";
 import { prefers } from "../_lib/board.mjs";
-import { versionsPage, historyPage } from "../_lib/versions.mjs";
-import { tgeditPage } from "../_lib/tgedit.mjs";
+import { historyPage } from "../_lib/versions.mjs";
 import { competitorsPage } from "../_lib/competitors-page.mjs";
 import { sitePagesPage } from "../_lib/site-pages.mjs";
 import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
 import { searchPage } from "../_lib/search.mjs";
 import { noteVisit, noteHit, flushCommands, HIT_BYTES } from "../_lib/admin-usage.mjs";
-import { HOME, href, moved, MOVED_PERMANENT, VIEW_OF_PAGE } from "../_lib/nav.mjs";
-import { limitPage, limitInput } from "../_lib/limit.mjs";
-import { tokensPage, TOKEN_DAYS } from "../_lib/tokens-page.mjs";
+import { HOME, href, moved, MOVED_PERMANENT } from "../_lib/nav.mjs";
+import { limitInput } from "../_lib/limit.mjs";
 import { commandsGet, commandsPost } from "../_lib/commands-page.mjs";
 
-const STATIC = /^\/(video|publish\/telegram|team\/rules|system\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|board\.js|staff\.js|access\.js|autopost\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
-/** Адреса видов «Команды»: путь после /admin → вид обработчика доски (board, staff, time, access, usage). */
-const TEAM_VIEWS = Object.fromEntries(Object.entries(VIEW_OF_PAGE).map(([id, view]) => [href(id).slice("/admin".length).replace(/\/$/, ""), view]));
+const STATIC = /^\/(content\/video|team\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|more\.js|board\.js|staff\.js|access\.js|autopost\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
+/** Виды «Команды» на своих адресах: путь после /admin → вид обработчика доски (архив и заявки — виды самой доски, ?view=). */
+const TEAM_VIEWS = { "/team/board": "board", "/team/staff": "staff", "/team/commands/access": "access" };
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) => new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), { status: r.ok ? 200 : 502, headers: JSON_HEADERS });
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код
 // Старые адреса разделов → новые (чтобы закладки не ломались)
 const MOVED = [
-  [/^\/videos$/, "/admin/video/"], [/^\/posts$/, "/admin/publish/telegram/"], [/^\/youtube(?:\.json)?$/, "/admin/analytics/growth/"],
+  [/^\/videos$/, "/admin/content/video/"], [/^\/posts$/, "/admin/content/video/posts/"], [/^\/youtube(?:\.json)?$/, "/admin/analytics/growth/"],
   [/^\/traffic$/, "/admin/analytics/site/"], [/^\/traffic\.csv$/, "/admin/analytics/site.csv"], [/^\/traffic\.json$/, "/admin/api/traffic"],
   [/^\/behavior$/, "/admin/analytics/site/"], [/^\/behavior\.json$/, "/admin/api/behavior"], [/^\/behavior\/([a-f0-9]{8,16})$/, "/admin/analytics/site/people/$1"],
   [/^\/links$/, "/admin/analytics/links/"], [/^\/links\.csv$/, "/admin/analytics/links.csv"], [/^\/links\/(.+)$/, "/admin/analytics/links/$1"],
 ];
 // Формы записи: маршрут → команда реестра, откуда брать вход и куда вернуться
 const FORMS = [
-  { path: "/refresh", name: "refresh", back: href("system.data"), input: (f) => ({ platform: f?.get("platform") || "all" }) },
-  { path: "/feeds/traffic-sync", name: "traffic_sync", back: href("system.data"), input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
+  { path: "/refresh", name: "refresh", back: href("settings.connections.sources"), backOf: (f) => (f?.get("from") === "connections" ? href("settings.connections") : ""), input: (f) => ({ platform: f?.get("platform") || "all" }) },
+  { path: "/feeds/traffic-sync", name: "traffic_sync", back: href("settings.connections.sources"), input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
   { path: "/analytics/links", name: "create_link", back: "/admin/analytics/links/", input: (f) => ({ url: f?.get("url"), slug: f?.get("slug"), note: f?.get("note") }) },
   { path: "/analytics/links/sync", name: "sync_links", back: "/admin/analytics/links/", input: () => ({}) },
   // время — «ближайший слот», «сегодня в 17:00» или своё «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене (publishAt); подпись — общая и своя для сети
-  { path: "/autopost", name: "autopost_add", back: href("publish.queue"), input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: publishAt(f), caption: f?.get("caption"), captions: ownCaptions(f) }) },
-  { path: "/publish/approve", name: "post_approve", back: href("publish.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), rev: f?.get("rev") || undefined, reason: f?.get("reason") || undefined }) },
-  { path: "/autopost/cancel", name: "autopost_cancel", back: href("publish.queue"), input: (f) => ({ id: f?.get("id") }) },
-  { path: "/autopost/check", name: "autopost_check", back: href("publish.queue"), input: () => ({}) },
-  { path: "/autopost/settings", name: "autopost_settings", back: href("publish.queue"), input: (f) => ({ folder: f?.get("folder") || "", days: (f?.getAll("days") || []).map(Number), from: f?.get("from"), to: f?.get("to"), networks: f?.getAll("networks") || [], publish: f?.get("publish") === "1" }) },
-  { path: "/pages", name: "site_page", back: href("system.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
-  { path: "/limit", name: "team_limit", back: href("team.limit"), input: limitInput },
+  { path: "/autopost", name: "autopost_add", back: href("content.queue"), input: (f) => ({ file_id: f?.get("file_id"), access_token: f?.get("access_token"), networks: f?.getAll("networks") || [], at: publishAt(f), caption: f?.get("caption"), captions: ownCaptions(f) }) },
+  { path: "/publish/approve", name: "post_approve", back: href("content.queue"), input: (f) => ({ id: f?.get("id"), verdict: f?.get("verdict"), rev: f?.get("rev") || undefined, reason: f?.get("reason") || undefined }) },
+  { path: "/autopost/cancel", name: "autopost_cancel", back: href("content.queue"), input: (f) => ({ id: f?.get("id") }) },
+  { path: "/autopost/check", name: "autopost_check", back: `${href("settings.connections")}`, hash: "#drive", input: () => ({}) },
+  { path: "/autopost/settings", name: "autopost_settings", back: `${href("settings.connections")}`, hash: "#drive", input: (f) => ({ folder: f?.get("folder") || "", days: (f?.getAll("days") || []).map(Number), from: f?.get("from"), to: f?.get("to"), networks: f?.getAll("networks") || [], publish: f?.get("publish") === "1" }) },
+  { path: "/pages", name: "site_page", back: href("settings.site-pages"), input: (f) => ({ path: f?.get("path"), show: f?.get("show") === "1" }) },
+  { path: "/limit", name: "team_limit", back: href("team.spend"), hash: "#limit", input: limitInput },
   { path: "/analytics/site/sync", name: "traffic_sync", back: "/admin/analytics/site/", input: (f) => ({ backfill: f?.get("backfill") === "1" }) },
 ];
 
@@ -132,18 +137,29 @@ async function handle({ request, env, waitUntil }) {
   if (/^\/dashboard(\/|$)/.test(sub)) {
     const rest = sub.slice("/dashboard".length);
     if (!rest && request.method === "GET" && prefers(request, url) === "html") return movedTo(moved("/dashboard", url.searchParams));
+    // задача в браузере живёт под доской (/admin/team/board/task/<№>); форматы для машин (.json, .txt, .md) и записи — здесь
+    if (request.method === "GET" && /^\/task\/\d{1,9}$/.test(rest) && prefers(request, url) === "html") return movedTo(moved(sub, url.searchParams));
     return boardAdmin(request, env, url, rest);
   }
-  // Виды «Команды» на своих адресах: /admin/team/board|staff|activity|access/ и /admin/system/usage/ — тот же обработчик доски
+  // Виды «Команды» на своих адресах: /admin/team/board|staff/ и /admin/team/commands/access/ — тот же обработчик доски
   if (request.method === "GET" && TEAM_VIEWS[sub]) return boardAdmin(request, env, url, "", { view: TEAM_VIEWS[sub] });
+  // Задача — под доской: /admin/team/board/task/<№> (тред, тот же обработчик; записи идут на /admin/dashboard/<id>/…)
+  const taskPage = request.method === "GET" && sub.match(/^\/team\/board\/task\/(\d{1,9})$/);
+  if (taskPage) return boardAdmin(request, env, url, `/task/${taskPage[1]}`);
   // Карточка роли — своя страница: /admin/team/staff/<id роли>/ (role.mjs); записи по-прежнему идут на /admin/dashboard/team/<id>/…
   const rolePage = request.method === "GET" && sub.match(/^\/team\/staff\/([a-z][a-z0-9_-]{1,31})$/);
   if (rolePage) return boardAdmin(request, env, url, "", { view: "role", role: rolePage[1] });
   const ctx = context(env, request);
   const { social } = ctx;
 
-  // Страница скетча /admin/video/<id>/ — живая (функция), библиотека /admin/video/ — статика сборки ниже
-  const sketch = sub.match(/^\/video\/([A-Za-z0-9_-]{3,40})(?:\/(merge|split|unmerge))?$/);
+  // Страница скетча /admin/content/video/<id>/ — живая (функция); библиотека /admin/content/video/ и посты канала …/posts/ — статика ниже
+  const sketch = sub.match(/^\/content\/video\/(?!posts$)([A-Za-z0-9_-]{3,40})(?:\/(merge|split|unmerge))?$/);
+  const msg = url.searchParams.get("msg") || "";
+  // «Конкуренты» — страница раздела «Документы» (функция, а не статика сборки)
+  if (sub === "/team/docs/competitors" && request.method === "GET") {
+    const r = await run("competitors", ctx);
+    return competitorsPage({ d: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+  }
   if (sketch && !sketch[2] && request.method === "GET") return sketchPage({ id: sketch[1], ctx, run, url });
   // Статика сборки под /admin/ — после пароля (адреса страницы скетча и её действий — не статика)
   if (STATIC.test(sub) && !sketch) {
@@ -167,20 +183,23 @@ async function handle({ request, env, waitUntil }) {
     if (foreign) return text(`Нажатие не принято: ${foreign}. Откройте админку по адресу ${url.origin}/admin/ и нажмите ещё раз.`, 403);
     const form = await request.formData().catch(() => null);
     // Склейка со страницы скетча: «Склеить с…», «Разделить», «убрать решение» (команда video_merge; video.mjs)
-    if (sketch?.[2]) return back(`${href("video")}${sketch[1]}/`, await sketchAction({ id: sketch[1], what: sketch[2], form, ctx, run }));
+    if (sketch?.[2]) return back(`${href("content.video")}${sketch[1]}/`, await sketchAction({ id: sketch[1], what: sketch[2], form, ctx, run }));
     // «Сегодня»: принять тревогу к сведению на сутки или вернуть её (отметка вида в KV сайта, today.mjs)
     if (sub === "/today/ack" || sub === "/today/unack") return back(href("today"), await setAck(env, form?.get("key"), sub === "/today/ack"));
+    // «закрыть»: тревога «Сегодня» или ошибка «Очереди» уходит, пока причина та же; «вернуть» снимает отметку (acks.mjs)
+    if (sub === "/today/close") return back(href("today"), await setMark(env, form?.get("key"), "close", { sig: form?.get("sig") || "" }));
+    if (sub === "/content/queue/close" || sub === "/content/queue/reopen") return back(`${href("content.queue")}#list`, await setMark(env, form?.get("key"), sub.endsWith("/close") ? "close" : "open", { sig: form?.get("sig") || "" }));
     // «Система» → «Команды»: форма из схемы любой команды реестра (commands-page.mjs); необратимое спрашивает подтверждение и причину
-    const cmd = sub.match(/^\/system\/commands\/([a-z0-9_]+)$/);
+    const cmd = sub.match(/^\/team\/commands\/([a-z0-9_]+)$/);
     if (cmd) return commandsPost({ ctx, form, name: cmd[1] });
     const f = FORMS.find((x) => x.path === sub);
     if (f) {
       const r = await run(f.name, ctx, f.input(form));
       if (f.name === "team_limit") {
         const q = new URLSearchParams(r.ok ? { saved: new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(Date.now()) } : { error: r.error || "Не удалось сохранить" });
-        return new Response(null, { status: 303, headers: { Location: `${f.back}?${q}`, "Cache-Control": "no-store" } });
+        return new Response(null, { status: 303, headers: { Location: `${f.back}?${q}${f.hash || ""}`, "Cache-Control": "no-store" } });
       }
-      return back(f.back, r.ok ? r.summary : r.error);
+      return redirectTo(`${f.backOf?.(form) || f.back}?msg=${encodeURIComponent(r.ok ? r.summary : r.error)}${f.hash || ""}`);
     }
     const del = sub.match(new RegExp(`^/analytics/links/${NAME}/delete$`));
     if (del) { const r = await run("delete_link", ctx, { name: del[1] }); return back("/admin/analytics/links/", r.ok ? r.summary : `Не удалилась: ${r.error}`); }
@@ -192,7 +211,6 @@ async function handle({ request, env, waitUntil }) {
   const to = moved(sub, url.searchParams);
   if (to) return movedTo(to);
 
-  const msg = url.searchParams.get("msg") || "";
   const days = clampDays(url.searchParams.get("days"));
   // Оглавление для агентов без MCP: все команды чтения со схемами входа, ресурсы и промпты — одним запросом
   if (sub === "/api") {
@@ -208,73 +226,48 @@ async function handle({ request, env, waitUntil }) {
   }
   // Вход в админку — первый экран карты разделов (nav.mjs, HOME): туда же ведёт логотип (план рефакторинга, решение Тёмы 01.12.2026)
   if (sub === "/") return new Response(null, { status: 302, headers: { Location: `${HOME}${url.search}`, "Cache-Control": "no-store" } });
-  const cmds = sub.match(/^\/system\/commands(?:\/([a-z0-9_]+))?$/);
+  const cmds = sub.match(/^\/team\/commands(?:\/([a-z0-9_]+))?$/);
   if (cmds) return commandsGet({ ctx, url, name: cmds[1] || "" });
-  if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run });
-  if (sub === "/publish/queue") {
+  if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run, commands: COMMANDS });
+  if (sub === "/content/queue") {
     // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает.
     // Ответы живут полминуты-минуту (cache.mjs): страница не ходит в воркеры при каждом открытии, своя запись сбрасывает копии
     const started = Date.now(), fresh = url.searchParams.get("fresh") === "1";
     const soft = (name, ttl) => Promise.race([cached(name, ctx, {}, { ttl, fresh }), new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), 9_000))]);
-    const [q, dr, ac, te, cn] = await Promise.all([soft("autopost_queue", 30), soft("post_drafts", 30), soft("autocomment", 30), soft("tgedit", 60), soft("connections", 60)]);
+    const [q, dr, ac, te, cn, acks] = await Promise.all([soft("autopost_queue", 30), soft("post_drafts", 30), soft("autocomment", 30), soft("tgedit", 60), soft("connections", 60), readAcks(env)]);
     const errors = [[q, "очередь роликов"], [dr, "черновики постов"], [ac, "автокомментарий"], [te, "правки канала"], [cn, "подключения"]].filter(([r]) => !r.ok).map(([r, name]) => `${name}: ${r.error}`);
     const stale = [[q, "очередь роликов"], [dr, "черновики постов"], [ac, "автокомментарий"], [te, "правки канала"], [cn, "подключения"]].filter(([r]) => r.cache?.from === "stale").map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
-    return queuePage({ q: q.ok ? q.data : null, drafts: dr.ok ? dr.data : null, autocomment: ac.ok ? ac.data : null, tgedit: te.ok ? te.data : null, connections: cn.ok ? cn.data : null, errors, stale, status: url.searchParams.get("status") || "", week: url.searchParams.get("week") || "", msg, timing: serverTiming(ctx, started) });
+    return queuePage({ acks, q: q.ok ? q.data : null, drafts: dr.ok ? dr.data : null, autocomment: ac.ok ? ac.data : null, tgedit: te.ok ? te.data : null, connections: cn.ok ? cn.data : null, errors, stale, status: url.searchParams.get("status") || "", week: url.searchParams.get("week") || "", msg, timing: serverTiming(ctx, started) });
   }
   if (sub === "/today") return todayPage({ ctx, run, url, env });
-  if (sub === "/system/data") {
+  if (sub === "/team/spend") return spendPage({ ctx, cached, url, request });
+  if (sub === "/settings/status") return statusPage({ ctx, cached, url });
+  if (sub === "/settings/connections") {
+    // сети и очередь публикаций (права публикации, подхват с Диска) — короткими копиями; не ответил источник — последняя удачная копия
+    const fresh = url.searchParams.get("fresh") === "1";
+    const [c, q] = await Promise.all([cached("connections", ctx, {}, { ttl: 60, fresh }), cached("autopost_queue", ctx, {}, { ttl: 30, fresh })]);
+    const stale = [[c, "подключения"], [q, "очередь публикаций"]].filter(([r]) => r.cache?.from === "stale").map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
+    return connectionsPage({ c: c.ok ? c.data : null, q: q.ok ? q.data : null, msg, error: c.ok ? "" : c.error, stale, status: c.ok ? 200 : 503 });
+  }
+  if (sub === "/settings/connections/sources") {
     const r = await run("feeds", ctx);
     return feedsPage({ f: r.ok ? r.data : null, msg, socialUrl: social, error: r.ok ? "" : r.error });
   }
-  if (sub === "/system/data/log") {
-    const window = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
-    const platform = url.searchParams.get("platform") || "";
-    const r = await run("feeds_log", ctx, { days: window, limit: 300, ...(platform ? { platform } : {}) });
-    return logPage({ l: r.ok ? r.data : null, days: window, platform, msg, error: r.ok ? "" : r.error });
-  }
-  if (sub === "/system/connections") {
-    const r = await run("connections", ctx);
-    return connectionsPage({ c: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
-  }
-  if (sub === "/system/versions") {
-    const r = await run("versions", ctx);
-    return versionsPage({ v: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
-  }
-  if (sub === "/team/limit") {
-    const r = await run("team_limit", ctx, {});
-    return limitPage({ d: r.ok ? r.data : null, msg: url.searchParams.has("saved") ? `Сохранено ${url.searchParams.get("saved")}` : msg, error: url.searchParams.get("error") || (r.ok ? "" : r.error) });
-  }
-  if (sub === "/system/tokens") {
-    const asked = Number(url.searchParams.get("days"));
-    const tokenDays = TOKEN_DAYS.some(([n]) => n === asked) ? asked : 7;
-    const r = await run("tokens", ctx, { days: tokenDays });
-    return tokensPage({ d: r.ok ? r.data : null, days: tokenDays, error: r.ok ? "" : r.error });
-  }
-  if (sub === "/analytics/competitors") {
-    const r = await run("competitors", ctx);
-    return competitorsPage({ d: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
-  }
-  if (sub === "/system/site-pages") {
+  if (sub === "/settings/site-pages") {
     const r = await run("site_pages", ctx);
     return sitePagesPage({ p: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
   }
-  if (sub === "/publish/channel-edits") {
-    const r = await run("tgedit", ctx);
-    return tgeditPage({ t: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
-  }
-  const hist = sub.match(/^\/system\/versions\/([a-z0-9][a-z0-9._-]{0,39})$/);
+  const hist = sub.match(/^\/settings\/status\/([a-z0-9][a-z0-9._-]{0,39})$/);
   if (hist) {
     const [r, data] = await Promise.all([run("version_history", ctx, { project: hist[1], limit: 50 }), ctx.assets("/admin/data.json")]);
     return historyPage({ h: r.ok ? r.data : null, project: hist[1], projects: data?.projects || [], msg, error: r.ok ? "" : r.error });
   }
   if (sub === "/analytics/growth") {
+    // «Рост» и «Аудитория» — одна страница: сколько их и кто они (шаг 8 плана упрощения); аудитория — вторым блоком, свёрнута
     const window = Math.min(Math.max(Number(url.searchParams.get("days")) || 90, 1), 730);
-    const r = await run("growth", ctx, { days: window });
-    return growthPage({ g: r.ok ? r.data : null, days: window, msg, error: r.ok ? "" : r.error });
-  }
-  if (sub === "/analytics/audience") {
-    const r = await run("audience", ctx);
-    return audiencePage({ a: r.ok ? r.data : null, msg, error: r.ok ? "" : r.error });
+    const [r, a] = await Promise.all([run("growth", ctx, { days: window }), cached("audience", ctx, {}, { ttl: 300 })]);
+    const audience = block("audience", "Аудитория: кто смотрит и подписывается", audiencePage({ a: a.ok ? a.data : null, error: a.ok ? "" : a.error, wrap: bodyOf }), { open: false });
+    return growthPage({ g: r.ok ? r.data : null, days: window, msg, error: r.ok ? "" : r.error, wrap: (title, body, opts) => page(title, `${body}${staleNote(a.cache?.from === "stale" ? [{ name: "аудитория", at: a.cache.at, error: a.cache.error }] : [])}${audience.html}`, opts) });
   }
   if (sub === "/analytics/site") {
     const r = await run("site", ctx, { days });
@@ -299,7 +292,7 @@ async function handle({ request, env, waitUntil }) {
   if (sub === "/analytics/links") {
     const [r, st] = await Promise.all([run("links", ctx), run("links_stats", ctx, { days })]);
     // Форма «Сократить ссылку» видна всегда, даже когда воркер не ответил: тогда под ней объяснение, что не так
-    return linksList({ rows: r.ok ? r.data.links : null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, msg, error: r.ok ? "" : r.error, newUrl: url.searchParams.get("url") || "" });
+    return linksList({ rows: r.ok ? r.data.links : null, stats: st.ok ? st.data : null, days, q: url.searchParams.get("q") || "", pageNo: Number(url.searchParams.get("page")) || 1, msg, error: r.ok ? "" : r.error, newUrl: url.searchParams.get("url") || "", all: url.searchParams.get("all") === "1" });
   }
   if (sub === "/analytics/links.csv") return proxy(env, `${ctx.go}/api/export.csv`, "clicks.csv");
   const csv = sub.match(new RegExp(`^/analytics/links/${NAME}\\.csv$`));
@@ -313,6 +306,8 @@ async function handle({ request, env, waitUntil }) {
   return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">В админку</a></p>`, { status: 404 });
 }
 
+/** Возврат после формы на адрес с якорем блока объединённой страницы. */
+const redirectTo = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
 /** Редирект со старого адреса страницы: временный, пока переезд не принят (MOVED_PERMANENT в nav.mjs). */
 const movedTo = (to) => new Response(null, { status: MOVED_PERMANENT ? 301 : 302, headers: { Location: to, "Cache-Control": "no-store" } });
 

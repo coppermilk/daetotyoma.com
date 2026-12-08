@@ -64,7 +64,7 @@ test('зеркала документов: /developers/, «Регламент» 
   const src = read('src/pages/developers.astro');
   assert.ok(src.includes("mirrorDocs('public'"), '/developers/ — открытые документы');
   assert.ok(src.includes('RESOURCES') && src.includes('COMMANDS') && src.includes('PROMPTS'));
-  const rules = read('src/pages/admin/team/rules.astro');
+  const rules = read('src/pages/admin/team/docs/start.astro');
   assert.ok(rules.includes("mirrorDocs('rules'"), '«Правила» — регламент команды; рабочие документы — в «Документации»');
   assert.ok(lib.includes("r.uri.startsWith('team://')"), 'что идёт в «Правила», решает адрес ресурса в реестре, а не второй список');
   assert.deepEqual(RESOURCES.filter((r) => r.internal && r.uri.startsWith('team://')).map((r) => r.file), ['docs/TEAM.md']);
@@ -72,15 +72,15 @@ test('зеркала документов: /developers/, «Регламент» 
   // что получает агент — из тех же функций и констант, которыми это отдаёт сервер, а не пересказом
   for (const name of ['tokenPrompt', 'wakeText', 'MCP_INSTRUCTIONS', 'RIGHTS']) assert.ok(rules.includes(name), `«Регламент» показывает ${name} из кода`);
   assert.ok(RESOURCES.some((r) => r.internal), 'есть внутренний документ для «Регламента»');
-  const all = read('src/pages/admin/system/docs/index.astro');
+  const all = read('src/pages/admin/team/docs/index.astro');
   assert.ok(all.includes('mirrorAll(') && all.includes('docGroups('), '«Документация» — каждый markdown репозитория, списком по читателю');
-  const one = read('src/pages/admin/system/docs/[doc].astro');
+  const one = read('src/pages/admin/team/docs/[doc].astro');
   assert.ok(one.includes('getStaticPaths') && one.includes('mirrorAll(') && one.includes('<DocMirror docs={[doc]} />'), 'у каждого документа своя страница из того же зеркала');
   assert.ok(read('src/pages/admin/docs-index.json.ts').includes('searchIndex(await mirrorAll('), 'указатель поиска строится из тех же документов');
   assert.ok(all.includes('<script src="/admin/docs.js" defer></script>') && all.includes('data-docs-find') && !/<script(?![^>]*\ssrc=)/.test(all), 'поиск — внешним скриптом (CSP)');
   // В шаблонах не должно быть глав и описаний API руками: только разметка страницы, оглавление и таблица из реестра
   const tpl = (text) => text.slice(text.indexOf('---', 3) + 3, text.includes('<style') ? text.indexOf('<style') : undefined);
-  const pages = [['developers.astro', tpl(src)], ['admin/team/rules.astro', tpl(rules)], ['admin/system/docs/index.astro', tpl(all)], ['admin/system/docs/[doc].astro', tpl(one)], ['DocMirror.astro', tpl(read('src/components/DocMirror.astro'))]];
+  const pages = [['developers.astro', tpl(src)], ['admin/team/docs/start.astro', tpl(rules)], ['admin/team/docs/index.astro', tpl(all)], ['admin/team/docs/[doc].astro', tpl(one)], ['DocMirror.astro', tpl(read('src/components/DocMirror.astro'))]];
   for (const [file, template] of pages) {
     for (const marker of ['Глава ', '/api/links', 'waitUntil', 'FEED_TOKEN', 'posts.json', 'ceo', 'assignee', 'Стратег']) {
       assert.ok(!template.includes(marker), `${file} описывает сервисы или правила сам («${marker}») — это место markdown`);

@@ -22,7 +22,7 @@ if (form) {
     status.textContent = "Сохраняю…";
     try {
       const response = await fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin", redirect: "manual" });
-      if (response.status === 303 || response.ok) location.assign(response.headers.get("Location") || "/admin/team/limit/");
+      if (response.status === 303 || response.ok) location.assign(response.headers.get("Location") || "/admin/team/spend/");
       else { status.textContent = "Не удалось сохранить. Обнови страницу и попробуй ещё раз."; saving = false; }
     } catch {
       status.textContent = "Не удалось сохранить. Проверь соединение и попробуй ещё раз.";

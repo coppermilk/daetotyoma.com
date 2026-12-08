@@ -1,4 +1,4 @@
-// «Команда» → «Табель» → «Доступы» (№330, просьба Тёмы №272): таблица роль × инструмент MCP строится из той же проверки, что делает
+// «Команда» → «Команды» → матрица прав (/admin/team/commands/access/, бывш. «Табель» → «Доступы»; №330, просьба Тёмы №272): таблица роль × инструмент MCP строится из той же проверки, что делает
 // сервер (visible / refusal в mcp-server.mjs, право роли — вход resolveRole в mcp-tokens.mjs), а не второй копией прав.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { refusal } from '../functions/_lib/mcp-server.mjs';
 import { resolveRole, forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 import { headBar } from '../functions/_lib/kanban.mjs';
-import { header, sectionOf } from '../functions/_lib/html.mjs';
+import { header, sectionOf, href } from '../functions/_lib/html.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 import { RIGHTS } from '../shared/org.mjs';
 
@@ -60,21 +60,27 @@ test('доступы: колонки — Тёма и нанятые агенты
 test('доступы: разметка — таблица в .scroll.wide, клетки-флажки с подписью «роль · команда», отделы шапкой, права словами из RIGHTS', () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   const html = accessBody({ m });
-  assert.ok(html.includes('<div class="scroll wide ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table" data-ac-grid>'));
-  assert.ok(html.includes('<th colspan="4">Сайт</th>') && html.includes('<th colspan="1">Штаб</th>') && html.includes('>виды ролей</th>'));
+  // без правок различий нет, роль не выбрана, ничего не раскрыто: пустую матрицу не рисуем — тихий блок и ссылка «Показать матрицу»
+  assert.ok(html.includes('<div class="empty"><b>Различий нет</b><span>Каждая роль может всё, кроме команд, которые делает только Тёма.</span><br><a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a></div>'), 'тихий блок вместо матрицы');
+  assert.ok(!html.includes('<table') && !html.includes('name="c"') && !html.includes('action="/admin/dashboard/access/save"') && !html.includes('class="savebar"'), 'ни таблицы, ни флажков, ни формы сохранения');
   assert.ok(html.includes('(сейчас: Дизайнер)'), 'кто на паузе — в подводке');
   for (const text of Object.values(RIGHTS)) assert.ok(html.includes(text), text);
   assert.ok(!/<script|on[a-z]+=/i.test(html), 'без скриптов и обработчиков в атрибутах');
   assert.ok(/\.ac-[a-z ]+[^{]*\{[^}]*position:sticky/.test(ADMIN_CSS), 'имя инструмента не уезжает при прокрутке вбок');
-  // без правок различий нет: строки, где у всех «да», свёрнуты и не рисуются; раскрытые — флажками
-  assert.ok(html.includes('Различий нет') && html.includes('Есть у всех ролей · ') && !html.includes('name="c"'), 'открыты только различия');
   const open = accessBody({ m, open: ['same'] });
+  assert.ok(open.includes('<div class="scroll wide ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table" data-ac-grid>') && !open.includes('Показать матрицу'), 'раскрыли — матрица в .scroll.wide вместо тихого блока');
+  assert.ok(open.includes('<th colspan="4">Сайт</th>') && open.includes('<th colspan="1">Штаб</th>') && open.includes('>виды ролей</th>'));
+  assert.ok(!/<script|on[a-z]+=/i.test(open), 'и в матрице — без скриптов и обработчиков в атрибутах');
+  const locked = accessBody({ m: { ...m, locked: true } });
+  assert.ok(locked.includes('Правки прав не прочитаны') && locked.includes('<table class="ac-table" data-ac-grid>') && !locked.includes('Показать матрицу'), 'правки не прочитаны — матрица показана, тихого блока нет');
   assert.ok(open.includes('<input type="checkbox" name="c" value="r:dev:board_post" checked aria-label="Разработчик · board_post"'), 'клетка — флажок с подписью');
   assert.ok(open.includes('<td class="ac-pause" title="Дизайнер · board_post: роль на паузе') && !open.includes('value="r:design:board_post"'), 'запись у роли на паузе — не переключатель');
   assert.ok(open.includes('value="r:design:board"'), 'чтение у роли на паузе переключается');
   assert.ok(!open.includes('value="r:admin:'), 'у Тёмы переключателей нет');
   assert.ok(open.includes('<input type="checkbox" name="c" value="k:worker:board_post" checked aria-label="исполнители · board_post"'), 'у вида ролей свой переключатель');
   const tema = accessBody({ m, open: ['owner'] });
+  // матрица открыта, а «Есть у всех ролей» свёрнуто: различий нет — сказано строкой, строки «у всех да» не рисуются, флажков нет
+  assert.ok(tema.includes('Различий нет: каждая роль может всё, кроме команд Тёмы.') && tema.includes('Есть у всех ролей · ') && tema.includes('<a href="/admin/team/commands/access/?open=owner%2Csame#ac-same">показать</a>') && !tema.includes('name="c"'), 'открыты только различия и команды Тёмы');
   assert.ok(tema.includes('<code>team_hire</code>') && tema.includes('class="ac-lock"') && !tema.includes(':team_hire"'), 'команды Тёмы показаны замком, без флажков');
   const kindHeads = open.match(/<th scope="col" class="ac-kind"[^]*?<\/th>/g) || [];
   assert.ok(kindHeads.length === 4 && !/контрол[её]р|тимлид|работник/i.test(kindHeads.join(' ')), 'виды ролей названы без ярлыков');
@@ -84,20 +90,26 @@ test('доступы: разметка — таблица в .scroll.wide, кл�
 test('доступы: одна колонка (?col=) — список по роли или виду с чипом в заголовке; на телефоне без выбора — чипы ролей вместо матрицы', () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   const all = accessBody({ m });
-  assert.ok(all.includes('<nav class="ac-roles m-only" aria-label="Выбрать роль">') && all.includes('href="/admin/team/access/?col=r%3Adev"') && all.includes('href="/admin/team/access/?col=k%3Aworker"'));
+  assert.ok(all.includes('<nav class="ac-roles m-only" aria-label="Выбрать роль">') && all.includes('href="/admin/team/commands/access/?col=r%3Adev"') && all.includes('href="/admin/team/commands/access/?col=k%3Aworker"'));
   assert.ok(all.includes('<section class="card ac-card m-hide"'), 'матрица целиком на телефоне не показывается');
   const one = accessBody({ m, open: ['same'], only: 'r:dev' });
-  assert.ok(one.includes('class="ac-table one"') && one.includes('<a class="back" href="/admin/team/access/?open=same">← все роли</a>') && one.includes('href="/admin/team/staff/dev/"'));
+  assert.ok(one.includes('class="ac-table one"') && one.includes('<a class="back" href="/admin/team/commands/access/?open=same">← все роли</a>') && one.includes('href="/admin/team/staff/dev/"'));
   assert.ok(one.includes('name="c" value="r:dev:board_post"') && !one.includes('name="c" value="r:lead:') && !one.includes('name="c" value="k:'), 'только клетки выбранной роли');
   assert.ok(one.includes('<input type="hidden" name="col" value="r:dev">') && one.includes('<section class="card ac-card"'), 'форма помнит колонку; на телефоне список виден');
   const kind = accessBody({ m, open: ['same'], only: 'k:worker' });
   assert.ok(kind.includes('вид: исполнители · 2') && kind.includes('name="c" value="k:worker:board_post"') && !kind.includes('name="c" value="r:'));
-  assert.ok(!accessBody({ m, only: 'r:nobody' }).includes('class="ac-table one"'), 'незнакомая колонка — обычная матрица');
+  const unknown = accessBody({ m, open: ['same'], only: 'r:nobody' });
+  assert.ok(!unknown.includes('class="ac-table one"') && unknown.includes('<table class="ac-table" data-ac-grid>') && unknown.includes('<input type="hidden" name="col" value="">'), 'незнакомая колонка — обычная матрица');
+  assert.ok(!accessBody({ m, only: 'r:nobody' }).includes('<table') && accessBody({ m, only: 'r:nobody' }).includes('Показать матрицу'), 'незнакомая колонка без раскрытого — как без выбора: тихий блок');
+  assert.ok(accessBody({ m, only: 'r:dev' }).includes('class="ac-table one"') && !accessBody({ m, only: 'r:dev' }).includes('Показать матрицу'), 'выбрана роль — её список, а не тихий блок');
 });
 
-test('«Доступы» — страница раздела «Команда» (бывш. «Табель» → «Доступы»): вкладок внутри страницы нет; страница из команды team', async () => {
-  assert.equal(sectionOf('team.access').section.name, 'Команда');
-  assert.ok(/aria-current="page">Доступы<\/a>/.test(header('team.access')) && /aria-current="page">Активность<\/a>/.test(header('team.activity')), 'страницы раздела — в шапке админки');
+test('«Доступы» — матрица прав внутри «Команд» раздела «Команда» (бывш. «Табель» → «Доступы»): своего пункта меню и вкладок внутри нет; страница из команды team', async () => {
+  assert.equal(sectionOf('team.commands.access').section.name, 'Команда');
+  assert.equal(sectionOf('team.commands.access').page.id, 'team.commands', 'страница внутри пункта подсвечивает свой пункт');
+  assert.equal(href('team.commands.access'), '/admin/team/commands/access/');
+  assert.ok(/<a href="\/admin\/team\/commands\/" class="cur" aria-current="page">Команды<\/a>/.test(header('team.commands.access')) && /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/.test(header('team.spend')), 'страницы раздела — в шапке админки');
+  assert.ok(!/>Доступы<\/a>|>Активность<\/a>|>Токены<\/a>/.test(header('team.commands.access')), 'отдельных пунктов «Доступы», «Активность», «Токены» в меню нет');
   for (const v of ['time', 'access', 'board']) assert.ok(!headBar('/admin/dashboard', v).includes('class="views'), `${v}: третьего уровня вкладок нет`);
   assert.ok(headBar('/admin/dashboard', 'access').includes('<h1>Доступы</h1>') && headBar('/admin/dashboard', 'time').includes('<h1>Активность</h1>'));
   const real = globalThis.fetch;
@@ -108,15 +120,21 @@ test('«Доступы» — страница раздела «Команда» 
     return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
   };
   try {
-    const url = new URL('https://daetotyoma.com/admin/team/access/');
+    const url = new URL('https://daetotyoma.com/admin/team/commands/access/');
     const env = { DASHBOARD_PASSWORD: 'x', GO_URL: 'https://go.test' };
     const res = await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '', { view: 'access' });
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
     assert.ok(html.includes('<title>Доступы — админка daetotyoma.com</title>'));
-    assert.ok(html.includes('<span class="ac-vn">Разработчик</span>') && html.includes(`может, из ${COMMANDS.length}`));
-    assert.ok(html.includes('<script src="/admin/access.js" defer></script>') && html.includes('action="/admin/dashboard/access/save"') && html.includes('Журнал правок'));
+    // правок нет — страница открывается тихим блоком: матрица по ссылке «Показать матрицу», журнал и скрипт на месте
+    assert.ok(html.includes('<a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a>') && !html.includes('<table class="ac-table"') && !html.includes('action="/admin/dashboard/access/save"'));
+    assert.ok(html.includes('<script src="/admin/access.js" defer></script>') && html.includes('Журнал правок'));
+    const openUrl = new URL('https://daetotyoma.com/admin/team/commands/access/?open=same');
+    const full = await (await boardAdmin(new Request(openUrl, { headers: { accept: 'text/html' } }), env, openUrl, '', { view: 'access' })).text();
+    assert.ok(full.includes('<title>Доступы — админка daetotyoma.com</title>'));
+    assert.ok(full.includes('<span class="ac-vn">Разработчик</span>') && full.includes(`может, из ${COMMANDS.length}`));
+    assert.ok(full.includes('<script src="/admin/access.js" defer></script>') && full.includes('action="/admin/dashboard/access/save"') && full.includes('Журнал правок'));
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: 'text/html' } }), env, url, '', { view: 'access' })).text();
     assert.ok(down.includes('Штат не получен'), 'воркер не ответил — сказано на самой странице');

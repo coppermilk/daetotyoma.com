@@ -3,8 +3,8 @@
 // автора, исполнителем, сроком, ожиданием и возвратами; текст для LLM; Markdown; Atom. Публичной доски больше нет (решение
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
-import { viewHref, roleHref } from "./nav.mjs";
-import { esc, when, shell } from "./html.mjs";
+import { viewHref, roleHref, taskPage } from "./nav.mjs";
+import { esc, when, whenDay, shell } from "./html.mjs";
 import { mdHtml } from "./md.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
@@ -18,7 +18,11 @@ export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
 export const KIND_NAMES = { note: "заметка", task: "задача", idea: "идея", report: "отчёт", question: "вопрос" };
 /** Типы задачи (№338; проверяет воркер go): пусто — «задача», на карточке чип только у эпика и дефекта. */
 export const TYPE_NAMES = { epic: "эпик", task: "задача", defect: "дефект" };
-export const STATUS_NAMES = { open: "открыта", doing: "в работе", done: "сделана", approved: "принята", rejected: "отклонена" };
+/** Один словарь статусов и действий задачи — для «Сегодня», доски, страницы задачи и итогов команд (план упрощения, шаг 6:
+ *  раньше «открыта» в треде стояла в колонке «Бэклог», а одно действие звалось «на ревью →», «Готово — на проверку» и «Сделано»).
+ *  Статус называется по колонке доски, действие — куда задача уходит. */
+export const STATUS_NAMES = { open: "в бэклоге", doing: "в процессе", done: "на ревью", approved: "сделано", rejected: "возврат" };
+export const STEP_LABELS = { open: "В бэклог", doing: "В процесс", done: "На ревью", approved: "Принять", rejected: "Вернуть" };
 export const NEXT = { open: ["doing", "done", "rejected"], doing: ["open", "done", "rejected"], done: ["approved", "rejected", "doing"], approved: ["open"], rejected: ["open"] };
 export const BOARDS = { admin: { id: "admin", title: "Команда", base: "/admin/dashboard", limits: LIMITS.admin, open: false } };
 export const MAX_BODY = 64 * 1024;
@@ -143,7 +147,9 @@ export const isReply = (n) => Number(n?.parent_id) > 0 && n.kind !== "task";
 /** Номер задачи (#384, решение Тёмы в #383): у задач свой сквозной ряд №1, №2, … (task_no), отдельный от id, — его и видно, и
  *  адрес задачи /task/<№>; старый /<id> задачи отдаёт 302 туда же (board-http.mjs). У заметок и ответов номера нет. */
 export const taskNo = (n) => (n?.kind === "task" && Number(n.task_no) > 0 ? Number(n.task_no) : 0);
-export const taskHref = (base, no) => `${base}/task/${Number(no)}`;
+// Страница задачи в админке — под доской (/admin/team/board/task/<№>, шаг 8 плана упрощения админки); записи и форматы для машин
+// остались на /admin/dashboard/task/<№>… — их адреса собирают сами формы (base).
+export const taskHref = (base, no) => (base === "/admin/dashboard" ? taskPage(no) : `${base}/task/${Number(no)}`);
 /** Видимая метка заметки: задача — «№N», ответ — «ответ», заметка верхнего уровня — «#id». */
 export const noteLabel = (n) => (taskNo(n) ? `№${taskNo(n)}` : isReply(n) ? "ответ" : `#${n.id}`);
 /** Адрес треда по id корня: корень-задача — /task/<№>, если её номер известен (known: id → заметка), иначе /<id> (там 302). */
@@ -217,7 +223,7 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
   // автор и исполнитель — роли из «Штата»: имя автора и аватарка ведут на его карточку, исполнитель — тем же чипом, что везде
   const authorRole = n.role ? (roles || []).find((r) => r.id === n.role) : null, toRole = n.assignee ? (roles || []).find((r) => r.id === n.assignee) : null;
   const who = `${authorRole ? `<a class="mention" href="${roleHref(authorRole.id)}" title="карточка роли в «Штате»">@${esc(n.author || authorRole.name)}</a>` : `@${esc(n.author || "—")}`}${n.human ? ' <span class="chip human">человек</span>' : n.role ? ' <span class="chip agent">агент</span>' : ""}`;
-  const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(n.due)}</span>` : `срок ${esc(n.due)}`) : "";
+  const due = n.due ? (today && n.due < today && ["open", "doing"].includes(n.status || "open") ? `<span class="down">срок ${esc(whenDay(n.due))}</span>` : `срок ${esc(n.due)}`) : "";
   // шапка в две строки: кто, что, когда — и отдельно факты (кому, срок, возвраты, теги, кто сделал и решил, архив)
   const taskLink = (no) => `<a href="${taskHref(base, no)}">№${Number(no)}</a>`;
   // тип задачи — чипом в первой строке вместо слова «задача» (№425); родитель и связи главной задачи страницы — отдельным блоком
@@ -237,7 +243,9 @@ function noteCard(n, b, { thread = false, inThread = false, compact = false, can
     n.archived ? `<span class="arch">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known, roles)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</span>` : "",
   ].filter(Boolean);
   const meta = `<span class="muted"><a href="${href}">${esc(noteLabel(n))}</a> · ${kindHtml}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${n.kind === "task" ? "от " : ""}${who} · ${esc(when(n.created_at))}</span>${facts.length ? `<span class="muted note-facts">${facts.join(" · ")}</span>` : ""}`;
-  const plan = n.kind === "task" && (n.expect || n.metric || n.estimate) ? `<div class="muted plan">${[n.expect ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
+  // «готово, когда» одной строкой: если оно уже написано в тексте задачи (раздел «ГОТОВО, КОГДА»), строка плана его не повторяет
+  const expectShown = n.expect && !/готово,\s*когда/i.test(n.text || "");
+  const plan = n.kind === "task" && (expectShown || n.metric || n.estimate) ? `<div class="muted plan">${[expectShown ? `готово, когда: ${esc(n.expect)}` : "", n.metric ? `метрика: ${esc(n.metric)}` : "", n.estimate ? `оценка: ${esc(n.estimate)}` : ""].filter(Boolean).join(" · ")}</div>` : "";
   const status = n.kind === "task" && !n.archived ? `<div class="act">${(NEXT[n.status || "open"] || []).map((to) => `<form method="post" action="${base}/${id}/status/${to}"><button type="submit" class="light" title="Статус станет «${esc(STATUS_NAMES[to])}»">${esc(STEP_LABELS[to] || STATUS_NAMES[to])}</button></form>`).join("")}</div>` : "";
   // план меняется со страницы треда: исполнитель, срок, уровень, «готово, когда», метрика (кто может — решает воркер)
   const planForm = thread && n.kind === "task" && !n.archived ? `<form method="post" action="${base}/${id}/plan" class="act plan-form"><label>Кому<select name="assignee">${(roles || []).filter((r) => r.state !== "fired" && r.kind !== "human").map((r) => `<option value="${esc(r.id)}"${r.id === n.assignee ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label><label>Начало работы<input type="date" name="start" value="${esc(n.start || "")}"></label><label>Срок<input type="date" name="due" value="${esc(n.due || "")}"></label><label>Уровень (Тёме)<select name="level"><option value="">—</option>${LEVELS.map((l) => `<option value="${l}"${l === n.level ? " selected" : ""}>${LEVEL_NAMES[l]}</option>`).join("")}</select></label><label>Готово, когда<input name="expect" maxlength="300" value="${esc(n.expect || "")}"></label><label>Метрика<input name="metric" maxlength="160" value="${esc(n.metric || "")}" placeholder="метрика · база · цель"></label><label>Оценка<input name="estimate" maxlength="20" value="${esc(n.estimate || "")}" placeholder="2 прогона · 3 ч"></label><label>Тип<select name="type">${Object.entries(TYPE_NAMES).map(([t, name]) => `<option value="${t}"${t === (n.type || "task") ? " selected" : ""}>${name}</option>`).join("")}</select></label><label>Часть задачи №<input name="parent_no" inputmode="numeric" maxlength="9" value="${esc(n.parent_no ?? "")}" placeholder="номер эпика"></label><label>Связана с №<input name="related" maxlength="200" value="${esc((n.related || []).join(", "))}" placeholder="310, 338"></label><button type="submit" class="light">сохранить план</button></form>` : "";
@@ -261,8 +269,7 @@ const avatar = (n, roles, size) => {
   const r = n.role ? (roles || []).find((x) => x.id === n.role) : null, pic = av(lookForAuthor(n, roles), size);
   return r ? `<a class="av-a" href="${roleHref(r.id)}" title="${esc(r.name)} · карточка роли в «Штате»">${pic}<span class="sr-only">${esc(r.name)}: карточка роли</span></a>` : pic;
 };
-// Что делает кнопка перехода: словами действия, а не «→ открыта» (то же, что в окне задачи на доске)
-const STEP_LABELS = { open: "Вернуть в бэклог", doing: "Взять в работу", done: "Готово — на проверку", approved: "Принять", rejected: "Отклонить" };
+// Что делает кнопка перехода — STEP_LABELS: те же слова, что на карточке доски и в окне задачи
 const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 
 /** Виды ответа из браузера: задача без исполнителя и плана не записалась бы — новые задачи ставятся на доске («+ Задача»). */
@@ -296,7 +303,7 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
   const count = [answers ? `${answers} ${plural(answers, "ответ", "ответа", "ответов")}` : "", tasks ? `${tasks} ${plural(tasks, "задача", "задачи", "задач")}` : ""].filter(Boolean).join(" · ");
   // Ход треда (от четырёх сообщений): кто, когда, о чём — строкой на сообщение, ссылка ведёт к нему; читать длинный тред с начала не нужно
   const anchorOf = (r) => `${r.kind === "task" ? "n" : "r"}${r.id}`;
-  const day = (iso) => when(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const day = (iso) => when(iso);
   const outline = thread.replies.length >= 4
     ? `<details class="outline" open><summary>Ход треда: ${thread.replies.length} ${plural(thread.replies.length, "сообщение", "сообщения", "сообщений")}</summary><ol>${thread.replies.map((r) => `<li><a href="#${anchorOf(r)}"><span class="muted">${esc(day(r.created_at))}</span> <b>${esc(r.author || "—")}</b> · ${esc(r.kind === "task" ? `${noteLabel(r)} задача` : KIND_NAMES[r.kind] || r.kind)}</a> <span class="muted">${esc(lead(r.text, 90))}</span></li>`).join("")}</ol><a class="muted" href="#${anchorOf(thread.replies[thread.replies.length - 1])}">к последнему ↓</a> · <a class="muted" href="#reply">ответить ↓</a></details>`
     : "";
@@ -304,7 +311,7 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
   const dayKey = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
   let prevDay = "";
   const replyList = thread.replies.map((r) => {
-    const k = dayKey(r.created_at), sep = k !== prevDay ? `<div class="day-sep" role="separator"><span>${esc(when(r.created_at, { day: "numeric", month: "long" }))}</span></div>` : "";
+    const k = dayKey(r.created_at), sep = k !== prevDay ? `<div class="day-sep" role="separator"><span>${esc(k)}</span></div>` : "";
     prevDay = k;
     return `${sep}${noteCard(r, b, { inThread: r.kind !== "task", compact: r.kind === "task", roles, today, known })}`;
   }).join("");

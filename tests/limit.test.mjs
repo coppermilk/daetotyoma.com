@@ -115,7 +115,7 @@ test('лимит живёт только в коде: в инструкции р
 test('страница «Стоп запусков»: раздел «Команда», формы пишут в /admin/limit, стилей и скриптов в разметке нет', async () => {
   const { limitPage, limitInput } = await import('../functions/_lib/limit.mjs');
   const { href, pageOf } = await import('../functions/_lib/nav.mjs');
-  assert.equal(href('team.limit'), '/admin/team/limit/');
+  assert.equal(href('team.spend'), '/admin/team/limit/');
   assert.equal(pageOf('/admin/team/limit/').section, 'team');
   const stopped = await limitPage({ d: { five_hour: { pct: 80, resets_at: NOW + H }, seven_day: null, stop_all: false, stop: { reason: 'five_hour', resets_at: NOW + H }, stop_pct: 75 }, msg: '', now: NOW }).text();
   assert.match(stopped, /Запуски стоят/);

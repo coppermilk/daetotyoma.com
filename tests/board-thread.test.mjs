@@ -44,8 +44,10 @@ test('правка плана и архива — под раскрывашко�
 
 test('кнопки перехода — словами действия, статус — в подсказке', () => {
   const html = page();
-  for (const [to, label] of [['open', 'Вернуть в бэклог'], ['done', 'Готово — на проверку'], ['rejected', 'Отклонить']]) assert.ok(html.includes(`action="/admin/dashboard/5/status/${to}"><button type="submit" class="light" title="Статус станет «`) && html.includes(`>${label}</button>`), label);
-  assert.ok(!html.includes('→ открыта') && !html.includes('→ в работе'), 'стрелок с названием статуса нет');
+  // один словарь (board.mjs): действие — куда задача уходит (STEP_LABELS), статус — по колонке доски (STATUS_NAMES)
+  for (const [to, label, status] of [['open', 'В бэклог', 'в бэклоге'], ['done', 'На ревью', 'на ревью'], ['rejected', 'Вернуть', 'возврат']]) assert.ok(html.includes(`action="/admin/dashboard/5/status/${to}"><button type="submit" class="light" title="Статус станет «${status}»">${label}</button>`), label);
+  assert.ok(!html.includes('→ открыта') && !html.includes('→ в работе') && !html.includes('→ в бэклоге') && !html.includes('→ в процессе'), 'стрелок с названием статуса нет');
+  for (const old of ['Вернуть в бэклог', 'Взять в работу', 'Готово — на проверку', 'Отклонить']) assert.ok(!html.includes(`>${old}</button>`), `прежнего названия действия нет: ${old}`);
 });
 
 test('подзадача в треде — свёрнутой карточкой: заголовок и факты, текст по нажатию; ответ — обычной', () => {
@@ -74,6 +76,12 @@ test('шапка: первая строка — кто и когда, втора
   const html = boardHtml({ thread: { note: { ...ROOT, score: undefined, returns: 2, tags: ['seo'], done_by: 'маркетолог', approved_by: 'директор' }, replies: [] }, roles: ROLES, today: '2026-11-23' });
   assert.ok(/<span class="muted note-facts">кому → <a class="tc" data-role="marketer" href="\/admin\/team\/staff\/marketer\/"[^>]*>.*?<span class="tc-n">маркетолог<\/span><\/a> · срок 2026-11-30 · <span class="down">возвратов 2<\/span> · <span class="chip">#seo<\/span> · сделал маркетолог · решил директор<\/span>/.test(html), 'факты — отдельной строкой');
   assert.ok(html.includes('<b class="score">0</b>') && !html.includes('undefined'), 'нет счёта — нуль, а не «undefined»');
+  assert.ok(html.includes(' · 23.11.2026, 11:00</span>'), 'когда — в одном формате админки «ДД.ММ.ГГГГ, ЧЧ:ММ», по Вене');
+  assert.ok(!html.includes('готово, когда: пост вышел') && !html.includes('class="muted plan"'), '«готово, когда» уже есть в тексте задачи (раздел «ГОТОВО, КОГДА») — строка плана его не повторяет');
+  const plain = boardHtml({ thread: { note: { ...ROOT, text: 'ЧТО: выложить пост', metric: 'охват · 1 · 2' }, replies: [] }, roles: ROLES, today: '2026-11-23' });
+  assert.ok(plain.includes('<div class="muted plan">готово, когда: пост вышел · метрика: охват · 1 · 2</div>'), 'в тексте его нет — строка плана показывает');
+  const both = boardHtml({ thread: { note: { ...ROOT, metric: 'охват · 1 · 2' }, replies: [] }, roles: ROLES, today: '2026-11-23' });
+  assert.ok(both.includes('<div class="muted plan">метрика: охват · 1 · 2</div>'), 'метрика и оценка остаются, даже когда «готово, когда» скрыто');
   assert.ok(html.includes('<div class="thread">') && html.includes('<div class="note-foot">'), 'колонка треда и подвал карточки с голосами');
 });
 
@@ -95,7 +103,7 @@ test('«@id» известной роли — чип «аватарка + имя
 test('тред: ответы на «рельсе» по дням, вид ответа — в data-kind, «@id» в тексте — чипом; в тексте заметки остаётся «@id»', () => {
   const html = page([reply(50), reply(51, { kind: 'report', created_at: '2026-11-23T18:00:00Z' }), reply(52, { text: 'ответ @director: готово', created_at: '2026-11-24T09:00:00Z' })]);
   assert.ok(html.includes('<div class="replies">') && html.includes('data-kind="report"'), 'ответы в одном блоке-рельсе, вид — атрибутом');
-  assert.deepEqual([...html.matchAll(/<div class="day-sep" role="separator"><span>([^<]+)<\/span><\/div>/g)].map((m) => m[1]), ['23 ноября', '24 ноября'], 'разделитель — при смене дня, не перед каждым ответом');
+  assert.deepEqual([...html.matchAll(/<div class="day-sep" role="separator"><span>([^<]+)<\/span><\/div>/g)].map((m) => m[1]), ['23.11.2026', '24.11.2026'], 'разделитель — при смене дня, не перед каждым ответом; дата — в одном формате админки ДД.ММ.ГГГГ');
   assert.ok(html.includes(`ответ ${chip('director', 'директор', 'Д', '#c9d1e0')}: готово`), 'упоминание в ответе — чипом с аватаркой');
   assert.equal(page([]).includes('class="replies"'), false, 'без ответов блока нет');
 });
@@ -168,17 +176,18 @@ test('тип и связи (№338, №425): чип типа в первой с�
   assert.ok(html.includes('</a> · <span class="chip type-epic">эпик</span> · <b class="stt'), 'чип типа — в первой строке шапки, вместо слова «задача»');
   const links = html.slice(html.indexOf('<section class="card tree"'), html.indexOf('</section>', html.indexOf('<section class="card tree"')));
   assert.ok(links.includes('<h2 class="first">Связи</h2>') && links.includes('<h3 class="tree-h">Часть задачи</h3>') && links.includes('<h3 class="tree-h">Связана с</h3>'), 'блок «Связи»: три группы');
-  assert.ok(links.includes('<a class="tree-no" href="/admin/dashboard/task/12">№12</a> <span class="chip type-epic">эпик</span> <b class="stt stt-doing">в работе</b> <span class="tree-title">большой &lt;эпик&gt;</span>'), 'родитель: ссылка, тип, статус, заголовок без «ЧТО:», экранирован');
-  assert.ok(links.includes('<a class="tree-no" href="/admin/dashboard/task/30">№30</a> <span class="chip type-defect">дефект</span> <b class="stt stt-done">сделана</b> <span class="tree-title">соседняя</span>') && links.includes('href="/admin/dashboard/task/31">№31</a> <span class="chip type-task">задача</span>'), 'связанные — строками со статусом; без типа — «задача»');
+  assert.ok(links.includes('<a class="tree-no" href="/admin/team/board/task/12">№12</a> <span class="chip type-epic">эпик</span> <b class="stt stt-doing">в процессе</b> <span class="tree-title">большой &lt;эпик&gt;</span>'), 'родитель: ссылка, тип, статус, заголовок без «ЧТО:», экранирован');
+  assert.ok(links.includes('<a class="tree-no" href="/admin/team/board/task/30">№30</a> <span class="chip type-defect">дефект</span> <b class="stt stt-done">на ревью</b> <span class="tree-title">соседняя</span>') && links.includes('href="/admin/team/board/task/31">№31</a> <span class="chip type-task">задача</span>'), 'связанные — строками со статусом; без типа — «задача»');
   assert.ok(links.includes('Подзадачи: 2 · готово 1'), 'счёт подзадач');
-  assert.ok(links.includes('<span class="chip type-defect">дефект</span> <b class="stt stt-approved">принята</b> <span class="tree-title">сломалась &lt;ссылка&gt;</span>'), 'подзадача: тип, статус, экранированный заголовок');
+  assert.ok(links.includes('<span class="chip type-defect">дефект</span> <b class="stt stt-approved">сделано</b> <span class="tree-title">сломалась &lt;ссылка&gt;</span>'), 'подзадача: тип, статус, экранированный заголовок');
   const who = ROLES.find((r) => r.id === 'marketer');
   if (who) assert.ok(links.includes(`→ ${who.name}</span>`), 'исполнитель подзадачи — именем роли, а не id');
-  assert.ok(links.includes('<li class="archived"><a class="tree-no" href="/admin/dashboard/task/42">№42</a>') && links.includes('· в архиве'), 'архивная — приглушена и подписана');
+  assert.ok(links.includes('<li class="archived"><a class="tree-no" href="/admin/team/board/task/42">№42</a>') && links.includes('· в архиве'), 'архивная — приглушена и подписана');
   assert.ok(!html.includes('note-facts">часть') && !html.includes('связана: <a'), 'у главной задачи страницы родитель и связи — только в блоке, не строкой в фактах');
   // tree от старого воркера без parent и related — номера берутся из полей самой задачи
   const bare = boardHtml({ thread: { note: { ...ROOT, task_no: 40, parent_no: 12, related: [30] }, replies: [], refs: {}, tree: { children: [] } }, roles: ROLES, today: '2026-11-23' });
-  assert.ok(bare.includes('href="/admin/dashboard/task/12">№12</a>') && bare.includes('href="/admin/dashboard/task/30">№30</a>') && bare.includes('<span class="chip type-task">задача</span>'), 'без tree — ссылки по номерам; у задачи без типа чип «задача»');
+  assert.ok(bare.includes('href="/admin/team/board/task/12">№12</a>') && bare.includes('href="/admin/team/board/task/30">№30</a>') && bare.includes('<span class="chip type-task">задача</span>'), 'без tree — ссылки по номерам; у задачи без типа чип «задача»');
   assert.ok(html.includes('name="parent_no" inputmode="numeric" maxlength="9" value="12"') && html.includes('name="related" maxlength="200" value="30, 31"') && html.includes('<option value="epic" selected>эпик</option>'), 'форма плана: тип и связи');
+  assert.ok(!html.includes('href="/admin/dashboard/task/') && !bare.includes('href="/admin/dashboard/task/'), 'ссылки на задачи — только на страницу под доской; на /admin/dashboard остаются записи форм');
   assert.ok(!page().includes('class="card tree"'), 'у задачи без связей блока «Связи» нет');
 });

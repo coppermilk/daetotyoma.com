@@ -28,5 +28,30 @@ export const tabs = (items, cur, label = "Вид страницы") =>
 /** Плашка «показана копия»: какие блоки пришли не живьём (сервис не ответил) и от какого времени копия (cache.mjs); stale —
  *  [{ name, at, error }], retry — адрес «Обновить» (страница с ?fresh=1 спрашивает сервисы заново). */
 export const staleNote = (stale = [], retry = "") => (stale.length
-  ? alertBox("warn", "Часть данных — последняя удачная копия", `${stale.map((x) => `${esc(x.name)} — от ${when(x.at, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`).join("; ")}. Сервис не ответил${stale[0].error ? `: ${esc(plain(stale[0].error).slice(0, 200))}` : ""}.`, retry ? `<a class="btn ghost" href="${esc(retry)}">Обновить</a>` : "")
+  ? alertBox("warn", "Часть данных — последняя удачная копия", `${stale.map((x) => `${esc(x.name)} — от ${when(x.at, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`).join("; ")}. Сервис не ответил${stale[0].error ? `: ${esc(plain(stale[0].error).slice(0, 200))}` : ""}.`, retry ? `<a class="btn ghost" href="${esc(retry)}">Обновить</a>` : "")
   : "");
+
+// ---------- объединённые страницы (план упрощения админки 08.12.2026, шаг 8) ----------
+// Прежняя страница становится блоком новой: её отрисовщик зовут с wrap: bodyOf и получают тело без оболочки; block() снимает с
+// тела шапку страницы (заголовок уходит в сворачиваемую строку блока, фраза-лид остаётся подписью) и вынимает «Для разработчика»
+// — на объединённой странице он один, внизу (mergedPage). Тяжёлые блоки приходят свёрнутыми.
+
+/** Вместо page(): тело страницы строкой, без оболочки. */
+export const bodyOf = (_title, body) => body;
+const PH = /<div class="ph"><div><h1>[\s\S]*?<\/h1>(?:<p class="lead">([\s\S]*?)<\/p>)?<\/div>(?:<div class="ph-act">([\s\S]*?)<\/div>)?<\/div>/;
+const DEV = /<details class="dev"><summary>Для разработчика<\/summary><div>([\s\S]*?)<\/div><\/details>/g;
+/**
+ * Блок объединённой страницы: { html, dev }. id — якорь (на него ведут редиректы со старых адресов), title — заголовок блока,
+ * html — тело прежней страницы; open — раскрыт ли (свёрнутый открывается сам, когда на него пришли по якорю: admin.js),
+ * note — короткая разметка рядом с заголовком (число, статус), lead: false — фразу-лид прежней страницы не показывать.
+ */
+export function block(id, title, html, { open = true, note = "", lead = true } = {}) {
+  const dev = [];
+  const body = String(html || "").replace(DEV, (_, d) => { dev.push(d); return ""; })
+    .replace(PH, (_, text, act) => `${lead && text ? `<p class="muted blk-lead">${text}</p>` : ""}${act ? `<div class="ph-act">${act}</div>` : ""}`)
+    .replace(/<(\/?)h2\b/g, "<$1h3").replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/g, "");
+  return { html: `<details class="blk" id="${esc(id)}"${open ? " open" : ""}><summary><h2>${esc(title)}</h2>${note ? `<span class="blk-n">${note}</span>` : ""}</summary><div class="blk-b">${body}</div></details>`, dev: dev.join(" ") };
+}
+/** Тело объединённой страницы: шапка, блоки по порядку и один «Для разработчика» внизу (свой текст dev плюс собранное из блоков). */
+export const mergedBody = ({ title, lead = "", actions = "", top = "", blocks = [], dev = "" }) =>
+  `${pageHead({ title, lead, actions })}${top}${blocks.map((b) => b.html).join("")}${devNote([dev, ...blocks.map((b) => b.dev)].filter(Boolean).join("<br>"))}`;

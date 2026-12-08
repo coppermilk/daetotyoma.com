@@ -234,7 +234,7 @@ export function ownerStopTask(stop) {
     board: "admin", kind: "task", assignee: "admin", level: "week", actor_id: "admin", author: "Стоп запусков", estimate: "1 мин",
     // проба продлевается каждый час, пока лимит не отпустит: задача Тёме — одна на день, а не на каждую пробу
     ref: stop.probe ? `limit-stop:${stop.reason}:probe:${new Date(stop.resets_at).toISOString().slice(0, 10)}` : `limit-stop:${stop.reason}:${stop.resets_at ?? "manual"}`,
-    text: `Стоп запусков агентов: ${what}; ${when}. Будильник никого не будит, роли, пришедшие по расписанию, получают отказ. Снять раньше — «Команда» → «Стоп запусков» (/admin/team/limit/).`,
+    text: `Стоп запусков агентов: ${what}; ${when}. Будильник никого не будит, роли, пришедшие по расписанию, получают отказ. Снять раньше — «Команда» → «Стоп запусков» (/admin/team/spend/).`,
     expect: "Стоп увиден: ждём сброса или стоп снят в админке",
   };
 }

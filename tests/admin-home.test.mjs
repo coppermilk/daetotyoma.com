@@ -18,8 +18,9 @@ async function withRouter(fn) {
   } finally { globalThis.fetch = real; }
 }
 
-test('меню: шесть разделов, у страницы один раздел и один адрес; логотип — на первый экран; текущие раздел и страница отмечены', () => {
-  assert.deepEqual(SECTIONS.map((s) => s.name), ['Сегодня', 'Видео', 'Публикации', 'Аналитика', 'Команда', 'Система']);
+test('меню: пять разделов и 14 страниц, у страницы один раздел и один адрес; логотип — на первый экран; текущие раздел и страница отмечены', () => {
+  assert.deepEqual(SECTIONS.map((s) => s.name), ['Сегодня', 'Команда', 'Контент', 'Аналитика', 'Настройки'], 'разделы — в порядке частоты использования (план упрощения 08.12.2026)');
+  assert.equal(PAGES.length, 14);
   assert.equal(new Set(PAGES.map((p) => p.id)).size, PAGES.length, 'id страниц не повторяются');
   assert.equal(new Set(PAGES.map((p) => p.href)).size, PAGES.length, 'адреса страниц не повторяются');
   assert.equal(HOME, SECTIONS[0].pages[0].href);
@@ -33,11 +34,11 @@ test('меню: шесть разделов, у страницы один раз
   assert.equal(h.match(/aria-current="page"/g).length, 2, 'ровно один раздел и одна страница');
   assert.ok(h.includes('<a class="skip" href="#main">') && h.includes('action="/admin/search/"') && h.includes('+ Создать'), 'ссылка «к содержимому», поиск и «+ Создать» — в шапке каждой страницы');
   assert.ok(!header('search').includes('aria-current'), 'поиск — вне разделов');
-  const bar = bottomNav('publish.queue');
-  assert.deepEqual(BAR, ['today', 'team', 'video'], '«Команда» — 48% телефонных открытий, «Публикации» — 9: аудит 08.12.2026');
-  assert.ok(/data-i="today"[^>]*>Сегодня<\/a><a [^>]*data-i="team"[^>]*>Команда<\/a><a [^>]*data-i="video"[^>]*>Видео<\/a>/.test(bottomNav('today')), 'порядок панели: Сегодня, Команда, Видео');
-  assert.ok(bottomNav('today').includes('Публикации') && /<details>/.test(bottomNav('today')), '«Публикации» — в «Ещё»');
-  assert.ok(/<details class="cur"><summary data-i="more">Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Очередь<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
+  const bar = bottomNav('analytics.links');
+  assert.deepEqual(BAR, ['today', 'team', 'content'], '«Команда» и «Сегодня» — 71% открытий за 7 дней журнала: аудит 08.12.2026');
+  assert.ok(/data-i="today"[^>]*>Сегодня<\/a><a [^>]*data-i="team"[^>]*>Команда<\/a><a [^>]*data-i="content"[^>]*>Контент<\/a>/.test(bottomNav('today')), 'порядок панели: Сегодня, Команда, Контент');
+  assert.ok(bottomNav('today').includes('Настройки') && bottomNav('today').includes('Аналитика') && /<details>/.test(bottomNav('today')), '«Аналитика» и «Настройки» — в «Ещё»');
+  assert.ok(/<details class="cur"><summary data-i="more">Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Ссылки<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
   assert.equal((bottomNav('today').match(/<a [^>]*class="cur"/g) || []).length, 1);
 });
 
@@ -54,7 +55,7 @@ test('/admin/ после пароля перенаправляет на перв
     assert.match(first.headers.get('server-timing') || '', /board;dur=\d+;desc="fail".*total;dur=\d+/, 'замер блоков — в Server-Timing');
     const html = await first.text();
     assert.ok(/class="cur" aria-current="page">Сегодня<\/a>/.test(html), 'в меню отмечен первый раздел');
-    assert.ok(html.indexOf('>Сегодня</a>') < html.indexOf('>Видео</a>') && html.indexOf('>Видео</a>') < html.indexOf('>Публикации</a>'));
+    assert.ok(html.indexOf('>Сегодня</a>') < html.indexOf('>Команда</a>') && html.indexOf('>Команда</a>') < html.indexOf('>Контент</a>') && html.indexOf('>Контент</a>') < html.indexOf('>Настройки</a>'));
     assert.ok(html.includes('<main id="main"') && html.includes('<nav class="bar"'), 'цель ссылки «к содержимому» и нижняя панель телефона');
     assert.ok(!/<style[\s>]/.test(html), 'встроенного CSS нет: стили — общим файлом');
     const csp = first.headers.get('content-security-policy');

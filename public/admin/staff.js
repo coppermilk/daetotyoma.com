@@ -145,14 +145,14 @@
     const promptEl = h("pre", { class: "og-tok" }, data.prompt || "");
     const copyBtn = (el) => h("button", { class: "kb-btn", type: "button", onclick: (e) => copy(el, e.currentTarget) }, "скопировать");
     openModal(h("div", { class: "og-panel" },
-      h("h2", { class: "og-ph" }, `Роль «${role.name}»: токен`),
+      h("h2", { class: "og-ph" }, `Роль «${role.name}»: ключ`),
       h("p", { class: "muted" }, "id роли: ", h("span", { class: "og-id" }, role.id), " — по нему её находят на доске и в тегах «для-…»."),
-      h("p", { class: "muted" }, "Токен показывается один раз — больше его никто не увидит, в базе только хэш. Потерян — «новый токен» в карточке роли."),
+      h("p", { class: "muted" }, "Ключ показывается один раз — больше его никто не увидит, в базе только хэш. Потерян — «новый ключ» в карточке роли."),
       tokenEl, copyBtn(tokenEl),
       h("h3", null, "Куда его положить"),
       h("ol", { class: "muted" },
         h("li", null, "Создать запланированную задачу для этой роли (cron — её расписание); зона, метрика и расписание словами — в брифе роли в её карточке."),
-        h("li", null, "В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — токен выше."),
+        h("li", null, "В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — ключ выше."),
         h("li", null, "Промпт задачи — ниже, можно как есть.")),
       promptEl, copyBtn(promptEl),
       h("div", { class: "kb-mbtns" }, h("button", { class: "kb-save", type: "button", onclick: () => closeModal(true) }, "Сохранил, закрыть"))),

@@ -3,13 +3,13 @@ import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/ht
 import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
 
 /**
- * «Система» → «Документация» (/admin/system/docs/): каждый markdown репозитория — ресурсы MCP первыми в порядке реестра, затем скиллы
+ * «Команда» → «Документы» (/admin/team/docs/): каждый markdown репозитория — ресурсы MCP первыми в порядке реестра, затем скиллы
  * ролей и остальные файлы — решение 24.11.2026 «все документы — зеркалом на сайте». Раньше это была одна страница на полмиллиона
  * знаков без поиска; теперь здесь список с поиском по тексту (public/admin/docs.js, указатель — /admin/docs-index.json), а у каждого
  * документа своя страница ([doc].astro). Под паролем: в документах есть устройство защиты, которого на открытых страницах не
  * называют. Руками ничего не пишется.
  */
-const docs = await mirrorAll('/admin/system/docs/');
+const docs = await mirrorAll('/admin/team/docs/');
 const groups = docGroups(docs);
 const sections = docs.reduce((n, d) => n + d.toc.length, 0);
 ---
@@ -18,23 +18,24 @@ const sections = docs.reduce((n, d) => n + d.toc.length, 0);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Документация — админка daetotyoma.com</title>
+    <title>Документы — админка daetotyoma.com</title>
     <meta name="description" content="Все документы репозитория сайта: список с поиском, у каждого документа своя страница." />
     <Fragment set:html={HEAD_ASSETS} />
     <script src="/admin/docs.js" defer></script>
   </head>
   <body>
-    <Fragment set:html={header('system.docs')} />
+    <Fragment set:html={header('team.docs')} />
     <main id="main">
-      <div class="ph"><div><h1>Документация</h1>
+      <div class="ph"><div><h1>Документы</h1>
         <p class="lead">
           Документы репозитория как есть: {docs.length} документов, {sections} разделов. Обновляются с каждой сборкой сайта; правятся в самих
-          файлах. Что получает агент команды при запуске — в <a href="/admin/team/rules/">«Правилах»</a>.
-        </p></div></div>
-      <form class="dc-find" role="search" action="/admin/system/docs/" method="get" data-docs-form>
-        <label class="fld"><span>Найти в документах</span>
+          файлах.
+        </p></div>
+        <div class="ph-act"><a class="btn ghost" href="/admin/team/docs/start/">Что получает агент при запуске</a><a class="btn ghost" href="/admin/team/docs/competitors/">Конкуренты</a></div></div>
+      <form class="dc-find" role="search" action="/admin/team/docs/" method="get" data-docs-form>
+        <label class="fld"><span>Фильтр по тексту документов</span>
           <input type="search" name="q" placeholder="слово или фраза: будильник, секрет, склейка…" autocomplete="off" spellcheck="false" data-docs-find /></label>
-        <noscript><p class="muted">Поиск по тексту работает со скриптами; без них — список документов и их разделов ниже.</p></noscript>
+        <noscript><p class="muted">Фильтр по тексту работает со скриптами; без них — список документов и их разделов ниже.</p></noscript>
       </form>
       <section class="dc-results" data-docs-results aria-live="polite" hidden></section>
       <div data-docs-list>
@@ -58,6 +59,6 @@ const sections = docs.reduce((n, d) => n + d.toc.length, 0);
         ))}
       </div>
     </main>
-    <Fragment set:html={bottomNav('system.docs')} />
+    <Fragment set:html={bottomNav('team.docs')} />
   </body>
 </html>

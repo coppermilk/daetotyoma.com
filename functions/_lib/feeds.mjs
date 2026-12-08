@@ -5,7 +5,7 @@
 // (functions/_lib/commands.mjs); подраздел «Посты» — статическая страница сборки с деталями фида постов; подраздел «Журнал» —
 // журнал синхронизаций воркера (команда feeds_log): ошибки не глотаются молча, а видны (просьба Тёмы 23.11.2026).
 import { plain, esc, fmtN, when, page, ARROW } from "./html.mjs";
-import { delta, NET_NAMES } from "./ui.mjs";
+import { delta, NET_NAMES, periodList } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
 
 const ext = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)} ${ARROW}</a>`;
@@ -52,7 +52,7 @@ function sourceRows(f) {
 <td class="m-hide wrap muted">${esc(s.schedule)}</td>
 <td class="wrap">${last}${note ? `<div class="muted">${note}</div>` : ""}</td>
 <td class="m-hide wrap muted">${esc(s.chain)}</td>
-<td>${action}<div class="muted">${json}${s.page && s.page !== "/admin/system/data/" ? ` · <a href="${esc(s.page)}">подробнее</a>` : ""}</div></td></tr>`;
+<td>${action}<div class="muted">${json}${s.page && s.page !== "/admin/settings/connections/sources/" ? ` · <a href="${esc(s.page)}">подробнее</a>` : ""}</div></td></tr>`;
   }).join("");
 }
 
@@ -74,10 +74,10 @@ function outputRows(f) {
 }
 
 export function feedsPage({ f, msg, socialUrl, error = "" }) {
-  const current = "/admin/system/data/";
-  const intro = pageHead({ title: "Источники данных", lead: `Откуда приходят данные и что из них получается: сети, расписание и то, что сайт отдаёт наружу. Состояние сетей — живое; цифры «в сборке» — из последней сборки сайта${f?.built_at ? ` от ${when(f.built_at)} (Вена)` : ""}. «Обновить» забирает свежие данные и запускает пересборку: сайт и цифры обновятся через 1–3 минуты.`, dev: `У каждой строки — адреса и цепочка «первоисточник → воркер фидов → файл сборки → сайт». ${jsonLink("feeds")}.` });
+  const current = "/admin/settings/connections/sources/";
+  const intro = pageHead({ title: "Цепочки данных", back: ["/admin/settings/connections/", "Подключения"], lead: `Откуда приходят данные и что из них получается: сети, расписание и то, что сайт отдаёт наружу. Состояние сетей — живое; цифры «в сборке» — из последней сборки сайта${f?.built_at ? ` от ${when(f.built_at)} (Вена)` : ""}. «Обновить» забирает свежие данные и запускает пересборку: сайт и цифры обновятся через 1–3 минуты.`, dev: `У каждой строки — адреса и цепочка «первоисточник → воркер фидов → файл сборки → сайт». ${jsonLink("feeds")}.` });
   if (!f) return page("Источники данных", `${intro}<p class="msg">${esc(error || "Не удалось получить фиды.")}</p>`, { current, msg });
-  const log = f.log_summary ? `<p class="muted">Журнал синхронизаций${logLine(f.log_summary)} · <a href="/admin/system/data/log/">Журнал</a></p>` : "";
+  const log = f.log_summary ? `<p class="muted">Журнал синхронизаций${logLine(f.log_summary)} · <a href="/admin/settings/status/#log">Журнал</a></p>` : "";
   // последнее ручное обновление кнопкой: когда, что вышло (пока идёт — «ещё идёт»)
   const r = f.refresh;
   const manual = r ? `<p class="muted">Последнее обновление кнопкой: ${when(r.at)} (${esc((r.targets || []).join(", "))}) — ${r.results ? esc(r.message || r.results.join("; ")) : "ещё идёт, итог будет в журнале"}</p>` : "";
@@ -89,16 +89,16 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
 <div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Источник</th><th class="m-hide">Расписание</th><th>Последний запуск</th><th class="m-hide">Откуда → куда</th><th></th></tr>${sourceRows(f)}</table></div></div>
 <h2>Что отдаём</h2>
 <div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Фид</th><th class="m-hide">Адрес</th><th class="m-hide">Из чего</th><th class="m-hide">Для кого</th><th class="num m-hide">В нём</th><th class="m-hide">Собрано</th><th>Доступ</th></tr>${outputRows(f)}</table></div>
-<p class="muted">Фид постов для постера подробно — в подразделе <a href="/admin/publish/telegram/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/growth/">Рост</a>, <a href="/admin/analytics/audience/">Аудитория</a>; архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
+<p class="muted">Фид постов для постера подробно — в подразделе <a href="/admin/content/video/posts/">Посты</a>; подписчики и инсайты сетей — в «Аналитике»: <a href="/admin/analytics/growth/">Рост</a> (там же аудитория); архив посещаемости и поведение людей — в <a href="/admin/analytics/site/">Сайте</a>.</p></div>`, { current, msg });
 }
 
 // ---------- журнал синхронизаций: «Фиды → Журнал» ----------
 
-const WHO = { ...NET_NAMES, fresh: "Свежие ролики", deploy: "Пересборка сайта", traffic: "Архив посещаемости" };
-const SOURCE = { daily: "ночью по расписанию", manual: "кнопка «Обновить»", login: "при входе в сеть", slot: "окно публикаций", hourly: "ежечасная проверка", fresh: "по свежему ролику", archive: "архив Cloudflare" };
-const LOG_PERIODS = [[1, "сутки"], [7, "7 дней"], [30, "30 дней"], [90, "90 дней"]];
+export const WHO = { ...NET_NAMES, fresh: "Свежие ролики", deploy: "Пересборка сайта", traffic: "Архив посещаемости" };
+export const SOURCE = { daily: "ночью по расписанию", manual: "кнопка «Обновить»", login: "при входе в сеть", slot: "окно публикаций", hourly: "ежечасная проверка", fresh: "по свежему ролику", archive: "архив Cloudflare" };
+const LOG_PERIODS = periodList([1, 7, 30, 90]);
 const plural = (n, one, few, many) => `${fmtN(n)} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`;
-const sourceOf = (e) => SOURCE[e.source] || (e.platform === "deploy" ? esc(e.source || "") : esc(e.source || "—"));
+export const sourceOf = (e) => SOURCE[e.source] || (e.platform === "deploy" ? esc(e.source || "") : esc(e.source || "—"));
 
 /** Строка-сводка для «Обзора» и «Фидов»: «; за 7 дней без ошибок» или «; за 7 дней 2 ошибки, последняя: Instagram 23.11.2026, 04:01 — …». */
 export function logLine(ls) {
@@ -124,10 +124,10 @@ function logRows(l) {
   }).join("");
 }
 
-export function logPage({ l, days, platform, msg, error = "" }) {
-  const current = "/admin/system/data/log/", base = "/admin/system/data/log/";
+export function logPage({ l, days, platform, msg, error = "", wrap = page }) {
+  const current = "/admin/settings/status/", base = "/admin/settings/status/";
   const intro = pageHead({ title: "Журнал синхронизаций", lead: "Каждая синхронизация сети с итогом, временем и ошибкой или предупреждением; проверки свежих роликов; пересборки сайта. Новые сверху.", dev: `Источник запуска — ночью, кнопкой, при входе, по свежему ролику. Ошибки не глохнут: «insights: просмотров нет ни у одного ролика» у Instagram значит, что Meta не отдала просмотры, фид не перезаписан и на сайте остались прошлые цифры. JSON — <a href="/admin/api/feeds_log?days=${days}${platform ? `&amp;platform=${esc(platform)}` : ""}">/admin/api/feeds_log</a>.` });
-  if (!l) return page("Журнал", `${intro}<p class="msg">${esc(error || "Журнал не получен.")}</p>`, { current, msg });
+  if (!l) return wrap("Журнал", `${intro}<p class="msg">${esc(error || "Журнал не получен.")}</p>`, { current, msg });
   const extra = platform ? `&platform=${encodeURIComponent(platform)}` : "";
   const filters = [["", "все"], ...Object.entries(WHO)].map(([id, name]) => (id === platform ? `<b>${esc(name)}</b>` : `<a href="${base}?days=${days}${id ? `&platform=${encodeURIComponent(id)}` : ""}">${esc(name)}</a>`)).join(" · ");
   const totals = `<p class="muted">${plural(l.count, "событие", "события", "событий")} за ${days} дн.${l.errors ? `, <span class="down">${plural(l.errors, "ошибка", "ошибки", "ошибок")}</span>` : ", без ошибок"}${l.warnings ? `, ${plural(l.warnings, "предупреждение", "предупреждения", "предупреждений")}` : ""}</p>`;
@@ -136,5 +136,5 @@ export function logPage({ l, days, platform, msg, error = "" }) {
     : `<div class="card"><p class="muted">За этот период событий нет${platform ? " по этому фильтру" : ""}. Журнал начал копиться, когда воркер получил эту возможность; дальше каждая синхронизация добавляет строку.</p></div>`;
   // свои ссылки периодов: фильтр по сети должен сохраняться при смене окна
   const periodLinks = `<p class="periods">${LOG_PERIODS.map(([n, name]) => `<a href="${base}?days=${n}${extra}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}</p>`;
-  return page("Журнал", `${intro}${periodLinks}<p class="muted">${filters}</p>${totals}${table}`, { current, msg });
+  return wrap("Журнал", `${intro}${periodLinks}<p class="muted">${filters}</p>${totals}${table}`, { current, msg });
 }

@@ -37,7 +37,7 @@ test('forOwner: задачи Тёме по уровням, возраст и «�
   assert.deepEqual([o.groups.urgent[0].age_days, o.groups.urgent[0].stale, o.groups.week[0].id, o.groups.week[0].stale], [22, true, 3, false]);
 });
 
-test('цифры роли; токен показывается с промптом; меню без «Публичной»', () => {
+test('цифры роли; ключ роли показывается с промптом; меню без «Публичной»', () => {
   const roles = [
     { id: 'admin', name: 'админ', kind: 'owner', state: 'active', stats: {} },
     { id: 'director', name: 'директор', kind: 'lead', reports_to: 'ceo', state: 'active', has_token: true, last_seen_at: '2026-11-23T20:00:00Z', stats: { done: 3, approved: 2, returned: 1, returned_twice: 0, queue: 2, queue_runs: 5, last_report: '2026-11-23T08:00:00Z', tasks_for_owner: 1 } },
@@ -51,18 +51,22 @@ test('цифры роли; токен показывается с промпто
   assert.ok(roleNumbers(roles[2], 30).includes('повторно 1'));
   assert.equal(roleNumbers(roles[3], 30), '', 'у людей цифр нет');
   assert.equal(roleNumbers(roles[0], 30), '', 'у владельца тоже');
-  assert.ok(roleNumbers(roles[1], 30).includes('вход по токену:'), 'у директора виден вход по токену');
-  assert.ok(roleNumbers(roles[2], 30).includes('после выдачи токена входа не было'), 'у маркетолога без входа — пометка');
+  assert.ok(roleNumbers(roles[1], 30).includes('вход по ключу: 23.11.2026, 21:00 · '), 'у директора виден вход по ключу роли, время — в одном формате админки, по Вене');
+  assert.ok(roleNumbers(roles[2], 30).includes('<span class="down">после выдачи ключа входа не было</span>'), 'у маркетолога без входа — пометка');
+  assert.ok(!/токен/i.test(roleNumbers(roles[1], 30) + roleNumbers(roles[2], 30)), 'в интерфейсе — «ключ роли», слова «токен» нет');
   const tok = tokenHtml({ role: roles[1], token: 'dt_secret' });
-  assert.ok(tok.includes('<code class="og-id">director</code>'), 'в окне токена виден id роли');
-  assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('один раз') && tok.includes('Бриф роли'));
+  assert.ok(tok.includes('<code class="og-id">director</code>'), 'в окне ключа виден id роли');
+  assert.ok(tok.includes('dt_secret') && tok.includes('team://rules') && tok.includes('<b>Ключ показывается один раз</b>') && tok.includes('Бриф роли'));
+  assert.ok(tok.includes('<h1>Роль «директор»: ключ</h1>') && tok.includes('«новый ключ» в карточке роли') && tok.includes('значение — ключ выше (только ключ, без слова Bearer)'), 'страница выдачи: «ключ роли», а не «токен»');
   // инструкция рутины одна на все роли (решение Тёмы 28.11.2026): ни id, ни имени роли, ни токена; своё — бриф и скиллы из start
   const p = tokenPrompt({ role: roles[1] });
   assert.equal(p, tokenPrompt({ role: roles[2] }), 'текст одинаковый у всех ролей');
   assert.ok(!p.includes('director') && !p.includes('директор') && !p.includes('dt_secret'), 'в инструкции нет роли и токена');
   assert.ok(p.includes('brief') && p.includes('skills') && p.includes('Брифа нет'), 'своё роль берёт из start');
   const team = SECTIONS.find((s) => s.id === 'team');
-  assert.deepEqual([team.name, team.pages.map((p) => p.name)], ['Команда', ['Доска', 'Штат', 'Активность', 'Доступы', 'Стоп запусков', 'Правила']], 'страницы «Команды»; «Публичной» доски в меню нет');
+  assert.deepEqual([team.name, team.pages.map((p) => p.name)], ['Команда', ['Доска', 'Штат', 'Расход', 'Документы', 'Команды']], 'страницы «Команды» (пять разделов, 14 страниц); «Публичной» доски в меню нет');
+  assert.deepEqual(team.pages.map((p) => [p.id, p.href]), [['team.board', '/admin/team/board/'], ['team.staff', '/admin/team/staff/'], ['team.spend', '/admin/team/spend/'], ['team.docs', '/admin/team/docs/'], ['team.commands', '/admin/team/commands/']]);
+  assert.deepEqual([SECTIONS.map((s) => s.id), SECTIONS.reduce((n, s) => n + s.pages.length, 0)], [['today', 'team', 'content', 'analytics', 'settings'], 14]);
   assert.ok(!SECTIONS.some((s) => s.pages.some((p) => /публичн/i.test(p.name))));
 });
 

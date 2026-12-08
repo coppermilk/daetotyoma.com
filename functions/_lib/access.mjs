@@ -169,7 +169,7 @@ function deptSpans(cols) {
   return out;
 }
 
-const pageUrl = ({ open = [], col = "" } = {}) => { const q = new URLSearchParams(); if (open.length) q.set("open", open.join(",")); if (col) q.set("col", col); const s = q.toString(); return `${href("team.access")}${s ? `?${s}` : ""}`; };
+const pageUrl = ({ open = [], col = "" } = {}) => { const q = new URLSearchParams(); if (open.length) q.set("open", open.join(",")); if (col) q.set("col", col); const s = q.toString(); return `${href("team.commands.access")}${s ? `?${s}` : ""}`; };
 
 /** Клетка-переключатель: флажок с подписью «роль · команда» (состояние читается из самого флажка: отмечен — разрешено). */
 const box = (key, on, label, extra = "") => `<input type="checkbox" name="c" value="${esc(key)}"${on ? " checked" : ""} aria-label="${esc(label)}"${extra}>`;
@@ -192,8 +192,8 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   const intro = `<p class="muted ac-intro">Что каждая роль может вызвать через MCP — ровно то, что решит сервер. Флажок включает или выключает команду: у вида ролей — сразу для всех его ролей, у роли — как исключение (отмечено точкой). Команды Тёмы под замком; запись у роли на паузе закрыта до снятия паузы${paused.length ? ` (сейчас: ${paused.map((c) => esc(c.name)).join(", ")})` : ""}.</p>`;
   // выбор колонки: на большом экране — список, на телефоне — чипы ролей (матрица там не помещается)
   const opt = (v, label) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(label)}</option>`;
-  const picker = `<form method="get" action="${href("team.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>Показать</span><select name="col" data-ac-pick><option value="">все роли</option><optgroup label="Виды ролей">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="Роли">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">Показать</button></form>`;
-  const find = `<label class="fld ac-find"><span>Найти команду</span><input type="search" data-ac-find placeholder="board_post, ссылка…" autocomplete="off" spellcheck="false"></label>`;
+  const picker = `<form method="get" action="${href("team.commands.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>Показать</span><select name="col" data-ac-pick><option value="">все роли</option><optgroup label="Виды ролей">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="Роли">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">Показать</button></form>`;
+  const find = `<label class="fld ac-find"><span>Фильтр команд</span><input type="search" data-ac-find placeholder="board_post, ссылка…" autocomplete="off" spellcheck="false"></label>`;
   const chips = sel ? "" : `<nav class="ac-roles m-only" aria-label="Выбрать роль"><p class="muted">На телефоне права показаны по одной роли. Выбери, чьи открыть:</p><div>${agents.map((r) => chip(look(r), r.name, { tag: "a", attrs: ` href="${pageUrl({ open, col: `r:${r.id}` })}"` })).join("")}</div><p class="muted">Виды ролей:</p><div>${m.kinds.map((k) => `<a class="chip" href="${pageUrl({ open, col: `k:${k.id}` })}">${esc(k.label)} · ${k.n}</a>`).join("")}</div></nav>`;
 
   // шапка: отделы, имена (аватар и имя), сколько может
@@ -224,7 +224,10 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   };
   const table = `<div class="${sel ? "" : "scroll wide "}ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table${sel ? " one" : ""}" data-ac-grid><thead>${depts}${names}${counts}</thead>${SETS.map(([set, label]) => bodyOf(set, label)).join("")}</table></div>`;
   const bar = `<div class="savebar" hidden><span class="what" role="status">Есть несохранённые изменения</span><p class="ac-ask" data-ac-ask hidden></p><label class="fld ac-reason"><span>Причина</span><input name="reason" maxlength="300" placeholder="зачем меняем — нужна, когда включается запись" data-ac-reason></label><button type="reset" class="ghost">Отменить</button><button type="submit">Сохранить</button></div><noscript><label class="fld"><span>Причина (нужна, когда включается запись)</span><input name="reason" maxlength="300"></label><button type="submit">Сохранить</button></noscript>`;
-  const form = m.locked ? `<div class="alert bad" role="alert"><b>Правки прав не прочитаны</b><p>Хранилище не ответило: на это время роли только читают. Обнови страницу через минуту.</p></div>${table}`
+  // различий нет и ничего не раскрыто — пустую матрицу не рисуем (план упрощения, шаг 4): одна фраза и кнопка «показать»
+  const nothing = !diffs && !sel && !open.length && !m.locked;
+  const quiet = `<div class="empty"><b>Различий нет</b><span>Каждая роль может всё, кроме команд, которые делает только Тёма.</span><br><a class="btn ghost" href="${pageUrl({ open: ["same"], col: sel })}#ac-same">Показать матрицу</a></div>`;
+  const form = nothing ? quiet : m.locked ? `<div class="alert bad" role="alert"><b>Правки прав не прочитаны</b><p>Хранилище не ответило: на это время роли только читают. Обнови страницу через минуту.</p></div>${table}`
     : `<form method="post" action="${base}/access/save" data-guard data-ac class="ac-form"><input type="hidden" name="rev" value="${m.rev}"><input type="hidden" name="shown" value="${shown.join(",")}"><input type="hidden" name="col" value="${esc(sel)}">${table}${bar}</form>`;
   const head = one ? `<p class="ac-one"><a class="back" href="${pageUrl({ open })}">← все роли</a> ${sel.startsWith("k:") ? `<span class="chip">вид: ${esc(one.label)} · ${one.n}</span>` : chip(look(one), one.name, { tag: "a", size: "md", attrs: ` href="${roleHref(one.id)}"` })}</p>` : "";
 

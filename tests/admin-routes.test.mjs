@@ -54,12 +54,14 @@ test('не ломать: имена команд реестра, на котор
 
 test('не ломать: ссылки будильника /admin/dashboard/task/N и /admin/dashboard/N открывают тред, а не уводят на другой раздел', async () => {
   await withAdmin(async ({ hit }) => {
-    const byNo = await hit('/admin/dashboard/task/390');
-    assert.equal(byNo.status, 200, 'задача по номеру — страница треда');
+    const old = await hit('/admin/dashboard/task/390');
+    assert.deepEqual([old.status, old.headers.get('location')], [302, '/admin/team/board/task/390'], 'ссылка будильника на задачу — под доску (шаг 8 плана 08.12.2026)');
+    const byNo = await hit('/admin/team/board/task/390');
+    assert.equal(byNo.status, 200, 'задача по номеру — страница треда под доской');
     assert.ok((await byNo.text()).includes('№390'));
     const byId = await hit('/admin/dashboard/1255');
     assert.equal(byId.status, 302, 'старый адрес задачи по id — на её номер');
-    assert.equal(byId.headers.get('location'), '/admin/dashboard/task/390');
+    assert.equal(byId.headers.get('location'), '/admin/team/board/task/390');
     const json = await hit('/admin/dashboard/task/390.json', { headers: { accept: 'application/json' } });
     assert.equal(json.status, 200);
     assert.equal((await json.json()).note.task_no, 390, 'форматы для машин — на том же адресе');
@@ -95,15 +97,15 @@ test('не ломать: вход — пароль и адреса Google до �
 });
 
 // ---------- этап 2: переезд страниц на /admin/<раздел>/… ----------
-import { PAGES, MOVED_PAGES, MOVED_VIEWS, MOVED_PERMANENT, moved, href, viewHref } from '../functions/_lib/nav.mjs';
+import { SECTIONS, PAGES, SUBPAGES, MOVED_PAGES, MOVED_VIEWS, MOVED_PERMANENT, moved, href, viewHref } from '../functions/_lib/nav.mjs';
 
-/** Все 24 прежних адреса страниц для людей (карта переезда плана) → новый адрес. */
+/** Прежние адреса страниц для людей (два поколения: до шести разделов и шесть разделов 01.12.2026) → сегодняшние 14 страниц. */
 const OLD = [
   ['/admin/overview/', '/admin/today/'],
-  ['/admin/autopost/', '/admin/publish/queue/'],
-  ['/admin/feeds/posts/', '/admin/publish/telegram/'],
-  ['/admin/tgedit/', '/admin/publish/channel-edits/'],
-  ['/admin/analytics/videos/', '/admin/video/'],
+  ['/admin/autopost/', '/admin/content/queue/'],
+  ['/admin/feeds/posts/', '/admin/content/video/posts/'],
+  ['/admin/tgedit/', '/admin/settings/status/?log=edits#log'],
+  ['/admin/analytics/videos/', '/admin/content/video/'],
   ['/admin/analytics/', '/admin/analytics/growth/'],
   ['/admin/dashboard/', '/admin/team/board/'],
   ['/admin/dashboard', '/admin/team/board/'],
@@ -111,18 +113,43 @@ const OLD = [
   ['/admin/dashboard?view=tools', '/admin/team/board/?view=tools'],
   ['/admin/dashboard?view=staff', '/admin/team/staff/'],
   ['/admin/dashboard?view=staff&role=strateg', '/admin/team/staff/strateg/'],
-  ['/admin/dashboard?view=time', '/admin/team/activity/'],
-  ['/admin/dashboard?view=access', '/admin/team/access/'],
-  ['/admin/dashboard?view=usage', '/admin/system/usage/'],
-  ['/admin/dashboard?view=rules', '/admin/team/rules/'],
-  ['/admin/rules/', '/admin/team/rules/'],
-  ['/admin/feeds/', '/admin/system/data/'],
-  ['/admin/feeds/log/', '/admin/system/data/log/'],
-  ['/admin/feeds/connections/', '/admin/system/connections/'],
-  ['/admin/versions/', '/admin/system/versions/'],
-  ['/admin/versions/minion2-nas/', '/admin/system/versions/minion2-nas/'],
-  ['/admin/pages/', '/admin/system/site-pages/'],
-  ['/admin/docs/', '/admin/system/docs/'],
+  ['/admin/dashboard?view=time', '/admin/team/spend/'],
+  ['/admin/dashboard?view=access', '/admin/team/commands/access/'],
+  ['/admin/dashboard?view=usage', '/admin/team/commands/'],
+  ['/admin/dashboard?view=rules', '/admin/team/docs/start/'],
+  ['/admin/rules/', '/admin/team/docs/start/'],
+  ['/admin/feeds/', '/admin/settings/connections/sources/'],
+  ['/admin/feeds/log/', '/admin/settings/status/#log'],
+  ['/admin/feeds/connections/', '/admin/settings/connections/'],
+  ['/admin/versions/', '/admin/settings/status/'],
+  ['/admin/versions/minion2-nas/', '/admin/settings/status/minion2-nas/'],
+  ['/admin/pages/', '/admin/settings/site-pages/'],
+  ['/admin/docs/', '/admin/team/docs/'],
+  // шесть разделов (01.12.2026) → пять (08.12.2026)
+  ['/admin/video/', '/admin/content/video/'],
+  ['/admin/video/abc123/', '/admin/content/video/abc123/'],
+  ['/admin/publish/queue/', '/admin/content/queue/'],
+  ['/admin/publish/telegram/', '/admin/content/video/posts/'],
+  ['/admin/publish/channel-edits/', '/admin/settings/status/?log=edits#log'],
+  ['/admin/analytics/audience/', '/admin/analytics/growth/#audience'],
+  ['/admin/analytics/competitors/', '/admin/team/docs/competitors/'],
+  ['/admin/team/activity/', '/admin/team/spend/#activity'],
+  ['/admin/team/limit/', '/admin/team/spend/#limit'],
+  ['/admin/team/access/', '/admin/team/commands/access/'],
+  ['/admin/team/rules/', '/admin/team/docs/start/'],
+  ['/admin/system/connections/', '/admin/settings/connections/'],
+  ['/admin/system/data/', '/admin/settings/connections/sources/'],
+  ['/admin/system/data/log/', '/admin/settings/status/#log'],
+  ['/admin/system/versions/', '/admin/settings/status/'],
+  ['/admin/system/versions/minion2-nas/', '/admin/settings/status/minion2-nas/'],
+  ['/admin/system/site-pages/', '/admin/settings/site-pages/'],
+  ['/admin/system/commands/', '/admin/team/commands/'],
+  ['/admin/system/commands/overview/', '/admin/team/commands/overview/'],
+  ['/admin/system/usage/', '/admin/settings/status/#usage'],
+  ['/admin/system/tokens/', '/admin/team/spend/#tokens'],
+  ['/admin/system/docs/', '/admin/team/docs/'],
+  ['/admin/system/docs/admin/', '/admin/team/docs/admin/'],
+  ['/admin/dashboard/task/390', '/admin/team/board/task/390'],
 ];
 
 test('переезд: каждый прежний адрес страницы отвечает редиректом на новый, запрос сохраняется; редирект временный до приёмки', async () => {
@@ -134,7 +161,7 @@ test('переезд: каждый прежний адрес страницы о
       assert.equal(r.headers.get('location'), to, from);
       assert.equal(r.headers.get('cache-control'), 'no-store', `${from}: редирект не кэшируется`);
     }
-    assert.equal((await hit('/admin/feeds/log/?days=30&platform=tiktok')).headers.get('location'), '/admin/system/data/log/?days=30&platform=tiktok');
+    assert.equal((await hit('/admin/feeds/log/?days=30&platform=tiktok')).headers.get('location'), '/admin/settings/status/?days=30&platform=tiktok#log', 'запрос сохраняется, якорь блока — в конце');
     assert.equal((await hit('/admin/dashboard?who=analyst&msg=ok')).headers.get('location'), '/admin/team/board/?who=analyst&msg=ok');
     assert.equal((await hit('/admin/dashboard?archived=1&kind=task')).headers.get('location'), '/admin/team/board/?view=archive&kind=task', 'старый адрес архива ленты');
   });
@@ -155,14 +182,17 @@ test('переезд: записи (POST, PUT) и форматы для маши
     assert.equal(moved('/analytics/site'), null);
     assert.equal(moved('/analytics/links/tg'), null);
     assert.equal(moved('/api/feeds'), null);
-    assert.equal(moved('/dashboard/task/390'), null, 'треды остаются на своих адресах');
+    assert.equal(moved('/dashboard/390'), null, 'тред заметки по id остаётся на своём адресе');
+    assert.equal((await hit('/admin/dashboard/task/390.json', { headers: { accept: 'application/json' } })).status, 200, 'форматы для машин у задачи — на прежнем адресе');
   });
 });
 
 test('новые адреса: каждая страница меню открывается (200), вида /admin/<раздел>/…, без вида в запросе', async () => {
-  for (const p of PAGES) assert.match(p.href, /^\/admin\/(today|video|publish|analytics|team|system)\/([a-z-]+\/){0,2}$/, p.id);
-  assert.equal(new Set(Object.values(MOVED_PAGES)).size, Object.keys(MOVED_PAGES).length, 'у каждого старого адреса своя страница');
-  for (const id of [...Object.values(MOVED_PAGES), ...Object.values(MOVED_VIEWS)]) assert.ok(href(id), id);
+  for (const p of PAGES) assert.match(p.href, /^\/admin\/(today|team|content|analytics|settings)\/([a-z-]+\/){0,1}$/, p.id);
+  assert.deepEqual([SECTIONS.length, PAGES.length], [5, 14], 'пять разделов и 14 страниц (план упрощения 08.12.2026)');
+  for (const spec of Object.values(MOVED_PAGES)) assert.ok(href(spec.split(/[?#]/)[0]), spec);
+  for (const id of Object.values(MOVED_VIEWS)) assert.ok(href(id), id);
+  for (const [id, to] of Object.entries(SUBPAGES)) assert.ok(PAGES.some((p) => to.startsWith(p.href) && to !== p.href), `${id}: страница внутри пункта меню`);
   assert.equal(viewHref('staff', { role: 'ceo' }), '/admin/team/staff/?role=ceo');
   assert.equal(viewHref('archive'), '/admin/team/board/?view=archive');
   await withAdmin(async ({ hit }) => {
@@ -174,7 +204,7 @@ test('новые адреса: каждая страница меню откры
         if (html.includes('<header class="top">')) assert.ok(new RegExp(`aria-current="page">${p.name}</a>`).test(html), `${p.id}: страница отмечена в меню`);
       }
     }
-    assert.equal((await hit('/admin/system/versions/minion2-nas/')).status, 200, 'история проекта');
+    assert.equal((await hit('/admin/settings/status/minion2-nas/')).status, 200, 'история проекта');
     assert.equal((await hit('/admin/team/board/?view=archive')).status, 200);
     assert.equal((await hit('/admin/nope/')).status, 404);
   });
@@ -183,7 +213,7 @@ test('новые адреса: каждая страница меню откры
 test('ссылки в разметке страниц ведут сразу на новые адреса, а не через редирект', async () => {
   const fs = await import('node:fs');
   const dir = new URL('../functions/_lib/', import.meta.url);
-  const OLD_HREF = /href="\/admin\/(overview|autopost|feeds|versions|pages|tgedit|rules|docs)\/|href="\/admin\/analytics\/(videos\/|")|href="\/admin\/dashboard(\/"|\?view=|")/;
+  const OLD_HREF = /href="\/admin\/(overview|autopost|feeds|versions|pages|tgedit|rules|docs|video|publish|system)\/|href="\/admin\/analytics\/(videos\/|audience\/|competitors\/|")|href="\/admin\/team\/(activity|limit|access|rules)\/|href="\/admin\/dashboard(\/"|\/task\/|\?view=|")/;
   const bad = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'nav.mjs').filter((f) => OLD_HREF.test(fs.readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(bad, [], 'старые адреса страниц в ссылках: берите href(id) или viewHref() из nav.mjs');
 });
@@ -207,7 +237,7 @@ test('страница роли: /admin/team/staff/<id>/ — своя стран
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes('Стратег') && html.includes('role="tablist"') || html.includes('class="tabs"'), 'страница роли с вкладками');
-    for (const tab of ['Сейчас', 'Инструкции', 'Запуск и доступ', 'Отдел и права']) assert.ok(html.includes(tab), tab);
+    for (const tab of ['Сейчас', 'Инструкции', 'Запуск', 'Отдел и права']) assert.ok(html.includes(tab), tab);
     assert.ok(/aria-current="page">Штат<\/a>/.test(html), 'в меню отмечен «Штат»');
     for (const tab of ['instructions', 'launch', 'org']) assert.equal((await hit(`/admin/team/staff/ceo/?tab=${tab}`)).status, 200, tab);
     const old = await hit('/admin/team/staff/?role=ceo');
@@ -220,12 +250,12 @@ test('прежние названия страниц: в меню их нет (�
   const { header, bottomNav } = await import('../functions/_lib/html.mjs');
   const { PAGES: pages } = await import('../functions/_lib/nav.mjs');
   const { findPages } = await import('../functions/_lib/search.mjs');
-  const renamed = { today: 'Обзор', video: 'Ролики', 'publish.queue': 'Автопостинг', 'publish.telegram': 'Посты', 'team.activity': 'Табель', 'team.rules': 'Регламент', 'system.data': 'Фиды', 'system.usage': 'Вызовы' };
+  const renamed = { today: 'Обзор', 'content.video': 'Ролики', 'content.queue': 'Автопостинг', 'team.spend': 'Табель', 'team.docs': 'Регламент', 'settings.connections': 'Фиды', 'team.commands': 'Вызовы', 'settings.status': 'Версии' };
   for (const [id, old] of Object.entries(renamed)) { const p = pages.find((x) => x.id === id); assert.ok(p && p.was.includes(old) && p.name !== old, `${id}: прежнее название есть в подсказках поиска`); }
-  const menus = header('team.activity') + header('today') + header('system.data') + bottomNav('team.rules');
+  const menus = header('team.spend') + header('today') + header('settings.connections.sources') + bottomNav('team.docs.start');
   assert.ok(!menus.includes('data-was') && !/раньше:|\((Табель|Регламент|Обзор|Ролики|Фиды)\)/.test(menus), 'приписок в шапке и нижней панели нет');
-  assert.ok(menus.includes('class="cur" aria-current="page">Активность</a>') && menus.includes('data-i="today" class="cur" aria-current="page">Сегодня</a>'), 'разделы — со значком, текущая страница отмечена');
-  assert.ok(findPages('табель').some((p) => p.id === 'team.activity') && findPages('регламент').some((p) => p.id === 'team.rules'), 'поиск по прежнему названию работает');
+  assert.ok(menus.includes('class="cur" aria-current="page">Расход</a>') && menus.includes('data-i="today" class="cur" aria-current="page">Сегодня</a>'), 'разделы — со значком, текущая страница отмечена');
+  assert.ok(findPages('табель').some((p) => p.id === 'team.spend') && findPages('регламент').some((p) => p.id === 'team.docs'), 'поиск по прежнему названию работает');
   const { ADMIN_CSS } = await import('./setup/admin-css.mjs');
   assert.ok(!ADMIN_CSS.includes('data-was') && /\[data-i\]::before\{[^}]*mask:var\(--i\)/.test(ADMIN_CSS) && ADMIN_CSS.includes('[data-i=today]{--i:url("data:image/svg+xml,') && !/^html\{--i-/m.test(ADMIN_CSS), 'значки разделов рисует общий файл стилей');
 });

@@ -1,9 +1,12 @@
-// «Фиды» → «Подключения» (/admin/system/connections/, просьба Тёмы №275, задача №329): все внешние приложения одной таблицей —
+// «Фиды» → «Подключения» (/admin/settings/connections/, просьба Тёмы №275, задача №329): все внешние приложения одной таблицей —
 // подключено ли, последняя удачная синхронизация, когда войти заново; сломалось — красным. Представление команды connections реестра
 // (functions/_lib/commands.mjs), правило состояний — shared/connections.mjs. Задачу Тёме ставит крон воркера go, не эта страница.
 import { esc, plain, when, page } from "./html.mjs";
+import { href } from "./nav.mjs";
+import { SOCIAL_URL } from "../../shared/site.mjs";
+import { driveHtml } from "./publish.mjs";
 import { NETWORK, capabilities } from "../../shared/networks.mjs";
-import { pageHead, jsonLink, st, alertBox } from "./components.mjs";
+import { pageHead, jsonLink, st, alertBox, block, mergedBody, staleNote } from "./components.mjs";
 
 const STATE = {
   ok: ["ok", "работает"], soon: ["warn", "скоро войти заново"], expired: ["bad", "срок входа прошёл"],
@@ -18,24 +21,43 @@ function deadline(r) {
   return r.login ? '<span class="muted">срок неизвестен</span>' : '<span class="muted">без токена</span>';
 }
 
-function row(r) {
+const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
+/** Вход с правом публикации для сети: YouTube — вход с правом загрузки, Instagram и Facebook — общий вход Meta, Pinterest — с правом записи. */
+const publishLogin = (id, conn) => ({ youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "", threads: `${SOCIAL_URL}/login/threads`, pinterest: withParam(conn.pinterest?.login_url, "publish=1") })[id] || "";
+
+/**
+ * Одна строка на сеть (шаг 8 плана упрощения: раньше сеть жила на четырёх страницах — «Подключения», «Источники данных», «Очередь»,
+ * «Журнал»): вход и срок, последняя синхронизация и «Обновить», право публикации и «Дать право публикации», последняя ошибка.
+ * pub — { networks, access } из очереди публикаций (null — очередь не ответила), conn — строки по id.
+ */
+function row(r, { pub = null, conn = {} } = {}) {
   const [tone, label] = STATE[r.state] || ["off", r.state];
-  // кнопка у каждой сети со входом (просьба Тёмы 06.12): «Подключить» — входа не было, «Переподключить» — войти заново; сломанной — главная кнопка, рабочей — контур
-  const enter = r.login_url ? `<div class="conn-act"><a class="btn${r.state === "ok" ? " ghost" : ""}" href="${esc(r.login_url)}">${r.state === "off" ? "Подключить" : "Переподключить"}</a></div>` : "";
-  const why = r.reason && !["planned", "ok"].includes(r.state) ? `<div class="muted">${esc(plain(r.reason))}</div>` : "";
-  const warn = r.last_sync?.warning ? `<div class="muted">предупреждение: ${esc(plain(r.last_sync.warning))}</div>` : "";
-  const sync = r.state === "planned" ? "—" : r.last_ok_at ? when(r.last_ok_at) : '<span class="down">нет в журнале</span>';
-  // на телефоне (≤600) две колонки: синхронизация и срок входа — строкой под состоянием
-  const phone = r.state === "planned" ? "" : `<div class="muted m-only">синхронизация: ${sync} · войти до: ${r.relogin_by ? day(r.relogin_by) : deadline(r)}</div>`;
+  // у сети два слова: «вход» и «право публикации» (словарь, шаг 6). «Войти» — входа не было, «Войти заново» — обновить вход
+  const enter = r.login_url ? `<div class="conn-act"><a class="btn${r.state === "ok" ? " ghost" : ""}" href="${esc(r.login_url)}">${r.state === "off" ? "Войти" : "Войти заново"}</a></div>` : "";
   const can = NETWORK[r.id] ? capabilities(NETWORK[r.id]).join(", ") : "";
-  return `<tr><td><b>${esc(r.name)}</b>${can ? `<div class="muted">${esc(can)}</div>` : ""}</td><td>${st(label, tone)}${why}${warn}${phone}${enter}</td><td class="m-hide">${sync}</td><td class="m-hide">${deadline(r)}</td></tr>`;
+  const term = r.state === "planned" ? "" : `<div class="muted">вход: ${r.token?.never ? "не истекает" : r.relogin_by ? `до ${day(r.relogin_by)}${r.days_left != null && r.days_left >= 0 ? `, через ${r.days_left} дн.` : ""}` : r.login ? "срок неизвестен" : "не нужен"}</div>`;
+  const sync = r.state === "planned" ? '<span class="muted">—</span>' : `${r.last_ok_at ? when(r.last_ok_at) : '<span class="down">нет в журнале</span>'}${NETWORK[r.id]?.feed === true && r.state !== "off" ? `<form method="post" action="/admin/refresh" class="conn-act"><input type="hidden" name="from" value="connections"><button class="ghost" name="platform" value="${esc(r.id)}">Обновить</button></form>` : ""}`;
+  const has = pub?.access?.[r.id], publishes = pub?.networks?.includes(r.id);
+  const right = !pub ? '<span class="muted">очередь не ответила</span>' : !publishes ? '<span class="muted">сервис не публикует</span>'
+    : `${has === true ? st("право есть", "ok") : has === false ? st("права публикации нет", "warn") : st("не проверено", "off")}${has !== true && publishLogin(r.id, conn) ? `<div class="conn-act"><a class="btn ghost" href="${esc(publishLogin(r.id, conn))}">Дать право публикации</a></div>` : ""}`;
+  const errors = [r.reason && !["planned", "ok"].includes(r.state) ? esc(plain(r.reason)) : "", r.last_sync?.warning ? `предупреждение: ${esc(plain(r.last_sync.warning))}` : ""].filter(Boolean).join("<br>");
+  return `<tr id="net-${esc(r.id)}"><td><b>${esc(r.name)}</b>${can ? `<div class="muted">${esc(can)}</div>` : ""}<div class="m-only">${st(label, tone)}${term}</div><div class="muted m-only">синхронизация: ${r.last_ok_at ? when(r.last_ok_at) : "—"}</div>${errors ? `<div class="down m-only">${errors}</div>` : ""}<div class="m-only">${enter}</div></td>
+<td class="m-hide">${st(label, tone)}${term}${enter}</td><td class="m-hide">${sync}</td><td>${right}</td><td class="m-hide wrap${errors ? " down" : " muted"}">${errors || "—"}</td></tr>`;
 }
 
-export function connectionsPage({ c, msg, error = "" }) {
-  const current = "/admin/system/connections/";
-  const intro = pageHead({ title: "Подключения", lead: 'Справочник сетей: что каждая умеет (лента, аудитория, публикация), работает ли, когда последний раз удачно синхронизировалось и до какого дня войти заново. Красное — сломано; на такую сеть ставится задача на доске (одна на сбой). Подробности сбоев — <a href="/admin/system/data/log/">Журнал</a>.', dev: `${jsonLink("connections")}.` });
-  if (!c) return page("Подключения", `${intro}<p class="msg">${esc(error || "Состояние не получено.")}</p>`, { current, msg });
-  const red = c.rows.filter((r) => ["expired", "failing", "off"].includes(r.state)).length;
-  const head = red ? alertBox("bad", `Сломано: ${red}`, "Ниже — что именно и где войти заново.") : alertBox("ok", "Все подключённые работают");
-  return page("Подключения", `${intro}${head}<div class="card"><table><tr><th>Приложение</th><th>Сейчас</th><th class="m-hide">Удачная синхронизация</th><th class="m-hide">Войти заново до</th></tr>${c.rows.map(row).join("")}</table></div>`, { current, msg });
+/** Тело «Подключений»: c — ответ connections, q — ответ autopost_queue (подхват с Диска и права публикации), stale — копии. */
+export function connectionsBody({ c, q = null, error = "", stale = [] }) {
+  const lead = "Всё про сети в одном месте: вход и его срок, последняя синхронизация, право публикации и последняя ошибка — одной строкой на сеть.";
+  const pub = q?.publish || null, conn = Object.fromEntries((c?.rows || []).map((r) => [r.id, r]));
+  const red = (c?.rows || []).filter((r) => ["expired", "failing", "off"].includes(r.state)).length;
+  const head = !c ? alertBox("bad", "Состояние сетей не получено", esc(error || "нет ответа"), `<a class="btn ghost" href="${href("settings.connections")}?fresh=1">Повторить</a>`) : red ? alertBox("bad", `Сломано: ${red}`, "Ниже — что именно и где войти заново.") : alertBox("ok", "Все подключённые работают");
+  const table = c ? `<div class="card scroll wide" tabindex="0"><table class="conn"><tr><th>Сеть</th><th class="m-hide">Вход</th><th class="m-hide">Синхронизация</th><th>Публикация</th><th class="m-hide">Последняя ошибка</th></tr>${c.rows.map((r) => row(r, { pub, conn })).join("")}</table></div>
+<form method="post" action="/admin/refresh" class="act"><input type="hidden" name="from" value="connections"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка</span></form>` : "";
+  const pubNote = q?.publish ? `<p class="muted">Публикация роликов в сети ${q.publish.enabled ? "включена: ролик выходит в начале своего слота" : "выключена: ролики копятся в очереди; включается галочкой в настройках подхвата ниже"}.</p>` : "";
+  const drive = q ? block("drive", "Подхват с Диска", driveHtml({ q, conn }), { open: !q.drive?.folder_id || (q.drive?.last && !q.drive.last.ok) }) : { html: "", dev: "" };
+  const more = `<p class="muted">Откуда берётся каждая цифра, расписание и фиды, которые сайт отдаёт наружу, — <a href="${href("settings.connections.sources")}">цепочки данных</a>; что происходило — <a href="${href("settings.status")}#log">журнал в «Состоянии»</a>.</p>`;
+  return mergedBody({ title: "Подключения", lead, top: `${staleNote(stale, `${href("settings.connections")}?fresh=1`)}${head}${table}${pubNote}`, blocks: [drive, { html: more, dev: "" }], dev: `${jsonLink("connections")}, ${jsonLink("autopost_queue")}, ${jsonLink("feeds")}.` });
+}
+export function connectionsPage({ c, q = null, msg, error = "", stale = [], status = 200 }) {
+  return page("Подключения", connectionsBody({ c, q, error, stale }), { current: "settings.connections", msg, status, head: `<script src="/admin/autopost.js" defer></script>` });
 }
