@@ -100,7 +100,7 @@ function control(f, value, invalid) {
 /** Форма команды: чтение — GET (выполняется сразу, поля уточняют), запись — POST «название действия». errors — по полям. */
 export function formHtml(c, { raw = {}, errors = {}, label = "" } = {}) {
   const fields = fieldsOf(c) || [], read = c.scope === "read";
-  const rows = fields.map((f) => `${control(f, raw[f.name], !!errors[f.name])}${errors[f.name] ? `<p class="err" id="cf-${esc(f.name)}-e">${esc(f.title)}: ${esc(errors[f.name])}</p>` : ""}${hint(f) ? `<small class="muted" id="cf-${esc(f.name)}-h">${esc(hint(f))}</small>` : `<small id="cf-${esc(f.name)}-h"></small>`}`).join("");
+  const rows = fields.map((f) => `<div class="cmd-f">${control(f, raw[f.name], !!errors[f.name])}${errors[f.name] ? `<p class="err" id="cf-${esc(f.name)}-e">${esc(f.title)}: ${esc(errors[f.name])}</p>` : ""}${hint(f) ? `<small class="muted" id="cf-${esc(f.name)}-h">${esc(hint(f))}</small>` : `<small id="cf-${esc(f.name)}-h"></small>`}</div>`).join("");
   const action = label || (read ? "Показать" : c.ui?.danger ? "Продолжить" : "Выполнить");
   return `<form method="${read ? "get" : "post"}" action="${esc(commandHref(c.name))}" class="cmd-form"><input type="hidden" name="_form" value="1">${rows || '<p class="muted">У команды нет полей: она выполняется целиком.</p>'}<p><button type="submit"${c.ui?.danger ? ' class="danger"' : ""}>${esc(action)}</button></p></form>`;
 }
@@ -123,7 +123,7 @@ export function resultHtml(c, r) {
   let table = "";
   if (t) {
     const cols = [...new Set(t.rows.flatMap((row) => Object.keys(row).filter((k) => scalar(row[k]))))].slice(0, 8);
-    if (cols.length) table = `<div class="card scroll wide"><table><tr>${cols.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${t.rows.slice(0, 50).map((row) => `<tr>${cols.map((k) => `<td>${cell(row[k])}</td>`).join("")}</tr>`).join("")}</table></div>${t.rows.length > 50 ? `<p class="muted">Показаны первые 50 из ${t.rows.length}; все — в JSON ниже.</p>` : ""}`;
+    if (cols.length) table = `<div class="card scroll wide" tabindex="0" role="region" aria-label="Таблица ответа"><table><tr>${cols.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${t.rows.slice(0, 50).map((row) => `<tr>${cols.map((k) => `<td>${cell(row[k])}</td>`).join("")}</tr>`).join("")}</table></div>${t.rows.length > 50 ? `<p class="muted">Показаны первые 50 из ${t.rows.length}; все — в JSON ниже.</p>` : ""}`;
   }
   const json = JSON.stringify(r.data, null, 1) ?? "null";
   return `${alertBox("ok", "Готово", esc(r.summary || "Команда выполнена"))}${table}<details class="dev"><summary>JSON ответа</summary><div><pre>${esc(json.length > 100_000 ? `${json.slice(0, 100_000)}\n… обрезано, весь ответ — в /admin/api/${c.name}` : json)}</pre></div></details>`;
@@ -144,15 +144,22 @@ export function commandsList({ commands, q = "", usage = null, days = 30, danger
   }).join("");
   const form = `<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Поиск по имени, названию и описанию<input name="q" value="${esc(q)}" placeholder="telegram" type="search"></label><button type="submit">Найти</button></form></div>`;
   const journal = danger.length ? `<details class="card"><summary>Необратимые действия отсюда (${danger.length})</summary><ul class="us-list">${danger.slice(0, 10).map((d) => `<li><code>${esc(d.name)}</code> ${d.ok ? st("выполнено", "ok") : st("не вышло", "bad")} <small class="muted">${esc(String(d.at).slice(0, 16).replace("T", " "))} UTC · причина: ${esc(d.reason)}</small></li>`).join("")}</ul></details>` : "";
-  const body = `${pageHead({ title: "Команды", lead: `Все команды реестра, ${commands.length}: то же, что умеет агент через MCP, — формой. Форму строит страница из схемы команды, поэтому новая команда появляется здесь сама.`, dev: `Реестр — <code>functions/_lib/commands.mjs</code> (правило 11); поле <code>ui</code> команды: <code>page</code> — где нарисована, <code>caller</code> — только агенты или машины, <code>danger</code> — необратимое. Паритет держит <code>tests/commands-ui.test.mjs</code>. ${jsonLink("usage")}.` })}${form}${rows ? `<div class="card scroll wide"><table><tr><th>Команда</th><th>Право</th><th class="m-hide">Где в админке</th><th class="m-hide">Вызовов: MCP · админка · JSON</th></tr>${rows}</table></div>` : empty("Ничего не нашли", "Попробуйте другое слово.", [LIST_HREF, "Все команды"])}${journal}`;
+  const body = `${pageHead({ title: "Команды", lead: `Все команды реестра, ${commands.length}: то же, что умеет агент через MCP, — формой. Форму строит страница из схемы команды, поэтому новая команда появляется здесь сама.`, dev: `Реестр — <code>functions/_lib/commands.mjs</code> (правило 11); поле <code>ui</code> команды: <code>page</code> — где нарисована, <code>caller</code> — только агенты или машины, <code>danger</code> — необратимое. Паритет держит <code>tests/commands-ui.test.mjs</code>. ${jsonLink("usage")}.` })}${form}${rows ? `<div class="card scroll wide" tabindex="0" role="region" aria-label="Список команд"><table><tr><th>Команда</th><th>Право</th><th class="m-hide">Где в админке</th><th class="m-hide">Вызовов: MCP · админка · JSON</th></tr>${rows}</table></div>` : empty("Ничего не нашли", "Попробуйте другое слово.", [LIST_HREF, "Все команды"])}${journal}`;
   return page("Команды", body, { current: LIST_HREF });
 }
 
+/** Описание: первые предложения сразу (до ~240 знаков), остальное — в свёрнутом «Полное описание»: у команд оно на целый абзац. */
+export function descHtml(text) {
+  const t = String(text || "").trim();
+  if (t.length <= 260) return `<p>${esc(t)}</p>`;
+  const cut = t.lastIndexOf(". ", 240), at = cut > 60 ? cut + 1 : 240;
+  return `<p>${esc(t.slice(0, at).trim())}${cut > 60 ? "" : "…"}</p><details><summary>Полное описание</summary><p>${esc(t)}</p></details>`;
+}
 /** Страница команды: описание, форма из схемы, результат. confirm — { question, raw } шаг подтверждения необратимого. */
 export function commandPage({ c, raw = {}, errors = {}, result = null, confirm = null, msg = "" }) {
   const read = c.scope === "read", fields = fieldsOf(c);
   const meta = `${st(SCOPE_WORDS[c.scope], SCOPE_TONE[c.scope])}${c.ui?.danger ? ` ${st("необратимое", "bad")}` : ""} <code>${esc(c.name)}</code> · ${where(c)}`;
-  const desc = `<div class="card"><p>${meta}</p><p>${esc(c.description || c.title)}</p>${c.ui?.page ? `<p class="muted">У команды есть своя страница: <a href="${esc(pageHref(c.ui.page))}">${esc(pageName(c.ui.page))}</a>. Форма ниже даёт то же без неё.</p>` : ""}</div>`;
+  const desc = `<div class="card"><p>${meta}</p>${descHtml(c.description || c.title)}${c.ui?.page ? `<p class="muted">У команды есть своя страница: <a href="${esc(pageHref(c.ui.page))}">${esc(pageName(c.ui.page))}</a>. Форма ниже даёт то же без неё.</p>` : ""}</div>`;
   let main;
   if (c.ui?.caller) main = `<p class="muted">${CALLER_WORDS[c.ui.caller]}</p>`;
   else if (confirm) main = `${alertBox("warn", confirm.question, "Это нельзя отменить. Укажите причину — она останется в журнале.")}<form method="post" action="${esc(commandHref(c.name))}" class="cmd-form"><input type="hidden" name="_form" value="1"><input type="hidden" name="confirmed" value="1">${confirm.raw.map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("")}<label class="fld" for="cf-reason"><span>Причина <b aria-hidden="true">*</b></span><input id="cf-reason" type="text" name="reason" required maxlength="300" autocomplete="off"></label><p class="act"><button type="submit" class="danger">Да, выполнить</button> <a class="btn ghost" href="${esc(commandHref(c.name))}">Отмена</a></p></form>`;
