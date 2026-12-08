@@ -166,3 +166,9 @@ test('пустой фид (social не отвечает): читаемые ад�
     assert.match(String(await location(env, `https://tiktok.${LINK_DOMAIN}/${name}`)), new RegExp(`/video/${first.id}`));
   } finally { restore(); }
 });
+
+test('название из одних служебных слов всё же получает имя, а слова получше в другом названии — предпочтительнее (№539)', () => {
+  assert.deepEqual(nameCandidates('я ещё думаю #пожерательсмерти #скетч'), ['eshche-dumayu']);
+  assert.deepEqual(nameCandidates('я ещё думаю', 'Маньяк ждёт галочку'), ['manyak-zhdet-galochku']);
+  assert.deepEqual(nameCandidates('#skit #fyp'), []);
+});

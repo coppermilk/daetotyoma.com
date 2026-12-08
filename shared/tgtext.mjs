@@ -49,6 +49,22 @@ export function expandTokens(line) {
   return { text, errors };
 }
 
+// Адреса в тексте автора (правило Тёмы 08.12.2026, №516/№539): служебный хост go. людям не показываем, а адрес ролика с кодом
+// (tiktok.daetotyoma.com/jb4nw3g) — тоже: ссылки сетей ставит сайт под названием с читаемым именем (tiktok.daetotyoma.com/odna-krasavitsa).
+// Код узнаётся по цифре в имени из 7–12 знаков: читаемое имя (shared/linknames.mjs, NAME_RE) цифр не содержит.
+const SHORT_ADDRESS = /\b(go|tiktok|youtube|instagram|pinterest)\.daetotyoma\.com\/([a-z0-9-]+)/gi;
+const CODE_NAME = /^(?=[a-z0-9]*\d)[a-z0-9]{7,12}$/i;
+
+/** Ошибки адресов в тексте автора: хост go. и адрес ролика с кодом. Пустой список — адресов нет или они читаемые. */
+export function checkAddresses(text) {
+  const errors = [];
+  for (const [whole, host, name] of String(text ?? "").matchAll(SHORT_ADDRESS)) {
+    if (host.toLowerCase() === "go") errors.push(`адрес ${whole}: хост go. людям не показываем — ссылки сетей под названием ставит сайт, а для остального нужен прямой адрес страницы`);
+    else if (CODE_NAME.test(name)) errors.push(`адрес ${whole}: это код ролика, а не имя — ссылки сетей под названием ставит сайт с читаемым именем, свой адрес в текст не вставляй`);
+  }
+  return errors;
+}
+
 /** Текст автора → { errors, markup }: markup — тот же текст, если ошибок нет. Теги <tg-emoji> узнаются только точной формы
  *  и только с id набора; любой другой эмодзи и ⬇ — отказ с причиной. max — сколько эмодзи можно (правка одной строки — меньше). */
 export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
@@ -62,6 +78,7 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   if (tags.length > max) errors.push(`эмодзи в тексте автора не больше ${max}, сейчас ${tags.length}`);
   const rest = text.replace(TAG, "");
   if (/<\/?tg-emoji/i.test(rest)) errors.push("тег <tg-emoji> написан не по форме: <tg-emoji emoji-id=\"id\">глиф</tg-emoji>");
+  errors.push(...checkAddresses(rest));
   if (ARROW_DOWN.test(rest)) errors.push("стрелки вниз (⬇️) в строке автора нет: её под названием ставит сайт");
   const plain = [...new Set(rest.match(EMOJI) ?? [])].filter((c) => c !== "️" || !ARROW_DOWN.test(rest));
   const shown = plain.filter((c) => c !== "️" && c !== "⬇");

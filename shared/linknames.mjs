@@ -6,7 +6,7 @@
 // не меняет: адрес из поста канала живёт годами, а подпись правят, ролики удаляют, фид бывает пустым (приёмка №321).
 // Правило: первая фраза названия без #тегов, @ников и адресов → слова без служебных из STOP → транслит → 1–3 слова,
 // до BASE_MAX знаков, через дефис. Имя занято (в базе или другим новым роликом той же сети) — добавляется следующее слово
-// названия (до 40 знаков), цифры не добавляются; слов не хватило — у ролика нет читаемого имени, работает хешевый код.
+// названия (до 40 знаков), цифры не добавляются; слов не хватило даже со служебными — у ролика нет читаемого имени, работает хешевый код.
 
 const BASE_MAX = 24;
 const NAME_MAX = 40;
@@ -43,7 +43,7 @@ const clean = (s) => String(s || "")
   .split("\n").map((l) => l.trim()).find(Boolean) || "";
 
 /** Слова названия по порядку в латинице: { words, base } — base — сколько слов дала первая фраза. */
-function titleWords(title) {
+function titleWords(title, keepStop = false) {
   const line = clean(title).toLowerCase();
   const words = [];
   let base = -1;
@@ -51,7 +51,7 @@ function titleWords(title) {
     if (/^[.!?…:;]+$/.test(part)) { if (words.length) base = base < 0 ? words.length : base; continue; }
     for (const raw of part.split(/[^\p{L}-]+/u)) {
       for (const w of raw.split("-")) {
-        if (w.length < 2 || STOP.has(w)) continue;
+        if (w.length < 2 || (!keepStop && STOP.has(w))) continue;
         const t = translit(w);
         if (t && t.length >= 2) words.push(t);
       }
@@ -66,8 +66,10 @@ function titleWords(title) {
  * (у TikTok подпись бывает из одних #тегов — тогда берётся описание). Пустой список — читаемого имени нет.
  */
 export function nameCandidates(...titles) {
-  for (const title of titles) {
-    const { words, base } = titleWords(title);
+  // Название из одних служебных слов («я ещё думаю») тоже получает имя, но только если ни в одном названии нет слов получше:
+  // случайный код людям не показываем (№539), хотя имя из служебных слов говорит мало.
+  for (const keepStop of [false, true]) for (const title of titles) {
+    const { words, base } = titleWords(title, keepStop);
     if (!words.length) continue;
     const head = [words[0].slice(0, BASE_MAX)];
     for (let i = 1; i < Math.min(base, 3) && `${head.join("-")}-${words[i]}`.length <= BASE_MAX; i++) head.push(words[i]);
