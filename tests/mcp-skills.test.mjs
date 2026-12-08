@@ -12,6 +12,9 @@ import { forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { SKILLS, RESOURCES, PROMPTS } from '../functions/_lib/commands.mjs';
 import { DESCRIPTION_MAX, SKILLS_EXTENSION, buildSkills, visibleSkills, skillsHint } from '../functions/_lib/skills.mjs';
 import { skillEntry } from '@modelcontextprotocol/server/ext/skills';
+import os from 'node:os';
+import path from 'node:path';
+import { scan as scanSkills, render as renderSkillsGen, TARGET as SKILLS_GEN, SOURCE as SKILLS_DIR } from '../scripts/skills-gen.mjs';
 
 /** Фронтматтер файла скилла так, как его проверяет и разбирает SDK (skillEntry: имя как папка, описание 1–1024). */
 const sdkFrontmatter = async (name, text) => (await skillEntry(name, { 'SKILL.md': text }, { baseUri: 'skill://' })).frontmatter;
@@ -158,6 +161,26 @@ test('скиллы ролей в skills/: SKILL.md с фронтматтером
     assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: описание`);
     assert.equal(s.for, undefined, `${s.name}: кому виден — в карточке роли (team_skills), не в реестре`);
   }
+});
+
+test('папка skills/ — единственный источник: shared/skills.gen.mjs не разошёлся с ней, каждая папка есть в реестре (лечится: npm run skills)', () => {
+  assert.equal(fs.readFileSync(SKILLS_GEN, 'utf8'), renderSkillsGen(scanSkills()), 'shared/skills.gen.mjs устарел: выполните npm run skills и закоммитьте файл');
+  const folders = fs.readdirSync(SKILLS_DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  assert.deepEqual(SKILLS.filter((s) => s.file).map((s) => s.name).sort(), folders, 'скиллы ролей в реестре — ровно папки skills/');
+});
+
+test('генератор списка скиллов роняет сборку на папке без SKILL.md и на имени, которое не совпало с папкой', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-'));
+  const put = (name, text) => { fs.mkdirSync(path.join(dir, name), { recursive: true }); if (text !== null) fs.writeFileSync(path.join(dir, name, 'SKILL.md'), text); };
+  put('good-one', '---\nname: "good-one"\ndescription: "ёжик"\n---\n\n# Текст\n');
+  put('plain-name', '---\nname: plain-name\ndescription: без кавычек\n---\n');
+  assert.deepEqual(scanSkills(dir), [{ name: 'good-one', file: 'skills/good-one/SKILL.md' }, { name: 'plain-name', file: 'skills/plain-name/SKILL.md' }]);
+  put('empty', null);
+  assert.throws(() => scanSkills(dir), /skills\/empty: нет SKILL\.md/);
+  fs.rmSync(path.join(dir, 'empty'), { recursive: true });
+  put('renamed', '---\nname: "old-name"\ndescription: "ёжик"\n---\n');
+  assert.throws(() => scanSkills(dir), /renamed.*old-name/);
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('изоляция по роли: скилл роли видит она и Тёма; другой роли он не виден ни в списке, ни в get, ни в чтении', async () => {

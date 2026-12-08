@@ -54,7 +54,7 @@ export async function mirrorAll(page: string): Promise<MirrorDoc[]> {
   const keyOf = (f: string) => f.replace(/\.md$/i, '').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase();
   return Promise.all([
     ...RES.map(async (r) => ({ key: r.key, file: r.file, uri: r.uri, ...(await render(r.file, r.key, page)) })),
-    ...rest.map(async (f) => ({ key: keyOf(f), file: f, via: /^skills\//.test(f) ? 'скилл роли: MCP отдаёт его только ролям из SKILLS (functions/_lib/commands.mjs)' : 'только в репозитории: агентам команды MCP его не отдаёт', ...(await render(f, keyOf(f), page)) })),
+    ...rest.map(async (f) => ({ key: keyOf(f), file: f, via: /^skills\//.test(f) ? 'скилл роли: MCP отдаёт его только ролям, которым он назначен в карточке (team_skills)' : 'только в репозитории: агентам команды MCP его не отдаёт', ...(await render(f, keyOf(f), page)) })),
   ]);
 }
 
