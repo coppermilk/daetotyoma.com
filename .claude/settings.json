@@ -23,5 +23,9 @@
         ]
       }
     ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node --no-warnings \"${CLAUDE_PROJECT_DIR:-.}/scripts/limit-status.mjs\""
   }
 }

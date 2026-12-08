@@ -321,7 +321,7 @@ test('страница «Стоп запусков»: неизвестный р�
   const idle = await limitPage({ d: { ...base, five_hour: null, seven_day: { pct: 0, stop_pct: 42, resets_at: NOW + 24 * H, known: false } }, msg: '', now: NOW }).text();
   assert.equal(idle.match(/>расход неизвестен<\/strong>/g).length, 2, 'оба окна без данных');
   assert.doesNotMatch(idle, /использовано 0 %/, 'ноль, которого никто не мерил, не показываем');
-  assert.match(idle, /name="seven_day" min="0" max="100" step="1" value="" placeholder="нет данных"/);
+  assert.match(idle, /name="seven_day" min="0" max="100" step="0\.1" value="" placeholder="нет данных"/);
   assert.match(idle, /стоп: 42 %/, 'порог недели на месте');
   const known = await limitPage({ d: { ...base, five_hour: { pct: 100, stop_pct: 75, resets_at: NOW + H, at: NOW, src: 'session', probe: true }, seven_day: { pct: 12, stop_pct: 42, resets_at: NOW + 24 * H, known: true, at: NOW - H, src: 'manual' }, stop: { reason: 'five_hour', resets_at: NOW + H } }, msg: '', now: NOW }).text();
   assert.match(known, /использовано 100 %<\/strong> <span id="five_hour-remaining">· осталось 0 %/);
@@ -331,4 +331,67 @@ test('страница «Стоп запусков»: неизвестный р�
   const gone = await limitPage({ d: { ...base, five_hour: { pct: 0, stop_pct: 75, resets_at: NOW - H }, seven_day: null }, msg: '', now: NOW }).text();
   assert.match(gone, /Нет данных после сброса/);
   assert.equal(limitInput(new Map([['five_hour', ''], ['seven_day', '']])).seven_day, '', 'пустое поле уходит пустым, а не нулём');
+});
+
+// ── точный процент из строки состояния Claude Code в терминале (scripts/limit-status.mjs; слова Тёмы 08.12.2026: «да давай») ──
+test('строка состояния: rate_limits → поля формы только прочитанных окон; сброс недели — правилом по Вене; нет данных — null', async () => {
+  const { formFor, statusText, weeklyRule } = await import('../scripts/limit-status.mjs');
+  const sec = (ms) => Math.round(ms / 1000);
+  const week = Date.parse('2026-12-08T03:00:00Z'); // вторник 04:00 по Вене
+  const input = { model: { display_name: 'Fable 5.2' }, rate_limits: { five_hour: { used_percentage: 34.56, resets_at: sec(NOW + 2 * H) }, seven_day: { used_percentage: 12, resets_at: sec(week) } } };
+  assert.deepEqual(formFor(input, NOW), { src: 'status', five_hour: '34.6', five_hour_resets: new Date(NOW + 2 * H).toISOString(), seven_day: '12', seven_day_weekday: '2', seven_day_time: '04:00' });
+  assert.deepEqual(weeklyRule(Date.parse('2026-07-05T21:30:00Z')), { weekday: 0, time: '23:30' }, 'летом Вена — UTC+2');
+  assert.deepEqual(formFor({ rate_limits: { five_hour: { used_percentage: 5, resets_at: sec(NOW + H) } } }, NOW), { src: 'status', five_hour: '5', five_hour_resets: new Date(NOW + H).toISOString() }, 'недели нет — её полей нет');
+  assert.equal(formFor({ rate_limits: { five_hour: { used_percentage: 99, resets_at: sec(NOW - H) } } }, NOW), null, 'окно с прошедшим сбросом не шлём');
+  assert.equal(formFor({ rate_limits: { five_hour: { used_percentage: 140, resets_at: sec(NOW + H) } } }, NOW), null);
+  assert.equal(formFor({}, NOW), null, 'до первого ответа модели rate_limits нет');
+  assert.match(statusText(input, NOW, 'Europe/Vienna'), /^\[Fable 5\.2\] 5 ч: 34\.6 % до 13:00 · неделя: 12 % до вт,? 04:00$/); // запятую после дня ставит не каждая версия ICU
+  assert.equal(statusText({}, NOW), 'лимит: данных пока нет');
+});
+
+test('строка состояния: то же чтение не шлётся, между отправками минута, отказ по паролю — пауза до правки .dev.vars', async () => {
+  const { shouldSend, parseVars, GAP_MS, BLOCK_MS } = await import('../scripts/limit-status.mjs');
+  assert.equal(shouldSend({}, 'a', NOW), true, 'первое чтение');
+  assert.equal(shouldSend({ key: 'a', sent_at: NOW - 10 * H }, 'a', NOW), false, 'простаивающий терминал нового не знает');
+  assert.equal(shouldSend({ key: 'a', sent_at: NOW - GAP_MS + 1 }, 'b', NOW), false);
+  assert.equal(shouldSend({ key: 'a', sent_at: NOW - GAP_MS }, 'b', NOW), true);
+  const blocked = { key: 'a', sent_at: NOW - H, blocked_until: NOW + BLOCK_MS, vars_mtime: 5 };
+  assert.equal(shouldSend(blocked, 'b', NOW, 5), false, 'пароль не принят — молчим');
+  assert.equal(shouldSend(blocked, 'b', NOW, 6), true, '.dev.vars поправили — пробуем сразу');
+  assert.equal(shouldSend(blocked, 'b', NOW + BLOCK_MS + 1, 5), true);
+  assert.deepEqual(parseVars('# локально\nDASHBOARD_PASSWORD="p=1 2"\r\nGO_URL=http://127.0.0.1:8787\n  X = \'y\' \nкривая строка'), { DASHBOARD_PASSWORD: 'p=1 2', GO_URL: 'http://127.0.0.1:8787', X: 'y' });
+  const settings = JSON.parse((await import('node:fs')).readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'));
+  assert.match(settings.statusLine.command, /scripts\/limit-status\.mjs/);
+});
+
+test('чтение строки состояния на сервере: пороги и непрочитанное окно целы, сброс недели — из чтения, в одном окне число не понижается', async () => {
+  const { limitInput, limitPage } = await import('../functions/_lib/limit.mjs');
+  const { formFor } = await import('../scripts/limit-status.mjs');
+  const sec = (ms) => Math.round(ms / 1000);
+  // Тёма выставил пороги, окон ещё нет
+  let st = applyLimit(null, limitInput(new Map(Object.entries({ five_hour: '', five_hour_stop_pct: '60', five_hour_resets: '', seven_day: '', seven_day_stop_pct: '42', seven_day_weekday: '2', seven_day_time: '04:00' }))), NOW - H, 'админ').state;
+  assert.deepEqual(parseLimit(st, NOW).five_hour, { pct: 0, stop_pct: 60, resets_at: 0 }, 'порог окна 5 часов хранится и без окна');
+  const week = Date.parse('2026-12-03T20:30:00Z'); // четверг 21:30 по Вене
+  const read = (five, at, weekPct) => limitInput(new Map(Object.entries(formFor({ rate_limits: { ...(five === null ? {} : { five_hour: { used_percentage: five, resets_at: sec(at) } }), ...(weekPct === undefined ? {} : { seven_day: { used_percentage: weekPct, resets_at: sec(week) } }) } }, NOW))));
+  st = applyLimit(st, read(34.56, NOW + 2 * H, 12), NOW, 'админ').state;
+  assert.deepEqual(st.five_hour, { pct: 34.6, stop_pct: 60, resets_at: NOW + 2 * H, at: NOW, src: 'status' });
+  assert.deepEqual(st.seven_day, { pct: 12, stop_pct: 42, resets_at: week, at: NOW, src: 'status' });
+  assert.deepEqual(st.weekly_rule, { weekday: 4, time: '21:30' }, 'настоящий сброс недели вместо правила по умолчанию');
+  assert.equal(limitStop(st, NOW), null);
+  // устаревшее чтение того же окна (другой терминал простаивал) число не понижает; новое — повышает и включает стоп
+  assert.equal(applyLimit(st, read(20, NOW + 2 * H + 30_000), NOW + 60_000).state.five_hour.pct, 34.6);
+  const up = applyLimit(st, read(61, NOW + 2 * H), NOW + 60_000).state;
+  assert.deepEqual(limitStop(up, NOW + 60_000), { reason: 'five_hour', resets_at: NOW + 2 * H, stop_pct: 60 });
+  assert.equal(up.seven_day.pct, 12, 'недели в чтении не было — она прежняя');
+  // новое окно (другой сброс) начинается с малого числа — это не «понижение»
+  assert.equal(applyLimit(up, read(3, NOW + 7 * H), NOW + 2 * H + 1).state.five_hour.pct, 3);
+  // чтение свежее сигнала «упёрлись»: 100 % в том же окне остаётся
+  const hit = applyHit(st, { error: 'rate_limit', message: '' }, NOW + 1, 'dev').state;
+  assert.equal(applyLimit(hit, read(98, NOW + 2 * H), NOW + 2).state.five_hour.pct, 100);
+  // ручная правка поверх чтения — снова «вручную»; автосохранение того же числа подпись не меняет
+  assert.equal(applyLimit(st, { five_hour: 40, five_hour_resets: NOW + 2 * H }, NOW + 5).state.five_hour.src, 'manual');
+  assert.equal(applyLimit(st, { five_hour: 34.6, five_hour_resets: NOW + 2 * H, seven_day: 12 }, NOW + 5).state.five_hour.src, 'status');
+  const html = await limitPage({ d: { ...parseLimit(st, NOW), stop: null, stop_pct: 75 }, msg: '', now: NOW }).text();
+  assert.equal(html.match(/из Claude Code в терминале 01\.12, 11:00 по Вене/g).length, 2);
+  assert.match(html, /стоп: 60 %/);
 });

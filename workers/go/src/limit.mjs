@@ -11,6 +11,9 @@
 // (строка состояния с rate_limits рисуется только в терминале), но сам отказ видит — хук StopFailure с error = rate_limit
 // (scripts/usage-hook.mjs → команда session_fail → POST /api/limit/hit). Тогда окно ставится на 100 % до сброса из текста ошибки;
 // сброс не разобран — на LIMIT.probeMs: следующая разбуженная роль либо работает, либо снова упрётся и продлит стоп.
+// Точный процент (слова Тёмы 08.12.2026: «да давай»): его знает только Claude Code в терминале — поле rate_limits строки состояния.
+// scripts/limit-status.mjs на компьютере Тёмы шлёт его той же формой, что и страница (src = status): число моложе ручного ввода, а
+// в пределах одного окна не понижается — расход внутри окна только растёт, меньшее число значит устаревшее чтение.
 // Агентам ничего из этого не видно: команда реестра — scope admin, в ответах ролей процента нет, в отказе — ни слова о лимите.
 import { createNote } from "./board.mjs";
 import { GATEWAY, parseSpend, readSpend, monthKey, nextMonthStart } from "./gateway.mjs";
@@ -23,6 +26,8 @@ export const LIMIT = {
   probeMs: 3_600_000,
 };
 const DEFAULT_WEEKLY_RULE = { weekday: 2, time: "04:00" };
+/** Два чтения относятся к одному окну, если их сбросы расходятся не больше чем на столько (секунды у Claude Code, минуты у правила недели). */
+const STATUS_SAME_MS = 300_000;
 /** Что получает роль, которая пришла во время стопа: без процента и без слова «лимит» — ей не о чем думать, только закончить. */
 export const STOP_REPLY = "Сейчас запуски команды приостановлены сервером. Заверши сессию без действий: памятку не пиши, на доску не пиши. Будильник позовёт, когда работа продолжится.";
 
@@ -58,8 +63,10 @@ export function nextWeeklyReset(now, rule = DEFAULT_WEEKLY_RULE) {
   if (at <= now) at = utcFromVienna(+p.year, +p.month, +p.day + offset + 7, hh, mm);
   return at;
 };
-/** Откуда число окна: at — когда записано (мс), src — manual (ввод Тёмы) или session (сессия упёрлась), probe — время сброса не разобрано. */
-const origin = (w) => ({ ...(Number.isFinite(w?.at) ? { at: w.at } : {}), ...(w?.src === "manual" || w?.src === "session" ? { src: w.src } : {}), ...(w?.probe === true ? { probe: true } : {}) });
+/** Откуда число окна: at — когда записано (мс), src — manual (ввод Тёмы), status (строка состояния Claude Code в терминале) или
+ *  session (сессия упёрлась), probe — время сброса не разобрано. */
+const SOURCES = ["manual", "status", "session"];
+const origin = (w) => ({ ...(Number.isFinite(w?.at) ? { at: w.at } : {}), ...(SOURCES.includes(w?.src) ? { src: w.src } : {}), ...(w?.probe === true ? { probe: true } : {}) });
 export function parseLimit(raw, now = Date.now()) {
   let s = {};
   try { s = typeof raw === "string" ? JSON.parse(raw) : raw || {}; } catch { s = {}; }
@@ -120,6 +127,7 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
     out.weekly_rule = { weekday: Number(input.seven_day_weekday ?? s.weekly_rule.weekday), time: String(input.seven_day_time ?? s.weekly_rule.time) };
     if (!Number.isInteger(out.weekly_rule.weekday) || out.weekly_rule.weekday < 0 || out.weekly_rule.weekday > 6 || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(out.weekly_rule.time)) return { error: "Правило недели: выбери день и время" };
   }
+  const status = input.src === "status";
   for (const [id, w] of Object.entries(LIMIT.windows)) {
     if (!(id in input) && !(`${id}_resets` in input) && !(`${id}_stop_pct` in input)) continue;
     const pct = pctOf(input[id]), stop_pct = pctOf(input[`${id}_stop_pct`] ?? s[id]?.stop_pct ?? LIMIT.stopPct), at = id === "seven_day" ? nextWeeklyReset(now, out.weekly_rule) : msOf(input[`${id}_resets`]);
@@ -127,12 +135,19 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
     if (Number.isNaN(stop_pct)) return { error: `${w.name}: порог остановки должен быть от 0 до 100` };
     // пустой процент недели — «расход неизвестен»: порог и сброс остаются, число не выдумывается
     if (pct === null && id === "seven_day") { out[id] = { pct: 0, stop_pct, resets_at: at, unknown: true }; continue; }
-    if (pct === null || (id === "five_hour" && pct === 0 && at === null)) { out[id] = null; continue; }
+    // окна 5 часов нет, а порог свой: порог хранится в окне без сброса (resets_at 0) — иначе первое же чтение вернуло бы 75 %
+    if (pct === null || (id === "five_hour" && pct === 0 && at === null)) { out[id] = id === "five_hour" && stop_pct !== LIMIT.stopPct ? { pct: 0, stop_pct, resets_at: 0 } : null; continue; }
     if (at === null || Number.isNaN(at)) return { error: `${w.name}: нужно время сброса окна (как в Claude Code: /usage)` };
     if (at <= now) return { error: `${w.name}: время сброса уже прошло` };
     if (id === "five_hour" && at - now > w.maxMs + 60_000) return { error: `${w.name}: сброс дальше, чем длится окно` };
     // когда и кем записано число: форма шлёт оба окна при любой правке, поэтому отметка меняется только вместе с числом
     const was = s[id], live = was && was.resets_at > now && (id !== "seven_day" || was.known);
+    if (status) {
+      // чтение строки состояния: в том же окне (сброс совпал до STATUS_SAME_MS) меньшее число — устаревшее, прежнее остаётся
+      if (live && Math.abs(was.resets_at - at) <= STATUS_SAME_MS && was.pct > pct) continue;
+      out[id] = { pct, stop_pct, resets_at: at, at: now, src: "status" };
+      continue;
+    }
     out[id] = { pct, stop_pct, resets_at: at, ...(live && was.pct === pct ? origin(was) : { at: now, src: "manual" }) };
   }
   if ("stop_all" in input) out.stop_all = input.stop_all === true || input.stop_all === "1" || input.stop_all === "on";
