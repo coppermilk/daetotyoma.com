@@ -22,6 +22,7 @@ import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
 import { TOKENS_SCHEMA } from "./tokens.mjs";
 import { COMPETITORS_SCHEMA } from "./competitors.mjs";
+import { GRANTS_SCHEMA } from "./grants.mjs";
 
 export const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
 
@@ -49,6 +50,7 @@ export const SCHEMA = [
   ...POST_LINKS_SCHEMA,
   ...TOKENS_SCHEMA,
   ...COMPETITORS_SCHEMA,
+  ...GRANTS_SCHEMA,
 ];
 
 /** Колонки, появившиеся после первого выпуска таблицы: в старой базе их нет, migrate() добавляет. */

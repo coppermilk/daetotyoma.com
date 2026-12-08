@@ -4,6 +4,7 @@
 // оно ложится сюда вместе с копией текста черновика и больше не меняется. Публичный фид /post-approvals.json (функция Pages)
 // отдаёт юзерботу согласованные тексты; юзербот публикует свой черновик, только если текст в фиде совпал с его текстом знак в знак.
 import { messageHistory } from "./inbox.mjs";
+import { mayAct } from "./grants.mjs";
 
 export const DRAFTS_KIND = "post-drafts";
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
@@ -53,7 +54,7 @@ export function draftsModel(latest, decided) {
 /** Решение по черновику: проверки по порядку — кто, что, есть ли такой черновик сейчас, не решён ли он уже. */
 export async function decide(env, input) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")}` };
+  if (!(POST_APPROVERS.includes(by) || (await mayAct(env, by, "post_approve", { scope: "all" })).ok)) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)` };
   const id = String(input?.id ?? ""), verdict = String(input?.verdict ?? "");
   if (!VERDICTS.includes(verdict)) return { status: 400, error: "verdict: yes или no" };
   const reason = oneLine(input?.reason, REASON_LIMIT);

@@ -72,13 +72,15 @@ function oauthWho(data) {
   if (data?.owner) return { ...OWNER, right: "write", admin: true, oauth: via };
   const role = data?.role;
   if (!role) return null;
-  return { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), right: rightOf(role), oauth: via };
+  return { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), grants: grantList(role.grants), right: rightOf(role), oauth: via };
 }
 async function askRole(callGo, body) {
   const r = await callGo("/api/team/whois", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const role = r?.ok && r.data?.role ? r.data.role : null;
-  return role ? { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills) } : null;
+  return role ? { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), grants: grantList(role.grants) } : null;
 }
+/** Разрешения роли из ответа whois (эпик №496): живые grants { action, scope, expires }; кэш роли держит их до минуты, а точка исполнения в go читает базу сама. */
+const grantList = (list) => (Array.isArray(list) ? list.filter((g) => g && typeof g.action === "string" && typeof g.scope === "string").map((g) => ({ action: g.action, scope: g.scope, expires_at: g.expires || null })) : []);
 /** Скиллы роли из её карточки (команда team_skills): какие скиллы ролей из skills/ ей видны. Владельцу видны все и без списка. */
 const skillNames = (list) => (Array.isArray(list) ? list.filter((s) => typeof s === "string") : []);
 /** Сбросить кэш ролей (после найма, паузы, увольнения в этом же изоляте). */

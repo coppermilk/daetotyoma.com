@@ -9,6 +9,7 @@
 import { listRoles, getBrief } from "./team.mjs";
 import { acceptorOf, viennaDate } from "./wake.mjs";
 import { cleanText } from "./board.mjs";
+import { grantsForRole } from "./grants.mjs";
 import { isService, SERVICE_DENIED } from "../../../shared/org.mjs";
 import { pendingAsks } from "./ask.mjs";
 
@@ -122,6 +123,9 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
   out.note = noteFor(now, until);
   // бриф роли — её инструкция (зона, метрика, расписание; решение Тёмы 28.11.2026): вне бюджета ответа, он заменяет текст рутины
   out.brief = await getBrief(env, roleId);
+  // выданные Тёмой разрешения (эпик №496): роль видит, чем располагает сверх прав по умолчанию; вне бюджета, их единицы
+  const grants = await grantsForRole(env, roleId, now);
+  if (grants.length) out.grants = grants;
   // вопросы на лету к этой роли без ответа (ask.mjs): спросивший ждёт — ответить первым; вне бюджета, их не больше двадцати
   const asks = await pendingAsks(env, roleId, now);
   if (asks.length) out.waiting_on_me = asks;

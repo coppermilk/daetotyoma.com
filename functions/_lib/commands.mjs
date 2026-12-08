@@ -308,6 +308,7 @@ async function startRun(ctx, input = {}) {
     brief_hash: bhash, ...(briefSame ? { brief_changed: false } : { brief: d.brief ? d.brief.text : null, skills }),
     ...(d.transport !== "mcp" ? { transport: d.transport } : {}),
     memo: d.memo ? d.memo.text : null,
+    ...(d.grants?.length ? { grants: d.grants } : {}),
     counts: d.counts,
     queue: (d.queue?.items || []).map(queueLine).join("; "), ...(d.queue?.more ? { queue_more: d.queue.more } : {}),
     ...(d.review?.items?.length ? { review: d.review.items.map(short) } : {}),

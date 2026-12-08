@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote, handleBoard } from '../workers/go/src/board.mjs';
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from '../workers/go/src/team.mjs';
 import { WAKE_SCHEMA, dispatch, memoryStore } from '../workers/go/src/wake.mjs';
+import { GRANTS_SCHEMA } from '../workers/go/src/grants.mjs';
 import { MEMO_MAX, memoTags } from '../workers/go/src/catchup.mjs';
 import { wakeText, WAKE_LIST_MAX } from '../shared/wake.mjs';
 
@@ -24,7 +25,7 @@ function d1() {
 }
 async function freshEnv() {
   const env = { DB: d1(), WAKE_QUIET: 'off' };
-  await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA, ...WAKE_SCHEMA].map((s) => env.DB.prepare(s)));
+  await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA, ...WAKE_SCHEMA, ...GRANTS_SCHEMA].map((s) => env.DB.prepare(s)));
   for (const col of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`).run().catch(() => {});
   for (const col of TEAM_EXTRA) await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`).run().catch(() => {});
   for (const s of BOARD_LATE_INDEXES) await env.DB.prepare(s).run();
