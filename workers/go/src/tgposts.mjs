@@ -2,7 +2,8 @@
 // audience-head или Тёма, юзербот minion2 публикует присланный текст как есть. Раз в 15 минут (крон будильника воркера go)
 // воркер читает фид готовых постов сайта /posts.json (docs/ANNOUNCE.md). Новый id → пост собран (shared/tgpost.mjs) и ждёт
 // решения, согласующему — заметка на доске. Публичный фид /post-approvals.json отдаёт только согласованные посты.
-// Самый первый обход ничего не собирает: все id фида записываются как baseline — бекфил в канал не идёт.
+// Самый первый обход ничего не собирает: все id фида записываются как baseline — бекфил в канал не идёт; отдельный ролик из архива
+// собирает по просьбе команда post_archive (archivePost): baseline → pending, дальше обычный путь.
 // Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
 // Опрос (эпик №501, дизайн №504): та же таблица и те же «да»/rev, строка с kind = 'poll' и id poll-<8 знаков>; создаёт его команда poll
 // (createPoll), а не фид роликов; в публичном фиде это {id, kind: "poll", question, options, approved_at}; вышел ли он — по тексту вопроса
@@ -20,6 +21,8 @@ export const POST_APPROVERS = ["admin", "audience-head"];
 export const POLL_CREATORS = ["admin", "audience-head"];
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
+/** Сколько черновиков из архива (baseline → pending, команда post_archive) можно собрать за сутки; отклонённые не считаются. */
+export const ARCHIVE_PER_DAY = 1;
 /** Длина строки автора, которую подаёт согласующий (post_text). */
 export const TEXT_LIMIT = 300;
 /** Сколько последних решений отдаёт чтение. */
@@ -161,6 +164,8 @@ async function readJson(fetchFn, url, what) {
 
 const noteText = (p) => `Пост о новом ролике «${p.title}» собран и ждёт решения (id ${p.id}).\n`
   + "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
+const archiveNoteText = (r) => `Пост об архивном ролике «${r.title}» собран и ждёт решения (id ${r.id}).\n`
+  + "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
 const pollNoteText = (r, poll) => `Опрос «${poll.question}» собран и ждёт решения (id ${r.id}, вариантов ${poll.options.length}).\n`
   + "Прочитай его командой post_drafts и ответь post_approve: yes с rev опроса — юзербот опубликует ровно этот вопрос и эти варианты один раз; no с причиной — опрос не выйдет.";
 const stuckText = (r, fetchedAt) => `Пост «${r.title}» (id ${r.id}) согласован ${r.decided_at}, но в канале его нет: снимок канала ${fetchedAt} (инструмент telegram).\n`
@@ -281,6 +286,52 @@ export async function createPoll(env, input, o = {}) {
   return { status: 201, draft: rowOut(saved) };
 }
 
+/**
+ * Черновик поста из архива (команда post_archive, задача №522): ролик, записанный в первый обход как baseline (пустой текст, в post_text
+ * и post_approve его нет), собирается как новый — composePost + drawPicks по истории постов. Проверки по порядку: кто (403), основание
+ * от 20 знаков (400), строка есть и это baseline (404/409), не больше ARCHIVE_PER_DAY из архива за сутки (429), ролик ещё в фиде сайта
+ * /posts.json и ни одна его ссылка не стоит в чужом посте и в снимке канала social (409: тот же ролик уже вышел), фиды недоступны — 502,
+ * вслепую черновик не собирается. Запись — UPDATE … WHERE status = 'baseline': параллельный второй вызов получит 409. Дальше путь
+ * обычный: заметка для-audience-head, post_text, post_approve. В канал ничего не пишется.
+ */
+export async function archivePost(env, input, o = {}) {
+  const by = String(input?.actor_id ?? "");
+  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `черновик из архива собирает только ${POST_APPROVERS.join(" или ")}` };
+  const why = checkBasis(input?.basis);
+  if (why.error) return { status: 400, error: why.error };
+  const id = String(input?.id ?? "");
+  const row = await env.DB.prepare("SELECT id, status, kind FROM tg_posts WHERE id = ?1").bind(id).first();
+  if (!row || row.kind === "poll") return { status: 404, error: `ролика ${id} нет среди записанных из фида (posts_feed)` };
+  if (row.status !== "baseline") return { status: 409, error: `${id} уже не из архива: статус ${row.status} — черновик из архива собирается только для baseline` };
+  const now = o.now ?? Date.now(), at = new Date(now).toISOString(), fetchFn = o.fetchFn ?? fetch;
+  // pending и yes — по индексу статуса; решённые «нет» не считаются ни лимитом, ни занятой ссылкой
+  const live = (await env.DB.prepare("SELECT id, links, picks, kind FROM tg_posts WHERE status IN ('pending', 'yes') ORDER BY created_at DESC").all()).results.filter((r) => r.kind !== "poll");
+  const day = live.filter((r) => Date.parse(parse(r.picks, {}).archive?.at ?? "") > now - 86_400_000);
+  if (day.length >= ARCHIVE_PER_DAY) return { status: 429, error: `не больше ${ARCHIVE_PER_DAY} черновика из архива в сутки: сегодня уже ${day[0].id}` };
+  let feed, channel;
+  try { feed = await readJson(fetchFn, `${SITE_URL}/posts.json`, "фид постов"); } catch (err) { return { status: 502, error: `фид роликов сайта недоступен (${err?.message || err}): повтори позже` }; }
+  const p = (Array.isArray(feed?.posts) ? feed.posts : []).map(feedPost).filter(Boolean).find((x) => x.id === id);
+  if (!p) return { status: 404, error: `ролика ${id} нет в фиде постов (posts_feed): собирать нечего` };
+  try { channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, "фид канала"); } catch (err) { return { status: 502, error: `снимок канала недоступен (${err?.message || err}): без него нельзя проверить, что ролика там нет` }; }
+  const links = new Set(Object.values(p.links));
+  const out = (channel?.posts || []).find((x) => (x?.links || []).some((l) => links.has(l?.href)));
+  if (out) return { status: 409, error: `ссылка ролика уже в посте канала ${out.id ?? ""}`.trim() + `: ${id} вышел, черновик не нужен` };
+  const taken = live.find((r) => Object.values(parse(r.links, {})).some((u) => links.has(u)));
+  if (taken) return { status: 409, error: `ссылка ролика уже в посте ${taken.id}: тот же ролик собран под другим id` };
+  // история выбора фраз — как у обхода фида: свежие посты первыми, только настоящие (с picks)
+  const history = (await env.DB.prepare("SELECT picks, kind FROM tg_posts WHERE status IN ('pending', 'yes', 'no') ORDER BY created_at DESC LIMIT 50").all()).results
+    .filter((r) => r.kind !== "poll").map((r) => parse(r.picks, null)).filter(Boolean);
+  const picks = { ...drawPicks(history, o.rng ?? Math.random), basis: why.basis, archive: { at, by } };
+  const saved = await env.DB.prepare(
+    "UPDATE tg_posts SET title = ?2, links = ?3, cover = ?4, text = ?5, picks = ?6, status = 'pending', created_at = ?7 WHERE id = ?1 AND status = 'baseline' RETURNING *",
+  ).bind(id, p.title, JSON.stringify(p.links), p.cover, composePost(p, picks), JSON.stringify(picks), at).first();
+  if (!saved) return { status: 409, error: `${id} изменился, пока шла сборка: перечитай post_drafts` };
+  const n = { ref: `tg-post:${id}`, text: archiveNoteText(saved) };
+  if (by === SYSTEM.addressee) await insertSystemNote(env, { author: SYSTEM.author, text: n.text, tags: `для-${SYSTEM.addressee},telegram`, voter: SYSTEM.voter, ref: n.ref, at });
+  else await notify(env, [n], { now, wake: o.wake || {} });
+  return { status: 201, draft: rowOut(saved) };
+}
+
 /** Шаг крона: фид постов, затем сверка с каналом. Никогда не бросает; сбой одного шага не мешает другому. */
 export async function tgPostsTick(env, opts = {}) {
   const o = { fetchFn: fetch, now: Date.now(), rng: Math.random, ...opts };
@@ -288,11 +339,15 @@ export async function tgPostsTick(env, opts = {}) {
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
 }
 
-/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { id, rev, text, basis, actor_id } — своя строка поста; POST { question, options, basis, actor_id } — опрос. Доступ — api(). */
-export async function handleTgPosts(request, env, url) {
+/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { id, rev, text, basis, actor_id } — своя строка поста; POST { question, options, basis, actor_id } — опрос; POST { archive: true, id, basis, actor_id } — черновик из архива (baseline → pending). Доступ — api(). */
+export async function handleTgPosts(request, env, url, opts = {}) {
   if (request.method === "GET") return json(url.searchParams.get("feed") ? await approvedFeed(env) : await postsModel(env));
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const body = await request.json().catch(() => null);
+  if (body?.archive === true) {
+    const a = await archivePost(env, body, opts);
+    return a.draft ? json({ ok: true, draft: a.draft }, a.status) : json({ error: a.error }, a.status);
+  }
   if (body && "question" in body) {
     const p = await createPoll(env, body);
     return p.draft ? json({ ok: true, draft: p.draft }, p.status) : json({ error: p.error, ...(p.duplicate_of ? { duplicate_of: p.duplicate_of } : {}) }, p.status);

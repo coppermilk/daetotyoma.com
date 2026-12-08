@@ -724,6 +724,13 @@ minion2 публикует его как есть. Сборка текста —
   (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и
   ещё не вышедшие (`published_at IS NULL`), по `decided_at`, до 20 (`docs/FEEDS.md`).
 - `POST /api/tg-posts` с `{ id, rev, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_text`): строка-анонс поста (одна строка до 300 знаков; эмодзи — токеном `{eN}` (номер карточки `docs/TG-EMOJI.md`, сервер собирает `<tg-emoji>`; `author_html` — итоговая строка) или прежним тегом `<tg-emoji>` с id набора `data/tg-emoji/core.json`, не больше 3, обычный эмодзи — `400` с подсказкой «используй {eN}», ⬇️ — `400`; `basis` — обязательное основание от 20 знаков, хранится в `picks.basis` и видно в `post_drafts`; правила — `shared/tgtext.mjs`, транскрипт ролика проверяет команда на стороне сайта; `403` — не из `POST_APPROVERS`, `400` — пусто или длиннее, `404`/`409` — как у решения; строка хранится в `picks.announce`, пересборка её сохраняет, `rev` меняется).
+- `POST /api/tg-posts` с `{ archive: true, id, basis, actor_id }` → `201 { ok, draft }` (команда `post_archive`, задача №522): ролик со статусом
+  `baseline` (записан в первый обход, текст пустой) → `pending`: `title`, `links`, `cover` берутся из свежего `/posts.json`, текст — `composePost`
+  с `drawPicks` по истории постов, `picks` хранит `basis` и `archive: { at, by }`, `created_at` — время сборки. `403` — `actor_id` не из `POST_APPROVERS`;
+  `400` — основание короче 20 знаков; `404` — id нет в таблице (или это опрос) либо ролика нет в `/posts.json`; `409` — статус не `baseline`, ссылка ролика уже в
+  посте канала (`SOCIAL_URL/telegram/feed.json`) или в другом `pending`/`yes` посте; `429` — уже есть черновик из архива за сутки (`ARCHIVE_PER_DAY`;
+  отклонённые не считаются); `502` — не ответил фид сайта или снимок канала (вслепую не собираем). Запись — `UPDATE … WHERE status = 'baseline'`.
+  Согласующему — заметка `для-audience-head` (ref `tg-post:<id>`); собрал сам `audience-head` — без будильника.
 - `POST /api/tg-posts` с `{ question, options, basis, quiz?, multiple_choice?, actor_id }` → `201 { ok, draft }` (команда `poll`, задача №518):
   опрос в ту же таблицу `tg_posts` — колонка `kind = 'poll'` (поздняя колонка, `TG_POSTS_EXTRA`; у старых строк `post`), id `poll-<8 знаков>`,
   `title` — вопрос, `text` — канонический JSON `{ question, options }` (от него `rev`). Проверки — `shared/tgpoll.mjs` (`checkPoll`):
