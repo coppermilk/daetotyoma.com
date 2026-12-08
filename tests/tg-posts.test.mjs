@@ -2,7 +2,7 @@
 // (workers/go/src/tgposts.mjs), юзербот minion2 читает согласованное из публичного /post-approvals.json. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAuthorLine, checkBasis, titleWordsIn } from '../shared/tgtext.mjs';
+import { checkAuthorLine, checkBasis, expandTokens, titleWordsIn } from '../shared/tgtext.mjs';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
 import { handleTgPosts, TEXT_LIMIT, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
 
@@ -281,6 +281,13 @@ test('строка автора: эмодзи только из набора, б
   assert.deepEqual(checkAuthorLine('я <я> & ты').errors, [], 'простые знаки < > & — не разметка');
 });
 
+test('токены {eN}: собираются в тег набора, неизвестный номер — ошибка, обычный эмодзи — подсказка {eN}', () => {
+  assert.equal(expandTokens('{e3} новый скетч').text, `${PREMIUM} новый скетч`);
+  assert.deepEqual(expandTokens('{e3} {e3}').errors, []);
+  assert.match(expandTokens('{e999} х').errors[0], /нет карточки 999/);
+  assert.match(checkAuthorLine('🤭 х').errors[0], /используй \{eN\}/);
+});
+
 test('основание: пустое и общее — отказ, нормальное принимается', () => {
   assert.match(checkBasis('  ').error, /обязательно/);
   assert.match(checkBasis('по правилам').error, /слишком коротко/);
@@ -310,6 +317,11 @@ test('post_text: основание обязательно и видно в post
     assert.equal(done.ok, true, done.error);
     assert.ok(done.data.draft.text.startsWith(`${STYLE.author} ${PREMIUM} новый скетч `), 'тег набора остался тегом');
     assert.equal(done.data.draft.basis, BASIS);
+    const viaToken = await run('post_text', ah, { ...base, rev: done.data.draft.rev, text: '{e3} новый скетч', basis: BASIS });
+    assert.equal(viaToken.ok, true, viaToken.error);
+    assert.equal(viaToken.data.author_html, `${PREMIUM} новый скетч`, 'ответ показывает итоговую строку');
+    assert.match((await run('post_text', ah, { ...base, rev: viaToken.data.draft.rev, text: '{e999} х', basis: BASIS })).error, /нет карточки 999/);
+    done.data.draft.rev = viaToken.data.draft.rev;
     assert.equal((await run('post_drafts', ah)).data.drafts[0].basis, BASIS, 'основание видно в post_drafts');
     assert.ok(plainOf(done.data.draft.text).startsWith(`${STYLE.author} 🤭 новый скетч `), 'глиф виден клиентам без премиума');
   });

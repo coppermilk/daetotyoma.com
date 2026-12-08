@@ -6,7 +6,7 @@
 // Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
-import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
+import { checkAuthorLine, checkBasis, expandTokens, renderAuthorLine } from "../../../shared/tgtext.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 
@@ -103,21 +103,23 @@ export async function setText(env, input) {
   const line = oneLine(input?.text, TEXT_LIMIT + 1);
   if (!line) return { status: 400, error: "text: строка поста, не пустая" };
   if (line.length > TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${TEXT_LIMIT} знаков, одна строка` };
-  const rules = checkAuthorLine(line);
-  if (rules.errors.length) return { status: 400, error: `text: ${rules.errors.join("; ")}` };
+  const tokens = expandTokens(line);
+  const rules = checkAuthorLine(tokens.text);
+  const errors = [...tokens.errors, ...rules.errors];
+  if (errors.length) return { status: 400, error: `text: ${errors.join("; ")}` };
   const why = checkBasis(input?.basis);
   if (why.error) return { status: 400, error: why.error };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
   if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
   if (rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
-  const next = { ...parse(row.picks, {}), announce: line, basis: why.basis };
+  const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
   const text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
   const picks = JSON.stringify(next);
   const saved = await env.DB.prepare("UPDATE tg_posts SET text = ?2, picks = ?3 WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *")
     .bind(id, text, picks, row.text).first();
   if (!saved) return { status: 409, error: `пост ${id} изменился, пока шла правка: перечитай post_drafts` };
-  return { status: 201, draft: rowOut(saved) };
+  return { status: 201, draft: rowOut(saved), author_html: renderAuthorLine(tokens.text) };
 }
 
 // Согласованные посты, которых ещё нет в канале, от давно согласованных: одна выборка для фида и для сверки с каналом.
@@ -235,7 +237,7 @@ export async function handleTgPosts(request, env, url) {
   const body = await request.json().catch(() => null);
   if (body && "text" in body) {
     const t = await setText(env, body);
-    return t.draft ? json({ ok: true, draft: t.draft }, t.status) : json({ error: t.error }, t.status);
+    return t.draft ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status) : json({ error: t.error }, t.status);
   }
   const r = await decide(env, body);
   return r.review ? json({ ok: true, review: r.review }, r.status) : json({ error: r.error }, r.status);

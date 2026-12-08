@@ -2,7 +2,7 @@
 // воркер go (эмодзи, стрелка, основание), Pages Functions (транскрипт) и тесты.
 // Правило Тёмы (07.12.2026): эмодзи вне набора docs://tg-emoji в канале не используем вообще — только <tg-emoji> с id из набора;
 // стрелку «вниз» под названием ставит сайт; текст о ролике без транскрипта содержание не описывает.
-import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN } from "./tg-emoji.gen.mjs";
+import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN, TG_EMOJI_BY_N } from "./tg-emoji.gen.mjs";
 
 /** Сколько эмодзи набора можно поставить в строке автора. */
 export const AUTHOR_EMOJI_MAX = 3;
@@ -13,9 +13,22 @@ const TAG = /<tg-emoji emoji-id="(\d{1,20})">([^<>]{1,16})<\/tg-emoji>/g;
 const ARROW_DOWN = /[⬇↓]/u;
 const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣️]/gu;
 const IDS = new Set(TG_EMOJI_IDS), DOWN = new Set(TG_EMOJI_POINTING_DOWN);
-const HINT = "возьми эмодзи из docs://tg-emoji и поставь его тегом <tg-emoji emoji-id=\"id\">глиф</tg-emoji>";
+const HINT = "используй {eN} — номер карточки из docs://tg-emoji, например {e3}";
+const TOKEN = /\{e(\d{1,3})\}/g;
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Токены {eN} (N — номер карточки docs://tg-emoji) → теги <tg-emoji>; остальной текст как есть. Неизвестный номер — ошибка.
+ *  Прежний вид тега остаётся рабочим: его проверяет checkAuthorLine. */
+export function expandTokens(line) {
+  const errors = [];
+  const text = String(line ?? "").replace(TOKEN, (whole, n) => {
+    const card = TG_EMOJI_BY_N[Number(n)];
+    if (!card) { errors.push(`{e${n}}: в наборе нет карточки ${n}, номера — в docs://tg-emoji`); return whole; }
+    return `<tg-emoji emoji-id="${card[0]}">${card[1]}</tg-emoji>`;
+  });
+  return { text, errors };
+}
 
 /** Строка автора → { errors, markup }: markup — та же строка, если ошибок нет. Теги <tg-emoji> узнаются только точной формы
  *  и только с id набора; любой другой эмодзи и ⬇ — отказ с причиной. */
