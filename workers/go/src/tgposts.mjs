@@ -31,7 +31,7 @@ export const DECIDED_LIMIT = 100;
 export const FEED_LIMIT = 20;
 /** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
 export const STUCK_MS = 6 * 3_600_000;
-const NETS = STYLE.rows.flat();
+const NETS = STYLE.networks;
 const SYSTEM = { addressee: "audience-head", voter: "system:board", author: "Доска" };
 
 export const TG_POSTS_SCHEMA = [
@@ -107,8 +107,8 @@ export async function decide(env, input, now = Date.now()) {
 /** Свой текст согласующего (задача №498: правила кодом): текст автора блоками (первая строка — заголовок, остальное — тело под
  *  ссылками; слова Тёмы 08.12.2026), без обычных эмодзи и ⬇️, эмодзи только
  *  тегом <tg-emoji> с id набора Тёмы (shared/tgtext.mjs); обязательное «основание» (basis) сохраняется в черновике и видно в
- *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Строка-анонс в первой строке поста заменяется его строкой, остальное (название, ссылки, обложку,
- *  эмодзи) собирает сайт. Строка хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
+ *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Первая строка его текста — заголовок поста, остальные — тело;
+ *  строку ссылок и обложку ставит сайт. Текст хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
  *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
 export async function setText(env, input) {
   const by = String(input?.actor_id ?? "");
@@ -209,7 +209,7 @@ export async function syncPosts(env, o) {
   const taken = new Set(known.flatMap((r) => Object.values(parse(r.links, {}))));
   const history = known.map((r) => parse(r.picks, null)).filter(Boolean);
   const created = [], updated = [];
-  for (const p of [...posts].reverse()) { // фид — новые сверху: собираем от старых к новым, чтобы история выборов шла по порядку
+  for (const p of [...posts].reverse()) { // фид — новые сверху: собираем от старых к новым, чтобы посты создавались по порядку выхода
     const row = byId.get(p.id);
     if (!row) {
       if (Object.values(p.links).some((u) => taken.has(u))) continue;

@@ -51,31 +51,26 @@ const feed = async (pages) => {
 };
 const notes = (env) => env.DB.raw.prepare("SELECT text, tags, ref FROM board_notes WHERE ref LIKE 'tg-post%' ORDER BY id").all();
 
-test('сборка: строка автора с фразой, название, сетка только из вышедших сетей, строка под сеткой; спецзнаки не ломают разметку', () => {
+test('сборка: заголовок, под ним строка ссылок словами только из вышедших сетей, без прежнего оформления; спецзнаки не ломают разметку', () => {
   const picks = drawPicks([], first);
   const text = composePost(NEW, picks);
   const lines = text.split('\n');
-  assert.equal(lines[0], `${STYLE.author} ${STYLE.announce[0]} <tg-emoji emoji-id="${STYLE.love[0].id}">${STYLE.love[0].fallback}</tg-emoji>`);
-  assert.ok(lines[2].includes('Кот &amp; &lt;пылесос&gt;'), 'название экранировано');
-  assert.equal(lines[4], `<tg-emoji emoji-id="${STYLE.platform.tiktok.id}">${STYLE.platform.tiktok.fallback}</tg-emoji> <a href="${NEW.links.tiktok}">Посмотреть</a>${STYLE.separator}`
-    + `<tg-emoji emoji-id="${STYLE.platform.youtube.id}">${STYLE.platform.youtube.fallback}</tg-emoji> <a href="${NEW.links.youtube}">Посмотреть</a>`);
-  assert.ok(!text.includes('instagram') && !text.includes('pinterest'), 'сети, где ролик не вышел, в сетке нет');
-  assert.ok(text.endsWith(`<a href="${STYLE.footer.url}">${STYLE.footer.label}</a>`));
-  // строка под сеткой — премиум-эмодзи набора и слово-ссылка: голого адреса читатель не видит (слова Тёмы 08.12.2026, №524)
-  assert.equal(lines.at(-1), `<tg-emoji emoji-id="${STYLE.footer.emoji.id}">${STYLE.footer.emoji.fallback}</tg-emoji> <a href="${STYLE.footer.url}">сотрудничество</a>`);
-  assert.ok(!plainOf(text).includes('collabs') && !plainOf(text).includes('→'), 'в тексте глазами читателя нет адреса и стрелки к нему');
-  assert.ok(plainOf(text).includes('Кот & <пылесос>') && !plainOf(text).includes('tg-emoji'), 'plain — текст глазами читателя');
-  assert.equal(composePost(NEW, picks), text, 'те же данные и выборы — тот же текст');
+  // решение Тёмы 08.12.2026: вид поста — по образцу, прежний стиль канала не сохраняется
+  assert.equal(lines[0], 'Кот &amp; &lt;пылесос&gt;', 'пока текста автора нет, заголовок — название ролика, экранированное');
+  assert.equal(lines[1], '');
+  assert.equal(lines[2], `Смотреть: <a href="${NEW.links.tiktok}">TikTok</a>${STYLE.separator}<a href="${NEW.links.youtube}">YouTube</a>`);
+  assert.equal(lines.length, 3, 'без текста автора в посте только заголовок и строка ссылок');
+  assert.ok(!text.includes('instagram') && !text.includes('pinterest'), 'сети, где ролик не вышел, в строке нет');
+  for (const old of [STYLE.author, 'Посмотреть', 'сотрудничество', 'tg-emoji', 'collabs', '|']) assert.ok(!text.includes(old), `прежнего оформления нет: ${old}`);
+  assert.equal(composePost({ ...NEW, links: { youtube: NEW.links.youtube } }, picks).split('\n')[2], `<a href="${NEW.links.youtube}">Смотреть видео</a>`, 'одна сеть — одна ссылка словами');
+  assert.equal(plainOf(text), 'Кот & <пылесос>\n\nСмотреть: TikTok · YouTube', 'plain — текст глазами читателя');
+  assert.equal(composePost(NEW, picks), text, 'те же данные — тот же текст');
   assert.notEqual(revOf(text), revOf(`${text} `));
 });
 
-test('фраза не повторяется, пока не вышли остальные; эмодзи не повторяет предыдущий пост', () => {
-  const history = [];
-  for (let i = 0; i < STYLE.announce.length; i++) history.unshift(drawPicks(history, Math.random));
-  assert.equal(new Set(history.map((p) => p.announce)).size, STYLE.announce.length, 'за круг — каждая фраза по разу');
-  const next = drawPicks(history, Math.random);
-  assert.notEqual(next.announce, history[0].announce, 'новый круг не начинается с последней фразы прошлого');
-  for (let i = 1; i < history.length; i++) for (const k of ['love', 'lead', 'arrow']) assert.notEqual(history[i - 1][k].id, history[i][k].id, `${k} два поста подряд`);
+test('случайных фраз и эмодзи сайта в посте больше нет: у нового поста текста автора нет', () => {
+  assert.deepEqual(drawPicks([], Math.random), { announce: '' });
+  assert.deepEqual(Object.keys(STYLE).sort(), ['author', 'names', 'networks', 'separator', 'watch_many', 'watch_one']);
 });
 
 test('пост фида: только https-ссылки известных сетей; без ссылок или с чужим id — не пост', () => {
@@ -122,7 +117,7 @@ test('решение: только audience-head и Тёма, «да» — на 
     assert.match((await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: draft.rev })).error, /изменился/);
     const [fresh] = (await run('post_drafts', await as(pages, 'audience-head'))).data.drafts;
     assert.ok(fresh.text.includes('instagram.daetotyoma.com/kot'));
-    assert.equal(fresh.text.split('\n')[0], draft.text.split('\n')[0], 'фраза и эмодзи первой строки те же');
+    assert.equal(fresh.text.split('\n')[0], draft.text.split('\n')[0], 'заголовок тот же');
     const yes = await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: fresh.rev });
     assert.equal(yes.ok, true, yes.error);
     assert.match((await run('post_approve', await as(pages, 'admin'), { id: NEW.id, verdict: 'no', reason: 'передумал' })).error, /уже решено: yes/);
@@ -260,13 +255,14 @@ test('свой текст: правит только audience-head и Тёма, 
     assert.equal(done.ok, true, done.error);
     const line = done.data.draft.text.split('\n')[0];
     // текст блоками (слова Тёмы 08.12.2026): первая строка — заголовок после автора, вторая — тело под сеткой ссылок
-    assert.ok(line.startsWith(`${STYLE.author} вышло: &lt;я&gt; &amp; кот `) && !line.includes('вторая строка'), 'первая строка — заголовок, разметка экранирована');
+    assert.equal(line, 'вышло: &lt;я&gt; &amp; кот', 'первая строка — заголовок автора, разметка экранирована');
     assert.notEqual(done.data.draft.rev, draft.rev);
     const made = done.data.draft.text.split('\n');
     const bodyAt = made.indexOf('вторая строка');
-    assert.ok(bodyAt > made.findIndex((l) => l.includes('Посмотреть')) && bodyAt < made.length - 2, 'тело — под ссылками и над строкой «сотрудничество»');
-    assert.deepEqual([made[bodyAt - 1], made[bodyAt + 1]], ['', ''], 'тело отделено пустыми строками');
-    assert.equal(made.filter((_, i) => i !== bodyAt && i !== bodyAt + 1).slice(1).join('\n'), draft.text.split('\n').slice(1).join('\n'), 'остальное собрал сайт');
+    assert.equal(bodyAt, made.length - 1, 'тело — последним блоком, под строкой ссылок');
+    assert.ok(bodyAt > made.findIndex((l) => l.startsWith('Смотреть')));
+    assert.equal(made[bodyAt - 1], '', 'тело отделено пустой строкой');
+    assert.equal(made.slice(1, bodyAt - 1).join('\n'), draft.text.split('\n').slice(1).join('\n'), 'строку ссылок собрал сайт');
     // опоздавшая сеть: строка сохранена, rev новый
     state.posts = [{ ...NEW, links: { ...NEW.links, instagram: 'https://instagram.daetotyoma.com/kot' } }, OLD];
     await tick(T0 + 2 * H);
@@ -280,20 +276,11 @@ test('свой текст: правит только audience-head и Тёма, 
   });
 });
 
-test('свой текст: пост целиком не длиннее подписи к обложке — длинный текст при длинном названии не принимается', { skip }, async () => {
-  const { state, tick, go, pages } = await stack();
-  await tick(T0);
-  state.posts = [{ ...NEW, title: 'очень '.repeat(40).trim() }, OLD];
-  await tick(T0 + H);
-  await withGo(go, async () => {
-    const ah = await as(pages, 'audience-head');
-    const [draft] = (await run('post_drafts', ah)).data.drafts;
-    const tooLong = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: `ЗАГОЛОВОК\n\n${'слово '.repeat(130).trim()}`, basis: BASIS });
-    assert.match(tooLong.error, /подпись к обложке — не длиннее 1000/);
-    const fits = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'ЗАГОЛОВОК\n\nкороткое тело', basis: BASIS });
-    assert.equal(fits.ok, true, fits.error);
-    assert.ok(plainOf(fits.data.draft.text).length <= POST_PLAIN_LIMIT);
-  });
+test('пост целиком помещается в подпись к обложке: самый длинный текст автора и все четыре сети', () => {
+  const links = { tiktok: 'https://tiktok.daetotyoma.com/ochen-dlinnyy-adres', youtube: 'https://youtube.daetotyoma.com/ochen-dlinnyy-adres', instagram: 'https://instagram.daetotyoma.com/ochen-dlinnyy-adres', pinterest: 'https://pinterest.daetotyoma.com/ochen-dlinnyy-adres' };
+  const longest = `ЗАГОЛОВОК\n\n${'я'.repeat(AUTHOR_TEXT_LIMIT - 'ЗАГОЛОВОК\n\n'.length)}`;
+  assert.equal(longest.length, AUTHOR_TEXT_LIMIT);
+  assert.ok(plainOf(composePost({ title: 'т'.repeat(300), links }, { announce: longest })).length <= POST_PLAIN_LIMIT, 'название в пост с текстом автора не входит, адреса спрятаны в слова');
 });
 
 const PREMIUM = '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji>';
@@ -318,7 +305,7 @@ test('текст автора блоками: переводы строк сох
   const picks = drawPicks([], () => 0);
   const short = composePost(NEW, { ...picks, announce: 'одна строка' });
   const long = composePost(NEW, { ...picks, announce: 'ЗАГОЛОВОК\n\nпункт один\nпункт два\n\nвопрос?' });
-  assert.equal(long.replace('\nпункт один\nпункт два\n\nвопрос?\n', '').replace('ЗАГОЛОВОК', 'одна строка'), short, 'пост с телом = короткий пост + тело под сеткой');
+  assert.equal(long.replace('\n\nпункт один\nпункт два\n\nвопрос?', '').replace('ЗАГОЛОВОК', 'одна строка'), short, 'пост с телом = короткий пост + тело под строкой ссылок');
   assert.ok(plainOf(long).length < POST_PLAIN_LIMIT);
 });
 
@@ -356,7 +343,7 @@ test('post_text: основание обязательно и видно в post
     assert.match((await run('post_text', ah, { ...base, text: 'смотри ⬇️', basis: BASIS })).error, /стрелки вниз/);
     const done = await run('post_text', ah, { ...base, text: `${PREMIUM} новый скетч`, basis: BASIS });
     assert.equal(done.ok, true, done.error);
-    assert.ok(done.data.draft.text.startsWith(`${STYLE.author} ${PREMIUM} новый скетч `), 'тег набора остался тегом');
+    assert.ok(done.data.draft.text.startsWith(`${PREMIUM} новый скетч\n`), 'тег набора остался тегом');
     assert.equal(done.data.draft.basis, BASIS);
     const viaToken = await run('post_text', ah, { ...base, rev: done.data.draft.rev, text: '{e3} новый скетч', basis: BASIS });
     assert.equal(viaToken.ok, true, viaToken.error);
@@ -364,14 +351,8 @@ test('post_text: основание обязательно и видно в post
     assert.match((await run('post_text', ah, { ...base, rev: viaToken.data.draft.rev, text: '{e999} х', basis: BASIS })).error, /нет карточки 999/);
     done.data.draft.rev = viaToken.data.draft.rev;
     assert.equal((await run('post_drafts', ah)).data.drafts[0].basis, BASIS, 'основание видно в post_drafts');
-    assert.ok(plainOf(done.data.draft.text).startsWith(`${STYLE.author} 🤭 новый скетч `), 'глиф виден клиентам без премиума');
+    assert.ok(plainOf(done.data.draft.text).startsWith('🤭 новый скетч\n'), 'глиф виден клиентам без премиума');
   });
-});
-
-test('шаблон поста: id эмодзи строк 1, 3 и «вниз» есть в наборе Тёмы', async () => {
-  const core = (await import('../data/tg-emoji/core.json', { with: { type: 'json' } })).default;
-  const ids = new Set(core.emoji.map((e) => e.id));
-  for (const e of [...STYLE.love, ...STYLE.lead, ...STYLE.arrow]) assert.ok(ids.has(e.id), `${e.id} нет в core.json`);
 });
 
 // ---------- опросы (эпик №501, задача №518) ----------
@@ -518,7 +499,7 @@ test('опрос не мешает роликам: фид роликов не с
     assert.deepEqual((await tick(T0 + H)).sync.created, [NEW.id]);
     assert.deepEqual((await tick(T0 + 2 * H)).sync, { baseline: 0, created: [], updated: [] });
     const post = env.DB.raw.prepare('SELECT picks FROM tg_posts WHERE id = ?').get(NEW.id);
-    assert.equal(JSON.parse(post.picks).announce, STYLE.announce[0], 'история выбора фраз не видит опрос');
+    assert.equal(JSON.parse(post.picks).announce, '', 'у нового поста текста автора нет, опрос на это не влияет');
   });
 });
 

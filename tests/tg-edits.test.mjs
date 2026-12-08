@@ -83,7 +83,7 @@ test('tgedit_edit: правка вышедшего анонса встаёт п�
     assert.match((await run('tgedit_edit', ah, { ...base, id: OLD.id })).error, /нет среди согласованных/);
     assert.match((await run('tgedit_edit', ah, { ...base, post: 5 })).error, /post: номер поста канала/);
     assert.match((await run('tgedit_edit', ah, { ...base, basis: 'коротко' })).error, /basis/);
-    assert.match((await run('tgedit_edit', ah, { ...base, old: 'пылесос' })).error, /первой строке/);
+    assert.match((await run('tgedit_edit', ah, { ...base, old: 'TikTok' })).error, /первой строке/, 'строка ссылок — не её');
     assert.match((await run('tgedit_edit', ah, { ...base, new: '🤭 ну' })).error, /обычный эмодзи/);
     const r = await run('tgedit_edit', ah, base);
     assert.equal(r.ok, true, r.error);
