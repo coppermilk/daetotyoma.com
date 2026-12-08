@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { sketchId, findSketch, cleanNames, cleanDecisions, changeDecision, mergeOverrides, decisionsFor, SKETCH_ID_ORDER } from '../shared/sketch.mjs';
-import { sketchBody, sketchHref, sketchAction, yearMedianOf, TABS } from '../functions/_lib/video.mjs';
+import { sketchBody, sketchHref, sketchAction, sketchPage, yearMedianOf, TABS } from '../functions/_lib/video.mjs';
 import { COMMANDS, run, context, MERGE_KEY } from '../functions/_lib/commands.mjs';
 import { onRequestGet as mergeFeed } from '../functions/merge-overrides.json.js';
 import { clusterItems } from '../src/lib/cluster.ts';
@@ -142,4 +142,14 @@ test('маршруты: /admin/video/<id>/ — живая страница (не
     assert.ok(merge.headers.get('location').startsWith('/admin/video/7649040867092696342/?msg='));
     assert.equal((await hit('/admin/video/7649040867092696342/merge', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'cross-site' }, body: 'other=x' })).status, 403);
   });
+});
+
+test('страница скетча собирается целиком, когда скетч найден: каждая вкладка отвечает 200 (08.12.2026 лишняя переменная в sketchPage роняла все страницы)', async () => {
+  const run = async (name) => (name === 'video' ? { ok: true, data: V } : name === 'links' ? { ok: true, data: { links: [] } } : name === 'post_drafts' ? { ok: true, data: { drafts: [], decided: [] } } : { ok: true, data: { items: [] } });
+  const ctx = { assets: async (path) => (path === '/admin/videos.json' ? { videos: [V] } : { posts: [] }) };
+  for (const [tab] of TABS) {
+    const res = await sketchPage({ id: '7649040867092696342', ctx, run, url: new URL(`https://daetotyoma.com/admin/video/7649040867092696342/?tab=${tab}`) });
+    assert.equal(res.status, 200, `вкладка ${tab}`);
+    assert.ok((await res.text()).includes('безопасность &lt;хогвартса&gt;'), `вкладка ${tab}: заголовок скетча на месте`);
+  }
 });
