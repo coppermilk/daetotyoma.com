@@ -1,7 +1,7 @@
 {
   "id": "539-readable-names",
   "author": "senior-dev",
-  "why": "№539 (часть №516, п.5): в вышедших постах за 90 дней адреса роликов с кодом заменены на читаемое имя из таблицы имён сайта (tiktok.daetotyoma.com/odna-krasavitsa); пост 1133 и три адреса без проверенного имени не тронуты, код продолжает работать",
+  "why": "№539 (часть №516, п.5): в вышедших постах за 90 дней адреса роликов с кодом заменены на читаемое имя из таблицы имён сайта (tiktok.daetotyoma.com/odna-krasavitsa); пост 1133 (у ролика не было имени) не тронут, код продолжает работать",
   "edits": [
     {
       "post": 1175,
@@ -354,6 +354,12 @@
     {
       "post": 1098,
       "action": "link",
+      "old": "https://instagram.daetotyoma.com/b2jnfdu",
+      "new": "https://instagram.daetotyoma.com/potter-posmel"
+    },
+    {
+      "post": 1098,
+      "action": "link",
       "old": "https://pinterest.daetotyoma.com/8ktrp24",
       "new": "https://pinterest.daetotyoma.com/potter-posmel"
     },
@@ -362,6 +368,18 @@
       "action": "link",
       "old": "https://tiktok.daetotyoma.com/evkf6we",
       "new": "https://tiktok.daetotyoma.com/dolzhen-priznat-oba"
+    },
+    {
+      "post": 1092,
+      "action": "link",
+      "old": "https://youtube.daetotyoma.com/rmkyzsn",
+      "new": "https://youtube.daetotyoma.com/dolzhen-priznat-oba"
+    },
+    {
+      "post": 1092,
+      "action": "link",
+      "old": "https://instagram.daetotyoma.com/g7cgtg7",
+      "new": "https://instagram.daetotyoma.com/dolzhen-priznat-oba"
     },
     {
       "post": 1092,
