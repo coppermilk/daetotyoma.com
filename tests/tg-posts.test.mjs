@@ -6,7 +6,7 @@ import { checkAuthorLine, checkBasis, expandTokens, titleWordsIn } from '../shar
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
 import { checkPoll, plainPoll, canonicalPoll, parsePoll, foldPoll, QUESTION_LIMIT, OPTIONS_MAX, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, DUPLICATE_DAYS } from '../shared/tgpoll.mjs';
 import { addEdit } from '../workers/go/src/tgedits.mjs';
-import { handleTgPosts, TEXT_LIMIT, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
+import { handleTgPosts, ARCHIVE_PER_DAY, TEXT_LIMIT, tgPostsTick, feedPost, POST_APPROVERS, STUCK_MS, DECIDED_LIMIT, FEED_LIMIT } from '../workers/go/src/tgposts.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -21,14 +21,14 @@ const first = () => 0; // «случайность» тестов: всегда 
 /** Воркер go понарошку: фид постов сайта и фид канала — из переменных теста. */
 async function stack() {
   const env = await migratedEnv();
-  const state = { posts: [OLD], channel: { fetched_at: new Date(T0).toISOString(), posts: [] }, postsStatus: 200 };
+  const state = { posts: [OLD], channel: { fetched_at: new Date(T0).toISOString(), posts: [] }, postsStatus: 200, now: T0 + H, channelStatus: 200 };
   const fetchFn = async (url) => (String(url).endsWith('/posts.json')
     ? new Response(JSON.stringify({ posts: state.posts }), { status: state.postsStatus })
-    : new Response(JSON.stringify(state.channel)));
+    : new Response(JSON.stringify(state.channel), { status: state.channelStatus }));
   const tick = (now) => tgPostsTick(env, { fetchFn, now, rng: first });
   const go = async (req) => {
     const url = new URL(req.url);
-    return url.pathname === '/api/tg-posts' ? handleTgPosts(req, env, url) : new Response('{"error":"not found"}', { status: 404 });
+    return url.pathname === '/api/tg-posts' ? handleTgPosts(req, env, url, { fetchFn, now: state.now, rng: first }) : new Response('{"error":"not found"}', { status: 404 });
   };
   const pages = { DASHBOARD_PASSWORD: 'p'.repeat(24), GO_URL: 'https://go.test', ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
   return { env, state, tick, go, pages };
@@ -516,5 +516,90 @@ test('старые строки tg_posts после миграции — kind po
   assert.equal(env.DB.raw.prepare("SELECT kind FROM tg_posts WHERE id = 'legacy'").get().kind, 'post');
   await withGo(go, async () => {
     assert.deepEqual(Object.keys((await feed(pages)).body.posts[0]).sort(), ['approved_at', 'cover', 'id', 'links', 'text', 'title']);
+  });
+});
+
+const OLD2 = { id: 'old2222', title: 'Второй старый', cover: null, links: { tiktok: 'https://tiktok.daetotyoma.com/vtoroy', youtube: 'https://youtube.daetotyoma.com/vtoroy' } };
+const ARCHIVE_BASIS = 'ролик давно не выходил, пауза в канале 55 часов, просмотры выше среднего';
+
+test('post_archive: baseline-ролик из архива становится ждущим черновиком, как новый; согласующему заметка; post_text и post_approve теперь его видят', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  state.posts = [OLD2, OLD];
+  await tick(T0);
+  await withGo(go, async () => {
+    assert.equal((await run('post_drafts', await as(pages, 'audience-head'))).data.counts.pending, 0);
+    const a = await run('post_archive', await as(pages, 'site-lead'), { id: OLD.id, basis: ARCHIVE_BASIS });
+    assert.match(a.error, /только admin или audience-head/);
+    assert.match((await run('post_archive', await as(pages, 'audience-head'), { id: OLD.id, basis: 'коротко' })).error, /basis/);
+    assert.match((await run('post_archive', await as(pages, 'audience-head'), { id: 'nope', basis: ARCHIVE_BASIS })).error, /нет среди записанных/);
+    const r = await run('post_archive', await as(pages, 'admin'), { id: OLD.id, basis: ARCHIVE_BASIS });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.data.draft.status, 'pending');
+    assert.equal(r.data.draft.basis, ARCHIVE_BASIS);
+    assert.equal(r.data.draft.rev, revOf(r.data.draft.text));
+    assert.equal(r.data.draft.text, composePost(OLD, drawPicks([], first)), 'тот же пост, что и у нового ролика');
+    const d = (await run('post_drafts', await as(pages, 'audience-head'))).data;
+    assert.deepEqual(d.drafts.map((x) => x.id), [OLD.id]);
+    assert.match((await run('post_archive', await as(pages, 'admin'), { id: OLD.id, basis: ARCHIVE_BASIS })).error, /статус pending/);
+    // обычный путь: своя строка и «да» на новый rev; в публичный фид — только после «да»
+    const t = await run('post_text', await as(pages, 'audience-head'), { id: OLD.id, rev: d.drafts[0].rev, text: 'новый скетч, смотри где удобно', basis: BASIS });
+    assert.equal(t.ok, true, t.error);
+    assert.deepEqual((await feed(pages)).body.posts, []);
+    assert.equal((await run('post_approve', await as(pages, 'audience-head'), { id: OLD.id, verdict: 'yes', rev: t.data.draft.rev })).ok, true);
+    assert.equal((await feed(pages)).body.posts[0].id, OLD.id);
+  });
+  const n = notes(env);
+  assert.equal(n.length, 1);
+  assert.ok(n[0].tags.includes('для-audience-head') && n[0].text.includes(OLD.id) && n[0].ref === `tg-post:${OLD.id}`);
+  assert.equal(ARCHIVE_PER_DAY, 1);
+});
+
+test('post_archive: отказы — ролика нет в фиде, ссылка уже в канале или в другом посте, второй за сутки, фиды недоступны; отклонённый не считается', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  state.posts = [OLD2, OLD];
+  await tick(T0);
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    // ролик пропал из фида — собирать нечего
+    state.posts = [OLD2];
+    assert.match((await run('post_archive', ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error, /нет в фиде постов/);
+    state.posts = [OLD2, OLD];
+    // ссылка уже в посте канала — ролик вышел
+    state.channel = { fetched_at: new Date(T0).toISOString(), posts: [{ id: 77, date: new Date(T0).toISOString(), links: [{ href: OLD.links.tiktok }] }] };
+    assert.match((await run('post_archive', ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error, /уже в посте канала 77/);
+    // снимок канала недоступен — вслепую не собираем
+    state.channelStatus = 503;
+    assert.match((await run('post_archive', ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error, /снимок канала недоступен/);
+    state.channelStatus = 200;
+    state.channel = { fetched_at: new Date(T0).toISOString(), posts: [] };
+    state.postsStatus = 500;
+    assert.match((await run('post_archive', ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error, /фид роликов сайта недоступен/);
+    state.postsStatus = 200;
+    // первый из архива проходит, второй в те же сутки — 429; отклонённый первый лимит снимает
+    assert.equal((await run('post_archive', ah, { id: OLD.id, basis: ARCHIVE_BASIS })).ok, true);
+    assert.match((await run('post_archive', ah, { id: OLD2.id, basis: ARCHIVE_BASIS })).error, /не больше 1 черновика из архива в сутки/);
+    const [draft] = (await run('post_drafts', ah)).data.drafts;
+    assert.equal((await run('post_approve', ah, { id: OLD.id, verdict: 'no', reason: 'не подходит', rev: draft.rev })).ok, true);
+    assert.equal((await run('post_archive', ah, { id: OLD2.id, basis: ARCHIVE_BASIS })).ok, true);
+    // «да» в те же сутки лимит держит: второй baseline не из чего собирать, а собранный обходом ролик — не из архива
+    const [d2] = (await run('post_drafts', ah)).data.drafts;
+    assert.equal((await run('post_approve', ah, { id: OLD2.id, verdict: 'yes', rev: d2.rev })).ok, true);
+    state.posts = [NEW, OLD2, OLD];
+    await tick(T0 + 2 * H);
+    assert.match((await run('post_archive', ah, { id: NEW.id, basis: ARCHIVE_BASIS })).error, /уже не из архива: статус pending/, 'свежий ролик собрал обход, он не из архива');
+    assert.match((await run('post_archive', ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error, /уже не из архива: статус no/);
+  });
+});
+
+test('post_archive: ссылка ролика уже в чужом ждущем посте — отказ (тот же ролик под другим id)', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  state.posts = [OLD];
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  env.DB.raw.prepare("UPDATE tg_posts SET links = ?1 WHERE id = ?2").run(JSON.stringify(NEW.links), OLD.id);
+  state.posts = [NEW, { ...OLD, links: NEW.links }];
+  await withGo(go, async () => {
+    assert.match((await run('post_archive', await as(pages, 'admin'), { id: OLD.id, basis: ARCHIVE_BASIS })).error, new RegExp(`уже в посте ${NEW.id}`));
   });
 });
