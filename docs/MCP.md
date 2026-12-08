@@ -165,7 +165,7 @@ curl -fsS https://daetotyoma.com/routine-setup.mjs | node --input-type=module ||
 - **Что делает** строка: скачивает с сайта `/routine-setup.mjs` — самодостаточную сборку `scripts/routine-setup.mjs` (её делает `scripts/routine-assets.mjs` при сборке сайта; репозиторий рутине не нужен, у неё клона нет; сайт недоступен — `|| true`, сессия стартует, роль идёт curl'ом) — и она записывает сервер `daetotyoma` в настройки Claude Code на уровне пользователя
   (`~/.claude.json` → `mcpServers`: HTTP, `https://daetotyoma.com/mcp`, `Authorization: Bearer dummy`, `timeout` 600000 — вопрос на
   лету ждёт до 540 с) и разрешает его инструменты
-  (`~/.claude/settings.json` → `permissions.allow`: `mcp__daetotyoma`), а ещё ставит туда же хук Stop счётчика токенов
+  (`~/.claude/settings.json` → `permissions.allow`: `mcp__daetotyoma`), а ещё ставит туда же хук счётчика токенов на события Stop и StopFailure (ход оборвала ошибка API; при `rate_limit` хук шлёт ещё и `session_fail`)
   (`scripts/usage-hook.mjs`, вшитый в сборку и записанный в `~/.claude/usage-hook.mjs`, команда с `NODE_USE_ENV_PROXY=1`: без него `fetch` Node идёт мимо прокси окружения, токен роли не
   подставляется и сайт отвечает 401 — страница «Токены» пуста). Токена в скрипте нет; права всё равно решает сервер по
   токену роли. Повтор ничего не дублирует. Что настраивается, меняется в скрипте, а не в каждом окружении.

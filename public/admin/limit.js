@@ -2,11 +2,13 @@ const form = document.querySelector("[data-limit-form]");
 if (form) {
   const status = form.querySelector("[data-limit-status]");
   const updateUsed = (input) => {
+    const empty = input.value.trim() === "";
     const used = Math.min(100, Math.max(0, Number(input.value) || 0));
     const key = input.id;
     form.querySelector(`#${key}-progress`).value = String(used);
-    form.querySelector(`#${key}-value`).textContent = `использовано ${used} %`;
-    form.querySelector(`#${key}-remaining`).textContent = `осталось ${100 - used} %`;
+    // пустое поле — расход неизвестен, а не 0 %
+    form.querySelector(`#${key}-value`).textContent = empty ? "расход неизвестен" : `использовано ${used} %`;
+    form.querySelector(`#${key}-remaining`).textContent = empty ? "" : `· осталось ${100 - used} %`;
   };
   form.querySelectorAll(".limit-used").forEach((input) => input.addEventListener("input", () => updateUsed(input)));
   form.querySelectorAll(".limit-range").forEach((range) => range.addEventListener("input", () => {

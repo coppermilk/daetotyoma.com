@@ -28,7 +28,7 @@ test('паритет: у каждой из команд реестра есть 
 test('паритет: 10 команд без страницы выполняются формой из схемы (4 записи и 6 чтения; карточку конкурента пишет форма на «Конкурентах»), остальное — со страницы или только агенты/машины', () => {
   const bare = COMMANDS.filter((c) => !c.ui?.page && !c.ui?.caller).map((c) => c.name).sort();
   assert.deepEqual(bare, ['clicks', 'inbox', 'instagram_account', 'links_backup', 'poll', 'post_archive', 'post_text', 'telegram', 'tgedit_edit', 'youtube_analytics']);
-  assert.deepEqual(COMMANDS.filter((c) => c.ui?.caller).map((c) => `${c.name}:${c.ui.caller}`).sort(), ['ask:agent', 'inbox_report:machine', 'memo:agent', 'start:agent', 'tokens_report:machine', 'version_report:machine']);
+  assert.deepEqual(COMMANDS.filter((c) => c.ui?.caller).map((c) => `${c.name}:${c.ui.caller}`).sort(), ['ask:agent', 'inbox_report:machine', 'memo:agent', 'session_fail:machine', 'start:agent', 'tokens_report:machine', 'version_report:machine']);
   assert.deepEqual(COMMANDS.filter((c) => c.ui?.danger).map((c) => c.name).sort(), ['delete_link', 'oauth_revoke', 'team_dept', 'team_state', 'wake_test']);
 });
 
