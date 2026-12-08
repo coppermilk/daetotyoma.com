@@ -46,9 +46,9 @@ function sourceRows(f) {
         : "сбор ещё не запускался";
       note = s.archive?.days ? `в архиве ${fmtN(s.archive.days)} дн. с ${esc(s.archive.first)}` : "";
     }
-    const action = s.id === "traffic" ? `<form method="post" action="/admin/feeds/traffic-sync" class="act"><button type="submit">Собрать архив</button></form>` : "";
+    const action = s.id === "traffic" ? `<form method="post" action="/admin/feeds/traffic-sync" class="act"><button type="submit">Собрать архив</button><button type="submit" name="backfill" value="1" class="light">Перечитать 30 дней</button></form>` : "";
     const json = s.url.startsWith("http") ? ext(s.url, "JSON") : `<a href="${esc(s.url)}">JSON ${ARROW}</a>`;
-    return `<tr><td><b>${esc(s.name)}</b><div class="muted m-only">${esc(s.schedule)}</div><div class="muted m-only">${esc(s.chain)}</div></td>
+    return `<tr${s.id === "traffic" ? ' id="traffic"' : ""}><td><b>${esc(s.name)}</b><div class="muted m-only">${esc(s.schedule)}</div><div class="muted m-only">${esc(s.chain)}</div></td>
 <td class="m-hide wrap muted">${esc(s.schedule)}</td>
 <td class="wrap">${last}${note ? `<div class="muted">${note}</div>` : ""}</td>
 <td class="m-hide wrap muted">${esc(s.chain)}</td>

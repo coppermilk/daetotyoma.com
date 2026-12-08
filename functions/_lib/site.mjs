@@ -6,6 +6,7 @@
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, STATUS, pct, per, sec, dm, fmtBytes, periodLabel, periods, kpi, bars, dayBars, topTable, shareTable, listTable } from "./ui.mjs";
 import { pageHead } from "./components.mjs";
+import { href } from "./nav.mjs";
 
 const BASE = "/admin/analytics/site";
 const who = (p) => [p.country ? countryName(p.country) : null, p.city, DEVICE_NAMES[p.device] || p.device, p.browser, p.app && p.app !== "direct" && p.app !== "web" ? `из ${APP_NAMES[p.app] || p.app}` : null].filter(Boolean).join(" · ");
@@ -39,7 +40,8 @@ function cloudflareGroup(t, error) {
   const st = t.status;
   const status = st ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning)}</span>` : ""}.` : "Сбор ещё не запускался.";
   const archive = t.archive?.days ? ` В архиве ${fmtN(t.archive.days)} дней, с ${esc(dm(t.archive.first))}.${esc(String(t.archive.first).slice(0, 4))}.` : " Архив пуст.";
-  const control = `<form method="post" action="${BASE}/sync" class="act"><button type="submit">Собрать сейчас</button><button type="submit" name="backfill" value="1" class="light">Перечитать 30 дней</button><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой. «Перечитать 30 дней» — всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года); непустые дни архива не затираются. Выгрузка всего архива — <a href="${BASE}.csv">CSV</a>.</span></form>`;
+  // Одна кнопка на одно действие (этап 4 плана, 08.12.2026): «Собрать архив» и «Перечитать 30 дней» живут в «Источниках данных», здесь — статус и ссылка
+  const control = `<p class="act"><a class="btn ghost" href="${href("system.data")}#traffic">Собрать архив в «Источниках данных»</a><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой. «Перечитать 30 дней» — всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года); непустые дни архива не затираются. Выгрузка всего архива — <a href="${BASE}.csv">CSV</a>.</span></p>`;
   if (!t.configured) return `<div class="card"><details open><summary>Сеть (Cloudflare): архив не настроен</summary>${SETUP}${control}</details></div>`;
   const T = t.totals || {}, list = t.days || [], top = t.top || {};
   const rumShare = T.pageViews ? Math.round((100 * T.pageviews) / T.pageViews) : null;

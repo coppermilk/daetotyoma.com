@@ -230,6 +230,10 @@ textarea{resize:vertical}
 .fld input[aria-invalid=true],.fld textarea[aria-invalid=true],.fld select[aria-invalid=true]{border-color:var(--bad)}
 form.row{display:grid;gap:10px;grid-template-columns:2fr 1fr 1.4fr auto;align-items:end}
 form.row label{display:grid;gap:4px;font-size:var(--fs-s);color:var(--mute)}
+.cmd-form .cmd-f{margin:0 0 var(--s3)}
+.cmd-form .cmd-f small{display:block;margin-top:2px}
+.cmd-form .cmd-f .fld{margin-bottom:var(--s1)}
+.chk{display:flex;gap:var(--s2);align-items:center;font-size:var(--fs-s);color:var(--text);margin:var(--s2) 0 var(--s1)}
 form.act{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .savebar{position:sticky;bottom:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin:var(--s3) 0 0;padding:10px var(--s3);border:1px solid var(--accent);border-radius:var(--r-l);background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--glow-s),var(--sh-2);animation:rise var(--t3) var(--ease)}
 .savebar .what{flex:1 1 200px;min-width:0;font-weight:600}

@@ -103,7 +103,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       const days = r.ok ? r.data.days : grid;
       const m = r.ok ? timeModel({ days, now_hour: r.data.now_hour, roles: r.data.roles }) : timeModel({ days, roles: [] });
       const body = `${headBar(b.base, "time")}${timeBody({ m, base: b.base, error: r.ok ? "" : `Табель не получен: ${r.error}`, period: want, calls: u.ok ? callsByRole(u.data.mcp) : null, callsError: u.ok ? "" : u.error, roles: t?.roles || [] })}`;
-      return respond(shell({ title: `${b.title} · активность`, body, current: "team.activity", msg: url.searchParams.get("msg") || "" }), "html", { extra: ACTIVITY_DAYS.includes(asked) ? { "Set-Cookie": `adm_time_days=${asked}; Path=/admin; HttpOnly; Secure; SameSite=Lax` } : {} });
+      return respond(shell({ title: "Активность", body, current: "team.activity", msg: url.searchParams.get("msg") || "" }), "html", { extra: ACTIVITY_DAYS.includes(asked) ? { "Set-Cookie": `adm_time_days=${asked}; Path=/admin; HttpOnly; Secure; SameSite=Lax` } : {} });
     }
     if (which === "access") {
       // «Табель» → «Доступы»: роли и отделы — из базы (команда team), права — та же проверка, что у сервера MCP (access.mjs)
@@ -111,19 +111,19 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       const [t, rules, lg] = await Promise.all([team(), loadAccess(env, { fresh: true }), readAccessLog(env)]);
       const open = String(url.searchParams.get("open") || "").split(",").filter((x) => x === "same" || x === "owner");
       const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: t?.roles, departments: t?.departments, rules }), open, only: url.searchParams.get("col") || "", log: lg.log, logOk: lg.ok, base: b.base, error: t ? "" : "Штат не получен: роли не показаны" })}`;
-      return respond(shell({ title: `${b.title} · доступы`, body, current: "team.access", msg: url.searchParams.get("msg") || "", head: ACCESS_HEAD }), "html");
+      return respond(shell({ title: "Доступы", body, current: "team.access", msg: url.searchParams.get("msg") || "", head: ACCESS_HEAD }), "html");
     }
     if (which === "tools") {
       // «Табель» → «Инструменты»: заявки ролей «нужен инструмент» (команда tool_requests, functions/_lib/tools.mjs), имена ролей — из team
       const [r, t] = await Promise.all([run("tool_requests", ctx), team()]);
       const body = `${headBar(b.base, "tools")}<div class="kb-bar">${viewSwitch({ active: "tools" })}</div>${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Заявки не получены: ${r.error}` })}`;
-      return respond(shell({ title: `${b.title} · инструменты`, body, current: "team.board", msg: url.searchParams.get("msg") || "" }), "html");
+      return respond(shell({ title: "Инструменты", body, current: "team.board", msg: url.searchParams.get("msg") || "" }), "html");
     }
     if (which === "usage") {
       // «Табель» → «Вызовы»: команда usage (functions/_lib/usage.mjs), имена ролей — из team
       const [r, t] = await Promise.all([run("usage", ctx, { days: Number(url.searchParams.get("days")) || 7 }), team()]);
       const body = `${headBar(b.base, "usage")}${usageBody({ d: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Вызовы не получены: ${r.error}` })}`;
-      return respond(shell({ title: `${b.title} · использование`, body, current: "system.usage", msg: url.searchParams.get("msg") || "" }), "html");
+      return respond(shell({ title: "Использование", body, current: "system.usage", msg: url.searchParams.get("msg") || "" }), "html");
     }
     if (which === "role") {
       // страница роли (/admin/team/staff/<id>/): штат и то, что нужно открытой вкладке, — параллельно; очередь роли — её задачи с доски
@@ -138,16 +138,16 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         work: { catchup: cu?.ok ? cu.data : null, runs: rn?.ok ? rn.data : null, brief: br ? (br.ok ? br.data : null) : undefined, errors: [cu, rn].filter((x) => x && !x.ok).map((x) => x.error) },
         oauth: oa ? (oa.ok ? oa.data.grants : null) : undefined, tasks: bd.ok ? bd.data.notes || [] : null, skills: sk?.skills || null, usage: tk ? (tk.ok ? tk.data : null) : undefined })
         : '<p class="msg">Команда не получена: сервис доски не ответил. Обновите страницу.</p>';
-      return respond(shell({ title: r ? `${r.name} · штат` : "Нет такой роли", body, current: "team.staff", msg: url.searchParams.get("msg") || "" }), "html", { status: t && !r ? 404 : 200 });
+      return respond(shell({ title: r ? r.name : "Нет такой роли", body, current: "team.staff", msg: url.searchParams.get("msg") || "" }), "html", { status: t && !r ? 404 : 200 });
     }
     const t = await team();
     const roles = t?.roles || [], msg = url.searchParams.get("msg") || "";
-    let body, title = b.title, head = PAGE_HEAD;
+    let body, title = "Доска", head = PAGE_HEAD;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
       // только граф и форма найма или отдела под ним (ссылки ?add=<id>, ?deptcard=, ?deptnew=1; со скриптом — окном); карточка роли — своя страница
       body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
-      title = `${b.title} · штат`;
+      title = "Штат";
       head = STAFF_HEAD;
     } else {
       // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
@@ -165,7 +165,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       // Ошибку воркера показываем на самой странице: редирект на себя зациклился бы
       const error = r.ok ? "" : `Доска не получена: ${r.error}`;
       const tasks = r.ok ? r.data.notes || [] : [];
-      if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error, refs: r.ok ? r.data.refs : null }); title = `${b.title} · архив`; }
+      if (which === "archive") { body = archiveBody({ tasks, base: b.base, roles, error, refs: r.ok ? r.data.refs : null }); title = "Архив"; }
       else body = kanbanBody({ k: kanban(tasks, { roles, who: whoOf(url), dept: url.searchParams.get("dept") || "", scope: scopeOf(url), col: url.searchParams.get("col") || "", type: url.searchParams.get("type") || "", doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN, departments: t?.departments, archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null, q, also, refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) } }), base: b.base, roles, error, openNew: url.searchParams.get("new") === "1" });
     }
     return respond(shell({ title, body, current: which === "staff" ? "team.staff" : "team.board", msg, head }), "html");

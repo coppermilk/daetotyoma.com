@@ -188,3 +188,62 @@ export async function readElements(env, days = 30, now = Date.now(), limit = ELE
   const sum = summarizeElements(clicks, shown, days);
   return { ...sum, never_total: sum.never.length, elements: sum.elements.slice(0, limit), never: sum.never.slice(0, limit) };
 }
+
+// ---------- команды реестра по поверхностям (этап 2 плана реорганизации, 08.12.2026) ----------
+// Откуда пришёл вызов команды: форма админки, JSON /admin/api/, страница (её отрисовка), машина (NAS, апплеты IFTTT, открытые фиды).
+// Вызовы MCP по-прежнему считает воркер go (mcpcalls.mjs: роли, ошибки, время) — здесь их второй раз не пишем, команда usage
+// складывает обе стороны в одну строку «MCP · админка · JSON». Считает run() реестра: он сообщает вызов запросу (note), роутер
+// после ответа одним чтением и одной записью сбрасывает всё, что набралось за запрос (flush) — страница, которая зовёт пять
+// команд, пишет в хранилище один раз. Запись дня — «прочитать, прибавить, записать»: два запроса в одно мгновение могут дать один.
+export const COMMANDS_PREFIX = "usage:cmd:";
+/** Поверхности, которые считаем здесь; mcp — в воркере go. Ключ в записи дня — первая буква: f, a, p, m; e — ошибки. */
+export const SURFACES = { form: "f", api: "a", page: "p", machine: "m" };
+/** Поверхность вызова: mcp (токен роли), api (/admin/api/), form (POST со страницы админки), page (GET страницы), machine (ключи и открытые фиды). */
+export function surfaceOf(request, actor = "admin") {
+  if (actor === "mcp") return "mcp";
+  if (actor !== "admin") return "machine";
+  if (/^\/admin\/api(\/|$)/.test(new URL(request.url).pathname)) return "api";
+  return request.method === "GET" || request.method === "HEAD" ? "page" : "form";
+}
+const TALLIES = new WeakMap();
+/** Запомнить вызов команды за этот запрос; mcp и сбой счёта — молча мимо. */
+export function noteCommand(request, name, surface, ok = true) {
+  if (!SURFACES[surface] || !request || typeof request !== "object") return;
+  const t = TALLIES.get(request) || new Map();
+  const row = t.get(name) || {};
+  row[surface] = (row[surface] || 0) + 1;
+  if (!ok) row.e = (row.e || 0) + 1;
+  t.set(name, row);
+  TALLIES.set(request, t);
+}
+/** Прибавить набранное запросом к записи дня; возвращает, сколько вызовов учтено. Без KV и при сбое — 0. */
+export async function flushCommands(env, request, now = Date.now()) {
+  const t = TALLIES.get(request), kv = env?.ADMIN_KV;
+  if (!t || !t.size || !kv) return 0;
+  TALLIES.delete(request);
+  try {
+    const { day } = viennaDay(now);
+    const rec = { ...((await kv.get(`${COMMANDS_PREFIX}${day}`, "json")) || {}) };
+    let n = 0;
+    for (const [name, add] of t) {
+      const row = { ...(rec[name] || {}) };
+      for (const [k, v] of Object.entries(add)) { row[k === "e" ? "e" : SURFACES[k]] = (row[k === "e" ? "e" : SURFACES[k]] || 0) + v; if (k !== "e") n += v; }
+      rec[name] = row;
+    }
+    await kv.put(`${COMMANDS_PREFIX}${day}`, JSON.stringify(rec), { expirationTtl: USAGE_TTL });
+    return n;
+  } catch { return 0; }
+}
+/** Вызовы команд по поверхностям за days дней: { имя: { form, api, page, machine, errors } }. Без KV — null. */
+export async function readCommands(env, days = 30, now = Date.now()) {
+  const kv = env?.ADMIN_KV;
+  if (!kv) return null;
+  const dayList = [...new Set(Array.from({ length: days }, (_, i) => viennaDay(now - i * 86_400_000).day))];
+  const recs = await Promise.all(dayList.map((day) => kv.get(`${COMMANDS_PREFIX}${day}`, "json").catch(() => null)));
+  const out = {};
+  for (const rec of recs) for (const [name, r] of Object.entries(rec || {})) {
+    const o = out[name] || (out[name] = { form: 0, api: 0, page: 0, machine: 0, errors: 0 });
+    o.form += r.f || 0; o.api += r.a || 0; o.page += r.p || 0; o.machine += r.m || 0; o.errors += r.e || 0;
+  }
+  return out;
+}
