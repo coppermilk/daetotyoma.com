@@ -122,7 +122,7 @@ test('страница: каналы в одном списке, фильтр п
   assert.ok(html.includes('?status=error') && html.includes('Публикация роликов в сети выключена'));
   assert.ok(html.includes('href="/admin/content/queue/?status=error"') && html.includes('href="/admin/content/queue/?status=approval"') && !html.includes('/admin/publish/queue/'), 'фильтры — на новом адресе страницы');
   // пять разделов: страница — «Очередь» раздела «Контент»; подхват с Диска и права публикации переехали в «Подключения», посты канала — в «Видео», правки канала — в журнал «Состояния»
-  assert.ok(/<a href="\/admin\/content\/queue\/" class="cur" aria-current="page">Контент<\/a>/.test(html) && /class="cur" aria-current="page">Очередь<\/a>/.test(html));
+  assert.ok(html.includes('<a href="/admin/content/video/" data-i="content" class="cur" aria-current="page">Контент</a>') && html.includes('<a href="/admin/content/queue/" class="cur" aria-current="page">Очередь</a>'), 'в меню подсвечены раздел «Контент» и страница «Очередь»');
   assert.ok(html.includes('Включается галочкой в настройках подхвата с Диска — <a href="/admin/settings/connections/#drive">Подключения</a>; там же видно, у каких сетей есть право публикации.'));
   assert.ok(html.includes('Подхват роликов с Диска и права публикации в сети — в <a href="/admin/settings/connections/#drive">Подключениях</a>; готовые посты канала по каждому скетчу — в <a href="/admin/content/video/posts/">Видео</a>; что движок сделал с постами — в <a href="/admin/settings/status/?log=edits#log">журнале «Состояния»</a>.'));
   assert.ok(!html.includes('aria-label="Подхват с Диска"') && !html.includes('id="h-drive"') && !html.includes('action="/admin/autopost/settings"') && !html.includes('Публикация в сети</h2>'), 'блоков «Подхват с Диска» и «Публикация в сети» на «Очереди» больше нет');
@@ -204,17 +204,28 @@ test('страница: закрытые ошибки — отдельным с�
     const t0 = Date.now();
     const close = await post('/admin/content/queue/close', `key=${encodeURIComponent(closeKey(a1))}&sig=${encodeURIComponent(closeSig(a1))}`);
     assert.equal(close.status, 303);
-    const to = decodeURIComponent(close.headers.get('location'));
-    assert.ok(to.startsWith('/admin/content/queue/?msg=Закрыто: строка вернётся сама, если причина изменится') && to.endsWith('#list'), to);
+    assert.ok(decodeURIComponent(close.headers.get('location')).includes('Закрыто: строка вернётся сама, если причина изменится'));
     const mark = JSON.parse(kv.get(ACKS_KEY))['queue:video:a1'];
     assert.ok(mark.sig === '2026-12-03T16:00:00Z' && mark.closed >= t0 && mark.closed <= Date.now(), 'отметка — в том же хранилище, что и тревоги «Сегодня»');
     assert.equal(countByStatus(applyClosed(rows, JSON.parse(kv.get(ACKS_KEY)))).error, 3, 'записанная отметка прячет именно эту ошибку');
     const reopen = await post('/admin/content/queue/reopen', `key=${encodeURIComponent(closeKey(a1))}`);
     assert.equal(reopen.status, 303);
-    assert.ok(decodeURIComponent(reopen.headers.get('location')).startsWith('/admin/content/queue/?msg=Возвращено'));
+    assert.ok(decodeURIComponent(reopen.headers.get('location')).includes('Возвращено'));
     assert.deepEqual(JSON.parse(kv.get(ACKS_KEY)), {});
-    assert.ok(decodeURIComponent((await post('/admin/content/queue/close', 'key=%3Cscript%3E&sig=x')).headers.get('location')).startsWith('/admin/content/queue/?msg=Нет такой строки'));
+    assert.ok(decodeURIComponent((await post('/admin/content/queue/close', 'key=%3Cscript%3E&sig=x')).headers.get('location')).includes('Нет такой строки'));
     assert.equal((await post('/admin/content/queue/close', `key=${encodeURIComponent(closeKey(a1))}&sig=x`, { 'sec-fetch-site': 'cross-site' })).status, 403, 'чужая форма не принимается');
     assert.deepEqual(JSON.parse(kv.get(ACKS_KEY)), {});
+  });
+});
+
+test('закрыть и вернуть ошибку: после записи страница открывается с сообщением (?msg= в запросе) и на списке (#list — после запроса)', async () => {
+  // сообщение читает сервер из запроса: якорь должен стоять после него, иначе «?msg=…» уходит в якорь — сообщения нет и #list не находится
+  await withAdmin(async ({ hit }) => {
+    const post = (path, body) => hit(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+    for (const [path, body, said] of [['/admin/content/queue/close', 'key=queue%3Avideo%3Aa1&sig=x', 'Закрыто: строка вернётся сама, если причина изменится'], ['/admin/content/queue/reopen', 'key=queue%3Avideo%3Aa1', 'Возвращено'], ['/admin/content/queue/close', 'key=%3Cscript%3E&sig=x', 'Нет такой строки']]) {
+      const res = await post(path, body), to = new URL(res.headers.get('location'), 'https://daetotyoma.com');
+      assert.equal(res.status, 303);
+      assert.deepEqual([to.pathname, to.searchParams.get('msg'), to.hash], ['/admin/content/queue/', said, '#list'], `${path}: ${res.headers.get('location')}`);
+    }
   });
 });

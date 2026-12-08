@@ -67,6 +67,16 @@ test('дерево: от владельца вниз, расставшиеся �
   assert.equal(buildTree([]).root, null);
 });
 
+test('размер команды — одно определение (teamSize): Тёма и нанятые роли; «в плане» и «расстались» — отдельно; Тёма — человек', () => {
+  assert.deepEqual(teamSize(roles), { team: 7, hired: 6, agents: 5, humans: 2, planned: 0, fired: 1 }, 'Тёма + почта, ceo, директор, маркетолог, сеошник, проверка; расставшийся — отдельно');
+  const mixed = [R('admin', 'owner'), R('ceo', 'ceo', 'admin', { state: 'paused' }), R('soon', 'worker', 'ceo', { state: 'planned' }), R('gone', 'worker', 'ceo', { state: 'fired' }), R('hand', 'worker', 'ceo', { mode: 'human' }), R('duo', 'worker', 'ceo', { mode: 'mixed' })];
+  assert.deepEqual(teamSize(mixed), { team: 4, hired: 3, agents: 2, humans: 2, planned: 1, fired: 1 }, 'на паузе — в команде; в плане и расставшиеся — нет; «кто делает: человек» — человек, «вместе» — агент');
+  assert.deepEqual(teamSize(mixed.filter((r) => r.kind !== 'owner')), { team: 3, hired: 3, agents: 2, humans: 1, planned: 1, fired: 1 }, 'без владельца в списке Тёма не придумывается');
+  assert.deepEqual([teamSize([]), teamSize(null)], [{ team: 0, hired: 0, agents: 0, humans: 0, planned: 0, fired: 0 }, { team: 0, hired: 0, agents: 0, humans: 0, planned: 0, fired: 0 }]);
+  const n = teamSize(mixed);
+  assert.deepEqual([n.team, n.agents + n.humans], [n.hired + 1, n.team], 'числа сходятся: команда = Тёма + нанятые = агенты + люди');
+});
+
 test('граф: узлы, плюс, флаги; владельца не таскают, у людей нет плюса; имена экранированы', () => {
   const html = orgSection({ t: { days: 30, roles: roles.map((r) => (r.id === 'marketer' ? { ...r, name: '<i>маркетолог</i>', state: 'paused', stats: { queue: 3 } } : r.id === 'seo' ? { ...r, has_token: false } : r)) } });
   assert.equal((html.match(/class="og-node /g) || []).length, 7, 'живые роли; расставшиеся — в списке');

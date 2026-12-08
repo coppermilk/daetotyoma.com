@@ -101,11 +101,14 @@ test('страница очереди: форма с полями для скр�
   assert.ok(html.includes('id="ap"') && html.includes('name="file_id"') && html.includes('name="access_token"') && html.includes('data-app="1"'));
   assert.ok(html.includes('<script src="/admin/autopost.js" defer></script>') && !/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), 'скрипт только внешним файлом, без обработчиков в атрибутах');
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;.mp4') && html.includes('action="/admin/autopost/cancel"'));
-  assert.ok(html.includes('class="cur" aria-current="page">Публикации</a>') && html.includes('class="cur" aria-current="page">Очередь</a>'), 'страница — «Очередь» раздела «Публикации»');
+  assert.ok(html.includes('<a href="/admin/content/video/" data-i="content" class="cur" aria-current="page">Контент</a>') && html.includes('<a href="/admin/content/queue/" class="cur" aria-current="page">Очередь</a>'), 'страница — «Очередь» раздела «Контент», адрес /admin/content/queue/');
+  assert.ok(!html.includes('/admin/publish/') && !html.includes('>Публикации</a>'), 'прежнего раздела «Публикации» и его адресов в разметке нет');
   assert.ok(!html.includes('type="datetime-local"') && html.includes('placeholder="ДД.ММ.ГГГГ ЧЧ:ММ"') && html.includes('время по Вене'), 'время — ДД.ММ.ГГГГ ЧЧ:ММ по Вене, а не в формате браузера');
   const off = queueView({ q: { storage: false, picker: { configured: false, missing: ['ключ Google Picker'] }, items: [] }, now: NOW });
   assert.ok(off.includes('Хранилище роликов не подключено') && off.includes('ключ Google Picker') && off.includes(' disabled>Выбрать на Диске'));
   assert.ok(/<details class="dev">[^]*docs\/SECRETS\.md/.test(off) && !/<p class="(lead|msg)">[^<]*docs\//.test(off), 'пути к файлам — только в свёрнутом «Для разработчика»');
+  assert.equal(off.split('<details class="dev">').length - 1, 1, 'подсказка разработчику — одна, в шапке страницы: у предупреждений своих «Для разработчика» нет');
+  assert.ok(/<details class="dev">[^]*?привязка R2 <code>AUTOPOST<\/code> воркера social \(<code>docs\/DEPLOY\.md<\/code>\); ключи Google Picker — <code>docs\/SECRETS\.md<\/code>\.[^]*?<\/details>/.test(off) && off.indexOf('docs/DEPLOY.md') < off.indexOf('Хранилище роликов не подключено'));
   assert.match(PUBLISH_CSP, /script-src 'self' https:\/\/apis\.google\.com https:\/\/accounts\.google\.com;/);
 });
 
