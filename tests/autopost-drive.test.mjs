@@ -8,7 +8,7 @@ import { queueView } from '../functions/_lib/publish.mjs';
 import { connectionsBody } from '../functions/_lib/connections.mjs';
 import { SOCIAL_URL } from '../shared/site.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
 const SUN = Date.parse('2026-11-22T21:00:00Z'); // воскресенье 22.11, 22:00 по Вене — как в примере Тёмы (№409)

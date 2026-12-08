@@ -8,7 +8,7 @@
 // размечается: ключ выводится из вида (ссылка, кнопка, раскрытие), места (шапка, страницы раздела, нижняя панель, окно, страница),
 // цели (адрес ссылки или формы — приведён к маршруту, без номеров и имён) и подписи кнопки; атрибут data-u у элемента или его
 // контейнера даёт своё имя. Показы и нажатия лежат в двух своих ключах дня, чтобы записи не затирали друг друга и переходы.
-import { pageOf } from "./nav.mjs";
+import { pageOf, PAGES } from "./nav.mjs";
 
 export const USAGE_PREFIX = "usage:admin:";
 export const USAGE_TTL = 120 * 86_400;
@@ -23,7 +23,9 @@ export function pageKey(path) {
   const p = String(path || "").replace(/\/+$/, "") || "/";
   if (/^\/admin\/(dashboard|team\/board)\/(task\/)?\d+/.test(p)) return "task";
   if (p === "/admin/search") return "search";
-  return pageOf(`${p}/`)?.id || "other";
+  const dir = `${p}/`;
+  if (dir !== "/admin/" && !PAGES.some((x) => dir.startsWith(x.href)) && !dir.startsWith("/admin/dashboard/")) return "other"; // адрес вне карты разделов
+  return pageOf(dir)?.id || "other";
 }
 /** Добавить переход в запись дня: { pages: { id: { d, m } }, minutes: [минуты суток с активностью] }. */
 export function addVisit(rec, { key, device, minute }) {
@@ -95,6 +97,7 @@ const SHAPES = [
   [/^\/admin\/content\/video\/(?!posts(\/|$)|part\/)[^/]+/, "/admin/content/video/*"],
   [/^\/admin\/team\/docs\/(?!start(\/|$)|competitors(\/|$))[^/]+/, "/admin/team/docs/*"],
   [/^\/admin\/team\/staff\/[^/]+/, "/admin/team/staff/*"],
+  [/^\/admin\/settings\/status\/[^/]+/, "/admin/settings/status/*"],
   [/^\/admin\/subtitles\/.+/, "/admin/subtitles/*"],
 ];
 const part = (v) => String(v ?? "").replace(/[\u0000-\u001f|]/g, " ").replace(/\s+/g, " ").trim().slice(0, PART_MAX);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { viennaDay, deviceOf, pageKey, addVisit, noteVisit, readUsage, summarize, USAGE_PREFIX, shapeOf, elementKey, parseKey, addClick, addShown, noteHit, readElements, summarizeElements, CLICKS_PREFIX, SHOWN_PREFIX, KEYS_PER_PAGE, OTHER_KEY, ZONES, KINDS } from '../functions/_lib/admin-usage.mjs';
 import { adminBlock, elementsBlock, elementName, targetName } from '../functions/_lib/usage.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const kvOf = (store = new Map()) => ({ store, get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => { store.set(k, v); } });
 const req = (path, headers = {}) => new Request(`https://daetotyoma.com${path}`, { headers });
@@ -107,7 +107,7 @@ test('сообщение скрипта → запись → сводка: на�
   assert.equal(await noteHit(env, post(), { t: 's', p: '/admin/today/', keys: ['a|top|/admin/content/video/|', 'b|main|/admin/dashboard/2073/status/approved|Принять', 'b|main|/admin/dashboard/2173/status/approved|Принять', 'мусор', 'a|top|/admin/team/board/|'] }, at), 3, 'две кнопки «Принять» — один маршрут');
   assert.equal(await noteHit(env, post(PHONE), { t: 'c', p: '/admin/today/?msg=x', k: 'b|main|/admin/dashboard/2073/status/approved|Принять' }, at), 1);
   assert.equal(await noteHit(env, post(), { t: 'c', p: '/admin/today/', k: 'b|main|/admin/dashboard/2411/status/approved|Принять' }, at), 1);
-  assert.equal(await noteHit(env, post(), { t: 'c', p: '/admin/dashboard/task/511', k: 's|main||подробнее' }, at), 1);
+  assert.equal(await noteHit(env, post(), { t: 'c', p: '/admin/team/board/task/511', k: 's|main||подробнее' }, at), 1);
   for (const bad of [null, 'строка', {}, { t: 'c', p: '/admin/today/', k: 'мусор' }, { t: 's', p: '/admin/today/', keys: 'не список' }, { t: 's', p: '/admin/today/', keys: [] }, { t: 'x' }]) assert.equal(await noteHit(env, post(), bad, at), 0);
   assert.equal(await noteHit({}, post(), { t: 'c', p: '/admin/today/', k: 's|main||подробнее' }, at), 0, 'без хранилища — тихо ничего');
   assert.deepEqual(JSON.parse(kv.store.get(`${CLICKS_PREFIX}2026-12-08`)), { today: { 'b|main|/admin/dashboard/*/status/approved|Принять': [1, 1] }, task: { 's|main||подробнее': [1, 0] } });

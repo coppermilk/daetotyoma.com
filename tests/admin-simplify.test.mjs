@@ -119,3 +119,22 @@ test('длинные списки — порциями по 50: шаг один,
     assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/.test(src.slice(src.indexOf('---', 3) + 3).replace(/<script>[\s\S]*?<\/script>/g, (m) => (/is:inline/.test(m) ? m : ''))), `${f}: встроенных скриптов мимо сборки нет`);
   }
 });
+
+test('в разметке админки нет «${…}» внутри обычной строки (забытый шаблон печатается на кнопке как есть)', async () => {
+  // на «Сегодня» кнопка показывала буквально «${STEP_LABELS.done}»: подстановка стояла в строке в одинарных кавычках
+  const { createRequire } = await import('node:module');
+  const ts = createRequire(import.meta.url)('typescript');
+  const bad = [];
+  for (const dir of ['functions/_lib/', 'functions/admin/', 'public/admin/', 'shared/']) {
+    for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url)).filter((x) => /\.m?js$/.test(x))) {
+      const sf = ts.createSourceFile(f, read(dir + f), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+      const visit = (n) => {
+        if (ts.isStringLiteral(n) && n.text.includes('${')) bad.push(`${dir}${f}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`);
+        if (ts.isTaggedTemplateExpression(n) && ts.isStringLiteral(n.tag)) bad.push(`${dir}${f}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} (строка как тег шаблона)`);
+        ts.forEachChild(n, visit);
+      };
+      visit(sf);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

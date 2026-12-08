@@ -11,7 +11,15 @@ import { ADMIN_CSS } from './setup/admin-css.mjs';
 const TIME_CSS = ADMIN_CSS; // стили табеля — в общем файле
 import { PAGES } from '../functions/_lib/nav.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+
+/** Страница админки через роутер, как её просит браузер под паролем (воркеры — подставной fetch теста). */
+const ADMIN_PASSWORD = 'p'.repeat(24), ADMIN_STORE = new Map();
+const ADMIN_KV = { get: async (k, type) => (ADMIN_STORE.has(k) ? (type === 'json' ? JSON.parse(ADMIN_STORE.get(k)) : ADMIN_STORE.get(k)) : null), put: async (k, v) => { ADMIN_STORE.set(k, v); } };
+async function hitAdmin(path, env = {}) {
+  const { onRequest } = await import('../functions/admin/[[path]].js');
+  const headers = { accept: 'text/html', 'sec-fetch-site': 'same-origin', authorization: `Basic ${Buffer.from(`tema:${ADMIN_PASSWORD}`).toString('base64')}` };
+  return onRequest({ request: new Request(`https://daetotyoma.com${path}`, { headers }), env: { GO_URL: 'https://go.test', SOCIAL_URL: 'https://social.test', ADMIN_KV, ...env, DASHBOARD_PASSWORD: ADMIN_PASSWORD } });
+}
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'в этой версии Node нет node:sqlite';
@@ -155,12 +163,13 @@ test('«Активность» — блок страницы «Расход» и
   assert.deepEqual(PAGES.filter((p) => p.section === 'team').map((p) => p.name), ['Доска', 'Штат', 'Расход', 'Документы', 'Команды'], '«Время» («Активность») — блок страницы «Расход» раздела «Команда»');
   const c = COMMANDS.find((x) => x.name === 'team_time');
   assert.ok(c && c.scope === 'read' && c.input.properties.days.enum.join() === '1,7,30');
-  await withAdmin(async ({ hit }) => {
-    globalThis.fetch = async (u) => { // настоящий fetch вернёт withAdmin
-      const p = new URL(typeof u === 'string' ? u : u.url).pathname;
-      if (p === '/api/team/time') return new Response(JSON.stringify({ days: 7, tz: 'Europe/Vienna', since: '', generated_at: '', now_hour: 10, roles: [role('dev', { 9: 2 })] }), { headers: { 'content-type': 'application/json' } });
-      return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
-    };
+  const real = globalThis.fetch, hit = (path) => hitAdmin(path);
+  globalThis.fetch = async (u) => {
+    const p = new URL(typeof u === 'string' ? u : u.url).pathname;
+    if (p === '/api/team/time') return new Response(JSON.stringify({ days: 7, tz: 'Europe/Vienna', since: '', generated_at: '', now_hour: 10, roles: [role('dev', { 9: 2 })] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ error: 'нет' }), { status: 404 });
+  };
+  try {
     const was = await hit('/admin/team/activity/?days=7');
     assert.deepEqual([was.status, was.headers.get('location')], [302, '/admin/team/spend/?days=7#activity'], 'прежний адрес «Активности» — на блок «Расхода»');
     const res = await hit('/admin/team/spend/?days=7');
@@ -174,7 +183,7 @@ test('«Активность» — блок страницы «Расход» и
     globalThis.fetch = async () => new Response('x', { status: 503 });
     const down = await (await hit('/admin/team/spend/?days=7')).text();
     assert.ok(down.includes('<p class="msg">Табель не получен: '), 'воркер не ответил — сказано на самой странице');
-  });
+  } finally { globalThis.fetch = real; }
 });
 
 test('«Активность»: период — сегодня, 7, 30 и 90 дней; вызовы MCP по ролям чипами; на «90» табель честно говорит про 30', async () => {

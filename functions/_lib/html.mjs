@@ -112,7 +112,8 @@ export function foreignForm(request, url) {
   return `форма пришла с другого адреса (Origin: ${origin}, ожидался ${url.origin})`;
 }
 export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
-export const back = (section, msg) => redirect(`${section}?msg=${encodeURIComponent(msg)}`);
+// Адрес может нести якорь («…/queue/#list»): сообщение ставится перед ним, иначе сервер его не увидит, а якорь не сработает.
+export const back = (section, msg) => { const [path, hash] = String(section).split("#"); return redirect(`${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}${hash ? `#${hash}` : ""}`); };
 export const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
 
 // ---------- пароль ----------

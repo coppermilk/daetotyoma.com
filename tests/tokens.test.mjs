@@ -129,7 +129,7 @@ test('реестр: tokens_report — запись роли, tokens — толь
 
 // ---- блок «Расход токенов по ролям» страницы «Команда» → «Расход» (functions/_lib/tokens-page.mjs, /admin/team/spend/#tokens; бывш. «Система» → «Токены») ----
 import { tokensPage, mln, usd } from '../functions/_lib/tokens-page.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const GROUP = (key, extra = {}) => ({ key, sessions: 2, turns: 30, input: 100, output: 5000, cache_read: 900000, cache_create: 20000, usd: 1.23, partial: false, ctx_max: 150000, ctx_avg: 31000, ...extra });
 const DATA = {

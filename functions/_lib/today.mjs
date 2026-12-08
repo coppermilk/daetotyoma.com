@@ -135,7 +135,7 @@ function taskRow(c, { roles, today }) {
   const tomorrow = tomorrowOf(today), due = c.due && c.due > tomorrow ? c.due : tomorrow;
   const more = c.details || c.expect ? `<details class="td-more"><summary>подробнее</summary>${c.details ? `<p class="td-text">${esc(c.details)}</p>` : ""}${c.expect ? `<p class="td-text"><b>Готово, когда:</b> ${esc(c.expect)}</p>` : ""}<p><a href="${to}">Открыть тред ${ARROW}</a></p></details>` : "";
   return `<li class="td-task${c.priority === 1 ? " urgent" : ""}${c.overdue ? " late" : ""}"><div class="td-main"><a class="td-title" href="${to}"><span class="mono">${no}</span> ${esc(c.title)}</a><div class="td-facts muted">${facts}</div>${more}</div>
-<div class="td-act">${post(`/admin/dashboard/${c.id}/status/done${BACK}`, '<button type="submit" title="Сделал: задача уходит на ревью тому, кто её поставил">${STEP_LABELS.done}</button>')}
+<div class="td-act">${post(`/admin/dashboard/${c.id}/status/done${BACK}`, `<button type="submit" title="Сделал: задача уходит на ревью тому, кто её поставил">${STEP_LABELS.done}</button>`)}
 <details class="td-reply"><summary class="btn ghost">Ответить</summary>${post(`/admin/dashboard/${c.id}/reply${BACK}`, `<label class="fld"><span>Ответ в тред ${no}</span><textarea name="text" rows="3" required maxlength="4000"></textarea></label><button type="submit">Отправить</button>`)}</details>
 ${post(`/admin/dashboard/${c.id}/plan${BACK}`, `<input type="hidden" name="start" value="${esc(tomorrow)}"><input type="hidden" name="due" value="${esc(due)}"><button type="submit" class="ghost" title="Убрать из списка до завтра: задача вернётся утром">Отложить</button>`)}</div></li>`;
 }
@@ -143,7 +143,7 @@ function reviewRow(r, { roles }) {
   const no = r.no ? `№${r.no}` : `#${r.id}`, to = r.no ? `${taskPage(r.no)}` : `/admin/dashboard/${r.id}`;
   const who = roles.find((x) => x.id === r.assignee);
   return `<li class="td-task"><div class="td-main"><a class="td-title" href="${to}"><span class="mono">${no}</span> ${esc(r.title)}</a><div class="td-facts muted">сдал ${who ? chip(look(who), who.name) : esc(r.assignee_name)} · ${when(r.updated_at, DMHM)}${r.expect ? ` · готово, когда: ${esc(r.expect)}` : ""}</div></div>
-<div class="td-act">${post(`/admin/dashboard/${r.id}/status/approved${BACK}`, '`<button type="submit" class="ghost">${STEP_LABELS.approved}</button>`)}${post(`/admin/dashboard/${r.id}/status/rejected${BACK}`, '`<button type="submit" class="ghost">${STEP_LABELS.rejected}</button>`)}</div></li>`;
+<div class="td-act">${post(`/admin/dashboard/${r.id}/status/approved${BACK}`, `<button type="submit" class="ghost">${STEP_LABELS.approved}</button>`)}${post(`/admin/dashboard/${r.id}/status/rejected${BACK}`, `<button type="submit" class="ghost">${STEP_LABELS.rejected}</button>`)}</div></li>`;
 }
 export function waitingBlock(w, { roles = [], error = "" } = {}) {
   if (!w) return section("wait", "Ждёт Тёму", "", blockError("Задачи", error, href("today")));
@@ -219,7 +219,7 @@ export function undoForm(undo) {
 export function todayBody({ waiting, alerts, goals, shipped, roles = [], errors = {}, stale = [], now = Date.now(), msg = "", undo = "" }) {
   const said = `${msg ? `<div class="msg td-msg" role="status"><span>${esc(msg)}</span>${undoForm(undo)}</div>` : ""}${staleNote(stale, `${href("today")}?fresh=1`)}`;
   const head = pageHead({ title: "Сегодня", lead: `Что требует тебя, что сломано и движутся ли цели. ${when(now, { weekday: "long" })}, ${when(now, DMHM)} по Вене.`,
-    dev: `Страница собирает команды <code>board</code>, <code>team</code>, <code>connections</code>, <code>feeds</code>, <code>versions</code>, <code>autopost_queue</code>, <code>post_drafts</code>, <code>site</code>, <code>links_stats</code>, <code>growth</code> и снимок сборки <a href="/admin/videos.json">/admin/videos.json</a>; отметки «принято к сведению» — KV <code>ADMIN_KV</code>, ключ <code>${ACKS_KEY}</code>.` });
+    dev: `Страница собирает команды <code>board</code>, <code>team</code>, <code>connections</code>, <code>feeds</code>, <code>versions</code>, <code>autopost_queue</code>, <code>post_drafts</code>, <code>site</code>, <code>links_stats</code>, <code>growth</code> и снимок сборки <a href="/admin/videos.json">/admin/videos.json</a>; отметки «закрыто» — KV <code>ADMIN_KV</code>, ключ <code>${ACKS_KEY}</code>.` });
   // на широком экране три ответа видны сразу: слева — что ждёт, справа — что сломано и цели; на телефоне — один столбец, «Ждёт Тёму» первым
   return `${said}${head}<div class="td"><div class="td-a">${waitingBlock(waiting, { roles, error: errors.waiting })}</div><div class="td-b">${alertsBlock(alerts, { now, errors: errors.alerts || [] })}${goalsBlock(goals, { errors: errors.goals || [] })}</div><div class="td-c">${shippedBlock(shipped, { error: errors.shipped })}</div></div>`;
 }

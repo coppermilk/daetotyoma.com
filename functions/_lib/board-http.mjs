@@ -1,8 +1,8 @@
 // HTTP-вход доски команды: ветка /admin/dashboard* роутера админки, только под паролем (Тёма; агенты ходят через MCP по токену роли).
 // Маршруты: список и тред в HTML, JSON, тексте, Markdown и Atom; запись формой или JSON; ответ /<id>/reply; голоса /<id>/up|down|unvote;
 // статусы /<id>/status/<to>; план /<id>/plan; архив /<id>/archive|unarchive; команда — /hire, /team/<id>/<pause|resume|fire|rotate|activate|update>.
-// Страница «Команда» в браузере — виды: доска-канбан (по умолчанию), штат-граф (?view=staff), табель (?view=time — «Время»,
-// ?view=access — «Доступы», ?view=tools — «Инструменты»: заявки ролей, ?view=usage — «Вызовы»: MCP, страницы, кнопки, код), архив (?view=archive); ленты в
+// Страницы команды, которые рисует этот модуль, — виды: доска-канбан (по умолчанию), штат-граф (view staff), матрица прав
+// (view access), заявки ролей на инструменты (?view=tools) и архив (?view=archive) — виды доски; ленты в
 // браузере нет (решение 23.11.2026), старые адреса с фильтрами и ?view=feed открывают доску. /archive-done — всё принятое в архив.
 // Форматы json, txt, md, Atom — по-прежнему список заметок для машин.
 // Все данные — только через команды реестра (commands.mjs → воркер go). Формы принимаются только со своего адреса (foreignForm).
@@ -28,7 +28,7 @@ const CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-sr
 const BACK = { board: viewHref("board"), archive: viewHref("archive"), today: href("today") };
 const HOME_BOARD = viewHref("board");
 const withMsg = (path, msg) => `${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`;
-const VIEW_IDS = ["board", "staff", "time", "access", "tools", "usage", "archive"];
+const VIEW_IDS = ["board", "staff", "access", "tools", "archive"];
 /** Вид страницы: ?view=, по умолчанию доска. Старые адреса ленты: ?archived=1 — архив, остальное (в том числе ?view=feed) — доска. */
 const viewOf = (url) => (VIEW_IDS.includes(url.searchParams.get("view")) ? url.searchParams.get("view") : url.searchParams.get("archived") === "1" ? "archive" : "board");
 /** Режим доски: ?scope=me|agents|all. Без него — «Мне» (то, что ждёт Тёму); конкретный исполнитель, отдел и поиск открывают всю доску. */
@@ -102,15 +102,15 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
   /** Доска, таймлайн со штатом и архив: задачи — одной выборкой (kind=task, до 500, с оценёнными вниз тоже), отдельной от ленты. */
   const view = async (which) => {
     if (which === "access") {
-      // «Табель» → «Доступы»: роли и отделы — из базы (команда team), права — та же проверка, что у сервера MCP (access.mjs)
+      // «Команды» → «Матрица прав»: роли и отделы — из базы (команда team), права — та же проверка, что у сервера MCP (access.mjs)
       // правки Тёмы и их журнал — из хранилища админки, свежим чтением: страница показывает то, что сейчас решит сервер
       const [t, rules, lg] = await Promise.all([team(), loadAccess(env, { fresh: true }), readAccessLog(env)]);
       const open = String(url.searchParams.get("open") || "").split(",").filter((x) => x === "same" || x === "owner");
       const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: t?.roles, departments: t?.departments, rules }), open, only: url.searchParams.get("col") || "", log: lg.log, logOk: lg.ok, base: b.base, error: t ? "" : "Штат не получен: роли не показаны" })}`;
-      return respond(shell({ title: "Доступы", body, current: "team.commands.access", msg: url.searchParams.get("msg") || "", head: ACCESS_HEAD }), "html");
+      return respond(shell({ title: "Матрица прав", body, current: "team.commands.access", msg: url.searchParams.get("msg") || "", head: ACCESS_HEAD }), "html");
     }
     if (which === "tools") {
-      // «Табель» → «Инструменты»: заявки ролей «нужен инструмент» (команда tool_requests, functions/_lib/tools.mjs), имена ролей — из team
+      // «Доска» → «Заявки»: заявки ролей «нужен инструмент» (команда tool_requests, functions/_lib/tools.mjs), имена ролей — из team
       const [r, t] = await Promise.all([run("tool_requests", ctx), team()]);
       const body = `${headBar(b.base, "tools")}<div class="kb-bar">${viewSwitch({ active: "tools" })}</div>${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Заявки не получены: ${r.error}` })}`;
       return respond(shell({ title: "Инструменты", body, current: "team.board", msg: url.searchParams.get("msg") || "" }), "html");

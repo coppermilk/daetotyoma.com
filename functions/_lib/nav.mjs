@@ -98,7 +98,7 @@ export const MOVED_PAGES = {
   "/team/activity": "team.spend#activity", "/team/limit": "team.spend#limit", "/team/access": "team.commands.access", "/team/rules": "team.docs.start",
   "/system/connections": "settings.connections", "/system/data": "settings.connections.sources", "/system/data/log": "settings.status#log",
   "/system/versions": "settings.status", "/system/site-pages": "settings.site-pages", "/system/commands": "team.commands",
-  "/system/usage": "settings.status#usage", "/system/tokens": "team.spend#tokens", "/system/docs": "team.docs",
+  "/system/usage": "settings.status?dev=1#usage", "/system/tokens": "team.spend#tokens", "/system/docs": "team.docs",
 };
 /** Прежние адреса с хвостом: [образец пути после /admin, id страницы, как собрать хвост]. Скетч, документ, команда, история проекта. */
 const MOVED_TAILS = [
@@ -147,6 +147,9 @@ export function moved(sub, params = new URLSearchParams()) {
     const tail = () => { const s = rest.toString(); return s ? `?${s}` : ""; };
     if (view === "staff" && /^[a-z][a-z0-9_-]{1,31}$/.test(rest.get("role") || "")) { const id = rest.get("role"); rest.delete("role"); return `${roleHref(id)}${tail()}`; }
     if (view === "archive" || view === "tools") { const q = new URLSearchParams({ view }); for (const [k, v] of rest) q.append(k, v); return `${href("team.board")}?${q}`; }
+    // прежние виды, ставшие блоками: открыть блок, а не свёрнутую страницу
+    if (view === "usage") { rest.set("calls", "1"); return `${href("team.commands")}${tail()}#calls`; }
+    if (view === "time") return `${href("team.spend")}${tail()}#activity`;
     return `${href(MOVED_VIEWS[view])}${tail()}`;
   }
   // задача в браузере: /admin/dashboard/task/N → под доску (тред заметки без номера задачи остаётся на /admin/dashboard/N)

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { surfaceOf, noteCommand, flushCommands, readCommands, COMMANDS_PREFIX, viennaDay } from '../functions/_lib/admin-usage.mjs';
 import { commandsUsage, commandsBlock } from '../functions/_lib/usage.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const req = (path, method = 'GET') => new Request(`https://daetotyoma.com${path}`, { method });
 const kvOf = () => { const store = new Map(); return { store, get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => { store.set(k, v); } }; };

@@ -5,7 +5,7 @@ import { esc, plain, when, page } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { SOCIAL_URL } from "../../shared/site.mjs";
 import { driveHtml } from "./publish.mjs";
-import { NETWORK, capabilities } from "../../shared/networks.mjs";
+import { NETWORK, PUBLISH_IDS, networkName, capabilities } from "../../shared/networks.mjs";
 import { pageHead, jsonLink, st, alertBox, block, mergedBody, staleNote } from "./components.mjs";
 
 const STATE = {
@@ -53,7 +53,8 @@ export function connectionsBody({ c, q = null, error = "", stale = [] }) {
   const head = !c ? alertBox("bad", "Состояние сетей не получено", esc(error || "нет ответа"), `<a class="btn ghost" href="${href("settings.connections")}?fresh=1">Повторить</a>`) : red ? alertBox("bad", `Сломано: ${red}`, "Ниже — что именно и где войти заново.") : alertBox("ok", "Все подключённые работают");
   const table = c ? `<div class="card scroll wide" tabindex="0"><table class="conn"><tr><th>Сеть</th><th class="m-hide">Вход</th><th class="m-hide">Синхронизация</th><th>Публикация</th><th class="m-hide">Последняя ошибка</th></tr>${c.rows.map((r) => row(r, { pub, conn })).join("")}</table></div>
 <form method="post" action="/admin/refresh" class="act"><input type="hidden" name="from" value="connections"><button name="platform" value="all">Обновить всё и пересобрать сайт</button><span class="muted">все сети по очереди, потом одна пересборка</span></form>` : "";
-  const pubNote = q?.publish ? `<p class="muted">Публикация роликов в сети ${q.publish.enabled ? "включена: ролик выходит в начале своего слота" : "выключена: ролики копятся в очереди; включается галочкой в настройках подхвата ниже"}.</p>` : "";
+  const unbuilt = q?.publish ? PUBLISH_IDS.filter((id) => !q.publish.networks.includes(id)).map(networkName) : [];
+  const pubNote = q?.publish ? `<p class="muted">Публикация роликов в сети ${q.publish.enabled ? "включена: ролик выходит в начале своего слота, проверка — раз в час; не вышло — повтор через час, до трёх попыток" : "выключена: ролики копятся в очереди; включается галочкой в настройках подхвата ниже"}. Подпись — как у ролика в очереди, видео — без изменений.${unbuilt.length ? ` Ещё не построено: ${esc(unbuilt.join(", "))} — ролик в эти сети сервис пропустит и скажет об этом в строке очереди.` : ""}</p>` : "";
   const drive = q ? block("drive", "Подхват с Диска", driveHtml({ q, conn }), { open: !q.drive?.folder_id || (q.drive?.last && !q.drive.last.ok) }) : { html: "", dev: "" };
   const more = `<p class="muted">Откуда берётся каждая цифра, расписание и фиды, которые сайт отдаёт наружу, — <a href="${href("settings.connections.sources")}">цепочки данных</a>; что происходило — <a href="${href("settings.status")}#log">журнал в «Состоянии»</a>.</p>`;
   return mergedBody({ title: "Подключения", lead, top: `${staleNote(stale, `${href("settings.connections")}?fresh=1`)}${head}${table}${pubNote}`, blocks: [drive, { html: more, dev: "" }], dev: `${jsonLink("connections")}, ${jsonLink("autopost_queue")}, ${jsonLink("feeds")}.` });

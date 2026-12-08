@@ -5,30 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 
-const PASSWORD = 'p'.repeat(24);
-const auth = { authorization: `Basic ${Buffer.from(`tema:${PASSWORD}`).toString('base64')}` };
-const NOTE = { id: 1255, board: 'admin', kind: 'task', status: 'open', parent_id: null, author: 'админ', role: 'admin', human: true, text: 'ЧТО: проверить маршрут', tags: [], created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z', ups: 0, downs: 0, score: 0, replies: 0, task_no: 390, assignee: 'admin', due: '2026-12-05', expect: 'маршрут открывается', level: 'week', returns: 0, archived: false, related: [] };
-
-/** Роутер админки с подставным воркером go: тред задачи и заметки находится, остальное — пустой ответ. */
-export async function withAdmin(fn, { kv = new Map() } = {}) {
-  const { onRequest } = await import('../functions/admin/[[path]].js');
-  const real = globalThis.fetch, calls = [];
-  globalThis.fetch = async (input, init = {}) => {
-    const u = new URL(typeof input === 'string' ? input : input.url);
-    calls.push({ method: init.method || 'GET', path: u.pathname, query: u.searchParams, body: typeof init.body === 'string' ? init.body : null });
-    if (/^\/api\/board\/(task\/390|1255)$/.test(u.pathname)) return Response.json({ note: NOTE, replies: [], refs: {} });
-    if (/^\/api\/board\/(task\/)?\d+$/.test(u.pathname)) return Response.json({ error: 'not found' }, { status: 404 });
-    if (u.pathname === '/api/versions' && (init.method === 'PUT' || init.method === 'POST')) return Response.json({ ok: true, id: 1 }, { status: 201 });
-    return Response.json({});
-  };
-  const env = {
-    DASHBOARD_PASSWORD: PASSWORD, VERSIONS_KEY: 'k'.repeat(32), GO_URL: 'https://go.test', SOCIAL_URL: 'https://social.test',
-    ADMIN_KV: { get: async (k, type) => (kv.has(k) ? (type === 'json' ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => { kv.set(k, v); } },
-    ASSETS: { fetch: async (req) => new Response(/\.json$/.test(new URL(req.url).pathname) ? '{}' : '// файл сборки', { status: 200, headers: { 'content-type': 'text/plain' } }) },
-  };
-  const hit = (path, init = {}) => onRequest({ request: new Request(`https://daetotyoma.com${path}`, { ...init, headers: { accept: 'text/html', 'sec-fetch-site': 'same-origin', ...auth, ...(init.headers || {}) } }), env });
-  try { return await fn({ hit, calls, env, kv }); } finally { globalThis.fetch = real; }
-}
+import { withAdmin, PASSWORD, auth, NOTE } from './setup/admin.mjs';
 
 test('не ломать: /admin/api/ — оглавление команд чтения, /admin/api/<команда> отвечает JSON без редиректа', async () => {
   await withAdmin(async ({ hit }) => {
@@ -113,9 +90,9 @@ const OLD = [
   ['/admin/dashboard?view=tools', '/admin/team/board/?view=tools'],
   ['/admin/dashboard?view=staff', '/admin/team/staff/'],
   ['/admin/dashboard?view=staff&role=strateg', '/admin/team/staff/strateg/'],
-  ['/admin/dashboard?view=time', '/admin/team/spend/'],
+  ['/admin/dashboard?view=time', '/admin/team/spend/#activity'],
   ['/admin/dashboard?view=access', '/admin/team/commands/access/'],
-  ['/admin/dashboard?view=usage', '/admin/team/commands/'],
+  ['/admin/dashboard?view=usage', '/admin/team/commands/?calls=1#calls'],
   ['/admin/dashboard?view=rules', '/admin/team/docs/start/'],
   ['/admin/rules/', '/admin/team/docs/start/'],
   ['/admin/feeds/', '/admin/settings/connections/sources/'],
@@ -145,7 +122,7 @@ const OLD = [
   ['/admin/system/site-pages/', '/admin/settings/site-pages/'],
   ['/admin/system/commands/', '/admin/team/commands/'],
   ['/admin/system/commands/overview/', '/admin/team/commands/overview/'],
-  ['/admin/system/usage/', '/admin/settings/status/#usage'],
+  ['/admin/system/usage/', '/admin/settings/status/?dev=1#usage'],
   ['/admin/system/tokens/', '/admin/team/spend/#tokens'],
   ['/admin/system/docs/', '/admin/team/docs/'],
   ['/admin/system/docs/admin/', '/admin/team/docs/admin/'],

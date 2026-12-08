@@ -4,7 +4,7 @@
 // Что нарисовано продуманным экраном, помечено ui.page у команды (ссылка туда); ui.caller — команду зовут только агенты или машины;
 // ui.danger — необратимое: подтверждение и причина. Тест tests/commands-ui.test.mjs держит паритет: новая команда без интерфейса
 // не проходит сборку.
-import { esc, page } from "./html.mjs";
+import { esc, page, when } from "./html.mjs";
 import { pageHead, alertBox, empty, st, jsonLink, block } from "./components.mjs";
 import { PAGES, SUBPAGE_NAMES, href } from "./nav.mjs";
 import { commandsUsage, mcpUsage, usageBody } from "./usage.mjs";
@@ -148,7 +148,7 @@ export function commandsList({ commands, q = "", usage = null, days = 30, danger
     return `<tr><td class="wrap"><a href="${esc(commandHref(c.name))}"><code>${esc(c.name)}</code></a><br><span class="muted">${esc(c.title)}</span></td><td>${st(SCOPE_WORDS[c.scope], SCOPE_TONE[c.scope])}${c.ui?.danger ? ` ${st("необратимое", "bad")}` : ""}${access ? `<div class="muted">${c.scope === "admin" && !access.get(c.name) ? "ролям закрыта" : `ролей: ${access.get(c.name) || 0} из ${total}`}</div>` : ""}</td><td class="m-hide">${where(c)}</td><td class="num m-hide" title="MCP · админка · JSON за ${days} дн.">${n}</td></tr>`;
   }).join("");
   const form = `<div class="card"><form method="get" class="row" style="grid-template-columns:1fr auto;align-items:end"><label>Фильтр: имя, название или описание команды<input name="q" value="${esc(q)}" placeholder="telegram" type="search"></label><button type="submit">Применить</button></form></div>`;
-  const journal = danger.length ? `<details class="card"><summary>Необратимые действия отсюда (${danger.length})</summary><ul class="us-list">${danger.slice(0, 10).map((d) => `<li><code>${esc(d.name)}</code> ${d.ok ? st("выполнено", "ok") : st("не вышло", "bad")} <small class="muted">${esc(String(d.at).slice(0, 16).replace("T", " "))} UTC · причина: ${esc(d.reason)}</small></li>`).join("")}</ul></details>` : "";
+  const journal = danger.length ? `<details class="card"><summary>Необратимые действия отсюда (${danger.length})</summary><ul class="us-list">${danger.slice(0, 10).map((d) => `<li><code>${esc(d.name)}</code> ${d.ok ? st("выполнено", "ok") : st("не вышло", "bad")} <small class="muted">${esc(when(d.at))} · причина: ${esc(d.reason)}</small></li>`).join("")}</ul></details>` : "";
   const body = `${pageHead({ title: "Команды", lead: `Все команды реестра, ${commands.length}: то же, что умеет агент через MCP, — формой. В строке — кому команда доступна; изменить права — в матрице.`, actions: `<a class="btn ghost" href="${ACCESS_HREF}">Матрица прав</a>`, dev: `Реестр — <code>functions/_lib/commands.mjs</code> (правило 11); поле <code>ui</code> команды: <code>page</code> — где нарисована, <code>caller</code> — только агенты или машины, <code>danger</code> — необратимое. Паритет держит <code>tests/commands-ui.test.mjs</code>. ${jsonLink("usage")}.` })}${form}${rows ? `<div class="card scroll wide" tabindex="0" role="region" aria-label="Список команд"><table><tr><th>Команда</th><th>Право</th><th class="m-hide">Где в админке</th><th class="m-hide">Вызовов: MCP · админка · JSON</th></tr>${rows}</table></div>` : empty("Ничего не нашли", "Попробуйте другое слово.", [LIST_HREF, "Все команды"])}${journal}`;
   return page("Команды", `${body}${callsHtml}`, { current: LIST_HREF });
 }
@@ -192,7 +192,7 @@ export async function commandsGet({ ctx, url, name }) {
     for (const r of roles) for (const c of visible(whoOfRole(r, rules))) access.set(c.name, (access.get(c.name) || 0) + 1);
     // вызовы MCP (бывшее «Использование»): свёрнутый блок под списком, период — тот же, что у счётчика в строках
     const us = url.searchParams.get("calls") === "1" ? await cached("usage", ctx, { days }, { ttl: 300 }) : null;
-    const callsBlock = block("calls", `Вызовы MCP за ${days} дн.`, us ? (us.ok ? usageBody({ d: us.data, roles: team.ok ? team.data.roles || [] : [], part: "mcp", nav: false }) : `<p class="msg">Вызовы не получены: ${esc(us.error)}</p>`) : `<p><a class="btn ghost" href="${LIST_HREF}?calls=1#calls">Показать вызовы</a> <span class="muted">какие инструменты вызывали роли и какие не вызывал никто</span></p>`, { open: !!us }).html;
+    const callsBlock = block("calls", `Вызовы MCP за ${days} дн.`, us ? (us.ok ? usageBody({ d: us.data, roles: team.ok ? team.data.roles || [] : [], part: "mcp" }) : `<p class="msg">Вызовы не получены: ${esc(us.error)}</p>`) : `<p><a class="btn ghost" href="${LIST_HREF}?calls=1#calls">Показать вызовы</a> <span class="muted">какие инструменты вызывали роли и какие не вызывал никто</span></p>`, { open: !!us }).html;
     return commandsList({ commands: COMMANDS, q: url.searchParams.get("q") || "", usage, days, danger, access, total: roles.length, calls: callsBlock });
   }
   const c = command(name);

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 import { PAGES, SUBPAGES, href } from '../functions/_lib/nav.mjs';
 import { fieldsOf, formable, parseInput, tableRows, formHtml } from '../functions/_lib/commands-page.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 // ui.page — id пункта меню или страницы внутри пункта: годится всё, что знает href(id), и ничего сверх карты разделов
 const ids = new Set([...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)]);
@@ -68,6 +68,8 @@ test('маршруты: список со всеми командами и по�
     for (const c of COMMANDS) assert.ok(html.includes(`/admin/team/commands/${c.name}/`), `в списке есть ${c.name}`);
     assert.match(html, /<title>Команды — админка daetotyoma\.com<\/title>/);
     assert.match(html, /<a href="\/admin\/team\/commands\/"[^>]*aria-current="page">Команды<\/a>/, 'пункт меню подсвечен');
+    assert.ok(html.includes('<label>Фильтр: имя, название или описание команды<input name="q" value="" placeholder="telegram" type="search"></label><button type="submit">Применить</button>') && !/<button[^>]*>Найти<\/button>/.test(html), 'местный поиск — «Фильтр» с кнопкой «Применить»');
+    assert.ok(html.includes('<a class="btn ghost" href="/admin/team/commands/access/">Матрица прав</a>') && !/>Доступы<\/a>/.test(html), 'права — по кнопке «Матрица прав», а не пунктом «Доступы»');
     const found = await (await hit('/admin/team/commands/?q=poll')).text();
     assert.ok(found.includes('/admin/team/commands/poll/') && !found.includes('/admin/team/commands/feeds/'));
     assert.equal((await hit('/admin/team/commands')).status, 200, 'и без завершающего «/»');

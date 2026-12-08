@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { publications, countByStatus, applyClosed, closeKey, closeSig, weekModel, weekHtml, listHtml, formHtml, queueView, parseVienna, viennaMs, nextSlot, todayAt, publishAt, ownCaptions, STATUSES, STATUS_ORDER, SLOTS, PUBLISHED_SHOWN } from '../functions/_lib/publish.mjs';
 import { ACKS_KEY, CLOSE_MS } from '../functions/_lib/acks.mjs';
 import { href } from '../functions/_lib/nav.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const NOW = Date.parse('2026-12-01T18:08:00Z'); // вторник, 19:08 по Вене
 const form = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
@@ -100,7 +100,7 @@ test('список и форма: действия по статусу, текс
   assert.equal(html.split('action="/admin/content/queue/close"').length - 1, errs.length, '«закрыть» — у каждой ошибки и только у ошибок');
   for (const r of errs) assert.ok(html.includes(`<form method="post" action="/admin/content/queue/close"><input type="hidden" name="key" value="${closeKey(r)}"><input type="hidden" name="sig" value="${closeSig(r)}"><button type="submit" class="light" title="Убрать ошибку из списка: вернётся сама, если причина изменится">закрыть</button></form>`), `закрыть: ${r.id}`);
   assert.ok(!listHtml(rows.filter((r) => r.status !== 'closed' && r.status !== 'error')).includes('/admin/content/queue/close'));
-  assert.ok(html.includes('<a href="/admin/settings/status/">Правки канала: пропущено — 1</a>'), 'строка правок канала ведёт в «Состояние»');
+  assert.ok(/<a href="\/admin\/settings\/status\/[^"]*">Правки канала: пропущено — 1<\/a>/.test(html), 'строка правок канала ведёт в «Состояние»');
   assert.ok(html.includes('Новый &lt;скетч&gt;') && !html.includes('<скетч>'));
   assert.ok(html.includes('подпись · своя для: YouTube'));
   const many = Array.from({ length: PUBLISHED_SHOWN + 3 }, (_, i) => ({ id: `p${i}`, channel: 'telegram', title: `пост ${i}`, networks: ['telegram'], at: '2026-11-30T10:00:00Z', status: 'published' }));
@@ -110,7 +110,7 @@ test('список и форма: действия по статусу, текс
   assert.ok(/name="networks" value="tiktok"> /.test(f) && /name="networks" value="instagram" disabled>/.test(f) && /name="networks" value="x" disabled>/.test(f), 'подключённые активны, остальные серые');
   assert.ok(f.includes('href="https://social.test/login/instagram">подключить</a>'));
   assert.ok(f.includes('name="caption_tiktok"') && f.includes('maxlength="2200"') && !f.includes('name="caption_instagram"'), 'своя подпись — только подключённым сетям, с пределом сети');
-  assert.ok(f.includes('value="slot" checked') && f.includes('чт 03.12.2026 17:00') && f.includes('завтра в 17:00') && f.includes('name="at_text"'));
+  assert.ok(f.includes('value="slot" checked') && f.includes('чт 03.12.2026, 17:00') && f.includes('завтра в 17:00') && f.includes('name="at_text"'));
   assert.ok(/name="trial" value="1" disabled>/.test(f), 'место под пробный режим: выключен');
   assert.ok(f.includes('data-guard'), 'уход с несохранённой формой спрашивает');
 });

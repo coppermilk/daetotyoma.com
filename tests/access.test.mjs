@@ -9,6 +9,7 @@ import { resolveRole, forgetRoles } from '../functions/_lib/mcp-tokens.mjs';
 import { COMMANDS } from '../functions/_lib/commands.mjs';
 import { headBar } from '../functions/_lib/kanban.mjs';
 import { header, sectionOf, href } from '../functions/_lib/html.mjs';
+import { viewHref } from '../functions/_lib/nav.mjs';
 import { boardAdmin } from '../functions/_lib/board-http.mjs';
 import { RIGHTS } from '../shared/org.mjs';
 
@@ -70,6 +71,7 @@ test('доступы: разметка — таблица в .scroll.wide, кл�
   const open = accessBody({ m, open: ['same'] });
   assert.ok(open.includes('<div class="scroll wide ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table" data-ac-grid>') && !open.includes('Показать матрицу'), 'раскрыли — матрица в .scroll.wide вместо тихого блока');
   assert.ok(open.includes('<th colspan="4">Сайт</th>') && open.includes('<th colspan="1">Штаб</th>') && open.includes('>виды ролей</th>'));
+  assert.ok(open.includes('<label class="fld ac-find"><span>Фильтр команд</span><input type="search" data-ac-find') && !/Поиск|Найти/.test(open), 'местный поиск по таблице называется «Фильтр»');
   assert.ok(!/<script|on[a-z]+=/i.test(open), 'и в матрице — без скриптов и обработчиков в атрибутах');
   const locked = accessBody({ m: { ...m, locked: true } });
   assert.ok(locked.includes('Правки прав не прочитаны') && locked.includes('<table class="ac-table" data-ac-grid>') && !locked.includes('Показать матрицу'), 'правки не прочитаны — матрица показана, тихого блока нет');
@@ -111,7 +113,8 @@ test('«Доступы» — матрица прав внутри «Команд
   assert.ok(/<a href="\/admin\/team\/commands\/" class="cur" aria-current="page">Команды<\/a>/.test(header('team.commands.access')) && /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/.test(header('team.spend')), 'страницы раздела — в шапке админки');
   assert.ok(!/>Доступы<\/a>|>Активность<\/a>|>Токены<\/a>/.test(header('team.commands.access')), 'отдельных пунктов «Доступы», «Активность», «Токены» в меню нет');
   for (const v of ['time', 'access', 'board']) assert.ok(!headBar('/admin/dashboard', v).includes('class="views'), `${v}: третьего уровня вкладок нет`);
-  assert.ok(headBar('/admin/dashboard', 'access').includes('<h1>Доступы</h1>') && headBar('/admin/dashboard', 'time').includes('<h1>Активность</h1>'));
+  assert.ok(headBar('/admin/dashboard', 'access').includes('<h1>Матрица прав</h1>'));
+  assert.deepEqual([viewHref('access', { col: 'r:dev' }), viewHref('time', { days: 7 })], ['/admin/team/commands/access/?col=r%3Adev', '/admin/team/spend/?days=7'], 'вид «Доступы» — страница внутри «Команд», «Активность» — блок «Расхода»');
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => {
     const p = new URL(String(u)).pathname;
@@ -126,13 +129,13 @@ test('«Доступы» — матрица прав внутри «Команд
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
-    assert.ok(html.includes('<title>Доступы — админка daetotyoma.com</title>'));
+    assert.ok(html.includes('<title>Матрица прав — админка daetotyoma.com</title>'));
     // правок нет — страница открывается тихим блоком: матрица по ссылке «Показать матрицу», журнал и скрипт на месте
     assert.ok(html.includes('<a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a>') && !html.includes('<table class="ac-table"') && !html.includes('action="/admin/dashboard/access/save"'));
     assert.ok(html.includes('<script src="/admin/access.js" defer></script>') && html.includes('Журнал правок'));
     const openUrl = new URL('https://daetotyoma.com/admin/team/commands/access/?open=same');
     const full = await (await boardAdmin(new Request(openUrl, { headers: { accept: 'text/html' } }), env, openUrl, '', { view: 'access' })).text();
-    assert.ok(full.includes('<title>Доступы — админка daetotyoma.com</title>'));
+    assert.ok(full.includes('<title>Матрица прав — админка daetotyoma.com</title>'));
     assert.ok(full.includes('<span class="ac-vn">Разработчик</span>') && full.includes(`может, из ${COMMANDS.length}`));
     assert.ok(full.includes('<script src="/admin/access.js" defer></script>') && full.includes('action="/admin/dashboard/access/save"') && full.includes('Журнал правок'));
     globalThis.fetch = async () => new Response('x', { status: 503 });

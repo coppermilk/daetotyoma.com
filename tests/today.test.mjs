@@ -7,7 +7,7 @@ import { publications, countByStatus, applyClosed, closeKey, closeSig } from '..
 import { STEP_LABELS } from '../functions/_lib/board.mjs';
 import { yearMedian } from '../shared/metrics.mjs';
 import { taskPage } from '../functions/_lib/nav.mjs';
-import { withAdmin } from './admin-routes.test.mjs';
+import { withAdmin } from './setup/admin.mjs';
 
 const NOW = Date.parse('2026-12-01T18:08:00Z');
 const ROLES = [

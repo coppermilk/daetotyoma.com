@@ -35,6 +35,7 @@ test('карточка роли: права у агента — на вклад�
   const html = roleBody({ t: { roles, departments: [], days: 30 }, roles, id: R.id, tab: 'rights', tasks: [], rights: { grants: [G], log: LOG }, now: NOW });
   assert.match(html, /<a href="\/admin\/team\/staff\/audience-head\/\?tab=org" class="cur" aria-current="page">Отдел и права<\/a>/, 'прежний адрес ?tab=rights открывает вкладку «Отдел и права»');
   assert.doesNotMatch(html, /tab=rights|>Права<\/a>/, 'отдельной вкладки «Права» нет');
+  assert.ok(html.includes('По командам — <a href="/admin/team/commands/access/">матрица прав</a>.') && !/Доступ(ы|ах)/.test(html), 'права по командам — ссылкой «матрица прав», а не «Доступы»');
   assert.match(html, /<h2>Выдано сейчас<\/h2>[^]*action="\/admin\/dashboard\/team\/audience-head\/grants\/revoke"[^]*<h2>Выдать<\/h2>[^]*action="\/admin\/dashboard\/team\/audience-head\/grants\/grant"/, 'выданное и форма выдачи — на этой вкладке');
   assert.equal(roleBody({ t: { roles, departments: [], days: 30 }, roles, id: R.id, tab: 'org', tasks: [], rights: { grants: [G], log: LOG }, now: NOW }), html, 'по новому адресу — та же вкладка');
   assert.match(html, /class="scroll"/);

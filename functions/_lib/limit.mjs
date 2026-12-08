@@ -1,4 +1,4 @@
-// «Команда» → «Стоп запусков» (/admin/team/spend/): процент лимита плана Claude и «отключить всех» — представление команды team_limit
+// «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit): процент лимита плана Claude и «отключить всех» — представление команды team_limit
 // реестра (commands.mjs, задача №345). Решает код воркера go (workers/go/src/limit.mjs); агентам страница и команда не видны.
 import { esc, page } from "./html.mjs";
 import { pageHead, alertBox } from "./components.mjs";

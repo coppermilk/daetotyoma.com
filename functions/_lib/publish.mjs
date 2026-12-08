@@ -6,10 +6,10 @@
 // post_approve (формы — таблица FORMS роутера). Ролики с Диска встают в очередь и сами: блок «Подхват с Диска» (driveHtml) — папка,
 // слоты и сети; правило слотов — shared/slots.mjs, расписание отдаёт воркер social (поле schedule очереди).
 // Публикация в сети (№427): включается галочкой в тех же настройках; у ролика — ссылки на вышедшие посты и причина по каждой
-// сети, где не вышло; блок «Публикация в сети» (publishHtml) — в какие сети сервис умеет и есть ли у входа право.
+// сети, где не вышло; в какие сети сервис умеет и есть ли у входа право публикации — столбец «Публикация» в «Подключениях».
 // Выбор файла — Google Picker с правом drive.file: его ведёт внешний скрипт public/admin/autopost.js (CSP: скрипты только файлами;
-// Google — только на этой странице). Время — всегда по Вене, ДД.ММ.ГГГГ ЧЧ:ММ; подпись — общая и своя для сети с её пределом.
-import { esc, plain, fmtN, when, shell, ARROW, TZ } from "./html.mjs";
+// Google — только на этой странице). Время — всегда по Вене, «ДД.ММ.ГГГГ, ЧЧ:ММ» (when из html.mjs); подпись — общая и своя для сети с её пределом.
+import { esc, plain, fmtN, when, whenDay, shell, ARROW, TZ } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, empty, st, tabs, staleNote } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
@@ -74,7 +74,7 @@ export const ownCaptions = (form) => Object.fromEntries(PUBLISH_IDS.map((id) => 
 
 // ---------- модель ----------
 const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
-const dmy = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
+const dmy = whenDay;
 const tm = (iso) => when(iso, { hour: "2-digit", minute: "2-digit" });
 /** Причина ошибки по-человечески: разметка вычищена, пусто — так и сказано. */
 const why = (text) => plain(text || "").trim() || "причина не названа";
@@ -119,7 +119,7 @@ export function publications({ autopost = null, drafts = null, autocomment = nul
   }
   // правки канала — пакетами по десяткам постов: в общем списке по строке на статус (сколько ждёт, пропущено, выполнено за две
   // недели), построчно — страница «Правки канала»
-  const editsHref = href("settings.status"), recent = (r) => !r.at || now - Date.parse(r.at) <= RECENT_MS;
+  const editsHref = `${href("settings.status")}?log=edits#log`, recent = (r) => !r.at || now - Date.parse(r.at) <= RECENT_MS;
   const waiting = tgedit?.feed?.packages || [], skipped = (tgedit?.skipped || []).filter(recent), applied = (tgedit?.archive || []).filter(recent);
   const lastAt = (list) => list.map((r) => r.at).filter(Boolean).sort().pop() || null;
   if (waiting.length) rows.push({ id: "edit:queued", channel: "edit", title: `Правки канала: ждут движка — ${waiting.length}`, networks: ["telegram"], at: null, status: "queued", note: waiting.slice(0, 5).map((p) => p.package || p.id).filter(Boolean).join(", "), page: editsHref });
@@ -164,7 +164,7 @@ function actionsHtml(r, { connections = {} } = {}) {
 }
 function rowHtml(r, opts) {
   const [label, tone] = STATUSES[r.status] || [r.status, "off"];
-  const time = r.at ? `<span class="mono">${dmy(r.at)} ${tm(r.at)}</span> <span class="muted">Вена</span>` : '<span class="muted">время не задано</span>';
+  const time = r.at ? `<span class="mono">${when(r.at)}</span> <span class="muted">Вена</span>` : '<span class="muted">время не задано</span>';
   const text = r.text ? `<details class="pb-text"><summary>текст поста</summary><p>${esc(r.text)}</p></details>` : r.caption ? `<details class="pb-text"><summary>подпись${r.own?.length ? ` · своя для: ${nets(r.own)}` : ""}</summary><p>${esc(r.caption)}</p></details>` : "";
   // ошибку можно закрыть: строка уйдёт из списка и счётчиков и вернётся сама, если причина изменится (acks.mjs)
   const close = r.status === "error" ? post("/admin/content/queue/close", `<input type="hidden" name="key" value="${esc(closeKey(r))}"><input type="hidden" name="sig" value="${esc(closeSig(r))}"><button type="submit" class="light" title="Убрать ошибку из списка: вернётся сама, если причина изменится">закрыть</button>`) : "";
@@ -207,7 +207,7 @@ export function driveHtml({ q, conn = {} }) {
     : "";
   // Нужен вход — большая кнопка в плашке; доступ есть — маленькая «Войти заново» рядом с «Проверить сейчас».
   const again = need && d.folder_id ? "" : `<a class="btn ghost" href="${esc(login)}">${need ? "Войти в Google для Диска" : "Войти заново"}</a>`;
-  const checked = last ? `Проверено <span class="mono">${dmy(last.at)} ${tm(last.at)}</span> — ${last.added?.length ? `в очередь: ${esc(last.added.join(", "))}` : "новых роликов нет"}.` : "Диск ещё не проверялся.";
+  const checked = last ? `Проверено <span class="mono">${when(last.at)}</span> — ${last.added?.length ? `в очередь: ${esc(last.added.join(", "))}` : "новых роликов нет"}.` : "Диск ещё не проверялся.";
   const day = (n) => `<label class="pb-net"><input type="checkbox" name="days" value="${n}"${slots.days.includes(n) ? " checked" : ""}> <span>${WD[n]}</span></label>`;
   const net = (n) => `<label class="pb-net"><input type="checkbox" name="networks" value="${esc(n.id)}"${(d.networks || []).includes(n.id) ? " checked" : ""}> <span>${esc(n.name)}</span></label>`;
   return `<section class="card pb-new" aria-label="Подхват с Диска">
@@ -222,26 +222,6 @@ export function driveHtml({ q, conn = {} }) {
 <label class="pb-net"><input type="checkbox" name="publish" value="1"${q.publishing ? " checked" : ""}> <span>Публиковать ролики очереди в сети по расписанию</span></label>
 <div class="savebar pb-save"><span class="what">Очередь пересчитается сразу.</span><button type="submit">Сохранить</button></div>
 </form></details></section>`;
-}
-
-/**
- * «Публикация в сети»: включена ли, в какие сети сервис умеет публиковать и есть ли у входа каждой право публикации. Нет права —
- * кнопка входа: YouTube — свой вход с правом загрузки, Instagram и Facebook — общий вход Meta, Threads — свой вход (в «Подключениях»
- * его строки нет: ленты у сети нет). Очередь не ответила — блока нет.
- */
-export function publishHtml({ q, conn = {} }) {
-  if (!q?.publish) return "";
-  const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
-  const login = { youtube: withParam(conn.youtube?.login_url, "upload=1"), instagram: conn.instagram?.login_url || "", facebook: conn.instagram?.login_url || "", threads: `${SOCIAL_URL}/login/threads`, pinterest: withParam(conn.pinterest?.login_url, "publish=1") };
-  const row = (id) => {
-    const has = q.publish.access?.[id];
-    const state = has === true ? st("доступ есть", "ok") : has === false ? st("нет права публикации", "warn") : st("доступ не проверен", "off");
-    return `<li class="pb-row"><div class="pb-main"><b>${esc(networkName(id))}</b></div><div class="pb-side">${state}${has !== true && login[id] ? `<div class="pb-act"><a class="btn ghost" href="${esc(login[id])}">Дать право публикации</a></div>` : ""}</div></li>`;
-  };
-  const rest = PUBLISH_IDS.filter((id) => !q.publish.networks.includes(id)).map(networkName);
-  return `<section class="card pb-new" id="publish" aria-labelledby="h-publish"><h2 class="first" id="h-publish">Публикация в сети</h2>
-<p class="muted">${q.publish.enabled ? "Включена: ролик выходит в начале своего слота, проверка — раз в час; не вышло — повтор через час, до трёх попыток." : "Выключена: ролики копятся в очереди и никуда не уходят. Включается галочкой в настройках подхвата с Диска."} Подпись — как у ролика в очереди, видео — без изменений.</p>
-<ul class="pb-list">${q.publish.networks.map(row).join("")}</ul>${rest.length ? `<p class="muted">Ещё не построено: ${esc(rest.join(", "))} — ролик в эти сети сервис пропустит и скажет об этом в строке очереди.</p>` : ""}</section>`;
 }
 
 export function weekHtml(w, base) {
@@ -277,8 +257,8 @@ export function formHtml({ q, conn = {}, now = Date.now() }) {
 <div class="pb-step"><span class="pb-n" aria-hidden="true">3</span><div><label class="fld"><span class="pb-l">Подпись — общая для всех сетей</span><textarea id="ap-cap" name="caption" rows="3" maxlength="5000" data-label="подпись"></textarea><small>В сеть уходит не длиннее её предела: Snapchat 250, X 280, Threads и Pinterest 500, Instagram и TikTok 2 200.</small></label>
 <details class="pb-own"><summary>Своя подпись для сети</summary>${own || '<p class="muted">Нет подключённых сетей.</p>'}</details></div></div>
 <div class="pb-step"><span class="pb-n" aria-hidden="true">4</span><fieldset class="pb-when"><legend class="pb-l">Когда <b>*</b> <small class="muted">время по Вене</small></legend>
-${slot ? `<input type="hidden" name="slot_iso" value="${esc(slot)}"><label><input type="radio" name="when" value="slot" checked> ближайший слот — <b class="mono">${WD[viennaDay(Date.parse(slot)).wd]} ${dmy(slot)} ${tm(slot)}</b></label>` : ""}
-<label><input type="radio" name="when" value="today"${slot ? "" : " checked"}> ${esc(today.label)} — <b class="mono">${dmy(today.iso)} ${tm(today.iso)}</b></label>
+${slot ? `<input type="hidden" name="slot_iso" value="${esc(slot)}"><label><input type="radio" name="when" value="slot" checked> ближайший слот — <b class="mono">${WD[viennaDay(Date.parse(slot)).wd]} ${when(slot)}</b></label>` : ""}
+<label><input type="radio" name="when" value="today"${slot ? "" : " checked"}> ${esc(today.label)} — <b class="mono">${when(today.iso)}</b></label>
 <label><input type="radio" name="when" value="custom"> своё время <input name="at_text" inputmode="numeric" autocomplete="off" pattern="\\d{1,2}\\.\\d{1,2}\\.\\d{4}[ ,]+\\d{1,2}[:.]\\d{2}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" aria-label="Своё время публикации по Вене, ДД.ММ.ГГГГ ЧЧ:ММ" data-label="время"></label></fieldset></div>
 <div class="pb-step"><span class="pb-n" aria-hidden="true">5</span><label class="pb-trial muted"><input type="checkbox" name="trial" value="1" disabled> Пробный режим: записать в журнал без отправки в сеть <small>— появится отдельной задачей, по умолчанию выключен</small></label></div>
 <div class="savebar pb-save"><span class="what" id="ap-err" role="status">Ролик, сети и время — обязательны.</span><button type="submit" id="ap-go"${disabled ? " disabled" : ""}>Поставить в очередь</button></div>

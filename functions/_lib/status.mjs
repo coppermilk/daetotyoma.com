@@ -76,7 +76,7 @@ export async function statusPage({ ctx, cached, url }) {
   const versions = block("versions", "Проекты и версии", versionsPage({ v: v.ok ? v.data : null, error: v.ok ? "" : v.error, wrap: bodyOf }), { note: v.ok ? `${fmtN(v.data.ok)} из ${fmtN(v.data.total)} в порядке` : "" });
   const log = block("log", "Журнал", logBlock({ rows, kind, days, shown, errors }) + (waiting ? `<p class="muted">Ждут движка правок: ${fmtN(waiting)} пакетов.</p>` : ""));
   const usage = withDev
-    ? `<div id="usage">${us?.ok ? usageBody({ d: us.data, part: "dev", nav: false }) : `<p class="msg">Счётчики не получены: ${esc(us?.error || "нет ответа")}</p>`}</div>`
+    ? `<div id="usage">${us?.ok ? usageBody({ d: us.data, part: "dev" }) : `<p class="msg">Счётчики не получены: ${esc(us?.error || "нет ответа")}</p>`}</div>`
     : `<p id="usage"><a href="${href("settings.status")}?dev=1#usage">Показать счётчики админки и кода</a> — что открывают в админке, страницы и кнопки сайта без нажатий, функции без вызовов (30 дней).</p>`;
   const merged = mergedBody({
     title: "Состояние",

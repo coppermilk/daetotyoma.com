@@ -1,5 +1,5 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { HEAD_ASSETS, header, bottomNav, when } from '../../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
 import { fmtStat, formatViews } from '../../../../lib/format';
 import { PLATFORM_ORDER } from '../../../../lib/admin';
 import { platformLegend } from '../../../../lib/admin-charts';
@@ -16,7 +16,7 @@ import VideoRows from '../../../../components/admin/VideoRows.astro';
  */
 const { builtAt, rows, truth, pin, yearMedian, yearCount } = await videoData();
 const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
-const when = (ms: number) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' }).format(new Date(ms));
+
 const plural = (k: number, one: string, few: string, many: string) => {
   const m10 = k % 10, m100 = k % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;

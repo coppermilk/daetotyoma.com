@@ -11,7 +11,7 @@ import { COMMANDS, command } from '../functions/_lib/commands.mjs';
 import { roleBody, cronWords, nextRuns, parseCron, saveRoleTab } from '../functions/_lib/role.mjs';
 /** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
 const rolePanel = (o) => roleBody({ tab: 'all', tasks: [], ...o });
-/** Вкладка «Запуск и доступ» одной роли: row — строка wakeRows (null — состояние не получено). */
+/** Вкладка «Запуск» (бывш. «Запуск и доступ») одной роли: row — строка wakeRows (null — состояние не получено). */
 const wakeBlock = ({ row = null, id, dry = false, routine = null }) => {
   const me = { id, name: row?.name || id, kind: 'worker', mode: 'agent', state: row?.state || 'active', has_token: true, reports_to: 'admin', routine: routine ?? row?.routine_card ?? null };
   const roles = [{ id: 'admin', name: 'админ', kind: 'owner', state: 'active' }, me];
@@ -53,7 +53,7 @@ test('wakeRows: что говорят признаки и что делать д
   const planned = one(role('analyst', { state: 'planned', has_token: false }), wake());
   assert.equal(planned.hired, false); assert.match(planned.next, /Не нанята/);
   assert.match(one(role('analyst', { state: 'paused' }), wake()).next, /пауз/);
-  assert.match(one(role('analyst', { has_token: false }), wake()).next, /токена для сайта/);
+  assert.match(one(role('analyst', { has_token: false }), wake()).next, /ключа для сайта/);
   const noToken = one(role('designer'), wake());
   assert.equal(noToken.lamps.token, 'none'); assert.match(noToken.next, /WAKE_TOKENS/); assert.match(noToken.next, /"designer"/);
   const odd = one(role('analyst'), wake({ tokens: { analyst: { shape: 'odd' } } }));
@@ -102,20 +102,28 @@ test('блок «Подключение»: ссылка на рутину нар
   assert.ok(!wakeBlock({ row: null, id: 'custom-role' }).includes('routines/'), 'роли вне реестра ссылки нет');
 });
 
-test('карточка роли: подключение внутри неё (ссылка, лампочки, проверка пуска); у роли в плане и человека блока нет; окно выдачи токена ведёт на рутину', () => {
+test('карточка роли: подключение внутри неё — блок «Запуск» (ссылка, лампочки, проверка пуска); у роли в плане и человека блока нет; окно выдачи ключа ведёт на рутину', () => {
   const roles = [role('admin', { kind: 'owner', mode: 'human', has_token: false }), role('analyst', { reports_to: 'admin', name: 'Ана<b>' }), role('designer', { state: 'planned', has_token: false, reports_to: 'admin' }), role('mail', { kind: 'human', mode: 'human', has_token: false, reports_to: 'admin' })];
   const t = { roles, departments: [], days: 30 };
   const row = one(roles[1], wake());
   const card = rolePanel({ t, roles, base: '/admin/dashboard', id: 'analyst', wake: { row, dry: false } });
-  assert.ok(card.includes('>Подключение</h2>') && card.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`));
+  assert.ok(card.includes('<h2 class="rp-tabname">Запуск</h2><section><h2 class="first">Запуск</h2>') && card.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`));
+  assert.ok(!card.includes('Запуск и доступ') && !card.includes('>Подключение</h2>'), 'вкладка и блок называются «Запуск»');
+  assert.ok(card.includes('<h2>Ключ роли</h2>') && !/токен роли/i.test(card), 'вход роли на сайт — «ключ роли», а не «токен роли»');
+  const launch = roleBody({ t, roles, base: '/admin/dashboard', id: 'analyst', wake: { row, dry: false }, tab: 'launch', tasks: [] });
+  assert.ok(launch.includes('<a href="/admin/team/staff/analyst/?tab=launch" class="cur" aria-current="page">Запуск</a>'), 'вкладка в адресе — ?tab=launch');
   assert.ok(card.includes('class="rp-check"') && card.includes('/admin/dashboard/wake/analyst/test'));
   assert.ok(!card.includes('view=wake'), 'отдельной страницы подключения нет');
   for (const label of ['Адрес рутины задан', 'Токен запуска на месте', 'Пуск проходит', 'Роль входит на сайт']) assert.ok(card.includes(label), `чек-лист: ${label}`);
   assert.match(rolePanel({ t, roles, base: '/admin/dashboard', id: 'analyst' }), /Состояние подключения не получено/, 'без состояния — ссылка и пометка, карточка не падает');
-  assert.ok(!rolePanel({ t, roles, base: '/admin/dashboard', id: 'designer' }).includes('Подключение'), 'в плане — подключать рано');
-  assert.ok(!rolePanel({ t, roles, base: '/admin/dashboard', id: 'mail' }).includes('Подключение'), 'у человека рутины нет');
+  for (const [id, why] of [['designer', 'в плане — подключать рано'], ['mail', 'у человека рутины нет']]) {
+    const other = rolePanel({ t, roles, base: '/admin/dashboard', id });
+    assert.ok(!other.includes('>Запуск</h2>') && !other.includes('>Подключение</h2>') && !other.includes('class="rp-check"') && !other.includes('routines/') && !other.includes('>Запуск</a>'), why);
+  }
   const page = tokenHtml({ role: { id: 'analyst', name: 'Аналитик', kind: 'worker' }, token: 'dt_x', base: '/admin/dashboard' });
   assert.ok(page.includes(`https://claude.ai/code/routines/${ROUTINES.analyst}`) && page.includes('site:analyst'));
+  assert.ok(page.includes('<h1>Роль «Аналитик»: ключ</h1>') && page.includes('<b>Ключ показывается один раз</b>') && page.includes('«новый ключ» в карточке роли'), 'в окне — «ключ», а не «токен»');
+  assert.ok(page.includes('Кто ты, сайт знает по токену окружения'), 'текст инструкции агента не переименован: в нём по-прежнему «токен»');
   assert.ok(!tokenHtml({ role: { id: 'custom-role', name: 'Новая', kind: 'worker' }, token: 'dt_x' }).includes('routines/'), 'у роли вне реестра — прежний текст');
   assert.ok(!PAGES.some((p) => /подключение|будильник/i.test(p.name) && p.section === 'team'), 'подключение роли — не страница меню, а блок её карточки');
 });
