@@ -8,11 +8,11 @@
 //   <a href="…">подпись</a> — скрытая ссылка, в канале она подчёркнута.
 // Остальной текст — как есть, только & < > записаны как &amp; &lt; &gt;.
 
-import { GO_URL } from "./site.mjs";
+import { SHORT_URL } from "./site.mjs";
 import { renderAuthorLine } from "./tgtext.mjs";
 
 // короткая ссылка «для брендов» под каждым постом, с меткой размещения tg-post
-const COLLABS = `${GO_URL}/tg-collabs?s=tg-post`;
+const COLLABS = `${SHORT_URL}/tg-collabs?s=tg-post`;
 
 /** Оформление поста: author — начало первой строки; announce — фразы от первого лица; love, lead, arrow — премиум-эмодзи строк;
  *  platform — эмодзи сети в сетке; rows — раскладка сетки; view_label и separator — подпись и разделитель ячеек; footer — строка под сеткой. */

@@ -4,6 +4,7 @@
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
 import { pageHead, jsonLink, blockError } from "./components.mjs";
+import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 
 const PAGE = 100; // ссылок на странице списка
@@ -37,7 +38,7 @@ export function linksList({ rows, stats, days = 30, q, pageNo = 1, host, msg, er
   const list = rows || [];
   const shown = q ? list.filter((r) => linkMatches(r, q)) : list;
   const auto = list.filter((r) => r.source).length;
-  const dom = host.replace(/^go\./, ""); // домен ссылок: go.daetotyoma.com → daetotyoma.com
+  const dom = LINK_DOMAIN;
   // Постранично по PAGE: списку в полтысячи строк на телефоне не место на одной странице
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pg = Math.min(Math.max(1, Math.floor(+pageNo) || 1), pages);

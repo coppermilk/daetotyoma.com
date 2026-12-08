@@ -20,7 +20,7 @@ import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage } from "./admin-usage.mjs";
 import { titleWordsIn } from "../../shared/tgtext.mjs";
-import { LINK_DOMAIN } from "../../shared/site.mjs";
+import { LINK_DOMAIN, SHORT_URL } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
 import { agentForRole, modelAllowed } from "../../shared/agent-registry.mjs";
 import { COMPETITORS_URI, COMPETITORS_NOTE, competitorsMarkdown } from "./competitors.mjs";
@@ -60,7 +60,7 @@ export function context(env, request, extra = {}) {
   const go = goUrl(env), social = socialUrl(env), origin = new URL(request.url).origin;
   const h = request.headers;
   return {
-    env, go, social, host: go.replace(/^https?:\/\//, ""),
+    env, go, social, host: SHORT_URL.replace(/^https?:\/\//, ""), // показываем telegram.<домен>, не служебный go.
     // Кто вызывает (admin — пароль админки, public — открытая доска, key — ключ доски команды, mcp — токен MCP) и клиент за
     // ним: IP и User-Agent человека уходят воркеру заголовками, чтобы код голосующего на доске считался по ним, а не по Pages
     actor: extra.actor || "admin", agent: extra.agent || null,

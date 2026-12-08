@@ -18,7 +18,7 @@
 // Кнопкой «Завести ссылки на все видео» (и POST /api/sync) можно завести ссылки на все ролики из фидов social.daetotyoma.com.
 
 import { syncTraffic, readTraffic } from "./traffic.mjs";
-import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, PROFILES, PASS_HOSTS } from "../../../shared/site.mjs";
+import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, SHORT_URL, PROFILES, PASS_HOSTS, isGoAddress } from "../../../shared/site.mjs";
 import { networkName } from "../../../shared/networks.mjs";
 import { NAME_RE } from "../../../shared/linknames.mjs";
 import { NETWORKS } from "../../../shared/metrics.mjs";
@@ -74,13 +74,13 @@ export const ROOT_RESERVED = new Set(["admin", "api", "mcp", "dashboard", "board
 const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !PASS_HOSTS.has(w) && !ROOT_RESERVED.has(w);
 const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(slug)) || Boolean(source && source.startsWith("url:")));
 /** name — читаемое имя ролика (shared/linknames.mjs): tiktok.daetotyoma.com/chernyy-pidzhak вместо хешевого кода. */
-export const publicUrl = (env, slug, origin, source = null, name = null) => {
+export const publicUrl = (env, slug, source = null, name = null) => {
   const v = slug.match(/^([a-z]+)\/([a-z0-9]+)$/);
   if (v) return `https://${v[1]}.${LINK_DOMAIN}/${name || v[2]}`;
   if (isRootName(env, slug, source)) return `https://${slug}.${LINK_DOMAIN}/`; // профиль или своя страница: слово и есть адрес
   const f = source && source.startsWith("url:") ? slug.match(FOREIGN_RE) : null;
   if (f && WORD_RE.test(f[1])) return `https://${f[1]}.${LINK_DOMAIN}/${f[2]}`;
-  return `${origin}/${slug}`;
+  return `${SHORT_URL}/${slug}`; // имя без сети и поддомена: telegram.<домен>/<имя>, хост go. наружу не выдаём
 };
 // сети роликов (shared/metrics.mjs, kind video): поддомен перед читаемым именем ролика
 const VIDEO_NETS = new Set(Object.entries(NETWORKS).filter(([, n]) => n.kind === "video").map(([id]) => id));
@@ -336,6 +336,7 @@ async function createLink(env, input) {
   try {
     const raw = String(input.url || "").trim();
     if (!/^https?:\/\//i.test(raw)) throw new Error("protocol");
+    if (isGoAddress(raw)) return { error: "Адрес на служебном хосте go. не заводим: короткая ссылка не начинается с go. — возьмите адрес сети (telegram., tiktok., youtube.…) или имя через telegram.daetotyoma.com/<имя>" };
     t = parseTarget(await expandShort(raw));
   } catch {
     return { error: "Нужен адрес вида https://…" };
@@ -732,10 +733,10 @@ async function api(request, env, url, ctx = null) {
   // ролики (читаемым именем, если оно есть), чужие адреса и имена-слова — на поддомене, остальные свои имена — go.daetotyoma.com/<имя>
   let names = null; // выданные имена роликов: читаются один раз на запрос
   const short = async (s, source = null) => {
-    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, url.origin, source);
+    if (!source || !VIDEO_SLUG_RE.test(s)) return publicUrl(env, s, source);
     names ??= await namesNow(env);
     if (!names.has(source) && request.method === "POST") names = await namesNow(env, true); // новый ролик из create_link: имя сразу
-    return publicUrl(env, s, url.origin, source, names.get(source) || null);
+    return publicUrl(env, s, source, names.get(source) || null);
   };
   if (parts[1] === "sync" && parts.length === 2) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
