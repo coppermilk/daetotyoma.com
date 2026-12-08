@@ -25,9 +25,9 @@ test('паритет: у каждой из команд реестра есть 
   }
 });
 
-test('паритет: 11 команд без страницы выполняются формой из схемы (5 записи и 6 чтения), остальное — со страницы или только агенты/машины', () => {
+test('паритет: 10 команд без страницы выполняются формой из схемы (4 записи и 6 чтения; карточку конкурента пишет форма на «Конкурентах»), остальное — со страницы или только агенты/машины', () => {
   const bare = COMMANDS.filter((c) => !c.ui?.page && !c.ui?.caller).map((c) => c.name).sort();
-  assert.deepEqual(bare, ['clicks', 'competitor_set', 'inbox', 'instagram_account', 'links_backup', 'poll', 'post_archive', 'post_text', 'telegram', 'tgedit_edit', 'youtube_analytics']);
+  assert.deepEqual(bare, ['clicks', 'inbox', 'instagram_account', 'links_backup', 'poll', 'post_archive', 'post_text', 'telegram', 'tgedit_edit', 'youtube_analytics']);
   assert.deepEqual(COMMANDS.filter((c) => c.ui?.caller).map((c) => `${c.name}:${c.ui.caller}`).sort(), ['ask:agent', 'inbox_report:machine', 'memo:agent', 'start:agent', 'tokens_report:machine', 'version_report:machine']);
   assert.deepEqual(COMMANDS.filter((c) => c.ui?.danger).map((c) => c.name).sort(), ['delete_link', 'oauth_revoke', 'team_dept', 'team_state', 'wake_test']);
 });
@@ -107,5 +107,13 @@ test('необратимое: сначала вопрос словами ком�
     const log = JSON.parse(kv.get('commands:danger'));
     assert.equal(log[0].name, 'delete_link'); assert.equal(log[0].reason, 'дубль ссылки');
     assert.match(await (await hit('/admin/system/commands/')).text(), /дубль ссылки/, 'журнал виден на списке');
+  });
+});
+
+test('«Конкуренты»: под карточками форма из схемы competitor_set, отправка — на страницу команд', async () => {
+  await withAdmin(async ({ hit }) => {
+    const html = await (await hit('/admin/analytics/competitors/')).text();
+    assert.match(html, /<form method="post" action="\/admin\/system\/commands\/competitor_set\/"/);
+    assert.match(html, /name="strengths"/); assert.match(html, /Сохранить карточку/);
   });
 });

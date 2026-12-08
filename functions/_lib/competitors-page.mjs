@@ -1,7 +1,10 @@
 // «Аналитика» → «Конкуренты» (/admin/analytics/competitors/): карточки конкурентов — представление команды competitors реестра
-// (commands.mjs, задача №437). Только чтение: пишут карточки командой competitor_set. Текст карточек — чужой, везде через esc().
+// (commands.mjs, задача №437). Карточки пишет команда competitor_set; форма под списком (08.12.2026) строится из её схемы (commands-page.mjs) и
+// отправляется на «Система → Команды». Текст карточек — чужой, везде через esc().
 import { esc, page } from "./html.mjs";
 import { pageHead, jsonLink, empty, blockError, devNote } from "./components.mjs";
+import { command } from "./commands.mjs";
+import { formHtml } from "./commands-page.mjs";
 
 const current = "/admin/analytics/competitors/";
 const dateOf = (iso) => String(iso || "").slice(0, 10);
@@ -27,5 +30,6 @@ export function competitorsPage({ d, msg, error = "" }) {
   const body = d.cards.length
     ? d.cards.map(card).join("")
     : empty("Карточек пока нет", "Их вписывает руководитель командой competitor_set.");
-  return page("Конкуренты", `${head}${body}`, { current, msg });
+  const add = `<details class="card"><summary>Добавить или дополнить карточку</summary><p class="muted">Пустые поля остаются как были; новую карточку заводит название, существующую — её id (он в адресе карточки после #). «Чем силён» — по одному пункту в строке, не больше трёх; пустой список очищает.</p>${formHtml(command("competitor_set"), { label: "Сохранить карточку" })}</details>`;
+  return page("Конкуренты", `${head}${body}${add}`, { current, msg });
 }
