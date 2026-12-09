@@ -4,7 +4,7 @@ import PageIntro from '../components/PageIntro.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import { film } from '../lib/data';
+import { film, BRIEF_HREF } from '../lib/data';
 // Раскладка как у magicbymikaila.com/behind-the-scenes: крупные кадры в две колонки со сдвигом (у неё так стоят плееры),
 // под ними крупная подпись между двойными линиями. Мелкая сетка 3×256px «выглядела дёшево» (Тёма, 23.11.2026).
 const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
@@ -12,13 +12,16 @@ const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
 ---
 <BaseLayout
   title="За кадром"
-  description="Как один человек пишет сценарий, ставит свет, переодевается из Снейпа в Миранду и склеивает всё это в минуту смеха — и как выглядит настоящая съёмочная площадка."
+  description="Как выглядит настоящая съёмочная площадка: короткометражка «Yeah, It’s Inosuke» — команда, кинокамера и венский туман; в главной роли Тёма."
 >
   <PageIntro title="За кадром" note="тут всё, что обычно остаётся за кадром">
-    Как один человек пишет сценарий, ставит свет, переодевается из Снейпа в Миранду и склеивает всё это в минуту смеха. И как выглядит настоящая съёмочная площадка — с командой, кинокамерой и венским туманом.
+    Как выглядит настоящая съёмочная площадка — с командой, кинокамерой и венским туманом.
   </PageIntro>
 
   <section class="block">
+    <Caption size="lg" width={900} title="Съёмки «Yeah, It’s Inosuke» — короткий метр">
+      Настоящая площадка, настоящая команда — и я в главной роли!
+    </Caption>
     <div class="showcase">
       <div class="col">
         <PhotoSlot zoom="backstage" ratio="4/3" src="assets/photos/bs-film-miranda.jpg" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" sizes={SIZES} loading="eager" immich={3} />
@@ -29,18 +32,17 @@ const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
       </div>
       <PhotoSlot zoom="backstage" class="wide" ratio="16/9" src="assets/photos/ac-team.jpg" position="50% 42%" alt="Тёма и команда на съёмках" label="Тёма и команда" sizes="(max-width: 1248px) 100vw, 1200px" immich={5} />
     </div>
-    <Caption size="lg" width={900} title={`Съёмки «Yeah, It’s Inosuke» — короткий метр, ${film.year}`}>
-      Настоящая площадка, настоящая команда — и я в главной роли! Режиссёр {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Снимали в Вене в ноябре 2025-го: Миранда шла сквозь туман в Донау-Сити, Снейп — под аркадами Ратуши, а Иноскэ между дублями кутался в синий халат.
-    </Caption>
+    <p class="credits">Режиссёр {film.director} (Filmakademie Wien), оператор {film.cinematography}, звук {film.sound}. Снимали в Вене в ноябре 2025-го: Миранда шла сквозь туман в Донау-Сити, Снейп — под аркадами Ратуши, а Иноскэ между дублями кутался в синий халат.</p>
   </section>
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text">
     Для сотрудничества и предложений.
   </Cta>
 </BaseLayout>
 
 <style>
   .block { display: flex; flex-direction: column; gap: 56px; margin: 32px 0 80px; }
+  .credits { max-width: 900px; margin: 0 auto; text-align: center; font-size: 20px; line-height: 1.6; color: var(--body); }
   .showcase { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
   .col { display: grid; gap: 32px; min-width: 0; }
   .col.drop { margin-top: 88px; }
@@ -50,5 +52,6 @@ const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
     .showcase { grid-template-columns: minmax(0, 1fr); gap: 16px; }
     .col { gap: 16px; }
     .col.drop { margin-top: 0; }
+    .credits { font-size: 17px; }
   }
 </style>

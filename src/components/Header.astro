@@ -1,10 +1,10 @@
 ---
 import Logo from './Logo.astro';
-import { navRows, isCurrent, hideable } from '../lib/nav';
+import { menu, inSection, hideable, LANGS } from '../lib/nav';
 /**
- * Шапка как у magicbymikaila.com: маленький логотип слева, меню в два ряда справа,
- * вся группа по центру. На телефоне (≤600) — одна строка: логотип и кнопка меню, пункты раскрываются списком под ней
- * (задача №362: меню в четыре строки съедало ~250 px первого экрана).
+ * Шапка: маленький логотип слева, справа пять пунктов меню и переключатель RU · EN · DE (аудит 09.12.2026: было десять пунктов в два ряда).
+ * Пункт подсвечен на любой странице своего раздела; страницы внутри раздела («Актёр» → Премьеры, Ивенты) — вкладками над заголовком
+ * (SectionTabs). На телефоне (≤600) — одна строка: логотип и кнопка меню, пункты и язык раскрываются списком под ней (задача №362).
  * Сворачивает меню только `@media (scripting: enabled)`: без скрипта (или в браузере, который не знает этого условия)
  * кнопка не видна, а пункты видны как раньше — меню доступно всегда, и при загрузке ничего не прыгает.
  */
@@ -15,15 +15,18 @@ const path = Astro.url.pathname;
   <button type="button" class="burger" aria-expanded="false" aria-controls="site-nav" aria-label="Меню">
     <span class="bar" aria-hidden="true"></span>
   </button>
-  <nav id="site-nav" aria-label="Разделы сайта" class="nav">
-    {navRows.map((row) => (
-      <div class="row">
-        {row.map((item) => (
-          <a href={item.href} class="navlink" data-page={hideable(item.href) ? item.href : undefined} aria-current={isCurrent(path, item.href) ? 'page' : undefined}>{item.label}</a>
-        ))}
-      </div>
-    ))}
-  </nav>
+  <div id="site-nav" class="nav">
+    <nav aria-label="Разделы сайта" class="row">
+      {menu.map((item) => (
+        <a href={item.href} class="navlink" data-page={hideable(item.href) ? item.href : undefined} aria-current={inSection(path, item) ? 'page' : undefined}>{item.label}</a>
+      ))}
+    </nav>
+    <div class="lang" role="group" aria-label="Язык страницы: русский, English, Deutsch">
+      {LANGS.map((l) => (
+        <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.code === 'ru' ? 'true' : undefined}>{l.label}</a>
+      ))}
+    </div>
+  </div>
 </header>
 
 <script>
@@ -48,8 +51,20 @@ const path = Astro.url.pathname;
     gap: 56px;
     padding: 40px 24px 16px;
   }
-  .nav { display: flex; flex-direction: column; padding-bottom: 2px; }
+  .nav { display: flex; align-items: center; gap: 36px; padding-bottom: 2px; }
   .row { display: flex; flex-wrap: wrap; column-gap: 28px; }
+  .lang { display: flex; gap: 2px; padding-left: 28px; border-left: 2px solid var(--slot); }
+  .lang a {
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 5px 6px;
+  }
+  .lang a:hover, .lang a:focus-visible { color: var(--red); }
+  .lang a[aria-current='true'] { color: var(--ink); }
   .navlink {
     font-family: var(--font-text);
     font-weight: 700;
@@ -67,11 +82,19 @@ const path = Astro.url.pathname;
   }
   .burger { display: none; }
 
+  @media (max-width: 900px) {
+    .header { gap: 32px; }
+    .nav { gap: 20px; }
+    .row { column-gap: 20px; }
+    .lang { padding-left: 16px; }
+  }
   @media (max-width: 760px) {
     .header { flex-direction: column; align-items: center; gap: 14px; padding: 28px 16px 12px; }
-    .nav { align-items: center; }
+    .nav { flex-direction: column; gap: 6px; }
     .row { justify-content: center; column-gap: 18px; }
     .navlink { font-size: 14px; }
+    .lang { padding-left: 0; border-left: 0; }
+    .lang a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; }
   }
 
   @media (max-width: 600px) and (scripting: enabled) {
@@ -112,9 +135,10 @@ const path = Astro.url.pathname;
     .burger[aria-expanded='true'] .bar::before { transform: translateY(7px) rotate(45deg); }
     .burger[aria-expanded='true'] .bar::after { transform: translateY(-7px) rotate(-45deg); }
 
-    .nav { display: none; flex-basis: 100%; align-items: stretch; padding: 8px 0 4px; }
+    .nav { display: none; flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 0; padding: 8px 0 4px; }
     .burger[aria-expanded='true'] + .nav { display: flex; }
     .row { flex-direction: column; }
+    .lang { padding-top: 6px; }
     .navlink {
       display: flex;
       align-items: center;

@@ -11,7 +11,7 @@ export const BRIEF_MAX_BODY = 8192;
 export const BRIEF_PER_MINUTE = 5;
 export const BRIEF_PER_DAY = 40;
 /** Тип предложения → подпись в задаче (то же, что варианты в форме на /contact/). */
-export const BRIEF_KINDS = { sketch: "реклама или интеграция в скетче", recap: "пересказ фильма или сериала к премьере", event: "событие, показ, фестиваль", casting: "кастинг, роль", pr: "пресса, интервью", other: "другое" };
+export const BRIEF_KINDS = { sketch: "реклама или интеграция в скетче", recap: "пересказ фильма или сериала к премьере", event: "ивент, показ, фестиваль", casting: "кастинг, роль", pr: "пресса, интервью", other: "другое" };
 const FIELDS = [["name", "Имя", 120], ["company", "Компания или проект", 160], ["contact", "Как связаться", 200], ["budget", "Бюджет или условия", 200], ["timing", "Когда нужно", 160], ["source", "Откуда узнали о Тёме", 200]];
 
 const json = (body, status, headers) => new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json; charset=utf-8" } });

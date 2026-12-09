@@ -36,8 +36,8 @@ test('portrait-round.webp: квадрат с прозрачными углами
   assert.equal(alpha(info.width >> 1, info.height >> 1), 255);
 });
 
-test('аватар на главной и на странице ссылок — круглый файл с увеличением', () => {
-  for (const page of ['src/pages/index.astro', 'src/pages/links.astro']) {
+test('аватар на «Обо мне» (раньше на главной) и на странице ссылок — круглый файл с увеличением', () => {
+  for (const page of ['src/pages/about.astro', 'src/pages/links.astro']) {
     const src = fs.readFileSync(page, 'utf8');
     assert.match(src, /portrait-round\.webp/, page);
     assert.match(src, /<Zoom [^>]*round/, page);

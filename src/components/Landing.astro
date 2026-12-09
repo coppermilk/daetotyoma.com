@@ -7,9 +7,8 @@ import FeatureCard from './FeatureCard.astro';
 import Player from './Player.astro';
 import Cta from './Cta.astro';
 import Button from './Button.astro';
-import EmailOff from './EmailOff.astro';
 import Arrow from './Arrow.astro';
-import { email, audience } from '../lib/data';
+import { audience, BRIEF_HREF } from '../lib/data';
 import { fmtStat, formatDate } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
@@ -50,7 +49,7 @@ const stats = has
       { value: v.age_18_34, label: 'зрителей TikTok — 18–34 года' },
     ]
   : [];
-const writeHref = email.filled ? email.href : '/contact/';
+const writeHref = BRIEF_HREF;
 const more = LANDINGS.filter((l) => linkTo.includes(l.id));
 const jsonLd = [serviceNode(site, { path, name: title, description, formats }), faqNode(site, path, faq)];
 ---
@@ -58,7 +57,7 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
   <PageIntro title={title} note={note}><slot name="intro" /></PageIntro>
 
   <div class="write-top">
-    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+    <Button href={writeHref}>Написать мне</Button>
     <a class="more" href="/collabs/">Все форматы <Arrow /></a>
   </div>
 
@@ -99,9 +98,7 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
     </div>
   </section>
 
-  <EmailOff>
-    <Cta title={ctaTitle} href={writeHref} label="Написать мне" lead="text">{ctaText}</Cta>
-  </EmailOff>
+  <Cta title={ctaTitle} href={writeHref} label="Написать мне" lead="text" mail>{ctaText}</Cta>
 </BaseLayout>
 
 <style>
@@ -116,14 +113,15 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
   .links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; }
   .stats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 28px 24px; max-width: 1000px; width: 100%; margin: 0 auto; }
   .qa { display: flex; flex-direction: column; gap: 24px; max-width: 760px; width: 100%; margin: 0 auto; }
-  .item h3 { font-family: var(--font-display); font-weight: 800; font-size: 18px; line-height: 1.35; color: var(--ink); margin-bottom: 8px; }
-  .item p { font-size: 17px; line-height: 1.6; color: var(--body); }
+  .item { text-align: center; }
+  .item h3 { font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: 1.35; color: var(--ink); margin-bottom: 8px; }
+  .item p { font-size: 18px; line-height: 1.6; color: var(--body); }
   @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 16px 0 48px; }
     .stats { gap: 20px 16px; }
     .videos { grid-template-columns: minmax(0, 325px); gap: 28px; }
-    .item h3 { font-size: 17px; }
-    .item p { font-size: 16px; }
+    .item h3 { font-size: 18px; }
+    .item p { font-size: 17px; }
   }
 </style>

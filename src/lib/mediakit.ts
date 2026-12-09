@@ -11,7 +11,7 @@ import { LINKS_URL, GO_URL } from '../../shared/site.mjs';
 export interface Format { title: string; text: string }
 
 /**
- * Голос текста: 'third' — для машин (/media-kit.json, llms.txt), 'first' — на странице «Коллаборации», от первого лица
+ * Голос текста: 'third' — для машин (/media-kit.json, llms.txt), 'first' — на странице «Брендам», от первого лица
  * (AGENTS.md, голос сайта), 'en' — по-английски для /media-kit/ и media-kit.json → en. Одни данные и числа — три голоса
  * (задачи #224, №183).
  */
@@ -19,14 +19,13 @@ export type Voice = 'first' | 'third' | 'en' | 'de';
 
 /**
  * Посадочные страницы под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): адрес, название и что на странице. Один список —
- * для sitemap-ссылок, llms.txt, media-kit.json → pages и взаимных ссылок со страницы «Коллаборации».
+ * для sitemap-ссылок, llms.txt, media-kit.json → pages и взаимных ссылок со страницы «Брендам» (/collabs/ — сама главная посадочная для брендов, в списке её нет).
  */
 export const LANDINGS = [
-  { id: 'blogger_ads', path: '/collabs/blogger/', title: 'Реклама у блогера', about: 'интеграции в роликах блогера из Вены: скетч, пересказ к премьере, серия, событие; форматы, аудитория, примеры' },
   { id: 'harry_potter_ads', path: '/collabs/harry-potter/', title: 'Реклама в скетчах по «Гарри Поттеру»', about: 'один из форматов рекламы у блогера — фандомный скетч с интеграцией: продукт попадает в Хогвартс и становится частью шутки' },
   { id: 'recaps', path: '/collabs/recaps/', title: 'Пересказ фильма или сериала к премьере', about: 'один из форматов рекламы у блогера — пересказ за минуту, все роли играет сам: к выходу фильма или сериала' },
   { id: 'series_hogwarts', path: '/series/hogwarts/', title: 'Серия «Если бы я учился в Хогвартсе»', about: 'серия скетчей: выпуски, число эпизодов, бренд может жить в нескольких подряд' },
-  { id: 'events', path: '/events/', title: 'Актёр и косплеер на ивент в Вене', about: 'видео с событий: Vienna Comic Con, премьера фильма, концерт, новогоднее поздравление' },
+  { id: 'events', path: '/events/', title: 'Актёр и косплеер на ивент в Вене', about: 'видео с ивентов: Vienna Comic Con, премьера фильма, концерт, новогоднее поздравление' },
 ] as const;
 export const LANGUAGE_PAGES = { ru: '/', en: '/en/', de: '/de/' } as const;
 /** Адрес приёма брифа для агентов (воркер go): тот же, что у формы на /contact/. */
@@ -38,16 +37,16 @@ export function mediaKitFormats(t: Truth, voice: Voice = 'third'): Format[] {
   const hungerViews = t.videos.featured[hunger.tiktok_id]?.views ?? null;
   const series = playlistSizes['Если бы я учился в Хогвартсе'];
   if (voice === 'en') return [
-    { title: 'Film & streaming — a recap for the premiere', text: `He retells a film or a series in one minute in his own style and plays every role himself. That is how “The Devil Wears Prada” and “The Hunger Games” came out${hungerViews != null ? ` (${fmtStatEn(hungerViews)} views)` : ''}.` },
+    { title: 'Film & streaming — a recap for the premiere', text: `I retell a film or a series in one minute in my own style and play every role myself. That is how “The Devil Wears Prada” and “The Hunger Games” came out${hungerViews != null ? ` (${fmtStatEn(hungerViews)} views)` : ''}.` },
     { title: 'Fandom sketch with an integration', text: 'The product lands in Hogwarts or next to Miranda Priestly — and becomes part of the joke, not an ad break.' },
     { title: 'The “If I…” series', text: `A serial format: “If I studied at Hogwarts” — already ${series} episodes. A brand can live across several episodes in a row.` },
-    { title: 'Books, cosplay, board games and merch', text: 'Viewers find him by searching “harry potter” and “snape”, and he is a cosplayer himself — a natural match for bookshops, publishers, board games and fan merch.' },
+    { title: 'Books, cosplay, board games and merch', text: 'Viewers find me by searching “harry potter” and “snape”, and I am a cosplayer myself — a natural match for bookshops, publishers, board games and fan merch.' },
   ];
   if (voice === 'de') return [
-    { title: 'Film & Streaming — ein Recap zur Premiere', text: `Er erzählt einen Film oder eine Serie in einer Minute in seinem eigenen Stil nach und spielt alle Rollen selbst. So entstanden „Der Teufel trägt Prada“ und „Die Tribute von Panem“${hungerViews != null ? ` (${fmtStatDe(hungerViews)} Aufrufe)` : ''}.` },
+    { title: 'Film & Streaming — ein Recap zur Premiere', text: `Ich erzähle einen Film oder eine Serie in einer Minute in meinem eigenen Stil nach und spiele alle Rollen selbst. So entstanden „Der Teufel trägt Prada“ und „Die Tribute von Panem“${hungerViews != null ? ` (${fmtStatDe(hungerViews)} Aufrufe)` : ''}.` },
     { title: 'Fandom-Sketch mit Integration', text: 'Das Produkt landet in Hogwarts oder neben Miranda Priestly — und wird Teil des Witzes statt einer Werbepause.' },
     { title: 'Die Serie „Wenn ich …“', text: `Ein Serienformat: „Wenn ich in Hogwarts lernen würde“ — schon ${series} Folgen. Eine Marke kann in mehreren Folgen hintereinander vorkommen.` },
-    { title: 'Bücher, Cosplay, Brettspiele und Merch', text: 'Zuschauer finden ihn über die Suchbegriffe „Harry Potter“ und „Snape“, und er ist selbst Cosplayer — eine natürliche Verbindung zu Buchhandlungen, Verlagen, Brettspielen und Fan-Merch.' },
+    { title: 'Bücher, Cosplay, Brettspiele und Merch', text: 'Zuschauer finden mich über die Suchbegriffe „Harry Potter“ und „Snape“, und ich bin selbst Cosplayer — eine natürliche Verbindung zu Buchhandlungen, Verlagen, Brettspielen und Fan-Merch.' },
   ];
   return [
     { title: 'Кино и стриминг — пересказ к премьере', text: `${voice === 'first' ? 'Пересказываю фильм или сериал за минуту в своём стиле, все роли играю сам.' : 'Пересказывает фильм или сериал за минуту в своём стиле, все роли — его.'} Так появились «Дьявол носит Prada» и «Голодные игры»${hungerViews != null ? ` (${fmtStat(hungerViews)} просмотров)` : ''}.` },
@@ -72,7 +71,7 @@ export async function mediaKit(base: string) {
   const profiles = t.profiles;
   const actor = film.role.match(/\(([^)]+)\)/)?.[1] ?? null;
   const premiere = film.release.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-  const contact = (c: { name: string; email: string }, kind: 'casting' | 'manager') => (c.email && !c.email.startsWith('[') ? { name: c.name, email: c.email, mailto: mailto(c.email, kind) } : null);
+  const contact = (c: { name: string; name_latin?: string; email: string }, kind: 'casting' | 'manager') => (c.email && !c.email.startsWith('[') ? { name: c.name_latin || c.name, email: c.email, mailto: mailto(c.email, kind) } : null);
   const highlights = [
     ...(has ? [`${fmtStat(t.views.year)} просмотров роликов за последние 365 дней в ${listNetworks(t)}`, `${fmtStat(t.followers.total)} подписчиков в соцсетях`] : []),
     ...(has && t.derived.views_per_video != null ? [`${fmtStat(t.derived.views_per_video)} просмотров в среднем на ролик (${pluralRu(t.engagement_year.videos, ['ролик', 'ролика', 'роликов'])} за 365 дней)`] : []),

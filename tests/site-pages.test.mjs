@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PAGES, HIDEABLE, HIDDEN_KEY, DONATE_PATH, pagePath, cleanHidden, isHidden, stripSitemap } from '../shared/pages.mjs';
+import { PAGES, HIDEABLE, HIDDEN_KEY, DONATE_PATH, MENU, TABS, LANGS, pagePath, cleanHidden, isHidden, stripSitemap } from '../shared/pages.mjs';
 import { DONATE_URL, LINKS_URL } from '../shared/site.mjs';
 import { run } from '../functions/_lib/commands.mjs';
 import { onRequest } from '../functions/_middleware.js';
@@ -21,6 +21,20 @@ test('донат: ссылка Revolut из data/links.json → «Поддерж
   assert.deepEqual(PAGES.at(-2), { href: DONATE_PATH, label: 'Поддержать' });
   assert.deepEqual(PAGES.at(-1), { href: '/contact/', label: 'Контакты' });
   assert.ok(HIDEABLE.includes(DONATE_PATH));
+});
+
+test('меню — пять пунктов, страницы раздела — вкладками, язык — RU · EN · DE (аудит 09.12.2026)', () => {
+  assert.deepEqual(MENU.map((m) => m.label), ['Скетчи', 'Брендам', 'Актёр', 'Обо мне', 'Контакты']);
+  const known = new Set(PAGES.map((p) => p.href));
+  for (const m of MENU) { assert.ok(known.has(m.href), `${m.href} есть в списке страниц`); assert.ok(m.section.includes(m.href)); }
+  // каждая страница, убранная из меню, достижима: вкладкой раздела или из подвала
+  for (const [section, tabs] of Object.entries(TABS)) {
+    assert.ok(MENU.some((m) => m.href === section), `вкладки привязаны к пункту меню ${section}`);
+    for (const t of tabs) assert.ok(known.has(t.href), `${t.href} есть в списке страниц`);
+  }
+  const inMenuOrTabs = new Set([...MENU.map((m) => m.href), ...Object.values(TABS).flat().map((t) => t.href)]);
+  for (const p of PAGES.filter((x) => !x.fixed && x.href !== DONATE_PATH)) assert.ok(inMenuOrTabs.has(p.href), `${p.href} не потерялась: пункт меню или вкладка`);
+  assert.deepEqual(LANGS.map((l) => [l.code, l.href]), [['ru', '/'], ['en', '/en/'], ['de', '/de/']]);
 });
 
 test('главную и «Ссылки» скрыть нельзя', () => {

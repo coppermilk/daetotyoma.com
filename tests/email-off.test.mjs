@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const FILES = ['src/pages/collabs.astro', 'src/pages/contact.astro', 'src/components/Footer.astro'];
-const LINK = /href=\{(email\.href|writeHref)\}/g;
+// «Написать мне» теперь ведёт к форме брифа (BRIEF_HREF), письмо — вторая ссылка в Cta и адрес на «Контактах», в подвале и в справке In English
+const FILES = ['src/pages/collabs.astro', 'src/pages/contact.astro', 'src/components/Footer.astro', 'src/components/Cta.astro'];
+const LINK = /href=\{(email\.href|emailEn|emailDe)\}/g;
 
 for (const file of FILES) {
   test(`${file}: все ссылки на почту внутри <EmailOff>`, () => {

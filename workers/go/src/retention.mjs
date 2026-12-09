@@ -36,11 +36,11 @@ const CLICK_TOTALS = `INSERT INTO click_totals (d, clicks, bots, uniques)
   SELECT ?1, SUM(bot = 0), SUM(bot = 1), COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END) FROM clicks WHERE ts >= ?2 AND ts < ?3
   ON CONFLICT (d) DO UPDATE SET clicks = clicks + excluded.clicks, bots = bots + excluded.bots, uniques = uniques + excluded.uniques`;
 const EVENT_TOTALS = `INSERT INTO event_totals (d, views, visitors, clicks, loads)
-  SELECT ?1, SUM(type = 'view'), COUNT(DISTINCT CASE WHEN type = 'view' THEN visitor END), SUM(type = 'click'), COUNT(DISTINCT CASE WHEN type = 'view' THEN session END) FROM events WHERE ts >= ?2 AND ts < ?3 AND COALESCE(bot, 0) = 0
+  SELECT ?1, SUM(type = 'view'), COUNT(DISTINCT CASE WHEN type = 'view' THEN visitor END), SUM(type = 'click'), COUNT(DISTINCT CASE WHEN type = 'view' THEN session END) FROM events WHERE ts >= ?2 AND ts < ?3 AND COALESCE(bot, 0) = 0 AND COALESCE(own, 0) = 0
   ON CONFLICT (d) DO UPDATE SET views = views + excluded.views, visitors = visitors + excluded.visitors, clicks = clicks + excluded.clicks, loads = loads + excluded.loads`;
 const EVENT_ROLLUP = `INSERT INTO event_days (d, host, path, views, visitors, clicks, loads)
   SELECT ?1, COALESCE(host, ''), COALESCE(path, ''), SUM(type = 'view'), COUNT(DISTINCT CASE WHEN type = 'view' THEN visitor END), SUM(type = 'click'), COUNT(DISTINCT CASE WHEN type = 'view' THEN session END)
-  FROM events WHERE ts >= ?2 AND ts < ?3 AND COALESCE(bot, 0) = 0 GROUP BY COALESCE(host, ''), COALESCE(path, '')
+  FROM events WHERE ts >= ?2 AND ts < ?3 AND COALESCE(bot, 0) = 0 AND COALESCE(own, 0) = 0 GROUP BY COALESCE(host, ''), COALESCE(path, '')
   ON CONFLICT (d, host, path) DO UPDATE SET views = views + excluded.views, visitors = visitors + excluded.visitors, clicks = clicks + excluded.clicks, loads = loads + excluded.loads`;
 
 /** Свернуть и удалить дни таблицы старше срока, по дню на транзакцию. Возвращает число свёрнутых дней. */

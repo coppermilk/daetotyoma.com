@@ -85,7 +85,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 
 | Где | Что |
 | --- | --- |
-| `src/pages/*.astro` | 9 страниц сайта + `privacy`, `terms`, `404`, `developers` (документация); `src/pages/admin/**` — статические страницы и JSON админки; `llms.txt.ts`, `media-kit.json.ts` — публичные входы для ИИ-агентов |
+| `src/pages/*.astro` | 10 страниц сайта (меню из пяти пунктов — Скетчи · Брендам · Актёр · Обо мне · Контакты; «Премьеры», «Ивенты», «За кадром» — вкладки разделов на своих адресах; список, вкладки и языки — `shared/pages.mjs`: `MENU`, `TABS`, `LANGS`) + `privacy`, `terms`, `404`, `developers` (документация); `src/pages/admin/**` — статические страницы и JSON админки; `llms.txt.ts`, `media-kit.json.ts` — публичные входы для ИИ-агентов |
 | `src/components/`, `src/layouts/BaseLayout.astro` | компоненты и каркас: SEO, OG, JSON-LD (Person с профилями и подписчиками), маячок `public/t.js` |
 | `src/mcp-apps/` | окна в чате для MCP Apps (`growth`, `board`, `link`): мост к хосту, отрисовка, стили; сборка — `src/pages/admin/mcp-apps.json.ts`, подключение — поле `app` в реестре (`docs/MCP.md`, «Окна в чате») |
 | `src/lib/` | `data.ts` (факты из `data/*.json`), `feeds.ts` (фиды из `src/data/`), `youtube.ts`, `truth.ts` (единый источник истины: `computeTruth()` → `/truth.json`), `subtitles.ts` + `vtt.ts` (текст роликов из `data/subtitles/`), `shorts.ts` + `cluster.ts` (топ и склейка), `announce.ts` (фид постов), `golinks.ts` + `track.ts` (короткие ссылки), `seo.ts`, `admin.ts` + `admin-charts.ts` (страница «Ролики») |

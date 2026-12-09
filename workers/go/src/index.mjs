@@ -25,6 +25,7 @@ import { NETWORKS } from "../../../shared/metrics.mjs";
 import { pinNames, pinnedNames, nameTarget } from "./names.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { handleBrief } from "./brief.mjs";
+import { campaignOf } from "./campaign.mjs"; // метка размещения из хвоста адреса (чистится от мусора)
 import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
@@ -195,13 +196,6 @@ function modelOf(ua) {
   const m = ua.match(/android [^;)]*;\s*([^;)]+?)(?:\s+build\/|\)|;)/i);
   if (m) { const model = m[1].trim().replace(/^[a-z]{2}-[a-z]{2}$/i, ""); if (model && !/^(k|wv|mobile)$/i.test(model)) return model.slice(0, 40); }
   return null;
-}
-/** Метки размещения из параметров короткой ссылки: utm_* или короткие s/src/from/c/p — где именно стояла ссылка. */
-function campaignOf(url) {
-  const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "s", "src", "from", "c", "p"];
-  const parts = [];
-  for (const k of keys) { const v = url.searchParams.get(k); if (v) parts.push(k === "s" ? v.slice(0, 40) : `${k.replace(/^utm_/, "")}=${v.slice(0, 40)}`); }
-  return parts.join(" ").slice(0, 120) || null;
 }
 /** Метка размещения без хвоста в адресе (решение Тёмы «сокращённая ссылка — без ?s=»): страница сайта, с которой нажали,
  *  по referrer. link.daetotyoma.com → links, daetotyoma.com/contact/ → contact, главная → home; чужие сайты — без метки. */

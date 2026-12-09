@@ -6,10 +6,10 @@ import PageIntro from '../components/PageIntro.astro';
 import SectionLabel from '../components/SectionLabel.astro';
 import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
-import Caption from '../components/Caption.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Button from '../components/Button.astro';
-import { film, email, agent, manager, mailHref, mailto, HANDLE } from '../lib/data';
+import Cta from '../components/Cta.astro';
+import { film, email, agent, manager, mailHref, mailto, HANDLE, BRIEF_HREF } from '../lib/data';
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
@@ -19,6 +19,8 @@ import { SITE_URL } from '../../shared/site.mjs';
 const poster = resolveAsset(film.poster);
 const posterUrl = (await getImage({ src: poster, width: 600 })).src;
 const site = Astro.site ?? new URL(SITE_URL);
+// Сетка кадров: 3 колонки по ~384px на широком экране, 2 на планшете, 1 на телефоне (PhotoGrid) — иначе браузер берёт вариант в 300px и растягивает его
+const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px';
 ---
 <BaseLayout
   title="Актёрство"
@@ -30,14 +32,15 @@ const site = Astro.site ?? new URL(SITE_URL);
   </PageIntro>
 
   <section class="reps">
-    <p class="text">По вопросам ролей, кастингов и съёмок пишите моему представителю:</p>
+    <p class="text">По вопросам ролей, кастингов и съёмок — актёрскому агенту:</p>
     <p class="rep"><span class="name">Актёрский агент — {agent.name}</span><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></p>
-    <p class="rep"><span class="name">Сценарии и скетчи на заказ — Тёма</span><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : '[ваша почта]'}</a></p>
-    <p class="text second">По актёрским предложениям, связанным с {HANDLE}, авторским проектам и рекламе:</p>
+    <p class="text second">По актёрским предложениям, связанным с {HANDLE}, авторским проектам и рекламе — менеджеру:</p>
     <p class="rep"><span class="name">Менеджер — {manager.name}</span><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></p>
+    <p class="text second">Сценарии и скетчи на заказ — напрямую мне:</p>
+    <p class="rep"><span class="name">Тёма</span><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : '[ваша почта]'}</a></p>
   </section>
 
-  <section class="block showreel">
+  <section class="block showreel" id="showreel">
     <SectionLabel title="Шоурил" />
     <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title="Шоурил Тёмы" ratio="16/9" class="reel" />
   </section>
@@ -58,13 +61,17 @@ const site = Astro.site ?? new URL(SITE_URL);
   </section>
 
   <section class="block">
+    <SectionLabel title="Кадры со съёмок" />
     <PhotoGrid cols={3}>
-      <PhotoSlot zoom="acting" ratio="3/4" src="assets/photos/ac-film.jpg" position="50% 0%" alt="Тёма в костюме Иноскэ на съёмках «Yeah, It’s Inosuke»" label="Тёма в кадре фильма" immich={4} />
-      <PhotoSlot zoom="acting" ratio="3/4" src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" immich={3} />
-      <PhotoSlot zoom="acting" ratio="3/4" src="assets/photos/ac-team.jpg" position="35% 50%" alt="Тёма и команда на съёмках" label="Тёма и команда" immich={5} />
+      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-film.jpg" position="50% 0%" alt="Тёма в костюме Иноскэ на съёмках «Yeah, It’s Inosuke»" label="Тёма в кадре фильма" immich={4} />
+      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" immich={3} />
+      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-team.jpg" position="35% 50%" alt="Тёма и команда на съёмках" label="Тёма и команда" immich={5} />
     </PhotoGrid>
-    <Caption title="Кадры со съёмок" />
   </section>
+
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text">
+    Для сотрудничества и предложений.
+  </Cta>
 </BaseLayout>
 
 <style>

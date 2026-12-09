@@ -69,3 +69,50 @@ test('строки без колонки bot: код с переходом-ро�
   assert.deepEqual(b.robots, { visitors: 1, views: 1 });
   assert.equal(b.via_links.visitors, 1, 'по короткой ссылке пришёл один человек');
 });
+
+// ---------- заходы владельца и цель «бриф отправлен» ----------
+
+async function beaconWith(env, { ip, visitor, o, events }) {
+  globalThis.caches = globalThis.caches || { default: memoryCache() };
+  const request = new Request('https://go.example/api/events', {
+    method: 'POST',
+    headers: { origin: 'https://daetotyoma.com', 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148', 'accept-language': 'de-AT', 'cf-connecting-ip': ip },
+    body: JSON.stringify({ h: 'daetotyoma.com', p: '/contact/', s: `s${ip.replace(/\D/g, '')}`, ...(o ? { o } : {}), e: events }),
+  });
+  Object.defineProperty(request, 'cf', { value: { asn: HOME_ASN, asOrganization: 'A1 Telekom Austria AG', country: 'AT' } });
+  const pending = [];
+  const helpers = { isBot: () => false, visitorOf: async () => visitor, ensureSchema: async () => {}, deviceOf: () => 'phone', osOf: () => 'iOS', browserOf: () => 'Safari', sourceApp: () => null, campaignOf: () => null };
+  const res = await handleEvents(request, env, { waitUntil: (p) => pending.push(p) }, helpers);
+  assert.equal(res.status, 204);
+  await Promise.all(pending);
+}
+
+test('заход с меткой владельца пишется с own = 1, не считается людьми и целями, а лежит в own', { skip }, async () => {
+  const env = await migratedEnv();
+  globalThis.fetch = async () => new Response('', { status: 404 });
+  await beaconWith(env, { ip: '81.1.1.1', visitor: 'guest', events: [{ t: 'view' }, { t: 'click', g: 'бриф отправлен', u: 'brief:sent' }] });
+  await beaconWith(env, { ip: '81.2.2.2', visitor: 'tyoma', o: 1, events: [{ t: 'view' }, { t: 'view' }, { t: 'click', g: 'бриф отправлен', u: 'brief:sent' }] });
+  const rows = env.DB.raw.prepare('SELECT visitor, MAX(own) AS own, MAX(bot) AS bot FROM events GROUP BY visitor ORDER BY visitor').all();
+  assert.deepEqual(rows.map((r) => [r.visitor, r.own, r.bot]), [['guest', 0, 0], ['tyoma', 1, 0]]);
+  const b = await behaviorStats(env, 7);
+  assert.deepEqual(b.people.map((p) => p.visitor), ['guest']);
+  assert.equal(b.totals.visitors, 1);
+  assert.equal(b.totals.views, 1);
+  assert.deepEqual(b.own, { visitors: 1, views: 2 });
+  assert.deepEqual(b.robots, { visitors: 0, views: 0 }, 'владелец — не робот');
+  const brief = b.goals.find((g) => g.key === 'brief');
+  assert.ok(brief, 'цель «бриф отправлен» есть в сводке');
+  assert.equal(brief.visitors, 1, 'бриф владельца в цель не идёт, чужой — идёт');
+  assert.equal(brief.conversion, 1);
+});
+
+test('цель «бриф отправлен»: событие brief:sent считается, обычное нажатие на кнопку — нет', { skip }, async () => {
+  const env = await migratedEnv();
+  globalThis.fetch = async () => new Response('', { status: 404 });
+  await beaconWith(env, { ip: '81.3.3.3', visitor: 'sender', events: [{ t: 'view' }, { t: 'click', g: 'Отправить бриф', u: '' }] });
+  assert.equal((await behaviorStats(env, 7)).goals.find((g) => g.key === 'brief'), undefined, 'пока брифа нет, цель в сводке не показывается');
+  await beaconWith(env, { ip: '81.3.3.3', visitor: 'sender', events: [{ t: 'click', g: 'бриф отправлен', u: 'brief:sent' }] });
+  const g = (await behaviorStats(env, 7)).goals.find((x) => x.key === 'brief');
+  assert.equal(g.visitors, 1);
+  assert.equal(g.clicks, 1);
+});

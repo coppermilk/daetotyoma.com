@@ -2,11 +2,15 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BriefForm from './BriefForm.astro';
 import Button from './Button.astro';
+import VideoFile from './VideoFile.astro';
+import { Image } from 'astro:assets';
+import { resolveAsset } from '../lib/images';
 import EmailOff from './EmailOff.astro';
 import { email, emailEn, emailDe, agent, manager, film, mailHref, HANDLE } from '../lib/data';
 import { fmtStatEn, fmtStatDe, fmtPercentEn, fmtPercent } from '../lib/format';
 import { NETWORKS } from '../lib/truth';
 import { mediaKit, LANGUAGE_PAGES } from '../lib/mediakit';
+import { LANGS } from '../lib/nav';
 import { offerOf, OFFER_LABELS } from '../lib/offer';
 import { serviceNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
@@ -23,6 +27,9 @@ const base = (Astro.site ?? new URL(SITE_URL)).href.replace(/\/$/, '');
 const kit = await mediaKit(base);
 const a = kit.audience;
 const d = kit.demographics;
+// Wiener Linien — настоящий кейс из data/cases.json: фраза про него идёт, только пока кейс есть
+const wl = kit.en.cases.find((c: { summary?: string }) => /Wiener Linien/.test(c.summary ?? ''));
+const portrait = resolveAsset('assets/photos/portrait-round.webp');
 const L = {
   en: {
     locale: 'en', fmt: fmtStatEn, pct: fmtPercentEn, data: kit.en, mail: emailEn,
@@ -33,8 +40,16 @@ const L = {
     perVideo: 'views per video on average', engagement: 'likes, shares and comments per view', age: 'of TikTok viewers are 18–34', female: 'of TikTok viewers are women',
     asOf: (date: string) => `as of ${date}`, studio: 'TikTok Studio, viewers in the last 7 days',
     film: (f: typeof kit.film) => `Lead role in the short film “${f.title}” (Austria, ${f.year}, ${f.runtime_min} min), directed by ${f.director}, ${f.production}.`,
-    casting: 'Casting and roles', pr: 'Offers from companies and press', brief: 'Prefer the web form? Brief online', kit: 'Media kit (printable PDF)', json: 'Data for agencies and AI (JSON)', ru: 'Русская версия', other: 'Deutsch', otherHref: LANGUAGE_PAGES.de,
+    casting: 'Casting and roles', pr: 'Offers from companies and press', brief: 'Prefer the web form? Brief online', kit: 'Media kit (English, print-friendly page)', json: 'Data for agencies and AI (JSON)', ru: 'Русская версия', other: 'Deutsch', otherHref: LANGUAGE_PAGES.de,
     write: 'Write to me', back: 'The original site (Russian)',
+    paths: { brands: 'For brands: advertising in Russian-language sketches', vienna: 'Actor and cosplayer in Vienna' },
+    vienna: {
+      h2: 'Actor and cosplayer in Vienna',
+      text: (f: typeof kit.film) => `I’m an actor and cosplayer in Vienna. I played the lead in “${f.title}”, a short film from Filmakademie Wien (director ${f.director}), and appeared as Inosuke at Vienna Comic Con.${wl ? ` My animation for Wiener Linien was shown on the screens of Vienna’s public transport in ${wl.year}.` : ''}`,
+      showreel: 'Showreel', videos: 'Vienna on camera',
+      clips: [['events-inosuke', 'Inosuke at Vienna Comic Con'], ['events-premiere', 'Premiere of “Yeah, It’s Inosuke”, Funkhaus Wien, 19 December 2025']] as const,
+    },
+    portrait: 'Tyoma',
   },
   de: {
     locale: 'de', fmt: fmtStatDe, pct: fmtPercent, data: kit.de, mail: emailDe,
@@ -45,8 +60,16 @@ const L = {
     perVideo: 'Aufrufe pro Video im Durchschnitt', engagement: 'Likes, Shares und Kommentare pro Aufruf', age: 'der TikTok-Zuschauer sind 18–34', female: 'der TikTok-Zuschauer sind Frauen',
     asOf: (date: string) => `Stand ${date}`, studio: 'TikTok Studio, Zuschauer der letzten 7 Tage',
     film: (f: typeof kit.film) => `Hauptrolle im Kurzfilm „${f.title}“ (Österreich, ${f.year}, ${f.runtime_min} Min.), Regie ${f.director}, ${f.production}.`,
-    casting: 'Casting und Rollen', pr: 'Anfragen von Unternehmen und Presse', brief: 'Lieber ein Formular? Briefing online', kit: 'Media-Kit (englisch, als PDF druckbar)', json: 'Daten für Agenturen und KI (JSON)', ru: 'Русская версия', other: 'English', otherHref: LANGUAGE_PAGES.en,
+    casting: 'Casting und Rollen', pr: 'Anfragen von Unternehmen und Presse', brief: 'Lieber ein Formular? Briefing online', kit: 'Media-Kit (englisch, druckfreundliche Seite)', json: 'Daten für Agenturen und KI (JSON)', ru: 'Русская версия', other: 'English', otherHref: LANGUAGE_PAGES.en,
     write: 'Schreiben Sie mir', back: 'Die ursprüngliche Seite (Russisch)',
+    paths: { brands: 'Für Marken: Werbung in russischsprachigen Sketchen', vienna: 'Schauspieler und Cosplayer in Wien' },
+    vienna: {
+      h2: 'Schauspieler und Cosplayer in Wien',
+      text: (f: typeof kit.film) => `Ich bin Schauspieler und Cosplayer in Wien. Ich habe die Hauptrolle im Kurzfilm „${f.title}“ der Filmakademie Wien (Regie ${f.director}) gespielt und war als Inosuke auf der Vienna Comic Con.${wl ? ` Meine Animation für die Wiener Linien lief ${wl.year} auf den Bildschirmen im öffentlichen Verkehr Wiens.` : ''}`,
+      showreel: 'Showreel', videos: 'Wien vor der Kamera',
+      clips: [['events-inosuke', 'Als Inosuke auf der Vienna Comic Con'], ['events-premiere', 'Premiere von „Yeah, It’s Inosuke“, Funkhaus Wien, 19. Dezember 2025']] as const,
+    },
+    portrait: 'Tyoma',
   },
 }[lang];
 const MONTHS = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], de: ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'] }[lang];
@@ -77,14 +100,26 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
 ---
 <BaseLayout title="Tyoma" fullTitle={L.title} description={L.description} lang={lang} chrome={false} alternates={alternates} jsonLd={jsonLd}>
   <div class="frame">
-    <nav class="back" aria-label="Site"><a href="/">← daetotyoma.com · {L.ru}</a> <a href={L.otherHref} hreflang={L.otherHref === '/de/' ? 'de' : 'en'} lang={L.otherHref === '/de/' ? 'de' : 'en'}>{L.other}</a></nav>
+    <nav class="back" aria-label="Site">
+      <a href="/">← daetotyoma.com</a>
+      <span class="langs" role="group" aria-label="Language">
+        {LANGS.map((l) => <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.code === lang ? 'true' : undefined}>{l.label}</a>)}
+      </span>
+    </nav>
     <article class="kit">
       <header class="head">
+        <Image src={portrait} width={160} height={160} alt={L.portrait} class="face" loading="eager" />
         <h1>Tyoma <span>{kit.handle}</span></h1>
         <p class="where">{L.where}</p>
         <p class="what">{L.data.what}</p>
         <EmailOff><Button href={L.mail}>{L.write}</Button></EmailOff>
+        <nav class="paths" aria-label="Sections">
+          <a href="#brands">{L.paths.brands}</a>
+          <a href="#vienna">{L.paths.vienna}</a>
+        </nav>
       </header>
+
+      <div id="brands" class="path">
 
       <section class="numbers" aria-label={L.h2.numbers}>
         {numbers.map((n) => (<div class="num"><b>{n.value}</b><span>{n.label}</span><small>{n.source}</small></div>))}
@@ -108,10 +143,6 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
         </section>
       )}
 
-      <section class="case" aria-label={L.h2.film}>
-        <h2>{L.h2.film}</h2>
-        <p>{L.film(kit.film)} <a href={kit.film.letterboxd}>Letterboxd</a></p>
-      </section>
 
       {offerRows.length > 0 && (
         <section class="case terms" aria-label={L.h2.terms}>
@@ -119,6 +150,29 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
           <ul>{offerRows.map(([k, v]) => <li><b>{k}</b> {v}</li>)}</ul>
         </section>
       )}
+      </div>
+
+      <div id="vienna" class="path">
+        <section class="case" aria-label={L.vienna.h2}>
+          <h2>{L.vienna.h2}</h2>
+          <p>{L.vienna.text(kit.film)}</p>
+        </section>
+        <section class="reels" aria-label={L.vienna.showreel}>
+          <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title={L.vienna.showreel} ratio="16/9" width={760} />
+        </section>
+        <section class="reels clips" aria-label={L.vienna.videos}>
+          {L.vienna.clips.map(([file, title]) => (
+            <figure>
+              <VideoFile src={`/video/${file}.mp4`} poster={`/video/${file}.jpg`} title={title} ratio="16/9" width={380} start={7} />
+              <figcaption>{title}</figcaption>
+            </figure>
+          ))}
+        </section>
+      <section class="case" aria-label={L.h2.film}>
+        <h2>{L.h2.film}</h2>
+        <p>{L.film(kit.film)} <a href={kit.film.letterboxd}>Letterboxd</a></p>
+      </section>
+      </div>
 
       <BriefForm lang={lang} />
 
@@ -126,8 +180,8 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
         <h2>{L.h2.contact}</h2>
         <ul class="reps">
           {email.filled && <li><EmailOff><a href={L.mail}>{email.display}</a></EmailOff></li>}
-          {real(agent.email) && <li><span>{L.casting} — {agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {real(manager.email) && <li><span>{L.pr} — {manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+          {real(agent.email) && <li><span>{L.casting} — {agent.name_latin || agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
+          {real(manager.email) && <li><span>{L.pr} — {manager.name_latin || manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
         <p class="built">{L.h2.more}: <a href="/media-kit/">{L.kit}</a> · <a href="/media-kit.json">{L.json}</a> · <a href="/llms.txt">llms.txt</a></p>
       </section>
@@ -145,6 +199,17 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
   .back { padding-top: 16px; font-size: 14px; font-weight: 700; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
   .back a { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
   .back a:hover { color: var(--red); }
+  .back .langs { display: inline-flex; gap: 0 2px; }
+  .back .langs a { padding: 0 8px; min-width: 32px; justify-content: center; color: var(--muted); }
+  .back .langs a[aria-current='true'] { color: var(--ink); }
+  .head :global(.face) { width: 128px; height: 128px; border-radius: 50%; object-fit: cover; }
+  .paths { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin-top: 4px; }
+  .paths a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; font-size: 14px; letter-spacing: 0.04em; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+  .paths a:hover { color: var(--red); }
+  .path { display: flex; flex-direction: column; gap: 32px; scroll-margin-top: 16px; }
+  .reels { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+  .clips figure { margin: 0; flex: 1 1 280px; max-width: 380px; display: flex; flex-direction: column; gap: 8px; }
+  .clips figcaption { font-size: 14px; line-height: 1.4; text-align: center; color: var(--body); }
   .nets { list-style: none; margin: -8px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; font-size: 15px; font-weight: 700; }
   .nets a { color: var(--ink); display: inline-flex; align-items: center; min-height: 44px; }
   .nets a:hover { color: var(--red); }

@@ -10,17 +10,20 @@ import CaseRow from '../components/CaseRow.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Player from '../components/Player.astro';
 import Arrow from '../components/Arrow.astro';
+import BriefForm from '../components/BriefForm.astro';
 import { HANDLE, audience, cases, email, emailEn, collabVideos } from '../lib/data';
 import { statsMonth, formatDate, fmtStat, fmtStatEn, fmtPercent } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
 import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
 import { faqFor } from '../lib/landing';
+import { offerOf, OFFER_LABELS } from '../lib/offer';
 import { serviceNode, faqNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
 
-// На странице вступление, «Кто смотрит», форматы и кейс из медиакита, «In English» и призыв сразу в письмо (задача #160 по #141,
-// решение Тёмы 24.11.2026 — сайт меняет команда через PR). Форматы — те же данные, что /media-kit.json → formats
-// (src/lib/mediakit.ts), кейс — data/cases.json (text от первого лица); строки «Партнёр — проект» с роликом справа — по мере кейсов.
+// «Брендам» — одна страница вместо «Коллабораций» и «Реклама у блогера» (аудит 09.12.2026): первый экран — оффер, три цифры, ролик и
+// кнопка «Заполнить бриф»; дальше «Кто смотрит», форматы, примеры с продуктом, кейс, условия (когда Тёма их заполнил, data/offer.json),
+// четыре шага, вопросы и форма брифа на этой же странице. Форматы — те же данные, что /media-kit.json → formats (src/lib/mediakit.ts),
+// кейс — data/cases.json (text от первого лица); без фото в кейсе слота нет. Адрес /collabs/blogger/ отвечает 301 сюда (public/_redirects).
 const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
 
@@ -48,6 +51,7 @@ const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
 // Разметка Service (форматы как каталог услуг) и FAQPage — вопросы видны на странице целиком (src/lib/landing.ts → faqFor)
 const faq = await faqFor('collabs');
+const offer = offerOf('ru');
 const site = Astro.site ?? new URL(SITE_URL);
 const jsonLd = [serviceNode(site, { path: '/collabs/', name: 'Реклама у блогера', description: 'Реклама у блогера: скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии.', formats }), faqNode(site, '/collabs/', faq)];
 const landings = LANDINGS.filter((l) => l.id !== 'events');
@@ -57,49 +61,57 @@ const landings = LANDINGS.filter((l) => l.id !== 'events');
 const productVideos = collabVideos
   .map((v) => ({ ...v, ...truth.videos.collabs?.[v.sketch], title: v.title }))
   .filter((v): v is typeof v & { embed: string; net: string } => !!v.embed && !!v.net);
-// «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
-// Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation
-// декодирует адрес обратно в mailto: до клика (проверено в #132).
-const writeHref = email.filled ? email.href : '/contact/';
-const stats3 = [
-  { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' },
-  { value: viewers.female, label: 'зрителей — девушки' },
-  { value: `RU ${geo['Россия']} · KZ ${geo['Казахстан']}`, label: `UA ${geo['Украина']} · BY ${geo['Беларусь']} — география зрителей за неделю` },
+// Три цифры первого экрана (аудит 09.12.2026): просмотры за год, вовлечённость, доля зрителей 18–34; остальные — ниже, в «Кто смотрит»
+const top3 = [stats4[0], stats2[1], { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' }].filter(Boolean) as { value: string; label: string }[];
+const rest = [...stats4.slice(1), ...(stats2[0] ? [stats2[0]] : []), { value: viewers.female, label: 'зрителей — девушки' }];
+const geoLine = Object.entries(geo).map(([country, share]) => `${country} ${share}`).join(' · ');
+// Ролик первого экрана — первый скетч с продуктом; остальные — ниже, в «Продукт в скетче»
+const [featured, ...moreVideos] = productVideos;
+// Четыре шага: формулировки — из утверждённых текстов («вернусь с идеей», «сам придумываю, снимаю, играю и монтирую»)
+const steps = [
+  { title: 'Бриф', text: 'Вы заполняете короткий бриф: что рекламируете и когда нужен ролик.' },
+  { title: 'Идея', text: 'Я возвращаюсь с идеей скетча, где продукт — часть шутки.' },
+  { title: 'Съёмка', text: 'Сам снимаю, играю все роли и монтирую.' },
+  { title: 'Выход и отчёт', text: 'Ролик выходит в моих сетях; цифры по просмотрам пришлю.' },
 ];
+const LB = OFFER_LABELS.ru;
+const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k) => { const v = offer[k]; return { label: LB[k], value: k === 'packages' ? '' : Array.isArray(v) ? v.join(', ') : String(v), packages: k === 'packages' ? (v as { name: string; text: string; price: string }[]) : null }; }) : [];
 ---
 <BaseLayout
-  title="Коллаборации"
+  title="Брендам"
   fullTitle="Реклама у блогера в Вене: скетчи, пересказы, косплей — Тёма (da_eto_tyoma)"
   description="Реклама у блогера: скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии. Форматы, аудитория, кейс и как заказать."
   jsonLd={jsonLd}
 >
-  <PageIntro title="Коллаборации" note="ваш продукт тоже может попасть в хогвартс">
+  <PageIntro title="Брендам" note="ваш продукт тоже может попасть в хогвартс">
     Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии! Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч.
   </PageIntro>
 
-  {/* Вторая «Написать мне» — в первом экране (задача №126 по №122): та же ссылка writeHref и та же кнопка, что у нижней. */}
+  {/* «Написать мне» на всём сайте — форма брифа; здесь форма на этой же странице, внизу (#brief) */}
   <div class="write-top">
-    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+    <Button href="#brief">Заполнить бриф</Button>
     <a class="kit-link" href="/media-kit/">Media kit (EN) <Arrow /></a>
-    <a class="kit-link" href="/events/">Ивенты <Arrow /></a>
   </div>
+
+  <section class:list={['block', 'first', { solo: !featured }]} aria-label="Коротко о цифрах и пример">
+    <div class="stats top3">
+      {top3.map((s) => <StatCard value={s.value} label={s.label} />)}
+    </div>
+    {featured && (
+      <figure class="sketch lead-sketch">
+        <Player src={featured.embed} title={`${NETWORKS[featured.net as keyof typeof NETWORKS]?.name ?? featured.net}: ${featured.title}`} />
+        <figcaption><b>{featured.title}</b>{featured.views != null && <span>{fmtStat(featured.views)} просмотров</span>}</figcaption>
+      </figure>
+    )}
+  </section>
 
   <section class="block">
     <SectionLabel title="Кто смотрит" kicker={statsKicker} />
     <p class="pitch">Мои зрители — фанаты «Гарри Поттера», «Сумерек» и «Голодных игр». Большинство находит ролики в рекомендациях, а не в подписках, — поэтому скетч видят и те, кто обо мне ещё не слышал.</p>
-    {stats4.length > 0 && (
-      <div class="stats stats-main" style={`--n: ${stats4.length}`}>
-        {stats4.map((s) => <StatCard value={s.value} label={s.label} />)}
-      </div>
-    )}
-    {stats2.length > 0 && (
-      <div class="stats stats-2">
-        {stats2.map((s) => <StatCard value={s.value} label={s.label} />)}
-      </div>
-    )}
-    <div class="stats stats-3">
-      {stats3.map((s) => <StatCard value={s.value} label={s.label} />)}
+    <div class="stats">
+      {rest.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
+    <p class="geo">География зрителей TikTok за неделю: {geoLine}</p>
     {has && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
   </section>
 
@@ -114,11 +126,11 @@ const stats3 = [
     </ul>
   </section>
 
-  {productVideos.length > 0 && (
+  {moreVideos.length > 0 && (
     <section class="block">
       <SectionLabel title="Продукт в скетче" />
       <div class="product">
-        {productVideos.map((v) => (
+        {moreVideos.map((v) => (
           <figure class="sketch">
             <Player src={v.embed} title={`${NETWORKS[v.net as keyof typeof NETWORKS]?.name ?? v.net}: ${v.title}`} />
             <figcaption><b>{v.title}</b>{v.views != null && <span>{fmtStat(v.views)} просмотров</span>}</figcaption>
@@ -132,9 +144,31 @@ const stats3 = [
     <section class="block">
       <SectionLabel title="Кейс" kicker={String(caseMain.year)} />
       <CaseRow title={`${caseMain.partner} — ${caseMain.project}`}>{caseMain.text}</CaseRow>
-      <p class="note small">Данные для агентств и ИИ (JSON) — <a href="/media-kit.json">/media-kit.json</a></p>
     </section>
   )}
+
+  {offerRows.length > 0 && (
+    <section class="block">
+      <SectionLabel title="Условия" />
+      <dl class="terms">
+        {offerRows.map((r) => (
+          <div class="row">
+            <dt>{r.label}</dt>
+            <dd>{r.packages ? <ul>{r.packages.map((p) => <li><b>{p.name}</b>{p.text && <> — {p.text}</>}{p.price && <> · <b>{p.price}</b></>}</li>)}</ul> : r.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )}
+
+  <section class="block">
+    <SectionLabel title="Как это работает" />
+    <ol class="steps">
+      {steps.map((st, i) => (
+        <li><span class="n" aria-hidden="true">{i + 1}</span><h3>{st.title}</h3><p>{st.text}</p></li>
+      ))}
+    </ol>
+  </section>
 
   <section class="block faq">
     <SectionLabel title="Вопросы и ответы" />
@@ -156,33 +190,39 @@ const stats3 = [
     <p class="pitch langs">Full pages: <a href="/en/" hreflang="en">English</a> · <a href="/de/" hreflang="de" lang="de">Deutsch</a></p>
   </section>
 
-  <EmailOff>
-    <Cta title="Давайте придумаем что‑нибудь вместе!" href={writeHref} label="Написать мне" lead="text">
-      Для сотрудничества и предложений.
-    </Cta>
-  </EmailOff>
+  <BriefForm mail="below" />
+  {email.filled && <p class="mail-alt"><EmailOff><a href={email.href}>или письмом: {email.display}</a></EmailOff></p>}
 </BaseLayout>
 
 <style>
   .write-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin: 8px 0 0; }
   .kit-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
   .kit-link:hover, .kit-link:focus-visible { color: var(--red); }
-  .note.small { font-size: 13px; }
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
-  .stats { display: grid; gap: 28px 24px; }
-  .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }
-  .stats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; width: 100%; margin: 0 auto; }
+  .block.first { margin-top: 40px; }
+  /* широкий экран: три цифры столбиком слева, ролик справа — первый экран не уходит вниз за вертикальным плеером */
+  @media (min-width: 901px) {
+    .block.first:not(.solo) { display: grid; grid-template-columns: minmax(0, 1fr) 325px; align-items: center; gap: 48px; max-width: 900px; width: 100%; margin-inline: auto; }
+    .block.first:not(.solo) .stats.top3 { flex-direction: column; flex-wrap: nowrap; gap: 32px; }
+    .block.first:not(.solo) .stats.top3 > :global(.stat) { flex: 0 0 auto; }
+  }
+  /* цифры: 4 в ряд (последний ряд по центру), на телефоне 2; три цифры первого экрана — по три */
+  .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px 24px; max-width: 1100px; width: 100%; margin: 0 auto; }
+  .stats > :global(.stat) { flex: 0 0 calc((100% - 72px) / 4); min-width: 0; }
+  .stats.top3 > :global(.stat) { flex-basis: calc((100% - 48px) / 3); }
+  .geo { text-align: center; font-size: 17px; font-weight: 700; line-height: 1.5; color: var(--body); }
   .landings { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; }
   .landings a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
   .landings a:hover, .landings a:focus-visible { color: var(--red); }
   .qa { display: flex; flex-direction: column; gap: 24px; max-width: 760px; width: 100%; margin: 0 auto; }
-  .item h3 { font-family: var(--font-display); font-weight: 800; font-size: 18px; line-height: 1.35; color: var(--ink); margin-bottom: 8px; }
-  .item p { font-size: 17px; line-height: 1.6; color: var(--body); }
-  .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; width: 100%; margin: 0 auto; }
+  .item { text-align: center; }
+  .item h3 { font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: 1.35; color: var(--ink); margin-bottom: 8px; }
+  .item p { font-size: 18px; line-height: 1.6; color: var(--body); }
   .note { text-align: center; font-size: 14px; color: var(--muted); }
   .formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; max-width: 1000px; width: 100%; margin: 0 auto; }
   .product { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 325px)); justify-content: center; gap: 36px 40px; }
   .sketch { display: flex; flex-direction: column; gap: 12px; margin: 0; width: 100%; max-width: 325px; justify-self: center; }
+  .lead-sketch { align-self: center; }
   .sketch figcaption { display: flex; flex-direction: column; gap: 4px; text-align: center; color: var(--body); overflow-wrap: anywhere; }
   .sketch figcaption b { font-size: 17px; }
   .sketch figcaption span { font-size: 15px; color: var(--muted); }
@@ -190,16 +230,39 @@ const stats3 = [
   .pitch a { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
   .pitch { max-width: 760px; margin: 0 auto; text-align: center; font-size: 18px; line-height: 1.6; color: var(--body); }
 
+  /* четыре шага: номер, название, строка — в ряд на широком экране, столбиком на телефоне */
+  .steps { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; max-width: 1100px; width: 100%; counter-reset: none; }
+  .steps li { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .steps .n { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 2px solid var(--ink); border-radius: 50%; font-family: var(--font-display); font-weight: 800; font-size: 16px; color: var(--ink); }
+  .steps h3 { font-family: var(--font-display); font-weight: 800; font-size: 18px; line-height: 1.3; color: var(--ink); }
+  .steps p { font-size: 16px; line-height: 1.5; color: var(--body); }
+
+  .terms { display: flex; flex-direction: column; gap: 16px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .terms .row { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 24px; }
+  .terms dt { font-weight: 800; color: var(--ink); }
+  .terms dd { margin: 0; color: var(--body); line-height: 1.5; overflow-wrap: anywhere; }
+  .terms ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .mail-alt { text-align: center; margin: -48px 0 56px; }
+  .mail-alt a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+
   @media (max-width: 900px) {
-    .stats-main, .stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats > :global(.stat) { flex-basis: calc((100% - 24px) / 2); }
+    .stats.top3 > :global(.stat) { flex-basis: calc((100% - 24px) / 2); }
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 16px 0 48px; }
-    .stats-main, .stats-3, .stats-2 { gap: 20px 16px; }
-    .item h3 { font-size: 17px; }
-    .item p { font-size: 16px; }
+    .block.first { margin-top: 28px; }
+    .stats { gap: 20px 16px; }
+    .stats > :global(.stat), .stats.top3 > :global(.stat) { flex-basis: calc((100% - 16px) / 2); }
+    .geo { font-size: 16px; }
+    .item h3 { font-size: 18px; }
+    .item p { font-size: 17px; }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .product { grid-template-columns: minmax(0, 325px); gap: 28px; }
     .pitch { font-size: 17px; }
+    .steps { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .terms .row { grid-template-columns: minmax(0, 1fr); }
+    .mail-alt { margin: -40px 0 40px; }
   }
 </style>

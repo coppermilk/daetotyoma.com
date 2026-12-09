@@ -1,6 +1,6 @@
 // Одна проверка единого источника истины (решение Тёмы 20.11.2026): после каждой сборки (postbuild — и на Cloudflare Pages тоже,
 // так расходящиеся цифры просто не деплоятся) сверяет каждый выход с dist/truth.json: главную (просмотры за год и JSON-LD;
-// подписчиков в строке главной с 23.11.2026 нет — одна цифра охвата), «Коллаборации» (все карточки и числа роликов-примеров), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
+// подписчиков в строке главной с 23.11.2026 нет — одна цифра охвата), «Брендам» (все карточки и числа роликов-примеров), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
 // data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +28,6 @@ const collabs = read("collabs/index.html");
 const llms = read("llms.txt");
 const kit = parse("media-kit.json");
 const kitPage = read("media-kit/index.html");
-const bloggerPage = read("collabs/blogger/index.html");
 const hpPage = read("collabs/harry-potter/index.html");
 const recapPage = read("collabs/recaps/index.html");
 const enPage = read("en/index.html");
@@ -65,7 +64,7 @@ if (!F.total) {
     must(kit?.audience?.views_per_video_last_365_days === D.views_per_video && kit?.audience?.engagement_rate_percent_last_365_days === D.engagement_rate, "media-kit.json", "views_per_video / engagement_rate ≠ truth.derived");
     has(kitPage, `>${fmtStatEn(D.views_per_video)}</b>`, "media-kit (views per video)");
     has(kitPage, `>${fmtPercentEn(D.engagement_rate)}</b>`, "media-kit (engagement)");
-    for (const [name, html] of [["collabs/blogger", bloggerPage], ["collabs/harry-potter", hpPage], ["collabs/recaps", recapPage]]) {
+    for (const [name, html] of [["collabs/harry-potter", hpPage], ["collabs/recaps", recapPage]]) {
       has(html, `${fmtStat(V.year)}</`, name);
       has(html, `${fmtStat(D.views_per_video)}</`, name);
     }
@@ -82,12 +81,12 @@ if (!F.total) {
   for (const [name, html] of [["index.html", home], ["en", enPage], ["de", dePage]]) {
     for (const code of ["ru", "en", "de", "x-default"]) must(html != null && new RegExp(`<link rel="alternate" hreflang="${code}" href="https://daetotyoma\\.com/(en/|de/)?"`).test(html), name, `нет hreflang="${code}"`);
   }
-  // Коллаборации: три карточки, подпись по сетям, ролик-кейс
+  // «Брендам»: три карточки, подпись по сетям, ролик-кейс
   has(collabs, `${fmtStat(V.year)}</`, "collabs");
   has(collabs, `${fmtStat(V.all_time)}</`, "collabs");
   has(collabs, `${fmtStat(F.total)}</`, "collabs");
   for (const [net, n] of Object.entries(F.by)) has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
-  // «In English» на «Коллаборациях»: те же просмотры за 365 дней и подписчики в английском формате
+  // «In English» на «Брендам»: те же просмотры за 365 дней и подписчики в английском формате
   has(collabs, `got ${fmtStatEn(V.year)} views`, "collabs (In English)");
   has(collabs, `have ${fmtStatEn(F.total)} followers`, "collabs (In English)");
   // Форматы на странице — те же, что в медиаките (общий модуль src/lib/mediakit.ts)

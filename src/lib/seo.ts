@@ -70,7 +70,7 @@ function contactPoints(): Node[] {
   return list;
 }
 
-/** Услуги для брендов (страница «Коллаборации» и посадочные): Service с каталогом форматов; цены и сроки — в media-kit.json (data/offer.json). */
+/** Услуги для брендов (страница «Брендам» и посадочные): Service с каталогом форматов; цены и сроки — в media-kit.json (data/offer.json). */
 export function serviceNode(site: URL, opts: { path: string; name: string; description: string; formats: { title: string; text: string }[] }): Node {
   return {
     '@type': 'Service',

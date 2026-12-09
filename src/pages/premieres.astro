@@ -6,17 +6,18 @@ import PhotoGrid from '../components/PhotoGrid.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
 import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
-import { film } from '../lib/data';
+import { film, BRIEF_HREF } from '../lib/data';
 
 // На странице остаётся один блок — премьера фильма с постером; пересказы и вторая фотография сняты
-// по решению Тёмы 23.11.2026 (docs/DECISIONS.md).
+// по решению Тёмы 23.11.2026 (docs/DECISIONS.md), поэтому в названии нет слова «пересказы» (аудит 09.12.2026).
+// Пересказы — на /collabs/recaps/.
 ---
 <BaseLayout
-  title="Премьеры и пересказы"
-  description="Большие экраны и любимые истории: фильм, где я сыграл главную роль, и премьеры в моём пересказе — за минуту и со всеми ролями сразу."
+  title="Премьеры"
+  description="Большие экраны: фильм «Yeah, It’s Inosuke», где я сыграл главную роль, — премьера в Funkhaus Wien и показы в Австрии."
 >
-  <PageIntro title="Премьеры и пересказы" note="попкорн в руке обязателен">
-    Большие экраны и любимые истории: фильм, где я сыграл главную роль, и премьеры в моём пересказе — за минуту и со всеми ролями сразу.
+  <PageIntro title="Премьеры" note="попкорн в руке обязателен">
+    Большие экраны: фильм, где я сыграл главную роль.
   </PageIntro>
 
   <section class="block">
@@ -24,11 +25,11 @@ import { film } from '../lib/data';
       <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 100vw, 520px" />
     </PhotoGrid>
     <Caption title="«Yeah, It’s Inosuke» — премьера · Funkhaus Wien, 19 декабря 2025">
-      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} (Filmakademie Wien) с 21 января 2026 года шёл в ограниченном прокате в Австрии. Маша не показала мне фильм заранее, так что я впервые смотрел его вместе с залом. <a href={film.letterboxd} target="_blank" rel="noopener">Смотреть <Arrow /></a>
+      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} (Filmakademie Wien) с 21 января 2026 года шёл в ограниченном прокате в Австрии. Маша не показала мне фильм заранее, так что я впервые смотрел его вместе с залом. <a href={film.letterboxd} target="_blank" rel="noopener">Страница фильма на Letterboxd <Arrow /></a>
     </Caption>
   </section>
 
-  <Cta title="Позовите меня на следующую премьеру!" href="/contact/" label="Пригласить на премьеру" size="md" lead="text">
+  <Cta title="Позовите меня на следующую премьеру!" href={BRIEF_HREF} label="Пригласить на премьеру" size="md" lead="text">
     Готовите выход фильма, сериала или книги? Приду на показ, покажу его своим зрителям и сделаю пересказ, который захочется пересмотреть.
   </Cta>
 </BaseLayout>
