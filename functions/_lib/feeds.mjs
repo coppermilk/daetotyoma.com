@@ -5,7 +5,7 @@
 // (functions/_lib/commands.mjs); подраздел «Посты» — статическая страница сборки с деталями фида постов; подраздел «Журнал» —
 // журнал синхронизаций воркера (команда feeds_log): ошибки не глотаются молча, а видны (просьба Тёмы 23.11.2026).
 import { plain, esc, fmtN, when, page, ARROW } from "./html.mjs";
-import { delta, NET_NAMES, periodList } from "./ui.mjs";
+import { delta, NET_NAMES } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
 
 const ext = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)} ${ARROW}</a>`;
@@ -96,7 +96,6 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
 
 export const WHO = { ...NET_NAMES, fresh: "Свежие ролики", deploy: "Пересборка сайта", traffic: "Архив посещаемости" };
 export const SOURCE = { daily: "ночью по расписанию", manual: "кнопка «Обновить»", login: "при входе в сеть", slot: "окно публикаций", hourly: "ежечасная проверка", fresh: "по свежему ролику", archive: "архив Cloudflare" };
-const LOG_PERIODS = periodList([1, 7, 30, 90]);
 const plural = (n, one, few, many) => `${fmtN(n)} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`;
 export const sourceOf = (e) => SOURCE[e.source] || (e.platform === "deploy" ? esc(e.source || "") : esc(e.source || "—"));
 
@@ -109,32 +108,4 @@ export function logLine(ls) {
   const what = e ? `${esc(WHO[e.platform] || e.platform)} ${when(e.at)} — ${esc(plain(e.error || ""))}` : "";
   if (!live) return `; за ${ls.days} дней ${plural(ls.errors, "ошибка", "ошибки", "ошибок")}, ${ls.errors === 1 ? "устранена" : "все устранены"}: после ${ls.errors === 1 ? "неё" : "них"} синхронизации прошли${what ? ` (последняя: ${what})` : ""}`;
   return `; <span class="down">сейчас сломано: ${what}</span>`;
-}
-
-function logRows(l) {
-  return (l.events || []).map((e) => {
-    const who = WHO[e.platform] || e.platform;
-    const outcome = e.ok ? `ок${e.items != null ? ` · ${fmtN(e.items)}${e.platform === "fresh" ? " нов." : " эл."}` : ""}${e.ms != null ? ` · ${(e.ms / 1000).toFixed(1).replace(".", ",")} с` : ""}` : '<span class="down">ошибка</span>';
-    const details = [e.error ? `<span class="down">${esc(plain(e.error))}</span>` : "", e.warning ? `<span class="warn">${esc(plain(e.warning))}</span>` : "", e.note ? esc(e.note) : ""].filter(Boolean).join("<br>");
-    return `<tr><td class="when">${when(e.at)}<div class="muted m-only">${sourceOf(e)}</div></td>
-<td><b>${esc(who)}</b><div class="m-only">${outcome}</div></td>
-<td class="m-hide muted">${sourceOf(e)}</td>
-<td class="m-hide">${outcome}</td>
-<td class="wrap">${details || '<span class="muted">—</span>'}</td></tr>`;
-  }).join("");
-}
-
-export function logPage({ l, days, platform, msg, error = "", wrap = page }) {
-  const current = "/admin/settings/status/", base = "/admin/settings/status/";
-  const intro = pageHead({ title: "Журнал синхронизаций", lead: "Каждая синхронизация сети с итогом, временем и ошибкой или предупреждением; проверки свежих роликов; пересборки сайта. Новые сверху.", dev: `Источник запуска — ночью, кнопкой, при входе, по свежему ролику. Ошибки не глохнут: «insights: просмотров нет ни у одного ролика» у Instagram значит, что Meta не отдала просмотры, фид не перезаписан и на сайте остались прошлые цифры. JSON — <a href="/admin/api/feeds_log?days=${days}${platform ? `&amp;platform=${esc(platform)}` : ""}">/admin/api/feeds_log</a>.` });
-  if (!l) return wrap("Журнал", `${intro}<p class="msg">${esc(error || "Журнал не получен.")}</p>`, { current, msg });
-  const extra = platform ? `&platform=${encodeURIComponent(platform)}` : "";
-  const filters = [["", "все"], ...Object.entries(WHO)].map(([id, name]) => (id === platform ? `<b>${esc(name)}</b>` : `<a href="${base}?days=${days}${id ? `&platform=${encodeURIComponent(id)}` : ""}">${esc(name)}</a>`)).join(" · ");
-  const totals = `<p class="muted">${plural(l.count, "событие", "события", "событий")} за ${days} дн.${l.errors ? `, <span class="down">${plural(l.errors, "ошибка", "ошибки", "ошибок")}</span>` : ", без ошибок"}${l.warnings ? `, ${plural(l.warnings, "предупреждение", "предупреждения", "предупреждений")}` : ""}</p>`;
-  const table = l.events?.length
-    ? `<div class="card"><table class="log-table"><tr><th>Когда</th><th>Что</th><th class="m-hide">Откуда</th><th class="m-hide">Итог</th><th>Подробности</th></tr>${logRows(l)}</table></div>`
-    : `<div class="card"><p class="muted">За этот период событий нет${platform ? " по этому фильтру" : ""}. Журнал начал копиться, когда воркер получил эту возможность; дальше каждая синхронизация добавляет строку.</p></div>`;
-  // свои ссылки периодов: фильтр по сети должен сохраняться при смене окна
-  const periodLinks = `<p class="periods">${LOG_PERIODS.map(([n, name]) => `<a href="${base}?days=${n}${extra}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}</p>`;
-  return wrap("Журнал", `${intro}${periodLinks}<p class="muted">${filters}</p>${totals}${table}`, { current, msg });
 }

@@ -36,11 +36,6 @@ async function writeCopy(key, copy, keep) {
   if (!c) return;
   try { await c.put(new Request(key), new Response(JSON.stringify(copy), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${keep}` } })); } catch { /* кэш — ускорение, а не обязанность */ }
 }
-/** Забыть копию команды (после записи, которая её точно меняет). */
-export async function forget(name, input = {}) {
-  try { await store()?.delete(new Request(cacheKey(name, input))); } catch { /* нет хранилища — нечего забывать */ }
-}
-
 /**
  * Команда чтения через кэш: run — исполнитель реестра (commands.mjs → run), ttl — сколько секунд копия свежая, fresh — не читать
  * копию (кнопка «Обновить сейчас»). Ответ — тот же { ok, data, error, summary } плюс cache: { from: "live" | "cache" | "stale", at }.

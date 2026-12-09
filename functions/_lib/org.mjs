@@ -222,8 +222,5 @@ export function orgSection({ t, base = "/admin/dashboard", add = "", into = "", 
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
 
-/** Только содержимое карточки/найма — для окна скрипта (страница та же, берётся #og-panel). */
-export const orgPanelFor = { hire: hirePanel, dept: deptPanel };
-
 // Общие кусочки формы роли — для страницы роли (role.mjs)
 export { fld, select, check, roleFields, idChip };
