@@ -1,10 +1,13 @@
 /* Маячок поведения сайта «Да это Тёма» (решение Тёмы: видеть, сколько раз каждый человек нажимал на каждую кнопку и сколько
-   времени был на страницах). Шлёт события в наш же сервис (адрес в data-endpoint у <script>), без куки, без localStorage и без
-   отпечатка устройства; человек — код на сутки, который считает сервер. Уважает Do Not Track и Global Privacy Control.
+   времени был на страницах). Шлёт события в наш же сервис (адрес в data-endpoint у <script>), без куки и без отпечатка устройства;
+   человек — код на сутки, который считает сервер. Уважает Do Not Track и Global Privacy Control. В браузере посетителя не
+   сохраняется ничего. Единственная запись — метка владельца: Тёма сам открывает /?own=1 на своём устройстве, и его заходы идут
+   отдельной строкой, а не в «посетители»; /?own=0 снимает метку.
    События: view — страница открыта; click — нажатие на ссылку, кнопку или раскрывашку (подпись и адрес); leave — уход со
    страницы: активное время (пока вкладка видна) в мс и максимальная глубина прокрутки в процентах; play — ролик TikTok или YouTube
    в плеере на странице: «сеть:id» и рубеж 0/25/50/75/100 % (плееры сообщают это странице через postMessage). К view идут хвост адреса
-   (?s=, utm_) как метка источника и размер экрана. Описание — docs/ANALYTICS.md. */
+   (?s=, utm_) как метка источника и размер экрана. Форма брифа сообщает странице событием brief:sent, что бриф принят, — это цель
+   «Отправить бриф». Описание — docs/ANALYTICS.md. */
 (function () {
   'use strict';
   var nav = window.navigator;
@@ -12,6 +15,13 @@
   var script = document.currentScript;
   var endpoint = script && script.getAttribute('data-endpoint');
   if (!endpoint) return;
+  // метка владельца: ставится и снимается только ссылкой ?own=1 / ?own=0 на этом устройстве; у остальных посетителей ничего не пишется
+  var own = 0;
+  try {
+    var m = /[?&]own=([01])(?:&|$)/.exec(location.search || '');
+    if (m) { if (m[1] === '1') localStorage.setItem('own', '1'); else localStorage.removeItem('own'); }
+    own = localStorage.getItem('own') === '1' ? 1 : 0;
+  } catch (e) { own = 0; }
   var session = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   // q — хвост адреса посадочной страницы (?s=…, utm_…): метка источника визита; экран — чтобы знать, на чём смотрят
   var scr = window.screen || {};
@@ -21,7 +31,9 @@
   var active = 0, maxScroll = 0, leaveSent = false;
 
   function send(events) {
-    var body = JSON.stringify({ h: base.h, p: base.p, r: base.r, s: base.s, q: base.q, sc: base.sc, e: events });
+    var payload = { h: base.h, p: base.p, r: base.r, s: base.s, q: base.q, sc: base.sc, e: events };
+    if (own) payload.o = 1;
+    var body = JSON.stringify(payload);
     try {
       if (nav.sendBeacon && nav.sendBeacon(endpoint, body)) return;
     } catch (e) { /* ниже — fetch */ }
@@ -52,6 +64,8 @@
     if (!el) return;
     send([{ t: 'click', g: label(el), u: el.href || '' }]);
   }, true);
+  // бриф принят сервером (форма в BriefForm.astro шлёт это событие после ответа «ок»): цель сайта, не нажатие кнопки
+  document.addEventListener('brief:sent', function () { send([{ t: 'click', g: 'бриф отправлен', u: 'brief:sent' }]); });
   window.addEventListener('scroll', depth, { passive: true });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') leave();

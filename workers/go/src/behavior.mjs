@@ -18,8 +18,10 @@ export const BEHAVIOR_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS events_session ON events (session)",
 ];
 // База, созданная до этих колонок, дополняется ALTER (как CLICK_EXTRA у переходов)
-export const BEHAVIOR_EXTRA = ["campaign TEXT", "app TEXT", "city TEXT", "region TEXT", "tz TEXT", "lang TEXT", "screen TEXT", "bot INTEGER"];
+export const BEHAVIOR_EXTRA = ["campaign TEXT", "app TEXT", "city TEXT", "region TEXT", "tz TEXT", "lang TEXT", "screen TEXT", "bot INTEGER", "own INTEGER"];
 const TYPES = new Set(["view", "click", "leave", "play"]);
+/** Адрес события-цели «бриф отправлен»: форму на сайте шлёт маячок (public/t.js) после ответа «принято» от /api/brief. */
+export const BRIEF_SENT = "brief:sent";
 const MAX_EVENTS = 20, MAX_BODY = 8192, MAX_MS = 6 * 3_600_000; // больше шести часов на странице не верим
 const VISIT_GAP = 30 * 60_000;                                   // пауза, после которой начинается новый визит
 const MAX_ROWS = 60_000;                                         // предел строк просмотров для расчёта визитов за окно
@@ -114,9 +116,11 @@ async function recordEvents(txt, request, env, helpers, ua) {
   // сеть дата-центра (тот же список, что у переходов) — робот: страница открыта сканером или предпросмотром, а не человеком
   const bot = hostingNet(cf.asn, cf.asOrganization) ? 1 : 0;
   const screen = /^\d{2,5}x\d{2,5}@\d+(\.\d)?$/.test(String(body.sc || "")) ? String(body.sc) : null;
+  // метка владельца: Тёма сам ставит её на свои устройства ссылкой /?own=1 (public/t.js), его заходы — отдельно, а не «посетители»
+  const own = body.o === 1 ? 1 : 0;
   await env.DB.batch(rows.map((r) => env.DB.prepare(
-    "INSERT INTO events (ts, visitor, host, path, type, target, url, value, ref, country, device, os, browser, session, campaign, app, city, region, tz, lang, screen, bot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-  ).bind(ts, visitor, host, path, r.type, r.target, r.url, r.value, refHost, cf.country || null, device, os, browser, session, campaign, app, cf.city || null, cf.region || null, cf.timezone || null, lang, screen, bot)));
+    "INSERT INTO events (ts, visitor, host, path, type, target, url, value, ref, country, device, os, browser, session, campaign, app, city, region, tz, lang, screen, bot, own) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+  ).bind(ts, visitor, host, path, r.type, r.target, r.url, r.value, refHost, cf.country || null, device, os, browser, session, campaign, app, cf.city || null, cf.region || null, cf.timezone || null, lang, screen, bot, own)));
 }
 
 // ---------- сводка для админки ----------
@@ -131,6 +135,7 @@ function goalsOf(env) {
   const d = LINK_DOMAIN.replace(/\./g, "\\."), site = SITE_URL;
   const sub = (word) => new RegExp(`^https?://${word}\\.${d}/?(\\?|$)`, "i");
   return [
+    { key: "brief", title: "Отправить бриф", test: (u) => u === BRIEF_SENT },
     { key: "contact", title: "Написать на почту", test: (u) => /^mailto:/i.test(u) },
     { key: "telegram", title: "Перейти в Telegram", test: (u) => sub("telegram").test(u) || /^https?:\/\/t\.me\//i.test(u) },
     { key: "tiktok", title: "Перейти в TikTok", test: (u) => sub("tiktok").test(u) || /tiktok\.com\/@/i.test(u) },
@@ -149,7 +154,7 @@ function goalsOf(env) {
  * since — ISO-время из Date, в текст запроса вставляется как есть.
  */
 const robotVisitors = (since) => `SELECT visitor FROM clicks WHERE bot = 1 AND ts >= '${since}' AND visitor IS NOT NULL`;
-const isHuman = (since) => `COALESCE(bot, 0) = 0 AND (visitor IS NULL OR visitor NOT IN (${robotVisitors(since)}))`;
+const isHuman = (since) => `COALESCE(bot, 0) = 0 AND COALESCE(own, 0) = 0 AND (visitor IS NULL OR visitor NOT IN (${robotVisitors(since)}))`;
 const humanEvents = (since) => `(SELECT * FROM events WHERE ${isHuman(since)})`;
 
 let sitemapCache = { at: 0, paths: null };
@@ -275,8 +280,9 @@ export async function behaviorStats(env, days = 30) {
   for (const l of leaves) if (l.visitor && l.v != null) timeByVisitor.set(l.visitor, (timeByVisitor.get(l.visitor) || 0) + l.v);
   const people = (await all(`SELECT visitor, MIN(ts) AS first, MAX(ts) AS last, SUM(type='view') AS views, SUM(type='click') AS clicks, COUNT(DISTINCT host || path) AS pages, MAX(country) AS country, MAX(city) AS city, MAX(device) AS device, MAX(browser) AS browser, MAX(ref) AS ref, MAX(app) AS app, MAX(campaign) AS campaign FROM ${ev} WHERE ts >= ? AND visitor IS NOT NULL GROUP BY visitor ORDER BY last DESC LIMIT 200`))
     .map((p) => ({ ...p, time_ms: timeByVisitor.get(p.visitor) || 0, goal: goalVisitors.has(p.visitor) }));
-  // роботы периода отдельно: сколько кодов и просмотров отсеяно из всех цифр выше
-  const robots = await env.DB.prepare(`SELECT COUNT(DISTINCT visitor) AS visitors, SUM(type='view') AS views FROM events WHERE ts >= ? AND NOT (${isHuman(since)})`).bind(since).first();
+  // роботы и заходы владельца периода — отдельно: сколько кодов и просмотров отсеяно из всех цифр выше
+  const robots = await env.DB.prepare(`SELECT COUNT(DISTINCT visitor) AS visitors, SUM(type='view') AS views FROM events WHERE ts >= ? AND COALESCE(own, 0) = 0 AND NOT (${isHuman(since)})`).bind(since).first();
+  const own = await env.DB.prepare("SELECT COUNT(DISTINCT visitor) AS visitors, SUM(type='view') AS views FROM events WHERE ts >= ? AND COALESCE(own, 0) = 1").bind(since).first();
   return {
     days, since,
     totals: { views: totals?.views || 0, visitors: totals?.visitors || 0, clicks: totals?.clicks || 0, loads: totals?.loads || 0, measured: times.length, avg_ms: avg(times), median_ms: median(times), scroll50: leaves.length ? leaves.filter((l) => l.scroll != null && l.scroll >= 50).length / leaves.filter((l) => l.scroll != null).length || 0 : null },
@@ -284,6 +290,7 @@ export async function behaviorStats(env, days = 30) {
     by_ref: await group("ref"), by_app: await group("app"), by_campaign: await group("campaign"), by_country: await group("country"), by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
     by_device: await group("device"), by_browser: await group("browser"), by_lang: await group("lang"), by_screen: await group("screen"), people,
     robots: { visitors: robots?.visitors || 0, views: robots?.views || 0 },
+    own: { visitors: own?.visitors || 0, views: own?.views || 0 },
   };
 }
 

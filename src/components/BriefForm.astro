@@ -16,6 +16,7 @@ const T = {
     name: 'Имя', company: 'Компания или проект', contact: 'Как связаться (почта, Telegram или телефон)', kind: 'Что предлагаете',
     kinds: [['sketch', 'Реклама или интеграция в скетче'], ['recap', 'Пересказ фильма или сериала к премьере'], ['event', 'Событие, показ, фестиваль'], ['casting', 'Кастинг, роль'], ['pr', 'Пресса, интервью'], ['other', 'Другое']],
     message: 'Расскажите о проекте', budget: 'Бюджет или условия', timing: 'Когда нужно', source: 'Откуда узнали обо мне', submit: 'Отправить бриф',
+    noteBefore: 'Данные из формы нужны только затем, чтобы вам ответить. Подробнее — в', noteLink: 'политике конфиденциальности', noteAfter: '.',
     sending: 'Отправляю…', ok: 'Бриф получен — отвечу на указанный контакт.', fail: 'Не получилось отправить. Напишите, пожалуйста, на почту:', required: 'обязательно', need: 'Укажите, как с вами связаться, и расскажите о проекте (от 10 знаков).',
   },
   en: {
@@ -23,6 +24,7 @@ const T = {
     name: 'Name', company: 'Company or project', contact: 'How to reach you (email, Telegram or phone)', kind: 'What you offer',
     kinds: [['sketch', 'Ad or integration in a sketch'], ['recap', 'Film or series recap for a premiere'], ['event', 'Event, screening, festival'], ['casting', 'Casting, a role'], ['pr', 'Press, interview'], ['other', 'Other']],
     message: 'Tell me about the project', budget: 'Budget or terms', timing: 'Timing', source: 'How you found me', submit: 'Send the brief',
+    noteBefore: 'What you type here is used only to reply to you. Details in the', noteLink: 'privacy policy', noteAfter: '(English summary at the bottom of the page).',
     sending: 'Sending…', ok: 'Brief received — I will reply to the contact you gave.', fail: 'Could not send it. Please write to the email instead:', required: 'required', need: 'Please give a contact and tell me about the project (at least 10 characters).',
   },
   de: {
@@ -30,6 +32,7 @@ const T = {
     name: 'Name', company: 'Firma oder Projekt', contact: 'Kontakt (E-Mail, Telegram oder Telefon)', kind: 'Was Sie anbieten',
     kinds: [['sketch', 'Werbung oder Integration in einem Sketch'], ['recap', 'Film- oder Serien-Recap zur Premiere'], ['event', 'Event, Vorführung, Festival'], ['casting', 'Casting, Rolle'], ['pr', 'Presse, Interview'], ['other', 'Sonstiges']],
     message: 'Erzählen Sie von dem Projekt', budget: 'Budget oder Konditionen', timing: 'Zeitraum', source: 'Wie Sie auf mich aufmerksam wurden', submit: 'Briefing senden',
+    noteBefore: 'Ihre Angaben werden nur verwendet, um Ihnen zu antworten. Details in der', noteLink: 'Datenschutzerklärung', noteAfter: '(englische Zusammenfassung am Ende der Seite).',
     sending: 'Wird gesendet…', ok: 'Briefing erhalten — ich antworte über den angegebenen Kontakt.', fail: 'Das Senden hat nicht geklappt. Bitte schreiben Sie an die E-Mail-Adresse:', required: 'Pflichtfeld', need: 'Bitte geben Sie einen Kontakt an und beschreiben Sie das Projekt (mindestens 10 Zeichen).',
   },
 }[lang];
@@ -53,6 +56,7 @@ const T = {
     <label class="hp" aria-hidden="true">website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
     <button type="submit" class="btn">{T.submit}</button>
     <p class="status" role="status" aria-live="polite"></p>
+    <p class="note">{T.noteBefore} <a href="/privacy/">{T.noteLink}</a>{T.noteAfter.startsWith('.') ? '' : ' '}{T.noteAfter}</p>
     {email.filled && <noscript><p class="status">{T.fail} <EmailOff><a href={email.href}>{email.display}</a></EmailOff></p></noscript>}
   </form>
 </section>
@@ -74,6 +78,8 @@ const T = {
   .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 28px; background: var(--ink); color: var(--white); border: 0; cursor: pointer; font-family: var(--font-text); font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
   .btn:hover, .btn:focus-visible { background: var(--red); }
   .btn[disabled] { opacity: 0.6; cursor: progress; }
+  .note { max-width: 560px; font-size: 14px; line-height: 1.5; color: var(--muted); text-align: center; }
+  .note a { color: var(--ink); font-weight: 700; }
   .status { min-height: 1.4em; font-size: 16px; font-weight: 700; color: var(--ink); text-align: center; }
   .status.bad { color: var(--red); }
   .status a { color: var(--ink); }
@@ -103,8 +109,12 @@ const T = {
       status.textContent = form.dataset.sending ?? '';
       try {
         const res = await fetch(form.dataset.endpoint!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), credentials: 'omit' });
-        const body = await res.json().catch(() => ({} as { error?: string }));
-        if (res.ok) { status.textContent = form.dataset.ok ?? ''; form.reset(); }
+        const body = await res.json().catch(() => ({} as { error?: string; id?: number | null }));
+        if (res.ok) {
+          status.textContent = form.dataset.ok ?? ''; form.reset();
+          // принят настоящий бриф (у ответа на скрытое поле для роботов id нет): маячок записывает цель «Отправить бриф»
+          if (body.id != null) document.dispatchEvent(new CustomEvent('brief:sent'));
+        }
         else { status.classList.add('bad'); status.textContent = body.error ?? form.dataset.fail ?? ''; }
       } catch {
         status.classList.add('bad');
