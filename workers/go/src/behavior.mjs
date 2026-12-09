@@ -154,7 +154,21 @@ function goalsOf(env) {
  * since — ISO-время из Date, в текст запроса вставляется как есть.
  */
 const robotVisitors = (since) => `SELECT visitor FROM clicks WHERE bot = 1 AND ts >= '${since}' AND visitor IS NOT NULL`;
-const isHuman = (since) => `COALESCE(bot, 0) = 0 AND COALESCE(own, 0) = 0 AND (visitor IS NULL OR visitor NOT IN (${robotVisitors(since)}))`;
+const sqlList = (xs) => xs.map((x) => `'${x}'`).join(", ");
+const flag = (cond) => `COALESCE((${cond}), 0)`; // NULL в колонке не должен выкидывать строку из NOT (…)
+/**
+ * Свои и проверки читаются по уже хранящимся полям, без нового сбора (решение audience-head, заметка №1580 от 01.12.2026):
+ * свой телефон — iOS + en-GB + экран 430x932@3 + Вена или Эбрайхсдорф, любой браузер; проверки из облака — Windows Edge 158 + en-US +
+ * 1920x1080 + Финляндия (Myyrmäki, Soest); дата-центры — города сетей хостинга (до колонки bot, после неё работает bot = 1).
+ */
+export const OWN_PHONE = { os: "iOS", lang: "en-GB", screen: "430x932@3", cities: ["Vienna", "Ebreichsdorf"] };
+export const CLOUD_CHECK = { os: "Windows", browser: "Edge 158", lang: "en-US", screen: "1920x1080@1", cities: ["Myyrmäki", "Soest"] };
+export const DATACENTER_CITIES = ["Ashburn", "Boardman", "Council Bluffs", "Dallas", "Santa Clara", "Frankfurt", "Amsterdam", "Prineville", "Luleå"];
+const ownSql = flag(`own = 1 OR (os = '${OWN_PHONE.os}' AND lang = '${OWN_PHONE.lang}' AND screen = '${OWN_PHONE.screen}' AND city IN (${sqlList(OWN_PHONE.cities)}))`);
+const checkSql = flag(`os = '${CLOUD_CHECK.os}' AND browser = '${CLOUD_CHECK.browser}' AND lang = '${CLOUD_CHECK.lang}' AND screen = '${CLOUD_CHECK.screen}' AND city IN (${sqlList(CLOUD_CHECK.cities)})`);
+const robotSql = (since) => flag(`bot = 1 OR city IN (${sqlList(DATACENTER_CITIES)}) OR visitor IN (${robotVisitors(since)})`);
+// порядок делит строки без пересечений: свои → проверки → роботы → извне
+const isHuman = (since) => `${ownSql} = 0 AND ${checkSql} = 0 AND ${robotSql(since)} = 0`;
 const humanEvents = (since) => `(SELECT * FROM events WHERE ${isHuman(since)})`;
 
 let sitemapCache = { at: 0, paths: null };
@@ -281,16 +295,20 @@ export async function behaviorStats(env, days = 30) {
   const people = (await all(`SELECT visitor, MIN(ts) AS first, MAX(ts) AS last, SUM(type='view') AS views, SUM(type='click') AS clicks, COUNT(DISTINCT host || path) AS pages, MAX(country) AS country, MAX(city) AS city, MAX(device) AS device, MAX(browser) AS browser, MAX(ref) AS ref, MAX(app) AS app, MAX(campaign) AS campaign FROM ${ev} WHERE ts >= ? AND visitor IS NOT NULL GROUP BY visitor ORDER BY last DESC LIMIT 200`))
     .map((p) => ({ ...p, time_ms: timeByVisitor.get(p.visitor) || 0, goal: goalVisitors.has(p.visitor) }));
   // роботы и заходы владельца периода — отдельно: сколько кодов и просмотров отсеяно из всех цифр выше
-  const robots = await env.DB.prepare(`SELECT COUNT(DISTINCT visitor) AS visitors, SUM(type='view') AS views FROM events WHERE ts >= ? AND COALESCE(own, 0) = 0 AND NOT (${isHuman(since)})`).bind(since).first();
-  const own = await env.DB.prepare("SELECT COUNT(DISTINCT visitor) AS visitors, SUM(type='view') AS views FROM events WHERE ts >= ? AND COALESCE(own, 0) = 1").bind(since).first();
+  const kind = (cond) => env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS visitors, SUM(type='view') AS views, SUM(type='click') AS clicks FROM events WHERE ts >= ? AND ${cond}`).bind(since).first().then((r) => ({ visitors: r?.visitors || 0, views: r?.views || 0, clicks: r?.clicks || 0 }));
+  const own = await kind(`${ownSql} = 1`);
+  const checks = await kind(`${ownSql} = 0 AND ${checkSql} = 1`);
+  const robots = await kind(`${ownSql} = 0 AND ${checkSql} = 0 AND ${robotSql(since)} = 1`);
+  const everyone = await kind("1 = 1");
   return {
     days, since,
     totals: { views: totals?.views || 0, visitors: totals?.visitors || 0, clicks: totals?.clicks || 0, loads: totals?.loads || 0, measured: times.length, avg_ms: avg(times), median_ms: median(times), scroll50: leaves.length ? leaves.filter((l) => l.scroll != null && l.scroll >= 50).length / leaves.filter((l) => l.scroll != null).length || 0 : null },
     visits: visitsSummary, by_day: [...by_day.values()].sort((a, b) => (a.d < b.d ? -1 : 1)), pages, buttons, goals, via_links, not_found, videos,
     by_ref: await group("ref"), by_app: await group("app"), by_campaign: await group("campaign"), by_country: await group("country"), by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
     by_device: await group("device"), by_browser: await group("browser"), by_lang: await group("lang"), by_screen: await group("screen"), people,
-    robots: { visitors: robots?.visitors || 0, views: robots?.views || 0 },
-    own: { visitors: own?.visitors || 0, views: own?.views || 0 },
+    // totals и всё выше — «извне»; рядом — остальное, чтобы сумма сходилась с everyone
+    outside: { visitors: totals.visitors, views: totals.views, clicks: totals.clicks },
+    everyone, own, checks, robots,
   };
 }
 

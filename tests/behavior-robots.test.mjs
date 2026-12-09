@@ -49,7 +49,7 @@ test('сводка: люди и цели — без роботов, роботы
   const mail = b.goals.find((g) => g.key === 'contact');
   assert.equal(mail.visitors, 1);
   assert.equal(mail.conversion, 1, 'знаменатель конверсии — только люди');
-  assert.deepEqual(b.robots, { visitors: 1, views: 1 });
+  assert.deepEqual(b.robots, { visitors: 1, views: 1, clicks: 1 });
 });
 
 test('строки без колонки bot: код с переходом-роботом в те же сутки — робот, код с обычным переходом — человек', { skip }, async () => {
@@ -66,7 +66,7 @@ test('строки без колонки bot: код с переходом-ро�
   const b = await behaviorStats(env, 7);
   assert.equal(b.totals.visitors, 1);
   assert.deepEqual(b.people.map((p) => p.visitor), ['reader']);
-  assert.deepEqual(b.robots, { visitors: 1, views: 1 });
+  assert.deepEqual(b.robots, { visitors: 1, views: 1, clicks: 0 });
   assert.equal(b.via_links.visitors, 1, 'по короткой ссылке пришёл один человек');
 });
 
@@ -98,8 +98,8 @@ test('заход с меткой владельца пишется с own = 1, �
   assert.deepEqual(b.people.map((p) => p.visitor), ['guest']);
   assert.equal(b.totals.visitors, 1);
   assert.equal(b.totals.views, 1);
-  assert.deepEqual(b.own, { visitors: 1, views: 2 });
-  assert.deepEqual(b.robots, { visitors: 0, views: 0 }, 'владелец — не робот');
+  assert.deepEqual(b.own, { visitors: 1, views: 2, clicks: 1 });
+  assert.deepEqual(b.robots, { visitors: 0, views: 0, clicks: 0 }, 'владелец — не робот');
   const brief = b.goals.find((g) => g.key === 'brief');
   assert.ok(brief, 'цель «бриф отправлен» есть в сводке');
   assert.equal(brief.visitors, 1, 'бриф владельца в цель не идёт, чужой — идёт');
