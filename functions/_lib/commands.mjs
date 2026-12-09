@@ -183,7 +183,7 @@ async function withoutTranscript(ctx, id, line) {
   const drafts = await ctx.callGo("/api/tg-posts");
   const draft = [...(drafts.data?.drafts || []), ...(drafts.data?.decided || [])].find((d) => d.id === id); // ждущий пост (post_text) или вышедший (tgedit_edit)
   const title = draft?.title;
-  if (!title || draft.kind === "poll") return null; // поста нет в списках или это опрос — об этом скажет воркер
+  if (!title || draft.kind === "poll" || draft.kind === "text") return null; // поста нет в списках, это опрос или текстовый пост без ролика — об этом скажет воркер
   const find = COMMANDS.find((c) => c.name === "video");
   const hit = [await find.run(ctx, { id }), await find.run(ctx, { id: title })].find((r) => r.ok && r.data?.id);
   if (hit && !hit.data.no_text) return null;
@@ -526,6 +526,17 @@ export const COMMANDS = [
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.draft.id}: опрос «${d.draft.question}» (${d.draft.options.length} вар.) ждёт «да» — post_approve с rev ${d.draft.rev}`,
+  },
+  {
+    name: "post_own", title: "Текстовый пост без ролика", scope: "write",
+    description: "Положить в Telegram-канал на согласование личный текстовый пост без ролика (задача №532): text — блоками, как у post_text (первая строка — заголовок, дальше тело; эмодзи только токеном {eN} из docs://tg-emoji, не больше 12, без ⬇️; до 16 строк; весь пост до 1000 знаков), basis — основание от 20 знаков (какая живая деталь стоит в тексте и откуда она, какой пост Тёмы взят за образец). Ролика, ссылок и обложки у поста нет. Не больше одного такого поста в сутки (429, отклонённые не считаются). Ответ — пост с id own-<8 знаков> и rev: он встаёт в post_drafts (kind text) и ждёт «да» audience-head или Тёмы — post_approve с этим rev; согласованный, выходит в /post-approvals.json как обычный пост без links и cover, а юзербот minion2 публикует его один раз. Сайт узнаёт о выходе по тексту в снимке канала. Текст положенного поста не правится — отклони и положи новый (post_text ему отказывает). Кладёт только audience-head или Тёма. Сам по себе post_own в канал ничего не пишет.",
+    input: { type: "object", required: ["text", "basis"], properties: { text: { type: "string", description: "Текст поста блоками: первая строка — заголовок, дальше тело, перевод строки — \\n; эмодзи — только токены {eN} из docs://tg-emoji" }, basis: { type: "string", description: "Основание, от 20 знаков: какая живая деталь в тексте и откуда она, какой пост Тёмы взят за образец" } } },
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return fail(NO_ROLE);
+      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ own: true, text: input.text == null ? "" : String(input.text), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });
+      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.draft.id}: текстовый пост ждёт «да» — post_approve с rev ${d.draft.rev}`,
   },
   {
     name: "tgedit", title: "Правки канала", scope: "read", ui: { page: "settings.status" },
