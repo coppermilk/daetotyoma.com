@@ -5,15 +5,17 @@ import { email } from '../lib/data';
 <BaseLayout title="Impressum" description="Impressum und Offenlegung gem. § 25 MedienG für daetotyoma.com.">
   <article class="legal" lang="de">
     <h1>Impressum</h1>
-    <p>Medieninhaber: Artem Herych, Wien, Österreich</p>
+    <p>Medieninhaber: <span class="name">Artem Herych</span>, Wien, Österreich</p>
     <p>E-Mail: <a href={email.href}>{email.display}</a></p>
     <p>Unternehmensgegenstand: Comedy-Sketches, Schauspiel und Cosplay; Kooperationen und Werbung in Videos.</p>
-    <p>Offenlegung gem. § 25 MedienG: Medieninhaber Artem Herych, Wohnort Wien. Grundlegende Richtung: Präsentation der eigenen Arbeit.</p>
+    <p>Offenlegung gem. § 25 MedienG: Medieninhaber <span class="name">Artem Herych</span>, Wohnort Wien. Grundlegende Richtung: Präsentation der eigenen Arbeit.</p>
   </article>
 </BaseLayout>
 
 <style>
   .legal { max-width: 820px; margin: 0 auto; padding: 40px 0 72px; display: flex; flex-direction: column; gap: 14px; overflow-wrap: anywhere; hyphens: auto; }
+  /* имя не переносим по слогам («Ar-tem Herych», аудит 09.12.2026) */
+  .name { white-space: nowrap; hyphens: none; }
   h1 { font-family: var(--font-display); font-weight: 800; font-size: 36px; line-height: 1.15; color: var(--ink); }
   p { font-size: 17px; line-height: 1.65; color: var(--body); }
   a { color: var(--red); font-weight: 700; }

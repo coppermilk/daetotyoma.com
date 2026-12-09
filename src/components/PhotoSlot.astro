@@ -20,6 +20,7 @@ interface Props {
   loading?: 'lazy' | 'eager';
   class?: string;
   zoom?: string;                 // группа лайтбокса: фото увеличивается по клику и листается с соседями по группе
+  fill?: [number, number];       // [ширина, высота] коробки в полосе-коллаже (PhotoStrip): кадр обрезается под неё по object-fit: cover
 }
 const {
   label,
@@ -29,10 +30,11 @@ const {
   ratio,
   position,
   dark = false,
-  sizes = '(max-width: 700px) 50vw, 300px',
+  sizes,
   loading = 'lazy',
   class: className,
   zoom,
+  fill,
   ...rest
 } = Astro.props;
 const photoStyle = [ratio && `aspect-ratio: ${ratio}`, position && `object-position: ${position}`].filter(Boolean).join('; ') || undefined;
@@ -40,6 +42,14 @@ const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
 // Запасная картинка (атрибут src) не шире 1200px: иначе Astro кладёт в dist webp в полный размер оригинала (до 1 МБ)
 const img = src ? resolveAsset(src) : null;
 const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
+// Кадр обрезается под коробку (aspect-ratio или высота полосы) по object-fit: cover: у горизонтального кадра в вертикальной
+// коробке масштаб задаёт высота, и вариант srcset «по ширине коробки» растягивается в 1,3–1,8 раза (аудит 09.12.2026).
+// Поэтому ширину в sizes умножаем на отношение пропорций кадра и коробки, когда кадр шире коробки.
+const [rw, rh] = ratio ? ratio.split('/').map(Number) : [0, 0];
+const boxAspect = fill ? fill[0] / fill[1] : rw && rh ? rw / rh : 0;
+const k = img && boxAspect ? Math.max(1, img.width / img.height / boxAspect) : 1;
+const baseSizes = sizes ?? (fill ? `(max-width: 700px) 50vw, ${fill[0]}px` : '(max-width: 700px) 50vw, 300px');
+const fitSizes = k > 1 ? baseSizes.split(',').map((part) => part.replace(/(\d+(?:\.\d+)?)(px|vw)\s*$/, (_m, n, u) => `${Math.ceil(Number(n) * k)}${u}`)).join(',') : baseSizes;
 ---
 {img && zoom ? (
   <Zoom
@@ -49,7 +59,7 @@ const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
     width={fallbackWidth}
     height={Math.round((fallbackWidth * img.height) / img.width)}
     widths={[240, 320, 480, 640, 800, 1200]}
-    sizes={sizes}
+    sizes={fitSizes}
     loading={loading}
     class:list={['photo', className]}
     imgClass="photo-img"
@@ -63,7 +73,7 @@ const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
     width={fallbackWidth}
     height={Math.round((fallbackWidth * img.height) / img.width)}
     widths={[240, 320, 480, 640, 800, 1200]}
-    sizes={sizes}
+    sizes={fitSizes}
     loading={loading}
     class:list={['photo', className]}
     style={photoStyle}
