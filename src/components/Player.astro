@@ -1,14 +1,18 @@
 ---
 /**
- * Оригинальный плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px
- * или 16:9 до 560px, как встроенные плееры у magicbymikaila.com. По решению Тёмы — только настоящие плееры, без
- * постеров и кнопок поверх: iframe грузится лениво, когда кадр долистали до экрана.
+ * Плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px или 16:9 до 560px.
+ * Решение Тёмы 09.12.2026 (№576, «делай как у Микаэллы»; прежнее «только оригинальные плееры» отменено): если при сборке
+ * скачана обложка ролика (public/images/covers/<сеть>-<id>.webp, scripts/fetch-feeds.mjs), в кадре стоит она с кнопкой
+ * «смотреть», а настоящий iframe сети создаёт public/player.js по нажатию (autoplay — нажатие и есть жест). Нет обложки —
+ * прежний родной iframe, лениво, когда кадр долистали до экрана. Пин Pinterest — всегда виджет пина.
  * Пин-видео Pinterest — официальный виджет пина (assets.pinterest.com/ext/embed.html?id=<pin>, без pinit.js): внутри он
  * фиксированного размера (PIN_W × PIN_H, как в коде встраивания Pinterest) и не тянется под 9:16. Поэтому кадр у пина тот же,
  * что у соседних плееров (ширина width, 9:16), а виджет в нём целиком уменьшен по высоте кадра и стоит по центру:
  * scale = высота кадра / PIN_H (container query + tan(atan2()) — CSS без скриптов), scrolling="no" и без фона — ни полос
  * прокрутки, ни рамки, ни вылезания за кадр.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string }
 const PIN_W = 345;
 const PIN_H = 714;
@@ -23,10 +27,21 @@ const tt = src.match(/tiktok\.com\/player\/v1\/(\d+)/);
 const yt = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/);
 const ig = src.match(/instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/);
 const video = tt ? `tiktok:${tt[1]}` : yt ? `youtube:${yt[1]}` : ig ? `instagram:${ig[1]}` : pin ? `pinterest:${pin[1]}` : undefined;
+const net = tt ? 'tiktok' : yt ? 'youtube' : ig ? 'instagram' : null;
+const id = tt?.[1] ?? yt?.[1] ?? ig?.[1];
+const cover = net && id && !pin && fs.existsSync(path.join(process.cwd(), 'public/images/covers', `${net}-${id}.webp`)) ? `/images/covers/${net}-${id}.webp` : null;
+const [cw, ch] = ratio === '9/16' ? [400, 711] : [640, 360];
 const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}enablejsapi=1` : src;
 ---
 <div class:list={['player', { pinterest: pin }, className]} style={`--w: ${width}px; --ratio: ${ratio}${pin ? `; --pin-w: ${PIN_W}px; --pin-h: ${PIN_H}px` : ''}`}>
-  <iframe src={frameSrc} title={title} loading="lazy" allow={allow} allowfullscreen data-video={video} scrolling={pin ? 'no' : undefined}></iframe>
+  {cover ? (
+    <button type="button" class="facade" aria-label={`Смотреть: ${title}`} data-src={frameSrc} data-allow={allow} data-title={title} data-video={video}>
+      <img src={cover} alt="" width={cw} height={ch} loading="lazy" decoding="async" />
+      <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" focusable="false"><path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z" fill="currentColor" /></svg></span>
+    </button>
+  ) : (
+    <iframe src={frameSrc} title={title} loading="lazy" allow={allow} allowfullscreen data-video={video} scrolling={pin ? 'no' : undefined}></iframe>
+  )}
 </div>
 
 <style>
@@ -39,12 +54,23 @@ const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?'
     overflow: hidden;
     background: var(--ink);
   }
-  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* :global — iframe, созданный public/player.js по нажатию, не несёт атрибута data-astro-cid, а стили Astro привязаны к нему */
+  .player :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Обложка с кнопкой: всё нажимаемое — одна кнопка на весь кадр (не меньше 48px по любой стороне), круг по центру. */
+  .facade { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: var(--ink); cursor: pointer; display: block; }
+  .facade img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .go {
+    position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+    display: flex; align-items: center; justify-content: center; padding-left: 3px;
+    background: var(--ink); color: var(--cream); transition: background-color 0.15s;
+  }
+  .facade:hover .go, .facade:focus-visible .go { background: var(--red); }
+  .facade:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
   /* Виджет Pinterest: кадр — тот же прямоугольник 9:16, что у соседей, без тёмного фона; виджет родного размера уменьшен
      до высоты кадра (100cqh / PIN_H) и выровнен по центру. Запасной scale(0.85) — для браузеров без tan(atan2()); 714px в
      atan2 — это PIN_H литералом: с var() неподдерживаемое значение не откатилось бы на запасное, а сбросило бы transform. */
   .player.pinterest { container-type: size; background: transparent; }
-  .player.pinterest iframe {
+  .player.pinterest :global(iframe) {
     inset: 0 auto auto 50%;
     width: var(--pin-w);
     height: var(--pin-h);
