@@ -89,8 +89,9 @@ export async function postsModel(env) {
   };
 }
 
-/** Решение по посту: проверки по порядку — кто, что, тот ли текст. Решение одно и окончательное; «да» — только на текст, который
- *  согласующий прочитал (rev из post_drafts): пост, дописанный опоздавшей сетью, нужно перечитать. */
+/** Решение по посту: проверки по порядку — кто, что, тот ли текст. «Нет» окончательное, «да» до выхода поста снимает revoke
+ *  (post_revoke); «да» — только на текст, который согласующий прочитал (rev из post_drafts): пост, дописанный опоздавшей сетью,
+ *  нужно перечитать. */
 export async function decide(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
   if (!(await maySign(env, by, "post_approve"))) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)` };
@@ -100,7 +101,7 @@ export async function decide(env, input, now = Date.now()) {
   if (verdict === "no" && !reason) return { status: 400, error: "reason: почему нет — одной строкой" };
   const row = await env.DB.prepare("SELECT status, text, by, decided_at FROM tg_posts WHERE id = ?1").bind(id).first();
   if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
-  if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
+  if (row.status !== "pending") return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` + (row.status === "yes" ? ": «да» до выхода поста снимает post_revoke" : "") };
   if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev` };
   // WHERE status и text: параллельное второе решение и правка текста между чтением и записью ничего не перепишут
   const saved = await env.DB.prepare(
@@ -185,6 +186,9 @@ const pollNoteText = (r, poll) => `Опрос «${poll.question}» собран 
 const stuckText = (r, fetchedAt) => `Пост «${r.title}» (id ${r.id}) согласован ${r.decided_at}, но в канале его нет: снимок канала ${fetchedAt} (инструмент telegram).\n`
   + "Юзербот его не опубликовал — проверить юзербота на NAS (лог userbot, строки poster). Статус в post_drafts — stuck.";
 
+const revokedText = (r, was, by) => `«Да» по посту «${r.title}» (id ${r.id}) отозвано (${by}): ${r.reason}.\n`
+  + `Он стоял согласованным с ${was.decided_at}; теперь статус no, из /post-approvals.json ушёл — юзербот его не опубликует.`;
+
 async function notify(env, notes, o) {
   const created = [];
   for (const n of notes) {
@@ -237,6 +241,21 @@ export async function syncPosts(env, o) {
   return { baseline: 0, created: created.map((p) => p.id), updated };
 }
 
+/** Посты снимка канала, которые и есть этот согласованный пост: у поста о ролике — пост канала с одной из его ссылок; у опроса — пост
+ *  с тем же вопросом (блок poll.question или текст), у текстового — с теми же буквами и цифрами; опрос и текст — не раньше «да». Одно
+ *  правило для сверки «вышел ли» (checkPublished) и для отзыва «да» (revoke): что вышло, снять уже нельзя. */
+function inChannel(r, channel) {
+  const links = new Set(Object.values(parse(r.links, {})));
+  const asked = r.kind === "poll" ? foldPoll(parsePoll(r.text)?.question) : "";
+  const own = r.kind === "text" ? letters(plainOf(r.text)) : "";
+  const same = (p) => {
+    if (own) return (!p.date || Date.parse(p.date) >= Date.parse(r.decided_at) - 60_000) && letters(p.text).includes(own);
+    if (!asked || (p.date && Date.parse(p.date) < Date.parse(r.decided_at) - 60_000)) return false;
+    return foldPoll(p.poll?.question) === asked || foldPoll(p.text).includes(asked);
+  };
+  return (channel?.posts || []).filter((p) => Number.isInteger(p?.id) && (r.kind === "poll" || r.kind === "text" ? same(p) : (p.links || []).some((l) => links.has(l?.href))));
+}
+
 /** Согласованные посты, которых ещё не видели в канале: пост канала с одной из ссылок поста — он вышел. Нет его в снимке канала,
  *  снятом позже STUCK_MS после «да», — stuck_at (время снимка) и заметка согласующему, одна на пост. Снимок канала обновляется
  *  ночью и кнопкой «Обновить». */
@@ -247,16 +266,8 @@ export async function checkPublished(env, o) {
   const fetched = Date.parse(channel?.fetched_at ?? "");
   const published = [], stuck = [];
   for (const r of waiting) {
-    const links = new Set(Object.values(parse(r.links, {})));
-    const asked = r.kind === "poll" ? foldPoll(parsePoll(r.text)?.question) : "";
     // пост — по ссылке; опрос ссылок не имеет: пост канала с тем же вопросом (блок опроса poll.question или текст поста), не раньше «да»
-    const own = r.kind === "text" ? letters(plainOf(r.text)) : "";
-    const same = (p) => {
-      if (own) return (!p.date || Date.parse(p.date) >= Date.parse(r.decided_at) - 60_000) && letters(p.text).includes(own);
-      if (!asked || (p.date && Date.parse(p.date) < Date.parse(r.decided_at) - 60_000)) return false;
-      return foldPoll(p.poll?.question) === asked || foldPoll(p.text).includes(asked);
-    };
-    const hits = (channel?.posts || []).filter((p) => Number.isInteger(p?.id) && (r.kind === "poll" || r.kind === "text" ? same(p) : (p.links || []).some((l) => links.has(l?.href))));
+    const hits = inChannel(r, channel);
     if (hits.length) {
       const first = hits.map((p) => p.date).filter(Boolean).sort()[0] || new Date(o.now).toISOString();
       await env.DB.prepare("UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1").bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b))).run();
@@ -268,6 +279,42 @@ export async function checkPublished(env, o) {
   }
   await notify(env, stuck, o);
   return { published, stuck: stuck.map((s) => s.ref) };
+}
+
+/**
+ * Отзыв «да» (команда post_revoke, задача №555): согласованный пост, которого ещё нет в канале, возвращается в «нет» с причиной и
+ * уходит из публичного фида /post-approvals.json — юзербот его не опубликует. Проверки по порядку: кто (403, те же, что у post_approve),
+ * причина одной строкой (400), пост есть (404), статус yes (409: ждущий решается post_approve, «нет» окончательное), пост не вышел —
+ * published_at пуст и его нет в снимке канала (409: «уже вышел», дальше только правка пакетом tgedit; снимок недоступен — 502, вслепую
+ * не отзываем). Запись — UPDATE … WHERE status = 'yes' AND published_at IS NULL: сверка, отметившая выход между чтением и записью,
+ * не будет перетёрта (409). Согласующему — заметка «отозвано» (ref tg-post-revoked:<id>); отозвал сам audience-head — без будильника.
+ * В канал ничего не пишется.
+ */
+export async function revoke(env, input, o = {}) {
+  const by = String(input?.actor_id ?? "");
+  if (!(await maySign(env, by, "post_approve"))) return { status: 403, error: `отзывает «да» только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)` };
+  const id = String(input?.id ?? "");
+  const reason = oneLine(input?.reason, REASON_LIMIT);
+  if (!reason) return { status: 400, error: "reason: почему отзываем — одной строкой" };
+  const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
+  if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди согласованных` };
+  if (row.status !== "yes") return { status: 409, error: `по посту ${id} нет «да» (статус ${row.status}): отзывать нечего` + (row.status === "pending" ? "; «нет» ждущему ставит post_approve" : "") };
+  const gone = `пост ${id} уже вышел в канал: удаление — пакетом tgedit, не отзывом`;
+  if (row.published_at) return { status: 409, error: gone };
+  const now = o.now ?? Date.now(), fetchFn = o.fetchFn ?? fetch;
+  let channel;
+  try { channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, "фид канала"); } catch (err) { return { status: 502, error: `снимок канала недоступен (${err?.message || err}): без него не проверить, что пост ещё не вышел — повтори позже` }; }
+  const hits = inChannel(row, channel);
+  if (hits.length) return { status: 409, error: `${gone} (пост канала ${hits.map((p) => p.id).sort((a, b) => a - b).join(", ")})` };
+  const at = new Date(now).toISOString();
+  const saved = await env.DB.prepare(
+    "UPDATE tg_posts SET status = 'no', reason = ?2, by = ?3, decided_at = ?4, stuck_at = NULL WHERE id = ?1 AND status = 'yes' AND published_at IS NULL RETURNING *",
+  ).bind(id, reason, by, at).first();
+  if (!saved) return { status: 409, error: `пост ${id} изменился, пока шёл отзыв (возможно, уже вышел): перечитай post_drafts` };
+  const n = { ref: `tg-post-revoked:${id}`, text: revokedText(saved, row, by) };
+  if (by === SYSTEM.addressee) await insertSystemNote(env, { author: SYSTEM.author, text: n.text, tags: `для-${SYSTEM.addressee},telegram`, voter: SYSTEM.voter, ref: n.ref, at });
+  else await notify(env, [n], { now, wake: o.wake || {} });
+  return { status: 201, review: { ...rowOut(saved), verdict: "revoked" } };
 }
 
 /**
@@ -394,7 +441,7 @@ export async function tgPostsTick(env, opts = {}) {
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
 }
 
-/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { id, rev, text, basis, actor_id } — своя строка поста; POST { own: true, text, basis, actor_id } — текстовый пост без ролика (№532); POST { question, options, basis, actor_id } — опрос; POST { archive: true, id, basis, actor_id } — черновик из архива (baseline → pending). Доступ — api(). */
+/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { revoke: true, id, reason, actor_id } — отзыв «да» до выхода поста (№555); POST { id, rev, text, basis, actor_id } — своя строка поста; POST { own: true, text, basis, actor_id } — текстовый пост без ролика (№532); POST { question, options, basis, actor_id } — опрос; POST { archive: true, id, basis, actor_id } — черновик из архива (baseline → pending). Доступ — api(). */
 export async function handleTgPosts(request, env, url, opts = {}) {
   if (request.method === "GET") return json(url.searchParams.get("feed") ? await approvedFeed(env) : await postsModel(env));
   if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -402,6 +449,10 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   if (body?.archive === true) {
     const a = await archivePost(env, body, opts);
     return a.draft ? json({ ok: true, draft: a.draft }, a.status) : json({ error: a.error }, a.status);
+  }
+  if (body?.revoke === true) {
+    const v = await revoke(env, body, opts);
+    return v.review ? json({ ok: true, review: v.review }, v.status) : json({ error: v.error }, v.status);
   }
   if (body?.own === true) {
     const t = await createTextPost(env, body, opts);

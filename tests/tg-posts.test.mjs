@@ -150,6 +150,108 @@ test('«нет» с причиной: пост не выйдет, в публи�
   });
 });
 
+/** Пост NEW со «да» audience-head: общий старт тестов отзыва. */
+async function approved() {
+  const st = await stack();
+  await st.tick(T0);
+  st.state.posts = [NEW, OLD];
+  await st.tick(T0 + H);
+  await withGo(st.go, async () => {
+    const [draft] = (await run('post_drafts', await as(st.pages, 'admin'))).data.drafts;
+    const yes = await run('post_approve', await as(st.pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: draft.rev });
+    assert.equal(yes.ok, true, yes.error);
+  });
+  return st;
+}
+
+test('post_revoke: «да» до выхода снимается — пост получает no с причиной, уходит из публичного фида, согласующему заметка «отозвано» (№555)', { skip }, async () => {
+  const { env, go, pages } = await approved();
+  await withGo(go, async () => {
+    assert.deepEqual((await feed(pages)).body.posts.map((p) => p.id), [NEW.id], 'до отзыва пост в фиде');
+    assert.match((await run('post_revoke', await as(pages, 'site-lead'), { id: NEW.id, reason: 'ролик старый' })).error, /только admin или audience-head/);
+    assert.match((await run('post_revoke', await as(pages, 'audience-head'), { id: NEW.id })).error, /reason/);
+    assert.match((await run('post_revoke', await as(pages, 'audience-head'), { id: NEW.id, reason: '  \n ' })).error, /reason/);
+    assert.match((await run('post_revoke', await as(pages, 'audience-head'), { id: 'nope', reason: 'ролик старый' })).error, /нет среди согласованных/);
+    assert.equal(env.DB.raw.prepare('SELECT status FROM tg_posts WHERE id = ?').get(NEW.id).status, 'yes', 'отказы ничего не меняют');
+    const r = await run('post_revoke', await as(pages, 'audience-head'), { id: NEW.id, reason: 'ролик вышел давно,\nпост не нужен' });
+    assert.equal(r.ok, true, r.error);
+    assert.deepEqual([r.data.review.status, r.data.review.verdict, r.data.review.reason, r.data.review.by], ['no', 'revoked', 'ролик вышел давно, пост не нужен', 'audience-head']);
+    assert.match(r.summary, /отозвано/);
+    assert.deepEqual((await feed(pages)).body.posts, [], 'в /post-approvals.json его больше нет');
+    const d = (await run('post_drafts', await as(pages, 'admin'))).data;
+    assert.deepEqual([d.decided[0].status, d.decided[0].reason, d.decided[0].by, d.counts.waiting], ['no', 'ролик вышел давно, пост не нужен', 'audience-head', 0]);
+    const note = notes(env).find((n) => n.ref === `tg-post-revoked:${NEW.id}`);
+    assert.ok(note && note.tags.includes('для-audience-head'), 'заметка согласующему');
+    assert.match(note.text, /отозвано/);
+    // «нет» окончательное: ни второй отзыв, ни новое решение
+    assert.match((await run('post_revoke', await as(pages, 'admin'), { id: NEW.id, reason: 'ещё раз' })).error, /нет «да» \(статус no\)/);
+    assert.match((await run('post_approve', await as(pages, 'admin'), { id: NEW.id, verdict: 'yes', rev: d.decided[0].rev })).error, /уже решено: no/);
+  });
+});
+
+test('post_revoke: Тёма (admin) тоже отзывает; ждущий пост отзыву не подлежит — «нет» ему ставит post_approve; а отказ post_approve по «да» подсказывает post_revoke', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const [draft] = (await run('post_drafts', await as(pages, 'admin'))).data.drafts;
+    const early = await run('post_revoke', await as(pages, 'admin'), { id: NEW.id, reason: 'рано' });
+    assert.match(early.error, /нет «да» \(статус pending\)/);
+    assert.match(early.error, /post_approve/);
+    await run('post_approve', await as(pages, 'audience-head'), { id: NEW.id, verdict: 'yes', rev: draft.rev });
+    assert.match((await run('post_approve', await as(pages, 'admin'), { id: NEW.id, verdict: 'no', reason: 'передумал' })).error, /уже решено: yes.*post_revoke/);
+    assert.equal((await run('post_revoke', await as(pages, 'admin'), { id: NEW.id, reason: 'передумал' })).ok, true);
+    assert.deepEqual((await feed(pages)).body.posts, []);
+  });
+});
+
+test('post_revoke: пост уже вышел — отказ 409 и «да» остаётся; снимок канала недоступен — 502; published_at проверяется раньше сети', { skip }, async () => {
+  const { env, state, tick, go, pages } = await approved();
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    // 1. пост уже в снимке канала, а сверка (крон) его ещё не отметила
+    state.channel = { fetched_at: new Date(T0 + 2 * H).toISOString(), posts: [{ id: 1201, date: '2026-12-04T17:05:00Z', links: [{ href: NEW.links.youtube }] }] };
+    const r = await run('post_revoke', ah, { id: NEW.id, reason: 'ролик старый' });
+    assert.match(r.error, /уже вышел в канал.*tgedit.*пост канала 1201/);
+    assert.equal(env.DB.raw.prepare('SELECT status FROM tg_posts WHERE id = ?').get(NEW.id).status, 'yes');
+    assert.deepEqual((await feed(pages)).body.posts.map((p) => p.id), [NEW.id], 'из фида ничего не ушло');
+    // 2. сверка отметила выход: отказ без обращения к каналу (published_at)
+    assert.deepEqual((await tick(T0 + 3 * H)).channel.published, [NEW.id]);
+    state.channelStatus = 500;
+    assert.match((await run('post_revoke', ah, { id: NEW.id, reason: 'ролик старый' })).error, /уже вышел в канал/);
+    const done = (await run('post_drafts', ah)).data.decided[0];
+    assert.deepEqual([done.status, done.posts], ['published', [1201]], 'вышедший пост остаётся published');
+  });
+  // 3. «да» ещё не вышло, а снимка канала нет — вслепую не отзываем
+  const second = await approved();
+  second.state.channelStatus = 500;
+  await withGo(second.go, async () => {
+    const r = await run('post_revoke', await as(second.pages, 'audience-head'), { id: NEW.id, reason: 'ролик старый' });
+    assert.match(r.error, /снимок канала недоступен/);
+    assert.equal(second.env.DB.raw.prepare('SELECT status FROM tg_posts WHERE id = ?').get(NEW.id).status, 'yes');
+    assert.equal((await feed(second.pages)).body.posts.length, 1);
+  });
+});
+
+test('post_revoke: гонка с выходом — если сверка отметила published_at между чтением и записью, отзыв ничего не перепишет (WHERE status = yes AND published_at IS NULL)', { skip }, async () => {
+  const { env, state, go, pages } = await approved();
+  // пост «выходит» ровно пока отзыв читает снимок канала
+  const channel = { fetched_at: new Date(T0 + 2 * H).toISOString() };
+  Object.defineProperty(channel, 'posts', { enumerable: true, get() {
+    env.DB.raw.prepare('UPDATE tg_posts SET published_at = ?, channel_posts = ? WHERE id = ?').run('2026-12-04T17:05:00Z', '[1201]', NEW.id);
+    return [];
+  } });
+  state.channel = channel;
+  await withGo(go, async () => {
+    const r = await run('post_revoke', await as(pages, 'audience-head'), { id: NEW.id, reason: 'ролик старый' });
+    assert.match(r.error, /изменился, пока шёл отзыв/);
+  });
+  const row = env.DB.raw.prepare('SELECT status, published_at, reason FROM tg_posts WHERE id = ?').get(NEW.id);
+  assert.deepEqual([row.status, row.published_at, row.reason], ['yes', '2026-12-04T17:05:00Z', null], 'гонка ничего не перетёрла');
+  assert.equal(notes(env).filter((n) => n.ref.startsWith('tg-post-revoked:')).length, 0, 'заметки «отозвано» нет');
+});
+
 test('вышел или нет, видно на сайте: пост канала с его ссылкой — published; нет его в снимке канала позже 6 ч после «да» — stuck и заметка согласующему', { skip }, async () => {
   const { env, state, tick, go, pages } = await stack();
   await tick(T0);

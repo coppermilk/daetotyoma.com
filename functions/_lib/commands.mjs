@@ -483,7 +483,7 @@ export const COMMANDS = [
   },
   {
     name: "post_approve", title: "Согласовать пост", scope: "write", ui: { page: "content.queue" },
-    description: "Решение по посту канала из post_drafts: id поста, verdict yes (опубликовать ровно этот текст; обязателен rev поста — «да» даётся на прочитанный текст) или no (не публиковать, reason обязателен). Решает только audience-head или Тёма; решение одно и окончательное. «Да» ставит пост в публичный фид /post-approvals.json, юзербот публикует его один раз.",
+    description: "Решение по посту канала из post_drafts: id поста, verdict yes (опубликовать ровно этот текст; обязателен rev поста — «да» даётся на прочитанный текст) или no (не публиковать, reason обязателен). Решает только audience-head или Тёма; «нет» окончательное, «да» до выхода поста снимает post_revoke. «Да» ставит пост в публичный фид /post-approvals.json, юзербот публикует его один раз.",
     input: { type: "object", required: ["id", "verdict"], properties: { id: { type: "string", description: "id поста из post_drafts" }, verdict: { type: "string", enum: ["yes", "no"], description: "yes — публиковать, no — нет" }, rev: { type: "string", description: "rev поста из post_drafts (обязателен при yes)" }, reason: { type: "string", description: "Почему нет (обязательно при no), до 300 знаков" } } },
     run: async (ctx, input = {}) => {
       if (!ctx.role) return fail(NO_ROLE);
@@ -491,6 +491,17 @@ export const COMMANDS = [
       return r.data?.review ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.review.id}: ${d.review.verdict === "yes" ? "да — юзербот опубликует" : `нет — ${d.review.reason}`}`,
+  },
+  {
+    name: "post_revoke", title: "Отозвать «да» по посту", scope: "write",
+    description: "Снять «да» с поста канала, которого ещё нет в канале (задача №555): id поста из post_drafts (decided, статус yes) и reason — причина одной строкой, до 300 знаков. Пост получает статус no (reason, кто и когда отозвал) и уходит из публичного фида /post-approvals.json — юзербот его не опубликует; согласующему — заметка «отозвано». Отзывает только audience-head или Тёма (или роль с выданным post_approve). Отказы: поста нет (404), у него нет «да» — ждущий решается post_approve, «нет» окончательное (409), пост уже вышел — published_at или пост в снимке канала: удаление пакетом tgedit, не отзывом (409), снимок канала недоступен (502, вслепую не отзываем). Запись — UPDATE … WHERE status = 'yes' AND published_at IS NULL: если сверка с каналом успела отметить выход, отзыв ничего не перепишет (409). В канал ничего не пишет.",
+    input: { type: "object", required: ["id", "reason"], properties: { id: { type: "string", description: "id поста из post_drafts со статусом yes" }, reason: { type: "string", description: "Почему отзываем (обязательно), одной строкой, до 300 знаков" } } },
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return fail(NO_ROLE);
+      const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revoke: true, id: text(input.id), reason: input.reason == null ? "" : String(input.reason), ...actorBody(ctx) }) });
+      return r.data?.review ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+    },
+    summary: (d) => `${d.review.id}: «да» отозвано — ${d.review.reason}; в канал не выйдет`,
   },
   {
     name: "post_text", title: "Свой текст поста канала", scope: "write",
