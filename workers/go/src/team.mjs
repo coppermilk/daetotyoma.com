@@ -62,9 +62,8 @@ export const TEAM_FIXUPS = ["UPDATE team_roles SET state = 'active' WHERE state 
  *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник; service — служебная учётка без ИИ (бот, скрипт):
  *  токен есть, но задач, очереди, будильника, памятки и брифа нет (shared/org.mjs, SERVICE_NOTE_KINDS). */
 export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller", "service"];
-/** planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate. */
-export const ROLE_STATES = ["planned", "active", "paused", "fired"];
 export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", service: "сервис" };
+/** planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate. */
 export const STATE_NAMES = { planned: "в плане", active: "работает", paused: "пауза", fired: "расстались" };
 /** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
 // Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
