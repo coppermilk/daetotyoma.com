@@ -623,3 +623,40 @@ test('post_archive: ссылка ролика уже в чужом ждущем 
     assert.match((await run('post_archive', await as(pages, 'admin'), { id: OLD.id, basis: ARCHIVE_BASIS })).error, new RegExp(`уже в посте ${NEW.id}`));
   });
 });
+
+// ---------- текстовый пост без ролика (задача №532) ----------
+const OWN = 'тёплый пост про съёмки {e3}\n\nсегодня снимали ночью, соседи не в восторге';
+
+test('post_own: кладут audience-head и Тёма; правила текста как у post_text; пост без links и cover ждёт «да», в фид — после «да»; сайт узнаёт о выходе по тексту', { skip }, async () => {
+  const { env, state, tick, go, pages } = await stack();
+  await tick(T0);
+  await withGo(go, async () => {
+    assert.match((await run('post_own', await as(pages, 'site-lead'), { text: OWN, basis: BASIS })).error, /кладёт только admin или audience-head/);
+    assert.match((await run('post_own', await as(pages, 'admin'), { text: OWN, basis: 'нет' })).error, /basis: слишком коротко/);
+    assert.match((await run('post_own', await as(pages, 'admin'), { text: 'пост 🤭', basis: BASIS })).error, /эмодзи/);
+    assert.match((await run('post_own', await as(pages, 'admin'), { text: 'я'.repeat(POST_PLAIN_LIMIT + 1), basis: BASIS })).error, /не длиннее 1000/);
+    assert.match((await run('post_own', await as(pages, 'admin'), { text: 'пост\n⬇️ ниже', basis: BASIS })).error, /стрелки вниз/);
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM tg_posts WHERE kind = 'text'").get().n, 0, 'отказы ничего не записали');
+    const made = await run('post_own', await as(pages, 'admin'), { text: OWN, basis: BASIS });
+    assert.equal(made.ok, true, made.error);
+    const draft = made.data.draft;
+    assert.match(draft.id, /^own-[0-9a-f]{8}$/);
+    assert.deepEqual([draft.kind, draft.status, draft.title, draft.links, draft.cover], ['text', 'pending', draft.title, {}, null]);
+    assert.ok(draft.text.includes('<tg-emoji') && draft.plain.includes('соседи не в восторге'));
+    assert.deepEqual((await feed(pages)).body.posts, [], 'ждущий пост в фид не попадает');
+    assert.equal(notes(env).filter((x) => x.ref === `tg-post:${draft.id}`).length, 1, 'заметка согласующему');
+    assert.match((await run('post_text', await as(pages, 'audience-head'), { id: draft.id, rev: draft.rev, text: 'новый', basis: BASIS })).error, /текстовый пост без ролика: его текст не правится/);
+    assert.match((await run('post_own', await as(pages, 'audience-head'), { text: 'ещё один', basis: BASIS })).error, /не больше 1 текстового поста в сутки/);
+    const yes = await run('post_approve', await as(pages, 'audience-head'), { id: draft.id, verdict: 'yes', rev: draft.rev });
+    assert.equal(yes.ok, true, yes.error);
+    const [item] = (await feed(pages)).body.posts;
+    assert.deepEqual([item.id, item.text, item.links, item.cover], [draft.id, draft.text, {}, null]);
+    // сверка: пост канала с тем же текстом (эмодзи и пробелы в снимке другие) — вышел
+    state.channel = { fetched_at: new Date(T0 + 2 * H).toISOString(), posts: [{ id: 77, date: new Date(Date.now() + H).toISOString(), text: 'Тёплый пост про съёмки 🫠\n\nСегодня снимали ночью, соседи не в восторге', links: [] }] };
+    await tick(T0 + 2 * H);
+    const row = env.DB.raw.prepare('SELECT published_at, channel_posts FROM tg_posts WHERE id = ?').get(draft.id);
+    assert.ok(row.published_at);
+    assert.equal(row.channel_posts, '[77]');
+    assert.deepEqual((await feed(pages)).body.posts, [], 'вышедший пост из фида ушёл');
+  });
+});

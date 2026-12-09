@@ -772,6 +772,11 @@ minion2 публикует его как есть. Сборка текста —
   `audience-head` — заметка без будильника. Публичный фид `?feed=1` отдаёт опрос как `{ id, kind: "poll", question, options, approved_at }`;
   `checkPublished` сверяет его по `poll.question` или тексту поста канала не раньше «да». Тексту опроса `post_text` отказывает (`409`),
   правкам анонса (`tg-edits`) — `400`. Обход фида роликов (`syncPosts`) опросов не видит: ни как «известные посты», ни как историю фраз.
+- `POST /api/tg-posts` с `{ own: true, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_own`, задача №532):
+  текстовый пост без ролика, `kind = 'text'`, id `own-<8 знаков>`, `links` `{}`, `cover` NULL, `title` — первая строка. Проверки —
+  `createTextPost`: `403` — `actor_id` не из `TEXT_CREATORS`; `400` — правила `shared/tgtext.mjs` (эмодзи, адреса, до 16 строк), пост
+  длиннее 1000 знаков, основание короче 20; `429` — больше `TEXT_POSTS_PER_DAY` (1) в сутки (считаются `pending` и `yes`). Дальше как у
+  опроса: заметка `для-audience-head`, `post_approve`, фид; `checkPublished` сверяет по буквам и цифрам текста. `post_text` отказывает (`409`).
 - `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`); `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
   `404` — такого поста нет среди ждущих; `409` — по нему уже решено либо `rev` при `yes` не совпал с текстом (пост пересобран —
