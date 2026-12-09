@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Logo from '../components/Logo.astro';
 import HandNote from '../components/HandNote.astro';
+import { BRIEF_HREF } from '../lib/data';
 /**
  * 404 в духе artlebedev.com/euo: одна фраза, в которой «ломается» ключевое слово, под ней логотип и несколько ссылок.
  * Варианты сломанного слова собираются при сборке из комбинируемых диакритик (с фиксированным зерном, сборка
@@ -36,7 +37,7 @@ const variants = Array.from({ length: 8 }, () => glitch(WORD));
     <nav aria-label="Куда дальше" class="links">
       <a href="/content/">Контент</a>
       <a href="/collabs/">Коллаборации</a>
-      <a href="/contact/">Написать мне</a>
+      <a href={BRIEF_HREF}>Написать мне</a>
     </nav>
     <HandNote size={30} rotate={-2}>заблудились? со мной бывает ~тёма</HandNote>
   </section>

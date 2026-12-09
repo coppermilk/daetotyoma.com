@@ -5,9 +5,8 @@ import SectionLabel from '../../components/SectionLabel.astro';
 import Player from '../../components/Player.astro';
 import Cta from '../../components/Cta.astro';
 import Button from '../../components/Button.astro';
-import EmailOff from '../../components/EmailOff.astro';
 import Arrow from '../../components/Arrow.astro';
-import { email, playlistSizes } from '../../lib/data';
+import { playlistSizes, BRIEF_HREF } from '../../lib/data';
 import { PLATFORM_NAMES } from '../../lib/shorts';
 import { seriesEpisodes, episodeName, episodeTag, SERIES_TITLE } from '../../lib/landing';
 import { videoNode, itemListNode } from '../../lib/seo';
@@ -26,7 +25,7 @@ const rest = [...episodes].sort((a, b) => Date.parse(b.published ?? '') - Date.p
 const nodes = episodes.map((s) => videoNode(site, { title: episodeName(s), published: s.published, url: s.url, embed: s.embed, platform: s.platform, description: `Скетч Тёмы из серии «${SERIES_TITLE}»${episodeTag(s) ? ` — тема: ${episodeTag(s)}` : ''}. Все роли играет он сам.` }));
 const series = { '@type': 'CreativeWorkSeries', '@id': new URL('/series/hogwarts/#series', site).href, name: SERIES_TITLE, url: new URL('/series/hogwarts/', site).href, inLanguage: 'ru', author: { '@id': new URL('#person', site).href }, ...(size ? { numberOfEpisodes: size } : {}), genre: 'комедийный скетч' };
 const jsonLd = [series, itemListNode(`Выпуски серии «${SERIES_TITLE}»`, nodes)];
-const writeHref = email.filled ? email.href : '/contact/';
+const writeHref = BRIEF_HREF;
 const day = (iso: string | null) => (iso ? formatDate(iso) : '');
 ---
 <BaseLayout
@@ -39,7 +38,7 @@ const day = (iso: string | null) => (iso ? formatDate(iso) : '');
   </PageIntro>
 
   <div class="write-top">
-    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+    <Button href={writeHref}>Написать мне</Button>
     <a class="more" href="/collabs/harry-potter/">Реклама по «Гарри Поттеру» <Arrow /></a>
   </div>
 
@@ -63,9 +62,7 @@ const day = (iso: string | null) => (iso ? formatDate(iso) : '');
     </section>
   )}
 
-  <EmailOff>
-    <Cta title="Хотите в Хогвартс?" href={writeHref} label="Написать мне" lead="text">Напишите, что рекламируете и когда нужен ролик, — вернусь с идеей выпуска.</Cta>
-  </EmailOff>
+  <Cta title="Хотите в Хогвартс?" href={writeHref} label="Написать мне" lead="text" mail>Напишите, что рекламируете и когда нужен ролик, — вернусь с идеей выпуска.</Cta>
 </BaseLayout>
 
 <style>

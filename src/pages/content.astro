@@ -10,7 +10,7 @@ import Cta from '../components/Cta.astro';
 import Arrow from '../components/Arrow.astro';
 import Icon from '../components/Icon.astro';
 import PinCard from '../components/PinCard.astro';
-import { links, videos } from '../lib/data';
+import { links, videos, BRIEF_HREF } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts, PLATFORM_NAMES } from '../lib/shorts';
 import { pinEmbedUrl } from '../lib/feeds';
@@ -90,7 +90,7 @@ const videoLd = ranked.items.length
     </>
   )}
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text">
     Для сотрудничества и предложений.
   </Cta>
 </BaseLayout>

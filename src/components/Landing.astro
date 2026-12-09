@@ -7,9 +7,8 @@ import FeatureCard from './FeatureCard.astro';
 import Player from './Player.astro';
 import Cta from './Cta.astro';
 import Button from './Button.astro';
-import EmailOff from './EmailOff.astro';
 import Arrow from './Arrow.astro';
-import { email, audience } from '../lib/data';
+import { audience, BRIEF_HREF } from '../lib/data';
 import { fmtStat, formatDate } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
@@ -50,7 +49,7 @@ const stats = has
       { value: v.age_18_34, label: 'зрителей TikTok — 18–34 года' },
     ]
   : [];
-const writeHref = email.filled ? email.href : '/contact/';
+const writeHref = BRIEF_HREF;
 const more = LANDINGS.filter((l) => linkTo.includes(l.id));
 const jsonLd = [serviceNode(site, { path, name: title, description, formats }), faqNode(site, path, faq)];
 ---
@@ -58,7 +57,7 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
   <PageIntro title={title} note={note}><slot name="intro" /></PageIntro>
 
   <div class="write-top">
-    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+    <Button href={writeHref}>Написать мне</Button>
     <a class="more" href="/collabs/">Все форматы <Arrow /></a>
   </div>
 
@@ -99,9 +98,7 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
     </div>
   </section>
 
-  <EmailOff>
-    <Cta title={ctaTitle} href={writeHref} label="Написать мне" lead="text">{ctaText}</Cta>
-  </EmailOff>
+  <Cta title={ctaTitle} href={writeHref} label="Написать мне" lead="text" mail>{ctaText}</Cta>
 </BaseLayout>
 
 <style>

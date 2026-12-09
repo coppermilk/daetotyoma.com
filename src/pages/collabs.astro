@@ -10,7 +10,7 @@ import CaseRow from '../components/CaseRow.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Player from '../components/Player.astro';
 import Arrow from '../components/Arrow.astro';
-import { HANDLE, audience, cases, email, emailEn, collabVideos } from '../lib/data';
+import { HANDLE, audience, cases, email, emailEn, collabVideos, BRIEF_HREF } from '../lib/data';
 import { statsMonth, formatDate, fmtStat, fmtStatEn, fmtPercent } from '../lib/format';
 import { computeTruth, listNetworks, NETWORKS } from '../lib/truth';
 import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
@@ -57,10 +57,8 @@ const landings = LANDINGS.filter((l) => l.id !== 'events');
 const productVideos = collabVideos
   .map((v) => ({ ...v, ...truth.videos.collabs?.[v.sketch], title: v.title }))
   .filter((v): v is typeof v & { embed: string; net: string } => !!v.embed && !!v.net);
-// «Написать мне» — сразу письмо с брифом (data/links.json → mail), без шага через /contact/; адрес не заполнен — на «Контакты».
-// Цель «почта» маячка — нажатие на ссылку mailto: (workers/go/src/behavior.mjs, goalsOf); Cloudflare Email Obfuscation
-// декодирует адрес обратно в mailto: до клика (проверено в #132).
-const writeHref = email.filled ? email.href : '/contact/';
+// «Написать мне» — одно действие на всём сайте: форма брифа (аудит 09.12.2026); письмо — второй ссылкой под нижней кнопкой.
+const writeHref = BRIEF_HREF;
 const stats3 = [
   { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' },
   { value: viewers.female, label: 'зрителей — девушки' },
@@ -79,9 +77,8 @@ const stats3 = [
 
   {/* Вторая «Написать мне» — в первом экране (задача №126 по №122): та же ссылка writeHref и та же кнопка, что у нижней. */}
   <div class="write-top">
-    <EmailOff><Button href={writeHref}>Написать мне</Button></EmailOff>
+    <Button href={writeHref}>Написать мне</Button>
     <a class="kit-link" href="/media-kit/">Media kit (EN) <Arrow /></a>
-    <a class="kit-link" href="/events/">Ивенты <Arrow /></a>
   </div>
 
   <section class="block">
@@ -156,11 +153,9 @@ const stats3 = [
     <p class="pitch langs">Full pages: <a href="/en/" hreflang="en">English</a> · <a href="/de/" hreflang="de" lang="de">Deutsch</a></p>
   </section>
 
-  <EmailOff>
-    <Cta title="Давайте придумаем что‑нибудь вместе!" href={writeHref} label="Написать мне" lead="text">
-      Для сотрудничества и предложений.
-    </Cta>
-  </EmailOff>
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={writeHref} label="Написать мне" lead="text" mail>
+    Для сотрудничества и предложений.
+  </Cta>
 </BaseLayout>
 
 <style>

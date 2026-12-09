@@ -12,15 +12,15 @@ interface Props { lang?: 'ru' | 'en' | 'de' }
 const { lang = 'ru' } = Astro.props;
 const T = {
   ru: {
-    title: 'Бриф онлайн', lead: 'Не хочется открывать почту? Заполните бриф здесь — он сразу придёт мне, и я отвечу на указанный контакт.',
+    title: 'Бриф онлайн', lead: 'Заполните бриф здесь — он сразу придёт мне, и я отвечу на указанный контакт. Если удобнее письмом, адрес выше.',
     name: 'Имя', company: 'Компания или проект', contact: 'Как связаться (почта, Telegram или телефон)', kind: 'Что предлагаете',
-    kinds: [['sketch', 'Реклама или интеграция в скетче'], ['recap', 'Пересказ фильма или сериала к премьере'], ['event', 'Событие, показ, фестиваль'], ['casting', 'Кастинг, роль'], ['pr', 'Пресса, интервью'], ['other', 'Другое']],
+    kinds: [['sketch', 'Реклама или интеграция в скетче'], ['recap', 'Пересказ фильма или сериала к премьере'], ['event', 'Ивент, показ, фестиваль'], ['casting', 'Кастинг, роль'], ['pr', 'Пресса, интервью'], ['other', 'Другое']],
     message: 'Расскажите о проекте', budget: 'Бюджет или условия', timing: 'Когда нужно', source: 'Откуда узнали обо мне', submit: 'Отправить бриф',
     noteBefore: 'Данные из формы нужны только затем, чтобы вам ответить. Подробнее — в', noteLink: 'политике конфиденциальности', noteAfter: '.',
     sending: 'Отправляю…', ok: 'Бриф получен — отвечу на указанный контакт.', fail: 'Не получилось отправить. Напишите, пожалуйста, на почту:', required: 'обязательно', need: 'Укажите, как с вами связаться, и расскажите о проекте (от 10 знаков).',
   },
   en: {
-    title: 'Brief online', lead: 'Prefer not to open your email? Fill in the brief here — it comes straight to me and I will reply to the contact you give.',
+    title: 'Brief online', lead: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is above.',
     name: 'Name', company: 'Company or project', contact: 'How to reach you (email, Telegram or phone)', kind: 'What you offer',
     kinds: [['sketch', 'Ad or integration in a sketch'], ['recap', 'Film or series recap for a premiere'], ['event', 'Event, screening, festival'], ['casting', 'Casting, a role'], ['pr', 'Press, interview'], ['other', 'Other']],
     message: 'Tell me about the project', budget: 'Budget or terms', timing: 'Timing', source: 'How you found me', submit: 'Send the brief',
@@ -28,7 +28,7 @@ const T = {
     sending: 'Sending…', ok: 'Brief received — I will reply to the contact you gave.', fail: 'Could not send it. Please write to the email instead:', required: 'required', need: 'Please give a contact and tell me about the project (at least 10 characters).',
   },
   de: {
-    title: 'Briefing online', lead: 'Lieber nicht das E-Mail-Programm öffnen? Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt.',
+    title: 'Briefing online', lead: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht oben.',
     name: 'Name', company: 'Firma oder Projekt', contact: 'Kontakt (E-Mail, Telegram oder Telefon)', kind: 'Was Sie anbieten',
     kinds: [['sketch', 'Werbung oder Integration in einem Sketch'], ['recap', 'Film- oder Serien-Recap zur Premiere'], ['event', 'Event, Vorführung, Festival'], ['casting', 'Casting, Rolle'], ['pr', 'Presse, Interview'], ['other', 'Sonstiges']],
     message: 'Erzählen Sie von dem Projekt', budget: 'Budget oder Konditionen', timing: 'Zeitraum', source: 'Wie Sie auf mich aufmerksam wurden', submit: 'Briefing senden',

@@ -80,6 +80,8 @@ export const agent: Contact = links.agent;
 export const manager: Contact = links.manager;
 
 /** Ссылка на почту представителя: пока вместо адреса плейсхолдер — ведёт на «Контакты», как в эталоне. */
+/** Адрес формы брифа: все кнопки «Написать мне» ведут сюда (письмо — второй ссылкой). */
+export const BRIEF_HREF = '/contact/#brief';
 export const mailHref = (addr: string, kind: MailKind = 'collab') => (isPlaceholder(addr) ? '/contact/' : mailto(addr, kind));
 
 /**
