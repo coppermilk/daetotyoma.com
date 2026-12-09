@@ -647,7 +647,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 - `GET /api/limit` — состояние стопа: `five_hour`, `seven_day` (`pct`, `resets_at` в мс) или `null`, `stop_all`, `updated_at`, `by`,
   `stop` (`reason`: `five_hour` | `seven_day` | `all`, `resets_at`) или `null`, `stop_pct`. `POST /api/limit` — ввод Тёмы (Pages пускает
   только владельца): поля `five_hour`, `five_hour_resets`, `seven_day`, `seven_day_resets`, `stop_all`; не переданное остаётся, пустой
-  процент убирает окно (у недели — «расход неизвестен»: `known: false`, порог и сброс остаются); ответ — то же плюс `owner_task`.
+  процент убирает окно (у недели — «расход неизвестен»: `known: false`, порог и сброс остаются); ответ — то же плюс `stop_note` (информационная заметка о стопе, не задача Тёме).
   У окна с числом — `at`, `src` (`manual` | `session`), `probe`; `hit` — последний сигнал сессии (`at`, `by`, `window`, `exact`).
   `POST /api/limit/hit { error: "rate_limit", message, by }` — сессия роли упёрлась в лимит (команда `session_fail`): `{ ok: true }`.
 - `GET /api/wake/runs?role=<id>` — запуски роли за 7 дней (`src/runs.mjs`): `runs` — последние 10, новые сверху (`at`, `event`,
