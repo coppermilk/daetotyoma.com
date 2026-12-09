@@ -2,10 +2,12 @@
 // Шаг сборки (prebuild, на Cloudflare Pages и локально): фиды всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
 // TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
 // Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
-// (у Pinterest ссылки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
+// (у Pinterest ссылки временные); обложки роликов TikTok, Instagram и YouTube — в public/images/covers/<сеть>-<id>.webp (кадр на месте
+// плеера, сам плеер открывается по нажатию: решение Тёмы 09.12.2026, №576). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
 // Адрес воркера — SOCIAL_URL из shared/site.mjs (data/links.json); фиды открытые, ключей не нужно. Что с данными делают страницы —
 // src/lib/feeds.ts и docs/FEEDS.md.
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import path from "node:path";
 import { SOCIAL_URL } from "../shared/site.mjs";
 
@@ -15,6 +17,9 @@ const DATA_DIR = path.resolve("src/data");
 // null, если файла ещё нет: на сайте показывается один пин (топ «Контента», пин-видео — виджетом без обложки), а 180+ обложек по
 // 1200px раздули бы сборку; уже скачанные остаются из кэша
 const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300, covers: 50 };
+// Обложки роликов: один формат на сеть-невидимку — 9:16 (скетчи) или 16:9 (длинные видео YouTube), webp, чтобы первый экран не тяжелел.
+// budget — сколько новых обложек за сборку (самые просматриваемые первыми); нет файла — Player.astro остаётся родным iframe сети.
+const COVER = { dir: path.resolve("public/images/covers"), quality: 70, budget: 300, size: { "9/16": [400, 711], "16/9": [640, 360] } };
 const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
 
 const log = (...a) => console.log("[feeds]", ...a);
@@ -95,6 +100,54 @@ async function savePinImages(feed) {
   log(`пины: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, без обложки (не из ${PIN.covers} свежих) ${skipped}, всего ${all.length}`);
 }
 
+// ---------- обложки роликов: кадр скачать, обрезать под формат плеера, сжать в webp; уже скачанные — кэш сборки ----------
+// Ссылка на обложку у TikTok и Instagram временная: у TikTok при неудаче берётся свежая из oEmbed (открытый, без ключа), у Instagram
+// второго источника нет — такой ролик остаётся родным плеером. YouTube: maxresdefault, при отсутствии hqdefault.
+const TT_PROFILE = (() => { try { return JSON.parse(fsSync.readFileSync("data/links.json", "utf8")).tiktok || ""; } catch { return ""; } })();
+async function ttOembed(v) {
+  const page = v.url || (TT_PROFILE ? `${TT_PROFILE}/video/${v.id}` : "");
+  if (!page) return null;
+  const res = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(page)}`, { signal: AbortSignal.timeout(15000) });
+  return res.ok ? (await res.json()).thumbnail_url || null : null;
+}
+async function saveCovers(platform, data) {
+  const jobs = platform === "tiktok"
+    ? data.videos.map((v) => ({ key: `tiktok-${v.id}`, views: v.views, ratio: "9/16", urls: [v.cover, () => ttOembed(v)] }))
+    : platform === "instagram"
+      ? (data.items || []).filter((i) => i.shortcode && (i.type === "REELS" || i.type === "VIDEO"))
+        .map((i) => ({ key: `instagram-${i.shortcode}`, views: i.views ?? 0, ratio: "9/16", urls: [i.thumbnail] }))
+      : (data.items || []).map((v) => ({ key: `youtube-${v.id}`, views: v.views ?? 0, ratio: v.short ? "9/16" : "16/9",
+        urls: [`https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg`, v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`] }));
+  if (!jobs.length) return;
+  let sharp;
+  try { sharp = (await import("sharp")).default; } catch { warn("пакет sharp не установлен — обложки не скачаны"); return; }
+  await fs.mkdir(COVER.dir, { recursive: true });
+  const queue = jobs.sort((a, b) => (b.views || 0) - (a.views || 0));
+  let fetched = 0, cached = 0, failed = 0, budget = COVER.budget;
+  const worker = async () => {
+    for (let j = queue.shift(); j; j = queue.shift()) {
+      const file = path.join(COVER.dir, `${j.key}.webp`);
+      if (await fs.stat(file).then(() => true, () => false)) { cached++; continue; }
+      if (budget-- <= 0) continue;
+      let done = false, last = "";
+      for (const u of j.urls) {
+        try {
+          const url = typeof u === "function" ? await u() : u;
+          if (!url) continue;
+          const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const [w, h] = COVER.size[j.ratio];
+          await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize({ width: w, height: h, fit: "cover", position: "centre" }).webp({ quality: COVER.quality }).toFile(file);
+          done = true; break;
+        } catch (err) { last = err.message; }
+      }
+      if (done) fetched++; else { failed++; if (last) warn(`обложка ${j.key}: ${last}`); }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  log(`обложки ${platform}: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего роликов ${jobs.length}`);
+}
+
 // ---------- инсайты аккаунта Instagram: закрытый адрес воркера под паролем админки (его же сборка использует для постов и ссылок) ----------
 async function igAccount() {
   if (!process.env.DASHBOARD_PASSWORD) { log("instagram: без DASHBOARD_PASSWORD инсайты аккаунта не читаются"); return null; }
@@ -120,6 +173,7 @@ for (const platform of FEEDS) {
     if (platform === "tiktok") data = tiktokData(data);
     if (platform === "instagram") data.account = await igAccount(); // закрытые инсайты аккаунта — по паролю, только для /admin/data.json
     if (platform === "pinterest") await savePinImages(data);
+    if (platform === "tiktok" || platform === "instagram" || platform === "youtube") await saveCovers(platform, data);
     await fs.writeFile(file, JSON.stringify(data, null, 2));
     log(`${platform}: ${count(platform, data)} элементов, данные от ${data.fetched_at}`);
   } catch (err) {

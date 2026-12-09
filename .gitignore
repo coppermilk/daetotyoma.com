@@ -20,6 +20,7 @@ src/data/telegram.json
 src/data/youtube-captions.json
 src/data/merge-overrides.json
 public/images/pinterest/
+public/images/covers/
 workers/*/node_modules/
 workers/*/.wrangler/
 workers/*/.dev.vars

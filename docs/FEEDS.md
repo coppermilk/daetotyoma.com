@@ -3,6 +3,13 @@
 Данные сетей идут одним путём: воркер `social.daetotyoma.com` (`workers/social/`, деплой в Cloudflare Тёмы) держит токены и
 каждую ночь обновляет фиды → шаг сборки `scripts/fetch-feeds.mjs` (prebuild) кладёт их в `src/data/<сеть>.json` (в .gitignore)
 → страницы и админка читают их через `src/lib/feeds.ts` (TikTok, Instagram, Pinterest, Telegram) и `src/lib/youtube.ts` (YouTube).
+
+Обложки роликов (решение 09.12.2026, №576): `scripts/fetch-feeds.mjs` скачивает кадр каждого ролика TikTok, Instagram (Reels, видео) и YouTube,
+обрезает под формат (9:16 — скетчи, 16:9 — длинные видео YouTube), сжимает в webp и кладёт в `public/images/covers/<сеть>-<id>.webp`
+(в git их нет, как картинок пинов; id Instagram — shortcode). Самые просматриваемые первыми, не больше 300 новых за сборку. Ссылка на обложку
+у TikTok и Instagram временная: у TikTok при неудаче берётся свежая из oEmbed, у Instagram запасного источника нет, YouTube —
+`maxresdefault`, затем `hqdefault`. `Player.astro` ставит обложку с кнопкой, только если файл есть; нет файла — родной iframe сети, поэтому
+сбой скачивания ничего не ломает, а в логе сборки видна строка «обложки <сеть>: скачано N, из кэша N, не вышло N».
 Без сети до воркера сборка не падает: остаются прошлые файлы; без них цифры берутся из снимка последней истины `data/truth.json`
 с пометкой `stale` (ручных чисел на сайте нет — `docs/ANALYTICS.md`, «Один источник истины»), ролики — из кэша `data/youtube.json`. Админка видит фиды в разделе «Фиды», живое состояние — `/status` воркера.
 
