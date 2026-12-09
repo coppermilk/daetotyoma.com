@@ -118,8 +118,6 @@
     });
   }
   frames().forEach(function (f) { f.addEventListener('load', subscribe); });
-  // плеер, который создали по нажатию на обложку (public/player.js): подписываем и его
-  document.addEventListener('player:open', function (ev) { var f = ev.detail; if (f && f.addEventListener) f.addEventListener('load', subscribe); });
   setTimeout(subscribe, 1500); setTimeout(subscribe, 5000);
   // Уход со страницы: beforeunload — Chromium при переходе по ссылке доставляет маячок только отсюда; pagehide — iOS Safari;
   // visibilitychange — свернули вкладку. Повторы одной загрузки сервер сводит к максимуму, лишних записей не будет.
