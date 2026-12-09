@@ -27,7 +27,8 @@ interface Props {
   noindex?: boolean;                       // для 404
   jsonLd?: Record<string, unknown>[];      // дополнительные узлы JSON-LD со страницы (например, Movie на «Актёрстве»)
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
-  lang?: 'ru' | 'en';                      // язык страницы (/media-kit/ — по-английски, без шапки и футера: chrome={false})
+  lang?: 'ru' | 'en' | 'de';               // язык страницы (/media-kit/ и /en/ — по-английски, /de/ — по-немецки; без шапки и футера: chrome={false})
+  alternates?: { hreflang: string; href: string }[]; // hreflang-связи языковых версий (главная, /en/, /de/)
 }
 const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru', alternates = [] } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);

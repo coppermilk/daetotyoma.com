@@ -25,11 +25,11 @@ const a = kit.audience;
 const d = kit.demographics;
 const L = {
   en: {
-    locale: 'en', fmt: fmtStatEn, pct: fmtPercentEn, data: kit.en, write: emailEn,
+    locale: 'en', fmt: fmtStatEn, pct: fmtPercentEn, data: kit.en, mail: emailEn,
     title: `Tyoma (${kit.handle.replace(/^@/, '')}) — Russian-language comedy sketches from Vienna · for brands, studios and casting`,
     description: `Tyoma (${kit.handle}): comedy sketch creator, actor and cosplayer from Vienna. Reach, audience, formats, a case and how to brief — for brands, studios and casting directors.`,
     where: 'Vienna · Russian-language comedy sketches', h2: { numbers: 'Reach and audience', formats: 'Formats', case: 'Case', film: 'Film', terms: 'Terms', contact: 'Contact', more: 'More' },
-    views: (n: number, v: number) => `views on ${v ? `${v} ` : ''}videos posted in the last 365 days`, followers: 'followers across social networks',
+    views: (_n: number, v: number) => `views on ${v ? `${v} ` : ''}videos posted in the last 365 days`, followers: 'followers across social networks',
     perVideo: 'views per video on average', engagement: 'likes, shares and comments per view', age: 'of TikTok viewers are 18–34', female: 'of TikTok viewers are women',
     asOf: (date: string) => `as of ${date}`, studio: 'TikTok Studio, viewers in the last 7 days',
     film: (f: typeof kit.film) => `Lead role in the short film “${f.title}” (Austria, ${f.year}, ${f.runtime_min} min), directed by ${f.director}, ${f.production}.`,
@@ -37,11 +37,11 @@ const L = {
     write: 'Write to me', back: 'The original site (Russian)',
   },
   de: {
-    locale: 'de', fmt: fmtStatDe, pct: fmtPercent, data: kit.de, write: emailDe,
+    locale: 'de', fmt: fmtStatDe, pct: fmtPercent, data: kit.de, mail: emailDe,
     title: `Tyoma (${kit.handle.replace(/^@/, '')}) — russischsprachige Comedy-Sketche aus Wien · für Marken, Studios und Casting`,
     description: `Tyoma (${kit.handle}): Autor komödiantischer Sketche, Schauspieler und Cosplayer aus Wien. Reichweite, Publikum, Formate, ein Fallbeispiel und das Briefing — für Marken, Studios und Casting.`,
     where: 'Wien · russischsprachige Comedy-Sketche', h2: { numbers: 'Reichweite und Publikum', formats: 'Formate', case: 'Fallbeispiel', film: 'Film', terms: 'Konditionen', contact: 'Kontakt', more: 'Mehr' },
-    views: (n: number, v: number) => `Aufrufe von ${v ? `${v} ` : ''}Videos der letzten 365 Tage`, followers: 'Follower in sozialen Netzwerken',
+    views: (_n: number, v: number) => `Aufrufe von ${v ? `${v} ` : ''}Videos der letzten 365 Tage`, followers: 'Follower in sozialen Netzwerken',
     perVideo: 'Aufrufe pro Video im Durchschnitt', engagement: 'Likes, Shares und Kommentare pro Aufruf', age: 'der TikTok-Zuschauer sind 18–34', female: 'der TikTok-Zuschauer sind Frauen',
     asOf: (date: string) => `Stand ${date}`, studio: 'TikTok Studio, Zuschauer der letzten 7 Tage',
     film: (f: typeof kit.film) => `Hauptrolle im Kurzfilm „${f.title}“ (Österreich, ${f.year}, ${f.runtime_min} Min.), Regie ${f.director}, ${f.production}.`,
@@ -83,7 +83,7 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
         <h1>Tyoma <span>{kit.handle}</span></h1>
         <p class="where">{L.where}</p>
         <p class="what">{L.data.what}</p>
-        <EmailOff><Button href={L.write}>{L.write}</Button></EmailOff>
+        <EmailOff><Button href={L.mail}>{L.write}</Button></EmailOff>
       </header>
 
       <section class="numbers" aria-label={L.h2.numbers}>
@@ -125,7 +125,7 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
       <section class="contact" aria-label={L.h2.contact}>
         <h2>{L.h2.contact}</h2>
         <ul class="reps">
-          {email.filled && <li><EmailOff><a href={L.write}>{email.display}</a></EmailOff></li>}
+          {email.filled && <li><EmailOff><a href={L.mail}>{email.display}</a></EmailOff></li>}
           {real(agent.email) && <li><span>{L.casting} — {agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
           {real(manager.email) && <li><span>{L.pr} — {manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
