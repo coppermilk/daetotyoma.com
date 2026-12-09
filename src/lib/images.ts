@@ -19,8 +19,3 @@ export function resolveAsset(path: string): ImageMetadata {
   }
   return img;
 }
-
-/** Есть ли такой файл в assets/ (для необязательных картинок, например портрета на главной). */
-export function hasAsset(path: string): boolean {
-  return ('/' + path.replace(/^\/+/, '')) in files;
-}

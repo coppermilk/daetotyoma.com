@@ -1,7 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Video } from './data';
-import { formatDate } from './format';
 
 /**
  * Фиды соцсетей на страницах и в админке: src/data/<сеть>.json пишет шаг сборки scripts/fetch-feeds.mjs из фидов воркера
@@ -134,28 +132,6 @@ export const loadTelegram = (): TgFeed | null => read<TgFeed>('telegram');
 export const igEmbedUrl = (item: IgItem) => (item.shortcode ? `https://www.instagram.com/${item.type === 'REELS' ? 'reel' : 'p'}/${item.shortcode}/embed/` : null);
 /** Официальный виджет пина Pinterest (только iframe, без pinit.js) — его рисует Player.astro в кадре ровно под размер виджета. */
 export const pinEmbedUrl = (id: string) => `https://assets.pinterest.com/ext/embed.html?id=${encodeURIComponent(id)}`;
-
-const normTag = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
-/** Ролик из фида TikTok в формате записи data/videos.json (для «Событий»). */
-const toVideo = (v: TikTokVideo, playlist: string): Video => ({
-  playlist,
-  title: v.title || `Скетч от ${formatDate(v.created_at)}`,
-  tiktok_id: v.id,
-  url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
-  embed: `https://www.tiktok.com/player/v1/${v.id}`,
-});
-
-/** Самые популярные ролики фида TikTok с любым из тегов (регистр и ё/е не важны); пока фида нет — пусто. */
-export function videosByTags(tags: string[], limit = 2, playlist = 'События'): Video[] {
-  const data = loadTikTok();
-  if (!data) return [];
-  const want = new Set(tags.map(normTag));
-  return data.videos
-    .filter((v) => (v.hashtags ?? []).some((h) => want.has(normTag(h))))
-    .sort((a, b) => b.views - a.views)
-    .slice(0, limit)
-    .map((v) => toVideo(v, playlist));
-}
 
 /** Ручные решения по склейке со страницы скетча в админке (src/data/merge-overrides.json пишет шаг сборки из /merge-overrides.json
  *  сайта); файла нет — решений нет. Складываются с data/merge_overrides.json в src/lib/shorts.ts (shared/sketch.mjs, mergeOverrides). */

@@ -69,13 +69,6 @@ const cfg = platformsJson.shorts;
 const mergeCfg = platformsJson.merge;
 export const PLATFORM_NAMES: Record<string, string> = platformsJson.names;
 
-/** «TikTok», «TikTok и YouTube», «TikTok, YouTube и Instagram». */
-export function listPlatforms(platforms: string[]): string {
-  const names = platforms.map((p) => PLATFORM_NAMES[p] ?? p);
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}`;
-}
-
 export { titleKey };
 
 const normTag = (t: string) => t.replace(/^#/, '').toLowerCase().replace(/ё/g, 'е');
