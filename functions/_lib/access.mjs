@@ -24,8 +24,8 @@ export const byScope = (c, who) => c.scope === "read" || (who?.right === "write"
 const ADMIN_COMMANDS = COMMANDS.filter((c) => c.scope === "admin").map((c) => c.name);
 /** Разрешение, выданное Тёмой сверх прав по умолчанию (эпик №496, shared/grants.mjs): команда реестра с действием того же имени.
  *  Запретное, пауза и явный запрет Тёмы для этой роли сильнее выданного; область проверяет точка исполнения в воркере go. */
-export const grantedCommand = (who, c) => !!ACTIONS[c.name] && (who?.grants || []).some((g) => g.action === c.name)
-  && decide({ role: who, action: c.name, scope: "all", grants: who.grants, rules: who.access, adminCommands: ADMIN_COMMANDS }).ok;
+export const grantedCommand = (who, c) => { const action = c.grant || c.name; return !!ACTIONS[action] && (who?.grants || []).some((g) => g.action === action)
+  && decide({ role: who, action, scope: "all", grants: who.grants, rules: who.access, adminCommands: ADMIN_COMMANDS }).ok; };
 export const visible = (who) => COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c) || grantedCommand(who, c)));
 
 /** Кто за ролью штата для сервера MCP — как его собирает вход (mcp-tokens.mjs): владелец — с флагом admin, роль — с правом rightOf. */

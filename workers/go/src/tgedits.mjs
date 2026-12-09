@@ -1,13 +1,15 @@
-// Правки своих вышедших анонсов без тимлида сайта (задача №499, решение ceo по просьбе Тёмы, №495): audience-head (или Тёма)
-// ставит правку первой строки поста канала, который вышел по её «да» (tg_posts: status yes, published_at). Правка — один пакет
+// Правки своих вышедших анонсов без тимлида сайта (задача №499, решение ceo по просьбе Тёмы, №495): Тёма или роль с выданным
+// grant tgedit.edit (эпик №496, задача №534; own — посты, вышедшие по её «да») ставит правку первой строки поста канала, который вышел по её «да» (tg_posts: status yes, published_at). Правка — один пакет
 // action=edit; воркер проверяет её по тексту поста, а фид /tgedit.json добавляет его к пакетам сборки (functions/_lib/commands.mjs,
 // команда tgedit), движок minion2 выполняет его по тем же правилам, что пакет из PR. Удалений, чужих постов и ручного
-// «опубликовать» здесь нет: одно действие, одна роль, без новой модели прав (эпик №496 расширит это).
+// «опубликовать» здесь нет: одно действие, права — только по grant.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
 /** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
 export const LINE_EMOJI_MAX = 3;
-import { POST_APPROVERS, TEXT_LIMIT } from "./tgposts.mjs";
+import { TEXT_LIMIT } from "./tgposts.mjs";
+import { mayAct } from "./grants.mjs";
+import { refusal } from "../../../shared/grants.mjs";
 
 /** Сколько правок одного поста можно поставить и как долго пакет остаётся в фиде. */
 export const EDITS_PER_POST = 10;
@@ -98,13 +100,26 @@ export function checkEdit(cells, old, next) {
   return { ok: true, at: i };
 }
 
+/** Кто правит: Тёма (admin) всегда; остальным нужен grant tgedit.edit — own для постов, вышедших по их «да» (tg_posts.by), all для любых.
+ *  Права по виду роли не дают ничего: без grant — отказ с причиной и готовой заявкой (shared/grants.mjs, refusal). */
+async function tgEditDenied(env, by, row) {
+  if (by === "admin") return null;
+  const scope = row.by === by ? "own" : "all";
+  const verdict = await mayAct(env, by, "tgedit.edit", { scope });
+  if (verdict.ok) return null;
+  const role = await env.DB.prepare("SELECT id, name, reports_to FROM team_roles WHERE id = ?1").bind(by).first();
+  const { text, request } = refusal({ role: role || { id: by }, action: "tgedit.edit", scope, why: verdict.why, boss: role?.reports_to || null });
+  return { status: 403, error: text, request };
+}
+
 /** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error }. */
 export async function addEdit(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
-  if (!POST_APPROVERS.includes(by)) return { status: 403, error: `правит вышедший анонс только ${POST_APPROVERS.join(" или ")}` };
   const draft = String(input?.id ?? "");
-  const row = await env.DB.prepare("SELECT id, text, status, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
+  const row = await env.DB.prepare("SELECT id, text, status, by, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
   if (!row || row.status !== "yes") return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
+  const denied = await tgEditDenied(env, by, row);
+  if (denied) return denied;
   if (row.kind === "poll") return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
   if (!row.published_at) return { status: 409, error: `пост ${draft} ещё не вышел в канал: пока он ждёт, строку меняет post_text` };
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
@@ -155,5 +170,5 @@ export async function handleTgEdits(request, env) {
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const r = await addEdit(env, await request.json().catch(() => null));
-  return r.edit ? json({ ok: true, edit: r.edit }, r.status) : json({ error: r.error }, r.status);
+  return r.edit ? json({ ok: true, edit: r.edit }, r.status) : json({ error: r.error, ...(r.request ? { request: r.request } : {}) }, r.status);
 }

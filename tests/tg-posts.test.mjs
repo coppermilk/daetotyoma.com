@@ -454,7 +454,7 @@ test('poll: создал сам audience-head — заметка есть, бу�
     const approvedAt = Date.parse(env.DB.raw.prepare('SELECT decided_at FROM tg_posts WHERE id = ?').get(made.id).decided_at);
     state.channel = { fetched_at: new Date(approvedAt + 2 * H).toISOString(), posts: [{ id: 1500, date: new Date(approvedAt + H).toISOString(), text: made.question, links: [] }] };
     assert.deepEqual((await tick(approvedAt + 2 * H)).channel.published, [made.id]);
-    const edit = await addEdit(env, { id: made.id, old: 'скетч', new: 'ролик', basis: BASIS, actor_id: 'audience-head' });
+    const edit = await addEdit(env, { id: made.id, old: 'скетч', new: 'ролик', basis: BASIS, actor_id: 'admin' });
     assert.deepEqual([edit.status, /опрос/.test(edit.error)], [400, true]);
   });
 });

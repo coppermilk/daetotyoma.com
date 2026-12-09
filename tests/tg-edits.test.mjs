@@ -24,6 +24,9 @@ const as = async (pages, role) => {
   return context(pages, new Request('https://daetotyoma.com/mcp'), { actor: 'mcp', role: { id: role, name: role, kind: role === 'admin' ? 'owner' : 'lead' } });
 };
 
+/** Выдача Тёмы: действие tgedit.edit роли в области (так её пишет страница «Права» через воркер go). */
+const give = (env, role, scope = 'own') => env.DB.prepare("INSERT INTO role_grants (role_id, action, scope, granted_at, granted_by) VALUES (?1, 'tgedit.edit', ?2, '2026-12-01T00:00:00Z', 'admin')").bind(role, scope).run();
+
 /** Воркер go и сайт понарошку: пост согласован («да»), вышел в канал под номером 1182. */
 async function published() {
   const env = await migratedEnv();
@@ -51,6 +54,8 @@ async function published() {
   assert.equal((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: text.data.draft.rev })).ok, true);
   state.channel.posts.push({ id: 1182, date: '2026-12-03T18:00:00Z', links: [{ href: NEW.links.tiktok }] });
   assert.deepEqual((await tick(T0 + 3 * H)).channel.published, [NEW.id]);
+  await env.DB.prepare("INSERT OR IGNORE INTO team_roles (id, name, kind, reports_to, state, created_at, updated_at) VALUES ('audience-head', 'Голова аудитории', 'worker', 'site-lead', 'active', '2026-12-01', '2026-12-01')").run();
+  await env.DB.prepare("INSERT OR IGNORE INTO team_roles (id, name, kind, reports_to, state, created_at, updated_at) VALUES ('site-lead', 'Тимлид сайта', 'lead', 'admin', 'active', '2026-12-01', '2026-12-01')").run();
   return { env, pages, ah, built, done: () => { globalThis.fetch = real; } };
 }
 
@@ -76,10 +81,11 @@ test('правила правки: один раз, первая строка, �
 });
 
 test('tgedit_edit: правка вышедшего анонса встаёт пакетом в фид; чужие роли и чужие посты — отказ', { skip }, async () => {
-  const { pages, ah, done } = await published();
+  const { pages, ah, env, done } = await published();
   try {
+    await give(env, 'audience-head');
     const base = { id: NEW.id, post: 1182, old: 'ну правда', new: 'честно-честно', basis: BASIS };
-    assert.match((await run('tgedit_edit', await as(pages, 'site-lead'), base)).error, /только admin или audience-head/);
+    assert.match((await run('tgedit_edit', await as(pages, 'site-lead'), base)).error, /не может tgedit\.edit/);
     assert.match((await run('tgedit_edit', ah, { ...base, id: OLD.id })).error, /нет среди согласованных/);
     assert.match((await run('tgedit_edit', ah, { ...base, post: 5 })).error, /post: номер поста канала/);
     assert.match((await run('tgedit_edit', ah, { ...base, basis: 'коротко' })).error, /basis/);
@@ -104,6 +110,7 @@ test('tgedit_edit: правка вышедшего анонса встаёт п�
 test('tgedit_edit: у поста не больше EDITS_PER_POST правок; пока пост не вышел — отказ', { skip }, async () => {
   const { pages, ah, env, done } = await published();
   try {
+    await give(env, 'audience-head');
     for (let i = 0; i < EDITS_PER_POST; i++) {
       const r = await run('tgedit_edit', ah, { id: NEW.id, old: i ? `слово${i - 1}` : 'ну правда', new: `слово${i}`, basis: BASIS });
       assert.equal(r.ok, true, r.error);
@@ -122,8 +129,9 @@ test('builtEditsOf: из пакетов сборки берутся только
 });
 
 test('tgedit_edit: пакет сборки уже заменил строку в канале — old берётся из канала, а не из черновика (№528)', { skip }, async () => {
-  const { pages, ah, built, done } = await published();
+  const { pages, ah, built, env, done } = await published();
   try {
+    await give(env, 'audience-head');
     // пакет вида 493-cbfwq5s: заменил кусок первой строки поста 1182 в канале; черновик в базе остался прежним
     built.packages.push({ id: '493-test', author: 'audience-head', why: 'проверка', edits: [{ post: 1182, action: 'edit', old: 'смотри где удобно', new: 'всего 44 секунды' }] });
     const base = { id: NEW.id, post: 1182, new: 'ровно 44 секунды', basis: BASIS };
@@ -136,5 +144,42 @@ test('tgedit_edit: пакет сборки уже заменил строку в
     // чужой пост и посторонние действия пакетов на проверку не влияют
     built.packages.push({ id: '494-test', author: 'site-lead', why: 'проверка', edits: [{ post: 5, action: 'edit', old: 'ну правда', new: 'х' }, { post: 1182, action: 'delete' }] });
     assert.equal((await run('tgedit_edit', ah, { id: NEW.id, old: 'ну правда', new: 'честно', basis: BASIS })).ok, true);
+  } finally { done(); }
+});
+
+test('tgedit_edit: закрыто по умолчанию — без grant отказ с причиной и готовой заявкой, даже audience-head', { skip }, async () => {
+  const { pages, ah, env, done } = await published();
+  try {
+    const base = { id: NEW.id, post: 1182, old: 'ну правда', new: 'честно-честно', basis: BASIS };
+    const r = await run('tgedit_edit', ah, base);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /Голова аудитории не может tgedit\.edit \(own\): причина — нет grant\. Заявка: Выдать «tgedit\.edit, own» роли audience-head/);
+    assert.equal(r.data.request.tags.includes('для-site-lead'), true);
+    await give(env, 'audience-head');
+    assert.equal((await run('tgedit_edit', ah, base)).ok, true);
+    await env.DB.prepare("UPDATE role_grants SET revoked_at = '2026-12-02T00:00:00Z'").run();
+    assert.match((await run('tgedit_edit', ah, { ...base, old: 'честно-честно', new: 'х' })).error, /нет grant/, 'отзыв действует сразу');
+  } finally { done(); }
+});
+
+test('tgedit_edit: область own — только посты, вышедшие по «да» самой роли; all — любые; пауза закрывает', { skip }, async () => {
+  const { pages, env, done } = await published();
+  try {
+    const lead = await as(pages, 'site-lead');
+    const base = { id: NEW.id, post: 1182, old: 'ну правда', new: 'честно-честно', basis: BASIS };
+    await give(env, 'site-lead', 'own');
+    assert.match((await run('tgedit_edit', lead, base)).error, /причина — область/, 'пост согласовала не она');
+    await env.DB.prepare("UPDATE role_grants SET scope = 'all'").run();
+    assert.equal((await run('tgedit_edit', lead, base)).ok, true);
+    await env.DB.prepare("UPDATE team_roles SET state = 'paused' WHERE id = 'site-lead'").run();
+    assert.match((await run('tgedit_edit', lead, { ...base, old: 'честно-честно', new: 'х' })).error, /причина — пауза/);
+  } finally { done(); }
+});
+
+test('tgedit_edit: Тёма правит без grant', { skip }, async () => {
+  const { pages, done } = await published();
+  try {
+    const r = await run('tgedit_edit', await as(pages, 'admin'), { id: NEW.id, post: 1182, old: 'ну правда', new: 'честно-честно', basis: BASIS });
+    assert.equal(r.ok, true, r.error);
   } finally { done(); }
 });

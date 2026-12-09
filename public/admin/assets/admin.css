@@ -1464,7 +1464,8 @@ a.ac-h:hover .ac-vn{color:var(--text);text-decoration:underline}
 .rp-res b{color:var(--text);font-family:var(--mono)}
 .gr-revoke{display:grid;grid-template-columns:minmax(120px,1fr) auto;gap:var(--s2);align-items:center;min-width:220px}
 .gr-form{display:grid;gap:var(--s2);max-width:560px}
-@media(max-width:600px){.gr-revoke{grid-template-columns:1fr;min-width:0}}
+.gr-revoke input{min-width:0;width:100%}
+@media(max-width:600px){.gr-revoke{grid-template-columns:1fr;min-width:0}.gr-revoke input{font-size:16px}}
 .rp-tab h2,.rp-all h2{font-size:16px}
 .rp-tab section,.rp-all section{margin-bottom:var(--s3)}
 .rp-tabname{margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line);color:var(--text)}
