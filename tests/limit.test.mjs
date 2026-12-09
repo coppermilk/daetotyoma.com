@@ -82,10 +82,11 @@ test('sweep при стопе событий не ищет и не будит', 
   assert.equal(f.n, 0);
 });
 
-test('агент о лимите не знает: отказ роли без процента и слова «лимит»; задача Тёме — одна на окно и сброс', () => {
+test('агент о лимите не знает: отказ роли без процента и слова «лимит»; заметка для сведения (не задача Тёме) — одна на окно и сброс', () => {
   assert.doesNotMatch(STOP_REPLY, /лимит|%|процент|токен/i);
   const t = ownerStopTask({ reason: 'five_hour', resets_at: NOW + H });
-  assert.equal(t.assignee, 'admin');
+  assert.equal(t.kind, 'note');
+  assert.ok(!t.assignee && !t.level && !t.expect, 'информация: ни исполнителя, ни уровня, ни «готово, когда»');
   assert.equal(t.ref, `limit-stop:five_hour:${NOW + H}`);
   assert.match(t.text, /сброс 01\.12\.2026, 12:00 по Вене/);
   assert.match(ownerStopTask({ reason: 'all', resets_at: null }).text, /до снятия в админке/);
@@ -178,7 +179,8 @@ test('шлюз AI: ввод потолка и порога проверяетс�
   assert.match(applyLimit(null, { gateway_stop_pct: 120 }, NOW).error, /0 до 100/);
   const stop = { reason: 'gateway', resets_at: Date.parse('2027-01-01T00:00:00Z'), stop_pct: 75, spend_usd: 15.2, cap_usd: 20 };
   const t = ownerStopTask(stop);
-  assert.equal(t.assignee, 'admin');
+  assert.equal(t.kind, 'note');
+  assert.equal(t.assignee, undefined);
   assert.equal(t.ref, 'limit-stop:gateway:1798761600000');
   assert.match(t.text, /75 % потолка Cloudflare AI Gateway \(15\.2 \$ из 20 \$/);
   assert.match(t.text, /обнулится 01\.01\.2027, 01:00 по Вене/);

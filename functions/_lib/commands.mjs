@@ -1326,7 +1326,7 @@ export const COMMANDS = [
       if (r.status === 404 && r.data?.error === "not found") return fail("Воркер go ещё не знает /api/limit: дождитесь деплоя воркера");
       return fromGo(r);
     },
-    summary: (d) => (d.stop ? `запуски стоят (${d.stop.reason === "all" ? "отключены все" : d.stop.reason === "five_hour" ? "окно 5 часов" : d.stop.reason === "gateway" ? "расход шлюза AI" : "недельное окно"}${d.stop.resets_at ? `, до ${new Date(d.stop.resets_at).toISOString()}` : ""})${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}` : `запуски идут (порог ${d.stop_pct} %)`),
+    summary: (d) => (d.stop ? `запуски стоят (${d.stop.reason === "all" ? "отключены все" : d.stop.reason === "five_hour" ? "окно 5 часов" : d.stop.reason === "gateway" ? "расход шлюза AI" : "недельное окно"}${d.stop.resets_at ? `, до ${new Date(d.stop.resets_at).toISOString()}` : ""})` : `запуски идут (порог ${d.stop_pct} %)`),
   },
   {
     name: "team_update", title: "Карточка роли", scope: "admin", ui: { page: "team.staff" },

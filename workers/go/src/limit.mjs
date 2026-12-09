@@ -222,7 +222,7 @@ export async function stopNow(env, now = Date.now()) {
 }
 
 const viennaTime = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(ms);
-/** Задача Тёме о стопе: одна на окно и время сброса (ref — повтор не плодит дубли). */
+/** Заметка о стопе для сведения (не задача Тёме, №549): одна на окно и время сброса (ref — повтор не плодит дубли). */
 export function ownerStopTask(stop) {
   const what = stop.reason === "all" ? "«отключить всех»"
     : stop.reason === "gateway" ? `${stop.stop_pct ?? LIMIT.stopPct} % потолка Cloudflare AI Gateway (${stop.spend_usd ?? "?"} $ из ${stop.cap_usd ?? GATEWAY.capUsd} $ за месяц, оценка по токенам)`
@@ -231,11 +231,10 @@ export function ownerStopTask(stop) {
   const when = stop.probe ? `время сброса из текста ошибки не разобрано: стоим до ${viennaTime(stop.resets_at)} по Вене, потом одна роль попробует снова`
     : stop.resets_at ? `${stop.reason === "gateway" ? "счётчик шлюза обнулится" : "сброс"} ${viennaTime(stop.resets_at)} по Вене — запуски продолжатся сами` : "до снятия в админке";
   return {
-    board: "admin", kind: "task", assignee: "admin", level: "week", actor_id: "admin", author: "Стоп запусков", estimate: "1 мин",
-    // проба продлевается каждый час, пока лимит не отпустит: задача Тёме — одна на день, а не на каждую пробу
+    board: "admin", kind: "note", actor_id: "admin", author: "Стоп запусков",
+    // проба продлевается каждый час, пока лимит не отпустит: заметка — одна на день, а не на каждую пробу
     ref: stop.probe ? `limit-stop:${stop.reason}:probe:${new Date(stop.resets_at).toISOString().slice(0, 10)}` : `limit-stop:${stop.reason}:${stop.resets_at ?? "manual"}`,
     text: `Стоп запусков агентов: ${what}; ${when}. Будильник никого не будит, роли, пришедшие по расписанию, получают отказ. Снять раньше — «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit).`,
-    expect: "Стоп увиден: ждём сброса или стоп снят в админке",
   };
 }
 export async function postStopTask(env, stop) {
@@ -267,5 +266,5 @@ export async function handleLimit(request, env, json, action = "") {
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(LIMIT.key, JSON.stringify(r.state)).run();
   const stop = limitStop(r.state, now);
   const task = await postStopTask(env, stop);
-  return json({ ...r.state, stop, stop_pct: LIMIT.stopPct, owner_task: task });
+  return json({ ...r.state, stop, stop_pct: LIMIT.stopPct, stop_note: task });
 }
