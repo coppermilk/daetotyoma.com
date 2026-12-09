@@ -45,16 +45,16 @@ const T = {
   <p class="lead">{mail === 'below' ? T.leadBelow : T.lead}</p>
   <form class="form" novalidate data-endpoint={`${GO_URL}/api/brief`} data-lang={lang} data-need={T.need} data-ok={T.ok} data-fail={T.fail} data-sending={T.sending}>
     <div class="grid">
-      <label>{T.name}<input name="name" type="text" maxlength="120" autocomplete="name" /></label>
-      <label>{T.company}<input name="company" type="text" maxlength="160" autocomplete="organization" /></label>
-      <label>{T.contact} <span class="req">· {T.required}</span><input name="contact" type="text" maxlength="200" required autocomplete="email" /></label>
-      <label>{T.kind}
+      <label><span class="lbl">{T.name}</span><input name="name" type="text" maxlength="120" autocomplete="name" /></label>
+      <label><span class="lbl">{T.company}</span><input name="company" type="text" maxlength="160" autocomplete="organization" /></label>
+      <label><span class="lbl">{T.contact} <span class="req">({T.required})</span></span><input name="contact" type="text" maxlength="200" required autocomplete="email" /></label>
+      <label><span class="lbl">{T.kind}</span>
         <select name="kind">{T.kinds.map(([v, label]) => <option value={v}>{label}</option>)}</select>
       </label>
-      <label class="wide">{T.message} <span class="req">· {T.required}</span><textarea name="message" rows="5" maxlength="3000" required></textarea></label>
-      <label>{T.budget}<input name="budget" type="text" maxlength="200" /></label>
-      <label>{T.timing}<input name="timing" type="text" maxlength="160" /></label>
-      <label class="wide">{T.source}<input name="source" type="text" maxlength="200" /></label>
+      <label class="wide"><span class="lbl">{T.message} <span class="req">({T.required})</span></span><textarea name="message" rows="5" maxlength="3000" required></textarea></label>
+      <label><span class="lbl">{T.budget}</span><input name="budget" type="text" maxlength="200" /></label>
+      <label><span class="lbl">{T.timing}</span><input name="timing" type="text" maxlength="160" /></label>
+      <label class="wide"><span class="lbl">{T.source}</span><input name="source" type="text" maxlength="200" /></label>
     </div>
     <label class="hp" aria-hidden="true">website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
     <button type="submit" class="btn">{T.submit}</button>
@@ -70,9 +70,12 @@ const T = {
   .lead { max-width: 640px; font-size: 17px; line-height: 1.6; color: var(--body); }
   .form { width: 100%; max-width: 760px; display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: left; }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; width: 100%; }
-  label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink); }
+  /* подпись — один блок (иначе «· обязательно» уезжало отдельной строкой), а поля соседей по ряду стоят на одной линии, даже если подпись слева в две строки */
+  label { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink); }
+  .lbl { display: block; line-height: 1.35; }
   .wide { grid-column: 1 / -1; }
-  .req { font-weight: 500; color: var(--muted); }
+  /* пометка не разрывается и в начале второй строки не оставляет повисшую точку: «(обязательно)» */
+  .req { font-weight: 500; color: var(--muted); white-space: nowrap; }
   input, select, textarea { font: inherit; font-size: 16px; font-weight: 500; color: var(--ink); background: var(--white); border: 2px solid var(--ink); border-radius: 0; padding: 12px 14px; min-height: 48px; width: 100%; box-sizing: border-box; }
   select { text-overflow: ellipsis; }
   textarea { resize: vertical; min-height: 120px; }
