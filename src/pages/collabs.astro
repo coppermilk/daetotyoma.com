@@ -129,7 +129,6 @@ const stats3 = [
     <section class="block">
       <SectionLabel title="Кейс" kicker={String(caseMain.year)} />
       <CaseRow title={`${caseMain.partner} — ${caseMain.project}`}>{caseMain.text}</CaseRow>
-      <p class="note small">Данные для агентств и ИИ (JSON) — <a href="/media-kit.json">/media-kit.json</a></p>
     </section>
   )}
 
@@ -162,7 +161,6 @@ const stats3 = [
   .write-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin: 8px 0 0; }
   .kit-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
   .kit-link:hover, .kit-link:focus-visible { color: var(--red); }
-  .note.small { font-size: 13px; }
   .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
   .stats { display: grid; gap: 28px 24px; }
   .stats-main { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); max-width: 1000px; width: 100%; margin: 0 auto; }

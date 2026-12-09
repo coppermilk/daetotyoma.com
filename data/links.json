@@ -6,10 +6,12 @@
  "email": "hello@daetotyoma.com",
  "agent": {
   "name": "Марина Радецкая",
+  "name_latin": "Marina Radetskaya",
   "email": "casting@daetotyoma.com"
  },
  "manager": {
   "name": "Павел Орлов",
+  "name_latin": "Pavel Orlov",
   "email": "pr@daetotyoma.com"
  },
  "youtube": {

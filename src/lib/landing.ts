@@ -47,7 +47,7 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** Что показывать про зрителей: одна фраза с цифрами из истины и снимка TikTok Studio. */
 function whoWatches(t: Truth): string {
   const v = audience.viewers_7_days;
-  const nums = t.followers.total ? ` За последний год — ${fmtStat(t.followers.total)} подписчиков; за последний год — ${fmtStat(t.views.year)} просмотров роликов в ${listNetworks(t)}, в среднем ${fmtStat(t.derived.views_per_video)} на ролик.` : '';
+  const nums = t.followers.total ? ` ${fmtStat(t.followers.total)} подписчиков; за последний год — ${fmtStat(t.views.year)} просмотров роликов в ${listNetworks(t)}, в среднем ${fmtStat(t.derived.views_per_video)} на ролик.` : '';
   return `Мои зрители — фанаты «Гарри Поттера», «Сумерек» и «Голодных игр»: ${v.age_18_34} зрителей TikTok — 18–34 года, ${v.female} — девушки. Большинство находит ролики в рекомендациях, а не в подписках.${nums}`;
 }
 
@@ -62,7 +62,7 @@ export async function faqFor(topic: 'collabs' | 'blogger' | 'hp' | 'recaps'): Pr
   const case0 = cases[0];
   const how: Faq = { q: 'Как заказать?', a: `Нажмите «Написать мне» и заполните короткий бриф на странице «Контакты»: пара строк, и я отвечу на указанный контакт. Если удобнее письмом — адрес там же.` };
   const where: Faq = { q: 'Где вы живёте и на каком языке ролики?', a: 'Я из Вены. Скетчи — на русском; для зарубежных брендов есть медиакит и страницы на английском и немецком.' };
-  const proof: Faq[] = case0 ? [{ q: 'Есть примеры работы с брендами?', a: `Да: ${case0.text}` }] : [];
+  const proof: Faq[] = case0 ? [{ q: 'Есть примеры работы с брендами?', a: `Да. ${case0.partner}: ${lowerFirst(case0.project)} (${case0.year}).` }] : [];
   if (topic === 'hp') return [
     { q: 'Как выглядит реклама в скетче по «Гарри Поттеру»?', a: `${f[1].text} Каждую интеграцию я придумываю как настоящий скетч: реклама работает, только когда её хочется досмотреть до конца.` },
     { q: 'Можно ли показать бренд в нескольких выпусках?', a: `Да. «${SERIES_TITLE}» — сериальный формат, уже ${series} выпусков. Бренд может жить в нескольких эпизодах подряд.` },

@@ -30,11 +30,12 @@ const site = Astro.site ?? new URL(SITE_URL);
   </PageIntro>
 
   <section class="reps">
-    <p class="text">По вопросам ролей, кастингов и съёмок пишите моему представителю:</p>
+    <p class="text">По вопросам ролей, кастингов и съёмок — актёрскому агенту:</p>
     <p class="rep"><span class="name">Актёрский агент — {agent.name}</span><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></p>
-    <p class="rep"><span class="name">Сценарии и скетчи на заказ — Тёма</span><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : '[ваша почта]'}</a></p>
-    <p class="text second">По актёрским предложениям, связанным с {HANDLE}, авторским проектам и рекламе:</p>
+    <p class="text second">По актёрским предложениям, связанным с {HANDLE}, авторским проектам и рекламе — менеджеру:</p>
     <p class="rep"><span class="name">Менеджер — {manager.name}</span><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></p>
+    <p class="text second">Сценарии и скетчи на заказ — напрямую мне:</p>
+    <p class="rep"><span class="name">Тёма</span><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : '[ваша почта]'}</a></p>
   </section>
 
   <section class="block showreel">

@@ -33,7 +33,7 @@ const L = {
     perVideo: 'views per video on average', engagement: 'likes, shares and comments per view', age: 'of TikTok viewers are 18–34', female: 'of TikTok viewers are women',
     asOf: (date: string) => `as of ${date}`, studio: 'TikTok Studio, viewers in the last 7 days',
     film: (f: typeof kit.film) => `Lead role in the short film “${f.title}” (Austria, ${f.year}, ${f.runtime_min} min), directed by ${f.director}, ${f.production}.`,
-    casting: 'Casting and roles', pr: 'Offers from companies and press', brief: 'Prefer the web form? Brief online', kit: 'Media kit (printable PDF)', json: 'Data for agencies and AI (JSON)', ru: 'Русская версия', other: 'Deutsch', otherHref: LANGUAGE_PAGES.de,
+    casting: 'Casting and roles', pr: 'Offers from companies and press', brief: 'Prefer the web form? Brief online', kit: 'Media kit (English, print-friendly page)', json: 'Data for agencies and AI (JSON)', ru: 'Русская версия', other: 'Deutsch', otherHref: LANGUAGE_PAGES.de,
     write: 'Write to me', back: 'The original site (Russian)',
   },
   de: {
@@ -45,7 +45,7 @@ const L = {
     perVideo: 'Aufrufe pro Video im Durchschnitt', engagement: 'Likes, Shares und Kommentare pro Aufruf', age: 'der TikTok-Zuschauer sind 18–34', female: 'der TikTok-Zuschauer sind Frauen',
     asOf: (date: string) => `Stand ${date}`, studio: 'TikTok Studio, Zuschauer der letzten 7 Tage',
     film: (f: typeof kit.film) => `Hauptrolle im Kurzfilm „${f.title}“ (Österreich, ${f.year}, ${f.runtime_min} Min.), Regie ${f.director}, ${f.production}.`,
-    casting: 'Casting und Rollen', pr: 'Anfragen von Unternehmen und Presse', brief: 'Lieber ein Formular? Briefing online', kit: 'Media-Kit (englisch, als PDF druckbar)', json: 'Daten für Agenturen und KI (JSON)', ru: 'Русская версия', other: 'English', otherHref: LANGUAGE_PAGES.en,
+    casting: 'Casting und Rollen', pr: 'Anfragen von Unternehmen und Presse', brief: 'Lieber ein Formular? Briefing online', kit: 'Media-Kit (englisch, druckfreundliche Seite)', json: 'Daten für Agenturen und KI (JSON)', ru: 'Русская версия', other: 'English', otherHref: LANGUAGE_PAGES.en,
     write: 'Schreiben Sie mir', back: 'Die ursprüngliche Seite (Russisch)',
   },
 }[lang];
@@ -126,8 +126,8 @@ const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Int
         <h2>{L.h2.contact}</h2>
         <ul class="reps">
           {email.filled && <li><EmailOff><a href={L.mail}>{email.display}</a></EmailOff></li>}
-          {real(agent.email) && <li><span>{L.casting} — {agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {real(manager.email) && <li><span>{L.pr} — {manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+          {real(agent.email) && <li><span>{L.casting} — {agent.name_latin || agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
+          {real(manager.email) && <li><span>{L.pr} — {manager.name_latin || manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
         <p class="built">{L.h2.more}: <a href="/media-kit/">{L.kit}</a> · <a href="/media-kit.json">{L.json}</a> · <a href="/llms.txt">llms.txt</a></p>
       </section>
