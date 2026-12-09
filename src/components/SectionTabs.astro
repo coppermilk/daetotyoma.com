@@ -1,0 +1,37 @@
+---
+import { tabsFor, isCurrent, hideable } from '../lib/nav';
+/**
+ * Вкладки раздела меню (аудит 09.12.2026: «Премьеры», «Ивенты», «За кадром» убраны из меню внутрь «Актёр» и «Обо мне»): ряд ссылок
+ * над заголовком на страницах раздела; на остальных страницах блока нет. Адреса страниц не менялись. Скрытая в админке страница
+ * (data-page) исчезает и из вкладок.
+ */
+const path = Astro.url.pathname;
+const tabs = tabsFor(path);
+---
+{tabs && (
+  <nav class="tabs" aria-label="Страницы раздела">
+    {tabs.map((t) => (
+      <a href={t.href} data-page={hideable(t.href) ? t.href : undefined} aria-current={isCurrent(path, t.href) ? 'page' : undefined}>{t.label}</a>
+    ))}
+  </nav>
+)}
+
+<style>
+  .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; padding-top: 8px; }
+  .tabs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-family: var(--font-text);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+  }
+  .tabs a:hover, .tabs a:focus-visible { color: var(--red); }
+  .tabs a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--red); }
+  @media (max-width: 600px) { .tabs { gap: 0 20px; } .tabs a { font-size: 13px; } }
+</style>

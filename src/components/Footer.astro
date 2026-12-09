@@ -4,6 +4,7 @@ import EmailOff from './EmailOff.astro';
 import HandNote from './HandNote.astro';
 import { links, email, HANDLE } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
+import { LINKS_URL, DONATE_URL, DONATE_PATH } from '../lib/nav';
 ---
 <footer class="footer">
   <HandNote size={36} rotate={-2}>спасибо, что заглянули - заходите ещё ~тёма</HandNote>
@@ -16,7 +17,7 @@ import { track, REFERRER } from '../lib/track';
   </div>
   <p class="meta">{HANDLE} · <EmailOff>{email.filled ? <a href={email.href}>{email.display}</a> : email.display}</EmailOff></p>
   <a href="#top" class="top">↑ Наверх</a>
-  <p class="legal"><a href="/privacy/">Конфиденциальность</a> · <a href="/terms/">Условия</a> · <a href="/impressum/">Impressum</a></p>
+  <p class="legal"><a href={LINKS_URL}>Ссылки</a>{DONATE_URL && <a href={DONATE_PATH} data-page={DONATE_PATH}>Поддержать</a>}<a href="/privacy/">Конфиденциальность</a><a href="/terms/">Условия</a><a href="/impressum/">Impressum</a></p>
 </footer>
 
 <style>
