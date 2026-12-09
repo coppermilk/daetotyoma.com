@@ -70,7 +70,6 @@ export async function backfillTaskNo(db) {
   return r.meta?.changes ?? left.n;
 }
 
-export const BOARD_IDS = ["public", "admin"];
 export const KINDS = ["note", "task", "idea", "report", "question"];
 export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
 /** Типы задачи (№338): эпик, задача, дефект — без лишних; пусто в базе = «задача». */

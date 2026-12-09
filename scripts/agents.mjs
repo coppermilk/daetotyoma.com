@@ -70,7 +70,6 @@ export function loadRegistry(raw = fs.readFileSync(AGENTS_FILE, 'utf8')) {
   }
   return { providers, agents };
 }
-export const loadAgents = (raw) => loadRegistry(raw).agents;
 
 export function findAgent(agents, id) {
   const a = agents.find((x) => x.id === id);
