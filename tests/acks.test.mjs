@@ -59,14 +59,15 @@ test('pruneAcks: просроченные «принято» и «закрыто
 });
 
 test('setMark и readAcks: принять на сутки, закрыть с отпечатком причины, вернуть — в одном ключе хранилища', async () => {
-  const kv = fakeKv(), env = { ADMIN_KV: kv };
+  // setMark читает хранилище через readAcks, а тот отсеивает просроченное по настоящим часам: время отметок — от текущего, не фиксированное
+  const kv = fakeKv(), env = { ADMIN_KV: kv }, t1 = Date.now();
   assert.deepEqual(await readAcks(env), {}, 'пустое хранилище — отметок нет');
   // ack: число «принято до»
-  assert.equal(await setMark(env, 'feed:fresh', 'ack', { now: NOW }), 'Принято к сведению на сутки: если причина останется, тревога загорится снова');
-  assert.deepEqual(saved(kv), { 'feed:fresh': NOW + ACK_MS });
+  assert.equal(await setMark(env, 'feed:fresh', 'ack', { now: t1 }), 'Принято к сведению на сутки: если причина останется, тревога загорится снова');
+  assert.deepEqual(saved(kv), { 'feed:fresh': t1 + ACK_MS });
   // close: { closed, sig }; прежняя отметка на месте
-  assert.equal(await setMark(env, 'queue:video:a1', 'close', { sig: '2026-12-03T16:00:00Z', now: NOW }), 'Закрыто: строка вернётся сама, если причина изменится');
-  assert.deepEqual(saved(kv), { 'feed:fresh': NOW + ACK_MS, 'queue:video:a1': { closed: NOW, sig: '2026-12-03T16:00:00Z' } });
+  assert.equal(await setMark(env, 'queue:video:a1', 'close', { sig: '2026-12-03T16:00:00Z', now: t1 }), 'Закрыто: строка вернётся сама, если причина изменится');
+  assert.deepEqual(saved(kv), { 'feed:fresh': t1 + ACK_MS, 'queue:video:a1': { closed: t1, sig: '2026-12-03T16:00:00Z' } });
   assert.deepEqual([...kv.store.keys()], [ACKS_KEY], 'всё — в одном ключе');
   assert.deepEqual(kv.puts.at(-1), [ACKS_KEY, { expirationTtl: CLOSE_MS / 1000 }], 'ключ живёт не дольше срока закрытия');
   // чтение: readAcks отсеивает просроченное по настоящим часам, поэтому для чтения отметки ставим от текущего времени
