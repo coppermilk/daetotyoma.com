@@ -8,11 +8,12 @@ import EmailOff from './EmailOff.astro';
  * не умеет отправлять письмо. Шлёт JSON на POST /api/brief воркера go (workers/go/src/brief.mjs): задача Тёме «срочно» на доске.
  * Скрипт — бандл Astro (внешний файл, CSP script-src 'self'), без JS остаётся письмо. Языки: ru, en, de — те же поля, подписи свои.
  */
-interface Props { lang?: 'ru' | 'en' | 'de' }
-const { lang = 'ru' } = Astro.props;
+interface Props { lang?: 'ru' | 'en' | 'de'; mail?: 'above' | 'below' }  // mail — где на странице адрес для письма: выше формы (по умолчанию) или под ней
+const { lang = 'ru', mail = 'above' } = Astro.props;
 const T = {
   ru: {
     title: 'Бриф онлайн', lead: 'Заполните бриф здесь — он сразу придёт мне, и я отвечу на указанный контакт. Если удобнее письмом, адрес выше.',
+    leadBelow: 'Заполните бриф здесь — он сразу придёт мне, и я отвечу на указанный контакт. Если удобнее письмом, адрес под формой.',
     name: 'Имя', company: 'Компания или проект', contact: 'Как связаться (почта, Telegram или телефон)', kind: 'Что предлагаете',
     kinds: [['sketch', 'Реклама или интеграция в скетче'], ['recap', 'Пересказ фильма или сериала к премьере'], ['event', 'Ивент, показ, фестиваль'], ['casting', 'Кастинг, роль'], ['pr', 'Пресса, интервью'], ['other', 'Другое']],
     message: 'Расскажите о проекте', budget: 'Бюджет или условия', timing: 'Когда нужно', source: 'Откуда узнали обо мне', submit: 'Отправить бриф',
@@ -21,6 +22,7 @@ const T = {
   },
   en: {
     title: 'Brief online', lead: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is above.',
+    leadBelow: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is below the form.',
     name: 'Name', company: 'Company or project', contact: 'How to reach you (email, Telegram or phone)', kind: 'What you offer',
     kinds: [['sketch', 'Ad or integration in a sketch'], ['recap', 'Film or series recap for a premiere'], ['event', 'Event, screening, festival'], ['casting', 'Casting, a role'], ['pr', 'Press, interview'], ['other', 'Other']],
     message: 'Tell me about the project', budget: 'Budget or terms', timing: 'Timing', source: 'How you found me', submit: 'Send the brief',
@@ -29,6 +31,7 @@ const T = {
   },
   de: {
     title: 'Briefing online', lead: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht oben.',
+    leadBelow: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht unter dem Formular.',
     name: 'Name', company: 'Firma oder Projekt', contact: 'Kontakt (E-Mail, Telegram oder Telefon)', kind: 'Was Sie anbieten',
     kinds: [['sketch', 'Werbung oder Integration in einem Sketch'], ['recap', 'Film- oder Serien-Recap zur Premiere'], ['event', 'Event, Vorführung, Festival'], ['casting', 'Casting, Rolle'], ['pr', 'Presse, Interview'], ['other', 'Sonstiges']],
     message: 'Erzählen Sie von dem Projekt', budget: 'Budget oder Konditionen', timing: 'Zeitraum', source: 'Wie Sie auf mich aufmerksam wurden', submit: 'Briefing senden',
@@ -39,7 +42,7 @@ const T = {
 ---
 <section class="brief" id="brief" aria-labelledby="brief-title" lang={lang}>
   <h2 id="brief-title">{T.title}</h2>
-  <p class="lead">{T.lead}</p>
+  <p class="lead">{mail === 'below' ? T.leadBelow : T.lead}</p>
   <form class="form" novalidate data-endpoint={`${GO_URL}/api/brief`} data-lang={lang} data-need={T.need} data-ok={T.ok} data-fail={T.fail} data-sending={T.sending}>
     <div class="grid">
       <label>{T.name}<input name="name" type="text" maxlength="120" autocomplete="name" /></label>

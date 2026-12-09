@@ -15,7 +15,7 @@ const strip = (p: string) => p.replace(/\/+$/, '') || '/';
 export const isCurrent = (pathname: string, href: string) => strip(pathname) === strip(href);
 
 type MenuItem = (typeof MENU)[number];
-/** Лежит ли страница в разделе пункта меню: сама страница или любая под ней («Брендам» — и /collabs/blogger/). */
+/** Лежит ли страница в разделе пункта меню: сама страница или любая под ней («Брендам» — и /collabs/harry-potter/). */
 export const inSection = (pathname: string, item: MenuItem) => {
   const here = strip(pathname);
   return item.section.some((p) => here === strip(p) || here.startsWith(`${strip(p)}/`));
