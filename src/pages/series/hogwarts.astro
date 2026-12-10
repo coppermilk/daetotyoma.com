@@ -9,7 +9,7 @@ import Arrow from '../../components/Arrow.astro';
 import { playlistSizes, BRIEF_HREF } from '../../lib/data';
 import { PLATFORM_NAMES } from '../../lib/shorts';
 import { seriesEpisodes, episodeName, episodeTag, SERIES_TITLE } from '../../lib/landing';
-import { videoNode, itemListNode } from '../../lib/seo';
+import { videoNode, itemListNode, thumbOf } from '../../lib/seo';
 import { formatDate } from '../../lib/format';
 import { SITE_URL } from '../../../shared/site.mjs';
 
@@ -22,7 +22,7 @@ const episodes = await seriesEpisodes();
 const size = playlistSizes[SERIES_TITLE];
 const top = episodes.slice(0, 3);
 const rest = [...episodes].sort((a, b) => Date.parse(b.published ?? '') - Date.parse(a.published ?? ''));
-const nodes = episodes.map((s) => videoNode(site, { title: episodeName(s), published: s.published, url: s.url, embed: s.embed, platform: s.platform, description: `Скетч Тёмы из серии «${SERIES_TITLE}»${episodeTag(s) ? ` — тема: ${episodeTag(s)}` : ''}. Все роли играет он сам.` }));
+const nodes = episodes.map((s) => videoNode(site, { title: episodeName(s), published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s), description: `Скетч Тёмы из серии «${SERIES_TITLE}»${episodeTag(s) ? ` — тема: ${episodeTag(s)}` : ''}. Все роли играет он сам.` })).filter((n) => n !== null);
 const series = { '@type': 'CreativeWorkSeries', '@id': new URL('/series/hogwarts/#series', site).href, name: SERIES_TITLE, url: new URL('/series/hogwarts/', site).href, inLanguage: 'ru', author: { '@id': new URL('#person', site).href }, ...(size ? { numberOfEpisodes: size } : {}), genre: 'комедийный скетч' };
 const jsonLd = [series, itemListNode(`Выпуски серии «${SERIES_TITLE}»`, nodes)];
 const writeHref = BRIEF_HREF;

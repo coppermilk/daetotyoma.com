@@ -1,3 +1,4 @@
+import { thumbOf, videoThumbnail } from '../../shared/video-thumb.mjs';
 import { SITE_NAME, HANDLE, BIO, links, film, email, agent, manager } from './data';
 
 /** Структурированные данные (JSON-LD) из data/*.json. Ничего сверх того, что есть на сайте. */
@@ -100,10 +101,15 @@ export function faqNode(site: URL, path: string, items: { q: string; a: string }
   };
 }
 
-/** Ролик для VideoObject: то, что есть в фиде (название, дата, адреса, обложка только у YouTube — у TikTok ссылки на обложки временные). */
+/** Ролик для VideoObject: то, что есть в фиде (название, дата, адреса). Обложка — YouTube (стабильный адрес) или своя копия на сайте (TikTok: /images/tiktok/<id>.webp, fetch-feeds; временные ссылки сетей в разметку не идут). */
 export interface VideoLd { title: string; published: string | null; url: string; embed: string; platform: string; description?: string; thumbnail?: string | null }
-export function videoNode(site: URL, v: VideoLd): Node {
-  const yt = v.embed.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/)?.[1] ?? (v.platform === 'youtube' ? v.url.match(/[?&]v=([\w-]{11})|shorts\/([\w-]{11})/)?.slice(1).find(Boolean) : undefined);
+
+export { thumbOf };
+
+/** VideoObject; null, если у ролика нет стабильной обложки: Search Console («Missing field thumbnailUrl») — лучше без узла, чем узел с ошибкой. */
+export function videoNode(site: URL, v: VideoLd): Node | null {
+  const thumbnailUrl = videoThumbnail(site, v);
+  if (!thumbnailUrl) return null;
   return {
     '@type': 'VideoObject',
     name: v.title,
@@ -111,7 +117,7 @@ export function videoNode(site: URL, v: VideoLd): Node {
     ...(v.published ? { uploadDate: new Date(v.published).toISOString() } : {}),
     url: v.url.replace(/\?utm_[^#]*$/, ''), // у TikTok адрес из API с utm-метками — в разметке чистый
     embedUrl: v.embed.replace(/\?.*$/, ''),
-    ...(yt ? { thumbnailUrl: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` } : v.thumbnail ? { thumbnailUrl: v.thumbnail } : {}),
+    thumbnailUrl,
     inLanguage: 'ru',
     author: { '@id': new URL('#person', site).href },
     actor: { '@id': new URL('#person', site).href },
