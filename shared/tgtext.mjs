@@ -86,14 +86,40 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   return { errors, markup: errors.length ? null : text };
 }
 
-/** Строка автора для текста поста: текст экранирован, проверенные теги <tg-emoji> остаются тегами. */
+// Ссылки в тексте автора (решение Тёмы 10.12.2026: «даже добавление от сайта убрал, пускай всё делает он»): сайт строку ссылок
+// больше не ставит, роль пишет её сама — «[подпись](адрес)». Адреса — только короткие ссылки этого ролика из post_drafts → links
+// (клики считаются), любой другой адрес в тексте о ролике — отказ (checkLinks).
+const LINK_MD = /\[([^\]\n]{1,80})\]\((https?:\/\/[^\s()<>]+)\)/g;
+const ANY_URL = /https?:\/\/[^\s()<>\[\]]+/g;
+
+/** Текст автора без разметки ссылок «[подпись](адрес)» → «подпись»: так его видит читатель (для лимита знаков). */
+export const visibleAuthorText = (text) => String(text ?? "").replace(LINK_MD, "$1");
+
+/** Строка автора для текста поста: текст экранирован, проверенные теги <tg-emoji> остаются тегами, «[подпись](адрес)» — скрытой
+ *  ссылкой <a href>. Адрес без подписи остаётся обычным текстом (Telegram сам делает его ссылкой). */
 export function renderAuthorLine(markup) {
+  const src = String(markup ?? "");
+  const found = [...[...src.matchAll(TAG)].map((m) => ({ i: m.index, len: m[0].length, html: `<tg-emoji emoji-id="${m[1]}">${esc(m[2])}</tg-emoji>` })),
+    ...[...src.matchAll(LINK_MD)].map((m) => ({ i: m.index, len: m[0].length, html: `<a href="${esc(m[2]).replace(/"/g, "&quot;")}">${esc(m[1])}</a>` }))].sort((x, y) => x.i - y.i);
   let out = "", at = 0;
-  for (const m of String(markup ?? "").matchAll(TAG)) {
-    out += esc(markup.slice(at, m.index)) + `<tg-emoji emoji-id="${m[1]}">${esc(m[2])}</tg-emoji>`;
-    at = m.index + m[0].length;
+  for (const f of found) {
+    if (f.i < at) continue;
+    out += esc(src.slice(at, f.i)) + f.html;
+    at = f.i + f.len;
   }
-  return out + esc(String(markup ?? "").slice(at));
+  return out + esc(src.slice(at));
+}
+
+/** Адреса в тексте автора о ролике, которых нет среди разрешённых (короткие ссылки этого ролика): отказ с причиной. allowed — адреса
+ *  из post_drafts → links. Возвращает { errors, text } — text без разрешённых адресов (дальше его проверяют checkAddresses и эмодзи:
+ *  разрешённый адрес с кодом в имени не ошибка). */
+export function checkLinks(line, allowed) {
+  const ok = new Set([...allowed].map((u) => String(u)));
+  const errors = [];
+  for (const [url] of String(line ?? "").matchAll(ANY_URL)) if (!ok.has(url)) errors.push(`ссылка ${url} — не из ссылок этого ролика: в текст идут только адреса из post_drafts → links (${ok.size ? [...ok].join(", ") : "у ролика пока нет ссылок"})`);
+  let rest = String(line ?? "");
+  for (const u of ok) rest = rest.split(u).join("");
+  return { errors: [...new Set(errors)], text: rest };
 }
 
 /** Основание текста: какая живая деталь в нём и откуда она, какой пост Тёмы взят за образец. Одной строкой. */
