@@ -1,12 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import EmailOff from '../components/EmailOff.astro';
 import { email } from '../lib/data';
 ---
 <BaseLayout title="Impressum" description="Impressum und Offenlegung gem. § 25 MedienG für daetotyoma.com.">
   <article class="legal" lang="de">
     <h1>Impressum</h1>
     <p>Medieninhaber: <span class="name">Artem Herych</span>, Wien, Österreich</p>
-    <p>E-Mail: <a href={email.href}>{email.display}</a></p>
+    <p>E-Mail: <EmailOff><a href={email.href}>{email.display}</a></EmailOff></p>
     <p>Unternehmensgegenstand: Comedy-Sketches, Schauspiel und Cosplay; Kooperationen und Werbung in Videos.</p>
     <p>Offenlegung gem. § 25 MedienG: Medieninhaber <span class="name">Artem Herych</span>, Wohnort Wien. Grundlegende Richtung: Präsentation der eigenen Arbeit.</p>
   </article>

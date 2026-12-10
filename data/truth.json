@@ -1,89 +1,89 @@
 {
- "as_of": "2026-12-09T10:21:25.941Z",
+ "as_of": "2026-12-10T18:42:46.252Z",
  "stale": false,
  "followers": {
-  "total": 33040,
+  "total": 33116,
   "by": {
-   "tiktok": 19267,
+   "tiktok": 19324,
    "youtube": 11000,
-   "instagram": 1166,
-   "pinterest": 1328,
-   "telegram": 279
+   "instagram": 1185,
+   "pinterest": 1329,
+   "telegram": 278
   }
  },
  "views": {
-  "all_time": 11940302,
+  "all_time": 11987476,
   "by": {
-   "tiktok": 9553715,
-   "youtube": 1163211,
-   "instagram": 967902,
-   "pinterest": 255474
+   "tiktok": 9578736,
+   "youtube": 1167596,
+   "instagram": 984006,
+   "pinterest": 257138
   },
-  "year": 6759548,
+  "year": 6804003,
   "year_by": {
-   "tiktok": 4991173,
-   "youtube": 631962,
-   "instagram": 958668,
-   "pinterest": 177745
+   "tiktok": 5014521,
+   "youtube": 635681,
+   "instagram": 974941,
+   "pinterest": 178860
   }
  },
  "engagement_year": {
-  "likes": 753245,
-  "shares": 94177,
-  "comments": 4831,
-  "videos": 319
+  "likes": 758106,
+  "shares": 94762,
+  "comments": 4861,
+  "videos": 323
  },
  "derived": {
-  "views_per_video": 21190,
+  "views_per_video": 21065,
   "engagement_rate": 12.6
  },
  "videos": {
-  "total": 711,
+  "total": 715,
   "by": {
-   "tiktok": 182,
-   "youtube": 184,
-   "instagram": 162,
-   "pinterest": 183
+   "tiktok": 183,
+   "youtube": 185,
+   "instagram": 163,
+   "pinterest": 184
   },
   "featured": {
    "7634568393722498326": {
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 403702
+    "views": 404117
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 384262
+    "views": 384313
    },
    "7580035271505349910": {
     "net": "tiktok",
     "title": "«А почему мне до сих пор не принесли сумку?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
-    "views": 158960
+    "views": 158970
    },
    "7620482691514879254": {
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 105015
+    "views": 105034
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 544254
+    "views": 544441
    }
   },
   "collabs": {
    "бедный дракончик|2025-08-21": {
     "title": "Бедный дракончик",
-    "views": 172647,
+    "views": 172667,
     "by": {
-     "tiktok": 146696,
-     "youtube": 25951
+     "tiktok": 146709,
+     "youtube": 25958
     },
     "net": "tiktok",
     "id": "7541047676293434646",
@@ -92,10 +92,10 @@
    },
    "если бы я учился в хогвартсе|2025-04-21": {
     "title": "Если бы я учился в Хогвартсе",
-    "views": 55406,
+    "views": 55420,
     "by": {
-     "tiktok": 29863,
-     "youtube": 25543
+     "tiktok": 29869,
+     "youtube": 25551
     },
     "net": "tiktok",
     "id": "7495655087243529494",
@@ -104,11 +104,11 @@
    },
    "часть 1|2026-10-05": {
     "title": "часть 1",
-    "views": 24597,
+    "views": 24724,
     "by": {
-     "tiktok": 18317,
-     "instagram": 2949,
-     "youtube": 3331
+     "tiktok": 18405,
+     "instagram": 2977,
+     "youtube": 3342
     },
     "net": "tiktok",
     "id": "7693199980521098518",
@@ -118,28 +118,28 @@
   }
  },
  "pinterest": {
-  "total_pins": 183,
+  "total_pins": 184,
   "d90": {
    "period": "90d",
    "days": 90,
-   "from": "2026-09-10",
-   "to": "2026-12-09",
-   "pins": 179,
-   "impressions": 950191,
-   "saves": 19555,
-   "clicks": 159040,
+   "from": "2026-09-11",
+   "to": "2026-12-10",
+   "pins": 180,
+   "impressions": 956371,
+   "saves": 19663,
+   "clicks": 160186,
    "outbound_clicks": 394,
-   "video_views": 255474
+   "video_views": 257138
   },
   "lifetime": {
    "period": "lifetime",
-   "pins": 179,
-   "impressions": 6485104,
-   "saves": 80346,
-   "clicks": 1107388,
-   "outbound_clicks": 3398,
-   "reactions": 45624,
-   "comments": 1274
+   "pins": 180,
+   "impressions": 6499090,
+   "saves": 80539,
+   "clicks": 1109953,
+   "outbound_clicks": 3400,
+   "reactions": 45808,
+   "comments": 1275
   }
  },
  "demographics": {
@@ -180,36 +180,36 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-12-09T10:21:25.941Z",
-   "items": 182
+   "fetched_at": "2026-12-10T18:42:46.252Z",
+   "items": 183
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-12-09T10:22:36.988Z",
-   "items": 184
+   "fetched_at": "2026-12-10T18:43:50.729Z",
+   "items": 185
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-12-09T10:21:35.694Z",
-   "items": 162
+   "fetched_at": "2026-12-10T18:43:01.655Z",
+   "items": 163
   },
   {
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-12-09T10:21:44.235Z",
-   "items": 183
+   "fetched_at": "2026-12-10T18:43:12.316Z",
+   "items": 184
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-12-09T10:22:41.941Z",
-   "items": 167
+   "fetched_at": "2026-12-10T18:43:56.107Z",
+   "items": 164
   }
  ],
  "definitions": {
