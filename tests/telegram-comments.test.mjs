@@ -54,3 +54,44 @@ test('telegram: счёт ещё не приходил или входящие н
   assert.equal(down.data.totals.comments, null);
   assert.match(down.data.comments_source.note, /недоступн/);
 });
+
+const TEXTS = { v: 1, generated_at: '2026-12-10T09:00:00Z', comments: [
+  { post: 1185, id: 7, at: '2026-12-10T08:00:00Z', text: '  открылось\n с телефона ', reply_to: null, author: 'Иван', user_id: 5, photo: 'x.jpg' },
+  { post: 1185, id: 9, at: '2026-12-10T08:05:00Z', text: 'долго, провайдер', reply_to: 7, username: 'ivan' },
+  { post: 1170, id: 3, at: '2026-12-09T08:05:00Z', text: 'ок', reply_to: null },
+] };
+
+test('вход tg-comment-texts: в базу только post, id, at, text, reply_to — автор и фото отбрасываются, длинный текст обрезается с «…»', () => {
+  const r = validateMessage({ body: { ...TEXTS, comments: [...TEXTS.comments, { post: 1, id: 1, text: 'я'.repeat(600) }] } }, 'minion2-nas', 'tg-comment-texts');
+  assert.equal(r.ok, true);
+  const got = JSON.parse(r.message.body).comments;
+  assert.deepEqual(got[0], { post: 1185, id: 7, at: '2026-12-10T08:00:00.000Z', text: 'открылось с телефона', reply_to: null });
+  assert.deepEqual(Object.keys(got[1]), ['post', 'id', 'at', 'text', 'reply_to']);
+  assert.equal(got[3].text.length, 500);
+  assert.ok(got[3].text.endsWith('…'));
+  assert.equal(got[3].at, null);
+  assert.doesNotMatch(r.message.body, /Иван|ivan|user_id|photo/);
+});
+
+test('вход tg-comment-texts: пределы — 200 комментариев, 30 постов; пустой текст и мусор в id — 400 с причиной', () => {
+  const mk = (n, post = () => 1) => ({ ...TEXTS, comments: Array.from({ length: n }, (_, i) => ({ post: post(i), id: i + 1, text: 'a' })) });
+  assert.equal(validateMessage({ body: mk(200) }, 'minion2-nas', 'tg-comment-texts').ok, true);
+  assert.match(validateMessage({ body: mk(201) }, 'minion2-nas', 'tg-comment-texts').error, /200/);
+  assert.equal(validateMessage({ body: mk(30, (i) => i + 1) }, 'minion2-nas', 'tg-comment-texts').ok, true);
+  assert.match(validateMessage({ body: mk(31, (i) => i + 1) }, 'minion2-nas', 'tg-comment-texts').error, /30 постами/);
+  for (const c of [{ post: 1, id: 1, text: '   ' }, { post: 'x', id: 1, text: 'a' }, { post: 1, id: 0, text: 'a' }, { post: 1, id: 1, text: 'a', reply_to: -1 }, { post: 1, id: 1, text: 5 }])
+    assert.equal(validateMessage({ body: { ...TEXTS, comments: [c] } }, 'minion2-nas', 'tg-comment-texts').status, 400, JSON.stringify(c));
+  assert.equal(validateMessage({ body: TEXTS }, 'ifttt', 'tg-comment-texts', 'ifttt').status, 422);
+});
+
+test('tg_comments: с post — комментарии поста по id, без автора; без post — посты со счётом; пока не приходило — причина', async () => {
+  const body = JSON.parse(validateMessage({ body: TEXTS }, 'minion2-nas', 'tg-comment-texts').message.body);
+  const c = (data) => ({ callGo: async (path) => { assert.equal(path, '/api/inbox/tg-comment-texts?limit=1'); return { ok: true, status: 200, data }; } });
+  const one = await command('tg_comments').run(c({ history: [{ body, received_at: '2026-12-10T09:05:00.000Z' }] }), { post: 1185 });
+  assert.equal(one.ok, true);
+  assert.deepEqual(one.data.comments.map((x) => [x.id, x.reply_to]), [[7, null], [9, 7]]);
+  assert.deepEqual(Object.keys(one.data.comments[0]), ['id', 'at', 'text', 'reply_to']);
+  const all = await command('tg_comments').run(c({ history: [{ body, received_at: 'x' }] }), {});
+  assert.deepEqual(all.data.posts, [{ post: 1185, comments: 2 }, { post: 1170, comments: 1 }]);
+  assert.match((await command('tg_comments').run(c({ history: [] }), {})).error, /ещё не приходили/);
+});

@@ -28,6 +28,10 @@ export const INBOX_KINDS = {
     about: "комментарии под последними постами канала (юзербот minion2, outbox/tg-comments.json): discussion — есть ли у канала чат обсуждения, posts — id поста → число комментариев",
     history: 50, clean: tgComments,
   },
+  "tg-comment-texts": {
+    about: "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
+    history: 50, clean: tgCommentTexts,
+  },
   "post-drafts": {
     about: "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
     history: 50, clean: postDrafts,
@@ -59,6 +63,29 @@ function tgComments(body) {
   const bad = posts.find(([id, n]) => !/^[1-9]\d{0,9}$/.test(id) || !Number.isSafeInteger(n) || n < 0);
   if (bad) return { error: `body.posts: ${bad[0]} → ${JSON.stringify(bad[1])}: ключ — id поста, значение — целое ≥ 0` };
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), discussion: body.discussion, posts: Object.fromEntries(posts) } };
+}
+
+/** Тексты комментариев: чужой текст зрителей, поэтому в базу — только post (id поста), id (комментария), at, text (до 500 знаков, длиннее —
+ *  обрезка с «…») и reply_to (id комментария или null). Автор (id, логин, имя), фото и любое другое поле отбрасываются до записи. */
+export const TG_COMMENT_TEXTS_POSTS = 30, TG_COMMENT_TEXTS_MAX = 200, TG_COMMENT_TEXT_LIMIT = 500;
+const ID_RE = /^[1-9]\d{0,9}$/;
+function tgCommentTexts(body) {
+  const list = Array.isArray(body.comments) ? body.comments : null;
+  if (!list || list.length > TG_COMMENT_TEXTS_MAX) return { error: `body.comments: список до ${TG_COMMENT_TEXTS_MAX} комментариев` };
+  const out = [];
+  for (const [i, c] of list.entries()) {
+    const at = `body.comments[${i}]`;
+    if (!isPlainObject(c) || !ID_RE.test(String(c.post ?? ""))) return { error: `${at}.post: id поста` };
+    if (!ID_RE.test(String(c.id ?? ""))) return { error: `${at}.id: id комментария` };
+    if (typeof c.text !== "string") return { error: `${at}.text: строка` };
+    const text = c.text.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/[ \t]+/g, " ").trim();
+    if (!text) return { error: `${at}.text: непустой текст (комментарий без текста не передают)` };
+    const reply = c.reply_to == null ? null : String(c.reply_to);
+    if (reply !== null && !ID_RE.test(reply)) return { error: `${at}.reply_to: id комментария или null` };
+    out.push({ post: Number(c.post), id: Number(c.id), at: isoOrNull(c.at), text: text.length > TG_COMMENT_TEXT_LIMIT ? `${text.slice(0, TG_COMMENT_TEXT_LIMIT - 1)}…` : text, reply_to: reply === null ? null : Number(reply) });
+  }
+  if (new Set(out.map((c) => c.post)).size > TG_COMMENT_TEXTS_POSTS) return { error: `body.comments: комментарии не больше чем под ${TG_COMMENT_TEXTS_POSTS} постами` };
+  return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), comments: out } };
 }
 
 /** Черновики автопоста: id — «<первое сообщение ролика>-<номер черновика>» (новый черновик того же ролика — новый id, старое «да»
