@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { EVENT_RULES, validateRules, keyOf, whyNotMatch, DONE_CHECKS } from '../shared/event-rules.mjs';
+import { EVENT_RULES, SIGNALS, validateRules, keyOf, whyNotMatch, DONE_CHECKS, render } from '../shared/event-rules.mjs';
 import { emit, tick, CHECKS, handleSignals } from '../workers/go/src/events.mjs';
 import { memoryStore } from '../workers/go/src/wake.mjs';
 import { wakeText, EVENT_NAMES, RANK } from '../shared/wake.mjs';
@@ -40,6 +40,24 @@ test('схема реестра верна, у каждой проверки fol
   const first = EVENT_RULES.find((r) => r.event === 'video_fresh');
   assert.deepEqual([first.wake, first.urgent, first.followup.afterMin], [['audience-head'], true, 10]);
   for (const r of EVENT_RULES) { assert.ok(EVENT_NAMES[r.signal], r.signal); assert.ok(RANK.includes(r.signal)); }
+});
+
+test('каждый сигнал реестра есть в EVENT_NAMES и RANK, а у включённого правила есть реализация; у правил свои сигналы', () => {
+  for (const sig of SIGNALS) { assert.ok(EVENT_NAMES[sig], `нет текста сигнала ${sig}`); assert.ok(RANK.includes(sig), `нет места сигнала ${sig} в RANK`); }
+  for (const r of EVENT_RULES) for (const sig of [r.signal, r.followup?.signal].filter(Boolean)) assert.ok(SIGNALS.includes(sig), sig);
+  for (const r of EVENT_RULES.filter((x) => x.implemented)) assert.ok(['video_fresh'].includes(r.event), `у ${r.id} нет реализации: добавь в тест и движок`);
+  for (const r of EVENT_RULES.filter((x) => !x.implemented)) assert.notEqual(r.signal, 'fresh_video', `${r.id}: чужой сигнал «ролик вышел»`);
+  assert.equal(new Set(EVENT_RULES.map((r) => r.signal)).size, EVENT_RULES.length);
+});
+
+test('шаблоны info и note: поля нагрузки, время по Вене, чужое поле или кривая скобка — ошибка схемы', () => {
+  const clean = (v) => String(v);
+  assert.equal(render(EVENT_RULES[0].info, VIDEO(), clean), 'ролик «Кот и пылесос» (tiktok, вышел 14:58)');
+  assert.equal(render('{a}-{rule}', { a: 'x' }, clean, { rule: 'r' }), 'x-r');
+  const ok = EVENT_RULES[0];
+  const text = validateRules([{ ...ok, info: 'ролик {nope}' }, { ...ok, id: 'a-b', event: 'x_y', info: '{title' }, { ...ok, id: 'c-d', event: 'z_w', followup: { ...ok.followup, note: '{title|time}' } }, { ...ok, id: 'e-f', event: 'v_w', followup: { ...ok.followup, note: '{nope}' } }]).join('\n');
+  assert.match(text, /video-fresh: info/); assert.match(text, /a-b: info/); assert.match(text, /e-f: followup\.note/);
+  assert.doesNotMatch(text, /c-d/);
 });
 
 test('валидатор ловит битые правила: повтор id и события, чужая проверка, срок контроля позже срока реакции, потолок суток меньше часа', () => {
@@ -158,6 +176,9 @@ test('старый ролик (больше 3 часов) не будит — п
   for (let i = 0; i < cap + 2; i++) states.push((await s.emit('video_fresh', VIDEO({ id: `n${i}` }), T0 + i * 1000)).results[0].state);
   assert.equal(states.filter((x) => x === 'woken').length, cap);
   assert.deepEqual(states.slice(cap), ['capped', 'capped']);
+  const notes = s.env.DB.raw.prepare("SELECT text, tags FROM board_notes WHERE tags LIKE '%события%'").all();
+  assert.equal(notes.length, 1, 'заметка о потолке — одна на сутки, а не на каждое capped');
+  assert.match(notes[0].text, /video-fresh: потолок 6\/6/);
 });
 
 test('события только в схеме не срабатывают и ничего не пишут; чужие события и кривая нагрузка отвергаются', { skip }, async () => {

@@ -189,10 +189,12 @@ export const EVENT_NAMES = {
   schedule: "плановый запуск по расписанию из карточки роли",
   fresh_video: "вышел новый ролик: готовь пост в Telegram сразу, не жди планового запуска (post_drafts → post_approve)",
   fresh_video_late: "с выхода ролика прошло 10 минут, а поста в Telegram нет: ответь на сигнал первым делом",
+  network_sync_error: "сеть перестала отдавать ленту: проверь подключение и синхронизацию сети (connections, feeds_log)",
+  urgent_task_overdue: "срочная задача просрочена: посмотри её тред и реши, кто и когда её закроет",
   ask: "вопрос на лету: спросивший ждёт ответа в своём запуске — ответь первым и коротко, ответом в тред (board_post parent=#id)",
 };
 // чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
-export const RANK = ["manual", "ask", "fresh_video", "fresh_video_late", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "hire_check", "queue", "schedule", "deferred"];
+export const RANK = ["manual", "ask", "fresh_video", "fresh_video_late", "network_sync_error", "urgent_task_overdue", "task_rejected", "task_assigned", "task_started", "task_done", "request", "mention", "reply", "task_reopened", "task_approved", "overdue", "waiting_review", "stuck", "hire_check", "queue", "schedule", "deferred"];
 export const rank = (e) => { const i = RANK.indexOf(e); return i < 0 ? RANK.length : i; };
 
 

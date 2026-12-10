@@ -3,7 +3,7 @@
 // в журнал event_log и будит роль сразу, без ожидания часового цикла. POST /api/signals/tick (social зовёт его в окне */5) проверяет контроль:
 // дело не сделано за followup.afterMin — повторный сигнал и заметка начальнику.
 // Идемпотентность — UNIQUE (rule, key): повтор того же ролика не будит второй раз, даже при параллельных вызовах (INSERT OR IGNORE).
-import { EVENT_RULES, assertRules, keyOf, whyNotMatch } from "../../../shared/event-rules.mjs";
+import { EVENT_RULES, assertRules, keyOf, whyNotMatch, render } from "../../../shared/event-rules.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 
@@ -22,7 +22,6 @@ const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const RULES = assertRules(EVENT_RULES);
 const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F«»]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const parse = (s) => { try { return JSON.parse(s) ?? {}; } catch { return {}; } };
-const hm = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(ms);
 
 /** Проверки followup.unless (имена — DONE_CHECKS в shared/event-rules.mjs): true — дело сделано. */
 export const CHECKS = {
@@ -36,8 +35,8 @@ export const CHECKS = {
   },
 };
 
-const infoOf = (p, now) => `ролик «${oneLine(p.title, 80)}» (${oneLine(p.network, 20)}, вышел ${hm(Date.parse(p.published_at) || now)})`;
-const wakeEvents = (roles, signal, rule, key, p, now, extra = {}) => roles.map((role) => ({ role, event: signal, note: null, key: `${rule.id}:${key}`, info: infoOf(p, now), at: now, from: null, urgent: rule.urgent && !rule.quiet, fresh: rule.urgent, ...extra }));
+const infoOf = (rule, p) => render(rule.info, p, (v) => oneLine(v, 80));
+const wakeEvents = (roles, signal, rule, key, p, now, extra = {}) => roles.map((role) => ({ role, event: signal, note: null, key: `${rule.id}:${key}`, info: infoOf(rule, p), at: now, from: null, urgent: rule.urgent && !rule.quiet, fresh: rule.urgent, ...extra }));
 
 /**
  * Принять событие. → { event, results: [{ rule, key, state, detail? }] }; state: woken | duplicate | capped | stale | rejected | skipped.
@@ -59,19 +58,36 @@ export async function emit(env, event, payload, o = {}) {
       results.push({ rule: rule.id, key, state: "stale", detail: `событие старше ${rule.maxAgeMin} минут` });
       continue;
     }
+    // потолок: SELECT, затем INSERT — два параллельных emit на границе могут оба пройти (перелёт на 1–2 допустим)
     const hour = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_log WHERE rule = ?1 AND at >= ?2 AND state IN ('woken', 'done', 'escalated')").bind(rule.id, now - HOUR).first()).n;
     const day = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_log WHERE rule = ?1 AND at >= ?2 AND state IN ('woken', 'done', 'escalated')").bind(rule.id, now - DAY).first()).n;
     const capped = hour >= rule.capHour || day >= rule.capDay;
     const ins = await env.DB.prepare("INSERT OR IGNORE INTO event_log (rule, event, key, at, state, followup_at, payload, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
       .bind(rule.id, event, key, now, capped ? "capped" : "woken", !capped && rule.followup ? now + rule.followup.afterMin * MIN : null, JSON.stringify(slim(rule, payload)), capped ? `потолок правила: ${hour}/${rule.capHour} в час, ${day}/${rule.capDay} в сутки` : "").run();
     if (!ins.meta?.changes) { results.push({ rule: rule.id, key, state: "duplicate" }); continue; }
-    if (capped) { results.push({ rule: rule.id, key, state: "capped" }); continue; }
+    if (capped) {
+      await noteFirstCap(env, rule, key, hour, day, now);
+      results.push({ rule: rule.id, key, state: "capped" });
+      continue;
+    }
     const sent = await dispatch(env, wakeEvents(rule.wake, rule.signal, rule, key, payload, now), { ...(o.wake || {}), now });
     await env.DB.prepare("UPDATE event_log SET detail = ?2 WHERE id = ?1")
       .bind(Number(ins.meta.last_row_id), sent.map((s) => `${s.role ?? "?"}:${s.state}`).join(" ").slice(0, 200)).run();
     results.push({ rule: rule.id, key, state: "woken", wake: sent.map((s) => ({ role: s.role, state: s.state })) });
   }
   return { event, results };
+}
+
+/** Строка capped тихая, поэтому первая за сутки — заметка начальнику правила: поток упёрся в потолок. */
+async function noteFirstCap(env, rule, key, hour, day, now) {
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_log WHERE rule = ?1 AND at >= ?2 AND state = 'capped'").bind(rule.id, now - DAY).first()).n;
+  if (n !== 1) return;
+  const to = rule.followup?.note_to ?? "site-lead";
+  const note = await insertSystemNote(env, {
+    author: "Доска", voter: "system:board", ref: `event-cap-${rule.id}-${new Date(now).toISOString().slice(0, 10)}`, at: new Date(now).toISOString(), tags: `для-${to},события`,
+    text: `Правило ${rule.id}: потолок ${hour}/${rule.capHour} в час, ${day}/${rule.capDay} в сутки — событие ${oneLine(key, 80)} записано как capped и никого не разбудило. Это первое за сутки; следующие такие же без заметки.\nПроверь, не поток ли это ошибок (docs/EVENTS.md, журнал event_log) и нужен ли другой потолок.`,
+  });
+  if (note) await dispatch(env, [{ role: to, event: "request", note, from: null, urgent: false }], { now });
 }
 
 /** В журнал — только поля, названные правилом: чужой лишний текст из нагрузки не хранится. */
@@ -99,8 +115,7 @@ export async function tick(env, o = {}) {
     const late = Math.round((now - row.at) / MIN);
     const note = await insertSystemNote(env, {
       author: "Доска", voter: "system:board", ref: `event-${rule.id}-${row.key}`, at: new Date(now).toISOString(), tags: `для-${f.note_to},события`,
-      text: `Поста в Telegram по свежему ${infoOf(p, now)} нет через ${late} мин после сигнала (срок реакции — ${rule.slaMin} мин). Роль ${f.wake.join(", ")} разбужена повторно.\n`
-        + `Правило ${rule.id} (docs/EVENTS.md). Нужно решение: почему пост не собран или не согласован (post_drafts, tg_posts), или сигнал не дошёл (журнал будильника).`,
+      text: render(f.note, p, (v) => oneLine(v, 80), { info: infoOf(rule, p), late, sla: rule.slaMin, wake: f.wake.join(", "), rule: rule.id }),
     });
     const evs = wakeEvents(f.wake, f.signal, rule, row.key, p, now);
     if (note) evs.push({ role: f.note_to, event: "request", note, from: null, urgent: false });
