@@ -2,7 +2,7 @@
 // Шаг сборки (prebuild, на Cloudflare Pages и локально): фиды всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
 // TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
 // Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
-// (у Pinterest ссылки временные). Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
+// (у Pinterest ссылки временные); обложки роликов TikTok — в public/images/tiktok/<id>.webp, для VideoObject. Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
 // Адрес воркера — SOCIAL_URL из shared/site.mjs (data/links.json); фиды открытые, ключей не нужно. Что с данными делают страницы —
 // src/lib/feeds.ts и docs/FEEDS.md.
 import fs from "node:fs/promises";
@@ -15,6 +15,9 @@ const DATA_DIR = path.resolve("src/data");
 // null, если файла ещё нет: на сайте показывается один пин (топ «Контента», пин-видео — виджетом без обложки), а 180+ обложек по
 // 1200px раздули бы сборку; уже скачанные остаются из кэша
 const PIN = { dir: path.resolve("public/images/pinterest"), url: "/images/pinterest", width: 1200, quality: 78, budget: 300, covers: 50 };
+// обложки роликов TikTok для JSON-LD (VideoObject.thumbnailUrl): ссылки cover_image_url временные, поэтому качаем свои картинки
+// в public/images/tiktok/<id>.webp (кэш сборки); не скачалась — thumb null, и ролик в разметку не идёт (src/lib/seo.ts)
+const TT = { dir: path.resolve("public/images/tiktok"), url: "/images/tiktok", width: 480, quality: 78, budget: 300 };
 const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
 
 const log = (...a) => console.log("[feeds]", ...a);
@@ -58,6 +61,30 @@ const tiktokData = (feed) => {
     videos: feed.videos.map(tiktokVideo).sort((a, b) => b.created_at.localeCompare(a.created_at)),
   };
 };
+
+async function saveTikTokCovers(data) {
+  let sharp;
+  try { sharp = (await import("sharp")).default; } catch { warn("пакет sharp не установлен — обложки TikTok не скачаны"); return; }
+  await fs.mkdir(TT.dir, { recursive: true });
+  let fetched = 0, cached = 0, failed = 0, budget = TT.budget;
+  const queue = data.videos.filter((v) => v.id);
+  const worker = async () => {
+    for (let v = queue.shift(); v; v = queue.shift()) {
+      const file = path.join(TT.dir, `${v.id}.webp`);
+      v.thumb = null;
+      if (await fs.stat(file).then(() => true, () => false)) { v.thumb = `${TT.url}/${v.id}.webp`; cached++; continue; }
+      if (!v.cover || budget-- <= 0) continue;
+      try {
+        const res = await fetch(v.cover, { signal: AbortSignal.timeout(20000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize({ width: TT.width, withoutEnlargement: true }).webp({ quality: TT.quality }).toFile(file);
+        v.thumb = `${TT.url}/${v.id}.webp`; fetched++;
+      } catch (err) { failed++; warn(`обложка TikTok ${v.id}: ${err.message}`); }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  log(`обложки TikTok: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего роликов ${data.videos.length}`);
+}
 
 // ---------- Pinterest: картинки пинов скачать, сжать в webp, подставить адрес на сайте; уже скачанные — кэш сборки ----------
 async function savePinImages(feed) {
@@ -117,7 +144,7 @@ for (const platform of FEEDS) {
     const res = await fetch(feedUrl(platform), { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
     let data = await res.json();
-    if (platform === "tiktok") data = tiktokData(data);
+    if (platform === "tiktok") { data = tiktokData(data); await saveTikTokCovers(data); }
     if (platform === "instagram") data.account = await igAccount(); // закрытые инсайты аккаунта — по паролю, только для /admin/data.json
     if (platform === "pinterest") await savePinImages(data);
     await fs.writeFile(file, JSON.stringify(data, null, 2));

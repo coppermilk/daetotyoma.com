@@ -47,6 +47,7 @@ export interface Short {
   url: string;             // страница ролика в соцсети
   embed: string;           // адрес плеера (у пина Pinterest пусто: плеера нет, карточка — обложка со ссылкой)
   video?: boolean;         // только пин Pinterest: пин-видео — на «Контенте» виджет пина (Player.astro), иначе карточка
+  thumb?: string | null;   // только ролик TikTok: своя обложка на сайте (/images/tiktok/<id>.webp, fetch-feeds) — для VideoObject, плеер её не показывает
   cover?: string | null;   // только пин Pinterest: обложка на сайте (public/images/pinterest/<id>.webp, fetch-feeds)
   score: number;           // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
   also: Platform[];        // где ещё выложен этот скетч
@@ -107,6 +108,7 @@ async function collect(): Promise<Short[]> {
         duration: v.duration ?? null,
         url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
         embed: `https://www.tiktok.com/player/v1/${v.id}?rel=0`,
+        thumb: v.thumb ?? null,
         score: (v.views ?? 0) * weight('tiktok'),
         also: [],
         copies: [],

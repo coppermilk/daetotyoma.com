@@ -15,7 +15,7 @@ import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
 import { rankShorts, allSketches, PLATFORM_NAMES, type Short } from '../lib/shorts';
 import { seriesEpisodes, recapVideos } from '../lib/landing';
 import { pinEmbedUrl } from '../lib/feeds';
-import { videoNode, itemListNode } from '../lib/seo';
+import { videoNode, itemListNode, thumbOf } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
 
 // Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
@@ -58,10 +58,10 @@ const groups: { id: string; title: string; items: Item[]; all?: { href: string; 
 const rest = shorts.filter((x) => !used.has(idOf(x))).slice(0, groups.length ? REST_SIZE : shorts.length);
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
 // VideoObject на каждый показанный ролик (план «как ИИ найдёт Тёму», п. 3): название, дата, адрес ролика и плеер из фида; пины Pinterest
-// без плеера в разметку не идут. Обложка — только у YouTube (у TikTok ссылки на обложки временные, их в разметку не кладём).
+// без плеера в разметку не идут. Обложка — YouTube или своя копия на сайте (thumbOf; у TikTok ссылки на обложки временные, их в разметку не кладём); без обложки ролик в разметку не попадает.
 const site = Astro.site ?? new URL(SITE_URL);
 const videoLd = ranked.items.length
-  ? [itemListNode('Лучшие ролики Тёмы', ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform })))]
+  ? [itemListNode('Лучшие ролики Тёмы', ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) })).filter((n) => n !== null))]
   : [];
 ---
 <BaseLayout

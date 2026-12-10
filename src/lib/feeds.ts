@@ -25,6 +25,7 @@ export interface TikTokVideo {
   url: string | null;
   embed: string | null;
   cover: string | null; // временная ссылка TikTok — для обложки поста в фиде постов, на страницах не используется
+  thumb?: string | null; // своя копия обложки на сайте (/images/tiktok/<id>.webp, fetch-feeds): только для VideoObject; нет файла — null
 }
 export interface TikTokData {
   fetched_at: string | null;
