@@ -70,7 +70,7 @@ const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px'
     </PhotoGrid>
   </section>
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text">
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text" mail>
     Для сотрудничества и предложений.
   </Cta>
 </BaseLayout>
@@ -89,7 +89,7 @@ const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px'
   .second { margin-top: 16px; }
   .rep { display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .name { font-family: var(--font-display); font-weight: 800; font-size: 17px; color: var(--ink); }
-  .rep a { font-size: 17px; color: var(--red); font-weight: 700; }
+  .rep a { display: inline-flex; align-items: center; min-height: 44px; font-size: 17px; color: var(--red); font-weight: 700; }
   .rep a:hover { color: var(--ink); }
 
   .block { display: flex; flex-direction: column; gap: 28px; margin: 0 0 64px; }

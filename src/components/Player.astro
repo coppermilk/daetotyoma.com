@@ -25,7 +25,7 @@ const ig = src.match(/instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/);
 const video = tt ? `tiktok:${tt[1]}` : yt ? `youtube:${yt[1]}` : ig ? `instagram:${ig[1]}` : pin ? `pinterest:${pin[1]}` : undefined;
 const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}enablejsapi=1` : src;
 ---
-<div class:list={['player', { pinterest: pin }, className]} style={`--w: ${width}px; --ratio: ${ratio}${pin ? `; --pin-w: ${PIN_W}px; --pin-h: ${PIN_H}px` : ''}`}>
+<div class:list={['player', { pinterest: pin, instagram: !!ig }, className]} style={`--w: ${width}px; --ratio: ${ratio}${pin ? `; --pin-w: ${PIN_W}px; --pin-h: ${PIN_H}px` : ''}`}>
   <iframe src={frameSrc} title={title} loading="lazy" allow={allow} allowfullscreen data-video={video} scrolling={pin ? 'no' : undefined}></iframe>
 </div>
 
@@ -40,6 +40,11 @@ const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?'
     background: var(--ink);
   }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Instagram: его встроенная карточка — шапка 54px, кадр 4:5, подвал ~150px (≈1,25·ширина + 212px), в кадре 9:16 она была ниже
+     содержимого и получала свою полосу прокрутки (аудит №580). Высота iframe — по содержимому, кадр растёт под него; соседи в сетке
+     растягиваются до той же высоты (.shorts на «Скетчах»: align-self: stretch), обрезки и внутренней прокрутки нет. */
+  .player.instagram { container-type: inline-size; aspect-ratio: auto; background: #fff; }
+  .player.instagram iframe { position: static; display: block; height: calc(100cqw * 1.25 + 216px); }
   /* Виджет Pinterest: кадр — тот же прямоугольник 9:16, что у соседей, без тёмного фона; виджет родного размера уменьшен
      до высоты кадра (100cqh / PIN_H) и выровнен по центру. Запасной scale(0.85) — для браузеров без tan(atan2()); 714px в
      atan2 — это PIN_H литералом: с var() неподдерживаемое значение не откатилось бы на запасное, а сбросило бы transform. */
