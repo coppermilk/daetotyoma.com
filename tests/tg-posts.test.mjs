@@ -2,7 +2,7 @@
 // (workers/go/src/tgposts.mjs), юзербот minion2 читает согласованное из публичного /post-approvals.json. Запуск: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTHOR_EMOJI_MAX, AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, expandTokens, normalizeAuthorText, splitAuthorText, titleWordsIn } from '../shared/tgtext.mjs';
+import { AUTHOR_EMOJI_MAX, AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, expandTokens, normalizeAuthorText, splitAuthorText, checkDuration, durationIn } from '../shared/tgtext.mjs';
 import { STYLE, composePost, drawPicks, plainOf, revOf } from '../shared/tgpost.mjs';
 import { checkPoll, plainPoll, canonicalPoll, parsePoll, foldPoll, QUESTION_LIMIT, OPTIONS_MAX, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, DUPLICATE_DAYS } from '../shared/tgpoll.mjs';
 import { addEdit } from '../workers/go/src/tgedits.mjs';
@@ -356,22 +356,16 @@ test('свой текст: правит только audience-head и Тёма, 
     const done = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'вышло: <я> & кот\nвторая строка', basis: BASIS });
     assert.equal(done.ok, true, done.error);
     const line = done.data.draft.text.split('\n')[0];
-    // текст блоками (слова Тёмы 08.12.2026): первая строка — заголовок после автора, вторая — тело под сеткой ссылок
+    // текст блоками (слова Тёмы 08.12.2026): первая строка — заголовок, вторая — тело; сайт ничего не добавляет (решение Тёмы 10.12.2026)
     assert.equal(line, 'вышло: &lt;я&gt; &amp; кот', 'первая строка — заголовок автора, разметка экранирована');
     assert.notEqual(done.data.draft.rev, draft.rev);
-    const made = done.data.draft.text.split('\n');
-    const bodyAt = made.indexOf('вторая строка');
-    assert.equal(bodyAt, made.length - 1, 'тело — последним блоком, под строкой ссылок');
-    assert.ok(bodyAt > made.findIndex((l) => l.startsWith('Смотреть')));
-    assert.equal(made[bodyAt - 1], '', 'тело отделено пустой строкой');
-    assert.equal(made.slice(1, bodyAt - 1).join('\n'), draft.text.split('\n').slice(1).join('\n'), 'строку ссылок собрал сайт');
-    // опоздавшая сеть: строка сохранена, rev новый
+    assert.deepEqual(done.data.draft.text.split('\n'), ['вышло: &lt;я&gt; &amp; кот', 'вторая строка'], 'пост — ровно текст автора, строку ссылок сайт не ставит');
+    // опоздавшая сеть: текст автора не меняется — сайт ничего к нему не добавляет, rev тот же
     state.posts = [{ ...NEW, links: { ...NEW.links, instagram: 'https://instagram.daetotyoma.com/kot' } }, OLD];
     await tick(T0 + 2 * H);
     const [fresh] = (await run('post_drafts', ah)).data.drafts;
-    assert.ok(fresh.text.split('\n')[0].includes('вышло: &lt;я&gt;') && fresh.text.includes('instagram.daetotyoma.com/kot'));
-    assert.notEqual(fresh.rev, done.data.draft.rev);
-    assert.match((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: done.data.draft.rev })).error, /изменился/);
+    assert.equal(fresh.text, done.data.draft.text);
+    assert.equal(fresh.rev, done.data.draft.rev);
     assert.equal((await run('post_approve', ah, { id: NEW.id, verdict: 'yes', rev: fresh.rev })).ok, true);
     assert.equal((await feed(pages)).body.posts[0].text, fresh.text, 'в фиде ровно её текст');
     assert.match((await run('post_text', ah, { id: NEW.id, rev: fresh.rev, text: 'поздно', basis: BASIS })).error, /уже решено/);
@@ -425,9 +419,15 @@ test('основание: пустое и общее — отказ, норма�
   assert.equal(checkBasis(BASIS).basis, BASIS);
 });
 
-test('без транскрипта строка не повторяет слова названия', () => {
-  assert.deepEqual(titleWordsIn('Гарри наконец разобрался с этажами', 'Гарри теперь ходит в туалет на втором этаже'), ['гарри']);
-  assert.deepEqual(titleWordsIn('новый скетч, смотри где удобно', 'Гарри теперь ходит в туалет на втором этаже'), []);
+test('хронометраж в тексте о ролике: «60 секунд», «минутное», «три минуты» — отказ; слова названия и обычные строки проходят (№599)', () => {
+  assert.deepEqual(durationIn('НОВЫЙ СКЕТЧ, 60 СЕКУНД'), ['60 секунд']);
+  assert.deepEqual(durationIn('шестьдесят секунд счастья'), ['шестьдесят секунд']);
+  assert.deepEqual(durationIn('всего 45 сек.'), ['45 сек']);
+  assert.deepEqual(durationIn('три минуты чистого вайба'), ['три минуты']);
+  assert.deepEqual(durationIn('минутное видео'), ['минутное']);
+  for (const ok of ['НОВЫЙ СКЕТЧ УЖЕ ТУТ! Смотрите, где удобно', 'Гарри теперь ходит в туалет на втором этаже', 'я всё ещё бегаю от любви', 'минимум и максимум', '24 часа спустя', 'ждал минуту']) assert.deepEqual(durationIn(ok), [], ok);
+  assert.match(checkDuration('60 секунд')[0], /длину ролика в тексте не пишем/);
+  assert.deepEqual(checkDuration('новый скетч'), []);
 });
 
 test('post_text: основание обязательно и видно в post_drafts; эмодзи набора рисуются тегом, чужие — отказ', { skip }, async () => {
@@ -445,7 +445,7 @@ test('post_text: основание обязательно и видно в post
     assert.match((await run('post_text', ah, { ...base, text: 'смотри ⬇️', basis: BASIS })).error, /стрелки вниз/);
     const done = await run('post_text', ah, { ...base, text: `${PREMIUM} новый скетч`, basis: BASIS });
     assert.equal(done.ok, true, done.error);
-    assert.ok(done.data.draft.text.startsWith(`${PREMIUM} новый скетч\n`), 'тег набора остался тегом');
+    assert.equal(done.data.draft.text, `${PREMIUM} новый скетч`, 'тег набора остался тегом, сайт ничего не добавил');
     assert.equal(done.data.draft.basis, BASIS);
     const viaToken = await run('post_text', ah, { ...base, rev: done.data.draft.rev, text: '{e3} новый скетч', basis: BASIS });
     assert.equal(viaToken.ok, true, viaToken.error);
@@ -453,7 +453,7 @@ test('post_text: основание обязательно и видно в post
     assert.match((await run('post_text', ah, { ...base, rev: viaToken.data.draft.rev, text: '{e999} х', basis: BASIS })).error, /нет карточки 999/);
     done.data.draft.rev = viaToken.data.draft.rev;
     assert.equal((await run('post_drafts', ah)).data.drafts[0].basis, BASIS, 'основание видно в post_drafts');
-    assert.ok(plainOf(done.data.draft.text).startsWith('🤭 новый скетч\n'), 'глиф виден клиентам без премиума');
+    assert.equal(plainOf(done.data.draft.text), '🤭 новый скетч', 'глиф виден клиентам без премиума');
   });
 });
 
@@ -761,4 +761,67 @@ test('post_own: кладут audience-head и Тёма; правила текс�
     assert.equal(row.channel_posts, '[77]');
     assert.deepEqual((await feed(pages)).body.posts, [], 'вышедший пост из фида ушёл');
   });
+});
+
+test('post_text: хронометраж отклоняется, слова названия ролика проходят — и без транскрипта (№599, решение Тёмы 10.12)', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    const [draft] = (await run('post_drafts', ah)).data.drafts;
+    const bad = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'НОВЫЙ СКЕТЧ, 60 СЕКУНД', basis: BASIS });
+    assert.equal(bad.ok, false);
+    assert.match(bad.error, /длину ролика в тексте не пишем \(60 секунд\)/);
+    // слова названия («Кот», «пылесос») — можно: название ролика сказал сам Тёма, это не пересказ
+    const good = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text: 'КОТ И ПЫЛЕСОС УЖЕ ТУТ\nСмотрите, где удобно', basis: BASIS });
+    assert.equal(good.ok, true, good.error);
+  });
+});
+
+test('markPublishedNow: согласованный пост есть в снимке канала — отмечается вышедшим сразу, без обхода; нет в снимке — строка как была', { skip }, async () => {
+  const { markPublishedNow } = await import('../workers/go/src/tgposts.mjs');
+  const { env } = await stack();
+  const row = { id: 'p1', status: 'yes', kind: 'post', published_at: null, decided_at: new Date(T0).toISOString(), links: JSON.stringify({ tiktok: 'https://tiktok.daetotyoma.com/kot' }) };
+  await env.DB.prepare("INSERT INTO tg_posts (id, title, text, links, status, created_at, decided_at, kind) VALUES (?1, 'Кот', 'Кот', ?2, 'yes', ?3, ?3, 'post')").bind(row.id, row.links, row.decided_at).run();
+  const snap = (posts) => async () => new Response(JSON.stringify({ fetched_at: new Date(T0 + H).toISOString(), posts }));
+  const miss = await markPublishedNow(env, row, { fetchFn: snap([]) });
+  assert.equal(miss.published_at, null, 'поста нет в снимке — не вышел');
+  const hit = await markPublishedNow(env, row, { fetchFn: snap([{ id: 1186, date: '2026-12-10T18:09:00Z', text: 'x', links: [{ href: 'https://tiktok.daetotyoma.com/kot' }] }]) });
+  assert.equal(hit.published_at, '2026-12-10T18:09:00Z');
+  assert.deepEqual(JSON.parse(hit.channel_posts), [1186]);
+  const saved = await env.DB.prepare('SELECT published_at, channel_posts FROM tg_posts WHERE id = ?1').bind(row.id).first();
+  assert.equal(saved.published_at, '2026-12-10T18:09:00Z', 'отметка записана в базу');
+  assert.equal((await markPublishedNow(env, row, { fetchFn: async () => { throw new Error('сеть'); } })).published_at, null, 'снимок недоступен — строка как была');
+});
+
+test('post_text: ссылки ставит сама роль — «[подпись](адрес)»; только короткие ссылки этого ролика, чужие и сырые адреса — отказ (решение Тёмы 10.12)', { skip }, async () => {
+  const { state, tick, go, pages } = await stack();
+  await tick(T0);
+  state.posts = [NEW, OLD];
+  await tick(T0 + H);
+  await withGo(go, async () => {
+    const ah = await as(pages, 'audience-head');
+    const [draft] = (await run('post_drafts', ah)).data.drafts;
+    const { tiktok, youtube } = NEW.links;
+    const text = `КОТ УЖЕ ТУТ\n\nСмотреть: [TikTok](${tiktok}) · [YouTube](${youtube})\n\nкто так же?`;
+    const done = await run('post_text', ah, { id: NEW.id, rev: draft.rev, text, basis: BASIS });
+    assert.equal(done.ok, true, done.error);
+    assert.equal(done.data.draft.text, `КОТ УЖЕ ТУТ\n\nСмотреть: <a href="${tiktok}">TikTok</a> · <a href="${youtube}">YouTube</a>\n\nкто так же?`, 'подпись — слова, адрес спрятан; лишнего сайт не добавил');
+    assert.match(done.data.draft.plain, /Смотреть: TikTok · YouTube/);
+    const bad = await run('post_text', ah, { id: NEW.id, rev: done.data.draft.rev, text: 'КОТ\n[тут](https://evil.example/x) и https://t.me/other', basis: BASIS });
+    assert.equal(bad.ok, false);
+    assert.match(bad.error, /https:\/\/evil\.example\/x — не из ссылок этого ролика/);
+    assert.match(bad.error, /https:\/\/t\.me\/other — не из ссылок этого ролика/);
+    // адреса ссылок в лимит знаков не идут: читатель видит подписи
+    const wide = `${'я'.repeat(AUTHOR_TEXT_LIMIT - 20)}\n[TikTok](${tiktok}) [YouTube](${youtube})`;
+    assert.equal((await run('post_text', ah, { id: NEW.id, rev: done.data.draft.rev, text: wide, basis: BASIS })).ok, true);
+  });
+});
+
+test('composePost: текста автора нет — заготовка из названия и строки ссылок; есть — ровно он', () => {
+  const links = { tiktok: 'https://tiktok.daetotyoma.com/kot' };
+  assert.equal(composePost({ title: 'Кот', links }, { announce: '' }), 'Кот\n\n<a href="https://tiktok.daetotyoma.com/kot">Смотреть видео</a>');
+  assert.equal(composePost({ title: 'Кот', links }, { announce: 'КОТ\nтело' }), 'КОТ\nтело');
 });

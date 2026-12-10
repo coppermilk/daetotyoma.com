@@ -1,9 +1,9 @@
 // Текст автора поста канала (post_text, задача №498): правила кодом, а не памяткой. Чистые функции без сети — их используют
-// воркер go (эмодзи, стрелка, основание), Pages Functions (транскрипт) и тесты.
+// воркер go (эмодзи, стрелка, основание), Pages Functions и тесты.
 // Текст — блоками, а не одной строкой (слова Тёмы 08.12.2026: «роль пишет одну строку, остальное зашито в коде… это в корне
 // неправильно»): первая строка — заголовок поста, остальные — тело, оно встаёт под строкой ссылок (shared/tgpost.mjs, composePost).
 // Правило Тёмы (07.12.2026): эмодзи вне набора docs://tg-emoji в канале не используем вообще — только <tg-emoji> с id из набора;
-// стрелку «вниз» под названием ставит сайт; текст о ролике без транскрипта содержание не описывает.
+// стрелку «вниз» под названием ставит сайт; длину ролика («60 секунд») в тексте не пишем, слова названия ролика писать можно.
 import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN, TG_EMOJI_BY_N } from "./tg-emoji.gen.mjs";
 
 /** Сколько эмодзи набора можно поставить в тексте автора: длинный пост по скиллу personal-channel-style — до 10–12. */
@@ -86,14 +86,40 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   return { errors, markup: errors.length ? null : text };
 }
 
-/** Строка автора для текста поста: текст экранирован, проверенные теги <tg-emoji> остаются тегами. */
+// Ссылки в тексте автора (решение Тёмы 10.12.2026: «даже добавление от сайта убрал, пускай всё делает он»): сайт строку ссылок
+// больше не ставит, роль пишет её сама — «[подпись](адрес)». Адреса — только короткие ссылки этого ролика из post_drafts → links
+// (клики считаются), любой другой адрес в тексте о ролике — отказ (checkLinks).
+const LINK_MD = /\[([^\]\n]{1,80})\]\((https?:\/\/[^\s()<>]+)\)/g;
+const ANY_URL = /https?:\/\/[^\s()<>\[\]]+/g;
+
+/** Текст автора без разметки ссылок «[подпись](адрес)» → «подпись»: так его видит читатель (для лимита знаков). */
+export const visibleAuthorText = (text) => String(text ?? "").replace(LINK_MD, "$1");
+
+/** Строка автора для текста поста: текст экранирован, проверенные теги <tg-emoji> остаются тегами, «[подпись](адрес)» — скрытой
+ *  ссылкой <a href>. Адрес без подписи остаётся обычным текстом (Telegram сам делает его ссылкой). */
 export function renderAuthorLine(markup) {
+  const src = String(markup ?? "");
+  const found = [...[...src.matchAll(TAG)].map((m) => ({ i: m.index, len: m[0].length, html: `<tg-emoji emoji-id="${m[1]}">${esc(m[2])}</tg-emoji>` })),
+    ...[...src.matchAll(LINK_MD)].map((m) => ({ i: m.index, len: m[0].length, html: `<a href="${esc(m[2]).replace(/"/g, "&quot;")}">${esc(m[1])}</a>` }))].sort((x, y) => x.i - y.i);
   let out = "", at = 0;
-  for (const m of String(markup ?? "").matchAll(TAG)) {
-    out += esc(markup.slice(at, m.index)) + `<tg-emoji emoji-id="${m[1]}">${esc(m[2])}</tg-emoji>`;
-    at = m.index + m[0].length;
+  for (const f of found) {
+    if (f.i < at) continue;
+    out += esc(src.slice(at, f.i)) + f.html;
+    at = f.i + f.len;
   }
-  return out + esc(String(markup ?? "").slice(at));
+  return out + esc(src.slice(at));
+}
+
+/** Адреса в тексте автора о ролике, которых нет среди разрешённых (короткие ссылки этого ролика): отказ с причиной. allowed — адреса
+ *  из post_drafts → links. Возвращает { errors, text } — text без разрешённых адресов (дальше его проверяют checkAddresses и эмодзи:
+ *  разрешённый адрес с кодом в имени не ошибка). */
+export function checkLinks(line, allowed) {
+  const ok = new Set([...allowed].map((u) => String(u)));
+  const errors = [];
+  for (const [url] of String(line ?? "").matchAll(ANY_URL)) if (!ok.has(url)) errors.push(`ссылка ${url} — не из ссылок этого ролика: в текст идут только адреса из post_drafts → links (${ok.size ? [...ok].join(", ") : "у ролика пока нет ссылок"})`);
+  let rest = String(line ?? "");
+  for (const u of ok) rest = rest.split(u).join("");
+  return { errors: [...new Set(errors)], text: rest };
 }
 
 /** Основание текста: какая живая деталь в нём и откуда она, какой пост Тёмы взят за образец. Одной строкой. */
@@ -105,12 +131,19 @@ export function checkBasis(raw) {
   return { basis };
 }
 
-const STOP = new Set(["теперь", "снова", "новый", "новая", "новое", "опять", "почему", "когда", "только", "будет", "после", "перед", "самый", "очень"]);
-/** Слова названия ролика (от 5 букв, по первым пяти — падежи не мешают), которые встретились в строке: так выглядит пересказ
- *  содержания. Нужны только когда у ролика нет транскрипта — тогда содержание неизвестно, и описывать его нельзя. */
-export function titleWordsIn(line, title) {
-  const stem = (w) => w.slice(0, 5);
-  const words = (s) => String(s ?? "").toLowerCase().replace(/ё/g, "е").match(/[a-zа-я]{5,}/g) ?? [];
-  const mine = new Set(words(line).map(stem));
-  return [...new Set(words(title).filter((w) => !STOP.has(w) && mine.has(stem(w))))];
+/** Хронометраж в тексте о ролике («60 секунд», «минутный», «за 2 минуты»): пост не привязывается к длине ролика — это не живая деталь
+ *  и не стиль канала (решение Тёмы 10.12.2026, №599: «почему есть привязка к времени 60 секунд, вместо того чтобы написать что-то в
+ *  стиле Алины Букстар»). Отказ в post_text и tgedit_edit кодом, а не памяткой роли. Возвращает найденные куски. */
+const L = "[а-яё]";
+const NUM = `\\d+|${L}*(?:дцать|надцать|десят|сорок|сто)|одну|одна|две|два|три|четыре|пять|шесть|семь|восемь|девять|десять|полторы|пару|несколько`;
+const UNIT = `(?:секунд${L}*|сек|минут${L}*|мин)`;
+// \b и \w в JS не знают кириллицы: границы слова — явные lookaround
+const DURATION = new RegExp(`(?<!${L})(?:${NUM})\\s*${UNIT}(?!${L})|(?<!${L})(?:минутк${L}*|минутн${L}*|получас${L}*|полминуты)(?!${L})`, "giu");
+export function durationIn(line) {
+  return [...new Set((String(line ?? "").match(DURATION) ?? []).map((m) => m.trim().toLowerCase()))];
+}
+/** Ошибки строки автора о ролике: хронометраж запрещён. */
+export function checkDuration(line) {
+  const hits = durationIn(line);
+  return hits.length ? [`длину ролика в тексте не пишем (${hits.join(", ")}): вместо хронометража — живая строка о самом ролике, можно словами его названия`] : [];
 }

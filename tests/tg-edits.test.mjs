@@ -89,7 +89,7 @@ test('tgedit_edit: правка вышедшего анонса встаёт п�
     assert.match((await run('tgedit_edit', ah, { ...base, id: OLD.id })).error, /нет среди согласованных/);
     assert.match((await run('tgedit_edit', ah, { ...base, post: 5 })).error, /post: номер поста канала/);
     assert.match((await run('tgedit_edit', ah, { ...base, basis: 'коротко' })).error, /basis/);
-    assert.match((await run('tgedit_edit', ah, { ...base, old: 'TikTok' })).error, /первой строке/, 'строка ссылок — не её');
+    assert.match((await run('tgedit_edit', ah, { ...base, old: 'TikTok' })).error, /не найден/, 'в тексте автора такого куска нет (сайт строку ссылок не добавляет)');
     assert.match((await run('tgedit_edit', ah, { ...base, new: '🤭 ну' })).error, /обычный эмодзи/);
     const r = await run('tgedit_edit', ah, base);
     assert.equal(r.ok, true, r.error);
@@ -133,13 +133,13 @@ test('tgedit_edit: пакет сборки уже заменил строку в
   try {
     await give(env, 'audience-head');
     // пакет вида 493-cbfwq5s: заменил кусок первой строки поста 1182 в канале; черновик в базе остался прежним
-    built.packages.push({ id: '493-test', author: 'audience-head', why: 'проверка', edits: [{ post: 1182, action: 'edit', old: 'смотри где удобно', new: 'всего 44 секунды' }] });
-    const base = { id: NEW.id, post: 1182, new: 'ровно 44 секунды', basis: BASIS };
+    built.packages.push({ id: '493-test', author: 'audience-head', why: 'проверка', edits: [{ post: 1182, action: 'edit', old: 'смотри где удобно', new: 'всего сорок четыре зайца' }] });
+    const base = { id: NEW.id, post: 1182, new: 'ровно сорок четыре зайца', basis: BASIS };
     assert.match((await run('tgedit_edit', ah, { ...base, old: 'смотри где удобно' })).error, /не найден/, 'текста из черновика в канале уже нет');
-    const r = await run('tgedit_edit', ah, { ...base, old: 'всего 44 секунды' });
+    const r = await run('tgedit_edit', ah, { ...base, old: 'всего сорок четыре зайца' });
     assert.equal(r.ok, true, r.error);
     // правка из tg_edits ложится поверх пакета сборки
-    const second = await run('tgedit_edit', ah, { id: NEW.id, old: 'ровно 44 секунды', new: 'ровно 45 секунд', basis: BASIS });
+    const second = await run('tgedit_edit', ah, { id: NEW.id, old: 'ровно сорок четыре зайца', new: 'ровно сорок пять зайцев', basis: BASIS });
     assert.equal(second.ok, true, second.error);
     // чужой пост и посторонние действия пакетов на проверку не влияют
     built.packages.push({ id: '494-test', author: 'site-lead', why: 'проверка', edits: [{ post: 5, action: 'edit', old: 'ну правда', new: 'х' }, { post: 1182, action: 'delete' }] });

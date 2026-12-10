@@ -4,10 +4,10 @@
 // команда tgedit), движок minion2 выполняет его по тем же правилам, что пакет из PR. Удалений, чужих постов и ручного
 // «опубликовать» здесь нет: одно действие, права — только по grant.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
-import { checkAuthorLine, checkBasis } from "../../../shared/tgtext.mjs";
+import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
 /** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
 export const LINE_EMOJI_MAX = 3;
-import { TEXT_LIMIT } from "./tgposts.mjs";
+import { TEXT_LIMIT, markPublishedNow } from "./tgposts.mjs";
 import { mayAct } from "./grants.mjs";
 import { refusal } from "../../../shared/grants.mjs";
 
@@ -89,7 +89,8 @@ export function checkEdit(cells, old, next) {
   if (/[\r\n]/.test(next)) return { error: "new: одна строка, без переносов" };
   if (next === old) return { error: "new совпадает с old: править нечего" };
   const rules = checkAuthorLine(next, LINE_EMOJI_MAX);
-  if (rules.errors.length) return { error: `new: ${rules.errors.join("; ")}` };
+  const bad = [...rules.errors, ...checkDuration(next)];
+  if (bad.length) return { error: `new: ${bad.join("; ")}` };
   if (/[<>]/.test(next.replace(TAG, ""))) return { error: "new: знаки < и > в тексте не ставим" };
   const found = hits(cells.text, old);
   if (found.length !== 1) return { error: found.length ? `old встречается в посте ${found.length} раза: нужно ровно один, возьми кусок подлиннее` : "old не найден в тексте поста: правка идёт на обычный текст первой строки без эмодзи-тегов (прочитай post_drafts → decided → plain)" };
@@ -113,15 +114,16 @@ async function tgEditDenied(env, by, row) {
 }
 
 /** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error }. */
-export async function addEdit(env, input, now = Date.now()) {
+export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   const draft = String(input?.id ?? "");
-  const row = await env.DB.prepare("SELECT id, text, status, by, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
+  let row = await env.DB.prepare("SELECT id, text, links, decided_at, status, by, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
   if (!row || row.status !== "yes") return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
   const denied = await tgEditDenied(env, by, row);
   if (denied) return denied;
   if (row.kind === "poll") return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
-  if (!row.published_at) return { status: 409, error: `пост ${draft} ещё не вышел в канал: пока он ждёт, строку меняет post_text` };
+  if (!row.published_at) row = await markPublishedNow(env, row, { ...o, now }); // вышел, а обход ещё не отметил: сверяем со снимком канала сейчас
+  if (!row.published_at) return { status: 409, error: `пост ${draft} ещё не вышел в канал (в снимке канала его нет — после выхода поста обнови снимок командой refresh): пока он ждёт, строку меняет post_text` };
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
   const post = input?.post == null || input.post === "" ? (channel.length === 1 ? channel[0] : null) : Number(input.post);
   if (!Number.isInteger(post) || !channel.includes(post)) return { status: 400, error: `post: номер поста канала из post_drafts → posts (${channel.join(", ") || "нет"})` };

@@ -11,7 +11,7 @@ import { mayAct } from "./grants.mjs";
 // в снимке канала (ссылок у опроса нет). В канал сайт ничего не пишет: опрос публикует юзербот minion2 (отдельный PR в его репозитории).
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
-import { AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, expandTokens, normalizeAuthorText, renderAuthorLine, splitAuthorText } from "../../../shared/tgtext.mjs";
+import { AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, checkDuration, checkLinks, expandTokens, visibleAuthorText, normalizeAuthorText, renderAuthorLine, splitAuthorText } from "../../../shared/tgtext.mjs";
 import { DUPLICATE_DAYS, POLLS_PER_DAY, POLLS_PER_WEEK, canonicalPoll, checkPoll, foldPoll, parsePoll, plainPoll, pollId } from "../../../shared/tgpoll.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -115,7 +115,7 @@ export async function decide(env, input, now = Date.now()) {
  *  ссылками; слова Тёмы 08.12.2026), без обычных эмодзи и ⬇️, эмодзи только
  *  тегом <tg-emoji> с id набора Тёмы (shared/tgtext.mjs); обязательное «основание» (basis) сохраняется в черновике и видно в
  *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Первая строка его текста — заголовок поста, остальные — тело;
- *  строку ссылок и обложку ставит сайт. Текст хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
+ *  обложку ставит сайт, строку ссылок — роль сама в тексте («[подпись](адрес)», только адреса этого ролика, checkLinks). Текст хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
  *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
 export async function setText(env, input) {
   const by = String(input?.actor_id ?? "");
@@ -123,16 +123,19 @@ export async function setText(env, input) {
   const id = String(input?.id ?? ""), rev = String(input?.rev ?? "");
   const line = normalizeAuthorText(input?.text);
   if (!line) return { status: 400, error: "text: текст поста, не пустой" };
-  if (line.length > AUTHOR_TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${AUTHOR_TEXT_LIMIT} знаков, сейчас ${line.length}` };
+  const shown = visibleAuthorText(line).length; // адреса ссылок «[подпись](адрес)» в лимит знаков не идут: читатель видит подпись
+  if (shown > AUTHOR_TEXT_LIMIT) return { status: 400, error: `text: не длиннее ${AUTHOR_TEXT_LIMIT} знаков, сейчас ${shown}` };
   if (line.split("\n").length > AUTHOR_LINES_MAX) return { status: 400, error: `text: не больше ${AUTHOR_LINES_MAX} строк вместе с пустыми` };
   if (!splitAuthorText(line).head) return { status: 400, error: "text: первая строка — заголовок поста, она не пустая" };
   const tokens = expandTokens(line);
-  const rules = checkAuthorLine(tokens.text);
-  const errors = [...tokens.errors, ...rules.errors];
-  if (errors.length) return { status: 400, error: `text: ${errors.join("; ")}` };
   const why = checkBasis(input?.basis);
-  if (why.error) return { status: 400, error: why.error };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
+  // ссылки в тексте — только короткие ссылки этого ролика (post_drafts → links); без них в тексте — как проверяли раньше
+  const own = checkLinks(tokens.text, Object.values(parse(row?.links, {})));
+  const rules = checkAuthorLine(own.text);
+  const errors = [...tokens.errors, ...own.errors, ...rules.errors, ...checkDuration(visibleAuthorText(tokens.text))];
+  if (errors.length) return { status: 400, error: `text: ${errors.join("; ")}` };
+  if (why.error) return { status: 400, error: why.error };
   if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
   if (row.kind === "poll") return { status: 409, error: `${id} — опрос: его текст не правится, отклони его (post_approve → no) и поставь новый командой poll` };
   if (row.kind === "text") return { status: 409, error: `${id} — текстовый пост без ролика: его текст не правится, отклони его (post_approve → no) и положи новый командой post_own` };
@@ -254,6 +257,22 @@ function inChannel(r, channel) {
     return foldPoll(p.poll?.question) === asked || foldPoll(p.text).includes(asked);
   };
   return (channel?.posts || []).filter((p) => Number.isInteger(p?.id) && (r.kind === "poll" || r.kind === "text" ? same(p) : (p.links || []).some((l) => links.has(l?.href))));
+}
+
+/** Отметить выход сейчас, не дожидаясь обхода: согласованный пост без published_at, который уже есть в снимке канала, получает отметку
+ *  (те же правила и тот же UPDATE, что в checkPublished). Нужно правке вышедшего анонса (tgedit_edit): иначе после «да» и выхода поста
+ *  правка отвечает «ещё не вышел», пока не пройдёт обход (№600: пост 1186 вышел в 18:09, а правка ждала отметки). Снимок недоступен
+ *  или поста в нём нет — строка как была. */
+export async function markPublishedNow(env, row, o = {}) {
+  if (!row || row.published_at || row.status !== "yes") return row;
+  let channel;
+  try { channel = await readJson(o.fetchFn ?? fetch, `${SOCIAL_URL}/telegram/feed.json`, "фид канала"); } catch { return row; }
+  const hits = inChannel(row, channel);
+  if (!hits.length) return row;
+  const first = hits.map((p) => p.date).filter(Boolean).sort()[0] || new Date(o.now ?? Date.now()).toISOString();
+  const posts = JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b));
+  await env.DB.prepare("UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1 AND published_at IS NULL").bind(row.id, first, posts).run();
+  return { ...row, published_at: first, channel_posts: posts };
 }
 
 /** Согласованные посты, которых ещё не видели в канале: пост канала с одной из ссылок поста — он вышел. Нет его в снимке канала,
