@@ -10,6 +10,7 @@ import { VERSIONS_SCHEMA } from "./versions.mjs";
 import { INBOX_SCHEMA } from "./inbox.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, TEAM_FIXUPS, seedTeam } from "./team.mjs";
 import { WAKE_SCHEMA } from "./wake.mjs";
+import { EVENT_LOG_SCHEMA } from "./events.mjs";
 import { AUTH_FAIL_SCHEMA } from "./gate.mjs";
 import { RETENTION_SCHEMA } from "./retention.mjs";
 import { OAUTH_SCHEMA } from "./oauth.mjs";
@@ -39,6 +40,7 @@ export const SCHEMA = [
   ...INBOX_SCHEMA,
   ...TEAM_SCHEMA,
   ...WAKE_SCHEMA,
+  ...EVENT_LOG_SCHEMA,
   ...RETENTION_SCHEMA,
   ...OAUTH_SCHEMA,
   ...MCP_TASKS_SCHEMA,

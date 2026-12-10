@@ -1,0 +1,121 @@
+// События → роли (эпик №595, задача №597): реестр правил — shared/event-rules.mjs, здесь движок. Событие приходит входом
+// POST /api/signals {event, payload} (воркер social шлёт video_fresh в ту же минуту, как увидел ролик), движок находит правила, пишет строку
+// в журнал event_log и будит роль сразу, без ожидания часового цикла. POST /api/signals/tick (social зовёт его в окне */5) проверяет контроль:
+// дело не сделано за followup.afterMin — повторный сигнал и заметка начальнику.
+// Идемпотентность — UNIQUE (rule, key): повтор того же ролика не будит второй раз, даже при параллельных вызовах (INSERT OR IGNORE).
+import { EVENT_RULES, assertRules, keyOf, whyNotMatch } from "../../../shared/event-rules.mjs";
+import { dispatch } from "./wake.mjs";
+import { insertSystemNote } from "./board.mjs";
+
+export const EVENT_LOG_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS event_log (id INTEGER PRIMARY KEY AUTOINCREMENT, rule TEXT NOT NULL, event TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL,
+    state TEXT NOT NULL, followup_at INTEGER, done_at INTEGER, payload TEXT NOT NULL DEFAULT '{}', detail TEXT NOT NULL DEFAULT '')`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS event_log_rule_key ON event_log (rule, key)",
+  // контроль: просроченные followup — по состоянию и сроку; потолок правила — по правилу и времени
+  "CREATE INDEX IF NOT EXISTS event_log_state_followup ON event_log (state, followup_at)",
+  "CREATE INDEX IF NOT EXISTS event_log_rule_at ON event_log (rule, at)",
+];
+
+// Состояния строки журнала: woken — сигнал ушёл (или ушёл в очередь будильника), контроль ждёт; done — дело сделано; escalated — контроль
+// сработал; capped — потолок правила, не будили; stale — событие старше maxAgeMin, не будили.
+const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
+const RULES = assertRules(EVENT_RULES);
+const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F«»]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const parse = (s) => { try { return JSON.parse(s) ?? {}; } catch { return {}; } };
+const hm = (ms) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(ms);
+
+/** Проверки followup.unless (имена — DONE_CHECKS в shared/event-rules.mjs): true — дело сделано. */
+export const CHECKS = {
+  // Пост о ролике вышел в канал: у вышедшего поста (tg_posts.published_at) среди ссылок есть этот ролик, либо пост вышел уже после ролика —
+  // сеть, пришедшая позже поста о том же скетче, не должна поднимать ложную тревогу (ссылок в старом посте у неё нет).
+  async tg_post_published(env, payload, o) {
+    const rows = (await env.DB.prepare("SELECT links, published_at FROM tg_posts WHERE published_at IS NOT NULL AND kind = 'post' ORDER BY published_at DESC LIMIT 30 /* scan: последние 30 вышедших постов, таблица — по строке на ролик */").all()).results;
+    const since = Date.parse(payload.published_at) || 0;
+    const linked = (r) => Object.values(parse(r.links)).some((u) => String(u).split(/[^A-Za-z0-9_-]/).includes(payload.id));
+    return rows.some((r) => Date.parse(r.published_at) >= since || linked(r));
+  },
+};
+
+const infoOf = (p, now) => `ролик «${oneLine(p.title, 80)}» (${oneLine(p.network, 20)}, вышел ${hm(Date.parse(p.published_at) || now)})`;
+const wakeEvents = (roles, signal, rule, key, p, now, extra = {}) => roles.map((role) => ({ role, event: signal, note: null, key: `${rule.id}:${key}`, info: infoOf(p, now), at: now, from: null, urgent: rule.urgent && !rule.quiet, fresh: rule.urgent, ...extra }));
+
+/**
+ * Принять событие. → { event, results: [{ rule, key, state, detail? }] }; state: woken | duplicate | capped | stale | rejected | skipped.
+ * Правило с implemented: false не срабатывает вовсе (state skipped, в журнал не пишется).
+ */
+export async function emit(env, event, payload, o = {}) {
+  const now = o.now ?? Date.now();
+  const rules = RULES.filter((r) => r.event === event);
+  if (!rules.length) return { event, results: [], error: `неизвестное событие ${oneLine(event, 40)}` };
+  const results = [];
+  for (const rule of rules) {
+    if (!rule.implemented) { results.push({ rule: rule.id, state: "skipped", detail: "правило только в схеме, не реализовано" }); continue; }
+    const why = whyNotMatch(rule, payload);
+    if (why) { results.push({ rule: rule.id, state: "rejected", detail: why }); continue; }
+    const key = keyOf(rule, payload);
+    if (rule.maxAgeMin && now - Date.parse(payload[rule.fresh]) > rule.maxAgeMin * MIN) {
+      await env.DB.prepare("INSERT OR IGNORE INTO event_log (rule, event, key, at, state, payload, detail) VALUES (?1, ?2, ?3, ?4, 'stale', ?5, ?6)")
+        .bind(rule.id, event, key, now, JSON.stringify(slim(rule, payload)), `старше ${rule.maxAgeMin} минут`).run();
+      results.push({ rule: rule.id, key, state: "stale", detail: `событие старше ${rule.maxAgeMin} минут` });
+      continue;
+    }
+    const hour = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_log WHERE rule = ?1 AND at >= ?2 AND state IN ('woken', 'done', 'escalated')").bind(rule.id, now - HOUR).first()).n;
+    const day = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_log WHERE rule = ?1 AND at >= ?2 AND state IN ('woken', 'done', 'escalated')").bind(rule.id, now - DAY).first()).n;
+    const capped = hour >= rule.capHour || day >= rule.capDay;
+    const ins = await env.DB.prepare("INSERT OR IGNORE INTO event_log (rule, event, key, at, state, followup_at, payload, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+      .bind(rule.id, event, key, now, capped ? "capped" : "woken", !capped && rule.followup ? now + rule.followup.afterMin * MIN : null, JSON.stringify(slim(rule, payload)), capped ? `потолок правила: ${hour}/${rule.capHour} в час, ${day}/${rule.capDay} в сутки` : "").run();
+    if (!ins.meta?.changes) { results.push({ rule: rule.id, key, state: "duplicate" }); continue; }
+    if (capped) { results.push({ rule: rule.id, key, state: "capped" }); continue; }
+    const sent = await dispatch(env, wakeEvents(rule.wake, rule.signal, rule, key, payload, now), { ...(o.wake || {}), now });
+    await env.DB.prepare("UPDATE event_log SET detail = ?2 WHERE id = ?1")
+      .bind(Number(ins.meta.last_row_id), sent.map((s) => `${s.role ?? "?"}:${s.state}`).join(" ").slice(0, 200)).run();
+    results.push({ rule: rule.id, key, state: "woken", wake: sent.map((s) => ({ role: s.role, state: s.state })) });
+  }
+  return { event, results };
+}
+
+/** В журнал — только поля, названные правилом: чужой лишний текст из нагрузки не хранится. */
+const slim = (rule, p) => Object.fromEntries(rule.when.require.map((f) => [f, oneLine(p[f], 300)]));
+
+/** Контроль: строки woken с наступившим followup_at. → { checked, done, escalated }. Вызывает social каждые 5 минут (POST /api/signals/tick). */
+export async function tick(env, o = {}) {
+  const now = o.now ?? Date.now();
+  const due = (await env.DB.prepare("SELECT * FROM event_log WHERE state = 'woken' AND followup_at IS NOT NULL AND followup_at <= ?1 ORDER BY followup_at LIMIT 50").bind(now).all()).results;
+  const out = { checked: due.length, done: 0, escalated: 0 };
+  for (const row of due) {
+    const rule = RULES.find((r) => r.id === row.rule);
+    const f = rule?.followup;
+    const p = parse(row.payload);
+    if (!f || !CHECKS[f.unless]) { await env.DB.prepare("UPDATE event_log SET state = 'done', done_at = ?2, detail = 'правила или проверки больше нет' WHERE id = ?1 AND state = 'woken'").bind(row.id, now).run(); continue; }
+    if (await CHECKS[f.unless](env, p, o)) {
+      const r = await env.DB.prepare("UPDATE event_log SET state = 'done', done_at = ?2 WHERE id = ?1 AND state = 'woken'").bind(row.id, now).run();
+      out.done += r.meta?.changes ? 1 : 0;
+      continue;
+    }
+    // место берёт один вызов tick: параллельный увидит state уже escalated
+    const took = await env.DB.prepare("UPDATE event_log SET state = 'escalated', done_at = ?2 WHERE id = ?1 AND state = 'woken'").bind(row.id, now).run();
+    if (!took.meta?.changes) continue;
+    out.escalated++;
+    const late = Math.round((now - row.at) / MIN);
+    const note = await insertSystemNote(env, {
+      author: "Доска", voter: "system:board", ref: `event-${rule.id}-${row.key}`, at: new Date(now).toISOString(), tags: `для-${f.note_to},события`,
+      text: `Поста в Telegram по свежему ${infoOf(p, now)} нет через ${late} мин после сигнала (срок реакции — ${rule.slaMin} мин). Роль ${f.wake.join(", ")} разбужена повторно.\n`
+        + `Правило ${rule.id} (docs/EVENTS.md). Нужно решение: почему пост не собран или не согласован (post_drafts, tg_posts), или сигнал не дошёл (журнал будильника).`,
+    });
+    const evs = wakeEvents(f.wake, f.signal, rule, row.key, p, now);
+    if (note) evs.push({ role: f.note_to, event: "request", note, from: null, urgent: false });
+    await dispatch(env, evs, { ...(o.wake || {}), now });
+  }
+  return out;
+}
+
+/** Вход воркера: POST /api/signals, POST /api/signals/tick; авторизация — общая (gate в index.mjs: пароль, как у social → go). */
+export async function handleSignals(request, env, parts, json) {
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  if (parts.length === 3 && parts[2] === "tick") return json(await tick(env));
+  if (parts.length !== 2) return json({ error: "not found" }, 404);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.event !== "string") return json({ error: "Нужен JSON {\"event\": \"video_fresh\", \"payload\": {…}}" }, 400);
+  const res = await emit(env, body.event, body.payload);
+  return json(res, res.error ? 400 : 200);
+}
