@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // «Написать мне» теперь ведёт к форме брифа (BRIEF_HREF), письмо — вторая ссылка в Cta и адрес на «Контактах», в подвале и в справке In English
-const FILES = ['src/pages/collabs.astro', 'src/pages/contact.astro', 'src/components/Footer.astro', 'src/components/Cta.astro'];
-const LINK = /href=\{(email\.href|emailEn|emailDe)\}/g;
+const FILES = ['src/pages/collabs.astro', 'src/pages/contact.astro', 'src/components/Footer.astro', 'src/components/Cta.astro', 'src/pages/media-kit.astro', 'src/pages/privacy.astro', 'src/pages/terms.astro', 'src/pages/impressum.astro'];
+const LINK = /href=\{(email\.href|emailEn|emailDe|write)\}/g;
 
 for (const file of FILES) {
   test(`${file}: все ссылки на почту внутри <EmailOff>`, () => {
@@ -21,3 +21,11 @@ for (const file of FILES) {
     }
   });
 }
+
+// «Актёрство»: адреса агента, менеджера и Тёмы собираются функциями, а не email.href
+test('src/pages/acting.astro: все ссылки на почту внутри <EmailOff>', () => {
+  const src = readFileSync('src/pages/acting.astro', 'utf8');
+  const rows = src.split('\n').filter((l) => l.includes('class="rep"'));
+  assert.equal(rows.length, 3);
+  for (const row of rows) assert.match(row, /<EmailOff><a .*<\/a><\/EmailOff>/, row);
+});
