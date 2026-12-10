@@ -19,7 +19,6 @@ import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, commandsUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage, readElements, readCommands, surfaceOf, noteCommand } from "./admin-usage.mjs";
-import { titleWordsIn } from "../../shared/tgtext.mjs";
 import { DUPLICATE_DAYS, OPTIONS_MAX, OPTIONS_MIN, OPTION_LIMIT, POLLS_PER_DAY, POLLS_PER_WEEK, QUESTION_LIMIT } from "../../shared/tgpoll.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
 import { linkMatches } from "../../shared/linksearch.mjs";
@@ -175,20 +174,6 @@ async function transcriptOf(ctx, row) {
   if (!e) return null;
   const other = (e.tracks || []).filter((t) => !t.primary).map((t) => ({ source: t.source, quality: t.quality, words: t.words, text: t.text, cues: t.cues_list || [], vtt: t.vtt, srt: t.srt }));
   return { id: e.id, source: e.source, quality: e.quality, flags: e.flags, manual: e.manual, words: e.words, text: e.text, cues: e.cues, vtt: e.vtt, srt: e.srt, other };
-}
-
-/** Правило «без транскрипта содержание не описываем» (задача №498): у ролика поста нет текста (video → no_text) — строка не должна
- *  повторять слова его названия. Ролик не нашёлся — текста нет тоже. Возвращает причину отказа или null. */
-async function withoutTranscript(ctx, id, line) {
-  const drafts = await ctx.callGo("/api/tg-posts");
-  const draft = [...(drafts.data?.drafts || []), ...(drafts.data?.decided || [])].find((d) => d.id === id); // ждущий пост (post_text) или вышедший (tgedit_edit)
-  const title = draft?.title;
-  if (!title || draft.kind === "poll" || draft.kind === "text") return null; // поста нет в списках, это опрос или текстовый пост без ролика — об этом скажет воркер
-  const find = COMMANDS.find((c) => c.name === "video");
-  const hit = [await find.run(ctx, { id }), await find.run(ctx, { id: title })].find((r) => r.ok && r.data?.id);
-  if (hit && !hit.data.no_text) return null;
-  const words = titleWordsIn(line, title);
-  return words.length ? `text: у ролика нет транскрипта (video → no_text), а строка повторяет слова названия (${words.join(", ")}) — это пересказ содержания, которого мы не знаем. Напиши нейтрально: «новый скетч, смотри где удобно»` : null;
 }
 
 /** Рост за N дней по истории точек { d, n, v }: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
@@ -505,12 +490,10 @@ export const COMMANDS = [
   },
   {
     name: "post_text", title: "Свой текст поста канала", scope: "write",
-    description: "Написать текст ждущего поста из post_drafts блоками, а не одной строкой: id поста, rev поста (правка идёт на прочитанный текст) и text — первая строка это заголовок поста, следующие строки — тело: «что внутри» списком, приглашение, вопрос; строку ссылок «Смотреть: …» сайт ставит между заголовком и телом, пустая строка разделяет абзацы. Текст до 800 знаков и 16 строк, пост целиком — до 1000 знаков глазами читателя (он уходит подписью к обложке); одна строка без тела даёт короткий пост: заголовок и ссылки (знаки & < > экранирует сайт); basis — обязательное основание (от 20 знаков): какая живая деталь стоит в тексте и откуда она (транскрипт, данные video, пост Тёмы с номером) и какой пост Тёмы взят за образец; перечень выполненных правил основанием не считается; оно сохраняется в черновике и видно в post_drafts. Правила кодом: эмодзи — только токеном {eN} (N — номер карточки docs://tg-emoji, например {e3}; сайт сам собирает <tg-emoji>; не больше 12 на текст; прежний вид тега <tg-emoji emoji-id=\"id\">глиф</tg-emoji> тоже принимается), обычный Unicode-эмодзи и ⬇️ — отказ с подсказкой «используй {eN}» (стрелку ставит сайт); ответ показывает author_html — итоговый текст; у ролика без транскрипта (video → no_text) текст не повторяет слова названия, то есть не пересказывает содержание. Ссылки сетей и обложку ставит сайт; названия ролика, своих эмодзи и строки «сотрудничество» сайт в пост больше не добавляет. Ответ — пост с новым rev: «да» post_approve даётся на него. Пост, к которому до решения вышла ещё одна сеть, пересобирается, ваш текст сохраняется, но rev меняется — перечитайте post_drafts. Правит только audience-head или Тёма; решённый пост не правится.",
+    description: "Написать текст ждущего поста из post_drafts блоками, а не одной строкой: id поста, rev поста (правка идёт на прочитанный текст) и text — первая строка это заголовок поста, следующие строки — тело: «что внутри» списком, приглашение, вопрос; строку ссылок «Смотреть: …» сайт ставит между заголовком и телом, пустая строка разделяет абзацы. Текст до 800 знаков и 16 строк, пост целиком — до 1000 знаков глазами читателя (он уходит подписью к обложке); одна строка без тела даёт короткий пост: заголовок и ссылки (знаки & < > экранирует сайт); basis — обязательное основание (от 20 знаков): какая живая деталь стоит в тексте и откуда она (транскрипт, данные video, пост Тёмы с номером) и какой пост Тёмы взят за образец; перечень выполненных правил основанием не считается; оно сохраняется в черновике и видно в post_drafts. Правила кодом: эмодзи — только токеном {eN} (N — номер карточки docs://tg-emoji, например {e3}; сайт сам собирает <tg-emoji>; не больше 12 на текст; прежний вид тега <tg-emoji emoji-id=\"id\">глиф</tg-emoji> тоже принимается), обычный Unicode-эмодзи и ⬇️ — отказ с подсказкой «используй {eN}» (стрелку ставит сайт); ответ показывает author_html — итоговый текст; хронометраж («60 секунд») отклоняется: длину ролика в тексте не пишем; слова названия ролика писать можно, а сюжет, которого нет в транскрипте и данных video, не выдумываем. Ссылки сетей и обложку ставит сайт; названия ролика, своих эмодзи и строки «сотрудничество» сайт в пост больше не добавляет. Ответ — пост с новым rev: «да» post_approve даётся на него. Пост, к которому до решения вышла ещё одна сеть, пересобирается, ваш текст сохраняется, но rev меняется — перечитайте post_drafts. Правит только audience-head или Тёма; решённый пост не правится.",
     input: { type: "object", required: ["id", "rev", "text", "basis"], properties: { id: { type: "string", description: "id поста из post_drafts" }, rev: { type: "string", description: "rev поста из post_drafts" }, text: { type: "string", description: "Текст поста блоками: первая строка — заголовок, дальше тело (список, приглашение, вопрос), перевод строки — \\n; до 800 знаков и 16 строк; эмодзи — только токены {eN} из docs://tg-emoji, например «{e63} НОВЫЙ СКЕТЧ»" }, basis: { type: "string", description: "Основание: какая живая деталь в строке и откуда она (транскрипт, video, номер поста Тёмы), какой пост Тёмы взят за образец" } } },
     run: async (ctx, input = {}) => {
       if (!ctx.role) return fail(NO_ROLE);
-      const gap = await withoutTranscript(ctx, text(input.id), input.text);
-      if (gap) return fail(gap);
       const r = await ctx.callGo("/api/tg-posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), rev: text(input.rev), text: input.text == null ? "" : String(input.text), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
@@ -574,8 +557,6 @@ export const COMMANDS = [
     input: { type: "object", required: ["id", "old", "new", "basis"], properties: { id: { type: "string", description: "id поста из post_drafts → decided (status published)" }, post: { type: "integer", description: "Номер поста в канале (post_drafts → posts); если он один — можно не передавать" }, old: { type: "string", description: "Кусок первой строки поста обычным текстом, ровно один раз, без премиум-эмодзи" }, new: { type: "string", description: "Замена, одна строка до 300 знаков; эмодзи — только <tg-emoji> из docs://tg-emoji" }, basis: { type: "string", description: "Основание, от 20 знаков: что исправлено и по какому правилу" } } },
     run: async (ctx, input = {}) => {
       if (!ctx.role) return fail(NO_ROLE);
-      const gap = await withoutTranscript(ctx, text(input.id), input.new);
-      if (gap) return fail(gap);
       // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
       const built = (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];
       const r = await ctx.callGo("/api/tg-edits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: text(input.id), post: input.post, built, old: input.old == null ? "" : String(input.old), new: input.new == null ? "" : String(input.new), basis: input.basis == null ? "" : String(input.basis), ...actorBody(ctx) }) });

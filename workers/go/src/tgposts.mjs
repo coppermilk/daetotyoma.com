@@ -11,7 +11,7 @@ import { mayAct } from "./grants.mjs";
 // в снимке канала (ссылок у опроса нет). В канал сайт ничего не пишет: опрос публикует юзербот minion2 (отдельный PR в его репозитории).
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
-import { AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, expandTokens, normalizeAuthorText, renderAuthorLine, splitAuthorText } from "../../../shared/tgtext.mjs";
+import { AUTHOR_LINES_MAX, AUTHOR_TEXT_LIMIT, POST_PLAIN_LIMIT, checkAuthorLine, checkBasis, checkDuration, expandTokens, normalizeAuthorText, renderAuthorLine, splitAuthorText } from "../../../shared/tgtext.mjs";
 import { DUPLICATE_DAYS, POLLS_PER_DAY, POLLS_PER_WEEK, canonicalPoll, checkPoll, foldPoll, parsePoll, plainPoll, pollId } from "../../../shared/tgpoll.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -128,7 +128,7 @@ export async function setText(env, input) {
   if (!splitAuthorText(line).head) return { status: 400, error: "text: первая строка — заголовок поста, она не пустая" };
   const tokens = expandTokens(line);
   const rules = checkAuthorLine(tokens.text);
-  const errors = [...tokens.errors, ...rules.errors];
+  const errors = [...tokens.errors, ...rules.errors, ...checkDuration(tokens.text)];
   if (errors.length) return { status: 400, error: `text: ${errors.join("; ")}` };
   const why = checkBasis(input?.basis);
   if (why.error) return { status: 400, error: why.error };
@@ -254,6 +254,22 @@ function inChannel(r, channel) {
     return foldPoll(p.poll?.question) === asked || foldPoll(p.text).includes(asked);
   };
   return (channel?.posts || []).filter((p) => Number.isInteger(p?.id) && (r.kind === "poll" || r.kind === "text" ? same(p) : (p.links || []).some((l) => links.has(l?.href))));
+}
+
+/** Отметить выход сейчас, не дожидаясь обхода: согласованный пост без published_at, который уже есть в снимке канала, получает отметку
+ *  (те же правила и тот же UPDATE, что в checkPublished). Нужно правке вышедшего анонса (tgedit_edit): иначе после «да» и выхода поста
+ *  правка отвечает «ещё не вышел», пока не пройдёт обход (№600: пост 1186 вышел в 18:09, а правка ждала отметки). Снимок недоступен
+ *  или поста в нём нет — строка как была. */
+export async function markPublishedNow(env, row, o = {}) {
+  if (!row || row.published_at || row.status !== "yes") return row;
+  let channel;
+  try { channel = await readJson(o.fetchFn ?? fetch, `${SOCIAL_URL}/telegram/feed.json`, "фид канала"); } catch { return row; }
+  const hits = inChannel(row, channel);
+  if (!hits.length) return row;
+  const first = hits.map((p) => p.date).filter(Boolean).sort()[0] || new Date(o.now ?? Date.now()).toISOString();
+  const posts = JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b));
+  await env.DB.prepare("UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1 AND published_at IS NULL").bind(row.id, first, posts).run();
+  return { ...row, published_at: first, channel_posts: posts };
 }
 
 /** Согласованные посты, которых ещё не видели в канале: пост канала с одной из ссылок поста — он вышел. Нет его в снимке канала,
