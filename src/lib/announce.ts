@@ -7,6 +7,7 @@ import { loadInstagram, loadPinterest, loadTikTok } from './feeds';
 import { cleanTitle } from './admin';
 import { hashName, sourceKey, SITE_URL } from './golinks';
 import { readableVideoLink } from './golinks';
+import { youtubeCover } from '../../shared/video-thumb.mjs';
 import fs from 'node:fs';
 
 /**
@@ -114,7 +115,7 @@ async function build(): Promise<Post[]> {
     posts.push({
       id: publishedIds[0] ?? ids[0]!, // уже опубликованный участник (самый ранний из них), иначе самый ранний
       title: cleanTitle(primary.title),
-      cover: coverOf(parts, ttCover, igCover),
+      cover: await coverOf(parts, ttCover, igCover),
       links,
       published,
       nets,
@@ -130,11 +131,11 @@ async function build(): Promise<Post[]> {
   return posts;
 }
 
-function coverOf(parts: { net: Net; id: string }[], tt: Map<string, string | null>, ig: Map<string, string | null>): string | null {
+async function coverOf(parts: { net: Net; id: string }[], tt: Map<string, string | null>, ig: Map<string, string | null>): Promise<string | null> {
   for (const net of cfg.cover_from) {
     const part = parts.find((p) => p.net === net);
     if (!part) continue;
-    if (net === 'youtube') return `https://i.ytimg.com/vi/${part.id}/hqdefault.jpg`;
+    if (net === 'youtube') return youtubeCover(part.id);
     const local = net === 'tiktok' ? tt.get(part.id) : net === 'instagram' ? ig.get(part.id) : null;
     if (local) return local.startsWith('/') ? `${SITE_URL}${local}` : local;
   }
