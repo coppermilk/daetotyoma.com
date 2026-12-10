@@ -143,3 +143,15 @@ test('«Доступы» — матрица прав внутри «Команд
     assert.ok(down.includes('Штат не получен'), 'воркер не ответил — сказано на самой странице');
   } finally { globalThis.fetch = real; }
 });
+
+test('ceo видит все команды реестра, как Тёма, даже при выключенной команде в правках; инструкция сервера говорит ему об этом', async () => {
+  const { visible } = await import('../functions/_lib/access.mjs');
+  const { instructionsFor } = await import('../functions/_lib/mcp-server.mjs');
+  const ceo = { id: 'ceo', name: 'CEO', kind: 'ceo', state: 'active', right: 'write', access: { roles: { ceo: { team_brief: false } }, kinds: {} } };
+  assert.equal(visible(ceo).length, COMMANDS.length, 'ceo — права Тёмы (решение 06.12.2026)');
+  assert.ok(visible(ceo).some((c) => c.name === 'team_brief'));
+  assert.match(instructionsFor({ role: ceo }, ceo), /Права ceo такие же, как у Тёмы/);
+  const dev = { id: 'dev', name: 'Разработчик', kind: 'worker', state: 'active', right: 'write' };
+  assert.doesNotMatch(instructionsFor({ role: dev }, dev), /Права ceo/);
+  assert.ok(!visible(dev).some((c) => c.name === 'team_brief'));
+});
