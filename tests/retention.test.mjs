@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { migratedEnv } from './setup/d1.mjs';
-import { purgeOld, retentionCutoff, dayOf, RETENTION_MONTHS } from '../workers/go/src/retention.mjs';
+import { purgeOld, purgeEventLog, retentionCutoff, dayOf, RETENTION_MONTHS } from '../workers/go/src/retention.mjs';
 import { linkRows, linkSummary, stats } from '../workers/go/src/index.mjs';
 import { behaviorStats } from '../workers/go/src/behavior.mjs';
 
@@ -79,4 +79,15 @@ test('чистка батчами: за запуск не больше limit д�
   assert.deepEqual((await linkTotals(env))['tiktok/a'], all);
   assert.equal((await purgeOld(env, NOW, { limit: 5 })).clicks, 2);
   assert.deepEqual((await linkTotals(env))['tiktok/a'], all);
+});
+
+test('журнал событий: закрытые строки старше 90 дней удалены, woken и свежие на месте', { skip }, async () => {
+  const env = await migratedEnv();
+  const ins = env.DB.raw.prepare("INSERT INTO event_log (rule, event, key, at, state) VALUES ('r', 'e', ?, ?, ?)");
+  const old = NOW - 91 * DAY, edge = NOW - 89 * DAY;
+  for (const st of ['done', 'stale', 'capped', 'escalated', 'woken']) { ins.run(`old-${st}`, old, st); ins.run(`new-${st}`, edge, st); }
+  assert.equal(await purgeEventLog(env, NOW), 4);
+  const left = env.DB.raw.prepare('SELECT key FROM event_log ORDER BY key').all().map((r) => r.key);
+  assert.deepEqual(left, ['new-capped', 'new-done', 'new-escalated', 'new-stale', 'new-woken', 'old-woken']);
+  assert.equal(await purgeEventLog(env, NOW), 0, 'повторный запуск ничего не делает');
 });

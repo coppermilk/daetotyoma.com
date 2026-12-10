@@ -51,7 +51,7 @@ import { checkConnections } from "./connections.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
 import { migrate } from "./schema.mjs";
-import { purgeOld, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
+import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
@@ -1058,6 +1058,7 @@ export default {
       await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
       await purgeTasks(env).catch(logError("крон: чистка задач MCP")); // строки задач старше 3 дней (tasks.mjs)
       await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
+      await purgeEventLog(env).catch(logError("крон: чистка журнала событий")); // закрытые строки event_log старше 90 дней (retention.mjs)
       await syncTraffic(env).catch(logError("крон: архив посещаемости"));
     })().catch(logError("крон")));
   },

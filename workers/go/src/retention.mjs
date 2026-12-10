@@ -89,3 +89,13 @@ export async function eventDaysSince(db, since) {
   const pages = (await db.prepare("SELECT host, path, SUM(views) AS views, SUM(visitors) AS visitors, SUM(clicks) AS clicks FROM event_days WHERE d >= ? GROUP BY host, path").bind(d).all()).results;
   return { totals, by_day, pages };
 }
+
+// Журнал событий (event_log, docs/EVENTS.md): закрытые строки живут 90 дней. woken не трогаем — их ждёт контроль (tick).
+export const EVENT_LOG_DAYS = 90;
+const EVENT_LOG_CLOSED = ["done", "stale", "capped", "escalated"];
+/** Удалить закрытые строки журнала событий старше 90 дней. Возвращает число удалённых. */
+export async function purgeEventLog(env, now = Date.now(), days = EVENT_LOG_DAYS) {
+  const marks = EVENT_LOG_CLOSED.map(() => "?").join(", ");
+  const res = await env.DB.prepare(`DELETE FROM event_log WHERE at < ? AND state IN (${marks})`).bind(now - days * 24 * HOUR, ...EVENT_LOG_CLOSED).run();
+  return res.meta?.changes ?? 0;
+}
