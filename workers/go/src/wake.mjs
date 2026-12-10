@@ -365,7 +365,7 @@ async function wakeRole(env, role, evs, o) {
   const kept = held.map((x) => ({ role, event: x.event, note: x.note_id, ...(nos.get(x.note_id) ? { no: nos.get(x.note_id) } : {}), at: x.at, from: null, urgent: false }));
   // свежие события важнее строк копилки (у них есть from и urgent); «отложено» без адреса не нужно, когда есть сами события
   const fresh = due.map((e) => ({ ...e, at: e.at ?? now }));
-  let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}`, e])).values()];
+  let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}|${e.key ?? ""}`, e])).values()];
   if (all.some((e) => e.event !== "deferred")) all = all.filter((e) => e.event !== "deferred");
   // дожим «отложено», а роль после последнего сигнала сама прочитала доску (запуск по расписанию, вручную) и непрочитанного нет — будить не с чем
   else if (!manual && readAt(r) > last) return { role, state: "skipped", detail: "отложенное роль уже прочитала (catchup)" };
@@ -385,7 +385,11 @@ async function wakeRole(env, role, evs, o) {
   // будит её заново с force (ask.mjs → nudgeAsk): значит, сессия уже закончилась.
   const live = due.some((e) => e.live), force = due.some((e) => e.force);
   // Конец запуска (памятка, №357): роль только что закончила — пауза, «сигнал не взят» и «на связи» не про неё; claim — как у вопроса на лету
-  const afterRun = due.some((e) => e.afterRun), quick = live || afterRun, open = nonstop(env);
+  const afterRun = due.some((e) => e.afterRun), open = nonstop(env);
+  // Свежий ролик (events.mjs, №597): срочный сигнал по событию, а не по циклу — пауза между запусками, «сигнал не взят», «роль на связи»
+  // и потолки роли и общий в час/сутки его не глушат (иначе пост снова ждал бы час); потолок платформы, стоп по лимиту и dedup
+  // за liveDedupMs остаются: от них сайт не защитить, а повторы режет потолок самого правила (event_log).
+  const urgentNow = due.some((e) => e.fresh), quick = live || afterRun || urgentNow;
   // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна. Агенту на Actions и ручной
   // запуск не нужен при стопе: сайт всё равно ответит ему отказом (board.mjs, 423), а раннер уже стоил бы минут и токенов
   if (stop && (!manual || entry.kind === "actions")) return defer("стоп запусков");
@@ -394,7 +398,7 @@ async function wakeRole(env, role, evs, o) {
     if (!quick && last && now - last < pause) return defer("пауза между запусками");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
     if (!quick && last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
-    if (seen && now - seen < POLICY.runningMs && !force && !afterRun) {
+    if (seen && now - seen < POLICY.runningMs && !force && !afterRun && !urgentNow) {
       if (!live) return defer("роль сейчас на связи");
       const ask = due.find((e) => e.live);
       await keep(due.filter((e) => !e.live), "отложено: роль на связи");
@@ -406,7 +410,7 @@ async function wakeRole(env, role, evs, o) {
   const roleHour = await store.sentSince(role, now - HOUR), allHour = await store.globalSince(now - HOUR);
   if (roleHour >= POLICY.platformRoleHour) return defer("потолок платформы на рутину в час");
   if (allHour >= POLICY.platformHour) return defer("потолок платформы на аккаунт в час");
-  if (!manual && !open) {
+  if (!manual && !open && !urgentNow) {
     if (roleHour >= POLICY.perRoleHour) return defer("потолок роли в час");
     if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
     if (allHour >= POLICY.globalHour) return defer("общий потолок в час");

@@ -43,6 +43,7 @@ import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleMcpCalls } from "./mcpcalls.mjs";
 import { handleTokens } from "./tokens.mjs";
 import { handleWake, sweep } from "./wake.mjs";
+import { handleSignals } from "./events.mjs";
 import { handleLimit } from "./limit.mjs";
 import { refreshGateway } from "./gateway.mjs";
 import { checkTelegramReactions } from "./tgreact.mjs";
@@ -809,6 +810,9 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "board") return handleBoard(request, env, url, parts, ctx);
   // Будильник ролей: GET /api/wake (настройка и журнал), POST /api/wake/<роль> (проверка подключения) — wake.mjs
   if (parts[1] === "wake") return handleWake(request, env, url, parts);
+  // События → роли (№597): POST /api/signals {event, payload}, POST /api/signals/tick (контроль) — events.mjs, правила — shared/event-rules.mjs.
+  // Не /api/events: этот адрес — публичный маячок сайта (behavior.mjs), без пароля
+  if (parts[1] === "signals") return handleSignals(request, env, parts, json);
   // Стоп запусков по лимиту плана: GET /api/limit (состояние), POST /api/limit (ввод Тёмы; Pages пускает только владельца) — limit.mjs
   // POST /api/limit/hit — сессия роли упёрлась в лимит (хук StopFailure → команда session_fail)
   if (parts[1] === "limit" && (parts.length === 2 || parts.length === 3)) return handleLimit(request, env, json, parts[2] || "");
