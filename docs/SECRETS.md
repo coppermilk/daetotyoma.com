@@ -73,6 +73,7 @@ Cloudflare или CI.
 | --- | --- | --- | --- |
 | `DASHBOARD_PASSWORD` | секрет | да | пароль админки: закрытые адреса воркера (`/instagram/account.json`, `/youtube/analytics.json`, `/autopost/*`) |
 | `DEPLOY_HOOK_URL` | секрет | да | пересборка сайта после синхронизации фидов (deploy hook проекта Pages) |
+| `EVENTS_TOKEN` | секрет | нет | вход в реестр событий воркера go (`POST /api/events` и `/api/events/tick`, `events.mjs`): воркер сообщает, что вышел ролик, и раз в пять минут в окне публикаций запускает контроль «поста в Telegram нет»; тот же секрет задан у go. Не задан — вместо него пароль службы `DASHBOARD_PASSWORD` (Basic), как у остальных вызовов воркер → go |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | секрет | да | приложение TikTok |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | секрет | да | приложение Meta |
 | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | секрет | да | приложение Pinterest (нужны обе записи вместе) |
@@ -107,6 +108,7 @@ Cloudflare или CI.
 
 - `DASHBOARD_PASSWORD` — один пароль в трёх секретах Cloudflare (Pages, go, social): сервисы узнают друг друга по нему. Сборка читает
   тот же секрет Pages. Смена пароля — три правки.
+- `EVENTS_TOKEN` — один секрет у go и social: social шлёт им события «ролик вышел» и запускает контроль. Смена — две правки.
 - `CF_VERSION_METADATA` — привязка платформы у обоих воркеров.
 - `TELEGRAM_BASE` — один и тот же тестовый адрес для воркера и скрипта выгрузки.
 

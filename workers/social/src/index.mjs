@@ -11,6 +11,7 @@ import { handleAutopost, checkDrive, driveLine, readQueue, readSettings, patchIt
 import { publishDue, fileResponse, YT_UPLOAD_SCOPE, PIN_WRITE_SCOPE } from "./publish.mjs";
 import { THREADS_KEY, threadsConfigured, threadsAuthorizeUrl, threadsExchange, threadsRefreshIfNeeded } from "./threads.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
+import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from "./events.mjs";
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
@@ -965,9 +966,34 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
   return out;
 }
 
+// ---------- события «ролик вышел» для go (events.mjs, №595/№598): будильник audience-head сразу, а не часовым циклом ----------
+const eventsKv = (env) => ({ get: (k) => kvGet(env, k), put: (k, v) => kvPut(env, k, v) });
+/** Отправить очередь fresh:pending в go; ошибка не бросается — один раз (пока текст не изменился) попадает в журнал, ролик остаётся в очереди. */
+async function sendFreshEvents(env, skip) {
+  try {
+    const kv = eventsKv(env), r = await flushFresh(env, kv, { skip });
+    const error = r.errors.length ? `событие «ролик вышел» не дошло до go, повторю в следующем запуске: ${r.errors.join("; ")}` : null;
+    if (await shouldLogError(kv, error)) await logEvent(env, { at: new Date().toISOString(), platform: "fresh", source: "events", ok: false, error });
+    return r.tried;
+  } catch (err) {
+    console.log(`fresh events: ${err.message}`);
+    return new Set();
+  }
+}
+/** Контроль go («через 10 минут поста в TG нет»): после freshCheck в окне публикаций и раз в час. Сбой go работу воркера не трогает. */
+async function eventsTick(env) {
+  try {
+    const r = await tickEvents(env), kv = eventsKv(env), error = r.ok ? null : `контроль событий: ${r.error}`;
+    if (await shouldLogError(kv, error)) await logEvent(env, { at: new Date().toISOString(), platform: "fresh", source: "events-tick", ok: false, error });
+  } catch (err) {
+    console.log(`events tick: ${err.message}`);
+  }
+}
+
 /** Есть ли новые ролики: сравнить первую страницу каждой сети с фидом в KV; новые → синхронизация сети и пересборка сайта. */
 async function freshCheck(env, reason) {
   const found = [], errors = [];
+  let tried = new Set(); // события, которые этот запуск уже отправлял: повторять их в тот же запуск нечего
   for (const p of PLATFORMS) {
     let tokens = await kvGet(env, `${p}:tokens`);
     if (!tokens) continue;
@@ -979,11 +1005,17 @@ async function freshCheck(env, reason) {
       const st = await syncPlatform(env, p, reason);
       if (st.ok) found.push(`${PLATFORM_NAME[p]} +${fresh.length}`);
       else errors.push(`${PLATFORM_NAME[p]}: ${st.error}`);
+      // сначала сообщить go (до автокомментария: он ходит в сеть и может занять время), название и время — из только что синхронизированного фида
+      if (st.ok) {
+        const queued = await queueFresh(eventsKv(env), videoEvents(p, await kvGet(env, `${p}:feed`), fresh)).then(() => true, (err) => { console.log(`fresh events: ${err.message}`); return false; });
+        if (queued) tried = new Set([...tried, ...(await sendFreshEvents(env, tried))]);
+      }
       if (st.ok) await autoComment(env, p, tokens, fresh, { source: reason }).catch((err) => errors.push(`${PLATFORM_NAME[p]} автокомментарий: ${err.message}`));
     } catch (err) {
       errors.push(`${PLATFORM_NAME[p]}: ${err.message}`);
     }
   }
+  await sendFreshEvents(env, tried); // хвост очереди: что не ушло в прошлый запуск (go не отвечал)
   const deployed = found.length ? await triggerDeploy(env, `fresh: ${found.join(", ")}`) : false;
   const record = { at: new Date().toISOString(), reason, found, errors, deployed };
   await kvPut(env, "fresh:last", record);
@@ -1318,11 +1350,15 @@ export default {
     ctx.waitUntil((async () => {
       if (event.cron === FRESH_CRON) {
         const slots = parseSlots(env.FRESH_SLOTS || "mon,thu 17:00-18:00");
-        if (inSlot(slots, new Date(), env.FRESH_TZ || "Europe/Vienna", Number(env.FRESH_WATCH_HOURS) || 3)) await freshCheck(env, "slot");
+        if (inSlot(slots, new Date(), env.FRESH_TZ || "Europe/Vienna", Number(env.FRESH_WATCH_HOURS) || 3)) {
+          await freshCheck(env, "slot");
+          await eventsTick(env);
+        }
         return;
       }
       if (event.cron === HOURLY_CRON) {
         await freshCheck(env, "hourly");
+        await eventsTick(env); // и раз в час вне окна: ролик мог выйти не по расписанию
         // раз в час — новые файлы папки Диска в очередь автопостинга; свой catch: сбой Диска не трогает проверку свежих роликов
         await driveCheck(env, "hourly").catch((err) => console.log(`autopost drive: ${err.message}`));
         // и там же — публикация роликов, чьё время пришло; повтор после ошибки — через час, следующим запуском
