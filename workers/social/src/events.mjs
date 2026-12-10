@@ -1,6 +1,6 @@
 // Сторона social для реестра событий (№595/№598): ролик вышел → сразу сообщить воркеру go, а не ждать часового цикла.
-// go ловит событие в POST /api/events (идемпотентно по ключу сеть+id), а «через 10 минут поста в TG нет» проверяет
-// POST /api/events/tick — его зовёт крон. Правила — не здесь (shared/event-rules.mjs, docs/EVENTS.md): воркер только источник события.
+// go ловит событие в POST /api/signals (идемпотентно по ключу сеть+id), а «через 10 минут поста в TG нет» проверяет
+// POST /api/signals/tick — его зовёт крон. Правила — не здесь (shared/event-rules.mjs, docs/EVENTS.md): воркер только источник события.
 // Модуль чистый: KV, fetch и адрес приходят снаружи, поэтому tests/social-events.test.mjs гоняет его без Cloudflare.
 
 import { GO_URL } from "../../../shared/site.mjs";
@@ -13,9 +13,8 @@ export const EVENT_NETWORKS = ["tiktok", "instagram", "youtube"];
 export const MAX_AGE_MS = 48 * 3600_000;
 const TIMEOUT_MS = 8000;
 
-/** Заголовок входа в go: EVENTS_TOKEN (Bearer), без него — тот же пароль службы, что у остальных вызовов воркер → go (Basic). */
+/** Заголовок входа в go: пароль службы, как у остальных вызовов воркер → go (Basic); нового секрета нет. */
 export function eventsAuth(env) {
-  if (env.EVENTS_TOKEN) return `Bearer ${env.EVENTS_TOKEN}`;
   if (env.DASHBOARD_PASSWORD) return `Basic ${btoa(`admin:${env.DASHBOARD_PASSWORD}`)}`;
   return null;
 }
@@ -47,7 +46,7 @@ export function videoEvents(network, feed, ids, now = Date.now()) {
 /** Запрос в go. Ошибка — словами, без секретов; исключений не бросает. */
 export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_URL } = {}) {
   const auth = eventsAuth(env);
-  if (!auth) return { ok: false, error: "нет ни EVENTS_TOKEN, ни пароля службы — go не примет вызов" };
+  if (!auth) return { ok: false, error: "нет пароля службы (DASHBOARD_PASSWORD) — go не примет вызов" };
   try {
     const res = await fetchImpl(`${goUrl}${path}`, {
       method: "POST",
@@ -73,7 +72,7 @@ export async function queueFresh(kv, events, now = Date.now()) {
 }
 
 /**
- * Отправить очередь в go: каждое событие — отдельный POST /api/events; снимается только после ответа 2xx.
+ * Отправить очередь в go: каждое событие — отдельный POST /api/signals; снимается только после ответа 2xx.
  * `skip` — ключи, которые этот запуск уже пробовал (повторять в тот же запуск нечего). Возвращает { sent, failed, errors, tried }.
  */
 export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), now = Date.now() } = {}) {
@@ -89,7 +88,7 @@ export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), 
     if (skip.has(key)) { keep.push(e); continue; }
     tried.add(key);
     const { queued_at, ...payload } = e;
-    const r = await callGo(env, "/api/events", { event: "video_fresh", payload }, { fetchImpl, goUrl });
+    const r = await callGo(env, "/api/signals", { event: "video_fresh", payload }, { fetchImpl, goUrl });
     if (r.ok) sent++;
     else { keep.push(e); errors.push(`${e.network} ${e.id}: ${r.error}`); }
   }
@@ -98,7 +97,7 @@ export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), 
 }
 
 /** Контроль go: «через 10 минут поста в TG нет». Вызывается кроном после freshCheck. */
-export const tickEvents = (env, opts) => callGo(env, "/api/events/tick", {}, opts);
+export const tickEvents = (env, opts) => callGo(env, "/api/signals/tick", {}, opts);
 
 /** Ошибку отправки — в журнал один раз, пока текст не изменится (go ещё не выкачен: 404 каждые пять минут журнал не заполнит). */
 export async function shouldLogError(kv, error) {

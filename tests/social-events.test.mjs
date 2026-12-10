@@ -13,19 +13,20 @@ const goMock = (statuses = [200]) => {
   const fetchImpl = async (url, init) => { calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null }); const st = statuses[Math.min(i++, statuses.length - 1)]; if (st === 'throw') throw new Error('сеть недоступна'); return new Response('{}', { status: st }); };
   return { calls, fetchImpl };
 };
-const env = { EVENTS_TOKEN: 'tok-123' };
+const env = { DASHBOARD_PASSWORD: 'pw-123' };
+const BASIC = `Basic ${btoa('admin:pw-123')}`;
 const tiktokFeed = { videos: [{ id: 111, title: 'Новый скетч', create_time: Math.floor((NOW - 300_000) / 1000) }, { id: 222, title: 'Старый', create_time: Math.floor((NOW - 30 * 86400_000) / 1000) }] };
 
-test('ролик появился → ровно один POST video_fresh с телом из контракта и заголовком Bearer', async () => {
+test('ролик появился → ровно один POST video_fresh с телом из контракта и заголовком Basic (пароль службы)', async () => {
   const k = kv(), go = goMock();
   const events = videoEvents('tiktok', tiktokFeed, ['111'], NOW);
   assert.deepEqual(events, [{ network: 'tiktok', id: '111', title: 'Новый скетч', published_at: new Date(NOW - 300_000).toISOString() }]);
   await queueFresh(k, events, NOW);
   const r = await flushFresh(env, k, { fetchImpl: go.fetchImpl, now: NOW });
   assert.equal(go.calls.length, 1, 'один запрос');
-  assert.equal(go.calls[0].url, `${GO_URL}/api/events`);
+  assert.equal(go.calls[0].url, `${GO_URL}/api/signals`);
   assert.equal(go.calls[0].init.method, 'POST');
-  assert.equal(go.calls[0].init.headers.Authorization, 'Bearer tok-123');
+  assert.equal(go.calls[0].init.headers.Authorization, BASIC);
   assert.deepEqual(go.calls[0].body, { event: 'video_fresh', payload: { network: 'tiktok', id: '111', title: 'Новый скетч', published_at: new Date(NOW - 300_000).toISOString() } });
   assert.equal(r.sent, 1);
   assert.deepEqual(await k.get(PENDING_KEY), [], 'после 2xx очередь пуста');
@@ -94,24 +95,24 @@ test('событие, застрявшее в очереди дольше 48 ч�
   assert.deepEqual(await k.get(PENDING_KEY), []);
 });
 
-test('контроль: POST /api/events/tick с тем же входом; без входа — ошибка словами, а не запрос', async () => {
+test('контроль: POST /api/signals/tick с тем же входом; без входа — ошибка словами, а не запрос', async () => {
   const go = goMock();
   assert.equal((await tickEvents(env, { fetchImpl: go.fetchImpl })).ok, true);
-  assert.equal(go.calls[0].url, `${GO_URL}/api/events/tick`);
-  assert.equal(go.calls[0].init.headers.Authorization, 'Bearer tok-123');
+  assert.equal(go.calls[0].url, `${GO_URL}/api/signals/tick`);
+  assert.equal(go.calls[0].init.headers.Authorization, BASIC);
   const none = goMock();
-  const r = await callGo({}, '/api/events/tick', {}, { fetchImpl: none.fetchImpl });
+  const r = await callGo({}, '/api/signals/tick', {}, { fetchImpl: none.fetchImpl });
   assert.equal(r.ok, false);
   assert.equal(none.calls.length, 0);
   const bad = await tickEvents(env, { fetchImpl: goMock([404]).fetchImpl });
   assert.deepEqual([bad.ok, bad.error], [false, 'go ответил 404']);
 });
 
-test('вход: EVENTS_TOKEN → Bearer, иначе пароль службы → Basic; в тексте ошибок секретов нет', async () => {
-  assert.equal(eventsAuth({ EVENTS_TOKEN: 'a', DASHBOARD_PASSWORD: 'b' }), 'Bearer a');
+test('вход: пароль службы → Basic, нового секрета нет; в тексте ошибок секретов нет', async () => {
   assert.equal(eventsAuth({ DASHBOARD_PASSWORD: 'b' }), `Basic ${btoa('admin:b')}`);
+  assert.equal(eventsAuth({ EVENTS_TOKEN: 'a' }), null, 'EVENTS_TOKEN не читается');
   assert.equal(eventsAuth({}), null);
-  const r = await callGo({ EVENTS_TOKEN: 'sekret-xyz' }, '/api/events', {}, { fetchImpl: goMock(['throw']).fetchImpl });
+  const r = await callGo({ DASHBOARD_PASSWORD: 'sekret-xyz' }, '/api/signals', {}, { fetchImpl: goMock(['throw']).fetchImpl });
   assert.ok(!JSON.stringify(r).includes('sekret-xyz'));
 });
 
