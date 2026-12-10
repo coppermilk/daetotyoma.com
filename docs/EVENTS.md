@@ -18,7 +18,7 @@
 <!-- rules:start -->
 | Правило | Событие | Работает | Будит | Срочно | Срок реакции | Контроль | Потолок |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `video-fresh` | `video_fresh` | да | audience-head | да | 10 мин | через 10 мин, пока не выполнено `tg_post_published`: повтор audience-head, заметка site-lead | 12/ч, 60/сутки |
+| `video-fresh` | `video_fresh` | да | audience-head | да | 10 мин | через 10 мин, пока не выполнено `tg_post_published`: повтор audience-head, strateg, заметка site-lead | 12/ч, 60/сутки |
 | `network-sync-error` | `network_sync_error` | нет | site-lead | нет | 60 мин | нет | 2/ч, 6/сутки |
 | `urgent-task-overdue` | `urgent_task_overdue` | нет | ceo | нет | 60 мин | нет | 2/ч, 6/сутки |
 <!-- rules:end -->

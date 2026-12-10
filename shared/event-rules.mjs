@@ -34,7 +34,7 @@ export const EVENT_RULES = [
     when: { require: ["network", "id", "title", "published_at"], oneOf: { network: VIDEO_NETWORKS } },
     key: ["network", "id"], fresh: "published_at", maxAgeMin: 180,
     wake: ["audience-head"], signal: "fresh_video", urgent: true, quiet: false, slaMin: 10,
-    followup: { afterMin: 10, unless: "tg_post_published", signal: "fresh_video_late", wake: ["audience-head"], note_to: "site-lead" },
+    followup: { afterMin: 10, unless: "tg_post_published", signal: "fresh_video_late", wake: ["audience-head", "strateg"], note_to: "site-lead" },
     capHour: 12, capDay: 60,
   },
   // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)

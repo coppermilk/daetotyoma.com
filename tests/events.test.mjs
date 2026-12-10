@@ -17,12 +17,12 @@ const MIN = 60_000;
 const T0 = Date.parse('2026-12-10T14:00:00Z'); // 15:00 по Вене
 const NIGHT = Date.parse('2026-12-10T01:30:00Z'); // 02:30 по Вене — тихие часы
 const role = (id, kind = 'worker', extra = {}) => [id, { id, name: id, kind, state: 'active', mode: 'agent', reports_to: null, last_seen_at: null, ...extra }];
-const roles = new Map([role('audience-head', 'lead'), role('site-lead', 'lead')]);
+const roles = new Map([role('audience-head', 'lead'), role('site-lead', 'lead'), role('strateg', 'lead')]);
 const VIDEO = (o = {}) => ({ network: 'tiktok', id: '7400000000000000001', title: 'Кот и пылесос', published_at: new Date(T0 - 2 * MIN).toISOString(), ...o });
 
 /** Воркер понарошку: настоящая база, журнал будильника в памяти, fetch считает запуски роли. */
 async function stack(envExtra = {}) {
-  const env = { ...(await migratedEnv()), [TOKENS_VAR]: JSON.stringify({ 'audience-head': 'sk-ant-oat01-' + 'x'.repeat(24), 'site-lead': 'sk-ant-oat01-' + 'y'.repeat(24) }), WAKE_QUIET: '23-7', ...envExtra };
+  const env = { ...(await migratedEnv()), [TOKENS_VAR]: JSON.stringify({ 'audience-head': 'sk-ant-oat01-' + 'x'.repeat(24), 'site-lead': 'sk-ant-oat01-' + 'y'.repeat(24), strateg: 'sk-ant-oat01-' + 'z'.repeat(24) }), WAKE_QUIET: '23-7', ...envExtra };
   const fires = [];
   const store = memoryStore();
   const fetchFn = async (url, init) => { fires.push({ url: String(url), text: JSON.parse(init.body).text }); return new Response('{}', { status: 200 }); };
@@ -101,7 +101,7 @@ test('пауза между запусками, «роль на связи» и 
   } finally { roles.get('audience-head').last_seen_at = null; }
 });
 
-test('через 10 минут поста нет → повторный сигнал audience-head и заметка site-lead; ещё через 5 — второй раз не будит', { skip }, async () => {
+test('через 10 минут поста нет → повторный сигнал audience-head и ceo (strateg) и заметка site-lead; ещё через 5 — второй раз не будит', { skip }, async () => {
   const s = await stack();
   await s.emit('video_fresh', VIDEO());
   assert.deepEqual(await s.tick(T0 + 9 * MIN), { checked: 0, done: 0, escalated: 0 }, 'до срока контроля — тишина');
@@ -109,7 +109,8 @@ test('через 10 минут поста нет → повторный сигн
   assert.deepEqual(out, { checked: 1, done: 0, escalated: 1 });
   assert.equal(rows(s.env)[0].state, 'escalated');
   const late = s.fires.filter((f) => /прошло 10 минут/.test(f.text));
-  assert.equal(late.length, 1, 'повтор роли audience-head');
+  assert.equal(late.length, 2, 'повтор уходит audience-head и strateg, по разу');
+  assert.equal(new Set(late.map((f) => f.url)).size, 2, 'адресаты разные');
   const note = s.env.DB.raw.prepare("SELECT text, tags FROM board_notes WHERE ref LIKE 'event-video-fresh-%'").get();
   assert.match(note.tags, /для-site-lead/);
   assert.match(note.text, /Поста в Telegram/);
