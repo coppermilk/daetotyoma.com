@@ -75,7 +75,19 @@ test('Player.astro: кадр пина 9:16 той же ширины, видже�
   assert.ok(pinH, 'PIN_H объявлен');
   assert.match(player, new RegExp(`scale\\(tan\\(atan2\\(100cqh, ${pinH}px\\)\\)\\)`), 'scale = высота кадра / PIN_H');
   assert.match(player, /\.player\.pinterest \{ container-type: size;/);
-  assert.ok(!/aspect-ratio: auto|height: var\(--h\)/.test(player), 'у пина нет своего размера кадра');
+  // свой размер кадра — только у карточки Instagram (ниже тест на неё), у пина и остальных плееров его нет
+  const withoutInstagram = player.split('\n').filter((l) => !/\.player\.instagram/.test(l)).join('\n');
+  assert.ok(!/aspect-ratio: auto|height: var\(--h\)/.test(withoutInstagram), 'у пина нет своего размера кадра');
   assert.match(player, /style=\{`--w: \$\{width\}px; --ratio: \$\{ratio\}/, 'ширина и пропорция кадра — общие для всех плееров');
   assert.match(read('src/pages/content.astro'), /<Player src=\{pinEmbedUrl\(s\.id\)\}[^>]*width=\{367\}/, 'пин той же ширины 367, что соседние плееры');
+});
+
+// Карточка Instagram выше кадра 9:16 (шапка 54px + кадр 4:5 + подвал ≈150px): в кадре 9:16 у неё появлялась своя полоса прокрутки
+// (аудит №580, №603). Кадр растёт под содержимое, соседи в ряду «Скетчей» растягиваются до той же высоты.
+test('Player.astro: у Instagram высота кадра по содержимому, у соседей в ряду — растяжение', () => {
+  const player = read('src/components/Player.astro');
+  assert.match(player, /instagram: !!ig/, 'класс instagram ставится по адресу встраивания');
+  assert.match(player, /\.player\.instagram \{[^}]*container-type: inline-size;[^}]*aspect-ratio: auto;/, 'кадр Instagram без пропорции 9:16');
+  assert.match(player, /\.player\.instagram iframe \{[^}]*position: static;[^}]*height: calc\(100cqw \* 1\.25 \+ \d+px\)/, 'высота iframe — 1,25 ширины плюс шапка и подвал карточки');
+  assert.match(read('src/pages/content.astro'), /\.shorts > :global\(\.player\) \{ align-self: stretch; \}/, 'ряд выравнивается по самому высокому плееру');
 });

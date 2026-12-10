@@ -105,13 +105,14 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
     font-weight: 800;
     font-size: 20px;
     text-decoration: none;
+    min-height: 44px; /* область нажатия не меньше 40px (аудит №580) */
   }
   .address:hover,
   .address:focus-visible { color: var(--red); }
   .reps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: var(--body); }
   .reps li { display: flex; flex-direction: column; gap: 2px; }
   .reps .who { font-weight: 700; }
-  .reps a { color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }
+  .reps a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }
   .reps a:hover, .reps a:focus-visible { color: var(--red); }
   .mail { display: flex; flex-direction: column; align-items: center; gap: 24px; }
   .art { display: block; width: 100%; max-width: 760px; }
