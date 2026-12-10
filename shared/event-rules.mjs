@@ -12,19 +12,23 @@
 //   fresh        — поле нагрузки с временем самого события (ISO)
 //   wake         — id ролей, которых будит событие
 //   signal       — имя события будильника (EVENT_NAMES в shared/wake.mjs) для первого сигнала
+//   info         — шаблон строки «о чём сигнал», которую роль видит в тексте будильника: {поле} — поле нагрузки, {поле|time} — время по Вене
 //   urgent       — срочное: тихие часы его не держат (если не quiet), пауза между запусками, «роль на связи» и потолки роли в час/сутки не глушат
 //   quiet        — true: правило держит тихие часы, даже срочное
 //   slaMin       — срок реакции в минутах: то, что замеряет метрика правила
 //   followup     — null или { afterMin, unless, signal, wake, note_to }: через afterMin проверка unless (имя из DONE_CHECKS); дело не сделано —
-//                  повторный сигнал signal ролям wake и заметка роли note_to
-//   capHour, capDay — потолок срабатываний самого правила (сверх него событие записывается как capped и не будит)
+//                  повторный сигнал signal ролям wake и заметка роли note_to; текст заметки — шаблон note: те же {поля}, плюс {info}, {late} (минуты
+//                  с сигнала), {sla}, {wake}, {rule}
+//   capHour, capDay — потолок срабатываний самого правила (сверх него событие записывается как capped и не будит; первое capped за сутки —
+//                  заметка роли note_to или site-lead). Считается только первый сигнал: повторных followup не больше, чем первых, так что
+//                  худший случай — 2 × capHour в час на роль при потолке платформы 30 (POLICY.platformRoleHour)
 
 import { NETWORKS } from "./networks.mjs";
 
 /** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
 export const DONE_CHECKS = ["tg_post_published"];
 /** Сигналы будильника, которые умеют слать правила (тексты — EVENT_NAMES в shared/wake.mjs). */
-export const SIGNALS = ["fresh_video", "fresh_video_late"];
+export const SIGNALS = ["fresh_video", "fresh_video_late", "network_sync_error", "urgent_task_overdue"];
 
 const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map((n) => n.id);
 
@@ -34,25 +38,36 @@ export const EVENT_RULES = [
     when: { require: ["network", "id", "title", "published_at"], oneOf: { network: VIDEO_NETWORKS } },
     key: ["network", "id"], fresh: "published_at", maxAgeMin: 180,
     wake: ["audience-head"], signal: "fresh_video", urgent: true, quiet: false, slaMin: 10,
-    followup: { afterMin: 10, unless: "tg_post_published", signal: "fresh_video_late", wake: ["audience-head", "strateg"], note_to: "site-lead" },
-    capHour: 12, capDay: 60,
+    info: "ролик «{title}» ({network}, вышел {published_at|time})",
+    followup: {
+      afterMin: 10, unless: "tg_post_published", signal: "fresh_video_late", wake: ["audience-head", "strateg"], note_to: "site-lead",
+      note: "Поста в Telegram по свежему {info} нет через {late} мин после сигнала (срок реакции — {sla} мин). Роль {wake} разбужена повторно.\n"
+        + "Правило {rule} (docs/EVENTS.md). Нужно решение: почему пост не собран или не согласован (post_drafts, tg_posts), или сигнал не дошёл (журнал будильника).",
+    },
+    capHour: 6, capDay: 60,
   },
   // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)
   {
     id: "network-sync-error", event: "network_sync_error", implemented: false,
     when: { require: ["network"], oneOf: { network: VIDEO_NETWORKS } },
     key: ["network"], fresh: null, maxAgeMin: null,
-    wake: ["site-lead"], signal: "fresh_video", urgent: false, quiet: true, slaMin: 60,
-    followup: null, capHour: 2, capDay: 6,
+    wake: ["site-lead"], signal: "network_sync_error", urgent: false, quiet: true, slaMin: 60,
+    info: "сеть {network}", followup: null, capHour: 2, capDay: 6,
   },
   {
     id: "urgent-task-overdue", event: "urgent_task_overdue", implemented: false,
     when: { require: ["no"] },
     key: ["no"], fresh: null, maxAgeMin: null,
-    wake: ["ceo"], signal: "fresh_video", urgent: false, quiet: true, slaMin: 60,
-    followup: null, capHour: 2, capDay: 6,
+    wake: ["ceo"], signal: "urgent_task_overdue", urgent: false, quiet: true, slaMin: 60,
+    info: "задача №{no}", followup: null, capHour: 2, capDay: 6,
   },
 ];
+
+const NOTE_VARS = ["info", "late", "sla", "wake", "rule"];
+/** Шаблон — непустая строка, в которой каждый {имя} или {имя|time} — поле нагрузки или служебное имя. */
+const template = (t, fields = [], extra = [], max = 300) => typeof t === "string" && t.trim() !== "" && t.length <= max
+  && [...t.matchAll(/\{([a-z_]+)(\|time)?\}/g)].every((m) => fields.includes(m[1]) || (!m[2] && extra.includes(m[1])))
+  && !/\{(?![a-z_]+(\|time)?\})/.test(t);
 
 const ID = /^[a-z][a-z0-9-]{1,39}$/, FIELD = /^[a-z_]{1,30}$/;
 
@@ -78,6 +93,7 @@ export function validateRules(rules = EVENT_RULES) {
     if (r.fresh !== null && !(FIELD.test(r.fresh ?? "") && (r.when?.require || []).includes(r.fresh))) bad(r, "fresh — поле из when.require или null");
     if (r.maxAgeMin !== null && !(int(r.maxAgeMin, 1, 10_080) && r.fresh)) bad(r, "maxAgeMin — минуты (1–10080) и только вместе с fresh, или null");
     if (!roleIds(r.wake)) bad(r, "wake — от одного до пяти id ролей");
+    if (!template(r.info, r.when?.require)) bad(r, "info — шаблон со строкой до 300 знаков, поля {…} из when.require");
     if (!SIGNALS.includes(r.signal)) bad(r, `signal — один из ${SIGNALS.join(", ")}`);
     if (typeof r.urgent !== "boolean" || typeof r.quiet !== "boolean") bad(r, "urgent и quiet — true или false");
     if (!int(r.slaMin, 1, 1440)) bad(r, "slaMin — минуты, 1–1440");
@@ -88,6 +104,7 @@ export function validateRules(rules = EVENT_RULES) {
       else if (f.afterMin > r.slaMin) bad(r, "followup.afterMin не больше slaMin: контроль должен успеть до конца срока реакции");
       if (!DONE_CHECKS.includes(f?.unless)) bad(r, `followup.unless — одна из проверок ${DONE_CHECKS.join(", ")}`);
       if (!SIGNALS.includes(f?.signal)) bad(r, `followup.signal — один из ${SIGNALS.join(", ")}`);
+      if (!template(f?.note, r.when?.require, NOTE_VARS, 1000)) bad(r, `followup.note — шаблон до 1000 знаков, поля {…} из when.require или ${NOTE_VARS.join(", ")}`);
       if (!roleIds(f?.wake)) bad(r, "followup.wake — от одного до пяти id ролей");
       if (!/^[a-z][a-z0-9_-]{1,31}$/.test(f?.note_to ?? "")) bad(r, "followup.note_to — id роли");
     }
@@ -112,4 +129,15 @@ export function whyNotMatch(rule, payload) {
   for (const [f, list] of Object.entries(rule.when.oneOf || {})) if (!list.includes(payload[f])) return `поле ${f}: допустимо ${list.join(", ")}`;
   if (rule.fresh && !Number.isFinite(Date.parse(payload[rule.fresh]))) return `поле ${rule.fresh}: нужно время в формате ISO`;
   return null;
+}
+
+const viennaTime = (iso) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(Date.parse(iso) || 0);
+
+/** Подставить в шаблон поля нагрузки (vars — значения служебных имён) и время; значения приходят уже очищенными (clean). */
+export function render(tpl, payload, clean, vars = {}) {
+  return tpl.replace(/\{([a-z_]+)(\|time)?\}/g, (_, name, time) => {
+    if (name in vars) return String(vars[name]);
+    const v = clean(payload[name]);
+    return time ? viennaTime(payload[name]) : v;
+  });
 }
