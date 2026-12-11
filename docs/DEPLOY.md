@@ -56,7 +56,7 @@
 
 ## Воркер `daetotyoma-social` (фиды сетей)
 
-- Custom domain `social.daetotyoma.com`; binding KV `SOCIAL` → `daetotyoma-social` (токены, фиды, история — **не трогать**).
+- Custom domain `social.daetotyoma.com` (`routes` в `wrangler.toml`), `workers.dev` выключен; binding KV `SOCIAL` → `daetotyoma-social` (токены, фиды, история — **не трогать**).
 - Кроны `0 3 * * *` (ночь одним запуском), `*/5 15-20 * * 1,4`, `0 * * * *`. Аккаунт на платном плане Workers: до 1000 кронов на аккаунт, сейчас их
   четыре (go 1 + social 3).
 - Переменные из `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`,
@@ -70,6 +70,33 @@
   включить Google Picker API и Google Drive API → «Credentials» → «Create credentials» → «API key», ограничения — HTTP referrer
   `https://daetotyoma.com/*` и API Google Picker; в том же клиенте OAuth — источник JavaScript `https://daetotyoma.com`; ключ —
   `npx wrangler secret put GOOGLE_PICKER_KEY` в `workers/social`. Откат: убрать блок `[[r2_buckets]]` и передеплоить; очередь в KV не мешает.
+
+## Границы доверия: привязки, ключ сборки, переключатели
+
+Порядок включения (`docs/ARCHITECTURE.md`, фаза 1). Каждый шаг отдельно, после каждого — «Проверка после деплоя»; пока шаг не сделан,
+работает прежний путь по адресу с паролем.
+
+1. **Точки входа** `Internal` у обоих воркеров — в коде (`workers/go/src/internal.mjs`, `workers/social/src/main.mjs`), выезжают
+   обычным деплоем. Без них привязку объявить нельзя: Cloudflare не свяжет сервис с точкой входа, которой у него ещё нет.
+2. **Привязки воркеров друг к другу** — блоки `[[services]]` в их `wrangler.toml` (`GO_API` у social, `SOCIAL_API` у go, `entrypoint =
+   "Internal"`); деплой — слиянием в `main`.
+3. **Привязки сайта** `GO_API` и `SOCIAL_API` — в настройках проекта Pages (Settings → Bindings → Service binding) или файлом настроек
+   Pages, скачанным командой `wrangler pages download config`: написанный руками файл стёр бы переменные, которых в нём нет.
+   Каким путём сайт ходит сейчас, показывает поле `transport` команды `versions` (`go`, `social`: `binding` или `http`) и строка
+   в «Состояние» → «Для разработчика».
+4. **Ключ сборки** `BUILD_KEY` — одно и то же значение секретом у go, social и проекта Pages (у Pages его читают и сборка, и функция
+   фида постов). Длинная случайная строка; в чат и файлы не копировать.
+5. **Закрыть пароль снаружи** — переменная `API_PASSWORD=off` у go и у social, когда шаги 2–4 подтверждены: в логах воркеров нет
+   входов по паролю. Вход в сети с этого шага — только кнопкой в «Подключениях» (адрес входа в админке), `/login/<сеть>` у
+   воркера перенаправляет туда же.
+6. **Убрать пароль из воркеров** — удалить секрет `DASHBOARD_PASSWORD` у go и у social, когда у владельческих подключений OAuth
+   в базе не осталось отпечатков прежнего вида (`SELECT COUNT(*) FROM oauth_grants WHERE revoked_at IS NULL AND pw NOT LIKE 'p2:%'`
+   — ноль). С этого шага пароль живёт в одном месте — у проекта Pages, и его смена — одно действие.
+7. **Ключ подписи сайта** `ADMIN_SESSION_KEY` у проекта Pages (`openssl rand -hex 32`), если ещё не задан: с ним ключ
+   подтверждений MCP не зависит от пароля.
+
+Откат любого шага: `WORKER_TRANSPORT=http` у проекта Pages возвращает сайт на адрес с паролем без деплоя кода; убрать `API_PASSWORD` —
+воркер снова принимает пароль; убрать `BUILD_KEY` — сборка берёт пароль, как раньше.
 
 ## DNS (всё с включённым Proxy)
 

@@ -3,7 +3,7 @@
 // (functions/_lib/commands.mjs), правило состояний — shared/connections.mjs. Задачу Тёме ставит крон воркера go, не эта страница.
 import { esc, plain, when, page } from "./html.mjs";
 import { href } from "./nav.mjs";
-import { SOCIAL_URL } from "../../shared/site.mjs";
+import { loginUrl } from "../../shared/connections.mjs";
 import { driveHtml, driveLogin, driveNeed, driveWhy } from "./publish.mjs";
 import { NETWORK, PUBLISH_IDS, networkName, capabilities } from "../../shared/networks.mjs";
 import { pageHead, jsonLink, st, alertBox, block, mergedBody, staleNote } from "./components.mjs";
@@ -33,7 +33,7 @@ const publishLogin = (id, conn) =>
     youtube: withParam(conn.youtube?.login_url, "upload=1"),
     instagram: conn.instagram?.login_url || "",
     facebook: conn.instagram?.login_url || "",
-    threads: `${SOCIAL_URL}/login/threads`,
+    threads: loginUrl("threads"),
     pinterest: withParam(conn.pinterest?.login_url, "publish=1"),
   })[id] || "";
 

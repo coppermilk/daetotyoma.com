@@ -5,6 +5,7 @@
 // (у Pinterest ссылки временные); обложки роликов TikTok — в public/images/tiktok/<id>.webp, для VideoObject. Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
 // Адрес воркера — SOCIAL_URL из shared/site.mjs (data/links.json); фиды открытые, ключей не нужно. Что с данными делают страницы —
 // src/lib/feeds.ts и docs/FEEDS.md.
+import { buildAuth } from "./build-auth.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SOCIAL_URL } from "../shared/site.mjs";
@@ -228,12 +229,12 @@ async function savePinImages(feed) {
 
 // ---------- инсайты аккаунта Instagram: закрытый адрес воркера под паролем админки (его же сборка использует для постов и ссылок) ----------
 async function igAccount() {
-  if (!process.env.DASHBOARD_PASSWORD) {
-    log("instagram: без DASHBOARD_PASSWORD инсайты аккаунта не читаются");
+  const auth = buildAuth();
+  if (!auth) {
+    log("instagram: без ключа сборки (BUILD_KEY) или DASHBOARD_PASSWORD инсайты аккаунта не читаются");
     return null;
   }
   try {
-    const auth = `Basic ${Buffer.from(`admin:${process.env.DASHBOARD_PASSWORD}`).toString("base64")}`;
     const res = await fetch(`${BASE}/instagram/account.json`, {
       headers: { Authorization: auth },
       signal: AbortSignal.timeout(20000),

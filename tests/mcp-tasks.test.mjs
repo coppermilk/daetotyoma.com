@@ -185,7 +185,7 @@ test("воркер go: разрешено только из списка; ста
   );
 });
 
-test("воркер go: вызов идёт со своим паролем — go через свой обработчик, social по сети; обрыв — status 0", async () => {
+test("worker go: a task call reaches go through its own internal entry without a password; social over the binding, or over HTTP with the password", async () => {
   let got;
   const r = await runCall(
     { DASHBOARD_PASSWORD: "pw" },
@@ -198,18 +198,50 @@ test("воркер go: вызов идёт со своим паролем — go
     },
   );
   assert.deepEqual([r.ok, r.status, r.data.videos], [true, 200, 3]);
-  assert.equal(got.headers.get("authorization"), `Basic ${Buffer.from("admin:pw").toString("base64")}`);
+  assert.equal(got.headers.get("authorization"), null, "the internal entry needs no password");
   assert.match(got.url, /\/api\/sync$/);
-  const s = await runCall(
-    { DASHBOARD_PASSWORD: "pw" },
-    checkCall({ worker: "social", method: "POST", path: "/refresh", body: "platform=all" }),
+
+  // social without a binding: public address, password in the header; a dropped connection is status 0
+  const refresh = checkCall({ worker: "social", method: "POST", path: "/refresh", body: "platform=all" });
+  let sent;
+  const http = await runCall({ DASHBOARD_PASSWORD: "pw" }, refresh, {
+    fetchFn: async (url, init) => {
+      sent = { url, init };
+      return new Response('{"ok":true}');
+    },
+  });
+  assert.equal(http.ok, true);
+  assert.equal(sent.init.headers.Authorization, `Basic ${Buffer.from("admin:pw").toString("base64")}`);
+  assert.match(sent.url, /\/refresh$/);
+  const s = await runCall({ DASHBOARD_PASSWORD: "pw" }, refresh, {
+    fetchFn: async () => {
+      throw new Error("reset");
+    },
+  });
+  assert.deepEqual([s.ok, s.status, s.error], [false, 0, "reset"]);
+
+  // social with a binding: the binding is called, nothing goes to the network and no password is attached
+  let bound;
+  const viaBinding = await runCall(
+    {
+      DASHBOARD_PASSWORD: "pw",
+      SOCIAL_API: {
+        fetch: async (url, init) => {
+          bound = { url, init };
+          return new Response('{"ok":true}');
+        },
+      },
+    },
+    refresh,
     {
       fetchFn: async () => {
-        throw new Error("reset");
+        throw new Error("the network must not be used when the binding exists");
       },
     },
   );
-  assert.deepEqual([s.ok, s.status, s.error], [false, 0, "reset"]);
+  assert.equal(viaBinding.ok, true);
+  assert.equal(bound.init.headers.Authorization, undefined);
+  assert.equal(bound.init.body, "platform=all");
 });
 
 test("воркер go: задача видна только тому, кто завёл; итог — сырой ответ; отмена; уборка через 3 дня; без привязки — 503", async () => {

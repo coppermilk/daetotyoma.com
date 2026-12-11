@@ -6,6 +6,8 @@
 // (functions/_lib/oauth.mjs); за токеном — владелец (все команды, включая scope admin) или роль (её права). Кто за токеном —
 // POST /api/oauth/whois воркера go (workers/go/src/oauth.mjs).
 
+import { epochHeaders } from "../../shared/oauth.mjs";
+
 /** Владелец — Тёма под паролем админки: роль без токена, может всё. */
 export const OWNER = { id: "admin", name: "админ", kind: "owner", state: "active", right: "write" };
 /** Право роли на входе по токену или OAuth: пауза запирает запись. Его же показывает «Команды» → «Матрица прав» (access.mjs). */
@@ -63,7 +65,7 @@ export async function resolveRole(env, callGo, header, { resource = null } = {})
   if (isOAuthToken(token)) {
     const r = await callGo("/api/oauth/whois", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(await epochHeaders(env?.DASHBOARD_PASSWORD)) },
       body: JSON.stringify({ token, resource }),
     });
     if (r?.status === 401 && r.data?.error) return { expired: true, right: null, reason: r.data.error };

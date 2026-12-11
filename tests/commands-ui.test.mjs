@@ -58,6 +58,7 @@ test("паритет: 10 команд без страницы выполняют
     "post_text",
     "telegram",
     "tg_comments",
+    "tg_drafts",
     "tgedit_edit",
     "youtube_analytics",
   ]);

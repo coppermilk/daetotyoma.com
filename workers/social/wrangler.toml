@@ -1,7 +1,12 @@
 # Воркер social.daetotyoma.com: TikTok + Instagram + Pinterest для сайта (см. README.md рядом).
 name = "daetotyoma-social"
-main = "src/index.mjs"
+main = "src/main.mjs"   # вход: обработчики из index.mjs и внутренний вход Internal для привязок (service bindings)
 compatibility_date = "2025-09-01"
+# Адреса *.workers.dev выключены: воркер отвечает только на своём домене. Обе строки обязаны стоять ДО первой таблицы
+# ([build] и ниже): с 23.11 по 11.12.2026 они стояли внутри [version_metadata], и wrangler их не видел — как у воркера go
+# до 25.11.2026 (tests/wrangler-toplevel.test.mjs, tests/trust.test.mjs).
+workers_dev = false
+routes = [{ pattern = "social.daetotyoma.com", custom_domain = true }]
 
 # Перед деплоем — коммит и время сборки в src/build-info.mjs для /version.json («Версии» в админке сайта); вне CI остаются null
 [build]
@@ -9,9 +14,6 @@ command = "node ../../scripts/build-info.mjs src/build-info.mjs"
 
 [version_metadata]
 binding = "CF_VERSION_METADATA"
-workers_dev = false
-
-routes = [{ pattern = "social.daetotyoma.com", custom_domain = true }]
 
 [triggers]
 # 0 3 — ночь одним запуском: все сети, субтитры YouTube и пересборка сайта (решение Тёмы 28.11.2026: платный план Workers —
@@ -37,6 +39,13 @@ INSTAGRAM_USER_ID = "17841468782519207"
 [[kv_namespaces]]
 binding = "SOCIAL"
 id = "2aacd97f6b8741228cab762e58f89be9"
+
+# Воркер go — по привязке сервиса, без адреса в интернете и без пароля (docs/ARCHITECTURE.md, фаза 1): события роликов уходят
+# в его внутренний вход Internal (workers/go/src/internal.mjs). Откат — убрать блок: вызов вернётся на адрес с паролем.
+[[services]]
+binding = "GO_API"
+service = "daetotyoma-go"
+entrypoint = "Internal"
 
 # Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).
 

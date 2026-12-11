@@ -14,7 +14,7 @@ import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, empty, st, tabs, staleNote } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shared/slots.mjs";
-import { SOCIAL_URL } from "../../shared/site.mjs";
+import { loginUrl } from "../../shared/connections.mjs";
 import { isHidden } from "./acks.mjs";
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
@@ -470,7 +470,7 @@ const slotDays = (slots) =>
  */
 /** Вход Google с правом Диска: адрес из «Подключений», а если их нет (источник не ответил) — прямой адрес входа воркера social. */
 export const driveLogin = (conn = {}) => {
-  const base = conn.youtube?.login_url || `${SOCIAL_URL}/login/youtube`;
+  const base = conn.youtube?.login_url || loginUrl("youtube");
   return `${base}${base.includes("?") ? "&" : "?"}drive=1`;
 };
 /** Нужен ли вход с правом Диска: права нет или последняя проверка упёрлась в него. Одно определение — для строки сети и для блока. */
