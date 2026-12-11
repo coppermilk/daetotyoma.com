@@ -2,15 +2,16 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Phrase from '../components/Phrase.astro';
-import { email } from '../lib/data';
-import { phrases } from '../i18n';
-const t = phrases('impressum');
+import { email, emailIn } from '../lib/data';
+import { phrases, localeOf } from '../i18n';
+const locale = localeOf(Astro.currentLocale);
+const t = phrases('impressum', locale);
 ---
 <BaseLayout title={t.title} description={t.description}>
   <article class="legal" lang="de">
     <h1>{t.h1}</h1>
     <p><Phrase text={t.owner}><span slot="name" class="name">Artem Herych</span></Phrase></p>
-    <p><Phrase text={t.email}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment></Phrase></p>
+    <p><Phrase text={t.email}><Fragment slot="email"><EmailOff><a href={emailIn(locale)}>{email.display}</a></EmailOff></Fragment></Phrase></p>
     <p>{t.business}</p>
     <p><Phrase text={t.disclosure}><span slot="name" class="name">Artem Herych</span></Phrase></p>
   </article>

@@ -14,6 +14,7 @@ import { serviceNode } from '../lib/seo';
 import { phrases, fill } from '../i18n';
 import { SITE_URL } from '../../shared/site.mjs';
 import { START, localePath } from '../../shared/routes.mjs';
+import { DEFAULT_LOCALE } from '../../shared/i18n.mjs';
 
 /**
  * Стартовая страница сайта на другом языке (/en/, /de/) — полная страница для зарубежных брендов (план «как ИИ найдёт Тёму», п. 3):
@@ -47,9 +48,13 @@ const LB = OFFER_LABELS[locale];
 const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k) => { const v = offer[k]; return [LB[k], k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)]; }) : [];
 const path = localePath(START, locale);
 const real = (s?: string) => !!s && !s.trim().startsWith('[');
-const jsonLd = [serviceNode(site, { path, name: t.service, description, formats: data.formats }), { '@type': 'WebPage', '@id': new URL(`${path}#page`, site).href, url: new URL(path, site).href, inLanguage: locale, name: title, about: { '@id': new URL('#person', site).href } }];
+// What this page borrows from the Russian site stays in Russian until the catalogs `meta` and `chrome` exist in its
+// language (the texts of a new language are Tyoma's to approve): the words about the site for machines (BORROWED goes to
+// the layout as `identity` and to the Service node) and the fallback link inside the players.
+const BORROWED = DEFAULT_LOCALE;
+const jsonLd = [serviceNode(site, { path, name: t.service, description, formats: data.formats }, BORROWED), { '@type': 'WebPage', '@id': new URL(`${path}#page`, site).href, url: new URL(path, site).href, inLanguage: locale, name: title, about: { '@id': new URL('#person', site).href } }];
 ---
-<BaseLayout title={words.name} fullTitle={title} description={description} lang={locale} chrome={false} jsonLd={jsonLd}>
+<BaseLayout title={words.name} fullTitle={title} description={description} lang={locale} identity={BORROWED} chrome={false} jsonLd={jsonLd}>
   <div class="frame">
     <nav class="back" aria-label={words.aria.site}>
       <a href="/">← daetotyoma.com</a>
@@ -109,12 +114,12 @@ const jsonLd = [serviceNode(site, { path, name: t.service, description, formats:
           <p>{viennaText}</p>
         </section>
         <section class="reels" aria-label={t.vienna.showreel}>
-          <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title={t.vienna.showreel} ratio="16/9" width={760} />
+          <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title={t.vienna.showreel} ratio="16/9" width={760} lang={BORROWED} />
         </section>
         <section class="reels clips" aria-label={t.vienna.videos}>
           {clips.map(([file, title]) => (
             <figure>
-              <VideoFile src={`/video/${file}.mp4`} poster={`/video/${file}.jpg`} title={title} ratio="16/9" width={380} start={7} />
+              <VideoFile src={`/video/${file}.mp4`} poster={`/video/${file}.jpg`} title={title} ratio="16/9" width={380} start={7} lang={BORROWED} />
               <figcaption>{title}</figcaption>
             </figure>
           ))}

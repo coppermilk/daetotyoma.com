@@ -1,0 +1,6 @@
+---
+import Page from '../impressum.astro';
+import { pathsOf } from '../../lib/routes';
+export const getStaticPaths = () => pathsOf('impressum');
+---
+<Page />

@@ -1,0 +1,8 @@
+---
+import Page from '../[donate].astro';
+import { pathsOf } from '../../lib/routes';
+import { DONATE_URL } from '../../../shared/site.mjs';
+// As in Russian, the page exists only while data/links.json holds the Revolut link
+export const getStaticPaths = () => pathsOf('donate').filter(() => !!DONATE_URL);
+---
+<Page />

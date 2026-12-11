@@ -26,3 +26,14 @@ export const tabsFor = (pathname: string): readonly { href: string; label: strin
   const item = MENU.find((i) => inSection(pathname, i));
   return (item && (TABS as Record<string, readonly { href: string; label: string }[]>)[item.href]) || null;
 };
+
+/**
+ * The name of a page in the menu or among the tabs, in the language of the page: the catalog `chrome` holds the names
+ * by the address without slashes ("/content/" → content). A page without a name stops the build.
+ */
+export const labelOf = (names: Record<string, string>, href: string): string => {
+  const key = href.replace(/\//g, "");
+  const label = names[key];
+  if (!label) throw new Error(`nav: the page ${href} has no name in the catalog "chrome" (key "${key}")`);
+  return label;
+};

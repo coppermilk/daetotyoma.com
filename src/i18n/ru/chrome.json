@@ -3,9 +3,25 @@
   "header": {
     "menu": "Меню",
     "sections": "Разделы сайта",
-    "language": "Язык страницы: русский, English, Deutsch"
+    "language": "Язык страницы: русский, English, Deutsch",
+    "items": {
+      "content": "Скетчи",
+      "collabs": "Брендам",
+      "acting": "Актёр",
+      "about": "Обо мне",
+      "contact": "Контакты"
+    }
   },
-  "tabs": "Страницы раздела",
+  "tabs": {
+    "label": "Страницы раздела",
+    "items": {
+      "acting": "Актёрство",
+      "premieres": "Премьеры",
+      "events": "Ивенты",
+      "about": "Обо мне",
+      "backstage": "За кадром"
+    }
+  },
   "footer": {
     "thanks": "спасибо, что заглянули - заходите ещё ~тёма",
     "telegram": "Telegram-канал «{name}»",

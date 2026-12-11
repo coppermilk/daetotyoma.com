@@ -12,6 +12,7 @@ import subtitlesJson from "../../data/subtitles/index.json";
 import { phrases } from "../i18n";
 import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
 import { CasesData, MailData } from "../../shared/localized.mjs";
+import { linksIn } from "./routes";
 
 /** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
 export interface Video {
@@ -115,12 +116,14 @@ export interface Contact {
 }
 export const agent: Contact = links.agent;
 export const manager: Contact = links.manager;
+/** The name of a representative on a page in a language: as it is written in Russian, in Latin letters elsewhere. */
+export const nameIn = (c: Contact, lang: Locale) => (lang === DEFAULT_LOCALE ? c.name : c.name_latin || c.name);
 
 /** Ссылка на почту представителя: пока вместо адреса плейсхолдер — ведёт на «Контакты», как в эталоне. */
 /** Адрес формы брифа: все кнопки «Написать мне» ведут сюда (письмо — второй ссылкой). */
 export const BRIEF_HREF = "/contact/#brief";
-export const mailHref = (addr: string, kind: MailKind = "collab") =>
-  isPlaceholder(addr) ? "/contact/" : mailto(addr, kind);
+export const mailHref = (addr: string, kind: MailKind = "collab", lang: Locale = DEFAULT_LOCALE) =>
+  isPlaceholder(addr) ? linksIn(lang)("/contact/") : mailto(addr, kind, lang);
 
 /**
  * Cloudflare Web Analytics (без куки): токен из data/links.json → analytics.cloudflare_web_analytics_token.

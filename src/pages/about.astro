@@ -1,5 +1,5 @@
 ---
-import { phrases } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
@@ -15,7 +15,7 @@ import { BRIEF_HREF } from '../lib/data';
 // «За кадром» — вкладка этого раздела (SectionTabs), на странице — полоса кадров со съёмок и кнопка туда. Аватар — тот же круг, что был на главной.
 const portrait = resolveAsset('assets/photos/portrait-round.webp');
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
-const t = phrases('about');
+const t = phrases('about', localeOf(Astro.currentLocale));
 ---
 <BaseLayout
   title={t.title}

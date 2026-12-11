@@ -1,0 +1,6 @@
+---
+import Page from '../premieres.astro';
+import { pathsOf } from '../../lib/routes';
+export const getStaticPaths = () => pathsOf('premieres');
+---
+<Page />

@@ -1,7 +1,8 @@
 ---
 import Button from './Button.astro';
 import EmailOff from './EmailOff.astro';
-import { email } from '../lib/data';
+import { email, emailIn } from '../lib/data';
+import { localeOf } from '../../shared/i18n.mjs';
 import { phrases, fill } from '../i18n';
 /** Призыв в конце страницы: заголовок, строка под ним (красная 16/800 или обычная 18) и кнопка. */
 interface Props {
@@ -15,12 +16,13 @@ interface Props {
   mail?: boolean;
 }
 const { title, href, label, size = 'lg', lead = 'accent', external = false, mail = false } = Astro.props;
+const locale = localeOf(Astro.currentLocale);
 ---
 <section class:list={['cta', size]}>
   <h2>{title}</h2>
   <p class:list={['lead', lead]}><slot /></p>
   <Button href={href} external={external}>{label}</Button>
-  {mail && email.filled && <p class="alt"><EmailOff><a href={email.href}>{fill(phrases('chrome').cta.mail, { email: email.display })}</a></EmailOff></p>}
+  {mail && email.filled && <p class="alt"><EmailOff><a href={emailIn(locale)}>{fill(phrases('chrome', locale).cta.mail, { email: email.display })}</a></EmailOff></p>}
 </section>
 
 <style>

@@ -1,5 +1,15 @@
 // Pages by language for this build: the route registry (shared/routes.mjs) answered from the phrase catalogs in the bundle.
-import { START, alternatesOf, localePath, routeAt, siteLocales, sitePaths, switcherOf } from "../../shared/routes.mjs";
+import {
+  START,
+  alternatesOf,
+  hrefIn,
+  localePath,
+  routeAt,
+  siteLocales,
+  sitePaths,
+  splitLocale,
+  switcherOf,
+} from "../../shared/routes.mjs";
 import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
 import { hasPhrases, type Area } from "../i18n";
 
@@ -10,6 +20,15 @@ export const alternates = (pathname: string) => alternatesOf(routeAt(pathname, h
 
 /** The RU · EN · DE switcher of the page at an address: the same page in each language, or that language's start page. */
 export const switcher = (pathname: string, locale: Locale) => switcherOf(routeAt(pathname, has)?.route, locale, has);
+
+/**
+ * Links between pages for a page in a language: `const to = linksIn(locale)`, then `href={to('/contact/#brief')}` — the
+ * same page in the language of this one where it exists, the Russian page otherwise.
+ */
+export const linksIn = (locale: Locale) => (href: string) => hrefIn(href, locale, has);
+
+/** The address of the page without its language — what the menu, the tabs and the sections of the site are written in. */
+export const pageAt = (pathname: string) => splitLocale(pathname).path;
 
 /** Start pages of the site by language: { ru: "/", en: "/en/", de: "/de/" }. */
 export const LANGUAGE_PAGES: Partial<Record<Locale, string>> = Object.fromEntries(

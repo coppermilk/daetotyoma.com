@@ -46,6 +46,23 @@ export function inLocale(field, locale, fallback = []) {
   return field[own];
 }
 
+/**
+ * A text of the data written in the default language only — a plain string, not { ru, en, de }. A page in another
+ * language has nothing to show in its place: the build stops and names the field, it does not put Russian on the page.
+ * An empty text passes — there is nothing to show in any language.
+ * @param {string} value
+ * @param {unknown} locale  the language of the page
+ * @param {string} where    the field, for the error: "data/links.json → donate.intro"
+ */
+export function untranslated(value, locale, where) {
+  const own = localeOf(locale);
+  if (value && own !== DEFAULT_LOCALE)
+    throw new Error(
+      `${where}: the text exists in "${DEFAULT_LOCALE}" only; a page in "${own}" needs it by language — { "${DEFAULT_LOCALE}": …, "${own}": … }`,
+    );
+  return value;
+}
+
 const text = z.string();
 /** A hint for the person who fills the file in; not data. */
 const help = z.string().optional();

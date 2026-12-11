@@ -40,8 +40,8 @@ const {
 // Dynamic import on purpose: a static one lengthens this component's import list, and Astro orders the stylesheets in <head> by
 // import position — at every place such an import was tried, PhotoSlot.css and Zoom.css changed places with their neighbours on
 // «Обо мне», «Актёрство» and other pages (phase 3, M2: the built HTML stays the same). `fill` is a prop here, hence the other name.
-const { phrases, fill: fillPhrase } = await import('../i18n');
-const t = phrases('chrome').photo;
+const { phrases, fill: fillPhrase, localeOf } = await import('../i18n');
+const t = phrases('chrome', localeOf(Astro.currentLocale)).photo;
 const photoStyle = [ratio && `aspect-ratio: ${ratio}`, position && `object-position: ${position}`].filter(Boolean).join('; ') || undefined;
 const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
 // Запасная картинка (атрибут src) не шире 1200px: иначе Astro кладёт в dist webp в полный размер оригинала (до 1 МБ)

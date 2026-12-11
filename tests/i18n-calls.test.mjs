@@ -34,10 +34,12 @@ const catalog = (area) => {
 const at = (where) => where.slice(1).reduce((node, key) => (node == null ? node : node[key]), catalog(where[0]));
 const keysAfterDot = (s) => s.split(".").filter(Boolean);
 
-// `phrases('area')` or `phrases('area', locale)`: the language is a parameter, the keys are the same in every language
-const FROM_CATALOG = /phrases\(\s*['"](\w+)['"]\s*(?:,\s*[\w.]+\s*)?\)((?:\.\w+)*)/.source;
+// `phrases('area')`, `phrases('area', locale)` or `phrases('area', localeOf(Astro.currentLocale))`: the language is a
+// parameter, the keys are the same in every language
+const LOCALE_ARG = String.raw`(?:,\s*[\w.]+(?:\([\w.]*\))?\s*)?`;
+const FROM_CATALOG = String.raw`phrases\(\s*['"](\w+)['"]\s*${LOCALE_ARG}\)((?:\.\w+)*)`;
 const CALL = new RegExp(
-  String.raw`\b(?:fill|fillPhrase)\(\s*((?:phrases\(\s*['"]\w+['"]\s*(?:,\s*[\w.]+\s*)?\)|\w+)(?:\.\w+)*)\s*,\s*\{`,
+  String.raw`\b(?:fill|fillPhrase)\(\s*((?:phrases\(\s*['"]\w+['"]\s*${LOCALE_ARG}\)|\w+)(?:\.\w+)*)\s*,\s*\{`,
   "g",
 );
 const ANY_CALL = /\b(?:fill|fillPhrase)\(\s*([^,\n]+),/g;
