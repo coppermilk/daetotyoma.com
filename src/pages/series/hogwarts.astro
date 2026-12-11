@@ -8,43 +8,46 @@ import Button from '../../components/Button.astro';
 import Arrow from '../../components/Arrow.astro';
 import { playlistSizes, BRIEF_HREF } from '../../lib/data';
 import { PLATFORM_NAMES } from '../../lib/shorts';
-import { seriesEpisodes, episodeName, episodeTag, SERIES_TITLE } from '../../lib/landing';
+import { seriesEpisodes, episodeName, episodeTag, SERIES_TITLE, SERIES_PLAYLIST } from '../../lib/landing';
 import { videoNode, itemListNode, thumbOf } from '../../lib/seo';
 import { formatDate } from '../../lib/format';
 import { SITE_URL } from '../../../shared/site.mjs';
+import { phrases, fill } from '../../i18n';
 
 // Страница серии «Если бы я учился в Хогвартсе» (план «как ИИ найдёт Тёму», п. 3): название у выпусков одно, поэтому отдельная страница
 // на выпуск пустая — вместо этого одна страница серии: три самых популярных выпуска плеерами, все выпуски списком (дата и тема —
 // первый «негенеральный» хештег) и разметка VideoObject на каждый. Число выпусков — размер плейлиста (data/videos.json), цифр
 // просмотров на странице нет. Текст ролика на страницы не выводится (docs/SUBTITLES.md).
+const t = phrases('seriesHogwarts');
+// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const site = Astro.site ?? new URL(SITE_URL);
 const episodes = await seriesEpisodes();
-const size = playlistSizes[SERIES_TITLE];
+const size = playlistSizes[SERIES_PLAYLIST];
 const top = episodes.slice(0, 3);
 const rest = [...episodes].sort((a, b) => Date.parse(b.published ?? '') - Date.parse(a.published ?? ''));
-const nodes = episodes.map((s) => videoNode(site, { title: episodeName(s), published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s), description: `Скетч Тёмы из серии «${SERIES_TITLE}»${episodeTag(s) ? ` — тема: ${episodeTag(s)}` : ''}. Все роли играет он сам.` })).filter((n) => n !== null);
-const series = { '@type': 'CreativeWorkSeries', '@id': new URL('/series/hogwarts/#series', site).href, name: SERIES_TITLE, url: new URL('/series/hogwarts/', site).href, inLanguage: 'ru', author: { '@id': new URL('#person', site).href }, ...(size ? { numberOfEpisodes: size } : {}), genre: 'комедийный скетч' };
-const jsonLd = [series, itemListNode(`Выпуски серии «${SERIES_TITLE}»`, nodes)];
+const nodes = episodes.map((s) => videoNode(site, { title: episodeName(s), published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s), description: episodeTag(s) ? fill(t.schema.episodeTopic, { series: SERIES_TITLE, topic: episodeTag(s) }) : fill(t.schema.episode, { series: SERIES_TITLE }) })).filter((n) => n !== null);
+const series = { '@type': 'CreativeWorkSeries', '@id': new URL('/series/hogwarts/#series', site).href, name: SERIES_TITLE, url: new URL('/series/hogwarts/', site).href, inLanguage: 'ru', author: { '@id': new URL('#person', site).href }, ...(size ? { numberOfEpisodes: size } : {}), genre: t.schema.genre };
+const jsonLd = [series, itemListNode(fill(t.schema.listName, { series: SERIES_TITLE }), nodes)];
 const writeHref = BRIEF_HREF;
 const day = (iso: string | null) => (iso ? formatDate(iso) : '');
 ---
 <BaseLayout
-  title={`Серия «${SERIES_TITLE}»`}
-  description={`Серия комедийных скетчей «${SERIES_TITLE}»: уже ${size} выпусков, все роли играет Тёма. Лучшие выпуски, список эпизодов и как разместить в серии рекламу.`}
+  title={fill(t.title, { series: SERIES_TITLE })}
+  description={fill(t.description, { series: SERIES_TITLE, count: size })}
   jsonLd={jsonLd}
 >
-  <PageIntro title={`«${SERIES_TITLE}»`}>
-    Сериальный формат: уже {size} выпусков в плейлисте, на странице — {episodes.length} из них. Бренд может жить в нескольких эпизодах подряд.
-  </PageIntro>
+  <PageIntro title={fill(t.intro.title, { series: SERIES_TITLE })}>{`
+    ${fill(t.intro.text, { count: size, shown: episodes.length })}
+  `}</PageIntro>
 
   <div class="write-top">
-    <Button href={writeHref}>Написать мне</Button>
-    <a class="more" href="/collabs/harry-potter/">Реклама по «Гарри Поттеру» <Arrow /></a>
+    <Button href={writeHref}>{t.write}</Button>
+    <a class="more" href="/collabs/harry-potter/">{t.ads} <Arrow /></a>
   </div>
 
   {top.length > 0 && (
     <section class="block">
-      <SectionLabel title="Самые популярные выпуски" />
+      <SectionLabel title={t.top.title} />
       <div class="videos">
         {top.map((s) => <figure class="sketch"><Player src={s.embed} title={`${PLATFORM_NAMES[s.platform] ?? s.platform}: ${episodeName(s)}`} /><figcaption>{day(s.published)}{episodeTag(s) && ` · #${episodeTag(s)}`}</figcaption></figure>)}
       </div>
@@ -53,7 +56,7 @@ const day = (iso: string | null) => (iso ? formatDate(iso) : '');
 
   {rest.length > 0 && (
     <section class="block">
-      <SectionLabel title="Выпуски" kicker="новые — первыми" />
+      <SectionLabel title={t.episodes.title} kicker={t.episodes.kicker} />
       <ol class="episodes">
         {rest.map((s) => (
           <li><a href={s.url.replace(/\?utm_[^#]*$/, '')} target="_blank" rel="noopener">{day(s.published)}{episodeTag(s) && <span> · #{episodeTag(s)}</span>} <Arrow /></a></li>
@@ -62,7 +65,7 @@ const day = (iso: string | null) => (iso ? formatDate(iso) : '');
     </section>
   )}
 
-  <Cta title="Хотите в Хогвартс?" href={writeHref} label="Написать мне" lead="text" mail>Напишите, что рекламируете и когда нужен ролик, — вернусь с идеей выпуска.</Cta>
+  <Cta title={t.cta.title} href={writeHref} label={t.cta.label} lead="text" mail>{t.cta.text}</Cta>
 </BaseLayout>
 
 <style>

@@ -3,6 +3,7 @@ import { fmtStat } from "./format";
 import { computeTruth, listNetworks, type Truth } from "./truth";
 import { allSketches, type Short } from "./shorts";
 import { mediaKitFormats } from "./mediakit";
+import { phrases, fill } from "../i18n";
 
 /**
  * Общие куски посадочных страниц под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): вопросы и ответы, ролики-примеры и
@@ -13,8 +14,12 @@ export interface Faq {
   a: string;
 }
 
+const ph = phrases("landing");
+
 export const SERIES_KEY = "если бы я учился в хогвартсе";
-export const SERIES_TITLE = "Если бы я учился в Хогвартсе";
+// The playlist of the series in data/videos.json (playlists_size): a key of the data, not a phrase
+export const SERIES_PLAYLIST = "Если бы я учился в Хогвартсе";
+export const SERIES_TITLE = ph.series.title;
 const GENERIC_TAGS = new Set([
   "гаррипоттер",
   "гаррипотер",
@@ -54,7 +59,7 @@ export const recapVideos = (): Video[] => videos.filter((v) => v.playlist === "�
 
 const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
 export const episodeName = (s: Short) =>
-  `${SERIES_TITLE} — выпуск от ${day(s.published)}${episodeTag(s) ? ` (#${episodeTag(s)})` : ""}`;
+  `${fill(ph.series.episode, { series: SERIES_TITLE, date: day(s.published) })}${episodeTag(s) ? ` (#${episodeTag(s)})` : ""}`;
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -62,9 +67,9 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 function whoWatches(t: Truth): string {
   const v = audience.viewers_7_days;
   const nums = t.followers.total
-    ? ` ${fmtStat(t.followers.total)} подписчиков; за последний год — ${fmtStat(t.views.year)} просмотров роликов в ${listNetworks(t)}, в среднем ${fmtStat(t.derived.views_per_video)} на ролик.`
+    ? ` ${fill(ph.faq.audience.numbers, { followers: fmtStat(t.followers.total), views: fmtStat(t.views.year), networks: listNetworks(t), perVideo: fmtStat(t.derived.views_per_video) })}`
     : "";
-  return `Мои зрители — фанаты «Гарри Поттера», «Сумерек» и «Голодных игр»: ${v.age_18_34} зрителей TikTok — 18–34 года, ${v.female} — девушки. Большинство находит ролики в рекомендациях, а не в подписках.${nums}`;
+  return `${fill(ph.faq.audience.text, { age: v.age_18_34, female: v.female })}${nums}`;
 }
 
 /**
@@ -74,66 +79,54 @@ function whoWatches(t: Truth): string {
 export async function faqFor(topic: "collabs" | "hp" | "recaps"): Promise<Faq[]> {
   const t = await computeTruth();
   const f = mediaKitFormats(t, "first");
-  const series = playlistSizes[SERIES_TITLE];
+  const series = playlistSizes[SERIES_PLAYLIST];
   const case0 = cases[0];
-  const how: Faq = {
-    q: "Как заказать?",
-    a: `Нажмите «Написать мне» и заполните короткий бриф на странице «Контакты»: пара строк, и я отвечу на указанный контакт. Если удобнее письмом — адрес там же.`,
-  };
-  const where: Faq = {
-    q: "Где вы живёте и на каком языке ролики?",
-    a: "Я из Вены. Скетчи — на русском; для зарубежных брендов есть медиакит и страницы на английском и немецком.",
-  };
+  const how: Faq = ph.faq.how;
+  const where: Faq = ph.faq.where;
   const proof: Faq[] = case0
     ? [
         {
-          q: "Есть примеры работы с брендами?",
-          a: `Да. ${case0.partner}: ${lowerFirst(case0.project)} (${case0.year}).`,
+          q: ph.faq.proof.q,
+          a: fill(ph.faq.proof.a, { partner: case0.partner, project: lowerFirst(case0.project), year: case0.year }),
         },
       ]
     : [];
   if (topic === "hp")
     return [
       {
-        q: "Как выглядит реклама в скетче по «Гарри Поттеру»?",
-        a: `${f[1].text} Каждую интеграцию я придумываю как настоящий скетч: реклама работает, только когда её хочется досмотреть до конца.`,
+        q: ph.faq.hp.look.q,
+        a: fill(ph.faq.hp.look.a, { format: f[1].text }),
       },
       {
-        q: "Можно ли показать бренд в нескольких выпусках?",
-        a: `Да. «${SERIES_TITLE}» — сериальный формат, уже ${series} выпусков. Бренд может жить в нескольких эпизодах подряд.`,
+        q: ph.faq.hp.series.q,
+        a: fill(ph.faq.hp.series.a, { series: SERIES_TITLE, count: series }),
       },
-      { q: "Кто смотрит скетчи по «Гарри Поттеру»?", a: whoWatches(t) },
+      { q: ph.faq.hp.audience.q, a: whoWatches(t) },
       ...proof,
       how,
       where,
     ];
   if (topic === "recaps")
     return [
-      { q: "Что такое пересказ фильма к премьере?", a: f[0].text },
-      { q: "Кто смотрит пересказы?", a: whoWatches(t) },
+      { q: ph.faq.recaps.what.q, a: f[0].text },
+      { q: ph.faq.recaps.audience.q, a: whoWatches(t) },
       ...proof,
       how,
       where,
     ];
   // «Брендам» — форма брифа внизу этой же страницы
-  const howHere: Faq = {
-    q: "Как заказать?",
-    a: "Заполните короткий бриф внизу этой страницы: пара строк, и я отвечу на указанный контакт. Если удобнее письмом — адрес на странице «Контакты».",
-  };
+  const howHere: Faq = ph.faq.collabs.how;
   return [
     {
-      q: "Какую рекламу у блогера можно заказать?",
-      a: `Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии. Форматы: ${f.map((x) => lowerFirst(x.title)).join("; ")}.`,
+      q: ph.faq.collabs.what.q,
+      a: fill(ph.faq.collabs.what.a, { formats: f.map((x) => lowerFirst(x.title)).join("; ") }),
     },
-    {
-      q: "Чем это отличается от обычной рекламной вставки?",
-      a: "Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч: продукт становится частью шутки, а не рекламной паузой.",
-    },
-    { q: "Кто смотрит ролики блогера?", a: whoWatches(t) },
+    ph.faq.collabs.difference,
+    { q: ph.faq.collabs.audience.q, a: whoWatches(t) },
     ...proof,
     {
-      q: "Можно ли разместить рекламу в нескольких роликах?",
-      a: `Да. «${SERIES_TITLE}» — сериальный формат, уже ${series} выпусков. Бренд может жить в нескольких эпизодах подряд.`,
+      q: ph.faq.collabs.series.q,
+      a: fill(ph.faq.collabs.series.a, { series: SERIES_TITLE, count: series }),
     },
     howHere,
     where,

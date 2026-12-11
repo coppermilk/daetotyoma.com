@@ -19,11 +19,14 @@ import { faqFor } from '../lib/landing';
 import { offerOf, OFFER_LABELS } from '../lib/offer';
 import { serviceNode, faqNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
+import { phrases, fill } from '../i18n';
 
 // «Брендам» — одна страница вместо «Коллабораций» и «Реклама у блогера» (аудит 09.12.2026): первый экран — оффер, три цифры, ролик и
 // кнопка «Заполнить бриф»; дальше «Кто смотрит», форматы, примеры с продуктом, кейс, условия (когда Тёма их заполнил, data/offer.json),
 // четыре шага, вопросы и форма брифа на этой же странице. Форматы — те же данные, что /media-kit.json → formats (src/lib/mediakit.ts),
 // кейс — data/cases.json (text от первого лица); без фото в кейсе слота нет. Адрес /collabs/blogger/ отвечает 301 сюда (public/_redirects).
+const t = phrases('collabs');
+// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
 
@@ -31,29 +34,29 @@ const geo = viewers.countries;
 // Демография — ручной снимок TikTok Studio со своей датой (data/audience.json), в API её нет.
 const truth = await computeTruth();
 const has = truth.followers.total > 0;
-const followersLabel = `подписчиков: ${Object.entries(truth.followers.by).map(([net, n]) => `${NETWORKS[net as keyof typeof NETWORKS]?.name ?? net} ${fmtStat(n)}`).join(' · ')}`;
+const followersLabel = fill(t.stats.followers, { byNetwork: Object.entries(truth.followers.by).map(([net, n]) => `${NETWORKS[net as keyof typeof NETWORKS]?.name ?? net} ${fmtStat(n)}`).join(' · ') });
 const stats4 = has
   ? [
-      { value: fmtStat(truth.views.year), label: `просмотров роликов за год в ${listNetworks(truth)}` },
-      { value: fmtStat(truth.views.all_time), label: 'просмотров за всё время' },
+      { value: fmtStat(truth.views.year), label: fill(t.stats.viewsYear, { networks: listNetworks(truth) }) },
+      { value: fmtStat(truth.views.all_time), label: t.stats.viewsAllTime },
       { value: fmtStat(truth.followers.total), label: followersLabel },
     ]
   : [];
 // Сильные цифры, спрятанные в суммах (план «как ИИ найдёт Тёму», п. 4): просмотры на ролик и вовлечённость — формулы в shared/metrics.mjs, значения из истины
 const stats2 = has && truth.derived.views_per_video != null && truth.derived.engagement_rate != null
   ? [
-      { value: fmtStat(truth.derived.views_per_video), label: 'просмотров в среднем на один ролик' },
-      { value: fmtPercent(truth.derived.engagement_rate), label: 'вовлечённость: лайки, репосты и комментарии к просмотрам' },
+      { value: fmtStat(truth.derived.views_per_video), label: t.stats.viewsPerVideo },
+      { value: fmtPercent(truth.derived.engagement_rate), label: t.stats.engagement },
     ]
   : [];
-const statsKicker = has ? `по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')}` : `TikTok Studio · ${statsMonth(audience.source)}`;
+const statsKicker = has ? fill(t.audience.kicker, { networks: listNetworks(truth, 'all'), date: formatDate(truth.as_of ?? '') }) : `TikTok Studio · ${statsMonth(audience.source)}`;
 const formats = mediaKitFormats(truth, 'first');
 const caseMain = cases[0] ?? null;
 // Разметка Service (форматы как каталог услуг) и FAQPage — вопросы видны на странице целиком (src/lib/landing.ts → faqFor)
 const faq = await faqFor('collabs');
 const offer = offerOf('ru');
 const site = Astro.site ?? new URL(SITE_URL);
-const jsonLd = [serviceNode(site, { path: '/collabs/', name: 'Реклама у блогера', description: 'Реклама у блогера: скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии.', formats }), faqNode(site, '/collabs/', faq)];
+const jsonLd = [serviceNode(site, { path: '/collabs/', name: t.schema.name, description: t.schema.description, formats }), faqNode(site, '/collabs/', faq)];
 const landings = LANDINGS.filter((l) => l.id !== 'events');
 // «Продукт в скетче» (задачи №121, №167, просьба Тёмы): скетчи — data/videos.json → collabs (ключ скетча); плеер — копия с
 // наибольшими просмотрами, та же функция, что у «Контента» (src/lib/best.ts → bestCopy), нативный плеер сети (Player.astro);
@@ -62,78 +65,73 @@ const productVideos = collabVideos
   .map((v) => ({ ...v, ...truth.videos.collabs?.[v.sketch], title: v.title }))
   .filter((v): v is typeof v & { embed: string; net: string } => !!v.embed && !!v.net);
 // Три цифры первого экрана (аудит 09.12.2026): просмотры за год, вовлечённость, доля зрителей 18–34; остальные — ниже, в «Кто смотрит»
-const top3 = [stats4[0], stats2[1], { value: viewers.age_18_34, label: 'зрителей в возрасте 18–34 лет' }].filter(Boolean) as { value: string; label: string }[];
-const rest = [...stats4.slice(1), ...(stats2[0] ? [stats2[0]] : []), { value: viewers.female, label: 'зрителей — девушки' }];
+const top3 = [stats4[0], stats2[1], { value: viewers.age_18_34, label: t.stats.age }].filter(Boolean) as { value: string; label: string }[];
+const rest = [...stats4.slice(1), ...(stats2[0] ? [stats2[0]] : []), { value: viewers.female, label: t.stats.female }];
 const geoLine = Object.entries(geo).map(([country, share]) => `${country} ${share}`).join(' · ');
 // Ролик первого экрана — первый скетч с продуктом; остальные — ниже, в «Продукт в скетче»
 const [featured, ...moreVideos] = productVideos;
 // Четыре шага: формулировки — из утверждённых текстов («вернусь с идеей», «сам придумываю, снимаю, играю и монтирую»)
-const steps = [
-  { title: 'Бриф', text: 'Вы заполняете короткий бриф: что рекламируете и когда нужен ролик.' },
-  { title: 'Идея', text: 'Я возвращаюсь с идеей скетча, где продукт — часть шутки.' },
-  { title: 'Съёмка', text: 'Сам снимаю, играю все роли и монтирую.' },
-  { title: 'Выход и отчёт', text: 'Ролик выходит в моих сетях; цифры по просмотрам пришлю.' },
-];
+const steps = t.how.steps;
 const LB = OFFER_LABELS.ru;
 const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k) => { const v = offer[k]; return { label: LB[k], value: k === 'packages' ? '' : Array.isArray(v) ? v.join(', ') : String(v), packages: k === 'packages' ? (v as { name: string; text: string; price: string }[]) : null }; }) : [];
 ---
 <BaseLayout
-  title="Брендам"
-  fullTitle="Реклама у блогера в Вене: скетчи, пересказы, косплей — Тёма (da_eto_tyoma)"
-  description="Реклама у блогера: скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии. Форматы, аудитория, кейс и как заказать."
+  title={t.title}
+  fullTitle={t.fullTitle}
+  description={t.description}
   jsonLd={jsonLd}
 >
-  <PageIntro title="Брендам" note="ваш продукт тоже может попасть в хогвартс">
-    Скетчи, пересказы и косплей для брендов, студий и развлекательных проектов — через историю, юмор и немного магии! Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч.
-  </PageIntro>
+  <PageIntro title={t.intro.title} note={t.intro.note}>{`
+    ${t.intro.text}
+  `}</PageIntro>
 
   {/* «Написать мне» на всём сайте — форма брифа; здесь форма на этой же странице, внизу (#brief) */}
   <div class="write-top">
-    <Button href="#brief">Заполнить бриф</Button>
+    <Button href="#brief">{t.brief}</Button>
     <a class="kit-link" href="/media-kit/">Media kit (EN) <Arrow /></a>
   </div>
 
-  <section class:list={['block', 'first', { solo: !featured }]} aria-label="Коротко о цифрах и пример">
+  <section class:list={['block', 'first', { solo: !featured }]} aria-label={t.first.label}>
     <div class="stats top3">
       {top3.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
     {featured && (
       <figure class="sketch lead-sketch">
         <Player src={featured.embed} title={`${NETWORKS[featured.net as keyof typeof NETWORKS]?.name ?? featured.net}: ${featured.title}`} />
-        <figcaption><b>{featured.title}</b>{featured.views != null && <span>{fmtStat(featured.views)} просмотров</span>}</figcaption>
+        <figcaption><b>{featured.title}</b>{featured.views != null && <span>{fill(t.first.views, { views: fmtStat(featured.views) })}</span>}</figcaption>
       </figure>
     )}
   </section>
 
   <section class="block">
-    <SectionLabel title="Кто смотрит" kicker={statsKicker} />
-    <p class="pitch">Мои зрители — фанаты «Гарри Поттера», «Сумерек» и «Голодных игр». Большинство находит ролики в рекомендациях, а не в подписках, — поэтому скетч видят и те, кто обо мне ещё не слышал.</p>
+    <SectionLabel title={t.audience.title} kicker={statsKicker} />
+    <p class="pitch">{t.audience.pitch}</p>
     <div class="stats">
       {rest.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
-    <p class="geo">География зрителей TikTok за неделю: {geoLine}</p>
-    {has && <p class="note">Возраст, пол и география зрителей — TikTok Studio, последние 7 дней · {statsMonth(audience.source)}</p>}
+    <p class="geo">{fill(t.audience.geo, { countries: geoLine })}</p>
+    {has && <p class="note">{fill(t.audience.note, { month: statsMonth(audience.source) })}</p>}
   </section>
 
   <section class="block">
-    <SectionLabel title="Форматы" />
+    <SectionLabel title={t.formats.title} />
     <div class="formats">
       {formats.map((f) => <FeatureCard title={f.title}>{f.text}</FeatureCard>)}
     </div>
-    <ul class="landings" aria-label="Подробнее о форматах">
+    <ul class="landings" aria-label={t.formats.more}>
       {landings.map((l) => <li><a href={l.path}>{l.title} <Arrow /></a></li>)}
-      <li><a href="/events/">Актёр и косплеер на ивент в Вене <Arrow /></a></li>
+      <li><a href="/events/">{t.formats.events} <Arrow /></a></li>
     </ul>
   </section>
 
   {moreVideos.length > 0 && (
     <section class="block">
-      <SectionLabel title="Продукт в скетче" />
+      <SectionLabel title={t.product.title} />
       <div class="product">
         {moreVideos.map((v) => (
           <figure class="sketch">
             <Player src={v.embed} title={`${NETWORKS[v.net as keyof typeof NETWORKS]?.name ?? v.net}: ${v.title}`} />
-            <figcaption><b>{v.title}</b>{v.views != null && <span>{fmtStat(v.views)} просмотров</span>}</figcaption>
+            <figcaption><b>{v.title}</b>{v.views != null && <span>{fill(t.product.views, { views: fmtStat(v.views) })}</span>}</figcaption>
           </figure>
         ))}
       </div>
@@ -142,14 +140,14 @@ const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k)
 
   {caseMain && (
     <section class="block">
-      <SectionLabel title="Кейс" kicker={String(caseMain.year)} />
+      <SectionLabel title={t.case.title} kicker={String(caseMain.year)} />
       <CaseRow title={`${caseMain.partner} — ${caseMain.project}`}>{caseMain.text}</CaseRow>
     </section>
   )}
 
   {offerRows.length > 0 && (
     <section class="block">
-      <SectionLabel title="Условия" />
+      <SectionLabel title={t.terms.title} />
       <dl class="terms">
         {offerRows.map((r) => (
           <div class="row">
@@ -162,7 +160,7 @@ const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k)
   )}
 
   <section class="block">
-    <SectionLabel title="Как это работает" />
+    <SectionLabel title={t.how.title} />
     <ol class="steps">
       {steps.map((st, i) => (
         <li><span class="n" aria-hidden="true">{i + 1}</span><h3>{st.title}</h3><p>{st.text}</p></li>
@@ -171,7 +169,7 @@ const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k)
   </section>
 
   <section class="block faq">
-    <SectionLabel title="Вопросы и ответы" />
+    <SectionLabel title={t.faq.title} />
     <div class="qa">
       {faq.map((f) => (
         <div class="item"><h3>{f.q}</h3><p>{f.a}</p></div>
@@ -191,7 +189,7 @@ const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k)
   </section>
 
   <BriefForm mail="below" />
-  {email.filled && <p class="mail-alt"><EmailOff><a href={email.href}>или письмом: {email.display}</a></EmailOff></p>}
+  {email.filled && <p class="mail-alt"><EmailOff><a href={email.href}>{fill(t.mail, { email: email.display })}</a></EmailOff></p>}
 </BaseLayout>
 
 <style>

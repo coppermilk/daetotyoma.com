@@ -15,6 +15,7 @@ import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
 import { serviceNode, faqNode } from '../lib/seo';
 import type { Faq } from '../lib/landing';
 import { SITE_URL } from '../../shared/site.mjs';
+import { phrases, fill } from '../i18n';
 
 /**
  * Посадочная под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): ответ на «найди автора скетчей для такой-то рекламы». Каркас один
@@ -36,6 +37,7 @@ interface Props {
   linkTo: string[];             // id посадочных, на которые ссылаемся под форматами
 }
 const { path, title, fullTitle, description, note, formats: formatIdx, videos, faq, ctaTitle, ctaText, linkTo } = Astro.props;
+const t = phrases('landing');
 const site = Astro.site ?? new URL(SITE_URL);
 const truth = await computeTruth();
 const has = truth.followers.total > 0;
@@ -44,9 +46,9 @@ const allFormats = mediaKitFormats(truth, 'first');
 const formats = formatIdx.map((i) => allFormats[i]).filter(Boolean);
 const stats = has
   ? [
-      { value: fmtStat(truth.views.year), label: `просмотров роликов за последний год в ${listNetworks(truth)}` },
-      { value: fmtStat(truth.derived.views_per_video), label: 'просмотров в среднем на ролик' },
-      { value: v.age_18_34, label: 'зрителей TikTok — 18–34 года' },
+      { value: fmtStat(truth.views.year), label: fill(t.audience.viewsYear, { networks: listNetworks(truth) }) },
+      { value: fmtStat(truth.derived.views_per_video), label: t.audience.viewsPerVideo },
+      { value: v.age_18_34, label: t.audience.age },
     ]
   : [];
 const writeHref = BRIEF_HREF;
@@ -57,12 +59,12 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
   <PageIntro title={title} note={note}><slot name="intro" /></PageIntro>
 
   <div class="write-top">
-    <Button href={writeHref}>Написать мне</Button>
-    <a class="more" href="/collabs/">Все форматы <Arrow /></a>
+    <Button href={writeHref}>{t.write}</Button>
+    <a class="more" href="/collabs/">{t.allFormats} <Arrow /></a>
   </div>
 
   <section class="block">
-    <SectionLabel title="Как это выглядит" />
+    <SectionLabel title={t.examples.title} />
     <div class="videos">
       {videos.map((x) => (
         <figure class="sketch"><Player src={x.src} title={x.title} /><figcaption>{x.title}</figcaption></figure>
@@ -71,12 +73,12 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
   </section>
 
   <section class="block">
-    <SectionLabel title="Формат" />
+    <SectionLabel title={t.format.title} />
     <div class="formats">
       {formats.map((f) => <FeatureCard title={f.title}>{f.text}</FeatureCard>)}
     </div>
     {more.length > 0 && (
-      <ul class="links" aria-label="Смотрите также">
+      <ul class="links" aria-label={t.format.more}>
         {more.map((l) => <li><a href={l.path}>{l.title} <Arrow /></a></li>)}
       </ul>
     )}
@@ -84,13 +86,13 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
 
   {stats.length > 0 && (
     <section class="block">
-      <SectionLabel title="Кто смотрит" kicker={`по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')} · TikTok Studio, ${v.female} девушек`} />
+      <SectionLabel title={t.audience.title} kicker={fill(t.audience.kicker, { networks: listNetworks(truth, 'all'), date: formatDate(truth.as_of ?? ''), female: v.female })} />
       <div class="stats" style={`--n: ${stats.length}`}>{stats.map((s) => <StatCard value={s.value} label={s.label} />)}</div>
     </section>
   )}
 
   <section class="block faq">
-    <SectionLabel title="Вопросы и ответы" />
+    <SectionLabel title={t.faq.title} />
     <div class="qa">
       {faq.map((f) => (
         <div class="item"><h3>{f.q}</h3><p>{f.a}</p></div>
@@ -98,7 +100,7 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
     </div>
   </section>
 
-  <Cta title={ctaTitle} href={writeHref} label="Написать мне" lead="text" mail>{ctaText}</Cta>
+  <Cta title={ctaTitle} href={writeHref} label={t.cta.label} lead="text" mail>{ctaText}</Cta>
 </BaseLayout>
 
 <style>
