@@ -204,8 +204,8 @@ test('форма отвечает всем полям команды board_post:
   assert.ok(newTaskForm({ roles: ROLES, open: true }).includes('<details class="card kb-new" id="new" open>') && !f.includes('id="new" open'), '«+ Создать → Задача» открывает форму сразу');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   for (const part of ['label: "Что создаём"', 'label: "Тип"', 'fld("Часть задачи №", fParent', 'fld("Связана с №", fRelated', 'type: fType.value || null, parent_no: fParent.value.trim() || null, related: fRelated.value.trim() || null']) assert.ok(hasCode(js, part), `окно задачи: ${part}`);
-  assert.ok(js.includes('fieldError(fDue, `Срок дальше ${H.maxDueDays} дней') && js.includes('aria-invalid'), 'нарушение правила — словами рядом с полем до отправки');
-  assert.ok(js.includes('type: fType.value, parent_no: fParent.value.trim(), related:'), 'правка плана — тот же набор полей: форма и правка — один компонент');
+  assert.ok(hasCode(js, 'fieldError(fDue, `Срок дальше ${H.maxDueDays} дней') && js.includes('aria-invalid'), 'нарушение правила — словами рядом с полем до отправки');
+  assert.ok(hasCode(js, 'type: fType.value, parent_no: fParent.value.trim(), related:'), 'правка плана — тот же набор полей: форма и правка — один компонент');
 });
 
 test('эпики и подзадачи на доске: чип типа, «часть №N», у эпика — «подзадач 3 из 5» со списком', () => {
@@ -426,7 +426,7 @@ test('скрипт доски: внешний файл, роутер отдаё�
   const router = readFileSync(new URL('../functions/admin/[[path]].js', import.meta.url), 'utf8');
   assert.ok(/STATIC =\s*[^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
   assert.ok(/STATIC =\s*[^\n]*\|team\\\/docs\|/.test(router) && !/STATIC =\s*[^\n]*team\\\/rules/.test(router), '«Документы» с «Что получает агент» (/admin/team/docs/start/, бывш. «Правила» /admin/team/rules/) отдаются роутером только после пароля');
-  const STATIC = new RegExp(router.match(/const STATIC = \/(.+)\/;/)[1]);
+  const STATIC = new RegExp(router.match(/const STATIC =\s*\/(.+)\/;/)[1]);
   assert.ok(STATIC.test('/team/docs/start/') && STATIC.test('/board.js') && !STATIC.test('/team/rules/'), 'страница сборки по новому адресу — в списке, прежнего адреса в нём нет (его ведёт moved())');
   assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
 });
