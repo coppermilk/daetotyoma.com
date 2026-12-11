@@ -229,3 +229,28 @@ test('закрыть и вернуть ошибку: после записи с�
     }
   });
 });
+
+test('выходы опубликованного (№626): ссылки на Telegram и сети только из ответов команд; нет адреса — серая метка', () => {
+  const rows = publications({
+    now: NOW,
+    autopost: { items: [
+      { id: 'v1', status: 'published', name: 'a.mp4', at: '2026-12-01T10:00:00Z', networks: ['youtube', 'tiktok', 'instagram'], posts: { youtube: { status: 'published', url: 'https://youtu.be/abc' }, tiktok: { status: 'published', url: 'https://www.tiktok.com/@x/video/1' }, instagram: { status: 'error', url: 'https://evil.example/not-published' } } },
+      { id: 'v2', status: 'published', name: 'b.mp4', at: '2026-12-01T11:00:00Z', networks: ['youtube'], posts: {} },
+    ] },
+    drafts: { drafts: [], decided: [
+      { id: 't1', title: 'Пост', status: 'published', posts: [1182, 'x', -1], links: { tiktok: 'https://go.test/t1', youtube: 'http://insecure', myspace: 'https://x.test' }, at: '2026-12-01T09:00:00Z', published_at: '2026-12-01T09:30:00Z' },
+      { id: 't2', title: 'Без номера', status: 'published', posts: [], links: {}, at: '2026-12-01T08:00:00Z', published_at: '2026-12-01T08:30:00Z' },
+    ] },
+  });
+  const links = (id) => rows.find((r) => r.id === id).links;
+  assert.deepEqual(links('video:v1'), [['youtube', 'https://youtu.be/abc'], ['tiktok', 'https://www.tiktok.com/@x/video/1']], 'только сети, где пост вышел');
+  assert.deepEqual(links('video:v2'), []);
+  assert.deepEqual(links('telegram:t1'), [['telegram', 'https://t.me/da_eto_tyoma/1182'], ['tiktok', 'https://go.test/t1']], 'адрес поста канала — из id; чужие сети и http не берём');
+  assert.deepEqual(links('telegram:t2'), []);
+  const html = listHtml(rows);
+  assert.equal(html.split('class="pb-link"').length - 1, 4, 'четыре кнопки-ссылки на выходы');
+  assert.equal(html.split('ссылки нет').length - 1, 2, 'без известного адреса — серая метка, адрес не выдумывается');
+  assert.ok(html.includes('href="https://t.me/da_eto_tyoma/1182" target="_blank" rel="noopener">Telegram '), 'Telegram — настоящая ссылка');
+  const week = weekHtml(weekModel(rows, { now: NOW }), '/x/');
+  assert.ok(week.includes('href="https://youtu.be/abc"'), 'календарь тоже показывает выходы');
+});

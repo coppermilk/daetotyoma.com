@@ -14,7 +14,7 @@ import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, empty, st, tabs, staleNote } from "./components.mjs";
 import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shared/slots.mjs";
-import { SOCIAL_URL } from "../../shared/site.mjs";
+import { SOCIAL_URL, TELEGRAM_CHANNEL } from "../../shared/site.mjs";
 import { isHidden } from "./acks.mjs";
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
@@ -81,6 +81,15 @@ const why = (text) => plain(text || "").trim() || "причина не назв�
 const POST_STATE = { pending: "ждёт", processing: "обрабатывается сетью", published: "вышел", error: "ошибка", skipped: "сервис ещё не умеет" };
 /** Вышедшие посты ролика: [[сеть, адрес]] — для ссылок в строке очереди. */
 const postLinks = (x) => (x.networks || []).filter((n) => x.posts?.[n]?.status === "published" && /^https:\/\//.test(x.posts[n].url || "")).map((n) => [n, x.posts[n].url]);
+/**
+ * Выходы поста Telegram: адреса постов канала (id из post_drafts → decided → posts) и ссылки на ролик в сетях (post_drafts → links) —
+ * только то, что команда уже вернула; адрес не выдумывается. Порядок: Telegram, затем сети из справочника.
+ */
+export const draftLinks = (d, channel = TELEGRAM_CHANNEL) => {
+  const own = channel ? (d.posts || []).filter((id) => Number.isInteger(id) && id > 0).map((id) => ["telegram", `https://t.me/${channel}/${id}`]) : [];
+  const nets = Object.entries(d.links || {}).filter(([n, url]) => n !== "telegram" && /^https:\/\//.test(String(url || "")) && networkName(n) !== n).map(([n, url]) => [n, String(url)]);
+  return [...own, ...nets];
+};
 /** Ход публикации по сетям одной строкой: «YouTube — вышел; Facebook — ошибка (причина)». */
 const postStates = (x) => (x.networks || []).filter((n) => x.posts?.[n]).map((n) => { const p = x.posts[n]; return `${networkName(n)} — ${POST_STATE[p.status] || p.status}${p.status !== "published" && p.error ? ` (${why(p.error)})` : ""}`; }).join("; ");
 
@@ -105,7 +114,7 @@ export function publications({ autopost = null, drafts = null, autocomment = nul
     if (d.status === "pending") rows.push({ ...base, status: "approval", note: "пост собран сайтом: юзербот опубликует ровно этот текст", actions: [["approve", d.id, d.rev]] });
     else if (d.status === "yes") rows.push({ ...base, status: "queued", note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал` });
     else if (d.status === "stuck") rows.push({ ...base, status: "error", note: `согласован${d.by ? ` (${d.by})` : ""}, но в канале его нет: проверить юзербота` });
-    else if (d.status === "published") rows.push({ ...base, status: "published", at: d.published_at || d.at, note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал" });
+    else if (d.status === "published") rows.push({ ...base, status: "published", at: d.published_at || d.at, note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал", links: draftLinks(d) });
     else rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
   }
   for (const [net, a] of Object.entries(autocomment?.networks || {})) {
@@ -162,6 +171,11 @@ function actionsHtml(r, { connections = {} } = {}) {
     return "";
   }).join("");
 }
+/** Выходы опубликованной записи: ссылки по сетям; у ролика и поста канала без известных адресов — серая метка, без выдумки. */
+export const outputsHtml = (r) => {
+  if (r.links?.length) return `<div class="pb-note muted pb-out">Выходы: ${r.links.map(([n, url]) => `<a class="pb-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(networkName(n))} ${ARROW}</a>`).join(" ")}</div>`;
+  return r.status === "published" && (r.channel === "video" || r.channel === "telegram") ? `<div class="pb-note muted pb-out"><span class="pb-nolink">ссылки нет</span></div>` : "";
+};
 function rowHtml(r, opts) {
   const [label, tone] = STATUSES[r.status] || [r.status, "off"];
   const time = r.at ? `<span class="mono">${when(r.at)}</span> <span class="muted">Вена</span>` : '<span class="muted">время не задано</span>';
@@ -169,7 +183,7 @@ function rowHtml(r, opts) {
   // ошибку можно закрыть: строка уйдёт из списка и счётчиков и вернётся сама, если причина изменится (acks.mjs)
   const close = r.status === "error" ? post("/admin/content/queue/close", `<input type="hidden" name="key" value="${esc(closeKey(r))}"><input type="hidden" name="sig" value="${esc(closeSig(r))}"><button type="submit" class="light" title="Убрать ошибку из списка: вернётся сама, если причина изменится">закрыть</button>`) : "";
   const acts = `${actionsHtml(r, opts)}${close}`;
-  const links = r.links?.length ? `<div class="pb-note muted">Посты: ${r.links.map(([n, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(networkName(n))} ${ARROW}</a>`).join(" · ")}</div>` : "";
+  const links = outputsHtml(r);
   return `<li class="pb-row s-${r.status}"><div class="pb-main"><div class="pb-title">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)} ${ARROW}</a>` : r.page ? `<a href="${esc(r.page)}">${esc(r.title)}</a>` : `<b>${esc(r.title)}</b>`}</div>
 <div class="pb-facts muted">${esc(CHANNELS[r.channel] || r.channel)} · ${nets(r.networks) || "сети не выбраны"} · ${time}</div>${r.note ? `<div class="pb-note${r.status === "error" ? " down" : " muted"}">${esc(r.note)}</div>` : ""}${links}${text}</div>
 <div class="pb-side">${st(label, tone)}${acts ? `<div class="pb-act">${acts}</div>` : ""}</div></li>`;
@@ -229,7 +243,7 @@ export function weekHtml(w, base) {
   const link = (monday, label) => `<a href="${base}?week=${monday}#week">${label}</a>`;
   const day = (d) => {
     const slot = d.slot ? `<span class="pb-slot" title="Окно публикаций по Вене: ${esc(slotDays(w.slots))}, ${w.slots.from}–${w.slots.to}">слот ${w.slots.from}–${w.slots.to}</span>` : "";
-    const items = d.items.map((r) => { const [label, tone] = STATUSES[r.status]; return `<li class="s-${r.status}"><span class="mono">${tm(r.at)}</span> ${esc(r.title)}<span class="muted"> · ${nets(r.networks)}</span> ${st(label, tone)}</li>`; }).join("");
+    const items = d.items.map((r) => { const [label, tone] = STATUSES[r.status]; return `<li class="s-${r.status}"><span class="mono">${tm(r.at)}</span> ${esc(r.title)}<span class="muted"> · ${nets(r.networks)}</span> ${st(label, tone)}${r.status === "published" ? outputsHtml(r) : ""}</li>`; }).join("");
     return `<section class="pb-day${d.today ? " today" : ""}${d.past ? " past" : ""}${d.slot ? " has-slot" : ""}${d.items.length ? "" : " free"}" aria-label="${esc(d.label)}"><h3>${esc(d.label)}${d.today ? ' <span class="muted">сегодня</span>' : ""}</h3>${slot}${items ? `<ul>${items}</ul>` : `<p class="muted">${d.slot && !d.past ? "слот свободен" : "—"}</p>`}</section>`;
   };
   return `<section class="pb-week" id="week" aria-label="Неделя публикаций"><div class="pb-week-h"><h2>Неделя ${w.days[0].label.slice(3)} – ${w.days[6].label.slice(3)}</h2><p class="periods">${link(w.prev, "← раньше")}${w.monday === w.current ? "" : link(w.current, "эта неделя")}${link(w.next, "позже →")}</p></div><p class="muted">Время — по Вене. Подсвечены окна публикаций: ${esc(slotDays(w.slots))}, ${w.slots.from}–${w.slots.to}.</p><div class="pb-days">${w.days.map(day).join("")}</div></section>`;
