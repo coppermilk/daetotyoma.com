@@ -94,6 +94,8 @@ Cloudflare или CI.
 | --- | --- | --- | --- |
 | `DASHBOARD_PASSWORD` | секрет | да | тот же секрет Pages: сборка читает закрытые данные воркеров (инсайты Instagram, список коротких ссылок, прошлый фид постов); на компьютере Тёмы строка состояния Claude Code (`scripts/limit-status.mjs`) берёт его из окружения или `.dev.vars` в корне проекта и шлёт процент лимита в блок «Лимиты и стоп запусков» страницы «Расход» — без пароля она только показывает проценты |
 | `ANNOUNCE_PREVIOUS` | локально | нет | файл прошлого фида постов вместо `/admin/posts.json` |
+| `BUILD_OFFLINE` | локально | нет | `BUILD_OFFLINE=1`: сборка без сети — ленты не запрашиваются, цифры берутся из снимка `data/truth.json` (`src/lib/snapshot.ts`); так собирает CI (`.github/workflows/ci.yml`), результат не зависит от живых воркеров |
+| `SNAPSHOT_WRITE` | локально | нет | `SNAPSHOT_WRITE=1`: сборка переписывает отслеживаемые снимки `data/truth.json`, `data/youtube.json`, `data/instagram-views.json`; выставляет только `npm run snapshot` (`scripts/snapshot.mjs`), обычная сборка отслеживаемые файлы не меняет |
 | `IMMICH_URL`, `IMMICH_KEY` | локально | нет | `.immich.env`: поиск фото и выгрузка альбома |
 | `SHOTS_DIR` | локально | нет | куда `npm run shots` кладёт снимки |
 | `FILMCRAFT_ROOT` | локально | нет | `.nas.env` на компьютере Тёмы: корень папок FilmCraft на NAS для `npm run subs` (субтитры роликов, `docs/SUBTITLES.md`) |

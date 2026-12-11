@@ -38,27 +38,57 @@ const LIST_SIZE = 100; // сколько самых новых файлов па
 export const DEFAULT_AUTO_NETWORKS = PUBLISH_IDS.filter((n) => n !== "tiktok");
 const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 
-const clean = (s, max) => [...String(s ?? "").replace(/\r\n?/g, "\n").trim()].slice(0, max).join("");
+const clean = (s, max) =>
+  [
+    ...String(s ?? "")
+      .replace(/\r\n?/g, "\n")
+      .trim(),
+  ]
+    .slice(0, max)
+    .join("");
 
 /** Проверка входа autopost_add: { ok, value } или { ok: false, error } словами. now — для проверки времени (не в прошлом дальше часа). */
 export function parseAdd(input = {}, now = Date.now()) {
   const file_id = String(input.file_id ?? "").trim();
-  if (!DRIVE_ID.test(file_id)) return { ok: false, error: "Нужен id файла Google Диска (file_id) — его даёт выбор файла на странице «Автопостинг»" };
+  if (!DRIVE_ID.test(file_id))
+    return {
+      ok: false,
+      error: "Нужен id файла Google Диска (file_id) — его даёт выбор файла на странице «Автопостинг»",
+    };
   const token = String(input.access_token ?? "").trim();
-  if (!token || token.length > 4096 || /\s/.test(token)) return { ok: false, error: "Нужен токен доступа Google с правом drive.file (access_token): его даёт выбор файла в админке" };
+  if (!token || token.length > 4096 || /\s/.test(token))
+    return {
+      ok: false,
+      error: "Нужен токен доступа Google с правом drive.file (access_token): его даёт выбор файла в админке",
+    };
   const raw = Array.isArray(input.networks) ? input.networks : String(input.networks ?? "").split(/[\s,]+/);
   const networks = [...new Set(raw.map((n) => String(n).trim().toLowerCase()).filter(Boolean))];
   const bad = networks.filter((n) => !AUTOPOST_NETWORKS.includes(n));
-  if (bad.length) return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
+  if (bad.length)
+    return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
   if (!networks.length) return { ok: false, error: "Выберите хотя бы одну сеть" };
   const t = Date.parse(String(input.at ?? ""));
-  if (!Number.isFinite(t)) return { ok: false, error: "Нужно время публикации (at) — дата и время, например 2026-12-04T17:00:00+01:00" };
+  if (!Number.isFinite(t))
+    return { ok: false, error: "Нужно время публикации (at) — дата и время, например 2026-12-04T17:00:00+01:00" };
   if (t < now - 3_600_000) return { ok: false, error: "Время публикации уже прошло" };
   if (t > now + 366 * 86_400_000) return { ok: false, error: "Время публикации — не дальше года вперёд" };
   // своя подпись для сети (необязательно): { сеть: текст } — только для выбранных сетей, обрезается по пределу сети; пустая — общая
-  const own = input.captions && typeof input.captions === "object" && !Array.isArray(input.captions) ? input.captions : {};
-  const captions = Object.fromEntries(networks.map((n) => [n, clean(own[n], captionLimit(n))]).filter(([, text]) => text));
-  return { ok: true, value: { file_id, token, networks: AUTOPOST_NETWORKS.filter((n) => networks.includes(n)), at: new Date(t).toISOString(), caption: clean(input.caption, MAX_CAPTION), captions } };
+  const own =
+    input.captions && typeof input.captions === "object" && !Array.isArray(input.captions) ? input.captions : {};
+  const captions = Object.fromEntries(
+    networks.map((n) => [n, clean(own[n], captionLimit(n))]).filter(([, text]) => text),
+  );
+  return {
+    ok: true,
+    value: {
+      file_id,
+      token,
+      networks: AUTOPOST_NETWORKS.filter((n) => networks.includes(n)),
+      at: new Date(t).toISOString(),
+      caption: clean(input.caption, MAX_CAPTION),
+      captions,
+    },
+  };
 }
 
 /** Метаданные файла Диска → { ok, name, mime, size } или { ok: false, error }: только видео и не больше MAX_BYTES. */
@@ -67,7 +97,8 @@ export function checkFile(meta) {
   const mime = String(meta.mimeType || "");
   if (!mime.startsWith("video/")) return { ok: false, error: `Это не видео (${mime || "тип неизвестен"})` };
   const size = Number(meta.size);
-  if (!Number.isFinite(size) || size <= 0) return { ok: false, error: "У файла нет размера: это ярлык или документ Google, а не загруженное видео" };
+  if (!Number.isFinite(size) || size <= 0)
+    return { ok: false, error: "У файла нет размера: это ярлык или документ Google, а не загруженное видео" };
   if (size > MAX_BYTES) return { ok: false, error: `Файл больше ${MAX_BYTES / 1024 ** 3} ГБ` };
   return { ok: true, name: clean(meta.name, 200) || "video", mime, size };
 }
@@ -79,8 +110,18 @@ export const captionFromName = (name) => clean(String(name ?? "").replace(VIDEO_
 export function withDefaults(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   const schedule = parseSchedule(s);
-  const networks = AUTOPOST_NETWORKS.filter((n) => (Array.isArray(s.networks) ? s.networks : DEFAULT_AUTO_NETWORKS).includes(n));
-  return { folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null, since: s.since || null, ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE), networks, publish: s.publish === true, publish_since: s.publish === true && s.publish_since ? s.publish_since : null, updated_at: s.updated_at || null };
+  const networks = AUTOPOST_NETWORKS.filter((n) =>
+    (Array.isArray(s.networks) ? s.networks : DEFAULT_AUTO_NETWORKS).includes(n),
+  );
+  return {
+    folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null,
+    since: s.since || null,
+    ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE),
+    networks,
+    publish: s.publish === true,
+    publish_since: s.publish === true && s.publish_since ? s.publish_since : null,
+    updated_at: s.updated_at || null,
+  };
 }
 
 /** Папка из формы: адрес drive.google.com/drive/folders/<id> или сам id; пусто — опрос выключен. { ok, id } или { ok: false, error }. */
@@ -88,7 +129,9 @@ export function parseFolder(text) {
   const raw = String(text ?? "").trim();
   if (!raw) return { ok: true, id: null };
   const id = (raw.match(/\/folders\/([A-Za-z0-9_-]+)/) || raw.match(/[?&]id=([A-Za-z0-9_-]+)/) || [null, raw])[1];
-  return DRIVE_ID.test(id) ? { ok: true, id } : { ok: false, error: "Нужна ссылка на папку Google Диска (drive.google.com/drive/folders/…) или её id" };
+  return DRIVE_ID.test(id)
+    ? { ok: true, id }
+    : { ok: false, error: "Нужна ссылка на папку Google Диска (drive.google.com/drive/folders/…) или её id" };
 }
 
 /**
@@ -105,17 +148,32 @@ export function parseSettings(input = {}, prev = withDefaults(), now = Date.now(
   const raw = Array.isArray(input.networks) ? input.networks : String(input.networks ?? "").split(/[\s,]+/);
   const asked = [...new Set(raw.map((n) => String(n).trim().toLowerCase()).filter(Boolean))];
   const bad = asked.filter((n) => !AUTOPOST_NETWORKS.includes(n));
-  if (bad.length) return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
+  if (bad.length)
+    return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
   if (!asked.length) return { ok: false, error: "Выберите хотя бы одну сеть" };
   const at = new Date(now).toISOString();
   const publish = input.publish == null ? prev.publish : input.publish === true;
-  return { ok: true, value: { folder_id: folder.id, since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null, ...schedule.value, networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)), publish, publish_since: publish ? (prev.publish ? prev.publish_since : at) : null, updated_at: at } };
+  return {
+    ok: true,
+    value: {
+      folder_id: folder.id,
+      since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null,
+      ...schedule.value,
+      networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)),
+      publish,
+      publish_since: publish ? (prev.publish ? prev.publish_since : at) : null,
+      updated_at: at,
+    },
+  };
 }
 
 /** Новые файлы папки для очереди: которых нет ни в очереди, ни в памяти опроса; самые новые первыми, не больше limit. */
 export function pickNew(files = [], items = [], seen = [], limit = MAX_PER_CHECK) {
   const known = new Set([...seen, ...items.filter((x) => !x.stale).map((x) => x.drive_id)]);
-  return files.filter((f) => f && DRIVE_ID.test(f.id || "") && !known.has(f.id)).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime))).slice(0, limit);
+  return files
+    .filter((f) => f && DRIVE_ID.test(f.id || "") && !known.has(f.id))
+    .sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime)))
+    .slice(0, limit);
 }
 
 /**
@@ -127,25 +185,46 @@ export function expireCopying(items = [], now = Date.now()) {
   const next = items.map((x) => {
     if (x.status !== "copying" || now - Date.parse(x.updated_at || x.created_at) <= COPY_TIMEOUT_MS) return x;
     expired.push(x);
-    return { ...x, status: "error", stale: true, error: `Копия не закончилась за ${COPY_TIMEOUT_MS / 60_000} минут: запуск оборвался. Файл подхватится следующей проверкой`, updated_at: new Date(now).toISOString() };
+    return {
+      ...x,
+      status: "error",
+      stale: true,
+      error: `Копия не закончилась за ${COPY_TIMEOUT_MS / 60_000} минут: запуск оборвался. Файл подхватится следующей проверкой`,
+      updated_at: new Date(now).toISOString(),
+    };
   });
   return { items: next, expired };
 }
 
 /** Ключ объекта в R2: id записи и безопасное имя файла. */
-export const objectKey = (id, name) => `autopost/${id}/${String(name).replace(/[^\w.-]+/g, "_").slice(-120) || "video"}`;
+export const objectKey = (id, name) =>
+  `autopost/${id}/${
+    String(name)
+      .replace(/[^\w.-]+/g, "_")
+      .slice(-120) || "video"
+  }`;
 
 /** Очередь для показа: ближайшие сверху, закрытые (отмена, ошибка) — в конце, новые закрытые выше старых. */
 export function sortQueue(items = []) {
   const open = (x) => x.status === "copying" || x.status === "ready" || x.status === "publishing";
-  return [...items].sort((a, b) => (open(a) === open(b) ? (open(a) ? a.at.localeCompare(b.at) : (b.updated_at || "").localeCompare(a.updated_at || "")) : open(a) ? -1 : 1));
+  return [...items].sort((a, b) =>
+    open(a) === open(b)
+      ? open(a)
+        ? a.at.localeCompare(b.at)
+        : (b.updated_at || "").localeCompare(a.updated_at || "")
+      : open(a)
+        ? -1
+        : 1,
+  );
 }
 
 /** Добавить запись, удерживая очередь в MAX_QUEUE: лишние закрытые (старые) выпадают; если открытых уже MAX_QUEUE — отказ. */
 export function pushItem(items = [], item) {
   const next = [...items, item];
   if (next.length <= MAX_QUEUE) return { ok: true, items: next };
-  const closed = sortQueue(next).filter((x) => x.status === "cancelled" || x.status === "error" || x.status === "published");
+  const closed = sortQueue(next).filter(
+    (x) => x.status === "cancelled" || x.status === "error" || x.status === "published",
+  );
   if (!closed.length) return { ok: false, error: `В очереди уже ${MAX_QUEUE} роликов — отмените лишние` };
   const drop = new Set(closed.slice(-(next.length - MAX_QUEUE)).map((x) => x.id));
   return { ok: true, items: next.filter((x) => !drop.has(x.id)), dropped: [...drop] };
@@ -166,7 +245,14 @@ export function pickerConfig(env) {
   const key = env.GOOGLE_PICKER_KEY || "";
   const app_id = (client_id.match(/^(\d+)-/) || [])[1] || "";
   const missing = [!key && "ключ Google Picker", !client_id && "клиент Google OAuth"].filter(Boolean);
-  return { configured: !missing.length, missing, key: key || null, client_id: client_id || null, app_id: app_id || null, scope: "https://www.googleapis.com/auth/drive.file" };
+  return {
+    configured: !missing.length,
+    missing,
+    key: key || null,
+    client_id: client_id || null,
+    app_id: app_id || null,
+    scope: "https://www.googleapis.com/auth/drive.file",
+  };
 }
 
 /**
@@ -176,9 +262,34 @@ export function pickerConfig(env) {
  * false или null — неизвестно). publishing — то же «включена ли» прежним полем.
  */
 export function queueView(env, items, { settings = withDefaults(), state = {}, scope = null, access = {} } = {}) {
-  const drive = { folder_id: settings.folder_id, since: settings.since, networks: settings.networks, access: scope == null ? null : scope.includes(DRIVE_SCOPE), login: "/login/youtube?drive=1", last: state.last || null };
-  const publish = { enabled: settings.publish, networks: Object.keys(PUBLISHERS), access: Object.fromEntries(Object.keys(PUBLISHERS).map((n) => [n, access[n] ?? null])) };
-  return { generated_at: new Date().toISOString(), stage: 2, publishing: settings.publish, publish, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ }, drive, ...summary(items), items: sortQueue(items).map(({ file_token, ...shown }) => (heldBeforePublish(shown, settings) ? { ...shown, hold: HELD_NOTE } : shown)) }; // ключ файла — только воркеру
+  const drive = {
+    folder_id: settings.folder_id,
+    since: settings.since,
+    networks: settings.networks,
+    access: scope == null ? null : scope.includes(DRIVE_SCOPE),
+    login: "/login/youtube?drive=1",
+    last: state.last || null,
+  };
+  const publish = {
+    enabled: settings.publish,
+    networks: Object.keys(PUBLISHERS),
+    access: Object.fromEntries(Object.keys(PUBLISHERS).map((n) => [n, access[n] ?? null])),
+  };
+  return {
+    generated_at: new Date().toISOString(),
+    stage: 2,
+    publishing: settings.publish,
+    publish,
+    storage: !!env.AUTOPOST,
+    networks: AUTOPOST_NETWORKS,
+    picker: pickerConfig(env),
+    schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ },
+    drive,
+    ...summary(items),
+    items: sortQueue(items).map(({ file_token, ...shown }) =>
+      heldBeforePublish(shown, settings) ? { ...shown, hold: HELD_NOTE } : shown,
+    ),
+  }; // ключ файла — только воркеру
 }
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -187,13 +298,24 @@ const DRIVE = "https://www.googleapis.com/drive/v3/files";
 async function driveFault(res) {
   const body = await res.json().catch(() => null);
   const e = body?.error && typeof body.error === "object" ? body.error : {};
-  const reasons = [e.errors?.[0]?.reason, ...(Array.isArray(e.details) ? e.details.map((d) => d?.reason) : [])].filter((r) => typeof r === "string");
-  const message = String(e.message || "").replace(/ya29\.[\w.-]+|Bearer\s+\S+/gi, "[токен]").replace(/\s+/g, " ").trim().slice(0, 200);
+  const reasons = [e.errors?.[0]?.reason, ...(Array.isArray(e.details) ? e.details.map((d) => d?.reason) : [])].filter(
+    (r) => typeof r === "string",
+  );
+  const message = String(e.message || "")
+    .replace(/ya29\.[\w.-]+|Bearer\s+\S+/gi, "[токен]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
   return { reasons, reason: reasons[0] || "", message };
 }
 
 /** Итог входа ?drive=1: выдал ли Google право читать Диск — по scope из его ответа. */
-export const driveLine = (scope) => (String(scope || "").split(/\s+/).includes(DRIVE_SCOPE) ? "Право на Диск: есть." : "Право на Диск: нет (галочку не поставили): войдите ещё раз по /login/youtube?drive=1 и оставьте галочку Диска.");
+export const driveLine = (scope) =>
+  String(scope || "")
+    .split(/\s+/)
+    .includes(DRIVE_SCOPE)
+    ? "Право на Диск: есть."
+    : "Право на Диск: нет (галочку не поставили): войдите ещё раз по /login/youtube?drive=1 и оставьте галочку Диска.";
 
 /**
  * Причина отказа Drive словами (№479): «войдите заново» — только для права и для 401, остальное названо своим именем.
@@ -202,48 +324,89 @@ export const driveLine = (scope) => (String(scope || "").split(/\s+/).includes(D
 export async function driveError(res, what = "папке") {
   const f = await driveFault(res);
   const has = (...names) => f.reasons.some((r) => names.includes(r));
-  if (has("accessNotConfigured", "SERVICE_DISABLED")) return "Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа";
-  if (has("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")) return "У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска";
+  if (has("accessNotConfigured", "SERVICE_DISABLED"))
+    return "Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа";
+  if (has("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"))
+    return "У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска";
   if (res.status === 401) return "Google не принял токен входа (401): войдите в Google заново";
-  if (res.status === 404 || has("notFound", "insufficientFilePermissions", "forbiddenForNonOrgAccounts")) return what === "файлу" ? "Файл не открыт аккаунту Google, которым вошёл воркер" : "Папка не открыта аккаунту Google, которым вошёл воркер: проверьте ссылку и доступ";
+  if (res.status === 404 || has("notFound", "insufficientFilePermissions", "forbiddenForNonOrgAccounts"))
+    return what === "файлу"
+      ? "Файл не открыт аккаунту Google, которым вошёл воркер"
+      : "Папка не открыта аккаунту Google, которым вошёл воркер: проверьте ссылку и доступ";
   return `Google Диск ответил ${res.status}${f.reason ? ` (${f.reason})` : ""}${f.message ? `: ${f.message}` : ""}`;
 }
 
 /** Видео папки, появившиеся после since: { ok, files: [{ id, name, mimeType, size, createdTime }] } — самые новые первыми. */
 export async function listFolder({ folder_id, since }, token, fetchImpl = fetch) {
-  const q = [`'${folder_id}' in parents`, "trashed = false", "mimeType contains 'video/'", since && `createdTime > '${since}'`].filter(Boolean).join(" and ");
-  const res = await fetchImpl(`${DRIVE}?${new URLSearchParams({ q, fields: "files(id,name,mimeType,size,createdTime)", orderBy: "createdTime desc", pageSize: String(LIST_SIZE), supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`, { headers: { Authorization: `Bearer ${token}` } });
+  const q = [
+    `'${folder_id}' in parents`,
+    "trashed = false",
+    "mimeType contains 'video/'",
+    since && `createdTime > '${since}'`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const res = await fetchImpl(
+    `${DRIVE}?${new URLSearchParams({ q, fields: "files(id,name,mimeType,size,createdTime)", orderBy: "createdTime desc", pageSize: String(LIST_SIZE), supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
   if (!res.ok) return { ok: false, error: await driveError(res, "папке") };
   const data = await res.json().catch(() => null);
-  return Array.isArray(data?.files) ? { ok: true, files: data.files } : { ok: false, error: "Google Диск не отдал список файлов" };
+  return Array.isArray(data?.files)
+    ? { ok: true, files: data.files }
+    : { ok: false, error: "Google Диск не отдал список файлов" };
 }
 
 /** Скопировать файл Диска в R2 по токену Google. Токен никуда не сохраняется: он живёт час и нужен только на эту копию. */
 export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fetch) {
   const auth = { Authorization: `Bearer ${token}` };
-  const metaRes = await fetchImpl(`${DRIVE}/${encodeURIComponent(file_id)}?fields=name,mimeType,size&supportsAllDrives=true`, { headers: auth });
+  const metaRes = await fetchImpl(
+    `${DRIVE}/${encodeURIComponent(file_id)}?fields=name,mimeType,size&supportsAllDrives=true`,
+    { headers: auth },
+  );
   if (!metaRes.ok) {
-    if (metaRes.status === 404) return { ok: false, error: "Файл не найден: выберите его ещё раз через «Выбрать на Диске» (право drive.file видит только выбранные файлы)" };
-    return { ok: false, error: metaRes.status === 401 ? "Токен Google истёк — выберите файл ещё раз" : await driveError(metaRes, "файлу") };
+    if (metaRes.status === 404)
+      return {
+        ok: false,
+        error:
+          "Файл не найден: выберите его ещё раз через «Выбрать на Диске» (право drive.file видит только выбранные файлы)",
+      };
+    return {
+      ok: false,
+      error: metaRes.status === 401 ? "Токен Google истёк — выберите файл ещё раз" : await driveError(metaRes, "файлу"),
+    };
   }
   const file = checkFile(await metaRes.json().catch(() => null));
   if (!file.ok) return file;
   const key = objectKey(id, file.name);
-  const res = await fetchImpl(`${DRIVE}/${encodeURIComponent(file_id)}?alt=media&supportsAllDrives=true`, { headers: auth });
+  const res = await fetchImpl(`${DRIVE}/${encodeURIComponent(file_id)}?alt=media&supportsAllDrives=true`, {
+    headers: auth,
+  });
   if (!res.ok || !res.body) return { ok: false, error: `Скачать с Диска не вышло: ${res.status}` };
   // R2 принимает поток только известной длины: длину берём из метаданных Диска
-  const body = typeof FixedLengthStream === "function" ? res.body.pipeThrough(new FixedLengthStream(file.size)) : res.body;
-  await env.AUTOPOST.put(key, body, { httpMetadata: { contentType: file.mime }, customMetadata: { drive_id: file_id, queue_id: id } });
+  const body =
+    typeof FixedLengthStream === "function" ? res.body.pipeThrough(new FixedLengthStream(file.size)) : res.body;
+  await env.AUTOPOST.put(key, body, {
+    httpMetadata: { contentType: file.mime },
+    customMetadata: { drive_id: file_id, queue_id: id },
+  });
   return { ok: true, key, name: file.name, mime: file.mime, size: file.size };
 }
 
-export const readQueue = async (env) => { const v = await env.SOCIAL.get(AUTOPOST_KEY, "json").catch(() => null); return Array.isArray(v) ? v : []; };
+export const readQueue = async (env) => {
+  const v = await env.SOCIAL.get(AUTOPOST_KEY, "json").catch(() => null);
+  return Array.isArray(v) ? v : [];
+};
 const writeQueue = (env, items) => env.SOCIAL.put(AUTOPOST_KEY, JSON.stringify(items));
 export const readSettings = async (env) => withDefaults(await env.SOCIAL.get(SETTINGS_KEY, "json").catch(() => null));
-const readState = async (env) => { const v = await env.SOCIAL.get(DRIVE_KEY, "json").catch(() => null); return { seen: Array.isArray(v?.seen) ? v.seen : [], last: v?.last || null }; };
+const readState = async (env) => {
+  const v = await env.SOCIAL.get(DRIVE_KEY, "json").catch(() => null);
+  return { seen: Array.isArray(v?.seen) ? v.seen : [], last: v?.last || null };
+};
 /** Расставить ролики с Диска по слотам заново — после отмены, смены расписания и новых файлов. */
 async function replan(env, settings, now = Date.now()) {
-  const items = await readQueue(env), planned = planSlots(items, settings, now);
+  const items = await readQueue(env),
+    planned = planSlots(items, settings, now);
   if (planned.some((x, i) => x.at !== items[i].at)) await writeQueue(env, planned);
   return planned;
 }
@@ -264,7 +427,8 @@ export async function patchItem(env, id, patch) {
  */
 export async function checkDrive(env, { google, reason = "manual", now = Date.now(), fetchImpl = fetch } = {}) {
   const settings = await readSettings(env);
-  if (!settings.folder_id) return { ok: false, idle: true, error: "Папка Google Диска не задана — укажите её в настройках подхвата" };
+  if (!settings.folder_id)
+    return { ok: false, idle: true, error: "Папка Google Диска не задана — укажите её в настройках подхвата" };
   const state = await readState(env);
   const finish = async (out, seen = state.seen) => {
     const last = { at: new Date(now).toISOString(), reason, found: 0, added: [], ...out };
@@ -273,9 +437,17 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
   };
   if (!env.AUTOPOST) return finish({ ok: false, error: "У воркера social нет хранилища R2 (привязка AUTOPOST)" });
   let access;
-  try { access = await google?.(); } catch (err) { return finish({ ok: false, error: String(err?.message || err).slice(0, 200) }); }
+  try {
+    access = await google?.();
+  } catch (err) {
+    return finish({ ok: false, error: String(err?.message || err).slice(0, 200) });
+  }
   if (!access?.token) return finish({ ok: false, error: "Google не подключён: войдите через /login/youtube?drive=1" });
-  if (!String(access.scope || "").includes(DRIVE_SCOPE)) return finish({ ok: false, error: "У входа Google нет права читать Диск: войдите через /login/youtube?drive=1 и оставьте галочку Диска" });
+  if (!String(access.scope || "").includes(DRIVE_SCOPE))
+    return finish({
+      ok: false,
+      error: "У входа Google нет права читать Диск: войдите через /login/youtube?drive=1 и оставьте галочку Диска",
+    });
   const list = await listFolder(settings, access.token, fetchImpl);
   if (!list.ok) return finish({ ok: false, error: list.error });
   const { items: queue, expired } = expireCopying(await readQueue(env), now);
@@ -285,7 +457,23 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
   const fresh = pickNew(list.files, queue, seenNow);
   if (!fresh.length) return finish({ ok: true }, seenNow);
   const at = new Date(now).toISOString();
-  const born = fresh.map((f) => ({ id: crypto.randomUUID().slice(0, 8), status: "copying", source: "drive", at, file_at: f.createdTime || at, networks: settings.networks, caption: captionFromName(f.name), captions: {}, drive_id: f.id, name: clean(f.name, 200) || null, size: null, key: null, error: null, created_at: at, updated_at: at }));
+  const born = fresh.map((f) => ({
+    id: crypto.randomUUID().slice(0, 8),
+    status: "copying",
+    source: "drive",
+    at,
+    file_at: f.createdTime || at,
+    networks: settings.networks,
+    caption: captionFromName(f.name),
+    captions: {},
+    drive_id: f.id,
+    name: clean(f.name, 200) || null,
+    size: null,
+    key: null,
+    error: null,
+    created_at: at,
+    updated_at: at,
+  }));
   let items = queue;
   for (const item of born) {
     const pushed = pushItem(items, item);
@@ -298,13 +486,29 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
   const errors = [];
   for (const item of born) {
     let c;
-    try { c = await copyFromDrive(env, { file_id: item.drive_id, token: access.token }, item.id, fetchImpl); } catch (err) { c = { ok: false, error: `Копия не удалась: ${String(err?.message || err).slice(0, 200)}` }; }
-    await patchItem(env, item.id, c.ok ? { status: "ready", name: c.name, size: c.size, key: c.key } : { status: "error", error: c.error });
+    try {
+      c = await copyFromDrive(env, { file_id: item.drive_id, token: access.token }, item.id, fetchImpl);
+    } catch (err) {
+      c = { ok: false, error: `Копия не удалась: ${String(err?.message || err).slice(0, 200)}` };
+    }
+    await patchItem(
+      env,
+      item.id,
+      c.ok ? { status: "ready", name: c.name, size: c.size, key: c.key } : { status: "error", error: c.error },
+    );
     if (!c.ok) errors.push(`${item.name || item.drive_id}: ${c.error}`);
   }
   // ролик с ошибкой слот не держит: остальные встают ближе
   await replan(env, settings, now);
-  return finish({ ok: !errors.length, found: fresh.length, added: born.map((x) => x.name || x.drive_id), ...(errors.length ? { error: errors.join("; ") } : {}) }, seen);
+  return finish(
+    {
+      ok: !errors.length,
+      found: fresh.length,
+      added: born.map((x) => x.name || x.drive_id),
+      ...(errors.length ? { error: errors.join("; ") } : {}),
+    },
+    seen,
+  );
 }
 
 /**
@@ -315,37 +519,74 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
  * не оставил запись в «копируется».
  */
 export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = fetch, deps = {}) {
-  const view = async () => queueView(env, await readQueue(env), { settings: await readSettings(env), state: await readState(env), scope: (await deps.scope?.()) ?? null, access: (await deps.publishAccess?.()) ?? {} });
+  const view = async () =>
+    queueView(env, await readQueue(env), {
+      settings: await readSettings(env),
+      state: await readState(env),
+      scope: (await deps.scope?.()) ?? null,
+      access: (await deps.publishAccess?.()) ?? {},
+    });
   if (tail === "queue.json" && request.method === "GET") return json(await view());
   if (request.method !== "POST") return json({ error: "method" }, 405);
   // Запись — только сервер-сервер от функции сайта (без Sec-Fetch-Site) или с этого же адреса: браузер с сохранённым паролем
   // не должен ставить ролики по чужой странице (как у /refresh)
   const site = request.headers.get("sec-fetch-site");
   if (site && !["same-origin", "none"].includes(site)) return json({ error: "cross-site" }, 403);
-  if (!/^application\/json\b/i.test(request.headers.get("content-type") || "")) return json({ error: "Нужно тело JSON (Content-Type: application/json)" }, 415);
+  if (!/^application\/json\b/i.test(request.headers.get("content-type") || ""))
+    return json({ error: "Нужно тело JSON (Content-Type: application/json)" }, 415);
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return json({ error: "Нужно тело JSON" }, 400);
   if (tail === "add") {
-    if (!env.AUTOPOST) return json({ error: "У воркера social нет хранилища R2 (привязка AUTOPOST): PR этапа 1 ещё не слит или бакет не создан — docs/DEPLOY.md" }, 503);
+    if (!env.AUTOPOST)
+      return json(
+        {
+          error:
+            "У воркера social нет хранилища R2 (привязка AUTOPOST): PR этапа 1 ещё не слит или бакет не создан — docs/DEPLOY.md",
+        },
+        503,
+      );
     const p = parseAdd(input);
     if (!p.ok) return json({ error: p.error }, 400);
     const now = new Date().toISOString();
     const id = crypto.randomUUID().slice(0, 8);
-    const item = { id, status: "copying", at: p.value.at, networks: p.value.networks, caption: p.value.caption, captions: p.value.captions, drive_id: p.value.file_id, name: null, size: null, key: null, error: null, created_at: now, updated_at: now };
+    const item = {
+      id,
+      status: "copying",
+      at: p.value.at,
+      networks: p.value.networks,
+      caption: p.value.caption,
+      captions: p.value.captions,
+      drive_id: p.value.file_id,
+      name: null,
+      size: null,
+      key: null,
+      error: null,
+      created_at: now,
+      updated_at: now,
+    };
     const pushed = pushItem(await readQueue(env), item);
     if (!pushed.ok) return json({ error: pushed.error }, 409);
     await writeQueue(env, pushed.items);
     const work = (async () => {
       try {
         const c = await copyFromDrive(env, p.value, id, fetchImpl);
-        return await patchItem(env, id, c.ok ? { status: "ready", name: c.name, size: c.size, key: c.key } : { status: "error", error: c.error });
+        return await patchItem(
+          env,
+          id,
+          c.ok ? { status: "ready", name: c.name, size: c.size, key: c.key } : { status: "error", error: c.error },
+        );
       } catch (err) {
-        return await patchItem(env, id, { status: "error", error: `Копия не удалась: ${String(err?.message || err).slice(0, 200)}` });
+        return await patchItem(env, id, {
+          status: "error",
+          error: `Копия не удалась: ${String(err?.message || err).slice(0, 200)}`,
+        });
       }
     })();
     ctx?.waitUntil?.(work);
     const done = await work;
-    return done?.status === "ready" ? json({ ok: true, item: done }, 201) : json({ error: done?.error || "Копия не удалась", item: done }, 502);
+    return done?.status === "ready"
+      ? json({ ok: true, item: done }, 201)
+      : json({ error: done?.error || "Копия не удалась", item: done }, 502);
   }
   if (tail === "cancel") {
     const id = String(input.id ?? "").trim();
@@ -354,7 +595,16 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     if (!cur) return json({ error: "Нет такой записи в очереди" }, 404);
     if (cur.status === "cancelled") return json({ ok: true, item: cur });
     // ролик уже у сетей: снять запись — не значит снять посты, а файл нужен публикации до её итога
-    if (cur.status === "publishing" || cur.status === "published") return json({ error: cur.status === "published" ? "Ролик уже вышел: посты удаляются в самих сетях" : "Ролик публикуется прямо сейчас — дождитесь итога" }, 409);
+    if (cur.status === "publishing" || cur.status === "published")
+      return json(
+        {
+          error:
+            cur.status === "published"
+              ? "Ролик уже вышел: посты удаляются в самих сетях"
+              : "Ролик публикуется прямо сейчас — дождитесь итога",
+        },
+        409,
+      );
     if (cur.key && env.AUTOPOST) await env.AUTOPOST.delete(cur.key).catch(() => {});
     const item = await patchItem(env, id, { status: "cancelled", key: null });
     await replan(env, await readSettings(env));
@@ -368,10 +618,15 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     return json({ ok: true, ...(await view()) });
   }
   if (tail === "check") {
-    const work = checkDrive(env, { google: deps.google, reason: "manual", fetchImpl }).then(async (last) => { if (!last.idle) await deps.log?.(last); return last; });
+    const work = checkDrive(env, { google: deps.google, reason: "manual", fetchImpl }).then(async (last) => {
+      if (!last.idle) await deps.log?.(last);
+      return last;
+    });
     ctx?.waitUntil?.(work);
     const last = await work;
-    return last.ok ? json({ ok: true, check: last, ...(await view()) }) : json({ error: last.error, check: last }, last.idle ? 409 : 502);
+    return last.ok
+      ? json({ ok: true, check: last, ...(await view()) })
+      : json({ error: last.error, check: last }, last.idle ? 409 : 502);
   }
   return json({ error: "not found" }, 404);
 }

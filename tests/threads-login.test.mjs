@@ -1,11 +1,17 @@
 // Вход Threads для автопостинга (№427): адрес входа, обмен кода на долгий токен, продление. Запуск: npm test.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { threadsConfigured, threadsAuthorizeUrl, threadsExchange, threadsRefreshIfNeeded, THREADS_SCOPES } from '../workers/social/src/threads.mjs';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  threadsConfigured,
+  threadsAuthorizeUrl,
+  threadsExchange,
+  threadsRefreshIfNeeded,
+  THREADS_SCOPES,
+} from "../workers/social/src/threads.mjs";
 
-const ENV = { THREADS_APP_ID: 'app-1', THREADS_APP_SECRET: 'shh' };
-const REDIRECT = 'https://social.example/callback/threads';
-const NOW = Date.parse('2026-12-02T12:00:00Z');
+const ENV = { THREADS_APP_ID: "app-1", THREADS_APP_SECRET: "shh" };
+const REDIRECT = "https://social.example/callback/threads";
+const NOW = Date.parse("2026-12-02T12:00:00Z");
 const DAY = 86_400_000;
 /** Поддельная сеть: routes — [[кусок адреса, ответ]], calls — что спросили. */
 function net(routes) {
@@ -19,58 +25,108 @@ function net(routes) {
   return { fetchImpl, calls };
 }
 
-test('ключи приложения: вход начинается только с обоими', () => {
+test("ключи приложения: вход начинается только с обоими", () => {
   assert.equal(threadsConfigured(ENV), true);
-  assert.equal(threadsConfigured({ THREADS_APP_ID: 'app-1' }), false);
+  assert.equal(threadsConfigured({ THREADS_APP_ID: "app-1" }), false);
   assert.equal(threadsConfigured({}), false);
 });
 
-test('адрес входа: приложение, обратный адрес воркера, права чтения и публикации, состояние', () => {
-  const url = new URL(threadsAuthorizeUrl(ENV, REDIRECT, 'threads.abc'));
-  assert.equal(url.origin + url.pathname, 'https://threads.net/oauth/authorize');
-  assert.deepEqual(Object.fromEntries(url.searchParams), { client_id: 'app-1', redirect_uri: REDIRECT, scope: 'threads_basic,threads_content_publish', response_type: 'code', state: 'threads.abc' });
-  assert.ok(THREADS_SCOPES.includes('threads_content_publish'));
-  assert.ok(!url.href.includes('shh'), 'секрет приложения в адрес входа не попадает');
+test("адрес входа: приложение, обратный адрес воркера, права чтения и публикации, состояние", () => {
+  const url = new URL(threadsAuthorizeUrl(ENV, REDIRECT, "threads.abc"));
+  assert.equal(url.origin + url.pathname, "https://threads.net/oauth/authorize");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    client_id: "app-1",
+    redirect_uri: REDIRECT,
+    scope: "threads_basic,threads_content_publish",
+    response_type: "code",
+    state: "threads.abc",
+  });
+  assert.ok(THREADS_SCOPES.includes("threads_content_publish"));
+  assert.ok(!url.href.includes("shh"), "секрет приложения в адрес входа не попадает");
 });
 
-test('обмен кода: короткий токен → долгий на 60 дней, аккаунт — строкой из /me', async () => {
+test("обмен кода: короткий токен → долгий на 60 дней, аккаунт — строкой из /me", async () => {
   const { fetchImpl, calls } = net([
-    ['/oauth/access_token', () => Response.json({ access_token: 'SHORT', user_id: 17841400000000000 })],
-    ['/access_token?', () => Response.json({ access_token: 'LONG', token_type: 'bearer', expires_in: 5_184_000 })],
-    ['/v1.0/me?', () => Response.json({ id: '17841400000000001', username: 'da_eto_tyoma' })],
+    ["/oauth/access_token", () => Response.json({ access_token: "SHORT", user_id: 17841400000000000 })],
+    ["/access_token?", () => Response.json({ access_token: "LONG", token_type: "bearer", expires_in: 5_184_000 })],
+    ["/v1.0/me?", () => Response.json({ id: "17841400000000001", username: "da_eto_tyoma" })],
   ]);
-  const t = await threadsExchange(ENV, REDIRECT, 'CODE', { fetchImpl, now: NOW });
-  assert.deepEqual(t, { access_token: 'LONG', user_id: '17841400000000001', username: 'da_eto_tyoma', expires_at: NOW + 60 * DAY, obtained_at: NOW, updated_at: '2026-12-02T12:00:00.000Z' });
+  const t = await threadsExchange(ENV, REDIRECT, "CODE", { fetchImpl, now: NOW });
+  assert.deepEqual(t, {
+    access_token: "LONG",
+    user_id: "17841400000000001",
+    username: "da_eto_tyoma",
+    expires_at: NOW + 60 * DAY,
+    obtained_at: NOW,
+    updated_at: "2026-12-02T12:00:00.000Z",
+  });
   const first = Object.fromEntries(calls[0][1].body);
-  assert.deepEqual([calls[0][1].method, first.grant_type, first.code, first.redirect_uri, first.client_secret], ['POST', 'authorization_code', 'CODE', REDIRECT, 'shh']);
-  assert.ok(calls[1][0].includes('grant_type=th_exchange_token') && calls[1][0].includes('access_token=SHORT'));
-  assert.ok(calls[2][0].includes('access_token=LONG'), 'аккаунт спрашиваем уже долгим токеном');
+  assert.deepEqual(
+    [calls[0][1].method, first.grant_type, first.code, first.redirect_uri, first.client_secret],
+    ["POST", "authorization_code", "CODE", REDIRECT, "shh"],
+  );
+  assert.ok(calls[1][0].includes("grant_type=th_exchange_token") && calls[1][0].includes("access_token=SHORT"));
+  assert.ok(calls[2][0].includes("access_token=LONG"), "аккаунт спрашиваем уже долгим токеном");
 });
 
-test('обмен кода: отказ сети — ошибка её словами; без долгого токена входа нет', async () => {
-  const refused = net([['/oauth/access_token', () => Response.json({ error_type: 'OAuthException', error_message: 'Invalid code' }, { status: 400 })]]);
-  await assert.rejects(threadsExchange(ENV, REDIRECT, 'BAD', { fetchImpl: refused.fetchImpl, now: NOW }), /Threads, обмен кода: Invalid code/);
-  const noLong = net([['/oauth/access_token', () => Response.json({ access_token: 'SHORT' })], ['/access_token?', () => Response.json({ error: { message: 'secret mismatch' } }, { status: 400 })]]);
-  await assert.rejects(threadsExchange(ENV, REDIRECT, 'CODE', { fetchImpl: noLong.fetchImpl, now: NOW }), /долгий токен: secret mismatch/);
+test("обмен кода: отказ сети — ошибка её словами; без долгого токена входа нет", async () => {
+  const refused = net([
+    [
+      "/oauth/access_token",
+      () => Response.json({ error_type: "OAuthException", error_message: "Invalid code" }, { status: 400 }),
+    ],
+  ]);
+  await assert.rejects(
+    threadsExchange(ENV, REDIRECT, "BAD", { fetchImpl: refused.fetchImpl, now: NOW }),
+    /Threads, обмен кода: Invalid code/,
+  );
+  const noLong = net([
+    ["/oauth/access_token", () => Response.json({ access_token: "SHORT" })],
+    ["/access_token?", () => Response.json({ error: { message: "secret mismatch" } }, { status: 400 })],
+  ]);
+  await assert.rejects(
+    threadsExchange(ENV, REDIRECT, "CODE", { fetchImpl: noLong.fetchImpl, now: NOW }),
+    /долгий токен: secret mismatch/,
+  );
 });
 
-test('продление: свежий токен не трогаем; осталось меньше 30 дней — ещё 60 и запись; моложе суток — рано', async () => {
-  const token = (left, age) => ({ access_token: 'OLD', user_id: '1', username: 'da_eto_tyoma', expires_at: NOW + left * DAY, obtained_at: NOW - age * DAY });
-  const { fetchImpl, calls } = net([['/refresh_access_token', () => Response.json({ access_token: 'NEW', expires_in: 5_184_000 })]]);
+test("продление: свежий токен не трогаем; осталось меньше 30 дней — ещё 60 и запись; моложе суток — рано", async () => {
+  const token = (left, age) => ({
+    access_token: "OLD",
+    user_id: "1",
+    username: "da_eto_tyoma",
+    expires_at: NOW + left * DAY,
+    obtained_at: NOW - age * DAY,
+  });
+  const { fetchImpl, calls } = net([
+    ["/refresh_access_token", () => Response.json({ access_token: "NEW", expires_in: 5_184_000 })],
+  ]);
   const saved = [];
-  const opts = { fetchImpl, now: NOW, save: async (t) => { saved.push(t); } };
-  assert.equal((await threadsRefreshIfNeeded(token(45, 15), opts)).access_token, 'OLD');
-  assert.equal((await threadsRefreshIfNeeded(token(20, 0.5), opts)).access_token, 'OLD');
+  const opts = {
+    fetchImpl,
+    now: NOW,
+    save: async (t) => {
+      saved.push(t);
+    },
+  };
+  assert.equal((await threadsRefreshIfNeeded(token(45, 15), opts)).access_token, "OLD");
+  assert.equal((await threadsRefreshIfNeeded(token(20, 0.5), opts)).access_token, "OLD");
   assert.equal(calls.length, 0);
   const fresh = await threadsRefreshIfNeeded(token(20, 40), opts);
-  assert.deepEqual([fresh.access_token, fresh.expires_at, fresh.obtained_at, fresh.user_id], ['NEW', NOW + 60 * DAY, NOW, '1']);
+  assert.deepEqual(
+    [fresh.access_token, fresh.expires_at, fresh.obtained_at, fresh.user_id],
+    ["NEW", NOW + 60 * DAY, NOW, "1"],
+  );
   assert.deepEqual(saved, [fresh]);
-  assert.ok(calls[0][0].includes('grant_type=th_refresh_token') && calls[0][0].includes('access_token=OLD'));
+  assert.ok(calls[0][0].includes("grant_type=th_refresh_token") && calls[0][0].includes("access_token=OLD"));
 });
 
-test('продление: сбой сети не мешает работе, пока токен жив; истёкший — «войти заново»', async () => {
-  const down = net([['/refresh_access_token', () => Response.json({ error: { message: 'boom' } }, { status: 500 })]]);
-  const live = { access_token: 'OLD', expires_at: NOW + 5 * DAY, obtained_at: NOW - 55 * DAY };
+test("продление: сбой сети не мешает работе, пока токен жив; истёкший — «войти заново»", async () => {
+  const down = net([["/refresh_access_token", () => Response.json({ error: { message: "boom" } }, { status: 500 })]]);
+  const live = { access_token: "OLD", expires_at: NOW + 5 * DAY, obtained_at: NOW - 55 * DAY };
   assert.equal(await threadsRefreshIfNeeded(live, { fetchImpl: down.fetchImpl, now: NOW }), live);
-  await assert.rejects(threadsRefreshIfNeeded({ ...live, expires_at: NOW - 1 }, { fetchImpl: down.fetchImpl, now: NOW }), /Вход Threads истёк: откройте \/login\/threads/);
+  await assert.rejects(
+    threadsRefreshIfNeeded({ ...live, expires_at: NOW - 1 }, { fetchImpl: down.fetchImpl, now: NOW }),
+    /Вход Threads истёк: откройте \/login\/threads/,
+  );
 });

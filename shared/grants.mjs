@@ -20,8 +20,19 @@ export const ACTIONS = Object.freeze({
 
 /** Нельзя выдать никому и никогда (дизайн №2367, п.7): выдача такого отклоняется при записи. Совпадение — по всему id или его префиксу до точки. */
 export const FORBIDDEN = Object.freeze([
-  "grants", "team_hire", "team_state", "team_update", "role_brief", "team_brief", "team_skills", "team_dept", "tokens_report",
-  "access", "board_archive", "wake", "wake_test",
+  "grants",
+  "team_hire",
+  "team_state",
+  "team_update",
+  "role_brief",
+  "team_brief",
+  "team_skills",
+  "team_dept",
+  "tokens_report",
+  "access",
+  "board_archive",
+  "wake",
+  "wake_test",
 ]);
 
 /** Запретное действие: scope admin реестра, выдача и отзыв grants, токены, найм и увольнение, бриф, правила доступов, приёмка. */
@@ -35,30 +46,54 @@ const ROLE_ID = /^[a-z][a-z0-9_-]{1,31}$/;
 /** Проверка выдачи перед записью: { ok: true, scope } или { ok: false, error }. Пустая область — самая узкая из допустимых. */
 export function checkGrant({ roleId, action, scope, expiresAt = null }, { adminCommands = [], now = Date.now() } = {}) {
   if (!ROLE_ID.test(String(roleId))) return { ok: false, error: "role_id: id роли штата" };
-  if (isForbidden(action, { adminCommands })) return { ok: false, error: `«${action}» выдать нельзя никому: это запретный список (права, токены, найм, бриф, доступы, приёмка)` };
+  if (isForbidden(action, { adminCommands }))
+    return {
+      ok: false,
+      error: `«${action}» выдать нельзя никому: это запретный список (права, токены, найм, бриф, доступы, приёмка)`,
+    };
   const def = ACTIONS[action];
   if (!def) return { ok: false, error: `нет такого действия «${action}»: ${Object.keys(ACTIONS).join(", ")}` };
   const sc = scope === undefined || scope === null || scope === "" ? def.scopes[0] : String(scope);
-  if (!SCOPES.includes(sc) || !def.scopes.includes(sc)) return { ok: false, error: `область «${sc}» для «${action}» недопустима: ${def.scopes.join(", ")}` };
-  if (expiresAt !== null && expiresAt !== undefined && !(Date.parse(expiresAt) > now)) return { ok: false, error: "expires_at: дата в будущем (ISO) или пусто" };
+  if (!SCOPES.includes(sc) || !def.scopes.includes(sc))
+    return { ok: false, error: `область «${sc}» для «${action}» недопустима: ${def.scopes.join(", ")}` };
+  if (expiresAt !== null && expiresAt !== undefined && !(Date.parse(expiresAt) > now))
+    return { ok: false, error: "expires_at: дата в будущем (ISO) или пусто" };
   return { ok: true, scope: sc };
 }
 
 const live = (g, now) => !g.revoked_at && (!g.expires_at || Date.parse(g.expires_at) > now);
 /** Живые grants из строк базы: не отозваны и не истекли (срок проверяется при чтении, крона нет). Мусорные строки отбрасываются. */
 export function liveGrants(rows, now = Date.now()) {
-  return (Array.isArray(rows) ? rows : []).filter((g) => g && ACTIONS[g.action] && SCOPES.includes(g.scope) && live(g, now));
+  return (Array.isArray(rows) ? rows : []).filter(
+    (g) => g && ACTIONS[g.action] && SCOPES.includes(g.scope) && live(g, now),
+  );
 }
 
 const covers = (have, want) => SCOPES.indexOf(have) >= SCOPES.indexOf(want);
-const WHY = { forbidden: "запретное", paused: "пауза", deny: "правка Тёмы", none: "нет grant", scope: "область", expired: "истёк" };
+const WHY = {
+  forbidden: "запретное",
+  paused: "пауза",
+  deny: "правка Тёмы",
+  none: "нет grant",
+  scope: "область",
+  expired: "истёк",
+};
 
 /**
  * Решение по действию: { ok, via: "default"|"grant", why }. По порядку: запретное — всегда нет; пауза закрывает и grants; явный запрет
  * Тёмы для этой роли (rules.roles[id][action] === false) сильнее grant; иначе allowed = право по умолчанию ИЛИ grant с областью не уже
  * нужной. byDefault — решение прав без grants (visible без расширения).
  */
-export function decide({ role, action, scope = "own", grants = [], rules = null, byDefault = false, now = Date.now(), adminCommands = [] }) {
+export function decide({
+  role,
+  action,
+  scope = "own",
+  grants = [],
+  rules = null,
+  byDefault = false,
+  now = Date.now(),
+  adminCommands = [],
+}) {
   if (isForbidden(action, { adminCommands })) return { ok: false, why: WHY.forbidden };
   if (role?.state === "paused") return { ok: false, why: WHY.paused };
   if (rules?.roles?.[role?.id]?.[action] === false) return { ok: false, why: WHY.deny };
@@ -76,9 +111,14 @@ export function refusal({ role, action, scope = "own", why, boss = null }) {
   const ask = `Выдать «${action}, ${scope}» роли ${role?.id}`;
   return {
     text: `${text} Заявка: ${ask}.`,
-    request: { kind: "question", tags: ["заявка", ...(boss ? [`для-${boss}`] : [])], text: `Нужно право: ${ask}. Причина отказа: ${why}. Что мешает работе — допиши одной строкой.` },
+    request: {
+      kind: "question",
+      tags: ["заявка", ...(boss ? [`для-${boss}`] : [])],
+      text: `Нужно право: ${ask}. Причина отказа: ${why}. Что мешает работе — допиши одной строкой.`,
+    },
   };
 }
 
 /** Grants для start и whois: только живые, в виде { action, scope, expires }. */
-export const grantsForStart = (rows, now = Date.now()) => liveGrants(rows, now).map((g) => ({ action: g.action, scope: g.scope, expires: g.expires_at || null }));
+export const grantsForStart = (rows, now = Date.now()) =>
+  liveGrants(rows, now).map((g) => ({ action: g.action, scope: g.scope, expires: g.expires_at || null }));

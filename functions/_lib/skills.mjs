@@ -28,15 +28,23 @@ const docText = (docs, r) => docs?.docs?.[r.key]?.text || `(${r.file} не по�
 function promptBody(skill, p) {
   const args = p.arguments || [];
   const fill = Object.fromEntries(args.filter((a) => a.required).map((a) => [a.name, `<${a.description}>`]));
-  const params = args.length ? `\n\nПараметры: ${args.map((a) => `${a.name} — ${a.description}${a.required ? " (обязательный)" : ""}`).join("; ")}.` : "";
+  const params = args.length
+    ? `\n\nПараметры: ${args.map((a) => `${a.name} — ${a.description}${a.required ? " (обязательный)" : ""}`).join("; ")}.`
+    : "";
   const refs = (skill.refs || []).map(resourceByKey).filter(Boolean);
-  const refList = refs.length ? `\n\n## Справочники\n\n${refs.map((r) => `- [references/${r.key}.md](references/${r.key}.md) — ${r.title}: ${r.description}`).join("\n")}` : "";
+  const refList = refs.length
+    ? `\n\n## Справочники\n\n${refs.map((r) => `- [references/${r.key}.md](references/${r.key}.md) — ${r.title}: ${r.description}`).join("\n")}`
+    : "";
   return `# ${p.title}\n\n${p.description}${params}\n\n${p.text(fill)}${refList}\n`;
 }
 
 /** Запись скилла по его файлам (путь в папке скилла → текст) — skillEntry SDK; файл не проходит проверки Agent Skills — скилла нет. */
 async function entryOf(name, files) {
-  try { return await skillEntry(name, files, { baseUri: SCHEME }); } catch { return null; }
+  try {
+    return await skillEntry(name, files, { baseUri: SCHEME });
+  } catch {
+    return null;
+  }
 }
 
 let memo = null; // { stamp, built } — сборка одна на изолят, пока не сменились /admin/docs.json и /admin/skills.json
@@ -49,20 +57,30 @@ let memo = null; // { stamp, built } — сборка одна на изолят
 export async function buildSkills(docs, roleSkills = null) {
   const stamp = docs?.generated_at ? `${docs.generated_at}|${roleSkills?.generated_at ?? ""}` : null;
   if (memo && stamp && memo.stamp === stamp) return memo.built;
-  const entries = [], files = new Map();
+  const entries = [],
+    files = new Map();
   for (const s of SKILLS) {
     let own; // файлы скилла: путь в папке → текст
-    if (s.file) own = { "SKILL.md": roleSkills?.skills?.[s.name]?.text || "" }; // скилл роли: SKILL.md как есть
+    if (s.file)
+      own = { "SKILL.md": roleSkills?.skills?.[s.name]?.text || "" }; // скилл роли: SKILL.md как есть
     else {
       const p = s.prompt ? promptByName(s.prompt) : null;
       const r = s.resource ? resourceByKey(s.resource) : null;
       if (!p && !r) continue;
-      own = { "SKILL.md": frontmatterText({ name: s.name, description: (p || r).description.slice(0, DESCRIPTION_MAX) }) + (p ? promptBody(s, p) : docText(docs, r)) };
-      for (const key of p ? s.refs || [] : []) { const ref = resourceByKey(key); if (ref) own[`references/${key}.md`] = docText(docs, ref); }
+      own = {
+        "SKILL.md":
+          frontmatterText({ name: s.name, description: (p || r).description.slice(0, DESCRIPTION_MAX) }) +
+          (p ? promptBody(s, p) : docText(docs, r)),
+      };
+      for (const key of p ? s.refs || [] : []) {
+        const ref = resourceByKey(key);
+        if (ref) own[`references/${key}.md`] = docText(docs, ref);
+      }
     }
     const entry = await entryOf(s.name, own);
     if (!entry) continue;
-    for (const f of entry.resources) files.set(f.uri, { mimeType: "text/markdown", text: own[f.uri.slice(`${SCHEME}${s.name}/`.length)] });
+    for (const f of entry.resources)
+      files.set(f.uri, { mimeType: "text/markdown", text: own[f.uri.slice(`${SCHEME}${s.name}/`.length)] });
     entries.push({ ...entry, byRole: !!s.file });
   }
   const built = { entries, files };
@@ -85,7 +103,8 @@ export const mayUse = (entry, who) => {
  * skills/get и resources/read отвечают «нет такого». Поле byRole наружу не уходит.
  */
 export function visibleSkills(built, who) {
-  const entries = [], files = new Map();
+  const entries = [],
+    files = new Map();
   for (const e of built.entries) {
     if (!mayUse(e, who)) continue;
     const { byRole: _byRole, ...entry } = e;

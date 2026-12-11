@@ -1,13 +1,13 @@
-import platformsJson from '../../data/platforms.json';
-import overridesJson from '../../data/merge_overrides.json';
-import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from './cluster';
-import { hashName, sourceKey } from './golinks';
-import { loadTikTok, loadInstagram, loadPinterest, igEmbedUrl, loadSiteOverrides } from './feeds';
-import { mergeOverrides } from '../../shared/sketch.mjs';
-import { pickTop, titleKey } from './top';
-import { bestCopy } from './best';
-import { viewsOf, carryViews, readIgViews, writeIgViews } from './igviews';
-import { fetchLongAll, fetchShorts } from './youtube';
+import platformsJson from "../../data/platforms.json";
+import overridesJson from "../../data/merge_overrides.json";
+import { clusterItems, type ClusterItem, type ClusterReport, type Overrides } from "./cluster";
+import { hashName, sourceKey } from "./golinks";
+import { loadTikTok, loadInstagram, loadPinterest, igEmbedUrl, loadSiteOverrides } from "./feeds";
+import { mergeOverrides } from "../../shared/sketch.mjs";
+import { pickTop, titleKey } from "./top";
+import { bestCopy } from "./best";
+import { viewsOf, carryViews, readIgViews, writeIgViews } from "./igviews";
+import { fetchLongAll, fetchShorts } from "./youtube";
 
 /**
  * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels (+ одно место Pinterest).
@@ -28,41 +28,41 @@ import { fetchLongAll, fetchShorts } from './youtube';
  * последнее место сети, у которой мест больше одного. Отбор — чистый модуль src/lib/top.ts (тест tests/shorts-top.test.mjs).
  * Веса из data/platforms.json — множители просмотров (1 = как есть), на случай если какую-то сеть надо приподнять.
  */
-export type Platform = 'tiktok' | 'youtube' | 'instagram' | 'pinterest'; // pinterest — только место в топе «Контента», в склейку не идёт
+export type Platform = "tiktok" | "youtube" | "instagram" | "pinterest"; // pinterest — только место в топе «Контента», в склейку не идёт
 export interface Short {
   platform: Platform;
-  kind: 'short' | 'long';  // короткий ролик или длинное видео YouTube (длинные участвуют только в дашборде /admin/)
+  kind: "short" | "long"; // короткий ролик или длинное видео YouTube (длинные участвуют только в дашборде /admin/)
   id: string;
   title: string;
-  caption: string;         // подпись целиком, как в сети: с хештегами, никами, ссылками — по ней склеиваются копии (cluster.ts)
-  key: string;             // название без хештегов, упоминаний и знаков — ключ рубрики
-  tags: string[];          // хештеги без «#», в нижнем регистре, ё = е, по алфавиту
+  caption: string; // подпись целиком, как в сети: с хештегами, никами, ссылками — по ней склеиваются копии (cluster.ts)
+  key: string; // название без хештегов, упоминаний и знаков — ключ рубрики
+  tags: string[]; // хештеги без «#», в нижнем регистре, ё = е, по алфавиту
   views: number;
   likes: number | null;
   comments: number | null;
   shares: number | null;
-  saved: number | null;    // только Instagram
+  saved: number | null; // только Instagram
   published: string | null;
   duration: number | null; // секунды, если сеть их отдаёт (TikTok, YouTube)
-  url: string;             // страница ролика в соцсети
-  embed: string;           // адрес плеера (у пина Pinterest пусто: плеера нет, карточка — обложка со ссылкой)
-  video?: boolean;         // только пин Pinterest: пин-видео — на «Контенте» виджет пина (Player.astro), иначе карточка
-  thumb?: string | null;   // только ролик TikTok: своя обложка на сайте (/images/tiktok/<id>.webp, fetch-feeds) — для VideoObject, плеер её не показывает
-  cover?: string | null;   // только пин Pinterest: обложка на сайте (public/images/pinterest/<id>.webp, fetch-feeds)
-  score: number;           // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
-  also: Platform[];        // где ещё выложен этот скетч
-  copies: Short[];         // остальные копии этого скетча (у них copies пустой)
-  pin?: string | null;     // только в топе «Контента»: id пина Pinterest, подклеенного к этому скетчу (ссылка pinterest.daetotyoma.com)
+  url: string; // страница ролика в соцсети
+  embed: string; // адрес плеера (у пина Pinterest пусто: плеера нет, карточка — обложка со ссылкой)
+  video?: boolean; // только пин Pinterest: пин-видео — на «Контенте» виджет пина (Player.astro), иначе карточка
+  thumb?: string | null; // только ролик TikTok: своя обложка на сайте (/images/tiktok/<id>.webp, fetch-feeds) — для VideoObject, плеер её не показывает
+  cover?: string | null; // только пин Pinterest: обложка на сайте (public/images/pinterest/<id>.webp, fetch-feeds)
+  score: number; // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
+  also: Platform[]; // где ещё выложен этот скетч
+  copies: Short[]; // остальные копии этого скетча (у них copies пустой)
+  pin?: string | null; // только в топе «Контента»: id пина Pinterest, подклеенного к этому скетчу (ссылка pinterest.daetotyoma.com)
 }
 export interface ShortsResult {
-  items: Short[];                            // топ, самые популярные первыми
+  items: Short[]; // топ, самые популярные первыми
   counts: Partial<Record<Platform, number>>; // сколько коротких роликов было в каждой сети (вместе с копиями)
-  platforms: Platform[];                     // сети, из которых были ролики
-  total: number;                             // разных скетчей после склейки копий
+  platforms: Platform[]; // сети, из которых были ролики
+  total: number; // разных скетчей после склейки копий
 }
 export interface SketchesResult {
-  sketches: Short[];   // все скетчи и длинные видео: лучшая копия + остальные в copies, по убыванию просмотров
-  items: Short[];      // все ролики всех сетей до склейки
+  sketches: Short[]; // все скетчи и длинные видео: лучшая копия + остальные в copies, по убыванию просмотров
+  items: Short[]; // все ролики всех сетей до склейки
   report: ClusterReport; // спорные места склейки: два кандидата на одно место, другая нарезка, что склеилось не по тексту
 }
 
@@ -72,11 +72,13 @@ export const PLATFORM_NAMES: Record<string, string> = platformsJson.names;
 
 export { titleKey };
 
-const normTag = (t: string) => t.replace(/^#/, '').toLowerCase().replace(/ё/g, 'е');
+const normTag = (t: string) => t.replace(/^#/, "").toLowerCase().replace(/ё/g, "е");
 
 /** Хештеги ролика: из готового списка сети или из текста; без «#», в нижнем регистре, без повторов, по алфавиту. */
 export function hashtags(text: string, given?: string[] | null): string[] {
-  const list = given?.length ? given.map(normTag) : [...(text || '').matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => normTag(m[1]));
+  const list = given?.length
+    ? given.map(normTag)
+    : [...(text || "").matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => normTag(m[1]));
   return [...new Set(list)].sort();
 }
 
@@ -92,8 +94,8 @@ async function collect(): Promise<Short[]> {
   if (tt) {
     for (const v of tt.videos) {
       items.push({
-        platform: 'tiktok',
-        kind: 'short',
+        platform: "tiktok",
+        kind: "short",
         id: v.id,
         title: v.title,
         caption: v.description || v.title,
@@ -109,7 +111,7 @@ async function collect(): Promise<Short[]> {
         url: v.url ?? `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
         embed: `https://www.tiktok.com/player/v1/${v.id}?rel=0`,
         thumb: v.thumb ?? null,
-        score: (v.views ?? 0) * weight('tiktok'),
+        score: (v.views ?? 0) * weight("tiktok"),
         also: [],
         copies: [],
       });
@@ -117,10 +119,13 @@ async function collect(): Promise<Short[]> {
   }
 
   const [ytShorts, ytLong] = await Promise.all([fetchShorts(), fetchLongAll()]);
-  for (const [kind, list] of [['short', ytShorts], ['long', ytLong]] as const) {
+  for (const [kind, list] of [
+    ["short", ytShorts],
+    ["long", ytLong],
+  ] as const) {
     for (const v of list) {
       items.push({
-        platform: 'youtube',
+        platform: "youtube",
         kind,
         id: v.id,
         title: v.title,
@@ -134,9 +139,9 @@ async function collect(): Promise<Short[]> {
         saved: null,
         published: v.published || null,
         duration: v.seconds ?? null,
-        url: kind === 'short' ? `https://www.youtube.com/shorts/${v.id}` : v.url,
+        url: kind === "short" ? `https://www.youtube.com/shorts/${v.id}` : v.url,
         embed: `https://www.youtube-nocookie.com/embed/${v.id}?rel=0`,
-        score: (v.views ?? 0) * weight('youtube'),
+        score: (v.views ?? 0) * weight("youtube"),
         also: [],
         copies: [],
       });
@@ -145,17 +150,20 @@ async function collect(): Promise<Short[]> {
 
   const ig = loadInstagram();
   if (ig) {
-    const raw = ig.items.filter((i) => (i.type === 'REELS' || i.type === 'VIDEO') && i.shortcode);
+    const raw = ig.items.filter((i) => (i.type === "REELS" || i.type === "VIDEO") && i.shortcode);
     // Просмотры Instagram — только из insights. Пришли → запомнить снимок (data/instagram-views.json); не пришли → ранжировать по
     // последним известным из снимка, чтобы рилсы не пропадали с «Контента» (23.11.2026 Meta отвечала «(#10) нет права»)
     const fresh = viewsOf(raw);
     if (fresh) writeIgViews({ as_of: ig.fetched_at, views: fresh });
     const { items: reels, carried, as_of } = carryViews(raw, fresh ? null : readIgViews());
-    if (carried) console.warn(`[shorts] Instagram без просмотров (insights${ig.insights?.errors?.length ? `: ${ig.insights.errors[0]}` : ''}) — ролики ранжируются по последним известным просмотрам от ${as_of}`);
+    if (carried)
+      console.warn(
+        `[shorts] Instagram без просмотров (insights${ig.insights?.errors?.length ? `: ${ig.insights.errors[0]}` : ""}) — ролики ранжируются по последним известным просмотрам от ${as_of}`,
+      );
     for (const i of reels) {
       items.push({
-        platform: 'instagram',
-        kind: 'short',
+        platform: "instagram",
+        kind: "short",
         id: i.id,
         title: i.title,
         caption: i.caption || i.title,
@@ -170,7 +178,7 @@ async function collect(): Promise<Short[]> {
         duration: null,
         url: i.permalink ?? `https://www.instagram.com/reel/${i.shortcode}/`,
         embed: igEmbedUrl(i)!,
-        score: (i.views ?? 0) * weight('instagram'),
+        score: (i.views ?? 0) * weight("instagram"),
         also: [],
         copies: [],
       });
@@ -185,16 +193,23 @@ let sketchesMemo: Promise<SketchesResult> | null = null;
 export function allSketches(): Promise<SketchesResult> {
   sketchesMemo ??= collect().then((items) => {
     const { sketches, report } = cluster(items);
-    for (const r of report.ambiguous) console.log(`[sketches] два кандидата на место ${PLATFORM_NAMES[r.net] ?? r.net} у «${r.title}»: ${r.ids.join(', ')} — не склеено`);
-    for (const r of report.cuts) console.log(`[sketches] другая нарезка «${r.title}»: ${r.ids.join(' и ')} — не склеено`);
-    if (report.merged.length) console.log(`[sketches] склеено не по тексту: ${report.merged.map((m) => `${m.ids.join('+')} (${m.how})`).join('; ')}`);
+    for (const r of report.ambiguous)
+      console.log(
+        `[sketches] два кандидата на место ${PLATFORM_NAMES[r.net] ?? r.net} у «${r.title}»: ${r.ids.join(", ")} — не склеено`,
+      );
+    for (const r of report.cuts)
+      console.log(`[sketches] другая нарезка «${r.title}»: ${r.ids.join(" и ")} — не склеено`);
+    if (report.merged.length)
+      console.log(
+        `[sketches] склеено не по тексту: ${report.merged.map((m) => `${m.ids.join("+")} (${m.how})`).join("; ")}`,
+      );
     return { sketches, items, report };
   });
   return sketchesMemo;
 }
 
 /** Имя короткой ссылки ролика без папки (n7su53s): так ролик называется в правках, отчётах и в «Постах». */
-export const shortName = (s: Short) => hashName(sourceKey(s.platform, s.id, s.url)).split('/')[1]!;
+export const shortName = (s: Short) => hashName(sourceKey(s.platform, s.id, s.url)).split("/")[1]!;
 
 /**
  * Склейка копий — общий модуль src/lib/cluster.ts (правило в docs/ANNOUNCE.md), конфиг data/platforms.json → merge,
@@ -203,7 +218,7 @@ export const shortName = (s: Short) => hashName(sourceKey(s.platform, s.id, s.ur
  * потом повторы в той же сети (перезаливы).
  */
 function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
-  const shorts = items.filter((s) => s.kind === 'short');
+  const shorts = items.filter((s) => s.kind === "short");
   const byId = new Map<string, Short>();
   const input: ClusterItem[] = shorts.map((s) => {
     const id = shortName(s);
@@ -211,7 +226,11 @@ function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
     return { id, net: s.platform, text: s.caption, tags: s.tags, published: s.published, duration: s.duration };
   });
   // ручные правки: файл репозитория плюс решения со страницы скетча в админке (src/data/merge-overrides.json, шаг сборки)
-  const { groups, report } = clusterItems(input, mergeCfg, mergeOverrides(overridesJson, loadSiteOverrides()) as Overrides);
+  const { groups, report } = clusterItems(
+    input,
+    mergeCfg,
+    mergeOverrides(overridesJson, loadSiteOverrides()) as Overrides,
+  );
   const sketches: Short[] = [];
   for (const g of groups) {
     const members = g.ids.map((id) => byId.get(id)!).filter(Boolean);
@@ -223,20 +242,25 @@ function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
     best.also = [...new Set(best.copies.map((c) => c.platform).filter((p) => p !== best.platform))];
     sketches.push(best);
   }
-  for (const l of items) if (l.kind === 'long') sketches.push(l);
+  for (const l of items) if (l.kind === "long") sketches.push(l);
   sketches.sort((a, b) => b.score - a.score || b.views - a.views || time(b) - time(a));
   return { sketches, report };
 }
 
 export async function rankShorts(limit: number = cfg.limit): Promise<ShortsResult> {
   const { sketches, items } = await allSketches();
-  const unique = sketches.filter((s) => s.kind === 'short');
+  const unique = sketches.filter((s) => s.kind === "short");
   const counts: Partial<Record<Platform, number>> = {};
-  for (const it of items) if (it.kind === 'short') counts[it.platform] = (counts[it.platform] ?? 0) + 1;
+  for (const it of items) if (it.kind === "short") counts[it.platform] = (counts[it.platform] ?? 0) + 1;
   const platforms = Object.keys(counts) as Platform[];
 
   const pins = loadPinterest()?.boards ?? [];
   if (pins.some((b) => b.pins.length)) counts.pinterest = pins.reduce((n, b) => n + b.pins.length, 0);
   const top = pickTop(unique, platforms, { ...cfg, limit }, pins);
-  return { items: top.map((t) => (t.pin ? { ...t.item, pin: t.pin } : t.item)), counts, platforms: Object.keys(counts) as Platform[], total: unique.length };
+  return {
+    items: top.map((t) => (t.pin ? { ...t.item, pin: t.pin } : t.item)),
+    counts,
+    platforms: Object.keys(counts) as Platform[],
+    total: unique.length,
+  };
 }

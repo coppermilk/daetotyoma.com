@@ -15,7 +15,9 @@ export const SITE_URL = `https://${LINK_DOMAIN}`;
 /** Сокращатель (воркер go). */
 export const GO_URL = clean(raw.go).replace(/\/+$/, "");
 /** Хост сокращателя (go.<домен>): служебный, людям его не показываем и не выдаём (решение Тёмы 08.12.2026: «go.» — флаг нейрослопа). */
-export const GO_HOST = GO_URL.replace(/^https?:\/\//, "").replace(/[/:?#].*$/, "").toLowerCase();
+export const GO_HOST = GO_URL.replace(/^https?:\/\//, "")
+  .replace(/[/:?#].*$/, "")
+  .toLowerCase();
 // без new URL: этот файл попадает и в окна MCP Apps, а их сборку проверяет тест на «url(» (внешние файлы)
 const GO_ADDRESS_RE = /^https?:\/\/([^/:?#\s]+)(?::\d+)?(\/[^\s]*)?$/i;
 /** Адрес на служебном хосте go.? Такие ссылки продолжают работать, но их не создают и не показывают. */
@@ -30,11 +32,24 @@ export const SOCIAL_URL = `https://${SERVICE_SUBDOMAINS.social}.${LINK_DOMAIN}`;
 /** Страница ссылок из профиля TikTok (Pages, поддомен link.). */
 export const LINKS_URL = `https://${SERVICE_SUBDOMAINS.links}.${LINK_DOMAIN}/`;
 /** Канал Telegram без адреса и @: da_eto_tyoma. */
-export const TELEGRAM_CHANNEL = clean(raw.telegram).replace(/^https?:\/\/t\.me\//, "").replace(/^@/, "").replace(/\/.*$/, "");
+export const TELEGRAM_CHANNEL = clean(raw.telegram)
+  .replace(/^https?:\/\/t\.me\//, "")
+  .replace(/^@/, "")
+  .replace(/\/.*$/, "");
 /** Revolut Тёмы для страницы донатов (/donate/): только https-адрес, иначе пусто — и страница не собирается (shared/pages.mjs). */
 export const DONATE_URL = /^https:\/\/\S+$/.test(clean(raw.donate)) ? clean(raw.donate) : "";
 /** Профили, на которые сайт ведёт через go.<домен>/<имя>: имя → адрес. Пустые адреса не попадают. */
-export const PROFILES = Object.freeze(Object.fromEntries(
-  Object.entries({ tiktok: raw.tiktok, telegram: raw.telegram, youtube: raw.youtube, instagram: raw.instagram, pinterest: raw.pinterest, letterboxd: raw.letterboxd })
-    .map(([name, url]) => [name, clean(url)]).filter(([, url]) => url),
-));
+export const PROFILES = Object.freeze(
+  Object.fromEntries(
+    Object.entries({
+      tiktok: raw.tiktok,
+      telegram: raw.telegram,
+      youtube: raw.youtube,
+      instagram: raw.instagram,
+      pinterest: raw.pinterest,
+      letterboxd: raw.letterboxd,
+    })
+      .map(([name, url]) => [name, clean(url)])
+      .filter(([, url]) => url),
+  ),
+);

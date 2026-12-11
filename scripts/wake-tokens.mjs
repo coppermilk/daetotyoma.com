@@ -11,13 +11,21 @@ if (!fs.existsSync(file)) {
 }
 const raw = fs.readFileSync(file, "utf8");
 const p = parseTokens(raw);
-if (p.error) { console.error(`[wake] файл не принят: ${p.error}`); process.exit(1); }
+if (p.error) {
+  console.error(`[wake] файл не принят: ${p.error}`);
+  process.exit(1);
+}
 
 let data = {};
-try { data = JSON.parse(raw); } catch { /* уже разобран выше */ }
+try {
+  data = JSON.parse(raw);
+} catch {
+  /* уже разобран выше */
+}
 const state = (role) => {
   const v = data[role];
-  if (!Object.hasOwn(ROUTINES, role)) return "нет стартового адреса в shared/wake.mjs — будет будить, только если адрес роли задан в её карточке в «Штате»";
+  if (!Object.hasOwn(ROUTINES, role))
+    return "нет стартового адреса в shared/wake.mjs — будет будить, только если адрес роли задан в её карточке в «Штате»";
   if (typeof v !== "string") return "пропущена";
   const t = v.trim();
   if (!t) return "пусто (токен ещё не вписан)";
@@ -25,14 +33,22 @@ const state = (role) => {
   return t.startsWith(FIRE_TOKEN_PREFIX) ? "ок" : "странный: не начинается с токена платформы";
 };
 const roles = [...new Set([...Object.keys(ROUTINES), ...Object.keys(data)])];
-let ok = 0, problems = 0;
+let ok = 0,
+  problems = 0;
 for (const role of roles) {
   const st = state(role);
   if (st === "ок") ok++;
   else if (!/^(пусто|пропущена|нет стартового)/.test(st)) problems++; // роль вне стартового списка — не ошибка: адрес мог быть задан в админке
   if (Object.hasOwn(data, role) || st !== "пропущена") console.log(`${role.padEnd(18)} ${st}`);
 }
-for (const b of p.bad) { problems++; console.log(`${String(b).padEnd(18)} ключ или значение не того вида (нужна строка)`); }
-console.log(`\n[wake] токенов принято: ${ok} из ${Object.keys(ROUTINES).length} ролей${problems ? `, замечаний: ${problems}` : ""}.`);
-console.log(`[wake] загрузить: cd workers/go && npx wrangler secret put ${TOKENS_VAR} < ${file}  (или вставить содержимое в Cloudflare → daetotyoma-go → Settings → Variables and secrets)`);
+for (const b of p.bad) {
+  problems++;
+  console.log(`${String(b).padEnd(18)} ключ или значение не того вида (нужна строка)`);
+}
+console.log(
+  `\n[wake] токенов принято: ${ok} из ${Object.keys(ROUTINES).length} ролей${problems ? `, замечаний: ${problems}` : ""}.`,
+);
+console.log(
+  `[wake] загрузить: cd workers/go && npx wrangler secret put ${TOKENS_VAR} < ${file}  (или вставить содержимое в Cloudflare → daetotyoma-go → Settings → Variables and secrets)`,
+);
 process.exit(problems ? 1 : 0);

@@ -1,14 +1,19 @@
-import announceJson from '../../data/announce.json';
-import platformsJson from '../../data/platforms.json';
-import { allSketches, shortName, type Short } from './shorts';
-import { pinMatcher } from './top';
-import type { ClusterReport } from './cluster';
-import { loadInstagram, loadPinterest, loadTikTok } from './feeds';
-import { cleanTitle } from './admin';
-import { hashName, sourceKey, SITE_URL } from './golinks';
-import { readableVideoLink } from './golinks';
-import { youtubeCover } from '../../shared/video-thumb.mjs';
-import fs from 'node:fs';
+import announceJson from "../../data/announce.json";
+import platformsJson from "../../data/platforms.json";
+import { allSketches, shortName, type Short } from "./shorts";
+import { pinMatcher } from "./top";
+import type { ClusterReport } from "./cluster";
+import { loadInstagram, loadPinterest, loadTikTok } from "./feeds";
+import { cleanTitle } from "./admin";
+import { hashName, sourceKey, SITE_URL } from "./golinks";
+import { readableVideoLink } from "./golinks";
+import { youtubeCover } from "../../shared/video-thumb.mjs";
+import { BUILD_OFFLINE } from "./snapshot.ts";
+
+const offlineFetch = (async () => {
+  throw new Error("offline");
+}) as unknown as typeof fetch;
+import fs from "node:fs";
 
 /**
  * Фид готовых постов о новых роликах — для Telegram и любого другого «рта» (docs/ANNOUNCE.md).
@@ -18,23 +23,29 @@ import fs from 'node:fs';
  * Ссылки — читаемые имена, которые выдал и закрепил воркер go (readableVideoLink); нет ответа воркера — хешевый код (videoLink).
  * id поста — хешевое имя участника (hashName), чистая функция от сети и id: одинаков при любой пересборке и без базы сокращателя.
  */
-export type Net = 'tiktok' | 'youtube' | 'instagram' | 'pinterest';
+export type Net = "tiktok" | "youtube" | "instagram" | "pinterest";
 export interface Post {
-  id: string;                        // имя участника без папки (n23x885): стабильный ключ для дедупа у постера — тот, что уже публиковался, иначе самый ранний
-  title: string;                     // без хештегов
-  cover: string | null;              // обложка: YouTube (стабильный адрес), иначе временная ссылка обложки из фида TikTok/Instagram, иначе нет
+  id: string; // имя участника без папки (n23x885): стабильный ключ для дедупа у постера — тот, что уже публиковался, иначе самый ранний
+  title: string; // без хештегов
+  cover: string | null; // обложка: YouTube (стабильный адрес), иначе временная ссылка обложки из фида TikTok/Instagram, иначе нет
   links: Partial<Record<Net, string>>; // https://<сеть>.daetotyoma.com/<читаемое имя> (иначе /<хеш>) — только где ролик вышел
-  published: string | null;          // самая ранняя публикация среди сетей
+  published: string | null; // самая ранняя публикация среди сетей
   nets: Net[];
-  missing: Net[];                    // сети из конфига, где ролика (пока) нет
+  missing: Net[]; // сети из конфига, где ролика (пока) нет
   ready: boolean;
-  kind: 'short' | 'long';
+  kind: "short" | "long";
   duration: number | null;
-  ids: string[];                     // все участники (с повторами) — имена без папки
-  published_ids: string[];           // участники, которые уже были в опубликованном фиде (их больше одного = дубль в канале)
+  ids: string[]; // все участники (с повторами) — имена без папки
+  published_ids: string[]; // участники, которые уже были в опубликованном фиде (их больше одного = дубль в канале)
 }
 
-const cfg = announceJson as { platforms: Net[]; wait_hours: number; shorts_only: boolean; max_duration_sec: number; cover_from: Net[] };
+const cfg = announceJson as {
+  platforms: Net[];
+  wait_hours: number;
+  shorts_only: boolean;
+  max_duration_sec: number;
+  cover_from: Net[];
+};
 const DEDUPE_DAYS = platformsJson.shorts.dedupe_days ?? 14;
 
 /** Пин — копия скетча по названию и дате (dedupe_days): общее правило с топом «Контента», src/lib/top.ts. */
@@ -56,14 +67,17 @@ export function announcePosts(): Promise<Post[]> {
 let prevMemo: Promise<Set<string>> | null = null;
 export function previousIds(): Promise<Set<string>> {
   prevMemo ??= (async () => {
-    const src = (process.env.ANNOUNCE_PREVIOUS || '').trim();
-    const password = (process.env.DASHBOARD_PASSWORD || '').trim();
+    const src = (process.env.ANNOUNCE_PREVIOUS || "").trim();
+    const password = (process.env.DASHBOARD_PASSWORD || "").trim();
     try {
       let text: string | null = null;
-      if (src && !/^https?:/.test(src)) text = fs.readFileSync(src, 'utf8');
+      if (src && !/^https?:/.test(src)) text = fs.readFileSync(src, "utf8");
       else if (src || password) {
         const url = src || `${SITE_URL}/admin/posts.json`;
-        const res = await fetch(url, { headers: password ? { Authorization: `Basic ${Buffer.from(`admin:${password}`).toString('base64')}` } : {}, signal: AbortSignal.timeout(10_000) });
+        const res = await fetch(url, {
+          headers: password ? { Authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` } : {},
+          signal: AbortSignal.timeout(10_000),
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         text = await res.text();
       }
@@ -92,14 +106,31 @@ async function build(): Promise<Post[]> {
   const igCover = new Map((loadInstagram()?.items ?? []).map((i) => [i.id, i.thumbnail ?? null] as const));
   const posts: Post[] = [];
   for (const s of sketches) {
-    if (cfg.shorts_only && s.kind !== 'short') continue;
+    if (cfg.shorts_only && s.kind !== "short") continue;
     if (s.duration != null && s.duration > cfg.max_duration_sec) continue;
     const copies: Short[] = [s, ...s.copies];
-    const parts = copies.map((c) => ({ net: c.platform as Net, id: c.id, source: sourceKey(c.platform, c.id, c.url), published: c.published, name: shortName(c) }));
-    const published = parts.map((p) => p.published).filter((d): d is string => !!d).sort()[0] ?? null;
+    const parts = copies.map((c) => ({
+      net: c.platform as Net,
+      id: c.id,
+      source: sourceKey(c.platform, c.id, c.url),
+      published: c.published,
+      name: shortName(c),
+    }));
+    const published =
+      parts
+        .map((p) => p.published)
+        .filter((d): d is string => !!d)
+        .sort()[0] ?? null;
     const pin = findPin(s.key, published);
-    if (pin) parts.push({ net: 'pinterest', id: pin.id, source: `pinterest:${pin.id}`, published: pin.created_at, name: hashName(`pinterest:${pin.id}`).split('/')[1]! });
-    parts.sort((a, b) => (a.published ?? '9').localeCompare(b.published ?? '9'));
+    if (pin)
+      parts.push({
+        net: "pinterest",
+        id: pin.id,
+        source: `pinterest:${pin.id}`,
+        published: pin.created_at,
+        name: hashName(`pinterest:${pin.id}`).split("/")[1]!,
+      });
+    parts.sort((a, b) => (a.published ?? "9").localeCompare(b.published ?? "9"));
     const links: Partial<Record<Net, string>> = {};
     for (const net of cfg.platforms) {
       const part = parts.find((p) => p.net === net); // самый ранний в сети: повтор (перезалив) ссылки не получает
@@ -108,10 +139,12 @@ async function build(): Promise<Post[]> {
     const ids = parts.map((p) => p.name);
     const publishedIds = ids.filter((id) => previous.has(id));
     // Подпись поста — из первой сети по порядку конфига (обычно TikTok), а не из копии с наибольшими просмотрами
-    const primary = cfg.platforms.map((net) => copies.find((c) => c.platform === net)).find((c): c is Short => !!c) ?? s;
+    const primary =
+      cfg.platforms.map((net) => copies.find((c) => c.platform === net)).find((c): c is Short => !!c) ?? s;
     const nets = cfg.platforms.filter((n) => n in links);
     const missing = cfg.platforms.filter((n) => !(n in links));
-    const ready = missing.length === 0 || (published != null && Date.now() - Date.parse(published) >= cfg.wait_hours * 3_600_000);
+    const ready =
+      missing.length === 0 || (published != null && Date.now() - Date.parse(published) >= cfg.wait_hours * 3_600_000);
     posts.push({
       id: publishedIds[0] ?? ids[0]!, // уже опубликованный участник (самый ранний из них), иначе самый ранний
       title: cleanTitle(primary.title),
@@ -127,23 +160,32 @@ async function build(): Promise<Post[]> {
       published_ids: publishedIds,
     });
   }
-  posts.sort((a, b) => (b.published ?? '').localeCompare(a.published ?? ''));
+  posts.sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""));
   return posts;
 }
 
-async function coverOf(parts: { net: Net; id: string }[], tt: Map<string, string | null>, ig: Map<string, string | null>): Promise<string | null> {
+async function coverOf(
+  parts: { net: Net; id: string }[],
+  tt: Map<string, string | null>,
+  ig: Map<string, string | null>,
+): Promise<string | null> {
   for (const net of cfg.cover_from) {
     const part = parts.find((p) => p.net === net);
     if (!part) continue;
-    if (net === 'youtube') return youtubeCover(part.id);
-    const local = net === 'tiktok' ? tt.get(part.id) : net === 'instagram' ? ig.get(part.id) : null;
-    if (local) return local.startsWith('/') ? `${SITE_URL}${local}` : local;
+    if (net === "youtube") return BUILD_OFFLINE ? youtubeCover(part.id, offlineFetch) : youtubeCover(part.id);
+    const local = net === "tiktok" ? tt.get(part.id) : net === "instagram" ? ig.get(part.id) : null;
+    if (local) return local.startsWith("/") ? `${SITE_URL}${local}` : local;
   }
   return null;
 }
 
 /** Фид для постера: только готовые посты и только нужные поля (docs/ANNOUNCE.md). */
-export async function announceFeed(): Promise<{ generated_at: string; posts: Pick<Post, 'id' | 'title' | 'cover' | 'links'>[] }> {
-  const posts = (await announcePosts()).filter((p) => p.ready).map(({ id, title, cover, links }) => ({ id, title, cover, links }));
+export async function announceFeed(): Promise<{
+  generated_at: string;
+  posts: Pick<Post, "id" | "title" | "cover" | "links">[];
+}> {
+  const posts = (await announcePosts())
+    .filter((p) => p.ready)
+    .map(({ id, title, cover, links }) => ({ id, title, cover, links }));
   return { generated_at: new Date().toISOString(), posts };
 }

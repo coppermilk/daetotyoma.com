@@ -11,26 +11,45 @@ if (form) {
     form.querySelector(`#${key}-remaining`).textContent = empty ? "" : `· осталось ${100 - used} %`;
   };
   form.querySelectorAll(".limit-used").forEach((input) => input.addEventListener("input", () => updateUsed(input)));
-  form.querySelectorAll(".limit-range").forEach((range) => range.addEventListener("input", () => {
-    const key = range.id.replace(/-range$/, "");
-    form.querySelector(`#${key}-threshold`).textContent = `стоп: ${Number(range.value)} %`;
-  }));
+  form.querySelectorAll(".limit-range").forEach((range) =>
+    range.addEventListener("input", () => {
+      const key = range.id.replace(/-range$/, "");
+      form.querySelector(`#${key}-threshold`).textContent = `стоп: ${Number(range.value)} %`;
+    }),
+  );
   let saving = false;
   const save = async () => {
     if (saving) return;
     saving = true;
     status.textContent = "Сохраняю…";
     try {
-      const response = await fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin", redirect: "manual" });
-      if (response.status === 303 || response.ok) location.assign(response.headers.get("Location") || "/admin/team/spend/");
-      else { status.textContent = "Не удалось сохранить. Обнови страницу и попробуй ещё раз."; saving = false; }
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        credentials: "same-origin",
+        redirect: "manual",
+      });
+      if (response.status === 303 || response.ok)
+        location.assign(response.headers.get("Location") || "/admin/team/spend/");
+      else {
+        status.textContent = "Не удалось сохранить. Обнови страницу и попробуй ещё раз.";
+        saving = false;
+      }
     } catch {
       status.textContent = "Не удалось сохранить. Проверь соединение и попробуй ещё раз.";
       saving = false;
     }
   };
   form.addEventListener("change", (event) => {
-    if (event.target.matches('input[type="range"], input[type="number"], input[type="time"], input[type="datetime-local"], select')) save();
+    if (
+      event.target.matches(
+        'input[type="range"], input[type="number"], input[type="time"], input[type="datetime-local"], select',
+      )
+    )
+      save();
   });
-  form.addEventListener("submit", (event) => { event.preventDefault(); save(); });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    save();
+  });
 }

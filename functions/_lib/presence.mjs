@@ -18,6 +18,8 @@ export function isActivity(request) {
 export async function touchAdmin(env, request, now = Date.now()) {
   if (!isActivity(request) || now - sentAt < EVERY_MS) return false;
   sentAt = now;
-  await context(env, request).callGo("/api/team/presence", { method: "POST", timeoutMs: 2_000 }).catch(() => {});
+  await context(env, request)
+    .callGo("/api/team/presence", { method: "POST", timeoutMs: 2_000 })
+    .catch(() => {});
   return true;
 }

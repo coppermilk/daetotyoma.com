@@ -1,351 +1,716 @@
 // Вход через OAuth в MCP (решение Тёмы 28.11.2026): данные сервера авторизации в D1 воркера go (workers/go/src/oauth.mjs) и общие
 // правила (shared/oauth.mjs) — регистрация, код, PKCE, обмен, ротация refresh, кто за токеном, отзыв, уборка. Запуск: npm test.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { migratedEnv } from './setup/d1.mjs';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { migratedEnv } from "./setup/d1.mjs";
 import {
-  register, resolveClient, checkRedirect, issueCode, token, whoisAccess, revokeToken, revokeGrant, listGrants, purgeOAuth, handleOAuth,
-  MAX_DCR_CLIENTS, KEEP_MS, REUSE_GRACE_MS, OWNER_ID,
-} from '../workers/go/src/oauth.mjs';
-import { tokenHash } from '../workers/go/src/team.mjs';
-import { redirectAllowed, canonicalResource, endpoints, authServerMetadata, resourceMetadata, s256, CODE_TTL_MS, ACCESS_TTL_MS } from '../shared/oauth.mjs';
+  register,
+  resolveClient,
+  checkRedirect,
+  issueCode,
+  token,
+  whoisAccess,
+  revokeToken,
+  revokeGrant,
+  listGrants,
+  purgeOAuth,
+  handleOAuth,
+  MAX_DCR_CLIENTS,
+  KEEP_MS,
+  REUSE_GRACE_MS,
+  OWNER_ID,
+} from "../workers/go/src/oauth.mjs";
+import { tokenHash } from "../workers/go/src/team.mjs";
+import {
+  redirectAllowed,
+  canonicalResource,
+  endpoints,
+  authServerMetadata,
+  resourceMetadata,
+  s256,
+  CODE_TTL_MS,
+  ACCESS_TTL_MS,
+} from "../shared/oauth.mjs";
 
-const ORIGIN = 'https://daetotyoma.com';
+const ORIGIN = "https://daetotyoma.com";
 const RESOURCE = `${ORIGIN}/mcp`;
-const CB = 'https://claude.ai/api/mcp/auth_callback';
-const VERIFIER = 'v'.repeat(43) + '-._~0123456789';
+const CB = "https://claude.ai/api/mcp/auth_callback";
+const VERIFIER = "v".repeat(43) + "-._~0123456789";
 const iso = () => new Date().toISOString();
 
-async function setup({ password = 'pw-1' } = {}) {
+async function setup({ password = "pw-1" } = {}) {
   const env = await migratedEnv();
   env.DASHBOARD_PASSWORD = password;
-  for (const [id, name, kind, state] of [['site-lead', 'Тимлид сайта', 'lead', 'active'], ['designer', 'Дизайнер', 'worker', 'paused'], ['old', 'Старый', 'worker', 'fired'], ['plan', 'Будущий', 'worker', 'planned']]) {
-    await env.DB.prepare("INSERT INTO team_roles (id, name, kind, state, pause_note, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)").bind(id, name, kind, state, state === 'paused' ? 'нет работы' : null, iso()).run();
+  for (const [id, name, kind, state] of [
+    ["site-lead", "Тимлид сайта", "lead", "active"],
+    ["designer", "Дизайнер", "worker", "paused"],
+    ["old", "Старый", "worker", "fired"],
+    ["plan", "Будущий", "worker", "planned"],
+  ]) {
+    await env.DB.prepare(
+      "INSERT INTO team_roles (id, name, kind, state, pause_note, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+    )
+      .bind(id, name, kind, state, state === "paused" ? "нет работы" : null, iso())
+      .run();
   }
   return env;
 }
 async function client(env, over = {}) {
-  const r = await register(env, { client_name: 'Claude', redirect_uris: [CB], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], ...over });
+  const r = await register(env, {
+    client_name: "Claude",
+    redirect_uris: [CB],
+    token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"],
+    ...over,
+  });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return r.body;
 }
 async function login(env, { principal = OWNER_ID, clientId, now } = {}) {
   const c = clientId ? { client_id: clientId } : await client(env);
-  const code = await issueCode(env, { client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE, principal }, { now });
+  const code = await issueCode(
+    env,
+    {
+      client_id: c.client_id,
+      redirect_uri: CB,
+      code_challenge: await s256(VERIFIER),
+      code_challenge_method: "S256",
+      resource: RESOURCE,
+      principal,
+    },
+    { now },
+  );
   assert.equal(code.status, 200, JSON.stringify(code.body));
-  const t = await token(env, { grant_type: 'authorization_code', code: code.body.code, client_id: c.client_id, redirect_uri: CB, code_verifier: VERIFIER, resource: RESOURCE }, { now });
+  const t = await token(
+    env,
+    {
+      grant_type: "authorization_code",
+      code: code.body.code,
+      client_id: c.client_id,
+      redirect_uri: CB,
+      code_verifier: VERIFIER,
+      resource: RESOURCE,
+    },
+    { now },
+  );
   assert.equal(t.status, 200, JSON.stringify(t.body));
   return { c, code: code.body.code, t: t.body };
 }
 
-test('адреса возврата: только claude.ai, claude.com, chatgpt.com, vscode.dev, loopback на любом порту и cursor://', () => {
-  for (const ok of [CB, 'https://claude.com/api/mcp/auth_callback', 'https://chatgpt.com/connector_platform_oauth_redirect', 'https://vscode.dev/redirect',
-    'http://localhost:6274/oauth/callback', 'http://127.0.0.1:53412/callback', 'http://[::1]:9000/cb', 'cursor://anysphere.cursor-retrieval/oauth/user-daetotyoma/callback']) assert.ok(redirectAllowed(ok), ok);
-  for (const bad of ['https://evil.example/cb', 'http://claude.ai/cb', 'https://claude.ai.evil.example/cb', 'https://claude.ai:8443/cb', 'https://user:pw@claude.ai/cb',
-    'https://claude.ai/cb#frag', 'javascript:alert(1)', 'http://192.168.1.2/cb', '', 'not a url']) assert.ok(!redirectAllowed(bad), bad);
+test("адреса возврата: только claude.ai, claude.com, chatgpt.com, vscode.dev, loopback на любом порту и cursor://", () => {
+  for (const ok of [
+    CB,
+    "https://claude.com/api/mcp/auth_callback",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+    "https://vscode.dev/redirect",
+    "http://localhost:6274/oauth/callback",
+    "http://127.0.0.1:53412/callback",
+    "http://[::1]:9000/cb",
+    "cursor://anysphere.cursor-retrieval/oauth/user-daetotyoma/callback",
+  ])
+    assert.ok(redirectAllowed(ok), ok);
+  for (const bad of [
+    "https://evil.example/cb",
+    "http://claude.ai/cb",
+    "https://claude.ai.evil.example/cb",
+    "https://claude.ai:8443/cb",
+    "https://user:pw@claude.ai/cb",
+    "https://claude.ai/cb#frag",
+    "javascript:alert(1)",
+    "http://192.168.1.2/cb",
+    "",
+    "not a url",
+  ])
+    assert.ok(!redirectAllowed(bad), bad);
 });
 
-test('адреса возврата https — только точные колбэки: другой путь, запрос или слеш на том же хосте — отказ', () => {
-  for (const bad of ['https://claude.ai/', 'https://claude.ai/chat/phish', 'https://claude.ai/api/mcp/auth_callback/', 'https://claude.ai/api/mcp/auth_callback?next=x',
-    'https://claude.ai/API/mcp/auth_callback', 'https://chatgpt.com/cb', 'https://vscode.dev/redirect/x', 'https://claude.com/api/mcp/other']) assert.ok(!redirectAllowed(bad), bad);
+test("адреса возврата https — только точные колбэки: другой путь, запрос или слеш на том же хосте — отказ", () => {
+  for (const bad of [
+    "https://claude.ai/",
+    "https://claude.ai/chat/phish",
+    "https://claude.ai/api/mcp/auth_callback/",
+    "https://claude.ai/api/mcp/auth_callback?next=x",
+    "https://claude.ai/API/mcp/auth_callback",
+    "https://chatgpt.com/cb",
+    "https://vscode.dev/redirect/x",
+    "https://claude.com/api/mcp/other",
+  ])
+    assert.ok(!redirectAllowed(bad), bad);
 });
 
-test('resource: адрес MCP этого сайта в любом написании; чужой — null; нет — адрес MCP', () => {
-  for (const ok of [RESOURCE, `${RESOURCE}/`, ORIGIN, `${ORIGIN}/`, 'HTTPS://DaEtoTyoma.com/mcp', undefined, '']) assert.equal(canonicalResource(ok, ORIGIN), RESOURCE, String(ok));
-  for (const bad of ['https://evil.example/mcp', `${ORIGIN}/admin`, `${RESOURCE}?x=1`, 'http://daetotyoma.com/mcp', 'мусор']) assert.equal(canonicalResource(bad, ORIGIN), null, bad);
+test("resource: адрес MCP этого сайта в любом написании; чужой — null; нет — адрес MCP", () => {
+  for (const ok of [RESOURCE, `${RESOURCE}/`, ORIGIN, `${ORIGIN}/`, "HTTPS://DaEtoTyoma.com/mcp", undefined, ""])
+    assert.equal(canonicalResource(ok, ORIGIN), RESOURCE, String(ok));
+  for (const bad of [
+    "https://evil.example/mcp",
+    `${ORIGIN}/admin`,
+    `${RESOURCE}?x=1`,
+    "http://daetotyoma.com/mcp",
+    "мусор",
+  ])
+    assert.equal(canonicalResource(bad, ORIGIN), null, bad);
 });
 
-test('метаданные: issuer — origin, адреса внутри него, только S256, CIMD и iss заявлены', () => {
-  const as = authServerMetadata(ORIGIN), pr = resourceMetadata(ORIGIN), e = endpoints(ORIGIN);
+test("метаданные: issuer — origin, адреса внутри него, только S256, CIMD и iss заявлены", () => {
+  const as = authServerMetadata(ORIGIN),
+    pr = resourceMetadata(ORIGIN),
+    e = endpoints(ORIGIN);
   assert.equal(as.issuer, ORIGIN);
-  for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint']) assert.ok(as[k].startsWith(`${ORIGIN}/oauth/`), k);
-  assert.deepEqual(as.code_challenge_methods_supported, ['S256']);
+  for (const k of ["authorization_endpoint", "token_endpoint", "registration_endpoint", "revocation_endpoint"])
+    assert.ok(as[k].startsWith(`${ORIGIN}/oauth/`), k);
+  assert.deepEqual(as.code_challenge_methods_supported, ["S256"]);
   assert.equal(as.client_id_metadata_document_supported, true);
   assert.equal(as.authorization_response_iss_parameter_supported, true);
   assert.deepEqual([pr.resource, pr.authorization_servers], [RESOURCE, [ORIGIN]]);
   assert.equal(e.resourceMetadata, `${ORIGIN}/.well-known/oauth-protected-resource/mcp`);
 });
 
-test('регистрация: чужой адрес возврата — отказ словами; публичный клиент без секрета; client_secret_* — секрет один раз, хранится хеш', async () => {
+test("регистрация: чужой адрес возврата — отказ словами; публичный клиент без секрета; client_secret_* — секрет один раз, хранится хеш", async () => {
   const env = await setup();
-  const bad = await register(env, { redirect_uris: ['https://evil.example/cb'] });
+  const bad = await register(env, { redirect_uris: ["https://evil.example/cb"] });
   assert.equal(bad.status, 400);
-  assert.equal(bad.body.error, 'invalid_redirect_uri');
+  assert.equal(bad.body.error, "invalid_redirect_uri");
   assert.match(bad.body.error_description, /не в списке разрешённых/);
   const pub = await client(env);
-  assert.ok(pub.client_id.startsWith('dtcl_'));
+  assert.ok(pub.client_id.startsWith("dtcl_"));
   assert.equal(pub.client_secret, undefined);
-  const conf = await register(env, { client_name: 'X', redirect_uris: ['http://localhost:9999/cb'] }); // по RFC 7591 умолчание — client_secret_basic
-  assert.equal(conf.body.token_endpoint_auth_method, 'client_secret_basic');
-  assert.ok(conf.body.client_secret.startsWith('dts_'));
-  const row = await env.DB.prepare('SELECT secret_hash FROM oauth_clients WHERE id = ?').bind(conf.body.client_id).first();
+  const conf = await register(env, { client_name: "X", redirect_uris: ["http://localhost:9999/cb"] }); // по RFC 7591 умолчание — client_secret_basic
+  assert.equal(conf.body.token_endpoint_auth_method, "client_secret_basic");
+  assert.ok(conf.body.client_secret.startsWith("dts_"));
+  const row = await env.DB.prepare("SELECT secret_hash FROM oauth_clients WHERE id = ?")
+    .bind(conf.body.client_id)
+    .first();
   assert.notEqual(row.secret_hash, conf.body.client_secret);
-  assert.equal((await register(env, { redirect_uris: [CB], grant_types: ['implicit'] })).status, 400);
-  assert.equal((await register(env, { redirect_uris: [CB], token_endpoint_auth_method: 'private_key_jwt' })).status, 400);
+  assert.equal((await register(env, { redirect_uris: [CB], grant_types: ["implicit"] })).status, 400);
+  assert.equal(
+    (await register(env, { redirect_uris: [CB], token_endpoint_auth_method: "private_key_jwt" })).status,
+    400,
+  );
   assert.equal((await register(env, [])).status, 400);
 });
 
-test('регистрация не растёт без предела: при лимите вытесняется самый старый клиент без подключений', async () => {
+test("регистрация не растёт без предела: при лимите вытесняется самый старый клиент без подключений", async () => {
   const env = await setup();
   const now = Date.now();
-  for (let i = 0; i < MAX_DCR_CLIENTS; i++) await env.DB.prepare("INSERT INTO oauth_clients (id, kind, name, redirect_uris, created_at) VALUES (?1, 'dcr', 'x', '[]', ?2)").bind(`c${i}`, now - 3_600_000 + i).run();
+  for (let i = 0; i < MAX_DCR_CLIENTS; i++)
+    await env.DB.prepare(
+      "INSERT INTO oauth_clients (id, kind, name, redirect_uris, created_at) VALUES (?1, 'dcr', 'x', '[]', ?2)",
+    )
+      .bind(`c${i}`, now - 3_600_000 + i)
+      .run();
   await client(env);
   const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE kind = 'dcr'").first()).n;
   assert.equal(n, MAX_DCR_CLIENTS);
-  assert.equal(await env.DB.prepare("SELECT id FROM oauth_clients WHERE id = 'c0'").first(), null, 'вытеснен самый старый');
+  assert.equal(
+    await env.DB.prepare("SELECT id FROM oauth_clients WHERE id = 'c0'").first(),
+    null,
+    "вытеснен самый старый",
+  );
 });
 
-test('экран входа: клиент и адрес возврата проверяются до редиректа', async () => {
+test("экран входа: клиент и адрес возврата проверяются до редиректа", async () => {
   const env = await setup();
   const c = await client(env);
-  assert.deepEqual((await checkRedirect(env, c.client_id, CB)).client, { id: c.client_id, kind: 'dcr', name: 'Claude', redirect_host: 'claude.ai' });
-  assert.match((await checkRedirect(env, c.client_id, 'https://claude.com/other')).error, /не совпадает/);
-  assert.match((await checkRedirect(env, 'dtcl_nope', CB)).error, /не зарегистрирован/);
+  assert.deepEqual((await checkRedirect(env, c.client_id, CB)).client, {
+    id: c.client_id,
+    kind: "dcr",
+    name: "Claude",
+    redirect_host: "claude.ai",
+  });
+  assert.match((await checkRedirect(env, c.client_id, "https://claude.com/other")).error, /не совпадает/);
+  assert.match((await checkRedirect(env, "dtcl_nope", CB)).error, /не зарегистрирован/);
 });
 
-test('клиент по адресу (CIMD): документ скачивается, client_id сверяется, без «Разрешить» не кэшируется; IP и http — не скачиваются', async () => {
+test("клиент по адресу (CIMD): документ скачивается, client_id сверяется, без «Разрешить» не кэшируется; IP и http — не скачиваются", async () => {
   const env = await setup();
-  const id = 'https://app.example/oauth/client.json';
+  const id = "https://app.example/oauth/client.json";
   let calls = 0;
-  const doc = { client_id: id, client_name: 'App', redirect_uris: ['http://127.0.0.1:3000/callback'], token_endpoint_auth_method: 'none' };
-  const fetcher = async (url) => { calls++; assert.equal(url, id); return new Response(JSON.stringify(doc), { status: 200 }); };
-  const r = await checkRedirect(env, id, 'http://127.0.0.1:3000/callback', { fetcher });
-  assert.equal(r.client.kind, 'cimd');
+  const doc = {
+    client_id: id,
+    client_name: "App",
+    redirect_uris: ["http://127.0.0.1:3000/callback"],
+    token_endpoint_auth_method: "none",
+  };
+  const fetcher = async (url) => {
+    calls++;
+    assert.equal(url, id);
+    return new Response(JSON.stringify(doc), { status: 200 });
+  };
+  const r = await checkRedirect(env, id, "http://127.0.0.1:3000/callback", { fetcher });
+  assert.equal(r.client.kind, "cimd");
   await resolveClient(env, id, { fetcher });
-  assert.equal(calls, 2, 'до кода в базе ничего нет — второй раз снова скачивается (кэш после «Разрешить» — тест Б1 ниже)');
-  const liar = async () => new Response(JSON.stringify({ ...doc, client_id: 'https://other.example/c.json' }), { status: 200 });
-  assert.match((await resolveClient(env, 'https://app2.example/c.json', { fetcher: liar })).error, /не совпадает/);
-  const big = async () => new Response('x'.repeat(20_000), { status: 200 });
-  assert.match((await resolveClient(env, 'https://app3.example/c.json', { fetcher: big })).error, /16 КБ/);
-  const never = async () => { throw new Error('не должен скачиваться'); };
-  for (const bad of ['http://app.example/c.json', 'https://127.0.0.1/c.json', 'https://localhost/c.json', 'https://app.example/']) assert.ok((await resolveClient(env, bad, { fetcher: never })).error, bad);
+  assert.equal(
+    calls,
+    2,
+    "до кода в базе ничего нет — второй раз снова скачивается (кэш после «Разрешить» — тест Б1 ниже)",
+  );
+  const liar = async () =>
+    new Response(JSON.stringify({ ...doc, client_id: "https://other.example/c.json" }), { status: 200 });
+  assert.match((await resolveClient(env, "https://app2.example/c.json", { fetcher: liar })).error, /не совпадает/);
+  const big = async () => new Response("x".repeat(20_000), { status: 200 });
+  assert.match((await resolveClient(env, "https://app3.example/c.json", { fetcher: big })).error, /16 КБ/);
+  const never = async () => {
+    throw new Error("не должен скачиваться");
+  };
+  for (const bad of [
+    "http://app.example/c.json",
+    "https://127.0.0.1/c.json",
+    "https://localhost/c.json",
+    "https://app.example/",
+  ])
+    assert.ok((await resolveClient(env, bad, { fetcher: never })).error, bad);
 });
 
-test('код: нужен PKCE S256; роль — агент, нанятый или на паузе; уволенная, «в плане», человек и выдуманная — отказ', async () => {
+test("код: нужен PKCE S256; роль — агент, нанятый или на паузе; уволенная, «в плане», человек и выдуманная — отказ", async () => {
   const env = await setup();
   const c = await client(env);
-  const base = { client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE };
+  const base = {
+    client_id: c.client_id,
+    redirect_uri: CB,
+    code_challenge: await s256(VERIFIER),
+    code_challenge_method: "S256",
+    resource: RESOURCE,
+  };
   assert.equal((await issueCode(env, { ...base, principal: OWNER_ID })).status, 200);
-  assert.equal((await issueCode(env, { ...base, principal: 'site-lead' })).status, 200);
-  assert.equal((await issueCode(env, { ...base, principal: 'designer' })).status, 200);
-  for (const p of ['old', 'plan', 'nobody', 'mail']) assert.equal((await issueCode(env, { ...base, principal: p })).status, 400, p);
-  assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, code_challenge_method: 'plain' })).status, 400);
-  assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, code_challenge: 'short' })).status, 400);
-  assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, redirect_uri: 'https://evil.example/cb' })).status, 400);
+  assert.equal((await issueCode(env, { ...base, principal: "site-lead" })).status, 200);
+  assert.equal((await issueCode(env, { ...base, principal: "designer" })).status, 200);
+  for (const p of ["old", "plan", "nobody", "mail"])
+    assert.equal((await issueCode(env, { ...base, principal: p })).status, 400, p);
+  assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, code_challenge_method: "plain" })).status, 400);
+  assert.equal((await issueCode(env, { ...base, principal: OWNER_ID, code_challenge: "short" })).status, 400);
+  assert.equal(
+    (await issueCode(env, { ...base, principal: OWNER_ID, redirect_uri: "https://evil.example/cb" })).status,
+    400,
+  );
 });
 
-test('обмен кода: verifier, redirect_uri, клиент, resource и срок сверяются; повтор кода гасит выданное подключение', async () => {
+test("обмен кода: verifier, redirect_uri, клиент, resource и срок сверяются; повтор кода гасит выданное подключение", async () => {
   const env = await setup();
   const c = await client(env);
-  const issue = async (now) => (await issueCode(env, { client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE, principal: OWNER_ID }, { now })).body.code;
-  const tok = (code, over = {}, now) => token(env, { grant_type: 'authorization_code', code, client_id: c.client_id, redirect_uri: CB, code_verifier: VERIFIER, ...over }, { now });
+  const issue = async (now) =>
+    (
+      await issueCode(
+        env,
+        {
+          client_id: c.client_id,
+          redirect_uri: CB,
+          code_challenge: await s256(VERIFIER),
+          code_challenge_method: "S256",
+          resource: RESOURCE,
+          principal: OWNER_ID,
+        },
+        { now },
+      )
+    ).body.code;
+  const tok = (code, over = {}, now) =>
+    token(
+      env,
+      {
+        grant_type: "authorization_code",
+        code,
+        client_id: c.client_id,
+        redirect_uri: CB,
+        code_verifier: VERIFIER,
+        ...over,
+      },
+      { now },
+    );
   const code = await issue();
-  assert.equal((await tok(code, { code_verifier: 'w'.repeat(43) })).body.error, 'invalid_grant');
-  assert.equal((await tok(code, { redirect_uri: 'https://claude.com/x' })).body.error, 'invalid_grant');
-  assert.equal((await tok(code, { client_id: 'dtcl_other' })).body.error, 'invalid_grant');
-  assert.equal((await tok(code, { resource: 'https://evil.example/mcp' })).body.error, 'invalid_target');
+  assert.equal((await tok(code, { code_verifier: "w".repeat(43) })).body.error, "invalid_grant");
+  assert.equal((await tok(code, { redirect_uri: "https://claude.com/x" })).body.error, "invalid_grant");
+  assert.equal((await tok(code, { client_id: "dtcl_other" })).body.error, "invalid_grant");
+  assert.equal((await tok(code, { resource: "https://evil.example/mcp" })).body.error, "invalid_target");
   const ok = await tok(code);
   assert.equal(ok.status, 200);
-  assert.deepEqual([ok.body.token_type, ok.body.expires_in, ok.body.scope], ['Bearer', ACCESS_TTL_MS / 1000, 'mcp']);
-  assert.ok(ok.body.access_token.startsWith('dto_') && ok.body.refresh_token.startsWith('dtr_'));
+  assert.deepEqual([ok.body.token_type, ok.body.expires_in, ok.body.scope], ["Bearer", ACCESS_TTL_MS / 1000, "mcp"]);
+  assert.ok(ok.body.access_token.startsWith("dto_") && ok.body.refresh_token.startsWith("dtr_"));
   assert.equal((await whoisAccess(env, ok.body.access_token, RESOURCE)).status, 200);
   const again = await tok(code);
-  assert.equal(again.body.error, 'invalid_grant');
-  assert.deepEqual((await whoisAccess(env, ok.body.access_token, RESOURCE)).body, { error: 'revoked' }, 'повтор кода погасил подключение');
+  assert.equal(again.body.error, "invalid_grant");
+  assert.deepEqual(
+    (await whoisAccess(env, ok.body.access_token, RESOURCE)).body,
+    { error: "revoked" },
+    "повтор кода погасил подключение",
+  );
   const late = await issue(Date.now() - CODE_TTL_MS - 1000);
   assert.match((await tok(late)).body.error_description, /просрочен/);
-  assert.equal((await tok('dtc_nope')).body.error, 'invalid_grant');
-  assert.equal((await token(env, { grant_type: 'password' })).body.error, 'unsupported_grant_type');
+  assert.equal((await tok("dtc_nope")).body.error, "invalid_grant");
+  assert.equal((await token(env, { grant_type: "password" })).body.error, "unsupported_grant_type");
 });
 
-test('конфиденциальный клиент: без верного client_secret обмен не проходит', async () => {
+test("конфиденциальный клиент: без верного client_secret обмен не проходит", async () => {
   const env = await setup();
-  const r = await register(env, { client_name: 'Conf', redirect_uris: [CB], token_endpoint_auth_method: 'client_secret_post' });
-  const code = (await issueCode(env, { client_id: r.body.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE, principal: OWNER_ID })).body.code;
-  const base = { grant_type: 'authorization_code', code, client_id: r.body.client_id, redirect_uri: CB, code_verifier: VERIFIER };
-  assert.deepEqual([(await token(env, { ...base, client_secret: 'dts_wrong' })).status, (await token(env, base)).status], [401, 401]);
+  const r = await register(env, {
+    client_name: "Conf",
+    redirect_uris: [CB],
+    token_endpoint_auth_method: "client_secret_post",
+  });
+  const code = (
+    await issueCode(env, {
+      client_id: r.body.client_id,
+      redirect_uri: CB,
+      code_challenge: await s256(VERIFIER),
+      code_challenge_method: "S256",
+      resource: RESOURCE,
+      principal: OWNER_ID,
+    })
+  ).body.code;
+  const base = {
+    grant_type: "authorization_code",
+    code,
+    client_id: r.body.client_id,
+    redirect_uri: CB,
+    code_verifier: VERIFIER,
+  };
+  assert.deepEqual(
+    [(await token(env, { ...base, client_secret: "dts_wrong" })).status, (await token(env, base)).status],
+    [401, 401],
+  );
   assert.equal((await token(env, { ...base, client_secret: r.body.client_secret })).status, 200);
 });
 
-test('refresh: новая пара при каждом обновлении; старый refresh в первые две минуты — повтор, позже — гасит подключение', async () => {
+test("refresh: новая пара при каждом обновлении; старый refresh в первые две минуты — повтор, позже — гасит подключение", async () => {
   const env = await setup();
   const now = Date.now();
   const { c, t } = await login(env, { now });
-  const ref = (rt, at) => token(env, { grant_type: 'refresh_token', refresh_token: rt, client_id: c.client_id }, { now: at });
+  const ref = (rt, at) =>
+    token(env, { grant_type: "refresh_token", refresh_token: rt, client_id: c.client_id }, { now: at });
   const r1 = await ref(t.refresh_token, now + 1000);
   assert.equal(r1.status, 200);
   assert.notEqual(r1.body.refresh_token, t.refresh_token);
-  assert.equal((await whoisAccess(env, t.access_token, RESOURCE, { now: now + 2000 })).status, 404, 'старый access стёрт');
+  assert.equal(
+    (await whoisAccess(env, t.access_token, RESOURCE, { now: now + 2000 })).status,
+    404,
+    "старый access стёрт",
+  );
   assert.equal((await whoisAccess(env, r1.body.access_token, RESOURCE, { now: now + 2000 })).status, 200);
   const retry = await ref(t.refresh_token, now + 30_000); // клиент не получил ответ и повторил
   assert.equal(retry.status, 200);
   const late = await ref(r1.body.refresh_token, now + 30_000 + REUSE_GRACE_MS + 1000); // r1 заменён повтором — всплыл поздно
-  assert.equal(late.body.error, 'invalid_grant');
-  assert.deepEqual((await whoisAccess(env, retry.body.access_token, RESOURCE, { now: now + 40_000 })).body, { error: 'revoked' }, 'подключение погашено целиком');
-  assert.equal((await ref(retry.body.refresh_token, now + 50_000)).body.error, 'invalid_grant');
-  assert.equal((await ref('dtr_nope', now)).body.error, 'invalid_grant');
+  assert.equal(late.body.error, "invalid_grant");
+  assert.deepEqual(
+    (await whoisAccess(env, retry.body.access_token, RESOURCE, { now: now + 40_000 })).body,
+    { error: "revoked" },
+    "подключение погашено целиком",
+  );
+  assert.equal((await ref(retry.body.refresh_token, now + 50_000)).body.error, "invalid_grant");
+  assert.equal((await ref("dtr_nope", now)).body.error, "invalid_grant");
 });
 
-test('кто за токеном: владелец, роль, пауза; просрочка — expired; чужой resource — не наш; отзыв, увольнение и смена пароля гасят', async () => {
+test("кто за токеном: владелец, роль, пауза; просрочка — expired; чужой resource — не наш; отзыв, увольнение и смена пароля гасят", async () => {
   const env = await setup();
   const now = Date.now();
   const owner = await login(env, { now });
   const w = await whoisAccess(env, owner.t.access_token, RESOURCE, { now });
-  assert.deepEqual([w.status, w.body.owner, w.body.grant.client_name, w.body.grant.redirect_host], [200, true, 'Claude', 'claude.ai']);
-  assert.equal((await whoisAccess(env, owner.t.access_token, 'https://preview.daetotyoma.pages.dev/mcp', { now })).status, 404, 'токен другого ресурса — не наш');
-  assert.deepEqual((await whoisAccess(env, owner.t.access_token, RESOURCE, { now: now + ACCESS_TTL_MS + 1 })).body, { error: 'expired' });
-  const lead = await login(env, { principal: 'site-lead', now });
-  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body.role, { id: 'site-lead', name: 'Тимлид сайта', kind: 'lead', state: 'active', pause_note: null, skills: [], grants: [] });
-  const paused = await login(env, { principal: 'designer', now });
-  assert.equal((await whoisAccess(env, paused.t.access_token, RESOURCE, { now })).body.role.state, 'paused');
+  assert.deepEqual(
+    [w.status, w.body.owner, w.body.grant.client_name, w.body.grant.redirect_host],
+    [200, true, "Claude", "claude.ai"],
+  );
+  assert.equal(
+    (await whoisAccess(env, owner.t.access_token, "https://preview.daetotyoma.pages.dev/mcp", { now })).status,
+    404,
+    "токен другого ресурса — не наш",
+  );
+  assert.deepEqual((await whoisAccess(env, owner.t.access_token, RESOURCE, { now: now + ACCESS_TTL_MS + 1 })).body, {
+    error: "expired",
+  });
+  const lead = await login(env, { principal: "site-lead", now });
+  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body.role, {
+    id: "site-lead",
+    name: "Тимлид сайта",
+    kind: "lead",
+    state: "active",
+    pause_note: null,
+    skills: [],
+    grants: [],
+  });
+  const paused = await login(env, { principal: "designer", now });
+  assert.equal((await whoisAccess(env, paused.t.access_token, RESOURCE, { now })).body.role.state, "paused");
   await env.DB.prepare("UPDATE team_roles SET state = 'fired' WHERE id = 'site-lead'").run();
-  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body, { error: 'revoked' }, 'увольнение гасит сразу');
-  env.DASHBOARD_PASSWORD = 'pw-2';
-  assert.deepEqual((await whoisAccess(env, owner.t.access_token, RESOURCE, { now })).body, { error: 'revoked' }, 'новый пароль админки гасит входы владельца');
-  assert.equal((await whoisAccess(env, 'dto_nope', RESOURCE, { now })).status, 404);
+  assert.deepEqual(
+    (await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body,
+    { error: "revoked" },
+    "увольнение гасит сразу",
+  );
+  env.DASHBOARD_PASSWORD = "pw-2";
+  assert.deepEqual(
+    (await whoisAccess(env, owner.t.access_token, RESOURCE, { now })).body,
+    { error: "revoked" },
+    "новый пароль админки гасит входы владельца",
+  );
+  assert.equal((await whoisAccess(env, "dto_nope", RESOURCE, { now })).status, 404);
 });
 
-test('отзыв: по токену (RFC 7009) и из «Штата»; список подключений с именами', async () => {
+test("отзыв: по токену (RFC 7009) и из «Штата»; список подключений с именами", async () => {
   const env = await setup();
   const a = await login(env);
-  const b = await login(env, { principal: 'designer' });
+  const b = await login(env, { principal: "designer" });
   assert.equal((await revokeToken(env, a.t.refresh_token)).status, 200);
-  assert.deepEqual((await whoisAccess(env, a.t.access_token, RESOURCE)).body, { error: 'revoked' }, 'отозванный токен узнаётся: 401, а не «не наш»');
-  assert.equal((await revokeToken(env, 'dto_unknown')).status, 200, 'неизвестный токен — тоже готово');
+  assert.deepEqual(
+    (await whoisAccess(env, a.t.access_token, RESOURCE)).body,
+    { error: "revoked" },
+    "отозванный токен узнаётся: 401, а не «не наш»",
+  );
+  assert.equal((await revokeToken(env, "dto_unknown")).status, 200, "неизвестный токен — тоже готово");
   const list = await listGrants(env);
   assert.equal(list.length, 2);
-  assert.deepEqual(list.map((g) => [g.principal_name, g.live]), [['Дизайнер', true], ['Тёма (владелец)', false]], 'живые сверху');
-  assert.deepEqual((await listGrants(env, { principal: 'designer' })).map((g) => g.principal), ['designer']);
+  assert.deepEqual(
+    list.map((g) => [g.principal_name, g.live]),
+    [
+      ["Дизайнер", true],
+      ["Тёма (владелец)", false],
+    ],
+    "живые сверху",
+  );
+  assert.deepEqual(
+    (await listGrants(env, { principal: "designer" })).map((g) => g.principal),
+    ["designer"],
+  );
   assert.equal(await revokeGrant(env, list[0].id), true);
-  assert.equal(await revokeGrant(env, list[0].id), false, 'второй раз — уже отозвано');
-  assert.equal((await whoisAccess(env, b.t.access_token, RESOURCE)).status, 401, 'отключённое в «Штате» больше не пускает');
+  assert.equal(await revokeGrant(env, list[0].id), false, "второй раз — уже отозвано");
+  assert.equal(
+    (await whoisAccess(env, b.t.access_token, RESOURCE)).status,
+    401,
+    "отключённое в «Штате» больше не пускает",
+  );
 });
 
-test('уборка: просроченные коды, старые отозванные подключения и клиенты без подключений; живое остаётся', async () => {
+test("уборка: просроченные коды, старые отозванные подключения и клиенты без подключений; живое остаётся", async () => {
   const env = await setup();
   const now = Date.now();
   const live = await login(env, { now });
   const dead = await login(env, { now });
   await revokeToken(env, dead.t.access_token, { now: now - KEEP_MS - 1000 });
-  await env.DB.prepare("INSERT INTO oauth_clients (id, kind, name, redirect_uris, created_at) VALUES ('stale', 'dcr', 'x', '[]', ?1)").bind(now - KEEP_MS - 1000).run();
-  await env.DB.prepare("INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, resource, principal, expires_at) VALUES ('h', 'c', 'r', 'x', 'r', 'admin', ?1)").bind(now - 2 * 86_400_000).run();
+  await env.DB.prepare(
+    "INSERT INTO oauth_clients (id, kind, name, redirect_uris, created_at) VALUES ('stale', 'dcr', 'x', '[]', ?1)",
+  )
+    .bind(now - KEEP_MS - 1000)
+    .run();
+  await env.DB.prepare(
+    "INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, resource, principal, expires_at) VALUES ('h', 'c', 'r', 'x', 'r', 'admin', ?1)",
+  )
+    .bind(now - 2 * 86_400_000)
+    .run();
   await purgeOAuth(env, { now });
-  const grants = (await env.DB.prepare('SELECT id FROM oauth_grants').all()).results.length;
+  const grants = (await env.DB.prepare("SELECT id FROM oauth_grants").all()).results.length;
   assert.equal(grants, 1);
   assert.equal((await whoisAccess(env, live.t.access_token, RESOURCE, { now })).status, 200);
   assert.equal(await env.DB.prepare("SELECT id FROM oauth_clients WHERE id = 'stale'").first(), null);
   assert.equal(await env.DB.prepare("SELECT hash FROM oauth_codes WHERE hash = 'h'").first(), null);
-  assert.ok(await env.DB.prepare('SELECT id FROM oauth_clients WHERE id = ?').bind(live.c.client_id).first(), 'клиент с живым подключением остаётся');
+  assert.ok(
+    await env.DB.prepare("SELECT id FROM oauth_clients WHERE id = ?").bind(live.c.client_id).first(),
+    "клиент с живым подключением остаётся",
+  );
 });
 
-test('HTTP /api/oauth/*: регистрация 201, whois 401/404, список и отзыв, чужой метод 405', async () => {
+test("HTTP /api/oauth/*: регистрация 201, whois 401/404, список и отзыв, чужой метод 405", async () => {
   const env = await setup();
-  const call = (path, body, method = 'POST') => handleOAuth(new Request(`https://go.example${path}`, { method, ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) }), env, new URL(`https://go.example${path}`), path.split('?')[0].split('/').filter(Boolean));
-  const reg = await call('/api/oauth/register', { client_name: 'C', redirect_uris: [CB], token_endpoint_auth_method: 'none' });
+  const call = (path, body, method = "POST") =>
+    handleOAuth(
+      new Request(`https://go.example${path}`, {
+        method,
+        ...(body ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } } : {}),
+      }),
+      env,
+      new URL(`https://go.example${path}`),
+      path.split("?")[0].split("/").filter(Boolean),
+    );
+  const reg = await call("/api/oauth/register", {
+    client_name: "C",
+    redirect_uris: [CB],
+    token_endpoint_auth_method: "none",
+  });
   assert.equal(reg.status, 201);
   const { client_id } = await reg.json();
-  assert.equal((await call('/api/oauth/client', { client_id, redirect_uri: CB })).status, 200);
-  assert.equal((await call('/api/oauth/client', { client_id, redirect_uri: 'https://evil.example/' })).status, 400);
+  assert.equal((await call("/api/oauth/client", { client_id, redirect_uri: CB })).status, 200);
+  assert.equal((await call("/api/oauth/client", { client_id, redirect_uri: "https://evil.example/" })).status, 400);
   const { t } = await login(env, { clientId: client_id });
-  assert.equal((await call('/api/oauth/whois', { token: t.access_token, resource: RESOURCE })).status, 200);
-  assert.equal((await call('/api/oauth/whois', { token: 'dto_x', resource: RESOURCE })).status, 404);
-  const { grants } = await (await call('/api/oauth/grants?principal=admin', null, 'GET')).json();
+  assert.equal((await call("/api/oauth/whois", { token: t.access_token, resource: RESOURCE })).status, 200);
+  assert.equal((await call("/api/oauth/whois", { token: "dto_x", resource: RESOURCE })).status, 404);
+  const { grants } = await (await call("/api/oauth/grants?principal=admin", null, "GET")).json();
   assert.equal(grants.length, 1);
   assert.equal((await call(`/api/oauth/grants/${grants[0].id}/revoke`, {})).status, 200);
-  assert.equal((await call('/api/oauth/whois', { token: t.access_token, resource: RESOURCE })).status, 401);
-  assert.equal((await call('/api/oauth/register', null, 'PUT')).status, 405);
+  assert.equal((await call("/api/oauth/whois", { token: t.access_token, resource: RESOURCE })).status, 401);
+  assert.equal((await call("/api/oauth/register", null, "PUT")).status, 405);
 });
 
 // Б1 ревью #1205: CIMD без входа не должен ни качать без предела, ни писать в базу, ни подсказывать статус чужого адреса.
 const lazyBody = (total, chunk = 4096) => {
   const seen = { bytes: 0 };
   const body = new ReadableStream({
-    pull(ctl) { if (seen.bytes >= total) return ctl.close(); const n = Math.min(chunk, total - seen.bytes); seen.bytes += n; ctl.enqueue(new Uint8Array(n).fill(0x20)); },
+    pull(ctl) {
+      if (seen.bytes >= total) return ctl.close();
+      const n = Math.min(chunk, total - seen.bytes);
+      seen.bytes += n;
+      ctl.enqueue(new Uint8Array(n).fill(0x20));
+    },
   });
   return { body, seen };
 };
 
-test('CIMD: тело в 8 МБ обрывается на 16 КБ, а не скачивается целиком', async () => {
+test("CIMD: тело в 8 МБ обрывается на 16 КБ, а не скачивается целиком", async () => {
   const env = await setup();
   const { body, seen } = lazyBody(8 * 1024 * 1024);
-  const r = await resolveClient(env, 'https://big.example/c.json', { fetcher: async () => new Response(body, { status: 200 }) });
+  const r = await resolveClient(env, "https://big.example/c.json", {
+    fetcher: async () => new Response(body, { status: 200 }),
+  });
   assert.match(r.error, /16 КБ/);
   assert.ok(seen.bytes <= 16_384 + 4096 * 2, `прочитано ${seen.bytes} байт`);
 });
 
-test('CIMD: экран входа без «Разрешить» в базу не пишет — 250 чужих адресов дают 0 строк; после кода строка одна', async () => {
+test("CIMD: экран входа без «Разрешить» в базу не пишет — 250 чужих адресов дают 0 строк; после кода строка одна", async () => {
   const env = await setup();
-  const fetcher = async (url) => new Response(JSON.stringify({ client_id: url, client_name: 'X', redirect_uris: [CB], token_endpoint_auth_method: 'none' }), { status: 200 });
-  for (let i = 0; i < 250; i++) assert.ok((await checkRedirect(env, `https://flood.example/c${i}`, CB, { fetcher })).client, String(i));
-  const rows = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE kind = 'cimd'").first()).n;
+  const fetcher = async (url) =>
+    new Response(
+      JSON.stringify({ client_id: url, client_name: "X", redirect_uris: [CB], token_endpoint_auth_method: "none" }),
+      { status: 200 },
+    );
+  for (let i = 0; i < 250; i++)
+    assert.ok((await checkRedirect(env, `https://flood.example/c${i}`, CB, { fetcher })).client, String(i));
+  const rows = async () =>
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE kind = 'cimd'").first()).n;
   assert.equal(await rows(), 0);
-  const id = 'https://flood.example/c0';
-  const code = await issueCode(env, { client_id: id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: 'S256', resource: RESOURCE, principal: OWNER_ID }, { fetcher });
+  const id = "https://flood.example/c0";
+  const code = await issueCode(
+    env,
+    {
+      client_id: id,
+      redirect_uri: CB,
+      code_challenge: await s256(VERIFIER),
+      code_challenge_method: "S256",
+      resource: RESOURCE,
+      principal: OWNER_ID,
+    },
+    { fetcher },
+  );
   assert.equal(code.status, 200, JSON.stringify(code.body));
   assert.equal(await rows(), 1);
-  const t = await token(env, { grant_type: 'authorization_code', code: code.body.code, client_id: id, redirect_uri: CB, code_verifier: VERIFIER, resource: RESOURCE }, { fetcher: async () => { throw new Error('из кэша'); } });
+  const t = await token(
+    env,
+    {
+      grant_type: "authorization_code",
+      code: code.body.code,
+      client_id: id,
+      redirect_uri: CB,
+      code_verifier: VERIFIER,
+      resource: RESOURCE,
+    },
+    {
+      fetcher: async () => {
+        throw new Error("из кэша");
+      },
+    },
+  );
   assert.equal(t.status, 200, JSON.stringify(t.body));
 });
 
-test('CIMD: свой домен не скачивается, статус чужого адреса в отказе не называется', async () => {
+test("CIMD: свой домен не скачивается, статус чужого адреса в отказе не называется", async () => {
   const env = await setup();
-  const never = async () => { throw new Error('не должен скачиваться'); };
-  for (const own of ['https://daetotyoma.com/c.json', 'https://go.daetotyoma.com/c.json', 'https://DaEtoTyoma.com/x']) assert.ok((await resolveClient(env, own, { fetcher: never })).error, own);
-  const r = await resolveClient(env, 'https://app.example/c.json', { fetcher: async () => new Response('', { status: 403 }) });
+  const never = async () => {
+    throw new Error("не должен скачиваться");
+  };
+  for (const own of ["https://daetotyoma.com/c.json", "https://go.daetotyoma.com/c.json", "https://DaEtoTyoma.com/x"])
+    assert.ok((await resolveClient(env, own, { fetcher: never })).error, own);
+  const r = await resolveClient(env, "https://app.example/c.json", {
+    fetcher: async () => new Response("", { status: 403 }),
+  });
   assert.ok(r.error);
   assert.doesNotMatch(r.error, /403/);
 });
 
-const pwOf = async (env, id) => (await env.DB.prepare('SELECT pw FROM oauth_grants WHERE id = ?1').bind(id).first())?.pw;
+const pwOf = async (env, id) =>
+  (await env.DB.prepare("SELECT pw FROM oauth_grants WHERE id = ?1").bind(id).first())?.pw;
 const legacyPw = async (password) => tokenHash(`oauth:${password}`);
 
-test('отпечаток пароля владельца: PBKDF2 с солью по id подключения — у двух входов разный и не равен несолёному SHA-256', async () => {
+test("отпечаток пароля владельца: PBKDF2 с солью по id подключения — у двух входов разный и не равен несолёному SHA-256", async () => {
   const env = await setup();
-  await login(env); await login(env);
+  await login(env);
+  await login(env);
   const rows = (await env.DB.prepare("SELECT id, pw FROM oauth_grants WHERE principal = 'admin'").all()).results;
   assert.equal(rows.length, 2);
   for (const r of rows) assert.match(r.pw, /^p1:[0-9a-f]{64}$/, r.id);
-  assert.notEqual(rows[0].pw, rows[1].pw, 'соль — id подключения');
+  assert.notEqual(rows[0].pw, rows[1].pw, "соль — id подключения");
   const legacy = await legacyPw(env.DASHBOARD_PASSWORD);
-  assert.ok(!rows.some((r) => r.pw.includes(legacy)), 'несолёного SHA-256 нет');
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND principal != 'admin'").first()).n, 0, 'у ролей отпечатка нет');
+  assert.ok(!rows.some((r) => r.pw.includes(legacy)), "несолёного SHA-256 нет");
+  assert.equal(
+    (
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND principal != 'admin'",
+      ).first()
+    ).n,
+    0,
+    "у ролей отпечатка нет",
+  );
 });
 
-test('отпечаток старого вида: живое подключение не гаснет, а переписывается солёным; при другом пароле — гаснет', async () => {
+test("отпечаток старого вида: живое подключение не гаснет, а переписывается солёным; при другом пароле — гаснет", async () => {
   const env = await setup();
   const now = Date.now();
   const a = await login(env, { now });
   const ga = (await listGrants(env))[0].id;
-  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1 WHERE id = ?2').bind(await legacyPw('pw-1'), ga).run();
-  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, 'старый отпечаток с верным паролем пускает');
-  assert.match(await pwOf(env, ga), /^p1:/, 'и сразу переписан солёным');
-  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, 'после пересчёта пускает');
-  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1 WHERE id = ?2').bind(await legacyPw('pw-0'), ga).run();
-  assert.deepEqual((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).body, { error: 'revoked' }, 'отпечаток старого пароля гасит');
-  assert.equal(await pwOf(env, ga), null, 'у погашенного отпечаток стёрт');
+  await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
+    .bind(await legacyPw("pw-1"), ga)
+    .run();
+  assert.equal(
+    (await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status,
+    200,
+    "старый отпечаток с верным паролем пускает",
+  );
+  assert.match(await pwOf(env, ga), /^p1:/, "и сразу переписан солёным");
+  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, "после пересчёта пускает");
+  await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
+    .bind(await legacyPw("pw-0"), ga)
+    .run();
+  assert.deepEqual(
+    (await whoisAccess(env, a.t.access_token, RESOURCE, { now })).body,
+    { error: "revoked" },
+    "отпечаток старого пароля гасит",
+  );
+  assert.equal(await pwOf(env, ga), null, "у погашенного отпечаток стёрт");
 });
 
-test('уборка переписывает отпечатки старого вида у неиспользуемых входов владельца и стирает их у погашенных', async () => {
+test("уборка переписывает отпечатки старого вида у неиспользуемых входов владельца и стирает их у погашенных", async () => {
   const env = await setup();
   const now = Date.now();
-  await login(env, { now }); await login(env, { now }); await login(env, { now });
+  await login(env, { now });
+  await login(env, { now });
+  await login(env, { now });
   const ids = (await env.DB.prepare("SELECT id FROM oauth_grants ORDER BY id").all()).results.map((r) => r.id);
-  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1').bind(await legacyPw('pw-1')).run();
-  await env.DB.prepare('UPDATE oauth_grants SET pw = ?1 WHERE id = ?2').bind(await legacyPw('pw-0'), ids[1]).run();
-  await env.DB.prepare('UPDATE oauth_grants SET revoked_at = ?1 WHERE id = ?2').bind(now, ids[2]).run();
+  await env.DB.prepare("UPDATE oauth_grants SET pw = ?1")
+    .bind(await legacyPw("pw-1"))
+    .run();
+  await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
+    .bind(await legacyPw("pw-0"), ids[1])
+    .run();
+  await env.DB.prepare("UPDATE oauth_grants SET revoked_at = ?1 WHERE id = ?2").bind(now, ids[2]).run();
   await purgeOAuth(env, { now });
-  const rows = Object.fromEntries((await env.DB.prepare('SELECT id, pw, revoked_at FROM oauth_grants').all()).results.map((r) => [r.id, r]));
-  assert.match(rows[ids[0]].pw, /^p1:/, 'живой с верным паролем — переписан');
-  assert.deepEqual([rows[ids[1]].pw, Boolean(rows[ids[1]].revoked_at)], [null, true], 'со старым паролем — погашен');
-  assert.equal(rows[ids[2]].pw, null, 'у погашенного — стёрт');
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND pw NOT LIKE 'p1:%'").first()).n, 0);
+  const rows = Object.fromEntries(
+    (await env.DB.prepare("SELECT id, pw, revoked_at FROM oauth_grants").all()).results.map((r) => [r.id, r]),
+  );
+  assert.match(rows[ids[0]].pw, /^p1:/, "живой с верным паролем — переписан");
+  assert.deepEqual([rows[ids[1]].pw, Boolean(rows[ids[1]].revoked_at)], [null, true], "со старым паролем — погашен");
+  assert.equal(rows[ids[2]].pw, null, "у погашенного — стёрт");
+  assert.equal(
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND pw NOT LIKE 'p1:%'").first())
+      .n,
+    0,
+  );
 });
 
-test('роль, ставшая человеком, теряет вход OAuth: whois — revoked, refresh — отказ', async () => {
+test("роль, ставшая человеком, теряет вход OAuth: whois — revoked, refresh — отказ", async () => {
   const env = await setup();
   const now = Date.now();
-  const lead = await login(env, { principal: 'site-lead', now });
+  const lead = await login(env, { principal: "site-lead", now });
   await env.DB.prepare("UPDATE team_roles SET kind = 'human' WHERE id = 'site-lead'").run();
-  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body, { error: 'revoked' });
-  assert.equal((await token(env, { grant_type: 'refresh_token', refresh_token: lead.t.refresh_token, client_id: lead.c.client_id }, { now })).status, 400);
+  assert.deepEqual((await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body, { error: "revoked" });
+  assert.equal(
+    (
+      await token(
+        env,
+        { grant_type: "refresh_token", refresh_token: lead.t.refresh_token, client_id: lead.c.client_id },
+        { now },
+      )
+    ).status,
+    400,
+  );
 });

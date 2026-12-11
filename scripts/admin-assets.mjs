@@ -26,14 +26,27 @@ export const ASSETS_V = ${JSON.stringify({ css: hashOf(texts.css), js: hashOf(te
 /** Токены :root общего файла стилей: { имя: значение } (только цвета #rrggbb идут в проверку). */
 export function tokens(css) {
   const body = css.match(/:root\{([^}]*)\}/)?.[1] || "";
-  return Object.fromEntries(body.split(";").map((d) => d.split(":")).filter((p) => p.length >= 2 && p[0].trim().startsWith("--")).map(([k, ...v]) => [k.trim().slice(2), v.join(":").trim()]));
+  return Object.fromEntries(
+    body
+      .split(";")
+      .map((d) => d.split(":"))
+      .filter((p) => p.length >= 2 && p[0].trim().startsWith("--"))
+      .map(([k, ...v]) => [k.trim().slice(2), v.join(":").trim()]),
+  );
 }
 const lum = (hex) => {
   const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+export const contrast = (a, b) => {
+  const x = lum(a),
+    y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
 /** Фоны, на которых стоит текст и элементы управления. */
 export const SURFACES = ["bg", "panel", "panel2", "col", "field"];
 /** Цвета текста и состояний: норма, приглушённый, акцент, «норма», «горит», предупреждение, справка. */
@@ -43,15 +56,21 @@ export function pairs() {
   return [
     ...TEXTS.flatMap((t) => SURFACES.map((s) => [t, s, 4.5])),
     ...SURFACES.map((s) => ["ctl", s, 3]),
-    ["on-accent", "accent", 4.5], ["on-accent", "accent2", 4.5],
+    ["on-accent", "accent", 4.5],
+    ["on-accent", "accent2", 4.5],
   ];
 }
 /** Нарушения контраста: [{ fg, bg, ratio, need }]; пустой список — всё проходит. */
 export function contrastFailures(css) {
-  const t = tokens(css), bad = [];
+  const t = tokens(css),
+    bad = [];
   for (const [fg, bg, need] of pairs()) {
-    const a = t[fg], b = t[bg];
-    if (!/^#[0-9a-f]{6}$/i.test(a || "") || !/^#[0-9a-f]{6}$/i.test(b || "")) { bad.push({ fg, bg, ratio: 0, need, why: "токен не задан цветом #rrggbb" }); continue; }
+    const a = t[fg],
+      b = t[bg];
+    if (!/^#[0-9a-f]{6}$/i.test(a || "") || !/^#[0-9a-f]{6}$/i.test(b || "")) {
+      bad.push({ fg, bg, ratio: 0, need, why: "токен не задан цветом #rrggbb" });
+      continue;
+    }
     const ratio = contrast(a, b);
     if (ratio < need) bad.push({ fg, bg, ratio: Math.round(ratio * 100) / 100, need });
   }
@@ -68,6 +87,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const next = render({ css, js: read(FILES.js) });
   const prev = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, "utf8") : "";
-  if (next !== prev) { fs.writeFileSync(TARGET, next); console.log("[admin:assets] functions/_lib/assets.gen.mjs обновлён"); }
-  console.log(`[admin:assets] контраст токенов: ${pairs().length} пар проходят; admin.css ${Math.round(Buffer.byteLength(css) / 1024)} КБ`);
+  if (next !== prev) {
+    fs.writeFileSync(TARGET, next);
+    console.log("[admin:assets] functions/_lib/assets.gen.mjs обновлён");
+  }
+  console.log(
+    `[admin:assets] контраст токенов: ${pairs().length} пар проходят; admin.css ${Math.round(Buffer.byteLength(css) / 1024)} КБ`,
+  );
 }

@@ -12,11 +12,24 @@ export const LACKS = [
   ["access", "доступ", /доступ|токен|ключ|секрет|парол|oauth|прав[оа]|access|token|key/i],
 ];
 const LACK_NAME = Object.fromEntries([...LACKS.map(([id, name]) => [id, name]), ["other", "другое"]]);
-const line = (text, re) => String(text ?? "").split(/\r?\n/).map((s) => s.trim()).find((s) => re.test(s))?.replace(re, "").trim() || "";
+const line = (text, re) =>
+  String(text ?? "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .find((s) => re.test(s))
+    ?.replace(re, "")
+    .trim() || "";
 const NEED_RE = /^(?:нет|нужно|нужен|нужна|не хватает)\s*:\s*/i;
 const FIX_RE = /^(?:тёме|теме|сделать тёме|сделать теме|что сделать тёме)\s*:\s*/i;
-const firstLine = (text) => String(text ?? "").split(/\r?\n/).map((s) => s.trim()).find(Boolean) || "";
-const clip = (s, n) => { const a = [...String(s ?? "")]; return a.length > n ? `${a.slice(0, n - 1).join("")}…` : a.join(""); };
+const firstLine = (text) =>
+  String(text ?? "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .find(Boolean) || "";
+const clip = (s, n) => {
+  const a = [...String(s ?? "")];
+  return a.length > n ? `${a.slice(0, n - 1).join("")}…` : a.join("");
+};
 
 /** Вид нехватки: по строке «НЕТ:», без неё — по всему тексту; ничего не подошло — other. */
 export function lackOf(need, text = "") {
@@ -26,28 +39,45 @@ export function lackOf(need, text = "") {
 
 /** Заявка из заметки доски: кто просит, чего нет, что сделать Тёме, есть ли ответ. Закрыта — в архиве или задача сделана. */
 export function toolRequest(n) {
-  const need = line(n.text, NEED_RE), fix = line(n.text, FIX_RE);
+  const need = line(n.text, NEED_RE),
+    fix = line(n.text, FIX_RE);
   const lack = lackOf(need, n.text);
   const closed = !!n.archived || ["done", "approved", "rejected"].includes(n.status);
   const state = closed ? "closed" : (n.replies || 0) > 0 ? "answered" : "waiting";
   return {
-    id: n.id, ...(n.task_no ? { no: n.task_no } : {}), role: n.role || null, author: n.author || null, at: n.created_at || null,
-    lack, lack_name: LACK_NAME[lack], need: clip(need || firstLine(n.text), 300), fix: fix ? clip(fix, 300) : null,
-    replies: n.replies || 0, state, ...(n.archived ? { archive_note: n.archive_note || null } : {}),
+    id: n.id,
+    ...(n.task_no ? { no: n.task_no } : {}),
+    role: n.role || null,
+    author: n.author || null,
+    at: n.created_at || null,
+    lack,
+    lack_name: LACK_NAME[lack],
+    need: clip(need || firstLine(n.text), 300),
+    fix: fix ? clip(fix, 300) : null,
+    replies: n.replies || 0,
+    state,
+    ...(n.archived ? { archive_note: n.archive_note || null } : {}),
   };
 }
 
 /** Список заявок по выборке доски: новые сверху, сначала ждущие ответа; счётчики по состоянию и виду. */
 export function toolRequests(notes = []) {
   const ORDER = { waiting: 0, answered: 1, closed: 2 };
-  const rows = (notes || []).filter((n) => n && !n.hidden).map(toolRequest)
+  const rows = (notes || [])
+    .filter((n) => n && !n.hidden)
+    .map(toolRequest)
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || String(b.at).localeCompare(String(a.at)) || b.id - a.id);
   const count = (f) => rows.filter(f).length;
   return {
-    tag: TOOL_TAG, total: rows.length,
-    waiting: count((r) => r.state === "waiting"), answered: count((r) => r.state === "answered"), closed: count((r) => r.state === "closed"),
+    tag: TOOL_TAG,
+    total: rows.length,
+    waiting: count((r) => r.state === "waiting"),
+    answered: count((r) => r.state === "answered"),
+    closed: count((r) => r.state === "closed"),
     no_fix: count((r) => r.state !== "closed" && !r.fix),
-    by_lack: Object.fromEntries([...LACKS.map(([id]) => id), "other"].map((id) => [id, count((r) => r.lack === id && r.state !== "closed")])),
+    by_lack: Object.fromEntries(
+      [...LACKS.map(([id]) => id), "other"].map((id) => [id, count((r) => r.lack === id && r.state !== "closed")]),
+    ),
     requests: rows,
   };
 }
@@ -60,15 +90,28 @@ const day = (iso) => (iso ? whenDay(iso) : ""); // один формат дат�
 export function toolsBody({ m, base = "/admin/dashboard", roles = [], error = "" }) {
   const head = `<p class="muted tl-intro">Заявки ролей, которым не хватает интернета, скилла или доступа. Роль подаёт заявку заметкой с тегом <code>#${esc(TOOL_TAG)}</code> и строками «НЕТ: …» и «ТЁМЕ: …» — что сделать за 5 минут. Закрыть — ответить в треде или убрать в архив.</p>`;
   if (!m) return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${head}`;
-  const kpi = [["ждут ответа", m.waiting, m.waiting ? " tl-bad" : ""], ["с ответом", m.answered, ""], ["закрыто", m.closed, ""], ["без «ТЁМЕ:»", m.no_fix, m.no_fix ? " tl-warn" : ""]]
-    .map(([label, n, cls]) => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`).join("");
-  const lacks = Object.entries(m.by_lack).filter(([, n]) => n).map(([id, n]) => `${esc(LACK_NAME[id])} ${n}`).join(" · ");
-  const rows = m.requests.map((r) => `<tr class="tl-${r.state}">
+  const kpi = [
+    ["ждут ответа", m.waiting, m.waiting ? " tl-bad" : ""],
+    ["с ответом", m.answered, ""],
+    ["закрыто", m.closed, ""],
+    ["без «ТЁМЕ:»", m.no_fix, m.no_fix ? " tl-warn" : ""],
+  ]
+    .map(([label, n, cls]) => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`)
+    .join("");
+  const lacks = Object.entries(m.by_lack)
+    .filter(([, n]) => n)
+    .map(([id, n]) => `${esc(LACK_NAME[id])} ${n}`)
+    .join(" · ");
+  const rows = m.requests
+    .map(
+      (r) => `<tr class="tl-${r.state}">
 <td class="tl-no"><a href="${base}/${r.id}">${r.no ? `№${r.no}` : `#${r.id}`}</a><small>${day(r.at)}</small></td>
 <td>${esc(roleName(roles, r.role))}</td>
 <td><span class="tl-lack">${esc(r.lack_name)}</span> ${esc(r.need)}</td>
 <td data-l="Тёме">${r.fix ? esc(r.fix) : '<span class="muted">не указано</span>'}</td>
-<td class="tl-state">${STATE_NAME[r.state]}${r.replies ? ` · ответов ${r.replies}` : ""}</td></tr>`).join("");
+<td class="tl-state">${STATE_NAME[r.state]}${r.replies ? ` · ответов ${r.replies}` : ""}</td></tr>`,
+    )
+    .join("");
   const table = m.requests.length
     ? `<div class="tl-wrap"><table class="tl-table"><thead><tr><th scope="col">заявка</th><th scope="col">роль</th><th scope="col">чего нет</th><th scope="col">что сделать Тёме</th><th scope="col">состояние</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<p class="kb-empty">Заявок пока нет.</p>';

@@ -1,118 +1,191 @@
 // Топ коротких видео «Контента» (src/lib/top.ts) на снимке фидов: tests/fixtures/feeds.json (TikTok, YouTube Shorts, Instagram)
 // и tests/fixtures/pinterest.json (пины доски «Скетчи»). Склейка — общий модуль cluster.ts, как в сборке.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { clusterItems } from '../src/lib/cluster.ts';
-import { pickTop, choosePin, titleKey, pinSketches } from '../src/lib/top.ts';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { clusterItems } from "../src/lib/cluster.ts";
+import { pickTop, choosePin, titleKey, pinSketches } from "../src/lib/top.ts";
 
-const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
-const feeds = read('./fixtures/feeds.json');
-const pins = read('./fixtures/pinterest.json');
-const platforms = read('../data/platforms.json');
+const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), "utf8"));
+const feeds = read("./fixtures/feeds.json");
+const pins = read("./fixtures/pinterest.json");
+const platforms = read("../data/platforms.json");
 const cfg = platforms.shorts;
 
 const short = (platform, id, title, views, published) => ({
-  platform, kind: 'short', id, title, caption: title, key: titleKey(title), tags: [], views, likes: null, comments: null,
-  shares: null, saved: null, published, duration: null, url: `https://example.com/${platform}/${id}`, embed: `https://example.com/embed/${id}`,
-  score: views, also: [], copies: [],
+  platform,
+  kind: "short",
+  id,
+  title,
+  caption: title,
+  key: titleKey(title),
+  tags: [],
+  views,
+  likes: null,
+  comments: null,
+  shares: null,
+  saved: null,
+  published,
+  duration: null,
+  url: `https://example.com/${platform}/${id}`,
+  embed: `https://example.com/embed/${id}`,
+  score: views,
+  also: [],
+  copies: [],
 });
 const items = [
-  ...feeds.tiktok.videos.map((v) => short('tiktok', v.id, v.title, v.views, v.created_at)),
-  ...feeds.youtube.items.filter((v) => v.short).map((v) => short('youtube', v.id, v.title, v.views, v.published_at)),
-  ...feeds.instagram.items.map((v) => short('instagram', v.id, v.title, v.views, v.timestamp)),
+  ...feeds.tiktok.videos.map((v) => short("tiktok", v.id, v.title, v.views, v.created_at)),
+  ...feeds.youtube.items.filter((v) => v.short).map((v) => short("youtube", v.id, v.title, v.views, v.published_at)),
+  ...feeds.instagram.items.map((v) => short("instagram", v.id, v.title, v.views, v.timestamp)),
 ];
 
 /** Скетчи как в shorts.ts: лучшая копия по просмотрам + остальные в copies, по убыванию просмотров. */
 function sketches(list) {
   const byId = new Map(list.map((s) => [`${s.platform}:${s.id}`, s]));
-  const input = list.map((s) => ({ id: `${s.platform}:${s.id}`, net: s.platform, text: s.caption, tags: [], published: s.published, duration: null }));
+  const input = list.map((s) => ({
+    id: `${s.platform}:${s.id}`,
+    net: s.platform,
+    text: s.caption,
+    tags: [],
+    published: s.published,
+    duration: null,
+  }));
   const { groups } = clusterItems(input, platforms.merge, {});
-  return groups.map((g) => {
-    const members = g.ids.map((id) => ({ ...byId.get(id) }));
-    const [best, ...rest] = members.sort((a, b) => b.views - a.views);
-    return { ...best, copies: rest, also: [...new Set(rest.map((c) => c.platform))] };
-  }).sort((a, b) => b.score - a.score);
+  return groups
+    .map((g) => {
+      const members = g.ids.map((id) => ({ ...byId.get(id) }));
+      const [best, ...rest] = members.sort((a, b) => b.views - a.views);
+      return { ...best, copies: rest, also: [...new Set(rest.map((c) => c.platform))] };
+    })
+    .sort((a, b) => b.score - a.score);
 }
 const nets = (top) => new Set(top.map((t) => t.item.platform));
 
-test('снимок фидов: в топе есть instagram, youtube и pinterest', () => {
-  const top = pickTop(sketches(items), ['tiktok', 'youtube', 'instagram'], cfg, pins.boards);
-  for (const p of ['instagram', 'youtube', 'pinterest']) assert.ok(nets(top).has(p), `нет ${p} в ${[...nets(top)]}`);
-  const pin = top.find((t) => t.item.platform === 'pinterest').item;
-  assert.equal(pin.id, '1010354497683331321'); // самый свежий пин-видео (23.11.2026), его скетча в топе нет
-  assert.equal(pin.embed, ''); // адрес виджета строит страница (pinEmbedUrl)
+test("снимок фидов: в топе есть instagram, youtube и pinterest", () => {
+  const top = pickTop(sketches(items), ["tiktok", "youtube", "instagram"], cfg, pins.boards);
+  for (const p of ["instagram", "youtube", "pinterest"]) assert.ok(nets(top).has(p), `нет ${p} в ${[...nets(top)]}`);
+  const pin = top.find((t) => t.item.platform === "pinterest").item;
+  assert.equal(pin.id, "1010354497683331321"); // самый свежий пин-видео (23.11.2026), его скетча в топе нет
+  assert.equal(pin.embed, ""); // адрес виджета строит страница (pinEmbedUrl)
   assert.equal(pin.video, true); // пин-видео — на «Контенте» виджет пина Pinterest (Player.astro)
   assert.equal(pin.cover, null); // в снимке картинок нет; в сборке — /images/pinterest/<id>.webp
   assert.equal(pin.views, 0); // просмотров у пинов нет — на странице их не выводим
-  assert.equal(top.at(-1).item.platform, 'pinterest'); // последнее место
+  assert.equal(top.at(-1).item.platform, "pinterest"); // последнее место
 });
 
-test('пин подклеен к скетчу из топа — отдельного места нет, ссылка у скетча', () => {
-  const draco = { ...pins.boards[0], pins: pins.boards[0].pins.filter((p) => p.title.startsWith('Драко')) };
-  const base = pickTop(sketches(items), ['tiktok', 'youtube', 'instagram'], cfg, []);
-  const top = pickTop(sketches(items), ['tiktok', 'youtube', 'instagram'], cfg, [draco]);
+test("пин подклеен к скетчу из топа — отдельного места нет, ссылка у скетча", () => {
+  const draco = { ...pins.boards[0], pins: pins.boards[0].pins.filter((p) => p.title.startsWith("Драко")) };
+  const base = pickTop(sketches(items), ["tiktok", "youtube", "instagram"], cfg, []);
+  const top = pickTop(sketches(items), ["tiktok", "youtube", "instagram"], cfg, [draco]);
   assert.equal(top.length, base.length);
-  assert.ok(!nets(top).has('pinterest'));
+  assert.ok(!nets(top).has("pinterest"));
   const host = top.find((t) => t.pin);
   assert.equal(host.pin, draco.pins[0].id);
   assert.equal(titleKey(host.item.title), titleKey(draco.pins[0].title));
 });
 
-test('лучший пин — копия скетча из топа, есть пин скетча вне топа: своё место ему, ссылки у скетча нет (№157)', () => {
-  const draco = pins.boards[0].pins.filter((p) => p.title.startsWith('Драко'));
-  const other = pins.boards[0].pins.find((p) => p.id === '1010354497683331321'); // его скетча в топе нет
+test("лучший пин — копия скетча из топа, есть пин скетча вне топа: своё место ему, ссылки у скетча нет (№157)", () => {
+  const draco = pins.boards[0].pins.filter((p) => p.title.startsWith("Драко"));
+  const other = pins.boards[0].pins.find((p) => p.id === "1010354497683331321"); // его скетча в топе нет
   // пин Драко лучше по числу, без правила он встал бы ссылкой у скетча
-  const board = { ...pins.boards[0], pins: [{ ...draco[0], stats: { video_views: 10 ** 6 } }, { ...other, stats: { video_views: 1 } }] };
-  const top = pickTop(sketches(items), ['tiktok', 'youtube', 'instagram'], cfg, [board]);
-  assert.equal(top.find((t) => t.item.platform === 'pinterest')?.item.id, other.id);
-  assert.ok(!top.some((t) => t.pin), 'Pinterest — одно место');
+  const board = {
+    ...pins.boards[0],
+    pins: [
+      { ...draco[0], stats: { video_views: 10 ** 6 } },
+      { ...other, stats: { video_views: 1 } },
+    ],
+  };
+  const top = pickTop(sketches(items), ["tiktok", "youtube", "instagram"], cfg, [board]);
+  assert.equal(top.find((t) => t.item.platform === "pinterest")?.item.id, other.id);
+  assert.ok(!top.some((t) => t.pin), "Pinterest — одно место");
 });
 
-test('полный топ: пин вытесняет последнее место сети, у которой мест больше одного', () => {
-  const tt = sketches(items.filter((s) => s.platform === 'tiktok'));
-  const top = pickTop(tt, ['tiktok'], { ...cfg, limit: 2 }, pins.boards);
-  assert.deepEqual(top.map((t) => t.item.platform), ['tiktok', 'pinterest']);
+test("полный топ: пин вытесняет последнее место сети, у которой мест больше одного", () => {
+  const tt = sketches(items.filter((s) => s.platform === "tiktok"));
+  const top = pickTop(tt, ["tiktok"], { ...cfg, limit: 2 }, pins.boards);
+  assert.deepEqual(
+    top.map((t) => t.item.platform),
+    ["tiktok", "pinterest"],
+  );
   assert.equal(top[0].item.views, 40941); // лучший TikTok остался, вытеснен второй
 });
 
-test('без фида Pinterest топ прежний; выбор пина — свежий пин-видео, без видео — любой', () => {
-  const a = pickTop(sketches(items), ['tiktok', 'youtube', 'instagram'], cfg);
-  assert.ok(!nets(a).has('pinterest'));
-  assert.deepEqual([...nets(a)].sort(), ['instagram', 'tiktok', 'youtube']);
+test("без фида Pinterest топ прежний; выбор пина — свежий пин-видео, без видео — любой", () => {
+  const a = pickTop(sketches(items), ["tiktok", "youtube", "instagram"], cfg);
+  assert.ok(!nets(a).has("pinterest"));
+  assert.deepEqual([...nets(a)].sort(), ["instagram", "tiktok", "youtube"]);
   const still = pins.boards[0].pins.map((p) => ({ ...p, is_video: false }));
-  assert.equal(choosePin([{ ...pins.boards[0], pins: still }]).id, '1010354497683331321');
+  assert.equal(choosePin([{ ...pins.boards[0], pins: still }]).id, "1010354497683331321");
   const mixed = still.map((p, i) => (i === 2 ? { ...p, is_video: true } : p));
   assert.equal(choosePin([{ ...pins.boards[0], pins: mixed }]).id, still[2].id);
 });
 
-test('выбор пина по числу: видео-просмотры за 90 дней, без них — показы; без цифр — самый свежий', () => {
+test("выбор пина по числу: видео-просмотры за 90 дней, без них — показы; без цифр — самый свежий", () => {
   const base = pins.boards[0].pins.map((p) => ({ ...p, is_video: true, stats: null }));
   const fresh = choosePin([{ ...pins.boards[0], pins: base }]).id;
-  const withNums = base.map((p, i) => (i === 1 ? { ...p, stats: { impressions: 10, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 900, days: 90 } }
-    : i === 2 ? { ...p, stats: { impressions: 5000, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 100, days: 90 } } : p));
-  assert.equal(choosePin([{ ...pins.boards[0], pins: withNums }]).id, base[1].id, 'больше видео-просмотров, а не больше показов и не свежее');
-  const onlyImpr = base.map((p, i) => (i === 2 ? { ...p, stats: { impressions: 70, saves: null, clicks: null, outbound_clicks: null, video_views: null, days: 90 } } : p));
-  assert.equal(choosePin([{ ...pins.boards[0], pins: onlyImpr }]).id, base[2].id, 'без видео-просмотров — по показам');
-  assert.equal(choosePin([{ ...pins.boards[0], pins: base }]).id, fresh, 'без цифр — как раньше, самый свежий');
+  const withNums = base.map((p, i) =>
+    i === 1
+      ? { ...p, stats: { impressions: 10, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 900, days: 90 } }
+      : i === 2
+        ? { ...p, stats: { impressions: 5000, saves: 0, clicks: 0, outbound_clicks: 0, video_views: 100, days: 90 } }
+        : p,
+  );
+  assert.equal(
+    choosePin([{ ...pins.boards[0], pins: withNums }]).id,
+    base[1].id,
+    "больше видео-просмотров, а не больше показов и не свежее",
+  );
+  const onlyImpr = base.map((p, i) =>
+    i === 2
+      ? {
+          ...p,
+          stats: { impressions: 70, saves: null, clicks: null, outbound_clicks: null, video_views: null, days: 90 },
+        }
+      : p,
+  );
+  assert.equal(choosePin([{ ...pins.boards[0], pins: onlyImpr }]).id, base[2].id, "без видео-просмотров — по показам");
+  assert.equal(choosePin([{ ...pins.boards[0], pins: base }]).id, fresh, "без цифр — как раньше, самый свежий");
 });
 
-test('пин → скетч (поле sketch): название + время, как pinMatcher; без совпадения — причина', () => {
-  const pin = (id, title, created_at) => ({ id, title, description: '', link: null, url: `https://www.pinterest.com/pin/${id}/`, created_at, image: null, is_video: true });
-  const boards = [{ id: 'b', name: 'Скетчи', description: '', pin_count: 4, url: null, pins: [
-    pin('1', 'Бедный дракончик #shorts', '2025-03-15T09:00:00Z'), pin('2', 'Злодей на кассе', '2026-11-01T10:00:00Z'),
-    pin('3', 'Злодей на кассе', '2026-01-01T10:00:00Z'), pin('4', 'Ой', '2026-11-01T10:00:00Z'),
-  ] }];
+test("пин → скетч (поле sketch): название + время, как pinMatcher; без совпадения — причина", () => {
+  const pin = (id, title, created_at) => ({
+    id,
+    title,
+    description: "",
+    link: null,
+    url: `https://www.pinterest.com/pin/${id}/`,
+    created_at,
+    image: null,
+    is_video: true,
+  });
+  const boards = [
+    {
+      id: "b",
+      name: "Скетчи",
+      description: "",
+      pin_count: 4,
+      url: null,
+      pins: [
+        pin("1", "Бедный дракончик #shorts", "2025-03-15T09:00:00Z"),
+        pin("2", "Злодей на кассе", "2026-11-01T10:00:00Z"),
+        pin("3", "Злодей на кассе", "2026-01-01T10:00:00Z"),
+        pin("4", "Ой", "2026-11-01T10:00:00Z"),
+      ],
+    },
+  ];
   const sketches = [
-    { key: titleKey('Бедный дракончик'), title: 'Бедный дракончик', published: '2025-03-13T18:00:00Z' },
-    { key: titleKey('Злодей на кассе'), title: 'Злодей на кассе', published: '2026-10-30T17:00:00Z' },
+    { key: titleKey("Бедный дракончик"), title: "Бедный дракончик", published: "2025-03-13T18:00:00Z" },
+    { key: titleKey("Злодей на кассе"), title: "Злодей на кассе", published: "2026-10-30T17:00:00Z" },
   ];
   const m = pinSketches(boards, sketches, 14);
-  assert.equal(m.get('1').sketch.title, 'Бедный дракончик');
-  assert.equal(m.get('1').sketch.delta_days, 2);
-  assert.match(m.get('1').reason, /^название «бедный дракончик» \+ время: пин через 2 дн\. от публикации скетча \(окно ±14 дн\.\)$/);
-  assert.equal(m.get('2').sketch.title, 'Злодей на кассе');
-  assert.equal(m.get('3').sketch, null, 'тот же ключ, но дата вне окна');
-  assert.match(m.get('3').reason, /совпало, но время нет: пин 2026-01-01, скетч 2026-10-30/);
-  assert.match(m.get('4').reason, /короче 4 знаков/);
+  assert.equal(m.get("1").sketch.title, "Бедный дракончик");
+  assert.equal(m.get("1").sketch.delta_days, 2);
+  assert.match(
+    m.get("1").reason,
+    /^название «бедный дракончик» \+ время: пин через 2 дн\. от публикации скетча \(окно ±14 дн\.\)$/,
+  );
+  assert.equal(m.get("2").sketch.title, "Злодей на кассе");
+  assert.equal(m.get("3").sketch, null, "тот же ключ, но дата вне окна");
+  assert.match(m.get("3").reason, /совпало, но время нет: пин 2026-01-01, скетч 2026-10-30/);
+  assert.match(m.get("4").reason, /короче 4 знаков/);
 });

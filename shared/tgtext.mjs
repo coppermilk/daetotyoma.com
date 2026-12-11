@@ -9,16 +9,19 @@ import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN, TG_EMOJI_BY_N } from "./tg-emoji.
 /** Сколько эмодзи набора можно поставить в тексте автора: длинный пост по скиллу personal-channel-style — до 10–12. */
 export const AUTHOR_EMOJI_MAX = 12;
 /** Текст автора: сколько знаков и строк (пустые считаются). */
-export const AUTHOR_TEXT_LIMIT = 800, AUTHOR_LINES_MAX = 16;
+export const AUTHOR_TEXT_LIMIT = 800,
+  AUTHOR_LINES_MAX = 16;
 /** Весь пост глазами читателя: пост уходит подписью к обложке, длиннее Telegram подпись не примет (1024 знака). */
 export const POST_PLAIN_LIMIT = 1000;
 /** Основание: от скольки знаков (не «по правилам канала») и до скольки. */
-export const BASIS_MIN = 20, BASIS_LIMIT = 1000;
+export const BASIS_MIN = 20,
+  BASIS_LIMIT = 1000;
 
 const TAG = /<tg-emoji emoji-id="(\d{1,20})">([^<>]{1,16})<\/tg-emoji>/g;
 const ARROW_DOWN = /[⬇↓]/u;
 const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣️]/gu;
-const IDS = new Set(TG_EMOJI_IDS), DOWN = new Set(TG_EMOJI_POINTING_DOWN);
+const IDS = new Set(TG_EMOJI_IDS),
+  DOWN = new Set(TG_EMOJI_POINTING_DOWN);
 const HINT = "используй {eN} — номер карточки из docs://tg-emoji, например {e3}";
 const TOKEN = /\{e(\d{1,3})\}/g;
 
@@ -27,8 +30,14 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** Текст автора как его набрали → чистый текст блоками: переводы строк сохраняются, управляющие знаки и хвостовые пробелы
  *  убираются, пробелы внутри строки схлопываются, пустых строк подряд — не больше одной. */
 export function normalizeAuthorText(raw) {
-  return String(raw ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, " ")
-    .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return String(raw ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, " ")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** Текст автора → заголовок (первая строка) и тело (всё остальное, без пустых строк по краям). */
@@ -43,7 +52,10 @@ export function expandTokens(line) {
   const errors = [];
   const text = String(line ?? "").replace(TOKEN, (whole, n) => {
     const card = TG_EMOJI_BY_N[Number(n)];
-    if (!card) { errors.push(`{e${n}}: в наборе нет карточки ${n}, номера — в docs://tg-emoji`); return whole; }
+    if (!card) {
+      errors.push(`{e${n}}: в наборе нет карточки ${n}, номера — в docs://tg-emoji`);
+      return whole;
+    }
     return `<tg-emoji emoji-id="${card[0]}">${card[1]}</tg-emoji>`;
   });
   return { text, errors };
@@ -59,8 +71,14 @@ const CODE_NAME = /^(?=[a-z0-9]*\d)[a-z0-9]{7,12}$/i;
 export function checkAddresses(text) {
   const errors = [];
   for (const [whole, host, name] of String(text ?? "").matchAll(SHORT_ADDRESS)) {
-    if (host.toLowerCase() === "go") errors.push(`адрес ${whole}: хост go. людям не показываем — ссылки сетей под названием ставит сайт, а для остального нужен прямой адрес страницы`);
-    else if (CODE_NAME.test(name)) errors.push(`адрес ${whole}: это код ролика, а не имя — ссылки сетей под названием ставит сайт с читаемым именем, свой адрес в текст не вставляй`);
+    if (host.toLowerCase() === "go")
+      errors.push(
+        `адрес ${whole}: хост go. людям не показываем — ссылки сетей под названием ставит сайт, а для остального нужен прямой адрес страницы`,
+      );
+    else if (CODE_NAME.test(name))
+      errors.push(
+        `адрес ${whole}: это код ролика, а не имя — ссылки сетей под названием ставит сайт с читаемым именем, свой адрес в текст не вставляй`,
+      );
   }
   return errors;
 }
@@ -73,11 +91,13 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   const tags = [...text.matchAll(TAG)];
   for (const [, id, glyph] of tags) {
     if (!IDS.has(id)) errors.push(`эмодзи ${id} нет в наборе Тёмы: ${HINT}`);
-    else if (DOWN.has(id) || ARROW_DOWN.test(glyph)) errors.push(`эмодзи ${id} — стрелка вниз: её под названием ставит сайт, в строке автора не нужна`);
+    else if (DOWN.has(id) || ARROW_DOWN.test(glyph))
+      errors.push(`эмодзи ${id} — стрелка вниз: её под названием ставит сайт, в строке автора не нужна`);
   }
   if (tags.length > max) errors.push(`эмодзи в тексте автора не больше ${max}, сейчас ${tags.length}`);
   const rest = text.replace(TAG, "");
-  if (/<\/?tg-emoji/i.test(rest)) errors.push("тег <tg-emoji> написан не по форме: <tg-emoji emoji-id=\"id\">глиф</tg-emoji>");
+  if (/<\/?tg-emoji/i.test(rest))
+    errors.push('тег <tg-emoji> написан не по форме: <tg-emoji emoji-id="id">глиф</tg-emoji>');
   errors.push(...checkAddresses(rest));
   if (ARROW_DOWN.test(rest)) errors.push("стрелки вниз (⬇️) в строке автора нет: её под названием ставит сайт");
   const plain = [...new Set(rest.match(EMOJI) ?? [])].filter((c) => c !== "️" || !ARROW_DOWN.test(rest));
@@ -99,9 +119,20 @@ export const visibleAuthorText = (text) => String(text ?? "").replace(LINK_MD, "
  *  ссылкой <a href>. Адрес без подписи остаётся обычным текстом (Telegram сам делает его ссылкой). */
 export function renderAuthorLine(markup) {
   const src = String(markup ?? "");
-  const found = [...[...src.matchAll(TAG)].map((m) => ({ i: m.index, len: m[0].length, html: `<tg-emoji emoji-id="${m[1]}">${esc(m[2])}</tg-emoji>` })),
-    ...[...src.matchAll(LINK_MD)].map((m) => ({ i: m.index, len: m[0].length, html: `<a href="${esc(m[2]).replace(/"/g, "&quot;")}">${esc(m[1])}</a>` }))].sort((x, y) => x.i - y.i);
-  let out = "", at = 0;
+  const found = [
+    ...[...src.matchAll(TAG)].map((m) => ({
+      i: m.index,
+      len: m[0].length,
+      html: `<tg-emoji emoji-id="${m[1]}">${esc(m[2])}</tg-emoji>`,
+    })),
+    ...[...src.matchAll(LINK_MD)].map((m) => ({
+      i: m.index,
+      len: m[0].length,
+      html: `<a href="${esc(m[2]).replace(/"/g, "&quot;")}">${esc(m[1])}</a>`,
+    })),
+  ].sort((x, y) => x.i - y.i);
+  let out = "",
+    at = 0;
   for (const f of found) {
     if (f.i < at) continue;
     out += esc(src.slice(at, f.i)) + f.html;
@@ -116,7 +147,11 @@ export function renderAuthorLine(markup) {
 export function checkLinks(line, allowed) {
   const ok = new Set([...allowed].map((u) => String(u)));
   const errors = [];
-  for (const [url] of String(line ?? "").matchAll(ANY_URL)) if (!ok.has(url)) errors.push(`ссылка ${url} — не из ссылок этого ролика: в текст идут только адреса из post_drafts → links (${ok.size ? [...ok].join(", ") : "у ролика пока нет ссылок"})`);
+  for (const [url] of String(line ?? "").matchAll(ANY_URL))
+    if (!ok.has(url))
+      errors.push(
+        `ссылка ${url} — не из ссылок этого ролика: в текст идут только адреса из post_drafts → links (${ok.size ? [...ok].join(", ") : "у ролика пока нет ссылок"})`,
+      );
   let rest = String(line ?? "");
   for (const u of ok) rest = rest.split(u).join("");
   return { errors: [...new Set(errors)], text: rest };
@@ -124,9 +159,19 @@ export function checkLinks(line, allowed) {
 
 /** Основание текста: какая живая деталь в нём и откуда она, какой пост Тёмы взят за образец. Одной строкой. */
 export function checkBasis(raw) {
-  const basis = String(raw ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim();
-  if (!basis) return { error: "basis: основание обязательно — какая живая деталь стоит в тексте и откуда она (транскрипт, video, номер поста Тёмы), какой пост Тёмы взят за образец" };
-  if (basis.length < BASIS_MIN) return { error: `basis: слишком коротко (${basis.length} знаков, нужно от ${BASIS_MIN}): назови живую деталь, её источник и пост-образец` };
+  const basis = String(raw ?? "")
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!basis)
+    return {
+      error:
+        "basis: основание обязательно — какая живая деталь стоит в тексте и откуда она (транскрипт, video, номер поста Тёмы), какой пост Тёмы взят за образец",
+    };
+  if (basis.length < BASIS_MIN)
+    return {
+      error: `basis: слишком коротко (${basis.length} знаков, нужно от ${BASIS_MIN}): назови живую деталь, её источник и пост-образец`,
+    };
   if (basis.length > BASIS_LIMIT) return { error: `basis: не длиннее ${BASIS_LIMIT} знаков` };
   return { basis };
 }
@@ -138,12 +183,19 @@ const L = "[а-яё]";
 const NUM = `\\d+|${L}*(?:дцать|надцать|десят|сорок|сто)|одну|одна|две|два|три|четыре|пять|шесть|семь|восемь|девять|десять|полторы|пару|несколько`;
 const UNIT = `(?:секунд${L}*|сек|минут${L}*|мин)`;
 // \b и \w в JS не знают кириллицы: границы слова — явные lookaround
-const DURATION = new RegExp(`(?<!${L})(?:${NUM})\\s*${UNIT}(?!${L})|(?<!${L})(?:минутк${L}*|минутн${L}*|получас${L}*|полминуты)(?!${L})`, "giu");
+const DURATION = new RegExp(
+  `(?<!${L})(?:${NUM})\\s*${UNIT}(?!${L})|(?<!${L})(?:минутк${L}*|минутн${L}*|получас${L}*|полминуты)(?!${L})`,
+  "giu",
+);
 export function durationIn(line) {
   return [...new Set((String(line ?? "").match(DURATION) ?? []).map((m) => m.trim().toLowerCase()))];
 }
 /** Ошибки строки автора о ролике: хронометраж запрещён. */
 export function checkDuration(line) {
   const hits = durationIn(line);
-  return hits.length ? [`длину ролика в тексте не пишем (${hits.join(", ")}): вместо хронометража — живая строка о самом ролике, можно словами его названия`] : [];
+  return hits.length
+    ? [
+        `длину ролика в тексте не пишем (${hits.join(", ")}): вместо хронометража — живая строка о самом ролике, можно словами его названия`,
+      ]
+    : [];
 }

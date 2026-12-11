@@ -10,15 +10,84 @@
 // очереди (у YouTube это описание: заголовком станут первые 100 знаков); publish_daily — сколько постов в сутки сеть принимает
 // через API, max_seconds — предел длины ролика в секундах (воркер social, publish.mjs: длиннее — ошибка в очереди словами).
 export const NETWORKS = [
-  { id: "tiktok", name: "TikTok", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200 },
-  { id: "youtube", name: "YouTube", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 5000, publish_daily: 100 },
-  { id: "instagram", name: "Instagram", kind: "video", feed: true, audience: true, publish: true, login: true, caption_limit: 2200, publish_daily: 100 },
-  { id: "pinterest", name: "Pinterest", kind: "video", feed: true, audience: false, publish: true, login: true, caption_limit: 500 },
+  {
+    id: "tiktok",
+    name: "TikTok",
+    kind: "video",
+    feed: true,
+    audience: true,
+    publish: true,
+    login: true,
+    caption_limit: 2200,
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    kind: "video",
+    feed: true,
+    audience: true,
+    publish: true,
+    login: true,
+    caption_limit: 5000,
+    publish_daily: 100,
+  },
+  {
+    id: "instagram",
+    name: "Instagram",
+    kind: "video",
+    feed: true,
+    audience: true,
+    publish: true,
+    login: true,
+    caption_limit: 2200,
+    publish_daily: 100,
+  },
+  {
+    id: "pinterest",
+    name: "Pinterest",
+    kind: "video",
+    feed: true,
+    audience: false,
+    publish: true,
+    login: true,
+    caption_limit: 500,
+  },
   { id: "telegram", name: "Telegram", kind: "channel", feed: true, audience: false, publish: false, login: false },
-  { id: "facebook", name: "Facebook", kind: "video", feed: false, audience: false, publish: true, login_via: "instagram", caption_limit: 5000, publish_daily: 30, max_seconds: 90 },
-  { id: "threads", name: "Threads", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 500, publish_daily: 250, max_seconds: 300 },
+  {
+    id: "facebook",
+    name: "Facebook",
+    kind: "video",
+    feed: false,
+    audience: false,
+    publish: true,
+    login_via: "instagram",
+    caption_limit: 5000,
+    publish_daily: 30,
+    max_seconds: 90,
+  },
+  {
+    id: "threads",
+    name: "Threads",
+    kind: "video",
+    feed: false,
+    audience: false,
+    publish: true,
+    planned: true,
+    caption_limit: 500,
+    publish_daily: 250,
+    max_seconds: 300,
+  },
   { id: "x", name: "X", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 280 },
-  { id: "snapchat", name: "Snapchat", kind: "video", feed: false, audience: false, publish: true, planned: true, caption_limit: 250 },
+  {
+    id: "snapchat",
+    name: "Snapchat",
+    kind: "video",
+    feed: false,
+    audience: false,
+    publish: true,
+    planned: true,
+    caption_limit: 250,
+  },
   { id: "bluesky", name: "Bluesky", kind: "video", feed: false, audience: false, publish: false, planned: true },
   { id: "gdrive", name: "Google Диск", kind: "storage", feed: false, audience: false, publish: false, planned: true },
 ];
@@ -31,6 +100,12 @@ export const FEED_NETWORKS = NETWORKS.filter((n) => n.feed);
 export const PUBLISH_NETWORKS = NETWORKS.filter((n) => n.publish);
 export const PUBLISH_IDS = PUBLISH_NETWORKS.map((n) => n.id);
 /** Что сеть умеет — словами, для справочника на «Подключениях». */
-export const capabilities = (n) => [n.feed ? "лента" : "", n.audience ? "аудитория" : "", n.publish ? "публикация" : "", n.kind === "storage" ? "файлы" : ""].filter(Boolean);
+export const capabilities = (n) =>
+  [
+    n.feed ? "лента" : "",
+    n.audience ? "аудитория" : "",
+    n.publish ? "публикация" : "",
+    n.kind === "storage" ? "файлы" : "",
+  ].filter(Boolean);
 /** Предел подписи сети в знаках (сети очереди); у незнакомой — самый строгий из длинных. */
 export const captionLimit = (id) => NETWORK[id]?.caption_limit || 2200;

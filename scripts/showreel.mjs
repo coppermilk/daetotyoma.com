@@ -19,9 +19,39 @@ const run = (args) => {
   const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
-run(["-i", input, "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-preset", "slow", "-crf", "26", "-maxrate", "1800k", "-bufsize", "3600k",
-  "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.0", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "96k", "-ac", "2", out]);
+run([
+  "-i",
+  input,
+  "-vf",
+  "scale='min(1280,iw)':-2",
+  "-c:v",
+  "libx264",
+  "-preset",
+  "slow",
+  "-crf",
+  "26",
+  "-maxrate",
+  "1800k",
+  "-bufsize",
+  "3600k",
+  "-pix_fmt",
+  "yuv420p",
+  "-profile:v",
+  "high",
+  "-level",
+  "4.0",
+  "-movflags",
+  "+faststart",
+  "-c:a",
+  "aac",
+  "-b:a",
+  "96k",
+  "-ac",
+  "2",
+  out,
+]);
 run(["-ss", String(at), "-i", input, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", poster]);
 const mb = (f) => (fs.statSync(f).size / 1048576).toFixed(1);
 console.log(`готово: ${out} (${mb(out)} МБ), постер ${poster} (${mb(poster)} МБ)`);
-if (fs.statSync(out).size > 24 * 1048576) console.warn("⚠️ файл больше 24 МБ — Cloudflare Pages его не возьмёт, поднимите crf в scripts/showreel.mjs");
+if (fs.statSync(out).size > 24 * 1048576)
+  console.warn("⚠️ файл больше 24 МБ — Cloudflare Pages его не возьмёт, поднимите crf в scripts/showreel.mjs");

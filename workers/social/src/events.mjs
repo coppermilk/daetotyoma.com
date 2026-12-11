@@ -37,7 +37,10 @@ export function videoEvents(network, feed, ids, now = Date.now()) {
     if (network === "instagram" && r.type && r.type !== "REELS") continue; // фото и карусели — не ролики
     const published_at = iso(r.create_time ?? r.timestamp ?? r.published_at);
     if (published_at && now - Date.parse(published_at) > MAX_AGE_MS) continue;
-    const title = String(r.title || r.video_description || r.caption || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const title = String(r.title || r.video_description || r.caption || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200);
     out.push({ network, id: String(id), ...(title ? { title } : {}), ...(published_at ? { published_at } : {}) });
   }
   return out;
@@ -54,7 +57,9 @@ export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_UR
       body: JSON.stringify(body ?? {}),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    return res.ok ? { ok: true, status: res.status } : { ok: false, status: res.status, error: `go ответил ${res.status}` };
+    return res.ok
+      ? { ok: true, status: res.status }
+      : { ok: false, status: res.status, error: `go ответил ${res.status}` };
   } catch (err) {
     return { ok: false, error: `go не ответил: ${String(err.message || err).slice(0, 120)}` };
   }
@@ -67,7 +72,9 @@ export async function queueFresh(kv, events, now = Date.now()) {
   if (!events.length) return;
   const pending = await pendingOf(kv);
   const have = new Set(pending.map((e) => `${e.network}:${e.id}`));
-  const add = events.filter((e) => !have.has(`${e.network}:${e.id}`)).map((e) => ({ ...e, queued_at: new Date(now).toISOString() }));
+  const add = events
+    .filter((e) => !have.has(`${e.network}:${e.id}`))
+    .map((e) => ({ ...e, queued_at: new Date(now).toISOString() }));
   if (add.length) await kv.put(PENDING_KEY, [...pending, ...add]);
 }
 
@@ -78,19 +85,27 @@ export async function queueFresh(kv, events, now = Date.now()) {
 export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), now = Date.now() } = {}) {
   const pending = await pendingOf(kv);
   if (!pending.length) return { sent: 0, failed: 0, errors: [], tried: new Set() };
-  const keep = [], errors = [], tried = new Set();
+  const keep = [],
+    errors = [],
+    tried = new Set();
   let sent = 0;
   for (const e of pending) {
     const key = `${e.network}:${e.id}`;
     // слишком старое — не отправляем и из очереди убираем (go давно недоступен: ролик уже не «свежий»)
     if (e.published_at && now - Date.parse(e.published_at) > MAX_AGE_MS) continue;
     if (e.queued_at && now - Date.parse(e.queued_at) > MAX_AGE_MS) continue;
-    if (skip.has(key)) { keep.push(e); continue; }
+    if (skip.has(key)) {
+      keep.push(e);
+      continue;
+    }
     tried.add(key);
     const { queued_at, ...payload } = e;
     const r = await callGo(env, "/api/signals", { event: "video_fresh", payload }, { fetchImpl, goUrl });
     if (r.ok) sent++;
-    else { keep.push(e); errors.push(`${e.network} ${e.id}: ${r.error}`); }
+    else {
+      keep.push(e);
+      errors.push(`${e.network} ${e.id}: ${r.error}`);
+    }
   }
   if (keep.length !== pending.length) await kv.put(PENDING_KEY, keep);
   return { sent, failed: errors.length, errors, tried };
@@ -102,7 +117,10 @@ export const tickEvents = (env, opts) => callGo(env, "/api/signals/tick", {}, op
 /** Ошибку отправки — в журнал один раз, пока текст не изменится (go ещё не выкачен: 404 каждые пять минут журнал не заполнит). */
 export async function shouldLogError(kv, error) {
   const last = await kv.get(LAST_ERROR_KEY);
-  if (!error) { if (last) await kv.put(LAST_ERROR_KEY, ""); return false; }
+  if (!error) {
+    if (last) await kv.put(LAST_ERROR_KEY, "");
+    return false;
+  }
   if (last === error) return false;
   await kv.put(LAST_ERROR_KEY, error);
   return true;

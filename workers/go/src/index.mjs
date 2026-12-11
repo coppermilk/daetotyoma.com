@@ -1,4 +1,12 @@
-// go.daetotyoma.com — короткие ссылки со статистикой переходов для постов Тёмы (см. README.md рядом).
+// Worker `go` — today this is the whole back office, not only the link shortener its name suggests (docs/ARCHITECTURE.md, issue 1):
+//   hot path   — redirect of short links (GET /<name>) and the beacon (POST /e), public, no auth;
+//   back office — the closed API under /api/*: links, behaviour and traffic archive, the team board, roles and hiring, the wake-up
+//                 scheduler, OAuth for MCP, MCP tasks on Workflows, versions, Telegram posts and edits, limits, tokens, competitors;
+//   cron       — one */15 trigger that fans out to every periodic job (wake, retention, traffic archive, upkeep).
+// The split into `edge` (hot path) and `app` (back office) is phases 4–5 of that plan. Until then: keep the hot path free of
+// back-office imports that can throw at module load, and document every /api route in README.md next to this file.
+//
+// Короткие ссылки (см. README.md рядом).
 //
 // Переход: GET /<имя> → 302 на адрес из базы. Ответ уходит сразу, запись о переходе пишется уже после него (waitUntil),
 // так что человек задержки не замечает. Что сохраняем о переходе: время, страну, регион и город (их определяет Cloudflare),
@@ -54,10 +62,10 @@ import { migrate } from "./schema.mjs";
 import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
 
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;                                   // своё имя: латиница, цифры, дефис
-const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/;   // имя ролика в базе: папка сети и хеш от id
-const CODE_RE = /^[a-z0-9]{6,12}$/;                                             // сам код ролика; он уникален по всей базе
-const WORD_RE = /^[a-z]{2,24}$/;                                                // слово-подсказка впереди кода: любое
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/; // своё имя: латиница, цифры, дефис
+const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/; // имя ролика в базе: папка сети и хеш от id
+const CODE_RE = /^[a-z0-9]{6,12}$/; // сам код ролика; он уникален по всей базе
+const WORD_RE = /^[a-z]{2,24}$/; // слово-подсказка впереди кода: любое
 const isSlug = (s) => SLUG_RE.test(s) || VIDEO_SLUG_RE.test(s);
 // Публичный вид имени ролика (решение Тёмы «tiktok.daetotyoma.com/134bd5: важен только код, слово впереди опционально»):
 // https://tiktok.daetotyoma.com/n23x885. Принимается любое слово или поддомен впереди и голый код: go.daetotyoma.com/n23x885,
@@ -71,21 +79,70 @@ const FOREIGN_CODE_RE = /^[abcdefghjkmnpqrstuvwxyz23456789]{4}$/;
 // имя из одних букв у чужого адреса (source «url:…») или профиль из PROFILES — публично корень поддомена, как telegram.daetotyoma.com.
 // Служебные слова не становятся корнем поддомена (своей страницей), даже если ссылка с таким именем есть: адрес вида
 // login.daetotyoma.com должен вести на сайт, а не на чужую страницу. Ссылка с таким именем работает на go.daetotyoma.com/<имя>.
-export const ROOT_RESERVED = new Set(["admin", "api", "mcp", "dashboard", "board", "login", "logon", "signin", "signup", "auth", "oauth",
-  "sso", "account", "accounts", "secure", "security", "verify", "password", "reset", "billing", "mail", "email", "webmail", "smtp",
-  "imap", "pop", "mx", "ns", "dns", "cdn", "static", "assets", "dev", "staging", "preview", "test", "internal", "vpn", "status"]);
+export const ROOT_RESERVED = new Set([
+  "admin",
+  "api",
+  "mcp",
+  "dashboard",
+  "board",
+  "login",
+  "logon",
+  "signin",
+  "signup",
+  "auth",
+  "oauth",
+  "sso",
+  "account",
+  "accounts",
+  "secure",
+  "security",
+  "verify",
+  "password",
+  "reset",
+  "billing",
+  "mail",
+  "email",
+  "webmail",
+  "smtp",
+  "imap",
+  "pop",
+  "mx",
+  "ns",
+  "dns",
+  "cdn",
+  "static",
+  "assets",
+  "dev",
+  "staging",
+  "preview",
+  "test",
+  "internal",
+  "vpn",
+  "status",
+]);
 /** Слово, которое может быть корнем поддомена: имя-слово, не go, не поддомен другого сервиса и не служебное. */
 const rootWord = (env, w) => WORD_RE.test(w) && w !== "go" && !PASS_HOSTS.has(w) && !ROOT_RESERVED.has(w);
-const isRootName = (env, slug, source = null) => rootWord(env, slug) && (Boolean(profileUrl(slug)) || Boolean(source && source.startsWith("url:")));
+const isRootName = (env, slug, source = null) =>
+  rootWord(env, slug) && (Boolean(profileUrl(slug)) || Boolean(source && source.startsWith("url:")));
 /** Адрес страницы нашего сайта, если ссылка ведёт на неё: daetotyoma.com/collabs/. Иначе null. */
 const sitePage = (target) => {
   try {
     const u = new URL(target);
-    return u.hostname === LINK_DOMAIN || u.hostname === `www.${LINK_DOMAIN}` ? `${SITE_URL}${u.pathname}${u.search}` : null;
-  } catch { return null; }
+    return u.hostname === LINK_DOMAIN || u.hostname === `www.${LINK_DOMAIN}`
+      ? `${SITE_URL}${u.pathname}${u.search}`
+      : null;
+  } catch {
+    return null;
+  }
 };
 /** Слово бренда из имени «бренд-код»: at-pinterest → pinterest (поиск идёт по коду, слово — подсказка). */
-const brandWord = (brand) => (WORD_RE.test(brand) ? brand : brand.split("-").filter((w) => WORD_RE.test(w)).pop() || null);
+const brandWord = (brand) =>
+  WORD_RE.test(brand)
+    ? brand
+    : brand
+        .split("-")
+        .filter((w) => WORD_RE.test(w))
+        .pop() || null;
 /**
  * Адрес ссылки для людей (правило Тёмы 08.12.2026: первое слово адреса — место, куда ведёт ссылка; служебный хост go. не показываем):
  * ролик — сеть и читаемое имя (name) или код, профиль и чужой адрес — слово бренда, ссылка на страницу сайта — прямой адрес страницы.
@@ -101,33 +158,105 @@ export const publicUrl = (env, slug, source = null, name = null, target = null) 
   return sitePage(target);
 };
 // сети роликов (shared/metrics.mjs, kind video): поддомен перед читаемым именем ролика
-const VIDEO_NETS = new Set(Object.entries(NETWORKS).filter(([, n]) => n.kind === "video").map(([id]) => id));
-const HASH_LEN = 7;                                                             // знаков хеша в имени ролика (при совпадении — больше)
+const VIDEO_NETS = new Set(
+  Object.entries(NETWORKS)
+    .filter(([, n]) => n.kind === "video")
+    .map(([id]) => id),
+);
+const HASH_LEN = 7; // знаков хеша в имени ролика (при совпадении — больше)
 // Переходы хранятся 48 месяцев, затем сворачиваются в суммы по дням (retention.mjs, политика /privacy/ «Основание и срок хранения»).
 const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]);
-const RECENT = 50;          // последних переходов на странице ссылки
-const SAMPLE = 5000;        // сколько переходов разбирать для таблиц на странице ссылки
-const DAYS = 60;            // график по дням на странице ссылки
+const RECENT = 50; // последних переходов на странице ссылки
+const SAMPLE = 5000; // сколько переходов разбирать для таблиц на странице ссылки
+const DAYS = 60; // график по дням на странице ссылки
 const TZ = "Europe/Vienna";
 
-const CLICK_COLS = ["ts", "slug", "country", "region", "city", "referrer", "app", "device", "os", "lang", "bot", "visitor", "browser", "os_version", "model", "isp", "asn", "tz", "continent", "ref_path", "campaign", "langs"];
+const CLICK_COLS = [
+  "ts",
+  "slug",
+  "country",
+  "region",
+  "city",
+  "referrer",
+  "app",
+  "device",
+  "os",
+  "lang",
+  "bot",
+  "visitor",
+  "browser",
+  "os_version",
+  "model",
+  "isp",
+  "asn",
+  "tz",
+  "continent",
+  "ref_path",
+  "campaign",
+  "langs",
+];
 let schemaReady = null;
 /** Схема — schema.mjs; здесь только «один раз на экземпляр воркера», а после сбоя — заново со следующим запросом. */
-const ensureSchema = (env) => (schemaReady ??= migrate(env).catch((err) => { schemaReady = null; throw err; }));
+const ensureSchema = (env) =>
+  (schemaReady ??= migrate(env).catch((err) => {
+    schemaReady = null;
+    throw err;
+  }));
 
 /** Фоновая работа (запись перехода, крон) не роняет ответ, но и не молчит: ошибка — в лог воркера (Workers Logs, wrangler tail). */
 const logError = (where) => (err) => console.error(`go: ${where}: ${err?.message || err}`);
 
-const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = (s) =>
+  String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const weekdayIn = (iso) => Math.max(0, WEEKDAYS.indexOf(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: TZ }).format(new Date(iso))));
-const hourIn = (iso) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: TZ }).format(new Date(iso)));
-const dayIn = (iso) => { const p = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TZ }).formatToParts(new Date(iso)); const g = (t) => p.find((x) => x.type === t).value; return `${g("year")}-${g("month")}-${g("day")}`; };
+const weekdayIn = (iso) =>
+  Math.max(
+    0,
+    WEEKDAYS.indexOf(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: TZ }).format(new Date(iso))),
+  );
+const hourIn = (iso) =>
+  Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: TZ }).format(new Date(iso)));
+const dayIn = (iso) => {
+  const p = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: TZ,
+  }).formatToParts(new Date(iso));
+  const g = (t) => p.find((x) => x.type === t).value;
+  return `${g("year")}-${g("month")}-${g("day")}`;
+};
 const DEVICE_NAMES = { phone: "телефон", tablet: "планшет", desktop: "компьютер" };
 
-const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
-const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
-const PAGE_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'" };
+const text = (body, status = 200, headers = {}) =>
+  new Response(body, {
+    status,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers },
+  });
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data, null, 1), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      ...headers,
+    },
+  });
+const PAGE_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Referrer-Policy": "no-referrer",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'",
+};
 
 // Перебор пароля и токена — gate.mjs: замок, счётчик в auth_fail и его ключ (IP или зона сайта у его подзапросов).
 const tooMany = () => json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
@@ -156,7 +285,12 @@ export function sourceApp(ua, refHost) {
   if (/(^|\.)(twitter|x)\.com$|^t\.co$/.test(refHost)) return "x";
   if (/(^|\.)vk\.(com|ru)$/.test(refHost)) return "vk";
   // ИИ-ассистенты и поисковые агенты (план «как ИИ найдёт Тёму», п. 6): ChatGPT, Perplexity, Gemini, Claude, Copilot, Алиса, You.com; хост остаётся в ref
-  if (/(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|gemini\.google\.com|claude\.ai|copilot\.microsoft\.com|you\.com|alice\.yandex\.(ru|com)|phind\.com)$/.test(refHost)) return "ai";
+  if (
+    /(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|gemini\.google\.com|claude\.ai|copilot\.microsoft\.com|you\.com|alice\.yandex\.(ru|com)|phind\.com)$/.test(
+      refHost,
+    )
+  )
+    return "ai";
   return refHost ? "web" : "direct";
 }
 
@@ -167,7 +301,10 @@ function browserOf(ua) {
   if (/instagram/i.test(ua)) return "Instagram (встроенный)";
   if (/fban|fbav|fb_iab/i.test(ua)) return "Facebook (встроенный)";
   if (/telegram/i.test(ua)) return "Telegram (встроенный)";
-  const v = (name, re) => { const x = m(re); return x ? `${name} ${x.split(".")[0]}` : name; };
+  const v = (name, re) => {
+    const x = m(re);
+    return x ? `${name} ${x.split(".")[0]}` : name;
+  };
   if (/edg(e|a|ios)?\//i.test(ua)) return v("Edge", /edg(?:e|a|ios)?\/(\d+)/i);
   if (/opr\/|opera/i.test(ua)) return v("Opera", /(?:opr|opera)\/(\d+)/i);
   if (/samsungbrowser/i.test(ua)) return v("Samsung", /samsungbrowser\/(\d+)/i);
@@ -195,14 +332,18 @@ function modelOf(ua) {
   if (/ipad/i.test(ua)) return "iPad";
   if (/iphone/i.test(ua)) return "iPhone";
   const m = ua.match(/android [^;)]*;\s*([^;)]+?)(?:\s+build\/|\)|;)/i);
-  if (m) { const model = m[1].trim().replace(/^[a-z]{2}-[a-z]{2}$/i, ""); if (model && !/^(k|wv|mobile)$/i.test(model)) return model.slice(0, 40); }
+  if (m) {
+    const model = m[1].trim().replace(/^[a-z]{2}-[a-z]{2}$/i, "");
+    if (model && !/^(k|wv|mobile)$/i.test(model)) return model.slice(0, 40);
+  }
   return null;
 }
 /** Метка размещения без хвоста в адресе (решение Тёмы «сокращённая ссылка — без ?s=»): страница сайта, с которой нажали,
  *  по referrer. link.daetotyoma.com → links, daetotyoma.com/contact/ → contact, главная → home; чужие сайты — без метки. */
 function placementOf(env, ref) {
   if (!ref) return null;
-  const domain = LINK_DOMAIN, host = ref.hostname.toLowerCase();
+  const domain = LINK_DOMAIN,
+    host = ref.hostname.toLowerCase();
   if (host === `link.${domain}`) return "links";
   if (host !== domain && host !== `www.${domain}`) return null;
   const p = ref.pathname.replace(/^\/+|\/+$/g, "");
@@ -210,34 +351,98 @@ function placementOf(env, ref) {
 }
 /** Псевдоним посетителя на сутки: хеш от соли, дня, IP и User-Agent. IP не сохраняется; назавтра тот же человек — уже другой код. */
 const deviceOf = (ua) => (/ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "phone" : "desktop");
-const osOf = (ua) => (/iphone|ipad|ipod/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "другое");
+const osOf = (ua) =>
+  /iphone|ipad|ipod/i.test(ua)
+    ? "iOS"
+    : /android/i.test(ua)
+      ? "Android"
+      : /windows/i.test(ua)
+        ? "Windows"
+        : /mac os/i.test(ua)
+          ? "macOS"
+          : /linux/i.test(ua)
+            ? "Linux"
+            : "другое";
 // Помощники для событий маячка (behavior.mjs): тот же код человека, те же определения устройства и браузера, что у переходов
-const EVENT_HELPERS = { isBot: (ua, acceptLanguage) => botOf(ua, acceptLanguage) === 1, visitorOf: (env, request, ua) => visitorOf(env, request, ua), ensureSchema: (env) => ensureSchema(env), deviceOf, osOf, browserOf: (ua) => browserOf(ua), sourceApp: (ua, refHost) => sourceApp(ua, refHost), campaignOf: (url) => campaignOf(url) };
+const EVENT_HELPERS = {
+  isBot: (ua, acceptLanguage) => botOf(ua, acceptLanguage) === 1,
+  visitorOf: (env, request, ua) => visitorOf(env, request, ua),
+  ensureSchema: (env) => ensureSchema(env),
+  deviceOf,
+  osOf,
+  browserOf: (ua) => browserOf(ua),
+  sourceApp: (ua, refHost) => sourceApp(ua, refHost),
+  campaignOf: (url) => campaignOf(url),
+};
 const visitorOf = (env, request, ua) => visitorCode(env, request.headers.get("cf-connecting-ip") || "", ua); // формула — в board.mjs, общая с доской
 
 export async function logClick(env, request, slug) {
   const ua = request.headers.get("user-agent") || "";
   const url = new URL(request.url);
-  let refHost = "", refPath = null, refUrl = null;
+  let refHost = "",
+    refPath = null,
+    refUrl = null;
   try {
     const ref = request.headers.get("referer");
-    if (ref) { const r = new URL(ref); refUrl = r; refHost = r.hostname.replace(/^www\./, ""); refPath = `${r.hostname}${r.pathname}`.replace(/\/$/, "").slice(0, 200); }
-  } catch { refHost = ""; }
+    if (ref) {
+      const r = new URL(ref);
+      refUrl = r;
+      refHost = r.hostname.replace(/^www\./, "");
+      refPath = `${r.hostname}${r.pathname}`.replace(/\/$/, "").slice(0, 200);
+    }
+  } catch {
+    refHost = "";
+  }
   const cf = request.cf || {};
-  const device = deviceOf(ua), os = osOf(ua);
+  const device = deviceOf(ua),
+    os = osOf(ua);
   const accept = acceptLanguages(request.headers.get("accept-language"));
   const lang = accept[0]?.slice(0, 12) || null;
   const langs = accept.slice(0, 3).join(",").slice(0, 40) || null;
   // правило — bots.mjs; переход из сети хостинга (hosting.mjs) и сверх 60 переходов в минуту с одного адреса — тоже робот:
   // строка пишется (переходы не теряются), но с bot=1
-  const bot = botOf(ua, request.headers.get("accept-language")) || (hostingNet(cf.asn, cf.asOrganization) ? 1 : 0) || ((await overRate(request, "clicks")) ? 1 : 0);
+  const bot =
+    botOf(ua, request.headers.get("accept-language")) ||
+    (hostingNet(cf.asn, cf.asOrganization) ? 1 : 0) ||
+    ((await overRate(request, "clicks")) ? 1 : 0);
   const visitor = bot ? null : await visitorOf(env, request, ua);
   // Telegram источник не отдаёт: переход без источника по ссылке из поста канала (не профиль — профили стоят и в шапках сетей) — telegram
   const seen = { app: sourceApp(ua, refHost), campaign: campaignOf(url) || placementOf(env, refUrl) };
-  const { app, campaign } = postPlacement(seen, seen.app === "direct" && !seen.campaign && !profileUrl(slug) && (await inPost(env, slug).catch((err) => { console.error(`go: чтение post_links для ${slug}: ${err?.message || err}`); return false; })));
+  const { app, campaign } = postPlacement(
+    seen,
+    seen.app === "direct" &&
+      !seen.campaign &&
+      !profileUrl(slug) &&
+      (await inPost(env, slug).catch((err) => {
+        console.error(`go: чтение post_links для ${slug}: ${err?.message || err}`);
+        return false;
+      })),
+  );
   await env.DB.prepare(`INSERT INTO clicks (${CLICK_COLS.join(", ")}) VALUES (${CLICK_COLS.map(() => "?").join(",")})`)
-    .bind(new Date().toISOString(), slug, cf.country || null, cf.region || null, cf.city || null, refHost || null, app, device, os, lang, bot,
-      visitor, browserOf(ua), osVersionOf(ua), modelOf(ua), cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null, cf.asn ? Number(cf.asn) : null, cf.timezone || null, cf.continent || null, refPath, campaign, langs)
+    .bind(
+      new Date().toISOString(),
+      slug,
+      cf.country || null,
+      cf.region || null,
+      cf.city || null,
+      refHost || null,
+      app,
+      device,
+      os,
+      lang,
+      bot,
+      visitor,
+      browserOf(ua),
+      osVersionOf(ua),
+      modelOf(ua),
+      cf.asOrganization ? String(cf.asOrganization).slice(0, 80) : null,
+      cf.asn ? Number(cf.asn) : null,
+      cf.timezone || null,
+      cf.continent || null,
+      refPath,
+      campaign,
+      langs,
+    )
     .run();
 }
 
@@ -268,29 +473,43 @@ export async function redirect(request, env, ctx, slug) {
   const to = new URL(target);
   for (const [k, v] of new URL(request.url).searchParams) to.searchParams.append(k, v); // ?utm… из короткой ссылки — дальше
   ctx.waitUntil(logClick(env, request, slug).catch(logError("запись перехода")));
-  return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex" } });
+  return new Response(null, {
+    status: 302,
+    headers: { Location: to.href, "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex" },
+  });
 }
 
 // Неизвестная ссылка — обычная 404 сайта (решение Тёмы «лучше просто 404»): страница берётся у сайта раз в час, стили, шрифты
 // и логотип подтягиваются с самого сайта через <base>. Если сайт не ответил — короткая запасная страница.
-const FALLBACK_404 = (env) => `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ссылки нет</title>
+const FALLBACK_404 = (
+  env,
+) => `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ссылки нет</title>
 <style>body{font-family:system-ui,sans-serif;background:#F6F1E9;color:#1C1517;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#C8202A}</style>
 <body><div><p>Такой короткой ссылки нет.</p><p><a href="${esc(SITE_URL)}/">На сайт «Да это Тёма»</a></p></div></body></html>`;
 let site404 = { at: 0, html: "" };
 async function siteNotFoundPage(env) {
   if (Date.now() - site404.at < 3_600_000 && site404.html) return site404.html;
   try {
-    const res = await fetch(`${SITE_URL}/-/short-link-not-found`, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${SITE_URL}/-/short-link-not-found`, {
+      headers: { Accept: "text/html" },
+      signal: AbortSignal.timeout(4000),
+    });
     const html = await res.text();
     if ((res.status === 404 || res.ok) && /<html/i.test(html) && html.length < 400_000) {
       site404 = { at: Date.now(), html: html.replace(/<head([^>]*)>/i, `<head$1><base href="${esc(SITE_URL)}/">`) };
       return site404.html;
     }
-  } catch { /* сайт не ответил — запасная страница ниже */ }
+  } catch {
+    /* сайт не ответил — запасная страница ниже */
+  }
   return "";
 }
-const NOT_FOUND_HEADERS = (env) => ({ ...PAGE_HEADERS, "Content-Security-Policy": `default-src 'none'; style-src ${SITE_URL} 'unsafe-inline'; script-src ${SITE_URL}; img-src ${SITE_URL} data:; font-src ${SITE_URL}; base-uri ${SITE_URL}; form-action 'none'; frame-ancestors 'none'` });
-const notFound = async (env) => new Response((await siteNotFoundPage(env)) || FALLBACK_404(env), { status: 404, headers: NOT_FOUND_HEADERS(env) });
+const NOT_FOUND_HEADERS = (env) => ({
+  ...PAGE_HEADERS,
+  "Content-Security-Policy": `default-src 'none'; style-src ${SITE_URL} 'unsafe-inline'; script-src ${SITE_URL}; img-src ${SITE_URL} data:; font-src ${SITE_URL}; base-uri ${SITE_URL}; form-action 'none'; frame-ancestors 'none'`,
+});
+const notFound = async (env) =>
+  new Response((await siteNotFoundPage(env)) || FALLBACK_404(env), { status: 404, headers: NOT_FOUND_HEADERS(env) });
 
 // ---------- админка ----------
 
@@ -302,14 +521,20 @@ function authorized(env, request) {
   try {
     const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
     given = raw.slice(raw.indexOf(58) + 1); // всё после первого «:» — пароль, имя любое
-  } catch { return false; }
+  } catch {
+    return false;
+  }
   const want = new TextEncoder().encode(env.DASHBOARD_PASSWORD);
   let diff = given.length ^ want.length;
   for (let i = 0; i < Math.max(given.length, want.length); i++) diff |= (given[i] || 0) ^ (want[i] || 0);
   return diff === 0;
 }
 
-const slugOf = (s) => String(s || "").trim().toLowerCase().replace(/^\/+|\/+$/g, "");
+const slugOf = (s) =>
+  String(s || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+|\/+$/g, "");
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 /** Короткий детерминированный хвост из строки (SHA-256 → 4 знака): имена восстанавливаются заново одинаково. */
 async function shortHash(str, len = 4) {
@@ -321,7 +546,8 @@ async function freeSlug(base, key, isTaken) {
   if (!RESERVED.has(base) && !(await isTaken(base))) return base;
   const tail = await shortHash(key);
   let slug = `${base.slice(0, 40 - tail.length - 1)}-${tail}`;
-  for (let n = 2; RESERVED.has(slug) || (await isTaken(slug)); n++) slug = `${base.slice(0, 40 - tail.length - 3)}-${tail}${n}`;
+  for (let n = 2; RESERVED.has(slug) || (await isTaken(slug)); n++)
+    slug = `${base.slice(0, 40 - tail.length - 3)}-${tail}${n}`;
   return slug;
 }
 /** Имя ролика из сети и id: tiktok/k7mqz4x. При совпадении хеша с ДРУГИМ роликом (вероятность порядка 1e-5 на тысячу) — на знак длиннее. */
@@ -329,13 +555,23 @@ const hashName = async (source, len = HASH_LEN) => `${source.split(":")[0]}/${aw
 async function videoSlug(env, source) {
   for (let len = HASH_LEN; len <= 12; len++) {
     const slug = await hashName(source, len);
-    const row = await env.DB.prepare("SELECT slug, source FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug = ?1 OR slug LIKE ?2").bind(slug, `%/${slug.split("/")[1]}`).first();
+    const row = await env.DB.prepare(
+      "SELECT slug, source FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug = ?1 OR slug LIKE ?2",
+    )
+      .bind(slug, `%/${slug.split("/")[1]}`)
+      .first();
     if (!row || row.source === source) return slug;
   }
   throw new Error("hash collision");
 }
 /** Ссылка ролика по одному коду, в какой бы папке она ни лежала (слово впереди — подсказка, не ключ). */
-const findByCode = (env, code) => env.DB.prepare("SELECT slug FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug LIKE ?").bind(`%/${code}`).first().then((r) => r?.slug || null);
+const findByCode = (env, code) =>
+  env.DB.prepare(
+    "SELECT slug FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug LIKE ?",
+  )
+    .bind(`%/${code}`)
+    .first()
+    .then((r) => r?.slug || null);
 
 /**
  * Найти или создать ссылку — «в две стороны». Адрес разбирается до ролика (сеть + id): если на этот ролик ссылка уже есть,
@@ -349,39 +585,104 @@ async function createLink(env, input) {
   try {
     const raw = String(input.url || "").trim();
     if (!/^https?:\/\//i.test(raw)) throw new Error("protocol");
-    if (isGoAddress(raw)) return { error: "Адрес на служебном хосте go. не заводим: короткая ссылка не начинается с go. — укажите адрес, куда она ведёт (ролик, страница, профиль), а не адрес сокращателя" };
+    if (isGoAddress(raw))
+      return {
+        error:
+          "Адрес на служебном хосте go. не заводим: короткая ссылка не начинается с go. — укажите адрес, куда она ведёт (ролик, страница, профиль), а не адрес сокращателя",
+      };
     t = parseTarget(await expandShort(raw));
   } catch {
     return { error: "Нужен адрес вида https://…" };
   }
   let slug = slugOf(input.slug);
-  if (slug && (!isSlug(slug) || RESERVED.has(slug))) return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
-  const main = await env.DB.prepare("SELECT slug, url, note, created_at FROM links WHERE source = ?").bind(t.source).first();
+  if (slug && (!isSlug(slug) || RESERVED.has(slug)))
+    return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
+  const main = await env.DB.prepare("SELECT slug, url, note, created_at FROM links WHERE source = ?")
+    .bind(t.source)
+    .first();
   const reuse = !slug && input.reuse !== false;
   // Основная ссылка уже есть: у чужого адреса — любая, у ролика — только хешевого вида (старое tt-… ниже заменяется хешевым)
-  if (reuse && main && (!t.platform || VIDEO_SLUG_RE.test(main.slug))) return { slug: main.slug, url: main.url, note: main.note, created_at: main.created_at, source: t.source, existing: true };
-  const note = String(input.note || "").trim().slice(0, 120) || main?.note || (t.platform ? `${SOURCE_NAMES[t.platform]} · ${await feedTitle(env, t.source).catch(() => null) || t.id}`.slice(0, 120) : "");
+  if (reuse && main && (!t.platform || VIDEO_SLUG_RE.test(main.slug)))
+    return {
+      slug: main.slug,
+      url: main.url,
+      note: main.note,
+      created_at: main.created_at,
+      source: t.source,
+      existing: true,
+    };
+  const note =
+    String(input.note || "")
+      .trim()
+      .slice(0, 120) ||
+    main?.note ||
+    (t.platform
+      ? `${SOURCE_NAMES[t.platform]} · ${(await feedTitle(env, t.source).catch(() => null)) || t.id}`.slice(0, 120)
+      : "");
   const replaces = reuse && main ? main.slug : null; // старое имя остаётся работать, но без source: основной становится хешевая
-  if (!slug) slug = t.platform ? await videoSlug(env, t.source) : await freeSlug(await suggestSlug(env, t), t.source, async (x) => !!(await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(x).first()));
+  if (!slug)
+    slug = t.platform
+      ? await videoSlug(env, t.source)
+      : await freeSlug(
+          await suggestSlug(env, t),
+          t.source,
+          async (x) => !!(await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(x).first()),
+        );
   const exists = await env.DB.prepare("SELECT created_at, source FROM links WHERE slug = ?").bind(slug).first();
   const created_at = exists?.created_at || (replaces ? main.created_at : null) || new Date().toISOString();
   const isMain = !main || main.slug === slug || !!replaces; // основная ссылка ролика — одна; остальные (своё имя, reuse:false) без source
   const stmts = [];
   if (replaces) stmts.push(env.DB.prepare("UPDATE links SET source = NULL WHERE slug = ?").bind(replaces));
-  if (exists) stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(t.canonical, note, isMain ? t.source : null, slug));
-  else stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, t.canonical, note, created_at, isMain ? t.source : null));
+  if (exists)
+    stmts.push(
+      env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(
+        t.canonical,
+        note,
+        isMain ? t.source : null,
+        slug,
+      ),
+    );
+  else
+    stmts.push(
+      env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(
+        slug,
+        t.canonical,
+        note,
+        created_at,
+        isMain ? t.source : null,
+      ),
+    );
   await env.DB.batch(stmts);
   linkCache.delete(slug);
-  return { slug, url: t.canonical, note, created_at, source: isMain ? t.source : null, updated: !!exists, ...(main && !isMain ? { canonical: main.slug } : {}), ...(replaces ? { replaces } : {}) };
+  return {
+    slug,
+    url: t.canonical,
+    note,
+    created_at,
+    source: isMain ? t.source : null,
+    updated: !!exists,
+    ...(main && !isMain ? { canonical: main.slug } : {}),
+    ...(replaces ? { replaces } : {}),
+  };
 }
 
 /** Есть ли уже ссылка на этот адрес (без создания). */
 async function findLink(env, raw) {
   // свой короткий адрес, как он стоит в посте (youtube.daetotyoma.com/ajjd), — это сама ссылка, а не адрес, на который её заводят
   const slug = await addressSlug(env, raw);
-  if (slug !== undefined) return { source: null, link: slug ? await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE slug = ?").bind(slug).first() : null };
+  if (slug !== undefined)
+    return {
+      source: null,
+      link: slug
+        ? await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE slug = ?")
+            .bind(slug)
+            .first()
+        : null,
+    };
   const t = parseTarget(await expandShort(raw));
-  const row = await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE source = ?").bind(t.source).first();
+  const row = await env.DB.prepare("SELECT slug, url, note, created_at, source FROM links WHERE source = ?")
+    .bind(t.source)
+    .first();
   return { source: t.source, link: row || null };
 }
 
@@ -400,18 +701,50 @@ function parseTarget(raw) {
   let m;
   if (/(^|\.)tiktok\.com$/.test(host) && (m = path.match(/\/video\/(\d{6,})/))) {
     const user = (path.match(/\/@([\w.-]+)\//) || [])[1] || "da_eto_tyoma";
-    return { platform: "tiktok", id: m[1], canonical: `https://www.tiktok.com/@${user}/video/${m[1]}`, source: `tiktok:${m[1]}` };
+    return {
+      platform: "tiktok",
+      id: m[1],
+      canonical: `https://www.tiktok.com/@${user}/video/${m[1]}`,
+      source: `tiktok:${m[1]}`,
+    };
   }
-  if (host === "youtu.be" && (m = path.match(/^\/([\w-]{11})/))) return { platform: "youtube", id: m[1], canonical: `https://www.youtube.com/watch?v=${m[1]}`, source: `youtube:${m[1]}` };
+  if (host === "youtu.be" && (m = path.match(/^\/([\w-]{11})/)))
+    return {
+      platform: "youtube",
+      id: m[1],
+      canonical: `https://www.youtube.com/watch?v=${m[1]}`,
+      source: `youtube:${m[1]}`,
+    };
   if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
-    const id = (path.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/) || [])[1] || (/^\/watch/.test(path) && /^[\w-]{11}$/.test(u.searchParams.get("v") || "") ? u.searchParams.get("v") : null);
-    if (id) return { platform: "youtube", id, canonical: path.startsWith("/shorts/") ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`, source: `youtube:${id}` };
+    const id =
+      (path.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/) || [])[1] ||
+      (/^\/watch/.test(path) && /^[\w-]{11}$/.test(u.searchParams.get("v") || "") ? u.searchParams.get("v") : null);
+    if (id)
+      return {
+        platform: "youtube",
+        id,
+        canonical: path.startsWith("/shorts/")
+          ? `https://www.youtube.com/shorts/${id}`
+          : `https://www.youtube.com/watch?v=${id}`,
+        source: `youtube:${id}`,
+      };
   }
   if (/(^|\.)instagram\.com$/.test(host) && (m = path.match(/^\/(reels?|p|tv)\/([\w-]+)/))) {
     const kind = m[1] === "p" ? "p" : "reel";
-    return { platform: "instagram", id: m[2], canonical: `https://www.instagram.com/${kind}/${m[2]}/`, source: `instagram:${m[2]}` };
+    return {
+      platform: "instagram",
+      id: m[2],
+      canonical: `https://www.instagram.com/${kind}/${m[2]}/`,
+      source: `instagram:${m[2]}`,
+    };
   }
-  if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && (m = path.match(/^\/pin\/(\d{6,})/))) return { platform: "pinterest", id: m[1], canonical: `https://www.pinterest.com/pin/${m[1]}/`, source: `pinterest:${m[1]}` };
+  if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && (m = path.match(/^\/pin\/(\d{6,})/)))
+    return {
+      platform: "pinterest",
+      id: m[1],
+      canonical: `https://www.pinterest.com/pin/${m[1]}/`,
+      source: `pinterest:${m[1]}`,
+    };
   // чужой адрес (сайт, канал, страница): ключ — адрес без трекинговых параметров и завершающего слэша
   const clean = new URL(u.href);
   for (const k of [...clean.searchParams.keys()]) if (TRACKING.test(k)) clean.searchParams.delete(k);
@@ -428,7 +761,9 @@ async function expandShort(raw) {
     const res = await fetch(raw, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(4000) });
     const loc = res.headers.get("location");
     return loc && /^https?:/.test(loc) ? loc : raw;
-  } catch { return raw; }
+  } catch {
+    return raw;
+  }
 }
 
 // ---------- название ролика для заметки ссылки: фид social (кэш 10 минут) ----------
@@ -449,14 +784,19 @@ async function feedTitle(env, source) {
 async function suggestSlug(env, t) {
   const host = new URL(t.canonical).hostname.toLowerCase().replace(/^www\./, "");
   const labels = host.split(".");
-  let brand = (labels.length > 1 ? labels.slice(0, -1) : labels).join("-").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  let brand = (labels.length > 1 ? labels.slice(0, -1) : labels)
+    .join("-")
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
   if (brand.length < 2) brand = host.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "link";
   return `${brand.slice(0, 24)}-${await shortHash(t.source)}`;
 }
 
 // ---------- ссылка на каждое видео: синхронизация с фидами воркера social (раз в час кроном, кнопка и POST /api/sync — linksUpkeep) ----------
 
-const SOURCE_NAMES = Object.fromEntries(["tiktok", "youtube", "instagram", "pinterest"].map((id) => [id, networkName(id)])); // названия — справочник сетей (shared/networks.mjs)
+const SOURCE_NAMES = Object.fromEntries(
+  ["tiktok", "youtube", "instagram", "pinterest"].map((id) => [id, networkName(id)]),
+); // названия — справочник сетей (shared/networks.mjs)
 /** Ролики из фидов social.daetotyoma.com в одном формате: { source, url, title, published }. */
 async function feedItems(env) {
   const base = SOCIAL_URL;
@@ -464,20 +804,43 @@ async function feedItems(env) {
     try {
       const res = await fetch(`${base}/${p}/feed.json`, { signal: AbortSignal.timeout(15_000) });
       return res.ok ? await res.json() : null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   };
   const [tt, yt, ig, pin] = await Promise.all(["tiktok", "youtube", "instagram", "pinterest"].map(get));
   const items = [];
   const seen = new Set();
-  const push = (it) => { if (it.url && it.source && !seen.has(it.source)) { seen.add(it.source); items.push(it); } };
+  const push = (it) => {
+    if (it.url && it.source && !seen.has(it.source)) {
+      seen.add(it.source);
+      items.push(it);
+    }
+  };
   // titles — из чего воркер предлагает читаемое имя новому ролику (shared/linknames.mjs); сборка имён не считает, берёт выданные из /api/links
   const add = (raw, titles, published) => {
-    try { const t = parseTarget(raw); if (t.platform) push({ source: t.source, url: t.canonical, title: titles.find(Boolean) || "", titles, published }); } catch { /* кривой адрес в фиде — пропускаем */ }
+    try {
+      const t = parseTarget(raw);
+      if (t.platform)
+        push({ source: t.source, url: t.canonical, title: titles.find(Boolean) || "", titles, published });
+    } catch {
+      /* кривой адрес в фиде — пропускаем */
+    }
   };
-  for (const v of tt?.videos || []) add(v.share_url || `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`, [v.title, v.video_description], v.create_time ? new Date(v.create_time * 1000).toISOString() : null);
-  for (const v of yt?.items || []) add(v.url || `https://www.youtube.com/watch?v=${v.id}`, [v.title], v.published_at || null);
-  for (const i of ig?.items || []) if (i.permalink && (i.type === "REELS" || i.type === "VIDEO")) add(i.permalink, [i.title, i.caption], i.timestamp || null);
-  for (const b of pin?.boards || []) for (const x of b.pins || []) add(x.url || `https://www.pinterest.com/pin/${x.id}/`, [x.title, x.description], x.created_at || null);
+  for (const v of tt?.videos || [])
+    add(
+      v.share_url || `https://www.tiktok.com/@da_eto_tyoma/video/${v.id}`,
+      [v.title, v.video_description],
+      v.create_time ? new Date(v.create_time * 1000).toISOString() : null,
+    );
+  for (const v of yt?.items || [])
+    add(v.url || `https://www.youtube.com/watch?v=${v.id}`, [v.title], v.published_at || null);
+  for (const i of ig?.items || [])
+    if (i.permalink && (i.type === "REELS" || i.type === "VIDEO"))
+      add(i.permalink, [i.title, i.caption], i.timestamp || null);
+  for (const b of pin?.boards || [])
+    for (const x of b.pins || [])
+      add(x.url || `https://www.pinterest.com/pin/${x.id}/`, [x.title, x.description], x.created_at || null);
   return { items, feeds: { tiktok: !!tt, youtube: !!yt, instagram: !!ig, pinterest: !!pin } };
 }
 
@@ -488,18 +851,27 @@ async function feedItems(env) {
 async function syncFromFeeds(env) {
   await ensureSchema(env);
   const { items, feeds } = await feedItems(env);
-  const existing = (await env.DB.prepare("SELECT slug, url, note, source, created_at FROM links /* scan: синхронизация сверяет все ссылки (сотни строк) раз в час */").all()).results;
+  const existing = (
+    await env.DB.prepare(
+      "SELECT slug, url, note, source, created_at FROM links /* scan: синхронизация сверяет все ссылки (сотни строк) раз в час */",
+    ).all()
+  ).results;
   const bySource = new Map(existing.filter((l) => l.source).map((l) => [l.source, l]));
   const bySlug = new Map(existing.map((l) => [l.slug, l]));
   const byCode = new Map(existing.filter((l) => VIDEO_SLUG_RE.test(l.slug)).map((l) => [l.slug.split("/")[1], l]));
   const stmts = [];
-  let created = 0, updated = 0, renamed = 0;
+  let created = 0,
+    updated = 0,
+    renamed = 0;
   for (const it of items) {
     const platform = it.source.split(":")[0];
     const note = `${SOURCE_NAMES[platform]} · ${it.title.replace(/\s+/g, " ").trim()}`.slice(0, 120);
     const old = bySource.get(it.source);
     if (old && VIDEO_SLUG_RE.test(old.slug)) {
-      if (old.url !== it.url || old.note !== note) { updated++; stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(it.url, note, old.slug)); }
+      if (old.url !== it.url || old.note !== note) {
+        updated++;
+        stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ? WHERE slug = ?").bind(it.url, note, old.slug));
+      }
       continue;
     }
     let slug = null;
@@ -509,9 +881,31 @@ async function syncFromFeeds(env) {
       if (!row || row.source === it.source) slug = candidate;
     }
     if (!slug) continue;
-    if (old) { renamed++; stmts.push(env.DB.prepare("UPDATE links SET source = NULL WHERE slug = ?").bind(old.slug)); }
-    if (bySlug.has(slug)) stmts.push(env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(it.url, note, it.source, slug));
-    else { created++; stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, it.url, note, old?.created_at || it.published || new Date().toISOString(), it.source)); }
+    if (old) {
+      renamed++;
+      stmts.push(env.DB.prepare("UPDATE links SET source = NULL WHERE slug = ?").bind(old.slug));
+    }
+    if (bySlug.has(slug))
+      stmts.push(
+        env.DB.prepare("UPDATE links SET url = ?, note = ?, source = ? WHERE slug = ?").bind(
+          it.url,
+          note,
+          it.source,
+          slug,
+        ),
+      );
+    else {
+      created++;
+      stmts.push(
+        env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(
+          slug,
+          it.url,
+          note,
+          old?.created_at || it.published || new Date().toISOString(),
+          it.source,
+        ),
+      );
+    }
     bySlug.set(slug, { slug, url: it.url, note, source: it.source });
     byCode.set(slug.split("/")[1], { slug, source: it.source });
   }
@@ -519,12 +913,35 @@ async function syncFromFeeds(env) {
   // Старые имена из названий (tt-…, yt-…, ig-…, pin-…) на ролики из фидов, у которых не было ни одного перехода, больше не нужны
   // (решение Тёмы «старые формы ссылок удалить»); имена с переходами остаются ради истории, переходы удаляет только срок хранения (48 месяцев, retention.mjs).
   const sources = new Set(items.map((it) => it.source));
-  const stale = (await env.DB.prepare("SELECT l.slug, l.url FROM links l /* scan: строка на ссылку (сотни), синхронизация — раз в час */ WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)").all()).results
-    .filter((r) => { try { return sources.has(parseTarget(r.url)?.source); } catch { return false; } }).map((r) => r.slug);
-  for (let i = 0; i < stale.length; i += 100) await env.DB.batch(stale.slice(i, i + 100).map((slug) => env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug)));
+  const stale = (
+    await env.DB.prepare(
+      "SELECT l.slug, l.url FROM links l /* scan: строка на ссылку (сотни), синхронизация — раз в час */ WHERE l.source IS NULL AND (l.slug LIKE 'tt-%' OR l.slug LIKE 'yt-%' OR l.slug LIKE 'ig-%' OR l.slug LIKE 'pin-%') AND NOT EXISTS (SELECT 1 FROM clicks c WHERE c.slug = l.slug)",
+    ).all()
+  ).results
+    .filter((r) => {
+      try {
+        return sources.has(parseTarget(r.url)?.source);
+      } catch {
+        return false;
+      }
+    })
+    .map((r) => r.slug);
+  for (let i = 0; i < stale.length; i += 100)
+    await env.DB.batch(
+      stale.slice(i, i + 100).map((slug) => env.DB.prepare("DELETE FROM links WHERE slug = ?").bind(slug)),
+    );
   linkCache.clear();
   const names = await pinNames(env, items);
-  return { feeds, videos: items.length, created, renamed, updated, removed: stale.length, names: names.size, at: new Date().toISOString() };
+  return {
+    feeds,
+    videos: items.length,
+    created,
+    renamed,
+    updated,
+    removed: stale.length,
+    names: names.size,
+    at: new Date().toISOString(),
+  };
 }
 
 /**
@@ -547,12 +964,22 @@ async function resolveProfile(env, slug) {
  * но не чаще раза в MISS_REFRESH_MS (60 с) на изолят: свежий ролик из поста открывается с первой минуты, а сканеры с выдуманными
  * кодами не долбят воркер social. Пустой ответ фидов (social недоступен) не затирает прошлый набор. load(env) → Map(код → ролик).
  */
-export const HASH_TTL_MS = 600_000, MISS_REFRESH_MS = 60_000;
+export const HASH_TTL_MS = 600_000,
+  MISS_REFRESH_MS = 60_000;
 export function makeHashCache(load, now = () => Date.now()) {
-  let at = 0, map = new Map(), pending = null;
-  const refresh = (env) => (pending ??= (async () => {
-    try { const next = await load(env); if (next.size || !map.size) map = next; } finally { at = now(); pending = null; }
-  })());
+  let at = 0,
+    map = new Map(),
+    pending = null;
+  const refresh = (env) =>
+    (pending ??= (async () => {
+      try {
+        const next = await load(env);
+        if (next.size || !map.size) map = next;
+      } finally {
+        at = now();
+        pending = null;
+      }
+    })());
   return async (env, code) => {
     if (now() - at > HASH_TTL_MS) await refresh(env);
     if (!map.has(code) && now() - at >= MISS_REFRESH_MS) await refresh(env);
@@ -564,7 +991,8 @@ export function makeHashCache(load, now = () => Date.now()) {
 const videoByCode = makeHashCache(async (env) => {
   const { items } = await feedItems(env).catch(() => ({ items: [] }));
   const map = new Map();
-  for (const it of items) for (let len = HASH_LEN; len <= 12; len++) map.set((await hashName(it.source, len)).split("/")[1], it);
+  for (const it of items)
+    for (let len = HASH_LEN; len <= 12; len++) map.set((await hashName(it.source, len)).split("/")[1], it);
   return map;
 });
 async function resolveVideoSlug(env, code) {
@@ -610,78 +1038,177 @@ export async function linkRows(env) {
   const now = Date.now();
   // «всего» = сырые строки + суммы дней старше 48 месяцев (retention.mjs): после чистки итоги не падают
   const old = await clickDaysBySlug(env.DB);
-  const rows = (await env.DB.prepare(LINK_ROWS_SQL).bind(new Date(now - 7 * 86_400_000).toISOString()).all()).results.map((r) => {
+  const rows = (
+    await env.DB.prepare(LINK_ROWS_SQL)
+      .bind(new Date(now - 7 * 86_400_000).toISOString())
+      .all()
+  ).results.map((r) => {
     const o = old[r.slug];
-    return o ? { ...r, clicks: r.clicks + (o.clicks || 0), bots: r.bots + (o.bots || 0), uniques: r.uniques + (o.uniques || 0), last: r.last || o.last || null } : r;
+    return o
+      ? {
+          ...r,
+          clicks: r.clicks + (o.clicks || 0),
+          bots: r.bots + (o.bots || 0),
+          uniques: r.uniques + (o.uniques || 0),
+          last: r.last || o.last || null,
+        }
+      : r;
   });
   // «сегодня» по Вене: граница суток не совпадает с UTC, считаем по записям за двое суток
   const today = dayIn(new Date(now).toISOString());
-  const recent = (await env.DB.prepare("SELECT slug, ts FROM clicks WHERE bot = 0 AND ts >= ?").bind(new Date(now - 2 * 86_400_000).toISOString()).all()).results;
+  const recent = (
+    await env.DB.prepare("SELECT slug, ts FROM clicks WHERE bot = 0 AND ts >= ?")
+      .bind(new Date(now - 2 * 86_400_000).toISOString())
+      .all()
+  ).results;
   const byToday = {};
   for (const r of recent) if (dayIn(r.ts) === today) byToday[r.slug] = (byToday[r.slug] || 0) + 1;
   // накопленный портрет ссылки: главный источник, главная страна, доля телефонов — за всё время
   const topOf = async (col) => {
     const out = {};
-    for (const g of (await env.DB.prepare(`SELECT slug, ${col} AS k, COUNT(*) AS n FROM clicks /* scan: портрет за всё время — один проход на весь список; строк не больше, чем за 48 месяцев (retention.mjs) */ WHERE bot = 0 AND ${col} IS NOT NULL GROUP BY slug, ${col}`).all()).results) {
+    for (const g of (
+      await env.DB.prepare(
+        `SELECT slug, ${col} AS k, COUNT(*) AS n FROM clicks /* scan: портрет за всё время — один проход на весь список; строк не больше, чем за 48 месяцев (retention.mjs) */ WHERE bot = 0 AND ${col} IS NOT NULL GROUP BY slug, ${col}`,
+      ).all()
+    ).results) {
       const cur = out[g.slug];
       if (!cur || g.n > cur.n) out[g.slug] = { k: g.k, n: g.n };
     }
     return out;
   };
-  const [apps, countries, phones] = await Promise.all([topOf("app"), topOf("country"), env.DB.prepare("SELECT slug, SUM(device = 'phone') AS p, COUNT(*) AS n FROM clicks /* scan: доля телефонов за всё время — как портрет выше */ WHERE bot = 0 GROUP BY slug").all().then((r) => Object.fromEntries(r.results.map((x) => [x.slug, x])))]);
+  const [apps, countries, phones] = await Promise.all([
+    topOf("app"),
+    topOf("country"),
+    env.DB.prepare(
+      "SELECT slug, SUM(device = 'phone') AS p, COUNT(*) AS n FROM clicks /* scan: доля телефонов за всё время — как портрет выше */ WHERE bot = 0 GROUP BY slug",
+    )
+      .all()
+      .then((r) => Object.fromEntries(r.results.map((x) => [x.slug, x]))),
+  ]);
   return rows.map((r) => ({
-    ...r, today: byToday[r.slug] || 0,
-    top_app: apps[r.slug]?.k || null, top_app_share: apps[r.slug] && r.clicks ? apps[r.slug].n / r.clicks : null,
-    top_country: countries[r.slug]?.k || null, top_country_share: countries[r.slug] && r.clicks ? countries[r.slug].n / r.clicks : null,
+    ...r,
+    today: byToday[r.slug] || 0,
+    top_app: apps[r.slug]?.k || null,
+    top_app_share: apps[r.slug] && r.clicks ? apps[r.slug].n / r.clicks : null,
+    top_country: countries[r.slug]?.k || null,
+    top_country_share: countries[r.slug] && r.clicks ? countries[r.slug].n / r.clicks : null,
     phone_share: phones[r.slug]?.n ? phones[r.slug].p / phones[r.slug].n : null,
   }));
 }
 
 /** Сводка по ссылке для API и админки сайта: итоги по всем переходам, срезы — по последним SAMPLE. */
-const count = (list, key) => Object.entries(list.reduce((m, r) => { const k = key(r) ?? "—"; m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ key, n }));
+const count = (list, key) =>
+  Object.entries(
+    list.reduce((m, r) => {
+      const k = key(r) ?? "—";
+      m[k] = (m[k] || 0) + 1;
+      return m;
+    }, {}),
+  )
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, n]) => ({ key, n }));
 const top = (list, key, limit = 12) => count(list, key).slice(0, limit);
 const LIFETIME_HOURS = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720]; // сколько переходов пришло в первый час, три часа… месяц после создания
 export async function linkSummary(env, slug) {
   const link = await env.DB.prepare("SELECT * FROM links WHERE slug = ?").bind(slug).first();
   if (!link) return null;
-  const raw = await env.DB.prepare("SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END) AS uniques, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?").bind(slug).first();
+  const raw = await env.DB.prepare(
+    "SELECT SUM(bot = 0) AS clicks, SUM(bot = 1) AS bots, COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END) AS uniques, MIN(ts) AS first, MAX(ts) AS last FROM clicks WHERE slug = ?",
+  )
+    .bind(slug)
+    .first();
   const old = (await clickDaysOf(env.DB, slug)) || {}; // дни старше 48 месяцев — суммами (retention.mjs)
-  const totals = { clicks: (raw?.clicks || 0) + (old.clicks || 0), bots: (raw?.bots || 0) + (old.bots || 0), uniques: (raw?.uniques || 0) + (old.uniques || 0), first: old.first || raw?.first || null, last: raw?.last || old.last || null };
-  const sample = (await env.DB.prepare(`SELECT ${CLICK_COLS.join(", ")} FROM clicks WHERE slug = ? ORDER BY ts DESC LIMIT ?`).bind(slug, SAMPLE).all()).results;
+  const totals = {
+    clicks: (raw?.clicks || 0) + (old.clicks || 0),
+    bots: (raw?.bots || 0) + (old.bots || 0),
+    uniques: (raw?.uniques || 0) + (old.uniques || 0),
+    first: old.first || raw?.first || null,
+    last: raw?.last || old.last || null,
+  };
+  const sample = (
+    await env.DB.prepare(`SELECT ${CLICK_COLS.join(", ")} FROM clicks WHERE slug = ? ORDER BY ts DESC LIMIT ?`)
+      .bind(slug, SAMPLE)
+      .all()
+  ).results;
   const humans = sample.filter((r) => !r.bot);
   const byDay = {};
-  for (const r of humans) { const d = dayIn(r.ts); byDay[d] = (byDay[d] || 0) + 1; }
+  for (const r of humans) {
+    const d = dayIn(r.ts);
+    byDay[d] = (byDay[d] || 0) + 1;
+  }
   const by_day_vienna = [];
-  for (let i = DAYS - 1; i >= 0; i--) { const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString()); by_day_vienna.push({ d, n: byDay[d] || 0 }); }
+  for (let i = DAYS - 1; i >= 0; i--) {
+    const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString());
+    by_day_vienna.push({ d, n: byDay[d] || 0 });
+  }
   const by_hour = Array.from({ length: 24 }, (_, h) => ({ h, n: 0 }));
   for (const r of humans) by_hour[hourIn(r.ts)].n++;
   const by_weekday_hour = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const r of humans) by_weekday_hour[weekdayIn(r.ts)][hourIn(r.ts)]++;
-  const by_day = Object.entries(humans.reduce((m, r) => { const d = r.ts.slice(0, 10); m[d] = (m[d] || 0) + 1; return m; }, {})).sort().map(([day, n]) => ({ day, n }));
+  const by_day = Object.entries(
+    humans.reduce((m, r) => {
+      const d = r.ts.slice(0, 10);
+      m[d] = (m[d] || 0) + 1;
+      return m;
+    }, {}),
+  )
+    .sort()
+    .map(([day, n]) => ({ day, n }));
   // жизнь ссылки: через сколько часов после создания пришли переходы
   const created = Date.parse(link.created_at) || 0;
   const lifetime = [...LIFETIME_HOURS.map((h) => ({ h, n: 0 })), { h: null, n: 0 }];
-  for (const r of humans) { const hrs = (Date.parse(r.ts) - created) / 3_600_000; (lifetime.find((x) => x.h == null || hrs <= x.h)).n++; }
+  for (const r of humans) {
+    const hrs = (Date.parse(r.ts) - created) / 3_600_000;
+    lifetime.find((x) => x.h == null || hrs <= x.h).n++;
+  }
   // повторные нажатия: один и тот же человек (код на сутки) нажал не один раз
   const seen = new Map();
   for (const r of humans) if (r.visitor) seen.set(r.visitor, (seen.get(r.visitor) || 0) + 1);
   const repeat_clicks = [...seen.values()].reduce((sum, n) => sum + (n - 1), 0);
   return {
     ...link,
-    clicks: totals.clicks || 0, bots: totals.bots || 0, uniques: totals.uniques || 0, first: totals.first, last: totals.last, sample: humans.length,
-    by_day, by_day_vienna, by_hour, by_weekday_hour, lifetime, repeat_clicks,
+    clicks: totals.clicks || 0,
+    bots: totals.bots || 0,
+    uniques: totals.uniques || 0,
+    first: totals.first,
+    last: totals.last,
+    sample: humans.length,
+    by_day,
+    by_day_vienna,
+    by_hour,
+    by_weekday_hour,
+    lifetime,
+    repeat_clicks,
     by_app: count(humans, (r) => r.app),
     by_country: top(humans, (r) => r.country),
     by_city: top(humans, (r) => (r.city ? `${r.city}${r.country ? ", " + r.country : ""}` : null)),
     by_device: count(humans, (r) => r.device),
     by_device_os: top(humans, (r) => `${DEVICE_NAMES[r.device] || r.device} · ${r.os_version || r.os}`),
-    by_model: top(humans.filter((r) => r.model), (r) => r.model),
+    by_model: top(
+      humans.filter((r) => r.model),
+      (r) => r.model,
+    ),
     by_browser: top(humans, (r) => r.browser),
-    by_referrer: top(humans.filter((r) => r.referrer), (r) => r.referrer),
-    by_ref_path: top(humans.filter((r) => r.ref_path), (r) => r.ref_path),
-    by_campaign: top(humans.filter((r) => r.campaign), (r) => r.campaign),
-    by_isp: top(humans.filter((r) => r.isp), (r) => r.isp),
-    by_tz: top(humans.filter((r) => r.tz), (r) => r.tz),
+    by_referrer: top(
+      humans.filter((r) => r.referrer),
+      (r) => r.referrer,
+    ),
+    by_ref_path: top(
+      humans.filter((r) => r.ref_path),
+      (r) => r.ref_path,
+    ),
+    by_campaign: top(
+      humans.filter((r) => r.campaign),
+      (r) => r.campaign,
+    ),
+    by_isp: top(
+      humans.filter((r) => r.isp),
+      (r) => r.isp,
+    ),
+    by_tz: top(
+      humans.filter((r) => r.tz),
+      (r) => r.tz,
+    ),
     by_lang: top(humans, (r) => r.langs || r.lang),
     recent: sample.slice(0, RECENT),
   };
@@ -691,17 +1218,43 @@ export async function linkSummary(env, slug) {
 async function clicksList(env, url) {
   const q = (k) => (url.searchParams.get(k) || "").trim();
   const limit = Math.min(Math.max(Number(q("limit")) || 200, 1), 1000);
-  const where = [], args = [];
+  const where = [],
+    args = [];
   if (!/^(1|true)$/.test(q("bots"))) where.push("bot = 0");
-  if (q("before")) { where.push("ts < ?"); args.push(q("before")); }
-  if (q("since")) { where.push("ts >= ?"); args.push(q("since")); }
-  if (q("slug")) { where.push("slug = ?"); args.push(slugOf(q("slug"))); }
-  if (q("app")) { where.push("app = ?"); args.push(q("app").toLowerCase()); }
-  if (q("country")) { where.push("country = ?"); args.push(q("country").toUpperCase().slice(0, 2)); }
-  if (q("platform")) { where.push("slug LIKE ?"); args.push(`${q("platform").toLowerCase()}/%`); }
-  if (q("visitor")) { where.push("visitor = ?"); args.push(q("visitor")); }
+  if (q("before")) {
+    where.push("ts < ?");
+    args.push(q("before"));
+  }
+  if (q("since")) {
+    where.push("ts >= ?");
+    args.push(q("since"));
+  }
+  if (q("slug")) {
+    where.push("slug = ?");
+    args.push(slugOf(q("slug")));
+  }
+  if (q("app")) {
+    where.push("app = ?");
+    args.push(q("app").toLowerCase());
+  }
+  if (q("country")) {
+    where.push("country = ?");
+    args.push(q("country").toUpperCase().slice(0, 2));
+  }
+  if (q("platform")) {
+    where.push("slug LIKE ?");
+    args.push(`${q("platform").toLowerCase()}/%`);
+  }
+  if (q("visitor")) {
+    where.push("visitor = ?");
+    args.push(q("visitor"));
+  }
   const sql = `SELECT ${CLICK_COLS.join(", ")} FROM clicks${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY ts DESC LIMIT ?`;
-  const rows = (await env.DB.prepare(sql).bind(...args, limit).all()).results;
+  const rows = (
+    await env.DB.prepare(sql)
+      .bind(...args, limit)
+      .all()
+  ).results;
   return { clicks: rows, next: rows.length === limit ? rows[rows.length - 1].ts : null };
 }
 
@@ -709,35 +1262,87 @@ async function clicksList(env, url) {
 export async function stats(env, days) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const H = "FROM clicks WHERE bot = 0 AND ts >= ?";
-  const totals = await env.DB.prepare(`SELECT COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS uniques, COUNT(DISTINCT slug) AS links ${H}`).bind(since).first();
+  const totals = await env.DB.prepare(
+    `SELECT COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS uniques, COUNT(DISTINCT slug) AS links ${H}`,
+  )
+    .bind(since)
+    .first();
   const old = (await clickDaysSince(env.DB, since)) || {}; // дни старше 48 месяцев — суммами (retention.mjs); срезы — только по сырым строкам
   const slugsOf = async (sql, arg) => (await env.DB.prepare(sql).bind(arg).all()).results.map((r) => r.slug);
-  const oldLinks = old.clicks ? new Set([...await slugsOf("SELECT slug FROM click_days WHERE d >= ? AND clicks > 0", dayOf(since)), ...await slugsOf("SELECT DISTINCT slug FROM clicks INDEXED BY clicks_ts WHERE bot = 0 AND ts >= ?", since)]).size : null;
-  const bots = ((await env.DB.prepare("SELECT COUNT(*) AS n FROM clicks WHERE bot = 1 AND ts >= ?").bind(since).first())?.n || 0) + (old.bots || 0);
-  const group = async (expr, limit = 12, extra = "") => (await env.DB.prepare(`SELECT ${expr} AS key, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u ${H} ${extra} GROUP BY key ORDER BY n DESC LIMIT ${limit}`).bind(since).all()).results;
-  const times = (await env.DB.prepare(`SELECT ts, visitor ${H} ORDER BY ts DESC LIMIT 50000`).bind(since).all()).results;
-  const byDay = {}, uniqDay = {};
-  for (const r of times) { const d = dayIn(r.ts); byDay[d] = (byDay[d] || 0) + 1; (uniqDay[d] ??= new Set()).add(r.visitor); }
+  const oldLinks = old.clicks
+    ? new Set([
+        ...(await slugsOf("SELECT slug FROM click_days WHERE d >= ? AND clicks > 0", dayOf(since))),
+        ...(await slugsOf("SELECT DISTINCT slug FROM clicks INDEXED BY clicks_ts WHERE bot = 0 AND ts >= ?", since)),
+      ]).size
+    : null;
+  const bots =
+    ((await env.DB.prepare("SELECT COUNT(*) AS n FROM clicks WHERE bot = 1 AND ts >= ?").bind(since).first())?.n || 0) +
+    (old.bots || 0);
+  const group = async (expr, limit = 12, extra = "") =>
+    (
+      await env.DB.prepare(
+        `SELECT ${expr} AS key, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u ${H} ${extra} GROUP BY key ORDER BY n DESC LIMIT ${limit}`,
+      )
+        .bind(since)
+        .all()
+    ).results;
+  const times = (await env.DB.prepare(`SELECT ts, visitor ${H} ORDER BY ts DESC LIMIT 50000`).bind(since).all())
+    .results;
+  const byDay = {},
+    uniqDay = {};
+  for (const r of times) {
+    const d = dayIn(r.ts);
+    byDay[d] = (byDay[d] || 0) + 1;
+    (uniqDay[d] ??= new Set()).add(r.visitor);
+  }
   const by_day = [];
-  for (let i = Math.min(days, 365) - 1; i >= 0; i--) { const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString()); by_day.push({ d, n: byDay[d] || 0, u: uniqDay[d]?.size || 0 }); }
+  for (let i = Math.min(days, 365) - 1; i >= 0; i--) {
+    const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString());
+    by_day.push({ d, n: byDay[d] || 0, u: uniqDay[d]?.size || 0 });
+  }
   const by_hour = Array.from({ length: 24 }, (_, h) => ({ h, n: 0 }));
   for (const r of times) by_hour[hourIn(r.ts)].n++;
   const by_weekday_hour = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const r of times) by_weekday_hour[weekdayIn(r.ts)][hourIn(r.ts)]++;
-  const links = (await env.DB.prepare(`SELECT c.slug AS key, COUNT(*) AS n, COUNT(DISTINCT c.visitor) AS u, l.url, l.note FROM clicks c INDEXED BY clicks_ts LEFT JOIN links l ON l.slug = c.slug WHERE c.bot = 0 AND c.ts >= ? GROUP BY c.slug ORDER BY n DESC LIMIT 20`).bind(since).all()).results;
+  const links = (
+    await env.DB.prepare(
+      `SELECT c.slug AS key, COUNT(*) AS n, COUNT(DISTINCT c.visitor) AS u, l.url, l.note FROM clicks c INDEXED BY clicks_ts LEFT JOIN links l ON l.slug = c.slug WHERE c.bot = 0 AND c.ts >= ? GROUP BY c.slug ORDER BY n DESC LIMIT 20`,
+    )
+      .bind(since)
+      .all()
+  ).results;
   return {
-    days, since, totals: { clicks: (totals.clicks || 0) + (old.clicks || 0), uniques: (totals.uniques || 0) + (old.uniques || 0), links: oldLinks ?? (totals.links || 0), bots },
-    by_day, by_hour, by_weekday_hour,
-    by_platform: await group("CASE WHEN instr(slug, '/') > 0 THEN substr(slug, 1, instr(slug, '/') - 1) ELSE 'other' END"),
-    by_app: await group("app"), by_country: await group("country"), by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
-    by_device: await group("device"), by_os: await group("COALESCE(os_version, os)"), by_browser: await group("browser"), by_isp: await group("isp"),
-    by_lang: await group("COALESCE(langs, lang)"), by_campaign: await group("campaign", 12, "AND campaign IS NOT NULL"), by_referrer: await group("referrer", 12, "AND referrer IS NOT NULL"),
+    days,
+    since,
+    totals: {
+      clicks: (totals.clicks || 0) + (old.clicks || 0),
+      uniques: (totals.uniques || 0) + (old.uniques || 0),
+      links: oldLinks ?? (totals.links || 0),
+      bots,
+    },
+    by_day,
+    by_hour,
+    by_weekday_hour,
+    by_platform: await group(
+      "CASE WHEN instr(slug, '/') > 0 THEN substr(slug, 1, instr(slug, '/') - 1) ELSE 'other' END",
+    ),
+    by_app: await group("app"),
+    by_country: await group("country"),
+    by_city: await group("CASE WHEN city IS NULL THEN NULL ELSE city || ', ' || country END"),
+    by_device: await group("device"),
+    by_os: await group("COALESCE(os_version, os)"),
+    by_browser: await group("browser"),
+    by_isp: await group("isp"),
+    by_lang: await group("COALESCE(langs, lang)"),
+    by_campaign: await group("campaign", 12, "AND campaign IS NOT NULL"),
+    by_referrer: await group("referrer", 12, "AND referrer IS NOT NULL"),
     top_links: links,
   };
 }
 
 async function api(request, env, url, ctx = null) {
-  if (!env.DASHBOARD_PASSWORD) return json({ error: "Воркер не настроен: нет пароля для входа (где он задаётся — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
+  if (!env.DASHBOARD_PASSWORD)
+    return json({ error: "Воркер не настроен: нет пароля для входа (где он задаётся — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
   await ensureSchema(env);
   const g = await gate(env, request, authorized);
   if (g.locked) return tooMany();
@@ -757,7 +1362,10 @@ async function api(request, env, url, ctx = null) {
   }
   // Поведение на сайте (раздел «Поведение» админки): GET /api/behavior?days=30, GET /api/behavior/visitor/<код>
   if (parts[1] === "behavior") {
-    if (parts[2] === "visitor") return /^[a-f0-9]{8,16}$/.test(parts[3] || "") ? json(await visitorEvents(env, parts[3])) : json({ error: "not found" }, 404);
+    if (parts[2] === "visitor")
+      return /^[a-f0-9]{8,16}$/.test(parts[3] || "")
+        ? json(await visitorEvents(env, parts[3]))
+        : json({ error: "not found" }, 404);
     const asked = Number(url.searchParams.get("days")) || 30;
     return json({ ...(await behaviorStats(env, Math.min(Math.max(asked, 1), 3660))), ...saltWarning(env) });
   }
@@ -767,7 +1375,8 @@ async function api(request, env, url, ctx = null) {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       return json(await syncTraffic(env, { backfill: url.searchParams.get("backfill") === "1" }));
     }
-    if (parts.length === 2 && request.method === "GET") return json(await readTraffic(env, Number(url.searchParams.get("days")) || 30));
+    if (parts.length === 2 && request.method === "GET")
+      return json(await readTraffic(env, Number(url.searchParams.get("days")) || 30));
     return json({ error: "not found" }, 404);
   }
   if (parts[1] === "export.csv" && parts.length === 2) return exportCsv(env, null);
@@ -775,8 +1384,12 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "clicks" && parts.length === 2 && request.method === "GET") return json(await clicksList(env, url));
   if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
-    const sources = new Map((await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]));
-    st.top_links = await Promise.all(st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null, l.url) }))); // публичный вид имени для админки
+    const sources = new Map(
+      (await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]),
+    );
+    st.top_links = await Promise.all(
+      st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null, l.url) })),
+    ); // публичный вид имени для админки
     return json({ ...st, ...saltWarning(env) });
   }
   if (parts[1] === "import" && parts.length === 2) {
@@ -784,23 +1397,48 @@ async function api(request, env, url, ctx = null) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = await request.json().catch(() => null);
     const list = Array.isArray(body?.links) ? body.links : null;
-    if (!list) return json({ error: "Нужен JSON {\"links\": [{slug, url, note?, source?, created_at?}]}" }, 400);
+    if (!list) return json({ error: 'Нужен JSON {"links": [{slug, url, note?, source?, created_at?}]}' }, 400);
     const existing = new Set((await env.DB.prepare("SELECT slug FROM links").all()).results.map((r) => r.slug));
-    const sources = new Set((await env.DB.prepare("SELECT source FROM links WHERE source IS NOT NULL").all()).results.map((r) => r.source));
+    const sources = new Set(
+      (await env.DB.prepare("SELECT source FROM links WHERE source IS NOT NULL").all()).results.map((r) => r.source),
+    );
     const stmts = [];
     let skipped = 0;
     for (const l of list) {
       const slug = slugOf(l.slug);
       let target = null;
-      try { target = new URL(String(l.url || "")); } catch { target = null; } // адрес должен разбираться: иначе переход упал бы с 500
-      const ok = isSlug(slug) && !RESERVED.has(slug) && !existing.has(slug) && target && /^https?:$/.test(target.protocol);
-      if (!ok) { skipped++; continue; }
+      try {
+        target = new URL(String(l.url || ""));
+      } catch {
+        target = null;
+      } // адрес должен разбираться: иначе переход упал бы с 500
+      const ok =
+        isSlug(slug) && !RESERVED.has(slug) && !existing.has(slug) && target && /^https?:$/.test(target.protocol);
+      if (!ok) {
+        skipped++;
+        continue;
+      }
       // source — только в своей форме («сеть:id» или «url:адрес»): ложный «tiktok:<id>» заставил бы createLink отдавать чужую ссылку как existing
-      const source = l.source && !sources.has(l.source) && /^(tiktok|youtube|instagram|pinterest):[\w.-]+$|^url:https?:\/\/[^\s]+$/.test(String(l.source)) ? String(l.source) : null;
+      const source =
+        l.source &&
+        !sources.has(l.source) &&
+        /^(tiktok|youtube|instagram|pinterest):[\w.-]+$|^url:https?:\/\/[^\s]+$/.test(String(l.source))
+          ? String(l.source)
+          : null;
       if (source) sources.add(source);
       existing.add(slug);
-      const createdAt = Number.isNaN(Date.parse(String(l.created_at || ""))) ? new Date().toISOString() : new Date(l.created_at).toISOString();
-      stmts.push(env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(slug, target.href, String(l.note || "").slice(0, 120), createdAt, source));
+      const createdAt = Number.isNaN(Date.parse(String(l.created_at || "")))
+        ? new Date().toISOString()
+        : new Date(l.created_at).toISOString();
+      stmts.push(
+        env.DB.prepare("INSERT INTO links (slug, url, note, created_at, source) VALUES (?,?,?,?,?)").bind(
+          slug,
+          target.href,
+          String(l.note || "").slice(0, 120),
+          createdAt,
+          source,
+        ),
+      );
     }
     for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
     linkCache.clear();
@@ -815,7 +1453,8 @@ async function api(request, env, url, ctx = null) {
   if (parts[1] === "signals") return handleSignals(request, env, parts, json);
   // Стоп запусков по лимиту плана: GET /api/limit (состояние), POST /api/limit (ввод Тёмы; Pages пускает только владельца) — limit.mjs
   // POST /api/limit/hit — сессия роли упёрлась в лимит (хук StopFailure → команда session_fail)
-  if (parts[1] === "limit" && (parts.length === 2 || parts.length === 3)) return handleLimit(request, env, json, parts[2] || "");
+  if (parts[1] === "limit" && (parts.length === 2 || parts.length === 3))
+    return handleLimit(request, env, json, parts[2] || "");
   // Версии проектов: GET /api/versions (последние), GET /api/versions/<project> (история), PUT /api/versions/<project> (отчёт) — versions.mjs
   if (parts[1] === "versions") return handleVersions(request, env, url, parts);
   // Последний коммит main на GitHub (по секрету GITHUB_TOKEN воркера): GET /api/upstream?repo=owner/name — versions.mjs
@@ -849,7 +1488,11 @@ async function api(request, env, url, ctx = null) {
   if (wantCsv && slug) return exportCsv(env, slug);
   if (request.method === "POST" && !slug) {
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object") return json({ error: "Нужен JSON: {\"url\": \"https://…\", \"slug\"?: \"имя\", \"note\"?: \"заметка\", \"reuse\"?: false}" }, 400);
+    if (!body || typeof body !== "object")
+      return json(
+        { error: 'Нужен JSON: {"url": "https://…", "slug"?: "имя", "note"?: "заметка", "reuse"?: false}' },
+        400,
+      );
     const r = await createLink(env, body);
     if (r.error) return json({ error: r.error }, 400);
     return json({ short: await short(r.slug, r.source, r.url), ...r }, r.existing || r.updated ? 200 : 201);
@@ -857,19 +1500,33 @@ async function api(request, env, url, ctx = null) {
   if (request.method === "GET" && !slug && url.searchParams.get("url")) {
     try {
       const { source, link } = await findLink(env, url.searchParams.get("url"));
-      return link ? json({ short: await short(link.slug, link.source, link.url), ...link, existing: true }) : json({ error: "not found", source }, 404);
-    } catch { return json({ error: "Нужен адрес вида https://…" }, 400); }
+      return link
+        ? json({ short: await short(link.slug, link.source, link.url), ...link, existing: true })
+        : json({ error: "not found", source }, 404);
+    } catch {
+      return json({ error: "Нужен адрес вида https://…" }, 400);
+    }
   }
   if (request.method === "GET" && !slug) {
     names = await namesNow(env);
-    const links = await Promise.all((await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source, r.url), ...r })));
+    const links = await Promise.all(
+      (await linkRows(env)).map(async (r) => ({ short: await short(r.slug, r.source, r.url), ...r })),
+    );
     // names — все выданные имена (source → имя): по ним сборка пишет ссылки в посты канала, сама имён не считает
-    return json({ generated_at: new Date().toISOString(), links, names: Object.fromEntries(names), check: await lastCheck(env) });
+    return json({
+      generated_at: new Date().toISOString(),
+      links,
+      names: Object.fromEntries(names),
+      check: await lastCheck(env),
+    });
   }
   if (request.method === "GET" && slug) {
     // имени нет — возможно, это адрес из поста без домена: youtube/ajjd → youtube-ajjd, tiktok/chernyy-pidzhak → хешевая ссылка ролика
-    const known = (await linkSummary(env, slug)) || (await linkSummary(env, (await resolveSlug(env, "", `/${slug}`, false)) || ""));
-    return known ? json({ short: await short(known.slug, known.source, known.url), ...known }) : json({ error: "not found" }, 404);
+    const known =
+      (await linkSummary(env, slug)) || (await linkSummary(env, (await resolveSlug(env, "", `/${slug}`, false)) || ""));
+    return known
+      ? json({ short: await short(known.slug, known.source, known.url), ...known })
+      : json({ error: "not found" }, 404);
   }
   if (request.method === "DELETE" && slug) {
     const existed = await env.DB.prepare("SELECT 1 FROM links WHERE slug = ?").bind(slug).first();
@@ -884,13 +1541,26 @@ async function api(request, env, url, ctx = null) {
 
 // Ячейка CSV: кавычки при разделителях; ячейку, похожую на формулу (= + - @ и табуляция), Excel и LibreOffice иначе выполнили бы —
 // метка ?s= и referrer приходят от посетителя, так что такую ячейку обезвреживаем апострофом
-const csvCell = (v) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[";\n,']/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csvCell = (v) => {
+  let s = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[";\n,']/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 async function exportCsv(env, slug) {
-  const q = slug ? env.DB.prepare("SELECT * FROM clicks WHERE slug = ? ORDER BY ts").bind(slug) : env.DB.prepare("SELECT * FROM clicks ORDER BY ts");
+  const q = slug
+    ? env.DB.prepare("SELECT * FROM clicks WHERE slug = ? ORDER BY ts").bind(slug)
+    : env.DB.prepare("SELECT * FROM clicks ORDER BY ts");
   const rows = (await q.all()).results;
   const cols = CLICK_COLS;
   const body = [cols.join(";"), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(";"))].join("\r\n");
-  return new Response("﻿" + body + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug.replace(/[^a-z0-9/-]/g, "") : ""}.csv"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  return new Response("﻿" + body + "\r\n", {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="clicks${slug ? "-" + slug.replace(/[^a-z0-9/-]/g, "") : ""}.csv"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 /** Слово поддомена коротких ссылок: tiktok у tiktok.daetotyoma.com; "" — домен не наш или без поддомена. Одно правило на редирект и на адреса постов. */
@@ -918,7 +1588,19 @@ async function route(request, env, ctx) {
   if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
   if (path === "/api/brief") return handleBrief(request, env, EVENT_HELPERS); // бриф с формы на /contact/ и от агентов, без пароля: задача Тёме на доске (brief.mjs)
   // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
-  if (path === "/version.json") return json({ project: "daetotyoma-go", host: "workers", ...BUILD, version_id: env.CF_VERSION_METADATA?.id ?? null, version_tag: env.CF_VERSION_METADATA?.tag ?? null, checked_at: new Date().toISOString() }, 200, { "Access-Control-Allow-Origin": "*" });
+  if (path === "/version.json")
+    return json(
+      {
+        project: "daetotyoma-go",
+        host: "workers",
+        ...BUILD,
+        version_id: env.CF_VERSION_METADATA?.id ?? null,
+        version_tag: env.CF_VERSION_METADATA?.tag ?? null,
+        checked_at: new Date().toISOString(),
+      },
+      200,
+      { "Access-Control-Allow-Origin": "*" },
+    );
   if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);
   if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
   const slug = await resolveSlug(env, word, path);
@@ -942,13 +1624,26 @@ async function resolveSlug(env, word, path, create = true) {
   }
   let slug = path.slice(1).toLowerCase();
   const parts = slug.split("/");
-  const code = parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1]) ? parts[1] : parts.length === 1 && CODE_RE.test(parts[0]) ? parts[0] : null;
+  const code =
+    parts.length === 2 && WORD_RE.test(parts[0]) && CODE_RE.test(parts[1])
+      ? parts[1]
+      : parts.length === 1 && CODE_RE.test(parts[0])
+        ? parts[0]
+        : null;
   // чужой адрес в поддоменной форме: amazon.daetotyoma.com/e3cs или go.daetotyoma.com/amazon/e3cs → имя amazon-e3cs (слово — подсказка)
-  const foreign = parts.length === 2 && WORD_RE.test(parts[0]) && FOREIGN_CODE_RE.test(parts[1]) ? { word: parts[0], code: parts[1] }
-    : parts.length === 1 && word && WORD_RE.test(word) && FOREIGN_CODE_RE.test(parts[0]) ? { word, code: parts[0] } : null;
+  const foreign =
+    parts.length === 2 && WORD_RE.test(parts[0]) && FOREIGN_CODE_RE.test(parts[1])
+      ? { word: parts[0], code: parts[1] }
+      : parts.length === 1 && word && WORD_RE.test(word) && FOREIGN_CODE_RE.test(parts[0])
+        ? { word, code: parts[0] }
+        : null;
   // читаемое имя ролика: tiktok.daetotyoma.com/chernyy-pidzhak или go.daetotyoma.com/tiktok/chernyy-pidzhak (сеть — часть адреса)
-  const named = parts.length === 1 && VIDEO_NETS.has(word) && NAME_RE.test(parts[0]) ? { net: word, name: parts[0] }
-    : parts.length === 2 && VIDEO_NETS.has(parts[0]) && NAME_RE.test(parts[1]) ? { net: parts[0], name: parts[1] } : null;
+  const named =
+    parts.length === 1 && VIDEO_NETS.has(word) && NAME_RE.test(parts[0])
+      ? { net: word, name: parts[0] }
+      : parts.length === 2 && VIDEO_NETS.has(parts[0]) && NAME_RE.test(parts[1])
+        ? { net: parts[0], name: parts[1] }
+        : null;
   if (!isSlug(slug) && !code && !foreign && !named) return null;
   await ensureSchema(env);
   const byName = () => resolveVideoName(env, named.net, named.name, create).catch(() => null);
@@ -960,10 +1655,19 @@ async function resolveSlug(env, word, path, create = true) {
   }
   if (await known(slug)) return slug;
   if (isSlug(slug) && profileUrl(slug)) slug = (create && (await resolveProfile(env, slug).catch(() => null))) || slug;
-  else if (code) slug = (await findByCode(env, code)) || (create && (await resolveVideoSlug(env, code).catch(() => null))) || slug;
+  else if (code)
+    slug = (await findByCode(env, code)) || (create && (await resolveVideoSlug(env, code).catch(() => null))) || slug;
   if (foreign && !(await known(slug))) {
     const exact = `${foreign.word}-${foreign.code}`;
-    slug = (await getLink(env, exact)) ? exact : (await env.DB.prepare("SELECT slug FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug LIKE ?").bind(`%-${foreign.code}`).first())?.slug || slug;
+    slug = (await getLink(env, exact))
+      ? exact
+      : (
+          await env.DB.prepare(
+            "SELECT slug FROM links /* scan: links — строка на ссылку (сотни), не растёт с переходами */ WHERE slug LIKE ?",
+          )
+            .bind(`%-${foreign.code}`)
+            .first()
+        )?.slug || slug;
   }
   if (named && code && !(await known(slug))) slug = (await byName()) || slug;
   return (await known(slug)) ? slug : null;
@@ -975,7 +1679,11 @@ async function resolveSlug(env, word, path, create = true) {
  */
 async function addressSlug(env, raw) {
   let u;
-  try { u = new URL(/^https?:\/\//i.test(String(raw)) ? raw : `https://${raw}`); } catch { return undefined; }
+  try {
+    u = new URL(/^https?:\/\//i.test(String(raw)) ? raw : `https://${raw}`);
+  } catch {
+    return undefined;
+  }
   const host = u.hostname.toLowerCase();
   const word = hostWord(host);
   if (!word || PASS_HOSTS.has(word)) return undefined;
@@ -987,11 +1695,19 @@ async function brokenLinks(rows) {
   const out = [];
   for (const r of rows) {
     let t = null;
-    try { if (/^https?:\/\//i.test(r.url)) t = parseTarget(r.url); } catch { t = null; }
-    if (!t) { out.push({ slug: r.slug, why: "адрес не разбирается" }); continue; }
+    try {
+      if (/^https?:\/\//i.test(r.url)) t = parseTarget(r.url);
+    } catch {
+      t = null;
+    }
+    if (!t) {
+      out.push({ slug: r.slug, why: "адрес не разбирается" });
+      continue;
+    }
     if (!r.source || !VIDEO_SLUG_RE.test(r.slug)) continue;
     if (t.source !== r.source) out.push({ slug: r.slug, why: "адрес ведёт не на свой ролик" });
-    else if (r.slug !== (await hashName(r.source, r.slug.split("/")[1].length))) out.push({ slug: r.slug, why: "имя выведено не из этого ролика" });
+    else if (r.slug !== (await hashName(r.source, r.slug.split("/")[1].length)))
+      out.push({ slug: r.slug, why: "имя выведено не из этого ролика" });
   }
   return out;
 }
@@ -1004,8 +1720,17 @@ async function brokenLinks(rows) {
 export async function linksUpkeep(env, o = {}) {
   const sync = await syncFromFeeds(env);
   const posts = await syncPostLinks(env, (href) => addressSlug(env, href), o);
-  const rows = (await env.DB.prepare("SELECT slug, url, source FROM links /* scan: сверка читает все ссылки (сотни строк) раз в час */").all()).results;
-  const check = { at: new Date(o.now ?? Date.now()).toISOString(), links: rows.length, broken: await brokenLinks(rows), ...posts };
+  const rows = (
+    await env.DB.prepare(
+      "SELECT slug, url, source FROM links /* scan: сверка читает все ссылки (сотни строк) раз в час */",
+    ).all()
+  ).results;
+  const check = {
+    at: new Date(o.now ?? Date.now()).toISOString(),
+    links: rows.length,
+    broken: await brokenLinks(rows),
+    ...posts,
+  };
   check.ok = !check.broken.length && check.feed && !check.missing.length;
   check.line = checkLine(check);
   await saveCheck(env, check);
@@ -1015,7 +1740,8 @@ export async function linksUpkeep(env, o = {}) {
 /** Необработанное исключение (сбой базы на холодном старте, обрыв origin у проходного поддомена) — 503 с Retry-After и строка в Workers Logs,
  *  а не код 1101 без текста. В тексте ответа нет «D1», «limit» и «exceeded»: админка (workerProblem → platformLimit) приняла бы такой ответ за
  *  лимит Cloudflare и увела бы не туда. */
-const UNAVAILABLE = "Временный сбой воркера: повторите через несколько секунд, причина записана в Workers Logs воркера.";
+const UNAVAILABLE =
+  "Временный сбой воркера: повторите через несколько секунд, причина записана в Workers Logs воркера.";
 
 export default {
   async fetch(request, env, ctx) {
@@ -1025,7 +1751,9 @@ export default {
       const { pathname } = new URL(request.url);
       console.error(`go: ${request.method} ${pathname}: ${err?.stack || err?.message || err}`);
       const retry = { "Retry-After": "5" };
-      return pathname === "/api" || pathname.startsWith("/api/") ? json({ error: UNAVAILABLE }, 503, retry) : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
+      return pathname === "/api" || pathname.startsWith("/api/")
+        ? json({ error: UNAVAILABLE }, 503, retry)
+        : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
     }
   },
 
@@ -1038,28 +1766,34 @@ export default {
     message.setReject("mailbox closed");
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil((async () => {
-      await ensureSchema(env);
-      // раз в час (первый запуск часа): расход Cloudflare AI Gateway за месяц для стопа запусков (gateway.mjs, №454); до обхода — он читает стоп
-      if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 15) await refreshGateway(env).catch(logError("крон: расход шлюза"));
-      // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
-      await sweep(env).catch(logError("крон: будильник"));
-      // каждый обход: фид готовых постов сайта → новый пост ждёт «да»; согласованные сверяются с каналом (tgposts.mjs)
-      await tgPostsTick(env);
-      const at = new Date(event.scheduledTime ?? Date.now());
-      // раз в час (первый запуск часа): посты канала с 0 реакций через 24 ч → заметка для-audience-head (tgreact.mjs)
-      if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);
-      // раз в час: подключение сети истекло, скоро истечёт или ломается → задача Тёме, одна на сбой (connections.mjs)
-      if (at.getUTCMinutes() < 15) await checkConnections(env);
-      // раз в час, в свой запуск (минута 45: у запуска свой лимит запросов к базе): ссылки роликов из фидов, ссылки постов канала, сверка
-      if (at.getUTCMinutes() >= 45) await linksUpkeep(env).catch(logError("крон: обход ссылок"));
-      if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
-      await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?").bind(Date.now() - 2 * LOCK_SECONDS * 1000).run().catch(logError("крон: чистка auth_fail"));
-      await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
-      await purgeTasks(env).catch(logError("крон: чистка задач MCP")); // строки задач старше 3 дней (tasks.mjs)
-      await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
-      await purgeEventLog(env).catch(logError("крон: чистка журнала событий")); // закрытые строки event_log старше 90 дней (retention.mjs)
-      await syncTraffic(env).catch(logError("крон: архив посещаемости"));
-    })().catch(logError("крон")));
+    ctx.waitUntil(
+      (async () => {
+        await ensureSchema(env);
+        // раз в час (первый запуск часа): расход Cloudflare AI Gateway за месяц для стопа запусков (gateway.mjs, №454); до обхода — он читает стоп
+        if (new Date(event.scheduledTime ?? Date.now()).getUTCMinutes() < 15)
+          await refreshGateway(env).catch(logError("крон: расход шлюза"));
+        // Крон каждые 15 минут: обход будильника (просроченное и дожим отложенного); суточная уборка и архив посещаемости — только в 02:30 UTC, как раньше
+        await sweep(env).catch(logError("крон: будильник"));
+        // каждый обход: фид готовых постов сайта → новый пост ждёт «да»; согласованные сверяются с каналом (tgposts.mjs)
+        await tgPostsTick(env);
+        const at = new Date(event.scheduledTime ?? Date.now());
+        // раз в час (первый запуск часа): посты канала с 0 реакций через 24 ч → заметка для-audience-head (tgreact.mjs)
+        if (at.getUTCMinutes() < 15) await checkTelegramReactions(env);
+        // раз в час: подключение сети истекло, скоро истечёт или ломается → задача Тёме, одна на сбой (connections.mjs)
+        if (at.getUTCMinutes() < 15) await checkConnections(env);
+        // раз в час, в свой запуск (минута 45: у запуска свой лимит запросов к базе): ссылки роликов из фидов, ссылки постов канала, сверка
+        if (at.getUTCMinutes() >= 45) await linksUpkeep(env).catch(logError("крон: обход ссылок"));
+        if (at.getUTCHours() !== 2 || at.getUTCMinutes() !== 30) return;
+        await env.DB.prepare("DELETE FROM auth_fail WHERE at < ?")
+          .bind(Date.now() - 2 * LOCK_SECONDS * 1000)
+          .run()
+          .catch(logError("крон: чистка auth_fail"));
+        await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
+        await purgeTasks(env).catch(logError("крон: чистка задач MCP")); // строки задач старше 3 дней (tasks.mjs)
+        await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
+        await purgeEventLog(env).catch(logError("крон: чистка журнала событий")); // закрытые строки event_log старше 90 дней (retention.mjs)
+        await syncTraffic(env).catch(logError("крон: архив посещаемости"));
+      })().catch(logError("крон")),
+    );
   },
 };

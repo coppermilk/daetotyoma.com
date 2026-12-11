@@ -6,6 +6,17 @@ import { readMerge } from "./_lib/commands.mjs";
 
 export async function onRequestGet({ env }) {
   const d = await readMerge(env); // хранилище недоступно — пустой фид: сборка оставит прошлый файл
-  const body = { generated_at: new Date().toISOString(), storage: !!env.ADMIN_KV, merge: d.merge.map((x) => x.names), split: d.split.map((x) => x.names) };
-  return new Response(JSON.stringify(body, null, 1), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
+  const body = {
+    generated_at: new Date().toISOString(),
+    storage: !!env.ADMIN_KV,
+    merge: d.merge.map((x) => x.names),
+    split: d.split.map((x) => x.names),
+  };
+  return new Response(JSON.stringify(body, null, 1), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
 }

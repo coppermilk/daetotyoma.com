@@ -8,39 +8,57 @@
   const form = document.getElementById("ap");
   if (!form) return;
   document.documentElement.classList.add("js");
-  const pick = document.getElementById("ap-pick"), name = document.getElementById("ap-name"), go = document.getElementById("ap-go"), err = document.getElementById("ap-err");
+  const pick = document.getElementById("ap-pick"),
+    name = document.getElementById("ap-name"),
+    go = document.getElementById("ap-go"),
+    err = document.getElementById("ap-err");
   const cfg = { key: form.dataset.key, client: form.dataset.client, app: form.dataset.app, scope: form.dataset.scope };
   const custom = form.elements.at_text;
   let token = null;
 
-  const load = (src) => new Promise((ok, fail) => {
-    const s = document.createElement("script");
-    s.src = src; s.async = true; s.onload = ok; s.onerror = () => fail(new Error(`не загрузился ${src}`));
-    document.head.appendChild(s);
-  });
-  const say = (t) => { if (name) name.textContent = t; };
-  const complain = (t) => { if (err) err.textContent = t; };
+  const load = (src) =>
+    new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.async = true;
+      s.onload = ok;
+      s.onerror = () => fail(new Error(`не загрузился ${src}`));
+      document.head.appendChild(s);
+    });
+  const say = (t) => {
+    if (name) name.textContent = t;
+  };
+  const complain = (t) => {
+    if (err) err.textContent = t;
+  };
 
   async function ready() {
     if (!window.gapi) await load("https://apis.google.com/js/api.js");
     if (!window.google?.accounts?.oauth2) await load("https://accounts.google.com/gsi/client");
     if (!window.google?.picker) await new Promise((ok) => window.gapi.load("picker", ok));
   }
-  const getToken = () => new Promise((ok, fail) => {
-    const client = window.google.accounts.oauth2.initTokenClient({
-      client_id: cfg.client, scope: cfg.scope,
-      callback: (r) => (r && r.access_token ? ok(r.access_token) : fail(new Error(r?.error || "вход в Google не завершён"))),
-      error_callback: (e) => fail(new Error(e?.message || e?.type || "окно входа Google закрыто")),
+  const getToken = () =>
+    new Promise((ok, fail) => {
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: cfg.client,
+        scope: cfg.scope,
+        callback: (r) =>
+          r && r.access_token ? ok(r.access_token) : fail(new Error(r?.error || "вход в Google не завершён")),
+        error_callback: (e) => fail(new Error(e?.message || e?.type || "окно входа Google закрыто")),
+      });
+      client.requestAccessToken({ prompt: token ? "" : "consent" });
     });
-    client.requestAccessToken({ prompt: token ? "" : "consent" });
-  });
 
   function showPicker() {
     const P = window.google.picker;
     const view = new P.DocsView(P.ViewId.DOCS_VIDEOS).setIncludeFolders(true).setSelectFolderEnabled(false);
     new P.PickerBuilder()
-      .setDeveloperKey(cfg.key).setAppId(cfg.app).setOAuthToken(token).setLocale("ru")
-      .addView(view).addView(new P.DocsUploadView())
+      .setDeveloperKey(cfg.key)
+      .setAppId(cfg.app)
+      .setOAuthToken(token)
+      .setLocale("ru")
+      .addView(view)
+      .addView(new P.DocsUploadView())
       .setCallback((data) => {
         if (data[P.Response.ACTION] !== P.Action.PICKED) return;
         const doc = data[P.Response.DOCUMENTS]?.[0];
@@ -50,7 +68,8 @@
         say(doc[P.Document.NAME] || "файл выбран");
         check();
       })
-      .build().setVisible(true);
+      .build()
+      .setVisible(true);
   }
 
   pick?.addEventListener("click", async () => {
@@ -61,12 +80,18 @@
       showPicker();
     } catch (e) {
       say(`Не вышло: ${e.message}`);
-    } finally { pick.disabled = false; }
+    } finally {
+      pick.disabled = false;
+    }
   });
 
   // своё время: поле включает свой переключатель; формат проверяется до отправки, словами у кнопки
   const AT = /^\d{1,2}\.\d{1,2}\.\d{4}[ ,]+\d{1,2}[:.]\d{2}$/;
-  custom?.addEventListener("focus", () => { const r = form.querySelector('input[name="when"][value="custom"]'); if (r) r.checked = true; check(); });
+  custom?.addEventListener("focus", () => {
+    const r = form.querySelector('input[name="when"][value="custom"]');
+    if (r) r.checked = true;
+    check();
+  });
   /** Что мешает отправить — словами; пусто — можно. */
   function problem() {
     if (!form.elements.file_id.value) return "Сначала выберите ролик на Диске.";
@@ -88,7 +113,9 @@
   for (const ta of form.querySelectorAll("textarea[maxlength]")) {
     const note = document.createElement("small");
     note.className = "muted pb-count";
-    const show = () => { note.textContent = ta.value.length ? `${ta.value.length} из ${ta.maxLength}` : ""; };
+    const show = () => {
+      note.textContent = ta.value.length ? `${ta.value.length} из ${ta.maxLength}` : "";
+    };
     ta.addEventListener("input", show);
     ta.after(note);
     show();
@@ -96,7 +123,11 @@
 
   form.addEventListener("submit", (e) => {
     const p = check();
-    if (p) { e.preventDefault(); say(p); return; }
+    if (p) {
+      e.preventDefault();
+      say(p);
+      return;
+    }
     go.disabled = true;
     go.textContent = "Копирую в хранилище…";
   });

@@ -19,11 +19,25 @@ export const COMPETITORS_SCHEMA = [
 export const LIMITS = { id: 40, name: 80, address: 200, strengths: 3, strength: 160, borrow: 300, cards: 200 };
 /** Кто пишет карточки: Тёма, ceo и руководители отделов (kind роли); читают все. */
 export const WRITER_KINDS = ["owner", "ceo", "lead"];
-export const WRITE_DENIED = "Карточки конкурентов вписывают Тёма, ceo и руководители отделов; остальные роли их читают (competitors, competitor)";
+export const WRITE_DENIED =
+  "Карточки конкурентов вписывают Тёма, ceo и руководители отделов; остальные роли их читают (competitors, competitor)";
 
-const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data, null, 1), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 /** Одна строка: управляющие знаки и переводы строк — в пробел, пробелы схлопнуты, обрезка до n; пусто → null. */
-const line = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) || null;
+const line = (s, n) =>
+  String(s ?? "")
+    .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, n) || null;
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const HANDLE_RE = /^@[A-Za-z0-9._]{2,60}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,7 +45,11 @@ const ADDRESS_FIELDS = ["tiktok", "telegram", "site", "example_url"];
 
 /** Постоянный id карточки из названия: латиница через translit, слова через дефис («Magic by Michaela» → magic-by-michaela). */
 export function cardId(name) {
-  const words = String(name || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).map((w) => translit(w) || (/^[0-9]+$/.test(w) ? w : "")).filter(Boolean);
+  const words = String(name || "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((w) => translit(w) || (/^[0-9]+$/.test(w) ? w : ""))
+    .filter(Boolean);
   return words.join("-").slice(0, LIMITS.id).replace(/-+$/, "");
 }
 
@@ -44,7 +62,9 @@ function address(value, field, handles) {
   try {
     const u = new URL(v);
     if ((u.protocol === "https:" || u.protocol === "http:") && !/\s/.test(v)) return { value: v };
-  } catch { /* не адрес */ }
+  } catch {
+    /* не адрес */
+  }
   return { error: `${field}: адрес https://… ${handles ? "или @имя " : ""}без пробелов` };
 }
 
@@ -56,7 +76,19 @@ function address(value, field, handles) {
 export function validateCard(input, cur = null, today = new Date().toISOString().slice(0, 10)) {
   const src = input && typeof input === "object" ? input : {};
   const has = (k) => Object.hasOwn(src, k) && src[k] !== undefined;
-  const card = cur ? { ...cur } : { id: null, name: null, tiktok: null, telegram: null, site: null, strengths: [], borrow: null, example_url: null, example_opened: null };
+  const card = cur
+    ? { ...cur }
+    : {
+        id: null,
+        name: null,
+        tiktok: null,
+        telegram: null,
+        site: null,
+        strengths: [],
+        borrow: null,
+        example_url: null,
+        example_opened: null,
+      };
   if (!cur || has("name")) {
     const name = line(src.name, LIMITS.name + 1);
     if (!name) return { ok: false, error: "name: название конкурента (до 80 знаков)" };
@@ -65,7 +97,11 @@ export function validateCard(input, cur = null, today = new Date().toISOString()
   }
   if (!cur) {
     card.id = line(src.id, LIMITS.id + 1)?.toLowerCase() || cardId(card.name);
-    if (!ID_RE.test(card.id)) return { ok: false, error: `id: латиница, цифры и дефис, 2–${LIMITS.id} знаков (например magic-by-michaela); из названия его не вывести — назови id сам` };
+    if (!ID_RE.test(card.id))
+      return {
+        ok: false,
+        error: `id: латиница, цифры и дефис, 2–${LIMITS.id} знаков (например magic-by-michaela); из названия его не вывести — назови id сам`,
+      };
   }
   for (const f of ADDRESS_FIELDS) {
     if (!has(f)) continue;
@@ -76,8 +112,10 @@ export function validateCard(input, cur = null, today = new Date().toISOString()
   if (has("strengths")) {
     const raw = Array.isArray(src.strengths) ? src.strengths : String(src.strengths ?? "").split("\n");
     const items = raw.map((s) => line(s, LIMITS.strength + 1)).filter(Boolean);
-    if (items.length > LIMITS.strengths) return { ok: false, error: `strengths: не больше ${LIMITS.strengths} пунктов` };
-    if (items.some((s) => s.length > LIMITS.strength)) return { ok: false, error: `strengths: пункт не длиннее ${LIMITS.strength} знаков` };
+    if (items.length > LIMITS.strengths)
+      return { ok: false, error: `strengths: не больше ${LIMITS.strengths} пунктов` };
+    if (items.some((s) => s.length > LIMITS.strength))
+      return { ok: false, error: `strengths: пункт не длиннее ${LIMITS.strength} знаков` };
     card.strengths = items;
   }
   if (has("borrow")) {
@@ -87,25 +125,53 @@ export function validateCard(input, cur = null, today = new Date().toISOString()
   }
   if (has("example_opened")) {
     const d = line(src.example_opened, 10);
-    if (d && (!DATE_RE.test(d) || Number.isNaN(Date.parse(d)))) return { ok: false, error: "example_opened: дата ГГГГ-ММ-ДД" };
+    if (d && (!DATE_RE.test(d) || Number.isNaN(Date.parse(d))))
+      return { ok: false, error: "example_opened: дата ГГГГ-ММ-ДД" };
     if (d && d > today) return { ok: false, error: "example_opened: дата открытия не может быть в будущем" };
     card.example_opened = d;
   }
   // пример без даты — не факт: ссылка и дата, когда её открыли, живут вместе
-  if (card.example_url && !card.example_opened) return { ok: false, error: "example_opened: к ссылке-примеру нужна дата, когда вы её открыли (ГГГГ-ММ-ДД)" };
+  if (card.example_url && !card.example_opened)
+    return { ok: false, error: "example_opened: к ссылке-примеру нужна дата, когда вы её открыли (ГГГГ-ММ-ДД)" };
   if (!card.example_url && card.example_opened) card.example_opened = null;
   return { ok: true, card };
 }
 
-const strengthsOf = (s) => { try { const a = JSON.parse(s); return Array.isArray(a) ? a : []; } catch { return []; } };
-const view = (r) => r && ({
-  id: r.id, name: r.name, tiktok: r.tiktok, telegram: r.telegram, site: r.site, strengths: strengthsOf(r.strengths), borrow: r.borrow,
-  example_url: r.example_url, example_opened: r.example_opened, author: r.author, author_name: r.author_name, created_at: r.created_at, updated_at: r.updated_at,
-});
-const COLUMNS = "id, name, tiktok, telegram, site, strengths, borrow, example_url, example_opened, author, author_name, created_at, updated_at";
+const strengthsOf = (s) => {
+  try {
+    const a = JSON.parse(s);
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+};
+const view = (r) =>
+  r && {
+    id: r.id,
+    name: r.name,
+    tiktok: r.tiktok,
+    telegram: r.telegram,
+    site: r.site,
+    strengths: strengthsOf(r.strengths),
+    borrow: r.borrow,
+    example_url: r.example_url,
+    example_opened: r.example_opened,
+    author: r.author,
+    author_name: r.author_name,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+  };
+const COLUMNS =
+  "id, name, tiktok, telegram, site, strengths, borrow, example_url, example_opened, author, author_name, created_at, updated_at";
 
 export async function listCards(env) {
-  const rows = (await env.DB.prepare(`SELECT ${COLUMNS} FROM competitors ORDER BY name LIMIT ? /* scan: не больше LIMITS.cards карточек */`).bind(LIMITS.cards).all()).results;
+  const rows = (
+    await env.DB.prepare(
+      `SELECT ${COLUMNS} FROM competitors ORDER BY name LIMIT ? /* scan: не больше LIMITS.cards карточек */`,
+    )
+      .bind(LIMITS.cards)
+      .all()
+  ).results;
   return rows.map(view);
 }
 export async function getCard(env, id) {
@@ -115,31 +181,68 @@ export async function getCard(env, id) {
 /** Добавить или дополнить карточку от лица роли actor (подпись и время — сервера). Ответ: { status, body }. */
 export async function saveCard(env, input, actor, now = new Date().toISOString()) {
   if (!WRITER_KINDS.includes(actor.kind)) return { status: 403, body: { error: WRITE_DENIED } };
-  const id = line(input?.id, LIMITS.id + 1)?.toLowerCase() || (input?.name ? cardId(line(input.name, LIMITS.name + 1)) : null);
+  const id =
+    line(input?.id, LIMITS.id + 1)?.toLowerCase() || (input?.name ? cardId(line(input.name, LIMITS.name + 1)) : null);
   const cur = id ? await getCard(env, id) : null;
   const v = validateCard(input, cur, now.slice(0, 10));
   if (!v.ok) return { status: 400, body: { error: v.error } };
   const c = v.card;
   if (!cur) {
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM competitors /* scan: не больше LIMITS.cards карточек, счёт только при добавлении */").first();
-    if (n.n >= LIMITS.cards) return { status: 400, body: { error: `Карточек уже ${LIMITS.cards}: сначала дополните существующие` } };
+    const n = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM competitors /* scan: не больше LIMITS.cards карточек, счёт только при добавлении */",
+    ).first();
+    if (n.n >= LIMITS.cards)
+      return { status: 400, body: { error: `Карточек уже ${LIMITS.cards}: сначала дополните существующие` } };
     await env.DB.prepare(`INSERT INTO competitors (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(c.id, c.name, c.tiktok, c.telegram, c.site, JSON.stringify(c.strengths), c.borrow, c.example_url, c.example_opened, actor.id, actor.name, now, now).run();
+      .bind(
+        c.id,
+        c.name,
+        c.tiktok,
+        c.telegram,
+        c.site,
+        JSON.stringify(c.strengths),
+        c.borrow,
+        c.example_url,
+        c.example_opened,
+        actor.id,
+        actor.name,
+        now,
+        now,
+      )
+      .run();
   } else {
-    await env.DB.prepare("UPDATE competitors SET name = ?, tiktok = ?, telegram = ?, site = ?, strengths = ?, borrow = ?, example_url = ?, example_opened = ?, author = ?, author_name = ?, updated_at = ? WHERE id = ?")
-      .bind(c.name, c.tiktok, c.telegram, c.site, JSON.stringify(c.strengths), c.borrow, c.example_url, c.example_opened, actor.id, actor.name, now, c.id).run();
+    await env.DB.prepare(
+      "UPDATE competitors SET name = ?, tiktok = ?, telegram = ?, site = ?, strengths = ?, borrow = ?, example_url = ?, example_opened = ?, author = ?, author_name = ?, updated_at = ? WHERE id = ?",
+    )
+      .bind(
+        c.name,
+        c.tiktok,
+        c.telegram,
+        c.site,
+        JSON.stringify(c.strengths),
+        c.borrow,
+        c.example_url,
+        c.example_opened,
+        actor.id,
+        actor.name,
+        now,
+        c.id,
+      )
+      .run();
   }
   return { status: cur ? 200 : 201, body: { card: await getCard(env, c.id), created: !cur } };
 }
 
 export async function handleCompetitors(request, env, url, parts) {
   if (request.method === "GET") {
-    if (parts.length === 2) return json({ generated_at: new Date().toISOString(), limits: LIMITS, cards: await listCards(env) });
+    if (parts.length === 2)
+      return json({ generated_at: new Date().toISOString(), limits: LIMITS, cards: await listCards(env) });
     const id = String(parts[2] || "").toLowerCase();
     const card = ID_RE.test(id) && parts.length === 3 ? await getCard(env, id) : null;
     return card ? json({ card }) : json({ error: "Такой карточки нет: список — команда competitors" }, 404);
   }
-  if ((request.method !== "POST" && request.method !== "PUT") || parts.length !== 2) return json({ error: "method" }, 405);
+  if ((request.method !== "POST" && request.method !== "PUT") || parts.length !== 2)
+    return json({ error: "method" }, 405);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return json({ error: "Тело — JSON с полями карточки" }, 400);
   const gate = await roleGate(env, body);

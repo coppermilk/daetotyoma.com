@@ -9,11 +9,27 @@ export const DEFAULT_SCHEDULE = Object.freeze({ days: Object.freeze([1, 4]), fro
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const pad = (n) => String(n).padStart(2, "0");
-const minutes = (hm) => { const m = String(hm).match(HM); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const minutes = (hm) => {
+  const m = String(hm).match(HM);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
 
 /** Дата и время момента ms на часах пояса tz: { y, mo, d, h, mi, wd (0 — вс) }. */
 export function zonedParts(ms, tz = SLOT_TZ) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      weekday: "short",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date(ms))
+      .map((x) => [x.type, x.value]),
+  );
   return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour, mi: +p.minute, wd: WEEKDAYS.indexOf(p.weekday) };
 }
 
@@ -21,7 +37,10 @@ export function zonedParts(ms, tz = SLOT_TZ) {
 export function zonedMs(tz, y, mo, d, h = 0, mi = 0) {
   const want = Date.UTC(y, mo - 1, d, h, mi);
   let t = want;
-  for (let i = 0; i < 3; i++) { const p = zonedParts(t, tz); t -= Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - want; }
+  for (let i = 0; i < 3; i++) {
+    const p = zonedParts(t, tz);
+    t -= Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - want;
+  }
   return t;
 }
 
@@ -30,20 +49,33 @@ export function parseSchedule(input = {}) {
   const raw = Array.isArray(input.days) ? input.days : String(input.days ?? "").split(/[\s,]+/);
   const days = [...new Set(raw.filter((d) => d !== "" && d != null).map(Number))].sort((a, b) => a - b);
   if (!days.length) return { ok: false, error: "Выберите хотя бы один день недели" };
-  if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return { ok: false, error: "Дни недели — числа от 0 (вс) до 6 (сб)" };
-  const from = minutes(input.from), to = minutes(input.to);
+  if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6))
+    return { ok: false, error: "Дни недели — числа от 0 (вс) до 6 (сб)" };
+  const from = minutes(input.from),
+    to = minutes(input.to);
   if (from == null || to == null) return { ok: false, error: "Время слота — ЧЧ:ММ, например 17:00 и 19:00" };
   if (to <= from) return { ok: false, error: "Конец слота должен быть позже начала" };
-  return { ok: true, value: { days, from: `${pad(Math.floor(from / 60))}:${pad(from % 60)}`, to: `${pad(Math.floor(to / 60))}:${pad(to % 60)}` } };
+  return {
+    ok: true,
+    value: {
+      days,
+      from: `${pad(Math.floor(from / 60))}:${pad(from % 60)}`,
+      to: `${pad(Math.floor(to / 60))}:${pad(to % 60)}`,
+    },
+  };
 }
 
 /** Ближайшие count слотов, которые ещё не закончились к now: [{ from, to }] в мс. Идущий сейчас слот — первый. */
 export function upcomingSlots(schedule, now = Date.now(), count = 1, tz = SLOT_TZ) {
-  const from = minutes(schedule.from), to = minutes(schedule.to), today = zonedParts(now, tz), out = [];
+  const from = minutes(schedule.from),
+    to = minutes(schedule.to),
+    today = zonedParts(now, tz),
+    out = [];
   for (let i = 0; out.length < count && i < 7 * (count + 1); i++) {
     const day = new Date(Date.UTC(today.y, today.mo - 1, today.d + i));
     if (!schedule.days.includes(day.getUTCDay())) continue;
-    const at = (m) => zonedMs(tz, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), Math.floor(m / 60), m % 60);
+    const at = (m) =>
+      zonedMs(tz, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), Math.floor(m / 60), m % 60);
     if (at(to) > now) out.push({ from: at(from), to: at(to) });
   }
   return out;
@@ -66,10 +98,14 @@ const isOut = (x) => x.status === "publishing" || x.status === "published";
  * очередь с новыми at; остальные записи не трогает.
  */
 export function planSlots(items = [], schedule = DEFAULT_SCHEDULE, now = Date.now(), tz = SLOT_TZ) {
-  const auto = items.filter((x) => isOpen(x) && isAuto(x)).sort((a, b) => String(b.file_at).localeCompare(String(a.file_at)) || String(a.id).localeCompare(String(b.id)));
+  const auto = items
+    .filter((x) => isOpen(x) && isAuto(x))
+    .sort((a, b) => String(b.file_at).localeCompare(String(a.file_at)) || String(a.id).localeCompare(String(b.id)));
   if (!auto.length) return items;
   const taken = items.filter((x) => (isOpen(x) && !isAuto(x)) || isOut(x)).map((x) => Date.parse(x.at));
-  const free = upcomingSlots(schedule, now, auto.length + taken.length, tz).filter((s) => !taken.some((t) => t >= s.from && t < s.to));
+  const free = upcomingSlots(schedule, now, auto.length + taken.length, tz).filter(
+    (s) => !taken.some((t) => t >= s.from && t < s.to),
+  );
   const at = new Map(auto.map((x, i) => [x.id, new Date(free[i].from).toISOString()]));
   return items.map((x) => (at.has(x.id) ? { ...x, at: at.get(x.id) } : x));
 }

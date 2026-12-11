@@ -15,7 +15,8 @@ export async function savePlan(env, plan) {
   await env.ADMIN_KV.put(PLAN_KEY, JSON.stringify(plan));
 }
 /** Сегодня по Вене, «ГГГГ-ММ-ДД». */
-export const viennaToday = (now = Date.now()) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+export const viennaToday = (now = Date.now()) =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
 /** Подписчики сейчас — из единого источника истины сборки (truth в /admin/data.json, правило 2 репозитория); нет данных — null. */
 export async function followersNow(ctx) {
@@ -29,10 +30,19 @@ export function planView(plan, { sheet = "", archived = false, followers = null 
   const pick = sheet ? plan.sheets.filter((s) => s.id === sheet) : plan.sheets.filter((s) => archived || !s.archived);
   return {
     note: PLAN_NOTE,
-    rev: plan.rev, updated_at: plan.updated_at,
-    energy: { per_video: "закрашено кружков: 1 — простое видео, 2 — сложное", budget_per_week: BUDGET, videos_per_week: SLOTS, max_per_video: ENERGY_MAX },
+    rev: plan.rev,
+    updated_at: plan.updated_at,
+    energy: {
+      per_video: "закрашено кружков: 1 — простое видео, 2 — сложное",
+      budget_per_week: BUDGET,
+      videos_per_week: SLOTS,
+      max_per_video: ENERGY_MAX,
+    },
     subscribers_now: followers,
-    sheets: pick.map((s) => ({ ...sheetView(s), to_goal: s.goal != null && followers ? Math.max(s.goal - followers.value, 0) : null })),
+    sheets: pick.map((s) => ({
+      ...sheetView(s),
+      to_goal: s.goal != null && followers ? Math.max(s.goal - followers.value, 0) : null,
+    })),
     archived_sheets: sheetsOf(plan, true).length,
     pile: plan.pile.map(({ id, text, at }) => ({ id, text, at })),
   };
@@ -40,7 +50,10 @@ export function planView(plan, { sheet = "", archived = false, followers = null 
 
 /** Фраза-итог для MCP и сообщений админки. */
 export function planSummary(d) {
-  const first = d.sheets[0], extra = d.archived_sheets ? ` (в архиве ещё ${d.archived_sheets})` : "";
-  const head = first ? `Лист «${first.title || "без надписи"}»${first.span ? ` ${first.span}` : ""}: заполнено ${first.filled} из ${first.of}, энергии ${first.energy}` : "Листов пока нет";
+  const first = d.sheets[0],
+    extra = d.archived_sheets ? ` (в архиве ещё ${d.archived_sheets})` : "";
+  const head = first
+    ? `Лист «${first.title || "без надписи"}»${first.span ? ` ${first.span}` : ""}: заполнено ${first.filled} из ${first.of}, энергии ${first.energy}`
+    : "Листов пока нет";
   return `${head}; листов ${d.sheets.length}${extra}; бумажек в куче: ${d.pile.length}. Это черновик, не обязательство`;
 }

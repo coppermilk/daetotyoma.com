@@ -5,15 +5,23 @@
 import { NETWORKS } from "./networks.mjs";
 
 /** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
-export const CONNECTIONS = NETWORKS.map((n) => ({ id: n.id, name: n.name, ...(n.planned ? { planned: true } : { login: !!n.login, ...(n.login_via ? { login_via: n.login_via } : {}) }) }));
+export const CONNECTIONS = NETWORKS.map((n) => ({
+  id: n.id,
+  name: n.name,
+  ...(n.planned ? { planned: true } : { login: !!n.login, ...(n.login_via ? { login_via: n.login_via } : {}) }),
+}));
 
 /** soonDays — за сколько дней до срока входа сеть жёлтая и Тёме задача «на неделе»; alertHours — сколько часов без удачной синхронизации
  *  до задачи Тёме (ночной прогон раз в сутки: один сбой, который прошёл к следующей ночи, задачи не ставит); staleHours — статус старше,
  *  чем ночной цикл с запасом, значит синхронизаций не было вовсе. */
 export const CONN_RULES = { soonDays: 7, alertHours: 24, staleHours: 48 };
 
-const DAY = 86_400_000, HOUR = 3_600_000;
-const ms = (iso) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? t : null; };
+const DAY = 86_400_000,
+  HOUR = 3_600_000;
+const ms = (iso) => {
+  const t = Date.parse(iso ?? "");
+  return Number.isFinite(t) ? t : null;
+};
 
 /** Последняя удачная синхронизация сети: статус, если он удачный, иначе первое удачное событие журнала (журнал — новые сверху). */
 export function lastOkAt(id, status, events = []) {
@@ -32,44 +40,114 @@ export function connectionRow(net, status, events = [], now = Date.now(), rules 
   if (net.planned) return { ...base, state: "planned", connected: false, reason: "не подключено", alert: null };
   if (!status?.at) {
     const reason = net.login ? "вход не выполнен" : "ещё не синхронизировано";
-    return { ...base, state: "off", connected: false, reason, last_ok_at: null, token: null, alert: net.login ? { level: "urgent", ref: `connections:${net.id}:off`, why: reason } : null };
+    return {
+      ...base,
+      state: "off",
+      connected: false,
+      reason,
+      last_ok_at: null,
+      token: null,
+      alert: net.login ? { level: "urgent", ref: `connections:${net.id}:off`, why: reason } : null,
+    };
   }
   const token = status.token ?? null;
   const relogin = ms(token?.relogin_by);
   const days_left = relogin == null ? null : Math.floor((relogin - now) / DAY);
   const last_ok_at = lastOkAt(net.id, status, events);
   const okAge = last_ok_at ? now - ms(last_ok_at) : Infinity;
-  const row = { ...base, connected: true, last_sync: { at: status.at, ok: !!status.ok, error: status.error ?? null, warning: status.warning ?? null, source: status.source ?? null }, last_ok_at, token, relogin_by: token?.relogin_by ?? null, days_left };
+  const row = {
+    ...base,
+    connected: true,
+    last_sync: {
+      at: status.at,
+      ok: !!status.ok,
+      error: status.error ?? null,
+      warning: status.warning ?? null,
+      source: status.source ?? null,
+    },
+    last_ok_at,
+    token,
+    relogin_by: token?.relogin_by ?? null,
+    days_left,
+  };
   const reloginRef = `connections:${net.id}:relogin:${String(token?.relogin_by ?? "").slice(0, 10)}`;
-  if (relogin != null && relogin <= now) return { ...row, state: "expired", reason: "срок входа прошёл", alert: { level: "urgent", ref: reloginRef, why: "срок входа прошёл" } };
+  if (relogin != null && relogin <= now)
+    return {
+      ...row,
+      state: "expired",
+      reason: "срок входа прошёл",
+      alert: { level: "urgent", ref: reloginRef, why: "срок входа прошёл" },
+    };
   const stale = now - ms(status.at) > rules.staleHours * HOUR;
   if (!status.ok || stale) {
-    const reason = !status.ok ? `синхронизация с ошибкой: ${status.error || "без текста"}` : `синхронизаций не было больше ${rules.staleHours} ч`;
-    const alert = net.login && okAge > rules.alertHours * HOUR ? { level: "urgent", ref: `connections:${net.id}:sync:${last_ok_at ?? "never"}`, why: reason } : null;
+    const reason = !status.ok
+      ? `синхронизация с ошибкой: ${status.error || "без текста"}`
+      : `синхронизаций не было больше ${rules.staleHours} ч`;
+    const alert =
+      net.login && okAge > rules.alertHours * HOUR
+        ? { level: "urgent", ref: `connections:${net.id}:sync:${last_ok_at ?? "never"}`, why: reason }
+        : null;
     return { ...row, state: "failing", reason, alert };
   }
-  if (relogin != null && relogin - now <= rules.soonDays * DAY) return { ...row, state: "soon", reason: `осталось ${days_left} дн.`, alert: { level: "week", ref: reloginRef, why: "срок входа меньше чем через неделю" } };
-  return { ...row, state: "ok", reason: token?.never ? "токен не истекает" : relogin == null && net.login ? "срок неизвестен" : "", alert: null };
+  if (relogin != null && relogin - now <= rules.soonDays * DAY)
+    return {
+      ...row,
+      state: "soon",
+      reason: `осталось ${days_left} дн.`,
+      alert: { level: "week", ref: reloginRef, why: "срок входа меньше чем через неделю" },
+    };
+  return {
+    ...row,
+    state: "ok",
+    reason: token?.never ? "токен не истекает" : relogin == null && net.login ? "срок неизвестен" : "",
+    alert: null,
+  };
 }
 
 /** Все сети: строки и сводка по состояниям. statuses — ответ /status воркера social (null — воркер не ответил), log — его /log.json. */
 export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_RULES) {
   const events = log?.events ?? [];
-  const own = CONNECTIONS.filter((n) => !n.login_via).map((n) => connectionRow(n, statuses?.[n.id] ?? null, events, now, rules));
+  const own = CONNECTIONS.filter((n) => !n.login_via).map((n) =>
+    connectionRow(n, statuses?.[n.id] ?? null, events, now, rules),
+  );
   // сеть с общим входом (Facebook — вход Meta): состояние входа — у той, через которую входят; своей задачи Тёме она не ставит
-  const rows = CONNECTIONS.map((n) => own.find((r) => r.id === n.id) ?? { ...own.find((r) => r.id === n.login_via), id: n.id, name: n.name, login: false, via: n.login_via, relogin_by: null, token: null, days_left: null, alert: null });
+  const rows = CONNECTIONS.map(
+    (n) =>
+      own.find((r) => r.id === n.id) ?? {
+        ...own.find((r) => r.id === n.login_via),
+        id: n.id,
+        name: n.name,
+        login: false,
+        via: n.login_via,
+        relogin_by: null,
+        token: null,
+        days_left: null,
+        alert: null,
+      },
+  );
   const counts = {};
   for (const r of rows) counts[r.state] = (counts[r.state] || 0) + 1;
-  return { worker_alive: !!statuses, rows, counts, known_deadline: rows.filter((r) => r.relogin_by || r.token?.never).length, connected: rows.filter((r) => r.connected).length };
+  return {
+    worker_alive: !!statuses,
+    rows,
+    counts,
+    known_deadline: rows.filter((r) => r.relogin_by || r.token?.never).length,
+    connected: rows.filter((r) => r.connected).length,
+  };
 }
 
 /** Текст и ожидание задачи Тёме по строке с alert: что случилось, где войти, как проверить. loginUrl — /login/<сеть> воркера social. */
 export function alertTask(row, loginUrl, pageUrl) {
-  const head = row.state === "soon" ? `${row.name}: войти заново до ${row.relogin_by.slice(0, 10)} (осталось ${row.days_left} дн.)`
-    : row.state === "expired" ? `${row.name}: срок входа прошёл ${row.relogin_by.slice(0, 10)} — фид сети не обновляется`
-    : row.state === "off" ? `${row.name}: сеть не подключена к воркеру фидов`
-    : `${row.name}: ${row.reason}; последняя удачная синхронизация — ${row.last_ok_at ?? "нет в журнале"}`;
-  const text = `${head}.\nЧТО: открыть ${loginUrl} и войти аккаунтом Тёмы (2 минуты).\nПРОВЕРКА: ${pageUrl} — строка ${row.name} зелёная.\n`
-    + `Если вход прошёл, а строка красная — ответь в этот тред: это код, разберёт разработчик.`;
+  const head =
+    row.state === "soon"
+      ? `${row.name}: войти заново до ${row.relogin_by.slice(0, 10)} (осталось ${row.days_left} дн.)`
+      : row.state === "expired"
+        ? `${row.name}: срок входа прошёл ${row.relogin_by.slice(0, 10)} — фид сети не обновляется`
+        : row.state === "off"
+          ? `${row.name}: сеть не подключена к воркеру фидов`
+          : `${row.name}: ${row.reason}; последняя удачная синхронизация — ${row.last_ok_at ?? "нет в журнале"}`;
+  const text =
+    `${head}.\nЧТО: открыть ${loginUrl} и войти аккаунтом Тёмы (2 минуты).\nПРОВЕРКА: ${pageUrl} — строка ${row.name} зелёная.\n` +
+    `Если вход прошёл, а строка красная — ответь в этот тред: это код, разберёт разработчик.`;
   return { text, expect: `Строка ${row.name} на странице «Подключения» зелёная` };
 }

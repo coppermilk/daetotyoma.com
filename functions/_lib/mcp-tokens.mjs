@@ -21,21 +21,28 @@ const TTL = 60_000;
 /** Токен из заголовка Authorization: «Bearer <токен>», терпимо к хвостовым пробелам и случайному второму «Bearer» (так бывает, когда
  *  в секрет окружения вписали значение вместе со словом). null — заголовка нет или он не Bearer (например Basic — пароль админки). */
 export function bearerOf(header) {
-  const m = String(header || "").trim().match(/^Bearer\s+(?:Bearer\s+)?(\S+)\s*$/i);
+  const m = String(header || "")
+    .trim()
+    .match(/^Bearer\s+(?:Bearer\s+)?(\S+)\s*$/i);
   return m ? m[1] : null;
 }
 /** Почему вход не удался — для текста 401. Чужому ничего лишнего: роли не называются. Облачная сессия агента подменяет Authorization
  *  секретом окружения, так что этот текст — единственное, по чему агент поймёт, что в окружении лежит не то (24.11.2026). */
 export const REFUSALS = {
-  not_bearer: "Нужен токен роли: заголовок Authorization: Bearer <токен>. Пришёл не Bearer (например Basic — это пароль админки, MCP его не принимает): секрет окружения для daetotyoma.com должен быть типа Bearer, значение — только токен, без слова Bearer и пробелов",
-  unknown_token: "Токен роли не найден: роль уволена или ей выдан новый токен («новый токен» в «Штате» гасит старый, копировать его нужно один раз). Проверьте значение секрета окружения; в «Штате» видно, когда роль входила по токену в последний раз",
-  oauth_unknown: "Токен OAuth не найден: подключение отключено в «Штате», роль уволена или сменился пароль админки — подключите приложение заново",
-  oauth_expired: "Токен OAuth просрочен (живёт час): приложение обновит его само по refresh_token, иначе — подключите заново",
+  not_bearer:
+    "Нужен токен роли: заголовок Authorization: Bearer <токен>. Пришёл не Bearer (например Basic — это пароль админки, MCP его не принимает): секрет окружения для daetotyoma.com должен быть типа Bearer, значение — только токен, без слова Bearer и пробелов",
+  unknown_token:
+    "Токен роли не найден: роль уволена или ей выдан новый токен («новый токен» в «Штате» гасит старый, копировать его нужно один раз). Проверьте значение секрета окружения; в «Штате» видно, когда роль входила по токену в последний раз",
+  oauth_unknown:
+    "Токен OAuth не найден: подключение отключено в «Штате», роль уволена или сменился пароль админки — подключите приложение заново",
+  oauth_expired:
+    "Токен OAuth просрочен (живёт час): приложение обновит его само по refresh_token, иначе — подключите заново",
 };
 export const refusalOf = (header, who = null) => {
   const token = bearerOf(header);
   if (!token) return REFUSALS.not_bearer;
-  if (isOAuthToken(token)) return who?.expired && who.reason === "expired" ? REFUSALS.oauth_expired : REFUSALS.oauth_unknown;
+  if (isOAuthToken(token))
+    return who?.expired && who.reason === "expired" ? REFUSALS.oauth_expired : REFUSALS.oauth_unknown;
   return REFUSALS.unknown_token;
 };
 
@@ -54,11 +61,16 @@ export async function resolveRole(env, callGo, header, { resource = null } = {})
   const hit = cache.get(key);
   if (hit && Date.now() < hit.until) return hit.who;
   if (isOAuthToken(token)) {
-    const r = await callGo("/api/oauth/whois", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, resource }) });
+    const r = await callGo("/api/oauth/whois", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, resource }),
+    });
     if (r?.status === 401 && r.data?.error) return { expired: true, right: null, reason: r.data.error };
     const who = r?.ok ? oauthWho(r.data) : null;
     // кэш — минута, но не дольше жизни токена: просроченный токен не пройдёт по кэшу
-    if (r?.ok || r?.status === 404) cache.set(key, { until: Math.min(Date.now() + TTL, r.data?.grant?.expires_at || Infinity), who });
+    if (r?.ok || r?.status === 404)
+      cache.set(key, { until: Math.min(Date.now() + TTL, r.data?.grant?.expires_at || Infinity), who });
     return who;
   }
   const role = await askRole(callGo, { token });
@@ -72,15 +84,44 @@ function oauthWho(data) {
   if (data?.owner) return { ...OWNER, right: "write", admin: true, oauth: via };
   const role = data?.role;
   if (!role) return null;
-  return { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), grants: grantList(role.grants), right: rightOf(role), oauth: via };
+  return {
+    id: role.id,
+    name: role.name,
+    kind: role.kind,
+    state: role.state,
+    pause_note: role.pause_note ?? null,
+    skills: skillNames(role.skills),
+    grants: grantList(role.grants),
+    right: rightOf(role),
+    oauth: via,
+  };
 }
 async function askRole(callGo, body) {
-  const r = await callGo("/api/team/whois", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await callGo("/api/team/whois", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   const role = r?.ok && r.data?.role ? r.data.role : null;
-  return role ? { id: role.id, name: role.name, kind: role.kind, state: role.state, pause_note: role.pause_note ?? null, skills: skillNames(role.skills), grants: grantList(role.grants) } : null;
+  return role
+    ? {
+        id: role.id,
+        name: role.name,
+        kind: role.kind,
+        state: role.state,
+        pause_note: role.pause_note ?? null,
+        skills: skillNames(role.skills),
+        grants: grantList(role.grants),
+      }
+    : null;
 }
 /** Разрешения роли из ответа whois (эпик №496): живые grants { action, scope, expires }; кэш роли держит их до минуты, а точка исполнения в go читает базу сама. */
-const grantList = (list) => (Array.isArray(list) ? list.filter((g) => g && typeof g.action === "string" && typeof g.scope === "string").map((g) => ({ action: g.action, scope: g.scope, expires_at: g.expires || null })) : []);
+const grantList = (list) =>
+  Array.isArray(list)
+    ? list
+        .filter((g) => g && typeof g.action === "string" && typeof g.scope === "string")
+        .map((g) => ({ action: g.action, scope: g.scope, expires_at: g.expires || null }))
+    : [];
 /** Скиллы роли из её карточки (команда team_skills): какие скиллы ролей из skills/ ей видны. Владельцу видны все и без списка. */
 const skillNames = (list) => (Array.isArray(list) ? list.filter((s) => typeof s === "string") : []);
 /** Сбросить кэш ролей (после найма, паузы, увольнения в этом же изоляте). */

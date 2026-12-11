@@ -1,0 +1,13 @@
+# Formatter scope: code only (.js, .mjs, .ts). `npm run format` passes the globs; this file lists what they must skip.
+# Generated modules — rewritten by their generators (scripts/*-gen.mjs, scripts/build-info.mjs, scripts/routine-assets.mjs)
+**/*.gen.mjs
+workers/*/src/build-info.mjs
+public/routine-setup.mjs
+# Reference implementations and fixtures are compared byte for byte
+scripts/reference/
+tests/fixtures/
+# Build output and fetched data
+dist/
+.astro/
+src/data/
+node_modules/

@@ -3,29 +3,33 @@
 // коммит (Cloudflare Pages собрал и выложил), потом один POST на api.indexnow.org. Код ответа — в лог job. Ключ не секрет: по
 // протоколу он лежит открытым файлом public/<ключ>.txt. Описание — docs/DEPLOY.md, «Поиск: Search Console и Вебмастер».
 // Запуск руками: node scripts/indexnow.mjs [--commit <sha>] [--dry-run]
-import { SITE_URL } from '../shared/site.mjs';
+import { SITE_URL } from "../shared/site.mjs";
 
-export const INDEXNOW_KEY = 'd1d577effe3419c010c877028dfd56ad';
-export const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
+export const INDEXNOW_KEY = "d1d577effe3419c010c877028dfd56ad";
+export const INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow";
 const LIMIT = 10000; // предел адресов в одном запросе по протоколу
 
 /** Адреса <loc> из XML карты сайта (и индекса карт, и самой карты). */
 export function sitemapLocs(xml) {
-  return [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  return [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 }
 
 /** Тело запроса IndexNow: только адреса своего хоста, без повторов. */
 export function indexNowBody(site, urls, key = INDEXNOW_KEY) {
   const base = new URL(site);
   const list = [...new Set(urls)].filter((u) => {
-    try { return new URL(u).host === base.host; } catch { return false; }
+    try {
+      return new URL(u).host === base.host;
+    } catch {
+      return false;
+    }
   });
   return { host: base.host, key, keyLocation: new URL(`/${key}.txt`, base).href, urlList: list.slice(0, LIMIT) };
 }
 
 /** Все страницы из карты сайта живого сайта: /sitemap.xml → <loc> (если там индекс карт — ещё и его части). */
 export async function liveUrls(site = SITE_URL, fetchFn = fetch) {
-  const xml = await (await fetchFn(new URL('/sitemap.xml', site))).text();
+  const xml = await (await fetchFn(new URL("/sitemap.xml", site))).text();
   if (!/<sitemapindex/.test(xml)) return sitemapLocs(xml);
   const pages = [];
   for (const map of sitemapLocs(xml)) pages.push(...sitemapLocs(await (await fetchFn(map)).text()));
@@ -33,11 +37,20 @@ export async function liveUrls(site = SITE_URL, fetchFn = fetch) {
 }
 
 /** Ждёт, пока /version.json покажет коммит (до timeoutMs); true — дождались. */
-export async function waitForCommit(sha, { site = SITE_URL, fetchFn = fetch, timeoutMs = 20 * 60_000, stepMs = 30_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export async function waitForCommit(
+  sha,
+  {
+    site = SITE_URL,
+    fetchFn = fetch,
+    timeoutMs = 20 * 60_000,
+    stepMs = 30_000,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {},
+) {
   const until = Date.now() + timeoutMs;
   for (;;) {
     try {
-      const v = await (await fetchFn(new URL('/version.json', site), { cache: 'no-store' })).json();
+      const v = await (await fetchFn(new URL("/version.json", site), { cache: "no-store" })).json();
       if (v?.commit === sha) return true;
       console.log(`version.json: ${String(v?.commit).slice(0, 7)}, жду ${sha.slice(0, 7)}`);
     } catch (e) {
@@ -50,8 +63,8 @@ export async function waitForCommit(sha, { site = SITE_URL, fetchFn = fetch, tim
 
 async function main() {
   const args = process.argv.slice(2);
-  const commit = args.includes('--commit') ? args[args.indexOf('--commit') + 1] : null;
-  const dry = args.includes('--dry-run');
+  const commit = args.includes("--commit") ? args[args.indexOf("--commit") + 1] : null;
+  const dry = args.includes("--dry-run");
   if (commit && !(await waitForCommit(commit))) {
     console.log(`IndexNow: деплой ${commit.slice(0, 7)} не появился на ${SITE_URL} за 20 мин — пинг не отправлен`);
     process.exit(1);
@@ -63,8 +76,15 @@ async function main() {
   }
   const body = indexNowBody(SITE_URL, await liveUrls());
   console.log(`IndexNow: ${body.urlList.length} адресов из карты сайта`);
-  if (dry) { console.log(JSON.stringify(body, null, 2)); return; }
-  const res = await fetch(INDEXNOW_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(body) });
+  if (dry) {
+    console.log(JSON.stringify(body, null, 2));
+    return;
+  }
+  const res = await fetch(INDEXNOW_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(body),
+  });
   console.log(`IndexNow: ответ ${res.status} ${res.statusText} ${(await res.text()).slice(0, 300)}`);
   // 200 — принято, 202 — принято, ключ ещё проверяется; остальное — ошибка job
   if (res.status !== 200 && res.status !== 202) process.exit(1);

@@ -34,53 +34,99 @@ const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map(
 
 export const EVENT_RULES = [
   {
-    id: "video-fresh", event: "video_fresh", implemented: true,
+    id: "video-fresh",
+    event: "video_fresh",
+    implemented: true,
     when: { require: ["network", "id", "title", "published_at"], oneOf: { network: VIDEO_NETWORKS } },
-    key: ["network", "id"], fresh: "published_at", maxAgeMin: 180,
-    wake: ["audience-head"], signal: "fresh_video", urgent: true, quiet: false, slaMin: 10,
+    key: ["network", "id"],
+    fresh: "published_at",
+    maxAgeMin: 180,
+    wake: ["audience-head"],
+    signal: "fresh_video",
+    urgent: true,
+    quiet: false,
+    slaMin: 10,
     info: "ролик «{title}» ({network}, вышел {published_at|time})",
     followup: {
-      afterMin: 10, unless: "tg_post_published", signal: "fresh_video_late", wake: ["audience-head", "strateg"], note_to: "site-lead",
-      note: "Поста в Telegram по свежему {info} нет через {late} мин после сигнала (срок реакции — {sla} мин). Роль {wake} разбужена повторно.\n"
-        + "Правило {rule} (docs/EVENTS.md). Нужно решение: почему пост не собран или не согласован (post_drafts, tg_posts), или сигнал не дошёл (журнал будильника).",
+      afterMin: 10,
+      unless: "tg_post_published",
+      signal: "fresh_video_late",
+      wake: ["audience-head", "strateg"],
+      note_to: "site-lead",
+      note:
+        "Поста в Telegram по свежему {info} нет через {late} мин после сигнала (срок реакции — {sla} мин). Роль {wake} разбужена повторно.\n" +
+        "Правило {rule} (docs/EVENTS.md). Нужно решение: почему пост не собран или не согласован (post_drafts, tg_posts), или сигнал не дошёл (журнал будильника).",
     },
-    capHour: 6, capDay: 60,
+    capHour: 6,
+    capDay: 60,
   },
   // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)
   {
-    id: "network-sync-error", event: "network_sync_error", implemented: false,
+    id: "network-sync-error",
+    event: "network_sync_error",
+    implemented: false,
     when: { require: ["network"], oneOf: { network: VIDEO_NETWORKS } },
-    key: ["network"], fresh: null, maxAgeMin: null,
-    wake: ["site-lead"], signal: "network_sync_error", urgent: false, quiet: true, slaMin: 60,
-    info: "сеть {network}", followup: null, capHour: 2, capDay: 6,
+    key: ["network"],
+    fresh: null,
+    maxAgeMin: null,
+    wake: ["site-lead"],
+    signal: "network_sync_error",
+    urgent: false,
+    quiet: true,
+    slaMin: 60,
+    info: "сеть {network}",
+    followup: null,
+    capHour: 2,
+    capDay: 6,
   },
   {
-    id: "urgent-task-overdue", event: "urgent_task_overdue", implemented: false,
+    id: "urgent-task-overdue",
+    event: "urgent_task_overdue",
+    implemented: false,
     when: { require: ["no"] },
-    key: ["no"], fresh: null, maxAgeMin: null,
-    wake: ["ceo"], signal: "urgent_task_overdue", urgent: false, quiet: true, slaMin: 60,
-    info: "задача №{no}", followup: null, capHour: 2, capDay: 6,
+    key: ["no"],
+    fresh: null,
+    maxAgeMin: null,
+    wake: ["ceo"],
+    signal: "urgent_task_overdue",
+    urgent: false,
+    quiet: true,
+    slaMin: 60,
+    info: "задача №{no}",
+    followup: null,
+    capHour: 2,
+    capDay: 6,
   },
 ];
 
 const NOTE_VARS = ["info", "late", "sla", "wake", "rule"];
 /** Шаблон — непустая строка, в которой каждый {имя} или {имя|time} — поле нагрузки или служебное имя. */
-const template = (t, fields = [], extra = [], max = 300) => typeof t === "string" && t.trim() !== "" && t.length <= max
-  && [...t.matchAll(/\{([a-z_]+)(\|time)?\}/g)].every((m) => fields.includes(m[1]) || (!m[2] && extra.includes(m[1])))
-  && !/\{(?![a-z_]+(\|time)?\})/.test(t);
+const template = (t, fields = [], extra = [], max = 300) =>
+  typeof t === "string" &&
+  t.trim() !== "" &&
+  t.length <= max &&
+  [...t.matchAll(/\{([a-z_]+)(\|time)?\}/g)].every((m) => fields.includes(m[1]) || (!m[2] && extra.includes(m[1]))) &&
+  !/\{(?![a-z_]+(\|time)?\})/.test(t);
 
-const ID = /^[a-z][a-z0-9-]{1,39}$/, FIELD = /^[a-z_]{1,30}$/;
+const ID = /^[a-z][a-z0-9-]{1,39}$/,
+  FIELD = /^[a-z_]{1,30}$/;
 
 /** Проверка схемы реестра → список ошибок словами (пустой — схема верна). */
 export function validateRules(rules = EVENT_RULES) {
-  const errs = [], ids = new Set(), events = new Set();
+  const errs = [],
+    ids = new Set(),
+    events = new Set();
   const bad = (r, why) => errs.push(`правило ${r?.id ?? "?"}: ${why}`);
   const fields = (v) => Array.isArray(v) && v.length > 0 && v.every((f) => FIELD.test(f));
-  const roleIds = (v) => Array.isArray(v) && v.length > 0 && v.length <= 5 && v.every((x) => /^[a-z][a-z0-9_-]{1,31}$/.test(x));
+  const roleIds = (v) =>
+    Array.isArray(v) && v.length > 0 && v.length <= 5 && v.every((x) => /^[a-z][a-z0-9_-]{1,31}$/.test(x));
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   if (!Array.isArray(rules) || !rules.length) return ["реестр пуст"];
   for (const r of rules) {
-    if (!ID.test(r?.id ?? "")) { bad(r, "id — латиница, цифры и дефис"); continue; }
+    if (!ID.test(r?.id ?? "")) {
+      bad(r, "id — латиница, цифры и дефис");
+      continue;
+    }
     if (ids.has(r.id)) bad(r, "id повторяется");
     ids.add(r.id);
     if (!/^[a-z][a-z_]{2,39}$/.test(r.event ?? "")) bad(r, "event — латиница и подчёркивание");
@@ -88,23 +134,31 @@ export function validateRules(rules = EVENT_RULES) {
     events.add(r.event);
     if (typeof r.implemented !== "boolean") bad(r, "implemented — true или false");
     if (!fields(r.when?.require)) bad(r, "when.require — непустой список полей");
-    for (const [f, list] of Object.entries(r.when?.oneOf ?? {})) if (!(r.when.require || []).includes(f) || !Array.isArray(list) || !list.length) bad(r, `when.oneOf.${f}: поле должно быть в require, значения — непустой список`);
-    if (!fields(r.key) || !r.key.every((f) => (r.when?.require || []).includes(f))) bad(r, "key — поля из when.require");
-    if (r.fresh !== null && !(FIELD.test(r.fresh ?? "") && (r.when?.require || []).includes(r.fresh))) bad(r, "fresh — поле из when.require или null");
-    if (r.maxAgeMin !== null && !(int(r.maxAgeMin, 1, 10_080) && r.fresh)) bad(r, "maxAgeMin — минуты (1–10080) и только вместе с fresh, или null");
+    for (const [f, list] of Object.entries(r.when?.oneOf ?? {}))
+      if (!(r.when.require || []).includes(f) || !Array.isArray(list) || !list.length)
+        bad(r, `when.oneOf.${f}: поле должно быть в require, значения — непустой список`);
+    if (!fields(r.key) || !r.key.every((f) => (r.when?.require || []).includes(f)))
+      bad(r, "key — поля из when.require");
+    if (r.fresh !== null && !(FIELD.test(r.fresh ?? "") && (r.when?.require || []).includes(r.fresh)))
+      bad(r, "fresh — поле из when.require или null");
+    if (r.maxAgeMin !== null && !(int(r.maxAgeMin, 1, 10_080) && r.fresh))
+      bad(r, "maxAgeMin — минуты (1–10080) и только вместе с fresh, или null");
     if (!roleIds(r.wake)) bad(r, "wake — от одного до пяти id ролей");
     if (!template(r.info, r.when?.require)) bad(r, "info — шаблон со строкой до 300 знаков, поля {…} из when.require");
     if (!SIGNALS.includes(r.signal)) bad(r, `signal — один из ${SIGNALS.join(", ")}`);
     if (typeof r.urgent !== "boolean" || typeof r.quiet !== "boolean") bad(r, "urgent и quiet — true или false");
     if (!int(r.slaMin, 1, 1440)) bad(r, "slaMin — минуты, 1–1440");
-    if (!int(r.capHour, 1, 60) || !int(r.capDay, 1, 500) || r.capHour > r.capDay) bad(r, "capHour (1–60) и capDay (1–500): в сутки не меньше, чем в час");
+    if (!int(r.capHour, 1, 60) || !int(r.capDay, 1, 500) || r.capHour > r.capDay)
+      bad(r, "capHour (1–60) и capDay (1–500): в сутки не меньше, чем в час");
     const f = r.followup;
     if (f !== null) {
       if (!f || !int(f.afterMin, 1, 1440)) bad(r, "followup.afterMin — минуты, 1–1440");
-      else if (f.afterMin > r.slaMin) bad(r, "followup.afterMin не больше slaMin: контроль должен успеть до конца срока реакции");
+      else if (f.afterMin > r.slaMin)
+        bad(r, "followup.afterMin не больше slaMin: контроль должен успеть до конца срока реакции");
       if (!DONE_CHECKS.includes(f?.unless)) bad(r, `followup.unless — одна из проверок ${DONE_CHECKS.join(", ")}`);
       if (!SIGNALS.includes(f?.signal)) bad(r, `followup.signal — один из ${SIGNALS.join(", ")}`);
-      if (!template(f?.note, r.when?.require, NOTE_VARS, 1000)) bad(r, `followup.note — шаблон до 1000 знаков, поля {…} из when.require или ${NOTE_VARS.join(", ")}`);
+      if (!template(f?.note, r.when?.require, NOTE_VARS, 1000))
+        bad(r, `followup.note — шаблон до 1000 знаков, поля {…} из when.require или ${NOTE_VARS.join(", ")}`);
       if (!roleIds(f?.wake)) bad(r, "followup.wake — от одного до пяти id ролей");
       if (!/^[a-z][a-z0-9_-]{1,31}$/.test(f?.note_to ?? "")) bad(r, "followup.note_to — id роли");
     }
@@ -125,13 +179,20 @@ export const keyOf = (rule, payload) => rule.key.map((f) => String(payload[f])).
 /** Проверка нагрузки по when: null — подходит, иначе причина словами. */
 export function whyNotMatch(rule, payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "нагрузка — объект";
-  for (const f of rule.when.require) if (typeof payload[f] !== "string" || !payload[f].trim() || payload[f].length > 2000) return `поле ${f}: нужна непустая строка до 2000 знаков`;
-  for (const [f, list] of Object.entries(rule.when.oneOf || {})) if (!list.includes(payload[f])) return `поле ${f}: допустимо ${list.join(", ")}`;
-  if (rule.fresh && !Number.isFinite(Date.parse(payload[rule.fresh]))) return `поле ${rule.fresh}: нужно время в формате ISO`;
+  for (const f of rule.when.require)
+    if (typeof payload[f] !== "string" || !payload[f].trim() || payload[f].length > 2000)
+      return `поле ${f}: нужна непустая строка до 2000 знаков`;
+  for (const [f, list] of Object.entries(rule.when.oneOf || {}))
+    if (!list.includes(payload[f])) return `поле ${f}: допустимо ${list.join(", ")}`;
+  if (rule.fresh && !Number.isFinite(Date.parse(payload[rule.fresh])))
+    return `поле ${rule.fresh}: нужно время в формате ISO`;
   return null;
 }
 
-const viennaTime = (iso) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(Date.parse(iso) || 0);
+const viennaTime = (iso) =>
+  new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(
+    Date.parse(iso) || 0,
+  );
 
 /** Подставить в шаблон поля нагрузки (vars — значения служебных имён) и время; значения приходят уже очищенными (clean). */
 export function render(tpl, payload, clean, vars = {}) {

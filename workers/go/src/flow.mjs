@@ -8,10 +8,14 @@ import { runCall, shouldRetry } from "./tasks.mjs";
 export class McpTaskFlow extends WorkflowEntrypoint {
   async run(event, step) {
     const call = event.payload.call;
-    return step.do("вызов воркера", { retries: { limit: call.retries || 0, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" }, async () => {
-      const r = await runCall(this.env, call, { goFetch: (request) => worker.fetch(request, this.env, this.ctx) });
-      if (shouldRetry(call, r)) throw new Error(r.error || `HTTP ${r.status}`);
-      return r;
-    });
+    return step.do(
+      "вызов воркера",
+      { retries: { limit: call.retries || 0, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" },
+      async () => {
+        const r = await runCall(this.env, call, { goFetch: (request) => worker.fetch(request, this.env, this.ctx) });
+        if (shouldRetry(call, r)) throw new Error(r.error || `HTTP ${r.status}`);
+        return r;
+      },
+    );
   }
 }

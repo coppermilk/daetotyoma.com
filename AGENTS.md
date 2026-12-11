@@ -65,8 +65,8 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   снимок `data/truth.json` с пометкой `stale` и пишет об этом в лог, а не подставляет ручные числа.
 - `workers/*/src/build-info.mjs` пишет `scripts/build-info.mjs` перед деплоем (коммит для `/version.json`); вне CI там null — не
   править руками и не коммитить заполненным.
-- Сборка перезаписывает кэш `data/youtube.json` и снимок истины `data/truth.json`: перед коммитом `git checkout -- data/youtube.json`,
-  если смысловых изменений нет; `data/truth.json` коммитить — это последняя известная истина для сборки без фидов.
+- Сборка отслеживаемые файлы не меняет. Снимки `data/truth.json` (последняя известная истина для сборки без фидов), `data/youtube.json`
+  и `data/instagram-views.json` переписывает только `npm run snapshot`; его результат коммитить.
 - MCP — на официальном SDK (`@modelcontextprotocol/server`, `docs/MCP.md`, «Транспорт»): версия в `package.json` точная, без `^`; обновление —
   смена номера, `npm install`, `npm test` и проверка официальными клиентами. Протокол руками не писать — только вход, права и реестр.
 - Стрелка «наружу» — `Arrow.astro` на сайте и `ARROW` в `functions/_lib/html.mjs` в админке, не символ ↗ (телефоны рисуют его эмодзи).
@@ -109,9 +109,10 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 ## Команды
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице обычно нужен `NODE_USE_ENV_PROXY=1` — это подсказка, а не жёсткое правило) ·
-`npm run check` · `npm test` · `npm run admin:assets` (версия и контраст общего файла стилей админки; идёт и в prebuild) · `npm run admin:preview` (админка локально на демо-данных, без пароля и Cloudflare) · `npm run admin:shots -- --axe` (снимки всех экранов админки на 1440 и 390 px и аудит axe; `docs/ADMIN.md`, «Локально») · `npm run subs` (субтитры с NAS, только на компьютере Тёмы; `-- --check`, `-- --relink`) · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
+`npm run check` · `npm test` · `npm run format` (Prettier: перед коммитом; CI проверяет `format:check`) · `npm run snapshot` (сборка, которая обновляет снимки в `data/`) · `npm run admin:assets` (версия и контраст общего файла стилей админки; идёт и в prebuild) · `npm run admin:preview` (админка локально на демо-данных, без пароля и Cloudflare) · `npm run admin:shots -- --axe` (снимки всех экранов админки на 1440 и 390 px и аудит axe; `docs/ADMIN.md`, «Локально») · `npm run subs` (субтитры с NAS, только на компьютере Тёмы; `-- --check`, `-- --relink`) · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
 `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL` на локальные воркеры — только для локальной админки; токены MCP — роли из «Команды»); воркеры —
-`npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`).
+`npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`). Каждый PR проходит `ci` (`.github/workflows/ci.yml`: тесты, `astro check`,
+сборка без сети `BUILD_OFFLINE=1`, бандлы воркеров и функций) — без зелёного `ci` слияния нет.
 
 ## Документация
 
@@ -123,3 +124,6 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 - `docs/SECRETS.md` — единый список секретов, переменных и привязок (по трём частям и сборке) и то, что убрано и в Cloudflare быть не должно.
 - `docs/BOARD.md` — доска команды: заметки, задачи, статусы; `docs/TEAM.md` — регламент команды (его читает каждая роль).
 - `docs/DECISIONS.md` — журнал решений Тёмы; `docs/TODO.md` — что осталось заполнить (генерируется).
+- `docs/EVENTS.md` — события → роли: реестр правил `shared/event-rules.mjs`, движок и журнал; `docs/LIVE-TEXT.md` — живой текст голосом Тёмы;
+  `docs/TG-EMOJI.md` — премиум-эмодзи канала.
+- `docs/ARCHITECTURE.md` — разбор архитектуры, план реорганизации по фазам и замеры.

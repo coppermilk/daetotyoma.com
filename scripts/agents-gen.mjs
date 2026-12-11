@@ -11,7 +11,12 @@ const SOURCE = fileURLToPath(new URL(".github/agents.json", root));
 export const TARGET = fileURLToPath(new URL("shared/agents.gen.mjs", root));
 
 export function extract(registry) {
-  return (registry.agents || []).map((a) => ({ id: a.id, role: a.role || a.id, model: a.model, models: Array.isArray(a.models) ? a.models : [] }));
+  return (registry.agents || []).map((a) => ({
+    id: a.id,
+    role: a.role || a.id,
+    model: a.model,
+    models: Array.isArray(a.models) ? a.models : [],
+  }));
 }
 
 export function render(registry) {
@@ -24,5 +29,8 @@ export default ${JSON.stringify(extract(registry), null, 2)};
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const next = render(JSON.parse(fs.readFileSync(SOURCE, "utf8")));
   const prev = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, "utf8") : "";
-  if (next !== prev) { fs.writeFileSync(TARGET, next); console.log("[agents] shared/agents.gen.mjs обновлён из .github/agents.json"); }
+  if (next !== prev) {
+    fs.writeFileSync(TARGET, next);
+    console.log("[agents] shared/agents.gen.mjs обновлён из .github/agents.json");
+  }
 }

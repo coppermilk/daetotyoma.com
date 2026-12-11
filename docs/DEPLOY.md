@@ -77,6 +77,27 @@
 записи воркеров (создают деплои); `*` → A `192.0.2.1`; почта — MX `route1/2/3.mx.cloudflare.net`, TXT SPF, DKIM/DMARC (Email Routing:
 `hello@`, `casting@`, `pr@` → личная почта Тёмы). Другие записи (хостинги, тестовые имена) — мусор.
 
+## CI: ворота качества
+
+`.github/workflows/ci.yml` идёт на каждом PR и на `main`. Четыре задания и итоговое `ci` — его требует защита ветки `main`
+(Settings → Branches → `main` → Require status checks → `ci`); без зелёного `ci` PR не сливается. Секретов заданиям не нужно.
+
+| Задание | Что проверяет |
+| --- | --- |
+| `test` | `npm test` |
+| `types` | `npm run check` (`astro check`) и `npm run format:check` (код отформатирован Prettier) |
+| `build` | `npm run build` с `BUILD_OFFLINE=1`: сборка без сети на снимке `data/truth.json`, затем `truth-check` и `charset-check`; после сборки `git diff --exit-code` — сборка не меняет отслеживаемые файлы |
+| `bundle` | оба воркера (`wrangler deploy --dry-run`) и функции Pages (`wrangler pages functions build`) собираются; версия wrangler закреплена в workflow, ничего не деплоится |
+
+Зелёные галочки сборок Cloudflare у PR — это не тесты: они говорят только, что предпросмотр собрался. Локально то же самое:
+`npm test && npm run check && npm run format:check && BUILD_OFFLINE=1 npm run build`.
+
+**Формат кода** — Prettier одной настройкой (`.prettierrc.json`, версия закреплена в `package.json`): перед коммитом `npm run format`.
+Форматируется только код (`.js`, `.mjs`, `.ts`); `.astro`, стили, markdown и данные — нет (тексты страниц не должны меняться ни на
+байт). Генерируемые файлы и фикстуры — в `.prettierignore`. Коммиты первого переформатирования записаны в `.git-blame-ignore-revs`:
+GitHub пропускает их в blame сам, локально — `git config blame.ignoreRevsFile .git-blame-ignore-revs`. Снимки в `data/` обновляет `npm run snapshot` (сборка с живыми лентами
+и `SNAPSHOT_WRITE=1`); обычная сборка их не трогает.
+
 ## Обновления зависимостей
 
 Dependabot (`.github/dependabot.yml`): по понедельникам в 06:00 по Вене — PR с обновлениями npm в корне, `workers/go` и `workers/social`.
@@ -100,11 +121,11 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 | `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
-| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на «Команду» (`/admin/dashboard/`) |
-| `https://daetotyoma.com/admin/overview/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на первый экран, «Контент-план» (`/admin/content/plan/`) |
+| `https://daetotyoma.com/admin/analytics/growth/` | подписчики и приросты по сетям |
 | `https://daetotyoma.com/dashboard` | 404: публичной доски нет |
-| `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Штат» (граф ролей), архив |
-| `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
+| `https://daetotyoma.com/admin/team/board/` | «Команда» → «Доска»: без пароля 401, с паролем — доска-канбан; «Штат» (граф ролей) — `/admin/team/staff/` |
+| `https://daetotyoma.com/admin/settings/connections/` | «Подключения»: у TikTok, YouTube, Instagram «ок»; цепочки «откуда берётся» — `/admin/settings/connections/sources/`: у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
 | `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Состояние» в админке сверяет их с отчётами NAS и Windows |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
