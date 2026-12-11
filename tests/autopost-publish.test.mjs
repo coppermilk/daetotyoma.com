@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publishDue, fileResponse, mp4Duration, captionFor, youtubeTitle, settle, PUBLISHERS, MAX_TRIES, LOCK_KEY, YT_UPLOAD_SCOPE } from '../workers/social/src/publish.mjs';
-import { handleAutopost, parseSettings, withDefaults, readQueue, readSettings, patchItem, AUTOPOST_KEY, SETTINGS_KEY } from '../workers/social/src/autopost.mjs';
+import { queueView as workerQueueView, handleAutopost, parseSettings, withDefaults, readQueue, readSettings, patchItem, AUTOPOST_KEY, SETTINGS_KEY } from '../workers/social/src/autopost.mjs';
 import { planSlots, DEFAULT_SCHEDULE } from '../shared/slots.mjs';
 import { NETWORK, PUBLISH_IDS } from '../shared/networks.mjs';
 import { queueView, publications } from '../functions/_lib/publish.mjs';
@@ -465,4 +465,26 @@ test('Instagram: контейнер уже «опубликован» (отве�
   assert.equal(ctx.queue()[0].posts.instagram.status, 'published');
   assert.equal(calls.length, 1, 'только опрос статуса: ни нового контейнера, ни media_publish');
   assert.equal(out.published.length, 1);
+});
+
+test('включение publish: запись, созданная до включения, не публикуется и подписана в очереди; новая после — уходит; повторное включение двигает момент', async () => {
+  const base = { folder: '', days: [1, 4], from: '17:00', to: '19:00', networks: ['youtube'] };
+  const T1 = Date.parse('2026-12-11T10:00:00Z'), T2 = T1 + 3600e3;
+  const on = parseSettings({ ...base, publish: true }, withDefaults(), T1).value;
+  assert.equal(on.publish_since, new Date(T1).toISOString());
+  assert.equal(parseSettings({ ...base }, on, T2).value.publish_since, on.publish_since, 'уже включена — момент прежний');
+  const off = parseSettings({ ...base, publish: false }, on, T2).value;
+  assert.equal(off.publish_since, null);
+  assert.equal(parseSettings({ ...base, publish: true }, off, T2).value.publish_since, new Date(T2).toISOString(), 'повторное включение — заново');
+  const old = ready('old', ['youtube'], { created_at: '2026-12-10T08:00:00.000Z' });
+  const fresh = ready('new', ['youtube'], { created_at: '2026-12-11T10:30:00.000Z' });
+  const ctx = fakeEnv({ settings: { publish: true, publish_since: on.publish_since }, items: [old, fresh] });
+  const { out, calls } = await run(ctx, [[(u) => u.includes('youtube'), () => Response.json({ error: 'stop' }, { status: 500 })]]);
+  assert.ok(calls.every(([u]) => !u.includes('old')));
+  assert.equal(ctx.queue().find((x) => x.id === 'old').status, 'ready', 'старая остаётся ready, в сеть не ушла');
+  assert.notEqual(ctx.queue().find((x) => x.id === 'new').status, 'ready', 'новая взята в работу');
+  const view = workerQueueView(ctx.env, await readQueue(ctx.env), { settings: await readSettings(ctx.env) });
+  assert.match(view.items.find((x) => x.id === 'old').hold, /до включения/);
+  assert.equal(view.items.find((x) => x.id === 'new').hold, undefined);
+  assert.equal(out.idle, undefined);
 });

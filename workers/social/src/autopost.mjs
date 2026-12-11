@@ -15,7 +15,7 @@
 // (POST /autopost/settings): пока она выключена, очередь копит ролики, а в сети ничего не уходит.
 import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, SLOT_TZ, parseSchedule, planSlots } from "../../../shared/slots.mjs";
-import { PUBLISHERS } from "./publish.mjs";
+import { PUBLISHERS, heldBeforePublish, HELD_NOTE } from "./publish.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
@@ -80,7 +80,7 @@ export function withDefaults(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   const schedule = parseSchedule(s);
   const networks = AUTOPOST_NETWORKS.filter((n) => (Array.isArray(s.networks) ? s.networks : DEFAULT_AUTO_NETWORKS).includes(n));
-  return { folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null, since: s.since || null, ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE), networks, publish: s.publish === true, updated_at: s.updated_at || null };
+  return { folder_id: DRIVE_ID.test(s.folder_id || "") ? s.folder_id : null, since: s.since || null, ...(schedule.ok ? schedule.value : DEFAULT_SCHEDULE), networks, publish: s.publish === true, publish_since: s.publish === true && s.publish_since ? s.publish_since : null, updated_at: s.updated_at || null };
 }
 
 /** Папка из формы: адрес drive.google.com/drive/folders/<id> или сам id; пусто — опрос выключен. { ok, id } или { ok: false, error }. */
@@ -94,7 +94,8 @@ export function parseFolder(text) {
 /**
  * Проверка входа autopost_settings поверх прежних настроек: { ok, value } или { ok: false, error }. Новая папка — новая точка
  * отсчёта since: в очередь идут только файлы, появившиеся после неё, а не вся видеобиблиотека. publish — включить публикацию
- * в сети (true или false); не передано — остаётся как было.
+ * в сети (true или false); не передано — остаётся как было. publish_since — момент включения публикации (переход false → true,
+ * повторное включение ставит его заново): записи, созданные раньше, не публикуются (heldBeforePublish).
  */
 export function parseSettings(input = {}, prev = withDefaults(), now = Date.now()) {
   const folder = parseFolder(input.folder);
@@ -107,7 +108,8 @@ export function parseSettings(input = {}, prev = withDefaults(), now = Date.now(
   if (bad.length) return { ok: false, error: `Неизвестные сети: ${bad.join(", ")}; можно: ${AUTOPOST_NETWORKS.join(", ")}` };
   if (!asked.length) return { ok: false, error: "Выберите хотя бы одну сеть" };
   const at = new Date(now).toISOString();
-  return { ok: true, value: { folder_id: folder.id, since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null, ...schedule.value, networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)), publish: input.publish == null ? prev.publish : input.publish === true, updated_at: at } };
+  const publish = input.publish == null ? prev.publish : input.publish === true;
+  return { ok: true, value: { folder_id: folder.id, since: folder.id && folder.id === prev.folder_id && prev.since ? prev.since : folder.id ? at : null, ...schedule.value, networks: AUTOPOST_NETWORKS.filter((n) => asked.includes(n)), publish, publish_since: publish ? (prev.publish ? prev.publish_since : at) : null, updated_at: at } };
 }
 
 /** Новые файлы папки для очереди: которых нет ни в очереди, ни в памяти опроса; самые новые первыми, не больше limit. */
@@ -176,7 +178,7 @@ export function pickerConfig(env) {
 export function queueView(env, items, { settings = withDefaults(), state = {}, scope = null, access = {} } = {}) {
   const drive = { folder_id: settings.folder_id, since: settings.since, networks: settings.networks, access: scope == null ? null : scope.includes(DRIVE_SCOPE), login: "/login/youtube?drive=1", last: state.last || null };
   const publish = { enabled: settings.publish, networks: Object.keys(PUBLISHERS), access: Object.fromEntries(Object.keys(PUBLISHERS).map((n) => [n, access[n] ?? null])) };
-  return { generated_at: new Date().toISOString(), stage: 2, publishing: settings.publish, publish, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ }, drive, ...summary(items), items: sortQueue(items).map(({ file_token, ...shown }) => shown) }; // ключ файла — только воркеру
+  return { generated_at: new Date().toISOString(), stage: 2, publishing: settings.publish, publish, storage: !!env.AUTOPOST, networks: AUTOPOST_NETWORKS, picker: pickerConfig(env), schedule: { days: settings.days, from: settings.from, to: settings.to, tz: SLOT_TZ }, drive, ...summary(items), items: sortQueue(items).map(({ file_token, ...shown }) => (heldBeforePublish(shown, settings) ? { ...shown, hold: HELD_NOTE } : shown)) }; // ключ файла — только воркеру
 }
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
