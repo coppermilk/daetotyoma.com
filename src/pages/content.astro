@@ -17,12 +17,14 @@ import { seriesEpisodes, recapVideos } from '../lib/landing';
 import { pinEmbedUrl } from '../lib/feeds';
 import { videoNode, itemListNode, thumbOf } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
-import { phrases } from '../i18n';
+import { phrases, localeOf } from '../i18n';
 
 // Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
 // сначала короткие — 9:16 по два в ряд (до 367px), потом длинные видео (YouTube, одно в ряд, 560px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
 // подзаголовков (как Long-form videos / Short-form videos у Микаэлы). Только оригинальные плееры (решение Тёмы).
-const t = phrases('content');
+// Язык — из адреса страницы; кнопки ведут на страницы сайта на этом языке сами (Button)
+const locale = localeOf(Astro.currentLocale);
+const t = phrases('content', locale);
 // {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const LONG = 3;
 
@@ -64,7 +66,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
 // без плеера в разметку не идут. Обложка — YouTube или своя копия на сайте (thumbOf; у TikTok ссылки на обложки временные, их в разметку не кладём); без обложки ролик в разметку не попадает.
 const site = Astro.site ?? new URL(SITE_URL);
 const videoLd = ranked.items.length
-  ? [itemListNode(t.schema.listName, ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) })).filter((n) => n !== null))]
+  ? [itemListNode(t.schema.listName, ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) }, locale)).filter((n) => n !== null))]
   : [];
 ---
 <BaseLayout

@@ -1,12 +1,13 @@
 ---
 import Landing from '../../components/Landing.astro';
 import { faqFor, recapVideos } from '../../lib/landing';
-import { phrases } from '../../i18n';
+import { phrases, localeOf } from '../../i18n';
 
 // Посадочная «Пересказ фильма к премьере»: ролики — «Пересказы фильмов» из data/videos.json (id и адреса, без цифр).
 const videos = recapVideos().map((v) => ({ src: `${v.embed}?rel=0`, title: v.title }));
-const faq = await faqFor('recaps');
-const t = phrases('collabsRecaps');
+const locale = localeOf(Astro.currentLocale);
+const faq = await faqFor('recaps', locale);
+const t = phrases('collabsRecaps', locale);
 // {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 ---
 <Landing

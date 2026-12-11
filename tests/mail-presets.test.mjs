@@ -45,11 +45,14 @@ test("mail.collab.en: английская тема и бриф без кири�
 
 test("«In English» на «Коллаборациях» ведёт на английское письмо", () => {
   const page = readFileSync(new URL("../src/pages/collabs.astro", import.meta.url), "utf8");
+  // the block is written in English on the page of any language: its phrases are t.english.*, its letter is the English one
+  assert.match(page, /const ENGLISH = 'en';/);
   const block = page.slice(
-    page.indexOf('title="In English"'),
-    page.indexOf("</section>", page.indexOf('title="In English"')),
+    page.indexOf("title={t.english.title}"),
+    page.indexOf("</section>", page.indexOf("title={t.english.title}")),
   );
-  assert.match(block, /href=\{emailEn\}/);
+  assert.match(block, /href=\{emailIn\(ENGLISH\)\}/);
+  assert.doesNotMatch(block, /\blocale\b/, "числа, перечисление и письмо блока — английские, а не на языке страницы");
   const data = readFileSync(new URL("../src/lib/data.ts", import.meta.url), "utf8");
   assert.match(
     data,
