@@ -1,4 +1,5 @@
 ---
+import { phrases } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
@@ -11,21 +12,23 @@ import { BRIEF_HREF } from '../lib/data';
 // `start` — секунда, с которой ролик начинает играть (№482 п.2: с седьмой; клип короче семи секунд — с нуля, поле не ставят; длины
 // файлов 87 · 62 · 22 · 70 с). Строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
 const START = 7;
+// {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
+const t = phrases('events');
 const clips: { file: string; title: string; line?: string; start?: number }[] = [
-  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', start: START },
-  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', start: START },
-  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', start: START },
-  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', start: START },
+  { file: 'events-inosuke', title: t.clips.inosuke.title, start: START },
+  { file: 'events-premiere', title: t.clips.premiere.title, start: START },
+  { file: 'events-rieu-12s', title: t.clips.rieu.title, start: START },
+  { file: 'events-new-year', title: t.clips.newYear.title, start: START },
 ];
 ---
 <BaseLayout
-  title="Ивенты"
-  fullTitle="Актёр и косплеер на ивент в Вене — Тёма (da_eto_tyoma)"
-  description="Актёр и косплеер на ивент в Вене: Иноскэ на Vienna Comic Con, премьера фильма, концерт Андре Рьё и новогоднее поздравление — приду в образе, сниму и покажу своей аудитории."
+  title={t.title}
+  fullTitle={t.fullTitle}
+  description={t.description}
 >
-  <PageIntro title="Ивенты" />
+  <PageIntro title={t.intro.title} />
 
-  <section class="clips" aria-label="Ролики с ивентов">
+  <section class="clips" aria-label={t.clips.label}>
     {clips.map((c, i) => (
       <figure class:list={['clip', { lead: i === 0 }]}>
         <VideoFile src={`/video/${c.file}.mp4`} poster={`/video/${c.file}.jpg`} title={c.title} ratio="16/9" start={c.start} />
@@ -37,9 +40,7 @@ const clips: { file: string; title: string; line?: string; start?: number }[] = 
     ))}
   </section>
 
-  <Cta title="Позовите меня на ивент!" href={BRIEF_HREF} label="Пригласить на ивент" mail>
-    Показы, фестивали, встречи со зрителями — приду в образе, сниму и покажу своей аудитории.
-  </Cta>
+  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} mail>{`\n    ${t.cta.text}\n  `}</Cta>
 </BaseLayout>
 
 <style>

@@ -7,16 +7,19 @@ import {
   email,
   audience,
   playlistSizes,
+  SERIES_PLAYLIST,
   BIO,
   cases,
   agent,
   manager,
 } from "../lib/data";
 import { computeTruth, listNetworks } from "../lib/truth";
-import { formatDate, fmtStat, fmtPercent, pluralRu } from "../lib/format";
+import { formatDate, fmtStat, fmtPercent } from "../lib/format";
+import { counted } from "../../shared/i18n.mjs";
 import { LANDINGS, BRIEF_API } from "../lib/mediakit";
 import { offerLines } from "../lib/offer";
 import { SITE_URL, LINKS_URL } from "../../shared/site.mjs";
+import { phrases, fill } from "../i18n";
 
 /**
  * /llms.txt — карта сайта для ИИ-ассистентов (ассистент бренда, студии или кастинга, который читает визитку вместо человека):
@@ -26,79 +29,125 @@ import { SITE_URL, LINKS_URL } from "../../shared/site.mjs";
  */
 export const GET: APIRoute = async ({ site }) => {
   const base = (site ?? new URL(SITE_URL)).href.replace(/\/$/, "");
-  const t = await computeTruth();
+  const t = phrases("llms");
+  const s = t.summary;
+  const truth = await computeTruth();
   const v = audience.viewers_7_days;
   const snapshotDate = audience.source.match(/\d{2}\.\d{2}\.\d{4}/)?.[0] ?? "";
   const nets = [
     ["TikTok", links.tiktok],
     ["YouTube", links.youtube?.url],
-    ["Instagram", t.profiles.instagram],
+    ["Instagram", truth.profiles.instagram],
     ["Telegram", links.telegram],
   ].filter(([, u]) => u);
-  const numbers = t.followers.total
-    ? `- Просмотров роликов за последние 365 дней: ${fmtStat(t.views.year)} (${listNetworks(t)}), за всё время: ${fmtStat(t.views.all_time)}; подписчиков: ${fmtStat(t.followers.total)} (${Object.entries(
-        t.followers.by,
+  // The layout of the file — headings, list markers, line breaks — is code; the words are phrases (src/i18n/ru/llms.json).
+  const at = (path: string) => `${base}${path}`;
+  const item = (line: string) => `- ${line}`;
+  const page = (phrase: string, path: string) => item(fill(phrase, { url: at(path) }));
+  const numbers = truth.followers.total
+    ? item(
+        fill(s.numbers, {
+          year: fmtStat(truth.views.year),
+          networks: listNetworks(truth),
+          allTime: fmtStat(truth.views.all_time),
+          followers: fmtStat(truth.followers.total),
+          byNetwork: Object.entries(truth.followers.by)
+            .map(([net, n]) => `${truth.sources.find((x) => x.net === net)?.name ?? net} ${fmtStat(n)}`)
+            .join(", "),
+          date: truth.as_of ? formatDate(truth.as_of) : s.buildDate,
+          truth: at("/truth.json"),
+        }),
       )
-        .map(([net, n]) => `${t.sources.find((x) => x.net === net)?.name ?? net} ${fmtStat(n)}`)
-        .join(
-          ", ",
-        )}) — по данным соцсетей на ${t.as_of ? formatDate(t.as_of) : "дату сборки"}; точные числа и формулы — ${base}/truth.json.`
     : "";
   const perVideo =
-    t.followers.total && t.derived.views_per_video != null
-      ? `- В среднем ${fmtStat(t.derived.views_per_video)} просмотров на ролик (${pluralRu(t.engagement_year.videos, ["ролик", "ролика", "роликов"])} за 365 дней); вовлечённость ${fmtPercent(t.derived.engagement_rate)} — лайки, репосты и комментарии к просмотрам тех же роликов.`
+    truth.followers.total && truth.derived.views_per_video != null
+      ? item(
+          fill(s.perVideo, {
+            views: fmtStat(truth.derived.views_per_video),
+            videos: counted(truth.engagement_year.videos, s.videos),
+            rate: fmtPercent(truth.derived.engagement_rate),
+          }),
+        )
       : "";
   const real = (a?: string) => !!a && !a.trim().startsWith("[");
   const offer = offerLines("ru");
-  const text = `# ${SITE_NAME} (${HANDLE})
-
-> ${BIO} Сайт — визитка для брендов, студий и кастингов:
-> лучшие ролики, кадры со съёмок, ивенты, актёрство и контакты. Язык сайта — русский.
-
-## Коротко о главном
-
-${numbers}
-${perVideo}
-- Аудитория: ${v.age_18_34} зрителей в возрасте 18–34 лет, ${v.female} — девушки; география за неделю: ${Object.entries(
-    v.countries,
-  )
-    .map(([c, p]) => `${c} ${p}`)
-    .join(", ")} (TikTok Studio${snapshotDate ? `, ${snapshotDate}` : ""}).
-- Кино: главная роль в фильме «${film.title}» (Австрия, ${film.year}, режиссёр ${film.director}); ${film.letterboxd}
-- Кейсы: ${cases.map((c) => c.fact).join("; ")}.
-- Для брендов: реклама у блогера из Вены — интеграции в роликах (скетч, пересказ к премьере, серия, ивент); подробно — ${base}/collabs/.
-- Форматы для брендов: пересказ фильма или сериала к премьере, все роли — его; фандомный скетч с интеграцией (продукт попадает в Хогвартс, к Воланду или к Миранде Пристли и становится частью шутки, а не рекламной паузой); серия «Если бы я учился в Хогвартсе» — уже ${playlistSizes["Если бы я учился в Хогвартсе"]} выпусков, бренд может жить в нескольких эпизодах подряд; книги, косплей, настолки и мерч — зрители находят его по запросам «гарри поттер» и «снейп».
-- Контакт для сотрудничества: ${email.filled ? `${email.display}; кнопка «Написать мне» на ${base}/collabs/ ведёт к форме брифа ${base}/contact/#brief; там же краткая справка In English; медиакит по-английски (печатается в PDF) — ${base}/media-kit/, данные для агентств и ИИ в JSON — ${base}/media-kit.json` : `см. ${base}/collabs/`}
-- Для кастингов: ${real(agent.email) ? `актёрский агент ${agent.name}, ${agent.email}` : `см. ${base}/acting/`}; для предложений от компаний и прессы: ${real(manager.email) ? `менеджер ${manager.name}, ${manager.email}` : `см. ${base}/contact/`}
-- Бриф без почты: форма ${base}/contact/#brief; агент, который не умеет писать письма, отправляет JSON на POST ${BRIEF_API} (обязательные поля contact и message; необязательные name, company, kind — sketch, recap, event, casting, pr, other — budget, timing, source, lang); бриф сразу попадает к Тёме. В source указывайте, откуда узнали о нём.
-${offer.length ? `- Условия: ${offer.join("; ")}\n` : ""}- Языки: русский (${base}/), английский (${base}/en/), немецкий (${base}/de/); ролики — на русском.
-- Профили: ${nets.map(([n, u]) => `${n} — ${u}`).join("; ")}
-
-## Страницы
-
-- ${base}/ — главная: цифры аудитории, лучшие скетчи, с чего начать
-- ${base}/content/ — контент: самые популярные длинные видео и короткие ролики с настоящими плеерами
-- ${base}/collabs/ — коллаборации: аудитория, форматы, кейсы, как написать
-${LANDINGS.filter((l) => l.id !== "events")
-  .map((l) => `- ${base}${l.path} — ${l.title}: ${l.about}`)
-  .join("\n")}
-- ${base}/acting/ — актёрство: шоурил, фильм, контакты представителей
-- ${base}/backstage/ — за кадром: как снимаются скетчи
-- ${base}/premieres/ — премьеры и пересказы
-- ${base}/events/ — ивенты (актёр и косплеер в Вене): показы, фестивали, встречи
-- ${base}/contact/ — контакты: письмо для сотрудничества
-- ${base}/en/ — по-английски: кто такой Тёма, цифры, форматы, кейс, как написать; ${base}/de/ — то же по-немецки
-- ${LINKS_URL} — ссылки из профиля TikTok (одна страница)
-- ${base}/privacy/ — конфиденциальность, ${base}/terms/ — условия
-
-## Для машин
-
-- ${base}/truth.json — единый источник истины: подписчики и просмотры по сетям и всего, за 365 дней, демография с датой, источники с датами, формулы словами; те же числа на всех страницах
-- ${base}/media-kit/ — медиакит по-английски на один экран (печатается в PDF): цифры, форматы, кейс, почта
-- ${base}/media-kit.json — данные для агентств и ИИ в JSON: аудитория по сетям, просмотры за год, демография, форматы, фильм, контакты, страницы
-- Разметка schema.org: на каждой странице Person (имя из титров, языки, темы, контакты, профили и подписчики по сетям) и WebSite; Service и FAQPage на ${base}/collabs/, VideoObject у серии и на ${base}/content/, Movie на странице актёрства
-- ${base}/developers/ — документация для разработчиков и ИИ-агентов: короткие ссылки, API, MCP-сервер для маркетологов Тёмы (по токену)
-- ${base}/sitemap.xml — карта сайта
-`;
+  const lines = [
+    `# ${SITE_NAME} (${HANDLE})`,
+    "",
+    ...t.intro.map((line) => `> ${fill(line, { bio: BIO })}`),
+    "",
+    `## ${s.title}`,
+    "",
+    numbers,
+    perVideo,
+    item(
+      fill(s.audience, {
+        age: v.age_18_34,
+        female: v.female,
+        countries: Object.entries(v.countries)
+          .map(([c, p]) => `${c} ${p}`)
+          .join(", "),
+        source: `TikTok Studio${snapshotDate ? `, ${snapshotDate}` : ""}`,
+      }),
+    ),
+    item(fill(s.film, { title: film.title, year: film.year, director: film.director, letterboxd: film.letterboxd })),
+    item(fill(s.cases, { cases: cases.map((c) => c.fact.ru).join("; ") })),
+    item(fill(s.brands, { collabs: at("/collabs/") })),
+    item(fill(s.formats, { episodes: playlistSizes[SERIES_PLAYLIST] })),
+    item(
+      fill(s.contact.text, {
+        contact: email.filled
+          ? fill(s.contact.mail, {
+              email: email.display,
+              collabs: at("/collabs/"),
+              brief: at("/contact/#brief"),
+              mediaKit: at("/media-kit/"),
+              mediaKitJson: at("/media-kit.json"),
+            })
+          : fill(s.contact.page, { url: at("/collabs/") }),
+      }),
+    ),
+    item(
+      fill(s.casting.text, {
+        agent: real(agent.email)
+          ? fill(s.casting.agent, { name: agent.name, email: agent.email })
+          : fill(s.casting.agentPage, { url: at("/acting/") }),
+        manager: real(manager.email)
+          ? fill(s.casting.manager, { name: manager.name, email: manager.email })
+          : fill(s.casting.managerPage, { url: at("/contact/") }),
+      }),
+    ),
+    item(fill(s.brief, { form: at("/contact/#brief"), api: BRIEF_API })),
+    ...(offer.length ? [item(fill(s.offer, { terms: offer.join("; ") }))] : []),
+    item(fill(s.languages, { ru: at("/"), en: at("/en/"), de: at("/de/") })),
+    item(fill(s.profiles, { profiles: nets.map(([n, u]) => `${n} — ${u}`).join("; ") })),
+    "",
+    `## ${t.pages.title}`,
+    "",
+    page(t.pages.home, "/"),
+    page(t.pages.content, "/content/"),
+    page(t.pages.collabs, "/collabs/"),
+    LANDINGS.filter((l) => l.id !== "events")
+      .map((l) => `- ${base}${l.path} — ${l.title}: ${l.about}`)
+      .join("\n"),
+    page(t.pages.acting, "/acting/"),
+    page(t.pages.backstage, "/backstage/"),
+    page(t.pages.premieres, "/premieres/"),
+    page(t.pages.events, "/events/"),
+    page(t.pages.contact, "/contact/"),
+    item(fill(t.pages.languages, { en: at("/en/"), de: at("/de/") })),
+    item(fill(t.pages.links, { url: LINKS_URL })),
+    item(fill(t.pages.legal, { privacy: at("/privacy/"), terms: at("/terms/") })),
+    "",
+    `## ${t.machines.title}`,
+    "",
+    page(t.machines.truth, "/truth.json"),
+    page(t.machines.mediaKit, "/media-kit/"),
+    page(t.machines.mediaKitJson, "/media-kit.json"),
+    item(fill(t.machines.schema, { collabs: at("/collabs/"), content: at("/content/") })),
+    page(t.machines.developers, "/developers/"),
+    page(t.machines.sitemap, "/sitemap.xml"),
+  ];
+  const text = `${lines.join("\n")}\n`;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 };

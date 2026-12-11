@@ -14,6 +14,7 @@ import { GO_URL } from '../lib/golinks';
 import { websiteNode, personNode, profilePageNode, graph } from '../lib/seo';
 import { computeTruth } from '../lib/truth';
 import { SITE_URL } from '../../shared/site.mjs';
+import { phrases } from '../i18n';
 
 /**
  * Общий каркас страницы: head с SEO и OG, шапка и футер.
@@ -86,7 +87,7 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     )}
   </head>
   <body>
-    {chrome && <a class="skip" href="#main">К содержанию</a>}
+    {chrome && <a class="skip" href="#main">{phrases('chrome').skip}</a>}
     {chrome && <Header />}
     <main id="main" class:list={{ container: chrome }}>{chrome && <SectionTabs />}<slot /></main>
     {chrome && <Footer />}

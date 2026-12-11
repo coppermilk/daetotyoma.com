@@ -36,30 +36,38 @@
   "bing": ""
  },
  "mail": {
-  "_help": "Тема и тело письма, которые подставляются в почту, когда нажимают адрес на сайте: человеку остаётся ответить на вопросы. collab — почта для сотрудничества (футер, «Контакты»), collab_en — она же по-английски (блок «In English» на «Коллаборациях» и /en/), collab_de — по-немецки (/de/), sketch — «Сценарии и скетчи на заказ» на «Актёрстве», casting — агент, manager — менеджер.",
+  "_help": "Тема и тело письма, которые подставляются в почту, когда нажимают адрес на сайте: человеку остаётся ответить на вопросы. Каждое письмо — по языкам: { \"ru\": { subject, body }, \"en\": …, \"de\": … }; русское есть у каждого, английское и немецкое — где они нужны. collab — почта для сотрудничества (футер, «Контакты»; en — блок «In English» на «Коллаборациях» и /en/, de — /de/), sketch — «Сценарии и скетчи на заказ» на «Актёрстве», casting — агент, manager — менеджер.",
   "collab": {
-   "subject": "Сотрудничество с Тёмой (@da_eto_tyoma)",
-   "body": "Привет, Тёма!\n\nКто мы: \nЧто предлагаем (реклама в скетче, совместный ролик, мероприятие, другое): \nПродукт или проект: \nКогда нужно: \nБюджет или условия: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
-  },
-  "collab_en": {
-   "subject": "Collaboration with Tyoma (@da_eto_tyoma)",
-   "body": "Hi Tyoma!\n\nWho we are: \nWhat we offer (sketch integration, joint video, event, other): \nProduct or project: \nTiming: \nBudget or terms: \nHow you found Tyoma: \nHow to reach us: \n"
-  },
-  "collab_de": {
-   "subject": "Zusammenarbeit mit Tyoma (@da_eto_tyoma)",
-   "body": "Hallo Tyoma!\n\nWer wir sind: \nWas wir anbieten (Werbung im Sketch, gemeinsames Video, Event, Sonstiges): \nProdukt oder Projekt: \nZeitraum: \nBudget oder Konditionen: \nWie wir auf Tyoma aufmerksam wurden: \nKontakt: \n"
+   "ru": {
+    "subject": "Сотрудничество с Тёмой (@da_eto_tyoma)",
+    "body": "Привет, Тёма!\n\nКто мы: \nЧто предлагаем (реклама в скетче, совместный ролик, мероприятие, другое): \nПродукт или проект: \nКогда нужно: \nБюджет или условия: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   },
+   "en": {
+    "subject": "Collaboration with Tyoma (@da_eto_tyoma)",
+    "body": "Hi Tyoma!\n\nWho we are: \nWhat we offer (sketch integration, joint video, event, other): \nProduct or project: \nTiming: \nBudget or terms: \nHow you found Tyoma: \nHow to reach us: \n"
+   },
+   "de": {
+    "subject": "Zusammenarbeit mit Tyoma (@da_eto_tyoma)",
+    "body": "Hallo Tyoma!\n\nWer wir sind: \nWas wir anbieten (Werbung im Sketch, gemeinsames Video, Event, Sonstiges): \nProdukt oder Projekt: \nZeitraum: \nBudget oder Konditionen: \nWie wir auf Tyoma aufmerksam wurden: \nKontakt: \n"
+   }
   },
   "sketch": {
-   "subject": "Скетч на заказ от Тёмы",
-   "body": "Привет, Тёма!\n\nДля кого и о чём нужен скетч: \nГде он выйдет: \nКогда нужен: \nБюджет: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   "ru": {
+    "subject": "Скетч на заказ от Тёмы",
+    "body": "Привет, Тёма!\n\nДля кого и о чём нужен скетч: \nГде он выйдет: \nКогда нужен: \nБюджет: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   }
   },
   "casting": {
-   "subject": "Кастинг: роль для Тёмы (Artem Herych)",
-   "body": "Здравствуйте!\n\nПроект: \nРоль и типаж: \nСъёмки, даты и город: \nУсловия: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   "ru": {
+    "subject": "Кастинг: роль для Тёмы (Artem Herych)",
+    "body": "Здравствуйте!\n\nПроект: \nРоль и типаж: \nСъёмки, даты и город: \nУсловия: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   }
   },
   "manager": {
-   "subject": "Предложение для @da_eto_tyoma",
-   "body": "Здравствуйте!\n\nКомпания или проект: \nЧто предлагаем (реклама, интеграция, совместный проект): \nСроки: \nБюджет: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   "ru": {
+    "subject": "Предложение для @da_eto_tyoma",
+    "body": "Здравствуйте!\n\nКомпания или проект: \nЧто предлагаем (реклама, интеграция, совместный проект): \nСроки: \nБюджет: \nОткуда узнали о Тёме: \nКак с нами связаться: \n"
+   }
   }
  },
  "short_links": {

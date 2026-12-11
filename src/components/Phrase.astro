@@ -1,0 +1,22 @@
+---
+// A phrase with page markup inside it (a link, an address, bold text). The catalog keeps one sentence with {placeholders}
+// — "Подробнее в {link}." — and the page passes the element for each placeholder as a slot of that name, so a translation can
+// move the element inside the sentence, and the element keeps the page's scoped styles (a fragment put in with `set:html`
+// would lose them). A placeholder without a slot takes its text from `values`; one with neither is an error.
+import { pieces } from '../../shared/i18n.mjs';
+
+interface Props {
+  text: string;
+  values?: Record<string, string | number>;
+}
+const { text, values = {} } = Astro.props;
+const parts = await Promise.all(
+  pieces(text).map(async (piece) => {
+    if (typeof piece === 'string') return { text: piece };
+    if (Astro.slots.has(piece.name)) return { html: await Astro.slots.render(piece.name) };
+    if (!Object.hasOwn(values, piece.name)) throw new Error(`i18n: no slot or value for {${piece.name}} in "${text}"`);
+    return { text: String(values[piece.name]) };
+  }),
+);
+---
+{parts.map((part) => ('html' in part ? <Fragment set:html={part.html} /> : part.text))}

@@ -50,6 +50,36 @@ export const dateFormat = (opts, locale) =>
     `d|${localeOf(locale)}|${opts ? JSON.stringify(opts) : ""}`,
     () => new Intl.DateTimeFormat(intlLocale(locale), opts),
   );
+/**
+ * A calendar day in words, the way the pages write it — the Russian form goes without the trailing "г.":
+ * "5 ноября 2026" · "November 5, 2026" · "5. November 2026".
+ * @param {Date} date
+ * @param {unknown} [locale]
+ * @param {string} [timeZone] whose calendar day it is; TIME_ZONE unless the caller names another
+ */
+export const fmtDay = (date, locale, timeZone = TIME_ZONE) =>
+  withoutYearMark(dateFormat({ day: "numeric", month: "long", year: "numeric", timeZone }, locale).format(date));
+/**
+ * A month with its year: "ноябрь 2026" · "November 2026".
+ * @param {Date} date
+ * @param {unknown} [locale]
+ * @param {string} [timeZone]
+ */
+export const fmtMonthYear = (date, locale, timeZone = TIME_ZONE) =>
+  withoutYearMark(dateFormat({ month: "long", year: "numeric", timeZone }, locale).format(date));
+/** Intl ends a Russian date with " г."; the approved pages do not. @param {string} s */
+const withoutYearMark = (s) => s.replace(/\s*г\.$/, "");
+/**
+ * Names in a row with the language's own "and": "TikTok, YouTube и Instagram" · "TikTok und YouTube".
+ * @param {readonly string[]} items
+ * @param {unknown} [locale]
+ * @returns {string}
+ */
+export const fmtList = (items, locale) =>
+  memo(
+    `l|${localeOf(locale)}`,
+    () => new Intl.ListFormat(intlLocale(locale), { style: "long", type: "conjunction" }),
+  ).format(items);
 /** 1234567 → "1 234 567" (ru), "1,234,567" (en). @param {number} n @param {unknown} [locale] */
 export const fmtNumber = (n, locale) => numberFormat(locale).format(n);
 
@@ -142,3 +172,50 @@ export function plural(n, forms, locale) {
   const x = Math.abs(Math.round(+(/** @type {number} */ (n))));
   return `${x} ${pluralForm(x, forms, locale)}`;
 }
+
+/**
+ * A count inside its phrase — the catalog form of a plural: one phrase per form of the language, the number is `{n}`.
+ * counted(3, { one: "{n} ролик", few: "{n} ролика", many: "{n} роликов", other: "{n} ролика" }) → "3 ролика".
+ * The count is rounded and shown without a sign, as in `plural`.
+ * @param {unknown} n
+ * @param {PluralForms} forms
+ * @param {unknown} [locale]
+ */
+export function counted(n, forms, locale) {
+  const x = Math.abs(Math.round(+(/** @type {number} */ (n))));
+  return fill(pluralForm(x, forms, locale), { n: x });
+}
+
+/**
+ * Put values into a phrase of a catalog: fill("Telegram-канал «{name}»", { name }). A placeholder without a value is an error,
+ * not an empty spot on a page.
+ * @param {string} phrase
+ * @param {Record<string, string | number>} values
+ */
+export function fill(phrase, values) {
+  return phrase.replace(/\{(\w+)\}/g, (_, /** @type {string} */ key) => {
+    if (!Object.hasOwn(values, key)) throw new Error(`i18n: no value for {${key}} in "${phrase}"`);
+    return String(values[key]);
+  });
+}
+/**
+ * A phrase cut at its placeholders, in the order the language puts them: pieces("Подробнее в {link}.") →
+ * ["Подробнее в ", { name: "link" }, "."]. For phrases with page markup inside (src/components/Phrase.astro): the text stays
+ * one sentence for a translator, the page supplies the element for each placeholder.
+ * @param {string} phrase
+ * @returns {(string | { name: string })[]}
+ */
+export function pieces(phrase) {
+  /** @type {(string | { name: string })[]} */
+  const out = [];
+  let at = 0;
+  for (const m of phrase.matchAll(/\{(\w+)\}/g)) {
+    if (m.index > at) out.push(phrase.slice(at, m.index));
+    out.push({ name: m[1] });
+    at = m.index + m[0].length;
+  }
+  if (at < phrase.length) out.push(phrase.slice(at));
+  return out;
+}
+/** Placeholders of a phrase, sorted: "{views} … {networks}" → ["networks", "views"]. @param {string} phrase */
+export const placeholders = (phrase) => [...new Set([...phrase.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();

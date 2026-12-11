@@ -2,6 +2,7 @@
 import Button from './Button.astro';
 import EmailOff from './EmailOff.astro';
 import { email } from '../lib/data';
+import { phrases, fill } from '../i18n';
 /** Призыв в конце страницы: заголовок, строка под ним (красная 16/800 или обычная 18) и кнопка. */
 interface Props {
   title: string;
@@ -19,7 +20,7 @@ const { title, href, label, size = 'lg', lead = 'accent', external = false, mail
   <h2>{title}</h2>
   <p class:list={['lead', lead]}><slot /></p>
   <Button href={href} external={external}>{label}</Button>
-  {mail && email.filled && <p class="alt"><EmailOff><a href={email.href}>или письмом: {email.display}</a></EmailOff></p>}
+  {mail && email.filled && <p class="alt"><EmailOff><a href={email.href}>{fill(phrases('chrome').cta.mail, { email: email.display })}</a></EmailOff></p>}
 </section>
 
 <style>

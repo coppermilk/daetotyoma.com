@@ -17,10 +17,13 @@ import { seriesEpisodes, recapVideos } from '../lib/landing';
 import { pinEmbedUrl } from '../lib/feeds';
 import { videoNode, itemListNode, thumbOf } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
+import { phrases } from '../i18n';
 
 // Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
 // сначала короткие — 9:16 по два в ряд (до 367px), потом длинные видео (YouTube, одно в ряд, 560px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
 // подзаголовков (как Long-form videos / Short-form videos у Микаэлы). Только оригинальные плееры (решение Тёмы).
+const t = phrases('content');
+// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const LONG = 3;
 
 const youtube = await fetchLongVideos(LONG);
@@ -51,9 +54,9 @@ const recaps = recapVideos().slice(0, GROUP_SIZE).map((v) => ({ platform: 'tikto
 recaps.forEach((v) => used.add(idOf(v)));
 type Item = { platform: string; id: string; title: string; embed: string };
 const groups: { id: string; title: string; items: Item[]; all?: { href: string; label: string } }[] = [
-  { id: 'snape', title: 'Снейп', items: snape },
-  { id: 'hogwarts', title: 'Хогвартс', items: hogwarts, all: { href: '/series/hogwarts/', label: 'Все выпуски серии' } },
-  { id: 'recaps', title: 'Пересказы', items: recaps },
+  { id: 'snape', title: t.groups.snape.title, items: snape },
+  { id: 'hogwarts', title: t.groups.hogwarts.title, items: hogwarts, all: { href: '/series/hogwarts/', label: t.groups.hogwarts.all } },
+  { id: 'recaps', title: t.groups.recaps.title, items: recaps },
 ].filter((g) => g.items.length);
 const rest = shorts.filter((x) => !used.has(idOf(x))).slice(0, groups.length ? REST_SIZE : shorts.length);
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
@@ -61,20 +64,20 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
 // без плеера в разметку не идут. Обложка — YouTube или своя копия на сайте (thumbOf; у TikTok ссылки на обложки временные, их в разметку не кладём); без обложки ролик в разметку не попадает.
 const site = Astro.site ?? new URL(SITE_URL);
 const videoLd = ranked.items.length
-  ? [itemListNode('Лучшие ролики Тёмы', ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) })).filter((n) => n !== null))]
+  ? [itemListNode(t.schema.listName, ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) })).filter((n) => n !== null))]
   : [];
 ---
 <BaseLayout
-  title="Скетчи"
-  description="Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории."
+  title={t.title}
+  description={t.description}
   jsonLd={videoLd}
 >
-  <PageIntro title="Скетчи" note="спойлер: Снейпа будет много">
-    Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории. Не знаете, с чего начать? Начните со Снейпа — не прогадаете.
-  </PageIntro>
+  <PageIntro title={t.intro.title} note={t.intro.note}>{`
+    ${t.intro.text}
+  `}</PageIntro>
 
   {groups.length > 0 && (
-    <nav class="chips" aria-label="Группы скетчей">
+    <nav class="chips" aria-label={t.groups.label}>
       {groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
     </nav>
   )}
@@ -86,14 +89,14 @@ const videoLd = ranked.items.length
         {g.items.map((x) => <Player src={x.embed} title={`${PLATFORM_NAMES[x.platform] ?? x.platform}: ${x.title}`} width={367} />)}
       </div>
       <div class="all">
-        <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>Подписаться в TikTok</Button>
+        <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>{t.groups.subscribe}</Button>
         {g.all && <Button href={g.all.href} class="alt">{g.all.label}</Button>}
       </div>
     </section>
   ))}
 
   <section class="block" id="more">
-    <SectionLabel title={groups.length ? 'Ещё скетчи' : 'Короткий формат'} />
+    <SectionLabel title={groups.length ? t.more.title : t.more.titleNoGroups} />
     <div class="shorts">
       {rest.map((s) => {
         if (s.platform === 'pinterest' && s.video) return <Player src={pinEmbedUrl(s.id)} title={`Pinterest: ${s.title}`} width={367} />;
@@ -111,29 +114,29 @@ const videoLd = ranked.items.length
   </section>
 
   <div class="all all-end">
-    <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>Все видео в TikTok</Button>
+    <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>{t.allTiktok}</Button>
   </div>
 
   {youtube.length > 0 && (
     <>
       <Divider />
       <section class="block">
-        <SectionLabel title="Длинный формат" />
+        <SectionLabel title={t.long.title} />
         <div class="long">
           {youtube.map((v) => (
             <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`} title={`YouTube: ${v.title}`} ratio="16/9" />
           ))}
         </div>
         <div class="all">
-          <Button href={track(youtubeUrl)} referrerpolicy={REFERRER} external>Канал на YouTube</Button>
+          <Button href={track(youtubeUrl)} referrerpolicy={REFERRER} external>{t.long.channel}</Button>
         </div>
       </section>
     </>
   )}
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text" mail>
-    Для сотрудничества и предложений.
-  </Cta>
+  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} lead="text" mail>{`
+    ${t.cta.text}
+  `}</Cta>
 </BaseLayout>
 
 <style>

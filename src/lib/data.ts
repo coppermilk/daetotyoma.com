@@ -9,6 +9,9 @@ import filmJson from "../../data/film.json";
 import linksJson from "../../data/links.json";
 import casesJson from "../../data/cases.json";
 import subtitlesJson from "../../data/subtitles/index.json";
+import { phrases } from "../i18n";
+import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
+import { CasesData, MailData } from "../../shared/localized.mjs";
 
 /** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
 export interface Video {
@@ -28,6 +31,8 @@ export interface CollabVideo {
 }
 export const collabVideos: CollabVideo[] = videosJson.collabs ?? [];
 export const playlistSizes: Record<string, number> = videosJson.playlists_size;
+// The playlist of the series in data/videos.json (playlists_size): a key of the data, not a phrase
+export const SERIES_PLAYLIST = "Если бы я учился в Хогвартсе";
 export const audience = audienceJson;
 export const film = filmJson;
 export const links = linksJson;
@@ -40,23 +45,23 @@ export interface Case {
   project: string;
   year: number;
   text: string;
-  fact: string;
-  fact_en: string;
-  fact_de: string;
+  /** Суть в третьем лице для машин — на каждом языке сайта. */
+  fact: Record<Locale, string>;
   photo?: string;
   video?: string;
 }
-export const cases: Case[] = casesJson.cases;
+export const cases: Case[] = CasesData.parse(casesJson).cases;
 
-export const SITE_NAME = "Да это Тёма";
+const t = phrases("meta");
+
+export const SITE_NAME = t.siteName;
 export const HANDLE = "@da_eto_tyoma";
 /** Хвост <title> внутренних страниц: «Актёрство — Тёма (da_eto_tyoma)» — имя, по которому ищут, и хендл (обход 01.12, №337). */
-export const TITLE_SUFFIX = "Тёма (da_eto_tyoma)";
+export const TITLE_SUFFIX = t.titleSuffix;
 /** <title> главной: имя сайта и хендл в заголовке главного результата поиска (брендовые запросы «Да это Тёма», «da_eto_tyoma», «daetotyoma»). */
-export const HOME_TITLE = "Да это Тёма (da_eto_tyoma) — автор скетчей, актёр, косплеер";
+export const HOME_TITLE = t.homeTitle;
 /** Одна фраза о Тёме для машин (llms.txt, JSON-LD): только то, что есть на сайте. */
-export const BIO =
-  "Тёма — автор комедийных скетчей, актёр и косплеер из Вены: короткие видео про Гарри Поттера, Снейпа, Воланда и бытовые ситуации с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.";
+export const BIO = t.bio;
 /** Коды подтверждения владения сайтом для Search Console, Вебмастера и Bing Webmaster Tools (data/links.json → verification); пусто — метатег не ставится. */
 export const verification = {
   google: (links.verification?.google || "").trim(),
@@ -75,12 +80,15 @@ const EMAIL_PLACEHOLDER = "[почта для сотрудничества]";
  * Адрес mailto: с готовыми темой и телом письма (data/links.json → mail): почта открывается уже с вопросами, на которые
  * нужно ответить, — брендам проще написать, а Тёме проще ответить. Пробелы кодируем как %20 («+» почтовые клиенты не понимают).
  */
-type MailKind = "collab" | "collab_en" | "collab_de" | "sketch" | "casting" | "manager";
-export const mailto = (addr: string, kind: MailKind = "collab") => {
-  const preset = links.mail?.[kind];
+type MailKind = "collab" | "sketch" | "casting" | "manager";
+const mail = MailData.parse(links.mail);
+export const mailto = (addr: string, kind: MailKind = "collab", lang: Locale = DEFAULT_LOCALE) => {
+  // письма по языкам ({ ru, en, de }): языка у письма нет — это ошибка сборки, а не тихо подставленное русское
+  const preset = mail[kind][lang];
+  if (!preset) throw new Error(`data/links.json: у письма mail.${kind} нет языка ${lang}`);
   const params = new URLSearchParams();
-  if (preset?.subject) params.set("subject", preset.subject);
-  if (preset?.body) params.set("body", preset.body);
+  if (preset.subject) params.set("subject", preset.subject);
+  if (preset.body) params.set("body", preset.body);
   const query = params.toString().replace(/\+/g, "%20");
   return `mailto:${addr}${query ? `?${query}` : ""}`;
 };
@@ -88,10 +96,10 @@ export const mailto = (addr: string, kind: MailKind = "collab") => {
 export const email = isPlaceholder(links.email)
   ? { filled: false, display: EMAIL_PLACEHOLDER, href: "mailto:" }
   : { filled: true, display: links.email, href: mailto(links.email, "collab") };
-/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab_en). */
-export const emailEn = email.filled ? mailto(links.email, "collab_en") : email.href;
-/** То же по-немецки — для /de/ (data/links.json → mail.collab_de). */
-export const emailDe = email.filled ? mailto(links.email, "collab_de") : email.href;
+/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab.en). */
+export const emailEn = email.filled ? mailto(links.email, "collab", "en") : email.href;
+/** То же по-немецки — для /de/ (data/links.json → mail.collab.de). */
+export const emailDe = email.filled ? mailto(links.email, "collab", "de") : email.href;
 
 export const videoById = (id: string): Video => {
   const v = videos.find((x) => x.tiktok_id === id);

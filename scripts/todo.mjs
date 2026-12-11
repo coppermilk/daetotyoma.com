@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { pieces } from "../shared/i18n.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
@@ -30,21 +31,45 @@ const ROUTES = [
   "/terms/",
   "/impressum/",
 ];
-const SOURCE = {
-  "/": "src/pages/index.astro",
-  "/content/": "src/pages/content.astro (ролики из TikTok и YouTube сами, ручной список — data/videos.json)",
-  "/backstage/": "src/pages/backstage.astro",
-  "/collabs/": "src/pages/collabs.astro",
-  "/premieres/": "src/pages/premieres.astro",
-  "/events/": "src/pages/events.astro",
-  "/links/": "src/pages/links.astro",
-  "/acting/": "src/pages/acting.astro",
-  "/contact/": "src/pages/contact.astro",
-  "/donate/": "src/pages/[donate].astro (ссылка Revolut и тексты — data/links.json, donate)",
-  "/privacy/": "src/pages/privacy.astro (почта из data/links.json)",
-  "/terms/": "src/pages/terms.astro (почта из data/links.json)",
-  "/impressum/": "src/pages/impressum.astro (почта из data/links.json)",
+// Where the text of a page is edited: its phrases live in a catalog (src/i18n/ru/<area>.json), the template holds keys.
+const AREA = {
+  "/": "home",
+  "/content/": "content",
+  "/backstage/": "backstage",
+  "/collabs/": "collabs",
+  "/premieres/": "premieres",
+  "/events/": "events",
+  "/links/": "links",
+  "/acting/": "acting",
+  "/contact/": "contact",
+  "/donate/": "donate",
+  "/privacy/": "privacy",
+  "/terms/": "terms",
+  "/impressum/": "impressum",
 };
+const NOTE = {
+  "/content/": "ролики из TikTok и YouTube сами, ручной список — data/videos.json",
+  "/donate/": "ссылка Revolut и тексты — data/links.json, donate",
+  "/privacy/": "почта из data/links.json",
+  "/terms/": "почта из data/links.json",
+  "/impressum/": "почта из data/links.json",
+};
+const sourceOf = (route) => `src/i18n/ru/${AREA[route]}.json${NOTE[route] ? ` (${NOTE[route]})` : ""}`;
+
+// Empty photo slots are found in the built pages by the phrases the slot is rendered with — taken from the catalog, so an
+// edit of a phrase does not blind this script.
+const chrome = JSON.parse(fs.readFileSync(path.join(root, "src/i18n/ru/chrome.json"), "utf8"));
+const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A phrase as a pattern: its text literally, each {placeholder} replaced by the given group. */
+const pattern = (phrase, groups) =>
+  pieces(phrase)
+    .map((piece) => (typeof piece === "string" ? literal(piece) : groups[piece.name]))
+    .join("");
+const SLOT = new RegExp(
+  `<div role="img" aria-label="${pattern(chrome.photo.slot, { label: '([^"]+)' })}"[^>]*>([\\s\\S]*?)</div>`,
+  "g",
+);
+const IMMICH = new RegExp(pattern(chrome.photo.immich, { n: "(\\d+)" }));
 
 const decode = (s) =>
   s
@@ -67,11 +92,11 @@ for (const route of ROUTES) {
   const brackets = new Map();
   for (const m of text(body).matchAll(/\[[^\]]+\]/g)) brackets.set(m[0], (brackets.get(m[0]) || 0) + 1);
   const slots = [];
-  for (const m of body.matchAll(/<div role="img" aria-label="Место для фото: ([^"]+)"[^>]*>([\s\S]*?)<\/div>/g)) {
-    const immich = (m[2].match(/Immich · запрос №(\d+)/) || [])[1];
+  for (const m of body.matchAll(SLOT)) {
+    const immich = (m[2].match(IMMICH) || [])[1];
     slots.push({ label: decode(m[1]), immich: immich ? Number(immich) : null });
   }
-  pages.push({ route, title, brackets, slots, source: SOURCE[route] });
+  pages.push({ route, title, brackets, slots, source: sourceOf(route) });
 }
 
 const totalBrackets = pages.reduce((n, p) => n + [...p.brackets.values()].reduce((a, b) => a + b, 0), 0);

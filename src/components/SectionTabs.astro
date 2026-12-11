@@ -1,5 +1,6 @@
 ---
 import { tabsFor, isCurrent, hideable } from '../lib/nav';
+import { phrases } from '../i18n';
 /**
  * Вкладки раздела меню (аудит 09.12.2026: «Премьеры», «Ивенты», «За кадром» убраны из меню внутрь «Актёр» и «Обо мне»): ряд ссылок
  * над заголовком на страницах раздела; на остальных страницах блока нет. Адреса страниц не менялись. Скрытая в админке страница
@@ -9,7 +10,7 @@ const path = Astro.url.pathname;
 const tabs = tabsFor(path);
 ---
 {tabs && (
-  <nav class="tabs" aria-label="Страницы раздела">
+  <nav class="tabs" aria-label={phrases('chrome').tabs}>
     {tabs.map((t) => (
       <a href={t.href} data-page={hideable(t.href) ? t.href : undefined} aria-current={isCurrent(path, t.href) ? 'page' : undefined}>{t.label}</a>
     ))}

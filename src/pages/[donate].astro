@@ -3,6 +3,7 @@
 // через shared/site.mjs; пусто — getStaticPaths не отдаёт ни одного пути, страница не собирается и пропадает из меню (shared/pages.mjs).
 // Нажатие на кнопку — цель «Поддержать через Revolut» в маячке (workers/go/src/behavior.mjs). Вводный абзац и рукописная строка —
 // необязательные donate.intro и donate.note в data/links.json (пишет Тёма); пусто — блока нет, шаблонов в [скобках] на странице нет (AGENTS.md п.5).
+import { phrases } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Button from '../components/Button.astro';
@@ -12,17 +13,18 @@ import { links } from '../lib/data';
 
 const intro = (links.donate?.intro || '').trim();
 const note = (links.donate?.note || '').trim();
+const t = phrases('donate');
 
 export function getStaticPaths() {
   return DONATE_URL ? [{ params: { donate: DONATE_PATH.replace(/\//g, '') } }] : [];
 }
 ---
-<BaseLayout title="Поддержать" description="Поддержать Тёму (@da_eto_tyoma), автора комедийных скетчей из Вены, через Revolut.">
+<BaseLayout title={t.title} description={t.description}>
   {intro
-    ? <PageIntro title="Поддержать" note={note}>{intro}</PageIntro>
-    : <PageIntro title="Поддержать" note={note} />}
+    ? <PageIntro title={t.intro.title} note={note}>{intro}</PageIntro>
+    : <PageIntro title={t.intro.title} note={note} />}
   <div class="donate">
-    <Button href={DONATE_URL} external>Поддержать через Revolut</Button>
+    <Button href={DONATE_URL} external>{t.button}</Button>
   </div>
 </BaseLayout>
 

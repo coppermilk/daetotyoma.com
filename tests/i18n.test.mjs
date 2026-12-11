@@ -20,6 +20,10 @@ import {
   fmtPercent,
   pluralForm,
   plural,
+  counted,
+  fmtDay,
+  fmtMonthYear,
+  fmtList,
 } from "../shared/i18n.mjs";
 import * as metrics from "../shared/metrics.mjs";
 import * as html from "../functions/_lib/html.mjs";
@@ -165,6 +169,51 @@ test("числа и даты админки: fmtN и when печатают то 
   assert.equal(html.when(""), "—");
   assert.equal(html.when("2026-12-08T16:07:00Z"), "08.12.2026, 17:07");
   assert.equal(html.TZ, TIME_ZONE);
+});
+
+test("даты словами: совпадают с прежними таблицами месяцев сайта, без «г.» на конце", () => {
+  // former src/lib/format.ts, kept here as the reference: "5 ноября 2026" and "ноябрь 2026"
+  const GEN = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(" ");
+  const NOM = "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь".split(" ");
+  for (let month = 0; month < 12; month++)
+    for (const day of [1, 9, 10, 21, 28]) {
+      const d = new Date(Date.UTC(2026, month, day, 12));
+      assert.equal(fmtDay(d, "ru", "UTC"), `${day} ${GEN[month]} 2026`);
+      assert.equal(fmtMonthYear(d, "ru", "UTC"), `${NOM[month]} 2026`);
+    }
+  assert.equal(fmtDay(new Date("2026-11-05T12:00:00Z"), "en", "UTC"), "November 5, 2026");
+  assert.equal(fmtDay(new Date("2026-11-05T12:00:00Z"), "de", "UTC"), "5. November 2026");
+  assert.equal(fmtMonthYear(new Date("2026-11-05T12:00:00Z"), "en", "UTC"), "November 2026");
+  // the zone is the caller's choice: late evening in UTC is already the next day in Vienna
+  const late = new Date("2026-11-05T23:30:00Z");
+  assert.equal(fmtDay(late, "ru", "UTC"), "5 ноября 2026");
+  assert.equal(fmtDay(late, "ru"), "6 ноября 2026", "без зоны — зона сайта");
+  assert.equal(fmtDay(late, "ru", TIME_ZONE), "6 ноября 2026");
+});
+
+test("перечисление: союз по правилам языка — как прежняя склейка «A, B и C»", () => {
+  const former = (names, and = "и") =>
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}` : (names[0] ?? "");
+  const nets = ["TikTok", "YouTube", "Instagram", "Telegram", "Pinterest"];
+  for (let k = 0; k <= nets.length; k++) {
+    assert.equal(fmtList(nets.slice(0, k)), former(nets.slice(0, k)), `русский, ${k}`);
+    assert.equal(fmtList(nets.slice(0, k), "de"), former(nets.slice(0, k), "und"), `немецкий, ${k}`);
+  }
+  assert.equal(fmtList(["TikTok", "YouTube"], "en"), "TikTok and YouTube");
+});
+
+test("число внутри фразы: форма по правилам языка, число — подстановка {n}", () => {
+  const ru = { one: "{n} ролик", few: "{n} ролика", many: "{n} роликов", other: "{n} ролика" };
+  for (let k = 0; k <= 300; k++) assert.equal(counted(k, ru), plural(k, ["ролик", "ролика", "роликов"]), String(k));
+  assert.equal(counted(1, { one: "{n} video", other: "{n} videos" }, "en"), "1 video");
+  assert.equal(counted(12, { one: "{n} video", other: "{n} videos" }, "en"), "12 videos");
+  assert.equal(counted(2, { one: "ein Video", other: "{n} Videos" }, "de"), "2 Videos");
+  assert.equal(
+    counted(1, { one: "ein Video", other: "{n} Videos" }, "de"),
+    "ein Video",
+    "форма может обойтись без числа",
+  );
+  assert.equal(counted(-2.4, ru), "2 ролика", "число округляется и идёт без знака, как в plural");
 });
 
 test("локаль — параметр: три языка сайта, неизвестное значение — язык по умолчанию", () => {
