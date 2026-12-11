@@ -1,1 +1,78 @@
-{}
+{
+  "title": "Политика конфиденциальности",
+  "description": "Какие данные обрабатывает сайт daetotyoma.com и приложение «Да это Тёма» для TikTok, и как с ними обращаются.",
+  "h1": "Политика конфиденциальности",
+  "updated": {
+    "text": "Обновлено {date}",
+    "date": "9 декабря 2026"
+  },
+  "controller": {
+    "title": "Кто отвечает за данные",
+    "text": "Сайт daetotyoma.com ведёт Тёма (Artem Herych), автор скетчей, Вена, Австрия. По всем вопросам о данных пишите на почту: {email}."
+  },
+  "site": {
+    "title": "Что собирает сайт",
+    "text": "На сайте нет регистрации, личных кабинетов и куки; единственная форма — «Бриф онлайн» (см. ниже «Бриф онлайн»). Обезличенную статистику посещений ведут Cloudflare Web Analytics и наш собственный счётчик (см. «Статистика посещений»). Шрифты и картинки отдаются с нашего домена; к другим сторонним сервисам обращаются только встроенные плееры TikTok, YouTube и Instagram на страницах «Скетчи», «Брендам», «Премьеры» и «Ивенты» и видео Pinterest на странице «Скетчи» (см. ниже).",
+    "hosting": "Сайт размещён на хостинге Cloudflare Pages. Как любой хостинг, Cloudflare ведёт технические журналы запросов (IP-адрес, время, запрошенная страница, тип браузера) для работы и безопасности сервиса. Подробнее в {policy}.",
+    "hostingPolicy": "политике конфиденциальности Cloudflare"
+  },
+  "stats": {
+    "title": "Статистика посещений",
+    "analytics": "Чтобы понимать, сколько людей заходит и какие страницы смотрят, сайт использует Cloudflare Web Analytics. Он работает без куки и без отпечатка устройства, не следит за людьми между сайтами и не продаёт данные: сохраняются только обезличенные числа — просмотры страниц, страна, тип устройства и браузера, с какого сайта пришли. Данные обрабатывает Cloudflare, которая и так обслуживает сайт.",
+    "counter": "Кроме этого, на страницах сайта работает наш собственный счётчик. Он тоже без куки и без отпечатка устройства, в браузере посетителя ничего не сохраняет и записывает только то, что происходит на самом сайте: какая страница открыта, сколько времени она была на экране, докуда её пролистали и на какие ссылки и кнопки нажали. Вместе с этим сохраняются страна, регион, город и часовой пояс (их определяет Cloudflare по адресу сети), язык браузера, размер экрана, тип устройства, операционная система и браузер, с какого сайта или приложения пришли и метка источника из адреса страницы (например, пометка в ссылке из описания канала), а на страницах с роликами — запуск и доля досмотра ролика TikTok или YouTube, о которых сам плеер сообщает странице. «Человек» — короткий код на сутки, который считается из адреса сети и браузера с секретной солью и назавтра меняется; сам адрес и полная строка браузера не сохраняются. Посещения из сетей дата-центров (серверы, сканеры, предпросмотр ссылок) помечаются как роботы и в людей не считаются; номер сети при этом не сохраняется. Если в браузере включено «Не отслеживать» (Do Not Track) или Global Privacy Control, счётчик не включается. Единственная запись в браузере — метка владельца сайта: Тёма сам ставит её на своих устройствах особой ссылкой, чтобы его заходы считались отдельно и не попадали в число посетителей; у остальных людей эта метка не появляется. Эти записи нужны, чтобы понимать, что на сайте интересно, а что нет; они никому не передаются."
+  },
+  "shortLinks": {
+    "title": "Короткие ссылки go.daetotyoma.com",
+    "text": "В постах в соцсетях мы используем короткие ссылки вида go.daetotyoma.com/…, чтобы понимать, из какой сети и из какой страны приходят зрители. При переходе сохраняются время, страна, регион, город, часовой пояс и оператор связи (их определяет Cloudflare по адресу сети), сайт или приложение и страница, с которой перешли, тип и модель устройства, версия операционной системы, браузер, языки браузера, метка размещения из адреса ссылки и код посетителя на один день (хеш, который назавтра меняется и обратно в адрес не разворачивается). IP-адрес, полная строка браузера и куки не сохраняются; личность человека по этим данным установить нельзя. Данные нужны только для статистики."
+  },
+  "comments": {
+    "title": "Комментарии в Telegram-канале",
+    "text": "Если вы оставляете комментарий под постом в Telegram-канале, мы читаем его текст — время и сам текст, без имени и аккаунта — чтобы понимать, что отвечают зрители. Текст хранится вместе с остальными данными сайта; удалить свой комментарий можно в Telegram, а с сайта — по письму."
+  },
+  "embeds": {
+    "title": "Встроенные видео",
+    "text": "На страницах «Скетчи», «Брендам», «Премьеры» и «Ивенты» встроены плееры TikTok, YouTube и Instagram, на «Скетчах» — ещё и видео Pinterest. Плеер загружается, когда вы долистываете до него, и с этого момента данные о показе и просмотре обрабатывают TikTok ({tiktokPolicy}) и Google, причём YouTube подключается через домен youtube-nocookie.com, который не ставит куки до начала воспроизведения ({googlePolicy}), Meta для роликов Instagram ({instagramPolicy}), а также Pinterest для видео Pinterest на странице «Скетчи» — его официальный виджет пина, без скриптов Pinterest на самом сайте ({pinterestPolicy}). Если не хотите передавать этим сервисам данные о своём устройстве, не открывайте эти страницы: все видео есть и в приложениях TikTok, YouTube, Instagram и Pinterest.",
+    "tiktokPolicy": "политика TikTok",
+    "googlePolicy": "политика Google",
+    "instagramPolicy": "политика Instagram",
+    "pinterestPolicy": "политика Pinterest"
+  },
+  "brief": {
+    "title": "Бриф онлайн",
+    "text": "Форма «Бриф онлайн» на странице «Контакты» — запасной путь, если не хочется открывать почту. Вы сами вводите имя, компанию или проект, контакт для ответа (почта, Telegram или телефон), описание предложения, бюджет или условия, сроки и то, откуда узнали о Тёме; обязательны только контакт и описание. Эти данные уходят на наш сервер и превращаются в задачу для Тёмы; мы используем их только чтобы ответить вам и обсудить проект, не передаём третьим лицам и не используем для рассылок. Бриф мы храним столько, сколько нужно, чтобы ответить и вести совместный проект; удалить его можно по запросу на почту выше. От роботов форма защищена скрытым полем и ограничением частоты запросов; куки она не ставит."
+  },
+  "mail": {
+    "title": "Письма",
+    "storage": "Если вы пишете на почту для сотрудничества, мы храним переписку столько, сколько нужно, чтобы ответить и вести совместный проект. Адреса и содержание писем мы не передаём третьим лицам и не используем для рассылок; исключение — сервис IFTTT (ниже): у него есть доступ к почтовому ящику, чтобы сообщить сайту о новом письме.",
+    "count": "Чтобы знать, сколько писем приходит, о каждом новом письме мы отмечаем только время и домен отправителя (часть адреса после «@»), без самого адреса, имени, темы и текста. Сигнал о новом письме передаёт сервис IFTTT (IFTTT Inc., США; {iftttPolicy}). Храним последние 500 таких отметок, более старые удаляются.",
+    "iftttPolicy": "политика IFTTT"
+  },
+  "apps": {
+    "title": "Приложения «Да это Тёма» для TikTok, Instagram и Pinterest",
+    "tiktok": "Чтобы на сайте показывались свежие скетчи и их просмотры, мы используем приложение, подключённое к TikTok через официальный интерфейс TikTok Display API. Оно работает только с аккаунтом {handle}, то есть с собственным аккаунтом владельца сайта, и запрашивает лишь разрешения на чтение базовой информации профиля, его открытой статистики (подписчики, лайки, число видео) и списка его видео.",
+    "points": {
+      "visitors": "Приложение не получает данных посетителей сайта и других пользователей TikTok.",
+      "public": "Получаемые сведения (названия видео, обложки, число просмотров и лайков) и так публичны; они публикуются на этом сайте и нигде больше не хранятся, кроме технической копии для сборки сайта.",
+      "keys": "Ключи доступа к аккаунту хранятся в защищённом хранилище отдельно от кода сайта и никому не передаются. Посетителям сайта куки не ставятся.",
+      "revoke": "Доступ можно отозвать в любой момент в настройках TikTok (раздел управления разрешениями приложений); после этого сайт перестанет получать обновления."
+    },
+    "others": "Так же устроены приложения для Instagram и Pinterest: они подключены только к аккаунтам владельца сайта, запрашивают разрешения на чтение профиля, списка публикаций и их открытой статистики, чтобы показывать на сайте его собственные ролики и подборки фотографий, и не получают данных посетителей или других пользователей. Ключи доступа хранятся так же защищённо; доступ можно отозвать в настройках Instagram и Pinterest."
+  },
+  "basis": {
+    "title": "Основание и срок хранения",
+    "text": "Статистику посещений и переходов по коротким ссылкам мы ведём на основании законного интереса — понимать, что на сайте интересно и откуда приходят зрители (ст. 6(1)(f) GDPR). Отдельные записи хранятся 48 месяцев, затем удаляются; суммарные числа по дням храним без срока. Хранит и обрабатывает их по нашему поручению Cloudflare, Inc. (США); передача — по EU-U.S. Data Privacy Framework."
+  },
+  "rights": {
+    "title": "Ваши права",
+    "text": "По европейскому регламенту о защите данных (GDPR) вы можете запросить, какие ваши данные у нас есть, попросить исправить или удалить их, ограничить обработку, а также возразить против обработки. Для этого достаточно письма на почту выше. Если считаете, что ваши права нарушены, можно обратиться в австрийский орган по защите данных (Datenschutzbehörde, {authority})."
+  },
+  "changes": {
+    "title": "Изменения",
+    "text": "Если политика изменится, новая версия появится на этой странице с новой датой. Условия использования сайта: {terms}."
+  },
+  "english": {
+    "title": "Summary in English",
+    "summary": "daetotyoma.com is the personal website of the comedy creator Tyoma (Artem Herych), Vienna, Austria. The site has no accounts or cookies; its only form is the online brief on the contact page: what you type there (name, company, a way to reach you, the proposal, budget, timing, how you found me) is used only to reply to you, is not shared with third parties or used for mailings, and can be deleted on request. Visits are counted with Cloudflare Web Analytics, which uses no cookies and no fingerprinting and keeps only aggregated numbers (page views, country, device, referrer). Our own cookieless counter records page views, time on page, scroll depth, clicks on links and buttons, starts and completion share of embedded TikTok and YouTube videos, country, region, city and time zone, browser language, screen size, device type, operating system, browser, the referring site or app and the source tag in the page address, with a daily visitor code derived from IP address and browser with a secret salt; the IP address and full user agent are not stored. It stores nothing in the visitor’s browser and is off when Do Not Track or Global Privacy Control is on; the one exception is an owner mark that Tyoma sets himself on his own devices with a special link, so that his own visits are counted separately from visitors. It is hosted on Cloudflare Pages, which keeps standard server logs. Short links of the form go.daetotyoma.com/… used in social posts record the time of the click, country, region, city, time zone and network operator as determined by Cloudflare, the referring site or app and page, device type and model, operating system version, browser and its languages, the placement tag in the link and a one-day visitor code (a hash that changes daily and cannot be reversed into an address); no IP address, full user agent or cookies are stored. Individual records are kept for 48 months and then deleted; daily totals are kept indefinitely. To count incoming email, for each new message to the site’s address we note only the time and the sender’s domain (the part after “@”), never the address, name, subject or text; the new-mail signal is passed on by IFTTT Inc. (USA), which has access to the mailbox for this purpose, and the latest 500 such notes are kept. The “Content”, “Premieres” and “Events” pages embed TikTok, YouTube and Instagram players, and the “Content” page also embeds a Pinterest video pin widget; they load as you scroll to them; from then on those services process viewing data under their own policies.",
+    "apps": "The “Да это Тёма” apps for TikTok, Instagram and Pinterest use the platforms’ official APIs solely to display the owner’s own public videos, posts and photo boards on this website. It accesses only the owner’s account (basic profile info, public profile stats and video list), never visitors’ or other users’ data. Access tokens are kept in protected storage separate from the site code and are never shared; access can be revoked at any time in the platforms’ settings. Questions and data requests: {email}."
+  }
+}
