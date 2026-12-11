@@ -7,7 +7,7 @@ import fs from "node:fs";
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const DIR = "functions/_lib/commands";
-const SHARED = ["core.mjs", "resources.mjs"];
+const SHARED = ["core.mjs", "resources.mjs", "schema.mjs"];
 const registry = read("functions/_lib/commands.mjs");
 const files = fs.readdirSync(new URL(`../${DIR}/`, import.meta.url)).filter((f) => f.endsWith(".mjs"));
 const domains = files.filter((f) => !SHARED.includes(f)).map((f) => f.replace(/\.mjs$/, ""));
@@ -54,6 +54,7 @@ test("список команд = команды областей подряд; 
 test("общие файлы от областей не зависят, а ресурсы — и от core: циклов внутри папки нет", () => {
   const imports = (f) => [...read(`${DIR}/${f}`).matchAll(/from "\.\/(\w+)\.mjs"/g)].map((m) => m[1]);
   assert.deepEqual(imports("resources.mjs"), [], "resources.mjs не импортирует соседей");
+  assert.deepEqual(imports("schema.mjs"), [], "schema.mjs не импортирует соседей");
   assert.deepEqual(
     imports("core.mjs").filter((x) => x !== "resources"),
     [],
@@ -76,4 +77,71 @@ test("снаружи папки команды берут только из ре
     .filter((p) => p !== "functions/_lib/commands.mjs")
     .filter((p) => /from\s+["'][^"']*\/commands\/\w+\.mjs["']/.test(read(p)));
   assert.deepEqual(direct, [], "импорт мимо реестра: берите из functions/_lib/commands.mjs");
+});
+
+test("вход команды описан один раз: схема zod, JSON Schema выводится из неё", async () => {
+  const z = await import("zod");
+  const { jsonSchema } = await import(`../${DIR}/schema.mjs`);
+  for (const c of COMMANDS) {
+    assert.ok(c.schema instanceof z.ZodObject, `${c.name}: поле schema — z.object(...)`);
+    assert.deepEqual(c.input, jsonSchema(c.schema), `${c.name}: input выведен из schema`);
+    assert.equal(c.input, c.input, `${c.name}: вывод считается один раз`);
+    assert.equal(c.input.type, "object");
+    assert.ok(c.input.properties && typeof c.input.properties === "object", `${c.name}: у входа есть properties`);
+    assert.ok(!("$schema" in c.input) && !("additionalProperties" in c.input), `${c.name}: без служебных ключей zod`);
+  }
+});
+
+test("рукописной JSON Schema в файлах команд нет", () => {
+  for (const d of domains) {
+    const src = read(`${DIR}/${d}.mjs`);
+    assert.ok(!/^\s+input:\s/m.test(src), `${d}.mjs: поле input пишет реестр, команда задаёт schema`);
+    assert.ok(
+      !/\btype:\s*"(object|string|integer|boolean|array|number)"/.test(src),
+      `${d}.mjs: кусок JSON Schema руками`,
+    );
+  }
+  const core = read(`${DIR}/core.mjs`);
+  assert.ok(!/\btype:\s*"(object|integer|boolean|array)"/.test(core), "core.mjs: общие куски схем — тоже zod");
+});
+
+test("вывод JSON Schema: то, что zod добавляет от себя, убрано; порядок ключей — тип и описание первыми", async () => {
+  const z = await import("zod");
+  const { jsonSchema } = await import(`../${DIR}/schema.mjs`);
+  const s = jsonSchema(
+    z.object({
+      days: z.int().describe("Период").default(30),
+      n: z.int().min(1).max(5).optional(),
+      period: z.literal([7, 30]).optional(),
+      kind: z.enum(["a", "b"]).default("a"),
+      who: z.union([z.number(), z.string()]).describe("номер или id").optional(),
+      body: z.record(z.string(), z.any()).describe("поля").optional(),
+      names: z.record(z.string(), z.string()).optional(),
+      list: z
+        .array(z.object({ id: z.int(), note: z.string().optional() }))
+        .max(3)
+        .optional(),
+      must: z.string(),
+    }),
+  );
+  assert.deepEqual(s, {
+    type: "object",
+    properties: {
+      days: { type: "integer", description: "Период", default: 30 },
+      n: { type: "integer", minimum: 1, maximum: 5 },
+      period: { type: "integer", enum: [7, 30] },
+      kind: { type: "string", enum: ["a", "b"], default: "a" },
+      who: { type: ["number", "string"], description: "номер или id" },
+      body: { type: "object", description: "поля" },
+      names: { type: "object", additionalProperties: { type: "string" } },
+      list: {
+        type: "array",
+        items: { type: "object", properties: { id: { type: "integer" }, note: { type: "string" } }, required: ["id"] },
+        maxItems: 3,
+      },
+      must: { type: "string" },
+    },
+    required: ["must"],
+  });
+  assert.deepEqual(Object.keys(s.properties.days), ["type", "description", "default"]);
 });

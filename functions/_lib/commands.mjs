@@ -1,6 +1,6 @@
 // Реестр команд админки — единственное место, где описано, что умеет система (архитектурное решение Тёмы: админка и MCP для
 // ИИ-маркетологов стучатся в один реестр, никаких двух параллельных реализаций). Команда = имя, заголовок, описание, схема входа
-// (JSON Schema), право (read | write | admin) и исполнитель run(ctx, input) → { ok, data, error }. HTML-страница админки и
+// (zod; JSON Schema выводится из неё), право (read | write | admin) и исполнитель run(ctx, input) → { ok, data, error }. HTML-страница админки и
 // MCP-инструмент — два представления одной команды: роутер functions/admin/[[path]].js превращает маршрут в команду и отдаёт
 // результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
 // тот же список как tools/list и tools/call. Новая возможность = новая команда в файле её домена.
@@ -9,6 +9,7 @@
 // и таблицы /developers/), общее для них — commands/core.mjs, ресурсы, промпты и скиллы — commands/resources.mjs.
 import { cachedRun } from "./cache.mjs";
 import { COMMANDS } from "./commands/core.mjs";
+import { jsonSchema } from "./commands/schema.mjs";
 import { commands as state } from "./commands/state.mjs";
 import { commands as channel } from "./commands/channel.mjs";
 import { commands as analytics } from "./commands/analytics.mjs";
@@ -60,6 +61,11 @@ COMMANDS.push(
   ...pages,
   ...autopost,
 );
+// The input of a command is described once, as a zod schema; the JSON Schema everyone reads (MCP, admin form, docs) is derived.
+for (const c of COMMANDS) {
+  let derived;
+  Object.defineProperty(c, "input", { enumerable: true, get: () => (derived ??= jsonSchema(c.schema)) });
+}
 
 /**
  * Долгие команды (поле task: refresh, traffic_sync, sync_links): call(input) — какой вызов воркера сделать, finish(r, input) — как оформить
