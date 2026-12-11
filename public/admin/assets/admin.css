@@ -1565,6 +1565,10 @@ a.ac-h:hover .ac-vn{color:var(--text);text-decoration:underline}
 .pb-title a{color:var(--text);font-weight:600}
 .pb-facts,.pb-note{margin-top:2px;overflow-wrap:anywhere}
 .pb-note{font-size:var(--fs-s)}
+.pb-out{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-top:6px}
+.pb-link{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid var(--ctl);border-radius:var(--r-m);color:var(--text);font-weight:600;text-decoration:none}
+.pb-link:hover{border-color:var(--text);background:rgba(236,238,255,.06)}
+.pb-nolink{display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;border:1px dashed var(--line2);border-radius:var(--r-m);color:var(--mute);font-size:var(--fs-xs)}
 .pb-text{margin-top:6px}
 .pb-text>summary{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
 .pb-text p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:78ch}
@@ -1606,6 +1610,7 @@ html:not(.js) .ap-needs-js{display:none}
 @media(max-width:600px){
   .pb-side{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
   .pb-act button,.pb-act .btn,.pb-file button,.pb-save button{min-height:var(--tap)}
+  .pb-link{min-height:var(--tap);padding:8px 14px}
   .pb-net,.pb-when label{min-height:var(--tap)}
   .pb-when input[name=at_text]{flex:1 1 100%}
   .pb-save button{width:100%}
