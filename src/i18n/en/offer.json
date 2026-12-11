@@ -1,0 +1,12 @@
+{
+  "labels": {
+    "price_from": "Budget",
+    "packages": "Packages",
+    "availability": "Availability",
+    "response_time": "Response time",
+    "rights": "Usage rights",
+    "languages": "Languages",
+    "brand_categories": "Brand categories",
+    "exclusions": "Not accepted"
+  }
+}

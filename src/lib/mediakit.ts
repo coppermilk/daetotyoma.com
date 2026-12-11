@@ -11,10 +11,12 @@ import {
   videoById,
   cases,
 } from "./data";
-import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent, pluralRu } from "./format";
+import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent } from "./format";
 import { offerOf } from "./offer";
 import { computeTruth, listNetworks, type Truth } from "./truth";
 import { LINKS_URL, GO_URL } from "../../shared/site.mjs";
+import { counted } from "../../shared/i18n.mjs";
+import { phrases, fill } from "../i18n";
 
 /**
  * Общие блоки медиакита: одни данные для /media-kit.json (formats, cases) и для «Коллабораций» (блоки «Форматы» и «Кейс»),
@@ -36,31 +38,31 @@ export type Voice = "first" | "third" | "en" | "de";
  * Посадочные страницы под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): адрес, название и что на странице. Один список —
  * для sitemap-ссылок, llms.txt, media-kit.json → pages и взаимных ссылок со страницы «Брендам» (/collabs/ — сама главная посадочная для брендов, в списке её нет).
  */
+const { landings } = phrases("mediaKit");
 export const LANDINGS = [
   {
     id: "harry_potter_ads",
     path: "/collabs/harry-potter/",
-    title: "Реклама в скетчах по «Гарри Поттеру»",
-    about:
-      "один из форматов рекламы у блогера — фандомный скетч с интеграцией: продукт попадает в Хогвартс и становится частью шутки",
+    title: landings.harryPotterAds.title,
+    about: landings.harryPotterAds.about,
   },
   {
     id: "recaps",
     path: "/collabs/recaps/",
-    title: "Пересказ фильма или сериала к премьере",
-    about: "один из форматов рекламы у блогера — пересказ за минуту, все роли играет сам: к выходу фильма или сериала",
+    title: landings.recaps.title,
+    about: landings.recaps.about,
   },
   {
     id: "series_hogwarts",
     path: "/series/hogwarts/",
-    title: "Серия «Если бы я учился в Хогвартсе»",
-    about: "серия скетчей: выпуски, число эпизодов, бренд может жить в нескольких подряд",
+    title: landings.seriesHogwarts.title,
+    about: landings.seriesHogwarts.about,
   },
   {
     id: "events",
     path: "/events/",
-    title: "Актёр и косплеер на ивент в Вене",
-    about: "видео с ивентов: Vienna Comic Con, премьера фильма, концерт, новогоднее поздравление",
+    title: landings.events.title,
+    about: landings.events.about,
   },
 ] as const;
 export const LANGUAGE_PAGES = { ru: "/", en: "/en/", de: "/de/" } as const;
@@ -110,22 +112,26 @@ export function mediaKitFormats(t: Truth, voice: Voice = "third"): Format[] {
         text: "Zuschauer finden mich über die Suchbegriffe „Harry Potter“ und „Snape“, und ich bin selbst Cosplayer — eine natürliche Verbindung zu Buchhandlungen, Verlagen, Brettspielen und Fan-Merch.",
       },
     ];
+  const f = phrases("mediaKit").formats;
+  const person = voice === "first" ? "first" : "third";
   return [
     {
-      title: "Кино и стриминг — пересказ к премьере",
-      text: `${voice === "first" ? "Пересказываю фильм или сериал за минуту в своём стиле, все роли играю сам." : "Пересказывает фильм или сериал за минуту в своём стиле, все роли — его."} Так появились «Дьявол носит Prada» и «Голодные игры»${hungerViews != null ? ` (${fmtStat(hungerViews)} просмотров)` : ""}.`,
+      title: f.recap.title,
+      text: fill(f.recap[person], {
+        note: hungerViews != null ? ` ${fill(f.recap.note, { views: fmtStat(hungerViews) })}` : "",
+      }),
     },
     {
-      title: "Фандомный скетч с интеграцией",
-      text: "Продукт попадает в Хогвартс, к Воланду или к Миранде Пристли — и становится частью шутки, а не рекламной паузой.",
+      title: f.fandom.title,
+      text: f.fandom.text,
     },
     {
-      title: "Серия «Если бы я…»",
-      text: `Сериальный формат: «Если бы я учился в Хогвартсе» — уже ${series} выпусков. Бренд может жить в нескольких эпизодах подряд.`,
+      title: f.series.title,
+      text: fill(f.series.text, { count: series }),
     },
     {
-      title: "Книги, косплей, настолки и мерч",
-      text: `${voice === "first" ? "Зрители находят меня по запросам «гарри поттер» и «снейп», а я сам косплеер" : "Зрители находят его по запросам «гарри поттер» и «снейп», а он сам косплеер"} — естественная пара для книжных, издательств, настольных игр и фанатского мерча.`,
+      title: f.goods.title,
+      text: f.goods[person],
     },
   ];
 }
@@ -150,39 +156,42 @@ export async function mediaKit(base: string) {
     c.email && !c.email.startsWith("[")
       ? { name: c.name_latin || c.name, email: c.email, mailto: mailto(c.email, kind) }
       : null;
+  const k = phrases("mediaKit");
+  const h = k.highlights;
   const highlights = [
     ...(has
       ? [
-          `${fmtStat(t.views.year)} просмотров роликов за последние 365 дней в ${listNetworks(t)}`,
-          `${fmtStat(t.followers.total)} подписчиков в соцсетях`,
+          fill(h.views, { views: fmtStat(t.views.year), networks: listNetworks(t) }),
+          fill(h.followers, { followers: fmtStat(t.followers.total) }),
         ]
       : []),
     ...(has && t.derived.views_per_video != null
       ? [
-          `${fmtStat(t.derived.views_per_video)} просмотров в среднем на ролик (${pluralRu(t.engagement_year.videos, ["ролик", "ролика", "роликов"])} за 365 дней)`,
+          fill(h.perVideo, {
+            views: fmtStat(t.derived.views_per_video),
+            videos: counted(t.engagement_year.videos, h.videos),
+          }),
         ]
       : []),
     ...(has && t.derived.engagement_rate != null
-      ? [
-          `вовлечённость ${fmtPercent(t.derived.engagement_rate)}: лайки, репосты и комментарии к просмотрам за 365 дней`,
-        ]
+      ? [fill(h.engagement, { rate: fmtPercent(t.derived.engagement_rate) })]
       : []),
-    `${audience.viewers_7_days.age_18_34} зрителей — 18–34 года, ${audience.viewers_7_days.female} — девушки`,
-    `главная роль в фильме «${film.title}» (Австрия, ${film.year})`,
-    `серия «Если бы я учился в Хогвартсе» — ${playlistSizes["Если бы я учился в Хогвартсе"]} выпусков`,
-    ...cases.map((c) => `кейс: ${c.fact}`),
+    fill(h.viewers, { age: audience.viewers_7_days.age_18_34, female: audience.viewers_7_days.female }),
+    fill(h.film, { title: film.title, year: film.year }),
+    fill(h.series, { count: playlistSizes["Если бы я учился в Хогвартсе"] }),
+    ...cases.map((c) => fill(h.case, { fact: c.fact })),
   ];
   const formats = mediaKitFormats(t);
   const kit = {
     generated_at: new Date().toISOString(),
-    name: "Тёма",
+    name: k.name,
     ...(actor ? { actor_name: actor } : {}),
     brand: SITE_NAME,
     handle: HANDLE,
     site: `${base}/`,
     language: "ru",
-    city: "Вена",
-    what: "Автор комедийных скетчей (Гарри Поттер, Снейп, Воланд, бытовые ситуации), актёр, косплеер: короткие видео с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.",
+    city: k.city,
+    what: k.what,
     highlights,
     formats,
     cases: mediaKitCases(),
@@ -196,7 +205,7 @@ export async function mediaKit(base: string) {
         required: ["contact", "message"],
         optional: ["name", "company", "kind", "budget", "timing", "source", "lang"],
         kinds: ["sketch", "recap", "event", "casting", "pr", "other"],
-        note: "бриф попадает к Тёме сразу; в source — откуда узнали о нём",
+        note: k.brief.note,
       },
     },
     languages: {
@@ -219,7 +228,10 @@ export async function mediaKit(base: string) {
     profiles,
     audience: has
       ? {
-          source: `фиды соцсетей при сборке сайта (${t.sources.map((x) => x.name).join(", ")}); единый источник истины — ${base}/truth.json`,
+          source: fill(k.audience.source, {
+            networks: t.sources.map((x) => x.name).join(", "),
+            url: `${base}/truth.json`,
+          }),
           as_of: t.as_of,
           followers: { total: t.followers.total, by_network: t.followers.by },
           views_last_365_days: { total: t.views.year, by_network: t.views.year_by, videos: t.engagement_year.videos },
@@ -241,12 +253,12 @@ export async function mediaKit(base: string) {
     film: {
       title: film.title,
       year: film.year,
-      role: "главная роль",
+      role: k.film.role,
       ...(actor ? { actor } : {}),
       director: film.director,
       language: film.language,
       runtime_min: film.runtime_min,
-      country: "Австрия",
+      country: k.film.country,
       ...(premiere ? { premiere: `${premiere[3]}-${premiere[2]}-${premiere[1]}` } : {}),
       production: film.production.replace(/\s*\(по постеру\)/, ""),
       letterboxd: film.letterboxd,
