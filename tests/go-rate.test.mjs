@@ -1,76 +1,118 @@
 // Частота переходов с одного адреса и сеть хостинга по ASN или имени сети (hosting.mjs) (workers/go/src/rate.mjs → logClick в index.mjs): сверх 60 в минуту с одного cf-connecting-ip
 // строка перехода пишется с bot=1 (переходы не теряются), редирект 302 — как всегда. Запуск: npm test.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { redirect } from '../workers/go/src/index.mjs';
-import { overRate, RATE_PER_MINUTE } from '../workers/go/src/rate.mjs';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { redirect } from "../workers/go/src/index.mjs";
+import { overRate, RATE_PER_MINUTE } from "../workers/go/src/rate.mjs";
 
 // кэш дата-центра Cloudflare — в памяти, как caches.default у воркера
 const store = new Map();
-globalThis.caches = { default: {
-  match: async (req) => (store.has(req.url) ? new Response(store.get(req.url)) : undefined),
-  put: async (req, res) => { store.set(req.url, await res.text()); },
-} };
+globalThis.caches = {
+  default: {
+    match: async (req) => (store.has(req.url) ? new Response(store.get(req.url)) : undefined),
+    put: async (req, res) => {
+      store.set(req.url, await res.text());
+    },
+  },
+};
 
 // D1 без базы: схема — молча, ссылка находится, вставки переходов копятся в rows
 function fakeEnv() {
   const rows = [];
   const stmt = (sql) => ({
-    bind(...args) { this.args = args; return this; },
-    run: async () => { if (sql.startsWith('INSERT INTO clicks')) rows.push(stmt.cols(sql, stmt.last.args)); return {}; },
-    first: async () => (sql.startsWith('SELECT url FROM links') ? { url: 'https://example.com/v' } : null),
+    bind(...args) {
+      this.args = args;
+      return this;
+    },
+    run: async () => {
+      if (sql.startsWith("INSERT INTO clicks")) rows.push(stmt.cols(sql, stmt.last.args));
+      return {};
+    },
+    first: async () => (sql.startsWith("SELECT url FROM links") ? { url: "https://example.com/v" } : null),
     all: async () => ({ results: [] }),
   });
-  stmt.cols = (sql, args) => Object.fromEntries(sql.match(/\(([^)]*)\)/)[1].split(', ').map((c, i) => [c, args[i]]));
+  stmt.cols = (sql, args) =>
+    Object.fromEntries(
+      sql
+        .match(/\(([^)]*)\)/)[1]
+        .split(", ")
+        .map((c, i) => [c, args[i]]),
+    );
   const DB = { prepare: (sql) => (stmt.last = stmt(sql)), batch: async () => [] };
   return { rows, env: { DB } };
 }
-const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
-const req = (ip) => new Request('https://go.example/abc', { headers: { 'cf-connecting-ip': ip, 'user-agent': UA, 'accept-language': 'ru-RU,ru;q=0.9' } });
+const UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const req = (ip) =>
+  new Request("https://go.example/abc", {
+    headers: { "cf-connecting-ip": ip, "user-agent": UA, "accept-language": "ru-RU,ru;q=0.9" },
+  });
 async function click(env, ip) {
   const waits = [];
-  const res = await redirect(req(ip), env, { waitUntil: (p) => waits.push(p) }, 'abc');
+  const res = await redirect(req(ip), env, { waitUntil: (p) => waits.push(p) }, "abc");
   await Promise.all(waits);
   return res;
 }
 
-test('переходы: 60 с одного IP за минуту — люди, 61-й — bot=1 и всё равно 302, другой IP в ту же минуту — человек', async () => {
+test("переходы: 60 с одного IP за минуту — люди, 61-й — bot=1 и всё равно 302, другой IP в ту же минуту — человек", async () => {
   store.clear();
-  const realNow = Date.now, t = 1_800_000_010_000; // одна и та же минута на весь тест: граница минуты посреди цикла не роняет его
+  const realNow = Date.now,
+    t = 1_800_000_010_000; // одна и та же минута на весь тест: граница минуты посреди цикла не роняет его
   Date.now = () => t;
   try {
-  const { rows, env } = fakeEnv();
-  for (let i = 0; i < RATE_PER_MINUTE; i++) assert.equal((await click(env, '203.0.113.7')).status, 302);
-  assert.equal(rows.length, 60);
-  assert.ok(rows.every((r) => r.bot === 0), 'первые 60 — не роботы');
-  const res = await click(env, '203.0.113.7');
-  assert.equal(res.status, 302, 'редирект сверх лимита не меняется');
-  assert.equal(res.headers.get('location'), 'https://example.com/v');
-  assert.equal(rows.length, 61, '61-й переход записан, не потерян');
-  assert.equal(rows[60].bot, 1);
-  await click(env, '198.51.100.9');
-  assert.equal(rows[61].bot, 0, 'другой адрес считается отдельно');
-  } finally { Date.now = realNow; }
+    const { rows, env } = fakeEnv();
+    for (let i = 0; i < RATE_PER_MINUTE; i++) assert.equal((await click(env, "203.0.113.7")).status, 302);
+    assert.equal(rows.length, 60);
+    assert.ok(
+      rows.every((r) => r.bot === 0),
+      "первые 60 — не роботы",
+    );
+    const res = await click(env, "203.0.113.7");
+    assert.equal(res.status, 302, "редирект сверх лимита не меняется");
+    assert.equal(res.headers.get("location"), "https://example.com/v");
+    assert.equal(rows.length, 61, "61-й переход записан, не потерян");
+    assert.equal(rows[60].bot, 1);
+    await click(env, "198.51.100.9");
+    assert.equal(rows[61].bot, 0, "другой адрес считается отдельно");
+  } finally {
+    Date.now = realNow;
+  }
 });
 
-test('overRate: счётчики событий и переходов разные, новая минута — с нуля', async () => {
+test("overRate: счётчики событий и переходов разные, новая минута — с нуля", async () => {
   store.clear();
-  const t = 1_800_000_000_000, r = req('192.0.2.1');
-  for (let i = 0; i < 3; i++) assert.equal(await overRate(r, 'clicks', 3, t), false);
-  assert.equal(await overRate(r, 'clicks', 3, t), true);
-  assert.equal(await overRate(r, 'events', 3, t), false, 'маячок не делит счётчик с переходами');
-  assert.equal(await overRate(r, 'clicks', 3, t + 60_000), false, 'следующая минута');
+  const t = 1_800_000_000_000,
+    r = req("192.0.2.1");
+  for (let i = 0; i < 3; i++) assert.equal(await overRate(r, "clicks", 3, t), false);
+  assert.equal(await overRate(r, "clicks", 3, t), true);
+  assert.equal(await overRate(r, "events", 3, t), false, "маячок не делит счётчик с переходами");
+  assert.equal(await overRate(r, "clicks", 3, t + 60_000), false, "следующая минута");
 });
 
-test('переходы: из сети хостинга (cf.asn или cf.asOrganization) — bot=1, из сети домашнего провайдера — человек', async () => {
+test("переходы: из сети хостинга (cf.asn или cf.asOrganization) — bot=1, из сети домашнего провайдера — человек", async () => {
   store.clear();
   const { rows, env } = fakeEnv();
-  const withNet = (ip, asn, asOrganization) => Object.defineProperty(req(ip), 'cf', { value: { asn, asOrganization, country: 'AT' } });
-  const nets = [['192.0.2.10', 14061, 'test'], ['192.0.2.11', 8412, 'test'], ['192.0.2.12', 3356, 'Palo Alto Networks, Inc'], ['192.0.2.13', 3356, 'Level 3 Parent, LLC']];
+  const withNet = (ip, asn, asOrganization) =>
+    Object.defineProperty(req(ip), "cf", { value: { asn, asOrganization, country: "AT" } });
+  const nets = [
+    ["192.0.2.10", 14061, "test"],
+    ["192.0.2.11", 8412, "test"],
+    ["192.0.2.12", 3356, "Palo Alto Networks, Inc"],
+    ["192.0.2.13", 3356, "Level 3 Parent, LLC"],
+  ];
   for (const [ip, asn, org] of nets) {
     const waits = [];
-    assert.equal((await redirect(withNet(ip, asn, org), env, { waitUntil: (p) => waits.push(p) }, 'abc')).status, 302);
+    assert.equal((await redirect(withNet(ip, asn, org), env, { waitUntil: (p) => waits.push(p) }, "abc")).status, 302);
     await Promise.all(waits);
   }
-  assert.deepEqual(rows.map((r) => [r.asn, r.bot]), [[14061, 1], [8412, 0], [3356, 1], [3356, 0]], 'строка из хостинга пишется, но роботом');
+  assert.deepEqual(
+    rows.map((r) => [r.asn, r.bot]),
+    [
+      [14061, 1],
+      [8412, 0],
+      [3356, 1],
+      [3356, 0],
+    ],
+    "строка из хостинга пишется, но роботом",
+  );
 });

@@ -1,164 +1,258 @@
 // Страница донатов и переключатель «показывать страницу» (задача №323): список страниц (shared/pages.mjs), команды site_pages и
 // site_page реестра, middleware Pages (functions/_middleware.js): 404 скрытой страницы, sitemap без неё, пункт меню вырезается. Запуск: npm test.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { PAGES, HIDEABLE, HIDDEN_KEY, DONATE_PATH, MENU, TABS, LANGS, pagePath, cleanHidden, isHidden, stripSitemap } from '../shared/pages.mjs';
-import { DONATE_URL, LINKS_URL } from '../shared/site.mjs';
-import { run } from '../functions/_lib/commands.mjs';
-import { onRequest } from '../functions/_middleware.js';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  PAGES,
+  HIDEABLE,
+  HIDDEN_KEY,
+  DONATE_PATH,
+  MENU,
+  TABS,
+  LANGS,
+  pagePath,
+  cleanHidden,
+  isHidden,
+  stripSitemap,
+} from "../shared/pages.mjs";
+import { DONATE_URL, LINKS_URL } from "../shared/site.mjs";
+import { run } from "../functions/_lib/commands.mjs";
+import { onRequest } from "../functions/_middleware.js";
 
 const fakeKv = (init) => {
   const store = new Map(init ? [[HIDDEN_KEY, JSON.stringify(init)]] : []);
-  return { store, get: async (k, opt) => { const v = store.get(k); if (v == null) return null; return (opt === 'json' || opt?.type === 'json') ? JSON.parse(v) : v; }, put: async (k, v) => { store.set(k, v); } };
+  return {
+    store,
+    get: async (k, opt) => {
+      const v = store.get(k);
+      if (v == null) return null;
+      return opt === "json" || opt?.type === "json" ? JSON.parse(v) : v;
+    },
+    put: async (k, v) => {
+      store.set(k, v);
+    },
+  };
 };
-const owner = (env) => ({ env, role: { id: 'admin', kind: 'owner' } });
+const owner = (env) => ({ env, role: { id: "admin", kind: "owner" } });
 
-test('донат: ссылка Revolut из data/links.json → «Поддержать» в меню предпоследней (последние «Контакты»), скрываемой', () => {
-  const links = JSON.parse(fs.readFileSync(new URL('../data/links.json', import.meta.url), 'utf8'));
+test("донат: ссылка Revolut из data/links.json → «Поддержать» в меню предпоследней (последние «Контакты»), скрываемой", () => {
+  const links = JSON.parse(fs.readFileSync(new URL("../data/links.json", import.meta.url), "utf8"));
   assert.equal(DONATE_URL, links.donate.revolut);
   assert.match(DONATE_URL, /^https:\/\/revolut\.me\//);
-  assert.deepEqual(PAGES.at(-2), { href: DONATE_PATH, label: 'Поддержать' });
-  assert.deepEqual(PAGES.at(-1), { href: '/contact/', label: 'Контакты' });
+  assert.deepEqual(PAGES.at(-2), { href: DONATE_PATH, label: "Поддержать" });
+  assert.deepEqual(PAGES.at(-1), { href: "/contact/", label: "Контакты" });
   assert.ok(HIDEABLE.includes(DONATE_PATH));
 });
 
-test('меню — пять пунктов, страницы раздела — вкладками, язык — RU · EN · DE (аудит 09.12.2026)', () => {
-  assert.deepEqual(MENU.map((m) => m.label), ['Скетчи', 'Брендам', 'Актёр', 'Обо мне', 'Контакты']);
+test("меню — пять пунктов, страницы раздела — вкладками, язык — RU · EN · DE (аудит 09.12.2026)", () => {
+  assert.deepEqual(
+    MENU.map((m) => m.label),
+    ["Скетчи", "Брендам", "Актёр", "Обо мне", "Контакты"],
+  );
   const known = new Set(PAGES.map((p) => p.href));
-  for (const m of MENU) { assert.ok(known.has(m.href), `${m.href} есть в списке страниц`); assert.ok(m.section.includes(m.href)); }
+  for (const m of MENU) {
+    assert.ok(known.has(m.href), `${m.href} есть в списке страниц`);
+    assert.ok(m.section.includes(m.href));
+  }
   // каждая страница, убранная из меню, достижима: вкладкой раздела или из подвала
   for (const [section, tabs] of Object.entries(TABS)) {
-    assert.ok(MENU.some((m) => m.href === section), `вкладки привязаны к пункту меню ${section}`);
+    assert.ok(
+      MENU.some((m) => m.href === section),
+      `вкладки привязаны к пункту меню ${section}`,
+    );
     for (const t of tabs) assert.ok(known.has(t.href), `${t.href} есть в списке страниц`);
   }
-  const inMenuOrTabs = new Set([...MENU.map((m) => m.href), ...Object.values(TABS).flat().map((t) => t.href)]);
-  for (const p of PAGES.filter((x) => !x.fixed && x.href !== DONATE_PATH)) assert.ok(inMenuOrTabs.has(p.href), `${p.href} не потерялась: пункт меню или вкладка`);
-  assert.deepEqual(LANGS.map((l) => [l.code, l.href]), [['ru', '/'], ['en', '/en/'], ['de', '/de/']]);
+  const inMenuOrTabs = new Set([
+    ...MENU.map((m) => m.href),
+    ...Object.values(TABS)
+      .flat()
+      .map((t) => t.href),
+  ]);
+  for (const p of PAGES.filter((x) => !x.fixed && x.href !== DONATE_PATH))
+    assert.ok(inMenuOrTabs.has(p.href), `${p.href} не потерялась: пункт меню или вкладка`);
+  assert.deepEqual(
+    LANGS.map((l) => [l.code, l.href]),
+    [
+      ["ru", "/"],
+      ["en", "/en/"],
+      ["de", "/de/"],
+    ],
+  );
 });
 
-test('главную и «Ссылки» скрыть нельзя', () => {
-  assert.ok(!HIDEABLE.includes('/'));
+test("главную и «Ссылки» скрыть нельзя", () => {
+  assert.ok(!HIDEABLE.includes("/"));
   assert.ok(!HIDEABLE.includes(LINKS_URL));
 });
 
-test('пути: слэш, index.html и регистр сводятся к виду меню', () => {
-  assert.equal(pagePath('/events'), '/events/');
-  assert.equal(pagePath('/events/index.html'), '/events/');
-  assert.equal(pagePath('/Events/'), '/events/');
-  assert.deepEqual(cleanHidden(['/donate', '/events/', '/', '/nope/', '/events', 7]), ['/events/', '/donate/']);
+test("пути: слэш, index.html и регистр сводятся к виду меню", () => {
+  assert.equal(pagePath("/events"), "/events/");
+  assert.equal(pagePath("/events/index.html"), "/events/");
+  assert.equal(pagePath("/Events/"), "/events/");
+  assert.deepEqual(cleanHidden(["/donate", "/events/", "/", "/nope/", "/events", 7]), ["/events/", "/donate/"]);
   assert.deepEqual(cleanHidden(null), []);
-  assert.ok(isHidden('/events', ['/events/']));
-  assert.ok(!isHidden('/', ['/events/']));
-  assert.ok(!isHidden('/content/', ['/events/']));
+  assert.ok(isHidden("/events", ["/events/"]));
+  assert.ok(!isHidden("/", ["/events/"]));
+  assert.ok(!isHidden("/content/", ["/events/"]));
 });
 
-test('sitemap без скрытых страниц', () => {
-  const xml = '<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/events/</loc></url><url><loc>https://daetotyoma.com/donate/</loc></url></urlset>';
-  const out = stripSitemap(xml, ['/events/', '/donate/'], 'https://daetotyoma.com');
-  assert.equal(out, '<urlset><url><loc>https://daetotyoma.com/</loc></url></urlset>');
-  assert.equal(stripSitemap(xml, [], 'https://daetotyoma.com'), xml);
+test("sitemap без скрытых страниц", () => {
+  const xml =
+    "<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/events/</loc></url><url><loc>https://daetotyoma.com/donate/</loc></url></urlset>";
+  const out = stripSitemap(xml, ["/events/", "/donate/"], "https://daetotyoma.com");
+  assert.equal(out, "<urlset><url><loc>https://daetotyoma.com/</loc></url></urlset>");
+  assert.equal(stripSitemap(xml, [], "https://daetotyoma.com"), xml);
 });
 
-test('site_page: скрыть и показать — только Тёма, только скрываемые пути, список в KV', async () => {
+test("site_page: скрыть и показать — только Тёма, только скрываемые пути, список в KV", async () => {
   const kv = fakeKv();
   const env = { ADMIN_KV: kv };
-  const agent = await run('site_page', { env, role: { id: 'astro-dev', kind: 'agent' } }, { path: '/events/', show: false });
+  const agent = await run(
+    "site_page",
+    { env, role: { id: "astro-dev", kind: "agent" } },
+    { path: "/events/", show: false },
+  );
   assert.equal(agent.ok, false);
-  const home = await run('site_page', owner(env), { path: '/', show: false });
+  const home = await run("site_page", owner(env), { path: "/", show: false });
   assert.equal(home.ok, false);
-  const hide = await run('site_page', owner(env), { path: '/donate', show: false });
+  const hide = await run("site_page", owner(env), { path: "/donate", show: false });
   assert.equal(hide.ok, true, hide.error);
-  assert.deepEqual(JSON.parse(kv.store.get(HIDDEN_KEY)), ['/donate/']);
-  await run('site_page', owner(env), { path: '/events/', show: false });
-  const list = await run('site_pages', { env }, {});
-  assert.deepEqual(list.data.hidden, ['/events/', '/donate/']);
-  assert.equal(list.data.pages.find((p) => p.path === '/events/').hidden, true);
-  assert.equal(list.data.pages.find((p) => p.path === '/').hideable, false);
-  const show = await run('site_page', owner(env), { path: '/events/', show: true });
+  assert.deepEqual(JSON.parse(kv.store.get(HIDDEN_KEY)), ["/donate/"]);
+  await run("site_page", owner(env), { path: "/events/", show: false });
+  const list = await run("site_pages", { env }, {});
+  assert.deepEqual(list.data.hidden, ["/events/", "/donate/"]);
+  assert.equal(list.data.pages.find((p) => p.path === "/events/").hidden, true);
+  assert.equal(list.data.pages.find((p) => p.path === "/").hideable, false);
+  const show = await run("site_page", owner(env), { path: "/events/", show: true });
   assert.equal(show.ok, true);
-  assert.deepEqual(JSON.parse(kv.store.get(HIDDEN_KEY)), ['/donate/']);
+  assert.deepEqual(JSON.parse(kv.store.get(HIDDEN_KEY)), ["/donate/"]);
 });
 
-test('site_page без KV — понятный отказ; site_pages — storage=false', async () => {
-  const r = await run('site_page', owner({}), { path: '/events/', show: false });
+test("site_page без KV — понятный отказ; site_pages — storage=false", async () => {
+  const r = await run("site_page", owner({}), { path: "/events/", show: false });
   assert.equal(r.ok, false);
   assert.match(r.error, /ADMIN_KV/);
-  const l = await run('site_pages', { env: {} }, {});
+  const l = await run("site_pages", { env: {} }, {});
   assert.equal(l.data.storage, false);
 });
 
-const mw = async (path, hidden, { method = 'GET', body = '<html></html>', type = 'text/html; charset=utf-8', status = 200 } = {}) => {
+const mw = async (
+  path,
+  hidden,
+  { method = "GET", body = "<html></html>", type = "text/html; charset=utf-8", status = 200 } = {},
+) => {
   let passed = false;
   const env = {
     ADMIN_KV: fakeKv(hidden),
-    ASSETS: { fetch: async (req) => new Response(`404 page ${new URL(req.url).pathname}`, { status: 200, headers: { 'Content-Type': 'text/html' } }) },
+    ASSETS: {
+      fetch: async (req) =>
+        new Response(`404 page ${new URL(req.url).pathname}`, {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    },
   };
-  const next = async () => { passed = true; return new Response(body, { status, headers: { 'Content-Type': type } }); };
+  const next = async () => {
+    passed = true;
+    return new Response(body, { status, headers: { "Content-Type": type } });
+  };
   const res = await onRequest({ request: new Request(`https://daetotyoma.com${path}`, { method }), env, next });
   return { res, passed };
 };
 
-test('middleware: скрытая страница — 404 со страницей 404 сборки, без кэша', async () => {
-  const { res, passed } = await mw('/donate/', ['/donate/']);
+test("middleware: скрытая страница — 404 со страницей 404 сборки, без кэша", async () => {
+  const { res, passed } = await mw("/donate/", ["/donate/"]);
   assert.equal(res.status, 404);
   assert.equal(passed, false);
-  assert.equal(await res.text(), '404 page /404.html');
-  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.equal(await res.text(), "404 page /404.html");
+  assert.equal(res.headers.get("cache-control"), "no-store");
 });
 
-test('middleware: ничего не скрыто, статика, админка и POST — мимо', async () => {
-  for (const [path, hidden, method] of [['/donate/', [], 'GET'], ['/_astro/x.css', ['/donate/'], 'GET'], ['/admin/pages/', ['/donate/'], 'GET'], ['/mcp', ['/donate/'], 'POST'], ['/t.js', ['/donate/'], 'GET']]) {
+test("middleware: ничего не скрыто, статика, админка и POST — мимо", async () => {
+  for (const [path, hidden, method] of [
+    ["/donate/", [], "GET"],
+    ["/_astro/x.css", ["/donate/"], "GET"],
+    ["/admin/pages/", ["/donate/"], "GET"],
+    ["/mcp", ["/donate/"], "POST"],
+    ["/t.js", ["/donate/"], "GET"],
+  ]) {
     const { res, passed } = await mw(path, hidden, { method });
     assert.equal(passed, true, path);
     assert.equal(res.status, 200, path);
   }
 });
 
-test('middleware: sitemap без скрытой страницы', async () => {
-  const body = '<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/donate/</loc></url></urlset>';
-  const { res } = await mw('/sitemap.xml', ['/donate/'], { body, type: 'application/xml' });
-  assert.equal(await res.text(), '<urlset><url><loc>https://daetotyoma.com/</loc></url></urlset>');
+test("middleware: sitemap без скрытой страницы", async () => {
+  const body =
+    "<urlset><url><loc>https://daetotyoma.com/</loc></url><url><loc>https://daetotyoma.com/donate/</loc></url></urlset>";
+  const { res } = await mw("/sitemap.xml", ["/donate/"], { body, type: "application/xml" });
+  assert.equal(await res.text(), "<urlset><url><loc>https://daetotyoma.com/</loc></url></urlset>");
 });
 
-test('middleware: /sitemap-index.xml и /sitemap-N.xml — 301 на /sitemap.xml (№337)', async () => {
-  for (const [path, hidden] of [['/sitemap-index.xml', []], ['/sitemap-0.xml', []], ['/sitemap-0.xml', ['/donate/']], ['/sitemap-12.xml', []]]) {
+test("middleware: /sitemap-index.xml и /sitemap-N.xml — 301 на /sitemap.xml (№337)", async () => {
+  for (const [path, hidden] of [
+    ["/sitemap-index.xml", []],
+    ["/sitemap-0.xml", []],
+    ["/sitemap-0.xml", ["/donate/"]],
+    ["/sitemap-12.xml", []],
+  ]) {
     const { res, passed } = await mw(path, hidden);
     assert.equal(res.status, 301, path);
-    assert.equal(res.headers.get('location'), 'https://daetotyoma.com/sitemap.xml', path);
+    assert.equal(res.headers.get("location"), "https://daetotyoma.com/sitemap.xml", path);
     assert.equal(passed, false, path);
   }
 });
 
-test('middleware: 404 на адресе .xml — text/html, живой .xml не трогает (№337)', async () => {
-  for (const [path, hidden] of [['/feed.xml', []], ['/sitemap-x.xml', []], ['/sitemap-x.xml', ['/donate/']], ['/x/y.XML', ['/donate/']]]) {
-    const { res } = await mw(path, hidden, { body: '<html>404</html>', type: 'application/xml; charset=utf-8', status: 404 });
+test("middleware: 404 на адресе .xml — text/html, живой .xml не трогает (№337)", async () => {
+  for (const [path, hidden] of [
+    ["/feed.xml", []],
+    ["/sitemap-x.xml", []],
+    ["/sitemap-x.xml", ["/donate/"]],
+    ["/x/y.XML", ["/donate/"]],
+  ]) {
+    const { res } = await mw(path, hidden, {
+      body: "<html>404</html>",
+      type: "application/xml; charset=utf-8",
+      status: 404,
+    });
     assert.equal(res.status, 404, path);
-    assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8', path);
-    assert.equal(await res.text(), '<html>404</html>', path);
+    assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8", path);
+    assert.equal(await res.text(), "<html>404</html>", path);
   }
-  const { res } = await mw('/sitemap.xml', [], { body: '<urlset/>', type: 'application/xml; charset=utf-8' });
+  const { res } = await mw("/sitemap.xml", [], { body: "<urlset/>", type: "application/xml; charset=utf-8" });
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get('content-type'), 'application/xml; charset=utf-8');
+  assert.equal(res.headers.get("content-type"), "application/xml; charset=utf-8");
 });
 
-test('middleware: на видимой странице вырезает пункт меню по data-page (HTMLRewriter)', async () => {
+test("middleware: на видимой странице вырезает пункт меню по data-page (HTMLRewriter)", async () => {
   const seen = [];
-  globalThis.HTMLRewriter = class { on(sel, h) { seen.push(sel); this.h = h; return this; } transform(r) { return r; } };
+  globalThis.HTMLRewriter = class {
+    on(sel, h) {
+      seen.push(sel);
+      this.h = h;
+      return this;
+    }
+    transform(r) {
+      return r;
+    }
+  };
   try {
-    const { res } = await mw('/events/', ['/contact/', '/donate/']);
+    const { res } = await mw("/events/", ["/contact/", "/donate/"]);
     assert.equal(res.status, 200);
     assert.deepEqual(seen, ['[data-page="/donate/"], [data-page="/contact/"]']);
-  } finally { delete globalThis.HTMLRewriter; }
+  } finally {
+    delete globalThis.HTMLRewriter;
+  }
 });
 
-test('шапка и футер помечают скрываемые пункты data-page; функции не запускаются на статике', () => {
-  const header = fs.readFileSync(new URL('../src/components/Header.astro', import.meta.url), 'utf8');
+test("шапка и футер помечают скрываемые пункты data-page; функции не запускаются на статике", () => {
+  const header = fs.readFileSync(new URL("../src/components/Header.astro", import.meta.url), "utf8");
   assert.match(header, /data-page=\{hideable\(item\.href\)/);
-  const footer = fs.readFileSync(new URL('../src/components/Footer.astro', import.meta.url), 'utf8');
+  const footer = fs.readFileSync(new URL("../src/components/Footer.astro", import.meta.url), "utf8");
   assert.match(footer, /href="\/contact\/" data-page="\/contact\/"/);
-  const routes = JSON.parse(fs.readFileSync(new URL('../public/_routes.json', import.meta.url), 'utf8'));
+  const routes = JSON.parse(fs.readFileSync(new URL("../public/_routes.json", import.meta.url), "utf8"));
   assert.equal(routes.version, 1);
-  assert.ok(routes.exclude.includes('/_astro/*'));
+  assert.ok(routes.exclude.includes("/_astro/*"));
   assert.ok(routes.include.length + routes.exclude.length <= 100);
 });

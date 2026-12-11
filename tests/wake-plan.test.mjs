@@ -1,129 +1,232 @@
 // Расписание и модель роли из карточки (просьба Тёмы №271, задача №339): cron по Вене в карточке роли, по нему обход воркера go
 // будит роль событием «schedule»; модель — выбор в карточке и задача Тёме на щелчок в рутине (API рутин модель не меняет).
 // Права по дереву (shared/org.mjs → mayTuneWake), потолки платформы /fire держатся всегда. Запуск: npm test.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { migratedEnv } from './setup/d1.mjs';
-import { parseWakeCron, cronDue, parseModel, ROUTINES, TOKENS_VAR, wakeText } from '../shared/wake.mjs';
-import { mayTuneWake } from '../shared/org.mjs';
-import { sweep, dispatch, memoryStore, scheduleEvents, LIMIT_STOP, POLICY } from '../workers/go/src/wake.mjs';
-import { handleTeam, tokenHash, modelRef } from '../workers/go/src/team.mjs';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { migratedEnv } from "./setup/d1.mjs";
+import { parseWakeCron, cronDue, parseModel, ROUTINES, TOKENS_VAR, wakeText } from "../shared/wake.mjs";
+import { mayTuneWake } from "../shared/org.mjs";
+import { sweep, dispatch, memoryStore, scheduleEvents, LIMIT_STOP, POLICY } from "../workers/go/src/wake.mjs";
+import { handleTeam, tokenHash, modelRef } from "../workers/go/src/team.mjs";
 
-const TOK = 'sk-ant-oat01-' + 'p'.repeat(24);
-Object.assign(ROUTINES, { dev: 'trig_ppppp1', 'lead-site': 'trig_ppppp2' });
-const env = (extra = {}) => ({ [TOKENS_VAR]: JSON.stringify({ dev: TOK, 'lead-site': TOK }), WAKE_QUIET: 'off', ...extra });
-const R = (id, kind, extra = {}) => ({ id, name: id, kind, state: 'active', mode: kind === 'owner' ? 'human' : 'agent', reports_to: null, last_seen_at: null, ...extra });
-const fakeFetch = () => { const calls = []; const f = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200 }; }; f.calls = calls; return f; };
+const TOK = "sk-ant-oat01-" + "p".repeat(24);
+Object.assign(ROUTINES, { dev: "trig_ppppp1", "lead-site": "trig_ppppp2" });
+const env = (extra = {}) => ({
+  [TOKENS_VAR]: JSON.stringify({ dev: TOK, "lead-site": TOK }),
+  WAKE_QUIET: "off",
+  ...extra,
+});
+const R = (id, kind, extra = {}) => ({
+  id,
+  name: id,
+  kind,
+  state: "active",
+  mode: kind === "owner" ? "human" : "agent",
+  reports_to: null,
+  last_seen_at: null,
+  ...extra,
+});
+const fakeFetch = () => {
+  const calls = [];
+  const f = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 200 };
+  };
+  f.calls = calls;
+  return f;
+};
 // 01.12.2026 — вторник; зимой Вена = UTC+1: 08:00Z — 09:00 по Вене
-const TUE_0900 = Date.parse('2026-12-01T08:00:00Z');
+const TUE_0900 = Date.parse("2026-12-01T08:00:00Z");
 
-test('parseWakeCron: минута одна из 0/15/30/45 (не чаще раза в час), часы и дни недели — числа, диапазоны, шаги, списки', () => {
-  assert.deepEqual(parseWakeCron('0 9,15 * * 1-5'), { cron: '0 9,15 * * 1-5', minute: 0, hours: [9, 15], days: [1, 2, 3, 4, 5] });
-  assert.deepEqual(parseWakeCron('  30   */6 * * *  ').hours, [0, 6, 12, 18], 'пробелы схлопываются');
-  assert.deepEqual(parseWakeCron('45 8-20/4 * * 0,7').days, [0], '0 и 7 — воскресенье');
-  assert.deepEqual(parseWakeCron(''), { cron: null }, 'пусто — расписания нет');
-  for (const bad of ['5 9 * * *', '*/15 9 * * *', '0,30 9 * * *', '0 24 * * *', '0 9 1 * *', '0 9 * 12 *', '0 9 * * 8', '0 9-3 * * *', '0 9 * *', 'утром']) {
+test("parseWakeCron: минута одна из 0/15/30/45 (не чаще раза в час), часы и дни недели — числа, диапазоны, шаги, списки", () => {
+  assert.deepEqual(parseWakeCron("0 9,15 * * 1-5"), {
+    cron: "0 9,15 * * 1-5",
+    minute: 0,
+    hours: [9, 15],
+    days: [1, 2, 3, 4, 5],
+  });
+  assert.deepEqual(parseWakeCron("  30   */6 * * *  ").hours, [0, 6, 12, 18], "пробелы схлопываются");
+  assert.deepEqual(parseWakeCron("45 8-20/4 * * 0,7").days, [0], "0 и 7 — воскресенье");
+  assert.deepEqual(parseWakeCron(""), { cron: null }, "пусто — расписания нет");
+  for (const bad of [
+    "5 9 * * *",
+    "*/15 9 * * *",
+    "0,30 9 * * *",
+    "0 24 * * *",
+    "0 9 1 * *",
+    "0 9 * 12 *",
+    "0 9 * * 8",
+    "0 9-3 * * *",
+    "0 9 * *",
+    "утром",
+  ]) {
     assert.ok(parseWakeCron(bad).error, `«${bad}» не принимается`);
   }
 });
 
-test('cronDue: окно обхода по Вене, с переходом на летнее время; не тот день или час — нет', () => {
-  assert.equal(cronDue('0 9 * * 1-5', TUE_0900), true);
-  assert.equal(cronDue('0 9 * * 1-5', TUE_0900 + 14 * 60_000), true, 'обход опоздал внутри окна 15 минут');
-  assert.equal(cronDue('0 9 * * 1-5', TUE_0900 + 15 * 60_000), false, 'следующее окно — уже нет');
-  assert.equal(cronDue('0 9 * * 0,6', TUE_0900), false, 'вторник — не выходной');
-  assert.equal(cronDue('0 8 * * *', TUE_0900), false, '08:00Z — это 09:00 по Вене, а не 08:00');
-  assert.equal(cronDue('0 9 * * *', Date.parse('2026-07-01T07:00:00Z')), true, 'летом Вена = UTC+2');
+test("cronDue: окно обхода по Вене, с переходом на летнее время; не тот день или час — нет", () => {
+  assert.equal(cronDue("0 9 * * 1-5", TUE_0900), true);
+  assert.equal(cronDue("0 9 * * 1-5", TUE_0900 + 14 * 60_000), true, "обход опоздал внутри окна 15 минут");
+  assert.equal(cronDue("0 9 * * 1-5", TUE_0900 + 15 * 60_000), false, "следующее окно — уже нет");
+  assert.equal(cronDue("0 9 * * 0,6", TUE_0900), false, "вторник — не выходной");
+  assert.equal(cronDue("0 8 * * *", TUE_0900), false, "08:00Z — это 09:00 по Вене, а не 08:00");
+  assert.equal(cronDue("0 9 * * *", Date.parse("2026-07-01T07:00:00Z")), true, "летом Вена = UTC+2");
   assert.equal(cronDue(null, TUE_0900), false);
 });
 
-test('parseModel: название из селектора рутины; пусто — снять; разметка и длинное — нет', () => {
-  assert.deepEqual(parseModel('  Model X  2 '), { model: 'Model X 2' });
-  assert.deepEqual(parseModel(''), { model: null });
-  assert.ok(parseModel('<b>x</b>').error);
-  assert.ok(parseModel('m'.repeat(41)).error);
+test("parseModel: название из селектора рутины; пусто — снять; разметка и длинное — нет", () => {
+  assert.deepEqual(parseModel("  Model X  2 "), { model: "Model X 2" });
+  assert.deepEqual(parseModel(""), { model: null });
+  assert.ok(parseModel("<b>x</b>").error);
+  assert.ok(parseModel("m".repeat(41)).error);
 });
 
-test('mayTuneWake: Тёма — у всех агентов; ceo и руководитель — у прямых подчинённых, кроме независимой проверки; себе и вверх — нет', () => {
-  const owner = R('admin', 'owner'), ceo = R('ceo', 'ceo'), lead = R('lead-site', 'lead', { reports_to: 'ceo' }), other = R('lead-brand', 'lead', { reports_to: 'ceo' });
-  const dev = R('dev', 'worker', { reports_to: 'lead-site' }), qa = R('qa', 'controller', { reports_to: 'lead-site' }), orphan = R('orphan', 'worker', { reports_to: 'ceo' });
+test("mayTuneWake: Тёма — у всех агентов; ceo и руководитель — у прямых подчинённых, кроме независимой проверки; себе и вверх — нет", () => {
+  const owner = R("admin", "owner"),
+    ceo = R("ceo", "ceo"),
+    lead = R("lead-site", "lead", { reports_to: "ceo" }),
+    other = R("lead-brand", "lead", { reports_to: "ceo" });
+  const dev = R("dev", "worker", { reports_to: "lead-site" }),
+    qa = R("qa", "controller", { reports_to: "lead-site" }),
+    orphan = R("orphan", "worker", { reports_to: "ceo" });
   assert.ok(mayTuneWake(owner, dev) && mayTuneWake(owner, ceo) && mayTuneWake(owner, qa));
-  assert.ok(!mayTuneWake(owner, owner) && !mayTuneWake(owner, R('mail', 'human')) && !mayTuneWake(owner, { ...dev, state: 'fired' }));
-  assert.ok(mayTuneWake(ceo, lead) && mayTuneWake(ceo, orphan), 'ceo — руководителям и ролям прямо под ним');
-  assert.ok(mayTuneWake(ceo, dev) && mayTuneWake(ceo, qa), 'права ceo как у Тёмы: любой роли-агенту');
-  assert.ok(!mayTuneWake(ceo, ceo), 'себе — нет');
+  assert.ok(
+    !mayTuneWake(owner, owner) &&
+      !mayTuneWake(owner, R("mail", "human")) &&
+      !mayTuneWake(owner, { ...dev, state: "fired" }),
+  );
+  assert.ok(mayTuneWake(ceo, lead) && mayTuneWake(ceo, orphan), "ceo — руководителям и ролям прямо под ним");
+  assert.ok(mayTuneWake(ceo, dev) && mayTuneWake(ceo, qa), "права ceo как у Тёмы: любой роли-агенту");
+  assert.ok(!mayTuneWake(ceo, ceo), "себе — нет");
   assert.ok(mayTuneWake(lead, dev));
-  assert.ok(!mayTuneWake(other, dev), 'чужой отдел — нет');
-  assert.ok(!mayTuneWake(lead, qa), 'независимую проверку — только Тёма');
+  assert.ok(!mayTuneWake(other, dev), "чужой отдел — нет");
+  assert.ok(!mayTuneWake(lead, qa), "независимую проверку — только Тёма");
   assert.ok(!mayTuneWake(lead, ceo) && !mayTuneWake(dev, dev) && !mayTuneWake(dev, lead));
-  assert.ok(!mayTuneWake({ ...lead, state: 'paused' }, dev), 'руководитель на паузе — нет');
+  assert.ok(!mayTuneWake({ ...lead, state: "paused" }, dev), "руководитель на паузе — нет");
 });
 
-test('обход: роль с расписанием будится в своё окно один раз; пауза, план, чужое окно — нет; текст — указатель «плановый запуск»', async () => {
-  const roles = [R('admin', 'owner'), R('dev', 'worker', { wake_cron: '0 9 * * 1-5' }), R('lead-site', 'lead', { wake_cron: '0 9 * * 1-5', state: 'paused' })];
-  const store = memoryStore(), f = fakeFetch();
+test("обход: роль с расписанием будится в своё окно один раз; пауза, план, чужое окно — нет; текст — указатель «плановый запуск»", async () => {
+  const roles = [
+    R("admin", "owner"),
+    R("dev", "worker", { wake_cron: "0 9 * * 1-5" }),
+    R("lead-site", "lead", { wake_cron: "0 9 * * 1-5", state: "paused" }),
+  ];
+  const store = memoryStore(),
+    f = fakeFetch();
   const res = await sweep(env(), { store, fetchFn: f, now: TUE_0900, roles, tasks: [] });
-  assert.deepEqual(res.map((r) => `${r.role}:${r.state}`), ['dev:sent']);
+  assert.deepEqual(
+    res.map((r) => `${r.role}:${r.state}`),
+    ["dev:sent"],
+  );
   const text = JSON.parse(f.calls[0].init.body).text;
   assert.match(text, /плановый запуск по расписанию из карточки роли/);
-  assert.equal(f.calls[0].url, 'https://api.anthropic.com/v1/claude_code/routines/trig_ppppp1/fire');
+  assert.equal(f.calls[0].url, "https://api.anthropic.com/v1/claude_code/routines/trig_ppppp1/fire");
   // второй обход в том же окне (крон сработал дважды) — второго запуска нет
   assert.deepEqual(await scheduleEvents(roles, store, TUE_0900 + 5 * 60_000), []);
   // следующее окно — расписание не совпадает
   assert.deepEqual(await scheduleEvents(roles, memoryStore(), TUE_0900 + 15 * 60_000), []);
-  assert.equal(wakeText([{ event: 'schedule' }]).includes('плановый запуск'), true);
+  assert.equal(wakeText([{ event: "schedule" }]).includes("плановый запуск"), true);
 });
 
-test('плановый запуск ночью идёт (тихие часы его не держат), а пауза между запусками — держит и дожимается обходом', async () => {
-  const night = Date.parse('2026-12-01T02:00:00Z'); // 03:00 по Вене
-  const roles = [R('dev', 'worker', { wake_cron: '0 3 * * *' })];
-  const [r] = await sweep(env({ WAKE_QUIET: '23-7' }), { store: memoryStore(), fetchFn: fakeFetch(), now: night, roles, tasks: [] });
-  assert.equal(r.state, 'sent');
-  const store = memoryStore(); store.rows.push({ role: 'dev', event: 'reply', note_id: 1, at: night - 60_000, state: 'sent' });
+test("плановый запуск ночью идёт (тихие часы его не держат), а пауза между запусками — держит и дожимается обходом", async () => {
+  const night = Date.parse("2026-12-01T02:00:00Z"); // 03:00 по Вене
+  const roles = [R("dev", "worker", { wake_cron: "0 3 * * *" })];
+  const [r] = await sweep(env({ WAKE_QUIET: "23-7" }), {
+    store: memoryStore(),
+    fetchFn: fakeFetch(),
+    now: night,
+    roles,
+    tasks: [],
+  });
+  assert.equal(r.state, "sent");
+  const store = memoryStore();
+  store.rows.push({ role: "dev", event: "reply", note_id: 1, at: night - 60_000, state: "sent" });
   const [d] = await sweep(env(), { store, fetchFn: fakeFetch(), now: night, roles, tasks: [] });
-  assert.deepEqual([d.state, d.detail], ['deferred', 'пауза между запусками']);
+  assert.deepEqual([d.state, d.detail], ["deferred", "пауза между запусками"]);
 });
 
-test('потолки платформы /fire (30 в час на рутину, 100 на аккаунт) держатся и при снятых своих потолках (WAKE_NONSTOP)', async () => {
+test("потолки платформы /fire (30 в час на рутину, 100 на аккаунт) держатся и при снятых своих потолках (WAKE_NONSTOP)", async () => {
   assert.deepEqual([POLICY.platformRoleHour, POLICY.platformHour], [30, 100]);
-  const was = LIMIT_STOP.ready; LIMIT_STOP.ready = true;
+  const was = LIMIT_STOP.ready;
+  LIMIT_STOP.ready = true;
   try {
-    const byId = new Map([['dev', R('dev', 'worker')], ['lead-site', R('lead-site', 'lead')]]);
-    const e = { role: 'dev', event: 'schedule', note: null, from: null, urgent: true };
-    const fill = (n, role) => { const s = memoryStore(); for (let i = 0; i < n; i++) s.rows.push({ role: typeof role === 'function' ? role(i) : role, event: 'queue', note_id: null, at: TUE_0900 - 3_500_000 + i, state: 'sent' }); return s; };
-    const [a] = await dispatch(env({ WAKE_NONSTOP: '1' }), [e], { store: fill(29, 'dev'), fetchFn: fakeFetch(), byId, now: TUE_0900 });
-    assert.equal(a.state, 'sent', '29 за час — ещё можно: свой потолок 6 снят флагом');
-    const [b] = await dispatch(env({ WAKE_NONSTOP: '1' }), [e], { store: fill(30, 'dev'), fetchFn: fakeFetch(), byId, now: TUE_0900 });
-    assert.deepEqual([b.state, b.detail], ['deferred', 'потолок платформы на рутину в час']);
-    const [c] = await dispatch(env({ WAKE_NONSTOP: '1' }), [e], { store: fill(100, (i) => `r${i}`), fetchFn: fakeFetch(), byId, now: TUE_0900 });
-    assert.deepEqual([c.state, c.detail], ['deferred', 'потолок платформы на аккаунт в час']);
-  } finally { LIMIT_STOP.ready = was; }
+    const byId = new Map([
+      ["dev", R("dev", "worker")],
+      ["lead-site", R("lead-site", "lead")],
+    ]);
+    const e = { role: "dev", event: "schedule", note: null, from: null, urgent: true };
+    const fill = (n, role) => {
+      const s = memoryStore();
+      for (let i = 0; i < n; i++)
+        s.rows.push({
+          role: typeof role === "function" ? role(i) : role,
+          event: "queue",
+          note_id: null,
+          at: TUE_0900 - 3_500_000 + i,
+          state: "sent",
+        });
+      return s;
+    };
+    const [a] = await dispatch(env({ WAKE_NONSTOP: "1" }), [e], {
+      store: fill(29, "dev"),
+      fetchFn: fakeFetch(),
+      byId,
+      now: TUE_0900,
+    });
+    assert.equal(a.state, "sent", "29 за час — ещё можно: свой потолок 6 снят флагом");
+    const [b] = await dispatch(env({ WAKE_NONSTOP: "1" }), [e], {
+      store: fill(30, "dev"),
+      fetchFn: fakeFetch(),
+      byId,
+      now: TUE_0900,
+    });
+    assert.deepEqual([b.state, b.detail], ["deferred", "потолок платформы на рутину в час"]);
+    const [c] = await dispatch(env({ WAKE_NONSTOP: "1" }), [e], {
+      store: fill(100, (i) => `r${i}`),
+      fetchFn: fakeFetch(),
+      byId,
+      now: TUE_0900,
+    });
+    assert.deepEqual([c.state, c.detail], ["deferred", "потолок платформы на аккаунт в час"]);
+  } finally {
+    LIMIT_STOP.ready = was;
+  }
 });
 
-test('ручной запуск из «Штата» обходит свои потолки, но не потолок платформы: сверх него платформа ответит 429', async () => {
-  const byId = new Map([['dev', R('dev', 'worker')]]);
-  const e = { role: 'dev', event: 'manual', note: null, from: 'admin', urgent: true };
-  const fill = (n) => { const s = memoryStore(); for (let i = 0; i < n; i++) s.rows.push({ role: 'dev', event: 'queue', note_id: null, at: TUE_0900 - 3_500_000 + i, state: 'sent' }); return s; };
+test("ручной запуск из «Штата» обходит свои потолки, но не потолок платформы: сверх него платформа ответит 429", async () => {
+  const byId = new Map([["dev", R("dev", "worker")]]);
+  const e = { role: "dev", event: "manual", note: null, from: "admin", urgent: true };
+  const fill = (n) => {
+    const s = memoryStore();
+    for (let i = 0; i < n; i++)
+      s.rows.push({ role: "dev", event: "queue", note_id: null, at: TUE_0900 - 3_500_000 + i, state: "sent" });
+    return s;
+  };
   const f = fakeFetch();
   const [a] = await dispatch(env(), [e], { store: fill(29), fetchFn: f, byId, now: TUE_0900, manual: true });
-  assert.equal(a.state, 'sent', '29 за час — выше своего потолка 6, ручному можно');
+  assert.equal(a.state, "sent", "29 за час — выше своего потолка 6, ручному можно");
   const [b] = await dispatch(env(), [e], { store: fill(30), fetchFn: f, byId, now: TUE_0900, manual: true });
-  assert.deepEqual([b.state, b.detail], ['deferred', 'потолок платформы на рутину в час']);
-  assert.equal(f.calls.length, 1, 'на платформу ушёл только первый');
+  assert.deepEqual([b.state, b.detail], ["deferred", "потолок платформы на рутину в час"]);
+  assert.equal(f.calls.length, 1, "на платформу ушёл только первый");
 });
 
-test('осенний перевод часов: 02:00 по Вене бывает дважды — плановый запуск один, и после ушедшего, и после отложенного', async () => {
+test("осенний перевод часов: 02:00 по Вене бывает дважды — плановый запуск один, и после ушедшего, и после отложенного", async () => {
   // 25.10.2026, воскресенье: 00:00Z — 02:00 летнего времени, 01:00Z — снова 02:00, уже зимнего
-  const first = Date.parse('2026-10-25T00:00:00Z'), again = Date.parse('2026-10-25T01:00:00Z');
-  assert.ok(cronDue('0 2 * * *', first) && cronDue('0 2 * * *', again), 'окно расписания совпадает оба раза');
-  const roles = [R('dev', 'worker', { wake_cron: '0 2 * * *' })];
+  const first = Date.parse("2026-10-25T00:00:00Z"),
+    again = Date.parse("2026-10-25T01:00:00Z");
+  assert.ok(cronDue("0 2 * * *", first) && cronDue("0 2 * * *", again), "окно расписания совпадает оба раза");
+  const roles = [R("dev", "worker", { wake_cron: "0 2 * * *" })];
   const store = memoryStore();
-  assert.deepEqual((await sweep(env(), { store, fetchFn: fakeFetch(), now: first, roles, tasks: [] })).map((r) => r.state), ['sent']);
-  assert.deepEqual(await scheduleEvents(roles, store, again), [], 'после ушедшего — повтора нет');
-  const deferred = memoryStore(); deferred.rows.push({ role: 'dev', event: 'schedule', note_id: null, at: first, state: 'held' });
-  assert.deepEqual(await scheduleEvents(roles, deferred, again), [], 'после отложенного — тоже: он уйдёт сам');
-  const nextDay = Date.parse('2026-10-26T01:00:00Z'); // 02:00 зимнего — следующий день
-  assert.equal((await scheduleEvents(roles, store, nextDay)).length, 1, 'следующий день — свой запуск');
+  assert.deepEqual(
+    (await sweep(env(), { store, fetchFn: fakeFetch(), now: first, roles, tasks: [] })).map((r) => r.state),
+    ["sent"],
+  );
+  assert.deepEqual(await scheduleEvents(roles, store, again), [], "после ушедшего — повтора нет");
+  const deferred = memoryStore();
+  deferred.rows.push({ role: "dev", event: "schedule", note_id: null, at: first, state: "held" });
+  assert.deepEqual(await scheduleEvents(roles, deferred, again), [], "после отложенного — тоже: он уйдёт сам");
+  const nextDay = Date.parse("2026-10-26T01:00:00Z"); // 02:00 зимнего — следующий день
+  assert.equal((await scheduleEvents(roles, store, nextDay)).length, 1, "следующий день — свой запуск");
 });
 
 // ---------- HTTP воркера: POST /api/team/<id>/wake ----------
@@ -131,51 +234,76 @@ test('осенний перевод часов: 02:00 по Вене бывает
 async function teamEnv() {
   const e = await migratedEnv();
   const at = new Date().toISOString();
-  const rows = [['ceo', 'Стратег-CEO', 'ceo', 'admin'], ['lead-site', 'Тимлид сайта', 'lead', 'ceo'], ['lead-brand', 'Тимлид бренда', 'lead', 'ceo'], ['dev', 'Разработчик', 'worker', 'lead-site'], ['qa', 'Страж', 'controller', 'lead-site']];
-  for (const [id, name, kind, boss] of rows) await e.DB.prepare("INSERT INTO team_roles (id, name, kind, reports_to, state, token_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?6, ?6)").bind(id, name, kind, boss, await tokenHash(`dt_${id}`), at).run();
+  const rows = [
+    ["ceo", "Стратег-CEO", "ceo", "admin"],
+    ["lead-site", "Тимлид сайта", "lead", "ceo"],
+    ["lead-brand", "Тимлид бренда", "lead", "ceo"],
+    ["dev", "Разработчик", "worker", "lead-site"],
+    ["qa", "Страж", "controller", "lead-site"],
+  ];
+  for (const [id, name, kind, boss] of rows)
+    await e.DB.prepare(
+      "INSERT INTO team_roles (id, name, kind, reports_to, state, token_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?6, ?6)",
+    )
+      .bind(id, name, kind, boss, await tokenHash(`dt_${id}`), at)
+      .run();
   return e;
 }
 const post = async (e, id, body) => {
   const url = new URL(`https://go.test/api/team/${id}/wake`);
-  const res = await handleTeam(new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, url, url.pathname.split('/').filter(Boolean));
+  const res = await handleTeam(
+    new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    e,
+    url,
+    url.pathname.split("/").filter(Boolean),
+  );
   return { status: res.status, body: await res.json() };
 };
-const tasksWithRef = async (e, ref) => (await e.DB.prepare("SELECT id, assignee, level, text FROM board_notes WHERE ref = ? AND kind = 'task'").bind(ref).all()).results;
+const tasksWithRef = async (e, ref) =>
+  (
+    await e.DB.prepare("SELECT id, assignee, level, text FROM board_notes WHERE ref = ? AND kind = 'task'")
+      .bind(ref)
+      .all()
+  ).results;
 
-test('POST /wake: руководитель ставит расписание своему работнику, чужому и независимой проверке — 403; битый cron — 400', async () => {
+test("POST /wake: руководитель ставит расписание своему работнику, чужому и независимой проверке — 403; битый cron — 400", async () => {
   const e = await teamEnv();
-  const ok = await post(e, 'dev', { cron: '0 9 * * 1-5', actor_id: 'lead-site' });
+  const ok = await post(e, "dev", { cron: "0 9 * * 1-5", actor_id: "lead-site" });
   assert.equal(ok.status, 200);
-  assert.deepEqual([ok.body.role.wake_cron, ok.body.role.wake_by], ['0 9 * * 1-5', 'Тимлид сайта']);
-  assert.equal((await post(e, 'dev', { cron: '0 9 * * *', actor_id: 'lead-brand' })).status, 403);
-  assert.equal((await post(e, 'qa', { cron: '0 9 * * *', actor_id: 'lead-site' })).status, 403);
-  assert.equal((await post(e, 'dev', { cron: '0 9 * * *', actor_id: 'dev' })).status, 403, 'себе — нет');
-  const bad = await post(e, 'dev', { cron: '*/5 * * * *', actor_id: 'lead-site' });
+  assert.deepEqual([ok.body.role.wake_cron, ok.body.role.wake_by], ["0 9 * * 1-5", "Тимлид сайта"]);
+  assert.equal((await post(e, "dev", { cron: "0 9 * * *", actor_id: "lead-brand" })).status, 403);
+  assert.equal((await post(e, "qa", { cron: "0 9 * * *", actor_id: "lead-site" })).status, 403);
+  assert.equal((await post(e, "dev", { cron: "0 9 * * *", actor_id: "dev" })).status, 403, "себе — нет");
+  const bad = await post(e, "dev", { cron: "*/5 * * * *", actor_id: "lead-site" });
   assert.equal(bad.status, 400);
   assert.match(bad.body.error, /Минута/);
-  assert.equal((await post(e, 'dev', { cron: '', actor_id: 'admin' })).body.role.wake_cron, null, 'Тёма снимает расписание пустой строкой');
+  assert.equal(
+    (await post(e, "dev", { cron: "", actor_id: "admin" })).body.role.wake_cron,
+    null,
+    "Тёма снимает расписание пустой строкой",
+  );
 });
 
-test('POST /wake: смена модели руководителем — задача Тёме одна на роль и модель (ref), «ждёт Тёму» до его отметки; отмечает только Тёма', async () => {
+test("POST /wake: смена модели руководителем — задача Тёме одна на роль и модель (ref), «ждёт Тёму» до его отметки; отмечает только Тёма", async () => {
   const e = await teamEnv();
-  const a = await post(e, 'dev', { model: 'Model X 2', actor_id: 'lead-site' });
+  const a = await post(e, "dev", { model: "Model X 2", actor_id: "lead-site" });
   assert.equal(a.status, 200);
   assert.equal(a.body.role.model_waits, true);
-  assert.ok(a.body.owner_task?.task_no, 'задача Тёме поставлена');
-  const t = await tasksWithRef(e, modelRef('dev', 'Model X 2'));
+  assert.ok(a.body.owner_task?.task_no, "задача Тёме поставлена");
+  const t = await tasksWithRef(e, modelRef("dev", "Model X 2"));
   assert.equal(t.length, 1);
-  assert.deepEqual([t[0].assignee, t[0].level], ['admin', 'week']);
+  assert.deepEqual([t[0].assignee, t[0].level], ["admin", "week"]);
   assert.match(t[0].text, /claude\.ai\/code\/routines\/trig_/);
   // туда-обратно и та же модель снова — дубля нет
-  await post(e, 'dev', { model: 'Model Y', actor_id: 'lead-site' });
-  await post(e, 'dev', { model: 'Model X 2', actor_id: 'lead-site' });
-  assert.equal((await tasksWithRef(e, modelRef('dev', 'Model X 2'))).length, 1);
-  assert.equal((await post(e, 'dev', { model_ok: true, actor_id: 'lead-site' })).status, 403);
-  const done = await post(e, 'dev', { model_ok: true, actor_id: 'admin' });
-  assert.deepEqual([done.body.role.model_ok, done.body.role.model_waits], ['Model X 2', false]);
+  await post(e, "dev", { model: "Model Y", actor_id: "lead-site" });
+  await post(e, "dev", { model: "Model X 2", actor_id: "lead-site" });
+  assert.equal((await tasksWithRef(e, modelRef("dev", "Model X 2"))).length, 1);
+  assert.equal((await post(e, "dev", { model_ok: true, actor_id: "lead-site" })).status, 403);
+  const done = await post(e, "dev", { model_ok: true, actor_id: "admin" });
+  assert.deepEqual([done.body.role.model_ok, done.body.role.model_waits], ["Model X 2", false]);
   // Тёма меняет модель сам — задачи себе не ставит, пометка висит до его отметки
-  const self = await post(e, 'dev', { model: 'Model Z', actor_id: 'admin' });
+  const self = await post(e, "dev", { model: "Model Z", actor_id: "admin" });
   assert.equal(self.body.owner_task, undefined);
   assert.equal(self.body.role.model_waits, true);
-  assert.equal((await post(e, 'dev', { model: '<script>', actor_id: 'admin' })).status, 400);
+  assert.equal((await post(e, "dev", { model: "<script>", actor_id: "admin" })).status, 400);
 });
