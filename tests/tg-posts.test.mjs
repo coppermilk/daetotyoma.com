@@ -1405,6 +1405,30 @@ test(
 );
 
 test(
+  "post_own с draft_msg_id: id сообщения @draft_tg доходит до фида как draft { chat, msg_id } (№627); без id поля нет",
+  { skip },
+  async () => {
+    const { env, tick, go, pages } = await stack();
+    await tick(T0);
+    const { createTextPost } = await import("../workers/go/src/tgposts.mjs");
+    const bad = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: "x" });
+    assert.match(bad.error, /draft_msg_id/);
+    const made = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: 41 });
+    assert.equal(made.status, 201, made.error);
+    assert.deepEqual(made.draft.draft, { chat: "draft_tg", msg_id: 41 });
+    await withGo(go, async () => {
+      const yes = await run("post_approve", await as(pages, "audience-head"), {
+        id: made.draft.id,
+        verdict: "yes",
+        rev: made.draft.rev,
+      });
+      assert.equal(yes.ok, true, yes.error);
+      assert.deepEqual((await feed(pages)).body.posts[0].draft, { chat: "draft_tg", msg_id: 41 });
+    });
+  },
+);
+
+test(
   "post_text: хронометраж отклоняется, слова названия ролика проходят — и без транскрипта (№599, решение Тёмы 10.12)",
   { skip },
   async () => {

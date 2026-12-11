@@ -45,6 +45,12 @@ export const INBOX_KINDS = {
     history: 50,
     clean: tgCommentTexts,
   },
+  "tg-drafts": {
+    about:
+      "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+    history: 20,
+    clean: tgDrafts,
+  },
   "post-drafts": {
     about:
       "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
@@ -129,6 +135,29 @@ function tgCommentTexts(body) {
   if (new Set(out.map((c) => c.post)).size > TG_COMMENT_TEXTS_POSTS)
     return { error: `body.comments: комментарии не больше чем под ${TG_COMMENT_TEXTS_POSTS} постами` };
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), comments: out } };
+}
+
+/** Черновики Тёмы из @draft_tg: в базу — только msg_id, at, text (до 4096 знаков, как у сообщения Telegram), media (есть ли фото или файл) и
+ *  grouped_id (общий номер альбома или null). Сами файлы не передаются: фото публикует юзербот по msg_id, Telegram хранит его сам. */
+export const TG_DRAFTS_MAX = 30,
+  TG_DRAFT_TEXT_LIMIT = 4096;
+function tgDrafts(body) {
+  const list = Array.isArray(body.messages) ? body.messages : null;
+  if (!list || list.length > TG_DRAFTS_MAX) return { error: `body.messages: список до ${TG_DRAFTS_MAX} сообщений` };
+  const out = [];
+  for (const [i, m] of list.entries()) {
+    const at = `body.messages[${i}]`;
+    if (!isPlainObject(m) || !ID_RE.test(String(m.msg_id ?? ""))) return { error: `${at}.msg_id: id сообщения` };
+    if (typeof m.text !== "string" || m.text.length > TG_DRAFT_TEXT_LIMIT)
+      return { error: `${at}.text: строка до ${TG_DRAFT_TEXT_LIMIT} знаков (у фото без подписи — пустая)` };
+    if (typeof m.media !== "boolean") return { error: `${at}.media: true или false — есть ли фото или файл` };
+    const group = m.grouped_id == null ? null : String(m.grouped_id);
+    if (group !== null && !/^\d{1,20}$/.test(group)) return { error: `${at}.grouped_id: номер альбома или null` };
+    if (!m.text.trim() && !m.media) return { error: `${at}: сообщение без текста и без медиа не передают` };
+    out.push({ msg_id: Number(m.msg_id), at: isoOrNull(m.at), text: m.text, media: m.media, grouped_id: group });
+  }
+  if (new Set(out.map((m) => m.msg_id)).size !== out.length) return { error: "body.messages: msg_id повторяется" };
+  return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), messages: out } };
 }
 
 /** Черновики автопоста: id — «<первое сообщение ролика>-<номер черновика>» (новый черновик того же ролика — новый id, старое «да»
