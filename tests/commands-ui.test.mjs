@@ -73,6 +73,7 @@ test("паритет: 10 команд без страницы выполняют
       "session_fail:machine",
       "start:agent",
       "tokens_report:machine",
+      "tool_help:agent",
       "version_report:machine",
     ],
   );
