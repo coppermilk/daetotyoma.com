@@ -18,7 +18,8 @@ import {
   POLLS_PER_WEEK,
   QUESTION_LIMIT,
 } from "../../../shared/tgpoll.mjs";
-import { ok, fail, findDraftMessage, fromGo, text, actorBody, NO_ROLE } from "./core.mjs";
+import { ok, fail, findDraftMessage, fromGo, text, actorBody } from "./core.mjs";
+import { problem, workerFailed } from "./errors.mjs";
 
 export const commands = [
   {
@@ -54,7 +55,7 @@ export const commands = [
       reason: z.string().describe("Почему нет (обязательно при no), до 300 знаков").optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -82,7 +83,7 @@ export const commands = [
       reason: z.string().describe("Почему отзываем (обязательно), одной строкой, до 300 знаков"),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,7 +119,7 @@ export const commands = [
         ),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -149,7 +150,7 @@ export const commands = [
         ),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -187,7 +188,7 @@ export const commands = [
       multiple_choice: z.boolean().describe("Всегда false: множественного выбора нет — true вернёт отказ").optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -227,7 +228,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
       if (draftMsg !== null) {
         const found = await findDraftMessage(ctx, draftMsg);
@@ -270,7 +271,7 @@ export const commands = [
         (p) => p && !taken.has(p.id) && !checkPackage(p).length,
       );
       const feed = added.length ? { ...built, packages: [...built.packages, ...added] } : built;
-      if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
+      if (!r.ok) return workerFailed("go", r, { feed });
       // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
       const inbox = m.ok ? m.data?.history || [] : [];
       return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
@@ -296,7 +297,7 @@ export const commands = [
       basis: z.string().describe("Основание, от 20 знаков: что исправлено и по какому правилу"),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
       const built =
         (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];

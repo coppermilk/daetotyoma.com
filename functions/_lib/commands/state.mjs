@@ -4,6 +4,7 @@ import { socialUrl, goUrl, workerProblem, workerTransport, GO_NAME, SOCIAL_NAME 
 import { summarize as summarizeVersions } from "../versions.mjs";
 import { connectionsModel, CONN_RULES, loginUrl } from "../../../shared/connections.mjs";
 import { ok, fail, fromGo, text, lower, clientHeaders, growthOf, NET_NAMES, upstreamCommit, hintOf } from "./core.mjs";
+import { workerFailed } from "./errors.mjs";
 
 export const commands = [
   // ---------- главное: фиды, рост, аудитория, сайт ----------
@@ -228,7 +229,7 @@ export const commands = [
         ),
         ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j])),
       ]);
-      if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
+      if (!r.ok) return workerFailed("go", r, r.data);
       // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
       return ok({
         ...summarizeVersions(
@@ -269,7 +270,7 @@ export const commands = [
       const r = await ctx.callGo(
         `/api/versions/${project}?limit=${Math.min(Math.max(Number(input.limit) || 20, 1), 50)}`,
       );
-      return r.ok ? ok(r.data) : fail(workerProblem(r, GO_NAME), r.data);
+      return r.ok ? ok(r.data) : workerFailed("go", r, r.data);
     },
     summary: (d) => `${d.history?.length ?? 0} записей`,
   },

@@ -81,10 +81,13 @@ const STATIC =
 const TEAM_VIEWS = { "/team/board": "board", "/team/staff": "staff", "/team/commands/access": "access" };
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const asJson = (r) =>
-  new Response(JSON.stringify(r.ok ? r.data : { error: r.error, data: r.data }, null, 1), {
-    status: r.ok ? 200 : 502,
-    headers: JSON_HEADERS,
-  });
+  new Response(
+    JSON.stringify(r.ok ? r.data : { error: r.error, code: r.code, params: r.params, data: r.data }, null, 1),
+    {
+      status: r.ok ? 200 : 502,
+      headers: JSON_HEADERS,
+    },
+  );
 const NAME = "([a-z0-9-]+(?:\\/[a-z0-9]+)?)"; // имя короткой ссылки: своё или папка/код
 // Старые адреса разделов → новые (чтобы закладки не ломались)
 const MOVED = [

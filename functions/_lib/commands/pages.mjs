@@ -11,8 +11,9 @@ import {
   ENERGY_MAX,
   LIMITS as PLAN_LIMITS,
 } from "../../../shared/plan.mjs";
-import { loadPlan, savePlan, viennaToday, followersNow, planView, planSummary, NO_STORAGE } from "../plan.mjs";
+import { loadPlan, savePlan, viennaToday, followersNow, planView, planSummary } from "../plan.mjs";
 import { ok, fail, text } from "./core.mjs";
+import { problem } from "./errors.mjs";
 
 export const commands = [
   {
@@ -83,7 +84,7 @@ export const commands = [
       archived: z.boolean().describe("добавить к ответу листы из архива").optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.env?.ADMIN_KV) return fail(NO_STORAGE);
+      if (!ctx.env?.ADMIN_KV) return problem("no_storage");
       let plan;
       try {
         plan = await loadPlan(ctx.env);
@@ -147,7 +148,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return fail("Контент-план правит только Тёма: что снимать, решает он");
-      if (!ctx.env?.ADMIN_KV) return fail(NO_STORAGE);
+      if (!ctx.env?.ADMIN_KV) return problem("no_storage");
       let current;
       try {
         current = await loadPlan(ctx.env);

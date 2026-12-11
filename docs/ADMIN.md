@@ -151,6 +151,14 @@ cookie открывает `/admin/api/` и экран входа MCP (`/oauth/au
 Поле без `.optional()` и без `.default()` — обязательное; общие куски (`DAYS`, `NO_PROP`, `LINK_PROPS`) — в `commands/core.mjs`.
 Аргументы по схеме пока не отклоняются: команды сами приводят то, что шлют агенты (числа строкой — `days: "7"`).
 
+Отказ команды — код и параметры: `{ ok: false, code, params, error, data }`. `code` говорит, что случилось (`no_role`,
+`review_only`, `worker_auth`, `worker_platform_limit`, `worker_refused`, …), `error` — та же причина русской фразой; фразы
+собирает словарь `commands/errors.mjs` (`ERRORS`, `problem(код, параметры)`), причины «воркер не ответил как надо» — один список
+`WORKER_PROBLEMS` в `functions/_lib/html.mjs` (код и фраза из одного условия). Отказ воркера его же словами — `worker_refused`
+(текст в `params.message`); отказ, у которого пока есть только фраза (`fail("…")`), получает код `message`. Новая ошибка —
+код в `ERRORS`, а не фраза в команде: `tests/errors.test.mjs` не даёт числу отказов без кода расти (сейчас их 119). В ответе
+`/admin/api/<команда>` код и параметры лежат рядом с `error`, в ответе инструмента MCP — в `_meta["daetotyoma.com/error"]`.
+
 Три представления одной команды:
 
 - **страница админки** — роутер превращает адрес в команду и отдаёт данные рендереру (`_lib/overview.mjs`, `feeds.mjs`, `growth.mjs`,

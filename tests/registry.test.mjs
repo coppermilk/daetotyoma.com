@@ -7,7 +7,7 @@ import fs from "node:fs";
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const DIR = "functions/_lib/commands";
-const SHARED = ["core.mjs", "resources.mjs", "schema.mjs"];
+const SHARED = ["core.mjs", "resources.mjs", "schema.mjs", "errors.mjs"];
 const registry = read("functions/_lib/commands.mjs");
 const files = fs.readdirSync(new URL(`../${DIR}/`, import.meta.url)).filter((f) => f.endsWith(".mjs"));
 const domains = files.filter((f) => !SHARED.includes(f)).map((f) => f.replace(/\.mjs$/, ""));
@@ -55,10 +55,11 @@ test("общие файлы от областей не зависят, а рес
   const imports = (f) => [...read(`${DIR}/${f}`).matchAll(/from "\.\/(\w+)\.mjs"/g)].map((m) => m[1]);
   assert.deepEqual(imports("resources.mjs"), [], "resources.mjs не импортирует соседей");
   assert.deepEqual(imports("schema.mjs"), [], "schema.mjs не импортирует соседей");
+  assert.deepEqual(imports("errors.mjs"), [], "errors.mjs не импортирует соседей");
   assert.deepEqual(
-    imports("core.mjs").filter((x) => x !== "resources"),
+    imports("core.mjs").filter((x) => !["resources", "errors"].includes(x)),
     [],
-    "core.mjs импортирует только resources.mjs",
+    "core.mjs импортирует только resources.mjs и errors.mjs",
   );
   for (const d of domains)
     for (const dep of imports(`${d}.mjs`))

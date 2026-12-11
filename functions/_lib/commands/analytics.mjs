@@ -1,7 +1,7 @@
 // Команды реестра — аналитика: рост, аудитория, сайт, ролики, ссылки, посещаемость, сети. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
 import { sketchId, decisionsFor } from "../../../shared/sketch.mjs";
-import { workerProblem, GO_NAME, SOCIAL_NAME } from "../html.mjs";
+import { workerProblem, SOCIAL_NAME } from "../html.mjs";
 import { linkMatches } from "../../../shared/linksearch.mjs";
 import {
   DAYS,
@@ -28,6 +28,7 @@ import {
   NET_NAMES,
   GROWTH_DAYS,
 } from "./core.mjs";
+import { workerFailed } from "./errors.mjs";
 
 export const commands = [
   {
@@ -424,7 +425,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       const r = await ctx.callGo("/api/links");
-      if (!r.ok || !r.data?.links) return fail(workerProblem(r, GO_NAME), r.data);
+      if (!r.ok || !r.data?.links) return workerFailed("go", r, r.data);
       const q = lower(input.q);
       let links = q ? r.data.links.filter((l) => linkMatches(l, q)) : r.data.links;
       const total = links.length;

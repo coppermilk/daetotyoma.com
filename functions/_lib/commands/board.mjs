@@ -15,9 +15,7 @@ import {
   ASK_WAIT,
   REVIEW,
   mayReview,
-  REVIEW_ONLY,
   mayArchive,
-  ARCHIVE_ONLY,
   noteRef,
   STATUS_WORDS,
   noteLabel,
@@ -26,6 +24,7 @@ import {
   LINK_PROPS,
   roleOk,
 } from "./core.mjs";
+import { problem } from "./errors.mjs";
 
 export const commands = [
   // ---------- доска команды и команда (workers/go/src/board.mjs, team.mjs; регламент — docs/TEAM.md) ----------
@@ -143,7 +142,7 @@ export const commands = [
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
       if (no) return no;
-      if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
+      if (REVIEW.includes(input.status) && !mayReview(ctx)) return problem("review_only");
       let parent = input.parent;
       if (Number(input.no) > 0) {
         // ответ в тред задачи по номеру: id задачи — у воркера (задача по №)
@@ -326,7 +325,7 @@ export const commands = [
       status: z.enum(BOARD_STATUSES),
     }),
     run: (ctx, input = {}) => {
-      if (REVIEW.includes(input.status) && !mayReview(ctx)) return fail(REVIEW_ONLY);
+      if (REVIEW.includes(input.status) && !mayReview(ctx)) return problem("review_only");
       return boardAction(ctx, input, "status", { status: input.status });
     },
     summary: (d) =>
@@ -394,7 +393,7 @@ export const commands = [
         .default(false),
     }),
     run: (ctx, input = {}) => {
-      if (!mayArchive(ctx)) return fail(ARCHIVE_ONLY);
+      if (!mayArchive(ctx)) return problem("archive_only");
       if (input.remove === true || input.remove === "true" || input.remove === "1")
         return boardAction(ctx, input, "archive", { remove: true });
       const archived = !(input.archived === false || input.archived === "false" || input.archived === "0");
