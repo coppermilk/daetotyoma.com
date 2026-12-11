@@ -254,15 +254,13 @@ export function kanban(
     if (n.kind === "task" && !n.archived && Number(n.parent_no) > 0) {
       const k = Number(n.parent_no);
       if (!children.has(k)) children.set(k, []);
-      children
-        .get(k)
-        .push({
-          no: taskNo(n) || null,
-          id: n.id,
-          title: titleOf(n.text, 70),
-          status: n.status || "open",
-          done: n.status === "approved" || n.status === "done",
-        });
+      children.get(k).push({
+        no: taskNo(n) || null,
+        id: n.id,
+        title: titleOf(n.text, 70),
+        status: n.status || "open",
+        done: n.status === "approved" || n.status === "done",
+      });
     }
   for (const n of tasks || []) {
     if (n.kind !== "task" || n.archived) continue;

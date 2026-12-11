@@ -225,17 +225,15 @@ export function shippedModel({
   // медиана за год — то же определение и тот же момент отсчёта (сборка данных), что на странице «Видео»: shared/metrics.mjs
   const year = yearMedian(videos, asOf),
     med = year.median;
-  const recent = dated
-    .slice(0, 5)
-    .map((v) => ({
-      key: v.key,
-      id: sketchId(v),
-      title: v.title,
-      published: v.published,
-      views: v.views,
-      platforms: v.platforms || [],
-      ratio: med ? v.views / med : null,
-    }));
+  const recent = dated.slice(0, 5).map((v) => ({
+    key: v.key,
+    id: sketchId(v),
+    title: v.title,
+    published: v.published,
+    views: v.views,
+    platforms: v.platforms || [],
+    ratio: med ? v.views / med : null,
+  }));
   const upcoming = (autopost?.items || [])
     .filter((x) => (x.status === "ready" || x.status === "copying") && Date.parse(x.at) >= now)
     .sort((a, b) => String(a.at).localeCompare(String(b.at)))
