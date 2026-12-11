@@ -179,9 +179,17 @@ async function confirmation(c, args, sctx, codec) {
 
 const asObject = (d) => (d && typeof d === "object" && !Array.isArray(d) ? d : { value: d });
 
+/** Ключ _meta результата инструмента, под которым лежит код отказа команды: { code, params }. */
+export const ERROR_META = "daetotyoma.com/error";
 /** Ответ команды ({ ok, data, error, summary }) → результат инструмента: текст (резюме + JSON) и structuredContent; ошибка — isError. */
 function toolResult(c, r) {
-  if (!r.ok) return { content: [{ type: "text", text: r.error || `${c.title}: не получилось` }], isError: true };
+  if (!r.ok)
+    return {
+      content: [{ type: "text", text: r.error || `${c.title}: не получилось` }],
+      isError: true,
+      // код и параметры отказа — машине (фраза выше — модели и человеку)
+      ...(r.code ? { _meta: { [ERROR_META]: { code: r.code, params: r.params || {} } } } : {}),
+    };
   const data = asObject(r.data);
   const json = JSON.stringify(data);
   return { content: [{ type: "text", text: r.summary ? `${r.summary}\n\n${json}` : json }], structuredContent: data };
