@@ -23,6 +23,13 @@ export const localeOf = (locale) =>
 export const intlLocale = (locale) => INTL_LOCALES[localeOf(locale)];
 /** The language of a page for Open Graph: "ru_RU", "en_US", "de_AT". @param {unknown} [locale] */
 export const ogLocale = (locale) => intlLocale(locale).replace("-", "_");
+/**
+ * The name of a language in that language itself: "English", "Deutsch" — for a link to the pages in it.
+ * @param {unknown} locale
+ * @returns {string}
+ */
+export const languageName = (locale) =>
+  new Intl.DisplayNames([intlLocale(locale)], { type: "language" }).of(localeOf(locale)) ?? localeOf(locale);
 
 const cache = new Map();
 /** @template T @param {string} key @param {() => T} make @returns {T} */

@@ -11,6 +11,7 @@ import {
   ROUTES,
   SHELL,
   START,
+  WORDS,
   alternatesOf,
   areaOf,
   areasOf,
@@ -34,6 +35,36 @@ const onDisk = (area, locale) => fs.existsSync(path.join(ROOT, `src/i18n/${local
 /** Invented catalogs: has(["ru/home", "en/foreign"]). */
 const having = (files) => (area, locale) => files.includes(`${locale}/${area}`);
 const HOME = ROUTES.find((r) => r.path === START);
+/** Functions that write for a person — a number, a date, a list, a format, an answer, a node for machines. */
+const WRITERS = [
+  "fmtStat",
+  "fmtPercent",
+  "formatDate",
+  "statsMonth",
+  "listNetworks",
+  "mediaKitFormats",
+  "landingsIn",
+  "faqFor",
+  "episodeName",
+  "seriesTitle",
+  "offerOf",
+  "videoNode",
+  "serviceNode",
+  "movieNode",
+];
+/** Those of them that need the words of the language: a day, a list. */
+const WORDED = ["formatDate", "listNetworks"];
+/** Calls of the named functions in a source: the name and the text between its parentheses. */
+function calls(src, names) {
+  const out = [];
+  for (const m of src.matchAll(new RegExp(`(?<![\\w.])(${names.join("|")})\\(`, "g"))) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    for (; i < src.length && depth; i++) depth += src[i] === "(" ? 1 : src[i] === ")" ? -1 : 0;
+    out.push({ name: m[1], args: src.slice(m.index + m[0].length, i - 1) });
+  }
+  return out;
+}
 const links = (list) => list.map((l) => `${l.code}${l.current ? "*" : ""} ${l.href}`);
 
 test("адрес страницы на языке: русский без префикса, остальные — с префиксом", () => {
@@ -89,8 +120,8 @@ test("сайт сегодня: стартовая на трёх языках, о
   assert.deepEqual(links(switcherOf(acting.route, "ru", onDisk)), ["ru* /acting/", "en /en/", "de /de/"]);
   assert.deepEqual(alternatesOf(acting.route, onDisk), [], "у страницы на одном языке hreflang нет");
   assert.equal(routeAt("/en/acting/", onDisk), null);
-  // a page outside the registry (its template does not take the language yet)
-  assert.equal(routeAt("/content/", onDisk), null);
+  // a page outside the registry: the English media kit lives at an address without a prefix
+  assert.equal(routeAt("/media-kit/", onDisk), null);
   assert.deepEqual(links(switcherOf(null, "ru", onDisk)), ["ru* /", "en /en/", "de /de/"]);
   assert.deepEqual(alternatesOf(null, onDisk), []);
   assert.deepEqual(
@@ -190,7 +221,7 @@ test("ссылки между страницами: на языке страни
   assert.equal(to("/", "en"), "/en/");
   // a page that is not in English yet, a page outside the registry, an address that is not a page of the site
   assert.equal(to("/contact/#brief", "en"), "/contact/#brief");
-  assert.equal(to("/content/", "en"), "/content/");
+  assert.equal(to("/collabs/harry-potter/", "en"), "/collabs/harry-potter/");
   assert.equal(to("/media-kit/", "en"), "/media-kit/");
   for (const href of ["#brief", "mailto:a@b.c", "https://example.com/about/", "/video/showreel.mp4"])
     assert.equal(to(href, "en"), href);
@@ -228,17 +259,40 @@ test("реестр: у каждой страницы есть каталоги-�
       fs.existsSync(path.join(ROOT, f)),
     );
     assert.ok(page, `${route.id}: шаблон страницы src/pages/${name}.astro`);
-    assert.ok(
-      read(file).includes(`import Page from '../${path.basename(page)}';`),
-      `${file}: строит шаблон русской страницы`,
-    );
+    const up = path.posix.relative(path.posix.dirname(file), page);
+    assert.ok(read(file).includes(`import Page from '${up}';`), `${file}: строит шаблон русской страницы (${up})`);
     // and that template takes the language from the address: no catalog is asked without it
     const src = read(page);
     assert.match(src, /localeOf\(Astro\.currentLocale\)/, `${page}: язык — из адреса`);
     assert.match(src, new RegExp(`phrases\\('${route.area}', (locale|localeOf\\(Astro\\.currentLocale\\))\\)`), page);
-    assert.doesNotMatch(src, /phrases\('\w+'\)/, `${page}: каталог без языка`);
     assert.doesNotMatch(src, /\bemail\.href\b/, `${page}: письмо — на языке страницы (emailIn)`);
+    // the same holds for the template the page is built with (the landing pages share one) and for everything that
+    // writes for a person: a number, a date, a list, a format, an answer — each call names the language
+    const landing = /from '(?:\.\.\/)+components\/Landing\.astro'/.test(src);
+    const sources = landing ? [page, "src/components/Landing.astro"] : [page];
+    let dated = false;
+    for (const f of sources) {
+      const text = read(f);
+      assert.doesNotMatch(text, /phrases\('\w+'\)/, `${f}: каталог без языка`);
+      // a link of its own to a page of the site goes through linksIn (a button localises its address itself)
+      assert.doesNotMatch(
+        text,
+        /<a\b[^>]*\bhref="\/(?!media-kit\/)[a-z]/,
+        `${f}: ссылка на страницу сайта мимо linksIn`,
+      );
+      for (const { name, args } of calls(text, WRITERS))
+        assert.match(args, /\b(locale|ENGLISH)\b/, `${f}: ${name}(${args}) — без языка страницы`);
+      dated ||= calls(text, WORDED).length > 0;
+    }
+    // a template that writes a day or a list needs the words of the language for them (WORDS) in every other language
+    assert.equal(!!route.words, dated, `${route.id}: words — у страницы, которая пишет дату или перечисление`);
+    assert.equal(areasOf(route, "en").includes(WORDS), dated, `${route.id}: каталог ${WORDS} на другом языке`);
+    assert.ok(!areasOf(route, DEFAULT_LOCALE).includes(WORDS), `${route.id}: по-русски день и «и» — из Intl`);
   }
+  // the helpers of the pages write in the language they are given: no catalog of their own language, no default
+  const lib = read("src/lib/landing.ts");
+  assert.doesNotMatch(lib, /phrases\("\w+"\)/, "src/lib/landing.ts: каталог без языка");
+  assert.doesNotMatch(lib, /locale: Locale = /, "src/lib/landing.ts: язык — обязательный параметр");
   // pages by language are built by the registry alone: no folder of a language among the pages
   for (const locale of LOCALES)
     assert.ok(
@@ -254,6 +308,31 @@ test("реестр: у каждой страницы есть каталоги-�
     const id = read(file).match(/pathsOf\('(\w+)'\)/)?.[1];
     assert.ok(id && ids.has(id), `${file}: страница есть в реестре`);
   }
+});
+
+test("слова языка вокруг чисел: по-русски день и перечисление пишет Intl, на другом языке — каталог kit", () => {
+  assert.equal(WORDS, "kit");
+  const page = { id: "p", path: "/p/", area: "p", needs: SHELL, words: true };
+  assert.deepEqual(areasOf(page, "ru"), ["p", ...SHELL]);
+  assert.deepEqual(areasOf(page, "en"), ["p", ...SHELL, "kit"]);
+  // the page appears in English only when the words are there too
+  const files = ["ru/p", "en/p", ...LOCALES.flatMap((l) => SHELL.map((a) => `${l}/${a}`))];
+  assert.deepEqual(localesOf(page, having(files)), ["ru"]);
+  assert.deepEqual(localesOf(page, having([...files, "en/kit"])), ["ru", "en"]);
+  // a page that already borrows the area names it once
+  assert.deepEqual(areasOf({ ...page, needs: [...SHELL, "kit"] }, "en"), ["p", ...SHELL, "kit"]);
+  // the catalogs hold the words in every language that has the area: a pattern of a day, twelve months, the "and"
+  for (const locale of LOCALES.filter((l) => l !== DEFAULT_LOCALE && onDisk(WORDS, l))) {
+    const words = JSON.parse(read(`src/i18n/${locale}/${WORDS}.json`));
+    assert.match(words.date, /\{day\}.*\{month\}.*\{year\}/, `${locale}: день`);
+    assert.equal(words.months.length, 12, `${locale}: месяцы`);
+    assert.match(words.list, /\{list\}.*\{last\}/, `${locale}: перечисление`);
+  }
+  // one place writes them for the pages
+  const format = read("src/lib/format.ts");
+  assert.match(format, /export function formatDate\(iso: string, locale: Locale = DEFAULT_LOCALE\)/);
+  assert.match(format, /export function formatList\(names: readonly string\[\], locale: Locale = DEFAULT_LOCALE\)/);
+  assert.match(read("src/lib/truth.ts"), /formatList\(/, "перечисление сетей — через formatList");
 });
 
 test("данные на одном языке: на странице другого языка сборка называет поле, а не ставит русский текст", () => {

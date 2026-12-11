@@ -17,6 +17,7 @@ import { DEFAULT_LOCALE, LOCALES } from "./i18n.mjs";
  * @typedef {object} Template
  * @property {string} area               the catalog area with the phrases of the page
  * @property {readonly string[]} [needs] the areas its template borrows besides its own
+ * @property {boolean} [words]           the template writes a date or a list of names: in another language it needs WORDS
  */
 /**
  * @typedef {object} RouteOnly
@@ -34,6 +35,13 @@ import { DEFAULT_LOCALE, LOCALES } from "./i18n.mjs";
 export const SHELL = Object.freeze(["chrome", "meta", "lightbox"]);
 
 /**
+ * Words of a language around numbers — the pattern of a day and the "and" of a list. Russian takes them from Intl
+ * (shared/i18n.mjs); another language keeps them in this area of its catalogs, the way its approved pages write them
+ * (src/lib/format.ts: formatDate, formatList). A page that prints a date or a list (`words`) needs the area there.
+ */
+export const WORDS = "kit";
+
+/**
  * Pages whose template takes the language. A page gets here when its template does; then a new language for it is one
  * file — the catalog of its area (and, once per language, the areas of SHELL).
  *
@@ -43,6 +51,35 @@ export const SHELL = Object.freeze(["chrome", "meta", "lightbox"]);
  */
 export const ROUTES = Object.freeze([
   { id: "home", path: "/", area: "home", needs: SHELL, abroad: { area: "foreign", needs: ["kit", "brief", "offer"] } },
+  { id: "content", path: "/content/", area: "content", needs: SHELL },
+  {
+    id: "collabs",
+    path: "/collabs/",
+    area: "collabs",
+    needs: [...SHELL, "landing", "mediaKit", "brief", "offer"],
+    words: true,
+  },
+  {
+    id: "collabsHarryPotter",
+    path: "/collabs/harry-potter/",
+    area: "collabsHarryPotter",
+    needs: [...SHELL, "landing", "mediaKit"],
+    words: true,
+  },
+  {
+    id: "collabsRecaps",
+    path: "/collabs/recaps/",
+    area: "collabsRecaps",
+    needs: [...SHELL, "landing", "mediaKit"],
+    words: true,
+  },
+  {
+    id: "seriesHogwarts",
+    path: "/series/hogwarts/",
+    area: "seriesHogwarts",
+    needs: [...SHELL, "landing"],
+    words: true,
+  },
   { id: "acting", path: "/acting/", area: "acting", needs: SHELL },
   { id: "premieres", path: "/premieres/", area: "premieres", needs: SHELL },
   { id: "events", path: "/events/", area: "events", needs: SHELL },
@@ -87,8 +124,10 @@ export function splitLocale(pathname) {
  * @returns {string[]}
  */
 export function areasOf(route, locale) {
-  const page = (locale !== DEFAULT_LOCALE && route.abroad) || route;
-  return [page.area, ...(page.needs ?? [])];
+  const abroad = locale !== DEFAULT_LOCALE;
+  const page = (abroad && route.abroad) || route;
+  const areas = [page.area, ...(page.needs ?? [])];
+  return abroad && page.words && !areas.includes(WORDS) ? [...areas, WORDS] : areas;
 }
 
 /** The catalog area of a page in a language. @param {Route} route @param {Locale} locale */

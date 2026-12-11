@@ -12,7 +12,8 @@ import { SNAPSHOT_WRITE } from "./snapshot.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { summarize, itemsOf, sketchViews, incomplete, deriveOf, DEFINITIONS, NETWORKS } from "../../shared/metrics.mjs";
-import { fmtList } from "../../shared/i18n.mjs";
+import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
+import { formatList } from "./format";
 import type { WorkerYouTube } from "./youtube";
 import { loadTikTok, loadInstagram, loadPinterest, loadTelegram } from "./feeds";
 import { workerFeed, fetchLongAll, fetchShorts, cachedYouTube } from "./youtube";
@@ -147,13 +148,12 @@ export function computeTruth(): Promise<Truth> {
 }
 
 /** Имена сетей для подписей: 'views' — где считаются просмотры («TikTok, YouTube и Instagram»), 'all' — все сети сборки.
- *  Союз — по правилам языка (shared/i18n.mjs, fmtList); and — свой союз перед последней сетью: им пока пользуются английские
- *  и немецкие блоки, у которых перечисление без запятой перед «and» (уйдёт с шагом М3). */
-export const listNetworks = (t: Truth, kind: "views" | "all" = "views", and?: string): string => {
-  const names = t.sources.filter((s) => kind === "all" || t.views.by[s.net] != null).map((s) => s.name);
-  if (!and) return fmtList(names);
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}` : (names[0] ?? "");
-};
+ *  Союз — на языке страницы (src/lib/format.ts, formatList). */
+export const listNetworks = (t: Truth, kind: "views" | "all" = "views", locale: Locale = DEFAULT_LOCALE): string =>
+  formatList(
+    t.sources.filter((s) => kind === "all" || t.views.by[s.net] != null).map((s) => s.name),
+    locale,
+  );
 
 async function compute(): Promise<Truth> {
   const tt = loadTikTok(),

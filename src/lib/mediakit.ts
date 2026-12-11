@@ -12,7 +12,7 @@ import {
   videoById,
   cases,
 } from "./data";
-import { fmtStat, fmtPercent } from "./format";
+import { fmtStat, fmtPercent, formatList, kitDay } from "./format";
 import { offerOf } from "./offer";
 import { LANGUAGE_PAGES, type ForeignLocale } from "./routes";
 import { computeTruth, listNetworks, NETWORKS, type Truth } from "./truth";
@@ -43,39 +43,32 @@ export type Voice = "first" | "third" | KitLocale;
 /**
  * Посадочные страницы под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): адрес, название и что на странице. Один список —
  * для sitemap-ссылок, llms.txt, media-kit.json → pages и взаимных ссылок со страницы «Брендам» (/collabs/ — сама главная посадочная для брендов, в списке её нет).
+ * Слова — каталог mediaKit на языке страницы (landingsIn); LANDINGS — тот же список по-русски, для выходов для машин.
  */
-const { landings } = phrases("mediaKit");
-export const LANDINGS = [
-  {
-    id: "harry_potter_ads",
-    path: "/collabs/harry-potter/",
-    title: landings.harryPotterAds.title,
-    about: landings.harryPotterAds.about,
-  },
-  {
-    id: "recaps",
-    path: "/collabs/recaps/",
-    title: landings.recaps.title,
-    about: landings.recaps.about,
-  },
-  {
-    id: "series_hogwarts",
-    path: "/series/hogwarts/",
-    title: landings.seriesHogwarts.title,
-    about: landings.seriesHogwarts.about,
-  },
-  {
-    id: "events",
-    path: "/events/",
-    title: landings.events.title,
-    about: landings.events.about,
-  },
+const LANDING_PAGES = [
+  { id: "harry_potter_ads", path: "/collabs/harry-potter/", key: "harryPotterAds" },
+  { id: "recaps", path: "/collabs/recaps/", key: "recaps" },
+  { id: "series_hogwarts", path: "/series/hogwarts/", key: "seriesHogwarts" },
+  { id: "events", path: "/events/", key: "events" },
 ] as const;
+export function landingsIn(locale: Locale) {
+  const { landings } = phrases("mediaKit", locale);
+  return LANDING_PAGES.map(({ id, path, key }) => ({
+    id,
+    path,
+    title: landings[key].title,
+    about: landings[key].about,
+  }));
+}
+export const LANDINGS = landingsIn(DEFAULT_LOCALE);
 /** Адрес приёма брифа для агентов (воркер go): тот же, что у формы на /contact/. */
 export const BRIEF_API = `${GO_URL}/api/brief`;
 
-/** Форматы сотрудничества; число ролика-примера — из truth.videos.featured (сверяет scripts/truth-check.mjs). */
-export function mediaKitFormats(t: Truth, voice: Voice = "third"): Format[] {
+/**
+ * Форматы сотрудничества; число ролика-примера — из truth.videos.featured (сверяет scripts/truth-check.mjs). locale — язык
+ * каталога mediaKit для голосов 'first' и 'third' (страница реестра на своём языке); голос-язык берёт каталог kit.
+ */
+export function mediaKitFormats(t: Truth, voice: Voice = "third", locale: Locale = DEFAULT_LOCALE): Format[] {
   const hunger = videoById("7634568393722498326");
   const hungerViews = t.videos.featured[hunger.tiktok_id]?.views ?? null;
   const series = playlistSizes[SERIES_PLAYLIST];
@@ -102,13 +95,13 @@ export function mediaKitFormats(t: Truth, voice: Voice = "third"): Format[] {
       },
     ];
   }
-  const f = phrases("mediaKit").formats;
+  const f = phrases("mediaKit", locale).formats;
   const person = voice === "first" ? "first" : "third";
   return [
     {
       title: f.recap.title,
       text: fill(f.recap[person], {
-        note: hungerViews != null ? ` ${fill(f.recap.note, { views: fmtStat(hungerViews) })}` : "",
+        note: hungerViews != null ? ` ${fill(f.recap.note, { views: fmtStat(hungerViews, locale) })}` : "",
       }),
     },
     {
@@ -279,22 +272,20 @@ export async function mediaKit(base: string) {
 type Kit = Awaited<ReturnType<typeof mediaKit>>;
 
 /**
- * A day the way the kit writes it in a language: "11 Dec 2026", "11 Dez. 2026". The pattern and the names of the months
- * belong to the catalog (src/i18n/<language>/kit.json), because the approved pages do not follow Intl here.
+ * A day the way the kit writes it in a language: "11 Dec 2026", "11 Dez. 2026" (the words — src/lib/format.ts, kitDay).
+ * The day is read off the ISO string as written, without a time zone.
  */
 export function kitDate(iso: string | null | undefined, locale: KitLocale): string {
-  const words = phrases("kit", locale);
   const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? fill(words.date, { day: Number(m[3]), month: words.months[Number(m[2]) - 1], year: m[1] }) : "";
+  return m ? kitDay(m[1], Number(m[2]), Number(m[3]), locale) : "";
 }
 
 /** Names of the networks in a row with the language's "and": "TikTok, YouTube and Instagram". */
-function kitNetworks(by: Record<string, number> = {}, locale: KitLocale): string {
-  const names = Object.keys(by).map((net) => NETWORKS[net as keyof typeof NETWORKS]?.name ?? net);
-  return names.length > 1
-    ? fill(phrases("kit", locale).list, { list: names.slice(0, -1).join(", "), last: names[names.length - 1] })
-    : (names[0] ?? "");
-}
+const kitNetworks = (by: Record<string, number> = {}, locale: KitLocale): string =>
+  formatList(
+    Object.keys(by).map((net) => NETWORKS[net as keyof typeof NETWORKS]?.name ?? net),
+    locale,
+  );
 
 /**
  * The numbers block of the kit in a language — the same on /media-kit/, /en/ and /de/: a value, what it counts, where it

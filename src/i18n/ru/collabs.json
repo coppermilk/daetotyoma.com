@@ -12,6 +12,7 @@
     "note": "ваш продукт тоже может попасть в хогвартс"
   },
   "brief": "Заполнить бриф",
+  "kit": "Media kit (EN)",
   "stats": {
     "viewsYear": "просмотров роликов за год в {networks}",
     "engagement": "вовлечённость: лайки, репосты и комментарии к просмотрам",
@@ -70,6 +71,14 @@
   },
   "faq": {
     "title": "Вопросы и ответы"
+  },
+  "english": {
+    "title": "In English",
+    "introHtml": "I'm Tyoma ({handle}), a comedy sketch creator, actor and cosplayer from Vienna.",
+    "numbers": "My videos got {views} views in the last 365 days on {networks}, and I have {followers} followers.",
+    "caseHtml": "My animation for Wiener Linien was shown on Vienna's public transport screens in {year}.",
+    "write": "Write to me: {email}",
+    "full": "Full pages: {pages}"
   },
   "mail": "или письмом: {email}"
 }

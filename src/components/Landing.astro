@@ -11,11 +11,12 @@ import Arrow from './Arrow.astro';
 import { audience, BRIEF_HREF } from '../lib/data';
 import { fmtStat, formatDate } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
-import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
+import { mediaKitFormats, landingsIn } from '../lib/mediakit';
 import { serviceNode, faqNode } from '../lib/seo';
 import type { Faq } from '../lib/landing';
 import { SITE_URL } from '../../shared/site.mjs';
-import { phrases, fill } from '../i18n';
+import { linksIn } from '../lib/routes';
+import { phrases, fill, localeOf } from '../i18n';
 
 /**
  * Посадочная под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): ответ на «найди автора скетчей для такой-то рекламы». Каркас один
@@ -24,7 +25,7 @@ import { phrases, fill } from '../i18n';
  * которые проверяет тимлид сайта в PR (docs/DECISIONS.md, 08.12.2026).
  */
 interface Props {
-  path: string;                 // «/collabs/harry-potter/»
+  path: string;                 // «/collabs/harry-potter/» — адрес русской страницы; на другом языке ссылки и разметка берут адрес на нём
   title: string;                // h1 и хвост <title>
   fullTitle?: string;           // <title> целиком, если нужен свой (поисковая формулировка)
   description: string;
@@ -37,30 +38,33 @@ interface Props {
   linkTo: string[];             // id посадочных, на которые ссылаемся под форматами
 }
 const { path, title, fullTitle, description, note, formats: formatIdx, videos, faq, ctaTitle, ctaText, linkTo } = Astro.props;
-const t = phrases('landing');
+// Язык — из адреса страницы: слова, числа, дата, форматы и ссылки на этом языке
+const locale = localeOf(Astro.currentLocale);
+const to = linksIn(locale);
+const t = phrases('landing', locale);
 const site = Astro.site ?? new URL(SITE_URL);
 const truth = await computeTruth();
 const has = truth.followers.total > 0;
 const v = audience.viewers_7_days;
-const allFormats = mediaKitFormats(truth, 'first');
+const allFormats = mediaKitFormats(truth, 'first', locale);
 const formats = formatIdx.map((i) => allFormats[i]).filter(Boolean);
 const stats = has
   ? [
-      { value: fmtStat(truth.views.year), label: fill(t.audience.viewsYear, { networks: listNetworks(truth) }) },
-      { value: fmtStat(truth.derived.views_per_video), label: t.audience.viewsPerVideo },
+      { value: fmtStat(truth.views.year, locale), label: fill(t.audience.viewsYear, { networks: listNetworks(truth, 'views', locale) }) },
+      { value: fmtStat(truth.derived.views_per_video, locale), label: t.audience.viewsPerVideo },
       { value: v.age_18_34, label: t.audience.age },
     ]
   : [];
 const writeHref = BRIEF_HREF;
-const more = LANDINGS.filter((l) => linkTo.includes(l.id));
-const jsonLd = [serviceNode(site, { path, name: title, description, formats }), faqNode(site, path, faq)];
+const more = landingsIn(locale).filter((l) => linkTo.includes(l.id));
+const jsonLd = [serviceNode(site, { path: to(path), name: title, description, formats }, locale), faqNode(site, to(path), faq)];
 ---
 <BaseLayout title={title} fullTitle={fullTitle} description={description} jsonLd={jsonLd}>
   <PageIntro title={title} note={note}><slot name="intro" /></PageIntro>
 
   <div class="write-top">
     <Button href={writeHref}>{t.write}</Button>
-    <a class="more" href="/collabs/">{t.allFormats} <Arrow /></a>
+    <a class="more" href={to('/collabs/')}>{t.allFormats} <Arrow /></a>
   </div>
 
   <section class="block">
@@ -79,14 +83,14 @@ const jsonLd = [serviceNode(site, { path, name: title, description, formats }), 
     </div>
     {more.length > 0 && (
       <ul class="links" aria-label={t.format.more}>
-        {more.map((l) => <li><a href={l.path}>{l.title} <Arrow /></a></li>)}
+        {more.map((l) => <li><a href={to(l.path)}>{l.title} <Arrow /></a></li>)}
       </ul>
     )}
   </section>
 
   {stats.length > 0 && (
     <section class="block">
-      <SectionLabel title={t.audience.title} kicker={fill(t.audience.kicker, { networks: listNetworks(truth, 'all'), date: formatDate(truth.as_of ?? ''), female: v.female })} />
+      <SectionLabel title={t.audience.title} kicker={fill(t.audience.kicker, { networks: listNetworks(truth, 'all', locale), date: formatDate(truth.as_of ?? '', locale), female: v.female })} />
       <div class="stats" style={`--n: ${stats.length}`}>{stats.map((s) => <StatCard value={s.value} label={s.label} />)}</div>
     </section>
   )}
