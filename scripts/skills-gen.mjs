@@ -21,12 +21,17 @@ export function frontmatterName(text) {
 /** Скиллы ролей из папки: каждая подпапка — скилл, по имени. Папка без SKILL.md или с другим именем во фронтматтере роняет сборку:
  *  иначе скилл молча пропал бы из карточек ролей и из MCP. */
 export function scan(dir = SOURCE) {
-  const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort((a, b) => a.localeCompare(b, "en"));
+  const names = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b, "en"));
   return names.map((name) => {
     const file = path.join(dir, name, "SKILL.md");
     if (!fs.existsSync(file)) throw new Error(`skills/${name}: нет SKILL.md`);
     const declared = frontmatterName(fs.readFileSync(file, "utf8"));
-    if (declared !== name) throw new Error(`skills/${name}/SKILL.md: name во фронтматтере «${declared}», а папка — «${name}»`);
+    if (declared !== name)
+      throw new Error(`skills/${name}/SKILL.md: name во фронтматтере «${declared}», а папка — «${name}»`);
     return { name, file: `skills/${name}/SKILL.md` };
   });
 }
@@ -41,5 +46,8 @@ export default ${JSON.stringify(list, null, 2)};
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const next = render(scan());
   const prev = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, "utf8") : "";
-  if (next !== prev) { fs.writeFileSync(TARGET, next); console.log("[skills] shared/skills.gen.mjs обновлён из папки skills/"); }
+  if (next !== prev) {
+    fs.writeFileSync(TARGET, next);
+    console.log("[skills] shared/skills.gen.mjs обновлён из папки skills/");
+  }
 }

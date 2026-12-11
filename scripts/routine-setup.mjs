@@ -27,15 +27,25 @@ export const ALLOW_RULE = `mcp__${SERVER_NAME}`;
 /** Сколько Claude Code ждёт один вызов инструмента сайта, мс: вопрос на лету (ask) ждёт ответа другой роли до 540 с — с запасом. */
 export const TOOL_TIMEOUT_MS = 600_000;
 /** Запись сервера: HTTP, адрес MCP сайта, заглушка вместо токена — её заменяет прокси окружения; таймаут вызова — TOOL_TIMEOUT_MS. */
-export const serverConfig = () => ({ type: "http", url: `${SITE_URL}/mcp`, headers: { Authorization: "Bearer dummy" }, timeout: TOOL_TIMEOUT_MS });
+export const serverConfig = () => ({
+  type: "http",
+  url: `${SITE_URL}/mcp`,
+  headers: { Authorization: "Bearer dummy" },
+  timeout: TOOL_TIMEOUT_MS,
+});
 
 /** ~/.claude.json с сервером сайта; остальные ключи и серверы — как были. */
-export const withServer = (cfg = {}) => ({ ...cfg, mcpServers: { ...(cfg.mcpServers || {}), [SERVER_NAME]: serverConfig() } });
+export const withServer = (cfg = {}) => ({
+  ...cfg,
+  mcpServers: { ...(cfg.mcpServers || {}), [SERVER_NAME]: serverConfig() },
+});
 
 /** ~/.claude/settings.json с разрешением инструментов сайта; уже есть — без изменений. */
 export const withAllow = (settings = {}) => {
   const allow = Array.isArray(settings.permissions?.allow) ? settings.permissions.allow : [];
-  return allow.includes(ALLOW_RULE) ? settings : { ...settings, permissions: { ...(settings.permissions || {}), allow: [...allow, ALLOW_RULE] } };
+  return allow.includes(ALLOW_RULE)
+    ? settings
+    : { ...settings, permissions: { ...(settings.permissions || {}), allow: [...allow, ALLOW_RULE] } };
 };
 
 /**
@@ -49,10 +59,13 @@ const isUsageHook = (h) => h && typeof h.command === "string" && h.command.inclu
 export const HOOK_EVENTS = ["Stop", "StopFailure"];
 /** ~/.claude/settings.json с хуком на HOOK_EVENTS: прежняя запись хука токенов заменяется (путь мог смениться), чужие хуки остаются. */
 export const withHook = (settings = {}, script) => {
-  const command = hookCommand(script), hooks = { ...(settings.hooks || {}) };
+  const command = hookCommand(script),
+    hooks = { ...(settings.hooks || {}) };
   for (const event of HOOK_EVENTS) {
     const groups = Array.isArray(hooks[event]) ? hooks[event] : [];
-    const kept = groups.map((g) => ({ ...g, hooks: (Array.isArray(g?.hooks) ? g.hooks : []).filter((h) => !isUsageHook(h)) })).filter((g) => g.hooks.length);
+    const kept = groups
+      .map((g) => ({ ...g, hooks: (Array.isArray(g?.hooks) ? g.hooks : []).filter((h) => !isUsageHook(h)) }))
+      .filter((g) => g.hooks.length);
     hooks[event] = [...kept, { hooks: [{ type: "command", command, timeout: 10 }] }];
   }
   return { ...settings, hooks };
@@ -60,13 +73,24 @@ export const withHook = (settings = {}, script) => {
 
 // Нет файла — пустой объект; битый JSON — ошибка: чужой файл не перезаписываем вслепую.
 const readJson = (file) => {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch (err) { if (err.code === "ENOENT") return {}; throw new Error(`${file}: ${err.message}`); }
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    if (err.code === "ENOENT") return {};
+    throw new Error(`${file}: ${err.message}`);
+  }
 };
 const writeJson = (file, obj) => writeFileSync(file, `${JSON.stringify(obj, null, 2)}\n`, { mode: 0o600 });
 
 /** Записывает оба файла в домашней папке home; возвращает их пути. */
-export function setup({ home = homedir(), hookScript = EMBEDDED_HOOK === null ? join(dirname(fileURLToPath(import.meta.url)), "usage-hook.mjs") : join(home, ".claude", "usage-hook.mjs") } = {}) {
-  const config = join(home, ".claude.json"), settings = join(home, ".claude", "settings.json");
+export function setup({
+  home = homedir(),
+  hookScript = EMBEDDED_HOOK === null
+    ? join(dirname(fileURLToPath(import.meta.url)), "usage-hook.mjs")
+    : join(home, ".claude", "usage-hook.mjs"),
+} = {}) {
+  const config = join(home, ".claude.json"),
+    settings = join(home, ".claude", "settings.json");
   writeJson(config, withServer(readJson(config)));
   mkdirSync(join(home, ".claude"), { recursive: true });
   if (EMBEDDED_HOOK !== null) writeFileSync(hookScript, EMBEDDED_HOOK, { mode: 0o600 });
@@ -76,12 +100,26 @@ export function setup({ home = homedir(), hookScript = EMBEDDED_HOOK === null ? 
 
 // Выложенная сборка (EMBEDDED_HOOK) запускается из stdin (curl … | node), у неё argv[1] нет: работает всегда; исходник — только как файл.
 if (EMBEDDED_HOOK !== null || (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))) {
-  const args = process.argv.slice(2), at = args.indexOf("--home");
+  const args = process.argv.slice(2),
+    at = args.indexOf("--home");
   const home = at >= 0 && args[at + 1] ? resolve(args[at + 1]) : homedir();
   if (args.includes("--print")) {
-    console.log(JSON.stringify({ home, mcpServers: { [SERVER_NAME]: serverConfig() }, allow: ALLOW_RULE, stopHook: hookCommand(join(dirname(fileURLToPath(import.meta.url)), "usage-hook.mjs")) }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          home,
+          mcpServers: { [SERVER_NAME]: serverConfig() },
+          allow: ALLOW_RULE,
+          stopHook: hookCommand(join(dirname(fileURLToPath(import.meta.url)), "usage-hook.mjs")),
+        },
+        null,
+        2,
+      ),
+    );
   } else {
     const out = setup({ home });
-    console.log(`MCP: сервер ${SERVER_NAME} → ${serverConfig().url} (${out.config}); разрешены ${ALLOW_RULE}, хук токенов ${HOOK_EVENTS.join(" и ")} (${out.settings})`);
+    console.log(
+      `MCP: сервер ${SERVER_NAME} → ${serverConfig().url} (${out.config}); разрешены ${ALLOW_RULE}, хук токенов ${HOOK_EVENTS.join(" и ")} (${out.settings})`,
+    );
   }
 }

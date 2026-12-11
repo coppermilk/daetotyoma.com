@@ -26,18 +26,31 @@ export function reportFor(input, readText = (p) => readFileSync(p, "utf8")) {
 /** stdin хука StopFailure { error, last_assistant_message, … } → тело вызова session_fail или null (не тот хук, не та ошибка). */
 export function failFor(input) {
   if (!input || input.hook_event_name !== "StopFailure" || input.error !== "rate_limit") return null;
-  return { error: "rate_limit", message: String(input.last_assistant_message || input.error_details || "").slice(0, 300) };
+  return {
+    error: "rate_limit",
+    message: String(input.last_assistant_message || input.error_details || "").slice(0, 300),
+  };
 }
 
 /** JSON-RPC вызов инструмента MCP без initialize: сервер без состояния (docs/MCP.md, «Проверка без клиента»). */
-export const rpcBody = (args, name = "tokens_report") => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
-
-const send = (body) => fetch(`${SITE_URL}/mcp`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: "Bearer dummy" },
-  body: JSON.stringify(body),
-  signal: AbortSignal.timeout(TIMEOUT_MS),
+export const rpcBody = (args, name = "tokens_report") => ({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/call",
+  params: { name, arguments: args },
 });
+
+const send = (body) =>
+  fetch(`${SITE_URL}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      Authorization: "Bearer dummy",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
 
 async function main() {
   const chunks = [];
@@ -45,8 +58,17 @@ async function main() {
   const input = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
   const fail = failFor(input);
   let report = null;
-  try { report = reportFor(input); } catch { report = null; } // транскрипт не прочитался — сигнал о сбое всё равно уходит
-  await Promise.allSettled([fail && send(rpcBody(fail, "session_fail")), report && send(rpcBody(report))].filter(Boolean));
+  try {
+    report = reportFor(input);
+  } catch {
+    report = null;
+  } // транскрипт не прочитался — сигнал о сбое всё равно уходит
+  await Promise.allSettled(
+    [fail && send(rpcBody(fail, "session_fail")), report && send(rpcBody(report))].filter(Boolean),
+  );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().catch(() => {}).finally(() => process.exit(0));
+if (import.meta.url === `file://${process.argv[1]}`)
+  main()
+    .catch(() => {})
+    .finally(() => process.exit(0));

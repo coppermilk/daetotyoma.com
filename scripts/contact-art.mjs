@@ -8,13 +8,15 @@
  * записки не страдает). Граница конверта и записки и место, где скотч записки заходит на конверт, находятся сами.
  * Запуск: npm run contact-art (после замены исходника).
  */
-import fs from 'node:fs';
-import sharp from 'sharp';
+import fs from "node:fs";
+import sharp from "sharp";
 
-const SRC = ['webp', 'jpg', 'jpeg', 'png'].map((e) => `scripts/lib/contact-art-source.${e}`).find((f) => fs.existsSync(f));
-if (!SRC) throw new Error('Нет исходника scripts/lib/contact-art-source.{webp,jpg,png}');
-const OUT = 'assets/photos';
-const WHITE = 240;    // светлее по всем каналам — кандидат в фон (для исходника на белом)
+const SRC = ["webp", "jpg", "jpeg", "png"]
+  .map((e) => `scripts/lib/contact-art-source.${e}`)
+  .find((f) => fs.existsSync(f));
+if (!SRC) throw new Error("Нет исходника scripts/lib/contact-art-source.{webp,jpg,png}");
+const OUT = "assets/photos";
+const WHITE = 240; // светлее по всем каналам — кандидат в фон (для исходника на белом)
 const TAPE_MIN = 200; // в зоне наложения: скотч светлее этого, конверт темнее
 
 const { data, info } = await sharp(SRC).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -38,7 +40,8 @@ if (corner) {
     const i = stack.pop();
     if (bg[i] || !light(i)) continue;
     bg[i] = 1;
-    const x = i % W, y = (i - x) / W;
+    const x = i % W,
+      y = (i - x) / W;
     if (x > 0) stack.push(i - 1);
     if (x < W - 1) stack.push(i + 1);
     if (y > 0) stack.push(i - W);
@@ -47,7 +50,11 @@ if (corner) {
   const hard = Buffer.alloc(W * H);
   for (let i = 0; i < W * H; i++) hard[i] = bg[i] ? 0 : 255;
   // чуть размыть край маски, чтобы не было зубцов (toColourspace — чтобы остался один канал)
-  mask = await sharp(hard, { raw: { width: W, height: H, channels: 1 } }).blur(0.6).toColourspace('b-w').raw().toBuffer();
+  mask = await sharp(hard, { raw: { width: W, height: H, channels: 1 } })
+    .blur(0.6)
+    .toColourspace("b-w")
+    .raw()
+    .toBuffer();
   console.log(`${SRC}: ${W}×${H}, белый фон убран`);
 }
 
@@ -59,9 +66,14 @@ for (let x = Math.floor(W * 0.5); x < Math.floor(W * 0.75); x++) if (col[x] < co
 const ys = [];
 for (let y = 0; y < H; y++) if (mask[y * W + SPLIT_X] > 20) ys.push(y);
 const TAPE = ys.length
-  ? { x0: SPLIT_X - Math.round(W * 0.03), x1: SPLIT_X + Math.round(W * 0.05), y0: ys[0] - 12, y1: ys[ys.length - 1] + 12 }
+  ? {
+      x0: SPLIT_X - Math.round(W * 0.03),
+      x1: SPLIT_X + Math.round(W * 0.05),
+      y0: ys[0] - 12,
+      y1: ys[ys.length - 1] + 12,
+    }
   : null;
-console.log(`граница x=${SPLIT_X}${TAPE ? `, скотч y=${TAPE.y0}…${TAPE.y1}` : ', наложения нет'}`);
+console.log(`граница x=${SPLIT_X}${TAPE ? `, скотч y=${TAPE.y0}…${TAPE.y1}` : ", наложения нет"}`);
 
 // RGBA собираем сами: joinChannel в sharp плохо дружит с extract
 const withAlpha = (a) => {
@@ -76,10 +88,21 @@ const withAlpha = (a) => {
 };
 // Обрезать прозрачные поля по маске (с запасом 6px)
 const bbox = (a) => {
-  let x0 = W, x1 = -1, y0 = H, y1 = -1;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (a[y * W + x] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  let x0 = W,
+    x1 = -1,
+    y0 = H,
+    y1 = -1;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (a[y * W + x] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
   const pad = 6;
-  const left = Math.max(0, x0 - pad), top = Math.max(0, y0 - pad);
+  const left = Math.max(0, x0 - pad),
+    top = Math.max(0, y0 - pad);
   return { left, top, width: Math.min(W, x1 + pad + 1) - left, height: Math.min(H, y1 + pad + 1) - top };
 };
 const save = async (a, name) => {
@@ -87,20 +110,21 @@ const save = async (a, name) => {
   console.log(`${name}: ${r.width}×${r.height}, ${Math.round(r.size / 1024)} КБ`);
 };
 
-await save(mask, 'contact-art.webp');
+await save(mask, "contact-art.webp");
 
 // Конверт: всё левее границы (кусочек скотча на его краю остаётся — так и в оригинале)
 const envAlpha = Buffer.from(mask);
 for (let y = 0; y < H; y++) for (let x = SPLIT_X; x < W; x++) envAlpha[y * W + x] = 0;
-await save(envAlpha, 'contact-envelope.webp');
+await save(envAlpha, "contact-envelope.webp");
 
 // Записка: всё правее границы плюс скотч; левее границы оставляем только светлые пиксели скотча,
 // край конверта под ним делаем прозрачным
 const noteAlpha = Buffer.from(mask);
-for (let y = 0; y < H; y++) for (let x = 0; x < SPLIT_X; x++) {
-  const i = y * W + x;
-  const inTape = TAPE && x >= TAPE.x0 && x < TAPE.x1 && y >= TAPE.y0 && y < TAPE.y1;
-  const isTape = inTape && Math.min(data[i * C], data[i * C + 1], data[i * C + 2]) >= TAPE_MIN;
-  if (!isTape) noteAlpha[i] = 0;
-}
-await save(noteAlpha, 'contact-note.webp');
+for (let y = 0; y < H; y++)
+  for (let x = 0; x < SPLIT_X; x++) {
+    const i = y * W + x;
+    const inTape = TAPE && x >= TAPE.x0 && x < TAPE.x1 && y >= TAPE.y0 && y < TAPE.y1;
+    const isTape = inTape && Math.min(data[i * C], data[i * C + 1], data[i * C + 2]) >= TAPE_MIN;
+    if (!isTape) noteAlpha[i] = 0;
+  }
+await save(noteAlpha, "contact-note.webp");

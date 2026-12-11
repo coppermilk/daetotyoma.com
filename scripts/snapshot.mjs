@@ -6,5 +6,9 @@
 import { spawnSync } from "node:child_process";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const res = spawnSync(npm, ["run", "build"], { stdio: "inherit", env: { ...process.env, SNAPSHOT_WRITE: "1" }, shell: process.platform === "win32" });
+const res = spawnSync(npm, ["run", "build"], {
+  stdio: "inherit",
+  env: { ...process.env, SNAPSHOT_WRITE: "1" },
+  shell: process.platform === "win32",
+});
 process.exit(res.status ?? 1);
