@@ -1,4 +1,5 @@
 ---
+import { phrases } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import PhotoStrip from '../components/PhotoStrip.astro';
@@ -13,34 +14,32 @@ import { BRIEF_HREF } from '../lib/data';
 // остальное — сюда). Тексты — утверждённые, перенесены с главной без правок: «Каждый скетч сам придумываю…» и «Я из Вены…».
 // «За кадром» — вкладка этого раздела (SectionTabs), на странице — полоса кадров со съёмок и кнопка туда. Аватар — тот же круг, что был на главной.
 const portrait = resolveAsset('assets/photos/portrait-round.webp');
+// {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
+const t = phrases('about');
 ---
 <BaseLayout
-  title="Обо мне"
-  description="Тёма — автор комедийных скетчей и актёр из Вены. Каждый скетч сам придумывает, снимает, играет и монтирует; главная роль в короткометражке «Yeah, It’s Inosuke»."
+  title={t.title}
+  description={t.description}
 >
-  <PageIntro title="Обо мне">
-    Каждый скетч сам придумываю, снимаю, играю и монтирую. Главная роль в короткометражном фильме «Yeah, It’s Inosuke».
-  </PageIntro>
+  <PageIntro title={t.intro.title}>{`\n    ${t.intro.lead}\n  `}</PageIntro>
 
   <section class="me">
     <div class="portrait">
-      <Zoom src={portrait} alt="Тёма" round class="face" widths={[320, 440, 640]} sizes="(max-width: 600px) 80vw, 360px" loading="eager" />
+      <Zoom src={portrait} alt={t.me.portraitAlt} round class="face" widths={[320, 440, 640]} sizes="(max-width: 600px) 80vw, 360px" loading="eager" />
       <Icon name="star" class="star star-1 red" />
       <Icon name="star" class="star star-2" />
       <Icon name="star" class="star star-3 red" />
     </div>
-    <p class="text">Я из Вены. В моих скетчах — Снейп, Дамблдор, Миранда Пристли, Воланд с Бегемотом: все роли играю сам, поэтому в титрах всегда одно имя.</p>
+    <p class="text">{t.me.text}</p>
   </section>
 
-  <PhotoStrip cols={3} href="/backstage/" label="За кадром">
-    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
-    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
-    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/home-big-screen.jpg" position="50% 50%" alt="Тёма среди зрителей на большом экране концертного зала" label="Тёма на большом экране зала" />
+  <PhotoStrip cols={3} href="/backstage/" label={t.backstage.label}>
+    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt={t.backstage.photos.miranda.alt} label={t.backstage.photos.miranda.label} immich={3} />
+    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label={t.backstage.photos.makeup.label} immich={4} />
+    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/home-big-screen.jpg" position="50% 50%" alt={t.backstage.photos.bigScreen.alt} label={t.backstage.photos.bigScreen.label} />
   </PhotoStrip>
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text" mail>
-    Для сотрудничества и предложений.
-  </Cta>
+  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} lead="text" mail>{`\n    ${t.cta.text}\n  `}</Cta>
 </BaseLayout>
 
 <style>
