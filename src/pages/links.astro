@@ -1,4 +1,5 @@
 ---
+import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Zoom from '../components/Zoom.astro';
 import HandNote from '../components/HandNote.astro';
@@ -16,10 +17,11 @@ import { SITE_URL } from '../lib/golinks';
 // Аватар — тот же портрет, что в кружке на главной (решение Тёмы 23.11.2026: «наилучшую для этого места аву»):
 // настоящий круг с прозрачностью и увеличение по клику (№335).
 const avatar = resolveAsset('assets/photos/portrait-round.webp');
+const t = phrases('links');
 ---
 <BaseLayout
-  title="Ссылки"
-  description="Да, это Тёма! Скетчи, фильм, Telegram и почта для сотрудничества — всё, где я есть, на одной странице."
+  title={t.title}
+  description={t.description}
   chrome={false}
   canonical={LINKS_URL}
 >
@@ -27,22 +29,22 @@ const avatar = resolveAsset('assets/photos/portrait-round.webp');
     <div class="avatar">
       <span class="ring"></span>
       <span class="ring-inner"></span>
-      <Zoom src={avatar} alt="Тёма" round class="face" widths={[240, 320]} sizes="160px" loading="eager" />
+      <Zoom src={avatar} alt={t.avatar.alt} round class="face" widths={[240, 320]} sizes="160px" loading="eager" />
     </div>
-    <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>да, это тёма!</HandNote>
-    <p class="lead">Скетчи, фильм, Telegram и почта для сотрудничества — всё, где я есть, собрано ниже.</p>
-    <nav aria-label="Ссылки" class="list">
-      <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" brand="telegram" external>«{links.telegram_name}» — анонсы и закулисье</LinkButton>
-      <LinkButton href={`${SITE_URL}/`} icon="globe" title="Сайт">скетчи, коллаборации, контакты</LinkButton>
-      <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" brand="tiktok" external>{HANDLE} · новые скетчи 2 раза в неделю</LinkButton>
+    <HandNote as="h1" size={48} weight={700} lineHeight={1} scale={false}>{t.h1}</HandNote>
+    <p class="lead">{t.lead}</p>
+    <nav aria-label={t.nav.label} class="list">
+      <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" brand="telegram" external>{fill(t.nav.telegram.text, { name: links.telegram_name })}</LinkButton>
+      <LinkButton href={`${SITE_URL}/`} icon="globe" title={t.nav.site.title}>{t.nav.site.text}</LinkButton>
+      <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" brand="tiktok" external>{fill(t.nav.tiktok.text, { handle: HANDLE })}</LinkButton>
       <LinkButton href={track(links.youtube.url)} referrerpolicy={REFERRER} icon="youtube" title="YouTube" brand="youtube" external>{HANDLE}</LinkButton>
       <LinkButton href={track(links.instagram)} referrerpolicy={REFERRER} icon="instagram" title="Instagram" brand="instagram" external>{HANDLE}</LinkButton>
-      <LinkButton href={`${SITE_URL}/events/`} icon="film" title="Ивенты">Иноскэ на Vienna Comic Con, премьера, концерт</LinkButton>
-      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title="Сотрудничество и реклама" brand="accent">{email.display}</LinkButton>
+      <LinkButton href={`${SITE_URL}/events/`} icon="film" title={t.nav.events.title}>{t.nav.events.text}</LinkButton>
+      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title={t.nav.contact.title} brand="accent">{email.display}</LinkButton>
       <LinkButton href={track(links.pinterest)} referrerpolicy={REFERRER} icon="pinterest" title="Pinterest" brand="pinterest" external>{HANDLE}</LinkButton>
-      <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={`«${film.title}»`} brand="letterboxd" external>мой фильм на Letterboxd</LinkButton>
+      <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={fill(t.nav.film.title, { title: film.title })} brand="letterboxd" external>{t.nav.film.text}</LinkButton>
     </nav>
-    <div class="bye"><HandNote size={30} rotate={-3} scale={false}>спасибо, что вы тут ~тёма</HandNote></div>
+    <div class="bye"><HandNote size={30} rotate={-3} scale={false}>{t.bye}</HandNote></div>
   </div>
 </BaseLayout>
 
