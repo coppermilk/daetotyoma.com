@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOCALES, DEFAULT_LOCALE, fill, placeholders } from "../shared/i18n.mjs";
+import { LOCALES, DEFAULT_LOCALE, fill, placeholders, pieces } from "../shared/i18n.mjs";
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/i18n");
 const areasOf = (lang) =>
@@ -78,4 +78,19 @@ test("fill: подставляет значения, незаполненная 
   assert.throws(() => fill("привет, {name}", {}), /no value for \{name\}/);
   assert.throws(() => fill("{toString}", {}), /no value/);
   assert.deepEqual(placeholders("{views} … {networks} … {views}"), ["networks", "views"]);
+});
+
+test("pieces: фраза с разметкой внутри режется по подстановкам в том порядке, в каком они стоят в языке", () => {
+  assert.deepEqual(pieces("Подробнее в {link}."), ["Подробнее в ", { name: "link" }, "."]);
+  assert.deepEqual(pieces("{a}{b} и {a}"), [{ name: "a" }, { name: "b" }, " и ", { name: "a" }]);
+  assert.deepEqual(pieces("без подстановок"), ["без подстановок"]);
+  assert.deepEqual(pieces(""), []);
+  // the pieces put back together are the phrase itself: nothing is lost on the way to a page
+  for (const phrase of ["Пишите на почту: {email}.", "{views} просмотров в {networks}", "текст"])
+    assert.equal(
+      pieces(phrase)
+        .map((p) => (typeof p === "string" ? p : `{${p.name}}`))
+        .join(""),
+      phrase,
+    );
 });

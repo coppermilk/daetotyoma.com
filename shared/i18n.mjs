@@ -155,5 +155,24 @@ export function fill(phrase, values) {
     return String(values[key]);
   });
 }
+/**
+ * A phrase cut at its placeholders, in the order the language puts them: pieces("Подробнее в {link}.") →
+ * ["Подробнее в ", { name: "link" }, "."]. For phrases with page markup inside (src/components/Phrase.astro): the text stays
+ * one sentence for a translator, the page supplies the element for each placeholder.
+ * @param {string} phrase
+ * @returns {(string | { name: string })[]}
+ */
+export function pieces(phrase) {
+  /** @type {(string | { name: string })[]} */
+  const out = [];
+  let at = 0;
+  for (const m of phrase.matchAll(/\{(\w+)\}/g)) {
+    if (m.index > at) out.push(phrase.slice(at, m.index));
+    out.push({ name: m[1] });
+    at = m.index + m[0].length;
+  }
+  if (at < phrase.length) out.push(phrase.slice(at));
+  return out;
+}
 /** Placeholders of a phrase, sorted: "{views} … {networks}" → ["networks", "views"]. @param {string} phrase */
 export const placeholders = (phrase) => [...new Set([...phrase.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
