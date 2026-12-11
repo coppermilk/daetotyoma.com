@@ -423,6 +423,7 @@ export const commands = [
       if (no) return no;
       const id = text(input.id).toLowerCase();
       if (!id) return fail("id — роль, чьё расписание или модель менять");
+      /** @type {Record<string, any>} */
       const body = { ...actorBody(ctx) };
       for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;

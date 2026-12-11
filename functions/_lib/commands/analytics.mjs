@@ -249,7 +249,7 @@ export const commands = [
     description:
       "Один скетч по коду короткой ссылки (например n23x885), id ролика в сети (в том числе id пина Pinterest) или точному названию: цифры по сетям, копии, хештеги, имена коротких ссылок по сетям (links — для команды link); id — постоянный id скетча (адрес его страницы /admin/content/video/<id>/), manual — ручные решения по склейке, которые его касаются: [{ kind: merge | split, names — коды ссылок, from: file (файл репозитория) | site (страница скетча), at }]. Пин, подклеенный к скетчу, — в by.pinterest с причиной (match); пин без скетча — сам пин и почему не подклеен (reason). transcript — расшифровка речи; нет её — transcript: null и no_text: true (о содержании не судят).",
     schema: z.object({ id: z.string().describe("Код ссылки, id ролика или название") }),
-    run: async (ctx, { id } = {}) => {
+    run: async (ctx, { id } = /** @type {any} */ ({})) => {
       const j = await ctx.assets("/admin/videos.json");
       if (!j) return fail("В сборке сайта нет /admin/videos.json");
       const key = lower(id);
@@ -444,7 +444,7 @@ export const commands = [
     schema: z.object({
       name: z.string().describe("Имя ссылки в базе (папка/код для ролика или своё имя) или её короткий адрес из поста"),
     }),
-    run: async (ctx, { name } = {}) => {
+    run: async (ctx, { name } = /** @type {any} */ ({})) => {
       const n = lower(name);
       if (NAME_RE.test(n)) return ctx.callGo(`/api/links/${n}`).then(fromGo);
       if (!SHORT_ADDRESS_RE.test(n))
@@ -526,7 +526,7 @@ export const commands = [
         .describe(`Несколько кодов сразу, до ${VISITOR_BATCH}: ответ — { visitors: { код: события } }`)
         .optional(),
     }),
-    run: async (ctx, { code, codes } = {}) => {
+    run: async (ctx, { code, codes } = /** @type {any} */ ({})) => {
       const bad = fail("Код человека — от 8 до 16 шестнадцатеричных знаков");
       if (Array.isArray(codes) && codes.length) {
         const list = [...new Set(codes.map(lower))].slice(0, VISITOR_BATCH);

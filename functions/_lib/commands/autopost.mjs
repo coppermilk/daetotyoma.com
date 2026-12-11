@@ -52,7 +52,7 @@ export const commands = [
     description:
       "Только Тёма: отменить запись очереди автопостинга (id из autopost_queue); копия файла в хранилище удаляется, запись остаётся со статусом cancelled.",
     schema: z.object({ id: z.string().describe("id записи из autopost_queue") }),
-    run: async (ctx, { id } = {}) => {
+    run: async (ctx, { id } = /** @type {any} */ ({})) => {
       if (!isFull(ctx.role)) return fail("Убирать ролики из автопостинга может только Тёма");
       if (!/^[a-z0-9-]{1,40}$/.test(String(id ?? ""))) return fail("Нужен id записи из autopost_queue");
       const r = await ctx.callSocial("/autopost/cancel", {
@@ -132,7 +132,7 @@ export const commands = [
     description:
       "Удалить имя короткой ссылки; её переходы остаются в архиве (удаляет их только срок хранения — 48 месяцев, суммы по дням без срока). Только Тёма — кнопкой админки или в MCP со входом владельца через OAuth; агентам недоступно.",
     schema: z.object({ name: z.string() }),
-    run: (ctx, { name } = {}) =>
+    run: (ctx, { name } = /** @type {any} */ ({})) =>
       NAME_RE.test(lower(name))
         ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo)
         : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта")),

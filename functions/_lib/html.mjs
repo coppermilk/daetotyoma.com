@@ -24,9 +24,11 @@ export const fmtDur = (s) => {
 export const TZ = "Europe/Vienna";
 export const when = (
   iso,
+  /** @type {Intl.DateTimeFormatOptions} */
   opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
 ) => (iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
 // Один формат даты в админке: «08.12.2026» и «08.12.2026, 17:07», время по Вене. Свой формат на странице не заводить.
+/** @type {Intl.DateTimeFormatOptions} */
 export const DAY = { day: "2-digit", month: "2-digit", year: "numeric" };
 export const whenDay = (iso) => when(iso, DAY);
 export const plural = (k, one, few, many) => {

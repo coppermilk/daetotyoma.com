@@ -437,6 +437,7 @@ export const queueLine = (t) =>
 /** Заметка треда без служебных полей: только то, по чему роль работает. */
 const minute = (iso) => String(iso ?? "").slice(0, 16);
 const lean = (n, max, me) => {
+  /** @type {Record<string, any>} */
   const o = {
     id: n.id,
     ...(n.task_no ? { no: n.task_no } : {}),

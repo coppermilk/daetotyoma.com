@@ -31,7 +31,7 @@ export const PASS_HOSTS = new Set(Object.values(SERVICE_SUBDOMAINS));
 export const SOCIAL_URL = `https://${SERVICE_SUBDOMAINS.social}.${LINK_DOMAIN}`;
 /** Страница ссылок из профиля TikTok (Pages, поддомен link.). */
 export const LINKS_URL = `https://${SERVICE_SUBDOMAINS.links}.${LINK_DOMAIN}/`;
-/** Канал Telegram без адреса и @: da_eto_tyoma. */
+// Канал Telegram без адреса и @: da_eto_tyoma.
 export const TELEGRAM_CHANNEL = clean(raw.telegram)
   .replace(/^https?:\/\/t\.me\//, "")
   .replace(/^@/, "")

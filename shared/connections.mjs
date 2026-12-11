@@ -19,7 +19,8 @@ export const loginQuery = (params) => {
   return kept.length ? `?${kept.join("&")}` : "";
 };
 
-/** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
+/** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned).
+ *  @type {Array<{ id: string, name: string, planned?: boolean, login?: boolean, login_via?: string }>} */
 export const CONNECTIONS = NETWORKS.map((n) => ({
   id: n.id,
   name: n.name,
@@ -126,6 +127,7 @@ export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_R
     connectionRow(n, statuses?.[n.id] ?? null, events, now, rules),
   );
   // сеть с общим входом (Facebook — вход Meta): состояние входа — у той, через которую входят; своей задачи Тёме она не ставит
+  /** @type {Array<Record<string, any>>} строка сети: своя или сети с общим входом */
   const rows = CONNECTIONS.map(
     (n) =>
       own.find((r) => r.id === n.id) ?? {

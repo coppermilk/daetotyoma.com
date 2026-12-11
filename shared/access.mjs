@@ -66,6 +66,9 @@ export const isException = (rules, role, cmd) =>
  * Применить изменения: changes — [{ level: "kind" | "role", id, cmd, now }], kindOf(id) — вид роли. Сначала виды, потом роли: клетка
  * роли, которая после правки вида совпала с видом, исключением не становится. Возвращает новые правки (rev + 1) и строки журнала —
  * только там, где запись в хранилище действительно изменилась.
+ * @param {any} rules
+ * @param {any[]} changes
+ * @param {{ kindOf?: (id: string) => string | null, by?: string, at?: string, reason?: string, undoOf?: number | null }} [opts]
  */
 export function applyChanges(
   rules,
