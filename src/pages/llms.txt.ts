@@ -13,7 +13,8 @@ import {
   manager,
 } from "../lib/data";
 import { computeTruth, listNetworks } from "../lib/truth";
-import { formatDate, fmtStat, fmtPercent, pluralRu } from "../lib/format";
+import { formatDate, fmtStat, fmtPercent } from "../lib/format";
+import { counted } from "../../shared/i18n.mjs";
 import { LANDINGS, BRIEF_API } from "../lib/mediakit";
 import { offerLines } from "../lib/offer";
 import { SITE_URL, LINKS_URL } from "../../shared/site.mjs";
@@ -62,7 +63,7 @@ export const GET: APIRoute = async ({ site }) => {
       ? item(
           fill(s.perVideo, {
             views: fmtStat(truth.derived.views_per_video),
-            videos: pluralRu(truth.engagement_year.videos, s.videos),
+            videos: counted(truth.engagement_year.videos, s.videos),
             rate: fmtPercent(truth.derived.engagement_rate),
           }),
         )
@@ -89,7 +90,7 @@ export const GET: APIRoute = async ({ site }) => {
       }),
     ),
     item(fill(s.film, { title: film.title, year: film.year, director: film.director, letterboxd: film.letterboxd })),
-    item(fill(s.cases, { cases: cases.map((c) => c.fact).join("; ") })),
+    item(fill(s.cases, { cases: cases.map((c) => c.fact.ru).join("; ") })),
     item(fill(s.brands, { collabs: at("/collabs/") })),
     item(fill(s.formats, { episodes: playlistSizes["Если бы я учился в Хогвартсе"] })),
     item(
@@ -144,8 +145,7 @@ export const GET: APIRoute = async ({ site }) => {
     page(t.machines.mediaKitJson, "/media-kit.json"),
     item(fill(t.machines.schema, { collabs: at("/collabs/"), content: at("/content/") })),
     page(t.machines.developers, "/developers/"),
-    // The sitemap line stays here as text: tests/indexnow.test.mjs looks for it in this file.
-    `- ${base}/sitemap.xml — карта сайта`,
+    page(t.machines.sitemap, "/sitemap.xml"),
   ];
   const text = `${lines.join("\n")}\n`;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });

@@ -4,7 +4,7 @@
 // drop a field from a page), and the tests check the files themselves. A new language is a new key here, not a new suffix
 // in every reader.
 import * as z from "zod";
-import { LOCALES, localeOf } from "./i18n.mjs";
+import { LOCALES, DEFAULT_LOCALE, localeOf } from "./i18n.mjs";
 
 /**
  * A field in every language of the site: all languages present, nothing else. An empty value means "not filled yet".
@@ -14,6 +14,19 @@ import { LOCALES, localeOf } from "./i18n.mjs";
 export const localized = (value) =>
   z.strictObject(
     /** @type {Record<import("./i18n.mjs").Locale, T>} */ (Object.fromEntries(LOCALES.map((l) => [l, value]))),
+  );
+
+/**
+ * A field that is written in the default language and, where a translation exists, in others: { "ru": …, "en": … }.
+ * A language that is absent is "not translated" — the reader decides what that means; nothing falls back by itself.
+ * @template {z.ZodType} T
+ * @param {T} value
+ */
+export const translated = (value) =>
+  z.strictObject(
+    /** @type {{ ru: T } & Record<Exclude<import("./i18n.mjs").Locale, "ru">, z.ZodOptional<T>>} */ (
+      Object.fromEntries(LOCALES.map((l) => [l, l === DEFAULT_LOCALE ? value : value.optional()]))
+    ),
   );
 
 /** @param {unknown} v */
@@ -49,4 +62,31 @@ export const OfferData = z.strictObject({
   languages: localized(z.array(text)),
   brand_categories: localized(z.array(text)),
   exclusions: localized(text),
+});
+
+/** data/cases.json — real collaborations; `fact` is the same sentence for machines in every language of the site. */
+export const CasesData = z.strictObject({
+  _help: help,
+  cases: z.array(
+    z.strictObject({
+      partner: text,
+      project: text,
+      year: z.int(),
+      text,
+      fact: localized(text),
+      photo: text.optional(),
+      video: text.optional(),
+    }),
+  ),
+});
+
+/** A ready-made letter: the subject and the body an address on the site opens the mail client with. */
+const letter = z.strictObject({ subject: text, body: text });
+/** data/links.json → mail — letters by purpose; Russian always, English and German where the pages need them. */
+export const MailData = z.strictObject({
+  _help: help,
+  collab: localized(letter),
+  sketch: translated(letter),
+  casting: translated(letter),
+  manager: translated(letter),
 });

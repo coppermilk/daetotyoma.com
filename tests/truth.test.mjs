@@ -311,8 +311,8 @@ test("структура: /media-kit/ и /media-kit.json — один сборщ
   );
   const cases = JSON.parse(fs.readFileSync(path.join(ROOT, "data/cases.json"), "utf8")).cases;
   assert.ok(
-    cases.every((c) => c.fact_en),
-    "у каждого кейса есть fact_en для /media-kit/",
+    cases.every((c) => c.fact?.en),
+    "у каждого кейса есть fact.en для /media-kit/",
   );
   const collabs = fs.readFileSync(path.join(ROOT, "src/pages/collabs.astro"), "utf8");
   assert.match(collabs, /href="\/media-kit\/"/);

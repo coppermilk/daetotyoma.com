@@ -10,6 +10,8 @@ import linksJson from "../../data/links.json";
 import casesJson from "../../data/cases.json";
 import subtitlesJson from "../../data/subtitles/index.json";
 import { phrases } from "../i18n";
+import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
+import { CasesData, MailData } from "../../shared/localized.mjs";
 
 /** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
 export interface Video {
@@ -41,13 +43,12 @@ export interface Case {
   project: string;
   year: number;
   text: string;
-  fact: string;
-  fact_en: string;
-  fact_de: string;
+  /** Суть в третьем лице для машин — на каждом языке сайта. */
+  fact: Record<Locale, string>;
   photo?: string;
   video?: string;
 }
-export const cases: Case[] = casesJson.cases;
+export const cases: Case[] = CasesData.parse(casesJson).cases;
 
 const t = phrases("meta");
 
@@ -77,12 +78,15 @@ const EMAIL_PLACEHOLDER = "[почта для сотрудничества]";
  * Адрес mailto: с готовыми темой и телом письма (data/links.json → mail): почта открывается уже с вопросами, на которые
  * нужно ответить, — брендам проще написать, а Тёме проще ответить. Пробелы кодируем как %20 («+» почтовые клиенты не понимают).
  */
-type MailKind = "collab" | "collab_en" | "collab_de" | "sketch" | "casting" | "manager";
-export const mailto = (addr: string, kind: MailKind = "collab") => {
-  const preset = links.mail?.[kind];
+type MailKind = "collab" | "sketch" | "casting" | "manager";
+const mail = MailData.parse(links.mail);
+export const mailto = (addr: string, kind: MailKind = "collab", lang: Locale = DEFAULT_LOCALE) => {
+  // письма по языкам ({ ru, en, de }): языка у письма нет — это ошибка сборки, а не тихо подставленное русское
+  const preset = mail[kind][lang];
+  if (!preset) throw new Error(`data/links.json: у письма mail.${kind} нет языка ${lang}`);
   const params = new URLSearchParams();
-  if (preset?.subject) params.set("subject", preset.subject);
-  if (preset?.body) params.set("body", preset.body);
+  if (preset.subject) params.set("subject", preset.subject);
+  if (preset.body) params.set("body", preset.body);
   const query = params.toString().replace(/\+/g, "%20");
   return `mailto:${addr}${query ? `?${query}` : ""}`;
 };
@@ -90,10 +94,10 @@ export const mailto = (addr: string, kind: MailKind = "collab") => {
 export const email = isPlaceholder(links.email)
   ? { filled: false, display: EMAIL_PLACEHOLDER, href: "mailto:" }
   : { filled: true, display: links.email, href: mailto(links.email, "collab") };
-/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab_en). */
-export const emailEn = email.filled ? mailto(links.email, "collab_en") : email.href;
-/** То же по-немецки — для /de/ (data/links.json → mail.collab_de). */
-export const emailDe = email.filled ? mailto(links.email, "collab_de") : email.href;
+/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab.en). */
+export const emailEn = email.filled ? mailto(links.email, "collab", "en") : email.href;
+/** То же по-немецки — для /de/ (data/links.json → mail.collab.de). */
+export const emailDe = email.filled ? mailto(links.email, "collab", "de") : email.href;
 
 export const videoById = (id: string): Video => {
   const v = videos.find((x) => x.tiktok_id === id);

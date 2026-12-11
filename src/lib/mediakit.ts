@@ -138,7 +138,7 @@ export function mediaKitFormats(t: Truth, voice: Voice = "third"): Format[] {
 
 /** Кейсы для машин: суть в третьем лице (data/cases.json → fact). На странице — тот же кейс, текст от первого лица (text). */
 export const mediaKitCases = () =>
-  cases.map((c) => ({ partner: c.partner, project: c.project, year: c.year, summary: c.fact }));
+  cases.map((c) => ({ partner: c.partner, project: c.project, year: c.year, summary: c.fact.ru }));
 
 /**
  * Медиакит целиком: /media-kit.json (для машин) и /media-kit/ (страница для людей, по-английски, печатается в PDF) — одни данные,
@@ -179,7 +179,7 @@ export async function mediaKit(base: string) {
     fill(h.viewers, { age: audience.viewers_7_days.age_18_34, female: audience.viewers_7_days.female }),
     fill(h.film, { title: film.title, year: film.year }),
     fill(h.series, { count: playlistSizes["Если бы я учился в Хогвартсе"] }),
-    ...cases.map((c) => fill(h.case, { fact: c.fact })),
+    ...cases.map((c) => fill(h.case, { fact: c.fact.ru })),
   ];
   const formats = mediaKitFormats(t);
   const kit = {
@@ -216,13 +216,13 @@ export async function mediaKit(base: string) {
     en: {
       what: "Comedy sketch creator (Russian-language sketches about Harry Potter, Snape and everyday life), actor and cosplayer from Vienna: short videos on TikTok, YouTube and Instagram and a lead role in a short film.",
       formats: mediaKitFormats(t, "en"),
-      cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact_en })),
+      cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact.en })),
       offer: offerOf("en"),
     },
     de: {
       what: "Autor komödiantischer Sketche (russischsprachige Sketche über Harry Potter, Snape und den Alltag), Schauspieler und Cosplayer aus Wien: Kurzvideos auf TikTok, YouTube und Instagram und eine Hauptrolle in einem Kurzfilm.",
       formats: mediaKitFormats(t, "de"),
-      cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact_de })),
+      cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact.de })),
       offer: offerOf("de"),
     },
     profiles,
