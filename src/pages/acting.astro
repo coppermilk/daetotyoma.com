@@ -1,4 +1,5 @@
 ---
+import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { track, REFERRER } from '../lib/track';
 import { Image, getImage } from 'astro:assets';
@@ -14,7 +15,6 @@ import { film, email, agent, manager, mailHref, mailto, HANDLE, BRIEF_HREF } fro
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
-import { phrases, fill } from '../i18n';
 
 // Раскладка как у magicbymikaila.com/acting: интро и контакты представителей по центру, под ними шоурил
 // (свой файл public/video/showreel.mp4, собирается командой npm run showreel), дальше наше — фильм с постером и кадры со съёмок.
