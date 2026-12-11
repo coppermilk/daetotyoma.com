@@ -13,23 +13,75 @@ export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", normal: "обычная", someday: "когда-нибудь" };
 const OWNER_GROUPS = ["urgent", "week", "someday"]; // «обычная» и «на неделе» в списке Тёме — одна группа
 export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "service", "human"];
-export const KIND_NAMES = { owner: "владелец", human: "человек", ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр", service: "сервис", unknown: "без роли", reader: "только чтение" };
+export const KIND_NAMES = {
+  owner: "владелец",
+  human: "человек",
+  ceo: "ceo",
+  lead: "тимлид",
+  worker: "работник",
+  controller: "контролёр",
+  service: "сервис",
+  unknown: "без роли",
+  reader: "только чтение",
+};
 export const STATE_NAMES = { active: "работает", paused: "пауза", fired: "расстались" };
-export const BUCKETS = [["overdue", "Просрочено"], ["now", "Сейчас в работе"], ["today", "Сегодня"], ["tomorrow", "Завтра"], ["week", "На этой неделе"], ["later", "Позже и без срока"], ["done", "Сделано за 14 дней"]];
+export const BUCKETS = [
+  ["overdue", "Просрочено"],
+  ["now", "Сейчас в работе"],
+  ["today", "Сегодня"],
+  ["tomorrow", "Завтра"],
+  ["week", "На этой неделе"],
+  ["later", "Позже и без срока"],
+  ["done", "Сделано за 14 дней"],
+];
 const OPEN = new Set(["open", "doing"]);
 
 /** Календарная дата YYYY-MM-DD в Вене для момента ms. */
 export function dayIn(ms, tz = TZ) {
-  const p = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: tz }).formatToParts(new Date(ms));
+  const p = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: tz,
+  }).formatToParts(new Date(ms));
   const g = (t) => p.find((x) => x.type === t).value;
   return `${g("year")}-${g("month")}-${g("day")}`;
 }
-export const addDays = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const firstLine = (t, n = 100) => { const s = String(t || "").split("\n")[0].replace(/^ЧТО:\s*/i, "").trim(); return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s; };
+export const addDays = (day, n) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const firstLine = (t, n = 100) => {
+  const s = String(t || "")
+    .split("\n")[0]
+    .replace(/^ЧТО:\s*/i, "")
+    .trim();
+  return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s;
+};
 
 /** Задача доски → строка таймлайна. */
 export const STUCK_DAYS = 7; // в работе дольше — «застряла»: доска толкает, а не ждёт
-export const item = (n) => ({ id: n.id, task_no: n.task_no ?? null, title: firstLine(n.text), status: n.status, assignee: n.assignee ?? null, author: n.author, role: n.role ?? null, human: !!n.human, due: n.due ?? null, start: n.start ?? null, level: n.level ?? null, expect: n.expect ?? null, metric: n.metric ?? null, estimate: n.estimate ?? null, returns: n.returns || 0, created_at: n.created_at, updated_at: n.updated_at, replies: n.replies || 0 });
+export const item = (n) => ({
+  id: n.id,
+  task_no: n.task_no ?? null,
+  title: firstLine(n.text),
+  status: n.status,
+  assignee: n.assignee ?? null,
+  author: n.author,
+  role: n.role ?? null,
+  human: !!n.human,
+  due: n.due ?? null,
+  start: n.start ?? null,
+  level: n.level ?? null,
+  expect: n.expect ?? null,
+  metric: n.metric ?? null,
+  estimate: n.estimate ?? null,
+  returns: n.returns || 0,
+  created_at: n.created_at,
+  updated_at: n.updated_at,
+  replies: n.replies || 0,
+});
 
 /**
  * Корзины таймлайна по задачам доски (kind=task, не в архиве). Открытые: просрочено (due < сегодня), сейчас (status doing),
@@ -37,7 +89,10 @@ export const item = (n) => ({ id: n.id, task_no: n.task_no ?? null, title: first
  * показываются. Задачи Тёме (assignee admin) в таймлайн не входят — у них свой список (forOwner).
  */
 export function bucketize(tasks, now = Date.now(), tz = TZ) {
-  const today = dayIn(now, tz), tomorrow = addDays(today, 1), weekEnd = addDays(today, 7), doneSince = new Date(now - 14 * 86_400_000).toISOString();
+  const today = dayIn(now, tz),
+    tomorrow = addDays(today, 1),
+    weekEnd = addDays(today, 7),
+    doneSince = new Date(now - 14 * 86_400_000).toISOString();
   const out = Object.fromEntries(BUCKETS.map(([k]) => [k, []]));
   for (const n of tasks || []) {
     if (n.kind !== "task" || n.archived || n.assignee === "admin") continue;
@@ -84,10 +139,20 @@ export function forOwner(tasks, now = Date.now()) {
 export const roleNumbers = (r, days) => {
   const s = r.stats || {};
   // вход по токену: роль действительно ходит в MCP своим токеном; после выдачи нового токена входа ещё не было — секрет в окружении не тот
-  const seen = r.kind === "human" || r.kind === "owner" || !r.has_token ? "" : r.last_seen_at ? `вход по ключу: ${esc(when(r.last_seen_at))} · ` : `<span class="down">после выдачи ключа входа не было</span> · `;
+  const seen =
+    r.kind === "human" || r.kind === "owner" || !r.has_token
+      ? ""
+      : r.last_seen_at
+        ? `вход по ключу: ${esc(when(r.last_seen_at))} · `
+        : `<span class="down">после выдачи ключа входа не было</span> · `;
   // рейтинг (№346): место среди нанятых агентов, балл и из чего он сложен (формула — docs/BOARD.md, «Рейтинг ролей»)
-  const g = r.rating, rate = g ? `<div class="muted og-rate">рейтинг: <b>${fmtN(g.place)}-е место из ${fmtN(g.of)}</b> · балл ${g.score > 0 ? "+" : ""}${fmtN(g.score)} = с первого раза ${fmtN(s.first_time || 0)}×3 + сдвиг метрики ${fmtN(s.metric_moved || 0)}×2 − возвраты ${fmtN(s.returned || 0)}×2 − просрочки ${fmtN(s.overdue || 0)}</div>` : "";
-  return r.kind === "human" || r.kind === "owner" ? "" :     `${rate}<div class="muted">${seen}за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)}${s.first_time ? ` (с первого раза ${fmtN(s.first_time)})` : ""} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""}${s.overdue ? ` · <span class="down">просрочено ${fmtN(s.overdue)}</span>` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
+  const g = r.rating,
+    rate = g
+      ? `<div class="muted og-rate">рейтинг: <b>${fmtN(g.place)}-е место из ${fmtN(g.of)}</b> · балл ${g.score > 0 ? "+" : ""}${fmtN(g.score)} = с первого раза ${fmtN(s.first_time || 0)}×3 + сдвиг метрики ${fmtN(s.metric_moved || 0)}×2 − возвраты ${fmtN(s.returned || 0)}×2 − просрочки ${fmtN(s.overdue || 0)}</div>`
+      : "";
+  return r.kind === "human" || r.kind === "owner"
+    ? ""
+    : `${rate}<div class="muted">${seen}за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)}${s.first_time ? ` (с первого раза ${fmtN(s.first_time)})` : ""} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""}${s.overdue ? ` · <span class="down">просрочено ${fmtN(s.overdue)}</span>` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
 };
 
 // Версия шаблона промпта роли (№255): одна константа. Меняется текст tokenPrompt — номер +1; роль передаёт номер из первой строки
@@ -106,7 +171,8 @@ export const PROMPT_VERSION = 5;
 export const ROUTINE_SETUP_LINE = `curl -fsS ${SITE_URL}/routine-setup.mjs | node --input-type=module || true`;
 
 /** Чем пришла роль, по User-Agent запроса: mcp — родной клиент Claude Code (сервер подключён к сессии), curl — curl'ом, иначе other. */
-export const transportOf = (ua) => (/^claude-code\//i.test(String(ua ?? "")) ? "mcp" : /^curl\//i.test(String(ua ?? "")) ? "curl" : "other");
+export const transportOf = (ua) =>
+  /^claude-code\//i.test(String(ua ?? "")) ? "mcp" : /^curl\//i.test(String(ua ?? "")) ? "curl" : "other";
 
 /** Номер версии шаблона из того, что передала роль: 3, "3", "v3", "шаблон v3"; не разобрать — null. */
 export const parsePromptVersion = (v) => {
@@ -117,7 +183,10 @@ export const parsePromptVersion = (v) => {
 /** Сверка версии шаблона для ответа catchup: текущая версия и строка «шаблон устарел: vX → vN», если роль передала другую (иначе null). */
 export const promptCheck = (sent) => {
   const v = parsePromptVersion(sent);
-  return { prompt_version: PROMPT_VERSION, prompt_outdated: v != null && v !== PROMPT_VERSION ? `шаблон устарел: v${v} → v${PROMPT_VERSION}` : null };
+  return {
+    prompt_version: PROMPT_VERSION,
+    prompt_outdated: v != null && v !== PROMPT_VERSION ? `шаблон устарел: v${v} → v${PROMPT_VERSION}` : null,
+  };
 };
 
 /** Короткий хеш регламента (первые 8 знаков SHA-256 текста team://rules — того же, что отдаёт resources/read): меняется текст — меняется хеш. */
@@ -165,9 +234,11 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 <p class="card"><b>Ключ показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый ключ» в карточке роли.</p>
 <pre class="card">${esc(token)}</pre>
 <h2>Куда его положить</h2>
-<ol>${routineFor(role).trig
-    ? `<li>Запланированная задача роли уже заведена: <a href="${routinePage(routineFor(role).trig)}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>, окружение у неё <code>${esc(envName(role.id))}</code>. Зона, метрика и расписание — в брифе роли (карточка в «Штате»); инструкция задачи у всех ролей одна.</li>`
-    : "<li>Создать запланированную задачу для этой роли (cron — её расписание); зона, метрика и расписание словами — в брифе роли (карточка в «Штате»).</li>"}
+<ol>${
+    routineFor(role).trig
+      ? `<li>Запланированная задача роли уже заведена: <a href="${routinePage(routineFor(role).trig)}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>, окружение у неё <code>${esc(envName(role.id))}</code>. Зона, метрика и расписание — в брифе роли (карточка в «Штате»); инструкция задачи у всех ролей одна.</li>`
+      : "<li>Создать запланированную задачу для этой роли (cron — её расписание); зона, метрика и расписание словами — в брифе роли (карточка в «Штате»).</li>"
+  }
 <li>В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — ключ выше (только ключ, без слова Bearer). Заодно разрешить этому окружению сеть до daetotyoma.com.</li>
 <li>В скрипт настройки того же окружения (Setup script) — последней строкой, как есть: она подключает сайт к сессии роли родными инструментами MCP, без неё роль ходит curl'ом и тратит больше токенов.</li></ol>
 <pre class="card">${esc(ROUTINE_SETUP_LINE)}</pre>
@@ -188,4 +259,8 @@ function serviceTokenHtml({ role, token, base, origin }) {
 <li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
 <p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }
-const plural = (k, one, few, many) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
+const plural = (k, one, few, many) => {
+  const m10 = k % 10,
+    m100 = k % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+};

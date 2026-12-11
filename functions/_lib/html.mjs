@@ -5,30 +5,41 @@ import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
 import { ASSETS_V } from "./assets.gen.mjs";
-export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const esc = (s) =>
+  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
 export const plain = (s) => String(s ?? "").replace(/<\/?[a-z][^>]*>/gi, "");
-export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n)));
+export const fmtN = (n) =>
+  n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
 export const fmtDur = (s) => {
   if (s == null || Number.isNaN(+s)) return "—";
   const t = Math.round(+s);
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
+  const h = Math.floor(t / 3600),
+    m = Math.floor((t % 3600) / 60),
+    r = t % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
 };
 export const TZ = "Europe/Vienna";
-export const when = (iso, opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) =>
-  iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—";
+export const when = (
+  iso,
+  opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
+) => (iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
 // Один формат даты в админке: «08.12.2026» и «08.12.2026, 17:07», время по Вене. Свой формат на странице не заводить.
 export const DAY = { day: "2-digit", month: "2-digit", year: "numeric" };
 export const whenDay = (iso) => when(iso, DAY);
 export const plural = (k, one, few, many) => {
-  const m10 = k % 10, m100 = k % 100;
+  const m10 = k % 10,
+    m100 = k % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
 };
 export const countryName = (code) => {
   if (!code) return "неизвестно";
-  try { return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code; } catch { return code; }
+  try {
+    return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code;
+  } catch {
+    return code;
+  }
 };
 
 // Разделы админки — карта functions/_lib/nav.mjs: пять разделов, у страницы один раздел. Шапка (header), нижняя панель телефона
@@ -37,7 +48,8 @@ export const countryName = (code) => {
 export { SECTIONS, sectionOf, pageOf, href, HOME } from "./nav.mjs";
 
 /** Стрелка «наружу» инлайновым SVG, а не символом ↗ (телефоны рисуют символ эмодзи-картинкой; решение Тёмы «без эмодзи»). */
-export const ARROW = '<svg class="arrow" width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
+export const ARROW =
+  '<svg class="arrow" width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
 /** Общий файл стилей и скрипт оболочки (поиск по ⌘K, клавиши, несохранённое): public/admin/assets/, адрес с версией по содержимому
  *  (functions/_lib/assets.gen.mjs пишет scripts/admin-assets.mjs при сборке) — кэшируется надолго и не устаревает после деплоя. */
 export const STYLE_LINK = `<link rel="stylesheet" href="/admin/assets/admin.css?v=${ASSETS_V.css}">`;
@@ -48,14 +60,21 @@ export const FONT_FILES = ["inter-cyrillic", "inter-latin", "jetbrains-mono-cyri
 export const FONT_V = "1";
 // четыре тега записаны строкой, а не через map(): сборщик окон MCP (src/mcp-apps) берёт из этого модуля только ARROW и должен суметь
 // выбросить остальное — вызов функции на верхнем уровне он считает побочным эффектом и оставил бы <link> в окне (tests/mcp-apps.test.mjs)
-const preloadFont = "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" href=\"/admin/assets/";
+const preloadFont = '<link rel="preload" as="font" type="font/woff2" href="/admin/assets/';
 export const HEAD_ASSETS = `${preloadFont}inter-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}inter-latin.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-latin.woff2?v=${FONT_V}" crossorigin>${STYLE_LINK}<script src="/admin/assets/admin.js?v=${ASSETS_V.js}" defer></script>`;
 /** Градиенты графиков — один раз на страницу, вместе с шапкой: столбики и спарклайны ссылаются на них атрибутом fill="url(#g-bar)",
  *  цвета ступеней задаёт общий файл стилей из токенов. */
-const CHART_DEFS = '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-up" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-down" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-flat" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
+const CHART_DEFS =
+  '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-up" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-down" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-flat" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
 /** «+ Создать» в шапке: задача, ссылка, публикация — откуда угодно. */
-const CREATE = [["team.board", "?new=1#new", "Задача"], ["analytics.links", "#new", "Ссылка"], ["content.queue", "#new", "Публикация"], ["content.plan", "#pile-new", "Бумажка"]];
-const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");
+const CREATE = [
+  ["team.board", "?new=1#new", "Задача"],
+  ["analytics.links", "#new", "Ссылка"],
+  ["content.queue", "#new", "Публикация"],
+  ["content.plan", "#pile-new", "Бумажка"],
+];
+const withQuery = (base, tail) =>
+  (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");
 /** Шапка админки — одна липкая «стеклянная» строка: ссылка «к содержимому», логотип (ведёт на первый экран), шесть разделов со
  *  значками (data-i — значок рисует общий файл стилей), поиск (⌘K; без скриптов — обычная форма), «+ Создать» и меню профиля
  *  («на сайт», «выйти»); второй липкой строкой — страницы текущего раздела. current — id страницы из nav.mjs или адрес. Прежние
@@ -63,8 +82,13 @@ const withQuery = (base, tail) => (tail.startsWith("?") && base.includes("?") ? 
 export function header(current = HOME) {
   const { section, page } = sectionOf(current);
   const cur = ' class="cur" aria-current="page"';
-  const nav = SECTIONS.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("");
-  const subNav = section && section.pages.length > 1 ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>` : "";
+  const nav = SECTIONS.map(
+    (s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`,
+  ).join("");
+  const subNav =
+    section && section.pages.length > 1
+      ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>`
+      : "";
   const create = `<details class="create"><summary class="btn">+ Создать</summary><div class="menu">${CREATE.map(([id, tail, name]) => `<a href="${withQuery(href(id), tail)}">${name}</a>`).join("")}</div></details>`;
   const me = `<details class="me"><summary class="btn ghost" data-i="user" aria-label="Профиль: на сайт, выйти"></summary><div class="menu"><a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form></div></details>`;
   return `<a class="skip" href="#main">К содержимому</a>${CHART_DEFS}<header class="top"><a class="brand" href="${HOME}">да это Тёма<span> · админка</span><i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="Поиск"></a>${create}${me}${subNav}</header>`;
@@ -74,18 +98,34 @@ export function header(current = HOME) {
 export function bottomNav(current = HOME) {
   const { section, page } = sectionOf(current);
   const cur = ' class="cur" aria-current="page"';
-  const main = BAR.map((id) => SECTIONS.find((s) => s.id === id)), rest = SECTIONS.filter((s) => !BAR.includes(s.id));
-  const sheet = rest.map((s) => `<b class="h">${s.name}</b>${s.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page?.id ? cur : ""}>${p.name}</a>`).join("")}`).join("");
+  const main = BAR.map((id) => SECTIONS.find((s) => s.id === id)),
+    rest = SECTIONS.filter((s) => !BAR.includes(s.id));
+  const sheet = rest
+    .map(
+      (s) =>
+        `<b class="h">${s.name}</b>${s.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page?.id ? cur : ""}>${p.name}</a>`).join("")}`,
+    )
+    .join("");
   return `<nav class="bar" aria-label="Разделы админки (телефон)">${main.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("")}<details${rest.includes(section) ? ' class="cur"' : ""}><summary data-i="more">Ещё</summary><div class="sheet">${sheet}<b class="h">Прочее</b><a href="/">на сайт ${ARROW}</a><form method="post" action="/admin/auth/logout"><button class="ghost" type="submit">выйти</button></form></div></details></nav>`;
 }
 
 /** CSP страниц функций: стили, скрипт оболочки и шрифты (Inter, JetBrains Mono — /admin/assets/*.woff2) — только файлами с этого же
  *  адреса (инлайновых скриптов нет; 'unsafe-inline' у стилей — ради атрибутов style: ширина полос, тон аватарки). */
-export const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": PAGE_CSP };
+export const PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Referrer-Policy": "same-origin",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": PAGE_CSP,
+};
 /** CSP для статических страниц админки из сборки (их отдаёт роутер через ASSETS): скрипт фильтров внешним файлом, картинки
  *  с любых https (обложки роликов живут на CDN сетей), стили инлайном из shell(). */
-export const STATIC_ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+export const STATIC_ADMIN_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /** Целый документ (строка): заголовок, тело main, текущая страница (id из nav.mjs или адрес), сообщение (?msg=…); head —
  *  дополнительные теги в <head> (скрипт страницы). Стили — только общий файл, встроенного CSS у страниц нет. */
@@ -96,7 +136,10 @@ export function shell({ title, body, current = HOME, msg = "", head = "", wide =
 }
 /** Страница админки как ответ функции. */
 export function page(title, body, opts = {}) {
-  return new Response(shell({ title, body, ...opts }), { status: opts.status || 200, headers: opts.headers ? { ...HEADERS, ...opts.headers } : HEADERS });
+  return new Response(shell({ title, body, ...opts }), {
+    status: opts.status || 200,
+    headers: opts.headers ? { ...HEADERS, ...opts.headers } : HEADERS,
+  });
 }
 /**
  * Форма со своей страницы? Fetch Metadata (Sec-Fetch-Site) — главный признак: same-origin или none (адрес набран руками).
@@ -106,20 +149,30 @@ export function page(title, body, opts = {}) {
  */
 export function foreignForm(request, url) {
   const site = request.headers.get("sec-fetch-site");
-  if (site) return site === "same-origin" || site === "none" ? null : `форма пришла с другого сайта (Sec-Fetch-Site: ${site})`;
+  if (site)
+    return site === "same-origin" || site === "none" ? null : `форма пришла с другого сайта (Sec-Fetch-Site: ${site})`;
   const origin = request.headers.get("origin");
   if (!origin || origin === url.origin) return null;
   return `форма пришла с другого адреса (Origin: ${origin}, ожидался ${url.origin})`;
 }
-export const redirect = (to) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
+export const redirect = (to) =>
+  new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
 // Адрес может нести якорь («…/queue/#list»): сообщение ставится перед ним, иначе сервер его не увидит, а якорь не сработает.
-export const back = (section, msg) => { const [path, hash] = String(section).split("#"); return redirect(`${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}${hash ? `#${hash}` : ""}`); };
-export const text = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
+export const back = (section, msg) => {
+  const [path, hash] = String(section).split("#");
+  return redirect(`${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}${hash ? `#${hash}` : ""}`);
+};
+export const text = (body, status = 200, headers = {}) =>
+  new Response(body, {
+    status,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers },
+  });
 
 // ---------- пароль ----------
 
 export const safeEqual = (a, b) => {
-  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
+  const x = new TextEncoder().encode(String(a)),
+    y = new TextEncoder().encode(String(b));
   let diff = x.length ^ y.length;
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
   return diff === 0;
@@ -136,12 +189,15 @@ function passwordOk(env, request) {
     const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
     const given = new TextDecoder().decode(raw.slice(raw.indexOf(58) + 1)); // всё после первого «:» — пароль, имя любое
     return safeEqual(given, env.DASHBOARD_PASSWORD);
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 // Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — 429 на LOCK_SECONDS. Счётчик — в KV, если к проекту Pages
 // привязано пространство ADMIN_KV (глобально), иначе в кэше Cloudflare этого дата-центра (без настройки, но счётчик свой у
 // каждого дата-центра). Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру попыткой не является.
-const FAIL_LIMIT = 10, LOCK_SECONDS = 3600;
+const FAIL_LIMIT = 10,
+  LOCK_SECONDS = 3600;
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
 const cacheKey = (ip) => new Request(`https://admin-throttle.invalid/${encodeURIComponent(ip)}`);
 async function readFails(env, ip) {
@@ -151,32 +207,59 @@ async function readFails(env, ip) {
 }
 async function writeFails(env, ip, rec) {
   if (env.ADMIN_KV) return env.ADMIN_KV.put(`auth:${ip}`, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS });
-  await caches.default.put(cacheKey(ip), new Response(JSON.stringify(rec), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` } })).catch(() => {});
+  await caches.default
+    .put(
+      cacheKey(ip),
+      new Response(JSON.stringify(rec), {
+        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` },
+      }),
+    )
+    .catch(() => {});
 }
 /** Общий ограничитель перебора для любой схемы входа (пароль админки, токены MCP в functions/mcp.js): check() → есть ли доступ,
  *  deny() → ответ при отказе. null — можно работать; иначе готовый ответ (отказ или 429). Счётчик неверных попыток один на IP. */
 export async function throttle(env, request, check, deny, attempted = () => !!request.headers.get("authorization")) {
   const ip = clientIp(request);
   const rec = await readFails(env, ip);
-  if (rec.until > Date.now()) return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
+  if (rec.until > Date.now())
+    return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
   if (await check()) return null;
   if (attempted()) {
     rec.n += 1;
-    if (rec.n >= FAIL_LIMIT) { rec.until = Date.now() + LOCK_SECONDS * 1000; rec.n = 0; }
+    if (rec.n >= FAIL_LIMIT) {
+      rec.until = Date.now() + LOCK_SECONDS * 1000;
+      rec.n = 0;
+    }
     await writeFails(env, ip, rec);
   }
   return deny();
 }
 /** Пароль админки: null — можно работать; иначе готовый ответ (401 или 429). */
-export const gate = (env, request) => throttle(env, request, () => authorized(env, request), () => denied(env));
+export const gate = (env, request) =>
+  throttle(
+    env,
+    request,
+    () => authorized(env, request),
+    () => denied(env),
+  );
 
 const BASIC = { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' };
 // Браузер сначала спрашивает пароль; «Отмена» показывает тело ответа — там кнопка входа через Google, если он настроен.
-const loginPage = () => new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Вход — админка daetotyoma.com</title>${STYLE_LINK}</head>
-<body><header class="top"><span class="brand">да это Тёма · админка<i>_</i></span></header><main class="login"><h1>Вход в админку</h1><p><a class="google" href="/admin/auth/google">Войти через Google ${ARROW}</a></p><p class="muted">Или обновите страницу и введите пароль админки (имя пользователя любое).</p></main></body></html>`, { status: 401, headers: { ...HEADERS, ...BASIC } });
-export const denied = (env) => env.DASHBOARD_PASSWORD || googleReady(env)
-  ? (googleReady(env) ? loginPage() : text("Нужен пароль админки (имя пользователя любое)", 401, BASIC))
-  : text("Пароль админки не задан. Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production: переменная DASHBOARD_PASSWORD (тот же пароль, что у воркеров). Pages применяет переменные только к новому деплою: после добавления нажмите Deployments → последний деплой → Retry deployment (или дождитесь следующей сборки).", 503);
+const loginPage = () =>
+  new Response(
+    `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Вход — админка daetotyoma.com</title>${STYLE_LINK}</head>
+<body><header class="top"><span class="brand">да это Тёма · админка<i>_</i></span></header><main class="login"><h1>Вход в админку</h1><p><a class="google" href="/admin/auth/google">Войти через Google ${ARROW}</a></p><p class="muted">Или обновите страницу и введите пароль админки (имя пользователя любое).</p></main></body></html>`,
+    { status: 401, headers: { ...HEADERS, ...BASIC } },
+  );
+export const denied = (env) =>
+  env.DASHBOARD_PASSWORD || googleReady(env)
+    ? googleReady(env)
+      ? loginPage()
+      : text("Нужен пароль админки (имя пользователя любое)", 401, BASIC)
+    : text(
+        "Пароль админки не задан. Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production: переменная DASHBOARD_PASSWORD (тот же пароль, что у воркеров). Pages применяет переменные только к новому деплою: после добавления нажмите Deployments → последний деплой → Retry deployment (или дождитесь следующей сборки).",
+        503,
+      );
 
 // ---------- воркеры ----------
 
@@ -190,23 +273,31 @@ export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`
 export const LOCK_ERROR = "too many attempts";
 const D1_ERROR_RE = /\bD1\b|D1_|SQLITE_|exceeded|limit/i;
 /** Ответ — лимит платформы, а не замок: 429 без тела замка или ошибка базы D1 в тексте ответа. */
-export const platformLimit = (r) => (r.status === 429 && r.data?.error !== LOCK_ERROR) || (r.status >= 500 && D1_ERROR_RE.test(String(r.data?.error || "")));
+export const platformLimit = (r) =>
+  (r.status === 429 && r.data?.error !== LOCK_ERROR) ||
+  (r.status >= 500 && D1_ERROR_RE.test(String(r.data?.error || "")));
 /** Почему воркер не ответил как надо — человеческим языком, для сообщений админки. r — результат call(). */
 export function workerProblem(r, worker) {
   const why = problemText(r, worker);
   return r?.raw ? why.replace(/\.?$/, (m) => `${rawHint(r)}${m}`) : why;
 }
 function problemText(r, worker) {
-  if (r.status === 401) return `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`;
+  if (r.status === 401)
+    return `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`;
   // Замок перебора — только 429 с телом tooMany() воркера go ({ error: "too many attempts" }). Остальное 429 и ошибки базы — лимиты
   // Cloudflare (запросы воркера за сутки, чтение D1): пароль тут ни при чём, и советовать его менять — уводить не туда (#262, #266).
-  if (r.status === 429 && r.data?.error === LOCK_ERROR) return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
+  if (r.status === 429 && r.data?.error === LOCK_ERROR)
+    return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
   // Код 1015 в теле — правило WAF Rate limiting: отпускает через retry-after секунд, а не в 00:00 UTC, и D1 тут ни при чём (#315).
-  if (r.raw?.code === "1015") return `${worker}: ответило правило Rate limiting Cloudflare (код 1015), это не пароль — повтор через ${r.raw.retryAfter ? `${r.raw.retryAfter} с` : "несколько секунд"}; пароль и секреты не трогать.`;
-  if (platformLimit(r)) return `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`;
-  if (r.status >= 500 && !r.data) return `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`;
+  if (r.raw?.code === "1015")
+    return `${worker}: ответило правило Rate limiting Cloudflare (код 1015), это не пароль — повтор через ${r.raw.retryAfter ? `${r.raw.retryAfter} с` : "несколько секунд"}; пароль и секреты не трогать.`;
+  if (platformLimit(r))
+    return `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`;
+  if (r.status >= 500 && !r.data)
+    return `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`;
   if (r.status === 503) return `${worker}: ${r.data?.error || "не настроен"}`;
-  if (r.status === 404) return `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`;
+  if (r.status === 404)
+    return `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`;
   return `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`;
 }
 export const GO_NAME = "Сокращатель go.daetotyoma.com (воркер daetotyoma-go)";
@@ -227,7 +318,14 @@ export function rawInfo(res, body = "") {
 export function rawHint(r) {
   const x = r?.raw;
   if (!x || !r.status) return "";
-  const parts = ["не JSON", x.type || null, x.empty ? "тело пустое" : null, x.mitigated ? `cf-mitigated: ${x.mitigated}` : null, x.retryAfter ? `retry-after: ${x.retryAfter} с` : null, x.code ? `код ${x.code}` : null];
+  const parts = [
+    "не JSON",
+    x.type || null,
+    x.empty ? "тело пустое" : null,
+    x.mitigated ? `cf-mitigated: ${x.mitigated}` : null,
+    x.retryAfter ? `retry-after: ${x.retryAfter} с` : null,
+    x.code ? `код ${x.code}` : null,
+  ];
   return ` (${parts.filter(Boolean).join(", ")})`;
 }
 
@@ -235,11 +333,21 @@ export function rawHint(r) {
 export async function call(env, url, init = {}) {
   const { timeoutMs = 25_000, ...rest } = init; // долгие команды (синхронизация сети) просят больше
   try {
-    const res = await fetch(url, { ...rest, headers: { Authorization: basicAuth(env), ...(rest.headers || {}) }, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, {
+      ...rest,
+      headers: { Authorization: basicAuth(env), ...(rest.headers || {}) },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     const body = await res.text().catch(() => "");
     let data = null;
-    try { data = JSON.parse(body); } catch { data = null; }
-    return data === null ? { ok: res.ok, status: res.status, data, raw: rawInfo(res, body) } : { ok: res.ok, status: res.status, data };
+    try {
+      data = JSON.parse(body);
+    } catch {
+      data = null;
+    }
+    return data === null
+      ? { ok: res.ok, status: res.status, data, raw: rawInfo(res, body) }
+      : { ok: res.ok, status: res.status, data };
   } catch (err) {
     return { ok: false, status: 0, data: null, error: err.message };
   }

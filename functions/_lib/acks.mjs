@@ -12,12 +12,26 @@ const sigOf = (sig) => String(sig ?? "").slice(0, 160);
 /** Спрятана ли строка с такой отметкой и таким отпечатком причины. */
 export function isHidden(mark, sig = "", now = Date.now()) {
   if (typeof mark === "number") return mark > now;
-  return !!mark && typeof mark === "object" && Number(mark.closed) + CLOSE_MS > now && String(mark.sig ?? "") === sigOf(sig);
+  return (
+    !!mark && typeof mark === "object" && Number(mark.closed) + CLOSE_MS > now && String(mark.sig ?? "") === sigOf(sig)
+  );
 }
 /** Отметки без просроченных: хранилище не копит хвост. */
-export const pruneAcks = (acks = {}, now = Date.now()) => Object.fromEntries(Object.entries(acks || {}).filter(([k, m]) => KEY_RE.test(k)
-  && (typeof m === "number" ? m > now : !!m && typeof m === "object" && Number(m.closed) + CLOSE_MS > now)));
-export async function readAcks(env) { try { return pruneAcks((await env?.ADMIN_KV?.get(ACKS_KEY, "json")) || {}); } catch { return {}; } }
+export const pruneAcks = (acks = {}, now = Date.now()) =>
+  Object.fromEntries(
+    Object.entries(acks || {}).filter(
+      ([k, m]) =>
+        KEY_RE.test(k) &&
+        (typeof m === "number" ? m > now : !!m && typeof m === "object" && Number(m.closed) + CLOSE_MS > now),
+    ),
+  );
+export async function readAcks(env) {
+  try {
+    return pruneAcks((await env?.ADMIN_KV?.get(ACKS_KEY, "json")) || {});
+  } catch {
+    return {};
+  }
+}
 /**
  * Поставить или снять отметку: mode — "ack" (принять на сутки) · "close" (закрыть, пока причина sig та же) · "open" (вернуть).
  * Итог — фраза для сообщения.
@@ -30,6 +44,9 @@ export async function setMark(env, key, mode, { sig = "", now = Date.now() } = {
   else if (mode === "close") acks[key] = { closed: now, sig: sigOf(sig) };
   else delete acks[key];
   await env.ADMIN_KV.put(ACKS_KEY, JSON.stringify(acks), { expirationTtl: Math.round(CLOSE_MS / 1000) });
-  return mode === "ack" ? "Принято к сведению на сутки: если причина останется, тревога загорится снова"
-    : mode === "close" ? "Закрыто: строка вернётся сама, если причина изменится" : "Возвращено";
+  return mode === "ack"
+    ? "Принято к сведению на сутки: если причина останется, тревога загорится снова"
+    : mode === "close"
+      ? "Закрыто: строка вернётся сама, если причина изменится"
+      : "Возвращено";
 }

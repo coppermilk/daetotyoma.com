@@ -23,7 +23,7 @@ export const DEPT_TONES = {
   site: "#2fd0ff", // Сайт — Azure Blue
 };
 /** Те же отделы по названию — на случай, если id в базе завели другими. */
-const DEPT_BY_NAME = { "штаб": "hq", "доход": "revenue", "аудитория": "audience", "контент": "content", "сайт": "site" };
+const DEPT_BY_NAME = { штаб: "hq", доход: "revenue", аудитория: "audience", контент: "content", сайт: "site" };
 /** Без отдела, новый отдел без цвета, уволенная роль, автор без роли. */
 export const NEUTRAL = "#8b949e";
 /** Буква на чёрной плитке админа и CEO (сама плитка — градиент Black в CSS). */
@@ -67,9 +67,24 @@ export function look(role, now = Date.now()) {
   };
 }
 /** Автор без роли: Тёма, написавший из браузера, — это админ; подпись без роли (письмо) — серая плитка с буквами имени. */
-export const guestLook = (name) => ({ id: "", glyph: glyphOf(name), color: NEUTRAL, top: false, state: "", live: false });
+export const guestLook = (name) => ({
+  id: "",
+  glyph: glyphOf(name),
+  color: NEUTRAL,
+  top: false,
+  state: "",
+  live: false,
+});
 /** Роль есть в записи, но в «Штате» её нет (удалена или id с опечаткой): серая плитка с «?» и красной рамкой. */
-export const ghostLook = () => ({ id: "", glyph: "?", color: NEUTRAL, top: false, state: "", live: false, ghost: true });
+export const ghostLook = () => ({
+  id: "",
+  glyph: "?",
+  color: NEUTRAL,
+  top: false,
+  state: "",
+  live: false,
+  ghost: true,
+});
 
 /** Аватарка. Скрыта от экранных читалок: рядом всегда имя текстом (или подпись у родителя). */
 export function av(l, size = "md") {
@@ -98,6 +113,9 @@ export function lookForAuthor(n, roles, now = Date.now()) {
   const r = n.role ? list.find((x) => x.id === n.role) : null;
   if (r) return look(r, now);
   if (n.role && list.length) return ghostLook();
-  if (n.human) { const me = list.find((x) => x.id === "admin"); return me ? look(me, now) : { ...guestLook(n.author), top: true, color: TOP_LETTER }; }
+  if (n.human) {
+    const me = list.find((x) => x.id === "admin");
+    return me ? look(me, now) : { ...guestLook(n.author), top: true, color: TOP_LETTER };
+  }
   return guestLook(n.author);
 }

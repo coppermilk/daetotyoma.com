@@ -19,45 +19,81 @@ import { endpoints } from "../shared/oauth.mjs";
 import { badOrigin, refusal, serve } from "./_lib/mcp-server.mjs";
 
 const HEADERS = {
-  "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
-  "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
   "Access-Control-Expose-Headers": "WWW-Authenticate",
 };
 const rpcError = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
-const respond = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...HEADERS } });
+const respond = (body, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...HEADERS },
+  });
 
 /** Ответ SDK с заголовками сайта: CORS, без кэша и индексации; у JSON — charset, как у всех ответов сайта (кириллица). */
 function withHeaders(res) {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(HEADERS)) headers.set(k, v);
-  if (headers.get("content-type") === "application/json") headers.set("content-type", "application/json; charset=utf-8");
+  if (headers.get("content-type") === "application/json")
+    headers.set("content-type", "application/json; charset=utf-8");
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 export async function onRequest({ request, env, waitUntil }) {
   // Origin браузерного клиента (спецификация MCP: проверять, на чужой — 403): вход и так только по Bearer без кук, правило
   // отсекает «null» и не-https страницы, не мешая серверным клиентам (без Origin), Inspector на localhost и claude.ai
-  if (badOrigin(request.headers.get("origin"))) return respond(rpcError(null, -32600, `Origin ${request.headers.get("origin")} не принят: нужен https или localhost`), 403);
+  if (badOrigin(request.headers.get("origin")))
+    return respond(
+      rpcError(null, -32600, `Origin ${request.headers.get("origin")} не принят: нужен https или localhost`),
+      403,
+    );
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
-  if (request.method !== "POST") return text("MCP: только POST с JSON-RPC 2.0 (Streamable HTTP без сессий). Как подключиться — /developers/", 405, { Allow: "POST, OPTIONS" });
+  if (request.method !== "POST")
+    return text("MCP: только POST с JSON-RPC 2.0 (Streamable HTTP без сессий). Как подключиться — /developers/", 405, {
+      Allow: "POST, OPTIONS",
+    });
   const go = goUrl(env);
   const auth = request.headers.get("authorization");
   const meta = endpoints(new URL(request.url).origin);
-  const found = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth, { resource: meta.resource });
+  const found = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth, {
+    resource: meta.resource,
+  });
   // правки прав Тёмы («Команда» → «Команды» → «Матрица прав») — к роли, не к владельцу: по ним visible() и refusal() решают, что роль может вызвать
-  const who = found && found.right != null && found.kind !== "owner" ? { ...found, access: await loadAccess(env) } : found;
+  const who =
+    found && found.right != null && found.kind !== "owner" ? { ...found, access: await loadAccess(env) } : found;
   const right = who?.right ?? null;
   // 401 называет метаданные входа (RFC 9728): клиент без токена или с погасшим токеном OAuth сам находит /oauth/authorize
   const challenge = `Bearer realm="daetotyoma-mcp", resource_metadata="${meta.resourceMetadata}", scope="mcp"${auth ? ', error="invalid_token"' : ""}`;
-  const blocked = await throttle(env, request, () => right != null,
-    () => text(`${refusalOf(auth, who)} (docs/MCP.md, «Доступ»)`, 401, { "WWW-Authenticate": challenge, "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "WWW-Authenticate" }),
-    () => !!auth && !who?.expired); // просроченный или погашенный токен OAuth — не перебор
+  const blocked = await throttle(
+    env,
+    request,
+    () => right != null,
+    () =>
+      text(`${refusalOf(auth, who)} (docs/MCP.md, «Доступ»)`, 401, {
+        "WWW-Authenticate": challenge,
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "WWW-Authenticate",
+      }),
+    () => !!auth && !who?.expired,
+  ); // просроченный или погашенный токен OAuth — не перебор
   if (blocked) return blocked;
   let body;
-  try { body = await request.json(); } catch { return respond(rpcError(null, -32700, "Parse error: тело должно быть JSON-RPC 2.0"), 400); }
+  try {
+    body = await request.json();
+  } catch {
+    return respond(rpcError(null, -32700, "Parse error: тело должно быть JSON-RPC 2.0"), 400);
+  }
   // Подпись на доске и права — по роли (author / by из запроса не действуют); роль на паузе читает, но не пишет
-  const ctx = context(env, request, { actor: "mcp", agent: who.name, agentVerified: !!who.id, canReview: canReview(who), role: who.id ? who : null });
+  const ctx = context(env, request, {
+    actor: "mcp",
+    agent: who.name,
+    agentVerified: !!who.id,
+    canReview: canReview(who),
+    role: who.id ? who : null,
+  });
   ctx.paused = who.state === "paused" ? who.pause_note || "" : null;
   // фоновая работа после ответа (счётчик вызовов MCP): у Pages — waitUntil, в тестах его нет — промис просто идёт сам
   ctx.defer = (p) => (waitUntil ? waitUntil(p) : p);
