@@ -1,7 +1,7 @@
 // A refusal of a service is a code with parameters, not a phrase (docs/ARCHITECTURE.md, phase 3, step M4): the workers know
 // no language. The phrase for a person is put together at the edge — the site's functions, which answer admin pages, the
-// API and MCP — from the catalog of refusals (shared/phrases/refusals.mjs). A worker never imports a catalog
-// (tests/refusals.test.mjs).
+// API and MCP — from the catalog of refusals (shared/phrases/refusals.mjs). A worker imports the catalog only where it
+// writes for a person itself: a page it renders, a message it sends (the list is in tests/refusals.test.mjs).
 
 /** A code is "<area>.<name>" in snake case: the dot tells it from the older errors in plain words. */
 export const REFUSAL_CODE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;

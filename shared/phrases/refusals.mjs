@@ -2,8 +2,8 @@
 // (shared/refusal.mjs); the edge turns the code into a phrase here. One catalog per area and language:
 // shared/phrases/<language>/refusals/<area>.mjs, the area being the part of the code before the dot. A catalog holds
 // phrases only: a string with {placeholders}, or the forms of a language's plural chosen by the parameter `n`
-// ({ one, few, many, other }); what changes the wording beyond a value is a code of its own. Workers do not import this
-// module. tests/refusals.test.mjs keeps the catalog and the code in step: every code a service names has a phrase, every
+// ({ one, few, many, other }); what changes the wording beyond a value is a code of its own. A worker imports this
+// module only where it writes for a person itself. tests/refusals.test.mjs keeps the catalog and the code in step: every code a service names has a phrase, every
 // phrase is named by a service, and the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";

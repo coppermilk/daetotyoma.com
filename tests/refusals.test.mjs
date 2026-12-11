@@ -237,9 +237,17 @@ test("каталог — только фразы: строка или формы
   }
 });
 
-test("воркеры не знают фраз: каталогов не импортируют", () => {
-  for (const file of WORKERS)
-    assert.doesNotMatch(read(file), /shared\/phrases\//, `${file}: фразу собирает край, а не воркер`);
+// A worker is also an edge where it writes for a person itself: a page it renders, a message it sends, a note it posts.
+// There — and only there — it may turn a code into a phrase. Each such file is named here with what it writes.
+/** @type {Record<string, string>} */
+const WORKER_EDGES = {};
+
+test("воркеры не знают фраз: каталог импортирует только тот, кто сам пишет человеку, и он назван в списке", () => {
+  for (const file of WORKERS) {
+    const speaks = /shared\/phrases\//.test(read(file));
+    assert.equal(speaks, file in WORKER_EDGES, `${file}: фразу в ответе API собирает край, а не воркер`);
+  }
+  for (const [file, what] of Object.entries(WORKER_EDGES)) assert.ok(what.trim(), `${file}: что он пишет человеку`);
 });
 
 // Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moves the phrases of refusals out; what
