@@ -2,6 +2,7 @@
 // оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
+import { LOCK_SECONDS, safeEqual, passwordMatches, cacheFailStore, countedGate } from "../../shared/auth.mjs";
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
 import { ASSETS_V } from "./assets.gen.mjs";
@@ -170,69 +171,31 @@ export const text = (body, status = 200, headers = {}) =>
 
 // ---------- пароль ----------
 
-export const safeEqual = (a, b) => {
-  const x = new TextEncoder().encode(String(a)),
-    y = new TextEncoder().encode(String(b));
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
-  return diff === 0;
-};
+// The comparison, the Basic parser, the limits and the counter step are shared with both workers: shared/auth.mjs.
+export { safeEqual };
 /** Вход в админку: пароль (Basic) или cookie сессии Google (functions/_lib/google-login.mjs) — один вход для /admin, /admin/api и /oauth. */
 export async function authorized(env, request) {
-  return passwordOk(env, request) || !!(await readSession(env, request));
+  return passwordMatches(request, env.DASHBOARD_PASSWORD) || !!(await readSession(env, request));
 }
-function passwordOk(env, request) {
-  if (!env.DASHBOARD_PASSWORD) return false;
-  const m = (request.headers.get("authorization") || "").match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
-  if (!m) return false;
-  try {
-    const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
-    const given = new TextDecoder().decode(raw.slice(raw.indexOf(58) + 1)); // всё после первого «:» — пароль, имя любое
-    return safeEqual(given, env.DASHBOARD_PASSWORD);
-  } catch {
-    return false;
-  }
-}
-// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — 429 на LOCK_SECONDS. Счётчик — в KV, если к проекту Pages
-// привязано пространство ADMIN_KV (глобально), иначе в кэше Cloudflare этого дата-центра (без настройки, но счётчик свой у
-// каждого дата-центра). Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру попыткой не является.
-const FAIL_LIMIT = 10,
-  LOCK_SECONDS = 3600;
+// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — 429 на LOCK_SECONDS (числа — shared/auth.mjs). Счётчик — в KV,
+// если к проекту Pages привязано пространство (глобально), иначе в кэше Cloudflare этого дата-центра (без настройки, но счётчик
+// свой у каждого дата-центра). Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру попыткой не является.
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
-const cacheKey = (ip) => new Request(`https://admin-throttle.invalid/${encodeURIComponent(ip)}`);
-async function readFails(env, ip) {
-  if (env.ADMIN_KV) return (await env.ADMIN_KV.get(`auth:${ip}`, "json")) || { n: 0, until: 0 };
-  const hit = await caches.default.match(cacheKey(ip)).catch(() => null);
-  return hit ? await hit.json().catch(() => ({ n: 0, until: 0 })) : { n: 0, until: 0 };
-}
-async function writeFails(env, ip, rec) {
-  if (env.ADMIN_KV) return env.ADMIN_KV.put(`auth:${ip}`, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS });
-  await caches.default
-    .put(
-      cacheKey(ip),
-      new Response(JSON.stringify(rec), {
-        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` },
-      }),
-    )
-    .catch(() => {});
-}
+const CACHE_FAILS = cacheFailStore("admin-throttle");
+const failStore = (env) =>
+  env.ADMIN_KV
+    ? {
+        read: async (ip) => (await env.ADMIN_KV.get(`auth:${ip}`, "json")) || { n: 0, until: 0 },
+        write: (ip, rec) => env.ADMIN_KV.put(`auth:${ip}`, JSON.stringify(rec), { expirationTtl: LOCK_SECONDS }),
+      }
+    : CACHE_FAILS;
 /** Общий ограничитель перебора для любой схемы входа (пароль админки, токены MCP в functions/mcp.js): check() → есть ли доступ,
  *  deny() → ответ при отказе. null — можно работать; иначе готовый ответ (отказ или 429). Счётчик неверных попыток один на IP. */
 export async function throttle(env, request, check, deny, attempted = () => !!request.headers.get("authorization")) {
-  const ip = clientIp(request);
-  const rec = await readFails(env, ip);
-  if (rec.until > Date.now())
+  const g = await countedGate(failStore(env), clientIp(request), check, { attempted });
+  if (g.locked)
     return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
-  if (await check()) return null;
-  if (attempted()) {
-    rec.n += 1;
-    if (rec.n >= FAIL_LIMIT) {
-      rec.until = Date.now() + LOCK_SECONDS * 1000;
-      rec.n = 0;
-    }
-    await writeFails(env, ip, rec);
-  }
-  return deny();
+  return g.ok ? null : deny();
 }
 /** Пароль админки: null — можно работать; иначе готовый ответ (401 или 429). */
 export const gate = (env, request) =>
@@ -267,7 +230,30 @@ export const denied = (env) =>
 export const socialUrl = (env) => (env?.SOCIAL_URL || SOCIAL_URL).replace(/\/$/, "");
 export const goUrl = (env) => (env?.GO_URL || GO_URL).replace(/\/$/, "");
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-export const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
+const basicAuth = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
+
+/** The service binding for this address, if the project has one: GO_API for the worker go, SOCIAL_API for the worker social. */
+function bindingFor(env, target) {
+  if (env?.WORKER_TRANSPORT === "http") return null; // rollback switch: back to the public address and the password
+  if (target.startsWith(`${goUrl(env)}/`)) return env?.GO_API?.fetch ? env.GO_API : null;
+  if (target.startsWith(`${socialUrl(env)}/`)) return env?.SOCIAL_API?.fetch ? env.SOCIAL_API : null;
+  return null;
+}
+/** How the site reaches this worker right now: "binding" or "http" (shown on the «Подключения» page and in tests). */
+export const transportOf = (env, base) => (bindingFor(env, `${base}/`) ? "binding" : "http");
+
+/**
+ * The one door from the site to its workers. With a service binding (entrypoint Internal of the worker) the request
+ * never leaves Cloudflare and carries no password; without one — local development, or a project where the bindings
+ * are not set up yet — it goes to the public address with the password, as it always did. This is the only place in
+ * the Pages functions where the password is put into an outgoing request.
+ */
+export function workerFetch(env, url, init = {}) {
+  const target = String(url);
+  const binding = bindingFor(env, target);
+  if (binding) return binding.fetch(target, init);
+  return fetch(target, { ...init, headers: { Authorization: basicAuth(env), ...(init.headers || {}) } });
+}
 
 /** Тело ответа замка перебора у воркера go (tooMany() в workers/go/src/index.mjs). */
 export const LOCK_ERROR = "too many attempts";
@@ -329,15 +315,11 @@ export function rawHint(r) {
   return ` (${parts.filter(Boolean).join(", ")})`;
 }
 
-/** Запрос к воркеру под паролем админки; { ok, status, data } — data разобранный JSON или null. */
+/** Запрос к воркеру (workerFetch: привязка или пароль админки); { ok, status, data } — data разобранный JSON или null. */
 export async function call(env, url, init = {}) {
   const { timeoutMs = 25_000, ...rest } = init; // долгие команды (синхронизация сети) просят больше
   try {
-    const res = await fetch(url, {
-      ...rest,
-      headers: { Authorization: basicAuth(env), ...(rest.headers || {}) },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await workerFetch(env, url, { ...rest, signal: AbortSignal.timeout(timeoutMs) });
     const body = await res.text().catch(() => "");
     let data = null;
     try {

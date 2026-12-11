@@ -2,7 +2,7 @@
 // В TOML всё после заголовка [таблицы] принадлежит ей: пока workers_dev, keep_vars и routes стояли под [version_metadata], wrangler их
 // не видел — деплой 25.11.2026 оставил включённым адрес *.workers.dev и не опубликовал домены (лог сборки: «Deployed … triggers»
 // с адресом workers.dev и без доменов). Запуск: npm test.
-// У воркера social та же раскладка (workers/social/wrangler.toml): его — отдельным шагом, после проверки на нём.
+// У воркера social раскладка исправлена 11.12.2026 (workers/social/wrangler.toml); оба файла сверяет и tests/trust.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

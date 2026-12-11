@@ -58,6 +58,7 @@ import { checkTelegramReactions } from "./tgreact.mjs";
 import { checkConnections } from "./connections.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
+import { passwordMatches, keyMatches } from "../../../shared/auth.mjs";
 import { migrate } from "./schema.mjs";
 import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
@@ -513,22 +514,7 @@ const notFound = async (env) =>
 
 // ---------- админка ----------
 
-function authorized(env, request) {
-  if (!env.DASHBOARD_PASSWORD) return false;
-  const m = (request.headers.get("authorization") || "").match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
-  if (!m) return false;
-  let given;
-  try {
-    const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
-    given = raw.slice(raw.indexOf(58) + 1); // всё после первого «:» — пароль, имя любое
-  } catch {
-    return false;
-  }
-  const want = new TextEncoder().encode(env.DASHBOARD_PASSWORD);
-  let diff = given.length ^ want.length;
-  for (let i = 0; i < Math.max(given.length, want.length); i++) diff |= (given[i] || 0) ^ (want[i] || 0);
-  return diff === 0;
-}
+const authorized = (env, request) => passwordMatches(request, env.DASHBOARD_PASSWORD);
 
 const slugOf = (s) =>
   String(s || "")
@@ -1340,13 +1326,34 @@ export async function stats(env, days) {
   };
 }
 
-async function api(request, env, url, ctx = null) {
-  if (!env.DASHBOARD_PASSWORD)
+/** What the site build may read with its own narrow key (BUILD_KEY, Bearer): only these GET addresses. */
+const BUILD_READS = new Set(["/api/links"]);
+const buildKeyOk = (env, request, url) =>
+  request.method === "GET" && BUILD_READS.has(url.pathname.replace(/\/+$/, "")) && keyMatches(request, env.BUILD_KEY);
+/** Is the human password still accepted from outside? Off once the site talks to the worker over the service binding. */
+const passwordOpen = (env) => env.API_PASSWORD !== "off" && !!env.DASHBOARD_PASSWORD;
+
+/**
+ * Gate for outside callers of the closed API: the build key on its read addresses, or (until API_PASSWORD=off)
+ * the password. Calls through the Internal entrypoint never get here. null — let through, otherwise the refusal.
+ */
+async function outsideGate(env, request, url) {
+  const g = await gate(env, request, (e, r) => (passwordOpen(e) && authorized(e, r)) || buildKeyOk(e, r, url));
+  if (g.locked) return tooMany();
+  return g.ok ? null : json({ error: "unauthorized" }, 401);
+}
+
+/** Nothing an outside caller could present is configured (and the password path was not switched off on purpose). */
+const unconfigured = (env) => env.API_PASSWORD !== "off" && !env.DASHBOARD_PASSWORD && !env.BUILD_KEY;
+
+async function api(request, env, url, ctx = null, internal = false) {
+  if (!internal && unconfigured(env))
     return json({ error: "Воркер не настроен: нет пароля для входа (где он задаётся — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
   await ensureSchema(env);
-  const g = await gate(env, request, authorized);
-  if (g.locked) return tooMany();
-  if (!g.ok) return json({ error: "unauthorized" }, 401);
+  if (!internal) {
+    const refused = await outsideGate(env, request, url);
+    if (refused) return refused;
+  }
   const parts = url.pathname.split("/").filter(Boolean); // ["api", "links", имя?]
   // ролики (читаемым именем, если оно есть), чужие адреса и имена-слова — на поддомене, остальные свои имена — go.daetotyoma.com/<имя>
   let names = null; // выданные имена роликов: читаются один раз на запрос
@@ -1566,7 +1573,7 @@ async function exportCsv(env, slug) {
 /** Слово поддомена коротких ссылок: tiktok у tiktok.daetotyoma.com; "" — домен не наш или без поддомена. Одно правило на редирект и на адреса постов. */
 export const hostWord = (host) => (host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "");
 
-async function route(request, env, ctx) {
+async function route(request, env, ctx, internal = false) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   // Поддомен — слово-подсказка: tiktok.daetotyoma.com/n23x885 и go.daetotyoma.com/tiktok/n23x885 — одна ссылка.
@@ -1577,7 +1584,7 @@ async function route(request, env, ctx) {
   // Их отдаём как есть: fetch(request) идёт на origin хоста — Pages или Custom Domain другого воркера. Новый поддомен
   // другого сервиса — сразу в SERVICE_SUBDOMAINS (shared/site.mjs), иначе вместо него отвечает сокращатель (так 20.11.2026 пропал
   // social.daetotyoma.com и сайт собрался без фидов TikTok и Instagram).
-  if (word && PASS_HOSTS.has(word)) return fetch(request);
+  if (word && PASS_HOSTS.has(word) && !internal) return fetch(request);
   if (path === "/") {
     // Корень поддомена-слова: своя страница или профиль (resolveSlug); иначе — главная сайта
     const root = await resolveSlug(env, word, "/");
@@ -1601,7 +1608,7 @@ async function route(request, env, ctx) {
       200,
       { "Access-Control-Allow-Origin": "*" },
     );
-  if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx);
+  if (path === "/api" || path.startsWith("/api/")) return api(request, env, url, ctx, internal);
   if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
   const slug = await resolveSlug(env, word, path);
   return slug ? redirect(request, env, ctx, slug) : notFound(env);
@@ -1743,19 +1750,28 @@ export async function linksUpkeep(env, o = {}) {
 const UNAVAILABLE =
   "Временный сбой воркера: повторите через несколько секунд, причина записана в Workers Logs воркера.";
 
+async function serve(request, env, ctx, internal = false) {
+  try {
+    return await route(request, env, ctx, internal);
+  } catch (err) {
+    const { pathname } = new URL(request.url);
+    console.error(`go: ${request.method} ${pathname}: ${err?.stack || err?.message || err}`);
+    const retry = { "Retry-After": "5" };
+    return pathname === "/api" || pathname.startsWith("/api/")
+      ? json({ error: UNAVAILABLE }, 503, retry)
+      : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
+  }
+}
+
+/**
+ * Entry for calls that arrive through a service binding (class Internal in internal.mjs): the caller is the site or
+ * the worker social, so the closed API answers without the password and without the brute-force counter.
+ * It is not reachable from the internet: a named entrypoint has no route.
+ */
+export const internalFetch = (request, env, ctx) => serve(request, env, ctx, true);
+
 export default {
-  async fetch(request, env, ctx) {
-    try {
-      return await route(request, env, ctx);
-    } catch (err) {
-      const { pathname } = new URL(request.url);
-      console.error(`go: ${request.method} ${pathname}: ${err?.stack || err?.message || err}`);
-      const retry = { "Retry-After": "5" };
-      return pathname === "/api" || pathname.startsWith("/api/")
-        ? json({ error: UNAVAILABLE }, 503, retry)
-        : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
-    }
-  },
+  fetch: (request, env, ctx) => serve(request, env, ctx),
 
   // По расписанию, один cron в 02:30 (так повелось с бесплатного плана Workers; аккаунт теперь на платном — до 1000 кронов):
   // сначала старые записи о попытках входа и OAuth, затем срок хранения (переходы и события старше 48 месяцев → суммы по дням), затем архив посещаемости сайта
