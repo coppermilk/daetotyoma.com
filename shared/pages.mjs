@@ -49,13 +49,6 @@ export const TABS = Object.freeze({
   ]),
 });
 
-/** Языки сайта для переключателя в шапке: страницы-представительства на английском и немецком (src/lib/mediakit.ts → LANGUAGE_PAGES). */
-export const LANGS = Object.freeze([
-  { code: "ru", label: "RU", href: "/" },
-  { code: "en", label: "EN", href: "/en/" },
-  { code: "de", label: "DE", href: "/de/" },
-]);
-
 /** Пути, которые можно скрыть из админки. */
 export const HIDEABLE = Object.freeze(PAGES.filter((p) => !p.fixed).map((p) => p.href));
 

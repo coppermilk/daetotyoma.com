@@ -14,6 +14,8 @@ import { GO_URL } from '../lib/golinks';
 import { websiteNode, personNode, profilePageNode, graph } from '../lib/seo';
 import { computeTruth } from '../lib/truth';
 import { SITE_URL } from '../../shared/site.mjs';
+import { localeOf, ogLocale, type Locale } from '../../shared/i18n.mjs';
+import { alternates as alternatesAt } from '../lib/routes';
 import { phrases } from '../i18n';
 
 /**
@@ -29,12 +31,13 @@ interface Props {
   noindex?: boolean;                       // для 404
   jsonLd?: Record<string, unknown>[];      // дополнительные узлы JSON-LD со страницы (например, Movie на «Актёрстве»)
   canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
-  lang?: 'ru' | 'en' | 'de';               // язык страницы (/media-kit/ и /en/ — по-английски, /de/ — по-немецки; без шапки и футера: chrome={false})
-  alternates?: { hreflang: string; href: string }[]; // hreflang-связи языковых версий (главная, /en/, /de/)
+  lang?: Locale;                           // язык страницы, если он не следует из адреса (/media-kit/ — по-английски); иначе — язык адреса: /en/ — en, /de/ — de
 }
-const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = 'ru', alternates = [] } = Astro.props;
+const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = localeOf(Astro.currentLocale) } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const path = Astro.url.pathname;
+// hreflang-связи языковых версий страницы — из реестра маршрутов (shared/routes.mjs): у страницы на одном языке их нет
+const alternates = alternatesAt(path);
 // Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «Страница — Тёма (da_eto_tyoma)»: имя есть в каждом title
 const fullTitle = fullTitleProp ?? (path === '/' ? HOME_TITLE : `${title} — ${TITLE_SUFFIX}`);
 const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
@@ -67,7 +70,7 @@ const structured = JSON.stringify(graph([websiteNode(site), personNode(site, { p
     <meta name="theme-color" content="#F6F1E9" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
-    <meta property="og:locale" content={lang === 'en' ? 'en_US' : lang === 'de' ? 'de_AT' : 'ru_RU'} />
+    <meta property="og:locale" content={ogLocale(lang)} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical.href} />

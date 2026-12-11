@@ -11,11 +11,12 @@ const FILES = [
   "src/components/Footer.astro",
   "src/components/Cta.astro",
   "src/pages/media-kit.astro",
+  "src/components/ForeignPage.astro",
   "src/pages/privacy.astro",
   "src/pages/terms.astro",
   "src/pages/impressum.astro",
 ];
-const LINK = /href=\{(email\.href|emailEn|emailDe|write)\}/g;
+const LINK = /href=\{(email\.href|emailEn|write|mail)\}/g;
 
 for (const file of FILES) {
   test(`${file}: все ссылки на почту внутри <EmailOff>`, () => {

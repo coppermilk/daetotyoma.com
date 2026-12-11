@@ -2,75 +2,48 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Button from '../components/Button.astro';
 import EmailOff from '../components/EmailOff.astro';
+import Phrase from '../components/Phrase.astro';
 import { email, emailEn } from '../lib/data';
-import { fmtStatEn, fmtPercentEn } from '../lib/format';
-import { NETWORKS } from '../lib/truth';
-import { mediaKit } from '../lib/mediakit';
+import { mediaKit, kitDate, kitNumbers, kitProfiles } from '../lib/mediakit';
 import { OFFER_LABELS } from '../lib/offer';
+import { phrases, fill } from '../i18n';
 import { SITE_URL } from '../../shared/site.mjs';
 
 // /media-kit/ — медиакит для людей (бренды, агентства): один экран по-английски, печатается в PDF (Ctrl+P, @media print).
 // Без русской шапки и подвала сайта (chrome={false}): сверху «← daetotyoma.com», подвал свой, по-английски (№207).
 // Задача №183: все числа — из того же mediaKit(), что отдаёт /media-kit.json (src/lib/mediakit.ts → единый источник истины
-// src/lib/truth.ts); на странице ничего руками. Сверяет scripts/truth-check.mjs. Тексты по-английски — media-kit.json → en.
+// src/lib/truth.ts); на странице ничего руками. Сверяет scripts/truth-check.mjs. Слова — каталоги kit (общие с /en/) и kitPage
+// (свои у этой страницы) в src/i18n/en/; адрес у страницы один и без префикса языка, поэтому язык назван здесь.
+const LOCALE = 'en';
 const kit = await mediaKit((Astro.site ?? new URL(SITE_URL)).href.replace(/\/$/, ''));
-const a = kit.audience;
-const d = kit.demographics;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dateEn = (iso: string | null | undefined) => {
-  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '';
-};
-const names = (by: Record<string, number> = {}) => {
-  const n = Object.keys(by).map((net) => NETWORKS[net as keyof typeof NETWORKS]?.name ?? net);
-  return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0] ?? '';
-};
-const feedsNote = (by: Record<string, number> = {}) => (a ? `${names(by)} · as of ${dateEn(a.as_of)}` : '');
-const studioNote = `TikTok Studio, viewers in the last 7 days · as of ${dateEn(d.as_of)}`;
-const videosYear = a?.views_last_365_days.videos ?? 0;
-const numbers = [
-  ...(a
-    ? [
-        {
-          value: fmtStatEn(a.views_last_365_days.total),
-          label: `views on ${videosYear ? `${videosYear} ` : ''}videos posted in the last 365 days`,
-          source: feedsNote(a.views_last_365_days.by_network),
-        },
-        { value: fmtStatEn(a.followers.total), label: 'followers across social networks', source: feedsNote(a.followers.by_network) },
-        ...(a.views_per_video_last_365_days != null ? [{ value: fmtStatEn(a.views_per_video_last_365_days), label: 'views per video on average', source: feedsNote(a.views_last_365_days.by_network) }] : []),
-        ...(a.engagement_rate_percent_last_365_days != null ? [{ value: fmtPercentEn(a.engagement_rate_percent_last_365_days), label: 'likes, shares and comments per view', source: feedsNote(a.views_last_365_days.by_network) }] : []),
-      ]
-    : []),
-  { value: d.viewers_7_days.age_18_34, label: 'of TikTok viewers are 18–34', source: studioNote },
-  { value: d.viewers_7_days.female, label: 'of TikTok viewers are women', source: studioNote },
-];
+const t = phrases('kitPage', LOCALE);
+const words = phrases('kit', LOCALE);
+const data = kit[LOCALE];
+const numbers = kitNumbers(kit, LOCALE);
 // Строка сетей под числами (№207): сети из audience.followers.by_network в порядке истины, ссылка — из profiles;
 // сеть без адреса в profiles — текстом, без ссылки. В печати рядом с именем — адрес без https://.
-const networks = Object.keys(a?.followers.by_network ?? {}).map((net) => {
-  const url = kit.profiles[net] ?? null;
-  return { name: NETWORKS[net as keyof typeof NETWORKS]?.name ?? net, url, bare: url?.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') ?? null };
-});
+const networks = kitProfiles(kit).map((n) => ({ ...n, bare: n.url?.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') ?? null }));
 const kitJson = `${kit.site.replace(/\/$/, '')}/media-kit.json`;
-const caseMain = kit.en.cases.find((c) => c.partner === 'Wiener Linien') ?? null;
+const caseMain = data.cases.find((c) => c.partner === 'Wiener Linien') ?? null;
 const write = email.filled ? emailEn : '/contact/';
 ---
 <BaseLayout
-  title="Media kit"
-  fullTitle={`Tyoma (${kit.handle.replace(/^@/, "")}) — comedian & sketch actor in Vienna · Media kit`}
-  description={`Media kit of Tyoma (${kit.handle}): Russian-language comedy sketches from Vienna — reach, audience, formats and a case. Prints to PDF.`}
-  lang="en"
+  title={t.title}
+  fullTitle={fill(t.fullTitle, { nick: kit.handle.replace(/^@/, "") })}
+  description={fill(t.description, { handle: kit.handle })}
+  lang={LOCALE}
   chrome={false}
 >
   <div class="frame">
-  <nav class="back" aria-label="Site"><a href="/">← daetotyoma.com</a></nav>
+  <nav class="back" aria-label={words.aria.site}><a href="/">← daetotyoma.com</a></nav>
   <article class="kit">
     <header class="head">
-      <h1>Tyoma <span>{kit.handle}</span></h1>
-      <p class="where">Vienna · Russian-language comedy sketches</p>
-      <p class="what">{kit.en.what}</p>
+      <h1>{words.name} <span>{kit.handle}</span></h1>
+      <p class="where">{words.where}</p>
+      <p class="what">{data.what}</p>
     </header>
 
-    <section class="numbers" aria-label="Audience">
+    <section class="numbers" aria-label={t.audience}>
       {numbers.map((n) => (
         <div class="num">
           <b>{n.value}</b>
@@ -81,33 +54,33 @@ const write = email.filled ? emailEn : '/contact/';
     </section>
 
     {networks.length > 0 && (
-      <ul class="nets" aria-label="Networks">
+      <ul class="nets" aria-label={words.aria.networks}>
         {networks.map((n) => (
           <li>{n.url ? <a href={n.url} rel="me noopener">{n.name}</a> : n.name}{n.bare && <span class="print-url"> {n.bare}</span>}</li>
         ))}
       </ul>
     )}
 
-    <section class="formats" aria-label="Formats">
-      <h2>Formats</h2>
+    <section class="formats" aria-label={words.sections.formats}>
+      <h2>{words.sections.formats}</h2>
       <ul>
-        {kit.en.formats.map((f) => <li><b>{f.title}</b> {f.text}</li>)}
+        {data.formats.map((f) => <li><b>{f.title}</b> {f.text}</li>)}
       </ul>
     </section>
 
     {caseMain && (
-      <section class="case" aria-label="Case">
-        <h2>Case · {caseMain.year}</h2>
+      <section class="case" aria-label={words.sections.case}>
+        <h2>{words.sections.case} · {caseMain.year}</h2>
         <p>{caseMain.summary.charAt(0).toUpperCase() + caseMain.summary.slice(1)}</p>
       </section>
     )}
 
-    {kit.en.offer && (
-      <section class="case terms" aria-label="Terms">
-        <h2>Terms</h2>
+    {data.offer && (
+      <section class="case terms" aria-label={words.sections.terms}>
+        <h2>{words.sections.terms}</h2>
         <ul>
-          {Object.entries(kit.en.offer).map(([k, v]) => (
-            <li><b>{OFFER_LABELS.en[k as keyof typeof OFFER_LABELS.en]}</b> {k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)}</li>
+          {Object.entries(data.offer).map(([k, v]) => (
+            <li><b>{OFFER_LABELS[LOCALE][k as keyof (typeof OFFER_LABELS)[typeof LOCALE]]}</b> {k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)}</li>
           ))}
         </ul>
       </section>
@@ -115,16 +88,16 @@ const write = email.filled ? emailEn : '/contact/';
 
     <footer class="contact">
       <EmailOff>
-        <Button href={write}>{email.filled ? email.display : 'Write to me'}</Button>
+        <Button href={write}>{email.filled ? email.display : words.write}</Button>
       </EmailOff>
-      <p class="built">Numbers from the site build of {dateEn(kit.generated_at)} · data for agencies and AI: <a href="/media-kit.json">{kitJson}</a> · <a href="/llms.txt">llms.txt</a></p>
+      <p class="built"><Phrase text={t.built} values={{ date: kitDate(kit.generated_at, LOCALE) }}><a slot="json" href="/media-kit.json">{kitJson}</a><a slot="llms" href="/llms.txt">llms.txt</a></Phrase></p>
     </footer>
   </article>
   <footer class="foot">
     <a href={kit.profiles.tiktok ?? '/'}>{kit.handle}</a>
     {email.filled && <EmailOff><a href={write}>{email.display}</a></EmailOff>}
-    <a href="/privacy/">Privacy</a>
-    <a href="/impressum/">Impressum</a>
+    <a href="/privacy/">{words.foot.privacy}</a>
+    <a href="/impressum/">{words.foot.impressum}</a>
   </footer>
   </div>
 </BaseLayout>

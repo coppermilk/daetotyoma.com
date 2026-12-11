@@ -1,7 +1,9 @@
 // Every phrase with {placeholders} gets exactly its values (docs/ARCHITECTURE.md, phase 3, step M2). `fill` and <Phrase> stop
 // the build on a placeholder without a value — right for a page, but a branch of a template that the build did not take
 // (no feeds, an empty field of data) would stop the production build instead of the test run. This test reads the code of
-// the site, finds each call and compares what it passes with the placeholders of the phrase in the Russian catalog.
+// the site, finds each call and compares what it passes with the placeholders of the phrase in the source catalog of its
+// area (Russian, or English for the pages that exist only abroad; translations carry the same placeholders —
+// tests/i18n-site.test.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -22,15 +24,20 @@ const siteCode = () =>
     .sort();
 const catalogs = new Map();
 const catalog = (area) => {
-  if (!catalogs.has(area)) catalogs.set(area, JSON.parse(read(`src/i18n/ru/${area}.json`)));
+  if (!catalogs.has(area)) {
+    const source = ["ru", "en"].find((lang) => fs.existsSync(path.join(ROOT, `src/i18n/${lang}/${area}.json`)));
+    assert.ok(source, `у области ${area} нет каталога-источника`);
+    catalogs.set(area, JSON.parse(read(`src/i18n/${source}/${area}.json`)));
+  }
   return catalogs.get(area);
 };
 const at = (where) => where.slice(1).reduce((node, key) => (node == null ? node : node[key]), catalog(where[0]));
 const keysAfterDot = (s) => s.split(".").filter(Boolean);
 
-const FROM_CATALOG = /phrases\(\s*['"](\w+)['"]\s*\)((?:\.\w+)*)/.source;
+// `phrases('area')` or `phrases('area', locale)`: the language is a parameter, the keys are the same in every language
+const FROM_CATALOG = /phrases\(\s*['"](\w+)['"]\s*(?:,\s*[\w.]+\s*)?\)((?:\.\w+)*)/.source;
 const CALL = new RegExp(
-  String.raw`\b(?:fill|fillPhrase)\(\s*((?:phrases\(\s*['"]\w+['"]\s*\)|\w+)(?:\.\w+)*)\s*,\s*\{`,
+  String.raw`\b(?:fill|fillPhrase)\(\s*((?:phrases\(\s*['"]\w+['"]\s*(?:,\s*[\w.]+\s*)?\)|\w+)(?:\.\w+)*)\s*,\s*\{`,
   "g",
 );
 const ANY_CALL = /\b(?:fill|fillPhrase)\(\s*([^,\n]+),/g;
@@ -190,9 +197,7 @@ test("фразы с подстановками: у <Phrase> на каждую п
     const map = bindings(src);
     for (const m of src.matchAll(/<Phrase\s+text=\{([^}]+)\}[^>]*?(\/?)>/g)) {
       const here = `${file}:${lineOf(src, m.index)} <Phrase text={${m[1]}}>`;
-      // the brief form takes its dictionary by language (`T`); its Russian one is the catalog `brief`
-      const where =
-        file === "src/components/BriefForm.astro" ? ["brief", ...m[1].split(".").slice(1)] : resolve(map, m[1].trim());
+      const where = resolve(map, m[1].trim());
       assert.ok(where, `${here}: неизвестно, из какого каталога фраза`);
       const phrase = at(where);
       assert.equal(typeof phrase, "string", `${here}: в каталоге нет фразы ${where.join(".")}`);
@@ -223,5 +228,12 @@ test("фразы с подстановками: разбор кода видит
   assert.deepEqual(map.get("b"), ["mediaKit", "x", "a"]);
   assert.deepEqual(resolve(map, "s.videos"), ["home", "summary", "videos"]);
   assert.deepEqual(resolve(map, "phrases('chrome').photo.zoom"), ["chrome", "photo", "zoom"]);
+  // the language as the second argument does not change where a phrase is looked up
+  const byLocale = bindings(
+    "const t = phrases('foreign', locale);\nconst words = phrases(\"kit\", Astro.props.locale).numbers;",
+  );
+  assert.deepEqual(byLocale.get("t"), ["foreign"]);
+  assert.deepEqual(byLocale.get("words"), ["kit", "numbers"]);
+  assert.deepEqual(resolve(byLocale, "phrases('kit', voice).formats.recap.note"), ["kit", "formats", "recap", "note"]);
   assert.equal(resolve(map, "line"), null);
 });

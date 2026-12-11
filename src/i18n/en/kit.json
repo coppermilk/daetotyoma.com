@@ -1,0 +1,54 @@
+{
+  "name": "Tyoma",
+  "where": "Vienna · Russian-language comedy sketches",
+  "what": "Comedy sketch creator (Russian-language sketches about Harry Potter, Snape and everyday life), actor and cosplayer from Vienna: short videos on TikTok, YouTube and Instagram and a lead role in a short film.",
+  "formats": {
+    "recap": {
+      "title": "Film & streaming — a recap for the premiere",
+      "text": "I retell a film or a series in one minute in my own style and play every role myself. That is how “The Devil Wears Prada” and “The Hunger Games” came out{note}.",
+      "note": "({views} views)"
+    },
+    "fandom": {
+      "title": "Fandom sketch with an integration",
+      "text": "The product lands in Hogwarts or next to Miranda Priestly — and becomes part of the joke, not an ad break."
+    },
+    "series": {
+      "title": "The “If I…” series",
+      "text": "A serial format: “If I studied at Hogwarts” — already {count} episodes. A brand can live across several episodes in a row."
+    },
+    "goods": {
+      "title": "Books, cosplay, board games and merch",
+      "text": "Viewers find me by searching “harry potter” and “snape”, and I am a cosplayer myself — a natural match for bookshops, publishers, board games and fan merch."
+    }
+  },
+  "numbers": {
+    "views": "views on {count} videos posted in the last 365 days",
+    "viewsNoCount": "views on videos posted in the last 365 days",
+    "followers": "followers across social networks",
+    "perVideo": "views per video on average",
+    "engagement": "likes, shares and comments per view",
+    "age": "of TikTok viewers are 18–34",
+    "female": "of TikTok viewers are women"
+  },
+  "sources": {
+    "feeds": "{networks} · as of {date}",
+    "studio": "TikTok Studio, viewers in the last 7 days · as of {date}"
+  },
+  "date": "{day} {month} {year}",
+  "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  "list": "{list} and {last}",
+  "sections": {
+    "formats": "Formats",
+    "case": "Case",
+    "terms": "Terms"
+  },
+  "write": "Write to me",
+  "aria": {
+    "site": "Site",
+    "networks": "Networks"
+  },
+  "foot": {
+    "privacy": "Privacy",
+    "impressum": "Impressum"
+  }
+}

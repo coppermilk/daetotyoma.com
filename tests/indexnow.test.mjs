@@ -56,11 +56,12 @@ test("ждёт коммит в /version.json и сдаётся по таймау
 });
 
 test("/media-kit/: английский title для поиска (№377)", () => {
+  // the title lives in the catalog of the page; the page fills in the handle without "@"
+  const words = JSON.parse(fs.readFileSync("src/i18n/en/kitPage.json", "utf8"));
+  assert.equal(words.fullTitle, "Tyoma ({nick}) — comedian & sketch actor in Vienna · Media kit");
   const src = fs.readFileSync("src/pages/media-kit.astro", "utf8");
-  assert.match(
-    src,
-    /fullTitle=\{`Tyoma \(\$\{kit\.handle\.replace\(\/\^@\/, ""\)\}\) — comedian & sketch actor in Vienna · Media kit`\}/,
-  );
+  assert.match(src, /const t = phrases\('kitPage', LOCALE\);/);
+  assert.match(src, /fullTitle=\{fill\(t\.fullTitle, \{ nick: kit\.handle\.replace\(\/\^@\/, ""\) \}\)\}/);
 });
 
 test("одна карта сайта: части сливаются в urlset без повторов (№337)", async () => {

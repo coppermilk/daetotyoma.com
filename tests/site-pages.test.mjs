@@ -10,7 +10,6 @@ import {
   DONATE_PATH,
   MENU,
   TABS,
-  LANGS,
   pagePath,
   cleanHidden,
   isHidden,
@@ -71,14 +70,7 @@ test("меню — пять пунктов, страницы раздела — 
   ]);
   for (const p of PAGES.filter((x) => !x.fixed && x.href !== DONATE_PATH))
     assert.ok(inMenuOrTabs.has(p.href), `${p.href} не потерялась: пункт меню или вкладка`);
-  assert.deepEqual(
-    LANGS.map((l) => [l.code, l.href]),
-    [
-      ["ru", "/"],
-      ["en", "/en/"],
-      ["de", "/de/"],
-    ],
-  );
+  // the language switcher is not a list here any more: tests/routes.test.mjs (the route registry, shared/routes.mjs)
 });
 
 test("главную и «Ссылки» скрыть нельзя", () => {
