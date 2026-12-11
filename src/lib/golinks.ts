@@ -2,6 +2,7 @@
  * Короткие ссылки go.daetotyoma.com для админки: воркер go заводит ссылку на каждый ролик из фидов (поле source —
  * «сеть:id»). При сборке, если задан DASHBOARD_PASSWORD (пароль админки, воркер go его принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
  */
+import { buildAuth } from "../../scripts/build-auth.mjs";
 import { createHash } from "node:crypto";
 import { SITE_URL, GO_URL, LINK_DOMAIN } from "../../shared/site.mjs";
 
@@ -90,8 +91,7 @@ export function slugOfShort(url: string): string | null {
   }
   return null;
 }
-const PASSWORD = (process.env.DASHBOARD_PASSWORD || "").trim(); // тот же пароль, что у админки — воркер go его тоже принимает
-const AUTH = PASSWORD ? `Basic ${Buffer.from(`admin:${PASSWORD}`).toString("base64")}` : "";
+const AUTH = buildAuth(); // the build's own key (BUILD_KEY), or the admin password until the key is set
 
 interface GoList {
   links: GoLink[];

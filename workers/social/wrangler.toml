@@ -1,7 +1,12 @@
 # Воркер social.daetotyoma.com: TikTok + Instagram + Pinterest для сайта (см. README.md рядом).
 name = "daetotyoma-social"
-main = "src/index.mjs"
+main = "src/main.mjs"   # вход: обработчики из index.mjs и внутренний вход Internal для привязок (service bindings)
 compatibility_date = "2025-09-01"
+# Адреса *.workers.dev выключены: воркер отвечает только на своём домене. Обе строки обязаны стоять ДО первой таблицы
+# ([build] и ниже): с 23.11 по 11.12.2026 они стояли внутри [version_metadata], и wrangler их не видел — как у воркера go
+# до 25.11.2026 (tests/wrangler-toplevel.test.mjs, tests/trust.test.mjs).
+workers_dev = false
+routes = [{ pattern = "social.daetotyoma.com", custom_domain = true }]
 
 # Перед деплоем — коммит и время сборки в src/build-info.mjs для /version.json («Версии» в админке сайта); вне CI остаются null
 [build]
@@ -9,9 +14,6 @@ command = "node ../../scripts/build-info.mjs src/build-info.mjs"
 
 [version_metadata]
 binding = "CF_VERSION_METADATA"
-workers_dev = false
-
-routes = [{ pattern = "social.daetotyoma.com", custom_domain = true }]
 
 [triggers]
 # 0 3 — ночь одним запуском: все сети, субтитры YouTube и пересборка сайта (решение Тёмы 28.11.2026: платный план Workers —

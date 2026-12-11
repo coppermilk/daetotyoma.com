@@ -48,15 +48,19 @@ export function videoEvents(network, feed, ids, now = Date.now()) {
 
 /** Запрос в go. Ошибка — словами, без секретов; исключений не бросает. */
 export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_URL } = {}) {
-  const auth = eventsAuth(env);
-  if (!auth) return { ok: false, error: "нет пароля службы (DASHBOARD_PASSWORD) — go не примет вызов" };
+  // Over the service binding (env.GO_API, entrypoint Internal of the worker go) the call needs no password; without the
+  // binding it goes to the public address with the password, as before.
+  const bound = env.GO_API?.fetch ? env.GO_API : null;
+  const auth = bound ? null : eventsAuth(env);
+  if (!bound && !auth) return { ok: false, error: "нет пароля службы (DASHBOARD_PASSWORD) — go не примет вызов" };
   try {
-    const res = await fetchImpl(`${goUrl}${path}`, {
+    const init = {
       method: "POST",
-      headers: { Authorization: auth, "Content-Type": "application/json" },
+      headers: { ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
       signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    };
+    const res = bound ? await bound.fetch(`${goUrl}${path}`, init) : await fetchImpl(`${goUrl}${path}`, init);
     return res.ok
       ? { ok: true, status: res.status }
       : { ok: false, status: res.status, error: `go ответил ${res.status}` };

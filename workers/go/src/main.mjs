@@ -3,3 +3,4 @@
 // разбирает каждый именованный экспорт главного модуля как точку входа.
 export { default } from "./index.mjs";
 export { McpTaskFlow } from "./flow.mjs";
+export { Internal } from "./internal.mjs";

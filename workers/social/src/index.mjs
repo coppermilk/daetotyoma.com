@@ -54,6 +54,7 @@ import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from 
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
+import { LOCK_SECONDS, passwordMatches, keyMatches, cacheFailStore, countedGate } from "../../../shared/auth.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -1068,58 +1069,21 @@ async function ytAnalytics(token, channel, items) {
 
 // ---------- закрытый дашборд ----------
 
-function dashAuthorized(env, request) {
-  if (!env.DASHBOARD_PASSWORD) return false;
-  const m = (request.headers.get("authorization") || "").match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
-  if (!m) return false;
-  let given;
-  try {
-    const raw = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
-    given = raw.slice(raw.indexOf(58) + 1); // всё после первого «:» — пароль, имя любое
-  } catch (err) {
-    return false;
-  }
-  const want = new TextEncoder().encode(env.DASHBOARD_PASSWORD);
-  let diff = given.length ^ want.length;
-  for (let i = 0; i < Math.max(given.length, want.length); i++) diff |= (given[i] || 0) ^ (want[i] || 0);
-  return diff === 0;
-}
+const dashAuthorized = (env, request) => passwordMatches(request, env.DASHBOARD_PASSWORD);
 
-// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS. Счётчик — в кэше Cloudflare этого
-// дата-центра (как у функций сайта без ADMIN_KV): он не тратит суточную квоту записей KV, которую иначе выжигал бы любой перебор
-// с пула адресов и ронял бы ночную запись лент и токенов. Считаются только запросы с заголовком Authorization: первый ответ 401
-// браузеру (без заголовка) попыткой не является. Сетевой лимит на 401 — правило WAF Rate limiting (docs/SECURITY.md).
-const FAIL_LIMIT = 10,
-  LOCK_SECONDS = 3600;
+// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (числа и шаг счётчика — shared/auth.mjs,
+// одни на сайт и оба воркера). Счётчик — в кэше Cloudflare этого дата-центра: он не тратит суточную квоту записей KV, которую
+// иначе выжигал бы любой перебор с пула адресов и ронял бы ночную запись лент и токенов. Считаются только запросы с заголовком
+// Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является. Сетевой лимит на 401 — правило WAF Rate limiting
+// (docs/SECURITY.md).
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
-const failKey = (ip) => new Request(`https://social-throttle.invalid/${encodeURIComponent(ip)}`);
-async function readFails(ip) {
-  const hit = await caches.default.match(failKey(ip)).catch(() => null);
-  return hit ? await hit.json().catch(() => ({ n: 0, until: 0 })) : { n: 0, until: 0 };
-}
-const writeFails = (ip, rec) =>
-  caches.default
-    .put(
-      failKey(ip),
-      new Response(JSON.stringify(rec), {
-        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${LOCK_SECONDS}` },
-      }),
-    )
-    .catch(() => {});
+const FAILS = cacheFailStore("social-throttle");
 async function dashGate(env, request) {
-  const ip = clientIp(request);
-  const rec = await readFails(ip);
-  if (rec.until > Date.now()) return json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
-  if (dashAuthorized(env, request)) return null;
-  if (request.headers.get("authorization")) {
-    rec.n += 1;
-    if (rec.n >= FAIL_LIMIT) {
-      rec.until = Date.now() + LOCK_SECONDS * 1000;
-      rec.n = 0;
-    }
-    await writeFails(ip, rec);
-  }
-  return dashDenied(env);
+  const g = await countedGate(FAILS, clientIp(request), () => dashAuthorized(env, request), {
+    attempted: !!request.headers.get("authorization"),
+  });
+  if (g.locked) return json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
+  return g.ok ? null : dashDenied(env);
 }
 
 const dashDenied = (env) =>
@@ -1836,240 +1800,258 @@ async function handleCallback(env, request, platform, ctx) {
   );
 }
 
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const [, head, tail] = url.pathname.split("/");
-    // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
-    if (head === "refresh") {
-      // Отказы тоже в журнал (platform refresh): нажатая в админке кнопка не должна пропадать бесследно
-      const refused = async (error, status, extra = {}) => {
-        await logEvent(env, { at: new Date().toISOString(), platform: "refresh", source: "manual", ok: false, error });
-        return json({ error }, status, extra);
-      };
-      if (request.method !== "POST") return refused("method", 405);
-      const gate = await dashGate(env, request);
-      if (gate)
-        return refused(
-          gate.status === 429
-            ? "слишком много неверных попыток входа с этого адреса, час отказа"
-            : "пароль сайта не принят (DASHBOARD_PASSWORD воркера и проекта Pages должны совпадать)",
-          gate.status,
-          Object.fromEntries(gate.headers),
-        );
-      // Формы только same-origin; функция сайта ходит сервер-сервер (без Sec-Fetch-Site). same-site не пускаем: это любой поддомен
-      // зоны, в том числе wildcard-маршрут сокращателя, а браузер подставляет сохранённый пароль сам
-      const site = request.headers.get("sec-fetch-site");
-      if (site && !["same-origin", "none"].includes(site)) return refused("cross-site", 403);
-      const origin = request.headers.get("origin");
-      if (origin && origin !== url.origin && origin !== SITE_URL) return refused("origin", 403);
-      const form = await request.formData().catch(() => null);
-      const which = form?.get("platform") || "all";
-      const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
-      if (!targets.length) return refused("platform", 400);
-      const last = await kvGet(env, "refresh:last");
-      if (refreshBusy(last, targets))
-        return json({
-          ok: true,
-          message: `Обновление уже запускали меньше минуты назад (${last.at}) — подождите; итог будет в журнале.`,
-        });
-      const at = new Date().toISOString();
-      await kvPut(env, "refresh:last", { at, targets, results: null, deployed: null });
-      // Синхронизация идёт под ctx.waitUntil: если сайт перестал ждать ответа (у его функции таймаут), работа всё равно
-      // доходит до конца, статус и журнал записываются, итог — в refresh:last и в /status (поле refresh)
-      const work = (async () => {
-        const results = [];
-        for (const p of targets) {
-          const st = await syncPlatform(env, p, "manual");
-          results.push(
-            `${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})${st.warning ? ` — ${st.warning}` : ""}` : st.error}`,
-          );
-        }
-        const deployed = results.some((r) => r.includes("ок ("))
-          ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`)
-          : false;
-        const message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена: ни одна сеть не обновилась." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
-        await kvPut(env, "refresh:last", {
-          at,
-          targets,
-          results,
-          deployed,
-          message,
-          finished_at: new Date().toISOString(),
-        });
-        return message;
-      })();
-      ctx.waitUntil(work);
-      return json({ ok: true, message: await work });
-    }
-    // Автопостинг, этап 1 (№374): очередь и копия ролика с Google Диска в R2 — только с паролем админки (autopost.mjs)
-    if (head === "autopost") {
-      // файл ролика для сети, которая забирает его сама (Meta): без пароля, по одноразовому ключу записи (publish.mjs)
-      const file = url.pathname.match(/^\/autopost\/file\/([a-z0-9-]{1,40})\/([a-f0-9]{32})$/);
-      if (file && ["GET", "HEAD"].includes(request.method))
-        return fileResponse(env, await readQueue(env), file[1], file[2], request);
-      const gate = await dashGate(env, request);
-      if (gate) return gate;
-      return handleAutopost(env, request, tail, ctx, json, fetch, autopostDeps(env));
-    }
-    if (request.method !== "GET") return json({ error: "method" }, 405);
-    if (!head) return Response.redirect(`${SITE_URL}/`, 302);
-    // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
-    if (head === "version.json")
-      return json(
-        {
-          project: "daetotyoma-social",
-          host: "workers",
-          ...BUILD,
-          version_id: env.CF_VERSION_METADATA?.id ?? null,
-          version_tag: env.CF_VERSION_METADATA?.tag ?? null,
-          checked_at: new Date().toISOString(),
-        },
-        200,
-        { "Access-Control-Allow-Origin": "*" },
+/**
+ * All requests. `internal` — the call came through the Internal entrypoint (service binding from the site): the closed
+ * addresses answer without the password and without the brute-force counter; from the internet it is always false.
+ */
+async function serve(request, env, ctx, internal = false) {
+  const url = new URL(request.url);
+  const [, head, tail] = url.pathname.split("/");
+  // Closed addresses: the password from outside, nothing for our own callers. `machine` — an address only machines
+  // call (the site, the build): once the site uses the binding, API_PASSWORD=off closes it for the password.
+  const closed = async ({ machine = false, buildRead = false } = {}) => {
+    if (internal) return null;
+    if (buildRead && request.method === "GET" && keyMatches(request, env.BUILD_KEY)) return null;
+    if (machine && env.API_PASSWORD === "off")
+      return json({ error: "unauthorized" }, 401, { "Cache-Control": "no-store" });
+    return dashGate(env, request);
+  };
+  // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
+  if (head === "refresh") {
+    // Отказы тоже в журнал (platform refresh): нажатая в админке кнопка не должна пропадать бесследно
+    const refused = async (error, status, extra = {}) => {
+      await logEvent(env, { at: new Date().toISOString(), platform: "refresh", source: "manual", ok: false, error });
+      return json({ error }, status, extra);
+    };
+    if (request.method !== "POST") return refused("method", 405);
+    const gate = await closed({ machine: true });
+    if (gate)
+      return refused(
+        gate.status === 429
+          ? "слишком много неверных попыток входа с этого адреса, час отказа"
+          : "пароль сайта не принят (DASHBOARD_PASSWORD воркера и проекта Pages должны совпадать)",
+        gate.status,
+        Object.fromEntries(gate.headers),
       );
-    if (head === "status") {
-      const out = {};
-      for (const p of PLATFORMS) {
-        const st = await kvGet(env, `${p}:status`);
-        // token — только даты (когда войти заново) для «Подключений» в админке сайта; сам токен наружу не идёт
-        out[p] = st
-          ? { ...st, token: tokenDates(p, await kvGet(env, `${p}:tokens`)) }
-          : { ok: false, error: `Не подключено: откройте /login/${p}` };
-      }
-      out.telegram = (await kvGet(env, "telegram:status")) || {
-        ok: false,
-        error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)",
-      };
-      out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
-      out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
-      out.captions = (await kvGet(env, "youtube:captions"))?.status || null; // последний сбор субтитров YouTube (ytCaptionsSync)
-      // Цифры по тем же формулам, что на сайте (shared/metrics.mjs): подписчики и просмотры каждого фида на момент его синхронизации
-      out.metrics = {};
-      for (const p of NETWORK_IDS) {
-        const feed = await kvGet(env, `${p}:feed`);
-        if (feed) out.metrics[p] = { ...historyPoint(p, feed), fetched_at: feed.fetched_at ?? null };
-      }
-      return json(out);
-    }
-    // Журнал синхронизаций: ?days= (до 90), ?platform= (сеть, fresh, deploy), ?limit= (до LOG_MAX); новые сверху, открыт, как и /status
-    if (head === "log.json") {
-      const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
-      const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), LOG_MAX);
-      const platform = url.searchParams.get("platform") || null;
-      const events = filterLog((await kvGet(env, "sync:log")) || [], { days, platform, limit });
+    // Формы только same-origin; функция сайта ходит сервер-сервер (без Sec-Fetch-Site). same-site не пускаем: это любой поддомен
+    // зоны, в том числе wildcard-маршрут сокращателя, а браузер подставляет сохранённый пароль сам
+    const site = request.headers.get("sec-fetch-site");
+    if (site && !["same-origin", "none"].includes(site)) return refused("cross-site", 403);
+    const origin = request.headers.get("origin");
+    if (origin && origin !== url.origin && origin !== SITE_URL) return refused("origin", 403);
+    const form = await request.formData().catch(() => null);
+    const which = form?.get("platform") || "all";
+    const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
+    if (!targets.length) return refused("platform", 400);
+    const last = await kvGet(env, "refresh:last");
+    if (refreshBusy(last, targets))
       return json({
-        generated_at: new Date().toISOString(),
-        days,
-        platform,
-        count: events.length,
-        errors: events.filter((e) => !e.ok).length,
-        warnings: events.filter((e) => e.ok && e.warning).length,
-        events,
+        ok: true,
+        message: `Обновление уже запускали меньше минуты назад (${last.at}) — подождите; итог будет в журнале.`,
       });
-    }
-    // Автокомментарий (#111), только с паролем: банк, флаги, право токена, память сети и пробное решение по последнему ролику.
-    // ?log=1 — записать пробные решения в журнал (feeds_log, platform autocomment). Здесь никогда не публикуется.
-    if (head === "autocomment.json") {
-      const gate = await dashGate(env, request);
-      if (gate) return gate;
-      const out = {
-        generated_at: new Date().toISOString(),
-        frame: COMMENT_BANK.frame,
-        questions: (COMMENT_BANK.questions || []).length,
-        repeat_days: COMMENT_BANK.repeat_days,
-        networks: {},
-      };
-      for (const p of AUTOCOMMENT_NETWORKS) {
-        let tokens = await kvGet(env, `${p}:tokens`);
-        if (!tokens) {
-          out.networks[p] = { connected: false };
-          continue;
-        }
-        try {
-          tokens = await adapters[p].refresh(env, tokens);
-          const latest = commentVideos(p, await kvGet(env, `${p}:feed`))[0];
-          const state = (await kvGet(env, `autocomment:${p}`)) || {};
-          out.networks[p] = {
-            connected: true,
-            enabled: COMMENT_BANK.enabled?.[p] === true,
-            can_comment: await canComment(env, p, tokens).catch(() => false),
-            commented: Object.keys(state.done || {}).length,
-            used: state.used || {},
-            preview: latest
-              ? (
-                  await autoComment(env, p, tokens, [latest.id], {
-                    source: "preview",
-                    dry: true,
-                    log: url.searchParams.get("log") === "1",
-                  })
-                )[0] || null
-              : null,
-          };
-        } catch (err) {
-          out.networks[p] = { connected: true, error: err.message };
-        }
-      }
-      return json(out);
-    }
-    // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
-    if (head === "youtube" && tail === "analytics.json") {
-      const gate = await dashGate(env, request);
-      if (gate) return gate;
-      const analytics = await kvGet(env, "youtube:analytics");
-      return analytics ? json(analytics) : json({ error: "not connected" }, 404);
-    }
-    // Субтитры публичных роликов YouTube (ytCaptionsSync): как фиды — открыто (FEED_TOKEN убран 24.11.2026)
-    if (head === "youtube" && tail === "captions.json") {
-      const caps = await kvGet(env, "youtube:captions");
-      if (!caps) return json({ error: "not synced" }, 404);
-      const items = Object.fromEntries(
-        Object.entries(caps.items || {})
-          .filter(([, x]) => x.status === "ok")
-          .map(([id, { error, ...x }]) => [id, x]),
-      );
-      return json({ fetched_at: caps.fetched_at, status: caps.status, items }, 200, {
-        "Cache-Control": "public, max-age=300",
-      });
-    }
-    // Закрытые инсайты аккаунта Instagram (демография подписчиков, охват, клики по ссылке в био): только с паролем, как у YouTube
-    if (head === "instagram" && tail === "account.json") {
-      const gate = await dashGate(env, request);
-      if (gate) return gate;
-      const account = await kvGet(env, "instagram:account");
-      return account ? json(account) : json({ error: "not connected" }, 404);
-    }
-    // Вход в сеть — только с паролем админки: иначе первый пришедший подключил бы свой аккаунт и сайт собрался бы с чужой лентой.
-    // Callback без пароля: его доказательство — одноразовая кука состояния, которую выдаёт только этот вход.
-    if (head === "login" && PLATFORMS.includes(tail)) {
-      const gate = await dashGate(env, request);
-      if (gate) return gate;
-      return handleLogin(env, request, tail);
-    }
-    if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
-    // Threads — вход только для публикации (threads.mjs): ленты нет, поэтому не в PLATFORMS
-    if (head === "login" && tail === "threads") {
-      const gate = await dashGate(env, request);
-      if (gate) return gate;
-      if (!threadsConfigured(env))
-        return page(
-          500,
-          "Threads не настроен",
-          "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.",
-          env,
+    const at = new Date().toISOString();
+    await kvPut(env, "refresh:last", { at, targets, results: null, deployed: null });
+    // Синхронизация идёт под ctx.waitUntil: если сайт перестал ждать ответа (у его функции таймаут), работа всё равно
+    // доходит до конца, статус и журнал записываются, итог — в refresh:last и в /status (поле refresh)
+    const work = (async () => {
+      const results = [];
+      for (const p of targets) {
+        const st = await syncPlatform(env, p, "manual");
+        results.push(
+          `${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})${st.warning ? ` — ${st.warning}` : ""}` : st.error}`,
         );
-      return handleLogin(env, request, "threads", (e, _request, state) =>
-        threadsAuthorizeUrl(e, redirectUri("threads"), state),
+      }
+      const deployed = results.some((r) => r.includes("ок ("))
+        ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`)
+        : false;
+      const message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена: ни одна сеть не обновилась." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
+      await kvPut(env, "refresh:last", {
+        at,
+        targets,
+        results,
+        deployed,
+        message,
+        finished_at: new Date().toISOString(),
+      });
+      return message;
+    })();
+    ctx.waitUntil(work);
+    return json({ ok: true, message: await work });
+  }
+  // Автопостинг, этап 1 (№374): очередь и копия ролика с Google Диска в R2 — только с паролем админки (autopost.mjs)
+  if (head === "autopost") {
+    // файл ролика для сети, которая забирает его сама (Meta): без пароля, по одноразовому ключу записи (publish.mjs)
+    const file = url.pathname.match(/^\/autopost\/file\/([a-z0-9-]{1,40})\/([a-f0-9]{32})$/);
+    if (file && ["GET", "HEAD"].includes(request.method))
+      return fileResponse(env, await readQueue(env), file[1], file[2], request);
+    const gate = await closed({ machine: true });
+    if (gate) return gate;
+    return handleAutopost(env, request, tail, ctx, json, fetch, autopostDeps(env));
+  }
+  if (request.method !== "GET") return json({ error: "method" }, 405);
+  if (!head) return Response.redirect(`${SITE_URL}/`, 302);
+  // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
+  if (head === "version.json")
+    return json(
+      {
+        project: "daetotyoma-social",
+        host: "workers",
+        ...BUILD,
+        version_id: env.CF_VERSION_METADATA?.id ?? null,
+        version_tag: env.CF_VERSION_METADATA?.tag ?? null,
+        checked_at: new Date().toISOString(),
+      },
+      200,
+      { "Access-Control-Allow-Origin": "*" },
+    );
+  if (head === "status") {
+    const out = {};
+    for (const p of PLATFORMS) {
+      const st = await kvGet(env, `${p}:status`);
+      // token — только даты (когда войти заново) для «Подключений» в админке сайта; сам токен наружу не идёт
+      out[p] = st
+        ? { ...st, token: tokenDates(p, await kvGet(env, `${p}:tokens`)) }
+        : { ok: false, error: `Не подключено: откройте /login/${p}` };
+    }
+    out.telegram = (await kvGet(env, "telegram:status")) || {
+      ok: false,
+      error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)",
+    };
+    out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
+    out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
+    out.captions = (await kvGet(env, "youtube:captions"))?.status || null; // последний сбор субтитров YouTube (ytCaptionsSync)
+    // Цифры по тем же формулам, что на сайте (shared/metrics.mjs): подписчики и просмотры каждого фида на момент его синхронизации
+    out.metrics = {};
+    for (const p of NETWORK_IDS) {
+      const feed = await kvGet(env, `${p}:feed`);
+      if (feed) out.metrics[p] = { ...historyPoint(p, feed), fetched_at: feed.fetched_at ?? null };
+    }
+    return json(out);
+  }
+  // Журнал синхронизаций: ?days= (до 90), ?platform= (сеть, fresh, deploy), ?limit= (до LOG_MAX); новые сверху, открыт, как и /status
+  if (head === "log.json") {
+    const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
+    const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), LOG_MAX);
+    const platform = url.searchParams.get("platform") || null;
+    const events = filterLog((await kvGet(env, "sync:log")) || [], { days, platform, limit });
+    return json({
+      generated_at: new Date().toISOString(),
+      days,
+      platform,
+      count: events.length,
+      errors: events.filter((e) => !e.ok).length,
+      warnings: events.filter((e) => e.ok && e.warning).length,
+      events,
+    });
+  }
+  // Автокомментарий (#111), только с паролем: банк, флаги, право токена, память сети и пробное решение по последнему ролику.
+  // ?log=1 — записать пробные решения в журнал (feeds_log, platform autocomment). Здесь никогда не публикуется.
+  if (head === "autocomment.json") {
+    const gate = await closed({ machine: true });
+    if (gate) return gate;
+    const out = {
+      generated_at: new Date().toISOString(),
+      frame: COMMENT_BANK.frame,
+      questions: (COMMENT_BANK.questions || []).length,
+      repeat_days: COMMENT_BANK.repeat_days,
+      networks: {},
+    };
+    for (const p of AUTOCOMMENT_NETWORKS) {
+      let tokens = await kvGet(env, `${p}:tokens`);
+      if (!tokens) {
+        out.networks[p] = { connected: false };
+        continue;
+      }
+      try {
+        tokens = await adapters[p].refresh(env, tokens);
+        const latest = commentVideos(p, await kvGet(env, `${p}:feed`))[0];
+        const state = (await kvGet(env, `autocomment:${p}`)) || {};
+        out.networks[p] = {
+          connected: true,
+          enabled: COMMENT_BANK.enabled?.[p] === true,
+          can_comment: await canComment(env, p, tokens).catch(() => false),
+          commented: Object.keys(state.done || {}).length,
+          used: state.used || {},
+          preview: latest
+            ? (
+                await autoComment(env, p, tokens, [latest.id], {
+                  source: "preview",
+                  dry: true,
+                  log: url.searchParams.get("log") === "1",
+                })
+              )[0] || null
+            : null,
+        };
+      } catch (err) {
+        out.networks[p] = { connected: true, error: err.message };
+      }
+    }
+    return json(out);
+  }
+  // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
+  if (head === "youtube" && tail === "analytics.json") {
+    const gate = await closed({ machine: true });
+    if (gate) return gate;
+    const analytics = await kvGet(env, "youtube:analytics");
+    return analytics ? json(analytics) : json({ error: "not connected" }, 404);
+  }
+  // Субтитры публичных роликов YouTube (ytCaptionsSync): как фиды — открыто (FEED_TOKEN убран 24.11.2026)
+  if (head === "youtube" && tail === "captions.json") {
+    const caps = await kvGet(env, "youtube:captions");
+    if (!caps) return json({ error: "not synced" }, 404);
+    const items = Object.fromEntries(
+      Object.entries(caps.items || {})
+        .filter(([, x]) => x.status === "ok")
+        .map(([id, { error, ...x }]) => [id, x]),
+    );
+    return json({ fetched_at: caps.fetched_at, status: caps.status, items }, 200, {
+      "Cache-Control": "public, max-age=300",
+    });
+  }
+  // Закрытые инсайты аккаунта Instagram (демография подписчиков, охват, клики по ссылке в био): только с паролем, как у YouTube
+  if (head === "instagram" && tail === "account.json") {
+    const gate = await closed({ machine: true, buildRead: true });
+    if (gate) return gate;
+    const account = await kvGet(env, "instagram:account");
+    return account ? json(account) : json({ error: "not connected" }, 404);
+  }
+  // Вход в сеть — только с паролем админки: иначе первый пришедший подключил бы свой аккаунт и сайт собрался бы с чужой лентой.
+  // Callback без пароля: его доказательство — одноразовая кука состояния, которую выдаёт только этот вход.
+  if (head === "login" && PLATFORMS.includes(tail)) {
+    const gate = await closed();
+    if (gate) return gate;
+    return handleLogin(env, request, tail);
+  }
+  if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
+  // Threads — вход только для публикации (threads.mjs): ленты нет, поэтому не в PLATFORMS
+  if (head === "login" && tail === "threads") {
+    const gate = await closed();
+    if (gate) return gate;
+    if (!threadsConfigured(env))
+      return page(
+        500,
+        "Threads не настроен",
+        "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.",
+        env,
       );
-    }
-    if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
-    if (ALL_FEEDS.includes(head) && tail === "feed.json") {
-      const feed = await kvGet(env, `${head}:feed`);
-      if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
-      return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);
-    }
-    return json({ error: "not found" }, 404);
-  },
+    return handleLogin(env, request, "threads", (e, _request, state) =>
+      threadsAuthorizeUrl(e, redirectUri("threads"), state),
+    );
+  }
+  if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
+  if (ALL_FEEDS.includes(head) && tail === "feed.json") {
+    const feed = await kvGet(env, `${head}:feed`);
+    if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
+    return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);
+  }
+  return json({ error: "not found" }, 404);
+}
+
+/** Entry for calls through the service binding (class Internal in main.mjs). Not reachable from the internet. */
+export const internalFetch = (request, env, ctx) => serve(request, env, ctx, true);
+
+export default {
+  fetch: (request, env, ctx) => serve(request, env, ctx),
 
   // Каждое утро: продлить токены, забрать свежие фиды, попросить сайт пересобраться
   async scheduled(event, env, ctx) {

@@ -1,0 +1,421 @@
+// Trust boundaries (docs/ARCHITECTURE.md, phase 1): one password check and one brute-force counter for the site and
+// both workers; the workers' internal entry for service bindings; the site's single door to the workers; the build's
+// narrow key; the switch that closes the password on the workers' closed addresses. Run: npm test.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  FAIL_LIMIT,
+  LOCK_SECONDS,
+  safeEqual,
+  basicPassword,
+  passwordMatches,
+  bearerToken,
+  keyMatches,
+  isLocked,
+  failStep,
+  countedGate,
+} from "../shared/auth.mjs";
+import goWorker, { internalFetch as goInternal } from "../workers/go/src/index.mjs";
+import { workerFetch, transportOf, goUrl, socialUrl } from "../functions/_lib/html.mjs";
+import { callGo as socialCallsGo } from "../workers/social/src/events.mjs";
+import { buildAuth } from "../scripts/build-auth.mjs";
+import { GO_URL, SOCIAL_URL } from "../shared/site.mjs";
+import { migratedEnv } from "./setup/d1.mjs";
+import { allowJsonImports } from "./setup/json-imports.mjs";
+
+allowJsonImports(); // the worker social imports a JSON file the way its bundler expects, not the way Node does
+const { default: socialWorker, internalFetch: socialInternal } = await import("../workers/social/src/index.mjs");
+
+const sqlite = await import("node:sqlite").catch(() => null);
+const skip = sqlite ? false : "this Node has no node:sqlite";
+const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+const basic = (password) => `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`;
+const req = (url, { auth, method = "GET", ip = "203.0.113.7", body } = {}) =>
+  new Request(url, {
+    method,
+    headers: { "cf-connecting-ip": ip, ...(auth ? { authorization: auth } : {}) },
+    ...(body ? { body } : {}),
+  });
+const ctx = { waitUntil: () => {} };
+
+// ---------- shared/auth.mjs ----------
+
+test("auth: constant-time comparison works on strings and bytes", () => {
+  assert.equal(safeEqual("secret", "secret"), true);
+  assert.equal(safeEqual("secret", "secreT"), false);
+  assert.equal(safeEqual("secret", "secret1"), false);
+  assert.equal(safeEqual(new TextEncoder().encode("пароль"), "пароль"), true);
+  assert.equal(safeEqual("", ""), true);
+});
+
+test("auth: Basic gives everything after the first colon; other schemes and broken input give null", () => {
+  const dec = (r) => new TextDecoder().decode(basicPassword(r));
+  assert.equal(dec(req("https://x.example/", { auth: basic("pa:ss") })), "pa:ss");
+  assert.equal(
+    dec(req("https://x.example/", { auth: `Basic ${Buffer.from("anyone:пароль").toString("base64")}` })),
+    "пароль",
+  );
+  assert.equal(basicPassword(req("https://x.example/")), null);
+  assert.equal(basicPassword(req("https://x.example/", { auth: "Bearer abc" })), null);
+  assert.equal(basicPassword(req("https://x.example/", { auth: "Basic ***" })), null);
+});
+
+test("auth: an empty expected password or key never matches", () => {
+  const r = req("https://x.example/", { auth: basic("") });
+  assert.equal(passwordMatches(r, ""), false);
+  assert.equal(passwordMatches(r, undefined), false);
+  assert.equal(passwordMatches(req("https://x.example/", { auth: basic("right") }), "right"), true);
+  assert.equal(passwordMatches(req("https://x.example/", { auth: basic("wrong") }), "right"), false);
+  const bearer = req("https://x.example/", { auth: "Bearer k1" });
+  assert.equal(bearerToken(bearer), "k1");
+  assert.equal(keyMatches(bearer, "k1"), true);
+  assert.equal(keyMatches(bearer, "k2"), false);
+  assert.equal(keyMatches(bearer, ""), false);
+  assert.equal(keyMatches(req("https://x.example/"), ""), false, "no header and no key is not a match");
+  assert.equal(keyMatches(req("https://x.example/", { auth: basic("k1") }), "k1"), false, "a key is Bearer only");
+});
+
+test("auth: the counter locks after FAIL_LIMIT failed attempts for LOCK_SECONDS and then starts over", async () => {
+  assert.equal(FAIL_LIMIT, 10);
+  assert.equal(LOCK_SECONDS, 3600);
+  const NOW = 1_800_000_000_000;
+  let rec = { n: 0, until: 0 };
+  for (let i = 0; i < FAIL_LIMIT - 1; i++) rec = failStep(rec, NOW);
+  assert.deepEqual(rec, { n: FAIL_LIMIT - 1, until: 0 });
+  assert.equal(isLocked(rec, NOW), false);
+  rec = failStep(rec, NOW);
+  assert.deepEqual(rec, { n: 0, until: NOW + LOCK_SECONDS * 1000 });
+  assert.equal(isLocked(rec, NOW + 1), true);
+  assert.equal(isLocked(rec, NOW + LOCK_SECONDS * 1000 + 1), false);
+
+  const mem = new Map();
+  const store = { read: async (k) => mem.get(k) || { n: 0, until: 0 }, write: async (k, v) => void mem.set(k, v) };
+  // a request without credentials is not an attempt
+  for (let i = 0; i < FAIL_LIMIT * 2; i++)
+    assert.deepEqual(await countedGate(store, "ip", () => false, { attempted: false, now: NOW }), { ok: false });
+  assert.equal(mem.size, 0);
+  // `attempted` may be a function and is asked only after the check has failed
+  let asked = 0;
+  const attempted = () => (asked++, true);
+  assert.deepEqual(await countedGate(store, "ip", () => true, { attempted, now: NOW }), { ok: true });
+  assert.equal(asked, 0);
+  for (let i = 0; i < FAIL_LIMIT; i++) await countedGate(store, "ip", () => false, { attempted, now: NOW });
+  assert.equal(asked, FAIL_LIMIT);
+  // locked: even the right credentials are refused until the lock ends
+  assert.deepEqual(await countedGate(store, "ip", () => true, { now: NOW + 1 }), { locked: true });
+  assert.deepEqual(await countedGate(store, "ip", () => true, { now: NOW + LOCK_SECONDS * 1000 + 1 }), { ok: true });
+  // another key has its own counter
+  assert.deepEqual(await countedGate(store, "other", () => true, { now: NOW + 1 }), { ok: true });
+});
+
+test("auth: the three services share one definition — no private copies of the limits or of the Basic parser", () => {
+  for (const file of [
+    "functions/_lib/html.mjs",
+    "workers/go/src/gate.mjs",
+    "workers/go/src/index.mjs",
+    "workers/social/src/index.mjs",
+  ]) {
+    const src = read(file);
+    assert.doesNotMatch(src, /FAIL_LIMIT\s*=\s*\d/, `${file}: the limit is defined in shared/auth.mjs`);
+    assert.doesNotMatch(src, /LOCK_SECONDS\s*=\s*\d/, `${file}: the lock time is defined in shared/auth.mjs`);
+    assert.doesNotMatch(src, /\^Basic\\s\+/, `${file}: the Basic parser is basicPassword() in shared/auth.mjs`);
+  }
+});
+
+// ---------- worker go ----------
+
+const goEnv = async (extra = {}) => Object.assign(await migratedEnv(), { DASHBOARD_PASSWORD: "secret", ...extra });
+const GO = "https://go.daetotyoma.com";
+
+test("go: the closed API from outside needs the password; the internal entry needs nothing", { skip }, async () => {
+  const env = await goEnv();
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`), env, ctx)).status, 401);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("wrong") }), env, ctx)).status, 401);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("secret") }), env, ctx)).status, 200);
+  const inside = await goInternal(new Request(`${GO}/api/links`), env, ctx);
+  assert.equal(inside.status, 200);
+  assert.ok(Array.isArray((await inside.json()).links));
+});
+
+test("go: the internal entry is not slowed or locked by the brute-force counter", { skip }, async () => {
+  const env = await goEnv();
+  for (let i = 0; i < FAIL_LIMIT; i++) await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("wrong") }), env, ctx);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("secret") }), env, ctx)).status, 429);
+  assert.equal((await goInternal(new Request(`${GO}/api/links`), env, ctx)).status, 200);
+  assert.equal(
+    env.DB.raw.prepare("SELECT COUNT(*) n FROM auth_fail").get().n,
+    1,
+    "internal calls leave no counter rows",
+  );
+});
+
+test("go: API_PASSWORD=off closes the password from outside and leaves the internal entry open", { skip }, async () => {
+  const env = await goEnv({ API_PASSWORD: "off" });
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("secret") }), env, ctx)).status, 401);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`), env, ctx)).status, 401);
+  assert.equal((await goInternal(new Request(`${GO}/api/links`), env, ctx)).status, 200);
+  // what was public stays public: the beacon, the version, a redirect miss
+  assert.equal((await goWorker.fetch(req(`${GO}/version.json`), env, ctx)).status, 200);
+});
+
+test("go: the build key opens GET /api/links and nothing else", { skip }, async () => {
+  const env = await goEnv({ BUILD_KEY: "build-key-1", API_PASSWORD: "off" });
+  const key = "Bearer build-key-1";
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: key }), env, ctx)).status, 200);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links/`, { auth: key }), env, ctx)).status, 200);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: "Bearer other" }), env, ctx)).status, 401);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/stats`, { auth: key }), env, ctx)).status, 401);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/clicks`, { auth: key }), env, ctx)).status, 401);
+  assert.equal((await goWorker.fetch(req(`${GO}/api/export.csv`, { auth: key }), env, ctx)).status, 401);
+  const write = req(`${GO}/api/links`, {
+    auth: key,
+    method: "POST",
+    body: JSON.stringify({ url: "https://example.com/" }),
+  });
+  assert.equal((await goWorker.fetch(write, env, ctx)).status, 401);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM links").get().n, 0);
+  // a key as the Basic password is not accepted
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("build-key-1") }), env, ctx)).status, 401);
+});
+
+test("go: without anything to present the closed API says it is not configured, as before", { skip }, async () => {
+  const env = Object.assign(await migratedEnv(), {});
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`), env, ctx)).status, 503);
+  // switched off on purpose is not "not configured"
+  env.API_PASSWORD = "off";
+  assert.equal((await goWorker.fetch(req(`${GO}/api/links`), env, ctx)).status, 401);
+});
+
+// ---------- worker social ----------
+
+const kv = (data = {}) => {
+  const m = new Map(Object.entries(data));
+  return {
+    get: async (k, type) => {
+      const v = m.get(k);
+      return v == null ? null : type === "json" ? JSON.parse(v) : v;
+    },
+    put: async (k, v) => void m.set(k, String(v)),
+    delete: async (k) => void m.delete(k),
+    list: async () => ({ keys: [...m.keys()].map((name) => ({ name })), list_complete: true }),
+  };
+};
+const socialEnv = (extra = {}) => ({
+  DASHBOARD_PASSWORD: "secret",
+  SOCIAL: kv({ "instagram:account": JSON.stringify({ account: { followers: 1 } }), "youtube:analytics": "{}" }),
+  ...extra,
+});
+const SOCIAL = "https://social.daetotyoma.com";
+
+test("social: closed addresses need the password from outside and nothing through the internal entry", async () => {
+  const env = socialEnv();
+  assert.equal((await socialWorker.fetch(req(`${SOCIAL}/instagram/account.json`), env, ctx)).status, 401);
+  assert.equal(
+    (await socialWorker.fetch(req(`${SOCIAL}/instagram/account.json`, { auth: basic("secret") }), env, ctx)).status,
+    200,
+  );
+  assert.equal((await socialInternal(new Request(`${SOCIAL}/instagram/account.json`), env, ctx)).status, 200);
+  assert.equal((await socialInternal(new Request(`${SOCIAL}/youtube/analytics.json`), env, ctx)).status, 200);
+});
+
+test("social: API_PASSWORD=off closes the machine addresses for the password; the human login stays", async () => {
+  const env = socialEnv({ API_PASSWORD: "off" });
+  const pw = basic("secret");
+  for (const path of [
+    "/instagram/account.json",
+    "/youtube/analytics.json",
+    "/autocomment.json",
+    "/autopost/queue.json",
+  ])
+    assert.equal((await socialWorker.fetch(req(`${SOCIAL}${path}`, { auth: pw }), env, ctx)).status, 401, path);
+  assert.equal(
+    (await socialWorker.fetch(req(`${SOCIAL}/refresh`, { auth: pw, method: "POST" }), env, ctx)).status,
+    401,
+  );
+  assert.equal((await socialInternal(new Request(`${SOCIAL}/instagram/account.json`), env, ctx)).status, 200);
+  // /login/<network> is where a person signs a network in: still behind the password, and it still asks for it
+  const login = await socialWorker.fetch(req(`${SOCIAL}/login/tiktok`), env, ctx);
+  assert.equal(login.status, 401);
+  assert.match(login.headers.get("www-authenticate") || "", /^Basic/);
+  // open feeds stay open
+  assert.notEqual((await socialWorker.fetch(req(`${SOCIAL}/tiktok/feed.json`), env, ctx)).status, 401);
+});
+
+test("social: the build key opens GET /instagram/account.json and nothing else", async () => {
+  const env = socialEnv({ BUILD_KEY: "build-key-1", API_PASSWORD: "off" });
+  const key = "Bearer build-key-1";
+  assert.equal(
+    (await socialWorker.fetch(req(`${SOCIAL}/instagram/account.json`, { auth: key }), env, ctx)).status,
+    200,
+  );
+  assert.equal(
+    (await socialWorker.fetch(req(`${SOCIAL}/instagram/account.json`, { auth: "Bearer no" }), env, ctx)).status,
+    401,
+  );
+  assert.equal(
+    (await socialWorker.fetch(req(`${SOCIAL}/youtube/analytics.json`, { auth: key }), env, ctx)).status,
+    401,
+  );
+  assert.equal((await socialWorker.fetch(req(`${SOCIAL}/autopost/queue.json`, { auth: key }), env, ctx)).status, 401);
+  assert.equal(
+    (await socialWorker.fetch(req(`${SOCIAL}/refresh`, { auth: key, method: "POST" }), env, ctx)).status,
+    401,
+  );
+});
+
+test("social → go: over the binding without a password, over HTTP with it, and an honest refusal with neither", async () => {
+  let bound;
+  const viaBinding = await socialCallsGo(
+    { GO_API: { fetch: async (url, init) => ((bound = { url, init }), new Response("{}")) } },
+    "/api/signals",
+    { a: 1 },
+    {
+      fetchImpl: async () => {
+        throw new Error("the network must not be used when the binding exists");
+      },
+    },
+  );
+  assert.equal(viaBinding.ok, true);
+  assert.equal(bound.url, `${GO_URL}/api/signals`);
+  assert.equal(bound.init.headers.Authorization, undefined);
+  assert.equal(bound.init.body, '{"a":1}');
+
+  let sent;
+  const viaHttp = await socialCallsGo(
+    { DASHBOARD_PASSWORD: "secret" },
+    "/api/signals",
+    {},
+    {
+      fetchImpl: async (url, init) => ((sent = { url, init }), new Response("{}")),
+    },
+  );
+  assert.equal(viaHttp.ok, true);
+  assert.equal(sent.init.headers.Authorization, basic("secret"));
+
+  const none = await socialCallsGo({}, "/api/signals", {});
+  assert.equal(none.ok, false);
+});
+
+// ---------- the site's door to the workers ----------
+
+test("site: with a binding the request goes through it and carries no password", async () => {
+  const calls = [];
+  const binding = { fetch: async (url, init) => (calls.push({ url, init }), new Response('{"ok":true}')) };
+  const env = { DASHBOARD_PASSWORD: "secret", GO_API: binding, SOCIAL_API: binding };
+  await workerFetch(env, `${goUrl(env)}/api/links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  await workerFetch(env, `${socialUrl(env)}/instagram/account.json`);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, `${GO_URL}/api/links`);
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(calls[0].init.headers, { "Content-Type": "application/json" });
+  assert.equal(calls[1].url, `${SOCIAL_URL}/instagram/account.json`);
+  assert.equal(JSON.stringify(calls).includes("Basic"), false, "no password on the binding path");
+  assert.equal(transportOf(env, goUrl(env)), "binding");
+  assert.equal(transportOf(env, socialUrl(env)), "binding");
+});
+
+test("site: without a binding, with WORKER_TRANSPORT=http or with a local worker address — HTTP with the password", async () => {
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => (sent.push({ url, init }), new Response("{}"));
+  try {
+    const binding = {
+      fetch: async () => {
+        throw new Error("the binding must not be used");
+      },
+    };
+    const plain = { DASHBOARD_PASSWORD: "secret" };
+    await workerFetch(plain, `${goUrl(plain)}/api/links`);
+    assert.equal(transportOf(plain, goUrl(plain)), "http");
+
+    const forced = { DASHBOARD_PASSWORD: "secret", GO_API: binding, SOCIAL_API: binding, WORKER_TRANSPORT: "http" };
+    await workerFetch(forced, `${goUrl(forced)}/api/links`);
+    await workerFetch(forced, `${socialUrl(forced)}/refresh`, { method: "POST" });
+    assert.equal(transportOf(forced, goUrl(forced)), "http");
+
+    // only the go binding is set: social still goes over HTTP
+    const half = { DASHBOARD_PASSWORD: "secret", GO_API: { fetch: async () => new Response("{}") } };
+    await workerFetch(half, `${socialUrl(half)}/refresh`, { method: "POST" });
+    assert.equal(transportOf(half, goUrl(half)), "binding");
+    assert.equal(transportOf(half, socialUrl(half)), "http");
+
+    assert.equal(sent.length, 4);
+    for (const s of sent) assert.equal(s.init.headers.Authorization, basic("secret"));
+    assert.equal(sent[2].init.method, "POST");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("site: the password is put into an outgoing request in exactly one place — workerFetch", () => {
+  const files = fs
+    .readdirSync(new URL("../functions/", import.meta.url), { recursive: true })
+    .filter((f) => /\.(mjs|js)$/.test(String(f)))
+    .map((f) => `functions/${String(f).replaceAll("\\", "/")}`);
+  assert.ok(files.length > 40);
+  const senders = files.filter((f) => /`Basic \$\{|Basic \$\{b64|"Basic "\s*\+/.test(read(f)));
+  assert.deepEqual(senders, ["functions/_lib/html.mjs"]);
+  const html = read("functions/_lib/html.mjs");
+  assert.equal(html.match(/basicAuth\(env\)/g).length, 1, "basicAuth() is called once, inside workerFetch");
+  assert.doesNotMatch(html, /export const basicAuth/, "basicAuth is not exported: nobody else can attach the password");
+});
+
+// ---------- the build's own key ----------
+
+test("build: BUILD_KEY is sent as Bearer; without it the password, as before; with neither — nothing", () => {
+  assert.equal(buildAuth({ BUILD_KEY: " k1 ", DASHBOARD_PASSWORD: "secret" }), "Bearer k1");
+  assert.equal(buildAuth({ DASHBOARD_PASSWORD: "secret" }), basic("secret"));
+  assert.equal(buildAuth({}), "");
+  // the three build readers all go through buildAuth and no longer build the header themselves
+  for (const file of ["src/lib/golinks.ts", "src/lib/announce.ts", "scripts/fetch-feeds.mjs"]) {
+    const src = read(file);
+    assert.match(src, /buildAuth\(\)/, file);
+    assert.doesNotMatch(src, /DASHBOARD_PASSWORD\}?`?\)?\.toString\("base64"\)|admin:\$\{/, file);
+  }
+});
+
+// ---------- configuration ----------
+
+/** Top-level keys of a wrangler.toml: everything before the first [table] header. */
+function topLevel(file) {
+  const lines = read(file).split("\n");
+  const first = lines.findIndex((l) => /^\s*\[/.test(l));
+  return lines.slice(0, first === -1 ? lines.length : first).join("\n");
+}
+
+test("workers: workers.dev is off and routes are top-level keys, not lost inside a table", () => {
+  for (const w of ["go", "social"]) {
+    const top = topLevel(`workers/${w}/wrangler.toml`);
+    assert.match(top, /^workers_dev = false\b/m, `${w}: workers_dev = false must stand before the first table`);
+    assert.match(top, /^routes = \[/m, `${w}: routes must stand before the first table`);
+    assert.match(top, /^main = "src\/main\.mjs"/m, `${w}: the entry module is main.mjs`);
+    const main = read(`workers/${w}/src/main.mjs`);
+    assert.match(main, /Internal/, `${w}: main.mjs exports the Internal entrypoint`);
+  }
+  // "cloudflare:workers" exists only in the Workers runtime: the modules the tests and the admin preview import stay free of it
+  for (const file of ["workers/go/src/index.mjs", "workers/social/src/index.mjs", "workers/go/src/tasks.mjs"])
+    assert.doesNotMatch(read(file), /from "cloudflare:workers"/, file);
+});
+
+test("auth: the cache-backed counter store keeps the counter under a per-service address and survives a missing cache", async () => {
+  const { cacheFailStore } = await import("../shared/auth.mjs");
+  const mem = new Map();
+  const cache = {
+    match: async (r) => (mem.has(r.url) ? new Response(mem.get(r.url)) : undefined),
+    put: async (r, res) => void mem.set(r.url, await res.text()),
+  };
+  const store = cacheFailStore("social-throttle", cache);
+  assert.deepEqual(await store.read("203.0.113.7"), { n: 0, until: 0 });
+  await store.write("203.0.113.7", { n: 3, until: 0 });
+  assert.deepEqual(await store.read("203.0.113.7"), { n: 3, until: 0 });
+  assert.deepEqual([...mem.keys()], ["https://social-throttle.invalid/203.0.113.7"]);
+  // no cache at all (Node, tests): reads give an empty counter and writes do nothing
+  const none = cacheFailStore("admin-throttle");
+  await none.write("ip", { n: 9, until: 0 });
+  assert.deepEqual(await none.read("ip"), { n: 0, until: 0 });
+});

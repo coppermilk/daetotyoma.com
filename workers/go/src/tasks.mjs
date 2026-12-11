@@ -49,22 +49,34 @@ export function checkCall(call) {
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const basic = (env) => `Basic ${b64(`admin:${env.DASHBOARD_PASSWORD}`)}`;
 
+/** To the worker social: over the service binding when there is one, otherwise to its public address with the password. */
+const socialFetch = (env, url, init, fetchFn) =>
+  env.SOCIAL_API?.fetch
+    ? env.SOCIAL_API.fetch(url, init)
+    : fetchFn(url, { ...init, headers: { ...init.headers, Authorization: basic(env) } });
+
 /**
- * Выполнить вызов задачи: воркер go — через свой же обработчик (goFetch, без сети), social — по адресу воркера с паролем, как ходит сайт.
+ * Выполнить вызов задачи: воркер go — через свой же внутренний вход (goFetch, без сети и без пароля), social — по привязке
+ * (service binding), а пока её нет — по адресу воркера с паролем.
  * Ответ — { ok, status, data } или { ok: false, status: 0, error }, как у call() сайта (functions/_lib/html.mjs).
  */
 export async function runCall(env, call, { goFetch, fetchFn = fetch } = {}) {
   const base = call.worker === "social" ? SOCIAL_URL : GO_URL;
   const init = {
     method: call.method,
-    headers: { Authorization: basic(env), ...(call.contentType ? { "Content-Type": call.contentType } : {}) },
+    headers: call.contentType ? { "Content-Type": call.contentType } : {},
     ...(call.body ? { body: call.body } : {}),
   };
   try {
     const res =
       call.worker === "go"
         ? await goFetch(new Request(`${base}${call.path}`, init))
-        : await fetchFn(`${base}${call.path}`, { ...init, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+        : await socialFetch(
+            env,
+            `${base}${call.path}`,
+            { ...init, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) },
+            fetchFn,
+          );
     const text = await res.text().catch(() => "");
     let data = null;
     try {

@@ -24,13 +24,14 @@
 // проекта Pages) или вход через Google из списка ADMIN_GOOGLE_EMAILS (/admin/auth/*, _lib/google-login.mjs); паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (content/video/, team/docs/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { touchAdmin } from "../_lib/presence.mjs";
+import { keyMatches } from "../../shared/auth.mjs";
 import {
   gate,
   page,
   back,
   text,
   esc,
-  basicAuth,
+  workerFetch,
   workerProblem,
   GO_NAME,
   STATIC_ADMIN_CSP,
@@ -222,7 +223,10 @@ async function handle({ request, env, waitUntil }) {
   // Вход через Google и выход (№332): до пароля — сюда приходят ещё без входа
   const login = await handleGoogleLogin(request, env, sub);
   if (login) return login;
-  const blocked = await gate(env, request);
+  // The site build reads the previous post feed with its own narrow key (BUILD_KEY, Bearer): this address, GET only.
+  // A wrong key falls through to the common gate and is counted as a failed attempt.
+  const buildRead = request.method === "GET" && sub === "/posts.json" && keyMatches(request, env.BUILD_KEY);
+  const blocked = buildRead ? null : await gate(env, request);
   if (blocked) return blocked;
   // Счётчик кнопок и ссылок (admin-usage.mjs): скрипт оболочки сообщает, что было на странице и что нажали. Только со своих страниц;
   // ответ пустой и сразу — запись идёт следом, на «Тёма в админке» и журнал переходов сообщение не влияет
@@ -647,10 +651,7 @@ async function shellAsset(request, env, url, sub) {
 
 /** Потоковая выгрузка CSV из воркера go (не команда: большой файл отдаётся как есть, без разбора). */
 async function proxy(env, url, filename) {
-  const res = await fetch(url, {
-    headers: { Authorization: basicAuth(env) },
-    signal: AbortSignal.timeout(25_000),
-  }).catch(() => null);
+  const res = await workerFetch(env, url, { signal: AbortSignal.timeout(25_000) }).catch(() => null);
   if (!res || !res.ok)
     return text(`не удалось получить выгрузку: ${workerProblem({ status: res?.status || 0 }, GO_NAME)}`, 502);
   return new Response(res.body, {
