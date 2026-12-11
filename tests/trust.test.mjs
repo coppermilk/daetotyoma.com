@@ -220,7 +220,7 @@ test("social: closed addresses need the password from outside and nothing throug
   assert.equal((await socialInternal(new Request(`${SOCIAL}/youtube/analytics.json`), env, ctx)).status, 200);
 });
 
-test("social: API_PASSWORD=off closes the machine addresses for the password; the human login stays", async () => {
+test("social: API_PASSWORD=off closes the worker for the password; a person's login goes through the admin", async () => {
   const env = socialEnv({ API_PASSWORD: "off" });
   const pw = basic("secret");
   for (const path of [
@@ -235,10 +235,24 @@ test("social: API_PASSWORD=off closes the machine addresses for the password; th
     401,
   );
   assert.equal((await socialInternal(new Request(`${SOCIAL}/instagram/account.json`), env, ctx)).status, 200);
-  // /login/<network> is where a person signs a network in: still behind the password, and it still asks for it
-  const login = await socialWorker.fetch(req(`${SOCIAL}/login/tiktok`), env, ctx);
-  assert.equal(login.status, 401);
-  assert.match(login.headers.get("www-authenticate") || "", /^Basic/);
+  // /login/<network>: while the worker takes the password, it asks for it as before
+  const asking = await socialWorker.fetch(req(`${SOCIAL}/login/tiktok`), socialEnv(), ctx);
+  assert.equal(asking.status, 401);
+  assert.match(asking.headers.get("www-authenticate") || "", /^Basic/);
+  // with the password off the browser is sent to the admin's login address, flags kept, nothing else
+  const { loginUrl } = await import("../shared/connections.mjs");
+  for (const e of [env, socialEnv({ DASHBOARD_PASSWORD: "" })]) {
+    const login = await socialWorker.fetch(req(`${SOCIAL}/login/youtube?drive=1&x=1`, { auth: pw }), e, ctx);
+    assert.equal(login.status, 302);
+    assert.equal(login.headers.get("location"), `${loginUrl("youtube")}?drive=1`);
+    assert.equal(login.headers.get("set-cookie"), null, "no login is started here");
+    const threads = await socialWorker.fetch(req(`${SOCIAL}/login/threads`), e, ctx);
+    assert.equal(threads.headers.get("location"), loginUrl("threads"));
+    // the admin sent the browser here because the site has no binding: no loop, the page says what is missing
+    const loop = await socialWorker.fetch(req(`${SOCIAL}/login/tiktok?from=admin`), e, ctx);
+    assert.equal(loop.status, 503);
+    assert.match(await loop.text(), /Вход не настроен/);
+  }
   // open feeds stay open
   assert.notEqual((await socialWorker.fetch(req(`${SOCIAL}/tiktok/feed.json`), env, ctx)).status, 401);
 });
@@ -434,4 +448,119 @@ test("auth: the cache-backed counter store keeps the counter under a per-service
   const none = cacheFailStore("admin-throttle");
   await none.write("ip", { n: 9, until: 0 });
   assert.deepEqual(await none.read("ip"), { n: 0, until: 0 });
+});
+
+// ---------- the login of a network without a password at the worker ----------
+
+test("social: /login/start exists only on the internal entry and returns where to send the browser and the state", async () => {
+  allowJsonImports();
+  const social = await import("../workers/social/src/index.mjs");
+  const env = { TIKTOK_CLIENT_KEY: "ck", TIKTOK_CLIENT_SECRET: "cs", DASHBOARD_PASSWORD: "pw" };
+  const ask = (body, method = "POST") =>
+    new Request("https://social.daetotyoma.com/login/start", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+    });
+  const outside = await social.default.fetch(ask({ network: "tiktok" }), env, {});
+  assert.equal(outside.status, 404, "from the internet the address does not exist, with or without the password");
+  const withPw = new Request("https://social.daetotyoma.com/login/start", {
+    method: "POST",
+    headers: { Authorization: `Basic ${btoa("admin:pw")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ network: "tiktok" }),
+  });
+  assert.equal((await social.default.fetch(withPw, env, {})).status, 404);
+  const r = await social.internalFetch(ask({ network: "tiktok" }), env, {});
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const d = await r.json();
+  assert.match(d.location, /^https:\/\/www\.tiktok\.com\//, "the authorize address of the network");
+  assert.match(d.state, /^tiktok\.[0-9a-f]{32}$/);
+  assert.ok(d.location.includes(d.state), "the same state goes to the network and into the cookie");
+  assert.equal(d.max_age, 600);
+  assert.equal(
+    (await social.internalFetch(ask({ network: "telegram" }), env, {})).status,
+    400,
+    "no login for this network",
+  );
+  assert.equal((await social.internalFetch(ask({}, "GET"), env, {})).status, 405);
+  // only the known flags reach the worker's login address
+  const yt = await (
+    await social.internalFetch(ask({ network: "youtube", query: "?drive=1&evil=1" }), { YOUTUBE_CLIENT_ID: "id" }, {})
+  ).json();
+  assert.match(yt.state, /^youtube\.drive\.[0-9a-f]{32}$/, "the drive flag is kept");
+});
+
+test("site: the login address of the admin starts the login over the binding and falls back to the worker's own login", async () => {
+  const { onRequest } = await import("../functions/admin/[[path]].js");
+  const { loginUrl, loginQuery, LOGIN_PATH } = await import("../shared/connections.mjs");
+  assert.equal(loginQuery(new URLSearchParams("drive=1&x=2&publish=1")), "?drive=1&publish=1");
+  assert.equal(loginQuery(new URLSearchParams("drive=0")), "");
+  assert.ok(loginUrl("tiktok").endsWith(`${LOGIN_PATH}/tiktok`));
+  const auth = { Authorization: `Basic ${btoa("admin:pw")}` };
+  const open = (env, path, headers = auth) =>
+    onRequest({
+      request: new Request(`https://daetotyoma.com${path}`, { headers }),
+      env,
+      params: {},
+      waitUntil: () => {},
+      next: () => new Response("static", { status: 404 }),
+    });
+  // without the admin login — no start at all
+  const anon = await open({ DASHBOARD_PASSWORD: "pw" }, `${LOGIN_PATH}/tiktok`, {});
+  assert.equal(anon.status, 401);
+  // no binding: to the worker's own login (it asks for the password), flags kept
+  const plain = await open({ DASHBOARD_PASSWORD: "pw" }, `${LOGIN_PATH}/youtube?drive=1&evil=1`);
+  assert.equal(plain.status, 302);
+  assert.equal(plain.headers.get("location"), `${socialUrl({})}/login/youtube?drive=1&from=admin`);
+  const bare = await open({ DASHBOARD_PASSWORD: "pw" }, `${LOGIN_PATH}/tiktok`);
+  assert.equal(bare.headers.get("location"), `${socialUrl({})}/login/tiktok?from=admin`);
+  assert.equal(plain.headers.get("set-cookie"), null);
+  // with the binding: the site asks the worker and sends the browser to the network itself
+  const seen = [];
+  const SOCIAL_API = {
+    fetch: async (url, init) => {
+      seen.push([String(url), init?.method, init?.headers?.Authorization ?? null, init?.body]);
+      return Response.json({
+        location: "https://network.example/authorize?state=tiktok.abc12345",
+        state: "tiktok.abc12345",
+        max_age: 600,
+      });
+    },
+  };
+  const bound = await open({ DASHBOARD_PASSWORD: "pw", SOCIAL_API }, `${LOGIN_PATH}/tiktok`);
+  assert.equal(bound.status, 302);
+  assert.equal(bound.headers.get("location"), "https://network.example/authorize?state=tiktok.abc12345");
+  assert.equal(
+    bound.headers.get("set-cookie"),
+    "social_state=tiktok.abc12345; Domain=daetotyoma.com; Path=/callback; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
+    "the cookie reaches the worker's callback address and no script",
+  );
+  assert.deepEqual(seen, [
+    [`${socialUrl({})}/login/start`, "POST", null, JSON.stringify({ network: "tiktok", query: "" })],
+  ]);
+  // the worker refused: back to the page with the reason, no cookie
+  const refused = await open(
+    {
+      DASHBOARD_PASSWORD: "pw",
+      SOCIAL_API: { fetch: async () => Response.json({ error: "Нет такой сети со входом" }, { status: 400 }) },
+    },
+    `${LOGIN_PATH}/nothing`,
+  );
+  assert.ok([302, 303].includes(refused.status));
+  assert.match(decodeURIComponent(refused.headers.get("location")), /Вход не начат: Нет такой сети со входом/);
+  assert.equal(refused.headers.get("set-cookie"), null);
+});
+
+test("mcp: the key of the confirmation state comes from the site signing key, the password only while that key is not set", async () => {
+  const { stateSecret, stateKey } = await import("../functions/_lib/mcp-server.mjs");
+  assert.equal(stateSecret({ ADMIN_SESSION_KEY: "k", DASHBOARD_PASSWORD: "pw" }), "k");
+  assert.equal(stateSecret({ DASHBOARD_PASSWORD: "pw" }), "pw");
+  assert.equal(stateSecret({}), "");
+  const hex = (k) => Buffer.from(k).toString("hex");
+  const a = hex(await stateKey(stateSecret({ ADMIN_SESSION_KEY: "k", DASHBOARD_PASSWORD: "pw-1" })));
+  const b = hex(await stateKey(stateSecret({ ADMIN_SESSION_KEY: "k", DASHBOARD_PASSWORD: "pw-2" })));
+  assert.equal(a, b, "a new password does not change the key");
+  assert.notEqual(a, hex(await stateKey("k2")));
+  assert.equal(a.length, 64);
 });

@@ -29,7 +29,7 @@ import { planSlots, DEFAULT_SCHEDULE } from "../shared/slots.mjs";
 import { NETWORK, PUBLISH_IDS } from "../shared/networks.mjs";
 import { queueView, publications } from "../functions/_lib/publish.mjs";
 import { connectionsBody } from "../functions/_lib/connections.mjs";
-import { SOCIAL_URL } from "../shared/site.mjs";
+import { loginUrl } from "../shared/connections.mjs";
 
 const NOW = Date.parse("2026-12-03T16:00:30Z"); // четверг, 17:00 по Вене — начало слота
 const AT = "2026-12-03T16:00:00.000Z";
@@ -848,7 +848,7 @@ test("админка: ссылки на посты и ход по сетям —
   const thCell = th.split('<tr id="net-threads">')[1].split("</tr>")[0],
     pinCell = th.split('<tr id="net-pinterest">')[1].split("</tr>")[0];
   assert.ok(
-    thCell.includes(`<a class="btn ghost" href="${SOCIAL_URL}/login/threads">Дать право публикации</a>`),
+    thCell.includes(`<a class="btn ghost" href="${loginUrl("threads")}">Дать право публикации</a>`),
     "у Threads свой вход: кнопка ведёт на него",
   );
   assert.ok(

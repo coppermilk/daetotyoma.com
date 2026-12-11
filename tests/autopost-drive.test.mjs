@@ -23,7 +23,7 @@ import {
 } from "../workers/social/src/autopost.mjs";
 import { queueView } from "../functions/_lib/publish.mjs";
 import { connectionsBody } from "../functions/_lib/connections.mjs";
-import { SOCIAL_URL } from "../shared/site.mjs";
+import { loginUrl } from "../shared/connections.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
 import { withAdmin } from "./setup/admin.mjs";
 
@@ -567,9 +567,9 @@ test("админка: блок «Подхват с Диска» в «Подкл�
   const noConn = view({ folder_id: FOLDER, networks: [], access: false, last: null }, null);
   assert.ok(
     noConn.includes("/login/youtube?drive=1&") === false &&
-      noConn.includes(`href="${SOCIAL_URL}/login/youtube?drive=1"`) &&
-      /^https:\/\//.test(SOCIAL_URL),
-    "без ответа «Подключений» адрес входа берётся из shared/site.mjs",
+      noConn.includes(`href="${loginUrl("youtube")}?drive=1"`) &&
+      /^https:\/\/[^/]+\/admin\/settings\/connections\/login\/youtube$/.test(loginUrl("youtube")),
+    "без ответа «Подключений» адрес входа — единый адрес входа в админке (shared/connections.mjs)",
   );
   assert.ok(
     noConn.includes("Состояние сетей не получено") && noConn.includes('aria-label="Подхват с Диска"'),

@@ -22,6 +22,7 @@ import {
   authServerMetadata,
   CHALLENGE_RE,
   AGENT_KINDS,
+  epochHeaders,
 } from "../../shared/oauth.mjs";
 import { overRate } from "../../shared/rate.mjs";
 
@@ -62,8 +63,12 @@ const unavailable = () =>
 
 /** Зов воркера go под паролем админки (как /api/team/whois у MCP). */
 export const goCaller = (env) => (path, init) => call(env, `${goUrl(env)}${path}`, init);
-const post = (callGo, path, body) =>
-  callGo(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const post = (callGo, path, body, headers = {}) =>
+  callGo(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
 
 // ---------- метаданные ----------
 
@@ -108,7 +113,7 @@ export async function handleOAuthHttp(request, env, deps = {}) {
   }
   if (path === "/oauth/token")
     return request.method === "POST"
-      ? tokenEndpoint(request, url, callGo)
+      ? tokenEndpoint(request, url, callGo, env)
       : json({ error: "method" }, 405, { Allow: "POST" });
   if (path === "/oauth/revoke")
     return request.method === "POST"
@@ -159,7 +164,7 @@ function basicClient(request) {
   }
 }
 
-async function tokenEndpoint(request, url, callGo) {
+async function tokenEndpoint(request, url, callGo, env) {
   const f = await formOf(request);
   const basic = basicClient(request);
   if (basic && f.client_id && f.client_id !== basic.client_id)
@@ -169,16 +174,22 @@ async function tokenEndpoint(request, url, callGo) {
     resource = canonicalResource(f.resource, url.origin);
     if (!resource) return oauthError(400, "invalid_target", "resource — не адрес MCP этого сайта");
   }
-  const r = await post(callGo, "/api/oauth/token", {
-    grant_type: f.grant_type,
-    code: f.code,
-    redirect_uri: f.redirect_uri,
-    code_verifier: f.code_verifier,
-    refresh_token: f.refresh_token,
-    client_id: basic?.client_id || f.client_id,
-    client_secret: basic?.client_secret || f.client_secret,
-    resource,
-  });
+  const r = await post(
+    callGo,
+    "/api/oauth/token",
+    {
+      grant_type: f.grant_type,
+      code: f.code,
+      redirect_uri: f.redirect_uri,
+      code_verifier: f.code_verifier,
+      refresh_token: f.refresh_token,
+      client_id: basic?.client_id || f.client_id,
+      client_secret: basic?.client_secret || f.client_secret,
+      resource,
+    },
+    // the owner epoch: go checks that the password has not changed since the login, without knowing the password
+    await epochHeaders(env?.DASHBOARD_PASSWORD),
+  );
   if (goDown(r)) return unavailable();
   return json(
     r.data,
