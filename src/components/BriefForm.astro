@@ -2,7 +2,8 @@
 import { phrases } from '../i18n';
 import { localeOf, type Locale } from '../../shared/i18n.mjs';
 import { GO_URL } from '../lib/golinks';
-import { email } from '../lib/data';
+import { email, emailIn } from '../lib/data';
+import { linksIn } from '../lib/routes';
 import EmailOff from './EmailOff.astro';
 import Phrase from './Phrase.astro';
 
@@ -36,8 +37,8 @@ const T = phrases('brief', lang);
     <label class="hp" aria-hidden="true">website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
     <button type="submit" class="btn">{T.submit}</button>
     <p class="status" role="status" aria-live="polite"></p>
-    <p class="note"><Phrase text={T.note}><a slot="link" href="/privacy/">{T.noteLink}</a></Phrase></p>
-    {email.filled && <noscript><p class="status">{T.fail} <EmailOff><a href={email.href}>{email.display}</a></EmailOff></p></noscript>}
+    <p class="note"><Phrase text={T.note}><a slot="link" href={linksIn(lang)('/privacy/')}>{T.noteLink}</a></Phrase></p>
+    {email.filled && <noscript><p class="status">{T.fail} <EmailOff><a href={emailIn(lang)}>{email.display}</a></EmailOff></p></noscript>}
   </form>
 </section>
 

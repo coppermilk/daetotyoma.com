@@ -2,7 +2,11 @@
 // a prefix (addresses never change), any other language under /<language>/. A page exists in a language only when the
 // catalog of its phrases does (src/i18n/<language>/<area>.json): no file — no address, no hreflang, no item in the switcher.
 // Everything about languages on a page comes from here: the addresses its route file builds (src/pages/[locale]/<page>.astro),
-// hreflang in <head>, the RU · EN · DE switcher, the start pages named in /media-kit.json.
+// hreflang in <head>, the RU · EN · DE switcher, the links between pages, the start pages named in /media-kit.json.
+//
+// A catalog of a page is its own area plus the areas its template borrows (`needs`): the chrome around every page, the
+// form of the brief on «Контакты». So the first page in a new language brings the chrome with it, and every next one is
+// one file.
 //
 // The module is pure: whether a catalog exists is asked through `has(area, locale)`, so the site answers from its bundle
 // (src/lib/routes.ts) and tests from the folder.
@@ -10,23 +14,46 @@ import { DEFAULT_LOCALE, LOCALES } from "./i18n.mjs";
 
 /** @typedef {import("./i18n.mjs").Locale} Locale */
 /**
- * @typedef {object} Route
- * @property {string} id      the name of the page; its route file asks for its addresses by it
- * @property {string} path    the address in Russian, with both slashes: "/", "/acting/"
- * @property {string} area    the catalog area with the phrases of the page
- * @property {string} [abroad] the area of the page in the other languages, when it is another page there
+ * @typedef {object} Template
+ * @property {string} area               the catalog area with the phrases of the page
+ * @property {readonly string[]} [needs] the areas its template borrows besides its own
  */
+/**
+ * @typedef {object} RouteOnly
+ * @property {string} id         the name of the page; its route file asks for its addresses by it
+ * @property {string} path       the address in Russian, with both slashes: "/", "/acting/"
+ * @property {Template} [abroad] the page in the other languages, when it is another page there
+ */
+/** @typedef {RouteOnly & Template} Route */
 /** @typedef {(area: string, locale: Locale) => boolean} HasCatalog */
 
 /**
+ * What every page of the site's own templates borrows: the chrome (header, footer, tabs, labels of photos and players),
+ * the site's name and description for machines (<title>, Open Graph, JSON-LD) and the labels of the photo lightbox.
+ */
+export const SHELL = Object.freeze(["chrome", "meta", "lightbox"]);
+
+/**
  * Pages whose template takes the language. A page gets here when its template does; then a new language for it is one
- * file — the catalog of its area.
+ * file — the catalog of its area (and, once per language, the areas of SHELL).
  *
  * The start page abroad is not a translation of the Russian one: /en/ and /de/ are the landing for foreign brands, with
- * its own template and its own area (`abroad`).
+ * its own template and its own areas (`abroad`).
  * @type {readonly Route[]}
  */
-export const ROUTES = Object.freeze([{ id: "home", path: "/", area: "home", abroad: "foreign" }]);
+export const ROUTES = Object.freeze([
+  { id: "home", path: "/", area: "home", needs: SHELL, abroad: { area: "foreign", needs: ["kit", "brief", "offer"] } },
+  { id: "acting", path: "/acting/", area: "acting", needs: SHELL },
+  { id: "premieres", path: "/premieres/", area: "premieres", needs: SHELL },
+  { id: "events", path: "/events/", area: "events", needs: SHELL },
+  { id: "about", path: "/about/", area: "about", needs: SHELL },
+  { id: "backstage", path: "/backstage/", area: "backstage", needs: SHELL },
+  { id: "donate", path: "/donate/", area: "donate", needs: SHELL },
+  { id: "contact", path: "/contact/", area: "contact", needs: [...SHELL, "brief"] },
+  { id: "privacy", path: "/privacy/", area: "privacy", needs: SHELL },
+  { id: "terms", path: "/terms/", area: "terms", needs: SHELL },
+  { id: "impressum", path: "/impressum/", area: "impressum", needs: SHELL },
+]);
 
 /** The address of the start page; every language of the site has one. */
 export const START = "/";
@@ -53,15 +80,27 @@ export function splitLocale(pathname) {
   return locale ? { locale, path: path.slice(locale.length + 1) } : { locale: DEFAULT_LOCALE, path };
 }
 
+/**
+ * Every catalog area a page takes its words from in a language: its own first, then the borrowed ones.
+ * @param {Route} route
+ * @param {Locale} locale
+ * @returns {string[]}
+ */
+export function areasOf(route, locale) {
+  const page = (locale !== DEFAULT_LOCALE && route.abroad) || route;
+  return [page.area, ...(page.needs ?? [])];
+}
+
 /** The catalog area of a page in a language. @param {Route} route @param {Locale} locale */
-export const areaOf = (route, locale) => (locale !== DEFAULT_LOCALE && route.abroad) || route.area;
+export const areaOf = (route, locale) => areasOf(route, locale)[0];
 
 /**
- * Languages a page exists in, in the order of the site's languages.
+ * Languages a page exists in, in the order of the site's languages: those that have every area the page takes words from.
  * @param {Route} route
  * @param {HasCatalog} has
  */
-export const localesOf = (route, has) => LOCALES.filter((locale) => has(areaOf(route, locale), locale));
+export const localesOf = (route, has) =>
+  LOCALES.filter((locale) => areasOf(route, locale).every((area) => has(area, locale)));
 
 /**
  * The page that lives at an address, in whatever language the address is.
@@ -132,4 +171,20 @@ export function switcherOf(route, locale, has, routes = ROUTES) {
     href: localePath(route && here.includes(code) ? route.path : START, code),
     current: code === locale,
   }));
+}
+
+/**
+ * Where a link between pages leads from a page in a language: to the same page in that language when it exists there,
+ * to the Russian one otherwise — the reader gets the page, not a dead end. An anchor or a query stays as written.
+ * @param {string} href     the address as the Russian pages write it: "/contact/#brief"
+ * @param {Locale} locale   the language of the page the link stands on
+ * @param {HasCatalog} has
+ * @param {readonly Route[]} [routes]
+ */
+export function hrefIn(href, locale, has, routes = ROUTES) {
+  if (locale === DEFAULT_LOCALE) return href;
+  const cut = href.search(/[?#]/);
+  const path = cut < 0 ? href : href.slice(0, cut);
+  const route = routes.find((r) => r.path === path);
+  return route && localesOf(route, has).includes(locale) ? localePath(path, locale) + href.slice(path.length) : href;
 }

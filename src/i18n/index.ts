@@ -7,7 +7,7 @@
 // A key that ends in `Html` holds an HTML fragment (entities such as &nbsp;, inline tags) and goes into a page with `set:html`;
 // any other phrase is plain text and goes in with `{…}`. The Russian texts are approved (docs/DECISIONS.md): moving one here
 // is a move, not an edit — the built HTML must stay the same byte for byte.
-import { DEFAULT_LOCALE, fill, type Locale } from "../../shared/i18n.mjs";
+import { DEFAULT_LOCALE, fill, localeOf, type Locale } from "../../shared/i18n.mjs";
 import type chrome from "./ru/chrome.json";
 import type home from "./ru/home.json";
 import type collabs from "./ru/collabs.json";
@@ -88,4 +88,5 @@ export function phrases<A extends Area>(area: A, locale: Locale = DEFAULT_LOCALE
   return found as Areas[A];
 }
 
-export { fill };
+// `localeOf` goes along for the components that take this module by a dynamic import (PhotoSlot, Zoom)
+export { fill, localeOf };

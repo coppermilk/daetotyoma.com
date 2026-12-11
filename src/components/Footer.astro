@@ -2,11 +2,16 @@
 import Icon from './Icon.astro';
 import EmailOff from './EmailOff.astro';
 import HandNote from './HandNote.astro';
-import { links, email, HANDLE } from '../lib/data';
+import { links, email, emailIn, HANDLE } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
 import { LINKS_URL, DONATE_URL, DONATE_PATH } from '../lib/nav';
+import { linksIn } from '../lib/routes';
+import { localeOf } from '../../shared/i18n.mjs';
 import { phrases, fill } from '../i18n';
-const t = phrases('chrome').footer;
+// Язык подвала — язык адреса страницы: фразы, письмо и ссылки на страницы сайта.
+const locale = localeOf(Astro.currentLocale);
+const to = linksIn(locale);
+const t = phrases('chrome', locale).footer;
 ---
 <footer class="footer">
   <HandNote size={36} rotate={-2}>{t.thanks}</HandNote>
@@ -15,11 +20,11 @@ const t = phrases('chrome').footer;
     {links.instagram && <a href={track(links.instagram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="Instagram @da_eto_tyoma"><Icon name="instagram" /></a>}
     {links.youtube?.url && <a href={track(links.youtube.url)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="YouTube @da_eto_tyoma"><Icon name="youtube" /></a>}
     <a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label={fill(t.telegram, { name: links.telegram_name })}><Icon name="telegram" /></a>
-    <a href="/contact/" data-page="/contact/" aria-label={t.mail}><Icon name="mail" /></a>
+    <a href={to('/contact/')} data-page="/contact/" aria-label={t.mail}><Icon name="mail" /></a>
   </div>
-  <p class="meta">{HANDLE} · <EmailOff>{email.filled ? <a href={email.href}>{email.display}</a> : email.display}</EmailOff></p>
+  <p class="meta">{HANDLE} · <EmailOff>{email.filled ? <a href={emailIn(locale)}>{email.display}</a> : email.display}</EmailOff></p>
   <a href="#top" class="top">{t.top}</a>
-  <p class="legal"><a href={LINKS_URL}>{t.links}</a>{DONATE_URL && <a href={DONATE_PATH} data-page={DONATE_PATH}>{t.donate}</a>}<a href="/privacy/">{t.privacy}</a><a href="/terms/">{t.terms}</a><a href="/impressum/">Impressum</a></p>
+  <p class="legal"><a href={LINKS_URL}>{t.links}</a>{DONATE_URL && <a href={to(DONATE_PATH)} data-page={DONATE_PATH}>{t.donate}</a>}<a href={to('/privacy/')}>{t.privacy}</a><a href={to('/terms/')}>{t.terms}</a><a href={to('/impressum/')}>Impressum</a></p>
 </footer>
 
 <style>

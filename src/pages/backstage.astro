@@ -1,5 +1,5 @@
 ---
-import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, fill, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import PhotoSlot from '../components/PhotoSlot.astro';
@@ -10,7 +10,7 @@ import { film, BRIEF_HREF } from '../lib/data';
 // под ними крупная подпись между двойными линиями. Мелкая сетка 3×256px «выглядела дёшево» (Тёма, 23.11.2026).
 const SIZES = '(max-width: 700px) 100vw, (max-width: 1248px) 50vw, 584px';
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
-const t = phrases('backstage');
+const t = phrases('backstage', localeOf(Astro.currentLocale));
 // Пустых слотов на странице нет; блоки «Пишу», «Снимаю», «Перевоплощаюсь», «Монтирую» сняты (решения Тёмы 23.11.2026).
 ---
 <BaseLayout

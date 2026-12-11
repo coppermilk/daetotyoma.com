@@ -1,10 +1,10 @@
 import { thumbOf, videoThumbnail } from "../../shared/video-thumb.mjs";
-import { SITE_NAME, HANDLE, BIO, links, film, email, agent, manager } from "./data";
+import { HANDLE, links, film, email, agent, manager, nameIn } from "./data";
 import { phrases, fill } from "../i18n";
+import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
 
-const t = phrases("meta");
-
-/** Структурированные данные (JSON-LD) из data/*.json. Ничего сверх того, что есть на сайте. */
+/** Структурированные данные (JSON-LD) из data/*.json. Ничего сверх того, что есть на сайте.
+ *  Слова узлов (имя сайта, описание, род занятий) — из каталога `meta` на языке, который называет страница. */
 type Node = Record<string, unknown>;
 
 const actorName = film.role.match(/\(([^)]+)\)/)?.[1] ?? "";
@@ -18,27 +18,28 @@ const releaseDate = (() => {
 /** Имена, по которым сайт ищут (брендовые запросы): хендл без «@» и домен без зоны — «da_eto_tyoma», «daetotyoma». */
 const brandNames = (site: URL) => [HANDLE.replace(/^@/, ""), site.hostname.replace(/^www\./, "").split(".")[0]];
 
-export function websiteNode(site: URL): Node {
+export function websiteNode(site: URL, locale: Locale = DEFAULT_LOCALE): Node {
+  const t = phrases("meta", locale);
   return {
     "@type": "WebSite",
     "@id": new URL("#website", site).href,
     url: site.href,
-    name: SITE_NAME,
+    name: t.siteName,
     alternateName: brandNames(site),
-    description: BIO,
-    inLanguage: "ru",
+    description: t.bio,
+    inLanguage: locale,
     publisher: { "@id": new URL("#person", site).href },
   };
 }
 
 /** Главная как страница-профиль создателя (schema.org ProfilePage): главное на ней — Person. */
-export function profilePageNode(site: URL): Node {
+export function profilePageNode(site: URL, locale: Locale = DEFAULT_LOCALE): Node {
   return {
     "@type": "ProfilePage",
     "@id": new URL("#profile", site).href,
     url: site.href,
-    name: SITE_NAME,
-    inLanguage: "ru",
+    name: phrases("meta", locale).siteName,
+    inLanguage: locale,
     isPartOf: { "@id": new URL("#website", site).href },
     mainEntity: { "@id": new URL("#person", site).href },
   };
@@ -57,7 +58,10 @@ export const PROFILES: Record<string, { name: string; url: string } | undefined>
 export function personNode(
   site: URL,
   extra: { profiles?: Record<string, { name: string; url: string }>; followers?: Record<string, number> } = {},
+  locale: Locale = DEFAULT_LOCALE,
 ): Node {
+  const t = phrases("meta", locale);
+  const contacts = contactPoints(locale);
   const profiles: Record<string, { name: string; url: string }> = {};
   for (const [net, p] of Object.entries({ ...PROFILES, ...(extra.profiles ?? {}) })) if (p) profiles[net] = p;
   const counters = Object.entries(extra.followers ?? {})
@@ -72,8 +76,8 @@ export function personNode(
     "@type": "Person",
     "@id": new URL("#person", site).href,
     name: t.person.name,
-    alternateName: [SITE_NAME, ...brandNames(site), ...(actorName ? [actorName] : [])],
-    description: BIO,
+    alternateName: [t.siteName, ...brandNames(site), ...(actorName ? [actorName] : [])],
+    description: t.bio,
     url: site.href,
     image: new URL("og.jpg", site).href,
     jobTitle: t.person.jobTitle,
@@ -83,7 +87,7 @@ export function personNode(
     knowsLanguage: ["ru", "en"],
     knowsAbout: t.person.knowsAbout,
     performerIn: { "@type": "Movie", name: film.title, sameAs: film.letterboxd },
-    ...(contactPoints().length ? { contactPoint: contactPoints() } : {}),
+    ...(contacts.length ? { contactPoint: contacts } : {}),
     sameAs: Object.values(profiles).map((p) => p.url),
     ...(counters.length ? { interactionStatistic: counters } : {}),
   };
@@ -91,7 +95,7 @@ export function personNode(
 
 const real = (addr?: string) => !!addr && !addr.trim().startsWith("[");
 /** Контакты: сотрудничество — почта сайта, кастинги — агент, предложения от компаний — менеджер (data/links.json). */
-function contactPoints(): Node[] {
+function contactPoints(locale: Locale): Node[] {
   const list: Node[] = [];
   if (email.filled)
     list.push({
@@ -104,7 +108,7 @@ function contactPoints(): Node[] {
     list.push({
       "@type": "ContactPoint",
       contactType: "casting",
-      name: agent.name,
+      name: nameIn(agent, locale),
       email: agent.email,
       availableLanguage: ["ru", "en"],
     });
@@ -112,7 +116,7 @@ function contactPoints(): Node[] {
     list.push({
       "@type": "ContactPoint",
       contactType: "public relations",
-      name: manager.name,
+      name: nameIn(manager, locale),
       email: manager.email,
       availableLanguage: ["ru", "en"],
     });
@@ -123,7 +127,9 @@ function contactPoints(): Node[] {
 export function serviceNode(
   site: URL,
   opts: { path: string; name: string; description: string; formats: { title: string; text: string }[] },
+  locale: Locale = DEFAULT_LOCALE,
 ): Node {
+  const t = phrases("meta", locale);
   return {
     "@type": "Service",
     "@id": new URL(`${opts.path}#service`, site).href,
@@ -173,9 +179,10 @@ export interface VideoLd {
 export { thumbOf };
 
 /** VideoObject; null, если у ролика нет стабильной обложки: Search Console («Missing field thumbnailUrl») — лучше без узла, чем узел с ошибкой. */
-export function videoNode(site: URL, v: VideoLd): Node | null {
+export function videoNode(site: URL, v: VideoLd, locale: Locale = DEFAULT_LOCALE): Node | null {
   const thumbnailUrl = videoThumbnail(site, v);
   if (!thumbnailUrl) return null;
+  const t = phrases("meta", locale);
   return {
     "@type": "VideoObject",
     name: v.title,
@@ -184,7 +191,7 @@ export function videoNode(site: URL, v: VideoLd): Node | null {
     url: v.url.replace(/\?utm_[^#]*$/, ""), // у TikTok адрес из API с utm-метками — в разметке чистый
     embedUrl: v.embed.replace(/\?.*$/, ""),
     thumbnailUrl,
-    inLanguage: "ru",
+    inLanguage: "ru", // the language of the sketch itself, whatever the language of the page
     author: { "@id": new URL("#person", site).href },
     actor: { "@id": new URL("#person", site).href },
   };
@@ -205,15 +212,19 @@ export interface Alternate {
   href: string;
 }
 
-export function movieNode(site: URL, posterUrl?: string): Node {
+export function movieNode(site: URL, posterUrl?: string, locale: Locale = DEFAULT_LOCALE): Node {
   return {
     "@type": "Movie",
     name: film.title,
     ...(posterUrl ? { image: new URL(posterUrl, site).href } : {}),
     director: { "@type": "Person", name: film.director },
-    actor: { "@type": "Person", "@id": new URL("#person", site).href, name: actorName || t.movie.actor },
+    actor: {
+      "@type": "Person",
+      "@id": new URL("#person", site).href,
+      name: actorName || phrases("meta", locale).movie.actor,
+    },
     duration: `PT${film.runtime_min}M`,
-    inLanguage: "ru",
+    inLanguage: "ru", // the language of the film
     ...(releaseDate ? { datePublished: releaseDate } : {}),
     countryOfOrigin: { "@type": "Country", name: "Austria" },
     productionCompany: { "@type": "Organization", name: "Filmakademie Wien" },

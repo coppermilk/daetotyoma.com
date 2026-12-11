@@ -1,0 +1,6 @@
+---
+import Page from '../events.astro';
+import { pathsOf } from '../../lib/routes';
+export const getStaticPaths = () => pathsOf('events');
+---
+<Page />

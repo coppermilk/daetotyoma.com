@@ -3,17 +3,25 @@
 // через shared/site.mjs; пусто — getStaticPaths не отдаёт ни одного пути, страница не собирается и пропадает из меню (shared/pages.mjs).
 // Нажатие на кнопку — цель «Поддержать через Revolut» в маячке (workers/go/src/behavior.mjs). Вводный абзац и рукописная строка —
 // необязательные donate.intro и donate.note в data/links.json (пишет Тёма); пусто — блока нет, шаблонов в [скобках] на странице нет (AGENTS.md п.5).
-import { phrases } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Button from '../components/Button.astro';
 import { DONATE_URL } from '../../shared/site.mjs';
 import { DONATE_PATH } from '../../shared/pages.mjs';
+import { untranslated } from '../../shared/localized.mjs';
 import { links } from '../lib/data';
 
-const intro = (links.donate?.intro || '').trim();
-const note = (links.donate?.note || '').trim();
-const t = phrases('donate');
+// Вводный абзац и рукописная строка в data/links.json написаны по-русски: странице на другом языке они нужны на её языке —
+// иначе сборка остановится и назовёт поле (shared/localized.mjs, untranslated), русский текст на такую страницу не попадёт.
+const locale = localeOf(Astro.currentLocale);
+const intro = untranslated((links.donate?.intro || '').trim(), locale, 'data/links.json → donate.intro');
+const note = untranslated((links.donate?.note || '').trim(), locale, 'data/links.json → donate.note');
+const t = phrases('donate', locale);
+
+// The page takes no props: said out loud because the route file of the other languages (src/pages/[locale]/donate.astro) builds
+// this template as a component, and without it the props would be guessed from getStaticPaths below.
+type Props = Record<string, never>;
 
 export function getStaticPaths() {
   return DONATE_URL ? [{ params: { donate: DONATE_PATH.replace(/\//g, '') } }] : [];

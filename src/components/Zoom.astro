@@ -40,7 +40,7 @@ const {
   height,
 } = Astro.props;
 // Dynamic import on purpose, as in PhotoSlot.astro: a static one would move Zoom.css among the stylesheets in <head> (they follow import order).
-const { phrases, fill } = await import('../i18n');
+const { phrases, fill, localeOf } = await import('../i18n');
 // Большая версия для лайтбокса: не шире 1600px, webp (прозрачность круглого аватара сохраняется)
 const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'webp' });
 ---
@@ -52,7 +52,7 @@ const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'w
   data-zoom-group={group}
   data-zoom-round={round ? '' : undefined}
   aria-haspopup="dialog"
-  aria-label={fill(phrases('chrome').photo.zoom, { alt })}
+  aria-label={fill(phrases('chrome', localeOf(Astro.currentLocale)).photo.zoom, { alt })}
   style={buttonStyle}
 >
   <Image src={src} alt={alt} width={width} height={height} widths={widths} sizes={sizes} loading={loading} fetchpriority={fetchpriority} class:list={['zoom-img', imgClass]} style={style} />

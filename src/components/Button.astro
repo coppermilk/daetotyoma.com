@@ -1,11 +1,16 @@
 ---
 /** Кнопка эталона: квадратная, фон --ink, белый текст капсом, стрелка наружу (SVG, не символ: символ ↗ телефоны рисуют эмодзи), при наведении --red. Высота не меньше 48px. */
 import Arrow from './Arrow.astro';
+import { linksIn } from '../lib/routes';
+import { localeOf } from '../../shared/i18n.mjs';
 interface Props { href: string; external?: boolean; arrow?: boolean; class?: string; referrerpolicy?: astroHTML.JSX.AnchorHTMLAttributes['referrerpolicy'] }
 const { href, external = false, arrow = true, class: className, ...rest } = Astro.props;
+// A link to a page of the site leads to that page in the language of this one, where it exists there (shared/routes.mjs);
+// any other address — a letter, an anchor, another site — stays as given.
+const to = linksIn(localeOf(Astro.currentLocale));
 ---
 <a
-  href={href}
+  href={to(href)}
   class:list={['btn', className]}
   target={external ? '_blank' : undefined}
   rel={external ? 'noopener' : undefined}

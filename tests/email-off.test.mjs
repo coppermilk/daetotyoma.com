@@ -15,8 +15,10 @@ const FILES = [
   "src/pages/privacy.astro",
   "src/pages/terms.astro",
   "src/pages/impressum.astro",
+  "src/components/BriefForm.astro",
 ];
-const LINK = /href=\{(email\.href|emailEn|write|mail)\}/g;
+// the letter of a page goes in the language of the page: emailIn(locale) on the Russian templates, emailIn(lang) in the brief form
+const LINK = /href=\{(email\.href|emailIn\((?:locale|lang)\)|emailEn|write|mail)\}/g;
 
 for (const file of FILES) {
   test(`${file}: все ссылки на почту внутри <EmailOff>`, () => {

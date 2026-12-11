@@ -2,10 +2,13 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Phrase from '../components/Phrase.astro';
-import { email, links, HANDLE } from '../lib/data';
-import { phrases, fill } from '../i18n';
+import { email, emailIn, links, HANDLE } from '../lib/data';
+import { linksIn } from '../lib/routes';
+import { phrases, fill, localeOf } from '../i18n';
 // Политика конфиденциальности: нужна для регистрации приложения TikTok (Display API) и просто по закону (владелец в Австрии, GDPR).
-const t = phrases('privacy');
+const locale = localeOf(Astro.currentLocale);
+const to = linksIn(locale);
+const t = phrases('privacy', locale);
 const updated = t.updated.date;
 ---
 <BaseLayout title={t.title} description={t.description}>
@@ -14,7 +17,7 @@ const updated = t.updated.date;
     <p class="updated">{fill(t.updated.text, { date: updated })}</p>
 
     <h2>{t.controller.title}</h2>
-    <p><Phrase text={t.controller.text}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment></Phrase></p>
+    <p><Phrase text={t.controller.text}><Fragment slot="email"><EmailOff><a href={emailIn(locale)}>{email.display}</a></EmailOff></Fragment></Phrase></p>
 
     <h2>{t.site.title}</h2>
     <p>{t.site.text}</p>
@@ -58,12 +61,12 @@ const updated = t.updated.date;
     <p><Phrase text={t.rights.text}><a slot="authority" href="https://www.dsb.gv.at/" target="_blank" rel="noopener">dsb.gv.at</a></Phrase></p>
 
     <h2>{t.changes.title}</h2>
-    <p><Phrase text={t.changes.text}><a slot="terms" href="/terms/">daetotyoma.com/terms</a></Phrase></p>
+    <p><Phrase text={t.changes.text}><a slot="terms" href={to('/terms/')}>{`daetotyoma.com${to('/terms/').replace(/\/$/, '')}`}</a></Phrase></p>
 
     <h2 lang="en">{t.english.title}</h2>
     <div lang="en">
       <p>{t.english.summary}</p>
-      <p><Phrase text={t.english.apps}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment></Phrase></p>
+      <p><Phrase text={t.english.apps}><Fragment slot="email"><EmailOff><a href={emailIn(locale)}>{email.display}</a></EmailOff></Fragment></Phrase></p>
     </div>
   </article>
 </BaseLayout>

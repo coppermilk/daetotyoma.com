@@ -1,0 +1,6 @@
+---
+import Page from '../contact.astro';
+import { pathsOf } from '../../lib/routes';
+export const getStaticPaths = () => pathsOf('contact');
+---
+<Page />
