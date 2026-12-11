@@ -97,7 +97,7 @@ export function publications({ autopost = null, drafts = null, autocomment = nul
     else if (x.status === "published") rows.push({ ...base, status: "published", note: postStates(x), links: postLinks(x) });
     else if (x.status === "publishing") rows.push({ ...base, status: "queued", note: `публикуется: ${postStates(x) || "сети ещё не начаты"}`, links: postLinks(x) });
     else if (x.status === "cancelled") rows.push({ ...base, status: "closed", note: "снято из очереди", at: x.updated_at || x.at });
-    else rows.push({ ...base, status: "queued", note: [x.source === "drive" && "пришёл с Диска сам, слот — по расписанию", x.status === "copying" ? "файл копируется в хранилище" : autopost.publishing === false ? "файл в хранилище; публикация в сети выключена" : ""].filter(Boolean).join("; "), actions: [["cancel", x.id]] });
+    else rows.push({ ...base, status: "queued", note: [x.source === "drive" && "пришёл с Диска сам, слот — по расписанию", x.status === "copying" ? "файл копируется в хранилище" : autopost.publishing === false ? "файл в хранилище; публикация в сети выключена" : "", x.hold].filter(Boolean).join("; "), actions: [["cancel", x.id]] });
   }
   // посты канала о новых роликах: ждущие решения и последние решения (команда post_drafts); показываем текст глазами читателя
   for (const d of [...(drafts?.drafts || []), ...(drafts?.decided || [])]) {

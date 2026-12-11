@@ -277,6 +277,10 @@ async function advance(ctx, network, post, now) {
  * sleep(ms), now(). Возвращает { ok, idle?, published: [...], errors: [...] }. Публикация выключена в настройках — { idle: true }:
  * слияние кода само ничего не публикует, включает Тёма.
  */
+export const HELD_NOTE = "создана до включения публикации, не публикуется";
+/** Готовая запись, созданная раньше момента включения publish: её ролик мог выйти другим путём, в сети она не уходит. */
+export const heldBeforePublish = (x, settings) => x.status === "ready" && !!settings.publish && !!settings.publish_since && !(Date.parse(x.created_at) >= Date.parse(settings.publish_since));
+
 const FETCHES_FILE = new Set(["instagram", "facebook", "threads"]);
 
 export async function publishDue(env, deps) {
@@ -291,7 +295,7 @@ export async function publishDue(env, deps) {
   const runStart = now();
   try {
     const all = await deps.read();
-    const due = all.filter((x) => (x.status === "ready" || x.status === "publishing") && x.key && Date.parse(x.at) <= now()).sort((a, b) => a.at.localeCompare(b.at));
+    const due = all.filter((x) => (x.status === "ready" || x.status === "publishing") && x.key && Date.parse(x.at) <= now() && !heldBeforePublish(x, settings)).sort((a, b) => a.at.localeCompare(b.at));
     for (const queued of due) {
       let item = await deps.patch(queued.id, { status: "publishing", ...(await measure(env, queued)) });
       if (!item) continue;
