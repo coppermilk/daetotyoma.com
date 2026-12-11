@@ -37,7 +37,11 @@ export function redirectAllowed(uri) {
   const s = String(uri || "");
   if (!s || s.length > 512 || s.includes("#")) return false;
   let u;
-  try { u = new URL(s); } catch { return false; }
+  try {
+    u = new URL(s);
+  } catch {
+    return false;
+  }
   if (u.username || u.password) return false;
   if (u.protocol === "https:") return REDIRECT_URIS.includes(s);
   if (u.protocol === "http:") return LOOPBACK.has(u.hostname);
@@ -48,7 +52,9 @@ export function redirectHost(uri) {
   try {
     const u = new URL(String(uri));
     return u.protocol === "https:" || u.protocol === "http:" ? u.host : `${u.protocol}//${u.host}`;
-  } catch { return ""; }
+  } catch {
+    return "";
+  }
 }
 
 /** Адреса сервера по origin запроса: issuer, MCP (resource), метаданные. */
@@ -73,7 +79,11 @@ export function canonicalResource(given, origin) {
   const mine = endpoints(origin).resource;
   if (given == null || given === "") return mine;
   let u;
-  try { u = new URL(String(given)); } catch { return null; }
+  try {
+    u = new URL(String(given));
+  } catch {
+    return null;
+  }
   if (u.search || u.hash) return null;
   const path = u.pathname.replace(/\/+$/, "");
   const at = `${u.protocol}//${u.host}`.toLowerCase();
@@ -118,7 +128,11 @@ export function authServerMetadata(origin) {
 
 // ---------- PKCE и случайные значения ----------
 
-export const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const b64url = (bytes) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 /** Случайное значение с префиксом: dto_ — access, dtr_ — refresh, dtc_ — код, dtcl_ — клиент, dts_ — секрет клиента. */
 export const randomToken = (prefix, bytes = 32) => `${prefix}${b64url(crypto.getRandomValues(new Uint8Array(bytes)))}`;
 /** PKCE (RFC 7636): verifier — 43–128 знаков [A-Za-z0-9-._~]; challenge — base64url от SHA-256. */

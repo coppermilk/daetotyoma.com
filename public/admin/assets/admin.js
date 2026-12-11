@@ -209,4 +209,15 @@
   window.addEventListener("beforeunload", (e) => {
     if (guarded.some((g) => !g.f.dataset.sent && changed(g).length)) { e.preventDefault(); e.returnValue = ""; }
   });
+  // пришли по якорю на свёрнутый блок (или внутрь него) — блок раскрывается: на объединённые страницы ведут адреса прежних
+  // страниц («/admin/team/limit/» → «Расход»#limit), и цель не должна оказаться под спойлером
+  const openTarget = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const el = id ? document.getElementById(id) : null;
+    if (!el) return;
+    for (let d = el.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+    el.scrollIntoView({ block: "start" });
+  };
+  window.addEventListener("hashchange", openTarget);
+  openTarget();
 })();

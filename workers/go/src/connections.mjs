@@ -6,13 +6,23 @@ import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { connectionsModel, alertTask } from "../../../shared/connections.mjs";
 import { insertSystemNote } from "./board.mjs";
 
-export const CONN_ALERT = { voter: "system:board", author: "Доска", tags: "подключения", estimate: "5 мин", page: `${SITE_URL}/admin/feeds/connections/` };
+export const CONN_ALERT = {
+  voter: "system:board",
+  author: "Доска",
+  tags: "подключения",
+  estimate: "5 мин",
+  page: `${SITE_URL}/admin/feeds/connections/`,
+};
 
 /** Обход: статусы → задачи (INSERT OR IGNORE по ref). Возвращает id созданных задач. Никогда не бросает. */
 export async function checkConnections(env, o = {}) {
   try {
-    const fetchFn = o.fetchFn || fetch, now = o.now ?? Date.now();
-    const get = (path) => fetchFn(`${SOCIAL_URL}${path}`, { signal: AbortSignal.timeout(15_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const fetchFn = o.fetchFn || fetch,
+      now = o.now ?? Date.now();
+    const get = (path) =>
+      fetchFn(`${SOCIAL_URL}${path}`, { signal: AbortSignal.timeout(15_000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
     const [statuses, log] = await Promise.all([get("/status"), get("/log.json?days=90&limit=300")]);
     if (!statuses) {
       console.error("go: подключения: /status воркера social не ответил");
@@ -23,8 +33,20 @@ export async function checkConnections(env, o = {}) {
       if (!row.alert) continue;
       const { text, expect } = alertTask(row, `${SOCIAL_URL}/login/${row.id}`, CONN_ALERT.page);
       const at = new Date(now).toISOString();
-      const id = await insertSystemNote(env, { kind: "task", status: "open", author: CONN_ALERT.author, text, tags: `${CONN_ALERT.tags},${row.id}`,
-        voter: CONN_ALERT.voter, ref: row.alert.ref, at, assignee: "admin", level: row.alert.level, expect, estimate: CONN_ALERT.estimate });
+      const id = await insertSystemNote(env, {
+        kind: "task",
+        status: "open",
+        author: CONN_ALERT.author,
+        text,
+        tags: `${CONN_ALERT.tags},${row.id}`,
+        voter: CONN_ALERT.voter,
+        ref: row.alert.ref,
+        at,
+        assignee: "admin",
+        level: row.alert.level,
+        expect,
+        estimate: CONN_ALERT.estimate,
+      });
       if (id) created.push(id);
     }
     return created;

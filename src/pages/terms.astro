@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import EmailOff from '../components/EmailOff.astro';
 import { email } from '../lib/data';
 const updated = '25 ноября 2026';
 ---
@@ -21,10 +22,10 @@ const updated = '25 ноября 2026';
     <p>Сайт предоставляется «как есть». Мы стараемся, чтобы всё работало и было точным, но не отвечаем за перебои хостинга, изменения в работе сторонних плееров и за решения, принятые на основе информации с сайта.</p>
 
     <h2>Контакты и изменения</h2>
-    <p>Вопросы по условиям: <a href={email.href}>{email.display}</a>. Обновлённая версия условий всегда на этой странице. Как мы обращаемся с данными, описано в <a href="/privacy/">политике конфиденциальности</a>.</p>
+    <p>Вопросы по условиям: <EmailOff><a href={email.href}>{email.display}</a></EmailOff>. Обновлённая версия условий всегда на этой странице. Как мы обращаемся с данными, описано в <a href="/privacy/">политике конфиденциальности</a>.</p>
 
     <h2 lang="en">Summary in English</h2>
-    <p lang="en">daetotyoma.com is the personal website of the creator Tyoma (Artem Herych). All texts, photos and design belong to him; videos are embedded via official TikTok, YouTube and Instagram players and remain subject to those platforms’ terms. The site is provided “as is”, free of charge, without registration. Questions: <a href={email.href}>{email.display}</a>.</p>
+    <p lang="en">daetotyoma.com is the personal website of the creator Tyoma (Artem Herych). All texts, photos and design belong to him; videos are embedded via official TikTok, YouTube and Instagram players and remain subject to those platforms’ terms. The site is provided “as is”, free of charge, without registration. Questions: <EmailOff><a href={email.href}>{email.display}</a></EmailOff>.</p>
   </article>
 </BaseLayout>
 

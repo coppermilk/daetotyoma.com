@@ -1,0 +1,18 @@
+# Mechanical formatting commits (Prettier, no behaviour change). GitHub blame skips them automatically;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Format: shared/ (Prettier, no behaviour change)
+5bcdc89db853259826f747be61091030eda8e0cd
+# Format: scripts/ (Prettier, no behaviour change)
+f28883cee0dc9dc51cbaf532080036f426d725b0
+# Format: functions/ (Prettier, no behaviour change)
+8dbc5b7c18b956e2c0354fd50f0446f8484d0180
+# Format: workers/ (Prettier, no behaviour change)
+1fdc6739b22588fce97ca5274edba81d41c975d3
+# Format: public client scripts (Prettier, no behaviour change)
+b10fceebe7f71193aca4c0ecf1f8d54047164ccc
+# Format: src/ (Prettier, no behaviour change)
+276e1622b945630c8c2e5be83587caebe99c46a4
+# Format: tests/ (Prettier, no behaviour change)
+9ae0914ca66d127fe29687f1f582160e5394e21e
+# Format: second pass for two functions modules (Prettier, no behaviour change)
+522db8d6b0024583753ccb63836981f306946555

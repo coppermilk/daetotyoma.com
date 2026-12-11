@@ -30,14 +30,16 @@ export function postPlacement({ app, campaign }, inPost) {
 }
 
 /** Стоит ли ссылка с этим именем в посте канала. */
-export const inPost = async (env, slug) => Boolean(await env.DB.prepare("SELECT 1 FROM post_links WHERE slug = ?").bind(slug).first());
+export const inPost = async (env, slug) =>
+  Boolean(await env.DB.prepare("SELECT 1 FROM post_links WHERE slug = ?").bind(slug).first());
 
 /** Короткие адреса постов фида: Map(адрес → номер самого свежего поста, где он стоит). Чистая функция. */
 export function postHrefs(feed) {
   const out = new Map();
   for (const p of feed?.posts || []) {
     if (!Number.isInteger(p?.id)) continue;
-    for (const l of p.links || []) if (l?.short && typeof l.href === "string" && (out.get(l.href) ?? 0) < p.id) out.set(l.href, p.id);
+    for (const l of p.links || [])
+      if (l?.short && typeof l.href === "string" && (out.get(l.href) ?? 0) < p.id) out.set(l.href, p.id);
   }
   return out;
 }
@@ -48,14 +50,18 @@ export function postHrefs(feed) {
  * в базе ничего не меняется. Не бросает на сбое фида: сверка пишет «посты не сверены», а не падает.
  */
 export async function syncPostLinks(env, resolve, o = {}) {
-  const fetchFn = o.fetchFn || fetch, at = new Date(o.now ?? Date.now()).toISOString();
+  const fetchFn = o.fetchFn || fetch,
+    at = new Date(o.now ?? Date.now()).toISOString();
   let feed = null;
   try {
     const res = await fetchFn(`${SOCIAL_URL}/telegram/feed.json`, { signal: AbortSignal.timeout(15_000) });
     if (res.ok) feed = await res.json();
-  } catch { feed = null; }
+  } catch {
+    feed = null;
+  }
   if (!Array.isArray(feed?.posts)) return { feed: false, feed_at: null, posts: 0, post_links: 0, missing: [] };
-  const found = new Map(), missing = [];
+  const found = new Map(),
+    missing = [];
   // Адреса разбираются пачками: по одному — 2–3 запроса к базе на адрес подряд, на сотне адресов POST /api/sync не укладывался
   // в 25 секунд ожидания сайта (02.12.2026, сразу после выпуска). Порядок итога — как в фиде.
   const hrefs = [...postHrefs(feed)];
@@ -69,9 +75,19 @@ export async function syncPostLinks(env, resolve, o = {}) {
       else if ((found.get(slug) ?? 0) < post) found.set(slug, post);
     });
   }
-  const stmts = [...found].map(([slug, post]) => env.DB.prepare("INSERT INTO post_links (slug, post, seen_at) VALUES (?1, ?2, ?3) ON CONFLICT (slug) DO UPDATE SET post = ?2, seen_at = ?3").bind(slug, post, at));
+  const stmts = [...found].map(([slug, post]) =>
+    env.DB.prepare(
+      "INSERT INTO post_links (slug, post, seen_at) VALUES (?1, ?2, ?3) ON CONFLICT (slug) DO UPDATE SET post = ?2, seen_at = ?3",
+    ).bind(slug, post, at),
+  );
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
-  return { feed: true, feed_at: feed.fetched_at ?? null, posts: feed.posts.length, post_links: found.size + missing.length, missing };
+  return {
+    feed: true,
+    feed_at: feed.fetched_at ?? null,
+    posts: feed.posts.length,
+    post_links: found.size + missing.length,
+    missing,
+  };
 }
 
 /** Итог сверки одной строкой — её читают люди и роли в MCP (команды links и sync_links). Только числа обхода. */
@@ -83,7 +99,11 @@ export function checkLine(c) {
 }
 
 export async function saveCheck(env, check) {
-  await env.DB.prepare("INSERT INTO link_check (id, at, result) VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET at = ?1, result = ?2").bind(check.at, JSON.stringify(check)).run();
+  await env.DB.prepare(
+    "INSERT INTO link_check (id, at, result) VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET at = ?1, result = ?2",
+  )
+    .bind(check.at, JSON.stringify(check))
+    .run();
 }
 
 /** Последняя сверка или null — её ещё не было. */

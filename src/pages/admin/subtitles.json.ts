@@ -1,6 +1,14 @@
-import type { APIRoute } from 'astro';
-import { sketchRows } from '../../lib/admin';
-import { cuesOf, cuesOfFile, subtitleEntries, subtitleUrls, tracksOf, transcriptText, youtubeCaptionsStatus } from '../../lib/subtitles';
+import type { APIRoute } from "astro";
+import { sketchRows } from "../../lib/admin";
+import {
+  cuesOf,
+  cuesOfFile,
+  subtitleEntries,
+  subtitleUrls,
+  tracksOf,
+  transcriptText,
+  youtubeCaptionsStatus,
+} from "../../lib/subtitles";
 
 /**
  * Текст всех публичных роликов для аналитики (команды subtitles и video, ноутбуки): одна запись на ролик — что за ролик, к какому
@@ -34,20 +42,34 @@ export const GET: APIRoute = async () => {
       tracks: tracksOf(e).map(({ file, ...t }) => {
         if (t.primary) return t;
         const alt = cuesOfFile(file);
-        return { ...t, cues_list: alt.map((c) => ({ start: c.start, end: c.end, text: c.text })), text: transcriptText(alt) };
+        return {
+          ...t,
+          cues_list: alt.map((c) => ({ start: c.start, end: c.end, text: c.text })),
+          text: transcriptText(alt),
+        };
       }),
     };
   });
   const body = {
     generated_at: new Date().toISOString(),
-    language: 'ru',
+    language: "ru",
     youtube_captions: youtubeCaptionsStatus, // последний сбор субтитров YouTube воркером: когда и что ответил (нет права — повторный вход)
-    by_source: entries.reduce<Record<string, number>>((m, e) => { const k = e.source ?? 'none'; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
-    tracks_by_source: entries.flatMap((e) => e.tracks).reduce<Record<string, number>>((m, t) => { const k = t.source ?? 'none'; m[k] = (m[k] ?? 0) + 1; return m; }, {}), // все дорожки, не только основные
+    by_source: entries.reduce<Record<string, number>>((m, e) => {
+      const k = e.source ?? "none";
+      m[k] = (m[k] ?? 0) + 1;
+      return m;
+    }, {}),
+    tracks_by_source: entries
+      .flatMap((e) => e.tracks)
+      .reduce<Record<string, number>>((m, t) => {
+        const k = t.source ?? "none";
+        m[k] = (m[k] ?? 0) + 1;
+        return m;
+      }, {}), // все дорожки, не только основные
     count: entries.length,
     with_text: entries.filter((e) => e.cues.length).length,
     words: entries.reduce((n, e) => n + e.words, 0),
     entries,
   };
-  return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json; charset=utf-8" } });
 };

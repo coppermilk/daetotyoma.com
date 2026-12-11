@@ -13,10 +13,14 @@ const read = (f) => readFileSync(resolve(root, f), "utf8");
 // Убираем только импорты своих файлов (./, ../): их текст вклеивается в сборку. Импорты встроенных модулей Node (node:fs) остаются —
 // без них хук падал на readFileSync, ошибку глотал catch, и от рутин не приходило ни одного отчёта о токенах (№476).
 const dropImports = (src) => src.replace(/^import .* from ["']\.{1,2}\/[^"']*["'];\n/gm, "");
-const must = (src, from, to) => { if (!src.includes(from)) throw new Error(`routine-assets: в исходнике нет «${from}»`); return src.replace(from, to); };
+const must = (src, from, to) => {
+  if (!src.includes(from)) throw new Error(`routine-assets: в исходнике нет «${from}»`);
+  return src.replace(from, to);
+};
 
 /** Хук токенов одним файлом: адрес сайта, shared/tokens.mjs и сам хук без импортов. */
-export const hookBundle = () => `#!/usr/bin/env node\nconst SITE_URL = ${JSON.stringify(SITE_URL)};\n${dropImports(read("shared/tokens.mjs"))}\n${dropImports(read("scripts/usage-hook.mjs")).replace(/^#!.*\n/, "")}`;
+export const hookBundle = () =>
+  `#!/usr/bin/env node\nconst SITE_URL = ${JSON.stringify(SITE_URL)};\n${dropImports(read("shared/tokens.mjs"))}\n${dropImports(read("scripts/usage-hook.mjs")).replace(/^#!.*\n/, "")}`;
 
 /** Сборка routine-setup.mjs для сайта. */
 export function routineSetupBundle() {
@@ -28,7 +32,8 @@ export function routineSetupBundle() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf("--out");
-  const out = at >= 0 && process.argv[at + 1] ? resolve(process.argv[at + 1]) : resolve(root, "public/routine-setup.mjs");
+  const out =
+    at >= 0 && process.argv[at + 1] ? resolve(process.argv[at + 1]) : resolve(root, "public/routine-setup.mjs");
   writeFileSync(out, routineSetupBundle());
   console.log(`routine-assets: ${out}`);
 }

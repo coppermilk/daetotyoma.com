@@ -23,10 +23,10 @@
   своём `Response` сами.
 - Переменные и секреты (Settings → Variables and Secrets, Production): `DASHBOARD_PASSWORD` (Secret, обязателен: пароль админки, им же
   функции ходят в воркеры, а сборка читает прошлый фид постов и переходы; одно значение с обоими воркерами), `VERSIONS_KEY` (Secret;
-  обязателен, если NAS и Windows шлют отчёты в «Версии» — без него они получают 401, а страница «Версии» пишет об этом красным; на доску
+  обязателен, если NAS и Windows шлют отчёты в «Состояние» — без него они получают 401, а страница «Состояние» пишет об этом красным; на доску
   команды не действует), необязательный `GITHUB_TOKEN` (Secret: запасной путь чтения для строки «в main на GitHub»; основной — токен воркера go). По желанию
-  binding KV `ADMIN_KV` → `daetotyoma-social` (общий счётчик неверных паролей и список скрытых страниц сайта — без неё переключатель
-  «Версии» → «Страницы сайта» пишет, что скрывать некуда). Больше ничего: адреса сайта и воркеров здесь не задаются,
+  binding KV `ADMIN_KV` → `daetotyoma-social` (общий счётчик неверных паролей, список скрытых страниц сайта и контент-план Тёмы, ключ `content:plan` — без неё переключатель
+  «Настройки» → «Страницы сайта» пишет, что скрывать некуда, а «Контент-план» — что плану негде жить). Больше ничего: адреса сайта и воркеров здесь не задаются,
   они выводятся из `data/links.json`. Полный список секретов и настроек всех трёх частей — `docs/SECRETS.md`.
 - Функции Pages и статика: `functions/_middleware.js` (скрытые страницы, «Страницы сайта» в админке; карта сайта — один файл `/sitemap.xml`,
   старые `/sitemap-index.xml` и `/sitemap-N.xml` — 301 на него; 404 на адресах `.xml` — с типом `text/html`, а не `application/xml` из `public/_headers`) стоит в корне, поэтому функции
@@ -77,6 +77,27 @@
 записи воркеров (создают деплои); `*` → A `192.0.2.1`; почта — MX `route1/2/3.mx.cloudflare.net`, TXT SPF, DKIM/DMARC (Email Routing:
 `hello@`, `casting@`, `pr@` → личная почта Тёмы). Другие записи (хостинги, тестовые имена) — мусор.
 
+## CI: ворота качества
+
+`.github/workflows/ci.yml` идёт на каждом PR и на `main`. Четыре задания и итоговое `ci` — его требует защита ветки `main`
+(Settings → Branches → `main` → Require status checks → `ci`); без зелёного `ci` PR не сливается. Секретов заданиям не нужно.
+
+| Задание | Что проверяет |
+| --- | --- |
+| `test` | `npm test` |
+| `types` | `npm run check` (`astro check`) и `npm run format:check` (код отформатирован Prettier) |
+| `build` | `npm run build` с `BUILD_OFFLINE=1`: сборка без сети на снимке `data/truth.json`, затем `truth-check` и `charset-check`; после сборки `git diff --exit-code` — сборка не меняет отслеживаемые файлы |
+| `bundle` | оба воркера (`wrangler deploy --dry-run`) и функции Pages (`wrangler pages functions build`) собираются; версия wrangler закреплена в workflow, ничего не деплоится |
+
+Зелёные галочки сборок Cloudflare у PR — это не тесты: они говорят только, что предпросмотр собрался. Локально то же самое:
+`npm test && npm run check && npm run format:check && BUILD_OFFLINE=1 npm run build`.
+
+**Формат кода** — Prettier одной настройкой (`.prettierrc.json`, версия закреплена в `package.json`): перед коммитом `npm run format`.
+Форматируется только код (`.js`, `.mjs`, `.ts`); `.astro`, стили, markdown и данные — нет (тексты страниц не должны меняться ни на
+байт). Генерируемые файлы и фикстуры — в `.prettierignore`. Коммиты первого переформатирования записаны в `.git-blame-ignore-revs`:
+GitHub пропускает их в blame сам, локально — `git config blame.ignoreRevsFile .git-blame-ignore-revs`. Снимки в `data/` обновляет `npm run snapshot` (сборка с живыми лентами
+и `SNAPSHOT_WRITE=1`); обычная сборка их не трогает.
+
 ## Обновления зависимостей
 
 Dependabot (`.github/dependabot.yml`): по понедельникам в 06:00 по Вене — PR с обновлениями npm в корне, `workers/go` и `workers/social`.
@@ -100,13 +121,13 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 | `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
 | `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
 | `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
-| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на «Команду» (`/admin/dashboard/`) |
-| `https://daetotyoma.com/admin/overview/` | подписчики и приросты; в «Фидах» у TikTok, YouTube, Instagram «ок» |
+| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на первый экран, «Контент-план» (`/admin/content/plan/`) |
+| `https://daetotyoma.com/admin/analytics/growth/` | подписчики и приросты по сетям |
 | `https://daetotyoma.com/dashboard` | 404: публичной доски нет |
-| `https://daetotyoma.com/admin/dashboard/` | «Команда»: без пароля 401, с паролем — доска-канбан, «Штат» (граф ролей), архив |
-| `https://daetotyoma.com/admin/feeds/` | все фиды с адресами: сети «ок», в «Что отдаём» у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
+| `https://daetotyoma.com/admin/team/board/` | «Команда» → «Доска»: без пароля 401, с паролем — доска-канбан; «Штат» (граф ролей) — `/admin/team/staff/` |
+| `https://daetotyoma.com/admin/settings/connections/` | «Подключения»: у TikTok, YouTube, Instagram «ок»; цепочки «откуда берётся» — `/admin/settings/connections/sources/`: у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
 | `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
-| `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Версии» в админке сверяют их с отчётами NAS и Windows |
+| `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Состояние» в админке сверяет их с отчётами NAS и Windows |
 | `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
 | `npm run charset:live` (из корня репозитория) | «ок»: карта сайта, все её страницы, текстовые файлы `public/` и эндпоинты `src/pages/*.<ext>.ts` — тип с `charset=utf-8`, тело в UTF-8. Выход 1 — список адресов; запускавший пишет `version_report` (сайт, `event=error`, первая строка списка) |
 | `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), без русского меню и подвала сайта (сверху «← daetotyoma.com», подвал по-английски), под числами — сети со ссылками на профили; Ctrl+P — один лист A4 |
@@ -117,7 +138,10 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 
 1. Google Search Console → добавить свойство. Доменное (`daetotyoma.com`) подтверждается TXT-записью в DNS Cloudflare; свойство
    с префиксом (`https://daetotyoma.com/`) — метатегом: код из «HTML-тег» → `data/links.json` → `verification.google`, пересборка
-   (`BaseLayout` поставит `<meta name="google-site-verification">`). Яндекс.Вебмастер — так же через `verification.yandex`.
+   (`BaseLayout` поставит `<meta name="google-site-verification">`). Яндекс.Вебмастер — так же через `verification.yandex`. Bing Webmaster Tools — `verification.bing` (метатег `msvalidate.01`; можно импортировать свойство из Search Console).
+   `robots.txt` явно разрешает ИИ-ботов (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended и др.); в Cloudflare
+   («Security» → «Bots» → «AI Crawl Control») блокировка ИИ-ботов должна быть выключена, иначе правило из файла перекрывается.
+   Языковые версии `/en/` и `/de/` связаны hreflang в `<head>` и в `sitemap.xml`. Публичный `POST /api/brief` живёт в воркере go — после изменений его надо передеплоить.
 2. В Search Console отправить карту сайта `https://daetotyoma.com/sitemap.xml` и запросить индексирование главной
    («Проверка URL» → «Запросить индексирование»).
 3. Ссылка на `daetotyoma.com` в био TikTok, Instagram, YouTube, в описании канала Telegram и в профиле Letterboxd — главный

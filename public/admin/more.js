@@ -1,0 +1,114 @@
+// Порции и ленивые блоки статических страниц админки (план упрощения, шаг 3: «длинные страницы порциями по 50»).
+// Страница отдаёт первую порцию строк, остальное лежит частями рядом (…/part/<имя>-N/) и приходит по кнопке:
+//   <tbody id="x" data-more="/admin/…/part/rows-" data-parts="4" data-total="188"> … </tbody>
+//   <button data-more-btn="x" hidden>Показать ещё 50</button> <span data-more-left="x"></span>
+// Блок, который не нужен на первом экране, приходит целиком, когда до него дошли:
+//   <div data-src="/admin/…/part/charts/">…</div>            — при приближении к экрану
+//   <details data-src="…"><div data-src-into>…</div></details> — при раскрытии
+// Скрипту страницы (фильтры «Видео») — window.adminMore: next(tbody) и all(tbody) возвращают Promise.
+(() => {
+  const html = async (url) => {
+    const r = await fetch(url, { credentials: "same-origin", headers: { accept: "text/html" } });
+    if (!r.ok) throw new Error(`ответ ${r.status}`);
+    return r.text();
+  };
+  const loaded = new WeakMap(); // tbody → сколько частей уже на странице
+  const busy = new WeakMap(); // tbody → Promise текущей догрузки: два нажатия подряд не тянут одну часть дважды
+  const partsOf = (tb) => Number(tb.dataset.parts) || 1;
+  const done = (tb) => (loaded.get(tb) || 1) >= partsOf(tb);
+  const left = (tb) => Math.max(0, (Number(tb.dataset.total) || 0) - tb.rows.length);
+
+  function next(tb) {
+    if (done(tb)) return Promise.resolve(false);
+    if (busy.has(tb)) return busy.get(tb);
+    const k = (loaded.get(tb) || 1) + 1;
+    const p = html(`${tb.dataset.more}${k}/`)
+      .then((text) => {
+        tb.insertAdjacentHTML("beforeend", text);
+        loaded.set(tb, k);
+        tb.dispatchEvent(new CustomEvent("more:rows", { bubbles: true, detail: { part: k, done: done(tb) } }));
+        return true;
+      })
+      .finally(() => busy.delete(tb));
+    busy.set(tb, p);
+    return p;
+  }
+  async function all(tb) {
+    while (!done(tb)) await next(tb);
+  }
+
+  function wire(root) {
+    for (const btn of root.querySelectorAll("[data-more-btn]")) {
+      const tb = document.getElementById(btn.dataset.moreBtn);
+      if (!tb || btn.dataset.wired) continue;
+      btn.dataset.wired = "1";
+      const note = document.querySelector(`[data-more-left="${btn.dataset.moreBtn}"]`);
+      const paint = () => {
+        btn.hidden = done(tb);
+        if (note) note.textContent = done(tb) ? "" : `осталось ${left(tb)}`;
+      };
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await next(tb);
+        } catch (e) {
+          if (note) note.textContent = `не загрузилось (${e.message}) — нажмите ещё раз`;
+          btn.disabled = false;
+          return;
+        }
+        btn.disabled = false;
+        paint();
+      });
+      paint();
+    }
+    for (const el of root.querySelectorAll("[data-src]")) {
+      if (el.dataset.wired) continue;
+      el.dataset.wired = "1";
+      const into = el.querySelector("[data-src-into]") || el;
+      let started = false;
+      const load = async () => {
+        if (started) return;
+        started = true;
+        try {
+          into.innerHTML = await html(el.dataset.src);
+          wire(into);
+          el.dispatchEvent(new CustomEvent("more:block", { bubbles: true }));
+        } catch (e) {
+          started = false;
+          into.innerHTML = "";
+          const p = document.createElement("p");
+          p.className = "muted";
+          p.textContent = `Не загрузилось (${e.message}). `;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "light";
+          b.textContent = "Повторить";
+          b.addEventListener("click", load);
+          p.append(b);
+          into.append(p);
+        }
+      };
+      if (el.tagName === "DETAILS") {
+        el.addEventListener("toggle", () => {
+          if (el.open) load();
+        });
+        if (el.open) load();
+      } else if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (list) => {
+            if (list.some((x) => x.isIntersecting)) {
+              io.disconnect();
+              load();
+            }
+          },
+          { rootMargin: "400px" },
+        );
+        io.observe(el);
+      } else load();
+    }
+  }
+  window.adminMore = { next, all, done, left };
+  const start = () => wire(document);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

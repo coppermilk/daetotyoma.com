@@ -7,13 +7,40 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Где лежит код сайта, функций и воркеров; tests — только чтобы отметить «вызывается лишь в тестах». */
-export const CODE_DIRS = ["src", "functions", "shared", "scripts", "public", "workers/go/src", "workers/social/src", "tests"];
+export const CODE_DIRS = [
+  "src",
+  "functions",
+  "shared",
+  "scripts",
+  "public",
+  "workers/go/src",
+  "workers/social/src",
+  "tests",
+];
 /** Файлы конфигурации, которые называют экспорты по имени (классы Workflows и Durable Objects в wrangler.toml, конфиг Astro). */
 export const CONFIG_FILES = ["astro.config.mjs", "workers/go/wrangler.toml", "workers/social/wrangler.toml"];
 const EXT = /\.(?:mjs|js|ts|astro)$/;
 /** Имена, которые зовёт не наш код, а Astro, Pages Functions или Workers. */
-const FRAMEWORK = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "OPTIONS", "prerender", "getStaticPaths", "partial",
-  "onRequest", "onRequestGet", "onRequestPost", "onRequestPut", "onRequestPatch", "onRequestDelete", "onRequestOptions", "onRequestHead"]);
+const FRAMEWORK = new Set([
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "ALL",
+  "OPTIONS",
+  "prerender",
+  "getStaticPaths",
+  "partial",
+  "onRequest",
+  "onRequestGet",
+  "onRequestPost",
+  "onRequestPut",
+  "onRequestPatch",
+  "onRequestDelete",
+  "onRequestOptions",
+  "onRequestHead",
+]);
 const EXPORT_RE = /^export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm;
 const WORD_RE = /[A-Za-z_$][\w$]*/g;
 const isTest = (file) => file.startsWith("tests/");
@@ -54,8 +81,9 @@ export function codeFiles(root) {
     if (!fs.existsSync(path.join(root, dir))) return;
     for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const rel = `${dir}/${e.name}`;
-      if (e.isDirectory()) { if (e.name !== "node_modules" && !e.name.startsWith(".")) walk(rel); }
-      else if (EXT.test(e.name)) out.push(rel);
+      if (e.isDirectory()) {
+        if (e.name !== "node_modules" && !e.name.startsWith(".")) walk(rel);
+      } else if (EXT.test(e.name)) out.push(rel);
     }
   };
   CODE_DIRS.forEach(walk);
@@ -66,13 +94,16 @@ export function codeFiles(root) {
 /** Итог для сборки: сколько файлов и экспортов просмотрено и кандидаты. */
 export function deadcodeReport(root) {
   const files = codeFiles(root);
-  const exports = files.filter((f) => !isTest(f.file) && EXT.test(f.file)).reduce((n, f) => n + [...f.text.matchAll(EXPORT_RE)].length, 0);
+  const exports = files
+    .filter((f) => !isTest(f.file) && EXT.test(f.file))
+    .reduce((n, f) => n + [...f.text.matchAll(EXPORT_RE)].length, 0);
   return { files: files.length, exports, candidates: deadExports(files) };
 }
 
 // node scripts/deadcode.mjs — тот же список в терминал
 if (import.meta.url === `file://${process.argv[1]}`) {
   const r = deadcodeReport(process.cwd());
-  for (const c of r.candidates) console.log(`${c.file}:${c.line}\t${c.name}${c.tests ? `\t(только в тестах: ${c.tests})` : ""}`);
+  for (const c of r.candidates)
+    console.log(`${c.file}:${c.line}\t${c.name}${c.tests ? `\t(только в тестах: ${c.tests})` : ""}`);
   console.log(`файлов ${r.files}, экспортов ${r.exports}, кандидатов ${r.candidates.length}`);
 }

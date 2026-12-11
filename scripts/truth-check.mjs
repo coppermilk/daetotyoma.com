@@ -1,35 +1,77 @@
 // Одна проверка единого источника истины (решение Тёмы 20.11.2026): после каждой сборки (postbuild — и на Cloudflare Pages тоже,
 // так расходящиеся цифры просто не деплоятся) сверяет каждый выход с dist/truth.json: главную (просмотры за год и JSON-LD;
-// подписчиков в строке главной с 23.11.2026 нет — одна цифра охвата), «Коллаборации» (все карточки и числа роликов-примеров), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
+// подписчиков в строке главной с 23.11.2026 нет — одна цифра охвата), «Брендам» (все карточки и числа роликов-примеров), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
 // data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
 import fs from "node:fs";
 import path from "node:path";
-import { fmtStat, fmtStatEn, NETWORKS } from "../shared/metrics.mjs";
+import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent, fmtPercentEn, deriveOf, NETWORKS } from "../shared/metrics.mjs";
 
 const DIST = path.resolve("dist");
 const problems = [];
-const must = (cond, where, what) => { if (!cond) problems.push(`${where}: ${what}`); };
-const read = (p) => { try { return fs.readFileSync(path.join(DIST, p), "utf8"); } catch { problems.push(`${p}: файла в сборке нет`); return null; } };
-const parse = (p) => { const s = read(p); if (s == null) return null; try { return JSON.parse(s); } catch { problems.push(`${p}: не JSON`); return null; } };
+const must = (cond, where, what) => {
+  if (!cond) problems.push(`${where}: ${what}`);
+};
+const read = (p) => {
+  try {
+    return fs.readFileSync(path.join(DIST, p), "utf8");
+  } catch {
+    problems.push(`${p}: файла в сборке нет`);
+    return null;
+  }
+};
+const parse = (p) => {
+  const s = read(p);
+  if (s == null) return null;
+  try {
+    return JSON.parse(s);
+  } catch {
+    problems.push(`${p}: не JSON`);
+    return null;
+  }
+};
 const has = (html, needle, where) => must(html != null && html.includes(needle), where, `нет «${needle}»`);
 // Глубокое равенство без учёта порядка ключей (снимок и сборка могут собирать объект в разном порядке)
-const stable = (x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, k) => ((o[k] = stable(x[k])), o), {}) : Array.isArray(x) ? x.map(stable) : x);
+const stable = (x) =>
+  x && typeof x === "object" && !Array.isArray(x)
+    ? Object.keys(x)
+        .sort()
+        .reduce((o, k) => ((o[k] = stable(x[k])), o), {})
+    : Array.isArray(x)
+      ? x.map(stable)
+      : x;
 const same = (a, b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
-const noGen = (t) => { if (!t) return t; const { generated_at: _g, ...rest } = t; return rest; };
+const noGen = (t) => {
+  if (!t) return t;
+  const { generated_at: _g, ...rest } = t;
+  return rest;
+};
 
 const truth = parse("truth.json");
-if (!truth) { console.error(problems.join("\n")); process.exit(1); }
-const F = truth.followers, V = truth.views;
+if (!truth) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+const F = truth.followers,
+  V = truth.views;
 const nameOf = (net) => NETWORKS[net]?.name ?? net;
-if (truth.stale) console.warn(`[truth-check] ВНИМАНИЕ: фиды неполные (нет сети или просмотров) — цифры из снимка data/truth.json на ${truth.as_of} (stale)`);
+if (truth.stale)
+  console.warn(
+    `[truth-check] ВНИМАНИЕ: фиды неполные (нет сети или просмотров) — цифры из снимка data/truth.json на ${truth.as_of} (stale)`,
+  );
 
 const home = read("index.html");
 const collabs = read("collabs/index.html");
 const llms = read("llms.txt");
 const kit = parse("media-kit.json");
 const kitPage = read("media-kit/index.html");
+const hpPage = read("collabs/harry-potter/index.html");
+const recapPage = read("collabs/recaps/index.html");
+const enPage = read("en/index.html");
+const dePage = read("de/index.html");
+const llmsTxt = llms;
 const data = parse("admin/data.json");
-const videosPage = read("admin/video/index.html");
+const videosPage = read("admin/content/video/index.html");
+const pinsPart = read("admin/content/video/part/pins/index.html"); // блок Pinterest страница «Видео» догружает частью
 
 if (!F.total) {
   // Цифр нет (ни фидов, ни снимка): страницы не должны показывать ничего числового про аудиторию
@@ -38,21 +80,92 @@ if (!F.total) {
   must(kit && kit.audience === null, "media-kit.json", "audience должен быть null при пустой истине");
 } else {
   // Главная: строка цифр и JSON-LD (InteractionCounter по сетям)
-  has(home, `${fmtStat(V.year)} просмотров за последний год`, "index.html");
-  const ld = [...(home ?? "").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => { try { return JSON.parse(m[1].replace(/\\u003c/g, "<")); } catch { return null; } }).filter(Boolean);
+  has(home, `${fmtStat(V.year)} просмотров роликов за последний год`, "index.html");
+  const ld = [...(home ?? "").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map((m) => {
+      try {
+        return JSON.parse(m[1].replace(/\\u003c/g, "<"));
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
   const nodes = ld.flatMap((x) => x["@graph"] ?? [x]);
   const person = nodes.find((n) => n["@type"] === "Person");
   must(!!person, "index.html", "в JSON-LD нет Person");
-  const counters = Object.fromEntries((person?.interactionStatistic ?? []).map((c) => [c.interactionService?.name, c.userInteractionCount]));
-  for (const [net, n] of Object.entries(F.by)) if (truth.profiles?.[net]) must(counters[nameOf(net)] === n, "index.html JSON-LD", `${nameOf(net)}: ${counters[nameOf(net)] ?? "нет счётчика"} ≠ ${n}`);
-  must(Object.keys(counters).length === Object.keys(F.by).filter((net) => truth.profiles?.[net]).length, "index.html JSON-LD", "лишний или недостающий InteractionCounter");
+  const counters = Object.fromEntries(
+    (person?.interactionStatistic ?? []).map((c) => [c.interactionService?.name, c.userInteractionCount]),
+  );
+  for (const [net, n] of Object.entries(F.by))
+    if (truth.profiles?.[net])
+      must(
+        counters[nameOf(net)] === n,
+        "index.html JSON-LD",
+        `${nameOf(net)}: ${counters[nameOf(net)] ?? "нет счётчика"} ≠ ${n}`,
+      );
+  must(
+    Object.keys(counters).length === Object.keys(F.by).filter((net) => truth.profiles?.[net]).length,
+    "index.html JSON-LD",
+    "лишний или недостающий InteractionCounter",
+  );
 
-  // Коллаборации: три карточки, подпись по сетям, ролик-кейс
+  // Сильные цифры из сумм (п. 4 плана «как ИИ найдёт Тёму»): считаются из тех же сумм одной формулой, везде одни и те же
+  const D = truth.derived ?? {};
+  must(
+    same(D, deriveOf(V, truth.engagement_year)),
+    "truth.json derived",
+    "просмотры на ролик и вовлечённость не сходятся с формулой по суммам",
+  );
+  if (D.views_per_video != null && D.engagement_rate != null) {
+    has(collabs, `${fmtStat(D.views_per_video)}</`, "collabs (просмотров на ролик)");
+    has(collabs, `${fmtPercent(D.engagement_rate)}</`, "collabs (вовлечённость)");
+    has(llms, `В среднем ${fmtStat(D.views_per_video)} просмотров на ролик`, "llms.txt (просмотров на ролик)");
+    has(llms, `вовлечённость ${fmtPercent(D.engagement_rate)}`, "llms.txt (вовлечённость)");
+    must(
+      kit?.audience?.views_per_video_last_365_days === D.views_per_video &&
+        kit?.audience?.engagement_rate_percent_last_365_days === D.engagement_rate,
+      "media-kit.json",
+      "views_per_video / engagement_rate ≠ truth.derived",
+    );
+    has(kitPage, `>${fmtStatEn(D.views_per_video)}</b>`, "media-kit (views per video)");
+    has(kitPage, `>${fmtPercentEn(D.engagement_rate)}</b>`, "media-kit (engagement)");
+    for (const [name, html] of [
+      ["collabs/harry-potter", hpPage],
+      ["collabs/recaps", recapPage],
+    ]) {
+      has(html, `${fmtStat(V.year)}</`, name);
+      has(html, `${fmtStat(D.views_per_video)}</`, name);
+    }
+    has(enPage, `>${fmtStatEn(V.year)}</b>`, "en (views 365 days)");
+    has(enPage, `>${fmtStatEn(F.total)}</b>`, "en (followers)");
+    has(enPage, `>${fmtStatEn(D.views_per_video)}</b>`, "en (views per video)");
+    has(enPage, `>${fmtPercentEn(D.engagement_rate)}</b>`, "en (engagement)");
+    has(dePage, `>${fmtStatDe(V.year)}</b>`, "de (Aufrufe 365 Tage)");
+    has(dePage, `>${fmtStatDe(F.total)}</b>`, "de (Follower)");
+    has(dePage, `>${fmtStatDe(D.views_per_video)}</b>`, "de (Aufrufe pro Video)");
+    has(dePage, `>${fmtPercent(D.engagement_rate)}</b>`, "de (Interaktion)");
+  }
+  // hreflang: главная, /en/ и /de/ ссылаются друг на друга (ru ↔ en ↔ de) и на x-default
+  for (const [name, html] of [
+    ["index.html", home],
+    ["en", enPage],
+    ["de", dePage],
+  ]) {
+    for (const code of ["ru", "en", "de", "x-default"])
+      must(
+        html != null &&
+          new RegExp(`<link rel="alternate" hreflang="${code}" href="https://daetotyoma\\.com/(en/|de/)?"`).test(html),
+        name,
+        `нет hreflang="${code}"`,
+      );
+  }
+  // «Брендам»: три карточки, подпись по сетям, ролик-кейс
   has(collabs, `${fmtStat(V.year)}</`, "collabs");
   has(collabs, `${fmtStat(V.all_time)}</`, "collabs");
   has(collabs, `${fmtStat(F.total)}</`, "collabs");
-  for (const [net, n] of Object.entries(F.by)) has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
-  // «In English» на «Коллаборациях»: те же просмотры за 365 дней и подписчики в английском формате
+  for (const [net, n] of Object.entries(F.by))
+    has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
+  // «In English» на «Брендам»: те же просмотры за 365 дней и подписчики в английском формате
   has(collabs, `got ${fmtStatEn(V.year)} views`, "collabs (In English)");
   has(collabs, `have ${fmtStatEn(F.total)} followers`, "collabs (In English)");
   // Форматы на странице — те же, что в медиаките (общий модуль src/lib/mediakit.ts)
@@ -60,13 +173,24 @@ if (!F.total) {
   // «Продукт в скетче»: плеер — копия, выбранная bestCopy (truth.videos.collabs → embed), подпись — просмотры суммарно по сетям;
   // скетч без плеера на страницу не выходит
   for (const [id, c] of Object.entries(truth.videos.collabs ?? {})) {
-    if (c.embed) has(collabs, `src="${c.embed.replace(/&/g, "&amp;")}`, `collabs (плеер ${c.net} в Продукте в скетче ${id})`);
+    if (c.embed)
+      has(collabs, `src="${c.embed.replace(/&/g, "&amp;")}`, `collabs (плеер ${c.net} в Продукте в скетче ${id})`);
     if (c.embed && c.views != null) has(collabs, `${fmtStat(c.views)} просмотров`, `collabs (Продукт в скетче ${id})`);
-    must(Object.values(c.by ?? {}).reduce((s, n) => s + n, 0) === (c.views ?? 0) || !Object.keys(c.by ?? {}).length, "truth.json videos.collabs", `${id}: сумма по сетям ≠ views`);
+    must(
+      Object.values(c.by ?? {}).reduce((s, n) => s + n, 0) === (c.views ?? 0) || !Object.keys(c.by ?? {}).length,
+      "truth.json videos.collabs",
+      `${id}: сумма по сетям ≠ views`,
+    );
   }
   const hunger = truth.videos.featured?.["7634568393722498326"];
   // Ролики-примеры с «Коллабораций» сняты (решение Тёмы 23.11.2026); число ролика-кейса сверяется только в медиаките.
-  if (hunger?.views != null) { must(kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`), "media-kit.json formats", "число ролика-кейса"); }
+  if (hunger?.views != null) {
+    must(
+      kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`),
+      "media-kit.json formats",
+      "число ролика-кейса",
+    );
+  }
 
   // llms.txt
   has(llms, `${fmtStat(V.year)} (`, "llms.txt");
@@ -78,24 +202,39 @@ if (!F.total) {
   if (kit) {
     const a = kit.audience ?? {};
     must(a.followers?.total === F.total && same(a.followers?.by_network, F.by), "media-kit.json", "followers ≠ truth");
-    must(a.views_last_365_days?.total === V.year && same(a.views_last_365_days?.by_network, V.year_by), "media-kit.json", "views_last_365_days ≠ truth");
+    must(
+      a.views_last_365_days?.total === V.year && same(a.views_last_365_days?.by_network, V.year_by),
+      "media-kit.json",
+      "views_last_365_days ≠ truth",
+    );
     must(a.views_all_time === V.all_time, "media-kit.json", "views_all_time ≠ truth");
     must(a.likes_last_365_days === truth.engagement_year.likes, "media-kit.json", "likes ≠ truth");
     must(a.as_of === truth.as_of, "media-kit.json", "as_of ≠ truth");
-    must(kit.highlights?.[0]?.startsWith(`${fmtStat(V.year)} просмотров`) && kit.highlights?.[1]?.startsWith(`${fmtStat(F.total)} подписчиков`), "media-kit.json highlights", "цифры не совпадают");
+    must(
+      kit.highlights?.[0]?.startsWith(`${fmtStat(V.year)} просмотров`) &&
+        kit.highlights?.[1]?.startsWith(`${fmtStat(F.total)} подписчиков`),
+      "media-kit.json highlights",
+      "цифры не совпадают",
+    );
     must(same(kit.profiles, truth.profiles), "media-kit.json", "profiles ≠ truth");
   }
 
   // /media-kit/ (по-английски, для людей, №183): те же числа, что в media-kit.json, форматы и кейс из его en, JSON медиакитом не назван
   has(kitPage, `>${fmtStatEn(V.year)}</b>`, "media-kit (views 365 days)");
   has(kitPage, `>${fmtStatEn(F.total)}</b>`, "media-kit (followers)");
-  if (truth.engagement_year.videos) has(kitPage, `views on ${truth.engagement_year.videos} videos posted in the last 365 days`, "media-kit (роликов за 365 дней)");
+  if (truth.engagement_year.videos)
+    has(
+      kitPage,
+      `views on ${truth.engagement_year.videos} videos posted in the last 365 days`,
+      "media-kit (роликов за 365 дней)",
+    );
   has(kitPage, ">of TikTok viewers are 18–34<", "media-kit (подпись 18–34: TikTok)");
   has(kitPage, `>${truth.demographics.viewers_7_days.age_18_34}</b>`, "media-kit (18–34)");
   has(kitPage, `>${truth.demographics.viewers_7_days.female}</b>`, "media-kit (women)");
   for (const f of kit?.en?.formats ?? []) has(kitPage, f.title.replace(/&/g, "&amp;"), "media-kit (Formats)");
   const hungerEn = truth.videos.featured?.["7634568393722498326"];
-  if (hungerEn?.views != null) has(kitPage, `(${fmtStatEn(hungerEn.views)} views)`, "media-kit (Formats, число ролика-кейса)");
+  if (hungerEn?.views != null)
+    has(kitPage, `(${fmtStatEn(hungerEn.views)} views)`, "media-kit (Formats, число ролика-кейса)");
   has(collabs, 'href="/media-kit/"', "collabs (ссылка Media kit (EN))");
   must(collabs != null && !/[Мм]едиакит[^<]{0,40}media-kit\.json/.test(collabs), "collabs", "JSON назван медиакитом");
 
@@ -103,27 +242,69 @@ if (!F.total) {
   if (data) {
     must(same(noGen(data.truth), noGen(truth)), "admin/data.json", "truth внутри ≠ dist/truth.json");
     for (const n of data.nets ?? []) {
-      must((n.followers ?? null) === (F.by[n.id] ?? null), "admin/data.json nets", `${n.id}: followers ${n.followers} ≠ ${F.by[n.id] ?? null}`);
-      must((n.views_total ?? null) === (V.by[n.id] ?? null), "admin/data.json nets", `${n.id}: views_total ${n.views_total} ≠ ${V.by[n.id] ?? null}`);
+      must(
+        (n.followers ?? null) === (F.by[n.id] ?? null),
+        "admin/data.json nets",
+        `${n.id}: followers ${n.followers} ≠ ${F.by[n.id] ?? null}`,
+      );
+      must(
+        (n.views_total ?? null) === (V.by[n.id] ?? null),
+        "admin/data.json nets",
+        `${n.id}: views_total ${n.views_total} ≠ ${V.by[n.id] ?? null}`,
+      );
     }
   }
-  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/video"); // KPI «Просмотров всего» (у тега атрибуты Astro)
+  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/content/video"); // KPI «Просмотров всего» (у тега атрибуты Astro)
   // Pinterest (решение Тёмы 26.11.2026): в просмотрах — только видео-просмотры пинов, равные сумме d90.video_views; показы — отдельно
   const P = truth.pinterest;
   if (P?.d90) {
-    must((V.by.pinterest ?? null) === (P.d90.video_views ?? null), "truth.json pinterest", `views.by.pinterest ${V.by.pinterest ?? null} ≠ d90.video_views ${P.d90.video_views ?? null}`);
-    if (P.d90.impressions != null) has(videosPage, `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`, "admin/video (показы Pinterest из truth.pinterest)");
+    must(
+      (V.by.pinterest ?? null) === (P.d90.video_views ?? null),
+      "truth.json pinterest",
+      `views.by.pinterest ${V.by.pinterest ?? null} ≠ d90.video_views ${P.d90.video_views ?? null}`,
+    );
+    // При stale-сборке фида Pinterest может не быть: тогда блока KPI на странице нет (пинов ноль), а цифры истины — из снимка.
+    const pinsShown = !truth.stale || (pinsPart ?? "").includes("pin-kpi");
+    if (P.d90.impressions != null && pinsShown)
+      has(
+        pinsPart,
+        `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`,
+        "admin/content/video/part/pins (показы Pinterest из truth.pinterest)",
+      );
   }
 }
 
 // Снимок в репозитории — последняя известная истина (без generated_at; при stale снимок и есть источник)
 try {
   const snap = JSON.parse(fs.readFileSync(path.resolve("data", "truth.json"), "utf8"));
-  must(same(noGen(snap), { ...noGen(truth), stale: false }), "data/truth.json", "снимок отличается от dist/truth.json (сборка должна была его перезаписать)");
-} catch (e) { must(false, "data/truth.json", `снимок не прочитан: ${e.message}`); }
+  // Снимок переписывает только `npm run snapshot` (SNAPSHOT_WRITE=1): тогда он обязан совпасть со сборкой. Обычная сборка
+  // отслеживаемые файлы не трогает; при stale снимок и есть источник цифр — он тоже обязан совпасть.
+  if (process.env.SNAPSHOT_WRITE === "1" || truth.stale)
+    must(
+      same(noGen(snap), { ...noGen(truth), stale: false }),
+      "data/truth.json",
+      "снимок отличается от dist/truth.json",
+    );
+  else
+    must(
+      snap && typeof snap.followers?.total === "number" && typeof snap.views?.all_time === "number",
+      "data/truth.json",
+      "в снимке нет followers.total и views.all_time",
+    );
+} catch (e) {
+  must(false, "data/truth.json", `снимок не прочитан: ${e.message}`);
+}
 
 if (problems.length) {
-  console.error(`[truth-check] расхождения с единым источником истины (${problems.length}):\n- ${problems.join("\n- ")}`);
+  console.error(
+    `[truth-check] расхождения с единым источником истины (${problems.length}):\n- ${problems.join("\n- ")}`,
+  );
   process.exit(1);
 }
-console.log(`[truth-check] ок: подписчиков ${F.total} (${Object.entries(F.by).map(([k, v]) => `${k} ${v}`).join(", ")}), просмотров всего ${V.all_time}, за 365 дней ${V.year}; главная, «Коллаборации», llms.txt, медиакит, JSON-LD, /admin/data.json, «Ролики» и data/truth.json показывают одно и то же${truth.stale ? " (stale)" : ""}`);
+console.log(
+  `[truth-check] ок: подписчиков ${F.total} (${Object.entries(F.by)
+    .map(([k, v]) => `${k} ${v}`)
+    .join(
+      ", ",
+    )}), просмотров всего ${V.all_time}, за 365 дней ${V.year}; главная, «Коллаборации», llms.txt, медиакит, JSON-LD, /admin/data.json, «Ролики» и data/truth.json показывают одно и то же${truth.stale ? " (stale)" : ""}`,
+);

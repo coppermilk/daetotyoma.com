@@ -12,7 +12,11 @@ export const NAMES_SCHEMA = [
 
 /** Все выданные имена: Map(source → имя). */
 export async function pinnedNames(env) {
-  const rows = (await env.DB.prepare("SELECT source, name FROM link_names /* scan: строка на ролик (сотни), читается целиком для выдачи имён */").all()).results;
+  const rows = (
+    await env.DB.prepare(
+      "SELECT source, name FROM link_names /* scan: строка на ролик (сотни), читается целиком для выдачи имён */",
+    ).all()
+  ).results;
   return new Map(rows.map((r) => [r.source, r.name]));
 }
 
@@ -28,8 +32,15 @@ export async function pinNames(env, items) {
   const at = new Date().toISOString();
   const fresh = items.filter((it) => names.has(it.source) && !fixed.has(it.source));
   if (!fresh.length) return fixed;
-  const stmts = fresh.map((it) => env.DB.prepare("INSERT OR IGNORE INTO link_names (net, name, source, url, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(it.source.split(":")[0], names.get(it.source), it.source, it.url, at));
+  const stmts = fresh.map((it) =>
+    env.DB.prepare("INSERT OR IGNORE INTO link_names (net, name, source, url, created_at) VALUES (?, ?, ?, ?, ?)").bind(
+      it.source.split(":")[0],
+      names.get(it.source),
+      it.source,
+      it.url,
+      at,
+    ),
+  );
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
   return pinnedNames(env);
 }

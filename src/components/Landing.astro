@@ -1,0 +1,127 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from './PageIntro.astro';
+import SectionLabel from './SectionLabel.astro';
+import StatCard from './StatCard.astro';
+import FeatureCard from './FeatureCard.astro';
+import Player from './Player.astro';
+import Cta from './Cta.astro';
+import Button from './Button.astro';
+import Arrow from './Arrow.astro';
+import { audience, BRIEF_HREF } from '../lib/data';
+import { fmtStat, formatDate } from '../lib/format';
+import { computeTruth, listNetworks } from '../lib/truth';
+import { mediaKitFormats, LANDINGS } from '../lib/mediakit';
+import { serviceNode, faqNode } from '../lib/seo';
+import type { Faq } from '../lib/landing';
+import { SITE_URL } from '../../shared/site.mjs';
+
+/**
+ * Посадочная под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): ответ на «найди автора скетчей для такой-то рекламы». Каркас один
+ * на /collabs/harry-potter/ и /collabs/recaps/: вступление, ролики-примеры настоящими плеерами, нужные форматы из медиакита,
+ * цифры из истины, вопросы и ответы (они же — FAQPage), призыв в письмо. Тексты — утверждённые (форматы, BIO) плюс связки,
+ * которые проверяет тимлид сайта в PR (docs/DECISIONS.md, 08.12.2026).
+ */
+interface Props {
+  path: string;                 // «/collabs/harry-potter/»
+  title: string;                // h1 и хвост <title>
+  fullTitle?: string;           // <title> целиком, если нужен свой (поисковая формулировка)
+  description: string;
+  note?: string;                // рукописная строка под вступлением (с «~тёма» не нужна)
+  formats: number[];            // какие карточки mediaKitFormats показывать (индексы)
+  videos: { src: string; title: string }[];
+  faq: Faq[];
+  ctaTitle: string;
+  ctaText: string;
+  linkTo: string[];             // id посадочных, на которые ссылаемся под форматами
+}
+const { path, title, fullTitle, description, note, formats: formatIdx, videos, faq, ctaTitle, ctaText, linkTo } = Astro.props;
+const site = Astro.site ?? new URL(SITE_URL);
+const truth = await computeTruth();
+const has = truth.followers.total > 0;
+const v = audience.viewers_7_days;
+const allFormats = mediaKitFormats(truth, 'first');
+const formats = formatIdx.map((i) => allFormats[i]).filter(Boolean);
+const stats = has
+  ? [
+      { value: fmtStat(truth.views.year), label: `просмотров роликов за последний год в ${listNetworks(truth)}` },
+      { value: fmtStat(truth.derived.views_per_video), label: 'просмотров в среднем на ролик' },
+      { value: v.age_18_34, label: 'зрителей TikTok — 18–34 года' },
+    ]
+  : [];
+const writeHref = BRIEF_HREF;
+const more = LANDINGS.filter((l) => linkTo.includes(l.id));
+const jsonLd = [serviceNode(site, { path, name: title, description, formats }), faqNode(site, path, faq)];
+---
+<BaseLayout title={title} fullTitle={fullTitle} description={description} jsonLd={jsonLd}>
+  <PageIntro title={title} note={note}><slot name="intro" /></PageIntro>
+
+  <div class="write-top">
+    <Button href={writeHref}>Написать мне</Button>
+    <a class="more" href="/collabs/">Все форматы <Arrow /></a>
+  </div>
+
+  <section class="block">
+    <SectionLabel title="Как это выглядит" />
+    <div class="videos">
+      {videos.map((x) => (
+        <figure class="sketch"><Player src={x.src} title={x.title} /><figcaption>{x.title}</figcaption></figure>
+      ))}
+    </div>
+  </section>
+
+  <section class="block">
+    <SectionLabel title="Формат" />
+    <div class="formats">
+      {formats.map((f) => <FeatureCard title={f.title}>{f.text}</FeatureCard>)}
+    </div>
+    {more.length > 0 && (
+      <ul class="links" aria-label="Смотрите также">
+        {more.map((l) => <li><a href={l.path}>{l.title} <Arrow /></a></li>)}
+      </ul>
+    )}
+  </section>
+
+  {stats.length > 0 && (
+    <section class="block">
+      <SectionLabel title="Кто смотрит" kicker={`по данным ${listNetworks(truth, 'all')} на ${formatDate(truth.as_of ?? '')} · TikTok Studio, ${v.female} девушек`} />
+      <div class="stats" style={`--n: ${stats.length}`}>{stats.map((s) => <StatCard value={s.value} label={s.label} />)}</div>
+    </section>
+  )}
+
+  <section class="block faq">
+    <SectionLabel title="Вопросы и ответы" />
+    <div class="qa">
+      {faq.map((f) => (
+        <div class="item"><h3>{f.q}</h3><p>{f.a}</p></div>
+      ))}
+    </div>
+  </section>
+
+  <Cta title={ctaTitle} href={writeHref} label="Написать мне" lead="text" mail>{ctaText}</Cta>
+</BaseLayout>
+
+<style>
+  .write-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin: 8px 0 0; }
+  .more, .links a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+  .more:hover, .more:focus-visible, .links a:hover, .links a:focus-visible { color: var(--red); }
+  .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
+  .videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 325px)); justify-content: center; gap: 36px 40px; }
+  .sketch { display: flex; flex-direction: column; gap: 12px; margin: 0; width: 100%; max-width: 325px; justify-self: center; }
+  .sketch figcaption { text-align: center; font-weight: 700; font-size: 16px; color: var(--body); overflow-wrap: anywhere; }
+  .formats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 460px)); justify-content: center; gap: 32px 40px; max-width: 1000px; width: 100%; margin: 0 auto; }
+  .links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; }
+  .stats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 28px 24px; max-width: 1000px; width: 100%; margin: 0 auto; }
+  .qa { display: flex; flex-direction: column; gap: 24px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .item { text-align: center; }
+  .item h3 { font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: 1.35; color: var(--ink); margin-bottom: 8px; }
+  .item p { font-size: 18px; line-height: 1.6; color: var(--body); }
+  @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) {
+    .block { gap: 20px; margin: 16px 0 48px; }
+    .stats { gap: 20px 16px; }
+    .videos { grid-template-columns: minmax(0, 325px); gap: 28px; }
+    .item h3 { font-size: 18px; }
+    .item p { font-size: 17px; }
+  }
+</style>

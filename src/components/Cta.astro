@@ -1,5 +1,7 @@
 ---
 import Button from './Button.astro';
+import EmailOff from './EmailOff.astro';
+import { email } from '../lib/data';
 /** Призыв в конце страницы: заголовок, строка под ним (красная 16/800 или обычная 18) и кнопка. */
 interface Props {
   title: string;
@@ -8,13 +10,16 @@ interface Props {
   size?: 'lg' | 'md';
   lead?: 'accent' | 'text';
   external?: boolean;
+  /** Вторая ссылка под кнопкой — письмо (кнопка ведёт к форме брифа). */
+  mail?: boolean;
 }
-const { title, href, label, size = 'lg', lead = 'accent', external = false } = Astro.props;
+const { title, href, label, size = 'lg', lead = 'accent', external = false, mail = false } = Astro.props;
 ---
 <section class:list={['cta', size]}>
   <h2>{title}</h2>
   <p class:list={['lead', lead]}><slot /></p>
   <Button href={href} external={external}>{label}</Button>
+  {mail && email.filled && <p class="alt"><EmailOff><a href={email.href}>или письмом: {email.display}</a></EmailOff></p>}
 </section>
 
 <style>
@@ -36,6 +41,9 @@ const { title, href, label, size = 'lg', lead = 'accent', external = false } = A
   }
   .md h2 { font-size: 28px; }
   .lead { margin: 0 0 10px; }
+  .alt { font-size: 16px; }
+  .alt a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+  .alt a:hover, .alt a:focus-visible { color: var(--red); }
   .accent { font-weight: 800; font-size: 16px; color: var(--red); }
   .text { max-width: 640px; font-size: 18px; line-height: 1.6; color: var(--body); }
 

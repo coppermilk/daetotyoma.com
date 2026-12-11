@@ -35,5 +35,8 @@ export default ${JSON.stringify(extract(links), null, 2)};
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const next = render(JSON.parse(fs.readFileSync(SOURCE, "utf8")));
   const prev = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, "utf8") : "";
-  if (next !== prev) { fs.writeFileSync(TARGET, next); console.log("[site] shared/links.gen.mjs обновлён из data/links.json"); }
+  if (next !== prev) {
+    fs.writeFileSync(TARGET, next);
+    console.log("[site] shared/links.gen.mjs обновлён из data/links.json");
+  }
 }

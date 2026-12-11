@@ -1,0 +1,85 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import SectionLabel from '../../components/SectionLabel.astro';
+import Player from '../../components/Player.astro';
+import Cta from '../../components/Cta.astro';
+import Button from '../../components/Button.astro';
+import Arrow from '../../components/Arrow.astro';
+import { playlistSizes, BRIEF_HREF } from '../../lib/data';
+import { PLATFORM_NAMES } from '../../lib/shorts';
+import { seriesEpisodes, episodeName, episodeTag, SERIES_TITLE } from '../../lib/landing';
+import { videoNode, itemListNode, thumbOf } from '../../lib/seo';
+import { formatDate } from '../../lib/format';
+import { SITE_URL } from '../../../shared/site.mjs';
+
+// Страница серии «Если бы я учился в Хогвартсе» (план «как ИИ найдёт Тёму», п. 3): название у выпусков одно, поэтому отдельная страница
+// на выпуск пустая — вместо этого одна страница серии: три самых популярных выпуска плеерами, все выпуски списком (дата и тема —
+// первый «негенеральный» хештег) и разметка VideoObject на каждый. Число выпусков — размер плейлиста (data/videos.json), цифр
+// просмотров на странице нет. Текст ролика на страницы не выводится (docs/SUBTITLES.md).
+const site = Astro.site ?? new URL(SITE_URL);
+const episodes = await seriesEpisodes();
+const size = playlistSizes[SERIES_TITLE];
+const top = episodes.slice(0, 3);
+const rest = [...episodes].sort((a, b) => Date.parse(b.published ?? '') - Date.parse(a.published ?? ''));
+const nodes = episodes.map((s) => videoNode(site, { title: episodeName(s), published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s), description: `Скетч Тёмы из серии «${SERIES_TITLE}»${episodeTag(s) ? ` — тема: ${episodeTag(s)}` : ''}. Все роли играет он сам.` })).filter((n) => n !== null);
+const series = { '@type': 'CreativeWorkSeries', '@id': new URL('/series/hogwarts/#series', site).href, name: SERIES_TITLE, url: new URL('/series/hogwarts/', site).href, inLanguage: 'ru', author: { '@id': new URL('#person', site).href }, ...(size ? { numberOfEpisodes: size } : {}), genre: 'комедийный скетч' };
+const jsonLd = [series, itemListNode(`Выпуски серии «${SERIES_TITLE}»`, nodes)];
+const writeHref = BRIEF_HREF;
+const day = (iso: string | null) => (iso ? formatDate(iso) : '');
+---
+<BaseLayout
+  title={`Серия «${SERIES_TITLE}»`}
+  description={`Серия комедийных скетчей «${SERIES_TITLE}»: уже ${size} выпусков, все роли играет Тёма. Лучшие выпуски, список эпизодов и как разместить в серии рекламу.`}
+  jsonLd={jsonLd}
+>
+  <PageIntro title={`«${SERIES_TITLE}»`}>
+    Сериальный формат: уже {size} выпусков в плейлисте, на странице — {episodes.length} из них. Бренд может жить в нескольких эпизодах подряд.
+  </PageIntro>
+
+  <div class="write-top">
+    <Button href={writeHref}>Написать мне</Button>
+    <a class="more" href="/collabs/harry-potter/">Реклама по «Гарри Поттеру» <Arrow /></a>
+  </div>
+
+  {top.length > 0 && (
+    <section class="block">
+      <SectionLabel title="Самые популярные выпуски" />
+      <div class="videos">
+        {top.map((s) => <figure class="sketch"><Player src={s.embed} title={`${PLATFORM_NAMES[s.platform] ?? s.platform}: ${episodeName(s)}`} /><figcaption>{day(s.published)}{episodeTag(s) && ` · #${episodeTag(s)}`}</figcaption></figure>)}
+      </div>
+    </section>
+  )}
+
+  {rest.length > 0 && (
+    <section class="block">
+      <SectionLabel title="Выпуски" kicker="новые — первыми" />
+      <ol class="episodes">
+        {rest.map((s) => (
+          <li><a href={s.url.replace(/\?utm_[^#]*$/, '')} target="_blank" rel="noopener">{day(s.published)}{episodeTag(s) && <span> · #{episodeTag(s)}</span>} <Arrow /></a></li>
+        ))}
+      </ol>
+    </section>
+  )}
+
+  <Cta title="Хотите в Хогвартс?" href={writeHref} label="Написать мне" lead="text" mail>Напишите, что рекламируете и когда нужен ролик, — вернусь с идеей выпуска.</Cta>
+</BaseLayout>
+
+<style>
+  .write-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin: 8px 0 0; }
+  .more { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+  .more:hover, .more:focus-visible { color: var(--red); }
+  .block { display: flex; flex-direction: column; gap: 28px; margin: 24px 0 64px; }
+  .videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 325px)); justify-content: center; gap: 36px 40px; }
+  .sketch { display: flex; flex-direction: column; gap: 12px; margin: 0; width: 100%; max-width: 325px; justify-self: center; }
+  .sketch figcaption { text-align: center; font-weight: 700; font-size: 16px; color: var(--body); }
+  .episodes { list-style: none; margin: 0 auto; padding: 0; max-width: 760px; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+  .episodes li { border-bottom: 1px solid var(--slot); }
+  .episodes a { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+  .episodes a:hover, .episodes a:focus-visible { color: var(--red); }
+  @media (max-width: 600px) {
+    .block { gap: 20px; margin: 16px 0 48px; }
+    .videos { grid-template-columns: minmax(0, 325px); gap: 28px; }
+    .episodes { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

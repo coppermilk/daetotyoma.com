@@ -1,6 +1,6 @@
 ---
 import Button from './Button.astro';
-/** Полоса-коллаж на главной: 3–5 кадров высотой 400px без зазоров и кнопка под ней. На телефоне — 2 колонки по 220px. */
+/** Полоса-коллаж на главной: 3–5 кадров высотой 400px без зазоров и кнопка под ней. На телефоне — 2 колонки по 220px, при нечётном числе кадров последний скрыт. */
 interface Props { cols: 3 | 4 | 5; href: string; label: string }
 const { cols, href, label } = Astro.props;
 ---
@@ -42,6 +42,7 @@ const { cols, href, label } = Astro.props;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       height: auto;
     }
-    .strip > :global(:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+    /* нечётный последний кадр (3 и 5 в полосе) на телефоне не показываем: растянутый на всю ширину он выглядел вдвое крупнее соседей */
+    .strip > :global(:last-child:nth-child(odd)) { display: none; }
   }
 </style>

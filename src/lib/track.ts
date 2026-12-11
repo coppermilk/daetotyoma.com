@@ -1,8 +1,8 @@
-import linksJson from '../../data/links.json';
-import filmJson from '../../data/film.json';
-import { sourceOfUrl, videoLink, profileLink } from './golinks';
-import { loadTikTok, loadInstagram, loadPinterest } from './feeds';
-import { workerFeed } from './youtube';
+import linksJson from "../../data/links.json";
+import filmJson from "../../data/film.json";
+import { sourceOfUrl, videoLink, profileLink } from "./golinks";
+import { loadTikTok, loadInstagram, loadPinterest } from "./feeds";
+import { workerFeed } from "./youtube";
 
 /**
  * Трекинг исходящих ссылок сайта (решение Тёмы «в самом сайте трекинг по ссылкам»): ссылка на соцсеть или на ролик ведёт
@@ -14,7 +14,12 @@ import { workerFeed } from './youtube';
  * переходе. Ролики: хешевое имя из id, если ролик есть в фидах сборки (иначе сокращатель его не узнает — тогда адрес как есть).
  * Клиентского JS для этого не нужно; почта (mailto:) не трекается.
  */
-const norm = (u: string) => u.trim().toLowerCase().replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
+const norm = (u: string) =>
+  u
+    .trim()
+    .toLowerCase()
+    .replace(/\/+$/, "")
+    .replace(/^https?:\/\/(www\.)?/, "");
 
 const PROFILES: Record<string, string> = {
   tiktok: linksJson.tiktok,
@@ -22,9 +27,13 @@ const PROFILES: Record<string, string> = {
   youtube: linksJson.youtube.url,
   instagram: linksJson.instagram,
   pinterest: linksJson.pinterest,
-  letterboxd: linksJson.letterboxd || filmJson.letterboxd || '',
+  letterboxd: linksJson.letterboxd || filmJson.letterboxd || "",
 };
-const profileByUrl = new Map(Object.entries(PROFILES).filter(([, u]) => u).map(([slug, u]) => [norm(u), slug]));
+const profileByUrl = new Map(
+  Object.entries(PROFILES)
+    .filter(([, u]) => u)
+    .map(([slug, u]) => [norm(u), slug]),
+);
 
 let known: Set<string> | null = null;
 /** Ролики, которые есть в фидах сборки: только для них хешевое имя точно разрешится у сокращателя. */
@@ -41,7 +50,7 @@ function knownSources(): Set<string> {
 /** Адрес для href: через сокращатель, если это профиль или известный ролик; иначе как есть. Без хвоста ?s=: откуда нажали,
  *  сокращатель узнаёт по referrer, поэтому у ссылок из track() стоит referrerpolicy={REFERRER}. */
 export function track(url: string | null | undefined): string {
-  if (!url || !/^https?:\/\//i.test(url)) return url ?? '';
+  if (!url || !/^https?:\/\//i.test(url)) return url ?? "";
   const profile = profileByUrl.get(norm(url));
   if (profile) return profileLink(profile);
   const source = sourceOfUrl(url);
@@ -51,4 +60,4 @@ export function track(url: string | null | undefined): string {
 
 /** Политика referrer для ссылок через сокращатель: полный адрес страницы уходит только на наш же воркер (та же зона daetotyoma.com);
  *  общая политика сайта strict-origin-when-cross-origin оставила бы ему один домен, и метка размещения потерялась бы. */
-export const REFERRER = 'no-referrer-when-downgrade' as const;
+export const REFERRER = "no-referrer-when-downgrade" as const;

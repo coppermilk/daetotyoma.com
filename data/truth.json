@@ -1,85 +1,89 @@
 {
- "as_of": "2026-12-08T08:33:35.666Z",
+ "as_of": "2026-12-10T18:42:46.252Z",
  "stale": false,
  "followers": {
-  "total": 32801,
+  "total": 33116,
   "by": {
-   "tiktok": 19179,
-   "youtube": 10900,
-   "instagram": 1116,
-   "pinterest": 1326,
-   "telegram": 280
+   "tiktok": 19324,
+   "youtube": 11000,
+   "instagram": 1185,
+   "pinterest": 1329,
+   "telegram": 278
   }
  },
  "views": {
-  "all_time": 11863715,
+  "all_time": 11987476,
   "by": {
-   "tiktok": 9524980,
-   "youtube": 1146070,
-   "instagram": 941885,
-   "pinterest": 250780
+   "tiktok": 9578736,
+   "youtube": 1167596,
+   "instagram": 984006,
+   "pinterest": 257138
   },
-  "year": 6809411,
+  "year": 6804003,
   "year_by": {
-   "tiktok": 5081206,
-   "youtube": 617511,
-   "instagram": 933275,
-   "pinterest": 177419
+   "tiktok": 5014521,
+   "youtube": 635681,
+   "instagram": 974941,
+   "pinterest": 178860
   }
  },
  "engagement_year": {
-  "likes": 756267,
-  "shares": 93925,
-  "comments": 4878,
+  "likes": 758106,
+  "shares": 94762,
+  "comments": 4861,
   "videos": 323
  },
+ "derived": {
+  "views_per_video": 21065,
+  "engagement_rate": 12.6
+ },
  "videos": {
-  "total": 711,
+  "total": 715,
   "by": {
-   "tiktok": 182,
-   "youtube": 184,
-   "instagram": 162,
-   "pinterest": 183
+   "tiktok": 183,
+   "youtube": 185,
+   "instagram": 163,
+   "pinterest": 184
   },
   "featured": {
    "7634568393722498326": {
     "net": "tiktok",
     "title": "«Я победил сестру» — «Голодные игры»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7634568393722498326",
-    "views": 403309
+    "views": 404117
    },
    "7631970817374440726": {
     "net": "tiktok",
     "title": "«Сосед был вкусный» — «Мастер и Маргарита»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7631970817374440726",
-    "views": 384230
+    "views": 384313
    },
    "7580035271505349910": {
     "net": "tiktok",
     "title": "«А почему мне до сих пор не принесли сумку?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7580035271505349910",
-    "views": 158955
+    "views": 158970
    },
    "7620482691514879254": {
     "net": "tiktok",
     "title": "«Это всё.» — «Дьявол носит Prada»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7620482691514879254",
-    "views": 105004
+    "views": 105034
    },
    "7689118367789108502": {
     "net": "tiktok",
     "title": "«Поттер, как ты посмел?»",
     "url": "https://www.tiktok.com/@da_eto_tyoma/video/7689118367789108502",
-    "views": 544041
+    "views": 544441
    }
   },
   "collabs": {
    "бедный дракончик|2025-08-21": {
     "title": "Бедный дракончик",
-    "views": 172626,
+    "views": 172667,
     "by": {
-     "tiktok": 146691,
-     "youtube": 25935
+     "tiktok": 146709,
+     "youtube": 25958
     },
     "net": "tiktok",
     "id": "7541047676293434646",
@@ -88,10 +92,10 @@
    },
    "если бы я учился в хогвартсе|2025-04-21": {
     "title": "Если бы я учился в Хогвартсе",
-    "views": 55395,
+    "views": 55420,
     "by": {
-     "tiktok": 29860,
-     "youtube": 25535
+     "tiktok": 29869,
+     "youtube": 25551
     },
     "net": "tiktok",
     "id": "7495655087243529494",
@@ -100,11 +104,11 @@
    },
    "часть 1|2026-10-05": {
     "title": "часть 1",
-    "views": 24449,
+    "views": 24724,
     "by": {
-     "tiktok": 18268,
-     "instagram": 2879,
-     "youtube": 3302
+     "tiktok": 18405,
+     "instagram": 2977,
+     "youtube": 3342
     },
     "net": "tiktok",
     "id": "7693199980521098518",
@@ -114,28 +118,28 @@
   }
  },
  "pinterest": {
-  "total_pins": 183,
+  "total_pins": 184,
   "d90": {
    "period": "90d",
    "days": 90,
-   "from": "2026-12-07",
-   "to": "2026-12-08",
-   "pins": 179,
-   "impressions": 932141,
-   "saves": 19287,
-   "clicks": 155710,
-   "outbound_clicks": 380,
-   "video_views": 250780
+   "from": "2026-09-11",
+   "to": "2026-12-10",
+   "pins": 180,
+   "impressions": 956371,
+   "saves": 19663,
+   "clicks": 160186,
+   "outbound_clicks": 394,
+   "video_views": 257138
   },
   "lifetime": {
    "period": "lifetime",
-   "pins": 179,
-   "impressions": 6457869,
-   "saves": 79914,
-   "clicks": 1102551,
-   "outbound_clicks": 3381,
-   "reactions": 45505,
-   "comments": 1271
+   "pins": 180,
+   "impressions": 6499090,
+   "saves": 80539,
+   "clicks": 1109953,
+   "outbound_clicks": 3400,
+   "reactions": 45808,
+   "comments": 1275
   }
  },
  "demographics": {
@@ -176,43 +180,45 @@
    "net": "tiktok",
    "name": "TikTok",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:33:35.666Z",
-   "items": 182
+   "fetched_at": "2026-12-10T18:42:46.252Z",
+   "items": 183
   },
   {
    "net": "youtube",
    "name": "YouTube",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:34:48.159Z",
-   "items": 184
+   "fetched_at": "2026-12-10T18:43:50.729Z",
+   "items": 185
   },
   {
    "net": "instagram",
    "name": "Instagram",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:33:51.638Z",
-   "items": 162
+   "fetched_at": "2026-12-10T18:43:01.655Z",
+   "items": 163
   },
   {
    "net": "pinterest",
    "name": "Pinterest",
    "kind": "video",
-   "fetched_at": "2026-12-08T08:34:07.513Z",
-   "items": 183
+   "fetched_at": "2026-12-10T18:43:12.316Z",
+   "items": 184
   },
   {
    "net": "telegram",
    "name": "Telegram",
    "kind": "channel",
-   "fetched_at": "2026-12-08T08:34:54.174Z",
-   "items": 166
+   "fetched_at": "2026-12-10T18:43:56.107Z",
+   "items": 164
   }
  ],
  "definitions": {
   "followers": "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
   "views_all_time": "сумма просмотров всех роликов в фидах TikTok, YouTube и Instagram на дату фида плюс видео-просмотры пинов Pinterest за 90 дней до замера",
-  "pinterest": "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90) и за всё время (lifetime); в просмотры не входят",
+  "pinterest": "показы, сохранения, клики и переходы по ссылке пинов Pinterest — за 90 дней (d90: окно from–to, to — самый свежий замер, from — 90 дней до него) и за всё время (lifetime); в просмотры не входят",
   "views_year": "просмотры роликов, вышедших за последние 365 дней до сборки (не «просмотры, полученные за год»)",
+  "views_per_video": "просмотры роликов за 365 дней, делённые на их число (среднее на ролик, целое)",
+  "engagement_rate": "лайки, репосты и комментарии роликов за 365 дней к их просмотрам, в процентах; сеть, не отдающая метрику, даёт ноль — число не завышено",
   "engagement_year": "лайки, репосты и комментарии тех же роликов за 365 дней; где сеть не отдаёт метрику — ноль",
   "demographics": "ручной снимок TikTok Studio с датой: возраст, пол, страны зрителей, источники просмотров"
  }

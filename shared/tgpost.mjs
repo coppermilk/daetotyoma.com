@@ -1,5 +1,5 @@
 // Готовый пост канала о ролике (задача №421, слова Тёмы #1911: «давайте мы ему просто будем давать готовый пост и он
-// просто выполняет»). Пост целиком собирает сайт; юзербот minion2 публикует присланный текст как есть. Чистые функции: ими
+// просто выполняет»). Пост собирает сайт из текста автора (с 10.12.2026 — ровно он, без добавленной строки ссылок: роль ставит свои «[подпись](адрес)»); юзербот minion2 публикует присланный текст как есть. Чистые функции: ими
 // пользуется воркер go (workers/go/src/tgposts.mjs) и тесты.
 //
 // Вид поста — по образцу, на который равняется канал (решение Тёмы 08.12.2026: «мы все делаем в стиле алины букстар, мой
@@ -19,17 +19,17 @@ import { renderAuthorLine, splitAuthorText } from "./tgtext.mjs";
  *  сеть одна; watch_many и separator — начало строки и разделитель, когда сетей несколько. author — начало первой строки в постах,
  *  вышедших до 08.12.2026: по нему правка вышедшего поста (workers/go/src/tgedits.mjs) узнаёт прежний вид. */
 export const STYLE = {
-  "networks": ["tiktok", "youtube", "instagram", "pinterest"],
-  "names": {
-    "tiktok": "TikTok",
-    "youtube": "YouTube",
-    "instagram": "Instagram",
-    "pinterest": "Pinterest"
+  networks: ["tiktok", "youtube", "instagram", "pinterest"],
+  names: {
+    tiktok: "TikTok",
+    youtube: "YouTube",
+    instagram: "Instagram",
+    pinterest: "Pinterest",
   },
-  "watch_one": "Смотреть видео",
-  "watch_many": "Смотреть:",
-  "separator": " · ",
-  "author": "@da_eto_tyoma"
+  watch_one: "Смотреть видео",
+  watch_many: "Смотреть:",
+  separator: " · ",
+  author: "@da_eto_tyoma",
 };
 
 const escText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -50,18 +50,25 @@ function watchLine(links, style) {
   return `${escText(style.watch_many)} ${nets.map((net) => link(style.names[net], links[net])).join(escText(style.separator))}`;
 }
 
-/** Текст поста с разметкой: заголовок, строка ссылок сразу под ним, тело. Заголовок — первая строка текста автора, а пока его
- *  нет — название ролика; тело — остальные строки текста автора (что внутри, приглашение, вопрос).
+/** Текст поста с разметкой. Есть текст автора — пост ровно он (заголовок, тело, свои ссылки «[подпись](адрес)»); нет — заготовка из
+ *  названия ролика и строки ссылок сайта.
  *  post — элемент фида /posts.json ({ title, links }), picks — { announce } из базы. Одни и те же данные дают один и тот же текст. */
 export function composePost(post, picks, style = STYLE) {
   const { head, body } = splitAuthorText(picks?.announce);
-  const blocks = [head ? renderAuthorLine(head) : escText(post.title), watchLine(post.links, style), body ? renderAuthorLine(body) : ""];
-  return blocks.filter(Boolean).join("\n\n");
+  // текст автора есть — пост ровно он, сайт ничего не добавляет (решение Тёмы 10.12.2026): ссылки роль ставит сама, «[подпись](адрес)»
+  if (head) return renderAuthorLine(String(picks.announce).trim());
+  // текста ещё нет — заготовка: название ролика и строка ссылок, чтобы неписаный пост не вышел без ссылок
+  return [escText(post.title), watchLine(post.links, style)].filter(Boolean).join("\n\n");
 }
 
 /** Текст без разметки — как его прочтёт человек в канале (для показа согласующему). */
 export function plainOf(markup) {
-  return String(markup ?? "").replace(/<\/?(?:tg-emoji|a)\b[^>]*>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return String(markup ?? "")
+    .replace(/<\/?(?:tg-emoji|a)\b[^>]*>/g, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 /** Короткая отметка текста (FNV-1a, 8 знаков): «да» даётся на ровно тот текст, который согласующий прочитал. */

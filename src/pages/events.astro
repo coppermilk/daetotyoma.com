@@ -3,24 +3,25 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Cta from '../components/Cta.astro';
-import Button from '../components/Button.astro';
+import { BRIEF_HREF } from '../lib/data';
 
-// «Ивенты» (переименовано по слову Тёмы 07.12.2026, №482 п.1). Четыре ролика, у каждого под названием одна кнопка-призыв в письмо
-// (/contact/), внизу призыв (слова Тёмы 06.12 и 07.12.2026, №471/№472/№481: «призыв к действию написать, пригласить»). Файлы свои
+// «Ивенты» (переименовано по слову Тёмы 07.12.2026, №482 п.1). Четыре ролика, одна кнопка-призыв в конце — к форме брифа
+// (/contact/#brief; аудит 09.12.2026: пять кнопок с тремя названиями → одна, слово «ивент» на всём сайте), внизу призыв (слова Тёмы 06.12 и 07.12.2026, №471/№472/№481: «призыв к действию написать, пригласить»). Файлы свои
 // (public/video/). Порядок: Иноскэ → премьера → Андре Рьё → новогоднее. Telegram здесь нет: единственное действие — письмо (№482 п.4).
 // `start` — секунда, с которой ролик начинает играть (№482 п.2: с седьмой; клип короче семи секунд — с нуля, поле не ставят; длины
 // файлов 87 · 62 · 22 · 70 с). Строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
 const START = 7;
-const clips: { file: string; title: string; line?: string; label: string; start?: number }[] = [
-  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', label: 'Пригласить на событие', start: START },
-  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', label: 'Написать Тёме', start: START },
-  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', label: 'Пригласить на событие', start: START },
-  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', label: 'Написать Тёме', start: START },
+const clips: { file: string; title: string; line?: string; start?: number }[] = [
+  { file: 'events-inosuke', title: 'Тёма в образе Иноскэ на Vienna Comic Con', start: START },
+  { file: 'events-premiere', title: 'Премьера «Yeah, It’s Inosuke»', start: START },
+  { file: 'events-rieu-12s', title: 'Тёма на концерте Андре Рьё', start: START },
+  { file: 'events-new-year', title: 'Новогоднее музыкальное поздравление', start: START },
 ];
 ---
 <BaseLayout
   title="Ивенты"
-  description="Видео Тёмы с ивентов: концерт Андре Рьё, новогоднее поздравление, Иноскэ на Vienna Comic Con и премьера фильма."
+  fullTitle="Актёр и косплеер на ивент в Вене — Тёма (da_eto_tyoma)"
+  description="Актёр и косплеер на ивент в Вене: Иноскэ на Vienna Comic Con, премьера фильма, концерт Андре Рьё и новогоднее поздравление — приду в образе, сниму и покажу своей аудитории."
 >
   <PageIntro title="Ивенты" />
 
@@ -31,13 +32,12 @@ const clips: { file: string; title: string; line?: string; label: string; start?
         <figcaption>
           <h2>{c.title}</h2>
           {c.line && <p>{c.line}</p>}
-          <Button href="/contact/">{c.label}</Button>
         </figcaption>
       </figure>
     ))}
   </section>
 
-  <Cta title="Позовите меня на событие!" href="/contact/" label="Пригласить">
+  <Cta title="Позовите меня на ивент!" href={BRIEF_HREF} label="Пригласить на ивент" mail>
     Показы, фестивали, встречи со зрителями — приду в образе, сниму и покажу своей аудитории.
   </Cta>
 </BaseLayout>
@@ -67,7 +67,6 @@ const clips: { file: string; title: string; line?: string; label: string; start?
   }
   .clip.lead h2 { font-size: 22px; }
   .clip p { max-width: 640px; font-size: 16px; line-height: 1.6; color: var(--body); }
-  .clip figcaption :global(.btn) { margin-top: auto; }
 
   @media (max-width: 900px) {
     .clips { grid-template-columns: minmax(0, 1fr); gap: 40px; max-width: 720px; margin-inline: auto; }

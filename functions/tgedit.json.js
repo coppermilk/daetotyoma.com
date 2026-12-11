@@ -5,7 +5,11 @@
 import { context, run } from "./_lib/commands.mjs";
 
 // 5 минут: движок опрашивает фид по таймеру, а новый пакет появляется только с деплоем — свежее не нужно
-const HEADERS = { "Content-Type": "application/json; charset=utf-8", "X-Robots-Tag": "noindex", "Cache-Control": "public, max-age=300" };
+const HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "X-Robots-Tag": "noindex",
+  "Cache-Control": "public, max-age=300",
+};
 
 export async function onRequestGet({ request, env }) {
   const r = await run("tgedit", context(env, request, { actor: "public" }));

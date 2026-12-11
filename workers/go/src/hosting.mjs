@@ -7,27 +7,41 @@
 // Тест — tests/bots.test.mjs; описание поля `bot` — README воркера.
 export const HOSTING_ASNS = new Set([
   // облака
-  16509, 14618, // Amazon (AWS)
+  16509,
+  14618, // Amazon (AWS)
   8075, // Microsoft (Azure)
-  15169, 396982, // Google, Google Cloud
+  15169,
+  396982, // Google, Google Cloud
   31898, // Oracle Cloud
-  37963, 45102, // Alibaba Cloud
-  132203, 45090, // Tencent Cloud
-  135377, 58466, // UCloud
+  37963,
+  45102, // Alibaba Cloud
+  132203,
+  45090, // Tencent Cloud
+  135377,
+  58466, // UCloud
   // хостинги и выделенные серверы
   14061, // DigitalOcean
   16276, // OVH
-  24940, 212317, 213230, // Hetzner
+  24940,
+  212317,
+  213230, // Hetzner
   51167, // Contabo
   63949, // Linode (Akamai Cloud)
   20473, // Vultr
   12876, // Scaleway
   47583, // Hostinger
-  197540, 214996, // netcup
-  32613, 30633, 60781, 28753, // Leaseweb
+  197540,
+  214996, // netcup
+  32613,
+  30633,
+  60781,
+  28753, // Leaseweb
   18779, // EGIHosting
   9009, // M247
-  212238, 202015, 203061, 209709, // Datacamp / code200 (CDN77)
+  212238,
+  202015,
+  203061,
+  209709, // Datacamp / code200 (CDN77)
   209413, // DEDIK SERVICES
   218785, // TC DATACENTER
   50300, // CustodianDC
@@ -37,7 +51,8 @@ export const HOSTING_ASNS = new Set([
   211590, // FBW NETWORKS
   213438, // ColocaTel Datacenter
   64286, // LogicWeb
-  207990, 203020, // HostRoyale
+  207990,
+  203020, // HostRoyale
   36352, // HostPapa
   51430, // AltusHost
   201814, // MEVSPACE

@@ -4,17 +4,20 @@ import EmailOff from './EmailOff.astro';
 import HandNote from './HandNote.astro';
 import { links, email, HANDLE } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
+import { LINKS_URL, DONATE_URL, DONATE_PATH } from '../lib/nav';
 ---
 <footer class="footer">
   <HandNote size={36} rotate={-2}>спасибо, что заглянули - заходите ещё ~тёма</HandNote>
   <div class="social">
-    <a href={track(links.tiktok)} referrerpolicy={REFERRER} target="_blank" rel="noopener" class="brand-tiktok" aria-label="TikTok @da_eto_tyoma"><Icon name="tiktok" /></a>
-    <a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" class="brand-telegram" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
+    <a href={track(links.tiktok)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="TikTok @da_eto_tyoma"><Icon name="tiktok" /></a>
+    {links.instagram && <a href={track(links.instagram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="Instagram @da_eto_tyoma"><Icon name="instagram" /></a>}
+    {links.youtube?.url && <a href={track(links.youtube.url)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="YouTube @da_eto_tyoma"><Icon name="youtube" /></a>}
+    <a href={track(links.telegram)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label={`Telegram-канал «${links.telegram_name}»`}><Icon name="telegram" /></a>
     <a href="/contact/" data-page="/contact/" aria-label="Написать мне письмо"><Icon name="mail" /></a>
   </div>
   <p class="meta">{HANDLE} · <EmailOff>{email.filled ? <a href={email.href}>{email.display}</a> : email.display}</EmailOff></p>
   <a href="#top" class="top">↑ Наверх</a>
-  <p class="legal"><a href="/privacy/">Конфиденциальность</a> · <a href="/terms/">Условия</a> · <a href="/impressum/">Impressum</a></p>
+  <p class="legal"><a href={LINKS_URL}>Ссылки</a>{DONATE_URL && <a href={DONATE_PATH} data-page={DONATE_PATH}>Поддержать</a>}<a href="/privacy/">Конфиденциальность</a><a href="/terms/">Условия</a><a href="/impressum/">Impressum</a></p>
 </footer>
 
 <style>
@@ -27,7 +30,8 @@ import { track, REFERRER } from '../lib/track';
     border-top: 2px solid var(--ink);
     margin-top: 24px;
   }
-  .social { display: flex; gap: 14px; justify-content: center; }
+  /* пять иконок в одном стиле: контурный значок в круге, без фирменных заливок (аудит 09.12.2026) */
+  .social { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
   .social a {
     display: inline-flex;
     align-items: center;
@@ -40,8 +44,6 @@ import { track, REFERRER } from '../lib/track';
     color: var(--ink);
     transition: transform 0.12s ease, box-shadow 0.12s ease;
   }
-  .social a.brand-tiktok { background: var(--tiktok); color: var(--white); }
-  .social a.brand-telegram { background: var(--telegram); color: var(--white); }
   .social a:hover,
   .social a:focus-visible { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
   @media (prefers-reduced-motion: reduce) {
@@ -49,9 +51,11 @@ import { track, REFERRER } from '../lib/track';
     .social a:hover,
     .social a:focus-visible { transform: none; }
   }
+  /* область нажатия не меньше 40px (аудит 09.12.2026: ссылки были высотой 18–19px) */
   .meta { font-family: var(--font-text); font-size: 14px; color: var(--muted); text-align: center; }
-  .legal { font-family: var(--font-text); font-size: 13px; color: var(--muted); }
-  .legal a { color: var(--muted); }
+  .meta a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; }
+  .legal { font-family: var(--font-text); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 4px; }
+  .legal a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 8px; color: var(--muted); }
   .legal a:hover { color: var(--red); }
   .top {
     font-family: var(--font-text);

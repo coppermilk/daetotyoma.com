@@ -1,0 +1,132 @@
+---
+import { GO_URL } from '../lib/golinks';
+import { email } from '../lib/data';
+import EmailOff from './EmailOff.astro';
+
+/**
+ * Бриф онлайн (план «как ИИ и поисковые агенты найдут Тёму», п. 4): форма вместо одного mailto — её заполнит и человек, и агент, который
+ * не умеет отправлять письмо. Шлёт JSON на POST /api/brief воркера go (workers/go/src/brief.mjs): задача Тёме «срочно» на доске.
+ * Скрипт — бандл Astro (внешний файл, CSP script-src 'self'), без JS остаётся письмо. Языки: ru, en, de — те же поля, подписи свои.
+ */
+interface Props { lang?: 'ru' | 'en' | 'de'; mail?: 'above' | 'below' }  // mail — где на странице адрес для письма: выше формы (по умолчанию) или под ней
+const { lang = 'ru', mail = 'above' } = Astro.props;
+const T = {
+  ru: {
+    title: 'Бриф онлайн', lead: 'Заполните бриф здесь — он сразу придёт мне, и я отвечу на указанный контакт. Если удобнее письмом, адрес выше.',
+    leadBelow: 'Заполните бриф здесь — он сразу придёт мне, и я отвечу на указанный контакт. Если удобнее письмом, адрес под формой.',
+    name: 'Имя', company: 'Компания или проект', contact: 'Как связаться (почта, Telegram или телефон)', kind: 'Что предлагаете',
+    kinds: [['sketch', 'Реклама или интеграция в скетче'], ['recap', 'Пересказ фильма или сериала к премьере'], ['event', 'Ивент, показ, фестиваль'], ['casting', 'Кастинг, роль'], ['pr', 'Пресса, интервью'], ['other', 'Другое']],
+    message: 'Расскажите о проекте', budget: 'Бюджет или условия', timing: 'Когда нужно', source: 'Откуда узнали обо мне', submit: 'Отправить бриф',
+    noteBefore: 'Данные из формы нужны только затем, чтобы вам ответить. Подробнее — в', noteLink: 'политике конфиденциальности', noteAfter: '.',
+    sending: 'Отправляю…', ok: 'Бриф получен — отвечу на указанный контакт.', fail: 'Не получилось отправить. Напишите, пожалуйста, на почту:', required: 'обязательно', need: 'Укажите, как с вами связаться, и расскажите о проекте (от 10 знаков).',
+  },
+  en: {
+    title: 'Brief online', lead: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is above.',
+    leadBelow: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is below the form.',
+    name: 'Name', company: 'Company or project', contact: 'How to reach you (email, Telegram or phone)', kind: 'What you offer',
+    kinds: [['sketch', 'Ad or integration in a sketch'], ['recap', 'Film or series recap for a premiere'], ['event', 'Event, screening, festival'], ['casting', 'Casting, a role'], ['pr', 'Press, interview'], ['other', 'Other']],
+    message: 'Tell me about the project', budget: 'Budget or terms', timing: 'Timing', source: 'How you found me', submit: 'Send the brief',
+    noteBefore: 'What you type here is used only to reply to you. Details in the', noteLink: 'privacy policy', noteAfter: '(English summary at the bottom of the page).',
+    sending: 'Sending…', ok: 'Brief received — I will reply to the contact you gave.', fail: 'Could not send it. Please write to the email instead:', required: 'required', need: 'Please give a contact and tell me about the project (at least 10 characters).',
+  },
+  de: {
+    title: 'Briefing online', lead: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht oben.',
+    leadBelow: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht unter dem Formular.',
+    name: 'Name', company: 'Firma oder Projekt', contact: 'Kontakt (E-Mail, Telegram oder Telefon)', kind: 'Was Sie anbieten',
+    kinds: [['sketch', 'Werbung oder Integration in einem Sketch'], ['recap', 'Film- oder Serien-Recap zur Premiere'], ['event', 'Event, Vorführung, Festival'], ['casting', 'Casting, Rolle'], ['pr', 'Presse, Interview'], ['other', 'Sonstiges']],
+    message: 'Erzählen Sie von dem Projekt', budget: 'Budget oder Konditionen', timing: 'Zeitraum', source: 'Wie Sie auf mich aufmerksam wurden', submit: 'Briefing senden',
+    noteBefore: 'Ihre Angaben werden nur verwendet, um Ihnen zu antworten. Details in der', noteLink: 'Datenschutzerklärung', noteAfter: '(englische Zusammenfassung am Ende der Seite).',
+    sending: 'Wird gesendet…', ok: 'Briefing erhalten — ich antworte über den angegebenen Kontakt.', fail: 'Das Senden hat nicht geklappt. Bitte schreiben Sie an die E-Mail-Adresse:', required: 'Pflichtfeld', need: 'Bitte geben Sie einen Kontakt an und beschreiben Sie das Projekt (mindestens 10 Zeichen).',
+  },
+}[lang];
+---
+<section class="brief" id="brief" aria-labelledby="brief-title" lang={lang}>
+  <h2 id="brief-title">{T.title}</h2>
+  <p class="lead">{mail === 'below' ? T.leadBelow : T.lead}</p>
+  <form class="form" novalidate data-endpoint={`${GO_URL}/api/brief`} data-lang={lang} data-need={T.need} data-ok={T.ok} data-fail={T.fail} data-sending={T.sending}>
+    <div class="grid">
+      <label><span class="lbl">{T.name}</span><input name="name" type="text" maxlength="120" autocomplete="name" /></label>
+      <label><span class="lbl">{T.company}</span><input name="company" type="text" maxlength="160" autocomplete="organization" /></label>
+      <label><span class="lbl">{T.contact} <span class="req">({T.required})</span></span><input name="contact" type="text" maxlength="200" required autocomplete="email" /></label>
+      <label><span class="lbl">{T.kind}</span>
+        <select name="kind">{T.kinds.map(([v, label]) => <option value={v}>{label}</option>)}</select>
+      </label>
+      <label class="wide"><span class="lbl">{T.message} <span class="req">({T.required})</span></span><textarea name="message" rows="5" maxlength="3000" required></textarea></label>
+      <label><span class="lbl">{T.budget}</span><input name="budget" type="text" maxlength="200" /></label>
+      <label><span class="lbl">{T.timing}</span><input name="timing" type="text" maxlength="160" /></label>
+      <label class="wide"><span class="lbl">{T.source}</span><input name="source" type="text" maxlength="200" /></label>
+    </div>
+    <label class="hp" aria-hidden="true">website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+    <button type="submit" class="btn">{T.submit}</button>
+    <p class="status" role="status" aria-live="polite"></p>
+    <p class="note">{T.noteBefore} <a href="/privacy/">{T.noteLink}</a>{T.noteAfter.startsWith('.') ? '' : ' '}{T.noteAfter}</p>
+    {email.filled && <noscript><p class="status">{T.fail} <EmailOff><a href={email.href}>{email.display}</a></EmailOff></p></noscript>}
+  </form>
+</section>
+
+<style>
+  .brief { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 0 72px; text-align: center; border-top: 2px solid var(--ink); }
+  h2 { font-family: var(--font-display); font-weight: 800; font-size: 28px; line-height: 1.2; color: var(--ink); }
+  .lead { max-width: 640px; font-size: 17px; line-height: 1.6; color: var(--body); }
+  .form { width: 100%; max-width: 760px; display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: left; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; width: 100%; }
+  /* подпись — один блок (иначе «· обязательно» уезжало отдельной строкой), а поля соседей по ряду стоят на одной линии, даже если подпись слева в две строки */
+  label { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink); }
+  .lbl { display: block; line-height: 1.35; }
+  .wide { grid-column: 1 / -1; }
+  /* пометка не разрывается и в начале второй строки не оставляет повисшую точку: «(обязательно)» */
+  .req { font-weight: 500; color: var(--muted); white-space: nowrap; }
+  input, select, textarea { font: inherit; font-size: 16px; font-weight: 500; color: var(--ink); background: var(--white); border: 2px solid var(--ink); border-radius: 0; padding: 12px 14px; min-height: 48px; width: 100%; box-sizing: border-box; }
+  select { text-overflow: ellipsis; }
+  textarea { resize: vertical; min-height: 120px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 28px; background: var(--ink); color: var(--white); border: 0; cursor: pointer; font-family: var(--font-text); font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .btn:hover, .btn:focus-visible { background: var(--red); }
+  .btn[disabled] { opacity: 0.6; cursor: progress; }
+  .note { max-width: 560px; font-size: 14px; line-height: 1.5; color: var(--muted); text-align: center; }
+  .note a { color: var(--ink); font-weight: 700; }
+  .status { min-height: 1.4em; font-size: 16px; font-weight: 700; color: var(--ink); text-align: center; }
+  .status.bad { color: var(--red); }
+  .status a { color: var(--ink); }
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    h2 { font-size: 24px; }
+  }
+</style>
+
+<script>
+  // Бриф уходит JSON-ом на воркер go; ответ 201 — спасибо, иначе — понятная ошибка сервера или письмо на почту. Без куки и без отпечатка.
+  const form = document.querySelector<HTMLFormElement>('form.form[data-endpoint]');
+  if (form) {
+    const status = form.querySelector<HTMLElement>('.status')!;
+    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status.classList.remove('bad');
+      const data = Object.fromEntries(new FormData(form).entries()) as Record<string, string>;
+      data.lang = form.dataset.lang ?? 'ru';
+      if (!String(data.contact ?? '').trim() || String(data.message ?? '').trim().length < 10) {
+        status.classList.add('bad');
+        status.textContent = form.dataset.need ?? '';
+        return;
+      }
+      button.disabled = true;
+      status.textContent = form.dataset.sending ?? '';
+      try {
+        const res = await fetch(form.dataset.endpoint!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), credentials: 'omit' });
+        const body = await res.json().catch(() => ({} as { error?: string; id?: number | null }));
+        if (res.ok) {
+          status.textContent = form.dataset.ok ?? ''; form.reset();
+          // принят настоящий бриф (у ответа на скрытое поле для роботов id нет): маячок записывает цель «Отправить бриф»
+          if (body.id != null) document.dispatchEvent(new CustomEvent('brief:sent'));
+        }
+        else { status.classList.add('bad'); status.textContent = body.error ?? form.dataset.fail ?? ''; }
+      } catch {
+        status.classList.add('bad');
+        status.textContent = form.dataset.fail ?? '';
+      }
+      button.disabled = false;
+    });
+  }
+</script>

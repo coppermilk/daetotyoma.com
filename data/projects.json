@@ -37,7 +37,7 @@
    "id": "minion2-tgedit",
    "name": "Редактор канала: итог движка",
    "where": "Synology, юзербот minion2 → nas-update",
-   "deploy": "не деплоится: nas-update пересылает tgedit_report.json, когда он изменился (relay_file); разбор — /admin/tgedit/",
+   "deploy": "не деплоится: nas-update пересылает tgedit_report.json, когда он изменился (relay_file); разбор — «Настройки» → «Состояние», журнал, вид «Правки канала»",
    "heartbeat_hours": 0,
    "relay": true,
    "repo": "coppermilk/minion2"

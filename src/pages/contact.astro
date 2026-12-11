@@ -4,10 +4,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
 import Icon from '../components/Icon.astro';
 import EmailOff from '../components/EmailOff.astro';
-import Button from '../components/Button.astro';
-import Arrow from '../components/Arrow.astro';
 import { resolveAsset } from '../lib/images';
-import { email } from '../lib/data';
+import BriefForm from '../components/BriefForm.astro';
+import { email, agent, manager, mailHref } from '../lib/data';
+
+// Кому писать: на «Актёрстве» уже стоят агент и менеджер, а в media-kit.json — те же адреса; здесь они тоже (план «как ИИ найдёт Тёму», п. 5).
+const filled = (a?: string) => !!a && !a.trim().startsWith('[');
 
 // Конверт и записка — картинка Тёмы (как конверт-ссылка у magicbymikaila.com/contact). На широком экране вся композиция
 // одной картинкой-ссылкой на почту; на телефоне конверт (ссылка) и записка одна под другой, чтобы текст записки читался.
@@ -19,23 +21,28 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
 ---
 <BaseLayout
   title="Контакты"
-  description="Напишите мне! Реклама в скетчах, совместные ролики, премьеры и события, пресса — письмо открывается с готовым брифом."
+  description="Напишите мне! Реклама в скетчах, совместные ролики, премьеры и ивенты, пресса — заполните короткий бриф или напишите на почту."
 >
   <!-- Раскладка как у magicbymikaila.com/contact: слева текст и почта, справа конверт с запиской; на телефоне друг под другом -->
   <section class="contact">
     <div class="text">
       <h1>Напишите мне!</h1>
       <HandNote size={36} weight={700}>Давайте работать вместе!</HandNote>
-      <p class="lead">Реклама в скетчах, совместные ролики, премьеры и события, пресса — всё сюда. В письме уже есть короткий бриф: заполните пару строк, и я вернусь с идеей.</p>
+      <p class="lead">Реклама в скетчах, совместные ролики, премьеры и ивенты, пресса — всё сюда. Заполните короткий бриф ниже: пара строк, и я вернусь с идеей.</p>
       <EmailOff><a class="address" href={email.href}><Icon name="mail" />{email.display}</a></EmailOff>
-      <a class="events-link" href="/events/">Ивенты <Arrow /></a>
+      {(filled(agent.email) || filled(manager.email)) && (
+        <ul class="reps" aria-label="Кому писать">
+          {filled(agent.email) && <li><span class="who">Кастинги и роли — {agent.name}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
+          {filled(manager.email) && <li><span class="who">Предложения от компаний и пресса — {manager.name}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+        </ul>
+      )}
     </div>
 
     <div class="mail">
       <EmailOff>
         <a class="art" href={email.href}>
           <picture>
-            <source media="(max-width: 600px)" srcset={envelope.srcSet.attribute} sizes="100vw" width={envelope.attributes.width} height={envelope.attributes.height} />
+            <source media="(max-width: 600px)" srcset={envelope.srcSet.attribute} sizes="280px" width={envelope.attributes.width} height={envelope.attributes.height} />
             <img
               src={art.src}
               srcset={art.srcSet.attribute}
@@ -43,8 +50,7 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
               width={art.attributes.width}
               height={art.attributes.height}
               alt={ART_ALT}
-              loading="eager"
-              fetchpriority="high"
+              loading="lazy"
               decoding="async"
             />
           </picture>
@@ -54,7 +60,7 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
         class="note"
         src={note.src}
         srcset={note.srcSet.attribute}
-        sizes="(max-width: 600px) 100vw, 360px"
+        sizes="(max-width: 600px) 260px, 360px"
         width={note.attributes.width}
         height={note.attributes.height}
         alt=""
@@ -62,17 +68,25 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
         decoding="async"
       />
     </div>
+
+    <div class="brief-wrap"><BriefForm /></div>
   </section>
 </BaseLayout>
 
 <style>
+  /* Текст и форма — сразу друг под другом (аудит 09.12.2026: на телефоне форма начиналась на 1650 px из 3170); конверт с запиской —
+     справа на широком экране и в самом конце на телефоне. */
   .contact {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-areas: "text mail" "form form";
     gap: 48px;
     align-items: start;
-    padding: 24px 0 72px;
+    padding: 24px 0 0;
   }
+  .text { grid-area: text; }
+  .mail { grid-area: mail; }
+  .brief-wrap { grid-area: form; }
   .text {
     display: flex;
     flex-direction: column;
@@ -91,12 +105,15 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
     font-weight: 800;
     font-size: 20px;
     text-decoration: none;
+    min-height: 44px; /* область нажатия не меньше 40px (аудит №580) */
   }
   .address:hover,
   .address:focus-visible { color: var(--red); }
-  .events-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
-  .events-link:hover,
-  .events-link:focus-visible { color: var(--red); }
+  .reps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: var(--body); }
+  .reps li { display: flex; flex-direction: column; gap: 2px; }
+  .reps .who { font-weight: 700; }
+  .reps a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }
+  .reps a:hover, .reps a:focus-visible { color: var(--red); }
   .mail { display: flex; flex-direction: column; align-items: center; gap: 24px; }
   .art { display: block; width: 100%; max-width: 760px; }
   .art img {
@@ -110,15 +127,15 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
   .note { display: none; width: 100%; max-width: 360px; height: auto; }
 
   @media (max-width: 900px) {
-    .contact { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 16px 0 56px; }
+    .contact { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "form" "mail"; gap: 32px; padding: 16px 0 56px; }
     .text { padding-top: 16px; }
   }
   @media (max-width: 600px) {
     h1 { font-size: 30px; }
     .lead { font-size: 17px; }
     .address { font-size: 17px; }
-    .art { max-width: 420px; }
-    .note { display: block; }
-    .mail { gap: 20px; }
+    .art { max-width: 280px; }
+    .note { display: block; max-width: 260px; }
+    .mail { gap: 16px; }
   }
 </style>

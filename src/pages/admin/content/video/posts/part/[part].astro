@@ -1,0 +1,15 @@
+---
+import { announcePosts } from '../../../../../../lib/announce';
+import { partsOf, partRows } from '../../../../../../lib/admin-video';
+import PostRows from '../../../../../../components/admin/PostRows.astro';
+
+/** Части таблицы «Посты канала» (/admin/content/video/posts/part/rows-N/): строки порциями по 50, без шапки; догружает more.js. */
+export const partial = true;
+export async function getStaticPaths() {
+  const posts = await announcePosts();
+  return Array.from({ length: partsOf(posts.length) - 1 }, (_, i) => ({ params: { part: `rows-${i + 2}` } }));
+}
+const k = Number(String(Astro.params.part).replace('rows-', ''));
+const posts = await announcePosts();
+---
+<PostRows posts={partRows(posts, k)} />

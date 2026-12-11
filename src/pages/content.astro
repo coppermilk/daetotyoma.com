@@ -10,10 +10,13 @@ import Cta from '../components/Cta.astro';
 import Arrow from '../components/Arrow.astro';
 import Icon from '../components/Icon.astro';
 import PinCard from '../components/PinCard.astro';
-import { links, videos } from '../lib/data';
+import { links, videos, BRIEF_HREF } from '../lib/data';
 import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
-import { rankShorts, PLATFORM_NAMES } from '../lib/shorts';
+import { rankShorts, allSketches, PLATFORM_NAMES, type Short } from '../lib/shorts';
+import { seriesEpisodes, recapVideos } from '../lib/landing';
 import { pinEmbedUrl } from '../lib/feeds';
+import { videoNode, itemListNode, thumbOf } from '../lib/seo';
+import { SITE_URL } from '../../shared/site.mjs';
 
 // Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
 // сначала короткие — 9:16 по два в ряд (до 367px), потом длинные видео (YouTube, одно в ряд, 560px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
@@ -32,20 +35,67 @@ const shorts: { platform: string; id: string; title: string; url: string; embed:
   ? ranked.items
   : videos.slice(0, 10).map((v) => ({ platform: 'tiktok', id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
 const pinHref = (s: (typeof shorts)[number]) => (s.pin ? track(`https://www.pinterest.com/pin/${s.pin}/`) : null);
+
+// Группы по аудиту 09.12.2026: «Снейп», «Хогвартс», «Пересказы» — по два самых популярных ролика и кнопка подписки под каждой группой;
+// остальные из общего топа — «Ещё скетчи». Скетч попадает в одну группу (сначала серия «Если бы я учился в Хогвартсе», потом тег «снейп»).
+// Нет роликов в группе (локально, без фидов) — нет группы. Свои обложки одного формата — по решению Тёмы (задача №576): плееры остаются оригинальными.
+const GROUP_SIZE = 2;
+const REST_SIZE = 4;
+const pool: Short[] = (await allSketches()).sketches.filter((x) => x.kind === 'short' && x.embed);
+const used = new Set<string>();
+const idOf = (x: { platform: string; id: string }) => `${x.platform}:${x.id}`;
+const take = (items: Short[], n: number) => { const out = items.filter((x) => !used.has(idOf(x))).slice(0, n); out.forEach((x) => used.add(idOf(x))); return out; };
+const hogwarts = take(await seriesEpisodes(), GROUP_SIZE);
+const snape = take(pool.filter((x) => x.tags.includes('снейп')), GROUP_SIZE);
+const recaps = recapVideos().slice(0, GROUP_SIZE).map((v) => ({ platform: 'tiktok', id: v.tiktok_id, title: v.title, embed: `${v.embed}?rel=0` }));
+recaps.forEach((v) => used.add(idOf(v)));
+type Item = { platform: string; id: string; title: string; embed: string };
+const groups: { id: string; title: string; items: Item[]; all?: { href: string; label: string } }[] = [
+  { id: 'snape', title: 'Снейп', items: snape },
+  { id: 'hogwarts', title: 'Хогвартс', items: hogwarts, all: { href: '/series/hogwarts/', label: 'Все выпуски серии' } },
+  { id: 'recaps', title: 'Пересказы', items: recaps },
+].filter((g) => g.items.length);
+const rest = shorts.filter((x) => !used.has(idOf(x))).slice(0, groups.length ? REST_SIZE : shorts.length);
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
+// VideoObject на каждый показанный ролик (план «как ИИ найдёт Тёму», п. 3): название, дата, адрес ролика и плеер из фида; пины Pinterest
+// без плеера в разметку не идут. Обложка — YouTube или своя копия на сайте (thumbOf; у TikTok ссылки на обложки временные, их в разметку не кладём); без обложки ролик в разметку не попадает.
+const site = Astro.site ?? new URL(SITE_URL);
+const videoLd = ranked.items.length
+  ? [itemListNode('Лучшие ролики Тёмы', ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) })).filter((n) => n !== null))]
+  : [];
 ---
 <BaseLayout
-  title="Контент"
+  title="Скетчи"
   description="Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории."
+  jsonLd={videoLd}
 >
-  <PageIntro title="Контент" note="спойлер: Снейпа будет много">
+  <PageIntro title="Скетчи" note="спойлер: Снейпа будет много">
     Мои любимые ролики в одном месте: скетчи по вселенным, пересказы фильмов за минуту и жизненные истории. Не знаете, с чего начать? Начните со Снейпа — не прогадаете.
   </PageIntro>
 
-  <section class="block">
-    <SectionLabel title="Короткий формат" />
+  {groups.length > 0 && (
+    <nav class="chips" aria-label="Группы скетчей">
+      {groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
+    </nav>
+  )}
+
+  {groups.map((g) => (
+    <section class="block group" id={g.id}>
+      <SectionLabel title={g.title} />
+      <div class="shorts">
+        {g.items.map((x) => <Player src={x.embed} title={`${PLATFORM_NAMES[x.platform] ?? x.platform}: ${x.title}`} width={367} />)}
+      </div>
+      <div class="all">
+        <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>Подписаться в TikTok</Button>
+        {g.all && <Button href={g.all.href} class="alt">{g.all.label}</Button>}
+      </div>
+    </section>
+  ))}
+
+  <section class="block" id="more">
+    <SectionLabel title={groups.length ? 'Ещё скетчи' : 'Короткий формат'} />
     <div class="shorts">
-      {shorts.map((s) => {
+      {rest.map((s) => {
         if (s.platform === 'pinterest' && s.video) return <Player src={pinEmbedUrl(s.id)} title={`Pinterest: ${s.title}`} width={367} />;
         if (s.platform === 'pinterest') return <PinCard href={track(s.url)} title={s.title} cover={s.cover} width={367} referrer={REFERRER} />;
         const pin = pinHref(s);
@@ -81,7 +131,7 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     </>
   )}
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href="/contact/" label="Написать мне" lead="text">
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text" mail>
     Для сотрудничества и предложений.
   </Cta>
 </BaseLayout>
@@ -104,11 +154,19 @@ if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.pl
     gap: 36px 40px;
   }
   .shorts > :global(*) { max-width: 100%; }
+  /* ряд выравнивается по самому высокому плееру (карточка Instagram выше кадра 9:16): рамки соседей тянутся до той же высоты */
+  .shorts > :global(.player) { align-self: stretch; }
   .short { display: flex; flex-direction: column; gap: 10px; margin: 0; width: 100%; max-width: 367px; justify-self: center; }
   .short figcaption { text-align: center; font-size: 0.95rem; }
   .short a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; gap: 6px; padding: 12px 8px; }
   .short a:hover { color: var(--red); }
-  .all { display: flex; justify-content: center; }
+  .all { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 16px; }
+  .all :global(.alt) { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+  .all :global(.alt:hover), .all :global(.alt:focus-visible) { background: var(--red); box-shadow: inset 0 0 0 2px var(--red); color: var(--white); }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin-top: 8px; }
+  .chips a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); text-decoration: none; border-bottom: 2px solid transparent; }
+  .chips a:hover, .chips a:focus-visible { color: var(--red); border-bottom-color: var(--red); }
+  .group { scroll-margin-top: 16px; }
   .all-end { margin: 0 0 8px; }
 
   @media (max-width: 600px) {

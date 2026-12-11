@@ -5,11 +5,11 @@ import type { MirrorDoc } from '../../../../lib/docs';
 import DocMirror from '../../../../components/DocMirror.astro';
 
 /**
- * Один документ «Документации» на своём адресе (/admin/system/docs/<ключ>/): тот же markdown репозитория, что в списке и у MCP, со
+ * Один документ «Документации» на своём адресе (/admin/team/docs/<ключ>/): тот же markdown репозитория, что в списке и у MCP, со
  * своим оглавлением. Ключ — ключ ресурса реестра или имя файла (src/lib/docs.ts, mirrorAll). Руками ничего не пишется.
  */
 export async function getStaticPaths() {
-  const docs = await mirrorAll('/admin/system/docs/');
+  const docs = await mirrorAll('/admin/team/docs/');
   return docs.map((doc, i) => ({ params: { doc: doc.key }, props: { doc, prev: docs[i - 1] || null, next: docs[i + 1] || null } }));
 }
 interface Props { doc: MirrorDoc; prev: MirrorDoc | null; next: MirrorDoc | null }
@@ -25,15 +25,15 @@ const { doc, prev, next } = Astro.props;
     <Fragment set:html={HEAD_ASSETS} />
   </head>
   <body>
-    <Fragment set:html={header('system.docs')} />
+    <Fragment set:html={header('team.docs')} />
     <main id="main">
-      <a class="back" href="/admin/system/docs/">← Документация</a>
+      <a class="back" href="/admin/team/docs/">← Документы</a>
       <DocMirror docs={[doc]} />
       <nav class="dc-next" aria-label="Соседние документы">
         {prev ? <a href={docHref(prev.key)}>← {prev.title}</a> : <span></span>}
         {next ? <a href={docHref(next.key)}>{next.title} →</a> : <span></span>}
       </nav>
     </main>
-    <Fragment set:html={bottomNav('system.docs')} />
+    <Fragment set:html={bottomNav('team.docs')} />
   </body>
 </html>

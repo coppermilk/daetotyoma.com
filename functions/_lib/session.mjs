@@ -12,7 +12,8 @@ const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, 
 export const encodeJson = (data) => b64url(enc.encode(JSON.stringify(data)));
 export const decodeJson = (s) => JSON.parse(new TextDecoder().decode(unb64url(s)));
 
-const hmacKey = (secret) => crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+const hmacKey = (secret) =>
+  crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
 /** Подписанное значение для cookie: данные и их HMAC. */
 export async function sign(secret, data) {
@@ -30,16 +31,22 @@ export async function unsign(secret, value) {
     if (b64url(mac) !== m[2]) return undefined;
     const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), mac, enc.encode(m[1]));
     return ok ? decodeJson(m[1].slice(3)) : undefined;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 /** Адреса, которых пускают: ADMIN_GOOGLE_EMAILS через запятую или пробел, точные, в нижнем регистре; маски «*@домен» не действуют. */
 export function allowedEmails(env) {
-  return String(env.ADMIN_GOOGLE_EMAILS || "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s*]+@[^@\s*]+$/.test(x));
+  return String(env.ADMIN_GOOGLE_EMAILS || "")
+    .split(/[\s,;]+/)
+    .map((x) => x.trim().toLowerCase())
+    .filter((x) => /^[^@\s*]+@[^@\s*]+$/.test(x));
 }
 
 /** Вход через Google настроен: клиент, ключ сессии и хоть один адрес в списке. */
-export const googleReady = (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.ADMIN_SESSION_KEY && allowedEmails(env).length);
+export const googleReady = (env) =>
+  !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.ADMIN_SESSION_KEY && allowedEmails(env).length);
 
 export function cookieValue(request, name) {
   for (const part of (request.headers.get("cookie") || "").split(";")) {
@@ -49,7 +56,8 @@ export function cookieValue(request, name) {
   return "";
 }
 /** Cookie с префиксом __Host-: только https, только этот хост, путь /, недоступна скриптам. */
-export const setCookie = (name, value, maxAge) => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+export const setCookie = (name, value, maxAge) =>
+  `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 
 /** Кто вошёл через Google: { sub, email, exp } или undefined (нет cookie, подделка, срок вышел, адрес убрали из списка). */
 export async function readSession(env, request, now = Date.now()) {

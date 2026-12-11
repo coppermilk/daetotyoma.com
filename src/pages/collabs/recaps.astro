@@ -1,0 +1,24 @@
+---
+import Landing from '../../components/Landing.astro';
+import { faqFor, recapVideos } from '../../lib/landing';
+
+// Посадочная «Пересказ фильма к премьере»: ролики — «Пересказы фильмов» из data/videos.json (id и адреса, без цифр).
+const videos = recapVideos().map((v) => ({ src: `${v.embed}?rel=0`, title: v.title }));
+const faq = await faqFor('recaps');
+---
+<Landing
+  path="/collabs/recaps/"
+  title="Пересказ фильма или сериала к премьере"
+  description="Пересказ фильма или сериала за минуту к премьере: комедийный ролик, где все роли играет один человек. «Голодные игры», «Дьявол носит Prada», «Мастер и Маргарита»; аудитория, примеры, как заказать."
+  note="попкорн в руке обязателен"
+  formats={[0]}
+  videos={videos}
+  faq={faq}
+  ctaTitle="Готовите премьеру?"
+  ctaText="Напишите, что выходит и когда, — сделаю пересказ, который захочется пересмотреть."
+  linkTo={['harry_potter_ads', 'events']}
+>
+  <Fragment slot="intro">
+    Готовите выход фильма или сериала? Пересказываю за минуту в своём стиле, все роли играю сам — так вышли «Дьявол носит Prada», «Голодные игры» и «Мастер и Маргарита».
+  </Fragment>
+</Landing>

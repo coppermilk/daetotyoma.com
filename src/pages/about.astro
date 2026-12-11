@@ -1,0 +1,58 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import PhotoStrip from '../components/PhotoStrip.astro';
+import PhotoSlot from '../components/PhotoSlot.astro';
+import Zoom from '../components/Zoom.astro';
+import Icon from '../components/Icon.astro';
+import Cta from '../components/Cta.astro';
+import { resolveAsset } from '../lib/images';
+import { BRIEF_HREF } from '../lib/data';
+
+// «Обо мне» — раздел меню вместо отдельных «За кадром» и длинного вступления на главной (аудит 09.12.2026: главная — одна строка о Тёме,
+// остальное — сюда). Тексты — утверждённые, перенесены с главной без правок: «Каждый скетч сам придумываю…» и «Я из Вены…».
+// «За кадром» — вкладка этого раздела (SectionTabs), на странице — полоса кадров со съёмок и кнопка туда. Аватар — тот же круг, что был на главной.
+const portrait = resolveAsset('assets/photos/portrait-round.webp');
+---
+<BaseLayout
+  title="Обо мне"
+  description="Тёма — автор комедийных скетчей и актёр из Вены. Каждый скетч сам придумывает, снимает, играет и монтирует; главная роль в короткометражке «Yeah, It’s Inosuke»."
+>
+  <PageIntro title="Обо мне">
+    Каждый скетч сам придумываю, снимаю, играю и монтирую. Главная роль в короткометражном фильме «Yeah, It’s Inosuke».
+  </PageIntro>
+
+  <section class="me">
+    <div class="portrait">
+      <Zoom src={portrait} alt="Тёма" round class="face" widths={[320, 440, 640]} sizes="(max-width: 600px) 80vw, 360px" loading="eager" />
+      <Icon name="star" class="star star-1 red" />
+      <Icon name="star" class="star star-2" />
+      <Icon name="star" class="star star-3 red" />
+    </div>
+    <p class="text">Я из Вены. В моих скетчах — Снейп, Дамблдор, Миранда Пристли, Воланд с Бегемотом: все роли играю сам, поэтому в титрах всегда одно имя.</p>
+  </section>
+
+  <PhotoStrip cols={3} href="/backstage/" label="За кадром">
+    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/bs-film-miranda.jpg" position="38% 50%" alt="Тёма в образе Миранды на съёмочной площадке: оператор у кинокамеры, кейсы с техникой, туман" label="Тёма на площадке фильма" immich={3} />
+    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/home-costume-makeup.jpg" position="50% 18%" label="Тёма в гриме и костюме для фильма" immich={4} />
+    <PhotoSlot fill={[400, 400]} zoom="about-backstage" src="assets/photos/home-big-screen.jpg" position="50% 50%" alt="Тёма среди зрителей на большом экране концертного зала" label="Тёма на большом экране зала" />
+  </PhotoStrip>
+
+  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text" mail>
+    Для сотрудничества и предложений.
+  </Cta>
+</BaseLayout>
+
+<style>
+  .me { display: flex; flex-direction: column; align-items: center; gap: 28px; margin: 16px 0 56px; }
+  .portrait { position: relative; width: 360px; max-width: 80%; aspect-ratio: 1 / 1; }
+  .portrait :global(.face) { width: 100%; height: 100%; }
+  .portrait :global(.face img) { width: 100%; height: 100%; }
+  .star { position: absolute; aspect-ratio: 1 / 1; height: auto; color: var(--ink); }
+  .star.red { color: var(--red); }
+  .star-1 { left: -1.4%; top: 9.1%; width: 6.8%; }
+  .star-2 { left: 90.9%; top: 75%; width: 5%; }
+  .star-3 { left: 86.4%; top: 4.5%; width: 3.2%; }
+  .text { max-width: 760px; text-align: center; font-size: 18px; line-height: 1.65; color: var(--body); }
+  @media (max-width: 600px) { .me { gap: 20px; margin: 8px 0 40px; } .text { font-size: 17px; } }
+</style>
