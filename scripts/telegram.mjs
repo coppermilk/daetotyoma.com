@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseTelegramPage } from "../workers/social/src/lib.mjs";
+import { dateFormat } from "../shared/i18n.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const links = JSON.parse(fs.readFileSync(path.join(root, "data", "links.json"), "utf8"));
@@ -109,7 +110,7 @@ for (const p of posts) {
   if (!byMonth.has(key)) byMonth.set(key, []);
   byMonth.get(key).push(p);
 }
-let md = `# Посты канала «${links.telegram_name ?? channel}»\n\nВыгружено ${new Date().toLocaleDateString("ru-RU")} из t.me/s/${channel}: ${posts.length} постов. Пометка «событие» ставится по словам в тексте (показ, фест, косплей, встреча, Хеллоуин…), её стоит проверить глазами. Исходные данные в \`data/telegram.json\`.\n`;
+let md = `# Посты канала «${links.telegram_name ?? channel}»\n\nВыгружено ${dateFormat().format(new Date())} из t.me/s/${channel}: ${posts.length} постов. Пометка «событие» ставится по словам в тексте (показ, фест, косплей, встреча, Хеллоуин…), её стоит проверить глазами. Исходные данные в \`data/telegram.json\`.\n`;
 const events = posts.filter((p) => EVENT.test(p.text));
 md += `\n## Похоже на события (${events.length})\n\n`;
 for (const p of events)

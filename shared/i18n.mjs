@@ -1,0 +1,144 @@
+// Locale is a parameter (docs/ARCHITECTURE.md, phase 3, step M1). This module is the only place that names Intl locales and the
+// time zone: whatever formats a number, a date or a plural for a person takes `locale` and goes through here. Phrases are not
+// here yet — catalogs arrive with steps M2 and M5; until then the default locale reproduces the previous output byte for byte
+// (tests/i18n.test.mjs compares with the former implementations).
+
+/** Site languages → BCP 47 tags for Intl; the sitemap (astro.config.mjs) uses the same map. */
+export const INTL_LOCALES = Object.freeze({ ru: "ru-RU", en: "en-US", de: "de-AT" });
+/** @typedef {keyof typeof INTL_LOCALES} Locale */
+export const LOCALES = Object.freeze(/** @type {Locale[]} */ (Object.keys(INTL_LOCALES)));
+/** @type {Locale} */
+export const DEFAULT_LOCALE = "ru";
+/** The time zone is a setting of its own, not a part of the language. */
+export const TIME_ZONE = "Europe/Vienna";
+
+/**
+ * Any value → a known locale. Unknown values fall back to the default, so `list.map(fmtStat)` (the index lands in `locale`) is safe.
+ * @param {unknown} [locale]
+ * @returns {Locale}
+ */
+export const localeOf = (locale) =>
+  typeof locale === "string" && Object.hasOwn(INTL_LOCALES, locale) ? /** @type {Locale} */ (locale) : DEFAULT_LOCALE;
+/** @param {unknown} [locale] */
+export const intlLocale = (locale) => INTL_LOCALES[localeOf(locale)];
+
+const cache = new Map();
+/** @template T @param {string} key @param {() => T} make @returns {T} */
+const memo = (key, make) => {
+  if (!cache.has(key)) cache.set(key, make());
+  return cache.get(key);
+};
+
+/**
+ * @param {unknown} [locale]
+ * @param {Intl.NumberFormatOptions} [opts]
+ * @returns {Intl.NumberFormat}
+ */
+export const numberFormat = (locale, opts) =>
+  memo(
+    `n|${localeOf(locale)}|${opts ? JSON.stringify(opts) : ""}`,
+    () => new Intl.NumberFormat(intlLocale(locale), opts),
+  );
+/**
+ * Dates: the caller names the time zone in `opts` (TIME_ZONE for "Vienna time"); without it Intl uses the zone of the machine.
+ * @param {Intl.DateTimeFormatOptions} [opts]
+ * @param {unknown} [locale]
+ * @returns {Intl.DateTimeFormat}
+ */
+export const dateFormat = (opts, locale) =>
+  memo(
+    `d|${localeOf(locale)}|${opts ? JSON.stringify(opts) : ""}`,
+    () => new Intl.DateTimeFormat(intlLocale(locale), opts),
+  );
+/** 1234567 → "1 234 567" (ru), "1,234,567" (en). @param {number} n @param {unknown} [locale] */
+export const fmtNumber = (n, locale) => numberFormat(locale).format(n);
+
+/** @param {unknown} [locale] @returns {string} */
+const decimalMark = (locale) =>
+  memo(
+    `m|${localeOf(locale)}`,
+    () =>
+      numberFormat(locale)
+        .formatToParts(1.5)
+        .find((p) => p.type === "decimal")?.value ?? ".",
+  );
+/** One decimal, honest rounding, no trailing zero: 6.58 → "6,6", 6.02 → "6". @param {number} x @param {unknown} [locale] */
+const oneDecimal = (x, locale) => {
+  const s = (Math.round(x * 10) / 10).toFixed(1);
+  return s.endsWith(".0") ? s.slice(0, -2) : s.replace(".", decimalMark(locale));
+};
+
+// Short units of audience numbers. Intl's compact notation is not used on purpose: it writes thousands differently from the
+// approved pages ("31.000" in German instead of "31 Tsd.") and truncates where the pages round.
+/** @type {Record<Locale, { million: string, thousand: string }>} */
+const STAT_UNITS = {
+  ru: { million: " млн", thousand: " тыс." },
+  en: { million: "M", thousand: "K" },
+  de: { million: " Mio.", thousand: " Tsd." },
+};
+const missing = (/** @type {unknown} */ n) => n == null || Number.isNaN(+n);
+
+/**
+ * Audience numbers: 6 580 465 → "6,6 млн" · "6.6M" · "6,6 Mio."; 30 750 → "31 тыс." · "31K" · "31 Tsd."; 940 → "940".
+ * @param {unknown} n
+ * @param {unknown} [locale]
+ */
+export function fmtStat(n, locale) {
+  if (missing(n)) return "—";
+  const x = +(/** @type {number} */ (n));
+  const u = STAT_UNITS[localeOf(locale)];
+  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000, locale)}${u.million}`;
+  if (x >= 1_000) return `${Math.round(x / 1000)}${u.thousand}`;
+  return String(Math.round(x));
+}
+/**
+ * Views under a video, one decimal for thousands too: 537 600 → "537,6 тыс.", 66 000 → "66 тыс.", 1 200 000 → "1,2 млн".
+ * @param {unknown} n
+ * @param {unknown} [locale]
+ */
+export function fmtViews(n, locale) {
+  if (missing(n)) return "—";
+  const x = +(/** @type {number} */ (n));
+  const u = STAT_UNITS[localeOf(locale)];
+  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000, locale)}${u.million}`;
+  if (x >= 1_000) return `${oneDecimal(x / 1_000, locale)}${u.thousand}`;
+  return String(Math.round(x));
+}
+/**
+ * A percentage that is already in percent, one decimal: 12.6 → "12,6%" · "12.6%".
+ * @param {unknown} p
+ * @param {unknown} [locale]
+ */
+export const fmtPercent = (p, locale) =>
+  missing(p) ? "—" : `${String(Math.round(+(/** @type {number} */ (p)) * 10) / 10).replace(".", decimalMark(locale))}%`;
+
+/** @typedef {Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }} PluralForms */
+/**
+ * The word for a count by the language's own rules (Intl.PluralRules), without the number.
+ * `forms` — `{ one, few, many, other }`, or an array for short: `[one, few, many]` (Russian) or `[one, other]` (English, German).
+ * The sign is ignored: −2 takes the form of 2.
+ * @param {unknown} n
+ * @param {PluralForms | readonly string[]} forms
+ * @param {unknown} [locale]
+ * @returns {string}
+ */
+export function pluralForm(n, forms, locale) {
+  /** @type {PluralForms} */
+  const f = Array.isArray(forms)
+    ? forms.length > 2
+      ? { one: forms[0], few: forms[1], many: forms[2], other: forms[2] }
+      : { one: forms[0], other: forms[1] ?? forms[0] }
+    : /** @type {PluralForms} */ (forms);
+  const rules = memo(`p|${localeOf(locale)}`, () => new Intl.PluralRules(intlLocale(locale)));
+  return f[rules.select(Math.abs(+(/** @type {number} */ (n))) || 0)] ?? f.other;
+}
+/**
+ * A count with its word: 1 ролик, 2 ролика, 5 роликов, 21 ролик (the count is rounded and shown without a sign).
+ * @param {unknown} n
+ * @param {PluralForms | readonly string[]} forms
+ * @param {unknown} [locale]
+ */
+export function plural(n, forms, locale) {
+  const x = Math.abs(Math.round(+(/** @type {number} */ (n))));
+  return `${x} ${pluralForm(x, forms, locale)}`;
+}

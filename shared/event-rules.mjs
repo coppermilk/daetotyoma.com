@@ -24,6 +24,7 @@
 //                  худший случай — 2 × capHour в час на роль при потолке платформы 30 (POLICY.platformRoleHour)
 
 import { NETWORKS } from "./networks.mjs";
+import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 
 /** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
 export const DONE_CHECKS = ["tg_post_published"];
@@ -190,9 +191,7 @@ export function whyNotMatch(rule, payload) {
 }
 
 const viennaTime = (iso) =>
-  new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(
-    Date.parse(iso) || 0,
-  );
+  dateFormat({ timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(Date.parse(iso) || 0);
 
 /** Подставить в шаблон поля нагрузки (vars — значения служебных имён) и время; значения приходят уже очищенными (clean). */
 export function render(tpl, payload, clean, vars = {}) {

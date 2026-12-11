@@ -2,6 +2,7 @@
 // оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
+import { TIME_ZONE, intlLocale, fmtNumber, dateFormat, pluralForm } from "../../shared/i18n.mjs";
 import { LOCK_SECONDS, safeEqual, passwordMatches, cacheFailStore, countedGate } from "../../shared/auth.mjs";
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
@@ -10,8 +11,7 @@ export const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
 export const plain = (s) => String(s ?? "").replace(/<\/?[a-z][^>]*>/gi, "");
-export const fmtN = (n) =>
-  n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n));
+export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : fmtNumber(Math.round(+n)));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
 export const fmtDur = (s) => {
   if (s == null || Number.isNaN(+s)) return "—";
@@ -21,25 +21,22 @@ export const fmtDur = (s) => {
     r = t % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
 };
-export const TZ = "Europe/Vienna";
+export const TZ = TIME_ZONE;
 export const when = (
   iso,
   /** @type {Intl.DateTimeFormatOptions} */
   opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
-) => (iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
+) => (iso ? dateFormat({ ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
 // Один формат даты в админке: «08.12.2026» и «08.12.2026, 17:07», время по Вене. Свой формат на странице не заводить.
 /** @type {Intl.DateTimeFormatOptions} */
 export const DAY = { day: "2-digit", month: "2-digit", year: "numeric" };
 export const whenDay = (iso) => when(iso, DAY);
-export const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
+/** The word for a count (without the number): plural(5, "ролик", "ролика", "роликов") → «роликов». One helper for the whole admin. */
+export const plural = (k, one, few, many) => pluralForm(k, [one, few, many]);
 export const countryName = (code) => {
   if (!code) return "неизвестно";
   try {
-    return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code;
+    return new Intl.DisplayNames([intlLocale()], { type: "region" }).of(code) || code;
   } catch {
     return code;
   }

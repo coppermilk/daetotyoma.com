@@ -2,12 +2,13 @@
 // на неделе · позже · сделано) и штат с числами за 30 дней, посчитанными системой, а не написанными в отчёте. Чистые функции
 // (bucketize, forOwner) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
-import { esc, when, fmtN, ARROW } from "./html.mjs";
+import { esc, when, fmtN, plural, ARROW } from "./html.mjs";
 import { RIGHTS } from "../../shared/org.mjs";
 import { routineFor, routinePage, envName } from "../../shared/wake.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
+import { TIME_ZONE } from "../../shared/i18n.mjs";
 
-export const TZ = "Europe/Vienna";
+export const TZ = TIME_ZONE;
 // Приоритет задачи (канбан): P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь; у задач Тёме он же делит список «Для Тёмы»
 export const LEVELS = ["urgent", "week", "normal", "someday"];
 export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", normal: "обычная", someday: "когда-нибудь" };
@@ -259,8 +260,3 @@ function serviceTokenHtml({ role, token, base, origin }) {
 <li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
 <p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
 }
-const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};

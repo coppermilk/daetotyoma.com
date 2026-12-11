@@ -13,6 +13,7 @@ import { writtenAt } from "../cache.mjs";
 import { STATUS_NAMES } from "../board.mjs";
 import { RESOURCES, roleSkillsOf } from "./resources.mjs";
 import { ERRORS, problem, workerFailed, workerRefused } from "./errors.mjs";
+import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
 /** Собранный список команд: его наполняет реестр (../commands.mjs), когда загружены все домены. Команды читают его при вызове. */
 export const COMMANDS = [];
@@ -154,7 +155,7 @@ export function viennaIso(v) {
   const asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Vienna",
+      timeZone: TIME_ZONE,
       hourCycle: "h23",
       year: "numeric",
       month: "2-digit",

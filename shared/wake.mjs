@@ -13,6 +13,7 @@
 // возвращает стартовый. Роли, заведённой кнопкой «+ Роль», строка здесь не нужна вовсе — её адрес вписывают в карточке.
 
 import { SITE_URL } from "./site.mjs";
+import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 
 /** id роли → СТАРТОВЫЙ id запланированной задачи (trig_…); адрес из карточки роли в базе важнее (routineFor). Имя задачи в Claude Code — `site:<id роли>`. */
 export const ROUTINES = {
@@ -135,7 +136,7 @@ export function parseWakeCron(input) {
 const viennaParts = (ms) =>
   Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Vienna",
+      timeZone: TIME_ZONE,
       hourCycle: "h23",
       hour: "2-digit",
       minute: "2-digit",
@@ -284,13 +285,13 @@ export const rank = (e) => {
 /** Сколько событий сигнал перечисляет по одному; остальные — строкой «…и ещё N» (их видно в команде catchup). */
 export const WAKE_LIST_MAX = 20;
 const hm = (ms) =>
-  new Intl.DateTimeFormat("ru-RU", {
+  dateFormat({
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-    timeZone: "Europe/Vienna",
+    timeZone: TIME_ZONE,
   })
     .format(ms)
     .replace(",", "");

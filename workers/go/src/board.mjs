@@ -19,6 +19,7 @@ import {
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { stopNow, STOP_REPLY } from "./limit.mjs";
 import { handleAsk } from "./ask.mjs";
+import { pluralForm } from "../../../shared/i18n.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -160,11 +161,7 @@ export function estimateParts(s) {
         ? { hours: n / 60 }
         : {};
 }
-const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
+const plural = (k, one, few, many) => pluralForm(k, [one, few, many]);
 /** Срок проверки: дата YYYY-MM-DD (ISO-время обрезается до даты); пусто — null; мусор — undefined (ошибка). */
 export const dueOf = (v) => {
   if (v == null || v === "") return null;

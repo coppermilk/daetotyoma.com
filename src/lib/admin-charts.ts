@@ -2,6 +2,7 @@ import { formatViews } from "./format";
 import { PLATFORM_NAMES, type Platform } from "./shorts";
 import type { SketchRow } from "./admin";
 import { trendOf } from "../../shared/trend.mjs";
+import { fmtNumber } from "../../shared/i18n.mjs";
 
 /**
  * Графики админки — SVG, собранный при сборке (на сайте нет внешних библиотек: CSP пускает только свои скрипты).
@@ -29,7 +30,7 @@ const C = {
   grey2: "#6b72b0", // акцент текущего года и приглушённые прошлые
 };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const fmt = (n: number) => new Intl.NumberFormat("ru-RU").format(Math.round(n));
+const fmt = (n: number) => fmtNumber(Math.round(n));
 const r1 = (n: number) => n.toFixed(1);
 const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const ddmmyyyy = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join(".") : "");

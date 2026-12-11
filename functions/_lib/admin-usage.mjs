@@ -9,10 +9,11 @@
 // цели (адрес ссылки или формы — приведён к маршруту, без номеров и имён) и подписи кнопки; атрибут data-u у элемента или его
 // контейнера даёт своё имя. Показы и нажатия лежат в двух своих ключах дня, чтобы записи не затирали друг друга и переходы.
 import { pageOf, PAGES } from "./nav.mjs";
+import { TIME_ZONE } from "../../shared/i18n.mjs";
 
 export const USAGE_PREFIX = "usage:admin:";
 export const USAGE_TTL = 120 * 86_400;
-const TZ = "Europe/Vienna";
+const TZ = TIME_ZONE;
 const parts = (ms) =>
   Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {

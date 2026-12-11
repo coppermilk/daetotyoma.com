@@ -5,7 +5,7 @@
 // рутины и строка в брифе роли (решение Тёмы 28.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
 import { PERIOD_NAMES } from "./periods.mjs";
 import { viewHref, href, roleHref } from "./nav.mjs";
-import { esc } from "./html.mjs";
+import { esc, plural } from "./html.mjs";
 import { chip, look } from "./tchip.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
@@ -22,11 +22,6 @@ const KIND_LABEL = {
 };
 const pad2 = (n) => String(n).padStart(2, "0");
 const hh = (h) => `${pad2(((h % 24) + 24) % 24)}:00`;
-const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
 /** Время суток для полоски под часами: ночь, рассвет, день, вечер. */
 const tone = (h) => (h <= 5 || h >= 22 ? "night" : h <= 7 ? "dawn" : h <= 17 ? "day" : "eve");
 /** Уровень квадрата 0–4, как на GitHub: доля от самого яркого часа во всём табеле. */

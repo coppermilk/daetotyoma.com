@@ -5,6 +5,7 @@ import { announcePosts, announceReport, type Net } from '../../../../lib/announc
 import { PLATFORM_NAMES } from '../../../../lib/shorts';
 import { partsOf, partRows, STEP } from '../../../../lib/admin-video';
 import PostRows from '../../../../components/admin/PostRows.astro';
+import { TIME_ZONE, fmtNumber, dateFormat } from '../../../../../shared/i18n.mjs';
 
 /**
  * «Контент» → «Видео» → «Посты канала» (/admin/content/video/posts/, бывш. «Telegram»): фид готовых постов о роликах для Telegram глазами — бекфил по всем роликам из фидов,
@@ -16,8 +17,8 @@ const posts = await announcePosts();
 const report = await announceReport();
 const nets = announceJson.platforms as Net[];
 const ready = posts.filter((p) => p.ready);
-const n = (v: number) => new Intl.NumberFormat('ru-RU').format(v);
-const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Vienna' }).format(new Date(iso)) : '—');
+const n = (v: number) => fmtNumber(v);
+const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }).format(new Date(iso)) : '—');
 const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).length;
 ---
 <html lang="ru">

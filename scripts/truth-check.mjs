@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent, fmtPercentEn, deriveOf, NETWORKS } from "../shared/metrics.mjs";
+import { fmtNumber } from "../shared/i18n.mjs";
 
 const DIST = path.resolve("dist");
 const problems = [];
@@ -268,7 +269,7 @@ if (!F.total) {
     if (P.d90.impressions != null && pinsShown)
       has(
         pinsPart,
-        `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`,
+        `>${fmtNumber(P.d90.impressions)}</b>`,
         "admin/content/video/part/pins (показы Pinterest из truth.pinterest)",
       );
   }

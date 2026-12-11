@@ -3,13 +3,14 @@ import announceJson from '../../../data/announce.json';
 import { type Net, type Post } from '../../lib/announce';
 import { PLATFORM_NAMES } from '../../lib/shorts';
 import { allShortLinks, slugOfShort } from '../../lib/golinks';
+import { TIME_ZONE, dateFormat } from '../../../shared/i18n.mjs';
 
 /** Строки таблицы «Посты канала» (/admin/content/video/posts/): первая порция на странице и части, которые она догружает. */
 interface Props { posts: Post[] }
 const { posts } = Astro.props;
 const clicksOf = new Map((await allShortLinks()).map((l) => [l.short, l.clicks])); // переходы по ссылке, если при сборке есть пароль go
 const nets = announceJson.platforms as Net[];
-const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Vienna' }).format(new Date(iso)) : '—');
+const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }).format(new Date(iso)) : '—');
 const bare = (link: string) => link.replace(/^https?:\/\//, '');
 ---
 {posts.map((p) => (
