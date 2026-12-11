@@ -24,15 +24,22 @@
 // проекта Pages) или вход через Google из списка ADMIN_GOOGLE_EMAILS (/admin/auth/*, _lib/google-login.mjs); паролем команды ходят в воркеры. После 10 неверных паролей с одного IP — 429 на час.
 // Статические файлы сборки под /admin/ (content/video/, team/docs/, *.json, *.csv) отдаются после пароля через ASSETS.
 import { touchAdmin } from "../_lib/presence.mjs";
+import { keyMatches } from "../../shared/auth.mjs";
+import { loginQuery } from "../../shared/connections.mjs";
+import { LINK_DOMAIN } from "../../shared/site.mjs";
 import {
   gate,
   page,
   back,
   text,
   esc,
-  basicAuth,
+  workerFetch,
   workerProblem,
+  workerTransport,
+  call,
+  socialUrl,
   GO_NAME,
+  SOCIAL_NAME,
   STATIC_ADMIN_CSP,
   foreignForm,
   authorized,
@@ -222,7 +229,10 @@ async function handle({ request, env, waitUntil }) {
   // Вход через Google и выход (№332): до пароля — сюда приходят ещё без входа
   const login = await handleGoogleLogin(request, env, sub);
   if (login) return login;
-  const blocked = await gate(env, request);
+  // The site build reads the previous post feed with its own narrow key (BUILD_KEY, Bearer): this address, GET only.
+  // A wrong key falls through to the common gate and is counted as a failed attempt.
+  const buildRead = request.method === "GET" && sub === "/posts.json" && keyMatches(request, env.BUILD_KEY);
+  const blocked = buildRead ? null : await gate(env, request);
   if (blocked) return blocked;
   // Счётчик кнопок и ссылок (admin-usage.mjs): скрипт оболочки сообщает, что было на странице и что нажали. Только со своих страниц;
   // ответ пустой и сразу — запись идёт следом, на «Тёма в админке» и журнал переходов сообщение не влияет
@@ -488,6 +498,10 @@ async function handle({ request, env, waitUntil }) {
   if (sub === "/today") return todayPage({ ctx, run, url, env });
   if (sub === "/team/spend") return spendPage({ ctx, cached, url, request });
   if (sub === "/settings/status") return statusPage({ ctx, cached, url });
+  // Вход в сеть: один адрес для всех экранов (shared/connections.mjs). С привязкой к воркеру social сайт сам берёт у него начало
+  // входа и отправляет браузер в сеть; пока привязки нет — на вход воркера, где он спросит пароль.
+  const netLogin = request.method === "GET" && sub.match(/^\/settings\/connections\/login\/([a-z]{2,20})$/);
+  if (netLogin) return networkLogin(env, netLogin[1], url);
   if (sub === "/settings/connections") {
     // сети и очередь публикаций (права публикации, подхват с Диска) — короткими копиями; не ответил источник — последняя удачная копия
     const fresh = url.searchParams.get("fresh") === "1";
@@ -647,10 +661,7 @@ async function shellAsset(request, env, url, sub) {
 
 /** Потоковая выгрузка CSV из воркера go (не команда: большой файл отдаётся как есть, без разбора). */
 async function proxy(env, url, filename) {
-  const res = await fetch(url, {
-    headers: { Authorization: basicAuth(env) },
-    signal: AbortSignal.timeout(25_000),
-  }).catch(() => null);
+  const res = await workerFetch(env, url, { signal: AbortSignal.timeout(25_000) }).catch(() => null);
   if (!res || !res.ok)
     return text(`не удалось получить выгрузку: ${workerProblem({ status: res?.status || 0 }, GO_NAME)}`, 502);
   return new Response(res.body, {
@@ -740,5 +751,39 @@ async function inboxReport(request, env, project, kind, waitUntil) {
   return new Response(JSON.stringify(r.ok ? { ok: true, ...r.data } : { ok: false, error: r.error }, null, 1), {
     status: r.ok ? 201 : r.data?.code || 502,
     headers: JSON_HEADERS,
+  });
+}
+
+/**
+ * The login of a network, started from the admin. Over the service binding the worker social returns where to send the
+ * browser and the one-time state; the site puts the state into a cookie the worker's callback address will receive
+ * (Domain — the site's domain, Path=/callback) and redirects to the network. Without the binding — to the worker's own
+ * login address, which asks for the password as before.
+ */
+async function networkLogin(env, network, url) {
+  const query = loginQuery(url.searchParams);
+  const social = socialUrl(env);
+  if (workerTransport(env, social) !== "binding")
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${social}/login/${network}${query}${query ? "&" : "?"}from=admin`,
+        "Cache-Control": "no-store",
+      },
+    });
+  const r = await call(env, `${social}/login/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ network, query }),
+  });
+  if (!r.ok || !r.data?.location || !/^[A-Za-z0-9.]{8,80}$/.test(String(r.data.state || "")))
+    return back(href("settings.connections"), `Вход не начат: ${r.data?.error || workerProblem(r, SOCIAL_NAME)}`);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: r.data.location,
+      "Set-Cookie": `social_state=${r.data.state}; Domain=${LINK_DOMAIN}; Path=/callback; Max-Age=${Number(r.data.max_age) || 600}; HttpOnly; Secure; SameSite=Lax`,
+      "Cache-Control": "no-store",
+    },
   });
 }

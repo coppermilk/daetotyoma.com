@@ -1,3 +1,4 @@
+import { buildAuth } from "../../scripts/build-auth.mjs";
 import announceJson from "../../data/announce.json";
 import platformsJson from "../../data/platforms.json";
 import { allSketches, shortName, type Short } from "./shorts";
@@ -68,14 +69,14 @@ let prevMemo: Promise<Set<string>> | null = null;
 export function previousIds(): Promise<Set<string>> {
   prevMemo ??= (async () => {
     const src = (process.env.ANNOUNCE_PREVIOUS || "").trim();
-    const password = (process.env.DASHBOARD_PASSWORD || "").trim();
+    const auth = buildAuth();
     try {
       let text: string | null = null;
       if (src && !/^https?:/.test(src)) text = fs.readFileSync(src, "utf8");
-      else if (src || password) {
+      else if (src || auth) {
         const url = src || `${SITE_URL}/admin/posts.json`;
         const res = await fetch(url, {
-          headers: password ? { Authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` } : {},
+          headers: auth ? { Authorization: auth } : {},
           signal: AbortSignal.timeout(10_000),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

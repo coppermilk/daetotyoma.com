@@ -8,9 +8,10 @@
 // CF-Worker верим, только если cf-connecting-ip — адрес Cloudflare (его ставит край Cloudflare, клиент снаружи не подделает): иначе
 // десять curl с «CF-Worker: <зона сайта>» с любого адреса запирали бы админку и MCP для всех ролей (Безопасник, #213).
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
+import { FAIL_LIMIT, LOCK_SECONDS } from "../../../shared/auth.mjs";
 
-export const FAIL_LIMIT = 10,
-  LOCK_SECONDS = 3600;
+// The limits are shared with the Pages functions and the worker social (shared/auth.mjs); the counter itself stays in D1.
+export { FAIL_LIMIT, LOCK_SECONDS };
 export const AUTH_FAIL_SCHEMA =
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)";
 

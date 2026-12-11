@@ -6,7 +6,16 @@
 // тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
 import { sketchId, cleanNames, changeDecision, cleanDecisions, decisionsFor } from "../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../shared/networks.mjs";
-import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
+import {
+  call,
+  socialUrl,
+  goUrl,
+  workerProblem,
+  workerTransport,
+  platformLimit,
+  GO_NAME,
+  SOCIAL_NAME,
+} from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS, promptCheck, rulesHash, transportOf } from "./team.mjs";
 import { RIGHTS, isFull, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../shared/org.mjs";
@@ -32,7 +41,7 @@ import {
   LIMITS as PLAN_LIMITS,
 } from "../../shared/plan.mjs";
 import { loadPlan, savePlan, viennaToday, followersNow, planView, planSummary, NO_STORAGE } from "./plan.mjs";
-import { connectionsModel, CONN_RULES } from "../../shared/connections.mjs";
+import { connectionsModel, CONN_RULES, loginUrl } from "../../shared/connections.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "./tools.mjs";
 import { mcpUsage, siteUsage, commandsUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } from "./usage.mjs";
 import { readUsage, readElements, readCommands, surfaceOf, noteCommand } from "./admin-usage.mjs";
@@ -580,7 +589,7 @@ export const COMMANDS = [
           origin: n.origin ?? null,
           feed_url: `${ctx.social}/${n.id}/feed.json`,
           built_file: `src/data/${n.id}.json`,
-          login_url: n.id === "telegram" ? null : `${ctx.social}/login/${n.id}`, // Telegram без входа
+          login_url: n.id === "telegram" ? null : loginUrl(n.id), // Telegram без входа
           built_from: n.at ?? null,
           summary: n.summary ?? null,
           links: n.links ?? null,
@@ -759,7 +768,7 @@ export const COMMANDS = [
       return ok({
         generated_at: new Date().toISOString(),
         ...m,
-        rows: m.rows.map((r) => ({ ...r, login_url: r.login ? `${ctx.social}/login/${r.id}` : null })),
+        rows: m.rows.map((r) => ({ ...r, login_url: r.login ? loginUrl(r.id) : null })),
       });
     },
     summary: (d) =>
@@ -799,6 +808,11 @@ export const COMMANDS = [
           Object.fromEntries(ups.filter(([, u]) => u)),
         ),
         report_key: !!ctx.env.VERSIONS_KEY,
+        // transport: how the site reaches each worker right now — over the service binding or to the public address with the password
+        transport: {
+          go: workerTransport(ctx.env, goUrl(ctx.env)),
+          social: workerTransport(ctx.env, socialUrl(ctx.env)),
+        },
       });
     },
     summary: (d) =>

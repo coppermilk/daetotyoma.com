@@ -141,3 +141,38 @@ export const CHALLENGE_RE = /^[A-Za-z0-9\-_]{43}$/;
 export async function s256(verifier) {
   return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(verifier)))));
 }
+
+// ---------- owner epoch ----------
+
+/** Header the site sends to the worker go with the owner epoch (calls that create or check an owner connection). */
+export const OWNER_EPOCH_HEADER = "X-Owner-Epoch";
+const EPOCH_ITERATIONS = 100_000; // the PBKDF2 limit in Workers
+let epochMemo = null; // { password, epoch }: derived once per isolate
+
+/**
+ * The owner epoch: a slow hash of the admin password (PBKDF2-SHA256, hex). The site computes it and sends it to the
+ * worker go, which stores only its per-connection fingerprint: go checks "the password has not changed since the login"
+ * without knowing the password. A new password is a new epoch, and every owner connection goes out.
+ * No password - "" (an owner login is impossible).
+ */
+export async function ownerEpoch(password) {
+  if (!password) return "";
+  if (epochMemo?.password === password) return epochMemo.epoch;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(String(password)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: enc.encode("daetotyoma:oauth-owner-epoch"), iterations: EPOCH_ITERATIONS },
+    key,
+    256,
+  );
+  const epoch = Array.from(new Uint8Array(bits), (x) => x.toString(16).padStart(2, "0")).join("");
+  epochMemo = { password, epoch };
+  return epoch;
+}
+/** The header with the epoch for a call to the worker go; no password - no header. */
+export const epochHeaders = async (password) => {
+  const epoch = await ownerEpoch(password);
+  return epoch ? { [OWNER_EPOCH_HEADER]: epoch } : {};
+};
+/** A well-formed epoch as it arrives in the header: 64 hex characters; anything else is no epoch. */
+export const epochOf = (value) => (/^[0-9a-f]{64}$/.test(String(value || "")) ? String(value) : "");

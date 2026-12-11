@@ -68,6 +68,13 @@ name = "daetotyoma-mcp-tasks"
 binding = "MCP_TASKS"
 class_name = "McpTaskFlow"
 
+# Воркер social — по привязке сервиса, без адреса в интернете и без пароля (docs/ARCHITECTURE.md, фаза 1): задачи MCP зовут его
+# POST /refresh через внутренний вход Internal (workers/social/src/main.mjs). Откат — убрать блок: вызов вернётся на адрес с паролем.
+[[services]]
+binding = "SOCIAL_API"
+service = "daetotyoma-social"
+entrypoint = "Internal"
+
 # Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).
 
 # Логи и «Issues» (Cloudflare → воркер → Observability): без них при сбое остаётся только «код 1101» без текста ошибки. Включены в панели

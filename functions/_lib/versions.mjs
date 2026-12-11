@@ -142,13 +142,21 @@ const commitLink = (p, sha) =>
 export const KEY_MISSING =
   "секрет VERSIONS_KEY в Pages не задан — отчёты NAS и Windows отвергаются (401): Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production → VERSIONS_KEY (Secret, то же значение, что в key_file на NAS и VERSIONS_KEY на Windows), затем Deployments → Retry deployment";
 export const keyNote = (v) => (v && v.report_key === false ? KEY_MISSING : "");
+/** Как сайт ходит в сервисы (поле transport команды versions): по привязке или по адресу с паролем. Строка — в «Для разработчика». */
+const TRANSPORT_NAMES = { binding: "по привязке сервиса, без пароля", http: "по адресу с паролем" };
+export const transportNote = (v) =>
+  v?.transport
+    ? ` Связь сайта с сервисами: ${Object.entries(v.transport)
+        .map(([name, t]) => `${name} — ${TRANSPORT_NAMES[t] || t}`)
+        .join("; ")}.`
+    : "";
 
 export function versionsPage({ v, msg, error = "", wrap = page }) {
   const current = "/admin/settings/status/";
   const intro = pageHead({
     title: "Версии",
     lead: "Какая версия где стоит и прошёл ли последний деплой. Страница показывает последний снимок; сайт и сервисы опрашиваются кнопкой «Опросить сейчас»; NAS и Windows присылают отчёты сами после деплоя, отката и раз в день — если отчёта нет дольше положенного, проект помечается «устарело».",
-    dev: `Живой опрос — <code>/version.json</code> проекта. ${jsonLink("versions")}, то же — команда MCP <code>versions</code>.`,
+    dev: `Живой опрос — <code>/version.json</code> проекта. ${jsonLink("versions")}, то же — команда MCP <code>versions</code>.${esc(transportNote(v))}`,
   });
   if (!v) return wrap("Версии", `${intro}<p class="msg">${esc(error || "Сводка не получена.")}</p>`, { current, msg });
   const cards = v.projects

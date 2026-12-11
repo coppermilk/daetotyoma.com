@@ -23,7 +23,11 @@ import {
   redirectHost,
   randomToken,
   s256,
+  OWNER_EPOCH_HEADER,
+  ownerEpoch,
+  epochOf,
 } from "../../../shared/oauth.mjs";
+import { safeEqual } from "../../../shared/auth.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 
 export const OWNER_ID = "admin";
@@ -55,7 +59,22 @@ const line = (s, max) =>
 const err = (status, error, error_description) => ({ status, body: { error, error_description } });
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
 
-const OWNER_PW_PREFIX = "p1:";
+const OWNER_PW_PREFIX = "p1:"; // fingerprint the worker computed from its own password (rows before the owner epoch)
+const OWNER_EPOCH_PREFIX = "p2:"; // fingerprint of the owner epoch the site sends: the worker does not need the password
+
+/** Fingerprint of the owner epoch for one connection: SHA-256 over the epoch and the connection id. */
+export const epochPw = async (epoch, grantId) =>
+  OWNER_EPOCH_PREFIX + (await tokenHash(`owner-epoch:${epoch}:${grantId}`));
+/**
+ * The owner epoch for this call: the one the site sent, otherwise the worker's own (same derivation, shared/oauth.mjs) while
+ * it still has the password. Once the password leaves the worker, only the site's epoch remains. "" — there is none.
+ */
+const epochFor = async (env, given) => given || (await ownerEpoch(env.DASHBOARD_PASSWORD));
+/** What a new owner connection remembers: the fingerprint of the epoch; no epoch — null (the owner cannot log in). */
+const ownerFingerprint = async (env, grantId, given) => {
+  const epoch = await epochFor(env, given);
+  return epoch ? epochPw(epoch, grantId) : null;
+};
 const OWNER_PW_ITERATIONS = 100_000; // предел PBKDF2 в Workers; считается раз в минуту на подключение (кэш whois на сайте)
 
 /**
@@ -78,12 +97,21 @@ export async function ownerPw(env, grantId) {
  * Пароль владельца не менялся с входа? Строки до 01.12.2026 хранят несолёный SHA-256("oauth:"+пароль): совпал — переписываем
  * солёным на месте, чтобы живые подключения не гасли молча. Ветку убрать, когда в базе не останется строк без OWNER_PW_PREFIX.
  */
-async function ownerPwOk(env, g) {
-  if (!env.DASHBOARD_PASSWORD || !g.pw) return false;
-  if (g.pw.startsWith(OWNER_PW_PREFIX)) return g.pw === (await ownerPw(env, g.id));
-  if (g.pw !== (await tokenHash(`oauth:${env.DASHBOARD_PASSWORD}`))) return false;
+async function ownerPwOk(env, g, given = "") {
+  if (!g.pw) return false;
+  const epoch = await epochFor(env, given);
+  // p2: the fingerprint of the epoch. With no epoch at all (the call carries none and the worker has no password) there is
+  // nothing to compare with: null — "cannot tell", the connection is neither confirmed nor revoked.
+  if (g.pw.startsWith(OWNER_EPOCH_PREFIX)) return epoch ? safeEqual(g.pw, await epochPw(epoch, g.id)) : null;
+  // Rows written before the owner epoch: checked against the worker's own password while it still has one and rewritten
+  // in place to the epoch form, so that they outlive the password in this worker.
+  if (!env.DASHBOARD_PASSWORD) return false;
+  const ok = g.pw.startsWith(OWNER_PW_PREFIX)
+    ? g.pw === (await ownerPw(env, g.id))
+    : g.pw === (await tokenHash(`oauth:${env.DASHBOARD_PASSWORD}`));
+  if (!ok) return false;
   await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
-    .bind(await ownerPw(env, g.id), g.id)
+    .bind(await epochPw(epoch, g.id), g.id)
     .run();
   return true;
 }
@@ -417,7 +445,7 @@ async function exchange(env, input, opts) {
       await tokenHash(refreshTok),
       now + REFRESH_TTL_MS,
       now,
-      who.owner ? await ownerPw(env, id) : null,
+      who.owner ? await ownerFingerprint(env, id, opts.epoch) : null,
     ),
     env.DB.prepare("UPDATE oauth_codes SET grant_id = ?1 WHERE hash = ?2").bind(id, code.hash),
     env.DB.prepare("UPDATE oauth_clients SET last_used_at = ?1 WHERE id = ?2").bind(now, code.client_id),
@@ -426,10 +454,12 @@ async function exchange(env, input, opts) {
 }
 
 /** Подключение ещё живо: не отозвано, роль на месте, у владельца не сменился пароль. Иначе — гасим и null. */
-async function stillValid(env, g, now) {
+async function stillValid(env, g, now, epoch = "") {
   if (g.revoked_at) return false;
   if (g.principal === OWNER_ID) {
-    if (!(await ownerPwOk(env, g))) {
+    const ok = await ownerPwOk(env, g, epoch);
+    if (ok === null) return false; // cannot tell without the epoch: refuse this call, keep the connection
+    if (!ok) {
       await revokeGrant(env, g.id, { now });
       return false;
     }
@@ -464,7 +494,7 @@ async function refresh(env, input, opts) {
   if ((g.refresh_expires || 0) < now) return err(400, "invalid_grant", "refresh_token просрочен: войдите заново");
   if (input.resource && input.resource !== g.resource)
     return err(400, "invalid_target", "resource не тот, что при входе");
-  if (!(await stillValid(env, g, now)))
+  if (!(await stillValid(env, g, now, opts.epoch)))
     return err(400, "invalid_grant", "Подключение больше не действует: войдите заново");
   const access = randomToken("dto_"),
     refreshTok = randomToken("dtr_");
@@ -491,14 +521,14 @@ async function refresh(env, input, opts) {
  * погашено ({ error: "expired" | "revoked" }: такие отказы сайт не считает перебором — клиент сам обновит токен или позовёт войти);
  * 404 — токен не наш. resource — адрес MCP, куда пришёл токен: чужой ресурс — как не наш токен.
  */
-export async function whoisAccess(env, accessToken, resource, { now = Date.now() } = {}) {
+export async function whoisAccess(env, accessToken, resource, { now = Date.now(), epoch = "" } = {}) {
   const g = await env.DB.prepare("SELECT * FROM oauth_grants WHERE access_hash = ?")
     .bind(await tokenHash(String(accessToken || "")))
     .first();
   if (!g || (resource && g.resource !== resource)) return { status: 404, body: { error: "unknown" } };
   if (g.revoked_at) return { status: 401, body: { error: "revoked" } };
   if ((g.access_expires || 0) < now) return { status: 401, body: { error: "expired" } };
-  if (!(await stillValid(env, g, now))) return { status: 401, body: { error: "revoked" } };
+  if (!(await stillValid(env, g, now, epoch))) return { status: 401, body: { error: "revoked" } };
   if (!g.last_used_at || now - g.last_used_at > 60_000)
     await env.DB.prepare("UPDATE oauth_grants SET last_used_at = ?1 WHERE id = ?2")
       .bind(now, g.id)
@@ -588,12 +618,12 @@ export async function purgeOAuth(env, { now = Date.now() } = {}) {
     (
       await env.DB.prepare(
         `SELECT id, pw FROM oauth_grants /* scan: подключений единицы */ WHERE principal = ?1 AND revoked_at IS NULL
-    AND pw IS NOT NULL AND pw NOT LIKE '${OWNER_PW_PREFIX}%'`,
+    AND pw IS NOT NULL AND pw NOT LIKE '${OWNER_PW_PREFIX}%' AND pw NOT LIKE '${OWNER_EPOCH_PREFIX}%'`,
       )
         .bind(OWNER_ID)
         .all()
     ).results || [];
-  for (const g of legacy) if (!(await ownerPwOk(env, g))) await revokeGrant(env, g.id, { now });
+  for (const g of legacy) if ((await ownerPwOk(env, g)) === false) await revokeGrant(env, g.id, { now });
 }
 
 // ---------- HTTP: /api/oauth/* (под паролем админки, зовёт только сайт) ----------
@@ -621,14 +651,15 @@ export async function handleOAuth(request, env, url, parts, { fetcher = fetch } 
     return json({ grants: await listGrants(env, { principal: url.searchParams.get("principal") || null }) });
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const body = (await request.json().catch(() => null)) || {};
+  const epoch = epochOf(request.headers.get(OWNER_EPOCH_HEADER)); // the owner epoch from the site (shared/oauth.mjs)
   if (sub === "register") return out(await register(env, body));
   if (sub === "client") {
     const r = await checkRedirect(env, body.client_id, body.redirect_uri, { fetcher });
     return r.error ? json({ error: r.error }, 400) : json(r);
   }
   if (sub === "code") return out(await issueCode(env, body, { fetcher }));
-  if (sub === "token") return out(await token(env, body, { fetcher }));
-  if (sub === "whois") return out(await whoisAccess(env, body.token, body.resource));
+  if (sub === "token") return out(await token(env, body, { fetcher, epoch }));
+  if (sub === "whois") return out(await whoisAccess(env, body.token, body.resource, { epoch }));
   if (sub === "revoke") return out(await revokeToken(env, body.token));
   if (sub === "grants" && parts[3] && parts[4] === "revoke")
     return (await revokeGrant(env, parts[3]))
