@@ -22,16 +22,20 @@
     if (done(tb)) return Promise.resolve(false);
     if (busy.has(tb)) return busy.get(tb);
     const k = (loaded.get(tb) || 1) + 1;
-    const p = html(`${tb.dataset.more}${k}/`).then((text) => {
-      tb.insertAdjacentHTML("beforeend", text);
-      loaded.set(tb, k);
-      tb.dispatchEvent(new CustomEvent("more:rows", { bubbles: true, detail: { part: k, done: done(tb) } }));
-      return true;
-    }).finally(() => busy.delete(tb));
+    const p = html(`${tb.dataset.more}${k}/`)
+      .then((text) => {
+        tb.insertAdjacentHTML("beforeend", text);
+        loaded.set(tb, k);
+        tb.dispatchEvent(new CustomEvent("more:rows", { bubbles: true, detail: { part: k, done: done(tb) } }));
+        return true;
+      })
+      .finally(() => busy.delete(tb));
     busy.set(tb, p);
     return p;
   }
-  async function all(tb) { while (!done(tb)) await next(tb); }
+  async function all(tb) {
+    while (!done(tb)) await next(tb);
+  }
 
   function wire(root) {
     for (const btn of root.querySelectorAll("[data-more-btn]")) {
@@ -39,10 +43,19 @@
       if (!tb || btn.dataset.wired) continue;
       btn.dataset.wired = "1";
       const note = document.querySelector(`[data-more-left="${btn.dataset.moreBtn}"]`);
-      const paint = () => { btn.hidden = done(tb); if (note) note.textContent = done(tb) ? "" : `осталось ${left(tb)}`; };
+      const paint = () => {
+        btn.hidden = done(tb);
+        if (note) note.textContent = done(tb) ? "" : `осталось ${left(tb)}`;
+      };
       btn.addEventListener("click", async () => {
         btn.disabled = true;
-        try { await next(tb); } catch (e) { if (note) note.textContent = `не загрузилось (${e.message}) — нажмите ещё раз`; btn.disabled = false; return; }
+        try {
+          await next(tb);
+        } catch (e) {
+          if (note) note.textContent = `не загрузилось (${e.message}) — нажмите ещё раз`;
+          btn.disabled = false;
+          return;
+        }
         btn.disabled = false;
         paint();
       });
@@ -56,15 +69,46 @@
       const load = async () => {
         if (started) return;
         started = true;
-        try { into.innerHTML = await html(el.dataset.src); wire(into); el.dispatchEvent(new CustomEvent("more:block", { bubbles: true })); }
-        catch (e) { started = false; into.innerHTML = ""; const p = document.createElement("p"); p.className = "muted"; p.textContent = `Не загрузилось (${e.message}). `; const b = document.createElement("button"); b.type = "button"; b.className = "light"; b.textContent = "Повторить"; b.addEventListener("click", load); p.append(b); into.append(p); }
+        try {
+          into.innerHTML = await html(el.dataset.src);
+          wire(into);
+          el.dispatchEvent(new CustomEvent("more:block", { bubbles: true }));
+        } catch (e) {
+          started = false;
+          into.innerHTML = "";
+          const p = document.createElement("p");
+          p.className = "muted";
+          p.textContent = `Не загрузилось (${e.message}). `;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "light";
+          b.textContent = "Повторить";
+          b.addEventListener("click", load);
+          p.append(b);
+          into.append(p);
+        }
       };
-      if (el.tagName === "DETAILS") { el.addEventListener("toggle", () => { if (el.open) load(); }); if (el.open) load(); }
-      else if ("IntersectionObserver" in window) { const io = new IntersectionObserver((list) => { if (list.some((x) => x.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: "400px" }); io.observe(el); }
-      else load();
+      if (el.tagName === "DETAILS") {
+        el.addEventListener("toggle", () => {
+          if (el.open) load();
+        });
+        if (el.open) load();
+      } else if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (list) => {
+            if (list.some((x) => x.isIntersecting)) {
+              io.disconnect();
+              load();
+            }
+          },
+          { rootMargin: "400px" },
+        );
+        io.observe(el);
+      } else load();
     }
   }
   window.adminMore = { next, all, done, left };
   const start = () => wire(document);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

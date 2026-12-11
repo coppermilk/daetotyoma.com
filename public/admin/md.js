@@ -5,9 +5,12 @@
 // цитаты «> », ссылки [текст](https://…), таблицы с разделителем |---|, черту ---. Сырой HTML, картинки и ссылки не на http(s) — текст.
 (function (root) {
   "use strict";
-  const OPEN = "", CLOSE = "", HOLD = /(\d+)/;
+  const OPEN = "",
+    CLOSE = "",
+    HOLD = /(\d+)/;
   // адрес ссылки: только http(s) с хостом; кавычка и угловые скобки (сырые или экранированные) в адрес не входят — такая «ссылка» остаётся текстом
-  const SAFE_URL = /^https?:\/\/[^\s/?#<>"]+[^\s<>"]*$/i, BAD_URL = /[<>"]|&(?:lt|gt|quot);/;
+  const SAFE_URL = /^https?:\/\/[^\s/?#<>"]+[^\s<>"]*$/i,
+    BAD_URL = /[<>"]|&(?:lt|gt|quot);/;
   const LINK = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g;
   const EMPH = [
     ["b", /\*\*(?=\S)([^\n]*?\S)\*\*(?!\*)/u],
@@ -24,10 +27,16 @@
     let s = String(src).replace(/[]/g, "");
     s = s.replace(/`([^`\n]+)`/g, (m, code) => hold({ t: "code", v: code }));
     s = s.replace(/\\([\\*_`\[\]#~|>-])/g, (m, ch) => hold({ t: "text", v: ch }));
-    if (link) s = s.replace(LINK, (m, label, href) => (SAFE_URL.test(href) && !BAD_URL.test(href) ? hold({ t: "a", href, c: emph(label) }) : m));
+    if (link)
+      s = s.replace(LINK, (m, label, href) =>
+        SAFE_URL.test(href) && !BAD_URL.test(href) ? hold({ t: "a", href, c: emph(label) }) : m,
+      );
     function emph(str) {
       let best = null;
-      for (const [t, re] of EMPH) { const m = re.exec(str); if (m && (!best || m.index < best.m.index)) best = { t, m }; }
+      for (const [t, re] of EMPH) {
+        const m = re.exec(str);
+        if (m && (!best || m.index < best.m.index)) best = { t, m };
+      }
       if (!best) return leaves(str);
       const { t, m } = best;
       return [...leaves(str.slice(0, m.index)), { t, c: emph(m[1]) }, ...emph(str.slice(m.index + m[0].length))];
@@ -63,16 +72,29 @@
   const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\S.*)$/;
   const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
   const isSep = (l) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l);
-  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+  const cells = (l) =>
+    l
+      .trim()
+      .replace(/^\||\|$/g, "")
+      .split("|")
+      .map((c) => inline(c.trim()));
   const width = (ws) => ws.replace(/\t/g, "    ").length;
 
   /** Текст → блоки: h (level, c), p (c), ul / ol (start, items: [{ c, sub }]), code (v), quote (blocks), table (head, rows), hr.
    *  escaped=true — текст уже прошёл экранирование HTML: знак цитаты в нём — «&gt;». */
   function parse(text, { escaped = false, depth = 0 } = {}) {
     const QUOTE = escaped ? /^ {0,3}&gt; ?/ : /^ {0,3}> ?/;
-    const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n"), out = [];
+    const lines = String(text ?? "")
+        .replace(/\r\n?/g, "\n")
+        .split("\n"),
+      out = [];
     let para = [];
-    const flush = () => { if (para.length) { out.push({ t: "p", c: inline(para.join("\n")) }); para = []; } };
+    const flush = () => {
+      if (para.length) {
+        out.push({ t: "p", c: inline(para.join("\n")) });
+        para = [];
+      }
+    };
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const fence = FENCE.exec(line);
@@ -85,9 +107,16 @@
         i = j;
         continue;
       }
-      if (!line.trim()) { flush(); continue; }
+      if (!line.trim()) {
+        flush();
+        continue;
+      }
       const head = heading(line);
-      if (head) { flush(); out.push({ t: "h", level: head.level, c: inline(head.text) }); continue; }
+      if (head) {
+        flush();
+        out.push({ t: "h", level: head.level, c: inline(head.text) });
+        continue;
+      }
       if (isRow(line) && isSep(lines[i + 1] || "")) {
         flush();
         const rows = [];
@@ -97,7 +126,11 @@
         i = j - 1;
         continue;
       }
-      if (HR.test(line)) { flush(); out.push({ t: "hr" }); continue; }
+      if (HR.test(line)) {
+        flush();
+        out.push({ t: "hr" });
+        continue;
+      }
       if (QUOTE.test(line) && depth < 4) {
         flush();
         const body = [];
@@ -114,9 +147,18 @@
         let j = i;
         for (; j < lines.length; j++) {
           const m = ITEM.exec(lines[j]);
-          if (m) { flat.push({ indent: width(m[1]), ordered: /\d/.test(m[2]), start: parseInt(m[2], 10) || 1, text: m[3] }); continue; }
-          if (!lines[j].trim()) { if (ITEM.test(lines[j + 1] || "")) continue; break; }
-          if (/^[ \t]{2,}\S/.test(lines[j]) && !FENCE.test(lines[j])) { flat[flat.length - 1].text += `\n${lines[j].trim()}`; continue; }
+          if (m) {
+            flat.push({ indent: width(m[1]), ordered: /\d/.test(m[2]), start: parseInt(m[2], 10) || 1, text: m[3] });
+            continue;
+          }
+          if (!lines[j].trim()) {
+            if (ITEM.test(lines[j + 1] || "")) continue;
+            break;
+          }
+          if (/^[ \t]{2,}\S/.test(lines[j]) && !FENCE.test(lines[j])) {
+            flat[flat.length - 1].text += `\n${lines[j].trim()}`;
+            continue;
+          }
           break;
         }
         out.push(...nest(flat));
@@ -134,7 +176,9 @@
     const out = [];
     let k = 0;
     while (k < flat.length) {
-      const base = flat[k].indent, ordered = flat[k].ordered, list = { t: ordered ? "ol" : "ul", start: flat[k].start, items: [] };
+      const base = flat[k].indent,
+        ordered = flat[k].ordered,
+        list = { t: ordered ? "ol" : "ul", start: flat[k].start, items: [] };
       while (k < flat.length && flat[k].indent <= base + 1 && flat[k].ordered === ordered) {
         const item = { c: inline(flat[k].text), sub: [] };
         k++;
