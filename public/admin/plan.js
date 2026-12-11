@@ -440,7 +440,7 @@
         say(
           dirty
             ? "сохраняю…"
-            : `сохранено · ${new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`,
+            : `сохранено · ${new Date().toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" })}`,
           dirty ? "busy" : "",
         );
       } catch (e) {

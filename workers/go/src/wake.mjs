@@ -42,6 +42,7 @@ import {
   mentionsOf,
   cronDue,
 } from "../../../shared/wake.mjs";
+import { TIME_ZONE } from "../../../shared/i18n.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
 
@@ -55,7 +56,7 @@ export const WAKE_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS board_wakes_at ON board_wakes (at)",
 ];
 
-const TZ = "Europe/Vienna";
+const TZ = TIME_ZONE;
 const HOUR = 3_600_000,
   DAY = 86_400_000;
 export const POLICY = {

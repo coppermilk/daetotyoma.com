@@ -6,6 +6,7 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const typing = (el) => !!el && (/^(input|textarea|select)$/i.test(el.tagName) || el.isContentEditable);
   const search = $("#adm-q");
+  const LANG = document.documentElement.lang; // the page's language (<html lang>): dates and numbers follow it
 
   // ---------- клавиши ----------
   let help = null;
@@ -54,7 +55,7 @@
   if (msg && new URLSearchParams(location.search).has("msg")) {
     const t = document.createElement("span");
     t.className = "muted";
-    t.textContent = ` · ${new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(new Date())}`;
+    t.textContent = ` · ${new Intl.DateTimeFormat(LANG, { hour: "2-digit", minute: "2-digit" }).format(new Date())}`;
     msg.append(t);
     const u = new URL(location.href); u.searchParams.delete("msg");
     history.replaceState(history.state, "", u.pathname + u.search + u.hash);
@@ -73,7 +74,7 @@
   // Чип внутри другой кнопки, ссылки или меню (смена исполнителя, фильтр) оставляет действие своему контейнеру.
   const ROLE_PAGE = (id) => `/admin/team/staff/${id}/`;
   const STATE = { planned: "в плане", paused: "на паузе", fired: "расстались" };
-  const whenOf = (iso) => (iso ? new Date(iso).toLocaleString("ru-RU", { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");
+  const whenOf = (iso) => (iso ? new Date(iso).toLocaleString(LANG, { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");
   const jsonOf = (path) => fetch(path, { credentials: "same-origin", headers: { accept: "application/json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
   let teamOnce = null, quick = null;
   const chipOf = (t) => { const c = t instanceof Element ? t.closest(".tc[data-role]") : null; return c && !c.parentElement.closest("a,button,summary,label,[role=button]") && c.tagName !== "SUMMARY" ? c : null; };

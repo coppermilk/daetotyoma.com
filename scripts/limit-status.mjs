@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SITE_URL } from "../shared/site.mjs";
+import { TIME_ZONE, dateFormat } from "../shared/i18n.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(SELF), "..");
@@ -25,7 +26,7 @@ const TIMEOUT_MS = 8000;
 export const GAP_MS = 60_000;
 /** Сайт не принял пароль (или запер вход) — столько не пробуем; правка .dev.vars снимает паузу сразу. */
 export const BLOCK_MS = 6 * 3_600_000;
-const ZONE = "Europe/Vienna";
+const ZONE = TIME_ZONE;
 
 const pctOf = (v) =>
   Number.isFinite(Number(v)) && v !== null && Number(v) >= 0 && Number(v) <= 100
@@ -73,8 +74,7 @@ export function formFor(input, now = Date.now()) {
   return out;
 }
 
-const clock = (ms, opts) =>
-  new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", ...opts }).format(ms);
+const clock = (ms, opts) => dateFormat({ hour: "2-digit", minute: "2-digit", ...opts }).format(ms);
 /** Что печатает строка состояния: «[модель] 5 ч: 34 % до 17:00 · неделя: 12 % до вт 04:00». zone — для тестов; по умолчанию часы компьютера. */
 export function statusText(input, now = Date.now(), zone = undefined) {
   const five = windowOf(input?.rate_limits?.five_hour, now),

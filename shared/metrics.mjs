@@ -11,6 +11,7 @@
 //  - «за 365 дней» — ролики, вышедшие за последние 365 дней от момента расчёта: их просмотры, лайки, репосты, комментарии и число;
 //  - форматирование для людей — fmtStat: 6 580 465 → «6,6 млн», 30 750 → «31 тыс.» (округление, а не отбрасывание дроби).
 import { FEED_NETWORKS } from "./networks.mjs";
+import * as i18n from "./i18n.mjs";
 
 /** Сети с лентой — из справочника сетей (shared/networks.mjs): по ним считаются подписчики и просмотры. */
 export const NETWORKS = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, { name: n.name, kind: n.kind }]));
@@ -312,52 +313,32 @@ export const DEFINITIONS = {
 };
 
 // ---------- форматирование для людей (одно на сайт, документы и проверку) ----------
+// The formatting itself lives in shared/i18n.mjs and takes a locale; these names stay as thin wrappers so that every number
+// still enters the pages through this module (rule 2 of AGENTS.md: one source for the figures and their formatting).
 
-const oneDecimal = (x) => {
-  const s = (Math.round(x * 10) / 10).toFixed(1);
-  return s.endsWith(".0") ? s.slice(0, -2) : s.replace(".", ",");
-};
-/** 6 580 465 → «6,6 млн», 30 750 → «31 тыс.», 940 → «940»: честное округление (не отбрасывание дроби). */
-export function fmtStat(n) {
-  if (n == null || Number.isNaN(+n)) return "—";
-  const x = +n;
-  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000)} млн`;
-  if (x >= 1_000) return `${Math.round(x / 1000)} тыс.`;
-  return String(Math.round(x));
-}
-/** То же для блока «In English»: 6 580 465 → «6.6M», 30 750 → «31K», 940 → «940» (точка вместо запятой, те же правила округления). */
-export function fmtStatEn(n) {
-  if (n == null || Number.isNaN(+n)) return "—";
-  const x = +n;
-  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000).replace(",", ".")}M`;
-  if (x >= 1_000) return `${Math.round(x / 1000)}K`;
-  return String(Math.round(x));
-}
-/** Русское число с существительным: 1 ролик, 2 ролика, 5 роликов, 21 ролик, 322 ролика (forms — [один, два, пять]). */
-export function pluralRu(n, forms) {
-  const x = Math.abs(Math.round(+n)),
-    a = x % 10,
-    b = x % 100;
-  return `${x} ${a === 1 && b !== 11 ? forms[0] : a >= 2 && a <= 4 && (b < 12 || b > 14) ? forms[1] : forms[2]}`;
-}
-/** То же для /de/: 6 580 465 → «6,6 Mio.», 30 750 → «31 Tsd.», 940 → «940» (запятая, как в русском). */
-export function fmtStatDe(n) {
-  if (n == null || Number.isNaN(+n)) return "—";
-  const x = +n;
-  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000)} Mio.`;
-  if (x >= 1_000) return `${Math.round(x / 1000)} Tsd.`;
-  return String(Math.round(x));
-}
-/** 12,6 → «12,6%» (процент уже в процентах, одна десятая). */
-export const fmtPercent = (p) =>
-  p == null || Number.isNaN(+p) ? "—" : `${String(Math.round(+p * 10) / 10).replace(".", ",")}%`;
-/** То же с точкой: 12.6 → «12.6%». */
-export const fmtPercentEn = (p) => fmtPercent(p).replace(",", ".");
-/** 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — подписи просмотров у роликов (одна десятая). */
-export function fmtViews(n) {
-  if (n == null || Number.isNaN(+n)) return "—";
-  const x = +n;
-  if (x >= 1_000_000) return `${oneDecimal(x / 1_000_000)} млн`;
-  if (x >= 1_000) return `${oneDecimal(x / 1_000)} тыс.`;
-  return String(Math.round(x));
-}
+/**
+ * 6 580 465 → «6,6 млн», 30 750 → «31 тыс.», 940 → «940»: честное округление (не отбрасывание дроби); locale — язык страницы.
+ * @param {unknown} n
+ * @param {unknown} [locale]
+ */
+export const fmtStat = (n, locale) => i18n.fmtStat(n, locale);
+/** То же для блока «In English»: 6 580 465 → «6.6M», 30 750 → «31K». @param {unknown} n */
+export const fmtStatEn = (n) => i18n.fmtStat(n, "en");
+/** То же для /de/: 6 580 465 → «6,6 Mio.», 30 750 → «31 Tsd.». @param {unknown} n */
+export const fmtStatDe = (n) => i18n.fmtStat(n, "de");
+/**
+ * Русское число с существительным: 1 ролик, 2 ролика, 5 роликов, 21 ролик, 322 ролика (forms — [один, два, пять]).
+ * @param {unknown} n
+ * @param {readonly string[]} forms
+ */
+export const pluralRu = (n, forms) => i18n.plural(n, forms, "ru");
+/** 12,6 → «12,6%» (процент уже в процентах, одна десятая). @param {unknown} p @param {unknown} [locale] */
+export const fmtPercent = (p, locale) => i18n.fmtPercent(p, locale);
+/** То же с точкой: 12.6 → «12.6%». @param {unknown} p */
+export const fmtPercentEn = (p) => i18n.fmtPercent(p, "en");
+/**
+ * 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — подписи просмотров у роликов (одна десятая).
+ * @param {unknown} n
+ * @param {unknown} [locale]
+ */
+export const fmtViews = (n, locale) => i18n.fmtViews(n, locale);

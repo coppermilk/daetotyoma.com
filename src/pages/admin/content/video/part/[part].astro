@@ -2,6 +2,7 @@
 import { videoData, videoCharts, partsOf, partRows, STEP } from '../../../../../lib/admin-video';
 import VideoRows from '../../../../../components/admin/VideoRows.astro';
 import PinRows from '../../../../../components/admin/PinRows.astro';
+import { fmtNumber, pluralForm } from '../../../../../../shared/i18n.mjs';
 
 /**
  * Части страницы «Видео» (/admin/content/video/part/<часть>/): куски разметки без шапки, которые страница догружает сама
@@ -19,11 +20,8 @@ const { rows, pins, pin, truth } = await videoData();
 const [, kind, num] = String(part).match(/^(rows|pins)-(\d+)$/) ?? [];
 const k = Number(num);
 const charts = part === 'charts' ? await videoCharts() : null;
-const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
-const plural = (c: number, one: string, few: string, many: string) => {
-  const m10 = c % 10, m100 = c % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
+const plural = (c: number, one: string, few: string, many: string) => pluralForm(c, [one, few, many]);
 const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'video_views') => truth.pinterest?.d90?.[key] ?? 0; // суммы — только из истины
 ---
 {kind === 'rows' && <VideoRows rows={partRows(rows, k)} from={(k - 1) * STEP} />}

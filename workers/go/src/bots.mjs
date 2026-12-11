@@ -8,7 +8,7 @@
 export const BOT_RE =
   /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 
-/** Языки из Accept-Language по порядку, без весов: "ru-RU,ru;q=0.9,en;q=0.8" → ["ru-RU", "ru", "en"]. */
+/** Языки из Accept-Language по порядку, без весов: "de-AT,de;q=0.9,en;q=0.8" → ["de-AT", "de", "en"]. */
 export const acceptLanguages = (header) =>
   String(header || "")
     .split(",")

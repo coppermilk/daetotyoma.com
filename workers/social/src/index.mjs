@@ -56,6 +56,7 @@ import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import { LOCK_SECONDS, passwordMatches, keyMatches, cacheFailStore, countedGate } from "../../../shared/auth.mjs";
 import { loginQuery, loginUrl } from "../../../shared/connections.mjs";
+import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -2103,7 +2104,7 @@ export default {
       (async () => {
         if (event.cron === FRESH_CRON) {
           const slots = parseSlots(env.FRESH_SLOTS || "mon,thu 17:00-18:00");
-          if (inSlot(slots, new Date(), env.FRESH_TZ || "Europe/Vienna", Number(env.FRESH_WATCH_HOURS) || 3)) {
+          if (inSlot(slots, new Date(), env.FRESH_TZ || TIME_ZONE, Number(env.FRESH_WATCH_HOURS) || 3)) {
             await freshCheck(env, "slot");
             await eventsTick(env);
           }

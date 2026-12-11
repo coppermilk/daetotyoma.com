@@ -1,6 +1,7 @@
 // Общее для окон MCP Apps: элементы только через textContent (заметки доски и данные — чужой текст, в HTML не вклеиваются), числа —
 // fmtStat из shared/metrics.mjs (один формат на сайт, документы и окна), стрелка «наружу» — ARROW админки, мини-графики — SVG.
 import { fmtStat } from "../../shared/metrics.mjs";
+import { TIME_ZONE, dateFormat } from "../../shared/i18n.mjs";
 import { ARROW } from "../../functions/_lib/html.mjs";
 import { callTool, openLink } from "./bridge.mjs";
 
@@ -133,5 +134,5 @@ export function dataOf(result) {
 }
 
 export const date = (iso) =>
-  iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Vienna" }) : "—";
+  iso ? dateFormat({ day: "numeric", month: "short", timeZone: TIME_ZONE }).format(new Date(iso)) : "—";
 export const errorBox = (text) => el("p", { class: "err" }, text);

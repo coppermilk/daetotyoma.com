@@ -33,6 +33,7 @@ import {
   back,
   text,
   esc,
+  when,
   workerFetch,
   workerProblem,
   workerTransport,
@@ -344,13 +345,7 @@ async function handle({ request, env, waitUntil }) {
         const q = new URLSearchParams(
           r.ok
             ? {
-                saved: new Intl.DateTimeFormat("ru-RU", {
-                  timeZone: "Europe/Vienna",
-                  day: "2-digit",
-                  month: "2-digit",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }).format(Date.now()),
+                saved: when(Date.now(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
               }
             : { error: r.error || "Не удалось сохранить" },
         );

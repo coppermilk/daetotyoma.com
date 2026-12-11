@@ -4,7 +4,7 @@
 // 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
 // вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
 import { viewHref, roleHref, taskPage } from "./nav.mjs";
-import { esc, when, whenDay, shell } from "./html.mjs";
+import { esc, when, whenDay, plural, shell } from "./html.mjs";
 import { mdHtml } from "./md.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { MENTION_SRC } from "../../shared/wake.mjs";
@@ -496,11 +496,6 @@ const avatar = (n, roles, size) => {
     : pic;
 };
 // Что делает кнопка перехода — STEP_LABELS: те же слова, что на карточке доски и в окне задачи
-const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
 
 /** Виды ответа из браузера: задача без исполнителя и плана не записалась бы — новые задачи ставятся на доске («+ Задача»). */
 export const REPLY_KINDS = KINDS.filter((k) => k !== "task");

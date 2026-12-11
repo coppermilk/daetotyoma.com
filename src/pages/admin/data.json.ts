@@ -13,14 +13,14 @@ import projectsJson from "../../../data/projects.json";
 import { formatDate } from "../../lib/format";
 import { plural } from "../../../functions/_lib/html.mjs";
 import { TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
+import { fmtNumber } from "../../../shared/i18n.mjs";
 
 /**
  * Сводка последней сборки для админки (реестр команд functions/_lib/commands.mjs читает её через ASSETS: overview, feeds, growth):
  * по каждой сети — что лежало в фиде, подписчики и суммарные просмотры из единого источника истины (truth), история точек
  * { d, n, v } из воркера, что попало в топ «Контента», и сам объект truth — те же цифры, что на страницах. Живое состояние фидов команды берут у воркера сами.
  */
-const n = (k: number, one: string, few: string, many: string) =>
-  `${new Intl.NumberFormat("ru-RU").format(k)} ${plural(k, one, few, many)}`;
+const n = (k: number, one: string, few: string, many: string) => `${fmtNumber(k)} ${plural(k, one, few, many)}`;
 const sum = (xs: Array<number | null | undefined>) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
 const hist = (f: { history?: HistoryPoint[] } | null | undefined): HistoryPoint[] => (f?.history ?? []).slice(-730);
 
@@ -119,7 +119,7 @@ export const GET: APIRoute = async () => {
       name: "Telegram",
       at: tg?.fetched_at ?? null,
       summary: tg?.posts?.length
-        ? `${n(tg.posts.length, "последний пост", "последних поста", "последних постов")} в фиде, просмотров у последних 30: ${new Intl.NumberFormat("ru-RU").format(tgViews)}`
+        ? `${n(tg.posts.length, "последний пост", "последних поста", "последних постов")} в фиде, просмотров у последних 30: ${fmtNumber(tgViews)}`
         : null,
       followers: truth.followers.by.telegram ?? null,
       views_total: null,
