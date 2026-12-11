@@ -34,7 +34,6 @@ import { phrases, fill, localeOf } from '../i18n';
 const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('collabs', locale);
-// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const viewers = audience.viewers_7_days;
 const geo = viewers.countries;
 
@@ -93,9 +92,7 @@ const otherLanguages = switcher(Astro.url.pathname, locale).filter((l) => !l.cur
   description={t.description}
   jsonLd={jsonLd}
 >
-  <PageIntro title={t.intro.title} note={t.intro.note}>{`
-    ${t.intro.text}
-  `}</PageIntro>
+  <PageIntro title={t.intro.title} note={t.intro.note}>{t.intro.text}</PageIntro>
 
   {/* «Написать мне» на всём сайте — форма брифа; здесь форма на этой же странице, внизу (#brief) */}
   <div class="write-top">

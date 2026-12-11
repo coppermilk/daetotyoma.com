@@ -1,15 +1,8 @@
 /** Форматы чисел — из единого источника истины (shared/metrics.mjs): fmtStat — «6,6 млн», «31 тыс.» (честное округление) для цифр
  *  аудитории; formatViews — «537,6 тыс.» с одной десятой для подписей просмотров у роликов. */
 export { fmtStat, fmtPercent, fmtViews as formatViews } from "../../shared/metrics.mjs";
-import { DEFAULT_LOCALE, fmtDay, fmtList, fmtMonthYear, type Locale } from "../../shared/i18n.mjs";
+import { DEFAULT_LOCALE, dayParts, fmtDay, fmtList, fmtMonthYear, type Locale } from "../../shared/i18n.mjs";
 import { phrases, fill } from "../i18n";
-
-/**
- * Dates on the pages are calendar days in UTC — the zone of the machine that builds the site, as it always was: a sketch
- * published late in the evening keeps the date the page showed before. Moving the pages to the site's own zone
- * (TIME_ZONE) would change those dates and is a decision of its own, not a part of moving words into catalogs.
- */
-const PAGE_ZONE = "UTC";
 
 /** A language other than the default one: its words for a day and a list live in its `kit` catalog. */
 type Foreign = Exclude<Locale, typeof DEFAULT_LOCALE>;
@@ -28,16 +21,20 @@ export function kitDay(year: number | string, month: number, day: number, locale
 export function statsMonth(source: string, locale: Locale = DEFAULT_LOCALE): string {
   const m = source.match(/(\d{2})\.(\d{2})\.(\d{4})/);
   if (!m) return "";
-  return fmtMonthYear(new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, 1)), locale, PAGE_ZONE);
+  // the month is read off the text as written; UTC only carries it into Intl unchanged
+  return fmtMonthYear(new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, 1)), locale, "UTC");
 }
 
-/** ISO-дата → «5 ноября 2026» · "5 Nov 2026" — день на языке страницы. */
+/**
+ * ISO-дата → «5 ноября 2026» · "5 Nov 2026" — день на языке страницы. Чей это день — решает часовой пояс сайта (TIME_ZONE в
+ * shared/i18n.mjs, Вена): тот же, по которому считает админка; своего пояса у страниц нет.
+ */
 export function formatDate(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return locale === DEFAULT_LOCALE
-    ? fmtDay(d, locale, PAGE_ZONE)
-    : kitDay(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), locale);
+  if (locale === DEFAULT_LOCALE) return fmtDay(d, locale);
+  const { year, month, day } = dayParts(d);
+  return kitDay(year, month, day, locale);
 }
 
 /**
