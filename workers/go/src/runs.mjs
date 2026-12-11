@@ -17,23 +17,51 @@ const iso = (ms) => new Date(ms).toISOString();
 
 /** События запуска из detail строки журнала («разбужена: task_assigned #905, reply #1002»); пусто — главное событие строки. */
 export function runEvents(row) {
-  const tail = String(row?.detail || "").split(": ").slice(1).join(": ");
+  const tail = String(row?.detail || "")
+    .split(": ")
+    .slice(1)
+    .join(": ");
   const out = [];
-  for (const m of tail.matchAll(/([a-z_]+)(?: #(\d+))?/g)) out.push({ event: m[1], ...(m[2] ? { id: Number(m[2]) } : {}) });
+  for (const m of tail.matchAll(/([a-z_]+)(?: #(\d+))?/g))
+    out.push({ event: m[1], ...(m[2] ? { id: Number(m[2]) } : {}) });
   return out.length ? out : [{ event: row?.event, ...(row?.note_id ? { id: row.note_id } : {}) }];
 }
 
 /** Запуски роли за days дней: последние RUNS_MAX (новые сверху) и итоги недели — запусков, действий, на запуск, двойных. */
 export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS } = {}) {
   if (!ROLE_RE.test(String(roleId || ""))) return null;
-  const sinceMs = now - days * DAY, since = iso(sinceMs);
-  const all = async (sql, ...args) => { try { return (await env.DB.prepare(sql).bind(...args).all()).results || []; } catch (err) { if (/no such table/i.test(String(err?.message))) return []; throw err; } };
-  const wakes = await all("SELECT event, note_id, at, http, detail FROM board_wakes WHERE role = ? AND state = 'sent' AND at >= ? ORDER BY at", roleId, sinceMs);
+  const sinceMs = now - days * DAY,
+    since = iso(sinceMs);
+  const all = async (sql, ...args) => {
+    try {
+      return (
+        (
+          await env.DB.prepare(sql)
+            .bind(...args)
+            .all()
+        ).results || []
+      );
+    } catch (err) {
+      if (/no such table/i.test(String(err?.message))) return [];
+      throw err;
+    }
+  };
+  const wakes = await all(
+    "SELECT event, note_id, at, http, detail FROM board_wakes WHERE role = ? AND state = 'sent' AND at >= ? ORDER BY at",
+    roleId,
+    sinceMs,
+  );
   // действия — как в табеле (timesheet.mjs): заметки роли на доске и её голоса
   const acts = [
-    ...(await all("SELECT created_at FROM board_notes WHERE board = 'admin' AND role = ? AND hidden = 0 AND created_at >= ?", roleId, since)),
+    ...(await all(
+      "SELECT created_at FROM board_notes WHERE board = 'admin' AND role = ? AND hidden = 0 AND created_at >= ?",
+      roleId,
+      since,
+    )),
     ...(await all("SELECT created_at FROM board_votes WHERE voter = ? AND created_at >= ?", `agent:${roleId}`, since)),
-  ].map((r) => Date.parse(r.created_at)).sort((a, b) => a - b);
+  ]
+    .map((r) => Date.parse(r.created_at))
+    .sort((a, b) => a - b);
   const DOUBLE_MS = doubleMs();
   let doubles = 0;
   const runs = wakes.map((w, i) => {
@@ -41,22 +69,60 @@ export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS
     const actions = acts.filter((t) => t >= w.at && t < next).length;
     const double = i > 0 && w.at - wakes[i - 1].at < DOUBLE_MS;
     if (double) doubles++;
-    return { at: iso(w.at), event: w.event, ...(w.note_id ? { note: w.note_id } : {}), events: runEvents(w), actions, ...(double ? { double: true } : {}) };
+    return {
+      at: iso(w.at),
+      event: w.event,
+      ...(w.note_id ? { note: w.note_id } : {}),
+      events: runEvents(w),
+      actions,
+      ...(double ? { double: true } : {}),
+    };
   });
   const recent = runs.slice(-RUNS_MAX).reverse();
   const ids = [...new Set(recent.flatMap((r) => r.events.map((e) => e.id)).filter(Number.isInteger))];
   if (ids.length) {
-    const nos = new Map((await all(`SELECT id, task_no FROM board_notes WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids)).filter((r) => r.task_no).map((r) => [r.id, r.task_no]));
+    const nos = new Map(
+      (await all(`SELECT id, task_no FROM board_notes WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids))
+        .filter((r) => r.task_no)
+        .map((r) => [r.id, r.task_no]),
+    );
     for (const r of recent) for (const e of r.events) if (nos.get(e.id)) e.no = nos.get(e.id);
   }
   const actions = acts.length;
   // найм агентом (№150): обоснование и день, когда нанявшему проверять МЕТРИКУ (HIRE_RULES.checkAfterMs — единственное место числа)
-  const me = (await all("SELECT r.hired_by, r.hired_at, r.hire_note, b.kind AS by_kind FROM team_roles r LEFT JOIN team_roles b ON b.id = r.hired_by WHERE r.id = ?", roleId))[0] || null;
-  const hire = me?.hired_by && me.hired_at ? { by: me.hired_by, by_agent: me.by_kind !== "owner", at: me.hired_at, note: me.hire_note ?? null, check_at: iso(Date.parse(me.hired_at) + HIRE_RULES.checkAfterMs) } : null;
+  const me =
+    (
+      await all(
+        "SELECT r.hired_by, r.hired_at, r.hire_note, b.kind AS by_kind FROM team_roles r LEFT JOIN team_roles b ON b.id = r.hired_by WHERE r.id = ?",
+        roleId,
+      )
+    )[0] || null;
+  const hire =
+    me?.hired_by && me.hired_at
+      ? {
+          by: me.hired_by,
+          by_agent: me.by_kind !== "owner",
+          at: me.hired_at,
+          note: me.hire_note ?? null,
+          check_at: iso(Date.parse(me.hired_at) + HIRE_RULES.checkAfterMs),
+        }
+      : null;
   return {
-    role: roleId, days, since, generated_at: iso(now), double_ms: DOUBLE_MS,
-    week: { runs: runs.length, actions, per_run: runs.length ? Math.round((actions / runs.length) * 10) / 10 : null, doubles, empty: runs.filter((r) => !r.actions).length },
+    role: roleId,
+    days,
+    since,
+    generated_at: iso(now),
+    double_ms: DOUBLE_MS,
+    week: {
+      runs: runs.length,
+      actions,
+      per_run: runs.length ? Math.round((actions / runs.length) * 10) / 10 : null,
+      doubles,
+      empty: runs.filter((r) => !r.actions).length,
+    },
     last_run_at: runs.at(-1)?.at ?? null,
-    runs: recent, more: Math.max(runs.length - RUNS_MAX, 0), hire,
+    runs: recent,
+    more: Math.max(runs.length - RUNS_MAX, 0),
+    hire,
   };
 }

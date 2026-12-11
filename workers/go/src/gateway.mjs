@@ -10,15 +10,22 @@ export const GATEWAY = { key: "team_gateway", capUsd: 20, refreshMs: 50 * 60_000
 
 const API = (env) => (env.CF_API_BASE || "https://api.cloudflare.com/client/v4").replace(/\/$/, "");
 /** Начало календарного месяца по UTC для момента ms. */
-export const monthStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+export const monthStart = (ms) => {
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+};
 /** Начало следующего месяца по UTC: когда счётчик шлюза обнуляется. */
-export const nextMonthStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
+export const nextMonthStart = (ms) => {
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+};
 export const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
 
 /** Запрос к Cloudflare: сумма оценки стоимости за месяц, доллары. Бросает Error с понятной строкой. */
 export async function fetchGatewaySpend(env, now = Date.now()) {
   if (!env?.CF_API_TOKEN || !env?.CF_ACCOUNT_ID) throw new Error("не настроено: нужны CF_API_TOKEN и CF_ACCOUNT_ID");
-  const from = new Date(monthStart(now)).toISOString(), to = new Date(now).toISOString();
+  const from = new Date(monthStart(now)).toISOString(),
+    to = new Date(now).toISOString();
   const query = `{ viewer { accounts(filter: { accountTag: ${JSON.stringify(String(env.CF_ACCOUNT_ID))} }) { aiGatewayRequestsAdaptiveGroups(limit: 100, filter: { datetime_geq: ${JSON.stringify(from)}, datetime_leq: ${JSON.stringify(to)} }) { sum { cost } } } } }`;
   const res = await fetch(`${API(env)}/graphql`, {
     method: "POST",
@@ -28,7 +35,13 @@ export async function fetchGatewaySpend(env, now = Date.now()) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`Cloudflare API ${res.status}: ${JSON.stringify(data?.errors || data).slice(0, 160)}`);
-  if (data?.errors?.length) throw new Error(`GraphQL: ${data.errors.map((e) => e.message).join("; ").slice(0, 200)}`);
+  if (data?.errors?.length)
+    throw new Error(
+      `GraphQL: ${data.errors
+        .map((e) => e.message)
+        .join("; ")
+        .slice(0, 200)}`,
+    );
   const groups = data?.data?.viewer?.accounts?.[0]?.aiGatewayRequestsAdaptiveGroups;
   if (!Array.isArray(groups)) throw new Error("в ответе нет данных шлюза (аккаунт или право токена)");
   const usd = groups.reduce((sum, g) => sum + (Number(g?.sum?.cost) || 0), 0);
@@ -38,7 +51,11 @@ export async function fetchGatewaySpend(env, now = Date.now()) {
 /** Сохранённое число → { usd, month, fetched_at, checked_at, error } или null. Битое — как пустое. */
 export function parseSpend(raw) {
   let s = null;
-  try { s = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { s = null; }
+  try {
+    s = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    s = null;
+  }
   if (!s || typeof s !== "object") return null;
   return {
     usd: Number.isFinite(s.usd) && s.usd >= 0 ? s.usd : null,
@@ -50,7 +67,10 @@ export function parseSpend(raw) {
 }
 export async function readSpend(env) {
   if (!env?.DB) return null;
-  const row = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(GATEWAY.key).first().catch(() => null);
+  const row = await env.DB.prepare("SELECT v FROM meta WHERE k = ?")
+    .bind(GATEWAY.key)
+    .first()
+    .catch(() => null);
   return parseSpend(row?.v ?? null);
 }
 
@@ -58,7 +78,12 @@ export async function readSpend(env) {
 export async function refreshGateway(env, now = Date.now(), { fetchFn } = {}) {
   if (!env?.DB) return null;
   const prev = await readSpend(env);
-  const fresh = prev && !prev.error && prev.month === monthKey(now) && prev.fetched_at && now - Date.parse(prev.fetched_at) < GATEWAY.refreshMs;
+  const fresh =
+    prev &&
+    !prev.error &&
+    prev.month === monthKey(now) &&
+    prev.fetched_at &&
+    now - Date.parse(prev.fetched_at) < GATEWAY.refreshMs;
   if (fresh) return prev;
   const stamp = new Date(now).toISOString();
   let next;
@@ -68,8 +93,16 @@ export async function refreshGateway(env, now = Date.now(), { fetchFn } = {}) {
   } catch (e) {
     // прежнее число (если это тот же месяц) остаётся видно; стоп по нему считается как раньше, ошибка — рядом
     const keep = prev && prev.month === monthKey(now) ? prev : null;
-    next = { usd: keep?.usd ?? null, month: keep?.month ?? null, fetched_at: keep?.fetched_at ?? null, checked_at: stamp, error: String(e?.message || e).slice(0, 240) };
+    next = {
+      usd: keep?.usd ?? null,
+      month: keep?.month ?? null,
+      fetched_at: keep?.fetched_at ?? null,
+      checked_at: stamp,
+      error: String(e?.message || e).slice(0, 240),
+    };
   }
-  await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(GATEWAY.key, JSON.stringify(next)).run();
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")
+    .bind(GATEWAY.key, JSON.stringify(next))
+    .run();
   return next;
 }

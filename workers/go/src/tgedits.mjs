@@ -22,16 +22,35 @@ export const TG_EDITS_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS tg_edits_at ON tg_edits (created_at, id)",
 ];
 
-const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-const parse = (s, fallback) => { try { return JSON.parse(s) ?? fallback; } catch { return fallback; } };
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data, null, 1), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+const parse = (s, fallback) => {
+  try {
+    return JSON.parse(s) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
 const TAG = /<tg-emoji emoji-id="(\d{1,20})">([^<>]{1,16})<\/tg-emoji>/g;
-const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const unescape = (s) =>
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 
 /** Текст поста по знакам: { text, prot } — prot[i] true, если знак принадлежит премиум-эмодзи (движок их не трогает, правка, которая
  *  их задевает, пропускается). markup — текст поста с разметкой (tg_posts.text, ссылки <a> снимаются) или строка с тегами. */
 export function cellsOf(markup, escaped = true) {
-  let text = "", prot = [];
-  const add = (s, p) => { text += s; for (let i = 0; i < s.length; i++) prot.push(p); };
+  let text = "",
+    prot = [];
+  const add = (s, p) => {
+    text += s;
+    for (let i = 0; i < s.length; i++) prot.push(p);
+  };
   const body = String(markup ?? "").replace(/<\/?a\b[^>]*>/g, "");
   let at = 0;
   for (const m of body.matchAll(TAG)) {
@@ -67,12 +86,29 @@ function apply(cells, old, next) {
  *  Пакеты сборки живут в статике сайта, воркер их не видит, поэтому команда tgedit_edit присылает их в теле запроса (built). */
 export function builtEditsOf(raw, post) {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, FEED_LIMIT * 10)
-    .filter((e) => e && typeof e === "object" && e.post === post && (e.action === undefined || e.action === "edit") && typeof e.old === "string" && e.old && typeof e.new === "string" && e.old.length <= TEXT_LIMIT * 2 && e.new.length <= TEXT_LIMIT * 2)
+  return raw
+    .slice(0, FEED_LIMIT * 10)
+    .filter(
+      (e) =>
+        e &&
+        typeof e === "object" &&
+        e.post === post &&
+        (e.action === undefined || e.action === "edit") &&
+        typeof e.old === "string" &&
+        e.old &&
+        typeof e.new === "string" &&
+        e.old.length <= TEXT_LIMIT * 2 &&
+        e.new.length <= TEXT_LIMIT * 2,
+    )
     .map((e) => ({ old: e.old, new: e.new }));
 }
 
-const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const oneLine = (s, n) =>
+  String(s ?? "")
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, n);
 
 /** Проверки правки по тексту поста (чистая функция, без базы): { error } или { ok: true }. cells — текст поста с прежними правками.
  *  Старый кусок — ровно один раз, целиком внутри первой строки после «@da_eto_tyoma » и мимо премиум-эмодзи; новый — строка автора
@@ -93,11 +129,21 @@ export function checkEdit(cells, old, next) {
   if (bad.length) return { error: `new: ${bad.join("; ")}` };
   if (/[<>]/.test(next.replace(TAG, ""))) return { error: "new: знаки < и > в тексте не ставим" };
   const found = hits(cells.text, old);
-  if (found.length !== 1) return { error: found.length ? `old встречается в посте ${found.length} раза: нужно ровно один, возьми кусок подлиннее` : "old не найден в тексте поста: правка идёт на обычный текст первой строки без эмодзи-тегов (прочитай post_drafts → decided → plain)" };
+  if (found.length !== 1)
+    return {
+      error: found.length
+        ? `old встречается в посте ${found.length} раза: нужно ровно один, возьми кусок подлиннее`
+        : "old не найден в тексте поста: правка идёт на обычный текст первой строки без эмодзи-тегов (прочитай post_drafts → decided → plain)",
+    };
   const [i] = found;
   const lineEnd = cells.text.indexOf("\n") < 0 ? cells.text.length : cells.text.indexOf("\n");
-  if (i < head || i + old.length > lineEnd) return { error: "old должен лежать в первой строке поста (в постах прежнего вида — после «@da_eto_tyoma »): строка ссылок и текст под ней — не её" };
-  if (cells.prot.slice(i, i + old.length).some(Boolean)) return { error: "old задевает премиум-эмодзи поста: движок их не трогает, возьми кусок текста без них" };
+  if (i < head || i + old.length > lineEnd)
+    return {
+      error:
+        "old должен лежать в первой строке поста (в постах прежнего вида — после «@da_eto_tyoma »): строка ссылок и текст под ней — не её",
+    };
+  if (cells.prot.slice(i, i + old.length).some(Boolean))
+    return { error: "old задевает премиум-эмодзи поста: движок их не трогает, возьми кусок текста без них" };
   return { ok: true, at: i };
 }
 
@@ -109,7 +155,13 @@ async function tgEditDenied(env, by, row) {
   const verdict = await mayAct(env, by, "tgedit.edit", { scope });
   if (verdict.ok) return null;
   const role = await env.DB.prepare("SELECT id, name, reports_to FROM team_roles WHERE id = ?1").bind(by).first();
-  const { text, request } = refusal({ role: role || { id: by }, action: "tgedit.edit", scope, why: verdict.why, boss: role?.reports_to || null });
+  const { text, request } = refusal({
+    role: role || { id: by },
+    action: "tgedit.edit",
+    scope,
+    why: verdict.why,
+    boss: role?.reports_to || null,
+  });
   return { status: 403, error: text, request };
 }
 
@@ -117,21 +169,39 @@ async function tgEditDenied(env, by, row) {
 export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   const draft = String(input?.id ?? "");
-  let row = await env.DB.prepare("SELECT id, text, links, decided_at, status, by, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1").bind(draft).first();
-  if (!row || row.status !== "yes") return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
+  let row = await env.DB.prepare(
+    "SELECT id, text, links, decided_at, status, by, published_at, channel_posts, kind FROM tg_posts WHERE id = ?1",
+  )
+    .bind(draft)
+    .first();
+  if (!row || row.status !== "yes")
+    return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
   const denied = await tgEditDenied(env, by, row);
   if (denied) return denied;
-  if (row.kind === "poll") return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
+  if (row.kind === "poll")
+    return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
   if (!row.published_at) row = await markPublishedNow(env, row, { ...o, now }); // вышел, а обход ещё не отметил: сверяем со снимком канала сейчас
-  if (!row.published_at) return { status: 409, error: `пост ${draft} ещё не вышел в канал (в снимке канала его нет — после выхода поста обнови снимок командой refresh): пока он ждёт, строку меняет post_text` };
+  if (!row.published_at)
+    return {
+      status: 409,
+      error: `пост ${draft} ещё не вышел в канал (в снимке канала его нет — после выхода поста обнови снимок командой refresh): пока он ждёт, строку меняет post_text`,
+    };
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
-  const post = input?.post == null || input.post === "" ? (channel.length === 1 ? channel[0] : null) : Number(input.post);
-  if (!Number.isInteger(post) || !channel.includes(post)) return { status: 400, error: `post: номер поста канала из post_drafts → posts (${channel.join(", ") || "нет"})` };
+  const post =
+    input?.post == null || input.post === "" ? (channel.length === 1 ? channel[0] : null) : Number(input.post);
+  if (!Number.isInteger(post) || !channel.includes(post))
+    return { status: 400, error: `post: номер поста канала из post_drafts → posts (${channel.join(", ") || "нет"})` };
   const why = checkBasis(input?.basis);
   if (why.error) return { status: 400, error: why.error };
-  const old = String(input?.old ?? ""), next = String(input?.new ?? "");
-  const earlier = (await env.DB.prepare("SELECT old, new FROM tg_edits WHERE draft_id = ?1 AND post = ?2 ORDER BY created_at, id").bind(draft, post).all()).results;
-  if (earlier.length >= EDITS_PER_POST) return { status: 429, error: `у поста уже ${EDITS_PER_POST} правок: хватит, дальше — тимлид сайта пакетом` };
+  const old = String(input?.old ?? ""),
+    next = String(input?.new ?? "");
+  const earlier = (
+    await env.DB.prepare("SELECT old, new FROM tg_edits WHERE draft_id = ?1 AND post = ?2 ORDER BY created_at, id")
+      .bind(draft, post)
+      .all()
+  ).results;
+  if (earlier.length >= EDITS_PER_POST)
+    return { status: 429, error: `у поста уже ${EDITS_PER_POST} правок: хватит, дальше — тимлид сайта пакетом` };
   // прежние правки поста считаем легшими: не легшая — пропущена движком, тогда эта тоже пропустится и это видно в tgedit.
   // Порядок как в фиде /tgedit.json: сначала пакеты сборки (по номеру пакета), затем правки из tg_edits по времени (№528)
   let cells = cellsOf(row.text);
@@ -143,21 +213,38 @@ export async function addEdit(env, input, now = Date.now(), o = {}) {
   const sec = Math.floor(now / 1000);
   for (let n = 0; n < 5; n++) {
     const id = `${sec}-self${n ? `-${n + 1}` : ""}`;
-    const saved = await env.DB.prepare("INSERT INTO tg_edits (id, draft_id, post, old, new, basis, by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING RETURNING id")
-      .bind(id, draft, post, old, next, why.basis, by, at).first();
+    const saved = await env.DB.prepare(
+      "INSERT INTO tg_edits (id, draft_id, post, old, new, basis, by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING RETURNING id",
+    )
+      .bind(id, draft, post, old, next, why.basis, by, at)
+      .first();
     if (saved) return { status: 201, edit: { id, draft_id: draft, post, old, new: next, basis: why.basis, by, at } };
   }
   return { status: 409, error: "не удалось занять номер пакета: повтори через секунду" };
 }
 
-const rowOut = (r) => ({ id: r.id, draft_id: r.draft_id, post: r.post, old: r.old, new: r.new, basis: r.basis, by: r.by, at: r.created_at });
+const rowOut = (r) => ({
+  id: r.id,
+  draft_id: r.draft_id,
+  post: r.post,
+  old: r.old,
+  new: r.new,
+  basis: r.basis,
+  by: r.by,
+  at: r.created_at,
+});
 
 /** Пакеты для /tgedit.json: по пакету на правку, за последние FEED_DAYS дней (выполненное движок не повторит — apply_once). */
 export async function editsFeed(env, now = Date.now()) {
   const since = new Date(now - FEED_DAYS * 86_400_000).toISOString();
-  const rows = (await env.DB.prepare("SELECT * FROM tg_edits WHERE created_at >= ?1 ORDER BY created_at, id LIMIT ?2").bind(since, FEED_LIMIT).all()).results;
+  const rows = (
+    await env.DB.prepare("SELECT * FROM tg_edits WHERE created_at >= ?1 ORDER BY created_at, id LIMIT ?2")
+      .bind(since, FEED_LIMIT)
+      .all()
+  ).results;
   return rows.map((r) => ({
-    id: r.id, author: r.by,
+    id: r.id,
+    author: r.by,
     why: `правка своего анонса ${r.draft_id} (пост ${r.post}) без тимлида сайта · ${oneLine(r.basis, 160)}`,
     edits: [{ post: r.post, action: "edit", old: r.old, new: r.new }],
   }));
@@ -167,10 +254,20 @@ export async function editsFeed(env, now = Date.now()) {
 export async function handleTgEdits(request, env) {
   if (request.method === "GET") {
     const since = new Date(Date.now() - FEED_DAYS * 86_400_000).toISOString();
-    const log = (await env.DB.prepare("SELECT * FROM tg_edits WHERE created_at >= ?1 ORDER BY created_at DESC, id DESC LIMIT ?2").bind(since, FEED_LIMIT).all()).results;
-    return json({ packages: await editsFeed(env), edits: log.map(rowOut), limits: { per_post: EDITS_PER_POST, emoji: LINE_EMOJI_MAX } });
+    const log = (
+      await env.DB.prepare("SELECT * FROM tg_edits WHERE created_at >= ?1 ORDER BY created_at DESC, id DESC LIMIT ?2")
+        .bind(since, FEED_LIMIT)
+        .all()
+    ).results;
+    return json({
+      packages: await editsFeed(env),
+      edits: log.map(rowOut),
+      limits: { per_post: EDITS_PER_POST, emoji: LINE_EMOJI_MAX },
+    });
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const r = await addEdit(env, await request.json().catch(() => null));
-  return r.edit ? json({ ok: true, edit: r.edit }, r.status) : json({ error: r.error, ...(r.request ? { request: r.request } : {}) }, r.status);
+  return r.edit
+    ? json({ ok: true, edit: r.edit }, r.status)
+    : json({ error: r.error, ...(r.request ? { request: r.request } : {}) }, r.status);
 }

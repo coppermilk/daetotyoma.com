@@ -25,7 +25,19 @@ import { TOKENS_SCHEMA } from "./tokens.mjs";
 import { COMPETITORS_SCHEMA } from "./competitors.mjs";
 import { GRANTS_SCHEMA } from "./grants.mjs";
 
-export const CLICK_EXTRA = ["visitor TEXT", "browser TEXT", "os_version TEXT", "model TEXT", "isp TEXT", "asn INTEGER", "tz TEXT", "continent TEXT", "ref_path TEXT", "campaign TEXT", "langs TEXT"];
+export const CLICK_EXTRA = [
+  "visitor TEXT",
+  "browser TEXT",
+  "os_version TEXT",
+  "model TEXT",
+  "isp TEXT",
+  "asn INTEGER",
+  "tz TEXT",
+  "continent TEXT",
+  "ref_path TEXT",
+  "campaign TEXT",
+  "langs TEXT",
+];
 
 export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS links (slug TEXT PRIMARY KEY, url TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT)",
@@ -110,11 +122,14 @@ async function schemaCurrent(db) {
 export async function migrate(env) {
   if (!(await schemaCurrent(env.DB))) {
     await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
-    for (const [table, columns] of Object.entries(LATE_COLUMNS)) for (const column of columns) await addColumn(env.DB, table, column);
+    for (const [table, columns] of Object.entries(LATE_COLUMNS))
+      for (const column of columns) await addColumn(env.DB, table, column);
     for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
     for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
     // последним: сорвалось на полпути — отпечатка нет, и следующий запуск начнёт заново
-    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(VERSION_KEY, SCHEMA_VERSION).run();
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")
+      .bind(VERSION_KEY, SCHEMA_VERSION)
+      .run();
   }
   await backfillTaskNo(env.DB); // номера задач №N (#384): старым задачам — по порядку, без дыр; потом — пусто
   await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)

@@ -14,7 +14,8 @@ const MAX_DAYS = 3660;
 /** Тело запроса сайта → { tool, actor, ok } или null: имя инструмента и роли — только из букв реестра, не произвольный текст. */
 export function parseCall(body) {
   if (!body || typeof body !== "object") return null;
-  const tool = String(body.tool ?? ""), actor = String(body.actor ?? "");
+  const tool = String(body.tool ?? ""),
+    actor = String(body.actor ?? "");
   if (!NAME_RE.test(tool) || !NAME_RE.test(actor)) return null;
   return { tool, actor, ok: body.ok !== false };
 }
@@ -25,8 +26,10 @@ export async function recordCall(env, { tool, actor, ok }, now = new Date()) {
   const err = ok ? 0 : 1;
   await env.DB.prepare(
     "INSERT INTO mcp_calls (day, tool, actor, n, errors, last_at) VALUES (?1, ?2, ?3, 1, ?4, ?5) " +
-    "ON CONFLICT (day, tool, actor) DO UPDATE SET n = n + 1, errors = errors + ?4, last_at = ?5",
-  ).bind(at.slice(0, 10), tool, actor, err, at).run();
+      "ON CONFLICT (day, tool, actor) DO UPDATE SET n = n + 1, errors = errors + ?4, last_at = ?5",
+  )
+    .bind(at.slice(0, 10), tool, actor, err, at)
+    .run();
 }
 
 /**
@@ -36,7 +39,11 @@ export async function recordCall(env, { tool, actor, ok }, now = new Date()) {
 export async function callStats(env, days, now = new Date()) {
   const span = Math.min(Math.max(Math.trunc(Number(days)) || 7, 1), MAX_DAYS);
   const since = new Date(now.getTime() - (span - 1) * 86_400_000).toISOString().slice(0, 10);
-  const { results = [] } = await env.DB.prepare("SELECT tool, actor, SUM(n) AS n, SUM(errors) AS errors, MAX(last_at) AS last_at FROM mcp_calls WHERE day >= ?1 GROUP BY tool, actor").bind(since).all();
+  const { results = [] } = await env.DB.prepare(
+    "SELECT tool, actor, SUM(n) AS n, SUM(errors) AS errors, MAX(last_at) AS last_at FROM mcp_calls WHERE day >= ?1 GROUP BY tool, actor",
+  )
+    .bind(since)
+    .all();
   const tools = new Map();
   for (const r of results) {
     const t = tools.get(r.tool) || { tool: r.tool, n: 0, errors: 0, last_at: null, actors: [] };
@@ -46,12 +53,19 @@ export async function callStats(env, days, now = new Date()) {
     t.actors.push({ actor: r.actor, n: r.n, last_at: r.last_at });
     tools.set(r.tool, t);
   }
-  const list = [...tools.values()].map((t) => ({ ...t, actors: t.actors.sort((a, b) => b.n - a.n || a.actor.localeCompare(b.actor)) }));
+  const list = [...tools.values()].map((t) => ({
+    ...t,
+    actors: t.actors.sort((a, b) => b.n - a.n || a.actor.localeCompare(b.actor)),
+  }));
   list.sort((a, b) => b.n - a.n || a.tool.localeCompare(b.tool));
   return { days: span, since, total: list.reduce((s, t) => s + t.n, 0), tools: list };
 }
 
-const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
 
 /** POST /api/mcp-calls — записать вызов ({ tool, actor, ok }); GET /api/mcp-calls?days=7 — суммы за период. Оба — под паролем сайта. */
 export async function handleMcpCalls(request, env, url) {

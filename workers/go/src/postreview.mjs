@@ -20,8 +20,17 @@ export const POST_REVIEW_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS post_reviews_at ON post_reviews (at)",
 ];
 
-const json = (data, status = 200) => new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-const oneLine = (s, n) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data, null, 1), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+const oneLine = (s, n) =>
+  String(s ?? "")
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, n);
 
 /** Последнее сообщение вида post-drafts: { received_at, drafts, published } или null, если юзербот ещё не присылал. */
 export async function latestDrafts(env) {
@@ -30,7 +39,13 @@ export async function latestDrafts(env) {
 }
 
 async function decisions(env) {
-  return (await env.DB.prepare("SELECT * FROM post_reviews /* scan: обход индекса post_reviews_at с конца, LIMIT — читается не больше DECIDED_LIMIT строк */ ORDER BY at DESC LIMIT ?1").bind(DECIDED_LIMIT).all()).results;
+  return (
+    await env.DB.prepare(
+      "SELECT * FROM post_reviews /* scan: обход индекса post_reviews_at с конца, LIMIT — читается не больше DECIDED_LIMIT строк */ ORDER BY at DESC LIMIT ?1",
+    )
+      .bind(DECIDED_LIMIT)
+      .all()
+  ).results;
 }
 
 /** Черновики со статусом: pending — ждёт решения, yes / no — решено, published — юзербот сообщил, что пост вышел.
@@ -38,7 +53,8 @@ async function decisions(env) {
 export function draftsModel(latest, decided) {
   const byId = new Map(decided.map((d) => [d.id, d]));
   const posted = new Map((latest?.published || []).map((p) => [p.id, p.posts]));
-  const state = (id) => (posted.has(id) ? { status: "published", posts: posted.get(id) } : { status: byId.get(id)?.verdict || "pending" });
+  const state = (id) =>
+    posted.has(id) ? { status: "published", posts: posted.get(id) } : { status: byId.get(id)?.verdict || "pending" };
   const drafts = (latest?.drafts || []).map((d) => {
     const r = byId.get(d.id);
     return { ...d, ...state(d.id), ...(r ? { reason: r.reason, by: r.by, at: r.at } : {}) };
@@ -54,20 +70,31 @@ export function draftsModel(latest, decided) {
 /** Решение по черновику: проверки по порядку — кто, что, есть ли такой черновик сейчас, не решён ли он уже. */
 export async function decide(env, input) {
   const by = String(input?.actor_id ?? "");
-  if (!(POST_APPROVERS.includes(by) || (await mayAct(env, by, "post_approve", { scope: "all" })).ok)) return { status: 403, error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)` };
-  const id = String(input?.id ?? ""), verdict = String(input?.verdict ?? "");
+  if (!(POST_APPROVERS.includes(by) || (await mayAct(env, by, "post_approve", { scope: "all" })).ok))
+    return {
+      status: 403,
+      error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)`,
+    };
+  const id = String(input?.id ?? ""),
+    verdict = String(input?.verdict ?? "");
   if (!VERDICTS.includes(verdict)) return { status: 400, error: "verdict: yes или no" };
   const reason = oneLine(input?.reason, REASON_LIMIT);
   if (verdict === "no" && !reason) return { status: 400, error: "reason: почему нет — одной строкой" };
   const latest = await latestDrafts(env);
   const draft = latest?.drafts.find((d) => d.id === id);
-  if (!draft) return { status: 404, error: `черновика ${id} нет среди ждущих (последний файл юзербота: ${latest?.received_at ?? "ещё не приходил"})` };
+  if (!draft)
+    return {
+      status: 404,
+      error: `черновика ${id} нет среди ждущих (последний файл юзербота: ${latest?.received_at ?? "ещё не приходил"})`,
+    };
   const at = new Date().toISOString();
   // INSERT … ON CONFLICT DO NOTHING: решение одно и окончательное, параллельный второй ответ его не перепишет
   const saved = await env.DB.prepare(
     `INSERT INTO post_reviews (id, title, text, verdict, reason, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT (id) DO NOTHING RETURNING *`,
-  ).bind(id, draft.title, draft.text, verdict, reason || null, by, at).first();
+  )
+    .bind(id, draft.title, draft.text, verdict, reason || null, by, at)
+    .first();
   if (!saved) {
     const was = await env.DB.prepare("SELECT verdict, by, at FROM post_reviews WHERE id = ?1").bind(id).first();
     return { status: 409, error: `по черновику ${id} уже решено: ${was?.verdict} (${was?.by}, ${was?.at})` };

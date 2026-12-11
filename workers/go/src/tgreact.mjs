@@ -24,7 +24,8 @@ export function zeroReactionPosts(feed, o = TG_REACT) {
   if (!Number.isFinite(at)) return [];
   const out = [];
   for (const p of feed?.posts || []) {
-    const t = Date.parse(p?.date ?? ""), age = at - t;
+    const t = Date.parse(p?.date ?? ""),
+      age = at - t;
     if (!Number.isInteger(p?.id) || !Number.isFinite(t) || age < o.minAgeMs || age > o.maxAgeMs) continue;
     if (p.views == null || !p.reactions || typeof p.reactions.total !== "number") continue;
     if (p.reactions.total === 0) out.push(p);
@@ -34,15 +35,18 @@ export function zeroReactionPosts(feed, o = TG_REACT) {
 
 /** Текст заметки: номер поста, ссылка, просмотры и реакции с моментом снимка — числа из фида, без оценок сверх правила. */
 export function zeroReactionText(p, fetchedAt) {
-  return `Пост ${p.id} в канале — 0 реакций через 24 ч (правило канала: 0 реакций — плохой пост).\n`
-    + `${p.url || ""}\nВышел: ${p.date}. Просмотры: ${p.views}. Реакции: 0. Снимок фида: ${fetchedAt} (инструмент telegram).\n`
-    + `Разбор — ответом в этот тред.`;
+  return (
+    `Пост ${p.id} в канале — 0 реакций через 24 ч (правило канала: 0 реакций — плохой пост).\n` +
+    `${p.url || ""}\nВышел: ${p.date}. Просмотры: ${p.views}. Реакции: 0. Снимок фида: ${fetchedAt} (инструмент telegram).\n` +
+    `Разбор — ответом в этот тред.`
+  );
 }
 
 /** Обход: фид → заметки (INSERT OR IGNORE по ref) → сигнал адресату по каждой новой. Возвращает id созданных заметок. Никогда не бросает. */
 export async function checkTelegramReactions(env, o = {}) {
   try {
-    const fetchFn = o.fetchFn || fetch, now = o.now ?? Date.now();
+    const fetchFn = o.fetchFn || fetch,
+      now = o.now ?? Date.now();
     const res = await fetchFn(`${SOCIAL_URL}/telegram/feed.json`, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) {
       console.error(`go: реакции канала: фид ${res.status}`);
@@ -52,11 +56,22 @@ export async function checkTelegramReactions(env, o = {}) {
     const created = [];
     for (const p of zeroReactionPosts(feed)) {
       const at = new Date(now).toISOString();
-      const id = await insertSystemNote(env, { author: TG_REACT.author, text: zeroReactionText(p, feed.fetched_at), tags: `для-${TG_REACT.addressee},telegram`,
-        voter: TG_REACT.voter, ref: `${TG_REACT.refPrefix}${p.id}`, at });
+      const id = await insertSystemNote(env, {
+        author: TG_REACT.author,
+        text: zeroReactionText(p, feed.fetched_at),
+        tags: `для-${TG_REACT.addressee},telegram`,
+        voter: TG_REACT.voter,
+        ref: `${TG_REACT.refPrefix}${p.id}`,
+        at,
+      });
       if (id) created.push(id);
     }
-    if (created.length) await dispatch(env, created.map((id) => ({ role: TG_REACT.addressee, event: "request", note: id, from: null, urgent: false })), o.wake || {});
+    if (created.length)
+      await dispatch(
+        env,
+        created.map((id) => ({ role: TG_REACT.addressee, event: "request", note: id, from: null, urgent: false })),
+        o.wake || {},
+      );
     return created;
   } catch (err) {
     console.error(`go: реакции канала: ${err?.message || err}`);

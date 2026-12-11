@@ -3,7 +3,11 @@
 // кавычка, скобка) иначе делал из одной метки две («tg-dm» и «tg-dm`»), и сумма по источнику расходилась. Пробел — разделитель
 // между метками в строке, поэтому в значении ему не место.
 const KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "s", "src", "from", "c", "p"];
-export const cleanTag = (v) => String(v ?? "").normalize("NFC").replace(/[^\p{L}\p{N}_.+:-]/gu, "").slice(0, 40);
+export const cleanTag = (v) =>
+  String(v ?? "")
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}_.+:-]/gu, "")
+    .slice(0, 40);
 
 export function campaignOf(url) {
   const parts = [];

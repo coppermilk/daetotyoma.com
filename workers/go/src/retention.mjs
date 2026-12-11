@@ -26,7 +26,10 @@ export function retentionCutoff(now = Date.now(), months = RETENTION_MONTHS) {
 }
 /** День ISO-времени по правилу свёртки и полуинтервал его строк [from, to). */
 export const dayOf = (iso) => new Date(Date.parse(iso) + HOUR).toISOString().slice(0, 10);
-const rangeOf = (day) => { const start = Date.parse(`${day}T00:00:00Z`) - HOUR; return [new Date(start).toISOString(), new Date(start + 24 * HOUR).toISOString()]; };
+const rangeOf = (day) => {
+  const start = Date.parse(`${day}T00:00:00Z`) - HOUR;
+  return [new Date(start).toISOString(), new Date(start + 24 * HOUR).toISOString()];
+};
 
 const CLICK_ROLLUP = `INSERT INTO click_days (d, slug, clicks, bots, uniques, last)
   SELECT ?1, slug, SUM(bot = 0), SUM(bot = 1), COUNT(DISTINCT CASE WHEN bot = 0 THEN visitor END), MAX(CASE WHEN bot = 0 THEN ts END)
@@ -52,7 +55,10 @@ async function purgeTable(db, table, rollups, before, limit) {
     const day = dayOf(oldest);
     const [from, to] = rangeOf(day);
     const until = to < before ? to : before;
-    await db.batch([...rollups.map((sql) => db.prepare(sql).bind(day, from, until)), db.prepare(`DELETE FROM ${table} WHERE ts >= ? AND ts < ?`).bind(from, until)]);
+    await db.batch([
+      ...rollups.map((sql) => db.prepare(sql).bind(day, from, until)),
+      db.prepare(`DELETE FROM ${table} WHERE ts >= ? AND ts < ?`).bind(from, until),
+    ]);
     days++;
   }
   return days;
@@ -70,23 +76,51 @@ export async function purgeOld(env, now = Date.now(), { months = RETENTION_MONTH
 
 /** Суммы удалённых дней по ссылкам: { slug: { clicks, bots, uniques, last } } (пусто, пока чистка не шла). */
 export async function clickDaysBySlug(db) {
-  const rows = (await db.prepare("SELECT slug, SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques, MAX(last) AS last FROM click_days /* scan: суммы только дней старше 48 месяцев, строка на ссылку в день */ GROUP BY slug").all()).results;
+  const rows = (
+    await db
+      .prepare(
+        "SELECT slug, SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques, MAX(last) AS last FROM click_days /* scan: суммы только дней старше 48 месяцев, строка на ссылку в день */ GROUP BY slug",
+      )
+      .all()
+  ).results;
   return Object.fromEntries(rows.map((r) => [r.slug, r]));
 }
 /** Суммы удалённых дней одной ссылки. */
 export async function clickDaysOf(db, slug) {
-  return db.prepare("SELECT SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques, MIN(d) AS first, MAX(last) AS last FROM click_days WHERE slug = ?").bind(slug).first();
+  return db
+    .prepare(
+      "SELECT SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques, MIN(d) AS first, MAX(last) AS last FROM click_days WHERE slug = ?",
+    )
+    .bind(slug)
+    .first();
 }
 /** Итоги удалённых дней по всем ссылкам с дня since (ISO). */
 export async function clickDaysSince(db, since) {
-  return db.prepare("SELECT SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques FROM click_totals WHERE d >= ?").bind(dayOf(since)).first();
+  return db
+    .prepare("SELECT SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques FROM click_totals WHERE d >= ?")
+    .bind(dayOf(since))
+    .first();
 }
 /** Суммы удалённых дней событий с дня since (ISO): итоги, по дням и по страницам. */
 export async function eventDaysSince(db, since) {
   const d = dayOf(since);
-  const totals = await db.prepare("SELECT SUM(views) AS views, SUM(visitors) AS visitors, SUM(clicks) AS clicks, SUM(loads) AS loads FROM event_totals WHERE d >= ?").bind(d).first();
-  const by_day = (await db.prepare("SELECT d, views AS n, visitors AS u FROM event_totals WHERE d >= ? ORDER BY d").bind(d).all()).results;
-  const pages = (await db.prepare("SELECT host, path, SUM(views) AS views, SUM(visitors) AS visitors, SUM(clicks) AS clicks FROM event_days WHERE d >= ? GROUP BY host, path").bind(d).all()).results;
+  const totals = await db
+    .prepare(
+      "SELECT SUM(views) AS views, SUM(visitors) AS visitors, SUM(clicks) AS clicks, SUM(loads) AS loads FROM event_totals WHERE d >= ?",
+    )
+    .bind(d)
+    .first();
+  const by_day = (
+    await db.prepare("SELECT d, views AS n, visitors AS u FROM event_totals WHERE d >= ? ORDER BY d").bind(d).all()
+  ).results;
+  const pages = (
+    await db
+      .prepare(
+        "SELECT host, path, SUM(views) AS views, SUM(visitors) AS visitors, SUM(clicks) AS clicks FROM event_days WHERE d >= ? GROUP BY host, path",
+      )
+      .bind(d)
+      .all()
+  ).results;
   return { totals, by_day, pages };
 }
 
@@ -96,6 +130,8 @@ const EVENT_LOG_CLOSED = ["done", "stale", "capped", "escalated"];
 /** Удалить закрытые строки журнала событий старше 90 дней. Возвращает число удалённых. */
 export async function purgeEventLog(env, now = Date.now(), days = EVENT_LOG_DAYS) {
   const marks = EVENT_LOG_CLOSED.map(() => "?").join(", ");
-  const res = await env.DB.prepare(`DELETE FROM event_log WHERE at < ? AND state IN (${marks})`).bind(now - days * 24 * HOUR, ...EVENT_LOG_CLOSED).run();
+  const res = await env.DB.prepare(`DELETE FROM event_log WHERE at < ? AND state IN (${marks})`)
+    .bind(now - days * 24 * HOUR, ...EVENT_LOG_CLOSED)
+    .run();
   return res.meta?.changes ?? 0;
 }
