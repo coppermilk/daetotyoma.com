@@ -1,4 +1,4 @@
-import { audience, cases, playlistSizes, videos, type Video } from "./data";
+import { audience, cases, playlistSizes, videos, SERIES_PLAYLIST, type Video } from "./data";
 import { fmtStat } from "./format";
 import { computeTruth, listNetworks, type Truth } from "./truth";
 import { allSketches, type Short } from "./shorts";
@@ -17,8 +17,7 @@ export interface Faq {
 const ph = phrases("landing");
 
 export const SERIES_KEY = "если бы я учился в хогвартсе";
-// The playlist of the series in data/videos.json (playlists_size): a key of the data, not a phrase
-export const SERIES_PLAYLIST = "Если бы я учился в Хогвартсе";
+export { SERIES_PLAYLIST };
 export const SERIES_TITLE = ph.series.title;
 const GENERIC_TAGS = new Set([
   "гаррипоттер",

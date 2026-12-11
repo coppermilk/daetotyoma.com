@@ -60,7 +60,8 @@ const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'w
 
 <script>
   import { initZoom } from '../lib/lightbox';
-  initZoom();
+  import { zoomLabels } from '../lib/lightbox-labels';
+  initZoom(zoomLabels(document.documentElement.lang));
 </script>
 
 <style is:global>

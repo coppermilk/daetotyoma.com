@@ -8,6 +8,7 @@ import {
   manager,
   mailto,
   playlistSizes,
+  SERIES_PLAYLIST,
   videoById,
   cases,
 } from "./data";
@@ -73,7 +74,7 @@ export const BRIEF_API = `${GO_URL}/api/brief`;
 export function mediaKitFormats(t: Truth, voice: Voice = "third"): Format[] {
   const hunger = videoById("7634568393722498326");
   const hungerViews = t.videos.featured[hunger.tiktok_id]?.views ?? null;
-  const series = playlistSizes["Если бы я учился в Хогвартсе"];
+  const series = playlistSizes[SERIES_PLAYLIST];
   if (voice === "en")
     return [
       {
@@ -178,7 +179,7 @@ export async function mediaKit(base: string) {
       : []),
     fill(h.viewers, { age: audience.viewers_7_days.age_18_34, female: audience.viewers_7_days.female }),
     fill(h.film, { title: film.title, year: film.year }),
-    fill(h.series, { count: playlistSizes["Если бы я учился в Хогвартсе"] }),
+    fill(h.series, { count: playlistSizes[SERIES_PLAYLIST] }),
     ...cases.map((c) => fill(h.case, { fact: c.fact.ru })),
   ];
   const formats = mediaKitFormats(t);

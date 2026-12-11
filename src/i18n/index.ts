@@ -32,6 +32,7 @@ import type impressum from "./ru/impressum.json";
 import type llms from "./ru/llms.json";
 import type meta from "./ru/meta.json";
 import type offer from "./ru/offer.json";
+import type lightbox from "./ru/lightbox.json";
 
 /** Areas and the shape of their phrases (taken from the Russian files). */
 export interface Areas {
@@ -60,6 +61,7 @@ export interface Areas {
   llms: typeof llms;
   meta: typeof meta;
   offer: typeof offer;
+  lightbox: typeof lightbox;
 }
 export type Area = keyof Areas;
 

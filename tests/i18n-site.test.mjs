@@ -136,3 +136,86 @@ test("каталоги фраз сайта: правила проверки ло
   assert.deepEqual(placeholdersOf({ one: "ein Video von {who}", other: "{n} Videos von {who}" }), ["who"]);
   assert.deepEqual(placeholdersOf("{views} в {networks}"), ["networks", "views"]);
 });
+
+// ── What is still written in Russian in the code of the site ────────────────────────────────────────────────────────────
+// Step M2 moved the phrases of pages into catalogs. This table is the rest, by file: the number of lines with Cyrillic
+// outside comments and styles. It is a ratchet — a number only goes down, and a file that is not listed holds none.
+const SRC = path.resolve(DIR, "..");
+const LEFT = {
+  // keys of data compared with feeds (hashtags, playlist names) and labels of the merge report: data, not phrases of a page
+  "src/lib/cluster.ts": 7,
+  "src/lib/data.ts": 4,
+  "src/lib/landing.ts": 10,
+  "src/lib/mediakit.ts": 1,
+  "src/lib/shorts.ts": 5,
+  "src/pages/content.astro": 2,
+  // lines of the build log and build errors: read by whoever runs the build, never shown on a page
+  "src/lib/announce.ts": 2,
+  "src/lib/feeds.ts": 1,
+  "src/lib/golinks.ts": 2,
+  "src/lib/igviews.ts": 1,
+  "src/lib/images.ts": 1,
+  "src/lib/subtitles.ts": 2,
+  "src/lib/truth.ts": 8,
+  "src/lib/youtube.ts": 6,
+  "src/pages/tgedit.json.ts": 2,
+  // the documentation page and what the admin panel shows (step M5)
+  "src/components/DocMirror.astro": 2,
+  "src/lib/docs.ts": 6,
+  "src/lib/subtitles-merge.ts": 1,
+  "src/lib/top.ts": 8,
+  "src/pages/developers.astro": 18,
+  // the pages in English and German with their own dictionary (step M3): the name of the link to the Russian version
+  "src/components/ForeignPage.astro": 2,
+};
+const blank = (m) => m.replace(/[^\n]/g, "");
+/** Source without styles and comments; line numbers stay in place. */
+const withoutComments = (src) =>
+  src
+    .replace(/<style[\s\S]*?<\/style>/g, blank)
+    .replace(/<!--[\s\S]*?-->/g, blank)
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+const cyrillicLines = (src) =>
+  withoutComments(src)
+    .split("\n")
+    .filter((line) => /[А-Яа-яЁё]/.test(line)).length;
+const walk = (dir) =>
+  fs
+    .readdirSync(path.join(SRC, dir), { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+/** Code of the public site: pages, components, layouts and libraries; the admin panel is step M5. */
+const siteCode = () =>
+  ["pages", "components", "layouts", "lib"]
+    .flatMap(walk)
+    .filter((f) => /\.(astro|ts)$/.test(f))
+    .filter((f) => !/^(pages|components)\/admin\/|^lib\/admin/.test(f))
+    .map((f) => `src/${f}`)
+    .sort();
+
+test("русский текст в коде сайта: только то, что записано, и число строк не растёт", () => {
+  const found = Object.fromEntries(
+    siteCode()
+      .map((f) => [f, cyrillicLines(fs.readFileSync(path.join(SRC, "..", f), "utf8"))])
+      .filter(([, n]) => n > 0),
+  );
+  for (const [file, n] of Object.entries(found)) {
+    const allowed = LEFT[file] ?? 0;
+    assert.ok(
+      n <= allowed,
+      `${file}: строк с русским текстом ${n}, записано ${allowed}. Фраза страницы — ключ в src/i18n/ru/<область>.json ` +
+        `(phrases, fill, <Phrase>); ключ данных или строка лога сборки — поправьте число в LEFT и подпишите, что это`,
+    );
+  }
+  // the ratchet: when a file gets cleaner, its number here goes down with it
+  for (const [file, allowed] of Object.entries(LEFT))
+    assert.equal(found[file] ?? 0, allowed, `${file}: русского текста стало меньше — уменьшите число в LEFT`);
+});
+
+test("русский текст в коде сайта: счётчик видит строку шаблона и не считает комментарии и стили", () => {
+  assert.equal(cyrillicLines('<h1>Привет</h1>\n<p class="x">{t.text}</p>'), 1);
+  assert.equal(cyrillicLines("// комментарий\nconst a = 1; // ещё один\n/* и\n такой */\n<!-- и такой -->"), 0);
+  assert.equal(cyrillicLines("<style>\n  .a::after { content: 'текст'; }\n</style>"), 0);
+  assert.equal(cyrillicLines('const url = "https://example.com/путь";'), 1, "адрес в строке — не комментарий");
+  assert.equal(cyrillicLines("const tag = 'снейп';\nconsole.log(`готово`);"), 2);
+});

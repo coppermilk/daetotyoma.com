@@ -31,6 +31,8 @@ export interface CollabVideo {
 }
 export const collabVideos: CollabVideo[] = videosJson.collabs ?? [];
 export const playlistSizes: Record<string, number> = videosJson.playlists_size;
+// The playlist of the series in data/videos.json (playlists_size): a key of the data, not a phrase
+export const SERIES_PLAYLIST = "Если бы я учился в Хогвартсе";
 export const audience = audienceJson;
 export const film = filmJson;
 export const links = linksJson;

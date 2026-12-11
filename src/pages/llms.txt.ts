@@ -7,6 +7,7 @@ import {
   email,
   audience,
   playlistSizes,
+  SERIES_PLAYLIST,
   BIO,
   cases,
   agent,
@@ -92,7 +93,7 @@ export const GET: APIRoute = async ({ site }) => {
     item(fill(s.film, { title: film.title, year: film.year, director: film.director, letterboxd: film.letterboxd })),
     item(fill(s.cases, { cases: cases.map((c) => c.fact.ru).join("; ") })),
     item(fill(s.brands, { collabs: at("/collabs/") })),
-    item(fill(s.formats, { episodes: playlistSizes["Если бы я учился в Хогвартсе"] })),
+    item(fill(s.formats, { episodes: playlistSizes[SERIES_PLAYLIST] })),
     item(
       fill(s.contact.text, {
         contact: email.filled
