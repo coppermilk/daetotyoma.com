@@ -26,27 +26,26 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 
 Одна строка таблицы `clicks` на нажатие; все поля есть в админке, CSV и API.
 
-| Поле                        | Что это                                                                                                                                                                                                                                                                                                                  | Откуда                                                                                                                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ts`                        | время, UTC, ISO 8601                                                                                                                                                                                                                                                                                                     | часы воркера                                                                                                                                                              |
-| `slug`                      | имя ссылки                                                                                                                                                                                                                                                                                                               | адрес                                                                                                                                                                     |
-| `country`, `region`, `city` | страна (ISO, `AT`), регион, город                                                                                                                                                                                                                                                                                        | Cloudflare по адресу сети                                                                                                                                                 |
-| `referrer`                  | хост, с которого перешли (`t.me`), без `www.` и пути                                                                                                                                                                                                                                                                     | Referer                                                                                                                                                                   |
-| `ref_path`                  | хост и путь без параметров, до 200 знаков                                                                                                                                                                                                                                                                                | Referer                                                                                                                                                                   |
-| `app`                       | `tiktok`, `instagram`, `facebook`, `telegram`, `youtube`, `pinterest`, `x`, `vk`, `web` (другой сайт), `direct` (referrer нет)                                                                                                                                                                                           | User-Agent встроенного браузера и referrer (`sourceApp`); переход без источника по ссылке из поста канала или с меткой `tg-…` — `telegram` (ниже, «Ссылки постов канала») |
-| `campaign`                  | метка размещения: параметры адреса `s` (как есть), `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `src`, `from`, `c`, `p` (как `ключ=значение`); без них — страница сайта по referrer (`placementOf`: `link.daetotyoma.com` → `links`, `/contact/` → `contact`, главная → `home`); до 120 знаков | параметры, referrer                                                                                                                                                       |
-| `device`                    | `phone`, `tablet`, `desktop`                                                                                                                                                                                                                                                                                             | User-Agent                                                                                                                                                                |
-| `os`, `os_version`, `model` | iOS, Android, Windows, macOS, Linux; версия (`iOS 17.5`); модель (у Android — код, у Apple — iPhone/iPad)                                                                                                                                                                                                                | User-Agent                                                                                                                                                                |
-| `browser`                   | браузер и мажорная версия (`Chrome 130`) или встроенный (`TikTok (встроенный)`)                                                                                                                                                                                                                                          | User-Agent                                                                                                                                                                |
-| `lang`, `langs`             | первый язык и до трёх по порядку                                                                                                                                                                                                                                                                                         | Accept-Language                                                                                                                                                           |
-| `isp`, `asn`                | имя и номер сети                                                                                                                                                                                                                                                                                                         | Cloudflare                                                                                                                                                                |
-| `tz`, `continent`           | часовой пояс, континент                                                                                                                                                                                                                                                                                                  | Cloudflare                                                                                                                                                                |
-| `bot`                       | 1 — робот (правило ниже)                                                                                                                                                                                                                                                                                                 |                                                                                                                                                                           |
-| `visitor`                   | код человека на сутки (ниже); у роботов пусто                                                                                                                                                                                                                                                                            |                                                                                                                                                                           |
+| Поле | Что это | Откуда |
+| --- | --- | --- |
+| `ts` | время, UTC, ISO 8601 | часы воркера |
+| `slug` | имя ссылки | адрес |
+| `country`, `region`, `city` | страна (ISO, `AT`), регион, город | Cloudflare по адресу сети |
+| `referrer` | хост, с которого перешли (`t.me`), без `www.` и пути | Referer |
+| `ref_path` | хост и путь без параметров, до 200 знаков | Referer |
+| `app` | `tiktok`, `instagram`, `facebook`, `telegram`, `youtube`, `pinterest`, `x`, `vk`, `web` (другой сайт), `direct` (referrer нет) | User-Agent встроенного браузера и referrer (`sourceApp`); переход без источника по ссылке из поста канала или с меткой `tg-…` — `telegram` (ниже, «Ссылки постов канала») |
+| `campaign` | метка размещения: параметры адреса `s` (как есть), `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `src`, `from`, `c`, `p` (как `ключ=значение`); без них — страница сайта по referrer (`placementOf`: `link.daetotyoma.com` → `links`, `/contact/` → `contact`, главная → `home`); до 120 знаков | параметры, referrer |
+| `device` | `phone`, `tablet`, `desktop` | User-Agent |
+| `os`, `os_version`, `model` | iOS, Android, Windows, macOS, Linux; версия (`iOS 17.5`); модель (у Android — код, у Apple — iPhone/iPad) | User-Agent |
+| `browser` | браузер и мажорная версия (`Chrome 130`) или встроенный (`TikTok (встроенный)`) | User-Agent |
+| `lang`, `langs` | первый язык и до трёх по порядку | Accept-Language |
+| `isp`, `asn` | имя и номер сети | Cloudflare |
+| `tz`, `continent` | часовой пояс, континент | Cloudflare |
+| `bot` | 1 — робот (правило ниже) | |
+| `visitor` | код человека на сутки (ниже); у роботов пусто | |
 
 **Робот (`bot = 1`)** — строка пишется, редирект как обычно, но в переходы людей не входит (`src/bots.mjs`, `src/hosting.mjs`,
 `src/rate.mjs`; тесты `tests/bots.test.mjs`, `tests/go-rate.test.mjs`):
-
 - User-Agent из `BOT_RE`: предпросмотр мессенджеров, поисковики, curl, библиотеки, headless;
 - нет заголовка Accept-Language (настоящие браузеры, в том числе встроенные в TikTok, Instagram, Telegram, шлют его всегда);
 - сеть хостинга или облака: номер `cf.asn` в `HOSTING_ASNS` или подстрока имени `cf.asOrganization` в `HOSTING_ORGS` (без операторов
@@ -65,13 +64,13 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 `POST /api/links` ищет или создаёт: адрес разбирается до ключа `source` (уникален в базе), и все формы адреса одного ролика дают одну
 ссылку с каноническим адресом. Короткие посредники (`vm.`/`vt.tiktok.com`, `pin.it`) сначала раскрываются запросом `HEAD`.
 
-| Адрес                                                                                          | `source`                                                                                                                             | Куда ведёт                                                    |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `tiktok.com/@…/video/<id>?…`, `vm.tiktok.com/…`                                                | `tiktok:<id>`                                                                                                                        | `https://www.tiktok.com/@<автор>/video/<id>`                  |
-| `youtube.com/watch?v=<id>`, `youtu.be/<id>`, `/shorts/`, `/embed/`, `/live/`, youtube-nocookie | `youtube:<id>`                                                                                                                       | `youtube.com/watch?v=<id>` (у shorts — `/shorts/<id>`)        |
-| `instagram.com/reel(s)/<id>`, `/p/`, `/tv/`                                                    | `instagram:<id>`                                                                                                                     | `https://www.instagram.com/reel/<id>/` (у `/p/` — `/p/<id>/`) |
-| `*.pinterest.*/pin/<id>`, `pin.it/…`                                                           | `pinterest:<id>`                                                                                                                     | `https://www.pinterest.com/pin/<id>/`                         |
-| любой другой                                                                                   | `url:` + адрес в нижнем регистре без трекинга (`utm_*`, `fbclid`, `gclid`, `igsh*`, `si`, `feature`, `_r`, `t`), якоря и `/` в конце | адрес как есть                                                |
+| Адрес | `source` | Куда ведёт |
+| --- | --- | --- |
+| `tiktok.com/@…/video/<id>?…`, `vm.tiktok.com/…` | `tiktok:<id>` | `https://www.tiktok.com/@<автор>/video/<id>` |
+| `youtube.com/watch?v=<id>`, `youtu.be/<id>`, `/shorts/`, `/embed/`, `/live/`, youtube-nocookie | `youtube:<id>` | `youtube.com/watch?v=<id>` (у shorts — `/shorts/<id>`) |
+| `instagram.com/reel(s)/<id>`, `/p/`, `/tv/` | `instagram:<id>` | `https://www.instagram.com/reel/<id>/` (у `/p/` — `/p/<id>/`) |
+| `*.pinterest.*/pin/<id>`, `pin.it/…` | `pinterest:<id>` | `https://www.pinterest.com/pin/<id>/` |
+| любой другой | `url:` + адрес в нижнем регистре без трекинга (`utm_*`, `fbclid`, `gclid`, `igsh*`, `si`, `feature`, `_r`, `t`), якоря и `/` в конце | адрес как есть |
 
 Своё имя (`slug`) или `reuse: false` — отдельная ссылка на то же место без `source`; в ответе `canonical` — имя основной. Основная
 ссылка ролика с именем не хешевого вида при повторном запросе заменяется хешевой (старое имя остаётся работать без `source`, в ответе
@@ -144,28 +143,28 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 данные дают команды реестра `links`, `links_stats`, `link`, `clicks`, `create_link`, `sync_links` (`docs/ADMIN.md`, `docs/MCP.md`);
 удаление ссылки — только кнопка админки.
 
-| Запрос                                                            | Что делает                                                                                                                                                                              | Ответ                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/links`                                                 | найти или создать: `{ url, slug?, note?, reuse? }`                                                                                                                                      | `201` создана; `200` — `existing: true` или `updated: true`; поля `short`, `slug`, `url`, `note`, `source`, `created_at`, при дубле `canonical`, при замене `replaces`                                                                                                                                                                              |
-| `GET /api/links`                                                  | все ссылки с портретом                                                                                                                                                                  | `{ generated_at, links: [{ short, slug, url, note, source, created_at, clicks, today, week, uniques, bots, last, top_app, top_app_share, top_country, top_country_share, phone_share }], names, check }` — `check`: последняя сверка ссылок или `null` («Ссылки постов канала»)                                                                     |
-| `GET /api/links?url=…`                                            | найти, не создавая: по адресу, куда ведёт ссылка, или по её короткому адресу из поста                                                                                                   | ссылка с `existing: true` или `404 { error, source }`                                                                                                                                                                                                                                                                                               |
-| `GET /api/links/<имя>`                                            | сводка по ссылке; имя с папкой как есть: `/api/links/tiktok/n23x885`; имени нет — адрес из поста без домена (`youtube/ajjd` → `youtube-ajjd`, `tiktok/chernyy-pidzhak` → ссылка ролика) | ссылка + `clicks`, `uniques`, `bots`, `first`, `last`, `sample`, `by_day`, `by_day_vienna` (60 дней), `by_hour`, `by_weekday_hour`, `lifetime`, `repeat_clicks`, `by_app`, `by_country`, `by_city`, `by_device`, `by_device_os`, `by_model`, `by_browser`, `by_referrer`, `by_ref_path`, `by_campaign`, `by_isp`, `by_tz`, `by_lang`, `recent` (50) |
-| `GET /api/links/<имя>/clicks.csv`                                 | переходы ссылки                                                                                                                                                                         | CSV                                                                                                                                                                                                                                                                                                                                                 |
-| `DELETE /api/links/<имя>`                                         | удалить имя; переходы остаются                                                                                                                                                          | `{ deleted, clicks_kept: true }`                                                                                                                                                                                                                                                                                                                    |
-| `GET /api/clicks`                                                 | переходы, новые первыми: `slug`, `platform` (папка), `app`, `country`, `visitor`, `since`, `before`, `bots=1`, `limit` (1–1000, по умолчанию 200)                                       | `{ clicks, next }` — `next` подставить в `before`                                                                                                                                                                                                                                                                                                   |
-| `GET /api/stats?days=30`                                          | сводка за период (1–3660 дней)                                                                                                                                                          | `totals` (`clicks`, `uniques`, `links`, `bots`), `by_day` (Вена, до 365 дней), `by_hour`, `by_weekday_hour`, `by_platform`, `by_app`, `by_country`, `by_city`, `by_device`, `by_os`, `by_browser`, `by_isp`, `by_lang`, `by_campaign`, `by_referrer`, `top_links` (20, с `short`)                                                                   |
-| `GET /api/export.csv`                                             | все переходы                                                                                                                                                                            | CSV                                                                                                                                                                                                                                                                                                                                                 |
-| `POST /api/sync`                                                  | ссылки на все ролики из фидов, затем ссылки постов канала и сверка — тот же обход, что раз в час делает крон                                                                            | `{ feeds, videos, created, renamed, updated, removed, at, check }`                                                                                                                                                                                                                                                                                  |
-| `POST /api/import`                                                | восстановить из `{ links: [{ slug, url, note?, source?, created_at? }] }`: добавляются только отсутствующие имена                                                                       | `{ imported, skipped }`                                                                                                                                                                                                                                                                                                                             |
-| `GET /api/traffic?days=30`, `POST /api/traffic/sync[?backfill=1]` | архив посещаемости                                                                                                                                                                      | см. «Архив посещаемости сайта»                                                                                                                                                                                                                                                                                                                      |
-| `GET /api/behavior?days=30`, `GET /api/behavior/visitor/<код>`    | поведение по маячку                                                                                                                                                                     | см. «Поведение на сайте»                                                                                                                                                                                                                                                                                                                            |
-| `POST /api/events`                                                | события маячка, без пароля                                                                                                                                                              | `204`                                                                                                                                                                                                                                                                                                                                               |
-| `POST /api/brief`                                                 | бриф с формы на `/contact/` и от агентов, без пароля                                                                                                                                    | `201 { ok, id }`                                                                                                                                                                                                                                                                                                                                    |
-| `/api/board…`, `/api/team…`, `/api/wake…`                         | доска, роли, будильник                                                                                                                                                                  | см. ниже                                                                                                                                                                                                                                                                                                                                            |
-| `/api/oauth…`                                                     | вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт)                                                                                                    | см. «OAuth для MCP»                                                                                                                                                                                                                                                                                                                                 |
-| `/api/signals…`                                                   | события → роли (`docs/EVENTS.md`): `POST /api/signals {event, payload}`, `POST /api/signals/tick`                                                                                       | под паролем                                                                                                                                                                                                                                                                                                                                         |
-| `/api/versions…`, `/api/inbox…`, `/api/tg-posts`                  | версии проектов, входящие, согласование автопоста                                                                                                                                       | см. ниже                                                                                                                                                                                                                                                                                                                                            |
-| `GET /version.json`                                               | коммит и время сборки воркера, id версии Cloudflare (без пароля, CORS `*`)                                                                                                              | JSON                                                                                                                                                                                                                                                                                                                                                |
+| Запрос | Что делает | Ответ |
+| --- | --- | --- |
+| `POST /api/links` | найти или создать: `{ url, slug?, note?, reuse? }` | `201` создана; `200` — `existing: true` или `updated: true`; поля `short`, `slug`, `url`, `note`, `source`, `created_at`, при дубле `canonical`, при замене `replaces` |
+| `GET /api/links` | все ссылки с портретом | `{ generated_at, links: [{ short, slug, url, note, source, created_at, clicks, today, week, uniques, bots, last, top_app, top_app_share, top_country, top_country_share, phone_share }], names, check }` — `check`: последняя сверка ссылок или `null` («Ссылки постов канала») |
+| `GET /api/links?url=…` | найти, не создавая: по адресу, куда ведёт ссылка, или по её короткому адресу из поста | ссылка с `existing: true` или `404 { error, source }` |
+| `GET /api/links/<имя>` | сводка по ссылке; имя с папкой как есть: `/api/links/tiktok/n23x885`; имени нет — адрес из поста без домена (`youtube/ajjd` → `youtube-ajjd`, `tiktok/chernyy-pidzhak` → ссылка ролика) | ссылка + `clicks`, `uniques`, `bots`, `first`, `last`, `sample`, `by_day`, `by_day_vienna` (60 дней), `by_hour`, `by_weekday_hour`, `lifetime`, `repeat_clicks`, `by_app`, `by_country`, `by_city`, `by_device`, `by_device_os`, `by_model`, `by_browser`, `by_referrer`, `by_ref_path`, `by_campaign`, `by_isp`, `by_tz`, `by_lang`, `recent` (50) |
+| `GET /api/links/<имя>/clicks.csv` | переходы ссылки | CSV |
+| `DELETE /api/links/<имя>` | удалить имя; переходы остаются | `{ deleted, clicks_kept: true }` |
+| `GET /api/clicks` | переходы, новые первыми: `slug`, `platform` (папка), `app`, `country`, `visitor`, `since`, `before`, `bots=1`, `limit` (1–1000, по умолчанию 200) | `{ clicks, next }` — `next` подставить в `before` |
+| `GET /api/stats?days=30` | сводка за период (1–3660 дней) | `totals` (`clicks`, `uniques`, `links`, `bots`), `by_day` (Вена, до 365 дней), `by_hour`, `by_weekday_hour`, `by_platform`, `by_app`, `by_country`, `by_city`, `by_device`, `by_os`, `by_browser`, `by_isp`, `by_lang`, `by_campaign`, `by_referrer`, `top_links` (20, с `short`) |
+| `GET /api/export.csv` | все переходы | CSV |
+| `POST /api/sync` | ссылки на все ролики из фидов, затем ссылки постов канала и сверка — тот же обход, что раз в час делает крон | `{ feeds, videos, created, renamed, updated, removed, at, check }` |
+| `POST /api/import` | восстановить из `{ links: [{ slug, url, note?, source?, created_at? }] }`: добавляются только отсутствующие имена | `{ imported, skipped }` |
+| `GET /api/traffic?days=30`, `POST /api/traffic/sync[?backfill=1]` | архив посещаемости | см. «Архив посещаемости сайта» |
+| `GET /api/behavior?days=30`, `GET /api/behavior/visitor/<код>` | поведение по маячку | см. «Поведение на сайте» |
+| `POST /api/events` | события маячка, без пароля | `204` |
+| `POST /api/brief` | бриф с формы на `/contact/` и от агентов, без пароля | `201 { ok, id }` |
+| `/api/board…`, `/api/team…`, `/api/wake…` | доска, роли, будильник | см. ниже |
+| `/api/oauth…` | вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт) | см. «OAuth для MCP» |
+| `/api/signals…` | события → роли (`docs/EVENTS.md`): `POST /api/signals {event, payload}`, `POST /api/signals/tick` | под паролем |
+| `/api/versions…`, `/api/inbox…`, `/api/tg-posts` | версии проектов, входящие, согласование автопоста | см. ниже |
+| `GET /version.json` | коммит и время сборки воркера, id версии Cloudflare (без пароля, CORS `*`) | JSON |
 
 Таблицы на странице ссылки считаются по последним 5 000 переходам (`sample`), итоги — по всем. `lifetime` — сколько переходов
 пришло в первые 1, 3, 6, 12, 24, 48, 72, 168, 336, 720 часов после создания и позже; `repeat_clicks` — повторные нажатия одного кода.
@@ -323,7 +322,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   связи; `related` заменяет список целиком) → `{ note, changed }`, где `changed` — поля, которые
   правка действительно поменяла (по нему будильник видит перенос `start`).
 - `POST /api/board/<id>/vote { dir: up|down|none }` — один голос на заметку от голосующего; `POST /api/board/<id>/archive { archived,
-reason, actor_id }` — в архив с причиной (до 200 знаков) или обратно; кто — `mayArchive` (`shared/org.mjs`); ответ отдельно не
+  reason, actor_id }` — в архив с причиной (до 200 знаков) или обратно; кто — `mayArchive` (`shared/org.mjs`); ответ отдельно не
   архивируется, кроме задачи; тот же адрес с `{ remove: true, actor_id }` убирает задачу из архива насовсем (с 08.12.2026: только owner и
   только то, что уже в архиве — иначе 400; строка остаётся в базе скрытой, из списков, поиска и по номеру не открывается);
   `POST /api/board/<id>/hide { hidden }` — скрыть или вернуть.
@@ -369,7 +368,7 @@ reason, actor_id }` — в архив с причиной (до 200 знаков
   личных лимитов не имеет.
 - Индексы: `board_notes_list`, `board_notes_voter`, `board_notes_parent (parent_id, hidden)` — число ответов и тред,
   `board_notes_task (board, kind, status)` — табель и будильник, `board_notes_ref`, `board_notes_task_no`, `board_notes_role (role,
-created_at)` — свои треды роли для catchup; план запросов проверяет
+  created_at)` — свои треды роли для catchup; план запросов проверяет
   `tests/board-index.test.mjs`.
 
 ## Команда
@@ -404,14 +403,14 @@ created_at)` — свои треды роли для catchup; план запр�
   не controller; `mayAssignSkills`), остальным и для owner, human, уволенных — `403`. Прежние назначения из реестра перенесены
   правкой `TEAM_FIXUPS` только ролям с пустым `skills` (`NULL`); снятые (`[]`) не возвращаются.
 - `POST /api/team/<id>/wake { cron, model, model_ok, actor_id }` — расписание и модель роли (`setWake`); не переданное поле не
-  трогается, пустая строка снимает. `cron` — по Вене, «минута час \* _ дни» (`parseWakeCron` в `shared/wake.mjs`): минута 0, 15, 30
-  или 45, часы и дни — число, `a-b`, `_/n`, `a-b/n`, список; день месяца и месяц — `\*`; иначе `400`. `model` — до 40 знаков, как в
-селекторе рутины (`parseModel`). Права (`mayTuneWake`в`shared/org.mjs`): owner — любой роли-агенту; ceo и lead — своим прямым
-подчинённым (`reports_to`), кроме controller; себе — нет; иначе `403`. Сменил модель не owner — задача Тёме на щелчок в рутине
-(`level: week`, `ref: model:<id>:<модель>`— одна на роль и модель).`model_ok: true`— только owner:`model_ok`= текущая`model`.
-`applied: true`— роль-агент GitHub Actions (признак ставит Pages по`.github/agents.json`, `functions/\_lib/commands/staff.mjs`): раннер
-читает модель из карточки сам, поэтому `model_ok`= новая`model`сразу и задачи Тёме нет.`model`здесь может быть маршрутом шлюза
-«провайдер/модель» (допустима косая черта); пустая —`default`, работа по подписке Anthropic.
+  трогается, пустая строка снимает. `cron` — по Вене, «минута час * * дни» (`parseWakeCron` в `shared/wake.mjs`): минута 0, 15, 30
+  или 45, часы и дни — число, `a-b`, `*/n`, `a-b/n`, список; день месяца и месяц — `*`; иначе `400`. `model` — до 40 знаков, как в
+  селекторе рутины (`parseModel`). Права (`mayTuneWake` в `shared/org.mjs`): owner — любой роли-агенту; ceo и lead — своим прямым
+  подчинённым (`reports_to`), кроме controller; себе — нет; иначе `403`. Сменил модель не owner — задача Тёме на щелчок в рутине
+  (`level: week`, `ref: model:<id>:<модель>` — одна на роль и модель). `model_ok: true` — только owner: `model_ok` = текущая `model`.
+  `applied: true` — роль-агент GitHub Actions (признак ставит Pages по `.github/agents.json`, `functions/_lib/commands/staff.mjs`): раннер
+  читает модель из карточки сам, поэтому `model_ok` = новая `model` сразу и задачи Тёме нет. `model` здесь может быть маршрутом шлюза
+  «провайдер/модель» (допустима косая черта); пустая — `default`, работа по подписке Anthropic.
 - `POST /api/team/whois { token }` — роль по токену (уволенная — `404`); удачный вход пишет `last_seen_at` не чаще раза в минуту,
   новый токен его сбрасывает. `POST /api/team/presence` без тела — отметка `last_seen_at` у роли owner (Тёма открыл админку по паролю;
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.
@@ -450,7 +449,6 @@ created_at)` — свои треды роли для catchup; план запр�
     при первом whois или уборкой в 02:30. Вызов без эпохи у воркера без пароля — отказ без гашения подключения.
 
   Токены и секреты клиентов — только SHA-256, как токены ролей; IP и User-Agent не хранятся.
-
 - `POST /api/oauth/register` (метаданные RFC 7591) → `201` с `client_id` (`dtcl_…`).
   - Адреса возврата — только из списка `shared/oauth.mjs`, иначе `400 invalid_redirect_uri`.
   - `token_endpoint_auth_method`: `none` — без секрета; `client_secret_post` и `client_secret_basic` (умолчание RFC) — секрет
@@ -472,7 +470,6 @@ created_at)` — свои треды роли для catchup; план запр�
   - `404` — не наш токен или чужой `resource`.
 
   Подключение гаснет, если роль уволена, вне штата или больше не агент, а у владельца — если сменился `DASHBOARD_PASSWORD`.
-
 - `POST /api/oauth/revoke { token }` — отозвать по access или refresh (RFC 7009).
 - `GET /api/oauth/grants[?principal=]` — подключения для «Штата»: живые сверху, отозванные видны 30 дней.
 - `POST /api/oauth/grants/<id>/revoke` — отключить.
@@ -528,7 +525,7 @@ created_at)` — свои треды роли для catchup; план запр�
 
 - **Таблица `agent_tokens`** — строка на сессию: `session_id`, `actor` (id роли), `day` (UTC, день последнего хода), `started_at`, `last_at`,
   `effort`, `turns`, `ctx_max` (самый длинный контекст хода: вход + кэш), `models` (JSON `{ модель: { turns, input, output, cache_read,
-cache_create } }`). Повтор той же сессии заменяет строку, если ходов не меньше (опоздавший старый отчёт новее не затирает). Один ответ
+  cache_create } }`). Повтор той же сессии заменяет строку, если ходов не меньше (опоздавший старый отчёт новее не затирает). Один ответ
   модели в транскрипте записан несколькими строками, поэтому считается по `message.id`, один раз. Размер строки не растёт с длиной
   переписки, сроков хранения нет.
 - `POST /api/tokens { session_id, actor, models, turns, effort?, ctx_max?, started_at?, ended_at? }` → `201`; неверные знаки в id, роли или
@@ -549,27 +546,27 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 `#id`, ссылка на тред, время по Вене, роль-автор (Тёма — «от Тёмы»); текста заметок нет. До 20 событий (`WAKE_LIST_MAX`), самое
 важное первым, остальное — строкой «…и ещё N». События одной роли склеиваются в один запуск. Таймаут 8 с.
 
-| Событие                                                                                                                                                          | Кого будят (`event`)                                                                                                                                                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| создана задача, в том числе ответом в треде                                                                                                                      | исполнителя (`task_assigned`); если `start` позже сегодняшнего дня по Вене (`notStarted`) — нет                                                                                                                                          |
-| `plan` сменил исполнителя (`assignee` в `changed`; тот же исполнитель в теле — не смена) или перенёс `start` открытой задачи (в `changed`) на сегодня или раньше | исполнителя (`task_assigned`)                                                                                                                                                                                                            |
-| `done`                                                                                                                                                           | приёмщика (`task_done`, `acceptorOf`): у задачи ceo — Тёма (его не будят); у lead — поставивший её lead другого отдела, иначе ceo; у остальных — начальник, если он lead, иначе поставивший lead; поставил ceo — ceo, чтобы передал Тёме |
-| `rejected`                                                                                                                                                       | исполнителя (`task_rejected`)                                                                                                                                                                                                            |
-| `open` или `done → doing`                                                                                                                                        | исполнителя (`task_reopened`)                                                                                                                                                                                                            |
-| `approved`                                                                                                                                                       | поставившего (`task_approved`)                                                                                                                                                                                                           |
-| ответ в треде задачи                                                                                                                                             | исполнителя (`reply`; задача не началась — в копилку); поставившему — копилка; если ответил исполнитель — копилка поставившему и приёмщику                                                                                               |
-| ответ в треде не задачи                                                                                                                                          | автору корня — копилка                                                                                                                                                                                                                   |
-| тег `для-<id>`                                                                                                                                                   | роль `<id>` (`request`); тег до 24 знаков, значит id до 20                                                                                                                                                                               |
-| `@<id>` в тексте (`mentionsOf`, почта и адреса не в счёт)                                                                                                        | роль `<id>` (`mention`), до 5 ролей с заметки; у ответа сигнал ведёт в тред                                                                                                                                                              |
-| вопрос на лету (`POST /api/board/ask`)                                                                                                                           | адресата (`ask`, самое важное в тексте после ручного запуска) — сразу, в том же запросе                                                                                                                                                  |
-| обход: `done` дольше суток                                                                                                                                       | приёмщика (`waiting_review`)                                                                                                                                                                                                             |
-| обход: `doing` без движения дольше 7 дней                                                                                                                        | исполнителя и приёмщика (`stuck`)                                                                                                                                                                                                        |
-| обход: `due` прошёл, задача не `done`                                                                                                                            | исполнителя (`overdue`)                                                                                                                                                                                                                  |
-| обход: 14 дней с найма агентом (`hireChecks`, окно 2 дня)                                                                                                        | нанявшего (`hire_check`), один раз                                                                                                                                                                                                       |
-| обход: сегодня `start` открытой задачи, поставленной раньше этого дня                                                                                            | исполнителя (`task_started`); уже будили `task_assigned` за 20 ч — нет                                                                                                                                                                   |
-| памятка роли (`POST /api/board/memo`, последний шаг запуска; `wakeAfterRun`)                                                                                     | её же (`queue`), если у неё есть делаемая задача (`workable`) — сразу, без паузы между запусками и проверки «на связи»                                                                                                                   |
-| обход: окно обхода (15 минут по Вене) совпало с расписанием роли `wake_cron` (`scheduleEvents`, `cronDue`)                                                       | её же (`schedule`), один раз на час по Вене (осенний повторный час 02:xx — тоже один, и после отложенного); тихие часы не держат (`urgent`), пауза, потолки и стоп — как у всех                                                          |
-| обход: роль взяла прошлый сигнал (`last_seen_at` после него), не ходит по токену дольше 5 минут, делаемая задача осталась                                        | её же (`queue`); не взяла сигнал или будильник её ещё ни разу не будил — нет                                                                                                                                                             |
+| Событие | Кого будят (`event`) |
+| --- | --- |
+| создана задача, в том числе ответом в треде | исполнителя (`task_assigned`); если `start` позже сегодняшнего дня по Вене (`notStarted`) — нет |
+| `plan` сменил исполнителя (`assignee` в `changed`; тот же исполнитель в теле — не смена) или перенёс `start` открытой задачи (в `changed`) на сегодня или раньше | исполнителя (`task_assigned`) |
+| `done` | приёмщика (`task_done`, `acceptorOf`): у задачи ceo — Тёма (его не будят); у lead — поставивший её lead другого отдела, иначе ceo; у остальных — начальник, если он lead, иначе поставивший lead; поставил ceo — ceo, чтобы передал Тёме |
+| `rejected` | исполнителя (`task_rejected`) |
+| `open` или `done → doing` | исполнителя (`task_reopened`) |
+| `approved` | поставившего (`task_approved`) |
+| ответ в треде задачи | исполнителя (`reply`; задача не началась — в копилку); поставившему — копилка; если ответил исполнитель — копилка поставившему и приёмщику |
+| ответ в треде не задачи | автору корня — копилка |
+| тег `для-<id>` | роль `<id>` (`request`); тег до 24 знаков, значит id до 20 |
+| `@<id>` в тексте (`mentionsOf`, почта и адреса не в счёт) | роль `<id>` (`mention`), до 5 ролей с заметки; у ответа сигнал ведёт в тред |
+| вопрос на лету (`POST /api/board/ask`) | адресата (`ask`, самое важное в тексте после ручного запуска) — сразу, в том же запросе |
+| обход: `done` дольше суток | приёмщика (`waiting_review`) |
+| обход: `doing` без движения дольше 7 дней | исполнителя и приёмщика (`stuck`) |
+| обход: `due` прошёл, задача не `done` | исполнителя (`overdue`) |
+| обход: 14 дней с найма агентом (`hireChecks`, окно 2 дня) | нанявшего (`hire_check`), один раз |
+| обход: сегодня `start` открытой задачи, поставленной раньше этого дня | исполнителя (`task_started`); уже будили `task_assigned` за 20 ч — нет |
+| памятка роли (`POST /api/board/memo`, последний шаг запуска; `wakeAfterRun`) | её же (`queue`), если у неё есть делаемая задача (`workable`) — сразу, без паузы между запусками и проверки «на связи» |
+| обход: окно обхода (15 минут по Вене) совпало с расписанием роли `wake_cron` (`scheduleEvents`, `cronDue`) | её же (`schedule`), один раз на час по Вене (осенний повторный час 02:xx — тоже один, и после отложенного); тихие часы не держат (`urgent`), пауза, потолки и стоп — как у всех |
+| обход: роль взяла прошлый сигнал (`last_seen_at` после него), не ходит по токену дольше 5 минут, делаемая задача осталась | её же (`queue`); не взяла сигнал или будильник её ещё ни разу не будил — нет |
 
 **Без простоя** (№357, слова Тёмы 01.12.2026: «пускай работает 24/7»). Делаемая задача роли (`workable`) — её задача `open` или
 `doing`, `start` пуст или не позже сегодня по Вене, и она не ждёт других (`waitingOnOthers`): в её треде (ответы — в один уровень, к корню) нет открытой
@@ -594,7 +591,6 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 задачи и остальные события будят как обычно.
 
 **Защита** (`POLICY`; ручной запуск пропускает всё, кроме потолка платформы), не отправленное сразу — `deferred`:
-
 - тихие часы по Вене `WAKE_QUIET` (по умолчанию `23-7`, `off` — выключить): ночью — только `urgent`;
 - пауза между запусками роли (`cooldownOf`): ceo — 60 минут, lead — 30, остальные — 10;
 - прошлый сигнал ещё не взят (роль не приходила по токену после него) — второй не шлётся до 30 минут (`pickupMs`);
@@ -645,7 +641,6 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 `inflight` и `shown` — запусками не считаются; `http`, `detail`) хранится 14 дней.
 
 **Настройка.**
-
 - Токены запуска — один JSON `{"id роли": "токен"}` в секрете `WAKE_TOKENS` (разбор — `parseTokens` в `shared/wake.mjs`; id без учёта
   регистра, пробелы вокруг токена отрезаются, токен короче 16 знаков не принимается). Токен выпускается только в интерфейсе Claude Code
   (рутина → триггер API → «Generate token»), виден один раз, новый гасит прежний. Образец — `wake-tokens.example.json` (строка на
@@ -687,7 +682,6 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 Таблица `versions` (`src/versions.mjs`): отчёты `project`, `host`, `event` (`deploy`, `rollback`, `heartbeat`, `start`, `stop`, `error`,
 `heal` — контейнеры упали и подняты заново), `ok`, `commit_sha`, `prev_commit`, `image`, `version`, `branch`, `message`, `details`
 (JSON), `started_at`, `finished_at`, `reported_at`; на проект — 50 последних.
-
 - `GET /api/versions` — последняя запись каждого проекта и последний деплой или откат; `GET /api/versions/<project>?limit=` (1–50,
   по умолчанию 20) — история; `PUT|POST /api/versions/<project>` с JSON отчёта → `201`. `GET /api/upstream?repo=owner/name&branch=main` — последний
   коммит ветки на GitHub `{sha, date, message}` (`sha: null` — не прочитался) по секрету `GITHUB_TOKEN` воркера (нужно право Contents: Read; без токена
@@ -702,7 +696,6 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 `borrow` (приём, который берём себе, до 300), `example_url` с датой `example_opened` (ГГГГ-ММ-ДД, не из будущего; ссылка без даты не
 принимается), `author` и `author_name` (роль, вписавшая последней, — подпись ставит сервер), `created_at`, `updated_at`. Всё — одной
 строкой без переводов строк; не больше 200 карточек. Тем роликов в карточках нет: что снимать, решает Тёма.
-
 - `GET /api/competitors` — все карточки по имени, `limits` — пределы полей; `GET /api/competitors/<id>` — одна (`404` — такой нет).
 - `POST|PUT /api/competitors` — добавить или дополнить: JSON с полями карточки и `actor_id` роли. Пишут Тёма (`owner`), ceo и руководители
   отделов (`lead`), остальным `403`; пауза — `423`. Новая карточка — `201`, дополнение — `200`: меняются только названные поля, пустая
@@ -728,15 +721,15 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 - **Отправитель** — заголовок `X-Inbox-Sender`, его ставит функция сайта по ключу входа: `machine` — ключ отчётов, пароль админки и
   команда `inbox_report`; `ifttt` — ключ IFTTT. Вид пишется только ключом своего `sender` (по умолчанию `machine`), чужим — `422`.
 
-| Вид                             | Кто пишет                                                                                       | Кто читает                                                                                                                          |
-| ------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `tgedit-report` (история 50)    | движок tgedit minion2 (`outbox/tgedit-report.json`)                                             | команда `tgedit` (`/tgedit.json`, «Правки канала»); она же читает отчёты версий проекта `minion2-tgedit`                            |
-| `mail-in` (история 500)         | апплет IFTTT «новое письмо»                                                                     | команда `site`, поле `mail`                                                                                                         |
-| `video-new` (история 200)       | апплеты IFTTT «новый ролик» TikTok, YouTube, Instagram                                          | функция сайта: синхронизация сети и пересборка (команда `refresh`)                                                                  |
-| `tg-comments` (история 50)      | юзербот minion2 (`outbox/tg-comments.json`, раз в 30 минут по последним 30 постам)              | команда `telegram`: поле `comments` у поста, `comments_source`, `totals.comments`                                                   |
-| `tg-comment-texts` (история 50) | юзербот minion2 (`outbox/tg-comment-texts.json`, раз в 30 минут по последним 30 постам)         | команда `tg_comments` (текст комментариев поста, без автора)                                                                        |
-| `tg-drafts` (история 20)        | юзербот minion2 (`outbox/tg-drafts.json`): последние сообщения канала черновиков Тёмы @draft_tg | команда `tg_drafts`; `msg_id` сообщения с медиа — `draft_msg_id` у `post_own`                                                       |
-| `post-drafts` (история 50)      | юзербот minion2 прежней схемы (`outbox/post-drafts.json`)                                       | никто: пост собирает сайт (№421, ниже, «Согласование автопоста»); вид принимается, пока на NAS не обновлён юзербот, затем убирается |
+| Вид | Кто пишет | Кто читает |
+| --- | --- | --- |
+| `tgedit-report` (история 50) | движок tgedit minion2 (`outbox/tgedit-report.json`) | команда `tgedit` (`/tgedit.json`, «Правки канала»); она же читает отчёты версий проекта `minion2-tgedit` |
+| `mail-in` (история 500) | апплет IFTTT «новое письмо» | команда `site`, поле `mail` |
+| `video-new` (история 200) | апплеты IFTTT «новый ролик» TikTok, YouTube, Instagram | функция сайта: синхронизация сети и пересборка (команда `refresh`) |
+| `tg-comments` (история 50) | юзербот minion2 (`outbox/tg-comments.json`, раз в 30 минут по последним 30 постам) | команда `telegram`: поле `comments` у поста, `comments_source`, `totals.comments` |
+| `tg-comment-texts` (история 50) | юзербот minion2 (`outbox/tg-comment-texts.json`, раз в 30 минут по последним 30 постам) | команда `tg_comments` (текст комментариев поста, без автора) |
+| `tg-drafts` (история 20) | юзербот minion2 (`outbox/tg-drafts.json`): последние сообщения канала черновиков Тёмы @draft_tg | команда `tg_drafts`; `msg_id` сообщения с медиа — `draft_msg_id` у `post_own` |
+| `post-drafts` (история 50) | юзербот minion2 прежней схемы (`outbox/post-drafts.json`) | никто: пост собирает сайт (№421, ниже, «Согласование автопоста»); вид принимается, пока на NAS не обновлён юзербот, затем убирается |
 
 - **`tg-comments`** — `{"v": 1, "generated_at", "discussion": true | false, "posts": {"<id поста>": <комментариев>}}`. До записи
   остаются только эти поля; `posts` — до 100 постов, ключ — id, значение — целое ≥ 0, иначе `400` с причиной. Пост без комментариев
@@ -753,7 +746,7 @@ cache_create } }`). Повтор той же сессии заменяет ст�
   `{ own: true, text, basis, draft_msg_id, actor_id }` — id кладётся в строку поста, а в `/api/tg-posts?feed=1` у поста появляется
   `draft: { "chat": "draft_tg", "msg_id": <id> }` (юзербот шлёт вложение этого сообщения с текстом поста; нет поля — пост только из текста).
 - **`post-drafts`** — `{"v": 1, "generated_at", "drafts": [{"id", "title", "text", "links": {"<сеть>": "https://…"}, "thumb"}],
-"published": [{"id", "posts": [<id поста>], "at"}]}`. `id` — `<цифры>-<цифры>`, без повторов; `text` — непустой, до 4096 знаков,
+  "published": [{"id", "posts": [<id поста>], "at"}]}`. `id` — `<цифры>-<цифры>`, без повторов; `text` — непустой, до 4096 знаков,
   хранится как пришёл (без обрезки пробелов: согласуют ровно его); `links` — до 8 https-адресов; `thumb` — https или `null`; черновиков
   до 10, `published` — до 20. Прочие поля отбрасываются, ошибка — `400` с причиной.
 
@@ -792,7 +785,7 @@ minion2 публикует его как есть. Сборка текста —
   ссылок — `published_at` и `channel_posts`; нет его в снимке, снятом позже 6 ч после «да», — `stuck_at` и заметка `для-audience-head` (ref
   `tg-post-stuck:<id>`); статус `stuck` читается из `stuck_at`, а не из часов. Сбой чтения любого фида — строка в журнале воркера, база не меняется.
 - `GET /api/tg-posts` — `{ drafts: [ждущие: id, title, text, plain, rev, links, cover, status pending, at], decided: [последние 100
-решений: status yes | stuck | published | no, reason, by, at, published_at, posts], counts: { pending, waiting, stuck } }`
+  решений: status yes | stuck | published | no, reason, by, at, published_at, posts], counts: { pending, waiting, stuck } }`
   (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и
   ещё не вышедшие (`published_at IS NULL`), по `decided_at`, до 20 (`docs/FEEDS.md`).
 - `POST /api/tg-posts` с `{ id, rev, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_text`): текст поста блоками (первая строка — заголовок, остальные — тело; пост — ровно этот текст, строку ссылок сайт не ставит: роль пишет её сама «[подпись](адрес)», адреса только из `links` ролика (`checkLinks`, чужой или сырой адрес — `400`), адреса ссылок в лимит знаков не идут; до 800 знаков и 16 строк, пост целиком до 1000 знаков — иначе `400`; эмодзи — токеном `{eN}` (номер карточки `docs/TG-EMOJI.md`, сервер собирает `<tg-emoji>`; `author_html` — итоговый текст) или прежним тегом `<tg-emoji>` с id набора `data/tg-emoji/core.json`, не больше 12, обычный эмодзи — `400` с подсказкой «используй {eN}», ⬇️ — `400`; `basis` — обязательное основание от 20 знаков, хранится в `picks.basis` и видно в `post_drafts`; правила — `shared/tgtext.mjs`, транскрипт ролика проверяет команда на стороне сайта; `403` — не из `POST_APPROVERS`, `400` — пусто или длиннее, `404`/`409` — как у решения; строка хранится в `picks.announce`, пересборка её сохраняет, `rev` меняется).
@@ -830,7 +823,7 @@ minion2 публикует его как есть. Сборка текста —
   `403` — `actor_id` не из `POST_APPROVERS` и без выданного `post_approve`; `400` — нет `reason`; `404` — такого поста нет; `409` — у поста нет «да»
   (ждущий — решает `post_approve`, `no` окончательное) либо он уже вышел: `published_at` не пуст или он найден в снимке канала (`inChannel`, то же правило,
   что у `checkPublished`) — удаление вышедшего идёт пакетом `tgedit`; `502` — снимок канала недоступен, вслепую не отзываем. Запись — `UPDATE … WHERE
-status = 'yes' AND published_at IS NULL`: если сверка успела отметить выход между чтением и записью, отзыв ничего не перепишет (`409`).
+  status = 'yes' AND published_at IS NULL`: если сверка успела отметить выход между чтением и записью, отзыв ничего не перепишет (`409`).
   В канал ничего не пишется; юзербот, уже забравший пост из фида, отзывом не останавливается — снимок канала ночной.
 
 ### Правки своих вышедших анонсов
