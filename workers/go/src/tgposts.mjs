@@ -100,6 +100,13 @@ export function feedPost(p) {
   return { id: p.id, title: oneLine(p.title, 300), links, cover: https(p.cover) ? p.cover : null };
 }
 
+/** Фото черновика: пост из @draft_tg несёт id сообщения, юзербот шлёт то же медиа, а текст берёт из фида. Нет id — пустой объект. */
+export const DRAFT_CHAT = "draft_tg";
+const draftOf = (r) => {
+  const msg_id = parse(r.picks, {}).draft_msg_id;
+  return Number.isSafeInteger(msg_id) && msg_id > 0 ? { draft: { chat: DRAFT_CHAT, msg_id } } : {};
+};
+
 // «Не вышел» — только факт сверки с каналом (stuck_at пишет checkPublished), не часы: снимок канала ночной, и пост, вышедший сразу
 // после «да», по часам числился бы ошибкой до следующего снимка.
 const rowOut = (r) => {
@@ -113,6 +120,7 @@ const rowOut = (r) => {
     plain: poll ? plainPoll(poll) : plainOf(r.text),
     rev: revOf(r.text),
     basis: parse(r.picks, {}).basis ?? null,
+    ...draftOf(r),
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
@@ -288,6 +296,7 @@ export async function approvedFeed(env, now = Date.now()) {
             text: r.text,
             links: parse(r.links, {}),
             cover: r.cover,
+            ...draftOf(r),
             approved_at: r.decided_at,
           };
     }),
@@ -636,6 +645,9 @@ export async function createTextPost(env, input, o = {}) {
     return { status: 400, error: `text: пост выходит ${seen} знаков, не длиннее ${POST_PLAIN_LIMIT}: сократи текст` };
   const why = checkBasis(input?.basis);
   if (why.error) return { status: 400, error: why.error };
+  const draftMsg = input?.draft_msg_id == null ? null : Number(input.draft_msg_id);
+  if (draftMsg !== null && !(Number.isSafeInteger(draftMsg) && draftMsg > 0))
+    return { status: 400, error: "draft_msg_id: id сообщения в @draft_tg, целое число больше нуля" };
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
   const since = new Date(now - 86_400_000).toISOString();
@@ -651,7 +663,13 @@ export async function createTextPost(env, input, o = {}) {
   const saved = await env.DB.prepare(
     "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at, kind) VALUES (?1, ?2, ?3, '{}', NULL, ?4, 'pending', ?5, 'text') ON CONFLICT (id) DO NOTHING RETURNING *",
   )
-    .bind(id, title, text, JSON.stringify({ basis: why.basis, by }), at)
+    .bind(
+      id,
+      title,
+      text,
+      JSON.stringify({ basis: why.basis, by, ...(draftMsg ? { draft_msg_id: draftMsg } : {}) }),
+      at,
+    )
     .first();
   if (!saved) return { status: 409, error: "не удалось занять номер поста: повтори вызов" };
   const n = { ref: `tg-post:${id}`, text: textNoteText(saved) };

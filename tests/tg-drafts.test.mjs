@@ -1,0 +1,78 @@
+// Черновики Тёмы из @draft_tg (№627): вход tg-drafts, команда tg_drafts и draft_msg_id у post_own. Запуск: npm test.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { validateMessage, INBOX_KINDS, TG_DRAFTS_MAX, TG_DRAFT_TEXT_LIMIT } from "../workers/go/src/inbox.mjs";
+import { command } from "../functions/_lib/commands.mjs";
+
+const MSG = { msg_id: 41, at: "2026-12-11T10:00:00Z", text: "кринж про соседей", media: true, grouped_id: null };
+const BODY = {
+  v: 1,
+  generated_at: "2026-12-11T10:05:00Z",
+  messages: [MSG, { ...MSG, msg_id: 42, text: "", media: true }],
+};
+const check = (body) => validateMessage({ body }, "minion2-nas", "tg-drafts");
+
+test("вход tg-drafts: ключ машины, в базу — msg_id, at, text, media, grouped_id; лишние поля (автор, файл) отбрасываются", () => {
+  assert.equal(INBOX_KINDS["tg-drafts"].sender, undefined, "пишет NAS ключом машины");
+  const r = check({ ...BODY, messages: [{ ...MSG, from: "кто-то", file: "x.jpg" }] });
+  assert.equal(r.ok, true);
+  assert.deepEqual(JSON.parse(r.message.body), {
+    v: 1,
+    generated_at: "2026-12-11T10:05:00.000Z",
+    messages: [
+      { msg_id: 41, at: "2026-12-11T10:00:00.000Z", text: "кринж про соседей", media: true, grouped_id: null },
+    ],
+  });
+  assert.equal(check({ ...BODY, messages: [] }).ok, true, "пустой канал — не ошибка");
+});
+
+test("вход tg-drafts: пределы и мусор — 400 с причиной", () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => ({ ...MSG, msg_id: i + 1 }));
+  assert.equal(check({ ...BODY, messages: many(TG_DRAFTS_MAX) }).ok, true);
+  assert.match(check({ ...BODY, messages: many(TG_DRAFTS_MAX + 1) }).error, /до 30/);
+  assert.match(check({ ...BODY, messages: [{ ...MSG, msg_id: 0 }] }).error, /msg_id/);
+  assert.match(check({ ...BODY, messages: [MSG, MSG] }).error, /повторяется/);
+  assert.match(check({ ...BODY, messages: [{ ...MSG, text: "я".repeat(TG_DRAFT_TEXT_LIMIT + 1) }] }).error, /text/);
+  assert.match(check({ ...BODY, messages: [{ ...MSG, media: "да" }] }).error, /media/);
+  assert.match(check({ ...BODY, messages: [{ ...MSG, grouped_id: "abc" }] }).error, /grouped_id/);
+  assert.match(check({ ...BODY, messages: [{ ...MSG, text: "  ", media: false }] }).error, /без текста и без медиа/);
+  assert.equal(validateMessage({ body: BODY }, "ifttt", "tg-drafts", "ifttt").status, 422, "ключ IFTTT не подходит");
+});
+
+const inbox = (history) => ({
+  callGo: async (path) => {
+    if (path === "/api/inbox/tg-drafts?limit=1") return { ok: true, status: 200, data: { history } };
+    if (path === "/api/tg-posts")
+      return { ok: true, status: 200, data: { drafts: [{ draft: { msg_id: 41 } }], decided: [] } };
+    throw new Error(`лишний вызов ${path}`);
+  },
+  role: { id: "audience-head", name: "a", kind: "lead" },
+});
+const stored = () => ({ body: JSON.parse(check(BODY).message.body), received_at: "2026-12-11T10:06:00.000Z" });
+
+test("tg_drafts: сообщения как пришли, used — какие msg_id уже взяты постами; пока не приходило — причина", async () => {
+  const r = await command("tg_drafts").run(inbox([stored()]), {});
+  assert.equal(r.ok, true);
+  assert.deepEqual(
+    r.data.messages.map((m) => [m.msg_id, m.media, m.used]),
+    [
+      [41, true, true],
+      [42, true, false],
+    ],
+  );
+  assert.match(command("tg_drafts").summary(r.data), /Сообщений в @draft_tg: 2, с медиа 2, уже в постах 1/);
+  assert.match((await command("tg_drafts").run(inbox([]), {})).error, /ещё не приходили/);
+});
+
+test("post_own: draft_msg_id должен быть в последнем файле @draft_tg и с медиа — иначе отказ до записи", async () => {
+  const run = (history, id) =>
+    command("post_own").run(inbox(history), {
+      text: "пост",
+      basis: "основание длиннее двадцати знаков",
+      draft_msg_id: id,
+    });
+  assert.match((await run([stored()], 999)).error, /нет в последнем файле/);
+  const noMedia = { body: { ...stored().body, messages: [{ ...MSG, media: false }] }, received_at: "x" };
+  assert.match((await run([noMedia], 41)).error, /нет фото или файла/);
+  assert.match((await run([], 41)).error, /ещё не приходили/);
+});
