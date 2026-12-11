@@ -58,7 +58,9 @@ test('Player.astro рисует виджет пина Pinterest; в CSP assets.p
   assert.ok(!/pinit\.js/.test(read('src/pages/content.astro')) && !dirs['script-src'].some((h) => /pinterest/.test(h)), 'без pinit.js');
 });
 
-test('на собранном «Контенте» пин-видео — виджет Pinterest (только после npm run build)', { skip: fs.existsSync(path.join(dist, 'content/index.html')) ? false : 'нет dist' }, () => {
+// A build without feeds (BUILD_OFFLINE=1 or the workers were unreachable) has no pins at all: the page is checked only on a full build.
+const distStale = (() => { try { return JSON.parse(read(path.join(dist, 'truth.json'))).stale === true; } catch { return false; } })();
+test('на собранном «Контенте» пин-видео — виджет Pinterest (только после npm run build)', { skip: !fs.existsSync(path.join(dist, 'content/index.html')) ? 'нет dist' : distStale ? 'сборка без фидов (stale)' : false }, () => {
   const html = read(path.join(dist, 'content/index.html'));
   const pins = html.match(/<iframe\b[^>]*src="https:\/\/assets\.pinterest\.com\/ext\/embed\.html\?id=\d+"[^>]*>/g) || [];
   // пин подклеен к скетчу из топа (top.ts) — тогда он ссылкой под плеером скетча, а не вторым видео того же скетча

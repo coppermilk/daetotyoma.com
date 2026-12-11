@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { SNAPSHOT_WRITE } from './snapshot.ts';
 
 export interface IgViewsSnapshot { as_of: string | null; views: Record<string, number> }
 type Viewed = { id: string; views: number | null };
@@ -34,6 +35,7 @@ export function readIgViews(): IgViewsSnapshot | null {
 }
 /** Снимок пишется, только если просмотры изменились (ключи — по порядку, чтобы diff был читаемым). */
 export function writeIgViews(snap: IgViewsSnapshot): void {
+  if (!SNAPSHOT_WRITE) return;
   const ordered = Object.fromEntries(Object.entries(snap.views).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   const next = JSON.stringify({ as_of: snap.as_of, views: ordered }, null, 1) + '\n';
   try {

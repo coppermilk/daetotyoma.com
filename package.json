@@ -20,6 +20,7 @@
     "build": "astro build",
     "postbuild": "node scripts/truth-check.mjs && node scripts/charset-check.mjs",
     "truth": "node scripts/truth-check.mjs",
+    "snapshot": "node scripts/snapshot.mjs",
     "charset": "node scripts/charset-check.mjs",
     "charset:live": "node scripts/charset-live.mjs",
     "preview": "astro preview",

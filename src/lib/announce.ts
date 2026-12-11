@@ -8,6 +8,9 @@ import { cleanTitle } from './admin';
 import { hashName, sourceKey, SITE_URL } from './golinks';
 import { readableVideoLink } from './golinks';
 import { youtubeCover } from '../../shared/video-thumb.mjs';
+import { BUILD_OFFLINE } from './snapshot.ts';
+
+const offlineFetch = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
 import fs from 'node:fs';
 
 /**
@@ -135,7 +138,7 @@ async function coverOf(parts: { net: Net; id: string }[], tt: Map<string, string
   for (const net of cfg.cover_from) {
     const part = parts.find((p) => p.net === net);
     if (!part) continue;
-    if (net === 'youtube') return youtubeCover(part.id);
+    if (net === 'youtube') return BUILD_OFFLINE ? youtubeCover(part.id, offlineFetch) : youtubeCover(part.id);
     const local = net === 'tiktok' ? tt.get(part.id) : net === 'instagram' ? ig.get(part.id) : null;
     if (local) return local.startsWith('/') ? `${SITE_URL}${local}` : local;
   }

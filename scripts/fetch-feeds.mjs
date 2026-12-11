@@ -135,6 +135,12 @@ async function igAccount() {
 }
 
 // ---------- все фиды ----------
+// BUILD_OFFLINE=1 (CI, src/lib/snapshot.ts): no network at all — every request below fails at once, so the script keeps what is
+// already on disk or writes the empty placeholders, and the build renders from the committed snapshot data/truth.json.
+if (process.env.BUILD_OFFLINE === "1") {
+  log("BUILD_OFFLINE=1: фиды не запрашиваются, сборка идёт на том, что лежит на диске");
+  globalThis.fetch = async () => { throw new Error("сеть выключена (BUILD_OFFLINE=1)"); };
+}
 const feedUrl = (p) => `${BASE}/${p}/feed.json`;
 const count = (p, d) => (p === "tiktok" ? d.videos.length : p === "pinterest" ? d.boards.reduce((s, b) => s + b.pins.length, 0) : p === "telegram" ? (d.posts || []).length : (d.items || []).length);
 await fs.mkdir(DATA_DIR, { recursive: true });

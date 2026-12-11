@@ -8,6 +8,7 @@
  * с пометкой stale и громким логом — сайт не подменяет цифры ручными, не выдумывает и не «проседает» до оставшихся сетей;
  * без снимка цифр не будет вовсе (страницы это переживают).
  */
+import { SNAPSHOT_WRITE } from './snapshot.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { summarize, itemsOf, sketchViews, incomplete, deriveOf, DEFINITIONS, NETWORKS } from '../../shared/metrics.mjs';
@@ -150,6 +151,7 @@ function readSnapshot(): Truth | null {
 }
 /** Снимок без generated_at: при тех же цифрах файл не меняется (в git — последняя известная истина). */
 function writeSnapshot(truth: Truth) {
+  if (!SNAPSHOT_WRITE) return;
   const { generated_at: _g, ...rest } = truth;
   const next = JSON.stringify({ ...rest, stale: false }, null, 1) + '\n';
   try { if (fs.existsSync(SNAPSHOT) && fs.readFileSync(SNAPSHOT, 'utf8') === next) return; fs.writeFileSync(SNAPSHOT, next); }

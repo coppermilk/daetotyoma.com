@@ -1,3 +1,4 @@
+import { SNAPSHOT_WRITE, BUILD_OFFLINE } from './snapshot.ts';
 import fs from 'node:fs';
 import type { HistoryPoint } from './feeds';
 import path from 'node:path';
@@ -93,6 +94,7 @@ function readCache(): Cache {
 }
 
 function writeCache(data: Cache) {
+  if (!SNAPSHOT_WRITE) return;
   try {
     fs.writeFileSync(CACHE, JSON.stringify({ ...readCache(), fetched: new Date().toISOString(), ...data }, null, 1) + '\n');
   } catch (e) {
@@ -167,7 +169,7 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
       usedSource = 'worker';
       return videos;
     }
-    const channel = await resolveChannelId();
+    const channel = BUILD_OFFLINE ? '' : await resolveChannelId();
     const fallback = () => {
       const cached = readCache()[key] ?? [];
       if (cached.length) { console.warn(`[youtube] фид ${kind} недоступна, взят кэш data/youtube.json`); usedSource = 'cache'; }

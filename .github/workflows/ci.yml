@@ -1,0 +1,97 @@
+# Quality gate: runs on every pull request and on main. A PR cannot be merged until the `ci` job is green
+# (branch protection on main requires it; docs/DEPLOY.md, "CI").
+#
+# What it proves:
+#   test    — `npm test` (node:test)
+#   types   — `astro check` (the site and its libraries)
+#   build   — a deterministic site build with no network (BUILD_OFFLINE=1: numbers come from the committed snapshot
+#             data/truth.json), then truth-check and charset-check (postbuild); the build must leave the working tree clean
+#   bundle  — both workers and the Pages functions compile with the pinned wrangler (dry run, nothing is deployed)
+#
+# No secrets are used: the gate must work for forks and for Dependabot.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  WRANGLER_VERSION: "4.173.1"
+  WRANGLER_SEND_METRICS: "false"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build without network (snapshot numbers), truth-check, charset-check
+        run: npm run build
+        env:
+          BUILD_OFFLINE: "1"
+      - name: The build must not change tracked files
+        run: git diff --exit-code
+
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Generated modules the bundles import
+        run: node scripts/site-gen.mjs && node scripts/agents-gen.mjs && node scripts/skills-gen.mjs && node scripts/admin-assets.mjs
+      - name: Worker go
+        working-directory: workers/go
+        run: npx --yes wrangler@$WRANGLER_VERSION deploy --dry-run --outdir "$RUNNER_TEMP/go"
+      - name: Worker social
+        working-directory: workers/social
+        run: npx --yes wrangler@$WRANGLER_VERSION deploy --dry-run --outdir "$RUNNER_TEMP/social"
+      - name: Pages functions
+        run: npx --yes wrangler@$WRANGLER_VERSION pages functions build functions --outdir "$RUNNER_TEMP/pages"
+
+  # One stable name for branch protection: green only when every job above is green.
+  ci:
+    if: always()
+    needs: [test, types, build, bundle]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs must succeed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false" ]

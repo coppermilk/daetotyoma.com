@@ -146,14 +146,19 @@ if (!F.total) {
   const P = truth.pinterest;
   if (P?.d90) {
     must((V.by.pinterest ?? null) === (P.d90.video_views ?? null), "truth.json pinterest", `views.by.pinterest ${V.by.pinterest ?? null} ≠ d90.video_views ${P.d90.video_views ?? null}`);
-    if (P.d90.impressions != null) has(pinsPart, `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`, "admin/content/video/part/pins (показы Pinterest из truth.pinterest)");
+    // При stale-сборке фида Pinterest может не быть: тогда блока KPI на странице нет (пинов ноль), а цифры истины — из снимка.
+    const pinsShown = !truth.stale || (pinsPart ?? "").includes("pin-kpi");
+    if (P.d90.impressions != null && pinsShown) has(pinsPart, `>${new Intl.NumberFormat("ru-RU").format(P.d90.impressions)}</b>`, "admin/content/video/part/pins (показы Pinterest из truth.pinterest)");
   }
 }
 
 // Снимок в репозитории — последняя известная истина (без generated_at; при stale снимок и есть источник)
 try {
   const snap = JSON.parse(fs.readFileSync(path.resolve("data", "truth.json"), "utf8"));
-  must(same(noGen(snap), { ...noGen(truth), stale: false }), "data/truth.json", "снимок отличается от dist/truth.json (сборка должна была его перезаписать)");
+  // Снимок переписывает только `npm run snapshot` (SNAPSHOT_WRITE=1): тогда он обязан совпасть со сборкой. Обычная сборка
+  // отслеживаемые файлы не трогает; при stale снимок и есть источник цифр — он тоже обязан совпасть.
+  if (process.env.SNAPSHOT_WRITE === "1" || truth.stale) must(same(noGen(snap), { ...noGen(truth), stale: false }), "data/truth.json", "снимок отличается от dist/truth.json");
+  else must(snap && typeof snap.followers?.total === "number" && typeof snap.views?.all_time === "number", "data/truth.json", "в снимке нет followers.total и views.all_time");
 } catch (e) { must(false, "data/truth.json", `снимок не прочитан: ${e.message}`); }
 
 if (problems.length) {

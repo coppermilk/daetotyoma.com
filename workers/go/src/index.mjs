@@ -1,4 +1,12 @@
-// go.daetotyoma.com — короткие ссылки со статистикой переходов для постов Тёмы (см. README.md рядом).
+// Worker `go` — today this is the whole back office, not only the link shortener its name suggests (docs/ARCHITECTURE.md, issue 1):
+//   hot path   — redirect of short links (GET /<name>) and the beacon (POST /e), public, no auth;
+//   back office — the closed API under /api/*: links, behaviour and traffic archive, the team board, roles and hiring, the wake-up
+//                 scheduler, OAuth for MCP, MCP tasks on Workflows, versions, Telegram posts and edits, limits, tokens, competitors;
+//   cron       — one */15 trigger that fans out to every periodic job (wake, retention, traffic archive, upkeep).
+// The split into `edge` (hot path) and `app` (back office) is phases 4–5 of that plan. Until then: keep the hot path free of
+// back-office imports that can throw at module load, and document every /api route in README.md next to this file.
+//
+// Короткие ссылки (см. README.md рядом).
 //
 // Переход: GET /<имя> → 302 на адрес из базы. Ответ уходит сразу, запись о переходе пишется уже после него (waitUntil),
 // так что человек задержки не замечает. Что сохраняем о переходе: время, страну, регион и город (их определяет Cloudflare),
