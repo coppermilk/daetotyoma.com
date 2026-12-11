@@ -20,6 +20,8 @@ import goWorker, { internalFetch as goInternal } from "../workers/go/src/index.m
 import { workerFetch, workerTransport, goUrl, socialUrl } from "../functions/_lib/html.mjs";
 import { callGo as socialCallsGo } from "../workers/social/src/events.mjs";
 import { buildAuth } from "../scripts/build-auth.mjs";
+import { PASSWORD_LOGIN, passwordLoginLine } from "../shared/auth.mjs";
+import { guardedFetch } from "./setup/no-network.mjs";
 import { GO_URL, SOCIAL_URL } from "../shared/site.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
 import { allowJsonImports } from "./setup/json-imports.mjs";
@@ -39,6 +41,19 @@ const req = (url, { auth, method = "GET", ip = "203.0.113.7", body } = {}) =>
     ...(body ? { body } : {}),
   });
 const ctx = { waitUntil: () => {} };
+/** Lines the code under test wrote to console.log while `run` was going. */
+async function logged(run) {
+  const real = console.log,
+    lines = [];
+  console.log = (...args) => void lines.push(args.join(" "));
+  try {
+    await run();
+  } finally {
+    console.log = real;
+  }
+  return lines;
+}
+const passwordLogins = (lines) => lines.filter((l) => l.startsWith(PASSWORD_LOGIN));
 
 // ---------- shared/auth.mjs ----------
 
@@ -180,6 +195,25 @@ test("go: the build key opens GET /api/links and nothing else", { skip }, async 
   assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("build-key-1") }), env, ctx)).status, 401);
 });
 
+test(
+  "go: a password login from outside leaves one log line; the build key and the internal entry leave none",
+  { skip },
+  async () => {
+    const env = await goEnv({ BUILD_KEY: "build-key-1" });
+    const lines = await logged(async () => {
+      assert.equal((await goWorker.fetch(req(`${GO}/api/links?q=x`, { auth: basic("secret") }), env, ctx)).status, 200);
+      assert.equal(
+        (await goWorker.fetch(req(`${GO}/api/links`, { auth: "Bearer build-key-1" }), env, ctx)).status,
+        200,
+      );
+      assert.equal((await goWorker.fetch(req(`${GO}/api/links`, { auth: basic("wrong") }), env, ctx)).status, 401);
+      assert.equal((await goInternal(new Request(`${GO}/api/links`), env, ctx)).status, 200);
+      assert.equal((await goWorker.fetch(req(`${GO}/version.json`), env, ctx)).status, 200);
+    });
+    assert.deepEqual(passwordLogins(lines), ["auth: password GET /api/links"], "the method and the path, no query");
+  },
+);
+
 test("go: without anything to present the closed API says it is not configured, as before", { skip }, async () => {
   const env = Object.assign(await migratedEnv(), {});
   assert.equal((await goWorker.fetch(req(`${GO}/api/links`), env, ctx)).status, 503);
@@ -255,6 +289,23 @@ test("social: API_PASSWORD=off closes the worker for the password; a person's lo
   }
   // open feeds stay open
   assert.notEqual((await socialWorker.fetch(req(`${SOCIAL}/tiktok/feed.json`), env, ctx)).status, 401);
+});
+
+test("social: a password login from outside leaves one log line; the build key and the internal entry leave none", async () => {
+  const env = socialEnv({ BUILD_KEY: "build-key-1" });
+  const lines = await logged(async () => {
+    const account = `${SOCIAL}/instagram/account.json`;
+    assert.equal((await socialWorker.fetch(req(account, { auth: basic("secret") }), env, ctx)).status, 200);
+    assert.equal((await socialWorker.fetch(req(account, { auth: "Bearer build-key-1" }), env, ctx)).status, 200);
+    assert.equal((await socialWorker.fetch(req(account, { auth: basic("wrong") }), env, ctx)).status, 401);
+    assert.equal((await socialInternal(new Request(account), env, ctx)).status, 200);
+    assert.equal((await socialWorker.fetch(req(`${SOCIAL}/version.json`), env, ctx)).status, 200);
+  });
+  assert.deepEqual(passwordLogins(lines), ["auth: password GET /instagram/account.json"]);
+  assert.equal(
+    passwordLoginLine(new Request(`${SOCIAL}/refresh?x=1`, { method: "POST" })),
+    "auth: password POST /refresh",
+  );
 });
 
 test("social: the build key opens GET /instagram/account.json and nothing else", async () => {
@@ -563,4 +614,23 @@ test("mcp: the key of the confirmation state comes from the site signing key, th
   assert.equal(a, b, "a new password does not change the key");
   assert.notEqual(a, hex(await stateKey("k2")));
   assert.equal(a.length, 64);
+});
+
+test("workers: both keep request logs — the evidence for switching the password off lives there", () => {
+  for (const w of ["go", "social"]) {
+    const toml = read(`workers/${w}/wrangler.toml`);
+    const block = toml.split(/^\[observability\.logs\]$/m)[1]?.split(/^\[/m)[0] ?? "";
+    assert.match(block, /^enabled = true$/m, `${w}: logs are on`);
+    assert.match(block, /^invocation_logs = true$/m, `${w}: every request is logged`);
+    assert.match(block, /^persist = true$/m, `${w}: logs are stored`);
+  }
+});
+
+test("tests: fetch to anything but this machine is refused, and npm test runs under that guard", async () => {
+  assert.equal(globalThis.fetch, guardedFetch, "this file itself runs under the guard");
+  for (const url of [`${GO}/api/links`, `${SOCIAL}/refresh`, "https://daetotyoma.com/admin/posts.json"])
+    await assert.rejects(() => fetch(url), /tests do not call the network/);
+  await assert.rejects(() => fetch(new Request(`${GO}/api/team/presence`, { method: "POST" })), /refused/);
+  const script = JSON.parse(read("package.json")).scripts.test;
+  assert.match(script, /--import \.\/tests\/setup\/no-network\.mjs/);
 });

@@ -54,7 +54,14 @@ import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from 
 // Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
-import { LOCK_SECONDS, passwordMatches, keyMatches, cacheFailStore, countedGate } from "../../../shared/auth.mjs";
+import {
+  LOCK_SECONDS,
+  passwordMatches,
+  keyMatches,
+  passwordLoginLine,
+  cacheFailStore,
+  countedGate,
+} from "../../../shared/auth.mjs";
 import { loginQuery, loginUrl } from "../../../shared/connections.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
@@ -1085,6 +1092,7 @@ async function dashGate(env, request) {
     attempted: !!request.headers.get("authorization"),
   });
   if (g.locked) return json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
+  if (g.ok) console.log(passwordLoginLine(request)); // the evidence for API_PASSWORD=off (shared/auth.mjs)
   return g.ok ? null : dashDenied(env);
 }
 
