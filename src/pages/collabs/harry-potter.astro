@@ -11,7 +11,6 @@ const videos = sketches.map((s) => ({ src: s.embed, title: `${PLATFORM_NAMES[s.p
 const locale = localeOf(Astro.currentLocale);
 const faq = await faqFor('hp', locale);
 const t = phrases('collabsHarryPotter', locale);
-// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 ---
 <Landing
   path="/collabs/harry-potter/"
@@ -25,7 +24,5 @@ const t = phrases('collabsHarryPotter', locale);
   ctaText={t.cta.text}
   linkTo={['series_hogwarts', 'recaps']}
 >
-  <Fragment slot="intro">{`
-    ${t.intro.text}
-  `}</Fragment>
+  <Fragment slot="intro">{t.intro.text}</Fragment>
 </Landing>

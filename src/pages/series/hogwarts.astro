@@ -24,7 +24,6 @@ const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('seriesHogwarts', locale);
 const SERIES_TITLE = seriesTitle(locale);
-// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const site = Astro.site ?? new URL(SITE_URL);
 const episodes = await seriesEpisodes();
 const size = playlistSizes[SERIES_PLAYLIST];
@@ -41,9 +40,7 @@ const day = (iso: string | null) => (iso ? formatDate(iso, locale) : '');
   description={fill(t.description, { series: SERIES_TITLE, count: size })}
   jsonLd={jsonLd}
 >
-  <PageIntro title={fill(t.intro.title, { series: SERIES_TITLE })}>{`
-    ${fill(t.intro.text, { count: size, shown: episodes.length })}
-  `}</PageIntro>
+  <PageIntro title={fill(t.intro.title, { series: SERIES_TITLE })}>{fill(t.intro.text, { count: size, shown: episodes.length })}</PageIntro>
 
   <div class="write-top">
     <Button href={writeHref}>{t.write}</Button>

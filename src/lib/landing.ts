@@ -5,7 +5,7 @@ import { allSketches, type Short } from "./shorts";
 import { mediaKitFormats } from "./mediakit";
 import { phrases, fill } from "../i18n";
 import { untranslated } from "../../shared/localized.mjs";
-import type { Locale } from "../../shared/i18n.mjs";
+import { isoDay, type Locale } from "../../shared/i18n.mjs";
 
 /**
  * Общие куски посадочных страниц под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): вопросы и ответы, ролики-примеры и
@@ -58,7 +58,8 @@ export const episodeTag = (s: Short): string => s.tags.find((t) => !GENERIC_TAGS
 /** Ролики «Пересказов фильмов» из data/videos.json (id и адреса, без цифр). */
 export const recapVideos = (): Video[] => videos.filter((v) => v.playlist === "Пересказы фильмов");
 
-const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
+/** День выпуска «2025-04-21» — по часовому поясу сайта, как и дата под плеером (formatDate). */
+const day = (iso: string | null) => (iso ? isoDay(new Date(iso)) : "");
 export const episodeName = (s: Short, locale: Locale) =>
   `${fill(phrases("landing", locale).series.episode, { series: seriesTitle(locale), date: day(s.published) })}${episodeTag(s) ? ` (#${episodeTag(s)})` : ""}`;
 

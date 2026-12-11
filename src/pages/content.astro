@@ -25,7 +25,6 @@ import { phrases, localeOf } from '../i18n';
 // Язык — из адреса страницы; кнопки ведут на страницы сайта на этом языке сами (Button)
 const locale = localeOf(Astro.currentLocale);
 const t = phrases('content', locale);
-// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 const LONG = 3;
 
 const youtube = await fetchLongVideos(LONG);
@@ -74,9 +73,7 @@ const videoLd = ranked.items.length
   description={t.description}
   jsonLd={videoLd}
 >
-  <PageIntro title={t.intro.title} note={t.intro.note}>{`
-    ${t.intro.text}
-  `}</PageIntro>
+  <PageIntro title={t.intro.title} note={t.intro.note}>{t.intro.text}</PageIntro>
 
   {groups.length > 0 && (
     <nav class="chips" aria-label={t.groups.label}>
@@ -136,9 +133,7 @@ const videoLd = ranked.items.length
     </>
   )}
 
-  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} lead="text" mail>{`
-    ${t.cta.text}
-  `}</Cta>
+  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} lead="text" mail>{t.cta.text}</Cta>
 </BaseLayout>
 
 <style>
