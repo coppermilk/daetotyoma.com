@@ -239,8 +239,8 @@ function bindingFor(env, target) {
   if (target.startsWith(`${socialUrl(env)}/`)) return env?.SOCIAL_API?.fetch ? env.SOCIAL_API : null;
   return null;
 }
-/** How the site reaches this worker right now: "binding" or "http" (shown on the «Подключения» page and in tests). */
-export const transportOf = (env, base) => (bindingFor(env, `${base}/`) ? "binding" : "http");
+/** How the site reaches this worker right now: "binding" or "http" (field `transport` of the command versions, «Состояние»). */
+export const workerTransport = (env, base) => (bindingFor(env, `${base}/`) ? "binding" : "http");
 
 /**
  * The one door from the site to its workers. With a service binding (entrypoint Internal of the worker) the request

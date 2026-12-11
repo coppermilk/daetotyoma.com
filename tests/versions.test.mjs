@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { validateReport, EVENTS, HISTORY_PER_PROJECT } from "../workers/go/src/versions.mjs";
-import { assess, summarize, keyNote, versionsPage } from "../functions/_lib/versions.mjs";
+import { assess, summarize, keyNote, transportNote, versionsPage } from "../functions/_lib/versions.mjs";
 
 const PROJECTS = JSON.parse(fs.readFileSync(new URL("../data/projects.json", import.meta.url), "utf8")).projects;
 const NOW = Date.parse("2026-11-23T12:00:00Z");
@@ -158,6 +158,17 @@ test("ключ отчётов: без VERSIONS_KEY страница и «Обз�
   assert.equal(keyNote({ ...v, report_key: true }), "");
   assert.equal(keyNote(v), ""); // старые сводки без поля — без пометки
   assert.match(keyNote({ ...v, report_key: false }), /VERSIONS_KEY в Pages не задан/);
+});
+
+test("связь сайта с сервисами: поле transport — строкой в «Для разработчика», без поля строки нет", async () => {
+  const v = summarize(PROJECTS, [], {}, NOW);
+  assert.equal(transportNote(v), ""); // старые сводки без поля — без строки
+  const note = transportNote({ ...v, transport: { go: "binding", social: "http" } });
+  assert.match(note, /go — по привязке сервиса, без пароля; social — по адресу с паролем/);
+  const html = await versionsPage({ v: { ...v, transport: { go: "binding", social: "http" } } }).text();
+  const dev = [...html.matchAll(/<details class="dev">[\s\S]*?<\/details>/g)].map((m) => m[0]).join("");
+  assert.match(dev, /Связь сайта с сервисами: go — по привязке сервиса/, "строка стоит в свёрнутом блоке");
+  assert.equal(html.split("Связь сайта с сервисами").length, 2, "и только в нём");
 });
 
 test("отчёт о версии снаружи: ключ только в заголовке, отказ не называет секретов и настроек сайта", async () => {

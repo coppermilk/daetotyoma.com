@@ -17,7 +17,7 @@ import {
   countedGate,
 } from "../shared/auth.mjs";
 import goWorker, { internalFetch as goInternal } from "../workers/go/src/index.mjs";
-import { workerFetch, transportOf, goUrl, socialUrl } from "../functions/_lib/html.mjs";
+import { workerFetch, workerTransport, goUrl, socialUrl } from "../functions/_lib/html.mjs";
 import { callGo as socialCallsGo } from "../workers/social/src/events.mjs";
 import { buildAuth } from "../scripts/build-auth.mjs";
 import { GO_URL, SOCIAL_URL } from "../shared/site.mjs";
@@ -315,8 +315,8 @@ test("site: with a binding the request goes through it and carries no password",
   assert.deepEqual(calls[0].init.headers, { "Content-Type": "application/json" });
   assert.equal(calls[1].url, `${SOCIAL_URL}/instagram/account.json`);
   assert.equal(JSON.stringify(calls).includes("Basic"), false, "no password on the binding path");
-  assert.equal(transportOf(env, goUrl(env)), "binding");
-  assert.equal(transportOf(env, socialUrl(env)), "binding");
+  assert.equal(workerTransport(env, goUrl(env)), "binding");
+  assert.equal(workerTransport(env, socialUrl(env)), "binding");
 });
 
 test("site: without a binding, with WORKER_TRANSPORT=http or with a local worker address — HTTP with the password", async () => {
@@ -331,18 +331,18 @@ test("site: without a binding, with WORKER_TRANSPORT=http or with a local worker
     };
     const plain = { DASHBOARD_PASSWORD: "secret" };
     await workerFetch(plain, `${goUrl(plain)}/api/links`);
-    assert.equal(transportOf(plain, goUrl(plain)), "http");
+    assert.equal(workerTransport(plain, goUrl(plain)), "http");
 
     const forced = { DASHBOARD_PASSWORD: "secret", GO_API: binding, SOCIAL_API: binding, WORKER_TRANSPORT: "http" };
     await workerFetch(forced, `${goUrl(forced)}/api/links`);
     await workerFetch(forced, `${socialUrl(forced)}/refresh`, { method: "POST" });
-    assert.equal(transportOf(forced, goUrl(forced)), "http");
+    assert.equal(workerTransport(forced, goUrl(forced)), "http");
 
     // only the go binding is set: social still goes over HTTP
     const half = { DASHBOARD_PASSWORD: "secret", GO_API: { fetch: async () => new Response("{}") } };
     await workerFetch(half, `${socialUrl(half)}/refresh`, { method: "POST" });
-    assert.equal(transportOf(half, goUrl(half)), "binding");
-    assert.equal(transportOf(half, socialUrl(half)), "http");
+    assert.equal(workerTransport(half, goUrl(half)), "binding");
+    assert.equal(workerTransport(half, socialUrl(half)), "http");
 
     assert.equal(sent.length, 4);
     for (const s of sent) assert.equal(s.init.headers.Authorization, basic("secret"));
@@ -400,6 +400,22 @@ test("workers: workers.dev is off and routes are top-level keys, not lost inside
   // "cloudflare:workers" exists only in the Workers runtime: the modules the tests and the admin preview import stay free of it
   for (const file of ["workers/go/src/index.mjs", "workers/social/src/index.mjs", "workers/go/src/tasks.mjs"])
     assert.doesNotMatch(read(file), /from "cloudflare:workers"/, file);
+});
+
+test("workers: each worker reaches the other through a service binding to its Internal entrypoint", () => {
+  const block = (file, binding) => {
+    const m = new RegExp(`\\[\\[services\\]\\]\\s*\\n((?:[a-z_]+ = .*\\n)+)`, "g");
+    return [...read(file).matchAll(m)].map((x) => x[1]).find((b) => b.includes(`binding = "${binding}"`)) || "";
+  };
+  const go = block("workers/go/wrangler.toml", "SOCIAL_API");
+  assert.match(go, /^service = "daetotyoma-social"$/m);
+  assert.match(go, /^entrypoint = "Internal"$/m, "go → social: the named entrypoint, not the public handler");
+  const social = block("workers/social/wrangler.toml", "GO_API");
+  assert.match(social, /^service = "daetotyoma-go"$/m);
+  assert.match(social, /^entrypoint = "Internal"$/m, "social → go: the named entrypoint, not the public handler");
+  // the names of the workers are the ones the configs declare
+  assert.match(read("workers/go/wrangler.toml"), /^name = "daetotyoma-go"$/m);
+  assert.match(read("workers/social/wrangler.toml"), /^name = "daetotyoma-social"$/m);
 });
 
 test("auth: the cache-backed counter store keeps the counter under a per-service address and survives a missing cache", async () => {

@@ -40,6 +40,13 @@ INSTAGRAM_USER_ID = "17841468782519207"
 binding = "SOCIAL"
 id = "2aacd97f6b8741228cab762e58f89be9"
 
+# Воркер go — по привязке сервиса, без адреса в интернете и без пароля (docs/ARCHITECTURE.md, фаза 1): события роликов уходят
+# в его внутренний вход Internal (workers/go/src/internal.mjs). Откат — убрать блок: вызов вернётся на адрес с паролем.
+[[services]]
+binding = "GO_API"
+service = "daetotyoma-go"
+entrypoint = "Internal"
+
 # Секреты воркера и где что задаётся — docs/SECRETS.md (единый список; тест tests/secrets.test.mjs не даёт коду читать то, чего там нет).
 
 # Автопостинг (№374, план #1546): временная копия ролика с Google Диска до публикации; после публикации или отмены файл удаляется.

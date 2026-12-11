@@ -6,7 +6,16 @@
 // тот же список как tools/list и tools/call. Новая возможность = новая команда здесь.
 import { sketchId, cleanNames, changeDecision, cleanDecisions, decisionsFor } from "../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../shared/networks.mjs";
-import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "./html.mjs";
+import {
+  call,
+  socialUrl,
+  goUrl,
+  workerProblem,
+  workerTransport,
+  platformLimit,
+  GO_NAME,
+  SOCIAL_NAME,
+} from "./html.mjs";
 import { summarize as summarizeVersions } from "./versions.mjs";
 import { bucketize, forOwner, LEVELS as TEAM_LEVELS, promptCheck, rulesHash, transportOf } from "./team.mjs";
 import { RIGHTS, isFull, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../shared/org.mjs";
@@ -799,6 +808,11 @@ export const COMMANDS = [
           Object.fromEntries(ups.filter(([, u]) => u)),
         ),
         report_key: !!ctx.env.VERSIONS_KEY,
+        // transport: how the site reaches each worker right now — over the service binding or to the public address with the password
+        transport: {
+          go: workerTransport(ctx.env, goUrl(ctx.env)),
+          social: workerTransport(ctx.env, socialUrl(ctx.env)),
+        },
       });
     },
     summary: (d) =>
