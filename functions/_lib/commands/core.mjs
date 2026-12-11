@@ -1,5 +1,6 @@
 // Общее для команд реестра: контекст вызова, обращения к воркерам, помощники доменов. Сами команды — в соседних файлах,
 // собирает их реестр ../commands.mjs.
+import * as z from "zod";
 import { cleanDecisions } from "../../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../../shared/networks.mjs";
 import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "../html.mjs";
@@ -16,9 +17,7 @@ import { RESOURCES, roleSkillsOf } from "./resources.mjs";
 export const COMMANDS = [];
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
-export const DAYS = {
-  days: { type: "integer", description: "Период в днях: 7, 30, 90, 365 или 3660 (всё время)", default: 30 },
-};
+export const DAYS = { days: z.int().describe("Период в днях: 7, 30, 90, 365 или 3660 (всё время)").default(30) };
 export const clampDays = (d) => {
   const n = Number(d) || 30;
   return PERIOD_DAYS.includes(n) ? n : Math.min(Math.max(Math.round(n), 1), 3660);
@@ -237,24 +236,25 @@ export async function boardAction(ctx, input, action, body) {
     ? ok(r.data)
     : fail(r.data?.error || (r.status === 404 ? "Нет такой заметки" : workerProblem(r, GO_NAME)), r.data);
 }
-export const NO_PROP = { type: "integer", description: "Номер задачи №N (сквозной ряд задач, #384) — вместо id" };
+export const NO_PROP = z.int().describe("Номер задачи №N (сквозной ряд задач, #384) — вместо id").optional();
 // Тип и связи задачи (№338): правила и проверка — в воркере go (board.mjs → linkFields, linksProblem), здесь только схема входа
 export const LINK_PROPS = {
-  type: {
-    type: "string",
-    enum: [...TASK_TYPES, ""],
-    description: "Тип задачи: epic (эпик), task (задача — по умолчанию), defect (дефект); пустая строка — убрать",
-  },
-  parent_no: {
-    type: "string",
-    description:
+  type: z
+    .enum([...TASK_TYPES, ""])
+    .describe("Тип задачи: epic (эпик), task (задача — по умолчанию), defect (дефект); пустая строка — убрать")
+    .optional(),
+  parent_no: z
+    .string()
+    .describe(
       "Родитель — номер задачи №N, частью которой эта задача является (эпик → задачи); пустая строка — убрать. Это не тред: тред — parent",
-  },
-  related: {
-    type: "string",
-    description:
+    )
+    .optional(),
+  related: z
+    .string()
+    .describe(
       "«Связана с» — номера задач через запятую («310, 338»), заменяет прежний список; пустая строка — убрать все связи. Связь видна у обеих задач",
-  },
+    )
+    .optional(),
 };
 export const roleOk = (ctx) => (ctx.role ? null : fail(NO_ROLE));
 // Код короткой ссылки ролика — та же формула, что hashName в src/lib/golinks.ts и videoSlug в воркере go: 7 знаков SHA-256 от «сеть:id»

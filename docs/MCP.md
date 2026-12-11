@@ -524,7 +524,8 @@ Console и ссылки в био — Тёма (`docs/DEPLOY.md`, «Поиск»
 
 1. Команда в `COMMANDS` — объектом в файле своей области `functions/_lib/commands/<область>.mjs` (реестр `commands.mjs` собирает их
    сам; новая область — новый файл и строка в реестре): `name`, `title`, `description` (для модели: что отдаёт и когда брать),
-   `input` (JSON Schema), `scope`, `run(ctx, input)`, при желании `summary`.
+   `schema` (вход — схема `zod`: `z.object({ days: z.int().describe("…").default(30) })`; JSON Schema для `tools/list` реестр выведет
+   сам), `scope`, `run(ctx, input)`, при желании `summary`.
 2. Нужна страница админки — маршрут в `functions/admin/[[path]].js` и отрисовщик в `functions/_lib/`; JSON по `/admin/api/<команда>`
    и инструмент MCP появляются сами.
 3. Проверить локально: `npx wrangler pages dev dist` (с `DASHBOARD_PASSWORD` в `.dev.vars`), нанять роль в «Команде» локальной админки и с её токеном — `tools/list` и `tools/call` curl'ом.

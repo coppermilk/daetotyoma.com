@@ -1,4 +1,5 @@
 // Команды реестра — состояние: ленты сетей, подключения, версии проектов, входящие. Реестр и правила — ../commands.mjs.
+import * as z from "zod";
 import { socialUrl, goUrl, workerProblem, workerTransport, GO_NAME, SOCIAL_NAME } from "../html.mjs";
 import { summarize as summarizeVersions } from "../versions.mjs";
 import { connectionsModel, CONN_RULES, loginUrl } from "../../../shared/connections.mjs";
@@ -13,7 +14,7 @@ export const commands = [
     ui: { page: "settings.connections.sources" },
     description:
       "Все фиды системы с адресами и цепочками «откуда берётся». networks — фиды соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
-    input: { type: "object", properties: {} },
+    schema: z.object({}),
     run: async (ctx) => {
       const [statuses, data, traffic, log] = await Promise.all([
         ctx.fetchJson(`${ctx.social}/status`),
@@ -136,29 +137,16 @@ export const commands = [
     ui: { page: "settings.status" },
     description:
       "Что ломалось и когда: журнал воркера фидов — каждая синхронизация сети (ночная, кнопка «Обновить», при входе, по свежему ролику) с итогом, временем, числом элементов, ошибкой или предупреждением (например, «insights: просмотров нет ни у одного ролика» у Instagram — тогда фид не перезаписан и остался прошлый), проверки свежих роликов, когда что-то нашлось или сломалось, и пересборки сайта; плюс последняя отметка архива посещаемости Cloudflare из воркера go. Новые сверху. Смотреть сюда, когда на сайте пропали ролики какой-то сети или просели цифры.",
-    input: {
-      type: "object",
-      properties: {
-        days: { type: "integer", description: "За сколько последних дней (по умолчанию 7, до 90)", default: 7 },
-        platform: {
-          type: "string",
-          enum: [
-            "tiktok",
-            "youtube",
-            "instagram",
-            "pinterest",
-            "telegram",
-            "fresh",
-            "deploy",
-            "traffic",
-            "autocomment",
-          ],
-          description:
-            "Только одна сеть или вид события (fresh — свежие ролики, deploy — пересборка, traffic — архив посещаемости, autocomment — автокомментарий канала под новым роликом: опубликовано, пробный режим или пропуск и почему)",
-        },
-        limit: { type: "integer", description: "Сколько событий отдать (по умолчанию 100, до 300)", default: 100 },
-      },
-    },
+    schema: z.object({
+      days: z.int().describe("За сколько последних дней (по умолчанию 7, до 90)").default(7),
+      platform: z
+        .enum(["tiktok", "youtube", "instagram", "pinterest", "telegram", "fresh", "deploy", "traffic", "autocomment"])
+        .describe(
+          "Только одна сеть или вид события (fresh — свежие ролики, deploy — пересборка, traffic — архив посещаемости, autocomment — автокомментарий канала под новым роликом: опубликовано, пробный режим или пропуск и почему)",
+        )
+        .optional(),
+      limit: z.int().describe("Сколько событий отдать (по умолчанию 100, до 300)").default(100),
+    }),
     run: async (ctx, input = {}) => {
       const days = Math.min(Math.max(Number(input.days) || 7, 1), 90),
         limit = Math.min(Math.max(Number(input.limit) || 100, 1), 300);
@@ -200,7 +188,7 @@ export const commands = [
     scope: "read",
     ui: { page: "settings.connections" },
     description: `Все внешние приложения одним списком (просьба Тёмы №275): подключена ли сеть, последняя удачная синхронизация, когда войти заново (relogin_by; null — срок неизвестен, never — токен не истекает) и что сломалось. state: ok · soon (до срока входа ≤ ${CONN_RULES.soonDays} дн.) · expired · failing (синхронизация с ошибкой или её не было ${CONN_RULES.staleHours} ч) · off (вход не выполнен) · planned (сеть ещё не подключали: Threads, Bluesky, X, Google Диск). alert — задача Тёме, которую ставит крон воркера go (одна на сбой, по ref). Данные — /status и журнал воркера social.`,
-    input: { type: "object", properties: {} },
+    schema: z.object({}),
     run: async (ctx) => {
       const [statuses, log] = await Promise.all([
         ctx.fetchJson(`${ctx.social}/status`),
@@ -226,7 +214,7 @@ export const commands = [
     ui: { page: "settings.status" },
     description:
       "Какая версия где стоит и прошёл ли последний деплой — по всем проектам из data/projects.json: сайт и воркеры опрашиваются живьём (/version.json: коммит, ветка, время сборки), NAS и Windows (minion2) присылают отчёты сами (deploy, rollback, heartbeat, start, error) — последний отчёт, последний деплой с итогом, устарел ли (нет отчётов дольше heartbeat_hours), расходится ли живая версия с отчётной. Это и есть «запросить актуальную информацию»: каждый вызов опрашивает заново.",
-    input: { type: "object", properties: {} },
+    schema: z.object({}),
     run: async (ctx) => {
       const data = await ctx.assets("/admin/data.json");
       const projects = data?.projects || [];
@@ -270,14 +258,10 @@ export const commands = [
     ui: { page: "settings.status" },
     description:
       "Отчёты одного проекта по порядку, новые сверху: деплои, откаты, heartbeat, запуски — с коммитом, образом, сообщением и подробностями (например, какие контейнеры были нездоровы). До 50 последних.",
-    input: {
-      type: "object",
-      required: ["project"],
-      properties: {
-        project: { type: "string", description: "id проекта из data/projects.json (например minion2-nas)" },
-        limit: { type: "integer", description: "Сколько записей (по умолчанию 20, до 50)", default: 20 },
-      },
-    },
+    schema: z.object({
+      project: z.string().describe("id проекта из data/projects.json (например minion2-nas)"),
+      limit: z.int().describe("Сколько записей (по умолчанию 20, до 50)").default(20),
+    }),
     run: async (ctx, input = {}) => {
       const project = text(input.project).toLowerCase();
       if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project))
@@ -296,29 +280,21 @@ export const commands = [
     ui: { caller: "machine" },
     description:
       "Записать отчёт о состоянии проекта (так NAS и Windows из minion2 сообщают о себе после деплоя, отката и раз в день): project — id из data/projects.json или новый, event — deploy, rollback, heartbeat, start, stop, error, heal (контейнеры упали и подняты заново); ok; commit (sha), prev_commit, image, version, branch, message (одной строкой — что сделал скрипт), details (любой JSON: контейнеры, причина), started_at, finished_at. Снаружи — PUT /admin/versions/<project> с ключом X-Board-Key.",
-    input: {
-      type: "object",
-      required: ["project"],
-      properties: {
-        project: { type: "string" },
-        host: { type: "string" },
-        event: {
-          type: "string",
-          enum: ["deploy", "rollback", "heartbeat", "start", "stop", "error", "heal"],
-          default: "heartbeat",
-        },
-        ok: { type: "boolean" },
-        commit: { type: "string" },
-        prev_commit: { type: "string" },
-        image: { type: "string" },
-        version: { type: "string" },
-        branch: { type: "string" },
-        message: { type: "string" },
-        details: {},
-        started_at: { type: "string" },
-        finished_at: { type: "string" },
-      },
-    },
+    schema: z.object({
+      project: z.string(),
+      host: z.string().optional(),
+      event: z.enum(["deploy", "rollback", "heartbeat", "start", "stop", "error", "heal"]).default("heartbeat"),
+      ok: z.boolean().optional(),
+      commit: z.string().optional(),
+      prev_commit: z.string().optional(),
+      image: z.string().optional(),
+      version: z.string().optional(),
+      branch: z.string().optional(),
+      message: z.string().optional(),
+      details: z.any().optional(),
+      started_at: z.string().optional(),
+      finished_at: z.string().optional(),
+    }),
     run: async (ctx, input = {}) => {
       const project = text(input.project).toLowerCase();
       if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project))
@@ -341,13 +317,10 @@ export const commands = [
     scope: "read",
     description:
       "Сообщения, которые машины (NAS) шлют сайту по общему каналу: контейнер кладёт <вид>.json в свою папку outbox, nas-update пересылает файл, когда меняется его смысл. Без kind — все разрешённые виды (kind, about, сколько хранится) с последним сообщением каждого; с kind — история вида, новые сверху (project, host, body — содержимое файла, sent_at, received_at). Новый вид — PR в сайт (INBOX_KINDS в workers/go/src/inbox.mjs).",
-    input: {
-      type: "object",
-      properties: {
-        kind: { type: "string", description: "вид сообщения, например tgedit-report" },
-        limit: { type: "integer", description: "Сколько последних (по умолчанию 20)", default: 20 },
-      },
-    },
+    schema: z.object({
+      kind: z.string().describe("вид сообщения, например tgedit-report").optional(),
+      limit: z.int().describe("Сколько последних (по умолчанию 20)").default(20),
+    }),
     run: async (ctx, input = {}) => {
       const kind = lower(input.kind);
       if (kind && !/^[a-z0-9-]{1,32}$/.test(kind))
@@ -372,17 +345,13 @@ export const commands = [
     ui: { caller: "machine" },
     description:
       "Записать сообщение во входящие сайта: project — откуда (id проекта, например minion2-nas), kind — вид из разрешённых (команда inbox), body — объект JSON с v: 1 (содержимое файла <вид>.json), host, sent_at. Неизвестный вид — отказ 422. Снаружи — PUT /admin/versions/<project>/<вид> с ключом X-Board-Key (так шлёт nas-update).",
-    input: {
-      type: "object",
-      required: ["project", "kind", "body"],
-      properties: {
-        project: { type: "string" },
-        kind: { type: "string" },
-        body: { type: "object" },
-        host: { type: "string" },
-        sent_at: { type: "string" },
-      },
-    },
+    schema: z.object({
+      project: z.string(),
+      kind: z.string(),
+      body: z.record(z.string(), z.any()),
+      host: z.string().optional(),
+      sent_at: z.string().optional(),
+    }),
     run: async (ctx, input = {}) => {
       const project = lower(input.project),
         kind = lower(input.kind);
