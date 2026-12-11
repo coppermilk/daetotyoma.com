@@ -6,7 +6,8 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 
 | Адрес | Что делает |
 | --- | --- |
-| `/login/tiktok`, `/login/youtube`, `/login/instagram`, `/login/pinterest` (пароль) | вход через сеть (один раз, нажать «Разрешить»); без пароля админки вход не начинается |
+| `/login/tiktok`, `/login/youtube`, `/login/instagram`, `/login/pinterest` (пароль) | вход через сеть (один раз, нажать «Разрешить»); без пароля админки вход не начинается. Когда пароль у воркера выключен (`API_PASSWORD=off` или секрета нет) — перенаправление на адрес входа в админке (`loginUrl` в `shared/connections.mjs`) |
+| `POST /login/start` (только внутренний вход) | начало входа для админки: `{ network, query }` → `{ location, state, max_age }` — адрес сети, куда отправить браузер, и состояние для куки; из интернета адреса нет (`404`). Флаги входа в `query` — только `comments`, `drive`, `upload`, `publish` |
 | `/login/threads` (пароль), `/callback/threads` | вход Threads — только для публикации из очереди автопостинга (`src/threads.mjs`): ленты у сети нет, в `/status` и «Подключениях» её строки нет; есть ли вход — поле `publish.access.threads` очереди; итог входа — в журнал (`platform: threads`) |
 | `/callback/<сеть>` | возврат от сети; эти адреса регистрируются в приложениях |
 | `/tiktok/feed.json`, `/youtube/feed.json`, `/instagram/feed.json`, `/pinterest/feed.json`, `/telegram/feed.json` | фиды для сборки (без токенов — «not connected»; Telegram без входа). Pinterest: профиль (`monthly_views` — показы за 30 дней), все доски и все пины по страницам `bookmark` (по 250, до 20 страниц на список) с `pin_metrics` (90 дней и `lifetime`), `pins/{id}/analytics` за 90 дней — 80 пинов за прогон (лимит API trial access Pinterest; на «exceeded your rate limit» прогон останавливается, `pinAnalyticsStop`) по очереди `pinAnalyticsQueue` (сначала без цифр, потом свежие, потом с самыми старыми цифрами; KV `pinterest:analytics`, `as_of` — день замера), у остальных — `pin_metrics` списка; итог в `analytics`: `asked`, `got`, `pins`, `pages`, `more`, `with_stats`, `from_analytics`, `from_list`, `with_lifetime`, `errors` (и 200 без цифр — с формой ответа) |
@@ -28,11 +29,13 @@ Cloudflare Worker, который подключает аккаунты Тёмы
 
 - **Сайт и воркер go** — по привязке сервиса `SOCIAL_API` на именованную точку входа `Internal` (`src/main.mjs`). Адреса в интернете
   у неё нет, пароль ей не нужен. Наружу воркер ходит так же: события в go — по привязке `GO_API`.
-- **Человек** — паролем админки: `/login/<сеть>` и `/login/threads` (вход через сеть открывает в браузере Тёма).
+- **Человек** — из админки, под её входом: кнопка «Войти» ведёт на адрес сайта, сайт по привязке берёт начало входа
+  (`POST /login/start`) и сам отправляет браузер в сеть с кукой состояния (`Domain` — домен сайта, `Path=/callback`), поэтому
+  пароль у воркера человек не вводит. Пока воркер пароль ещё принимает, `/login/<сеть>` и `/login/threads` работают и с ним.
 - **Сборка сайта** — ключом `BUILD_KEY` (`Authorization: Bearer …`), только `GET /instagram/account.json`.
 - **Остальные закрытые адреса** (`/refresh`, `/autopost/**`, `/autocomment.json`, `/youtube/analytics.json`,
   `/instagram/account.json`) принимают пароль из интернета только на время перехода: переменная `API_PASSWORD=off` его выключает,
-  и они отвечают `401` всем, кроме привязки и ключа сборки.
+  и они отвечают `401` всем, кроме привязки и ключа сборки; `/login/<сеть>` с этого момента отправляет в админку.
 
 ## Расписание
 

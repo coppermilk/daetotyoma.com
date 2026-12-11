@@ -126,18 +126,25 @@ const CONFIRM_SCHEMA = {
 const STATE_TTL_S = 600;
 const encoder = new TextEncoder();
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-let keyMemo = null; // { password, key } — вывод ключа раз на изолят
+let keyMemo = null; // { secret, key } — вывод ключа раз на изолят
 
-/** Ключ подписи requestState: HKDF-SHA256 из пароля админки с меткой назначения (32 байта — минимум SDK). */
-async function stateKey(password) {
-  if (keyMemo?.password === password) return keyMemo.key;
-  const base = await crypto.subtle.importKey("raw", encoder.encode(String(password)), "HKDF", false, ["deriveBits"]);
+/**
+ * Из чего выводится ключ подписи requestState: ключ подписи сайта ADMIN_SESSION_KEY (тот же, что у cookie входа; назначение
+ * разводит метка HKDF). Пока он не задан — из пароля админки, как раньше (docs/ARCHITECTURE.md, фаза 1: ветку с паролем убрать,
+ * когда ключ заведён).
+ */
+export const stateSecret = (env) => String(env?.ADMIN_SESSION_KEY || env?.DASHBOARD_PASSWORD || "");
+
+/** Ключ подписи requestState: HKDF-SHA256 из секрета с меткой назначения (32 байта — минимум SDK). */
+export async function stateKey(secret) {
+  if (keyMemo?.secret === secret) return keyMemo.key;
+  const base = await crypto.subtle.importKey("raw", encoder.encode(String(secret)), "HKDF", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
     { name: "HKDF", hash: "SHA-256", salt: encoder.encode("daetotyoma"), info: encoder.encode("mcp-request-state") },
     base,
     256,
   );
-  keyMemo = { password, key: new Uint8Array(bits) };
+  keyMemo = { secret, key: new Uint8Array(bits) };
   return keyMemo.key;
 }
 
@@ -399,7 +406,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
   const codec =
     era === "modern"
       ? createRequestStateCodec({
-          key: await stateKey(ctx.env?.DASHBOARD_PASSWORD || ""),
+          key: await stateKey(stateSecret(ctx.env)),
           ttlSeconds: STATE_TTL_S,
           bind: (sctx) => `${principal}\0${sctx.mcpReq.method}`,
         })

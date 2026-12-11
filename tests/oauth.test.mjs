@@ -19,6 +19,8 @@ import {
   KEEP_MS,
   REUSE_GRACE_MS,
   OWNER_ID,
+  ownerPw,
+  epochPw,
 } from "../workers/go/src/oauth.mjs";
 import { tokenHash } from "../workers/go/src/team.mjs";
 import {
@@ -30,6 +32,7 @@ import {
   s256,
   CODE_TTL_MS,
   ACCESS_TTL_MS,
+  ownerEpoch,
 } from "../shared/oauth.mjs";
 
 const ORIGIN = "https://daetotyoma.com";
@@ -622,14 +625,17 @@ const pwOf = async (env, id) =>
   (await env.DB.prepare("SELECT pw FROM oauth_grants WHERE id = ?1").bind(id).first())?.pw;
 const legacyPw = async (password) => tokenHash(`oauth:${password}`);
 
-test("отпечаток пароля владельца: PBKDF2 с солью по id подключения — у двух входов разный и не равен несолёному SHA-256", async () => {
+test("отпечаток владельца: по эпохе пароля и id подключения — у двух входов разный и не равен несолёному SHA-256", async () => {
   const env = await setup();
   await login(env);
   await login(env);
   const rows = (await env.DB.prepare("SELECT id, pw FROM oauth_grants WHERE principal = 'admin'").all()).results;
   assert.equal(rows.length, 2);
-  for (const r of rows) assert.match(r.pw, /^p1:[0-9a-f]{64}$/, r.id);
+  for (const r of rows) assert.match(r.pw, /^p2:[0-9a-f]{64}$/, r.id);
   assert.notEqual(rows[0].pw, rows[1].pw, "соль — id подключения");
+  const epoch = await ownerEpoch(env.DASHBOARD_PASSWORD);
+  assert.match(epoch, /^[0-9a-f]{64}$/);
+  for (const r of rows) assert.equal(r.pw, await epochPw(epoch, r.id), "эпоха воркера и сайта выводится одинаково");
   const legacy = await legacyPw(env.DASHBOARD_PASSWORD);
   assert.ok(!rows.some((r) => r.pw.includes(legacy)), "несолёного SHA-256 нет");
   assert.equal(
@@ -656,7 +662,7 @@ test("отпечаток старого вида: живое подключен�
     200,
     "старый отпечаток с верным паролем пускает",
   );
-  assert.match(await pwOf(env, ga), /^p1:/, "и сразу переписан солёным");
+  assert.match(await pwOf(env, ga), /^p2:/, "и сразу переписан отпечатком эпохи");
   assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, "после пересчёта пускает");
   await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
     .bind(await legacyPw("pw-0"), ga)
@@ -687,14 +693,81 @@ test("уборка переписывает отпечатки старого в
   const rows = Object.fromEntries(
     (await env.DB.prepare("SELECT id, pw, revoked_at FROM oauth_grants").all()).results.map((r) => [r.id, r]),
   );
-  assert.match(rows[ids[0]].pw, /^p1:/, "живой с верным паролем — переписан");
+  assert.match(rows[ids[0]].pw, /^p2:/, "живой с верным паролем — переписан");
   assert.deepEqual([rows[ids[1]].pw, Boolean(rows[ids[1]].revoked_at)], [null, true], "со старым паролем — погашен");
   assert.equal(rows[ids[2]].pw, null, "у погашенного — стёрт");
   assert.equal(
-    (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND pw NOT LIKE 'p1:%'").first())
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND pw NOT LIKE 'p2:%'").first())
       .n,
     0,
   );
+});
+
+test("эпоха владельца: воркер без пароля сверяет вход по эпохе от сайта; другая эпоха гасит, без эпохи — отказ без гашения", async () => {
+  const env = await setup();
+  const now = Date.now();
+  const a = await login(env, { now });
+  const id = (await listGrants(env))[0].id;
+  const epoch = await ownerEpoch("pw-1");
+  // пароль ушёл из воркера: сверка только по эпохе, которую прислал сайт
+  delete env.DASHBOARD_PASSWORD;
+  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch })).status, 200, "эпоха сайта пускает");
+  const blind = await whoisAccess(env, a.t.access_token, RESOURCE, { now });
+  assert.equal(blind.status, 401, "без эпохи сверить нечем — отказ");
+  assert.match(await pwOf(env, id), /^p2:/, "но подключение не погашено и отпечаток на месте");
+  assert.equal(
+    (await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch })).status,
+    200,
+    "с эпохой снова пускает",
+  );
+  // пароль сменили на сайте — эпоха другая: подключение гаснет
+  const changed = await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch: await ownerEpoch("pw-2") });
+  assert.deepEqual(changed.body, { error: "revoked" });
+  assert.equal(await pwOf(env, id), null, "у погашенного отпечаток стёрт");
+});
+
+test("эпоха владельца: строка прежнего вида (p1) переписывается отпечатком эпохи, пока у воркера есть пароль", async () => {
+  const env = await setup();
+  const now = Date.now();
+  const a = await login(env, { now });
+  const id = (await listGrants(env))[0].id;
+  await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
+    .bind(await ownerPw(env, id), id)
+    .run();
+  assert.match(await pwOf(env, id), /^p1:/);
+  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200);
+  assert.equal(await pwOf(env, id), await epochPw(await ownerEpoch("pw-1"), id), "переписана отпечатком эпохи");
+  // уборка такие строки не трогает: без эпохи и без пароля сверить нечем, а гасить нельзя
+  delete env.DASHBOARD_PASSWORD;
+  await purgeOAuth(env, { now });
+  assert.match(await pwOf(env, id), /^p2:/, "уборка без пароля отпечаток эпохи не гасит");
+  assert.equal((await listGrants(env)).length, 1);
+});
+
+test("эпоха владельца: заголовок от сайта доходит до сверки и до нового входа (HTTP)", async () => {
+  const { OWNER_EPOCH_HEADER, epochOf, epochHeaders } = await import("../shared/oauth.mjs");
+  assert.equal(epochOf("zz"), "", "не 64 hex — эпохи нет");
+  assert.deepEqual(await epochHeaders(""), {}, "без пароля заголовка нет");
+  const headers = await epochHeaders("pw-1");
+  assert.equal(headers[OWNER_EPOCH_HEADER], await ownerEpoch("pw-1"));
+  const env = await setup();
+  const now = Date.now();
+  const a = await login(env, { now });
+  delete env.DASHBOARD_PASSWORD; // воркер пароля не знает
+  const ask = (h) =>
+    handleOAuth(
+      new Request("https://go.daetotyoma.com/api/oauth/whois", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...h },
+        body: JSON.stringify({ token: a.t.access_token, resource: RESOURCE }),
+      }),
+      env,
+      new URL("https://go.daetotyoma.com/api/oauth/whois"),
+      ["api", "oauth", "whois"],
+    );
+  assert.equal((await ask(headers)).status, 200, "с заголовком эпохи — владелец");
+  assert.equal((await ask({})).status, 401, "без заголовка — отказ");
+  assert.equal((await ask(headers)).status, 200, "и подключение при этом живо");
 });
 
 test("роль, ставшая человеком, теряет вход OAuth: whois — revoked, refresh — отказ", async () => {

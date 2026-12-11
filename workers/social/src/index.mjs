@@ -55,6 +55,7 @@ import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from 
 import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import { LOCK_SECONDS, passwordMatches, keyMatches, cacheFailStore, countedGate } from "../../../shared/auth.mjs";
+import { loginQuery, loginUrl } from "../../../shared/connections.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -1673,14 +1674,21 @@ async function triggerDeploy(env, title) {
   }
 }
 
-async function handleLogin(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
+const STATE_SECONDS = 600; // how long the state cookie of a login lives
+/** The start of a login: where to send the browser and the one-time state the callback will look for in the cookie. */
+function loginStart(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
   // вход Google с ?drive=1 помечен в состоянии: итог входа скажет, выдано ли право Диска
   const state = `${platform}.${platform === "youtube" && new URL(request.url).searchParams.get("drive") === "1" ? "drive." : ""}${crypto.randomUUID().replace(/-/g, "")}`;
+  return { location: authorizeUrl(env, request, state), state, max_age: STATE_SECONDS };
+}
+const threadsAuthorize = (e, _request, state) => threadsAuthorizeUrl(e, redirectUri("threads"), state);
+async function handleLogin(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
+  const { location, state } = loginStart(env, request, platform, authorizeUrl);
   return new Response(null, {
     status: 302,
     headers: {
-      Location: authorizeUrl(env, request, state),
-      "Set-Cookie": `social_state=${state}; Path=/callback; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+      Location: location,
+      "Set-Cookie": `social_state=${state}; Path=/callback; Max-Age=${STATE_SECONDS}; HttpOnly; Secure; SameSite=Lax`,
       "Cache-Control": "no-store",
     },
   });
@@ -1694,7 +1702,7 @@ function callbackCode(env, request, platform) {
       refused: page(
         400,
         "Доступ не выдан",
-        `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="/login/${platform}">войти снова</a>.`,
+        `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="${loginUrl(platform)}">войти снова</a>.`,
         env,
       ),
     };
@@ -1707,7 +1715,7 @@ function callbackCode(env, request, platform) {
     !cookieState.startsWith(`${platform}.`)
   ) {
     return {
-      refused: page(400, "Ссылка устарела", `Начните заново: <a href="/login/${platform}">войти снова</a>.`, env),
+      refused: page(400, "Ссылка устарела", `Начните заново: <a href="${loginUrl(platform)}">войти снова</a>.`, env),
     };
   }
   return { code: params.get("code") };
@@ -1766,7 +1774,7 @@ async function handleCallback(env, request, platform, ctx) {
     return page(
       400,
       "Не хватает разрешения",
-      `Сервис не выдал доступ к списку публикаций. <a href="/login/${platform}">Войдите ещё раз</a> и оставьте все галочки.`,
+      `Сервис не выдал доступ к списку публикаций. <a href="${loginUrl(platform)}">Войдите ещё раз</a> и оставьте все галочки.`,
       env,
     );
   }
@@ -1815,6 +1823,25 @@ async function serve(request, env, ctx, internal = false) {
     if (machine && env.API_PASSWORD === "off")
       return json({ error: "unauthorized" }, 401, { "Cache-Control": "no-store" });
     return dashGate(env, request);
+  };
+  // A person's login address at this worker. While the worker still takes the password, it works as before. Once the
+  // password is off here (API_PASSWORD=off, or the secret is gone), the only start of a login is the admin's address:
+  // the browser is sent there, and the admin comes back through /login/start. `from=admin` marks a browser the admin
+  // itself sent here because the site has no binding — then there is nowhere to send it, and the page says so.
+  const humanLogin = async (network) => {
+    if (internal) return null;
+    if (env.API_PASSWORD !== "off" && env.DASHBOARD_PASSWORD) return dashGate(env, request);
+    if (url.searchParams.get("from") === "admin")
+      return page(
+        503,
+        "Вход не настроен",
+        "У сайта нет привязки к этому воркеру, а пароль здесь выключен: вход начать некому. Порядок включения — docs/DEPLOY.md, «Границы доверия».",
+        env,
+      );
+    return new Response(null, {
+      status: 302,
+      headers: { Location: `${loginUrl(network)}${loginQuery(url.searchParams)}`, "Cache-Control": "no-store" },
+    });
   };
   // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
   if (head === "refresh") {
@@ -1887,6 +1914,25 @@ async function serve(request, env, ctx, internal = false) {
     const gate = await closed({ machine: true });
     if (gate) return gate;
     return handleAutopost(env, request, tail, ctx, json, fetch, autopostDeps(env));
+  }
+  // The start of a login for the site (internal entry only, POST { network, query }): the admin, under its own login, asks
+  // where to send the browser and which state to put into the cookie — the person never types a password at this worker.
+  // From the internet the address does not exist.
+  if (head === "login" && tail === "start") {
+    if (!internal) return json({ error: "not found" }, 404);
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const body = (await request.json().catch(() => null)) || {};
+    const network = String(body.network || "");
+    const asked = new Request(
+      `${SOCIAL_URL}/login/${network}${loginQuery(new URLSearchParams(String(body.query || "")))}`,
+    );
+    const noStore = { "Cache-Control": "no-store" };
+    if (network === "threads")
+      return threadsConfigured(env)
+        ? json(loginStart(env, asked, "threads", threadsAuthorize), 200, noStore)
+        : json({ error: "В воркере нет ключей приложения Threads" }, 409, noStore);
+    if (!PLATFORMS.includes(network)) return json({ error: "Нет такой сети со входом" }, 400, noStore);
+    return json(loginStart(env, asked, network), 200, noStore);
   }
   if (request.method !== "GET") return json({ error: "method" }, 405);
   if (!head) return Response.redirect(`${SITE_URL}/`, 302);
@@ -2018,14 +2064,14 @@ async function serve(request, env, ctx, internal = false) {
   // Вход в сеть — только с паролем админки: иначе первый пришедший подключил бы свой аккаунт и сайт собрался бы с чужой лентой.
   // Callback без пароля: его доказательство — одноразовая кука состояния, которую выдаёт только этот вход.
   if (head === "login" && PLATFORMS.includes(tail)) {
-    const gate = await closed();
+    const gate = await humanLogin(tail);
     if (gate) return gate;
     return handleLogin(env, request, tail);
   }
   if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
   // Threads — вход только для публикации (threads.mjs): ленты нет, поэтому не в PLATFORMS
   if (head === "login" && tail === "threads") {
-    const gate = await closed();
+    const gate = await humanLogin("threads");
     if (gate) return gate;
     if (!threadsConfigured(env))
       return page(
@@ -2034,9 +2080,7 @@ async function serve(request, env, ctx, internal = false) {
         "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.",
         env,
       );
-    return handleLogin(env, request, "threads", (e, _request, state) =>
-      threadsAuthorizeUrl(e, redirectUri("threads"), state),
-    );
+    return handleLogin(env, request, "threads", threadsAuthorize);
   }
   if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
   if (ALL_FEEDS.includes(head) && tail === "feed.json") {

@@ -3,6 +3,21 @@
 // (страница «Фиды → Подключения», MCP) и для крона воркера go, который ставит Тёме задачу (workers/go/src/connections.mjs).
 // Вход — /status воркера social (статус сети и даты токена, поле token) и его журнал /log.json; второго источника нет.
 import { NETWORKS } from "./networks.mjs";
+import { SITE_URL } from "./site.mjs";
+
+/**
+ * Where a person starts the login of a network: an address of the admin (under its own login). The site asks the worker
+ * social for the start of the login over the service binding and sends the browser to the network; the worker itself
+ * asks for no password (docs/ARCHITECTURE.md, phase 1). One address for every screen, command and task text.
+ */
+export const LOGIN_PATH = "/admin/settings/connections/login";
+export const loginUrl = (id, site = SITE_URL) => `${site}${LOGIN_PATH}/${id}`;
+/** Flags a login may carry to the worker (extra rights of the same login): nothing else passes. */
+export const LOGIN_FLAGS = ["comments", "drive", "upload", "publish"];
+export const loginQuery = (params) => {
+  const kept = LOGIN_FLAGS.filter((f) => params?.get?.(f) === "1").map((f) => `${f}=1`);
+  return kept.length ? `?${kept.join("&")}` : "";
+};
 
 /** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned). */
 export const CONNECTIONS = NETWORKS.map((n) => ({
