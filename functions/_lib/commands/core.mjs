@@ -400,6 +400,11 @@ export async function catchupRun(ctx, input = {}) {
   const body = docs?.docs?.[rules.key]?.text;
   const hash = body ? await rulesHash(body) : null;
   const sent = text(input.rules_hash);
+  // справочник docs://map (№629): хеш по тексту документа тем же способом, текст в ответ не вклеивается; роль читает его, когда map_changed
+  const mapRes = RESOURCES.find((x) => x.uri === "docs://map");
+  const mapBody = docs?.docs?.[mapRes.key]?.text;
+  const mhash = mapBody ? await rulesHash(mapBody) : null;
+  const mapSent = text(input.map_hash);
   // skills — скиллы, назначенные роли в её карточке: их читать до первого решения (resources/read skill://<имя>/SKILL.md);
   // transport — чем роль пришла (по User-Agent): curl у роли значит, что в окружении нет строки ROUTINE_SETUP_LINE
   return ok({
@@ -408,6 +413,8 @@ export async function catchupRun(ctx, input = {}) {
     ...promptCheck(input.prompt_version),
     rules_hash: hash,
     ...(sent && hash ? { rules_changed: sent !== hash } : {}),
+    ...(mhash ? { map_hash: mhash } : {}),
+    ...(mapSent && mhash ? { map_changed: mapSent !== mhash } : {}),
     transport: transportOf(ctx.client?.ua),
   });
 }
@@ -486,7 +493,11 @@ export async function startRun(ctx, input = {}) {
   if (no) return no;
   if (ctx.role.kind === "owner")
     return fail("start — старт запуска роли по её токену; Тёма смотрит роль командой catchup (role)");
-  const c = await catchupRun(ctx, { prompt_version: input.prompt_version, rules_hash: input.rules_hash });
+  const c = await catchupRun(ctx, {
+    prompt_version: input.prompt_version,
+    rules_hash: input.rules_hash,
+    map_hash: input.map_hash,
+  });
   if (!c.ok) return c;
   const d = c.data;
   const skills = d.skills || [];
@@ -509,6 +520,8 @@ export async function startRun(ctx, input = {}) {
     ...(d.prompt_outdated ? { prompt_outdated: d.prompt_outdated } : {}),
     ...(d.rules_hash ? { rules_hash: d.rules_hash } : {}),
     ...("rules_changed" in d ? { rules_changed: d.rules_changed } : {}),
+    ...(d.map_hash ? { map_hash: d.map_hash } : {}),
+    ...("map_changed" in d ? { map_changed: d.map_changed } : {}),
     brief_hash: bhash,
     ...(briefSame ? { brief_changed: false } : { brief: d.brief ? d.brief.text : null, skills }),
     ...(d.transport !== "mcp" ? { transport: d.transport } : {}),

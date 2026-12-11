@@ -144,9 +144,14 @@ const ctx = (extra = {}) => ({
   ...extra,
 });
 
-test("start: в реестре, только чтение, вход — prompt_version, rules_hash, brief_hash", () => {
+test("start: в реестре, только чтение, вход — prompt_version, rules_hash, brief_hash, map_hash", () => {
   assert.ok(start && start.scope === "read");
-  assert.deepEqual(Object.keys(start.input.properties).sort(), ["brief_hash", "prompt_version", "rules_hash"]);
+  assert.deepEqual(Object.keys(start.input.properties).sort(), [
+    "brief_hash",
+    "map_hash",
+    "prompt_version",
+    "rules_hash",
+  ]);
   assert.ok(catchup, "catchup остаётся");
 });
 
