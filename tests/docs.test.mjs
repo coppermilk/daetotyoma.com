@@ -2,6 +2,7 @@
 // Проверяет, что каждый документ из RESOURCES реестра существует, начинается с заголовка и не содержит генерируемых блоков,
 // а в developers.astro нет собственного текста о сервисах — только рендер файлов и таблица реестра. Запуск: npm test.
 import { test } from 'node:test';
+import { hasCode } from './setup/source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { RESOURCES, LIVE_RESOURCES, COMMANDS, PROMPTS } from '../functions/_lib/commands.mjs';
@@ -66,7 +67,7 @@ test('зеркала документов: /developers/, «Регламент» 
   assert.ok(src.includes('RESOURCES') && src.includes('COMMANDS') && src.includes('PROMPTS'));
   const rules = read('src/pages/admin/team/docs/start.astro');
   assert.ok(rules.includes("mirrorDocs('rules'"), '«Правила» — регламент команды; рабочие документы — в «Документации»');
-  assert.ok(lib.includes("r.uri.startsWith('team://')"), 'что идёт в «Правила», решает адрес ресурса в реестре, а не второй список');
+  assert.ok(hasCode(lib, "r.uri.startsWith('team://')"), 'что идёт в «Правила», решает адрес ресурса в реестре, а не второй список');
   assert.deepEqual(RESOURCES.filter((r) => r.internal && r.uri.startsWith('team://')).map((r) => r.file), ['docs/TEAM.md']);
   assert.ok(RESOURCES.filter((r) => r.internal && !r.uri.startsWith('team://')).length >= 3, 'живой текст, эмодзи Telegram и субтитры читают в «Документации»');
   // что получает агент — из тех же функций и констант, которыми это отдаёт сервер, а не пересказом
@@ -91,7 +92,7 @@ test('зеркала документов: /developers/, «Регламент» 
 test('«Все документы» — действительно все: каждый markdown репозитория попадает в зеркало', () => {
   const lib = read('src/lib/docs.ts');
   const patterns = ['../../docs/*.md', '../../workers/*/README.md', '../../AGENTS.md', '../../README.md', '../../skills/*/SKILL.md'];
-  for (const p of patterns) assert.ok(lib.includes(`'${p}'`), `зеркало берёт ${p}`);
+  for (const p of patterns) assert.ok(hasCode(lib, `'${p}'`), `зеркало берёт ${p}`);
   const covered = (f) => /^docs\/[^/]+\.md$/.test(f) || /^workers\/[^/]+\/README\.md$/.test(f) || /^skills\/[^/]+\/SKILL\.md$/.test(f) || f === 'AGENTS.md' || f === 'README.md';
   const skip = new Set(['node_modules', 'dist', '.astro', '.git', '.wrangler']);
   const walk = (dir) => fs.readdirSync(new URL(dir || './', root), { withFileTypes: true }).flatMap((e) =>

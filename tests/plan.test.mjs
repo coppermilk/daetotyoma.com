@@ -1,6 +1,7 @@
 // Контент-план Тёмы (/admin/content/plan/): правила листа (shared/plan.mjs), хранилище и команды реестра content_plan (читают все
 // роли) и content_plan_set (правит только Тёма), страница на роутере админки и разбор её формы. Запуск: npm test.
 import { test } from 'node:test';
+import { hasCode } from './setup/source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
@@ -556,7 +557,7 @@ test('автосохранение: ?json=1 отвечает короткой п
 
 test('скрипт автосохранения: пауза в наборе, сохранение при уходе и перед ссылкой, остановка при чужой правке, поле «Новая бумажка» не уходит с правкой', () => {
   const src = fs.readFileSync(new URL('../public/admin/plan.js', import.meta.url), 'utf8');
-  for (const part of ['?json=1', 'keepalive: true', 'body.delete("pile_new")', 'res.status === 409', 'visibilitychange', 'pagehide', 'document.addEventListener("click"', 'document.addEventListener("submit"']) assert.ok(src.includes(part), part);
+  for (const part of ['?json=1', 'keepalive: true', 'body.delete("pile_new")', 'res.status === 409', 'visibilitychange', 'pagehide', 'document.addEventListener("click"', 'document.addEventListener("submit"']) assert.ok(hasCode(src, part), part);
   assert.ok(!src.includes('data-plan-cancel') && !src.includes('dataset.sent'), 'панели «Сохранить / Отменить» больше нет');
 });
 

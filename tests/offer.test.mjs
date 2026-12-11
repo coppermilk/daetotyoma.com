@@ -20,6 +20,6 @@ test('data/offer.json: поля на трёх языках, по умолчан�
 test('src/lib/offer.ts: пустое не выводится, заполненное — только по языкам, de падает на en', () => {
   const src = fs.readFileSync(new URL('../src/lib/offer.ts', import.meta.url), 'utf8');
   assert.match(src, /return Object\.keys\(out\)\.length \? out : null/, 'нет условий — null, а не пустой объект');
-  assert.match(src, /lang !== 'de' \? raw\[key\(k\)\] : raw\[`\$\{k\}_en`\]/, 'немецкий падает на английский по каждому полю');
+  assert.match(src, /lang !== ['"]de['"]\s*\? raw\[key\(k\)\]\s*: raw\[`\$\{k\}_en`\]/, 'немецкий падает на английский по каждому полю');
   for (const page of ['src/pages/llms.txt.ts', 'src/lib/mediakit.ts']) assert.match(fs.readFileSync(new URL(`../${page}`, import.meta.url), 'utf8'), /offer(Lines|Of)\(/, `${page} читает условия через offer.ts`);
 });

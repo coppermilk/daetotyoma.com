@@ -25,6 +25,8 @@
     "charset:live": "node scripts/charset-live.mjs",
     "preview": "astro preview",
     "check": "astro check",
+    "format": "prettier --write \"functions/**/*.{js,mjs}\" \"workers/*/src/**/*.mjs\" \"shared/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" \"public/admin/*.js\" \"public/t.js\" \"src/**/*.{ts,mjs}\" \"*.mjs\"",
+    "format:check": "prettier --check \"functions/**/*.{js,mjs}\" \"workers/*/src/**/*.mjs\" \"shared/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" \"public/admin/*.js\" \"public/t.js\" \"src/**/*.{ts,mjs}\" \"*.mjs\"",
     "todo": "node scripts/todo.mjs",
     "emoji": "node scripts/tg-emoji.mjs",
     "og": "node scripts/og.mjs",
@@ -56,6 +58,7 @@
     "@astrojs/check": "^0.9.12",
     "axe-core": "^4.14.1",
     "html-validate": "^11.25.0",
+    "prettier": "3.10.1",
     "rolldown": "1.4.0",
     "typescript": "^5.0.0"
   }

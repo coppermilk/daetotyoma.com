@@ -1,6 +1,7 @@
 // План упрощения админки (08.12.2026): общие определения, которые не дают экранам разойтись снова — карта разделов, словари статусов и
 // периодов, формат даты, размер команды, поиск по документам и командам, пороги ширины и длинные списки порциями.
 import { test } from 'node:test';
+import { hasCode } from './setup/source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SECTIONS, PAGES, SUBPAGES, SUBPAGE_NAMES, BAR, href, taskPage, moved } from '../functions/_lib/nav.mjs';
@@ -41,7 +42,7 @@ test('слитые страницы: прежний адрес ведёт на �
   for (const [old, [file, id]] of Object.entries(anchors)) {
     assert.ok(moved(old).endsWith(`#${id}`), `${old} → #${id}`);
     const src = read(`functions/_lib/${file}`);
-    assert.ok(src.includes(`block("${id}"`) || src.includes(`id="${id}"`), `${file}: блок #${id}`);
+    assert.ok(hasCode(src, `block("${id}"`) || src.includes(`id="${id}"`), `${file}: блок #${id}`);
   }
 });
 

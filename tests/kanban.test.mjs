@@ -1,6 +1,7 @@
 // Канбан-доска страницы «Команда»: раскладка по колонкам и приоритет, короткое и длинное описание, рендер без скриптов в разметке,
 // HTTP-вход (виды, возврат на доску, массовый архив, ошибка воркера на самой странице), внешний скрипт public/admin/board.js.
 import test from 'node:test';
+import { hasCode, codeIndex } from './setup/source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { kanban, kanbanInner, awaitingOwner, resolveAssignee, kanbanBody, archiveBody, newTaskForm, titleOf, detailsOf, priorityOf, dueInfo, boardConfig, shortTitle, estimateMinutes, headBar, viewSwitch, DONE_SHOWN, COLUMNS, MOVES, PRIORITY_LEVELS } from '../functions/_lib/kanban.mjs';
@@ -202,7 +203,7 @@ test('форма отвечает всем полям команды board_post:
   assert.ok(assigneeGroups(ROLES).every(([, list]) => list.every((r) => r.state !== 'fired' && r.state !== 'planned')));
   assert.ok(newTaskForm({ roles: ROLES, open: true }).includes('<details class="card kb-new" id="new" open>') && !f.includes('id="new" open'), '«+ Создать → Задача» открывает форму сразу');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
-  for (const part of ['label: "Что создаём"', 'label: "Тип"', 'fld("Часть задачи №", fParent', 'fld("Связана с №", fRelated', 'type: fType.value || null, parent_no: fParent.value.trim() || null, related: fRelated.value.trim() || null']) assert.ok(js.includes(part), `окно задачи: ${part}`);
+  for (const part of ['label: "Что создаём"', 'label: "Тип"', 'fld("Часть задачи №", fParent', 'fld("Связана с №", fRelated', 'type: fType.value || null, parent_no: fParent.value.trim() || null, related: fRelated.value.trim() || null']) assert.ok(hasCode(js, part), `окно задачи: ${part}`);
   assert.ok(js.includes('fieldError(fDue, `Срок дальше ${H.maxDueDays} дней') && js.includes('aria-invalid'), 'нарушение правила — словами рядом с полем до отправки');
   assert.ok(js.includes('type: fType.value, parent_no: fParent.value.trim(), related:'), 'правка плана — тот же набор полей: форма и правка — один компонент');
 });
@@ -423,8 +424,8 @@ test('скрипт доски: внешний файл, роутер отдаё�
   assert.ok(js.includes('/status/') && js.includes('hasAttribute("data-kb")'));
   assert.ok(js.includes('Accept: "application/json"'), 'ходит за JSON, как MCP и админка');
   const router = readFileSync(new URL('../functions/admin/[[path]].js', import.meta.url), 'utf8');
-  assert.ok(/STATIC = [^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
-  assert.ok(/STATIC = [^\n]*\|team\\\/docs\|/.test(router) && !/STATIC = [^\n]*team\\\/rules/.test(router), '«Документы» с «Что получает агент» (/admin/team/docs/start/, бывш. «Правила» /admin/team/rules/) отдаются роутером только после пароля');
+  assert.ok(/STATIC =\s*[^\n]*board\\\.js/.test(router), 'файл отдаётся роутером после пароля');
+  assert.ok(/STATIC =\s*[^\n]*\|team\\\/docs\|/.test(router) && !/STATIC =\s*[^\n]*team\\\/rules/.test(router), '«Документы» с «Что получает агент» (/admin/team/docs/start/, бывш. «Правила» /admin/team/rules/) отдаются роутером только после пароля');
   const STATIC = new RegExp(router.match(/const STATIC = \/(.+)\/;/)[1]);
   assert.ok(STATIC.test('/team/docs/start/') && STATIC.test('/board.js') && !STATIC.test('/team/rules/'), 'страница сборки по новому адресу — в списке, прежнего адреса в нём нет (его ведёт moved())');
   assert.deepEqual(COLUMNS.map((c) => c.drop), ['open', 'doing', 'done', 'approved']);
@@ -434,7 +435,7 @@ test('окно задачи: «Кому», приоритет, колонка, �
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../public/admin/assets/admin.css', import.meta.url), 'utf8');
   assert.ok(!/h\("select"/.test(js), 'в скрипте доски выпадающих списков не осталось');
-  for (const field of ['"Кому"', '"Приоритет"', '"Колонка"', '"Срок проверки"', '"Оценка"', '"Вид ответа"']) assert.ok(js.includes(`chipPick({ label: ${field}`), `${field} — чипы`);
+  for (const field of ['"Кому"', '"Приоритет"', '"Колонка"', '"Срок проверки"', '"Оценка"', '"Вид ответа"']) assert.ok(hasCode(js, `chipPick({ label: ${field}`), `${field} — чипы`);
   assert.ok(js.includes('tagInput(') && js.includes('type: "radio"'), 'теги — чипы, выбор — настоящие радиокнопки');
   assert.ok(css.includes('.kb-pick input:checked+.kb-pc') && css.includes('.kb-pick input:focus-visible+.kb-pc'), 'выбранный чип залит, у фокуса есть кольцо');
   assert.ok(!/\.kb-pick[^{]*\{[^}]*display:none/.test(css), 'радиокнопка не скрыта через display:none — иначе пропадёт с клавиатуры');
@@ -569,7 +570,7 @@ test('окно задачи (public/admin/board.js): справа, с крест
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('class: "kb-x"') && js.includes('"aria-label": "Закрыть"') && js.includes('body.scrollTop = 0'), 'крестик и открытие сверху');
   assert.ok(js.includes('PREVIEW = 3') && js.includes('Показать все ${all.length}') && js.includes('Показать только последние'), 'тред: последние три и «Показать все»');
-  assert.ok(js.includes('function richText') && js.includes('h("table"') && !/innerHTML\s*=\s*[^n]/.test(js.replace('root.innerHTML = next.innerHTML', '')), 'таблицы строятся из узлов');
+  assert.ok(js.includes('function richText') && hasCode(js, 'h("table"') && !/innerHTML\s*=\s*[^n]/.test(js.replace('root.innerHTML = next.innerHTML', '')), 'таблицы строятся из узлов');
   assert.ok(js.includes('".kb-more-btn"') && js.includes("[data-open=\"thread\"]") && js.includes('hint?.thread'), '«⋯» и «ответов N» открывают окно');
   assert.ok(js.includes('cfg.moves') && js.includes('const NOW_LABELS = cfg.stepLabels ||') && !js.includes('Готово — на проверку') && !js.includes('Взять в работу'), 'кнопки следующего шага — из машины переходов, слова — из настроек страницы (один словарь с сервером)');
   assert.ok(boardConfig({ roles: ROLES }).moves.open.includes('done') && boardConfig({ roles: ROLES }).moveLabels.done === 'на ревью', 'скрипт получает переходы карточки');
@@ -660,7 +661,7 @@ test('начало работы: на карточке «запланирова�
   assert.ok(html.includes('&quot;start&quot;:&quot;2026-11-28&quot;'), 'окно задачи получает начало в данных карточки');
   assert.ok(newTaskForm({ roles: ROLES }).includes('<input type="date" name="start"'), 'форма без скриптов — поле «Начало работы»');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
-  assert.ok(js.includes('start: fStart.value || null') && js.includes('start: fStart.value, metric'), 'окно шлёт начало при создании и при правке плана');
+  assert.ok(hasCode(js, 'start: fStart.value || null') && hasCode(js, 'start: fStart.value, metric'), 'окно шлёт начало при создании и при правке плана');
   assert.ok(js.includes('fStart.value > fDue.value'), 'окно не даёт поставить начало позже срока');
   const { noteFromRequest, validate } = await import('../functions/_lib/board.mjs');
   const req = new Request('https://daetotyoma.com/admin/dashboard', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ kind: 'task', title: 'позже', assignee: 'marketer', due: '2026-12-05', start: '2026-12-01' }).toString() });
@@ -686,7 +687,7 @@ test('начало работы по умолчанию — сегодня и с
   assert.ok(page.indexOf('name="start"') < page.indexOf('name="due"'), 'в плане треда — тот же порядок');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
   assert.ok(js.includes('fStart.value = patch.start ?? (isNew ? today : d.start || "")'), 'окно: у новой задачи начало — сегодня, у старой — её');
-  assert.ok(js.indexOf('fld("Начало работы", fStart') > 0 && js.indexOf('fld("Начало работы", fStart') < js.indexOf('fldGroup(req("Срок проверки")'), 'окно: начало перед сроком');
+  assert.ok(codeIndex(js, 'fld("Начало работы", fStart') > 0 && codeIndex(js, 'fld("Начало работы", fStart') < codeIndex(js, 'fldGroup(req("Срок проверки")'), 'окно: начало перед сроком');
   assert.ok(!js.includes('fStartChips'), 'начало работы — просто дата, без быстрых кнопок');
   assert.ok(js.includes('const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today)') && js.includes('"в день начала"'), 'быстрые сроки — от дня начала, подписи меняются');
   assert.ok(js.includes('fDue.value = shiftDay(from, off)'), 'срок, выбранный чипом, едет вместе с началом');
@@ -704,7 +705,7 @@ test('запланированные задачи отличаются от об
   assert.ok(html.includes('<span class="kb-sched-n">запланировано 2</span>'), 'в строке состояния — сколько запланировано');
   assert.ok(html.includes('.kb-card.sched{border-style:dashed') === false, 'стили — в CSS страницы, не в карточке');
   const js = readFileSync(new URL('../public/admin/board.js', import.meta.url), 'utf8');
-  assert.ok(js.includes('h("span", { class: "kb-st kb-sched"') && js.includes('`запланирована · ${dmy(d.start)}`') && js.includes('const dmy = (day) => String(day || "").split("-").reverse().join(".")'), 'в окне задачи — тот же значок');
+  assert.ok(hasCode(js, 'h("span", { class: "kb-st kb-sched"') && hasCode(js, '`запланирована · ${dmy(d.start)}`') && hasCode(js, 'const dmy = (day) => String(day || "").split("-").reverse().join(".")'), 'в окне задачи — тот же значок');
 });
 
 test('тип задачи на доске (№425): значок у каждой карточки, «связана: №…», чипы-фильтр со счётчиками; ?type= оставляет один тип и сохраняется в ссылках', async () => {

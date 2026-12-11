@@ -2,6 +2,7 @@
 // открытый /merge-overrides.json, шаг сборки) — этап 5 плана рефакторинга: вопрос о ролике закрывается на одной странице, а
 // data/merge_overrides.json больше не правится руками. Запуск: npm test.
 import { test } from 'node:test';
+import { hasCode } from './setup/source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -202,7 +203,7 @@ test('библиотека «Видео» и «Посты канала»: ста
   assert.deepEqual([partsOf(0), partsOf(1), partsOf(50), partsOf(51), partsOf(100), partsOf(188)], [1, 1, 1, 2, 2, 4], 'первая часть — сама страница; 188 скетчей — четыре части');
   const list = Array.from({ length: 120 }, (_, i) => i);
   assert.deepEqual([partRows(list, 1), partRows(list, 2), partRows(list, 3), partRows(list, 4)], [list.slice(0, 50), list.slice(50, 100), list.slice(100), []], 'части не пересекаются и вместе дают весь список');
-  assert.ok(data.includes("import { yearMedian } from '../../shared/metrics.mjs';") && data.includes('const year = yearMedian(rows, builtAt);') && data.includes('yearMedian: year.median ?? 0, yearCount: year.count'), 'медиана года библиотеки — то же определение, что у «Сегодня» и страницы скетча');
+  assert.ok(hasCode(data, "import { yearMedian } from '../../shared/metrics.mjs';") && hasCode(data, 'const year = yearMedian(rows, builtAt);') && hasCode(data, 'yearMedian: year.median ?? 0, yearCount: year.count'), 'медиана года библиотеки — то же определение, что у «Сегодня» и страницы скетча');
   assert.ok(lib.includes("import { videoData, partsOf, partRows, STEP } from '../../../../lib/admin-video';") && lib.includes('<VideoRows rows={partRows(rows, 1)} />'), 'на странице — первая порция строк');
   assert.ok(lib.includes('<tbody id="videos-body" data-more="/admin/content/video/part/rows-" data-parts={parts} data-total={rows.length}') && lib.includes('const parts = partsOf(rows.length);') && lib.includes('>Показать ещё {STEP}</button>'));
   assert.ok(lib.includes('<script src="/admin/more.js" defer></script>') && posts.includes('<script src="/admin/more.js" defer></script>'), 'догрузка — внешним скриптом (CSP)');
