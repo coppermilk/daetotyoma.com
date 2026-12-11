@@ -1,5 +1,8 @@
 import { thumbOf, videoThumbnail } from "../../shared/video-thumb.mjs";
 import { SITE_NAME, HANDLE, BIO, links, film, email, agent, manager } from "./data";
+import { phrases, fill } from "../i18n";
+
+const t = phrases("meta");
 
 /** Структурированные данные (JSON-LD) из data/*.json. Ничего сверх того, что есть на сайте. */
 type Node = Record<string, unknown>;
@@ -68,23 +71,17 @@ export function personNode(
   return {
     "@type": "Person",
     "@id": new URL("#person", site).href,
-    name: "Тёма",
+    name: t.person.name,
     alternateName: [SITE_NAME, ...brandNames(site), ...(actorName ? [actorName] : [])],
     description: BIO,
     url: site.href,
     image: new URL("og.jpg", site).href,
-    jobTitle: "Блогер, автор скетчей, актёр, косплеер",
+    jobTitle: t.person.jobTitle,
     ...(givenName && familyParts.length ? { givenName, familyName: familyParts.join(" ") } : {}),
-    homeLocation: { "@type": "Place", name: "Вена" },
+    homeLocation: { "@type": "Place", name: t.person.home },
     // языки и темы — только то, что есть на сайте: русские скетчи, английские медиакит и блок «In English»; темы — из форматов и био
     knowsLanguage: ["ru", "en"],
-    knowsAbout: [
-      "Комедийные скетчи",
-      "Гарри Поттер",
-      "Косплей",
-      "Пересказы фильмов и сериалов",
-      "Актёрская игра в кино",
-    ],
+    knowsAbout: t.person.knowsAbout,
     performerIn: { "@type": "Movie", name: film.title, sameAs: film.letterboxd },
     ...(contactPoints().length ? { contactPoint: contactPoints() } : {}),
     sameAs: Object.values(profiles).map((p) => p.url),
@@ -133,16 +130,13 @@ export function serviceNode(
     url: new URL(opts.path, site).href,
     name: opts.name,
     description: opts.description,
-    serviceType: "Реклама у блогера: интеграции в комедийных скетчах и пересказах",
+    serviceType: t.service.type,
     provider: { "@id": new URL("#person", site).href },
-    areaServed: [
-      { "@type": "Place", name: "Вена" },
-      { "@type": "Place", name: "Онлайн" },
-    ],
+    areaServed: t.service.areas.map((name) => ({ "@type": "Place", name })),
     availableLanguage: ["ru", "en"],
     hasOfferCatalog: {
       "@type": "OfferCatalog",
-      name: "Форматы сотрудничества",
+      name: t.service.catalog,
       itemListElement: opts.formats.map((f) => ({
         "@type": "Offer",
         itemOffered: { "@type": "Service", name: f.title, description: f.text },
@@ -185,7 +179,7 @@ export function videoNode(site: URL, v: VideoLd): Node | null {
   return {
     "@type": "VideoObject",
     name: v.title,
-    description: v.description ?? `${v.title} — скетч Тёмы (${HANDLE})`,
+    description: v.description ?? fill(t.video.description, { title: v.title, handle: HANDLE }),
     ...(v.published ? { uploadDate: new Date(v.published).toISOString() } : {}),
     url: v.url.replace(/\?utm_[^#]*$/, ""), // у TikTok адрес из API с utm-метками — в разметке чистый
     embedUrl: v.embed.replace(/\?.*$/, ""),
@@ -217,7 +211,7 @@ export function movieNode(site: URL, posterUrl?: string): Node {
     name: film.title,
     ...(posterUrl ? { image: new URL(posterUrl, site).href } : {}),
     director: { "@type": "Person", name: film.director },
-    actor: { "@type": "Person", "@id": new URL("#person", site).href, name: actorName || "Тёма" },
+    actor: { "@type": "Person", "@id": new URL("#person", site).href, name: actorName || t.movie.actor },
     duration: `PT${film.runtime_min}M`,
     inLanguage: "ru",
     ...(releaseDate ? { datePublished: releaseDate } : {}),
