@@ -141,7 +141,8 @@ cookie открывает `/admin/api/` и экран входа MCP (`/oauth/au
 областям — `functions/_lib/commands/<область>.mjs` (`state`, `channel`, `analytics`, `actions`, `board`, `team`, `staff`, `access`,
 `pages`, `autopost`; порядок областей — порядок инструментов MCP и таблицы `/developers/`); общее для команд (контекст, ответы
 воркеров, помощники) — `commands/core.mjs`, ресурсы, промпты и скиллы MCP — `commands/resources.mjs`. Остальной код импортирует
-только `commands.mjs`; раскладку держит `tests/registry.test.mjs`. Команда = `name`, `title`, `description` (для
+только `commands.mjs`; раскладку держит `tests/registry.test.mjs`. Команда = `name`, `title`, `brief` (одна строка для короткого списка
+инструментов MCP: `docs/MCP.md`, «Короткие описания»), `description` (для
 человека и модели), `scope` (`read` | `write` | `admin`), `schema` (вход команды — схема `zod`), `run(ctx, input)` → `{ ok, data, error }`, при желании
 `summary`. `context(env, request)` даёт `callGo`/`callSocial` (запросы к воркерам под паролем), `assets(path)` (JSON сборки под
 `/admin/`), `fetchJson`. `run(name, ctx, input)` всегда возвращает `{ ok, data, error, summary }`.

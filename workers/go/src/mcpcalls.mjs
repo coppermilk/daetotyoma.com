@@ -33,8 +33,8 @@ export async function recordCall(env, { tool, actor, ok }, now = new Date()) {
 }
 
 /**
- * Вызовы за days дней (сегодня — последний из них): по инструментам — сколько, с ошибкой, кто и сколько, когда последний раз;
- * от частых к редким. Инструментов без вызовов здесь нет: список инструментов знает реестр сайта, он и дополняет нулями.
+ * Вызовы за days дней (сегодня — последний из них): по инструментам — сколько, с ошибкой, когда последний раз и кто (у каждого —
+ * сколько и сколько с ошибкой); от частых к редким. Инструментов без вызовов здесь нет: список инструментов знает реестр сайта, он и дополняет нулями.
  */
 export async function callStats(env, days, now = new Date()) {
   const span = Math.min(Math.max(Math.trunc(Number(days)) || 7, 1), MAX_DAYS);
@@ -50,7 +50,7 @@ export async function callStats(env, days, now = new Date()) {
     t.n += r.n;
     t.errors += r.errors;
     if (!t.last_at || r.last_at > t.last_at) t.last_at = r.last_at;
-    t.actors.push({ actor: r.actor, n: r.n, last_at: r.last_at });
+    t.actors.push({ actor: r.actor, n: r.n, errors: r.errors, last_at: r.last_at });
     tools.set(r.tool, t);
   }
   const list = [...tools.values()].map((t) => ({

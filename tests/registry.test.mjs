@@ -7,7 +7,7 @@ import fs from "node:fs";
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const DIR = "functions/_lib/commands";
-const SHARED = ["core.mjs", "resources.mjs", "schema.mjs", "errors.mjs"];
+const SHARED = ["core.mjs", "resources.mjs", "schema.mjs", "errors.mjs", "brief.mjs"];
 const registry = read("functions/_lib/commands.mjs");
 const files = fs.readdirSync(new URL(`../${DIR}/`, import.meta.url)).filter((f) => f.endsWith(".mjs"));
 const domains = files.filter((f) => !SHARED.includes(f)).map((f) => f.replace(/\.mjs$/, ""));
@@ -56,6 +56,7 @@ test("общие файлы от областей не зависят, а рес
   assert.deepEqual(imports("resources.mjs"), [], "resources.mjs не импортирует соседей");
   assert.deepEqual(imports("schema.mjs"), [], "schema.mjs не импортирует соседей");
   assert.deepEqual(imports("errors.mjs"), [], "errors.mjs не импортирует соседей");
+  assert.deepEqual(imports("brief.mjs"), [], "brief.mjs не импортирует соседей");
   assert.deepEqual(
     imports("core.mjs").filter((x) => !["resources", "errors"].includes(x)),
     [],

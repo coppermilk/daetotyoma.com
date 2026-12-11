@@ -50,6 +50,21 @@ export {
   roleSkillsOf,
 } from "./commands/resources.mjs";
 
+export {
+  BRIEF_ROLES,
+  BRIEF_MAX,
+  BRIEF_HINT,
+  TOOL_LIST_BUDGET,
+  TOOL_DOC_TEMPLATE,
+  isBrief,
+  listedDescription,
+  listSize,
+  estimateTokens,
+  toolDoc,
+  toolDocUri,
+  briefPointer,
+} from "./commands/brief.mjs";
+
 COMMANDS.push(
   ...state,
   ...channel,

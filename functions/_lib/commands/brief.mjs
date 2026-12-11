@@ -1,0 +1,55 @@
+// Short mode of the MCP tool list (docs/ARCHITECTURE.md, phase 2; docs/MCP.md, «Короткие описания»).
+// A command carries two texts: `brief` — one or two sentences for the list, and `description` — the full prompt with the rules,
+// the response fields and the examples. In short mode tools/list shows `brief`; the full text is one call away (command
+// tool_help, resource docs://tools/<name>). Who gets the short list is decided here and nowhere else.
+
+/**
+ * Roles whose tool list is short: ids from the role card, "admin" is the owner, "*" is everyone. Changing the list is a PR.
+ * The rollout is an experiment with a metric (the board task names it): two workers first, then everyone, then the switch goes.
+ */
+export const BRIEF_ROLES = ["senior-dev", "astro-dev"];
+
+/** Whether this caller gets the short tool list. */
+export const isBrief = (who) => BRIEF_ROLES.includes("*") || (!!who?.id && BRIEF_ROLES.includes(who.id));
+
+/** What the caller reads as the tool description in tools/list. */
+export const listedDescription = (c, brief) => (brief ? c.brief : c.description);
+
+/** The longest a brief may be, in characters. */
+export const BRIEF_MAX = 200;
+
+/** Budget of the short list for the owner (every command), in tokens: docs/ARCHITECTURE.md, measurement A3. */
+export const TOOL_LIST_BUDGET = 14_000;
+
+/** Token estimate by characters, the one measurement A3 used: Cyrillic 2.6 characters per token, the rest 3.6. Not a model counter. */
+export function estimateTokens(s) {
+  const cyrillic = (String(s).match(/[Ѐ-ӿ]/g) || []).length;
+  return cyrillic / 2.6 + (String(s).length - cyrillic) / 3.6;
+}
+
+/** Size of a tool list as the model reads it: name, description and input schema of every command. */
+export function listSize(commands, brief) {
+  let chars = 0,
+    tokens = 0;
+  for (const c of commands) {
+    const s = c.name + listedDescription(c, brief) + JSON.stringify(c.input);
+    chars += s.length;
+    tokens += estimateTokens(s);
+  }
+  return { chars, tokens: Math.round(tokens) };
+}
+
+/** Address of the full description of one tool. */
+export const TOOL_DOC_TEMPLATE = "docs://tools/{name}";
+export const toolDocUri = (name) => `docs://tools/${name}`;
+
+/** Full description of a command as a document: what the short list leaves out. */
+export const toolDoc = (c) =>
+  `# ${c.name} — ${c.title}\n\n${c.description}\n\n## Схема входа\n\n\`\`\`json\n${JSON.stringify(c.input, null, 2)}\n\`\`\`\n`;
+
+/** Added to the server instructions for a caller in short mode. */
+export const BRIEF_HINT =
+  "Описания инструментов в списке — короткие. Полное описание с правилами, полями ответа и примерами — инструмент tool_help (name — имя инструмента) или ресурс docs://tools/<имя>: прочтите его перед первым вызовом незнакомого инструмента записи и после отказа.";
+
+/** Added to a failed call in short mode: where the rules of this tool are. */
+export const briefPointer = (name) => `Полное описание инструмента с правилами: tool_help, name=${name}.`;
