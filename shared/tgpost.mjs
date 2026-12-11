@@ -19,17 +19,17 @@ import { renderAuthorLine, splitAuthorText } from "./tgtext.mjs";
  *  сеть одна; watch_many и separator — начало строки и разделитель, когда сетей несколько. author — начало первой строки в постах,
  *  вышедших до 08.12.2026: по нему правка вышедшего поста (workers/go/src/tgedits.mjs) узнаёт прежний вид. */
 export const STYLE = {
-  "networks": ["tiktok", "youtube", "instagram", "pinterest"],
-  "names": {
-    "tiktok": "TikTok",
-    "youtube": "YouTube",
-    "instagram": "Instagram",
-    "pinterest": "Pinterest"
+  networks: ["tiktok", "youtube", "instagram", "pinterest"],
+  names: {
+    tiktok: "TikTok",
+    youtube: "YouTube",
+    instagram: "Instagram",
+    pinterest: "Pinterest",
   },
-  "watch_one": "Смотреть видео",
-  "watch_many": "Смотреть:",
-  "separator": " · ",
-  "author": "@da_eto_tyoma"
+  watch_one: "Смотреть видео",
+  watch_many: "Смотреть:",
+  separator: " · ",
+  author: "@da_eto_tyoma",
 };
 
 const escText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -63,7 +63,12 @@ export function composePost(post, picks, style = STYLE) {
 
 /** Текст без разметки — как его прочтёт человек в канале (для показа согласующему). */
 export function plainOf(markup) {
-  return String(markup ?? "").replace(/<\/?(?:tg-emoji|a)\b[^>]*>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return String(markup ?? "")
+    .replace(/<\/?(?:tg-emoji|a)\b[^>]*>/g, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 /** Короткая отметка текста (FNV-1a, 8 знаков): «да» даётся на ровно тот текст, который согласующий прочитал. */

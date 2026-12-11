@@ -61,7 +61,9 @@ export const HIDEABLE = Object.freeze(PAGES.filter((p) => !p.fixed).map((p) => p
 
 /** Путь страницы как в меню: "/events", "/events/index.html" → "/events/". */
 export function pagePath(pathname) {
-  const p = String(pathname || "/").replace(/\/index\.html?$/i, "/").replace(/\/+$/, "");
+  const p = String(pathname || "/")
+    .replace(/\/index\.html?$/i, "/")
+    .replace(/\/+$/, "");
   return `${p}/`.toLowerCase();
 }
 
@@ -83,7 +85,11 @@ export function stripSitemap(xml, hidden, origin) {
   return String(xml).replace(/<url>[\s\S]*?<\/url>/g, (block) => {
     const loc = block.match(/<loc>([^<]+)<\/loc>/)?.[1] || "";
     let path = "";
-    try { path = new URL(loc, origin).pathname; } catch { return block; }
+    try {
+      path = new URL(loc, origin).pathname;
+    } catch {
+      return block;
+    }
     return isHidden(path, hidden) ? "" : block;
   });
 }
@@ -91,5 +97,9 @@ export function stripSitemap(xml, hidden, origin) {
 /** Скрытые страницы из KV (кэш KV на краю — 60 с: переключатель доходит до всех за минуту). Нет KV или ошибка — ничего не скрыто. */
 export async function readHidden(env) {
   if (!env?.ADMIN_KV) return [];
-  try { return cleanHidden(await env.ADMIN_KV.get(HIDDEN_KEY, { type: "json", cacheTtl: 60 })); } catch { return []; }
+  try {
+    return cleanHidden(await env.ADMIN_KV.get(HIDDEN_KEY, { type: "json", cacheTtl: 60 }));
+  } catch {
+    return [];
+  }
 }

@@ -7,20 +7,28 @@ import { BASIS_LIMIT, BASIS_MIN, checkBasis } from "./tgtext.mjs";
 /** Вопрос: до скольки знаков (лимит Telegram — 300, у нас строже по решению дизайна). */
 export const QUESTION_LIMIT = 255;
 /** Варианты: сколько и какой длины (лимиты Telegram — 2–10 по 100 знаков). */
-export const OPTIONS_MIN = 2, OPTIONS_MAX = 10, OPTION_LIMIT = 100;
+export const OPTIONS_MIN = 2,
+  OPTIONS_MAX = 10,
+  OPTION_LIMIT = 100;
 /** Сколько опросов можно завести: за последние сутки и за последние семь дней (отклонённые не считаются). */
-export const POLLS_PER_DAY = 1, POLLS_PER_WEEK = 3;
+export const POLLS_PER_DAY = 1,
+  POLLS_PER_WEEK = 3;
 /** Тот же вопрос не повторяем столько дней. */
 export const DUPLICATE_DAYS = 30;
 export { BASIS_LIMIT, BASIS_MIN, checkBasis };
 
 const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣️]/u;
 const MARKUP = /\{e\d{1,3}\}|<\/?tg-emoji/i;
-const clean = (s) => String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim();
+const clean = (s) =>
+  String(s ?? "")
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 /** Вопрос без различий в регистре, ё/е и пробелах: так ищем повтор и повтор вариантов. */
 export const foldPoll = (s) => clean(s).toLowerCase().replace(/ё/g, "е");
 
-const emojiError = (what) => `${what}: эмодзи в опросе нельзя — вопрос и варианты идут простым текстом, премиум-эмодзи в нём не рисуются, а обычные вне набора в канале запрещены`;
+const emojiError = (what) =>
+  `${what}: эмодзи в опросе нельзя — вопрос и варианты идут простым текстом, премиум-эмодзи в нём не рисуются, а обычные вне набора в канале запрещены`;
 
 /**
  * Проверка входа команды poll → { errors, poll: { question, options } | null, basis }.
@@ -29,28 +37,37 @@ const emojiError = (what) => `${what}: эмодзи в опросе нельзя
  */
 export function checkPoll(input = {}) {
   const errors = [];
-  if (input.quiz === true || input.quiz === "true") errors.push("quiz: викторины в канале не ставим — только обычный опрос без правильного ответа");
-  if (input.multiple_choice === true || input.multiple_choice === "true") errors.push("multiple_choice: множественного выбора нет — один ответ на человека");
+  if (input.quiz === true || input.quiz === "true")
+    errors.push("quiz: викторины в канале не ставим — только обычный опрос без правильного ответа");
+  if (input.multiple_choice === true || input.multiple_choice === "true")
+    errors.push("multiple_choice: множественного выбора нет — один ответ на человека");
   const raw = String(input.question ?? "");
   if (/[\r\n]/.test(raw.trim())) errors.push("question: одна строка, без переносов");
   const question = clean(raw);
   if (!question) errors.push("question: вопрос опроса, не пустой");
-  else if (question.length > QUESTION_LIMIT) errors.push(`question: не длиннее ${QUESTION_LIMIT} знаков (сейчас ${question.length})`);
+  else if (question.length > QUESTION_LIMIT)
+    errors.push(`question: не длиннее ${QUESTION_LIMIT} знаков (сейчас ${question.length})`);
   else if (EMOJI.test(question) || MARKUP.test(question)) errors.push(emojiError("question"));
   const list = Array.isArray(input.options) ? input.options : null;
   const options = [];
   if (!list) errors.push(`options: список из ${OPTIONS_MIN}–${OPTIONS_MAX} вариантов ответа`);
   else {
-    if (list.length < OPTIONS_MIN || list.length > OPTIONS_MAX) errors.push(`options: от ${OPTIONS_MIN} до ${OPTIONS_MAX} вариантов, сейчас ${list.length}`);
+    if (list.length < OPTIONS_MIN || list.length > OPTIONS_MAX)
+      errors.push(`options: от ${OPTIONS_MIN} до ${OPTIONS_MAX} вариантов, сейчас ${list.length}`);
     const seen = new Map();
     list.forEach((o, i) => {
-      const text = clean(o), n = i + 1;
+      const text = clean(o),
+        n = i + 1;
       if (typeof o !== "string" || !text) return errors.push(`options[${n}]: вариант — непустая строка`);
       if (/[\r\n]/.test(o.trim())) return errors.push(`options[${n}]: одна строка, без переносов`);
-      if (text.length > OPTION_LIMIT) return errors.push(`options[${n}]: не длиннее ${OPTION_LIMIT} знаков (сейчас ${text.length})`);
+      if (text.length > OPTION_LIMIT)
+        return errors.push(`options[${n}]: не длиннее ${OPTION_LIMIT} знаков (сейчас ${text.length})`);
       if (EMOJI.test(text) || MARKUP.test(text)) return errors.push(emojiError(`options[${n}]`));
       const key = foldPoll(text);
-      if (seen.has(key)) return errors.push(`options[${n}]: повторяет вариант ${seen.get(key)} («${text}») — варианты без повторов, регистр не различаем`);
+      if (seen.has(key))
+        return errors.push(
+          `options[${n}]: повторяет вариант ${seen.get(key)} («${text}») — варианты без повторов, регистр не различаем`,
+        );
       seen.set(key, n);
       options.push(text);
     });
@@ -67,8 +84,12 @@ export const canonicalPoll = (poll) => JSON.stringify({ question: poll.question,
 export function parsePoll(text) {
   try {
     const p = JSON.parse(text);
-    return typeof p?.question === "string" && Array.isArray(p.options) ? { question: p.question, options: p.options.map(String) } : null;
-  } catch { return null; }
+    return typeof p?.question === "string" && Array.isArray(p.options)
+      ? { question: p.question, options: p.options.map(String) }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Опрос глазами согласующего: вопрос и пронумерованные варианты. */

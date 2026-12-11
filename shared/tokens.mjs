@@ -22,7 +22,8 @@ export const PRICES = [
 export function priceOf(model) {
   const id = String(model || "");
   let best = null;
-  for (const [prefix, price] of PRICES) if (id.startsWith(prefix) && (!best || prefix.length > best[0].length)) best = [prefix, price];
+  for (const [prefix, price] of PRICES)
+    if (id.startsWith(prefix) && (!best || prefix.length > best[0].length)) best = [prefix, price];
   return best ? best[1] : null;
 }
 
@@ -31,11 +32,16 @@ const FIELDS = ["input", "output", "cache_read", "cache_create"];
 
 /** models = { id: { turns, input, output, cache_read, cache_create } } → { usd, partial }: сумма по прайсу, partial — у какой-то модели цены нет. */
 export function costUsd(models) {
-  let usd = 0, partial = false;
+  let usd = 0,
+    partial = false;
   for (const [id, m] of Object.entries(models || {})) {
     const p = priceOf(id);
-    if (!p) { partial = true; continue; }
-    usd += (num(m.input) * p[0] + num(m.output) * p[1] + num(m.cache_read) * p[2] + num(m.cache_create) * p[3]) / 1_000_000;
+    if (!p) {
+      partial = true;
+      continue;
+    }
+    usd +=
+      (num(m.input) * p[0] + num(m.output) * p[1] + num(m.cache_read) * p[2] + num(m.cache_create) * p[3]) / 1_000_000;
   }
   return { usd: Math.round(usd * 10_000) / 10_000, partial };
 }
@@ -48,12 +54,19 @@ export function costUsd(models) {
  */
 export function summarizeTranscript(text) {
   const byId = new Map();
-  let sessionId = "", startedAt = "", endedAt = "", effort = "";
+  let sessionId = "",
+    startedAt = "",
+    endedAt = "",
+    effort = "";
   let anon = 0;
   for (const line of String(text || "").split("\n")) {
     if (!line.trim()) continue;
     let row;
-    try { row = JSON.parse(line); } catch { continue; }
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
     if (!row || typeof row !== "object") continue;
     if (!sessionId && typeof row.sessionId === "string") sessionId = row.sessionId;
     if (typeof row.timestamp === "string") {
@@ -76,14 +89,28 @@ export function summarizeTranscript(text) {
     t.output += num(u.output_tokens);
     t.cache_read += num(u.cache_read_input_tokens);
     t.cache_create += num(u.cache_creation_input_tokens);
-    ctxMax = Math.max(ctxMax, num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens));
+    ctxMax = Math.max(
+      ctxMax,
+      num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens),
+    );
   }
-  return { session_id: sessionId, started_at: startedAt, ended_at: endedAt, turns: byId.size, effort, ctx_max: ctxMax, models };
+  return {
+    session_id: sessionId,
+    started_at: startedAt,
+    ended_at: endedAt,
+    turns: byId.size,
+    effort,
+    ctx_max: ctxMax,
+    models,
+  };
 }
 
 /** Сумма счётчиков по моделям → { turns, input, output, cache_read, cache_create }. */
 export function totals(models) {
   const t = { turns: 0, input: 0, output: 0, cache_read: 0, cache_create: 0 };
-  for (const m of Object.values(models || {})) { t.turns += num(m.turns); for (const f of FIELDS) t[f] += num(m[f]); }
+  for (const m of Object.values(models || {})) {
+    t.turns += num(m.turns);
+    for (const f of FIELDS) t[f] += num(m[f]);
+  }
   return t;
 }
