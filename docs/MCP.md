@@ -237,7 +237,8 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 
 ## Инструменты, ресурсы и промпты
 
-Список живёт только в реестре `functions/_lib/commands.mjs` и нигде не переписывается руками: агент получает его через `tools/list`,
+Список живёт только в реестре `functions/_lib/commands.mjs` (команды — по областям в `functions/_lib/commands/`, ресурсы и промпты —
+`commands/resources.mjs`) и нигде не переписывается руками: агент получает его через `tools/list`,
 `resources/list` и `prompts/list`, человек — в разделе «Реестр команд» на `/developers/` (строится из реестра при сборке сайта) или
 в `GET /admin/api/` под паролем админки. Право `read` видит только команды чтения, `write` — ещё и запись; команды scope `admin` агентам не показываются.
 
@@ -365,7 +366,7 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 Расширение MCP `io.modelcontextprotocol/skills`. Скилл — сценарий работы, который
 клиент показывает модели названием и описанием, а текст подгружает, только когда он нужен. Claude Code скиллы понимает.
 
-- **Откуда тексты.** Список — `SKILLS` в реестре (`functions/_lib/commands.mjs`); новых текстов нет, файлы собирает
+- **Откуда тексты.** Список — `SKILLS` в реестре (`functions/_lib/commands/resources.mjs`); новых текстов нет, файлы собирает
   `functions/_lib/skills.mjs`:
   - `SKILL.md` — фронтматтер (`name` — имя скилла, `description` — описание промпта или ресурса) и текст промпта или документа сборки;
   - у скиллов из промптов — справочники `references/<ключ>.md`: документы из `RESOURCES` как есть, ссылки на них — относительные.
@@ -441,7 +442,7 @@ Code), curl — только если их нет в сессии («Рутин�
 ### Короткий старт: `start`
 
 `start` (№376) — тот же `catchup` с той же отметкой «прочитано до», но одним компактным ответом вместо `catchup` + `board` по
-каждому треду будильника. Считает его обёртка Pages в реестре (`startRun` в `functions/_lib/commands.mjs`), воркер go не меняется;
+каждому треду будильника. Считает его обёртка Pages в реестре (`startRun` в `functions/_lib/commands/core.mjs`), воркер go не меняется;
 `catchup` остаётся полным ответом (его же показывает карточка роли в «Штате»).
 
 - `memo` — текст памятки; `queue` — очередь одной строкой: «№376 doing до 12-03; №343 open до 12-16 с 12-09; …» (плюс «просрочена»,
@@ -521,7 +522,8 @@ Console и ссылки в био — Тёма (`docs/DEPLOY.md`, «Поиск»
 
 ## Как добавить инструмент
 
-1. Команда в `COMMANDS` (`functions/_lib/commands.mjs`): `name`, `title`, `description` (для модели: что отдаёт и когда брать),
+1. Команда в `COMMANDS` — объектом в файле своей области `functions/_lib/commands/<область>.mjs` (реестр `commands.mjs` собирает их
+   сам; новая область — новый файл и строка в реестре): `name`, `title`, `description` (для модели: что отдаёт и когда брать),
    `input` (JSON Schema), `scope`, `run(ctx, input)`, при желании `summary`.
 2. Нужна страница админки — маршрут в `functions/admin/[[path]].js` и отрисовщик в `functions/_lib/`; JSON по `/admin/api/<команда>`
    и инструмент MCP появляются сами.

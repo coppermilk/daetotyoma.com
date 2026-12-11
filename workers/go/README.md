@@ -410,7 +410,7 @@ created_at)` — свои треды роли для catchup; план запр�
   селекторе рутины (`parseModel`). Права (`mayTuneWake` в `shared/org.mjs`): owner — любой роли-агенту; ceo и lead — своим прямым
   подчинённым (`reports_to`), кроме controller; себе — нет; иначе `403`. Сменил модель не owner — задача Тёме на щелчок в рутине
   (`level: week`, `ref: model:<id>:<модель>` — одна на роль и модель). `model_ok: true` — только owner: `model_ok` = текущая `model`.
-  `applied: true` — роль-агент GitHub Actions (признак ставит Pages по `.github/agents.json`, `functions/_lib/commands.mjs`): раннер
+  `applied: true` — роль-агент GitHub Actions (признак ставит Pages по `.github/agents.json`, `functions/_lib/commands/staff.mjs`): раннер
   читает модель из карточки сам, поэтому `model_ok` = новая `model` сразу и задачи Тёме нет. `model` здесь может быть маршрутом шлюза
   «провайдер/модель» (допустима косая черта); пустая — `default`, работа по подписке Anthropic. Смена модели — с `reason` (до 500
   знаков): не owner без причины от 10 знаков — `400`, в базе ничего не меняется; причина пишется в `model_reason`, а на доску команды
