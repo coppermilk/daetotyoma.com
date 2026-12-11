@@ -3,6 +3,7 @@
  * Логотип «да это Тёма» — нарисованная картинка assets/logo.png (решение Тёмы). Высота привязана к переменной --u
  * (150px, на телефоне 96px), поэтому в шапке и футере логотип масштабируется одной строкой.
  */
+import { phrases } from '../i18n';
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
 interface Props { href?: string; size?: number; class?: string }
@@ -10,7 +11,7 @@ const { href = '/', size, class: className, ...rest } = Astro.props;
 const style = size ? `--u: ${size}px` : undefined;
 const logo = resolveAsset('assets/logo.png');
 ---
-<a href={href} class:list={['logo', className]} style={style} aria-label="да это Тёма — на главную" {...rest}>
+<a href={href} class:list={['logo', className]} style={style} aria-label={phrases('chrome').logo.home} {...rest}>
   <Image src={logo} alt="" widths={[240, 360, 480, 720]} sizes="(max-width: 600px) 160px, 240px" loading="eager" class="picture" />
 </a>
 

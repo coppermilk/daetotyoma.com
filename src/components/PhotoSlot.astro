@@ -37,6 +37,11 @@ const {
   fill,
   ...rest
 } = Astro.props;
+// Dynamic import on purpose: a static one lengthens this component's import list, and Astro orders the stylesheets in <head> by
+// import position — PhotoSlot.css and Zoom.css would change places with their neighbours on seven pages (phase 3, M2: the built
+// HTML stays the same). `fill` is a prop here, hence the other name.
+const { phrases, fill: fillPhrase } = await import('../i18n');
+const t = phrases('chrome').photo;
 const photoStyle = [ratio && `aspect-ratio: ${ratio}`, position && `object-position: ${position}`].filter(Boolean).join('; ') || undefined;
 const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
 // Запасная картинка (атрибут src) не шире 1200px: иначе Astro кладёт в dist webp в полный размер оригинала (до 1 МБ)
@@ -80,10 +85,10 @@ const fitSizes = k > 1 ? baseSizes.split(',').map((part) => part.replace(/(\d+(?
     {...rest}
   />
 ) : (
-  <div role="img" aria-label={`Место для фото: ${label}`} class:list={['slot', { dark }, className]} style={style} {...rest}>
+  <div role="img" aria-label={fillPhrase(t.slot, { label })} class:list={['slot', { dark }, className]} style={style} {...rest}>
     <Icon name="person" size={28} class="icon" />
     <span class="label">{label}</span>
-    {immich != null && <span class="badge">Immich · запрос №{immich}</span>}
+    {immich != null && <span class="badge">{fillPhrase(t.immich, { n: immich })}</span>}
   </div>
 )}
 
