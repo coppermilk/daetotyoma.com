@@ -109,6 +109,8 @@ export const SUBPAGE_NAMES = {
 };
 
 export const PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.id })));
+/** @typedef {{ id: string, href: string, name: string, section: string, was?: string[], sub?: boolean }} Page  Страница карты: sub — страница внутри пункта. */
+/** @type {Map<string, Page>} */
 const BY_ID = new Map(PAGES.map((p) => [p.id, p]));
 for (const [id, to] of Object.entries(SUBPAGES))
   BY_ID.set(id, {
@@ -136,7 +138,8 @@ const norm = (p) =>
     .split(/[?#]/)[0]
     .replace(/\/+$/, "") || "/") + "/";
 /** Страница по id или адресу: адрес — самый длинный подходящий префикс (детальные страницы — /admin/video/<id>/, ссылка, роль —
- *  принадлежат своему списку); что не узнали — первый экран. /developers/ — публичная копия «Документации». */
+ *  принадлежат своему списку); что не узнали — первый экран. /developers/ — публичная копия «Документации».
+ *  @returns {Page | null} */
 export function pageOf(current) {
   if (BY_ID.has(current)) return BY_ID.get(current);
   if (current === "search") return null; // страница вне разделов: в меню ничего не подсвечено
@@ -198,7 +201,8 @@ export const MOVED_PAGES = {
   "/system/tokens": "team.spend#tokens",
   "/system/docs": "team.docs",
 };
-/** Прежние адреса с хвостом: [образец пути после /admin, id страницы, как собрать хвост]. Скетч, документ, команда, история проекта. */
+/** Прежние адреса с хвостом: [образец пути после /admin, id страницы, как собрать хвост]. Скетч, документ, команда, история проекта.
+ *  @type {Array<[RegExp, string, (m: RegExpMatchArray) => string]>} */
 const MOVED_TAILS = [
   [/^\/video\/([A-Za-z0-9_-]{3,40})$/, "content.video", (m) => `${m[1]}/`],
   [/^\/system\/docs\/([a-z0-9-]{1,60})$/, "team.docs", (m) => `${m[1]}/`],

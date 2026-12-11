@@ -112,12 +112,12 @@
 | Задание | Что проверяет |
 | --- | --- |
 | `test` | `npm test` |
-| `types` | `npm run check` (`astro check`) и `npm run format:check` (код отформатирован Prettier) |
+| `types` | `npm run check` (`astro check`), `npm run typecheck` (`tsc` с `checkJs` по `shared/`, реестру команд и всему, что они импортируют; `tsconfig.check.json`) и `npm run format:check` (код отформатирован Prettier) |
 | `build` | `npm run build` с `BUILD_OFFLINE=1`: сборка без сети на снимке `data/truth.json`, затем `truth-check` и `charset-check`; после сборки `git diff --exit-code` — сборка не меняет отслеживаемые файлы |
 | `bundle` | оба воркера (`wrangler deploy --dry-run`) и функции Pages (`wrangler pages functions build`) собираются; версия wrangler закреплена в workflow, ничего не деплоится |
 
 Зелёные галочки сборок Cloudflare у PR — это не тесты: они говорят только, что предпросмотр собрался. Локально то же самое:
-`npm test && npm run check && npm run format:check && BUILD_OFFLINE=1 npm run build`.
+`npm test && npm run check && npm run typecheck && npm run format:check && BUILD_OFFLINE=1 npm run build`.
 
 **Формат кода** — Prettier одной настройкой (`.prettierrc.json`, версия закреплена в `package.json`): перед коммитом `npm run format`.
 Форматируется только код (`.js`, `.mjs`, `.ts`); `.astro`, стили, markdown и данные — нет (тексты страниц не должны меняться ни на

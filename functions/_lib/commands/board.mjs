@@ -152,6 +152,7 @@ export const commands = [
           return fail(t.status === 404 ? "Нет задачи с таким номером" : t.data?.error || workerProblem(t, GO_NAME));
         parent = t.data.note.id;
       }
+      /** @type {Record<string, any>} */
       const body = {
         board: "admin",
         text: input.text,

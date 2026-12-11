@@ -5,7 +5,8 @@
 /** Доллары за 1 млн токенов: вход, выход, чтение кэша, запись кэша. Прайс API на 2026-11-03 (skills/claude-api, «Current Models»).
  *  В прайсе названы только цены чтения кэша Fable 5.2 (0,2), Opus 5.5 (0,2) и Sonnet 5.5 (0,1). Остальное — допущения, каждое
  *  правится одной цифрой: запись кэша 1,25 × цена входа, чтение кэша 0,1 × цена входа (Sonnet 5 — вдвое дороже, чем у 5.5, как
- *  следует из «те же цены, кроме чтения кэша»). Модель, которой нет в списке, цены не имеет: в сумме она помечается partial. */
+ *  следует из «те же цены, кроме чтения кэша»). Модель, которой нет в списке, цены не имеет: в сумме она помечается partial.
+ *  @type {Array<[string, number[]]>} */
 export const PRICES = [
   ["claude-fable-5-2", [8, 40, 0.2, 10]],
   ["claude-opus-5-5", [4, 20, 0.2, 5]],
@@ -21,6 +22,7 @@ export const PRICES = [
 /** Цены модели по id: самое длинное совпадение начала, чтобы «claude-sonnet-5-5» не стала «claude-sonnet-5». */
 export function priceOf(model) {
   const id = String(model || "");
+  /** @type {[string, number[]] | null} */
   let best = null;
   for (const [prefix, price] of PRICES)
     if (id.startsWith(prefix) && (!best || prefix.length > best[0].length)) best = [prefix, price];

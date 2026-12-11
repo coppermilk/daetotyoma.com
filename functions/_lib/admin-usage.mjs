@@ -134,7 +134,8 @@ export const ELEMENTS_LIMIT = 200;
 export const KINDS = ["a", "b", "s"]; // ссылка, кнопка, раскрытие (<summary>)
 export const ZONES = ["top", "sub", "bar", "pop", "main"]; // шапка, страницы раздела, нижняя панель телефона, окно, сама страница
 export const OTHER_KEY = "x|main||прочее";
-/** Маршруты с номером, именем или id внутри: счётчику нужен маршрут, а не тысяча адресов. Первое совпадение выигрывает. */
+/** Маршруты с номером, именем или id внутри: счётчику нужен маршрут, а не тысяча адресов. Первое совпадение выигрывает.
+ *  @type {Array<[RegExp, string]>} */
 const SHAPES = [
   [/^\/admin\/team\/board\/task\/[^/]+/, "/admin/team/board/task/*"],
   [/^\/admin\/dashboard\/task\/[^/]+/, "/admin/dashboard/task/*"],

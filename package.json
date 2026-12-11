@@ -25,6 +25,7 @@
     "charset:live": "node scripts/charset-live.mjs",
     "preview": "astro preview",
     "check": "astro check",
+    "typecheck": "tsc -p tsconfig.check.json",
     "format": "prettier --write \"functions/**/*.{js,mjs}\" \"workers/*/src/**/*.mjs\" \"shared/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" \"public/admin/*.js\" \"public/t.js\" \"src/**/*.{ts,mjs}\" \"*.mjs\"",
     "format:check": "prettier --check \"functions/**/*.{js,mjs}\" \"workers/*/src/**/*.mjs\" \"shared/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" \"public/admin/*.js\" \"public/t.js\" \"src/**/*.{ts,mjs}\" \"*.mjs\"",
     "todo": "node scripts/todo.mjs",

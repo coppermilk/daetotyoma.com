@@ -202,7 +202,8 @@ export const ceoOf = (roles, id = null) =>
     .filter((r) => r.kind === "ceo" && alive(r) && r.id !== id)
     .sort((a, b) => Number(hired(b)) - Number(hired(a)))[0] || null;
 /** Начальник по правилу для роли me ({ id, kind, dept }; строка — kind): ceo — Тёма; руководитель — ceo; роль отдела — руководитель
- *  отдела, без него — ceo; без отдела — ceo. Нет ceo — Тёма. */
+ *  отдела, без него — ceo; без отдела — ceo. Нет ceo — Тёма.
+ *  @param {string | { id?: string, kind: string, dept?: string | null }} [me] */
 export function defaultBoss(roles, me = "worker") {
   if (typeof me === "string") me = { kind: me };
   const owner = (roles || []).find((r) => r.kind === "owner")?.id || null;

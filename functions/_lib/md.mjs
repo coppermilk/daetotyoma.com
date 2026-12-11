@@ -13,6 +13,8 @@ const FIELD = /(^|<br>)([А-ЯЁA-Z][А-ЯЁA-Z0-9 ,/-]{1,28}:)(?=\s|<br>|$)/g;
 /**
  * text — сырой текст заметки. leaf(escaped) — что сделать с листом обычного текста (автоссылки №N, #N, @роль и адреса: linkify доски);
  * ext(href) — атрибуты ссылки [текст](адрес) по её адресу. cls — класс абзаца («note-text» в треде).
+ * @param {string} text
+ * @param {{ leaf?: (escaped: string) => string, ext?: (href: string) => string, cls?: string }} [opts]
  */
 export function mdHtml(
   text,

@@ -3,7 +3,8 @@
 #
 # What it proves:
 #   test    — `npm test` (node:test)
-#   types   — `astro check` (the site and its libraries) and `npm run format:check` (Prettier)
+#   types   — `astro check` (the site and its libraries), `npm run typecheck` (tsc with checkJs over shared/, the command
+#             registry and everything they import; tsconfig.check.json) and `npm run format:check` (Prettier)
 #   build   — a deterministic site build with no network (BUILD_OFFLINE=1: numbers come from the committed snapshot
 #             data/truth.json), then truth-check and charset-check (postbuild); the build must leave the working tree clean
 #   bundle  — both workers and the Pages functions compile with the pinned wrangler (dry run, nothing is deployed)
@@ -46,6 +47,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Types of shared/ and the command registry (tsc, checkJs)
+        run: npm run typecheck
       - name: Formatting (Prettier)
         run: npm run format:check
 
