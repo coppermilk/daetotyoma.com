@@ -137,7 +137,11 @@ cookie открывает `/admin/api/` и экран входа MCP (`/oauth/au
 
 ## Реестр команд
 
-`functions/_lib/commands.mjs` — единственное место, где описано, что умеет система. Команда = `name`, `title`, `description` (для
+`functions/_lib/commands.mjs` — единственное место, где описано, что умеет система: файл собирает список `COMMANDS` из файлов по
+областям — `functions/_lib/commands/<область>.mjs` (`state`, `channel`, `analytics`, `actions`, `board`, `team`, `staff`, `access`,
+`pages`, `autopost`; порядок областей — порядок инструментов MCP и таблицы `/developers/`); общее для команд (контекст, ответы
+воркеров, помощники) — `commands/core.mjs`, ресурсы, промпты и скиллы MCP — `commands/resources.mjs`. Остальной код импортирует
+только `commands.mjs`; раскладку держит `tests/registry.test.mjs`. Команда = `name`, `title`, `description` (для
 человека и модели), `scope` (`read` | `write` | `admin`), `input` (JSON Schema), `run(ctx, input)` → `{ ok, data, error }`, при желании
 `summary`. `context(env, request)` даёт `callGo`/`callSocial` (запросы к воркерам под паролем), `assets(path)` (JSON сборки под
 `/admin/`), `fetchJson`. `run(name, ctx, input)` всегда возвращает `{ ok, data, error, summary }`.
