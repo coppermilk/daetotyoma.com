@@ -1,0 +1,54 @@
+{
+  "name": "Tyoma",
+  "where": "Wien · russischsprachige Comedy-Sketche",
+  "what": "Autor komödiantischer Sketche (russischsprachige Sketche über Harry Potter, Snape und den Alltag), Schauspieler und Cosplayer aus Wien: Kurzvideos auf TikTok, YouTube und Instagram und eine Hauptrolle in einem Kurzfilm.",
+  "formats": {
+    "recap": {
+      "title": "Film & Streaming — ein Recap zur Premiere",
+      "text": "Ich erzähle einen Film oder eine Serie in einer Minute in meinem eigenen Stil nach und spiele alle Rollen selbst. So entstanden „Der Teufel trägt Prada“ und „Die Tribute von Panem“{note}.",
+      "note": "({views} Aufrufe)"
+    },
+    "fandom": {
+      "title": "Fandom-Sketch mit Integration",
+      "text": "Das Produkt landet in Hogwarts oder neben Miranda Priestly — und wird Teil des Witzes statt einer Werbepause."
+    },
+    "series": {
+      "title": "Die Serie „Wenn ich …“",
+      "text": "Ein Serienformat: „Wenn ich in Hogwarts lernen würde“ — schon {count} Folgen. Eine Marke kann in mehreren Folgen hintereinander vorkommen."
+    },
+    "goods": {
+      "title": "Bücher, Cosplay, Brettspiele und Merch",
+      "text": "Zuschauer finden mich über die Suchbegriffe „Harry Potter“ und „Snape“, und ich bin selbst Cosplayer — eine natürliche Verbindung zu Buchhandlungen, Verlagen, Brettspielen und Fan-Merch."
+    }
+  },
+  "numbers": {
+    "views": "Aufrufe von {count} Videos der letzten 365 Tage",
+    "viewsNoCount": "Aufrufe von Videos der letzten 365 Tage",
+    "followers": "Follower in sozialen Netzwerken",
+    "perVideo": "Aufrufe pro Video im Durchschnitt",
+    "engagement": "Likes, Shares und Kommentare pro Aufruf",
+    "age": "der TikTok-Zuschauer sind 18–34",
+    "female": "der TikTok-Zuschauer sind Frauen"
+  },
+  "sources": {
+    "feeds": "{networks} · Stand {date}",
+    "studio": "TikTok Studio, Zuschauer der letzten 7 Tage · Stand {date}"
+  },
+  "date": "{day} {month} {year}",
+  "months": ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."],
+  "list": "{list} und {last}",
+  "sections": {
+    "formats": "Formate",
+    "case": "Fallbeispiel",
+    "terms": "Konditionen"
+  },
+  "write": "Schreiben Sie mir",
+  "aria": {
+    "site": "Site",
+    "networks": "Networks"
+  },
+  "foot": {
+    "privacy": "Privacy",
+    "impressum": "Impressum"
+  }
+}

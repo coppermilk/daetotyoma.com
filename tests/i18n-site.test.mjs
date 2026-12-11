@@ -1,6 +1,8 @@
-// Phrase catalogs of the site (src/i18n/<language>/<area>.json; docs/ARCHITECTURE.md, phase 3, step M2). The Russian file of
-// an area is the source: its keys are the contract. This test holds what the type checker cannot see — files of other
-// languages carry the same keys and placeholders, no phrase is empty, markup lives only under keys that end in `Html`.
+// Phrase catalogs of the site (src/i18n/<language>/<area>.json; docs/ARCHITECTURE.md, phase 3, steps M2 and M3). The Russian
+// file of an area is the source: its keys are the contract. An area without a Russian file belongs to pages that exist only
+// in other languages (the landing for foreign brands, the English media kit) — its source is the English file. This test
+// holds what the type checker cannot see — files of other languages carry the same keys and placeholders as the source,
+// no phrase is empty, markup lives only under keys that end in `Html`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,6 +20,9 @@ const areasOf = (lang) =>
         .sort()
     : [];
 const load = (lang, area) => JSON.parse(fs.readFileSync(path.join(DIR, lang, `${area}.json`), "utf8"));
+/** The language whose file is the source of an area: Russian, or English for an area that has no Russian file. */
+const SOURCES = [DEFAULT_LOCALE, "en"];
+const sourceOf = (area) => SOURCES.find((lang) => areasOf(lang).includes(area));
 // A phrase with a count is one object with a form per plural category of the language (shared/i18n.mjs, `counted`):
 // { "one": "{n} ролик", "few": "{n} ролика", "many": "{n} роликов", "other": "{n} ролика" }. Languages differ in their
 // categories (Russian has four, English and German two), so such an object is one leaf of the catalog, not four keys.
@@ -42,19 +47,32 @@ const placeholdersOf = (leaf) =>
     ? placeholders(leaf)
     : [...new Set(Object.values(leaf).flatMap((form) => placeholders(form)))].filter((name) => name !== "n").sort();
 
-test("каталоги фраз сайта: у каждой области есть русский файл, язык по умолчанию — русский", () => {
+test("каталоги фраз сайта: у каждой области есть источник — русский файл, а у страниц только на других языках — английский", () => {
   assert.equal(DEFAULT_LOCALE, "ru");
   const ru = areasOf("ru");
   assert.ok(ru.includes("chrome") && ru.includes("home"), "есть каталоги шапки с подвалом и главной");
+  const areas = new Set();
   for (const lang of fs.readdirSync(DIR).filter((d) => fs.statSync(path.join(DIR, d)).isDirectory())) {
     assert.ok(LOCALES.includes(lang), `папка src/i18n/${lang}: язык есть в shared/i18n.mjs`);
-    for (const area of areasOf(lang))
-      assert.ok(ru.includes(area), `${lang}/${area}.json: у области есть русский источник`);
+    for (const area of areasOf(lang)) {
+      assert.ok(sourceOf(area), `${lang}/${area}.json: у области есть источник (русский или английский файл)`);
+      areas.add(area);
+    }
   }
-  // every area is typed: src/i18n/index.ts lists it in Areas, so a mistyped key fails `astro check`
+  // areas of the pages that exist only abroad: listed here, so a Russian area cannot lose its Russian file unnoticed
+  assert.deepEqual(
+    [...areas].filter((area) => sourceOf(area) !== DEFAULT_LOCALE).sort(),
+    ["foreign", "kit", "kitPage"],
+    "области без русского файла — только страницы для зарубежных брендов",
+  );
+  // every area is typed from its source: src/i18n/index.ts lists it in Areas, so a mistyped key fails `astro check`
   const index = fs.readFileSync(path.join(DIR, "index.ts"), "utf8");
-  for (const area of ru)
-    assert.match(index, new RegExp(`import type \\w+ from "\\./ru/${area}\\.json";`), `область ${area} есть в Areas`);
+  for (const area of areas)
+    assert.match(
+      index,
+      new RegExp(`import type \\w+ from "\\./${sourceOf(area)}/${area}\\.json";`),
+      `область ${area} есть в Areas`,
+    );
 });
 
 test("каталоги фраз сайта: фразы не пустые, разметка — только под ключами с окончанием Html", () => {
@@ -78,18 +96,28 @@ test("каталоги фраз сайта: фразы не пустые, раз
       }
 });
 
-test("каталоги фраз сайта: перевод области — те же ключи и те же подстановки, что в русском файле", () => {
-  for (const lang of LOCALES.filter((l) => l !== "ru"))
+test("каталоги фраз сайта: перевод области — те же ключи и те же подстановки, что в файле-источнике", () => {
+  let checked = 0;
+  for (const lang of LOCALES)
     for (const area of areasOf(lang)) {
-      const ru = new Map(leaves(load("ru", area)));
+      const from = sourceOf(area);
+      if (lang === from) continue;
+      const source = new Map(leaves(load(from, area)));
       const tr = new Map(leaves(load(lang, area)));
-      assert.deepEqual([...tr.keys()].sort(), [...ru.keys()].sort(), `${lang}/${area}.json: ключи как в русском файле`);
+      assert.deepEqual(
+        [...tr.keys()].sort(),
+        [...source.keys()].sort(),
+        `${lang}/${area}.json: ключи как в ${from}/${area}.json`,
+      );
       for (const [key, leaf] of tr) {
         const at = `${lang}/${area}.json → ${key}`;
-        assert.equal(typeof leaf, typeof ru.get(key), `${at}: фраза с числом остаётся фразой с числом`);
-        assert.deepEqual(placeholdersOf(leaf), placeholdersOf(ru.get(key)), `${at}: подстановки`);
+        assert.equal(typeof leaf, typeof source.get(key), `${at}: фраза с числом остаётся фразой с числом`);
+        assert.deepEqual(placeholdersOf(leaf), placeholdersOf(source.get(key)), `${at}: подстановки`);
       }
+      checked++;
     }
+  // brief and offer in English and German against Russian, the landing and the kit in German against English
+  assert.ok(checked >= 6, `сверено переводов: ${checked}`);
 });
 
 test("fill: подставляет значения, незаполненная подстановка — ошибка, а не дыра на странице", () => {
@@ -165,8 +193,6 @@ const LEFT = {
   "src/lib/subtitles-merge.ts": 1,
   "src/lib/top.ts": 8,
   "src/pages/developers.astro": 18,
-  // the pages in English and German with their own dictionary (step M3): the name of the link to the Russian version
-  "src/components/ForeignPage.astro": 2,
 };
 const blank = (m) => m.replace(/[^\n]/g, "");
 /** Source without styles and comments; line numbers stay in place. */

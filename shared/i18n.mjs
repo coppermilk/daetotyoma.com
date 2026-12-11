@@ -7,8 +7,8 @@
 export const INTL_LOCALES = Object.freeze({ ru: "ru-RU", en: "en-US", de: "de-AT" });
 /** @typedef {keyof typeof INTL_LOCALES} Locale */
 export const LOCALES = Object.freeze(/** @type {Locale[]} */ (Object.keys(INTL_LOCALES)));
-/** @type {Locale} */
-export const DEFAULT_LOCALE = "ru";
+/** The language of the pages without a prefix; typed as itself, so "every language but the default" can be told in types. */
+export const DEFAULT_LOCALE = /** @type {const} */ ("ru");
 /** The time zone is a setting of its own, not a part of the language. */
 export const TIME_ZONE = "Europe/Vienna";
 
@@ -21,6 +21,8 @@ export const localeOf = (locale) =>
   typeof locale === "string" && Object.hasOwn(INTL_LOCALES, locale) ? /** @type {Locale} */ (locale) : DEFAULT_LOCALE;
 /** @param {unknown} [locale] */
 export const intlLocale = (locale) => INTL_LOCALES[localeOf(locale)];
+/** The language of a page for Open Graph: "ru_RU", "en_US", "de_AT". @param {unknown} [locale] */
+export const ogLocale = (locale) => intlLocale(locale).replace("-", "_");
 
 const cache = new Map();
 /** @template T @param {string} key @param {() => T} make @returns {T} */

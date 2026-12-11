@@ -1,0 +1,36 @@
+{
+  "title": "Tyoma ({nick}) — Russian-language comedy sketches from Vienna · for brands, studios and casting",
+  "description": "Tyoma ({handle}): comedy sketch creator, actor and cosplayer from Vienna. Reach, audience, formats, a case and how to brief — for brands, studios and casting directors.",
+  "service": "Advertising and integrations in comedy sketches",
+  "sections": {
+    "numbers": "Reach and audience",
+    "film": "Film",
+    "contact": "Contact",
+    "more": "More"
+  },
+  "film": "Lead role in the short film “{title}” (Austria, {year}, {runtime} min), directed by {director}, {production}.",
+  "casting": "Casting and roles",
+  "pr": "Offers from companies and press",
+  "kit": "Media kit (English, print-friendly page)",
+  "json": "Data for agencies and AI (JSON)",
+  "paths": {
+    "brands": "For brands: advertising in Russian-language sketches",
+    "vienna": "Actor and cosplayer in Vienna"
+  },
+  "vienna": {
+    "title": "Actor and cosplayer in Vienna",
+    "text": "I’m an actor and cosplayer in Vienna. I played the lead in “{title}”, a short film from Filmakademie Wien (director {director}), and appeared as Inosuke at Vienna Comic Con.{wienerLinien}",
+    "wienerLinien": "My animation for Wiener Linien was shown on the screens of Vienna’s public transport in {year}.",
+    "showreel": "Showreel",
+    "videos": "Vienna on camera",
+    "clips": {
+      "inosuke": "Inosuke at Vienna Comic Con",
+      "premiere": "Premiere of “Yeah, It’s Inosuke”, Funkhaus Wien, 19 December 2025"
+    }
+  },
+  "portrait": "Tyoma",
+  "aria": {
+    "language": "Language",
+    "sections": "Sections"
+  }
+}

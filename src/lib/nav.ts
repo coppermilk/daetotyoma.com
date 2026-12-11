@@ -1,7 +1,7 @@
 /** Адрес страницы «Ссылки»: отдельный поддомен для профиля TikTok (решение Тёмы: одна версия страницы, на сайте только переход туда). */
 import { LINKS_URL, DONATE_URL } from "../../shared/site.mjs";
-import { HIDEABLE, MENU, TABS, LANGS, DONATE_PATH } from "../../shared/pages.mjs";
-export { LINKS_URL, DONATE_URL, DONATE_PATH, LANGS };
+import { HIDEABLE, MENU, TABS, DONATE_PATH } from "../../shared/pages.mjs";
+export { LINKS_URL, DONATE_URL, DONATE_PATH };
 
 /** Меню сайта — пять пунктов (список и разделы — shared/pages.mjs, его же видит переключатель страниц в админке). Адреса с завершающим
  *  слэшем — так работает любой статический хостинг без редиректов. «Ссылки» и «Поддержать» живут в подвале. */

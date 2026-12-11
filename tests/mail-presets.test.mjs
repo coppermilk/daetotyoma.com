@@ -51,8 +51,17 @@ test("«In English» на «Коллаборациях» ведёт на анг�
   );
   assert.match(block, /href=\{emailEn\}/);
   const data = readFileSync(new URL("../src/lib/data.ts", import.meta.url), "utf8");
-  assert.match(data, /emailEn = email\.filled \? mailto\(links\.email, "collab", "en"\)/);
-  assert.match(data, /emailDe = email\.filled \? mailto\(links\.email, "collab", "de"\)/);
+  assert.match(
+    data,
+    /emailIn = \(lang: Locale\) => \(email\.filled \? mailto\(links\.email, "collab", lang\) : email\.href\)/,
+  );
+  assert.match(data, /emailEn = emailIn\("en"\)/);
+});
+
+test("/en/ и /de/: письмо — на языке страницы", () => {
+  const page = readFileSync(new URL("../src/components/ForeignPage.astro", import.meta.url), "utf8");
+  assert.match(page, /const mail = emailIn\(locale\);/);
+  assert.equal(page.match(/href=\{mail\}/g)?.length, 2, "кнопка «написать» и адрес в контактах");
 });
 
 test("mail.collab.de: немецкая тема и бриф без кириллицы, с вопросом «откуда узнали»", () => {

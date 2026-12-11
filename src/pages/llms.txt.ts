@@ -17,6 +17,7 @@ import { computeTruth, listNetworks } from "../lib/truth";
 import { formatDate, fmtStat, fmtPercent } from "../lib/format";
 import { counted } from "../../shared/i18n.mjs";
 import { LANDINGS, BRIEF_API } from "../lib/mediakit";
+import { startPage } from "../lib/routes";
 import { offerLines } from "../lib/offer";
 import { SITE_URL, LINKS_URL } from "../../shared/site.mjs";
 import { phrases, fill } from "../i18n";
@@ -119,7 +120,7 @@ export const GET: APIRoute = async ({ site }) => {
     ),
     item(fill(s.brief, { form: at("/contact/#brief"), api: BRIEF_API })),
     ...(offer.length ? [item(fill(s.offer, { terms: offer.join("; ") }))] : []),
-    item(fill(s.languages, { ru: at("/"), en: at("/en/"), de: at("/de/") })),
+    item(fill(s.languages, { ru: at(startPage("ru")), en: at(startPage("en")), de: at(startPage("de")) })),
     item(fill(s.profiles, { profiles: nets.map(([n, u]) => `${n} — ${u}`).join("; ") })),
     "",
     `## ${t.pages.title}`,
@@ -135,7 +136,7 @@ export const GET: APIRoute = async ({ site }) => {
     page(t.pages.premieres, "/premieres/"),
     page(t.pages.events, "/events/"),
     page(t.pages.contact, "/contact/"),
-    item(fill(t.pages.languages, { en: at("/en/"), de: at("/de/") })),
+    item(fill(t.pages.languages, { en: at(startPage("en")), de: at(startPage("de")) })),
     item(fill(t.pages.links, { url: LINKS_URL })),
     item(fill(t.pages.legal, { privacy: at("/privacy/"), terms: at("/terms/") })),
     "",

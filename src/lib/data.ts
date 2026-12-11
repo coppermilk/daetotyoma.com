@@ -96,10 +96,10 @@ export const mailto = (addr: string, kind: MailKind = "collab", lang: Locale = D
 export const email = isPlaceholder(links.email)
   ? { filled: false, display: EMAIL_PLACEHOLDER, href: "mailto:" }
   : { filled: true, display: links.email, href: mailto(links.email, "collab") };
-/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab.en). */
-export const emailEn = email.filled ? mailto(links.email, "collab", "en") : email.href;
-/** То же по-немецки — для /de/ (data/links.json → mail.collab.de). */
-export const emailDe = email.filled ? mailto(links.email, "collab", "de") : email.href;
+/** Тот же адрес с темой и брифом на языке страницы — для /en/, /de/ (data/links.json → mail.collab.<язык>). */
+export const emailIn = (lang: Locale) => (email.filled ? mailto(links.email, "collab", lang) : email.href);
+/** Английское письмо — для блока «In English» на «Коллаборациях» и для /media-kit/. */
+export const emailEn = emailIn("en");
 
 export const videoById = (id: string): Video => {
   const v = videos.find((x) => x.tiktok_id === id);

@@ -1,6 +1,8 @@
 ---
 import Logo from './Logo.astro';
-import { menu, inSection, hideable, LANGS } from '../lib/nav';
+import { menu, inSection, hideable } from '../lib/nav';
+import { switcher } from '../lib/routes';
+import { localeOf } from '../../shared/i18n.mjs';
 import { phrases } from '../i18n';
 /**
  * Шапка: маленький логотип слева, справа пять пунктов меню и переключатель RU · EN · DE (аудит 09.12.2026: было десять пунктов в два ряда).
@@ -24,8 +26,8 @@ const t = phrases('chrome').header;
       ))}
     </nav>
     <div class="lang" role="group" aria-label={t.language}>
-      {LANGS.map((l) => (
-        <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.code === 'ru' ? 'true' : undefined}>{l.label}</a>
+      {switcher(path, localeOf(Astro.currentLocale)).map((l) => (
+        <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.current ? 'true' : undefined}>{l.label}</a>
       ))}
     </div>
   </div>
