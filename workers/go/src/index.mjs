@@ -58,7 +58,7 @@ import { checkTelegramReactions } from "./tgreact.mjs";
 import { checkConnections } from "./connections.mjs";
 import { BUILD } from "./build-info.mjs";
 import { LOCK_SECONDS, gate } from "./gate.mjs";
-import { passwordMatches, keyMatches } from "../../../shared/auth.mjs";
+import { passwordMatches, keyMatches, passwordLoginLine } from "../../../shared/auth.mjs";
 import { migrate } from "./schema.mjs";
 import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
@@ -1339,8 +1339,14 @@ const passwordOpen = (env) => env.API_PASSWORD !== "off" && !!env.DASHBOARD_PASS
  * the password. Calls through the Internal entrypoint never get here. null — let through, otherwise the refusal.
  */
 async function outsideGate(env, request, url) {
-  const g = await gate(env, request, (e, r) => (passwordOpen(e) && authorized(e, r)) || buildKeyOk(e, r, url));
+  let byPassword = false;
+  const g = await gate(env, request, (e, r) => {
+    if (buildKeyOk(e, r, url)) return true;
+    byPassword = passwordOpen(e) && authorized(e, r);
+    return byPassword;
+  });
   if (g.locked) return tooMany();
+  if (g.ok && byPassword) console.log(passwordLoginLine(request)); // the evidence for API_PASSWORD=off (shared/auth.mjs)
   return g.ok ? null : json({ error: "unauthorized" }, 401);
 }
 

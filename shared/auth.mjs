@@ -45,6 +45,15 @@ export function passwordMatches(request, password) {
   return given !== null && safeEqual(given, password);
 }
 
+/**
+ * Log line a worker writes each time the password opens a closed address from outside (never for the build key or for
+ * calls through the Internal entrypoint). It is the evidence for the switch API_PASSWORD=off: no such lines in the
+ * worker's logs over the observation period — nothing outside depends on the password any more
+ * (docs/DEPLOY.md, «Границы доверия»). The line carries the method and the path only: no query, no address of the caller.
+ */
+export const PASSWORD_LOGIN = "auth: password";
+export const passwordLoginLine = (request) => `${PASSWORD_LOGIN} ${request.method} ${new URL(request.url).pathname}`;
+
 /** Token from "Authorization: Bearer …", or "" when there is none. */
 export function bearerToken(request) {
   const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);

@@ -54,3 +54,12 @@ entrypoint = "Internal"
 [[r2_buckets]]
 binding = "AUTOPOST"
 bucket_name = "daetotyoma-autopost"
+
+# Логи запросов (Cloudflare → воркер → Observability), как у воркера go: по ним видно, входит ли кто-то снаружи по паролю
+# (строка «auth: password», docs/DEPLOY.md, «Границы доверия») — без этого выключатель API_PASSWORD=off включать не на чем;
+# а при сбое остаётся текст ошибки, а не только её код. Блок здесь, чтобы деплой из git его не сбрасывал (tests/trust.test.mjs).
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
