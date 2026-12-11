@@ -516,7 +516,7 @@ created_at)` — свои треды роли для catchup; план запр�
   например `owner`), `n`, `errors` (вызовы с `isError`), `last_at`; ключ — `day, tool, actor`. Ни IP, ни токенов. Строк в день не
   больше, чем инструментов × ролей, поэтому хранится без срока, как суммы посещаемости по дням.
 - `POST /api/mcp-calls { tool, actor, ok }` → `201`; `tool` и `actor` — строчные латинские буквы, цифры, `_` и `-` (до 40), иначе `400`.
-- `GET /api/mcp-calls?days=7` → `{ days, since, total, tools: [{ tool, n, errors, last_at, actors: [{ actor, n, last_at }] }] }`,
+- `GET /api/mcp-calls?days=7` → `{ days, since, total, tools: [{ tool, n, errors, last_at, actors: [{ actor, n, errors, last_at }] }] }`,
   частые сверху; `days` — от 1 до 3660, по умолчанию 7. Инструментов без вызовов в ответе нет — их дополняет нулями реестр сайта.
 
 ## Токены сессий по ролям
