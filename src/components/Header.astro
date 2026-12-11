@@ -1,6 +1,7 @@
 ---
 import Logo from './Logo.astro';
 import { menu, inSection, hideable, LANGS } from '../lib/nav';
+import { phrases } from '../i18n';
 /**
  * Шапка: маленький логотип слева, справа пять пунктов меню и переключатель RU · EN · DE (аудит 09.12.2026: было десять пунктов в два ряда).
  * Пункт подсвечен на любой странице своего раздела; страницы внутри раздела («Актёр» → Премьеры, Ивенты) — вкладками над заголовком
@@ -9,19 +10,20 @@ import { menu, inSection, hideable, LANGS } from '../lib/nav';
  * кнопка не видна, а пункты видны как раньше — меню доступно всегда, и при загрузке ничего не прыгает.
  */
 const path = Astro.url.pathname;
+const t = phrases('chrome').header;
 ---
 <header id="top" class="header">
   <Logo size={64} class="header-logo" />
-  <button type="button" class="burger" aria-expanded="false" aria-controls="site-nav" aria-label="Меню">
+  <button type="button" class="burger" aria-expanded="false" aria-controls="site-nav" aria-label={t.menu}>
     <span class="bar" aria-hidden="true"></span>
   </button>
   <div id="site-nav" class="nav">
-    <nav aria-label="Разделы сайта" class="row">
+    <nav aria-label={t.sections} class="row">
       {menu.map((item) => (
         <a href={item.href} class="navlink" data-page={hideable(item.href) ? item.href : undefined} aria-current={inSection(path, item) ? 'page' : undefined}>{item.label}</a>
       ))}
     </nav>
-    <div class="lang" role="group" aria-label="Язык страницы: русский, English, Deutsch">
+    <div class="lang" role="group" aria-label={t.language}>
       {LANGS.map((l) => (
         <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.code === 'ru' ? 'true' : undefined}>{l.label}</a>
       ))}

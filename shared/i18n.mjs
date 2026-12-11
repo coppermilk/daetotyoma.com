@@ -142,3 +142,18 @@ export function plural(n, forms, locale) {
   const x = Math.abs(Math.round(+(/** @type {number} */ (n))));
   return `${x} ${pluralForm(x, forms, locale)}`;
 }
+
+/**
+ * Put values into a phrase of a catalog: fill("Telegram-канал «{name}»", { name }). A placeholder without a value is an error,
+ * not an empty spot on a page.
+ * @param {string} phrase
+ * @param {Record<string, string | number>} values
+ */
+export function fill(phrase, values) {
+  return phrase.replace(/\{(\w+)\}/g, (_, /** @type {string} */ key) => {
+    if (!Object.hasOwn(values, key)) throw new Error(`i18n: no value for {${key}} in "${phrase}"`);
+    return String(values[key]);
+  });
+}
+/** Placeholders of a phrase, sorted: "{views} … {networks}" → ["networks", "views"]. @param {string} phrase */
+export const placeholders = (phrase) => [...new Set([...phrase.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
