@@ -1,5 +1,5 @@
-import type { Platform, Short } from './shorts';
-import type { Pin, PinBoard } from './feeds';
+import type { Platform, Short } from "./shorts";
+import type { Pin, PinBoard } from "./feeds";
 
 /**
  * Чистая часть топа коротких видео «Контента» (без чтения фидов и JSON — её проверяет tests/shorts-top.test.mjs):
@@ -9,14 +9,14 @@ import type { Pin, PinBoard } from './feeds';
 
 /** Ключ названия: без тегов, упоминаний, эмодзи и знаков, в нижнем регистре, ё = е. */
 export function titleKey(title: string): string {
-  return (title || '')
+  return (title || "")
     .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/#[\p{L}\p{N}_]+/gu, ' ')
-    .replace(/@[\w.]+/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/ё/g, "е")
+    .replace(/#[\p{L}\p{N}_]+/gu, " ")
+    .replace(/@[\w.]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
-    .replace(/\s+/g, ' ');
+    .replace(/\s+/g, " ");
 }
 
 const DAY = 86_400_000;
@@ -25,7 +25,10 @@ const DAY = 86_400_000;
  * Пины по ключу названия: пин — копия скетча, если ключ названия совпадает, а дата в пределах dedupe_days от публикации
  * скетча (ближайший по дате). Ключи короче 4 знаков не клеятся.
  */
-export function pinMatcher(boards: PinBoard[], dedupeDays: number): (key: string, published: string | null) => Pin | null {
+export function pinMatcher(
+  boards: PinBoard[],
+  dedupeDays: number,
+): (key: string, published: string | null) => Pin | null {
   const byKey = new Map<string, Pin[]>();
   for (const b of boards) {
     for (const pin of b.pins) {
@@ -41,13 +44,22 @@ export function pinMatcher(boards: PinBoard[], dedupeDays: number): (key: string
     const t = Date.parse(published);
     const near = list
       .filter((p) => !p.created_at || Math.abs(Date.parse(p.created_at) - t) <= dedupeDays * DAY)
-      .sort((a, b) => Math.abs(Date.parse(a.created_at ?? published) - t) - Math.abs(Date.parse(b.created_at ?? published) - t));
+      .sort(
+        (a, b) =>
+          Math.abs(Date.parse(a.created_at ?? published) - t) - Math.abs(Date.parse(b.created_at ?? published) - t),
+      );
     return near[0] ?? null;
   };
 }
 
 /** Скетч, к которому подклеен пин, и почему (поле sketch у пина в /admin/data.json и by.pinterest.match в /admin/videos.json). */
-export interface PinSketch { key: string; title: string; published: string | null; delta_days: number | null; reason: string }
+export interface PinSketch {
+  key: string;
+  title: string;
+  published: string | null;
+  delta_days: number | null;
+  reason: string;
+}
 
 /**
  * Пин → скетч по тому же правилу, что pinMatcher (название + время): для каждого скетча берётся ближайший по дате пин с тем же
@@ -68,23 +80,44 @@ export function pinSketches(
     keys.set(s.key, [...(keys.get(s.key) ?? []), s]);
     const pin = match(s.key, s.published);
     if (!pin) continue;
-    const delta = pin.created_at && s.published ? Math.round((Date.parse(pin.created_at) - Date.parse(s.published)) / DAY) : null;
+    const delta =
+      pin.created_at && s.published ? Math.round((Date.parse(pin.created_at) - Date.parse(s.published)) / DAY) : null;
     const prev = best.get(pin.id);
     if (prev && Math.abs(prev.delta_days ?? 0) <= Math.abs(delta ?? 0)) continue;
-    const when = delta == null ? 'дата неизвестна' : `пин ${delta >= 0 ? 'через' : 'за'} ${Math.abs(delta)} дн. от публикации скетча`;
-    best.set(pin.id, { key: s.key, title: s.title, published: s.published, delta_days: delta, reason: `название «${s.key}» + время: ${when} (окно ±${dedupeDays} дн.)` });
+    const when =
+      delta == null
+        ? "дата неизвестна"
+        : `пин ${delta >= 0 ? "через" : "за"} ${Math.abs(delta)} дн. от публикации скетча`;
+    best.set(pin.id, {
+      key: s.key,
+      title: s.title,
+      published: s.published,
+      delta_days: delta,
+      reason: `название «${s.key}» + время: ${when} (окно ±${dedupeDays} дн.)`,
+    });
   }
   const out = new Map<string, { sketch: PinSketch | null; reason: string }>();
   for (const pin of boards.flatMap((b) => b.pins)) {
     const sk = best.get(pin.id);
-    if (sk) { out.set(pin.id, { sketch: sk, reason: sk.reason }); continue; }
+    if (sk) {
+      out.set(pin.id, { sketch: sk, reason: sk.reason });
+      continue;
+    }
     const key = titleKey(pin.title || pin.description);
     const same = keys.get(key);
-    const reason = key.length < 4 ? 'название пина короче 4 знаков — не клеится'
-      : !same ? `нет скетча с названием «${key}»`
-      : same.some((x) => !pin.created_at || !x.published || Math.abs(Date.parse(pin.created_at) - Date.parse(x.published)) <= dedupeDays * DAY)
-        ? `название «${key}» и время совпали, но к скетчу ближе по времени другой пин`
-      : `название «${key}» совпало, но время нет: пин ${pin.created_at?.slice(0, 10) ?? 'без даты'}, скетч ${same.map((x) => x.published?.slice(0, 10) ?? 'без даты').join(', ')} (окно ±${dedupeDays} дн.)`;
+    const reason =
+      key.length < 4
+        ? "название пина короче 4 знаков — не клеится"
+        : !same
+          ? `нет скетча с названием «${key}»`
+          : same.some(
+                (x) =>
+                  !pin.created_at ||
+                  !x.published ||
+                  Math.abs(Date.parse(pin.created_at) - Date.parse(x.published)) <= dedupeDays * DAY,
+              )
+            ? `название «${key}» и время совпали, но к скетчу ближе по времени другой пин`
+            : `название «${key}» совпало, но время нет: пин ${pin.created_at?.slice(0, 10) ?? "без даты"}, скетч ${same.map((x) => x.published?.slice(0, 10) ?? "без даты").join(", ")} (окно ±${dedupeDays} дн.)`;
     out.set(pin.id, { sketch: null, reason });
   }
   return out;
@@ -92,7 +125,10 @@ export function pinSketches(
 
 /** Самая ранняя публикация среди копий скетча — от неё подклеивается пин (как у «Постов»). */
 export const firstPublished = (s: Short): string | null =>
-  [s, ...s.copies].map((c) => c.published).filter((d): d is string => !!d).sort()[0] ?? null;
+  [s, ...s.copies]
+    .map((c) => c.published)
+    .filter((d): d is string => !!d)
+    .sort()[0] ?? null;
 
 /**
  * Пин в формате записи топа: без просмотров (их у пинов нет). Пин-видео (video) «Контент» показывает официальным виджетом
@@ -100,8 +136,8 @@ export const firstPublished = (s: Short): string | null =>
  */
 export function pinShort(pin: Pin): Short {
   return {
-    platform: 'pinterest',
-    kind: 'short',
+    platform: "pinterest",
+    kind: "short",
     id: pin.id,
     title: pin.title || pin.description,
     caption: pin.description || pin.title,
@@ -115,7 +151,7 @@ export function pinShort(pin: Pin): Short {
     published: pin.created_at,
     duration: null,
     url: pin.url || `https://www.pinterest.com/pin/${pin.id}/`,
-    embed: '',
+    embed: "",
     video: !!pin.is_video,
     cover: pin.image?.src ?? null,
     score: 0,
@@ -135,9 +171,14 @@ export function choosePin(boards: PinBoard[]): Pin | null {
   const all = boards.flatMap((b) => b.pins);
   const videos = all.filter((p) => p.is_video);
   // Пин с обложкой на сайте (fetch-feeds скачал картинку) — раньше пина без неё: карточке без обложки нечего показать
-  const best = (list: Pin[]) => [...list].sort((a, b) => Number(!!b.image?.src) - Number(!!a.image?.src)
-    || (pinScore(b) ?? -1) - (pinScore(a) ?? -1)
-    || (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id.localeCompare(a.id))[0] ?? null;
+  const best = (list: Pin[]) =>
+    [...list].sort(
+      (a, b) =>
+        Number(!!b.image?.src) - Number(!!a.image?.src) ||
+        (pinScore(b) ?? -1) - (pinScore(a) ?? -1) ||
+        (b.created_at ?? "").localeCompare(a.created_at ?? "") ||
+        b.id.localeCompare(a.id),
+    )[0] ?? null;
   return best(videos.length ? videos : all);
 }
 
@@ -150,8 +191,8 @@ export interface TopConfig {
   dedupe_days?: number;
 }
 export interface TopItem {
-  item: Short;          // что показываем (плеер)
-  pin: string | null;   // id пина Pinterest, если Pinterest представлен ссылкой у этого скетча
+  item: Short; // что показываем (плеер)
+  pin: string | null; // id пина Pinterest, если Pinterest представлен ссылкой у этого скетча
 }
 
 /**
@@ -169,7 +210,12 @@ export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, 
   const asPick = (anchor: Short, copy: Short): Short => {
     if (copy === anchor) return anchor;
     const rest = [anchor, ...anchor.copies.filter((c) => c !== copy)];
-    return { ...copy, score: anchor.score, copies: rest, also: [...new Set(rest.map((c) => c.platform).filter((p) => p !== copy.platform))] };
+    return {
+      ...copy,
+      score: anchor.score,
+      copies: rest,
+      also: [...new Set(rest.map((c) => c.platform).filter((p) => p !== copy.platform))],
+    };
   };
   for (const a of unique) {
     if (a.views <= 0) continue;
@@ -201,10 +247,14 @@ export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, 
     const floor = (cfg.min_one_share ?? 0.25) * choices[choices.length - 1].anchor.views;
     const taken = new Set(choices.map((c) => c.anchor));
     for (const p of platforms) {
-      if (p === 'pinterest' || count(p)) continue;
+      if (p === "pinterest" || count(p)) continue;
       const best = unique
         .filter((c) => !taken.has(c))
-        .flatMap((c) => [c, ...c.copies].filter((x) => x.platform === p && x.views > 0).map((x) => ({ anchor: c, pick: asPick(c, x), pin: null })))
+        .flatMap((c) =>
+          [c, ...c.copies]
+            .filter((x) => x.platform === p && x.views > 0)
+            .map((x) => ({ anchor: c, pick: asPick(c, x), pin: null })),
+        )
         .sort((x, y) => y.pick.views - x.pick.views)[0];
       if (!best || best.pick.views < floor) continue;
       if (!dropLast()) break;

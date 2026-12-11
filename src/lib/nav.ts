@@ -1,6 +1,6 @@
 /** Адрес страницы «Ссылки»: отдельный поддомен для профиля TikTok (решение Тёмы: одна версия страницы, на сайте только переход туда). */
-import { LINKS_URL, DONATE_URL } from '../../shared/site.mjs';
-import { HIDEABLE, MENU, TABS, LANGS, DONATE_PATH } from '../../shared/pages.mjs';
+import { LINKS_URL, DONATE_URL } from "../../shared/site.mjs";
+import { HIDEABLE, MENU, TABS, LANGS, DONATE_PATH } from "../../shared/pages.mjs";
 export { LINKS_URL, DONATE_URL, DONATE_PATH, LANGS };
 
 /** Меню сайта — пять пунктов (список и разделы — shared/pages.mjs, его же видит переключатель страниц в админке). Адреса с завершающим
@@ -9,7 +9,7 @@ export const menu = MENU;
 /** Пункты, которые админка может скрыть: у их ссылок атрибут data-page, по нему functions/_middleware.js вырезает пункт. */
 export const hideable = (href: string) => HIDEABLE.includes(href);
 
-const strip = (p: string) => p.replace(/\/+$/, '') || '/';
+const strip = (p: string) => p.replace(/\/+$/, "") || "/";
 
 /** Текущая ли это страница (слэш в конце не учитывается). */
 export const isCurrent = (pathname: string, href: string) => strip(pathname) === strip(href);

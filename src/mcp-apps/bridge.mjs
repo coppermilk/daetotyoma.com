@@ -7,22 +7,30 @@ let seq = 0;
 const pending = new Map();
 const handlers = {};
 const send = (msg) => host.postMessage({ jsonrpc: "2.0", ...msg }, "*");
-const request = (method, params) => new Promise((resolve, reject) => {
-  const id = ++seq;
-  pending.set(id, { resolve, reject });
-  send({ id, method, params });
-});
+const request = (method, params) =>
+  new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    send({ id, method, params });
+  });
 
 window.addEventListener("message", (e) => {
   if (e.source !== host) return;
   const m = e.data;
   if (!m || m.jsonrpc !== "2.0") return;
-  if (m.id != null && !m.method) { // ответ на наш запрос
+  if (m.id != null && !m.method) {
+    // ответ на наш запрос
     const p = pending.get(m.id);
-    if (p) { pending.delete(m.id); m.error ? p.reject(m.error) : p.resolve(m.result); }
+    if (p) {
+      pending.delete(m.id);
+      m.error ? p.reject(m.error) : p.resolve(m.result);
+    }
     return;
   }
-  if (m.method === "ui/resource-teardown" || m.method === "ping") { send({ id: m.id, result: {} }); return; }
+  if (m.method === "ui/resource-teardown" || m.method === "ping") {
+    send({ id: m.id, result: {} });
+    return;
+  }
   const h = handlers[m.method];
   if (h) h(m.params || {});
   else if (m.id != null) send({ id: m.id, error: { code: -32601, message: "Method not found" } });
@@ -35,14 +43,20 @@ function applyContext(ctx = {}) {
 
 /** Высота окна для хоста: по содержимому, только когда изменилась (как в SDK: max-content, измерить, вернуть). */
 function watchSize() {
-  let w = 0, h = 0;
+  let w = 0,
+    h = 0;
   const report = () => {
-    const el = document.documentElement, was = el.style.height;
+    const el = document.documentElement,
+      was = el.style.height;
     el.style.height = "max-content";
     const height = Math.ceil(el.getBoundingClientRect().height);
     el.style.height = was;
     const width = Math.ceil(window.innerWidth);
-    if (width !== w || height !== h) { w = width; h = height; send({ method: "ui/notifications/size-changed", params: { width, height } }); }
+    if (width !== w || height !== h) {
+      w = width;
+      h = height;
+      send({ method: "ui/notifications/size-changed", params: { width, height } });
+    }
   };
   const ro = new ResizeObserver(() => requestAnimationFrame(report));
   ro.observe(document.documentElement);
@@ -60,7 +74,11 @@ export async function start({ name, onResult, onInput }) {
   handlers["ui/notifications/host-context-changed"] = applyContext;
   handlers["ui/notifications/tool-cancelled"] = () => {};
   handlers["ui/notifications/tool-input-partial"] = () => {};
-  const init = await request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: `daetotyoma-${name}`, version: "1.0.0" }, appCapabilities: { availableDisplayModes: ["inline"] } });
+  const init = await request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: `daetotyoma-${name}`, version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+  });
   applyContext(init?.hostContext);
   send({ method: "ui/notifications/initialized", params: {} });
   watchSize();
