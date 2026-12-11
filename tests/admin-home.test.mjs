@@ -18,9 +18,9 @@ async function withRouter(fn) {
   } finally { globalThis.fetch = real; }
 }
 
-test('меню: пять разделов и 14 страниц, у страницы один раздел и один адрес; логотип — на первый экран; текущие раздел и страница отмечены', () => {
+test('меню: пять разделов и 15 страниц, у страницы один раздел и один адрес; логотип — на первый экран; текущие раздел и страница отмечены', () => {
   assert.deepEqual(SECTIONS.map((s) => s.name), ['Сегодня', 'Команда', 'Контент', 'Аналитика', 'Настройки'], 'разделы — в порядке частоты использования (план упрощения 08.12.2026)');
-  assert.equal(PAGES.length, 14);
+  assert.equal(PAGES.length, 15);
   assert.equal(new Set(PAGES.map((p) => p.id)).size, PAGES.length, 'id страниц не повторяются');
   assert.equal(new Set(PAGES.map((p) => p.href)).size, PAGES.length, 'адреса страниц не повторяются');
   assert.equal(HOME, SECTIONS[0].pages[0].href);

@@ -1,3 +1,3 @@
 // ГЕНЕРИРУЕТСЯ: npm run admin:assets (scripts/admin-assets.mjs) из public/admin/assets/ — руками не править.
 // Версии общих файлов оболочки админки по содержимому; сверку делает tests/admin-assets.test.mjs.
-export const ASSETS_V = {"css":"6e0c28f13b","js":"4e58d052eb"};
+export const ASSETS_V = {"css":"d2f4cf80b8","js":"4e58d052eb"};

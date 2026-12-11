@@ -8,6 +8,7 @@
 // Запуск отдельно не нужен: сид зовёт scripts/admin-preview.mjs при старте. Числа псевдослучайные с постоянным зерном — снимки повторимы.
 import { SITE_URL, LINK_DOMAIN } from "../../shared/site.mjs";
 import { applyChanges } from "../../shared/access.mjs";
+import { applyEdit, emptyPlan, nextMonday, PLAN_KEY } from "../../shared/plan.mjs";
 import { composePost, drawPicks } from "../../shared/tgpost.mjs";
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
@@ -466,6 +467,17 @@ export async function seedAdminKv(kv, now = Date.now()) {
   }
   await kv.put("access:rules", JSON.stringify(rules));
   await kv.put("access:log", JSON.stringify(log));
+  // Контент-план: два листа и куча бумажек — выдуманные темы, чтобы страница выглядела заполненной (неделя II нарочно выше запаса).
+  let plan = emptyPlan();
+  const edit = (input, snapshot = null) => { plan = applyEdit(plan, input, { now: iso(now - 2 * DAY), today: ymd(now - 2 * DAY), snapshot }).plan; };
+  edit({ sheet: "new", title: "Я буду знаменитым.", start: nextMonday(ymd(now - 12 * DAY)) }, { value: 4200, at: ymd(now - 12 * DAY) });
+  edit({ sheet: "s1", goal: 5000, weeks: [
+    { slots: [{ text: "демо: реакция на комментарий подписчика", energy: 1 }, { text: "демо: скетч «Курьер в лифте» с костюмом", energy: 2 }] },
+    { slots: [{ text: "демо: закулисье со съёмок", energy: 2 }, { text: "демо: большой скетч с двумя героями", energy: 2 }] },
+    { slots: [{ text: "демо: ответ на вопрос из директа", energy: 1 }, { text: "", energy: 0 }] },
+  ], pile_add: ["демо: что было бы, если бы будильник отвечал", "демо: сосед и дрель в воскресенье", "демо: переозвучка старого кадра", "демо: ролик про очередь в кассу"] });
+  edit({ sheet: "new" });
+  await kv.put(PLAN_KEY, JSON.stringify(plan));
   const r = rng(5), PAGE_IDS = [["today", 9], ["team.board", 8], ["task", 6], ["team.staff", 3], ["analytics.growth", 3], ["publish.queue", 2], ["analytics.site", 2], ["system.connections", 1], ["video", 2], ["search", 1]];
   for (let d = 1; d < 14; d++) {
     const pages = {}, minutes = [];

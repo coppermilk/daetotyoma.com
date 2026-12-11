@@ -1,4 +1,4 @@
-// Админка daetotyoma.com/admin — пять разделов, 14 страниц (карта — functions/_lib/nav.mjs; Cloudflare Pages Functions вместе со статическим сайтом):
+// Админка daetotyoma.com/admin — пять разделов, 15 страниц (карта — functions/_lib/nav.mjs; Cloudflare Pages Functions вместе со статическим сайтом):
 //   /admin/                      открывает первый экран (302 на /admin/today/)
 //   /admin/today/                Сегодня: что ждёт Тёму, что сломалось, цели, что вышло и выйдет
 //   /admin/team/                 Команда: /board/ доска (архив и заявки — её виды; /board/task/<№> — задача), /staff/ штат
@@ -6,7 +6,7 @@
 //                                (статика; /docs/start/ — что получает агент, /docs/competitors/ — конкуренты), /commands/ команды
 //                                (/commands/<имя>/ — форма команды, /commands/access/ — матрица прав)
 //   /admin/content/              Контент: /video/ все скетчи (статика сборки; /video/<ключ>/ — скетч, /video/posts/ — посты канала),
-//                                /queue/ очередь публикаций (команды autopost_*)
+//                                /plan/ контент-план (content_plan, content_plan_set), /queue/ очередь публикаций (команды autopost_*)
 //   /admin/analytics/            Аналитика: /growth/ рост и аудитория, /site/ сайт (/site/people/<код> — один человек), /links/ ссылки
 //   /admin/settings/             Настройки: /connections/ подключения (/connections/sources/ — цепочки данных), /status/ состояние:
 //                                версии и журнал (/status/<проект>/ — история проекта), /site-pages/ страницы сайта
@@ -51,8 +51,10 @@ import { noteVisit, noteHit, flushCommands, HIT_BYTES } from "../_lib/admin-usag
 import { HOME, href, moved, MOVED_PERMANENT } from "../_lib/nav.mjs";
 import { limitInput } from "../_lib/limit.mjs";
 import { commandsGet, commandsPost } from "../_lib/commands-page.mjs";
+import { planPage, planPost } from "../_lib/plan-page.mjs";
+import { loadPlan, followersNow } from "../_lib/plan.mjs";
 
-const STATIC = /^\/(content\/video|team\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|more\.js|board\.js|staff\.js|access\.js|autopost\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
+const STATIC = /^\/(content\/video|team\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|more\.js|board\.js|staff\.js|access\.js|autopost\.js|plan\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
 /** Виды «Команды» на своих адресах: путь после /admin → вид обработчика доски (архив и заявки — виды самой доски, ?view=). */
 const TEAM_VIEWS = { "/team/board": "board", "/team/staff": "staff", "/team/commands/access": "access" };
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -192,6 +194,9 @@ async function handle({ request, env, waitUntil }) {
     // «Система» → «Команды»: форма из схемы любой команды реестра (commands-page.mjs); необратимое спрашивает подтверждение и причину
     const cmd = sub.match(/^\/team\/commands\/([a-z0-9_]+)$/);
     if (cmd) return commandsPost({ ctx, form, name: cmd[1] });
+    // «Контент-план»: сохранить лист, завести новый, убрать в архив и вернуть (plan-page.mjs → команда content_plan_set)
+    const plan = sub.match(/^\/content\/plan\/(save|new|archive)$/);
+    if (plan) return planPost({ ctx, run, form, action: plan[1] });
     const f = FORMS.find((x) => x.path === sub);
     if (f) {
       const r = await run(f.name, ctx, f.input(form));
@@ -229,6 +234,13 @@ async function handle({ request, env, waitUntil }) {
   const cmds = sub.match(/^\/team\/commands(?:\/([a-z0-9_]+))?$/);
   if (cmds) return commandsGet({ ctx, url, name: cmds[1] || "" });
   if (sub === "/search") return searchPage({ q: url.searchParams.get("q"), ctx, run, commands: COMMANDS });
+  if (sub === "/content/plan") {
+    // план живёт в KV; не прочитался — страница говорит об этом, а не показывает пустой план (он вышел бы поверх настоящего)
+    let plan = null, error = "";
+    if (!env.ADMIN_KV) error = "У сайта нет привязки KV ADMIN_KV: контент-плану негде жить (docs/DEPLOY.md)";
+    else try { plan = await loadPlan(env); } catch (e) { error = `не прочитался: ${e.message}`; }
+    return planPage({ plan, error, sheetId: url.searchParams.get("sheet") || "", followers: plan ? await followersNow(ctx) : null, msg });
+  }
   if (sub === "/content/queue") {
     // пять источников параллельно, каждый — со своим исходом и сроком: не ответил один — страница говорит, чего не хватает.
     // Ответы живут полминуты-минуту (cache.mjs): страница не ходит в воркеры при каждом открытии, своя запись сбрасывает копии

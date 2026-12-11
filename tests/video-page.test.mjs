@@ -157,7 +157,7 @@ test('маршруты: /admin/content/video/<id>/ — живая страниц
     assert.equal(none.status, 404, 'в подставной сборке скетчей нет');
     const html = await none.text();
     assert.ok(html.includes('Такого скетча нет') && html.includes('href="/admin/content/video/"') && !html.includes('href="/admin/video/"'));
-    assert.ok(html.includes('<a href="/admin/content/video/" data-i="content" class="cur" aria-current="page">Контент</a>') && html.includes('<a href="/admin/content/video/" class="cur" aria-current="page">Видео</a>'), 'в меню — «Контент» → «Видео»');
+    assert.ok(html.includes('<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">Контент</a>') && html.includes('<a href="/admin/content/video/" class="cur" aria-current="page">Видео</a>'), 'в меню — «Контент» → «Видео»');
     for (const path of ['/admin/content/video/', '/admin/content/video/posts/', '/admin/content/video/part/rows-2/', '/admin/content/video/part/charts/', '/admin/content/video/posts/part/rows-2/']) {
       const res = await hit(path);
       assert.deepEqual([res.status, await res.text()], [200, '// файл сборки'], `${path} — статика сборки (под паролем)`);
@@ -188,11 +188,11 @@ test('библиотека «Видео» и «Посты канала»: ста
   const data = read('../src/lib/admin-video.ts'), more = read('../public/admin/more.js');
   for (const gone of ['../src/pages/admin/video/index.astro', '../src/pages/admin/publish/telegram.astro']) assert.ok(!fs.existsSync(new URL(gone, import.meta.url)), `прежней страницы нет: ${gone}`);
   // карта меню: «Видео» — пункт раздела «Контент», «Посты канала» — страница внутри него
-  assert.deepEqual(PAGES.filter((p) => p.section === 'content').map((p) => [p.id, p.name, p.href]), [['content.video', 'Видео', '/admin/content/video/'], ['content.queue', 'Очередь', '/admin/content/queue/']]);
+  assert.deepEqual(PAGES.filter((p) => p.section === 'content').map((p) => [p.id, p.name, p.href]), [['content.plan', 'Контент-план', '/admin/content/plan/'], ['content.video', 'Видео', '/admin/content/video/'], ['content.queue', 'Очередь', '/admin/content/queue/']]);
   assert.deepEqual([SUBPAGES['content.video.posts'], SUBPAGE_NAMES['content.video.posts'], href('content.video.posts')], ['/admin/content/video/posts/', 'Посты канала', '/admin/content/video/posts/']);
   assert.ok(lib.includes("header('content.video')") && lib.includes("bottomNav('content.video')") && lib.includes('<title>Видео — админка daetotyoma.com</title>'));
   assert.ok(posts.includes('<title>Посты канала — админка daetotyoma.com</title>') && posts.includes("header('content.video.posts')") && posts.includes("bottomNav('content.video.posts')"));
-  assert.ok(header('content.video.posts').includes('<nav class="sub" aria-label="Страницы раздела «Контент»"><a href="/admin/content/video/" class="cur" aria-current="page">Видео</a><a href="/admin/content/queue/">Очередь</a></nav>'), '«Посты канала» — страница внутри «Видео»: своего пункта нет, в меню подсвечено «Видео»');
+  assert.ok(header('content.video.posts').includes('<nav class="sub" aria-label="Страницы раздела «Контент»"><a href="/admin/content/plan/">Контент-план</a><a href="/admin/content/video/" class="cur" aria-current="page">Видео</a><a href="/admin/content/queue/">Очередь</a></nav>'), '«Посты канала» — страница внутри «Видео»: своего пункта нет, в меню подсвечено «Видео»');
   // порции: размер — одна константа; страница отдаёт первую порцию, остальное — частями рядом
   // сам модуль данных тянет фиды сборки, поэтому правило порций берём из его текста: три строки-определения без типов — как модуль
   const rule = data.split('\n').filter((l) => /^export const (STEP|partsOf|partRows) = /.test(l));
