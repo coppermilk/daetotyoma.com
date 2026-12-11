@@ -66,7 +66,7 @@ test('цифры роли; ключ роли показывается с про�
   const team = SECTIONS.find((s) => s.id === 'team');
   assert.deepEqual([team.name, team.pages.map((p) => p.name)], ['Команда', ['Доска', 'Штат', 'Расход', 'Документы', 'Команды']], 'страницы «Команды» (пять разделов, 15 страниц); «Публичной» доски в меню нет');
   assert.deepEqual(team.pages.map((p) => [p.id, p.href]), [['team.board', '/admin/team/board/'], ['team.staff', '/admin/team/staff/'], ['team.spend', '/admin/team/spend/'], ['team.docs', '/admin/team/docs/'], ['team.commands', '/admin/team/commands/']]);
-  assert.deepEqual([SECTIONS.map((s) => s.id), SECTIONS.reduce((n, s) => n + s.pages.length, 0)], [['today', 'team', 'content', 'analytics', 'settings'], 15]);
+  assert.deepEqual([SECTIONS.map((s) => s.id), SECTIONS.reduce((n, s) => n + s.pages.length, 0)], [['content', 'today', 'team', 'analytics', 'settings'], 15]);
   assert.ok(!SECTIONS.some((s) => s.pages.some((p) => /публичн/i.test(p.name))));
 });
 
