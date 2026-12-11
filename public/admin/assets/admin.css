@@ -1667,6 +1667,20 @@ input.plan-title:hover{border-bottom-color:var(--ctl)}
 .plan-pile.over{background:var(--accent-bg);box-shadow:inset 0 0 0 2px var(--accent)}
 .plan-grip{align-self:stretch;border-radius:2px;background:radial-gradient(circle,var(--ctl) 1.3px,transparent 1.6px) 0 0/7px 7px;cursor:grab}
 .plan-nb{display:grid;gap:var(--s1);min-width:0}
+/* со скриптом «Приклеить в…», «Переложить в…» и «отложить» не видны: тасуем перетаскиванием; клавиатуре они открываются в фокусе, без скрипта форма работает как была */
+.plan-dnd .plan-nact select,.plan-dnd .plan-cact{position:absolute;width:1px;height:1px;min-width:0;min-height:0;max-width:1px;padding:0;border:0;margin:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.plan-dnd .plan-nact select:focus,.plan-dnd .plan-cact:focus-within{position:static;width:auto;height:auto;max-width:100%;padding:4px 6px;border:1px solid var(--ctl);overflow:visible;clip:auto}
+.plan-grip,.plan-cgrip{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.plan-status{position:sticky;bottom:var(--s3);z-index:50;justify-self:start;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);width:fit-content;max-width:100%;margin:var(--s3) 0 0;padding:6px var(--s3);border:1px solid var(--line2);border-radius:var(--r-l);background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--sh-2);font-size:var(--fs-s);color:var(--mute)}
+.plan-status[hidden]{display:none}
+.plan-status.busy{color:var(--text)}
+.plan-status.bad{border-color:var(--bad);color:var(--text)}
+.plan-status button{min-height:0;padding:2px 10px;font-size:var(--fs-xs)}
+.plan-ghost{position:fixed;left:0;top:0;z-index:300;max-width:70vw;padding:var(--s2) var(--s3);border:1px solid var(--accent);border-radius:var(--r-m);background:var(--panel2);box-shadow:var(--sh-2);color:var(--text);font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+@media(pointer:coarse){
+  .plan-note{grid-template-columns:28px minmax(0,1fr)}
+  .plan-cgrip{width:28px;height:32px}
+}
 .plan-nb textarea{min-height:44px;padding:0;font-size:var(--fs-s);line-height:1.4;border:0;background:transparent;resize:vertical}
 .plan-nact{display:flex;gap:var(--s2);align-items:center}
 .plan-nact select{flex:1 1 auto;padding:4px 6px;font-size:var(--fs-xs)}

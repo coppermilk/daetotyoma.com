@@ -384,7 +384,8 @@ test('страница: пустая папка зовёт завести пер
     assert.equal((html.match(/type="radio"[^>]*name="e_\d_\d"[^>]*value="[12]"/g) || []).length, 16, 'по два кружка в ячейке');
     assert.match(html, /name="title"[^>]*value="Я буду знаменитым\."/);
     assert.match(html, /<form class="plan" method="post" action="\/admin\/content\/plan\/save"/);
-    assert.ok(html.includes('data-guard'), 'несохранённые правки охраняет общая форма-страж');
+    assert.ok(!html.includes('data-guard') && !html.includes('class="savebar"'), 'кнопки «Сохранить» и панели несохранённого нет: страница сохраняет сама (решение Тёмы 11.12.2026)');
+    assert.match(html, /<p class="plan-status" role="status" aria-live="polite" data-plan-status><\/p><noscript><button type="submit">Сохранить<\/button><\/noscript>/, 'строка состояния; кнопка — только без скрипта');
     assert.match(html, /class="plan-rail"/, 'внизу — лента листов');
     assert.match(html, /id="pile"/, 'куча бумажек');
     assert.match(html, /<script src="\/admin\/plan\.js" defer><\/script>/);
@@ -479,18 +480,84 @@ test('скрипт страницы отдаётся только после в�
   assert.ok(!/https?:\/\//.test(src), 'никаких внешних адресов');
 });
 
-test('меню: «Контент-план» — первая страница раздела «Контент» и открывается по умолчанию (решение Тёмы 11.12.2026)', async () => {
+test('меню: «Контент» — первый раздел (до «Сегодня»), «Контент-план» — его первая страница, админка открывается на нём (решение Тёмы 11.12.2026)', async () => {
+  assert.deepEqual(SECTIONS.map((x) => x.id), ['content', 'today', 'team', 'analytics', 'settings'], '«Контент» стоит перед «Сегодня»');
+  assert.equal(SECTIONS[0].pages[0].href, '/admin/content/plan/');
   const content = SECTIONS.find((x) => x.id === 'content');
   assert.deepEqual(content.pages.map((p) => p.name), ['Контент-план', 'Видео', 'Очередь']);
   assert.equal(content.pages[0].href, '/admin/content/plan/');
   await withAdmin(async ({ hit }) => {
+    const root = await hit('/admin/');
+    assert.equal(root.headers.get('location'), '/admin/content/plan/', '/admin/ ведёт на «Контент-план»');
     const html = await (await hit('/admin/content/plan/')).text();
     assert.ok(html.includes('<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">Контент</a>'), 'пункт «Контент» в шапке ведёт на план и подсвечен');
+    assert.ok(html.indexOf('data-i="content"') < html.indexOf('data-i="today"'), 'в шапке «Контент» стоит раньше «Сегодня»');
     assert.match(html, /<nav class="sub"[^>]*><a href="\/admin\/content\/plan\/" class="cur" aria-current="page">Контент-план<\/a><a href="\/admin\/content\/video\/">Видео<\/a><a href="\/admin\/content\/queue\/">Очередь<\/a><\/nav>/);
     assert.ok(!html.includes('class="back"'), 'это не вложенная страница: стрелки «назад» нет');
     const queue = await (await hit('/admin/content/queue/')).text();
     assert.ok(queue.includes('href="/admin/content/plan/"'), 'с «Очереди» план виден во вкладках');
   });
+});
+
+test('перетаскивание — единственный ход: со скриптом «Приклеить в…», «Переложить в…» и «отложить» спрятаны, но не убраны (клавиатура, без скрипта); пальцем тянется своими указателями', async () => {
+  const src = fs.readFileSync(new URL('../public/admin/plan.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../public/admin/assets/admin.css', import.meta.url), 'utf8');
+  assert.ok(src.includes('form.classList.add("plan-dnd")'), 'скрипт включает режим «только перетаскиванием»');
+  assert.match(css, /\.plan-dnd \.plan-nact select,\.plan-dnd \.plan-cact\{[^}]*clip:rect\(0 0 0 0\)/, 'ходы спрятаны с глаз, а не display:none: клавиатуре они нужны');
+  assert.match(css, /\.plan-dnd \.plan-nact select:focus,\.plan-dnd \.plan-cact:focus-within\{[^}]*clip:auto/, 'в фокусе открываются');
+  assert.match(css, /\.plan-grip,\.plan-cgrip\{[^}]*touch-action:none/, 'ручка не прокручивает страницу под пальцем');
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) assert.ok(src.includes(`"${ev}"`), `палец: ${ev}`);
+  assert.ok(src.includes('requestAnimationFrame(tick)') && src.includes('window.scrollBy'), 'у края экрана страница едет сама: ячейки и куча далеко друг от друга');
+  await withAdmin(async ({ hit }) => {
+    await hit('/admin/content/plan/new', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '' });
+    const html = await (await hit('/admin/content/plan/?sheet=s1')).text();
+    assert.ok(!html.includes('выберите «Приклеить в…»'), 'в тексте над кучей про выбор из списка уже нет');
+    assert.ok(html.includes('перетащите её за точки на ячейку листа'), 'сказано, как двигать');
+    assert.equal((html.match(/<select class="plan-mv"/g) || []).length, 8, 'запасной ход на месте: у каждой ячейки');
+  });
+});
+
+test('автосохранение: ?json=1 отвечает короткой правдой — версия и куча с id; чужая правка — 409, неверный ввод — 422, без ?json=1 — прежний переход со словами', async () => {
+  await withAdmin(async ({ hit }) => {
+    const post = (path, body) => hit(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+    await post('/admin/content/plan/new', {});
+    const page = await (await hit('/admin/content/plan/?sheet=s1')).text();
+    const rev = Number(/name="rev" value="(\d+)"/.exec(page)[1]);
+    const r = await post('/admin/content/plan/save?json=1', { rev: String(rev), sheet: 's1', title: 'Я буду знаменитым.', t_1_1: 'скетч про лифт', e_1_1: '2', pile_id: '', pile_text: 'новая тема' });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /application\/json/);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    const j = await r.json();
+    assert.equal(j.ok, true);
+    assert.equal(j.changed, true);
+    assert.equal(j.rev, rev + 1, 'версия выросла — следующая правка идёт от неё');
+    assert.deepEqual(j.pile.map((n) => n.text), ['новая тема']);
+    assert.match(j.pile[0].id, /^n\d+$/, 'новая бумажка получила id: страница вставит его в форму');
+    const again = await post('/admin/content/plan/save?json=1', { rev: String(j.rev), sheet: 's1', t_1_1: 'скетч про лифт', e_1_1: '2', pile_id: j.pile[0].id, pile_text: 'новая тема' });
+    const aj = await again.json();
+    assert.equal(again.status, 200);
+    assert.equal(aj.changed, false, 'то же самое — без изменений, версия не растёт');
+    assert.equal(aj.rev, j.rev);
+    const stale = await post('/admin/content/plan/save?json=1', { rev: String(rev), sheet: 's1', t_1_1: 'чужое окно' });
+    assert.equal(stale.status, 409, 'устаревшая версия — отказ, чтобы не затереть правку');
+    const sj = await stale.json();
+    assert.deepEqual([sj.ok, sj.conflict], [false, true]);
+    assert.match(sj.error, /изменился/);
+    const bad = await post('/admin/content/plan/save?json=1', { rev: String(j.rev), sheet: 's1', date_1: 'вчера' });
+    assert.ok([200, 422].includes(bad.status));
+    const plain = await post('/admin/content/plan/save', { rev: String(j.rev), sheet: 's1', title: 'Другая надпись' });
+    assert.equal(plain.status, 303, 'без ?json=1 — переход на страницу, как у кнопки без скрипта');
+    assert.match(plain.headers.get('location'), /^\/admin\/content\/plan\/\?sheet=s1/);
+    const after = await (await hit('/admin/content/plan/?sheet=s1')).text();
+    assert.match(after, /name="title"[^>]*value="Другая надпись"/);
+    assert.match(after, /скетч про лифт/);
+  });
+});
+
+test('скрипт автосохранения: пауза в наборе, сохранение при уходе и перед ссылкой, остановка при чужой правке, поле «Новая бумажка» не уходит с правкой', () => {
+  const src = fs.readFileSync(new URL('../public/admin/plan.js', import.meta.url), 'utf8');
+  for (const part of ['?json=1', 'keepalive: true', 'body.delete("pile_new")', 'res.status === 409', 'visibilitychange', 'pagehide', 'document.addEventListener("click"', 'document.addEventListener("submit"']) assert.ok(src.includes(part), part);
+  assert.ok(!src.includes('data-plan-cancel') && !src.includes('dataset.sent'), 'панели «Сохранить / Отменить» больше нет');
 });
 
 test('общая форма команды (Команда → Команды): недели, куча и приклейка — JSON, а не «по строке»; бумажки по одной в строке', () => {

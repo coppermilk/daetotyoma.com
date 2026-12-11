@@ -19,11 +19,12 @@ async function withRouter(fn) {
 }
 
 test('меню: пять разделов и 15 страниц, у страницы один раздел и один адрес; логотип — на первый экран; текущие раздел и страница отмечены', () => {
-  assert.deepEqual(SECTIONS.map((s) => s.name), ['Сегодня', 'Команда', 'Контент', 'Аналитика', 'Настройки'], 'разделы — в порядке частоты использования (план упрощения 08.12.2026)');
+  assert.deepEqual(SECTIONS.map((s) => s.name), ['Контент', 'Сегодня', 'Команда', 'Аналитика', 'Настройки'], 'разделы — в порядке Тёмы: «Контент» первым, до «Сегодня» (11.12.2026)');
   assert.equal(PAGES.length, 15);
   assert.equal(new Set(PAGES.map((p) => p.id)).size, PAGES.length, 'id страниц не повторяются');
   assert.equal(new Set(PAGES.map((p) => p.href)).size, PAGES.length, 'адреса страниц не повторяются');
   assert.equal(HOME, SECTIONS[0].pages[0].href);
+  assert.equal(HOME, '/admin/content/plan/', 'админка открывается на «Контент-плане»: первая страница первого раздела');
   assert.equal(sectionOf('/admin/analytics/site/').section.name, 'Аналитика');
   assert.equal(sectionOf('/admin/analytics/site/people/abcdef12').page.id, 'analytics.site', 'детальная страница принадлежит своему списку');
   assert.equal(sectionOf('team.staff').section.name, 'Команда');
@@ -35,8 +36,8 @@ test('меню: пять разделов и 15 страниц, у страни�
   assert.ok(h.includes('<a class="skip" href="#main">') && h.includes('action="/admin/search/"') && h.includes('+ Создать'), 'ссылка «к содержимому», поиск и «+ Создать» — в шапке каждой страницы');
   assert.ok(!header('search').includes('aria-current'), 'поиск — вне разделов');
   const bar = bottomNav('analytics.links');
-  assert.deepEqual(BAR, ['today', 'team', 'content'], '«Команда» и «Сегодня» — 71% открытий за 7 дней журнала: аудит 08.12.2026');
-  assert.ok(/data-i="today"[^>]*>Сегодня<\/a><a [^>]*data-i="team"[^>]*>Команда<\/a><a [^>]*data-i="content"[^>]*>Контент<\/a>/.test(bottomNav('today')), 'порядок панели: Сегодня, Команда, Контент');
+  assert.deepEqual(BAR, ['content', 'today', 'team'], 'нижняя панель телефона — в порядке верхнего меню: «Контент», «Сегодня», «Команда»');
+  assert.ok(/data-i="content"[^>]*>Контент<\/a><a [^>]*data-i="today"[^>]*>Сегодня<\/a><a [^>]*data-i="team"[^>]*>Команда<\/a>/.test(bottomNav('today')), 'порядок панели: Контент, Сегодня, Команда');
   assert.ok(bottomNav('today').includes('Настройки') && bottomNav('today').includes('Аналитика') && /<details>/.test(bottomNav('today')), '«Аналитика» и «Настройки» — в «Ещё»');
   assert.ok(/<details class="cur"><summary data-i="more">Ещё<\/summary>/.test(bar) && /class="cur" aria-current="page">Ссылки<\/a>/.test(bar), 'телефон: остальные разделы — в «Ещё»');
   assert.equal((bottomNav('today').match(/<a [^>]*class="cur"/g) || []).length, 1);
@@ -50,12 +51,12 @@ test('/admin/ после пароля перенаправляет на перв
     assert.equal(root.headers.get('location'), HOME);
     assert.equal(root.headers.get('cache-control'), 'no-store');
     assert.equal((await hit('/admin/?msg=ok')).headers.get('location'), `${HOME}?msg=ok`, 'сообщение доходит до страницы');
-    const first = await hit(HOME);
+    const first = await hit('/admin/today/');
     assert.equal(first.status, 503, 'ни один блок не получен — страница с причинами, но код ответа — ошибка, а не 200');
     assert.match(first.headers.get('server-timing') || '', /board;dur=\d+;desc="fail".*total;dur=\d+/, 'замер блоков — в Server-Timing');
     const html = await first.text();
-    assert.ok(/class="cur" aria-current="page">Сегодня<\/a>/.test(html), 'в меню отмечен первый раздел');
-    assert.ok(html.indexOf('>Сегодня</a>') < html.indexOf('>Команда</a>') && html.indexOf('>Команда</a>') < html.indexOf('>Контент</a>') && html.indexOf('>Контент</a>') < html.indexOf('>Настройки</a>'));
+    assert.ok(/class="cur" aria-current="page">Сегодня<\/a>/.test(html), 'на «Сегодня» в меню отмечен свой раздел');
+    assert.ok(html.indexOf('>Контент</a>') < html.indexOf('>Сегодня</a>') && html.indexOf('>Сегодня</a>') < html.indexOf('>Команда</a>') && html.indexOf('>Команда</a>') < html.indexOf('>Настройки</a>'), 'в шапке «Контент» стоит перед «Сегодня»');
     assert.ok(html.includes('<main id="main"') && html.includes('<nav class="bar"'), 'цель ссылки «к содержимому» и нижняя панель телефона');
     assert.ok(!/<style[\s>]/.test(html), 'встроенного CSS нет: стили — общим файлом');
     const csp = first.headers.get('content-security-policy');

@@ -31,7 +31,8 @@ function energyHtml(w, s, energy) {
 function cellHtml(sheet, w, s) {
   const slot = sheet.weeks[w - 1].slots[s - 1];
   const moves = idx(WEEKS).flatMap((w2) => idx(SLOTS).filter((s2) => w2 !== w || s2 !== s).map((s2) => `<option value="${w2}-${s2}">${esc(where(w2, s2))}</option>`)).join("");
-  // ручка, «отложить» и «Переложить в…» нужны только со скриптом (public/admin/plan.js открывает их, когда в ячейке есть тема)
+  // ручка нужна только со скриптом (public/admin/plan.js открывает её, когда в ячейке есть тема); «отложить» и «Переложить в…» — запасной ход:
+  // со скриптом их не видно (тасуем перетаскиванием), клавиатуре они открываются в фокусе, без скрипта работает форма
   return `<div class="plan-cell" data-cell="${w}-${s}"><div class="plan-cap"><span class="plan-capl"><span class="plan-cgrip" draggable="true" data-plan-cellgrip hidden aria-hidden="true" title="Перетащите тему в другую ячейку или в кучу"></span><label for="t-${w}-${s}">${esc(SLOT_NAMES[s - 1])}</label></span>${energyHtml(w, s, slot.energy)}</div><textarea class="plan-lines" id="t-${w}-${s}" name="t_${w}_${s}" rows="6" maxlength="${LIMITS.text}" placeholder="Тема ролика" data-label="${esc(where(w, s))}">${esc(slot.text)}</textarea><div class="plan-cact"><button type="button" class="light plan-unstick" data-plan-unstick hidden>отложить</button><select class="plan-mv" data-plan-moveto hidden aria-label="Переложить тему из ячейки: ${esc(where(w, s))}"><option value="">Переложить в…</option>${moves}</select></div></div>`;
 }
 
@@ -54,7 +55,7 @@ function metaHtml(sheet, followers) {
 const noteHtml = (n) => `<li class="plan-note" data-plan-note><span class="plan-grip" draggable="true" data-plan-grip aria-hidden="true" title="Перетащите на ячейку"></span><div class="plan-nb"><input type="hidden" name="pile_id" value="${esc(n.id)}"><textarea name="pile_text" rows="2" maxlength="${LIMITS.note}" aria-label="Бумажка с темой" data-label="бумажки">${esc(n.text)}</textarea><div class="plan-nact"><select name="pile_to" aria-label="Приклеить в ячейку" data-label="бумажки"><option value="">Приклеить в…</option>${idx(WEEKS).flatMap((w) => idx(SLOTS).map((s) => `<option value="${w}-${s}">${esc(where(w, s))}</option>`)).join("")}</select><button type="button" class="light" data-plan-drop hidden>убрать</button></div></div></li>`;
 
 function pileHtml(plan) {
-  return `<aside class="plan-pile card" id="pile" aria-labelledby="plan-pile-h"><h2 class="first" id="plan-pile-h">Бумажки <span class="muted" data-plan-count>${plan.pile.length}</span></h2><p class="muted">Темы роликов без места. Запишите тему и приклейте в ячейку: перетащите за точки на ячейку или выберите «Приклеить в…». Занятая ячейка отдаст своё в кучу — тема не пропадёт. Бумажки можно тасовать: переставлять в куче, менять местами темы ячеек, откладывать тему из ячейки обратно в кучу.</p><label class="fld plan-new" for="pile-new"><span>Новая бумажка</span><input id="pile-new" name="pile_new" maxlength="${LIMITS.note}" autocomplete="off" enterkeyhint="done" placeholder="тема ролика, Enter — в кучу" data-label="новая бумажка"></label><input type="text" name="pile_order" value="${esc(plan.pile.map((n) => n.id).join(","))}" data-label="порядок бумажек" tabindex="-1" aria-hidden="true" hidden><ul class="plan-notes" data-plan-notes>${plan.pile.map(noteHtml).join("")}</ul><p class="muted plan-none" data-plan-none${plan.pile.length ? " hidden" : ""}>Куча пуста: что придёт в голову — сюда.</p><template id="plan-note-tpl">${noteHtml({ id: "", text: "" })}</template></aside>`;
+  return `<aside class="plan-pile card" id="pile" aria-labelledby="plan-pile-h"><h2 class="first" id="plan-pile-h">Бумажки <span class="muted" data-plan-count>${plan.pile.length}</span></h2><p class="muted">Темы роликов без места. Запишите тему и перетащите её за точки на ячейку листа. Занятая ячейка отдаст своё в кучу — тема не пропадёт. Так же и тасуется всё остальное: бумажки переставляются в куче, темы ячеек меняются местами, а перетащенная на кучу тема откладывается.</p><label class="fld plan-new" for="pile-new"><span>Новая бумажка</span><input id="pile-new" name="pile_new" maxlength="${LIMITS.note}" autocomplete="off" enterkeyhint="done" placeholder="тема ролика, Enter — в кучу" data-label="новая бумажка"></label><input type="text" name="pile_order" value="${esc(plan.pile.map((n) => n.id).join(","))}" data-label="порядок бумажек" tabindex="-1" aria-hidden="true" hidden><ul class="plan-notes" data-plan-notes>${plan.pile.map(noteHtml).join("")}</ul><p class="muted plan-none" data-plan-none${plan.pile.length ? " hidden" : ""}>Куча пуста: что придёт в голову — сюда.</p><template id="plan-note-tpl">${noteHtml({ id: "", text: "" })}</template></aside>`;
 }
 
 /** Мини-страница в ленте листов: надпись, даты, восемь ячеек (с текстом — закрашены), «заполнено из 8». */
@@ -81,7 +82,7 @@ export function planPage({ plan, sheetId = "", followers = null, msg = "", error
   const current = "content.plan";
   const head = pageHead({
     title: "Контент-план",
-    lead: `Четыре недели по два видео. Кружки — сколько энергии съест видео: закрашен один — простое, два — сложное; на неделю хватает ${BUDGET}. Бумажки с темами лежат в куче (на компьютере справа, на телефоне под листом), оттуда — в ячейки; темы можно тасовать: менять местами, откладывать обратно, переставлять в куче. Это черновик: ничего отсюда не публикуется само.`,
+    lead: `Четыре недели по два видео. Кружки — сколько энергии съест видео: закрашен один — простое, два — сложное; на неделю хватает ${BUDGET}. Бумажки с темами лежат в куче (на компьютере справа, на телефоне под листом), оттуда — в ячейки; темы можно тасовать перетаскиванием: менять местами, откладывать обратно, переставлять в куче. Кнопки «Сохранить» нет: всё сохраняется само. Это черновик: ничего отсюда не публикуется само.`,
     dev: `Команды <code>content_plan</code> (читают все роли) и <code>content_plan_set</code> (пишет только Тёма); хранилище — KV <code>ADMIN_KV</code>, ключ <code>content:plan</code>. ${jsonLink("content_plan")}. ${esc(PLAN_NOTE)}`,
   });
   if (!plan) return page("Контент-план", `${head}${blockError("Контент-план", error, BASE)}`, { current, msg });
@@ -89,8 +90,10 @@ export function planPage({ plan, sheetId = "", followers = null, msg = "", error
   const paper = sheet
     ? `<section class="plan-sheet card" aria-labelledby="plan-h"><div class="plan-top"><div><p class="plan-eyebrow" id="plan-h">Публикации</p><input class="plan-title" name="title" value="${esc(sheet.title)}" maxlength="${LIMITS.title}" placeholder="${esc(DEFAULT_TITLE)}" aria-label="Надпись вверху листа" data-label="надпись"></div><div class="plan-meta">${metaHtml(sheet, followers)}</div></div><div class="plan-sub"><span>четыре недели · два видео</span><span class="plan-legend" aria-label="Кружки энергии"><i class="plan-dot" aria-hidden="true"></i> 1 ед. <i class="plan-dot on" aria-hidden="true"></i><i class="plan-dot" aria-hidden="true"></i> 2 ед. энергии</span></div><div class="plan-weeks">${idx(WEEKS).map((w) => weekHtml(sheet, w, stats)).join("")}</div></section>`
     : `<section class="plan-sheet card">${empty("Листов пока нет", "Заведите первый лист: четыре недели, по два видео, даты встанут сами.", null)}${post("new", `<button type="submit">Завести первый лист</button>`)}</section>`;
-  const bar = `<div class="savebar" hidden><span class="what" role="status">Есть несохранённые изменения</span><button type="button" class="ghost" data-plan-cancel>Отменить</button><button type="submit">Сохранить</button></div><noscript><button type="submit">Сохранить</button></noscript>`;
-  const form = `<form class="plan" method="post" action="${BASE}save" data-guard data-plan><input type="hidden" name="rev" value="${plan.rev}">${sheet ? `<input type="hidden" name="sheet" value="${esc(sheet.id)}">` : ""}<div class="plan-layout">${paper}${pileHtml(plan)}</div>${bar}</form>`;
+  // кнопки «Сохранить» нет: скрипт страницы сохраняет сам (после паузы в правках, при уходе, при переходе по ссылке); без скрипта форма
+  // отправляется кнопкой под листом. Строка состояния — «сохраняю…», «сохранено», ошибка словами
+  const bar = `<p class="plan-status" role="status" aria-live="polite" data-plan-status></p><noscript><button type="submit">Сохранить</button></noscript>`;
+  const form = `<form class="plan" method="post" action="${BASE}save" data-plan><input type="hidden" name="rev" value="${plan.rev}">${sheet ? `<input type="hidden" name="sheet" value="${esc(sheet.id)}">` : ""}<div class="plan-layout">${paper}${pileHtml(plan)}</div>${bar}</form>`;
   return page("Контент-план", `${head}${form}${stripHtml(plan, sheet)}`, { current, msg, head: `<script src="/admin/plan.js" defer></script>` });
 }
 
@@ -117,11 +120,20 @@ export function planInput(f) {
   return input;
 }
 
-/** POST /admin/content/plan/<save|new|archive>: выполнить команду и вернуться на страницу с итогом словами. */
-export async function planPost({ ctx, run, form, action }) {
+/** Ответ автосохранения (?json=1): коротко, без перехода на страницу. Версия и куча с id нужны странице, чтобы следующая правка шла от новой версии;
+ *  409 — план успел измениться в другом окне (страница остановит автосохранение и скажет об этом), 422 — правка не принята (текст ошибки — слова для Тёмы). */
+export function planJson(r) {
+  const code = r.data?.code, status = r.ok ? 200 : code === "rev" ? 409 : code === "input" || code === "none" ? 422 : 502;
+  const body = r.ok ? { ok: true, changed: r.data.changed, rev: r.data.rev, pile: r.data.pile, summary: r.summary } : { ok: false, error: r.error, conflict: code === "rev" };
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+/** POST /admin/content/plan/<save|new|archive>: выполнить команду и вернуться на страницу с итогом словами (json — ответить коротким JSON автосохранения). */
+export async function planPost({ ctx, run, form, action, json = false }) {
   const f = form || new URLSearchParams();
   if (action === "save") {
     const r = await run("content_plan_set", ctx, planInput(f));
+    if (json) return planJson(r);
     return back(`${BASE}${f.get("sheet") ? `?sheet=${encodeURIComponent(f.get("sheet"))}` : ""}`, r.ok ? r.summary : r.error);
   }
   if (action === "new") {

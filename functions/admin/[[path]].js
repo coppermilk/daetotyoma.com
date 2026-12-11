@@ -196,7 +196,7 @@ async function handle({ request, env, waitUntil }) {
     if (cmd) return commandsPost({ ctx, form, name: cmd[1] });
     // «Контент-план»: сохранить лист, завести новый, убрать в архив и вернуть (plan-page.mjs → команда content_plan_set)
     const plan = sub.match(/^\/content\/plan\/(save|new|archive)$/);
-    if (plan) return planPost({ ctx, run, form, action: plan[1] });
+    if (plan) return planPost({ ctx, run, form, action: plan[1], json: url.searchParams.get("json") === "1" });
     const f = FORMS.find((x) => x.path === sub);
     if (f) {
       const r = await run(f.name, ctx, f.input(form));
