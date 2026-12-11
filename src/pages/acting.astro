@@ -14,6 +14,7 @@ import { film, email, agent, manager, mailHref, mailto, HANDLE, BRIEF_HREF } fro
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
+import { phrases, fill } from '../i18n';
 
 // Раскладка как у magicbymikaila.com/acting: интро и контакты представителей по центру, под ними шоурил
 // (свой файл public/video/showreel.mp4, собирается командой npm run showreel), дальше наше — фильм с постером и кадры со съёмок.
@@ -22,57 +23,55 @@ const posterUrl = (await getImage({ src: poster, width: 600 })).src;
 const site = Astro.site ?? new URL(SITE_URL);
 // Сетка кадров: 3 колонки по ~384px на широком экране, 2 на планшете, 1 на телефоне (PhotoGrid) — иначе браузер берёт вариант в 300px и растягивает его
 const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px';
+// {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
+const t = phrases('acting');
 ---
 <BaseLayout
-  title="Актёрство"
+  title={t.title}
   jsonLd={[movieNode(site, posterUrl)]}
-  description="Ищете актёра в кино, рекламу, озвучку или косплей-съёмку? Я играю по пять ролей в одном скетче — с одной справлюсь точно."
+  description={t.description}
 >
-  <PageIntro title="Актёрство" note="я правда люблю играть - даже злодеев">
-    Ищете актёра в кино, рекламу, озвучку или косплей-съёмку? Я играю по пять ролей в одном скетче — с одной справлюсь точно. Пишите, обсудим!
-  </PageIntro>
+  <PageIntro title={t.intro.title} note={t.intro.note}>{`\n    ${t.intro.lead}\n  `}</PageIntro>
 
   <section class="reps">
-    <p class="text">По вопросам ролей, кастингов и съёмок — актёрскому агенту:</p>
-    <p class="rep"><span class="name">Актёрский агент — {agent.name}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></p>
-    <p class="text second">По актёрским предложениям, связанным с {HANDLE}, авторским проектам и рекламе — менеджеру:</p>
-    <p class="rep"><span class="name">Менеджер — {manager.name}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></p>
-    <p class="text second">Сценарии и скетчи на заказ — напрямую мне:</p>
-    <p class="rep"><span class="name">Тёма</span><EmailOff><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : '[ваша почта]'}</a></EmailOff></p>
+    <p class="text">{t.reps.agent.text}</p>
+    <p class="rep"><span class="name">{fill(t.reps.agent.name, { name: agent.name })}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></p>
+    <p class="text second">{fill(t.reps.manager.text, { handle: HANDLE })}</p>
+    <p class="rep"><span class="name">{fill(t.reps.manager.name, { name: manager.name })}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></p>
+    <p class="text second">{t.reps.me.text}</p>
+    <p class="rep"><span class="name">{t.reps.me.name}</span><EmailOff><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : t.reps.me.emailMissing}</a></EmailOff></p>
   </section>
 
   <section class="block showreel" id="showreel">
-    <SectionLabel title="Шоурил" />
-    <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title="Шоурил Тёмы" ratio="16/9" class="reel" />
+    <SectionLabel title={t.showreel.title} />
+    <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title={t.showreel.video} ratio="16/9" class="reel" />
   </section>
 
   <section class="block film">
     <div class="poster">
-      <a href={track(film.letterboxd)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label="Страница фильма на Letterboxd">
-        <Image src={poster} alt={`Постер фильма «${film.title}»: Artem Herych in a film by ${film.director}`} widths={[320, 480, 600]} sizes="(max-width: 760px) 100vw, 360px" loading="lazy" />
+      <a href={track(film.letterboxd)} referrerpolicy={REFERRER} target="_blank" rel="noopener" aria-label={t.film.link}>
+        <Image src={poster} alt={fill(t.film.posterAlt, { title: film.title, director: film.director })} widths={[320, 480, 600]} sizes="(max-width: 760px) 100vw, 360px" loading="lazy" />
       </a>
     </div>
     <div class="about">
-      <p class="role">Главная роль · {film.year}</p>
-      <h2>«{film.title}»</h2>
-      <p class="synopsis">Короткий метр о косплеере и тиктокере из Киева, который начинает жизнь заново в Вене — и которому помогает умение превращаться в самых разных персонажей. Сыграть историю, настолько близкую к моей собственной, было и страшно, и очень здорово.</p>
-      <p class="credits">Режиссёр — {film.director} · Оператор — {film.cinematography} · Звук — {film.sound}<br />Filmakademie Wien · {film.runtime_min} минут · на русском языке<br />Премьера — Funkhaus Wien, 19 декабря 2025 · ограниченный прокат в Австрии с 21 января 2026</p>
-      <div class="actions"><Button href={track(film.letterboxd)} referrerpolicy={REFERRER} external>Фильм на Letterboxd</Button></div>
+      <p class="role">{fill(t.film.role, { year: film.year })}</p>
+      <h2>{fill(t.film.heading, { title: film.title })}</h2>
+      <p class="synopsis">{t.film.synopsis}</p>
+      <p class="credits">{fill(t.film.credits.crew, { director: film.director, cinematography: film.cinematography, sound: film.sound })}<br />{fill(t.film.credits.school, { minutes: film.runtime_min })}<br />{t.film.credits.premiere}</p>
+      <div class="actions"><Button href={track(film.letterboxd)} referrerpolicy={REFERRER} external>{t.film.button}</Button></div>
     </div>
   </section>
 
   <section class="block">
-    <SectionLabel title="Кадры со съёмок" />
+    <SectionLabel title={t.gallery.title} />
     <PhotoGrid cols={3}>
-      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-film.jpg" position="50% 0%" alt="Тёма в костюме Иноскэ на съёмках «Yeah, It’s Inosuke»" label="Тёма в кадре фильма" immich={4} />
-      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-snape-set.jpg" alt="Тёма в образе Снейпа на съёмочной площадке: оператор ставит кадр под аркадами" label="Тёма в образе Снейпа на площадке" immich={3} />
-      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-team.jpg" position="35% 50%" alt="Тёма и команда на съёмках" label="Тёма и команда" immich={5} />
+      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-film.jpg" position="50% 0%" alt={t.gallery.photos.film.alt} label={t.gallery.photos.film.label} immich={4} />
+      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-snape-set.jpg" alt={t.gallery.photos.snape.alt} label={t.gallery.photos.snape.label} immich={3} />
+      <PhotoSlot zoom="acting" ratio="3/4" sizes={GALLERY_SIZES} src="assets/photos/ac-team.jpg" position="35% 50%" alt={t.gallery.photos.team.alt} label={t.gallery.photos.team.label} immich={5} />
     </PhotoGrid>
   </section>
 
-  <Cta title="Давайте придумаем что‑нибудь вместе!" href={BRIEF_HREF} label="Написать мне" lead="text" mail>
-    Для сотрудничества и предложений.
-  </Cta>
+  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} lead="text" mail>{`\n    ${t.cta.text}\n  `}</Cta>
 </BaseLayout>
 
 <style>
