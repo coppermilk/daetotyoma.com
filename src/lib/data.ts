@@ -9,6 +9,7 @@ import filmJson from "../../data/film.json";
 import linksJson from "../../data/links.json";
 import casesJson from "../../data/cases.json";
 import subtitlesJson from "../../data/subtitles/index.json";
+import { phrases } from "../i18n";
 
 /** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
 export interface Video {
@@ -48,15 +49,16 @@ export interface Case {
 }
 export const cases: Case[] = casesJson.cases;
 
-export const SITE_NAME = "Да это Тёма";
+const t = phrases("meta");
+
+export const SITE_NAME = t.siteName;
 export const HANDLE = "@da_eto_tyoma";
 /** Хвост <title> внутренних страниц: «Актёрство — Тёма (da_eto_tyoma)» — имя, по которому ищут, и хендл (обход 01.12, №337). */
-export const TITLE_SUFFIX = "Тёма (da_eto_tyoma)";
+export const TITLE_SUFFIX = t.titleSuffix;
 /** <title> главной: имя сайта и хендл в заголовке главного результата поиска (брендовые запросы «Да это Тёма», «da_eto_tyoma», «daetotyoma»). */
-export const HOME_TITLE = "Да это Тёма (da_eto_tyoma) — автор скетчей, актёр, косплеер";
+export const HOME_TITLE = t.homeTitle;
 /** Одна фраза о Тёме для машин (llms.txt, JSON-LD): только то, что есть на сайте. */
-export const BIO =
-  "Тёма — автор комедийных скетчей, актёр и косплеер из Вены: короткие видео про Гарри Поттера, Снейпа, Воланда и бытовые ситуации с миллионами просмотров в TikTok, YouTube и Instagram, главная роль в кино.";
+export const BIO = t.bio;
 /** Коды подтверждения владения сайтом для Search Console, Вебмастера и Bing Webmaster Tools (data/links.json → verification); пусто — метатег не ставится. */
 export const verification = {
   google: (links.verification?.google || "").trim(),
