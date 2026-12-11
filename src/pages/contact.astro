@@ -1,4 +1,5 @@
 ---
+import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
@@ -17,23 +18,23 @@ const filled = (a?: string) => !!a && !a.trim().startsWith('[');
 const art = await getImage({ src: resolveAsset('assets/photos/contact-art.webp'), width: 1012, widths: [500, 760, 1012], sizes: '(max-width: 900px) 100vw, 700px', format: 'webp' });
 const envelope = await getImage({ src: resolveAsset('assets/photos/contact-envelope.webp'), width: 614, widths: [400, 614], sizes: '100vw', format: 'webp' });
 const note = await getImage({ src: resolveAsset('assets/photos/contact-note.webp'), width: 452, widths: [360, 452], sizes: '100vw', format: 'webp' });
-const ART_ALT = 'Конверт с надписью «Нажмите здесь, чтобы отправить мне email» и записка на скотче: спасибо огромное, что заглянули! надеюсь, остаток дня будет волшебным - ну или хотя бы смешным. заходи в любое время! ~Тёма';
+const t = phrases('contact');
 ---
 <BaseLayout
-  title="Контакты"
-  description="Напишите мне! Реклама в скетчах, совместные ролики, премьеры и ивенты, пресса — заполните короткий бриф или напишите на почту."
+  title={t.title}
+  description={t.description}
 >
   <!-- Раскладка как у magicbymikaila.com/contact: слева текст и почта, справа конверт с запиской; на телефоне друг под другом -->
   <section class="contact">
     <div class="text">
-      <h1>Напишите мне!</h1>
-      <HandNote size={36} weight={700}>Давайте работать вместе!</HandNote>
-      <p class="lead">Реклама в скетчах, совместные ролики, премьеры и ивенты, пресса — всё сюда. Заполните короткий бриф ниже: пара строк, и я вернусь с идеей.</p>
+      <h1>{t.h1}</h1>
+      <HandNote size={36} weight={700}>{t.note}</HandNote>
+      <p class="lead">{t.lead}</p>
       <EmailOff><a class="address" href={email.href}><Icon name="mail" />{email.display}</a></EmailOff>
       {(filled(agent.email) || filled(manager.email)) && (
-        <ul class="reps" aria-label="Кому писать">
-          {filled(agent.email) && <li><span class="who">Кастинги и роли — {agent.name}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {filled(manager.email) && <li><span class="who">Предложения от компаний и пресса — {manager.name}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+        <ul class="reps" aria-label={t.reps.label}>
+          {filled(agent.email) && <li><span class="who">{fill(t.reps.agent, { name: agent.name })}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
+          {filled(manager.email) && <li><span class="who">{fill(t.reps.manager, { name: manager.name })}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
       )}
     </div>
@@ -49,7 +50,7 @@ const ART_ALT = 'Конверт с надписью «Нажмите здесь,
               sizes="(max-width: 900px) 100vw, 700px"
               width={art.attributes.width}
               height={art.attributes.height}
-              alt={ART_ALT}
+              alt={t.art.alt}
               loading="lazy"
               decoding="async"
             />

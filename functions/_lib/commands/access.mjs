@@ -10,6 +10,8 @@ export const commands = [
     title: "Подключения OAuth",
     scope: "admin",
     ui: { page: "team.staff" },
+    brief:
+      "Только Тёма: приложения, вошедшие в MCP через OAuth, — кто, когда, до какого числа; отключить — oauth_revoke.",
     description:
       "Только Тёма. Приложения, вошедшие в MCP через OAuth (claude.ai, Claude Desktop, Claude Code и др.): id подключения, имя приложения (со слов приложения), хост, куда вернулся вход (redirect_host), от чьего имени (principal: admin — Тёма-владелец, иначе id роли; principal_name), когда подключено, последний вход, до какого числа живёт refresh (refresh_expires), revoked_at и live. Живые сверху; отозванные видны 30 дней. Отключить — oauth_revoke. Без principal — все подключения.",
     schema: z.object({
@@ -38,6 +40,7 @@ export const commands = [
     title: "Отключить приложение OAuth",
     scope: "admin",
     ui: { page: "team.staff", danger: true },
+    brief: "Только Тёма: отключить подключение OAuth по id — его токены сразу перестают действовать.",
     description:
       "Только Тёма: отключить подключение OAuth по id (из oauth_grants) — его access- и refresh-токены сразу перестают действовать (MCP узнаёт об этом в течение минуты), приложению придётся войти заново паролем админки. Токены ролей не трогает.",
     schema: z.object({ id: z.string().describe("id подключения из oauth_grants") }),

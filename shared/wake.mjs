@@ -13,6 +13,7 @@
 // возвращает стартовый. Роли, заведённой кнопкой «+ Роль», строка здесь не нужна вовсе — её адрес вписывают в карточке.
 
 import { SITE_URL } from "./site.mjs";
+import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 
 /** id роли → СТАРТОВЫЙ id запланированной задачи (trig_…); адрес из карточки роли в базе важнее (routineFor). Имя задачи в Claude Code — `site:<id роли>`. */
 export const ROUTINES = {
@@ -94,6 +95,7 @@ export const routinePage = (trig) => `https://claude.ai/code/routines/${trig}`;
 // список через запятую; день месяца и месяц — только *.
 
 export const WAKE_STEP_MIN = 15;
+/** @type {Record<string, [number, number]>} */
 const FIELD = { hour: [0, 23], dow: [0, 7] };
 /** Поле cron (часы или дни недели) → отсортированный список значений; null — не разобралось. */
 function cronField(src, [lo, hi]) {
@@ -134,7 +136,7 @@ export function parseWakeCron(input) {
 const viennaParts = (ms) =>
   Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Vienna",
+      timeZone: TIME_ZONE,
       hourCycle: "h23",
       hour: "2-digit",
       minute: "2-digit",
@@ -205,10 +207,10 @@ export const FIRE_TOKEN_PREFIX = "sk-ant-oat01-";
 
 // ---------- упоминание роли в тексте: @id ----------
 
-/** Упоминание роли в тексте заметки — «@id» (id роли: латиница, цифры, дефис, подчёркивание). Будит роль, как тег «для-<id>» (решение
- *  Тёмы 25.11.2026: «тегать, вызывать других агентов через @<id>»), а на страницах доски становится ссылкой на её карточку. Почта
- *  (board@daetotyoma.com), адреса (https://x.com/@user) и «@@» упоминаниями не считаются: перед @ не бывает буквы, цифры, точки,
- *  слэша, дефиса или второй @. Один источник для воркера (будильник) и Pages (ссылки). */
+// Упоминание роли в тексте заметки — «@id» (id роли: латиница, цифры, дефис, подчёркивание). Будит роль, как тег «для-<id>» (решение
+// Тёмы 25.11.2026: «тегать, вызывать других агентов через @<id>»), а на страницах доски становится ссылкой на её карточку. Почта
+// (board@daetotyoma.com), адреса (https://x.com/@user) и «@@» упоминаниями не считаются: перед @ не бывает буквы, цифры, точки,
+// слэша, дефиса или второй @. Один источник для воркера (будильник) и Pages (ссылки).
 export const MENTION_SRC = String.raw`(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])`;
 /** Сколько ролей одна заметка может позвать: дальше упоминания остаются текстом, чтобы одна заметка не будила весь штат. */
 export const MENTION_MAX = 5;
@@ -283,13 +285,13 @@ export const rank = (e) => {
 /** Сколько событий сигнал перечисляет по одному; остальные — строкой «…и ещё N» (их видно в команде catchup). */
 export const WAKE_LIST_MAX = 20;
 const hm = (ms) =>
-  new Intl.DateTimeFormat("ru-RU", {
+  dateFormat({
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-    timeZone: "Europe/Vienna",
+    timeZone: TIME_ZONE,
   })
     .format(ms)
     .replace(",", "");

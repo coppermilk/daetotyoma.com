@@ -95,6 +95,10 @@ export function cacheFailStore(name, cache = null) {
  * One gate for a counter kept in a read/write store (KV, cache): { locked } — refuse with 429, { ok: true } —
  * let through, { ok: false } — refuse; a failed attempt is counted only when `attempted` (a boolean, or a function
  * asked after the check has failed): a request without credentials is the browser's first probe, not an attempt.
+ * @param {{ read: (key: string) => Promise<any>, write: (key: string, rec: any) => Promise<any> }} store
+ * @param {string} key
+ * @param {() => boolean | Promise<boolean>} check
+ * @param {{ attempted?: boolean | (() => boolean), now?: number }} [opts]
  */
 export async function countedGate(store, key, check, { attempted = true, now = Date.now() } = {}) {
   const rec = await store.read(key);

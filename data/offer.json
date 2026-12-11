@@ -1,26 +1,40 @@
 {
- "_help": "Условия сотрудничества для брендов, агентств и ИИ-агентов: порог бюджета, пакеты, сроки, права, языки, категории брендов, исключения. Все поля пустые, пока Тёма их не заполнит; заполненное попадает в /media-kit.json (offer), /llms.txt и /media-kit/ (английский берётся из полей *_en, немецкий — из *_de). Пустое поле не выводится нигде — без порога по бюджету агент не отсеет бартер и низкие чеки, поэтому первое, что стоит заполнить, — price_from. Ничего не выдумывать: только то, что Тёма готов подтвердить.",
- "price_from": "",
- "price_from_en": "",
- "price_from_de": "",
+ "_help": "Условия сотрудничества для брендов, агентств и ИИ-агентов: порог бюджета, пакеты, сроки, права, языки, категории брендов, исключения. Каждое поле — на трёх языках: { \"ru\": …, \"en\": …, \"de\": … }. Все поля пустые, пока Тёма их не заполнит; заполненное попадает в /media-kit.json (offer), /llms.txt и /media-kit/. Пустое поле не выводится нигде — без порога по бюджету агент не отсеет бартер и низкие чеки, поэтому первое, что стоит заполнить, — price_from. Нет немецкого — на /de/ берётся английское. Ничего не выдумывать: только то, что Тёма готов подтвердить.",
+ "price_from": {
+  "ru": "",
+  "en": "",
+  "de": ""
+ },
  "packages": [],
- "packages_help": "Пакеты: [{ \"name\": \"Интеграция в скетч\", \"name_en\": \"Sketch integration\", \"name_de\": \"Sketch-Integration\", \"text\": \"что входит\", \"text_en\": \"what is included\", \"text_de\": \"Leistungsumfang\", \"price\": \"от … €\", \"price_en\": \"from … €\", \"price_de\": \"ab … €\" }]. Нет немецкого поля — на /de/ берётся английское.",
- "availability": "",
- "availability_en": "",
- "availability_de": "",
- "response_time": "",
- "response_time_en": "",
- "response_time_de": "",
- "rights": "",
- "rights_en": "",
- "rights_de": "",
- "languages": [],
- "languages_en": [],
- "languages_de": [],
- "brand_categories": [],
- "brand_categories_en": [],
- "brand_categories_de": [],
- "exclusions": "",
- "exclusions_en": "",
- "exclusions_de": ""
+ "packages_help": "Пакеты: [{ \"name\": { \"ru\": \"Интеграция в скетч\", \"en\": \"Sketch integration\", \"de\": \"Sketch-Integration\" }, \"text\": { \"ru\": \"что входит\", \"en\": \"what is included\", \"de\": \"Leistungsumfang\" }, \"price\": { \"ru\": \"от … €\", \"en\": \"from … €\", \"de\": \"ab … €\" } }]. Нет немецкого — на /de/ берётся английское.",
+ "availability": {
+  "ru": "",
+  "en": "",
+  "de": ""
+ },
+ "response_time": {
+  "ru": "",
+  "en": "",
+  "de": ""
+ },
+ "rights": {
+  "ru": "",
+  "en": "",
+  "de": ""
+ },
+ "languages": {
+  "ru": [],
+  "en": [],
+  "de": []
+ },
+ "brand_categories": {
+  "ru": [],
+  "en": [],
+  "de": []
+ },
+ "exclusions": {
+  "ru": "",
+  "en": "",
+  "de": ""
+ }
 }

@@ -2,26 +2,29 @@
 import Landing from '../../components/Landing.astro';
 import { faqFor, hpSketches, SERIES_TITLE } from '../../lib/landing';
 import { PLATFORM_NAMES } from '../../lib/shorts';
+import { phrases } from '../../i18n';
 
 // Посадочная «Реклама в скетчах по Гарри Поттеру» (план «как ИИ найдёт Тёму», п. 3): заказчик ищет исполнителя под задачу, а не «кто я».
 // Ролики — три самых популярных скетча по вселенной (хештеги «гарри поттер», «хогвартс», «снейп»…) настоящими плеерами, без цифр под ними.
 const sketches = await hpSketches(3);
 const videos = sketches.map((s) => ({ src: s.embed, title: `${PLATFORM_NAMES[s.platform] ?? s.platform}: ${s.title}` }));
 const faq = await faqFor('hp');
+const t = phrases('collabsHarryPotter');
+// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
 ---
 <Landing
   path="/collabs/harry-potter/"
-  title="Реклама в скетчах по «Гарри Поттеру»"
-  description="Реклама в комедийных скетчах по «Гарри Поттеру»: продукт попадает в Хогвартс и становится частью шутки, а не рекламной паузой. Серия «Если бы я учился в Хогвартсе», аудитория, примеры и как заказать."
-  note="ваш продукт тоже может попасть в хогвартс"
+  title={t.title}
+  description={t.description}
+  note={t.intro.note}
   formats={[1, 2]}
   videos={videos}
   faq={faq}
-  ctaTitle="Придумаем интеграцию в Хогвартсе?"
-  ctaText="Напишите, что рекламируете и когда нужен ролик, — вернусь с идеей скетча."
+  ctaTitle={t.cta.title}
+  ctaText={t.cta.text}
   linkTo={['series_hogwarts', 'recaps']}
 >
-  <Fragment slot="intro">
-    В моих скетчах по «Гарри Поттеру» — Снейп, Дамблдор, Макгонагалл: все роли играю сам. Реклама работает, только когда её хочется досмотреть до конца, поэтому каждую интеграцию я придумываю как настоящий скетч: продукт попадает в Хогвартс и становится частью шутки.
-  </Fragment>
+  <Fragment slot="intro">{`
+    ${t.intro.text}
+  `}</Fragment>
 </Landing>

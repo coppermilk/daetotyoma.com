@@ -1,0 +1,34 @@
+{
+  "title": "Условия использования",
+  "description": "Условия использования сайта daetotyoma.com.",
+  "h1": "Условия использования",
+  "updated": {
+    "text": "Обновлено {date}",
+    "date": "25 ноября 2026"
+  },
+  "about": {
+    "title": "О сайте",
+    "text": "daetotyoma.com — личный сайт-визитка Тёмы (Artem Herych): здесь собраны его скетчи, закулисье, информация о фильме и контакты для сотрудничества. Сайт бесплатный и не требует регистрации."
+  },
+  "content": {
+    "title": "Содержимое",
+    "text": "Тексты, фотографии, логотип и оформление сайта принадлежат Тёме. Видео показываются через официальные плееры TikTok, YouTube и Instagram и остаются на этих платформах по их правилам. Цитировать и делиться ссылками можно, копировать материалы сайта для коммерческого использования без разрешения нельзя."
+  },
+  "links": {
+    "title": "Ссылки на другие сайты",
+    "text": "На сайте есть ссылки на TikTok, YouTube, Instagram, Telegram и Letterboxd. За их содержимое и правила отвечают эти сервисы."
+  },
+  "warranty": {
+    "title": "Без гарантий",
+    "text": "Сайт предоставляется «как есть». Мы стараемся, чтобы всё работало и было точным, но не отвечаем за перебои хостинга, изменения в работе сторонних плееров и за решения, принятые на основе информации с сайта."
+  },
+  "contacts": {
+    "title": "Контакты и изменения",
+    "text": "Вопросы по условиям: {email}. Обновлённая версия условий всегда на этой странице. Как мы обращаемся с данными, описано в {privacy}.",
+    "privacy": "политике конфиденциальности"
+  },
+  "english": {
+    "title": "Summary in English",
+    "summary": "daetotyoma.com is the personal website of the creator Tyoma (Artem Herych). All texts, photos and design belong to him; videos are embedded via official TikTok, YouTube and Instagram players and remain subject to those platforms’ terms. The site is provided “as is”, free of charge, without registration. Questions: {email}."
+  }
+}

@@ -1,31 +1,34 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EmailOff from '../components/EmailOff.astro';
+import Phrase from '../components/Phrase.astro';
 import { email } from '../lib/data';
-const updated = '25 ноября 2026';
+import { phrases, fill } from '../i18n';
+const t = phrases('terms');
+const updated = t.updated.date;
 ---
-<BaseLayout title="Условия использования" description="Условия использования сайта daetotyoma.com.">
+<BaseLayout title={t.title} description={t.description}>
   <article class="legal">
-    <h1>Условия использования</h1>
-    <p class="updated">Обновлено {updated}</p>
+    <h1>{t.h1}</h1>
+    <p class="updated">{fill(t.updated.text, { date: updated })}</p>
 
-    <h2>О сайте</h2>
-    <p>daetotyoma.com — личный сайт-визитка Тёмы (Artem Herych): здесь собраны его скетчи, закулисье, информация о фильме и контакты для сотрудничества. Сайт бесплатный и не требует регистрации.</p>
+    <h2>{t.about.title}</h2>
+    <p>{t.about.text}</p>
 
-    <h2>Содержимое</h2>
-    <p>Тексты, фотографии, логотип и оформление сайта принадлежат Тёме. Видео показываются через официальные плееры TikTok, YouTube и Instagram и остаются на этих платформах по их правилам. Цитировать и делиться ссылками можно, копировать материалы сайта для коммерческого использования без разрешения нельзя.</p>
+    <h2>{t.content.title}</h2>
+    <p>{t.content.text}</p>
 
-    <h2>Ссылки на другие сайты</h2>
-    <p>На сайте есть ссылки на TikTok, YouTube, Instagram, Telegram и Letterboxd. За их содержимое и правила отвечают эти сервисы.</p>
+    <h2>{t.links.title}</h2>
+    <p>{t.links.text}</p>
 
-    <h2>Без гарантий</h2>
-    <p>Сайт предоставляется «как есть». Мы стараемся, чтобы всё работало и было точным, но не отвечаем за перебои хостинга, изменения в работе сторонних плееров и за решения, принятые на основе информации с сайта.</p>
+    <h2>{t.warranty.title}</h2>
+    <p>{t.warranty.text}</p>
 
-    <h2>Контакты и изменения</h2>
-    <p>Вопросы по условиям: <EmailOff><a href={email.href}>{email.display}</a></EmailOff>. Обновлённая версия условий всегда на этой странице. Как мы обращаемся с данными, описано в <a href="/privacy/">политике конфиденциальности</a>.</p>
+    <h2>{t.contacts.title}</h2>
+    <p><Phrase text={t.contacts.text}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment><a slot="privacy" href="/privacy/">{t.contacts.privacy}</a></Phrase></p>
 
-    <h2 lang="en">Summary in English</h2>
-    <p lang="en">daetotyoma.com is the personal website of the creator Tyoma (Artem Herych). All texts, photos and design belong to him; videos are embedded via official TikTok, YouTube and Instagram players and remain subject to those platforms’ terms. The site is provided “as is”, free of charge, without registration. Questions: <EmailOff><a href={email.href}>{email.display}</a></EmailOff>.</p>
+    <h2 lang="en">{t.english.title}</h2>
+    <p lang="en"><Phrase text={t.english.summary}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment></Phrase></p>
   </article>
 </BaseLayout>
 

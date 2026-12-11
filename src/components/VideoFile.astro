@@ -1,4 +1,5 @@
 ---
+import { phrases, fill } from '../i18n';
 /**
  * Свой видеофайл (шоурил на «Актёрстве») в таком же кадре, как Player: 16:9 до 980px или 9:16 до 325px, фон --ink,
  * стандартные элементы управления браузера, без автозапуска. Файл лежит в public/video/ и отдаётся с нашего домена
@@ -9,13 +10,14 @@ interface Props { src: string; poster?: string; title: string; ratio?: '16/9' | 
 const { src, poster, title, ratio = '16/9', width = ratio === '16/9' ? 980 : 325, class: className, captions, start } = Astro.props;
 // start — секунда, с которой начинать воспроизведение (медиа-фрагмент #t=): постер остаётся до нажатия, play стартует с этой секунды;
 // клипу короче start передавать нельзя — вызывающий страницу сам не ставит start таким роликам.
+const t = phrases('chrome').video;
 const source = start ? `${src}#t=${start}` : src;
 ---
 <div class:list={['video', className]} style={`--w: ${width}px; --ratio: ${ratio}`}>
   <video controls playsinline preload="metadata" poster={poster} aria-label={title}>
     <source src={source} type="video/mp4" />
-    {captions && <track kind="captions" src={captions} srclang="ru" label="Русский" />}
-    <a href={src}>Скачать видео: {title}</a>
+    {captions && <track kind="captions" src={captions} srclang="ru" label={t.captions} />}
+    <a href={src}>{fill(t.download, { title })}</a>
   </video>
 </div>
 

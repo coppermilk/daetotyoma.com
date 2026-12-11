@@ -62,6 +62,7 @@ import { passwordMatches, keyMatches } from "../../../shared/auth.mjs";
 import { migrate } from "./schema.mjs";
 import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
+import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/; // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/; // имя ролика в базе: папка сети и хеш от id
@@ -170,7 +171,7 @@ const RESERVED = new Set(["api", "admin", "_admin", "robots.txt", "favicon.ico"]
 const RECENT = 50; // последних переходов на странице ссылки
 const SAMPLE = 5000; // сколько переходов разбирать для таблиц на странице ссылки
 const DAYS = 60; // график по дням на странице ссылки
-const TZ = "Europe/Vienna";
+const TZ = TIME_ZONE;
 
 const CLICK_COLS = [
   "ts",

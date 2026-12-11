@@ -4,6 +4,11 @@
  * листание стрелками, клавишами ← → и свайпом вбок. Фокус после закрытия возвращается на кнопку, с которой открыли.
  */
 
+import type labels from "../i18n/ru/lightbox.json";
+
+/** Labels of the lightbox controls: the phrases of the `lightbox` area in the language of the page (lightbox-labels.ts). */
+export type ZoomLabels = typeof labels;
+
 const SWIPE = 60; // px: короче — это не свайп, а тап
 
 const ICONS = {
@@ -31,22 +36,22 @@ function button(cls: string, label: string, icon: string): HTMLButtonElement {
 
 let ready = false;
 
-export function initZoom(): void {
+export function initZoom(labels: ZoomLabels): void {
   if (ready || typeof document === "undefined") return;
   ready = true;
 
   const dialog = document.createElement("dialog");
   dialog.className = "lightbox";
-  dialog.setAttribute("aria-label", "Фото");
+  dialog.setAttribute("aria-label", labels.dialog);
   const stage = document.createElement("div");
   stage.className = "lightbox-stage";
   const img = document.createElement("img");
   img.className = "lightbox-img";
   img.decoding = "async";
   img.alt = "";
-  const close = button("lightbox-close", "Закрыть", ICONS.close);
-  const prev = button("lightbox-prev", "Предыдущее фото", ICONS.prev);
-  const next = button("lightbox-next", "Следующее фото", ICONS.next);
+  const close = button("lightbox-close", labels.close, ICONS.close);
+  const prev = button("lightbox-prev", labels.prev, ICONS.prev);
+  const next = button("lightbox-next", labels.next, ICONS.next);
   const count = document.createElement("p");
   count.className = "lightbox-count";
   count.setAttribute("aria-live", "polite");

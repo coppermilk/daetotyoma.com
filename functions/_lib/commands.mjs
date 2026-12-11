@@ -10,6 +10,7 @@
 import { cachedRun } from "./cache.mjs";
 import { COMMANDS } from "./commands/core.mjs";
 import { jsonSchema } from "./commands/schema.mjs";
+import { problem, coded } from "./commands/errors.mjs";
 import { commands as state } from "./commands/state.mjs";
 import { commands as channel } from "./commands/channel.mjs";
 import { commands as analytics } from "./commands/analytics.mjs";
@@ -49,6 +50,21 @@ export {
   roleSkillsOf,
 } from "./commands/resources.mjs";
 
+export {
+  BRIEF_ROLES,
+  BRIEF_MAX,
+  BRIEF_HINT,
+  TOOL_LIST_BUDGET,
+  TOOL_DOC_TEMPLATE,
+  isBrief,
+  listedDescription,
+  listSize,
+  estimateTokens,
+  toolDoc,
+  toolDocUri,
+  briefPointer,
+} from "./commands/brief.mjs";
+
 COMMANDS.push(
   ...state,
   ...channel,
@@ -84,18 +100,19 @@ for (const c of COMMANDS)
 
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
 
-/** Выполнить команду: всегда { ok, data, error, summary }, исключения — тоже в error. */
+/** Выполнить команду: всегда { ok, data, error, summary }, исключения — тоже в error; у отказа есть code и params
+ *  (commands/errors.mjs): code — что случилось, error — та же причина фразой. */
 /** Команда чтения через короткий кэш страниц (cache.mjs): только для отрисовки страниц админки; MCP и /admin/api/ зовут run(). */
 export const cached = (name, ctx, input = {}, opts = {}) => cachedRun(run, name, ctx, input, opts);
 export async function run(name, ctx, input = {}) {
   const c = command(name);
-  if (!c) return { ok: false, error: `Нет команды ${name}`, data: null };
+  if (!c) return problem("unknown_command", { name });
   try {
-    const r = await c.run(ctx, input || {});
+    const r = coded(await c.run(ctx, input || {}));
     ctx.note?.(name, !!r.ok);
     return { ...r, summary: r.ok && c.summary ? c.summary(r.data, ctx) : r.error || "" };
   } catch (err) {
     ctx.note?.(name, false);
-    return { ok: false, error: `${c.title}: ${err?.message || err}`, data: null, summary: "" };
+    return { ...problem("crashed", { title: c.title, message: String(err?.message || err) }), summary: "" };
   }
 }

@@ -6,7 +6,7 @@
 // обязательной причиной. Слова cron, trig_ и WAKE_TOKENS — только в «Технических деталях». Данные — команды team, wake, catchup,
 // runs, role_brief, oauth_grants, board (очередь роли) и снимок сборки /admin/skills.json; записи — прежние команды team_update,
 // team_brief, team_skills, team_wake, team_state (маршруты — board-http.mjs).
-import { esc, when, fmtN, ARROW } from "./html.mjs";
+import { esc, when, fmtN, plural, ARROW } from "./html.mjs";
 import { href, viewHref, roleHref, taskPage } from "./nav.mjs";
 import { pageHead, tabs, alertBox, empty, st, devNote } from "./components.mjs";
 import { av, look, chip } from "./tchip.mjs";
@@ -28,11 +28,6 @@ export const ROLE_TABS = [
   ["launch", "Запуск"],
   ["org", "Отдел и права"],
 ];
-const plural = (k, one, few, many) => {
-  const a = k % 10,
-    b = k % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-};
 const HM = { hour: "2-digit", minute: "2-digit" },
   DMHM = { day: "2-digit", month: "2-digit", year: "numeric", ...HM }; // один формат даты: html.mjs
 const isHuman = (r) => r.kind === "human" || r.kind === "owner";

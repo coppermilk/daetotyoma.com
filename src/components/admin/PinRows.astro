@@ -1,8 +1,9 @@
 ---
 /** Строки таблицы пинов Pinterest на «Видео»: первая порция в блоке и части, которые он догружает. */
+import { fmtNumber } from '../../../shared/i18n.mjs';
 interface Props { pins: any[]; from?: number }
 const { pins, from = 0 } = Astro.props;
-const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');
 ---
 {pins.map((x, i) => (

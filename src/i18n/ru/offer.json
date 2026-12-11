@@ -1,0 +1,12 @@
+{
+  "labels": {
+    "price_from": "Бюджет",
+    "packages": "Пакеты",
+    "availability": "Доступность",
+    "response_time": "Срок ответа",
+    "rights": "Права на ролик",
+    "languages": "Языки",
+    "brand_categories": "Категории брендов",
+    "exclusions": "Исключения"
+  }
+}

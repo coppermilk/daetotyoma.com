@@ -2,6 +2,7 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 import { SITE_URL } from "./shared/site.mjs";
+import { DEFAULT_LOCALE, INTL_LOCALES } from "./shared/i18n.mjs";
 import { singleSitemap } from "./scripts/sitemap-single.mjs";
 
 // Адрес сайта — из shared/site.mjs (data/links.json, short_links.domain): правится там, не здесь.
@@ -15,7 +16,7 @@ export default defineConfig({
       lastmod: new Date(),
       filter: (page) => !page.includes("/admin/") && !page.includes("/developers/") && !/\/links\/?$/.test(page),
       // языковые версии: / ↔ /en/ ↔ /de/ — в карте у каждого адреса <xhtml:link rel="alternate" hreflang> (в <head> то же делает BaseLayout)
-      i18n: { defaultLocale: "ru", locales: { ru: "ru-RU", en: "en-US", de: "de-AT" } },
+      i18n: { defaultLocale: DEFAULT_LOCALE, locales: { ...INTL_LOCALES } },
     }),
     singleSitemap(),
   ],

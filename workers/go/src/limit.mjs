@@ -16,6 +16,7 @@
 // в пределах одного окна не понижается — расход внутри окна только растёт, меньшее число значит устаревшее чтение.
 // Агентам ничего из этого не видно: команда реестра — scope admin, в ответах ролей процента нет, в отказе — ни слова о лимите.
 import { createNote } from "./board.mjs";
+import { TIME_ZONE, dateFormat } from "../../../shared/i18n.mjs";
 import { GATEWAY, parseSpend, readSpend, monthKey, nextMonthStart } from "./gateway.mjs";
 
 export const LIMIT = {
@@ -50,7 +51,7 @@ const msOf = (v) => {
 const viennaParts = (ms) =>
   Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Vienna",
+      timeZone: TIME_ZONE,
       hourCycle: "h23",
       year: "numeric",
       month: "2-digit",
@@ -422,8 +423,8 @@ export async function stopNow(env, now = Date.now()) {
 }
 
 const viennaTime = (ms) =>
-  new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Europe/Vienna",
+  dateFormat({
+    timeZone: TIME_ZONE,
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

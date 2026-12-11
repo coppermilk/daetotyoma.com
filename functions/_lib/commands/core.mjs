@@ -3,7 +3,7 @@
 import * as z from "zod";
 import { cleanDecisions } from "../../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../../shared/networks.mjs";
-import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME, SOCIAL_NAME } from "../html.mjs";
+import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME } from "../html.mjs";
 import { promptCheck, rulesHash, transportOf } from "../team.mjs";
 import { isFull, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../../shared/org.mjs";
 import { OWNER } from "../mcp-tokens.mjs";
@@ -12,6 +12,8 @@ import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { writtenAt } from "../cache.mjs";
 import { STATUS_NAMES } from "../board.mjs";
 import { RESOURCES, roleSkillsOf } from "./resources.mjs";
+import { ERRORS, problem, workerFailed, workerRefused } from "./errors.mjs";
+import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
 /** Собранный список команд: его наполняет реестр (../commands.mjs), когда загружены все домены. Команды читают его при вызове. */
 export const COMMANDS = [];
@@ -61,13 +63,10 @@ export async function findDraftMessage(ctx, msgId) {
 export const fromGo = (r) =>
   r.ok && r.data && !r.data.error
     ? ok(r.data)
-    : fail(
-        r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 && !platformLimit(r)
-          ? r.data.error
-          : workerProblem(r, GO_NAME),
-        r.data,
-      );
-export const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : fail(workerProblem(r, SOCIAL_NAME), r.data));
+    : r.data?.error && r.status !== 401 && r.status !== 429 && r.status !== 503 && !platformLimit(r)
+      ? workerRefused("go", r)
+      : workerFailed("go", r);
+export const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : workerFailed("social", r));
 
 // Счёт комментариев под постами канала шлёт юзербот minion2 во входящие (вид tg-comments): на t.me/s/ его нет.
 export const TG_COMMENTS = "tg-comments";
@@ -156,7 +155,7 @@ export function viennaIso(v) {
   const asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Vienna",
+      timeZone: TIME_ZONE,
       hourCycle: "h23",
       year: "numeric",
       month: "2-digit",
@@ -200,14 +199,12 @@ export const agentVoter = (ctx) =>
 /** Ожидание ответа на вопрос на лету (команда ask): по умолчанию и не дольше (воркер go отдаёт свой предел — wait_max_s, он главнее),
  *  как часто спрашивать воркер и слать прогресс клиенту. Правила вопроса (кого, сколько в час) — в workers/go/src/ask.mjs. */
 export const ASK_WAIT = { defaultS: 300, maxS: 540, pollMs: 10_000, progressMs: 20_000 };
-export const NO_ROLE =
-  "Нужна роль из команды: пароль админки или токен роли (как нанять — docs/TEAM.md, раздел «Команда» админки)";
+export const NO_ROLE = ERRORS.no_role();
 /** Принимать и отклонять задачи — тимлид, ceo и владелец (чья задача — решает воркер: задачи тимлида принимает ceo или поставивший их руководитель).
  *  Убирать в архив — руководство (shared/org.mjs → mayArchive: Тёма, ceo, руководители отделов). */
 export const REVIEW = ["approved", "rejected"];
 export const mayReview = (ctx) => ["owner", "lead", "ceo"].includes(ctx.role?.kind);
-export const REVIEW_ONLY =
-  "Принимать и отклонять задачи может только тимлид (роль lead) или Тёма; задачи тимлида — ceo или поставивший их руководитель";
+export const REVIEW_ONLY = ERRORS.review_only();
 export const mayArchive = (ctx) => kindMayArchive(ctx.role?.kind);
 export const ARCHIVE_ONLY = ARCHIVE_DENIED;
 /** Номер задачи №N (#384) или id заметки из входа команды: no главнее id; путь к заметке у воркера — /api/board/task/<№> или /api/board/<id>. */
@@ -225,7 +222,7 @@ export const noteLabel = (n) => (n?.task_no ? `№${n.task_no}` : `#${n?.id}`);
 export async function boardAction(ctx, input, action, body) {
   const ref = noteRef(input);
   if (!ref) return fail("Нужен номер задачи (no) или id заметки");
-  if (!ctx.role) return fail(NO_ROLE);
+  if (!ctx.role) return problem("no_role");
   const voter = agentVoter(ctx);
   const r = await ctx.callGo(`/api/board/${ref.path}/${action}`, {
     method: "POST",
@@ -256,7 +253,7 @@ export const LINK_PROPS = {
     )
     .optional(),
 };
-export const roleOk = (ctx) => (ctx.role ? null : fail(NO_ROLE));
+export const roleOk = (ctx) => (ctx.role ? null : problem("no_role"));
 // Код короткой ссылки ролика — та же формула, что hashName в src/lib/golinks.ts и videoSlug в воркере go: 7 знаков SHA-256 от «сеть:id»
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 export async function linkCode(source) {
@@ -404,6 +401,11 @@ export async function catchupRun(ctx, input = {}) {
   const body = docs?.docs?.[rules.key]?.text;
   const hash = body ? await rulesHash(body) : null;
   const sent = text(input.rules_hash);
+  // справочник docs://map (№629): хеш по тексту документа тем же способом, текст в ответ не вклеивается; роль читает его, когда map_changed
+  const mapRes = RESOURCES.find((x) => x.uri === "docs://map");
+  const mapBody = docs?.docs?.[mapRes.key]?.text;
+  const mhash = mapBody ? await rulesHash(mapBody) : null;
+  const mapSent = text(input.map_hash);
   // skills — скиллы, назначенные роли в её карточке: их читать до первого решения (resources/read skill://<имя>/SKILL.md);
   // transport — чем роль пришла (по User-Agent): curl у роли значит, что в окружении нет строки ROUTINE_SETUP_LINE
   return ok({
@@ -412,6 +414,8 @@ export async function catchupRun(ctx, input = {}) {
     ...promptCheck(input.prompt_version),
     rules_hash: hash,
     ...(sent && hash ? { rules_changed: sent !== hash } : {}),
+    ...(mhash ? { map_hash: mhash } : {}),
+    ...(mapSent && mhash ? { map_changed: mapSent !== mhash } : {}),
     transport: transportOf(ctx.client?.ua),
   });
 }
@@ -437,6 +441,7 @@ export const queueLine = (t) =>
 /** Заметка треда без служебных полей: только то, по чему роль работает. */
 const minute = (iso) => String(iso ?? "").slice(0, 16);
 const lean = (n, max, me) => {
+  /** @type {Record<string, any>} */
   const o = {
     id: n.id,
     ...(n.task_no ? { no: n.task_no } : {}),
@@ -489,7 +494,11 @@ export async function startRun(ctx, input = {}) {
   if (no) return no;
   if (ctx.role.kind === "owner")
     return fail("start — старт запуска роли по её токену; Тёма смотрит роль командой catchup (role)");
-  const c = await catchupRun(ctx, { prompt_version: input.prompt_version, rules_hash: input.rules_hash });
+  const c = await catchupRun(ctx, {
+    prompt_version: input.prompt_version,
+    rules_hash: input.rules_hash,
+    map_hash: input.map_hash,
+  });
   if (!c.ok) return c;
   const d = c.data;
   const skills = d.skills || [];
@@ -512,6 +521,8 @@ export async function startRun(ctx, input = {}) {
     ...(d.prompt_outdated ? { prompt_outdated: d.prompt_outdated } : {}),
     ...(d.rules_hash ? { rules_hash: d.rules_hash } : {}),
     ...("rules_changed" in d ? { rules_changed: d.rules_changed } : {}),
+    ...(d.map_hash ? { map_hash: d.map_hash } : {}),
+    ...("map_changed" in d ? { map_changed: d.map_changed } : {}),
     brief_hash: bhash,
     ...(briefSame ? { brief_changed: false } : { brief: d.brief ? d.brief.text : null, skills }),
     ...(d.transport !== "mcp" ? { transport: d.transport } : {}),

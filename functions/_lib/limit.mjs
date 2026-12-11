@@ -1,26 +1,17 @@
 // «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit): процент лимита плана Claude и «отключить всех» — представление команды team_limit
 // реестра (commands.mjs, задача №345). Решает код воркера go (workers/go/src/limit.mjs); агентам страница и команда не видны.
-import { esc, page } from "./html.mjs";
+import { esc, when as whenVienna, page } from "./html.mjs";
 import { pageHead, alertBox } from "./components.mjs";
 import { href } from "./nav.mjs";
+import { TIME_ZONE } from "../../shared/i18n.mjs";
 
-const at = (ms) =>
-  ms
-    ? new Intl.DateTimeFormat("ru-RU", {
-        timeZone: "Europe/Vienna",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(ms)
-    : "";
+const at = (ms) => (ms ? whenVienna(ms) : "");
 /** Значение для поля datetime-local по Вене: «ГГГГ-ММ-ДДTЧЧ:ММ». */
 const local = (ms) => {
   if (!ms) return "";
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Vienna",
+      timeZone: TIME_ZONE,
       hourCycle: "h23",
       year: "numeric",
       month: "2-digit",

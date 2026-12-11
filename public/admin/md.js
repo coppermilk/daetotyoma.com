@@ -12,6 +12,7 @@
   const SAFE_URL = /^https?:\/\/[^\s/?#<>"]+[^\s<>"]*$/i,
     BAD_URL = /[<>"]|&(?:lt|gt|quot);/;
   const LINK = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g;
+  /** @type {Array<[string, RegExp]>} */
   const EMPH = [
     ["b", /\*\*(?=\S)([^\n]*?\S)\*\*(?!\*)/u],
     ["b", /(?<![\p{L}\p{N}_])__(?=\S)([^\n]*?\S)__(?![\p{L}\p{N}_])/u],

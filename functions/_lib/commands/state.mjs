@@ -4,6 +4,7 @@ import { socialUrl, goUrl, workerProblem, workerTransport, GO_NAME, SOCIAL_NAME 
 import { summarize as summarizeVersions } from "../versions.mjs";
 import { connectionsModel, CONN_RULES, loginUrl } from "../../../shared/connections.mjs";
 import { ok, fail, fromGo, text, lower, clientHeaders, growthOf, NET_NAMES, upstreamCommit, hintOf } from "./core.mjs";
+import { workerFailed } from "./errors.mjs";
 
 export const commands = [
   // ---------- главное: фиды, рост, аудитория, сайт ----------
@@ -12,6 +13,8 @@ export const commands = [
     title: "Фиды",
     scope: "read",
     ui: { page: "settings.connections.sources" },
+    brief:
+      "Все фиды системы с адресами и цепочками «откуда берётся»: сети, что идёт по расписанию, что сборка сайта отдаёт наружу.",
     description:
       "Все фиды системы с адресами и цепочками «откуда берётся». networks — фиды соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
     schema: z.object({}),
@@ -135,6 +138,7 @@ export const commands = [
     title: "Журнал синхронизаций",
     scope: "read",
     ui: { page: "settings.status" },
+    brief: "Журнал воркера фидов: каждая синхронизация сети с итогом, временем и ошибкой — что ломалось и когда.",
     description:
       "Что ломалось и когда: журнал воркера фидов — каждая синхронизация сети (ночная, кнопка «Обновить», при входе, по свежему ролику) с итогом, временем, числом элементов, ошибкой или предупреждением (например, «insights: просмотров нет ни у одного ролика» у Instagram — тогда фид не перезаписан и остался прошлый), проверки свежих роликов, когда что-то нашлось или сломалось, и пересборки сайта; плюс последняя отметка архива посещаемости Cloudflare из воркера go. Новые сверху. Смотреть сюда, когда на сайте пропали ролики какой-то сети или просели цифры.",
     schema: z.object({
@@ -187,6 +191,8 @@ export const commands = [
     title: "Подключения",
     scope: "read",
     ui: { page: "settings.connections" },
+    brief:
+      "Подключения сетей одним списком: состояние, последняя удачная синхронизация, когда войти заново, что сломалось.",
     description: `Все внешние приложения одним списком (просьба Тёмы №275): подключена ли сеть, последняя удачная синхронизация, когда войти заново (relogin_by; null — срок неизвестен, never — токен не истекает) и что сломалось. state: ok · soon (до срока входа ≤ ${CONN_RULES.soonDays} дн.) · expired · failing (синхронизация с ошибкой или её не было ${CONN_RULES.staleHours} ч) · off (вход не выполнен) · planned (сеть ещё не подключали: Threads, Bluesky, X, Google Диск). alert — задача Тёме, которую ставит крон воркера go (одна на сбой, по ref). Данные — /status и журнал воркера social.`,
     schema: z.object({}),
     run: async (ctx) => {
@@ -212,6 +218,8 @@ export const commands = [
     title: "Версии",
     scope: "read",
     ui: { page: "settings.status" },
+    brief:
+      "Какая версия где стоит и прошёл ли последний деплой: сайт, воркеры, NAS, Windows — опрос заново при каждом вызове.",
     description:
       "Какая версия где стоит и прошёл ли последний деплой — по всем проектам из data/projects.json: сайт и воркеры опрашиваются живьём (/version.json: коммит, ветка, время сборки), NAS и Windows (minion2) присылают отчёты сами (deploy, rollback, heartbeat, start, error) — последний отчёт, последний деплой с итогом, устарел ли (нет отчётов дольше heartbeat_hours), расходится ли живая версия с отчётной. Это и есть «запросить актуальную информацию»: каждый вызов опрашивает заново.",
     schema: z.object({}),
@@ -228,7 +236,7 @@ export const commands = [
         ),
         ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j])),
       ]);
-      if (!r.ok) return fail(workerProblem(r, GO_NAME), r.data);
+      if (!r.ok) return workerFailed("go", r, r.data);
       // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
       return ok({
         ...summarizeVersions(
@@ -256,6 +264,7 @@ export const commands = [
     title: "История версий проекта",
     scope: "read",
     ui: { page: "settings.status" },
+    brief: "Отчёты одного проекта по порядку, новые сверху: деплои, откаты, heartbeat, запуски.",
     description:
       "Отчёты одного проекта по порядку, новые сверху: деплои, откаты, heartbeat, запуски — с коммитом, образом, сообщением и подробностями (например, какие контейнеры были нездоровы). До 50 последних.",
     schema: z.object({
@@ -269,7 +278,7 @@ export const commands = [
       const r = await ctx.callGo(
         `/api/versions/${project}?limit=${Math.min(Math.max(Number(input.limit) || 20, 1), 50)}`,
       );
-      return r.ok ? ok(r.data) : fail(workerProblem(r, GO_NAME), r.data);
+      return r.ok ? ok(r.data) : workerFailed("go", r, r.data);
     },
     summary: (d) => `${d.history?.length ?? 0} записей`,
   },
@@ -278,6 +287,7 @@ export const commands = [
     title: "Сообщить версию проекта",
     scope: "write",
     ui: { caller: "machine" },
+    brief: "Записать отчёт о состоянии проекта (deploy, rollback, heartbeat и др.) — так о себе сообщают машины.",
     description:
       "Записать отчёт о состоянии проекта (так NAS и Windows из minion2 сообщают о себе после деплоя, отката и раз в день): project — id из data/projects.json или новый, event — deploy, rollback, heartbeat, start, stop, error, heal (контейнеры упали и подняты заново); ok; commit (sha), prev_commit, image, version, branch, message (одной строкой — что сделал скрипт), details (любой JSON: контейнеры, причина), started_at, finished_at. Снаружи — PUT /admin/versions/<project> с ключом X-Board-Key.",
     schema: z.object({
@@ -315,6 +325,7 @@ export const commands = [
     name: "inbox",
     title: "Входящие с машин",
     scope: "read",
+    brief: "Сообщения машин (NAS) сайту: без kind — виды с последним сообщением каждого, с kind — история вида.",
     description:
       "Сообщения, которые машины (NAS) шлют сайту по общему каналу: контейнер кладёт <вид>.json в свою папку outbox, nas-update пересылает файл, когда меняется его смысл. Без kind — все разрешённые виды (kind, about, сколько хранится) с последним сообщением каждого; с kind — история вида, новые сверху (project, host, body — содержимое файла, sent_at, received_at). Новый вид — PR в сайт (INBOX_KINDS в workers/go/src/inbox.mjs).",
     schema: z.object({
@@ -343,6 +354,7 @@ export const commands = [
     title: "Сообщение с машины",
     scope: "write",
     ui: { caller: "machine" },
+    brief: "Записать сообщение во входящие сайта: project, kind, body — так пишут машины.",
     description:
       "Записать сообщение во входящие сайта: project — откуда (id проекта, например minion2-nas), kind — вид из разрешённых (команда inbox), body — объект JSON с v: 1 (содержимое файла <вид>.json), host, sent_at. Неизвестный вид — отказ 422. Снаружи — PUT /admin/versions/<project>/<вид> с ключом X-Board-Key (так шлёт nas-update).",
     schema: z.object({

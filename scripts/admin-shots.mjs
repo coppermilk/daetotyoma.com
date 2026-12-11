@@ -23,6 +23,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { loadPlaywright } from "./lib/browser.mjs";
 import { startPreview, flag } from "./admin-preview.mjs";
+import { TIME_ZONE, intlLocale } from "../shared/i18n.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -124,8 +125,8 @@ for (const w of widths) {
   const ctx = await browser.newContext({
     ...viewportOf(w),
     bypassCSP: axe,
-    locale: "ru-RU",
-    timezoneId: "Europe/Vienna",
+    locale: intlLocale(),
+    timezoneId: TIME_ZONE,
   });
   await ctx.route(
     (url) => !/^(127\.0\.0\.1|localhost)$/.test(url.hostname),

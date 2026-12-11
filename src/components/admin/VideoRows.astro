@@ -4,6 +4,7 @@ import { PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../lib/adm
 import { spanSvg } from '../../lib/admin-charts';
 import { linksByVideo, sourceKey } from '../../lib/golinks';
 import { sketchId } from '../../../shared/sketch.mjs';
+import { fmtNumber, pluralForm } from '../../../shared/i18n.mjs';
 
 /**
  * Строки таблицы «Все видео» (/admin/content/video/): одни и те же для первой порции на странице и для частей, которые страница
@@ -15,12 +16,9 @@ const byVideo = await linksByVideo(); // все короткие ссылки н
 const goOf = (p: Platform, id: string, url: string) => byVideo.get(sourceKey(p, id, url)) ?? [];
 /** Страница скетча в админке: /admin/content/video/<id копии>/ (functions/_lib/video.mjs). */
 const sketchHref = (r: SketchRow) => { const id = sketchId(r); return id ? `/admin/content/video/${encodeURIComponent(id)}/` : '/admin/content/video/'; };
-const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');
-const plural = (k: number, one: string, few: string, many: string) => {
-  const m10 = k % 10, m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
+const plural = (k: number, one: string, few: string, many: string) => pluralForm(k, [one, few, many]);
 const count = (k: number, one: string, few: string, many: string) => `${n(k)} ${plural(k, one, few, many)}`;
 const pct = (x: number | null) => (x == null ? '—' : `${(x * 100).toFixed(1).replace('.', ',')}%`);
 const statLine = (b: PlatformStat) => {

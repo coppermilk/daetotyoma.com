@@ -96,5 +96,7 @@ test('карта — ровно /sitemap.xml: robots.txt, <link rel="sitemap"> �
     fs.readFileSync("src/layouts/BaseLayout.astro", "utf8"),
     /<link rel="sitemap" href="\/sitemap\.xml" \/>/,
   );
-  assert.match(fs.readFileSync("src/pages/llms.txt.ts", "utf8"), /\/sitemap\.xml — карта сайта/);
+  // the line of llms.txt: the address is in the endpoint, the words are in its catalog (src/i18n/ru/llms.json)
+  assert.match(fs.readFileSync("src/pages/llms.txt.ts", "utf8"), /page\(t\.machines\.sitemap, "\/sitemap\.xml"\)/);
+  assert.equal(JSON.parse(fs.readFileSync("src/i18n/ru/llms.json", "utf8")).machines.sitemap, "{url} — карта сайта");
 });

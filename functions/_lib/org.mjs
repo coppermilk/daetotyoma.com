@@ -10,7 +10,7 @@
 // формы найма и отдела открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
 // (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
 import { viewHref, roleHref } from "./nav.mjs";
-import { esc, when } from "./html.mjs";
+import { esc, when, plural } from "./html.mjs";
 import {
   buildTree,
   bossOptions,
@@ -34,11 +34,6 @@ const hasToken = (r) => !isHuman(r) && r.state !== "planned";
 /** id роли — заметным чипом: по нему роль находят на доске, в задачах, в тегах «для-…» и в настройке будильника. */
 const idChip = (r) =>
   `<span class="og-id" title="id роли: по нему её находят на доске, в задачах и в тегах «для-…»">${esc(r.id)}</span>`;
-const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
 
 const stateText = (r) =>
   r.state === "planned"

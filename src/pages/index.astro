@@ -8,6 +8,7 @@ import { formatDate, fmtStat } from '../lib/format';
 import { computeTruth, listNetworks } from '../lib/truth';
 import { links } from '../lib/data';
 import { track, REFERRER } from '../lib/track';
+import { phrases, fill } from '../i18n';
 
 // Главная по аудиту 09.12.2026: одна строка о том, кто такой Тёма, ролик без звука и две кнопки — «Смотреть скетчи» и «Брендам»; ниже блок
 // Telegram. Длинное вступление («Я из Вены…», «Главная роль…») и аватар переехали в «Обо мне»; полосы кадров — в свои разделы
@@ -16,40 +17,41 @@ import { track, REFERRER } from '../lib/track';
 // Цифры — только из единого источника истины (src/lib/truth.ts): одна цифра охвата, как у эталона (решение Тёмы 23.11.2026):
 // просмотры за год; подписчики — на «Брендам». Без фидов и снимка — строки с цифрами просто нет.
 const truth = await computeTruth();
+const t = phrases('home');
 const numbers = truth.views.year && truth.followers.total
-  ? `${fmtStat(truth.views.year)} просмотров роликов за последний год в ${listNetworks(truth)}`
+  ? fill(t.numbers, { views: fmtStat(truth.views.year), networks: listNetworks(truth) })
   : null;
 ---
 <BaseLayout
-  title="Главная"
+  title={t.title}
   alternates={[{ hreflang: 'ru', href: '/' }, { hreflang: 'en', href: '/en/' }, { hreflang: 'de', href: '/de/' }, { hreflang: 'x-default', href: '/' }]}
-  description="Тёма — автор комедийных скетчей и актёр из Вены. Каждый скетч сам придумывает, снимает, играет и монтирует; главная роль в короткометражке «Yeah, It’s Inosuke». Реклама в скетчах, совместные ролики, премьеры и ивенты."
+  description={t.description}
 >
   <section class="hero">
     <div class="hero-text">
-      <h1>Тёма — автор комедийных скетчей и&nbsp;актёр</h1>
-      <p class="tagline">Каждый скетч сам придумываю, снимаю, играю и&nbsp;монтирую.</p>
+      <h1 set:html={t.h1Html} />
+      <p class="tagline" set:html={t.taglineHtml} />
       <div class="hero-actions">
-        <Button href="/content/">Смотреть скетчи</Button>
-        <Button href="/collabs/" class="alt">Брендам</Button>
+        <Button href="/content/">{t.watch}</Button>
+        <Button href="/collabs/" class="alt">{t.brands}</Button>
       </div>
       {numbers && <p class="numbers">{numbers}</p>}
-      {numbers && truth.as_of && <p class="numbers-date">по данным соцсетей на {formatDate(truth.as_of)}</p>}
+      {numbers && truth.as_of && <p class="numbers-date">{fill(t.asOf, { date: formatDate(truth.as_of) })}</p>}
     </div>
     <div class="hero-video">
-      <video class="loop" autoplay muted loop playsinline preload="metadata" poster="/video/home-loop.jpg" width="640" height="360" aria-label="Кадры из шоурила Тёмы, без звука">
+      <video class="loop" autoplay muted loop playsinline preload="metadata" poster="/video/home-loop.jpg" width="640" height="360" aria-label={t.loop}>
         <source src="/video/home-loop.mp4" type="video/mp4" />
       </video>
-      <a class="more" href="/acting/#showreel">Шоурил целиком <Arrow /></a>
+      <a class="more" href="/acting/#showreel">{t.showreel} <Arrow /></a>
     </div>
   </section>
 
-  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>Да это Тёма :)</HandNote></div>
+  <div class="slogan"><HandNote size={58} weight={700} color="ink" lineHeight={1.1}>{t.slogan}</HandNote></div>
 
   <section class="tg">
-    <SectionLabel title={`Telegram-канал «${links.telegram_name}»`} />
-    <p class="tg-text">Анонсы и закулисье.</p>
-    <Button href={track(links.telegram)} external referrerpolicy={REFERRER}>Подписаться на канал</Button>
+    <SectionLabel title={fill(t.telegram.title, { name: links.telegram_name })} />
+    <p class="tg-text">{t.telegram.text}</p>
+    <Button href={track(links.telegram)} external referrerpolicy={REFERRER}>{t.telegram.subscribe}</Button>
   </section>
 </BaseLayout>
 

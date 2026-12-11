@@ -5,6 +5,7 @@ import { PLATFORM_ORDER } from '../../../../lib/admin';
 import { platformLegend } from '../../../../lib/admin-charts';
 import { videoData, partsOf, partRows, STEP } from '../../../../lib/admin-video';
 import VideoRows from '../../../../components/admin/VideoRows.astro';
+import { fmtNumber, pluralForm } from '../../../../../shared/i18n.mjs';
 
 /**
  * «Контент» → «Видео» (/admin/content/video/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
@@ -15,12 +16,9 @@ import VideoRows from '../../../../components/admin/VideoRows.astro';
  * (part/[part].astro, public/admin/more.js) — так она не тяжелее 200 КБ.
  */
 const { builtAt, rows, truth, pin, yearMedian, yearCount } = await videoData();
-const n = (v: number | null | undefined) => (v == null ? '—' : new Intl.NumberFormat('ru-RU').format(v));
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
 
-const plural = (k: number, one: string, few: string, many: string) => {
-  const m10 = k % 10, m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
+const plural = (k: number, one: string, few: string, many: string) => pluralForm(k, [one, few, many]);
 const count = (k: number, one: string, few: string, many: string) => `${n(k)} ${plural(k, one, few, many)}`;
 
 // --- таблица: варианты фильтров
@@ -170,7 +168,7 @@ const parts = partsOf(rows.length);
   const moreBtn = document.getElementById('more') as HTMLButtonElement | null;
   const more = (window as unknown as { adminMore?: More }).adminMore;
   if (form && tbody && countEl && moreBtn && more) {
-    const fmt = new Intl.NumberFormat('ru-RU');
+    const fmt = new Intl.NumberFormat(document.documentElement.lang); // the page's language: <html lang>
     const total = Number(tbody.dataset.total) || tbody.rows.length;
     const viewsTotal = Number(tbody.dataset.viewsTotal) || 0;
     const val = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';

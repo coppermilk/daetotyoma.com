@@ -18,7 +18,8 @@ import {
   POLLS_PER_WEEK,
   QUESTION_LIMIT,
 } from "../../../shared/tgpoll.mjs";
-import { ok, fail, findDraftMessage, fromGo, text, actorBody, NO_ROLE } from "./core.mjs";
+import { ok, fail, findDraftMessage, fromGo, text, actorBody } from "./core.mjs";
+import { problem, workerFailed } from "./errors.mjs";
 
 export const commands = [
   {
@@ -26,6 +27,7 @@ export const commands = [
     title: "Посты канала на согласовании",
     scope: "read",
     ui: { page: "content.queue" },
+    brief: "Посты канала о новых роликах: какие ждут текста и согласования, что решено и что опубликовано.",
     description:
       "Готовые посты канала о новых роликах (задача №421): пост собирает сайт — заголовок (текст автора, а пока его нет — название ролика), текст автора как есть (его ссылки роль ставит сама), обложка, — юзербот minion2 публикует его как есть. drafts — что ждёт решения: id, title, text (пост с разметкой — ровно его и опубликует юзербот), plain (тот же текст глазами читателя), rev (отметка текста для post_approve), links, cover. decided — последние решения со статусом: yes (согласован, юзербот опубликует), stuck (согласован, а в канале его нет больше 6 часов — сбой юзербота), published (вышел, posts — id постов канала), no (отклонён, reason). Пост, к которому до решения вышла ещё одна сеть, пересобирается: rev меняется. Решает post_approve.",
     schema: z.object({
@@ -45,6 +47,8 @@ export const commands = [
     title: "Согласовать пост",
     scope: "write",
     ui: { page: "content.queue" },
+    brief:
+      "Решение по посту из post_drafts: yes (обязателен rev) — юзербот опубликует пост; no (обязателен reason) — окончательно. Решает только audience-head или Тёма.",
     description:
       "Решение по посту канала из post_drafts: id поста, verdict yes (опубликовать ровно этот текст; обязателен rev поста — «да» даётся на прочитанный текст) или no (не публиковать, reason обязателен). Решает только audience-head или Тёма; «нет» окончательное, «да» до выхода поста снимает post_revoke. «Да» ставит пост в публичный фид /post-approvals.json, юзербот публикует его один раз.",
     schema: z.object({
@@ -54,7 +58,7 @@ export const commands = [
       reason: z.string().describe("Почему нет (обязательно при no), до 300 знаков").optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -75,6 +79,7 @@ export const commands = [
     name: "post_revoke",
     title: "Отозвать «да» по посту",
     scope: "write",
+    brief: "Снять «да» с поста, которого ещё нет в канале: id поста и причина одной строкой.",
     description:
       "Снять «да» с поста канала, которого ещё нет в канале (задача №555): id поста из post_drafts (decided, статус yes) и reason — причина одной строкой, до 300 знаков. Пост получает статус no (reason, кто и когда отозвал) и уходит из публичного фида /post-approvals.json — юзербот его не опубликует; согласующему — заметка «отозвано». Отзывает только audience-head или Тёма (или роль с выданным post_approve). Отказы: поста нет (404), у него нет «да» — ждущий решается post_approve, «нет» окончательное (409), пост уже вышел — published_at или пост в снимке канала: удаление пакетом tgedit, не отзывом (409), снимок канала недоступен (502, вслепую не отзываем). Запись — UPDATE … WHERE status = 'yes' AND published_at IS NULL: если сверка с каналом успела отметить выход, отзыв ничего не перепишет (409). В канал ничего не пишет.",
     schema: z.object({
@@ -82,7 +87,7 @@ export const commands = [
       reason: z.string().describe("Почему отзываем (обязательно), одной строкой, до 300 знаков"),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -101,6 +106,8 @@ export const commands = [
     name: "post_text",
     title: "Свой текст поста канала",
     scope: "write",
+    brief:
+      "Написать текст ждущего поста из post_drafts блоками: id, rev и text (первая строка — заголовок). Правила текста — в полном описании.",
     description:
       'Написать текст ждущего поста из post_drafts блоками, а не одной строкой: id поста, rev поста (правка идёт на прочитанный текст) и text — первая строка это заголовок поста, следующие строки — тело: «что внутри» списком, приглашение, вопрос; пост — ровно этот текст, сайт ничего не добавляет: ссылки на ролик ставишь сама разметкой «[подпись](адрес)» (например «Смотреть: [TikTok](адрес) · [YouTube](адрес)»), адреса — только из post_drafts → links, чужой или сырой адрес — отказ; пустая строка разделяет абзацы. Текст до 800 знаков и 16 строк, пост целиком — до 1000 знаков глазами читателя (он уходит подписью к обложке); одна строка без тела даёт короткий пост: только заголовок (ссылки — твои, в тексте) (знаки & < > экранирует сайт); basis — обязательное основание (от 20 знаков): какая живая деталь стоит в тексте и откуда она (транскрипт, данные video, пост Тёмы с номером) и какой пост Тёмы взят за образец; перечень выполненных правил основанием не считается; оно сохраняется в черновике и видно в post_drafts. Правила кодом: эмодзи — только токеном {eN} (N — номер карточки docs://tg-emoji, например {e3}; сайт сам собирает <tg-emoji>; не больше 12 на текст; прежний вид тега <tg-emoji emoji-id="id">глиф</tg-emoji> тоже принимается), обычный Unicode-эмодзи и ⬇️ — отказ с подсказкой «используй {eN}» (стрелку ставит сайт); ответ показывает author_html — итоговый текст; хронометраж («60 секунд») отклоняется: длину ролика в тексте не пишем; слова названия ролика писать можно, а сюжет, которого нет в транскрипте и данных video, не выдумываем. Ссылки сетей и обложку ставит сайт; названия ролика, своих эмодзи и строки «сотрудничество» сайт в пост больше не добавляет. Ответ — пост с новым rev: «да» post_approve даётся на него. Пост, к которому до решения вышла ещё одна сеть, пересобирается, ваш текст сохраняется, но rev меняется — перечитайте post_drafts. Правит только audience-head или Тёма; решённый пост не правится.',
     schema: z.object({
@@ -118,7 +125,7 @@ export const commands = [
         ),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -138,6 +145,7 @@ export const commands = [
     name: "post_archive",
     title: "Черновик поста из архива",
     scope: "write",
+    brief: "Собрать черновик поста об архивном ролике: id ролика из posts_feed и основание (basis).",
     description:
       "Собрать черновик поста об архивном ролике (задача №522): ролики, что были в фиде постов в первый обход, записаны как baseline — без текста, post_text и post_approve их не видят. id — ролик из posts_feed, basis — основание от 20 знаков (чем ролик подходит каналу: просмотры, отзывы, давно не выходил). Сайт собирает пост как для нового ролика (заголовок — название ролика, строка ссылок), строка встаёт в post_drafts со статусом pending и своим rev, согласующему — заметка; дальше post_text и post_approve. Отказы: id нет среди записанных или нет в posts_feed (404), статус не baseline (409), хоть одна ссылка ролика уже стоит в посте канала (снимок канала) или в другом посте (409), больше 1 черновика из архива в сутки (429), фид сайта или снимок канала недоступны (502). Собирает только audience-head или Тёма. В канал ничего не пишет.",
     schema: z.object({
@@ -149,7 +157,7 @@ export const commands = [
         ),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -168,6 +176,7 @@ export const commands = [
     name: "poll",
     title: "Опрос в канале",
     scope: "write",
+    brief: "Поставить опрос в Telegram-канал на согласование: вопрос, 2–10 вариантов и основание (basis).",
     description: `Поставить опрос в Telegram-канал на согласование (эпик №501): вопрос — одна строка до 255 знаков, options — 2–10 вариантов по 1–100 знаков без повторов (регистр не различаем), basis — основание от 20 знаков (какой пост канала или карточка конкурента взяты за образец, какую реакцию ждём, чем отличается от прошлых опросов); оно видно в post_drafts. Правила кодом: эмодзи в вопросе и вариантах — отказ (идут простым текстом, премиум-эмодзи в опросе не рисуются), викторина (quiz) и множественный выбор (multiple_choice) — отказ с причиной, опрос в канале анонимный; тот же вопрос за ${DUPLICATE_DAYS} дней — 409 с id прежнего опроса (duplicate_of), не больше ${POLLS_PER_DAY} опроса в сутки и ${POLLS_PER_WEEK} за семь дней — 429 (отклонённые не считаются). Ответ — опрос с id poll-<8 знаков> и rev: он встаёт в post_drafts (kind poll, question, options, plain) и ждёт «да» audience-head или Тёмы — post_approve с этим rev; согласованный, он выходит в /post-approvals.json как {id, kind: "poll", question, options, approved_at}, а юзербот minion2 публикует его один раз. Сам по себе poll в канал ничего не пишет. Ставит только audience-head или Тёма (общая модель прав на команды — отдельная задача); текст поставленного опроса не правится — отклони его и поставь новый. Итоги голосования видны в telegram у поста канала.`,
     schema: z.object({
       question: z.string().describe(`Вопрос опроса: одна строка до ${QUESTION_LIMIT} знаков, без эмодзи`),
@@ -187,7 +196,7 @@ export const commands = [
       multiple_choice: z.boolean().describe("Всегда false: множественного выбора нет — true вернёт отказ").optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -209,6 +218,8 @@ export const commands = [
     name: "post_own",
     title: "Текстовый пост без ролика",
     scope: "write",
+    brief:
+      "Положить в канал на согласование личный текстовый пост без ролика: text блоками и основание. Правила текста — в полном описании.",
     description:
       "Положить в Telegram-канал на согласование личный текстовый пост без ролика (задача №532): text — блоками, как у post_text (первая строка — заголовок, дальше тело; эмодзи только токеном {eN} из docs://tg-emoji, не больше 12, без ⬇️; до 16 строк; весь пост до 1000 знаков), basis — основание от 20 знаков (какая живая деталь стоит в тексте и откуда она, какой пост Тёмы взят за образец). Ролика, ссылок и обложки у поста нет. draft_msg_id — id сообщения Тёмы из tg_drafts с фото или файлом (media: true): пост выйдет с этим медиа, юзербот шлёт то же вложение из @draft_tg, а текст берёт из поста (в фиде поле draft { chat, msg_id }); id, которого нет в последнем tg_drafts или у которого нет медиа, — отказ. Не больше одного такого поста в сутки (429, отклонённые не считаются). Ответ — пост с id own-<8 знаков> и rev: он встаёт в post_drafts (kind text) и ждёт «да» audience-head или Тёмы — post_approve с этим rev; согласованный, выходит в /post-approvals.json как обычный пост без links и cover, а юзербот minion2 публикует его один раз. Сайт узнаёт о выходе по тексту в снимке канала. Текст положенного поста не правится — отклони и положи новый (post_text ему отказывает). Кладёт только audience-head или Тёма. Сам по себе post_own в канал ничего не пишет.",
     schema: z.object({
@@ -227,7 +238,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
       if (draftMsg !== null) {
         const found = await findDraftMessage(ctx, draftMsg);
@@ -253,6 +264,8 @@ export const commands = [
     title: "Правки канала",
     scope: "read",
     ui: { page: "settings.status" },
+    brief:
+      "Фид правок Telegram-канала: что ждёт движка, что выполнено (с old и new для отката), что пропущено и почему.",
     description: `Фид правок Telegram-канала (/tgedit.json) по итогу движка minion2: что ещё ждёт движка (packages), что выполнено (archive — пакет, пост, действие, дата, исходный old и new для отката), что пропущено или упало с причиной (skipped) и что прошло только сухой прогон (dry); lost — сколько пакетов движок вытеснил из итога, а история отчётов их уже не помнит (они снова в фиде, в архиве их нет). Пакеты — из сборки (PR в data/tgedit/) и правки audience-head своих вышедших анонсов (tgedit_edit, база воркера). Итог движок пишет на NAS, nas-update пересылает его во входящие сайта (вид ${REPORT_KIND}, команда inbox) и, пока NAS не переключён, в отчёты версий проекта ${REPORT_PROJECT}; reported_at — когда пришёл последний.`,
     schema: z.object({}),
     run: async (ctx) => {
@@ -270,7 +283,7 @@ export const commands = [
         (p) => p && !taken.has(p.id) && !checkPackage(p).length,
       );
       const feed = added.length ? { ...built, packages: [...built.packages, ...added] } : built;
-      if (!r.ok) return fail(workerProblem(r, GO_NAME), { feed });
+      if (!r.ok) return workerFailed("go", r, { feed });
       // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
       const inbox = m.ok ? m.data?.history || [] : [];
       return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
@@ -283,6 +296,7 @@ export const commands = [
     title: "Правка своего анонса",
     scope: "write",
     grant: "tgedit.edit",
+    brief: "Исправить первую строку вышедшего анонса о ролике: id поста, old → new и причина.",
     description:
       "Исправить первую строку вышедшего анонса о ролике без тимлида сайта (решение ceo, задача №499): id поста из post_drafts → decided (status published), post — номер поста в канале (из posts; один — можно не передавать), old — кусок первой строки обычным текстом, как он виден в канале (в постах прежнего вида — после «@da_eto_tyoma »; встречается в посте ровно один раз, без премиум-эмодзи поста), new — его замена, одна строка до 300 знаков с теми же правилами, что у post_text (эмодзи только <tg-emoji> с id из docs://tg-emoji, не больше 3, без ⬇️), basis — основание от 20 знаков. Правка встаёт пакетом в /tgedit.json (вид tgedit: packages), юзербот применит её один раз; итог — в tgedit (archive или skipped с причиной). Другое — удаления, ссылки, чужие посты, ручное «опубликовать» — только пакетом тимлида сайта. Правит Тёма или роль с выданным действием «tgedit.edit» (область own — посты, вышедшие по её «да»; выдаёт Тёма на странице «Права», без grant — отказ с готовой заявкой); не больше 10 правок на пост.",
     schema: z.object({
@@ -296,7 +310,7 @@ export const commands = [
       basis: z.string().describe("Основание, от 20 знаков: что исправлено и по какому правилу"),
     }),
     run: async (ctx, input = {}) => {
-      if (!ctx.role) return fail(NO_ROLE);
+      if (!ctx.role) return problem("no_role");
       // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
       const built =
         (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];

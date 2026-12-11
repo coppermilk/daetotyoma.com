@@ -21,7 +21,7 @@ import {
   appendLog,
 } from "../../shared/access.mjs";
 import { decide, ACTIONS } from "../../shared/grants.mjs";
-import { esc, href, when } from "./html.mjs";
+import { esc, href, when, plural } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
 import { look, av, chip } from "./tchip.mjs";
 
@@ -270,11 +270,6 @@ export async function undoAccess({ env, id, roles = [], by = "Тёма", now = n
 
 // ---------- разметка ----------
 
-const plural = (n, one, few, many) => {
-  const a = Math.abs(n) % 100,
-    b = a % 10;
-  return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many;
-};
 const dm = when; // один формат даты: html.mjs
 const nameOf = (m, ch) =>
   ch.level === "kind" ? KIND_WORDS[ch.id] || ch.id : m.cols.find((r) => r.id === ch.id)?.name || ch.id;

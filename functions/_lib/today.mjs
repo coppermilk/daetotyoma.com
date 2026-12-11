@@ -6,7 +6,7 @@
 // links_stats, growth) и снимок сборки /admin/videos.json. Каждый блок получает своё сам: сбой или долгий ответ одного не роняет
 // страницу — блок говорит причину и предлагает «Повторить». «Принять к сведению» у тревоги — отметка вида на сутки в KV сайта
 // (ADMIN_KV, ключ today:acks): причина осталась — тревога загорается снова.
-import { esc, plain, fmtN, when, page, ARROW } from "./html.mjs";
+import { esc, plain, fmtN, when, plural, page, ARROW } from "./html.mjs";
 import { href, viewHref, taskPage } from "./nav.mjs";
 import { yearMedian } from "../../shared/metrics.mjs";
 import { pageHead, alertBox, empty, blockError, st, staleNote } from "./components.mjs";
@@ -28,11 +28,6 @@ const SOFT_MS = 9_000;
 const HM = { hour: "2-digit", minute: "2-digit" },
   DM = { day: "2-digit", month: "2-digit", year: "numeric" },
   DMHM = { ...DM, ...HM }; // один формат даты: html.mjs
-const plural = (k, one, few, many) => {
-  const a = k % 10,
-    b = k % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-};
 const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`);
 /** Число для человека: 25 400 → «25,4 тыс.», 1 200 000 → «1,2 млн»; мелкие — как есть. */
 export const short = (n) =>

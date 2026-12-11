@@ -4,7 +4,7 @@
 // (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…). Данные — команда feeds реестра
 // (functions/_lib/commands.mjs); подраздел «Посты» — статическая страница сборки с деталями фида постов; подраздел «Журнал» —
 // журнал синхронизаций воркера (команда feeds_log): ошибки не глотаются молча, а видны (просьба Тёмы 23.11.2026).
-import { plain, esc, fmtN, when, page, ARROW } from "./html.mjs";
+import { plain, esc, fmtN, when, plural as word, page, ARROW } from "./html.mjs";
 import { delta, NET_NAMES } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
 
@@ -146,8 +146,7 @@ export const SOURCE = {
   fresh: "по свежему ролику",
   archive: "архив Cloudflare",
 };
-const plural = (n, one, few, many) =>
-  `${fmtN(n)} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`;
+const plural = (n, one, few, many) => `${fmtN(n)} ${word(n, one, few, many)}`;
 export const sourceOf = (e) =>
   SOURCE[e.source] || (e.platform === "deploy" ? esc(e.source || "") : esc(e.source || "—"));
 

@@ -2,6 +2,7 @@
 // оболочка страницы с разделами, экранирование, форматы дат и чисел, вызовы воркеров под паролем админки.
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
+import { TIME_ZONE, intlLocale, fmtNumber, dateFormat, pluralForm } from "../../shared/i18n.mjs";
 import { LOCK_SECONDS, safeEqual, passwordMatches, cacheFailStore, countedGate } from "../../shared/auth.mjs";
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
@@ -10,8 +11,7 @@ export const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
 export const plain = (s) => String(s ?? "").replace(/<\/?[a-z][^>]*>/gi, "");
-export const fmtN = (n) =>
-  n == null || n === "" || Number.isNaN(+n) ? "—" : new Intl.NumberFormat("ru-RU").format(Math.round(+n));
+export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : fmtNumber(Math.round(+n)));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
 export const fmtDur = (s) => {
   if (s == null || Number.isNaN(+s)) return "—";
@@ -21,23 +21,22 @@ export const fmtDur = (s) => {
     r = t % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
 };
-export const TZ = "Europe/Vienna";
+export const TZ = TIME_ZONE;
 export const when = (
   iso,
+  /** @type {Intl.DateTimeFormatOptions} */
   opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
-) => (iso ? new Intl.DateTimeFormat("ru-RU", { ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
+) => (iso ? dateFormat({ ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
 // Один формат даты в админке: «08.12.2026» и «08.12.2026, 17:07», время по Вене. Свой формат на странице не заводить.
+/** @type {Intl.DateTimeFormatOptions} */
 export const DAY = { day: "2-digit", month: "2-digit", year: "numeric" };
 export const whenDay = (iso) => when(iso, DAY);
-export const plural = (k, one, few, many) => {
-  const m10 = k % 10,
-    m100 = k % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-};
+/** The word for a count (without the number): plural(5, "ролик", "ролика", "роликов") → «роликов». One helper for the whole admin. */
+export const plural = (k, one, few, many) => pluralForm(k, [one, few, many]);
 export const countryName = (code) => {
   if (!code) return "неизвестно";
   try {
-    return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) || code;
+    return new Intl.DisplayNames([intlLocale()], { type: "region" }).of(code) || code;
   } catch {
     return code;
   }
@@ -267,25 +266,61 @@ export function workerProblem(r, worker) {
   const why = problemText(r, worker);
   return r?.raw ? why.replace(/\.?$/, (m) => `${rawHint(r)}${m}`) : why;
 }
-function problemText(r, worker) {
-  if (r.status === 401)
-    return `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`;
+/** Почему воркер не ответил как надо: [код, условие, фраза] — первое подошедшее. Один список на код ошибки и на фразу.
+ *  @type {Array<[string, (r: any) => boolean, (r: any, worker: string) => string]>} */
+const WORKER_PROBLEMS = [
+  [
+    "worker_auth",
+    (r) => r.status === 401,
+    (r, worker) =>
+      `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`,
+  ],
   // Замок перебора — только 429 с телом tooMany() воркера go ({ error: "too many attempts" }). Остальное 429 и ошибки базы — лимиты
   // Cloudflare (запросы воркера за сутки, чтение D1): пароль тут ни при чём, и советовать его менять — уводить не туда (#262, #266).
-  if (r.status === 429 && r.data?.error === LOCK_ERROR)
-    return `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`;
+  [
+    "worker_locked",
+    (r) => r.status === 429 && r.data?.error === LOCK_ERROR,
+    (r, worker) =>
+      `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`,
+  ],
   // Код 1015 в теле — правило WAF Rate limiting: отпускает через retry-after секунд, а не в 00:00 UTC, и D1 тут ни при чём (#315).
-  if (r.raw?.code === "1015")
-    return `${worker}: ответило правило Rate limiting Cloudflare (код 1015), это не пароль — повтор через ${r.raw.retryAfter ? `${r.raw.retryAfter} с` : "несколько секунд"}; пароль и секреты не трогать.`;
-  if (platformLimit(r))
-    return `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`;
-  if (r.status >= 500 && !r.data)
-    return `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`;
-  if (r.status === 503) return `${worker}: ${r.data?.error || "не настроен"}`;
-  if (r.status === 404)
-    return `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`;
-  return `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`;
-}
+  [
+    "worker_rate_limited",
+    (r) => r.raw?.code === "1015",
+    (r, worker) =>
+      `${worker}: ответило правило Rate limiting Cloudflare (код 1015), это не пароль — повтор через ${r.raw.retryAfter ? `${r.raw.retryAfter} с` : "несколько секунд"}; пароль и секреты не трогать.`,
+  ],
+  [
+    "worker_platform_limit",
+    (r) => platformLimit(r),
+    (r, worker) =>
+      `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`,
+  ],
+  [
+    "worker_crashed",
+    (r) => r.status >= 500 && !r.data,
+    (r, worker) =>
+      `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`,
+  ],
+  ["worker_unconfigured", (r) => r.status === 503, (r, worker) => `${worker}: ${r.data?.error || "не настроен"}`],
+  [
+    "worker_stale",
+    (r) => r.status === 404,
+    (r, worker) => `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`,
+  ],
+  [
+    "worker_unreachable",
+    () => true,
+    (r, worker) =>
+      `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`,
+  ],
+];
+const problemOf = (r) => WORKER_PROBLEMS.find(([, test]) => test(r));
+const problemText = (r, worker) => problemOf(r)[2](r, worker);
+/** Причина кодом — для ответа команды ({ code, params }); фраза для человека — workerProblem. */
+export const workerProblemCode = (r) => problemOf(r || {})[0];
+/** Коды причин: их же знает словарь ошибок команд (commands/errors.mjs). */
+export const WORKER_PROBLEM_CODES = WORKER_PROBLEMS.map(([code]) => code);
 export const GO_NAME = "Сокращатель go.daetotyoma.com (воркер daetotyoma-go)";
 export const SOCIAL_NAME = "Воркер фидов social.daetotyoma.com (daetotyoma-social)";
 

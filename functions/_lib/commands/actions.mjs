@@ -11,6 +11,7 @@ export const commands = [
     title: "Склеить или разделить ролики скетча",
     scope: "admin",
     ui: { page: "content.video" },
+    brief: "Только Тёма: ручное решение по склейке роликов разных сетей в один скетч (action: merge, split, remove).",
     description:
       "Только Тёма: ручное решение по склейке роликов разных сетей в один скетч (раньше — правка файла data/merge_overrides.json руками). action: merge — считать копии одним скетчем, split — никогда не клеить их друг с другом, remove — убрать такое же решение, принятое раньше; kind (для remove) — merge или split. names — коды коротких ссылок копий (n7su53s; поле links команды video, часть после «/»), не меньше двух. Решения хранятся на сайте (KV), их отдаёт открытый /merge-overrides.json, сборка складывает их с файлом репозитория; правки главнее эвристик. Применяются при следующей сборке сайта.",
     schema: z.object({
@@ -44,6 +45,7 @@ export const commands = [
     title: "Автопостинг",
     scope: "read",
     ui: { page: "content.queue" },
+    brief: "Очередь автопостинга: ролики, подпись, сети, время публикации и статус каждой записи, расписание слотов.",
     description:
       "Очередь автопостинга: ролики с Google Диска, подпись, сети, время публикации (ISO, UTC) и статус — copying (копируется в хранилище), ready (файл в хранилище, ждёт публикации), publishing (уходит в сети), published (вышел), error (с причиной), cancelled. У записи posts — ход по каждой сети: status (pending, processing, published, error, skipped), url поста, error. counts — сколько в каком статусе, next_at — ближайшая публикация. publish — публикация в сети: enabled (включена ли; то же в publishing), networks (в какие сети сервис умеет), access (есть ли у входа сети право публикации: true, false, null — не проверено); storage — есть ли хранилище у воркера, picker — настроен ли выбор файла с Диска. schedule — правило слотов (дни недели 0 — вс, окно from–to по Вене): один ролик на слот, новые файлы первыми. drive — подхват с Диска: folder_id (папка; null — опрос выключен), since (файлы новее этого момента), networks, access (есть ли у входа Google право читать Диск), last — итог последней проверки (at, reason hourly | manual, found, added, error). У записи source: drive — ролик пришёл с Диска сам, file_at — когда файл появился на Диске.",
     schema: z.object({}),
@@ -57,6 +59,7 @@ export const commands = [
     title: "Сократить ссылку",
     scope: "write",
     ui: { page: "analytics.links" },
+    brief: "Найти или создать короткую ссылку на адрес: ролику — по сети и id, чужому адресу — бренд или своё имя.",
     description:
       "Найти или создать короткую ссылку на адрес: ролику — имя из сети и id (одно на ролик, существующая возвращается), чужому адресу — бренд и четыре знака или своё имя. Возвращает публичный адрес (short).",
     schema: z.object({
@@ -90,6 +93,8 @@ export const commands = [
     title: "Завести ссылки на все видео",
     scope: "write",
     ui: { page: "analytics.links" },
+    brief:
+      "Бекфил: хешевое имя каждому ролику из фидов, у которого его ещё нет; старые имена из названий без переходов удаляются; затем сверка ссылок постов канала.",
     description:
       "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Затем запоминает короткие ссылки постов канала и сверяет ссылки. Возвращает, сколько создано, обновлено, заменено и удалено, и check — итог сверки (как у links).",
     schema: z.object({}),
@@ -106,6 +111,7 @@ export const commands = [
     title: "Обновить фиды и пересобрать сайт",
     scope: "write",
     ui: { page: "settings.connections.sources" },
+    brief: "Синхронизировать одну сеть или все у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
     description:
       "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
     schema: z.object({ platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest"]).default("all") }),
@@ -135,6 +141,7 @@ export const commands = [
     title: "Собрать архив посещаемости сейчас",
     scope: "write",
     ui: { page: "settings.connections.sources" },
+    brief: "Забрать у Cloudflare статистику сайта в архив, не дожидаясь ночного сбора; backfill — всё доступное окно.",
     description:
       "Забрать у Cloudflare статистику сайта в архив (сеть и Web Analytics), не дожидаясь ночного сбора: обычно последние 3 дня; backfill — перечитать всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года), например после смены CF_SITE_TAG. Ответ содержит warning, если Web Analytics не отдал ни одного дня.",
     schema: z.object({

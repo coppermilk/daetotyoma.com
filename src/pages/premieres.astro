@@ -1,4 +1,5 @@
 ---
+import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Arrow from '../components/Arrow.astro';
 import PageIntro from '../components/PageIntro.astro';
@@ -11,27 +12,25 @@ import { film, BRIEF_HREF } from '../lib/data';
 // На странице остаётся один блок — премьера фильма с постером; пересказы и вторая фотография сняты
 // по решению Тёмы 23.11.2026 (docs/DECISIONS.md), поэтому в названии нет слова «пересказы» (аудит 09.12.2026).
 // Пересказы — на /collabs/recaps/.
+// {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
+const t = phrases('premieres');
 ---
 <BaseLayout
-  title="Премьеры"
-  description="Большие экраны: фильм «Yeah, It’s Inosuke», где я сыграл главную роль, — премьера в Funkhaus Wien и показы в Австрии."
+  title={t.title}
+  description={t.description}
 >
-  <PageIntro title="Премьеры" note="попкорн в руке обязателен">
-    Большие экраны: фильм, где я сыграл главную роль.
-  </PageIntro>
+  <PageIntro title={t.intro.title} note={t.intro.note}>{`\n    ${t.intro.lead}\n  `}</PageIntro>
 
   <section class="block">
     <PhotoGrid cols={1}>
-      <PhotoSlot ratio="3/4" src={film.poster} label="Постер фильма «Yeah, It’s Inosuke»" sizes="(max-width: 520px) 100vw, 520px" />
+      <PhotoSlot ratio="3/4" src={film.poster} label={t.poster.label} sizes="(max-width: 520px) 100vw, 520px" />
     </PhotoGrid>
-    <Caption title="«Yeah, It’s Inosuke» — премьера · Funkhaus Wien, 19 декабря 2025">
-      Фильм со мной в главной роли — на большом экране! Короткий метр режиссёра {film.director} (Filmakademie Wien) с 21 января 2026 года шёл в ограниченном прокате в Австрии. Маша не показала мне фильм заранее, так что я впервые смотрел его вместе с залом. <a href={film.letterboxd} target="_blank" rel="noopener">Страница фильма на Letterboxd <Arrow /></a>
+    <Caption title={t.premiere.title}>
+      {`\n      ${fill(t.premiere.text, { director: film.director })} `}<a href={film.letterboxd} target="_blank" rel="noopener">{t.premiere.link} <Arrow /></a>
     </Caption>
   </section>
 
-  <Cta title="Позовите меня на следующую премьеру!" href={BRIEF_HREF} label="Пригласить на премьеру" size="md" lead="text" mail>
-    Готовите выход фильма, сериала или книги? Приду на показ, покажу его своим зрителям и сделаю пересказ, который захочется пересмотреть.
-  </Cta>
+  <Cta title={t.cta.title} href={BRIEF_HREF} label={t.cta.label} size="md" lead="text" mail>{`\n    ${t.cta.text}\n  `}</Cta>
 </BaseLayout>
 
 <style>

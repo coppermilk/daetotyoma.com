@@ -76,6 +76,15 @@ test("callStats: суммы за период по инструментам и �
       ["ceo", 1],
     ],
   );
+  // errors per actor: the share of failed calls of one role is what the short-list experiment watches (docs/MCP.md)
+  assert.deepEqual(
+    s.tools.flatMap((t) => t.actors.map((a) => [t.tool, a.actor, a.n, a.errors])),
+    [
+      ["start", "analyst", 3, 0],
+      ["start", "ceo", 1, 0],
+      ["board", "ceo", 1, 1],
+    ],
+  );
   assert.equal(s.tools[0].last_at, NOW.toISOString());
   assert.equal((await callStats(goEnv, 8, NOW)).total, 6);
   assert.equal((await callStats(goEnv, "x", NOW)).days, 7);
