@@ -166,7 +166,7 @@ test('переезд: записи (POST, PUT) и форматы для маши
 
 test('новые адреса: каждая страница меню открывается (200), вида /admin/<раздел>/…, без вида в запросе', async () => {
   for (const p of PAGES) assert.match(p.href, /^\/admin\/(today|team|content|analytics|settings)\/([a-z-]+\/){0,1}$/, p.id);
-  assert.deepEqual([SECTIONS.length, PAGES.length], [5, 14], 'пять разделов и 14 страниц (план упрощения 08.12.2026)');
+  assert.deepEqual([SECTIONS.length, PAGES.length], [5, 15], 'пять разделов и 15 страниц (план упрощения 08.12.2026; «Контент-план» — 11.12.2026)');
   for (const spec of Object.values(MOVED_PAGES)) assert.ok(href(spec.split(/[?#]/)[0]), spec);
   for (const id of Object.values(MOVED_VIEWS)) assert.ok(href(id), id);
   for (const [id, to] of Object.entries(SUBPAGES)) assert.ok(PAGES.some((p) => to.startsWith(p.href) && to !== p.href), `${id}: страница внутри пункта меню`);

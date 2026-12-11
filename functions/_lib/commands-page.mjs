@@ -35,7 +35,7 @@ function fieldOf(name, def = {}, required) {
   if (Array.isArray(def.enum) && def.enum.length) return { ...base, kind: "enum", options: def.enum, numeric: types.includes("integer") || types.includes("number") };
   if (types.length === 1 && types[0] === "boolean") return { ...base, kind: "bool" };
   if (types.length === 1 && (types[0] === "integer" || types[0] === "number")) return { ...base, kind: types[0] === "integer" ? "int" : "num" };
-  if (types.length === 1 && types[0] === "array") { const it = typesOf(def.items)[0]; return { ...base, kind: "list", items: it === "integer" || it === "number" ? "num" : "text" }; }
+  if (types.length === 1 && types[0] === "array") { const it = typesOf(def.items)[0]; if (it === "object" || it === "array") return { ...base, kind: "json" }; return { ...base, kind: "list", items: it === "integer" || it === "number" ? "num" : "text" }; } // массив объектов в строки не раскладывается — JSON
   if (types.length === 1 && types[0] === "object") return { ...base, kind: "json" };
   return { ...base, kind: AREA_NAMES.has(name) || (def.maxLength || 0) > 200 ? "area" : "text" };
 }

@@ -13,15 +13,15 @@ import { COMMANDS } from '../functions/_lib/commands.mjs';
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('карта: пять разделов, 14 страниц, не глубже двух уровней; страницы внутри пункта имеют хозяина и название', () => {
+test('карта: пять разделов, 15 страниц, не глубже двух уровней; страницы внутри пункта имеют хозяина и название', () => {
   assert.deepEqual(SECTIONS.map((s) => [s.name, s.pages.map((p) => p.name)]), [
     ['Сегодня', ['Сегодня']],
     ['Команда', ['Доска', 'Штат', 'Расход', 'Документы', 'Команды']],
-    ['Контент', ['Видео', 'Очередь']],
+    ['Контент', ['Контент-план', 'Видео', 'Очередь']],
     ['Аналитика', ['Рост', 'Сайт', 'Ссылки']],
     ['Настройки', ['Подключения', 'Состояние', 'Страницы сайта']],
   ]);
-  assert.equal(PAGES.length, 14);
+  assert.equal(PAGES.length, 15);
   assert.deepEqual(BAR, ['today', 'team', 'content']);
   for (const [id, to] of Object.entries(SUBPAGES)) {
     assert.equal(href(id), to);
