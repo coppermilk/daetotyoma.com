@@ -3,6 +3,7 @@
 
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 import { TIME_ZONE, intlLocale, fmtNumber, dateFormat, pluralForm } from "../../shared/i18n.mjs";
+import { spoken } from "../../shared/phrases/refusals.mjs";
 import { LOCK_SECONDS, safeEqual, passwordMatches, cacheFailStore, countedGate } from "../../shared/auth.mjs";
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
@@ -362,9 +363,10 @@ export async function call(env, url, init = {}) {
     } catch {
       data = null;
     }
+    // a worker refuses with a code and parameters; the phrase is put in here, at the edge (shared/phrases/refusals.mjs)
     return data === null
       ? { ok: res.ok, status: res.status, data, raw: rawInfo(res, body) }
-      : { ok: res.ok, status: res.status, data };
+      : { ok: res.ok, status: res.status, data: spoken(data) };
   } catch (err) {
     return { ok: false, status: 0, data: null, error: err.message };
   }

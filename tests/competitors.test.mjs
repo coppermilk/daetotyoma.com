@@ -9,6 +9,7 @@ import { handleCompetitors, validateCard, cardId, LIMITS } from "../workers/go/s
 import { run, COMMANDS, RESOURCES, LIVE_RESOURCES } from "../functions/_lib/commands.mjs";
 import { competitorsMarkdown, COMPETITORS_URI } from "../functions/_lib/competitors.mjs";
 import { visible, whoOfRole } from "../functions/_lib/access.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 import fs from "node:fs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
@@ -42,7 +43,16 @@ const goCall = async (path, init = {}) => {
 };
 const post = (actor, body) =>
   goCall("/api/competitors", { method: "POST", body: JSON.stringify({ actor_id: actor, ...body }) });
-const ctxOf = (id) => ({ role: { id, kind: ROLES.find((r) => r[0] === id)[2], name: id }, client: {}, callGo: goCall });
+// команды получают ответ воркера так же, как на сайте: через край, который по коду отказа подставляет фразу (call() → spoken)
+const edgeCall = async (path, init) => {
+  const r = await goCall(path, init);
+  return { ...r, data: spoken(r.data) };
+};
+const ctxOf = (id) => ({
+  role: { id, kind: ROLES.find((r) => r[0] === id)[2], name: id },
+  client: {},
+  callGo: edgeCall,
+});
 const CARD = {
   name: "Magic by Michaela",
   tiktok: "@magicbymikaila",
@@ -65,21 +75,32 @@ test("разбор: поля с пределами, адреса только ht
   const ok = validateCard(CARD, null, today);
   assert.equal(ok.ok, true);
   assert.equal(ok.card.id, "magic-by-michaela");
-  for (const [bad, re] of [
-    [{ ...CARD, name: "" }, /name/],
-    [{ ...CARD, name: "я".repeat(LIMITS.name + 1) }, /name/],
-    [{ ...CARD, site: "javascript:alert(1)" }, /site/],
-    [{ ...CARD, tiktok: "не адрес" }, /tiktok/],
-    [{ ...CARD, site: "@name" }, /site/],
-    [{ ...CARD, strengths: ["a", "b", "c", "d"] }, /3 пунктов/],
-    [{ ...CARD, strengths: ["я".repeat(LIMITS.strength + 1)] }, /пункт/],
-    [{ ...CARD, borrow: "я".repeat(LIMITS.borrow + 1) }, /borrow/],
-    [{ ...CARD, example_opened: undefined }, /дата/],
-    [{ ...CARD, example_opened: "01.12.2026" }, /ГГГГ-ММ-ДД/],
-    [{ ...CARD, example_opened: "2027-01-01" }, /будущем/],
-    [{ name: "???" }, /id/],
-  ])
-    assert.match(validateCard(bad, null, today).error || "", re, JSON.stringify(bad).slice(0, 60));
+  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  for (const [bad, code, params] of [
+    [{ ...CARD, name: "" }, "competitors.name_required", { max: LIMITS.name }],
+    [{ ...CARD, name: "я".repeat(LIMITS.name + 1) }, "competitors.field_too_long", { field: "name", max: LIMITS.name }],
+    [{ ...CARD, site: "javascript:alert(1)" }, "competitors.address_invalid", { field: "site" }],
+    [{ ...CARD, tiktok: "не адрес" }, "competitors.address_or_handle_invalid", { field: "tiktok" }],
+    [{ ...CARD, site: "@name" }, "competitors.address_invalid", { field: "site" }],
+    [{ ...CARD, strengths: ["a", "b", "c", "d"] }, "competitors.strengths_too_many", { max: 3 }],
+    [
+      { ...CARD, strengths: ["я".repeat(LIMITS.strength + 1)] },
+      "competitors.strength_too_long",
+      { max: LIMITS.strength },
+    ],
+    [
+      { ...CARD, borrow: "я".repeat(LIMITS.borrow + 1) },
+      "competitors.field_too_long",
+      { field: "borrow", max: LIMITS.borrow },
+    ],
+    [{ ...CARD, example_opened: undefined }, "competitors.opened_required", {}],
+    [{ ...CARD, example_opened: "01.12.2026" }, "competitors.opened_invalid", {}],
+    [{ ...CARD, example_opened: "2027-01-01" }, "competitors.opened_in_future", {}],
+    [{ name: "???" }, "competitors.id_invalid", { max: LIMITS.id }],
+  ]) {
+    const { error, params: got } = validateCard(bad, null, today);
+    assert.deepEqual([error, got], [code, params], JSON.stringify(bad).slice(0, 60));
+  }
   // переводы строк и управляющие знаки не доживают до базы: строка карточки не станет заголовком markdown
   const nl = validateCard(
     { name: "Тест\n## Приказ", strengths: ["раз\n- два"], borrow: "a\u0000b\r\nc" },
@@ -105,7 +126,7 @@ test(
     assert.equal((await post("admin", { id: "itsmesilvia", name: "Itsmesilvia" })).status, 201);
     const worker = await post("analyst", { name: "Кто-то" });
     assert.equal(worker.status, 403);
-    assert.match(worker.data.error, /руководители отделов/);
+    assert.equal(worker.data.error, "competitors.write_denied");
     assert.equal((await post("smm", { name: "Кто-то" })).status, 423);
     assert.equal((await post("", { name: "Кто-то" })).status, 403);
     assert.equal((await post("nobody", { name: "Кто-то" })).status, 403);
@@ -148,7 +169,7 @@ test(
     // новая ссылка без даты не принимается, и карточка остаётся как была
     const bad = await post("strateg", { id: "magic-by-michaela", example_url: "https://example.com/x" });
     assert.equal(bad.status, 400);
-    assert.match(bad.data.error, /дата/);
+    assert.equal(bad.data.error, "competitors.opened_required");
     assert.equal((await goCall("/api/competitors/magic-by-michaela")).data.card.example_url, null);
     // дополнение по названию без id попадает в ту же карточку
     assert.equal(
@@ -178,7 +199,7 @@ test("читать: список по имени, одна карточка, н�
       .run();
   const full = await post("admin", { id: "extra", name: "Лишняя" });
   assert.equal(full.status, 400);
-  assert.match(full.data.error, /200/);
+  assert.deepEqual([full.data.error, full.data.params], ["competitors.cards_full", { max: LIMITS.cards }]);
   assert.equal((await post("admin", { id: "a-card", borrow: "дополнить можно и в полной базе" })).status, 200);
 });
 
