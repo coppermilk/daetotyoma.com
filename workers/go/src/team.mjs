@@ -23,6 +23,8 @@ import {
   isService,
 } from "../../../shared/org.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+// The task for Тёма about the model of a role is written here for a person: its words come from the catalog (say).
+import { say } from "../../../shared/phrases/refusals.mjs";
 import { teamTime } from "./timesheet.mjs";
 import { grantsForRole } from "./grants.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
@@ -106,21 +108,11 @@ export const TEAM_FIXUPS = [
  *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник; service — служебная учётка без ИИ (бот, скрипт):
  *  токен есть, но задач, очереди, будильника, памятки и брифа нет (shared/org.mjs, SERVICE_NOTE_KINDS). */
 export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller", "service"];
-export const KIND_NAMES = {
-  owner: "владелец",
-  human: "человек",
-  ceo: "ceo",
-  lead: "тимлид",
-  worker: "работник",
-  controller: "контролёр",
-  service: "сервис",
-};
-/** planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate. */
-export const STATE_NAMES = { planned: "в плане", active: "работает", paused: "пауза", fired: "расстались" };
+// planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate.
+// The names of kinds, states and levels are the site's words (functions/_lib/team.mjs): the worker keeps the keys only.
 /** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
 // Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
 export const LEVELS = ["urgent", "week", "normal", "someday"];
-export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", someday: "когда-нибудь" };
 
 /** Системные роли пустой базы: Тёма (владелец) и почта (автор писем, пришедших до 26.11.2026: приём выключен, заметки остаются). Это не структура команды: отделы и роли
  *  заводятся в «Штате», в коде их нет (решение 24.11.2026). */
@@ -334,8 +326,8 @@ export const modelRef = (id, model) => `model:${id}:${model}`;
 function ownerModelTask(env, actor, role, model) {
   const trig = routineFor(role).trig;
   const where = trig
-    ? `${routinePage(trig)} → Edit → модель «${model}» → Save`
-    : `рутина роли ${role.id} в claude.ai/code/routines → Edit → модель «${model}» → Save`;
+    ? say("team.note_model_where", { page: routinePage(trig), model })
+    : say("team.note_model_where_any", { id: role.id, model });
   return createNote(
     env,
     {
@@ -344,10 +336,10 @@ function ownerModelTask(env, actor, role, model) {
       assignee: "admin",
       level: "week",
       actor_id: actor.id,
-      estimate: "2 мин",
+      estimate: say("team.note_model_estimate"),
       ref: modelRef(role.id, model),
-      text: `Модель роли ${role.name} (${role.id}) → «${model}» (выбрал ${actor.name} в карточке роли). API рутин модель не меняет, нужен щелчок: ${where}. Потом в «Штате» → карточка ${role.id} → «Модель выставлена».`,
-      expect: `В рутине ${role.id} выбрана модель «${model}»; у карточки роли нет пометки «ждёт Тёму»`,
+      text: say("team.note_model", { name: role.name, id: role.id, model, actor: actor.name, where }),
+      expect: say("team.note_model_expect", { id: role.id, model }),
     },
     { ip: "", ua: "", country: null, voter: `agent:${actor.name}` },
   );

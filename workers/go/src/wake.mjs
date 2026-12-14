@@ -43,7 +43,7 @@ import {
   cronDue,
 } from "../../../shared/wake.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
-import { refuse } from "../../../shared/refusal.mjs";
+import { refuse, asText, fromText } from "../../../shared/refusal.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
 
@@ -94,6 +94,31 @@ const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
 const WAKEABLE_STATES = new Set(["active"]);
 /** Сколько строк копилки роль получает одним запуском (сигнал перечисляет WAKE_LIST_MAX, остальное — числом). */
 const HELD_MAX = 100;
+// The reasons of the journal are codes (shared/refusal.mjs), the phrase is put together at the edge; the column detail of
+// board_wakes holds them as text (asText), GET /api/wake reads them back (fromText).
+/** Why a wake-up waits, three codes each: the reason alone (the answer of dispatch), «отложено: …» (a row of the hold) and the
+ *  reason with the events it holds ({summary}, the row of the journal). */
+export const DEFERRED = {
+  launch_stop: ["wake.launch_stop", "wake.held_launch_stop", "wake.row_launch_stop"],
+  quiet_hours: ["wake.quiet_hours", "wake.held_quiet_hours", "wake.row_quiet_hours"],
+  cooldown: ["wake.cooldown", "wake.held_cooldown", "wake.row_cooldown"],
+  not_picked_up: ["wake.not_picked_up", "wake.held_not_picked_up", "wake.row_not_picked_up"],
+  role_online: ["wake.role_online", "wake.held_role_online", "wake.row_role_online"],
+  platform_routine_hour: [
+    "wake.platform_routine_hour",
+    "wake.held_platform_routine_hour",
+    "wake.row_platform_routine_hour",
+  ],
+  platform_account_hour: [
+    "wake.platform_account_hour",
+    "wake.held_platform_account_hour",
+    "wake.row_platform_account_hour",
+  ],
+  role_hour: ["wake.role_hour", "wake.held_role_hour", "wake.row_role_hour"],
+  role_day: ["wake.role_day", "wake.held_role_day", "wake.row_role_day"],
+  global_hour: ["wake.global_hour", "wake.held_global_hour", "wake.row_global_hour"],
+  parallel_signal: ["wake.parallel_signal", "wake.held_parallel_signal", "wake.row_parallel_signal"],
+};
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data, null, 1), {
     status,
@@ -359,7 +384,7 @@ export function d1Store(env) {
         .prepare(
           "INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )
-        .bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.http ?? null, r.detail || "")
+        .bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.http ?? null, asText(r.detail) || "")
         .run();
     },
     // Запись «запуск идёт» и проверка паузы — один INSERT … WHERE NOT EXISTS: D1 выполняет запросы по одному, поэтому из двух сигналов,
@@ -369,14 +394,14 @@ export function d1Store(env) {
         .prepare(
           "INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) SELECT ?1, ?2, ?3, ?4, ?5, NULL, ?6 WHERE ?7 IS NULL OR NOT EXISTS (SELECT 1 FROM board_wakes WHERE role = ?1 AND state IN ('sent','dry') AND at >= ?7)",
         )
-        .bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.detail || "", since ?? null)
+        .bind(r.role, r.event, r.note_id ?? null, r.at, r.state, asText(r.detail) || "", since ?? null)
         .run();
       return res.meta?.changes ? res.meta.last_row_id : 0;
     },
     finish: async (id, state, http, detail) => {
       await db
         .prepare("UPDATE board_wakes SET state = ?, http = ?, detail = ? WHERE id = ?")
-        .bind(state, http ?? null, detail || "", id)
+        .bind(state, http ?? null, asText(detail) || "", id)
         .run();
     },
     release: async (id) => {
@@ -448,6 +473,7 @@ export function d1Store(env) {
             .all()
         ).results.map((x) => [x.role, x.t]),
       ),
+    // the reason in detail comes back coded (rows written before the codes stay text)
     recent: async (n = 50) =>
       (
         await db
@@ -456,7 +482,7 @@ export function d1Store(env) {
           )
           .bind(n)
           .all()
-      ).results,
+      ).results.map((r) => ({ ...r, detail: fromText(r.detail) })),
     prune: async (before) => {
       await db.prepare("DELETE FROM board_wakes WHERE at < ?").bind(before).run();
     },
@@ -532,16 +558,16 @@ export function memoryStore(nos = new Map()) {
 
 // ---------- отправка ----------
 
-/** Сигнал queue роли сейчас не нужен (№509) — причина словами, иначе null: (а) её сигнал ушёл меньше POLICY.queueGapMs назад или (б) её
+/** Сигнал queue роли сейчас не нужен (№509) — причина кодом, иначе null: (а) её сигнал ушёл меньше POLICY.queueGapMs назад или (б) её
  *  последний запуск не оставил на доске ни одного действия (ждёт PR, данных к дате или Тёму), и с тех пор по её задачам не было новых
  *  событий (копилка и «отложено», кроме самого queue): будить повторно нечем. Остальные события (задача, ответ исполнителю, @id, для-<id>,
  *  просрочка) этой проверки не знают и будят как раньше. */
 export async function queueQuiet(store, role, now) {
   const last = await store.lastSent(role);
   if (!last) return null;
-  if (now - last < POLICY.queueGapMs) return "queue не чаще раза в час";
+  if (now - last < POLICY.queueGapMs) return refuse("wake.queue_gap");
   if (!(await store.actionsSince(role, last)) && !(await store.newEventsSince(role, last)))
-    return "прошлый запуск без действий, новых событий нет";
+    return refuse("wake.queue_idle");
   return null;
 }
 
@@ -549,13 +575,9 @@ async function wakeRole(env, role, evs, o) {
   const { store, fetchFn, now, byId, cfg, dry, manual, stop } = o;
   const entry = cfg.get(role);
   if (!entry && !dry)
-    return {
-      role,
-      state: "skipped",
-      detail: `для роли нет токена запуска (строка \"${role}\" в секрете ${TOKENS_VAR}) или адреса рутины (поле «Адрес рутины» в карточке роли)`,
-    };
+    return { role, state: "skipped", detail: refuse("wake.no_routine", { role, secret: TOKENS_VAR }) };
   const r = byId.get(role);
-  if (!canWake(r)) return { role, state: "skipped", detail: "роль не нанята, на паузе или не агент" };
+  if (!canWake(r)) return { role, state: "skipped", detail: refuse("wake.not_wakeable") };
   // queue без дела не шлём (№509): ни в копилку, ни в «отложено» — очередь на доске источник правды, следующий обход решит заново
   if (!manual && evs.some((e) => e.event === "queue")) {
     const why = await queueQuiet(store, role, now);
@@ -580,9 +602,9 @@ async function wakeRole(env, role, evs, o) {
     }
   };
   const hold = manual ? [] : evs.filter((e) => e.hold);
-  await keep(hold, "копилка");
+  await keep(hold, refuse("wake.held"));
   const due = evs.filter((e) => !hold.includes(e));
-  if (!due.length) return { role, state: "held", detail: `в копилке до следующего запуска: ${hold.length}` };
+  if (!due.length) return { role, state: "held", detail: refuse("wake.held_until_next", { count: hold.length }) };
   const held = hold.length ? await store.heldSince(role, heldFrom) : heldRows; // с только что положенным в копилку
   const nos = await store.taskNos(held.map((x) => x.note_id));
   const kept = held.map((x) => ({
@@ -599,30 +621,31 @@ async function wakeRole(env, role, evs, o) {
   let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}|${e.key ?? ""}`, e])).values()];
   if (all.some((e) => e.event !== "deferred")) all = all.filter((e) => e.event !== "deferred");
   // дожим «отложено», а роль после последнего сигнала сама прочитала доску (запуск по расписанию, вручную) и непрочитанного нет — будить не с чем
-  else if (!manual && readAt(r) > last)
-    return { role, state: "skipped", detail: "отложенное роль уже прочитала (catchup)" };
+  else if (!manual && readAt(r) > last) return { role, state: "skipped", detail: refuse("wake.deferred_already_read") };
   const top = [...all].sort((a, b) => rank(a.event) - rank(b.event))[0];
   const summary = all
     .map((e) => `${e.event}${e.note ? ` #${e.note}` : ""}`)
     .join(", ")
     .slice(0, 160);
-  const row = (state, detail) => ({
+  // a row of the journal: the code of its reason with the events of the wake-up ({summary}; runs.mjs reads them back)
+  const row = (state, code, params = {}) => ({
     role,
     event: top.event,
     note_id: top.note ?? null,
     at: now,
     state,
-    detail: `${detail}: ${summary}`.slice(0, 220),
+    detail: refuse(code, { ...params, summary }),
   });
   // «Отложено» пишется один раз, пока роль не получила сигнал: обход каждые 15 минут не плодит одинаковых строк, а дожимает один раз
-  const pend = async (http, why) => {
+  const pend = async (http, code, params) => {
     const p = (await store.pendingSince(now - 2 * DAY)).get(role);
-    if (!(p && p > (await store.lastSent(role)))) await store.record({ ...row("deferred", why), http });
+    if (!(p && p > (await store.lastSent(role)))) await store.record({ ...row("deferred", code, params), http });
   };
   const defer = async (why) => {
-    await keep(due, `отложено: ${why}`);
-    await pend(null, why);
-    return { role, state: "deferred", detail: why };
+    const [alone, held, logged] = DEFERRED[why];
+    await keep(due, refuse(held));
+    await pend(null, logged);
+    return { role, state: "deferred", detail: refuse(alone) };
   };
   const pause = cooldownOf(r);
   // Вопрос на лету (ask.mjs): спросивший ждёт минуты — паузу между запусками и «сигнал не взят» он не ждёт; тихие часы и потолки —
@@ -641,18 +664,18 @@ async function wakeRole(env, role, evs, o) {
     quick = live || afterRun || urgentNow;
   // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна. Агенту на Actions и ручной
   // запуск не нужен при стопе: сайт всё равно ответит ему отказом (board.mjs, 423), а раннер уже стоил бы минут и токенов
-  if (stop && (!manual || entry.kind === "actions")) return defer("стоп запусков");
+  if (stop && (!manual || entry.kind === "actions")) return defer("launch_stop");
   if (!manual) {
-    if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("тихие часы");
-    if (!quick && last && now - last < pause) return defer("пауза между запусками");
+    if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("quiet_hours");
+    if (!quick && last && now - last < pause) return defer("cooldown");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
-    if (!quick && last && seen < last && now - last < POLICY.pickupMs) return defer("прошлый сигнал ещё не взят");
+    if (!quick && last && seen < last && now - last < POLICY.pickupMs) return defer("not_picked_up");
     if (seen && now - seen < POLICY.runningMs && !force && !afterRun && !urgentNow) {
-      if (!live) return defer("роль сейчас на связи");
+      if (!live) return defer("role_online");
       const ask = due.find((e) => e.live);
       await keep(
         due.filter((e) => !e.live),
-        "отложено: роль на связи",
+        refuse("wake.held_online_ask"),
       );
       await store.record({
         role,
@@ -660,27 +683,27 @@ async function wakeRole(env, role, evs, o) {
         note_id: ask.note ?? null,
         at: now,
         state: "inflight",
-        detail: "роль сейчас работает: вопрос покажут в ответе сайта её идущей сессии",
+        detail: refuse("wake.inflight_row"),
       });
-      return { role, state: "inflight", detail: "роль сейчас работает — вопрос покажут её идущей сессии" };
+      return { role, state: "inflight", detail: refuse("wake.inflight") };
     }
   }
   // Потолок платформы — и для ручного запуска из «Штата»: сверх него платформа всё равно ответит 429, а так кнопка сразу скажет почему
   const roleHour = await store.sentSince(role, now - HOUR),
     allHour = await store.globalSince(now - HOUR);
-  if (roleHour >= POLICY.platformRoleHour) return defer("потолок платформы на рутину в час");
-  if (allHour >= POLICY.platformHour) return defer("потолок платформы на аккаунт в час");
+  if (roleHour >= POLICY.platformRoleHour) return defer("platform_routine_hour");
+  if (allHour >= POLICY.platformHour) return defer("platform_account_hour");
   if (!manual && !open && !urgentNow) {
-    if (roleHour >= POLICY.perRoleHour) return defer("потолок роли в час");
-    if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("потолок роли в сутки");
-    if (allHour >= POLICY.globalHour) return defer("общий потолок в час");
+    if (roleHour >= POLICY.perRoleHour) return defer("role_hour");
+    if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("role_day");
+    if (allHour >= POLICY.globalHour) return defer("global_hour");
   }
   // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
   const id = await store.claim(
-    row(dry ? "dry" : "sent", dry ? "сухой режим" : "запуск"),
+    row(dry ? "dry" : "sent", dry ? "wake.row_dry" : "wake.row_launch"),
     manual && entry.kind !== "actions" ? null : now - (quick || manual ? POLICY.liveDedupMs : pause),
   );
-  if (!id) return defer("пауза между запусками: параллельный сигнал уже ушёл");
+  if (!id) return defer("parallel_signal");
   if (dry) return { role, state: "dry", detail: summary };
   try {
     const res =
@@ -710,22 +733,22 @@ async function wakeRole(env, role, evs, o) {
             signal: AbortSignal.timeout(POLICY.timeoutMs),
           });
     if (res.ok) {
-      await store.finish(id, "sent", res.status, row("sent", "разбужена").detail);
+      await store.finish(id, "sent", res.status, row("sent", "wake.row_woken").detail);
       return { role, state: "sent", http: res.status };
     }
     // 429 и 5xx — временное: «отложено», дожмёт обход. Остальное (токен отозван, адрес не тот) повторять бессмысленно: видно в журнале.
     const transient = res.status === 429 || res.status >= 500;
     if (transient) {
       await store.release(id);
-      await keep(due, `отложено: ответ ${res.status}`);
-      await pend(res.status, `ответ ${res.status}`);
-    } else await store.finish(id, "failed", res.status, row("failed", `ответ ${res.status}`).detail);
+      await keep(due, refuse("wake.held_http", { http: res.status }));
+      await pend(res.status, "wake.row_http", { http: res.status });
+    } else await store.finish(id, "failed", res.status, row("failed", "wake.row_http", { http: res.status }).detail);
     return { role, state: transient ? "deferred" : "failed", http: res.status };
   } catch (err) {
     await store.release(id);
-    await keep(due, "отложено: сеть");
-    await pend(0, `сеть: ${err?.name || "ошибка"}`);
-    return { role, state: "deferred", detail: "сеть" };
+    await keep(due, refuse("wake.held_network"));
+    await (err?.name ? pend(0, "wake.row_network", { name: err.name }) : pend(0, "wake.row_network_unknown"));
+    return { role, state: "deferred", detail: refuse("wake.network") };
   }
 }
 
@@ -972,11 +995,7 @@ export async function handleWake(request, env, url, parts) {
       manual: true,
     });
     return json({
-      result: res[0] || {
-        role,
-        state: "skipped",
-        detail: `будильник не настроен: нет ни одного токена запуска (файл токенов — секрет ${TOKENS_VAR}) и нет сухого режима`,
-      },
+      result: res[0] || { role, state: "skipped", detail: refuse("wake.not_configured", { secret: TOKENS_VAR }) },
     });
   }
   return json({ error: parts.length > 3 ? "not found" : "method" }, parts.length > 3 ? 404 : 405);

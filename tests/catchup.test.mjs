@@ -9,6 +9,7 @@ import { WAKE_SCHEMA, dispatch, memoryStore } from "../workers/go/src/wake.mjs";
 import { GRANTS_SCHEMA } from "../workers/go/src/grants.mjs";
 import { MEMO_MAX, memoTags } from "../workers/go/src/catchup.mjs";
 import { wakeText, WAKE_LIST_MAX } from "../shared/wake.mjs";
+import { refuse } from "../shared/refusal.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -222,7 +223,7 @@ test(
       "от старых к новым: срезается самое новое",
     );
     assert.equal(first.next_since, new Date(t0 + 20 * 1000 - 1).toISOString(), "отметка — перед первым непоказанным");
-    assert.match(first.note, /Показано не всё/);
+    assert.deepEqual(first.note, refuse("catchup.note_partial", { until: first.next_since }));
     assert.equal((await roleRow(env, "astro-dev")).read_until, first.next_since);
     const second = await runOnce(env, "astro-dev", 2);
     assert.deepEqual(

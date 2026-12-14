@@ -169,8 +169,7 @@ export async function tokenStats(env, days, now = new Date()) {
   return {
     days: span,
     since,
-    estimate:
-      "по прайсу API на 2026-11-03: подписка токены в доллары не переводит, это способ сравнить роли, модели и сессии",
+    estimate: refuse("tokens.estimate_basis"), // what the dollars are: a code, the edge gives the line
     total: summary("all", all, results.length, Math.max(0, ...results.map((r) => r.ctx_max))),
     actors: list(groups.actor).sort(byUsd),
     models: Object.values(byModel).sort(byUsd),

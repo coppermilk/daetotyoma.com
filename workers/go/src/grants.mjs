@@ -44,13 +44,13 @@ export async function grantsForRole(env, roleId, now = Date.now()) {
 /**
  * Точка исполнения: может ли роль это действие в области по выданному grant. Право по умолчанию решает вызывающий (например, «роль из
  * POST_APPROVERS») и сюда не заходит; grants читаются здесь при каждом исполнении, поэтому отзыв мгновенный. Паузу и запретное решает decide().
- * Ответ { ok, why? }; роли нет в базе — отказ.
+ * Ответ { ok, why? } (why — ключ причины, DENIED в shared/grants.mjs); роли нет в базе — отказ no_role.
  */
 export async function mayAct(env, roleId, action, { scope = "all", now = Date.now() } = {}) {
   const role = await env.DB.prepare("SELECT id, name, state FROM team_roles WHERE id = ?1")
     .bind(String(roleId))
     .first();
-  if (!role || role.state === "fired") return { ok: false, why: "нет такой роли" };
+  if (!role || role.state === "fired") return { ok: false, why: "no_role" };
   return decide({ role, action, scope, grants: await heldGrants(env, roleId), now });
 }
 

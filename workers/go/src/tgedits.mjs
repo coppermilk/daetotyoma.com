@@ -140,25 +140,27 @@ export function checkEdit(cells, old, next) {
 }
 
 /** Кто правит: Тёма (admin) всегда; остальным нужен grant tgedit.edit — own для постов, вышедших по их «да» (tg_posts.by), all для любых.
- *  Права по виду роли не дают ничего: без grant — отказ с причиной и готовой заявкой (shared/grants.mjs, refusal). */
+ *  Права по виду роли не дают ничего: без grant — отказ кодом с причиной и готовой заявкой (shared/grants.mjs, refusal). */
 async function tgEditDenied(env, by, row) {
   if (by === "admin") return null;
   const scope = row.by === by ? "own" : "all";
   const verdict = await mayAct(env, by, "tgedit.edit", { scope });
   if (verdict.ok) return null;
   const role = await env.DB.prepare("SELECT id, name, reports_to FROM team_roles WHERE id = ?1").bind(by).first();
-  const { text, request } = refusal({
-    role: role || { id: by },
-    action: "tgedit.edit",
-    scope,
-    why: verdict.why,
-    boss: role?.reports_to || null,
-  });
-  return { status: 403, error: text, request };
+  return {
+    status: 403,
+    ...refusal({
+      role: role || { id: by },
+      action: "tgedit.edit",
+      scope,
+      why: verdict.why,
+      boss: role?.reports_to || null,
+    }),
+  };
 }
 
 /** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error, params } — отказ
- *  кодом; отказ по правам (tgEditDenied) — текстом и заявкой, как их собирает shared/grants.mjs. */
+ *  кодом; у отказа по правам (tgEditDenied) — ещё готовая заявка (request), как их собирает shared/grants.mjs. */
 export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   const draft = String(input?.id ?? "");
@@ -263,7 +265,7 @@ export async function handleTgEdits(request, env) {
     ? json({ ok: true, edit: r.edit }, r.status)
     : json(
         {
-          // a refusal of ours is a code with parameters (and the listed problems); the one about rights comes as text with a request
+          // a refusal of ours is a code with parameters (and the listed problems); the one about rights comes with a request
           error: r.error,
           ...(r.params ? { params: r.params } : {}),
           ...(r.problems ? { problems: r.problems } : {}),
