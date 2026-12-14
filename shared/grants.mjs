@@ -1,6 +1,6 @@
 // Разрешения роли поверх прав по умолчанию (эпик №496, дизайн №2367): «роли не хватает одного действия» решается строкой в базе,
-// а не кодом. Здесь — только чистые правила без сети: список действий, запретный список, сложение с правками «Доступов» и текст
-// отказа. Хранит и проверяет их воркер go (workers/go/src/grants.mjs), в tools/list их учитывает visible() (functions/_lib/access.mjs).
+// а не кодом. Здесь — только чистые правила без сети: список действий, запретный список, сложение с правками «Доступов» и отказ
+// с готовой заявкой (кодами). Хранит и проверяет их воркер go (workers/go/src/grants.mjs), в tools/list их учитывает visible() (functions/_lib/access.mjs).
 // Выдаёт и снимает только страница «Команда» → «Доступы» под паролем Тёмы: команды реестра для этого нет нарочно — роль не должна
 // уметь выдать права себе (AGENTS.md, правило 11). По умолчанию закрыто: нет строки — нет права.
 import { refuse } from "./refusal.mjs";
@@ -76,19 +76,25 @@ export function liveGrants(rows, now = Date.now()) {
 }
 
 const covers = (have, want) => SCOPES.indexOf(have) >= SCOPES.indexOf(want);
-const WHY = {
-  forbidden: "запретное",
-  paused: "пауза",
-  deny: "правка Тёмы",
-  none: "нет grant",
-  scope: "область",
-  expired: "истёк",
+/**
+ * Why an action is refused — the key in `why` of decide() (and of mayAct in the worker go: no_role; turned_off — Тёма turned
+ * the action off for the role), and the two codes refusal() says it with: the refusal itself and the text of the ready
+ * request. The reason is part of the phrase, so each reason has codes of its own.
+ */
+const DENIED = {
+  forbidden: ["grants.denied_forbidden", "grants.request_forbidden"],
+  paused: ["grants.denied_paused", "grants.request_paused"],
+  turned_off: ["grants.denied_turned_off", "grants.request_turned_off"],
+  no_grant: ["grants.denied_no_grant", "grants.request_no_grant"],
+  scope: ["grants.denied_scope", "grants.request_scope"],
+  expired: ["grants.denied_expired", "grants.request_expired"],
+  no_role: ["grants.denied_no_role", "grants.request_no_role"],
 };
 
 /**
  * Решение по действию: { ok, via: "default"|"grant", why }. По порядку: запретное — всегда нет; пауза закрывает и grants; явный запрет
  * Тёмы для этой роли (rules.roles[id][action] === false) сильнее grant; иначе allowed = право по умолчанию ИЛИ grant с областью не уже
- * нужной. byDefault — решение прав без grants (visible без расширения).
+ * нужной. byDefault — решение прав без grants (visible без расширения). why — ключ причины (DENIED), слов здесь нет.
  */
 export function decide({
   role,
@@ -100,27 +106,31 @@ export function decide({
   now = Date.now(),
   adminCommands = [],
 }) {
-  if (isForbidden(action, { adminCommands })) return { ok: false, why: WHY.forbidden };
-  if (role?.state === "paused") return { ok: false, why: WHY.paused };
-  if (rules?.roles?.[role?.id]?.[action] === false) return { ok: false, why: WHY.deny };
+  if (isForbidden(action, { adminCommands })) return { ok: false, why: "forbidden" };
+  if (role?.state === "paused") return { ok: false, why: "paused" };
+  if (rules?.roles?.[role?.id]?.[action] === false) return { ok: false, why: "turned_off" };
   if (byDefault) return { ok: true, via: "default" };
   const mine = (Array.isArray(grants) ? grants : []).filter((g) => g.action === action);
-  if (!mine.length) return { ok: false, why: WHY.none };
+  if (!mine.length) return { ok: false, why: "no_grant" };
   const fresh = mine.filter((g) => live(g, now));
-  if (!fresh.length) return { ok: false, why: WHY.expired };
-  return fresh.some((g) => covers(g.scope, scope)) ? { ok: true, via: "grant" } : { ok: false, why: WHY.scope };
+  if (!fresh.length) return { ok: false, why: "expired" };
+  return fresh.some((g) => covers(g.scope, scope)) ? { ok: true, via: "grant" } : { ok: false, why: "scope" };
 }
 
-/** Отказ словами и готовая заявка: «<роль> не может <действие> (<область>): причина — … . Заявка: выдать «<действие>, <область>» роли <id>». */
+/**
+ * Отказ и готовая заявка: { error, params, request } — отказ кодом «<роль> не может <действие> (<область>): причина — … . Заявка:
+ * выдать «<действие>, <область>» роли <id>» и заявка, текст которой — тоже код (фразы собирает край). why — ключ причины (DENIED).
+ * @param {{ role?: { id?: string, name?: string } | null, action: string, scope?: string, why: string, boss?: string | null }} o
+ */
 export function refusal({ role, action, scope = "own", why, boss = null }) {
-  const text = `${role?.name || role?.id} не может ${action} (${scope}): причина — ${why}.`;
-  const ask = `Выдать «${action}, ${scope}» роли ${role?.id}`;
+  const [denied, asked] = DENIED[why] ?? DENIED.no_grant;
+  const values = { action: String(action), scope: String(scope), role_id: String(role?.id) };
   return {
-    text: `${text} Заявка: ${ask}.`,
+    ...refuse(denied, { name: String(role?.name || role?.id), ...values }),
     request: {
       kind: "question",
       tags: ["заявка", ...(boss ? [`для-${boss}`] : [])],
-      text: `Нужно право: ${ask}. Причина отказа: ${why}. Что мешает работе — допиши одной строкой.`,
+      text: refuse(asked, values),
     },
   };
 }

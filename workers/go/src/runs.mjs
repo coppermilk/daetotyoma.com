@@ -5,6 +5,7 @@
 // предыдущего (№148). Найм агентом (№150) — обоснование и день проверки МЕТРИКИ. Новых данных о людях нет: только роли и их записи на доске. API — workers/go/README.md.
 import { POLICY } from "./wake.mjs";
 import { HIRE_RULES } from "./hiring.mjs";
+import { fromText } from "../../../shared/refusal.mjs";
 
 export const RUNS_DAYS = 7;
 export const RUNS_MAX = 10;
@@ -17,10 +18,15 @@ const iso = (ms) => new Date(ms).toISOString();
 
 /** События запуска из detail строки журнала («разбужена: task_assigned #905, reply #1002»); пусто — главное событие строки. */
 export function runEvents(row) {
-  const tail = String(row?.detail || "")
-    .split(": ")
-    .slice(1)
-    .join(": ");
+  // a row written since the codes holds the reason coded, the events in its parameter summary; an older row — the line
+  const said = fromText(row?.detail);
+  const tail =
+    said && typeof said === "object"
+      ? String(said.params?.summary ?? "")
+      : String(said || "")
+          .split(": ")
+          .slice(1)
+          .join(": ");
   const out = [];
   for (const m of tail.matchAll(/([a-z_]+)(?: #(\d+))?/g))
     out.push({ event: m[1], ...(m[2] ? { id: Number(m[2]) } : {}) });

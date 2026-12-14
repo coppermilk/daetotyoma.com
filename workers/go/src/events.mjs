@@ -6,7 +6,10 @@
 import { EVENT_RULES, assertRules, keyOf, whyNotMatch, render } from "../../../shared/event-rules.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
-import { refuse } from "../../../shared/refusal.mjs";
+import { refuse, asText, fromText } from "../../../shared/refusal.mjs";
+// The note to the head of a rule is written here for a person: its words come from the catalog (say); the reasons of the
+// journal event_log are codes (asText in the column detail, fromText in GET /api/signals).
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 export const EVENT_LOG_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS event_log (id INTEGER PRIMARY KEY AUTOINCREMENT, rule TEXT NOT NULL, event TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL,
@@ -86,7 +89,7 @@ export async function emit(env, event, payload, o = {}) {
   const results = [];
   for (const rule of rules) {
     if (!rule.implemented) {
-      results.push({ rule: rule.id, state: "skipped", detail: "правило только в схеме, не реализовано" });
+      results.push({ rule: rule.id, state: "skipped", detail: refuse("events.rule_not_implemented") });
       continue;
     }
     const why = whyNotMatch(rule, payload);
@@ -99,9 +102,16 @@ export async function emit(env, event, payload, o = {}) {
       await env.DB.prepare(
         "INSERT OR IGNORE INTO event_log (rule, event, key, at, state, payload, detail) VALUES (?1, ?2, ?3, ?4, 'stale', ?5, ?6)",
       )
-        .bind(rule.id, event, key, now, JSON.stringify(slim(rule, payload)), `старше ${rule.maxAgeMin} минут`)
+        .bind(
+          rule.id,
+          event,
+          key,
+          now,
+          JSON.stringify(slim(rule, payload)),
+          asText(refuse("events.stale_row", { minutes: rule.maxAgeMin })),
+        )
         .run();
-      results.push({ rule: rule.id, key, state: "stale", detail: `событие старше ${rule.maxAgeMin} минут` });
+      results.push({ rule: rule.id, key, state: "stale", detail: refuse("events.stale", { minutes: rule.maxAgeMin }) });
       continue;
     }
     // потолок: SELECT, затем INSERT — два параллельных emit на границе могут оба пройти (перелёт на 1–2 допустим)
@@ -131,7 +141,7 @@ export async function emit(env, event, payload, o = {}) {
         capped ? "capped" : "woken",
         !capped && rule.followup ? now + rule.followup.afterMin * MIN : null,
         JSON.stringify(slim(rule, payload)),
-        capped ? `потолок правила: ${hour}/${rule.capHour} в час, ${day}/${rule.capDay} в сутки` : "",
+        capped ? asText(refuse("events.capped_row", { hour, cap_hour: rule.capHour, day, cap_day: rule.capDay })) : "",
       )
       .run();
     if (!ins.meta?.changes) {
@@ -171,12 +181,19 @@ async function noteFirstCap(env, rule, key, hour, day, now) {
   if (n !== 1) return;
   const to = rule.followup?.note_to ?? "site-lead";
   const note = await insertSystemNote(env, {
-    author: "Доска",
+    author: say("board.author"),
     voter: "system:board",
     ref: `event-cap-${rule.id}-${new Date(now).toISOString().slice(0, 10)}`,
     at: new Date(now).toISOString(),
     tags: `для-${to},события`,
-    text: `Правило ${rule.id}: потолок ${hour}/${rule.capHour} в час, ${day}/${rule.capDay} в сутки — событие ${oneLine(key, 80)} записано как capped и никого не разбудило. Это первое за сутки; следующие такие же без заметки.\nПроверь, не поток ли это ошибок (docs/EVENTS.md, журнал event_log) и нужен ли другой потолок.`,
+    text: say("events.note_capped", {
+      rule: rule.id,
+      hour,
+      cap_hour: rule.capHour,
+      day,
+      cap_day: rule.capDay,
+      key: oneLine(key, 80),
+    }),
   });
   if (note) await dispatch(env, [{ role: to, event: "request", note, from: null, urgent: false }], { now });
 }
@@ -201,9 +218,9 @@ export async function tick(env, o = {}) {
     const p = parse(row.payload);
     if (!f || !CHECKS[f.unless]) {
       await env.DB.prepare(
-        "UPDATE event_log SET state = 'done', done_at = ?2, detail = 'правила или проверки больше нет' WHERE id = ?1 AND state = 'woken'",
+        "UPDATE event_log SET state = 'done', done_at = ?2, detail = ?3 WHERE id = ?1 AND state = 'woken'",
       )
-        .bind(row.id, now)
+        .bind(row.id, now, asText(refuse("events.rule_gone")))
         .run();
       continue;
     }
@@ -226,7 +243,7 @@ export async function tick(env, o = {}) {
     out.escalated++;
     const late = Math.round((now - row.at) / MIN);
     const note = await insertSystemNote(env, {
-      author: "Доска",
+      author: say("board.author"),
       voter: "system:board",
       ref: `event-${rule.id}-${row.key}`,
       at: new Date(now).toISOString(),
@@ -246,7 +263,8 @@ export async function tick(env, o = {}) {
   return out;
 }
 
-/** Последние строки журнала для админки «Триггеры», новые сверху: правило, ключ, состояние, время, что сделал движок (detail). Нагрузка не отдаётся. */
+/** Последние строки журнала для админки «Триггеры», новые сверху: правило, ключ, состояние, время, что сделал движок (detail —
+ *  код с параметрами; строки до кодов — текстом). Нагрузка не отдаётся. */
 export const LOG_LIMIT = 50;
 export async function recentLog(env, limit = LOG_LIMIT) {
   const rows = (
@@ -256,7 +274,7 @@ export async function recentLog(env, limit = LOG_LIMIT) {
       .bind(limit)
       .all()
   ).results;
-  return { rules: RULES.length, log: rows };
+  return { rules: RULES.length, log: rows.map((r) => ({ ...r, detail: fromText(r.detail) })) };
 }
 
 /** Вход воркера: GET /api/signals (журнал), POST /api/signals, POST /api/signals/tick; авторизация — общая (gate в index.mjs: пароль, как у social → go). */

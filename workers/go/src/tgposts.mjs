@@ -64,7 +64,7 @@ export const FEED_LIMIT = 20;
 /** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
 export const STUCK_MS = 6 * 3_600_000;
 const NETS = STYLE.networks;
-const SYSTEM = { addressee: "audience-head", voter: "system:board", author: say("tgposts.note_author") };
+const SYSTEM = { addressee: "audience-head", voter: "system:board", author: say("board.author") };
 
 export const TG_POSTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tg_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, links TEXT NOT NULL, cover TEXT,

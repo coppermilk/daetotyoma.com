@@ -19,12 +19,15 @@ import { createNote } from "./board.mjs";
 import { TIME_ZONE, dateFormat } from "../../../shared/i18n.mjs";
 import { GATEWAY, parseSpend, readSpend, monthKey, nextMonthStart } from "./gateway.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+// The note about the stop is written here for a person (ownerStopTask): its words come from the catalog of the area limit.
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 export const LIMIT = {
   stopPct: 75,
+  // the name of a window is part of the phrases of the note (limit.stop_*), not a field here
   windows: {
-    five_hour: { name: "5 часов", maxMs: 5 * 3_600_000 },
-    seven_day: { name: "неделя", maxMs: 7 * 86_400_000 },
+    five_hour: { maxMs: 5 * 3_600_000 },
+    seven_day: { maxMs: 7 * 86_400_000 },
   },
   key: "team_limit",
   /** На сколько стоим, когда сессия упёрлась, а время сброса из текста ошибки не разобрано: потом одна роль пробует снова. */
@@ -438,29 +441,37 @@ const viennaTime = (ms) =>
   }).format(ms);
 /** Заметка о стопе для сведения (не задача Тёме, №549): одна на окно и время сброса (ref — повтор не плодит дубли). */
 export function ownerStopTask(stop) {
+  const pct = stop.stop_pct ?? LIMIT.stopPct,
+    week = stop.reason === "seven_day";
   const what =
     stop.reason === "all"
-      ? "«отключить всех»"
+      ? say("limit.stop_all")
       : stop.reason === "gateway"
-        ? `${stop.stop_pct ?? LIMIT.stopPct} % потолка Cloudflare AI Gateway (${stop.spend_usd ?? "?"} $ из ${stop.cap_usd ?? GATEWAY.capUsd} $ за месяц, оценка по токенам)`
+        ? say("limit.stop_gateway", {
+            stop_pct: pct,
+            spend_usd: stop.spend_usd ?? "?",
+            cap_usd: stop.cap_usd ?? GATEWAY.capUsd,
+          })
         : stop.hit
-          ? `сессия роли упёрлась в лимит плана Claude, окно «${LIMIT.windows[stop.reason].name}»`
-          : `${stop.stop_pct ?? LIMIT.stopPct} % лимита плана Claude, окно «${LIMIT.windows[stop.reason].name}»`;
+          ? say(week ? "limit.stop_hit_seven_day" : "limit.stop_hit_five_hour")
+          : say(week ? "limit.stop_seven_day" : "limit.stop_five_hour", { stop_pct: pct });
   const when = stop.probe
-    ? `время сброса из текста ошибки не разобрано: стоим до ${viennaTime(stop.resets_at)} по Вене, потом одна роль попробует снова`
+    ? say("limit.stop_probe", { at: viennaTime(stop.resets_at) })
     : stop.resets_at
-      ? `${stop.reason === "gateway" ? "счётчик шлюза обнулится" : "сброс"} ${viennaTime(stop.resets_at)} по Вене — запуски продолжатся сами`
-      : "до снятия в админке";
+      ? say(stop.reason === "gateway" ? "limit.stop_gateway_reset" : "limit.stop_reset", {
+          at: viennaTime(stop.resets_at),
+        })
+      : say("limit.stop_manual");
   return {
     board: "admin",
     kind: "note",
     actor_id: "admin",
-    author: "Стоп запусков",
+    author: say("limit.note_stop_author"),
     // проба продлевается каждый час, пока лимит не отпустит: заметка — одна на день, а не на каждую пробу
     ref: stop.probe
       ? `limit-stop:${stop.reason}:probe:${new Date(stop.resets_at).toISOString().slice(0, 10)}`
       : `limit-stop:${stop.reason}:${stop.resets_at ?? "manual"}`,
-    text: `Стоп запусков агентов: ${what}; ${when}. Будильник никого не будит, роли, пришедшие по расписанию, получают отказ. Снять раньше — «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit).`,
+    text: say("limit.note_stop", { what, when }),
   };
 }
 export async function postStopTask(env, stop) {

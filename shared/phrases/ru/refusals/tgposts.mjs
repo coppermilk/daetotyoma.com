@@ -63,8 +63,7 @@ export default {
   archive_in_channel: "ссылка ролика уже в посте канала: {id} вышел, черновик не нужен",
   archive_link_taken: "ссылка ролика уже в посте {post}: тот же ролик собран под другим id",
   changed_while_archiving: "{id} изменился, пока шла сборка: перечитай post_drafts",
-  // the notes the worker posts on the board for the one who decides, and their author
-  note_author: "Доска",
+  // the notes the worker posts on the board for the one who decides (their author is board.author)
   note_new:
     "Пост о новом ролике «{title}» собран и ждёт решения (id {id}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.",
   note_archive:

@@ -16,7 +16,7 @@ export const TG_REACT = {
   addressee: "audience-head",
   refPrefix: "tg-zero-reactions:",
   voter: "system:board",
-  author: say("tgreact.note_author"),
+  author: say("board.author"),
 };
 
 /** Посты фида, которым нужна заметка: в момент снимка (fetched_at) им от суток до трёх, есть просмотры, реакций 0. Чистая функция. */

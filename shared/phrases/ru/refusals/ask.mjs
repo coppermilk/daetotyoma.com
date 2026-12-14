@@ -1,5 +1,7 @@
 // Refusals of a question on the fly (workers/go/src/ask.mjs): code → phrase. Phrases only — see ../../refusals.mjs.
-// The last four are the `reason` of an answer: why the question went as an ordinary request or nobody was woken.
+// The four after body_required are the `reason` of an answer: why the question went as an ordinary request or nobody was
+// woken; in not_woken {problems} is the reason of the wake-up (its code in the worker, its phrase after the edge). The last
+// two — the reason in the journal of wake-ups and the detail of `wake` when the wake-up is off.
 export default {
   not_found: "Нет вопроса на лету с таким номером",
   nudge_denied: "Будить адресата заново может только тот, кто спросил",
@@ -13,5 +15,7 @@ export default {
   waiting_on_you: "тебя самого ждут на лету: сначала ответь на #{id} (роль {from}) — вопрос ушёл обычной заявкой",
   hour_limit: "не больше {max} вопросов на лету в час — этот ушёл обычной заявкой, ответ придёт в catchup",
   already_asked: "тот же вопрос уже задан — жду ответа на него",
-  not_woken: "{name} сейчас не разбудить ({why}) — ответ придёт в catchup",
+  not_woken: "{name} сейчас не разбудить ({problems}) — ответ придёт в catchup",
+  shown: "показан в ответе сайта",
+  wake_off: "будильник выключен",
 };

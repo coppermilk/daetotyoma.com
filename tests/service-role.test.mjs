@@ -15,8 +15,8 @@ import {
   mayTransition,
   mayEditBrief,
   mayAssignSkills,
-  KIND_NAMES,
 } from "../workers/go/src/team.mjs";
+import { KIND_NAMES } from "../functions/_lib/team.mjs";
 import { WAKE_SCHEMA, canWake } from "../workers/go/src/wake.mjs";
 import { RIGHTS, kindFor, rated, bossProblem, mayTuneWake, rankRoles, SERVICE_NOTE_KINDS } from "../shared/org.mjs";
 

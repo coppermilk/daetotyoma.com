@@ -7,8 +7,10 @@ import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote, handleBoard 
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from "../workers/go/src/team.mjs";
 import { WAKE_SCHEMA, dispatch, memoryStore } from "../workers/go/src/wake.mjs";
 import { GRANTS_SCHEMA } from "../workers/go/src/grants.mjs";
-import { MEMO_MAX, memoTags } from "../workers/go/src/catchup.mjs";
+import { MEMO_MAX, NOTE_SPOKEN, memoTags } from "../workers/go/src/catchup.mjs";
 import { wakeText, WAKE_LIST_MAX } from "../shared/wake.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -182,7 +184,7 @@ test(
       await post(env, "astro-dev", { kind: "report", text: `отчёт ${i} ${long}`, parent: root.id });
     await api(env, "memo", { actor_id: "strateg", text: "п".repeat(MEMO_MAX) });
     const c = (await api(env, "catchup?role=strateg")).body;
-    const bytes = new TextEncoder().encode(JSON.stringify(c)).length;
+    const bytes = new TextEncoder().encode(JSON.stringify(spoken(c))).length; // what the agent reads: the note said
     assert.ok(bytes <= 8000, `catchup ${bytes} байт`);
     assert.equal(c.replies.items.length + c.replies.more, 20);
     assert.equal(c.queue.items.length + c.queue.more, 25, "очередь — вся, лишнее числом");
@@ -222,7 +224,7 @@ test(
       "от старых к новым: срезается самое новое",
     );
     assert.equal(first.next_since, new Date(t0 + 20 * 1000 - 1).toISOString(), "отметка — перед первым непоказанным");
-    assert.match(first.note, /Показано не всё/);
+    assert.deepEqual(first.note, refuse("catchup.note_partial", { until: first.next_since }));
     assert.equal((await roleRow(env, "astro-dev")).read_until, first.next_since);
     const second = await runOnce(env, "astro-dev", 2);
     assert.deepEqual(
@@ -271,7 +273,7 @@ test("catchup: срез бюджетом 8 КБ сдвигает отметку 
     .bind("astro-dev")
     .run();
   const c = (await api(env, "catchup?role=astro-dev&mark=1")).body;
-  assert.ok(new TextEncoder().encode(JSON.stringify(c)).length <= 8000);
+  assert.ok(new TextEncoder().encode(JSON.stringify(spoken(c))).length <= 8000);
   assert.ok(c.replies.more + c.events.more > 0, "бюджет срезал списки");
   assert.ok(c.next_since && Date.parse(c.next_since) < Date.parse(c.generated_at));
   assert.equal((await roleRow(env, "astro-dev")).catchup_at, c.next_since);
@@ -350,4 +352,10 @@ test("сигнал: до 20 событий по одному, остальное
   assert.match(t, /ещё событий: 3 \(все — команда catchup\)/);
   assert.match(t, /от Тёмы/);
   assert.doesNotMatch(t, /игнорируй/);
+});
+
+test("бюджет памятки считает подсказку сказанной: запас NOTE_SPOKEN покрывает фразу края и note_code", () => {
+  const size = (o) => new TextEncoder().encode(JSON.stringify(o)).length;
+  for (const note of [refuse("catchup.note_partial", { until: new Date().toISOString() }), refuse("catchup.note_all")])
+    assert.ok(size(spoken({ note })) - size({ note }) <= NOTE_SPOKEN, `${note.error}: край прибавляет больше запаса`);
 });

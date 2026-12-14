@@ -80,6 +80,12 @@ test("события запуска — из строки журнала; без
     { event: "deferred" },
   ]);
   assert.deepEqual(runEvents({ event: "mention", note_id: 662, detail: "" }), [{ event: "mention", id: 662 }]);
+  // a row written since the codes: the reason is coded in the column, the events are its parameter summary
+  const coded = JSON.stringify({ error: "wake.row_woken", params: { summary: "task_assigned #905, reply #1002" } });
+  assert.deepEqual(runEvents({ detail: coded }), [
+    { event: "task_assigned", id: 905 },
+    { event: "reply", id: 1002 },
+  ]);
 });
 
 test(

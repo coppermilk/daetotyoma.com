@@ -6,6 +6,8 @@
 
 import { createNote } from "./board.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+// The task for Тёма about a hire is written here for a person: its words come from the catalog (say).
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;
@@ -134,9 +136,9 @@ export async function ownerHireTask(env, actor, role, noteId) {
       level: "someday",
       parent: noteId,
       actor_id: actor.id,
-      estimate: "1 мин",
-      text: `Нанята роль ${role.name} (${role.id}), обоснование #${noteId}. Отменить — «расстаться» в «Штате». Оставить — выдать токен в карточке роли, когда подключаешь рутину.`,
-      expect: `Найм ${role.id} увиден: роль оставлена (токен выдан) или с ней расстались в «Штате»`,
+      estimate: say("hiring.note_hired_estimate"),
+      text: say("hiring.note_hired", { name: role.name, id: role.id, note: noteId }),
+      expect: say("hiring.note_hired_expect", { id: role.id }),
     },
     { ip: "", ua: "", country: null, voter: `agent:${actor.name}` },
   );
