@@ -12,6 +12,7 @@
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import access from "./ru/admin/access.mjs";
+import audience from "./ru/admin/audience.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
@@ -21,11 +22,17 @@ import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
 import competitors from "./ru/admin/competitors.mjs";
 import grants from "./ru/admin/grants.mjs";
+import growth from "./ru/admin/growth.mjs";
+import labels from "./ru/admin/labels.mjs";
+import links from "./ru/admin/links.mjs";
 import mcp from "./ru/admin/mcp.mjs";
 import nav from "./ru/admin/nav.mjs";
 import oauth from "./ru/admin/oauth.mjs";
+import periods from "./ru/admin/periods.mjs";
 import shell from "./ru/admin/shell.mjs";
+import site from "./ru/admin/site.mjs";
 import skills from "./ru/admin/skills.mjs";
+import ui from "./ru/admin/ui.mjs";
 import usage from "./ru/admin/usage.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
@@ -33,6 +40,7 @@ import usage from "./ru/admin/usage.mjs";
 export const ADMIN = {
   ru: {
     access,
+    audience,
     client,
     clientAccess,
     clientAutopost,
@@ -42,11 +50,17 @@ export const ADMIN = {
     clientPlan,
     competitors,
     grants,
+    growth,
+    labels,
+    links,
     mcp,
     nav,
     oauth,
+    periods,
     shell,
+    site,
     skills,
+    ui,
     usage,
   },
 };

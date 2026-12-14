@@ -1,9 +1,13 @@
 // Общие кусочки страниц админки: периоды, KPI, столбики и линии SVG (широкая и узкая версии — какую показать, решает CSS
 // .chart-d / .chart-m), таблицы долей, тепловая карта, словари имён. Одна реализация на все разделы.
+// The words are phrases of shared/phrases/<language>/admin/ui.mjs, read when a piece is rendered; the dictionaries below
+// read theirs each time a name is asked for (phraseNames), so they speak the language of the page that asks.
 import { esc, fmtN, fmtDur } from "./html.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 import { NET_NAMES } from "./commands.mjs";
 import { trendOf } from "../../shared/trend.mjs";
 import { PERIOD_NAMES, periodList } from "./periods.mjs";
+import { phraseNames } from "./labels.mjs";
 export { PERIOD_NAMES, periodList };
 
 export { NET_NAMES };
@@ -17,13 +21,25 @@ export const APP_NAMES = {
   pinterest: "Pinterest",
   x: "X (Twitter)",
   vk: "VK",
-  ai: "ИИ-ассистенты (ChatGPT, Perplexity, Gemini, Claude…)",
-  web: "другие сайты",
-  direct: "напрямую (без referrer)",
+  get ai() {
+    return t("ui.appAi");
+  },
+  get web() {
+    return t("ui.appWeb");
+  },
+  get direct() {
+    return t("ui.appDirect");
+  },
 };
 export { DEVICE_NAMES } from "./labels.mjs";
-export const PLATFORM_NAMES = { ...NET_NAMES, other: "другие адреса" };
-export const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+export const PLATFORM_NAMES = {
+  ...NET_NAMES,
+  get other() {
+    return t("ui.platformOther");
+  },
+};
+/** Days of the week from Monday, as the heat map writes them. @type {string[]} */
+export const WEEKDAYS = phraseNames(["ui.mon", "ui.tue", "ui.wed", "ui.thu", "ui.fri", "ui.sat", "ui.sun"], []);
 
 export const pct = (x) => (x == null || Number.isNaN(x) ? "—" : `${Math.round(x * 100)}%`);
 export const per = (x) => (x == null ? "—" : (Math.round(x * 10) / 10).toString().replace(".", ","));
@@ -33,10 +49,11 @@ export const bare = (u) =>
   String(u || "")
     .replace(/^https?:\/\//, "")
     .replace(/\/$/, ""); // публичный вид без схемы
-export const periodLabel = (days) => (days >= 3660 ? "всё время" : days === 365 ? "год" : `${days} дн.`);
+export const periodLabel = (days) =>
+  days >= 3660 ? t("periods.allTime") : days === 365 ? t("periods.year") : t("ui.daysShort", { days });
 export const fmtBytes = (b) => {
   if (!b) return "0";
-  const u = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+  const u = [t("ui.bytes"), t("ui.kilobytes"), t("ui.megabytes"), t("ui.gigabytes"), t("ui.terabytes")];
   let i = 0,
     x = b;
   while (x >= 1024 && i < u.length - 1) {
@@ -92,7 +109,7 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
     const x = left + i * bw + (bw > 6 ? 2 : 0.5),
       w = Math.max(1, bw - (bw > 6 ? 4 : 1)),
       y = top + plotH - bh;
-    return `<rect class="bar${d.has === false ? " none" : ""}" fill="url(#g-bar) #ff3d9a" rx="${Math.min(3, w / 2).toFixed(1)}" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${bh}"><title>${esc(titleOf ? titleOf(d) : `${labelOf(d)}: ${d.has === false ? "нет данных" : fmtN(d.n)}`)}</title></rect>${d.n && showVals ? `<text class="val" x="${(x + w / 2).toFixed(1)}" y="${y - 4}" text-anchor="middle">${fmtN(d.n)}</text>` : ""}`;
+    return `<rect class="bar${d.has === false ? " none" : ""}" fill="url(#g-bar) #ff3d9a" rx="${Math.min(3, w / 2).toFixed(1)}" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${bh}"><title>${esc(titleOf ? titleOf(d) : `${labelOf(d)}: ${d.has === false ? t("ui.noData") : fmtN(d.n)}`)}</title></rect>${d.n && showVals ? `<text class="val" x="${(x + w / 2).toFixed(1)}" y="${y - 4}" text-anchor="middle">${fmtN(d.n)}</text>` : ""}`;
   };
   const step = Math.max(1, Math.ceil(list.length / (narrow ? 6 : 10)));
   const ticks = list
@@ -103,7 +120,9 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
     )
     .join("");
   const note =
-    list.length < items.length && narrow ? `<p class="muted">последние ${list.length} из ${items.length}</p>` : "";
+    list.length < items.length && narrow
+      ? `<p class="muted">${t("ui.lastOf", { shown: list.length, total: items.length })}</p>`
+      : "";
   // пунктир медианы: с чем сравнивать столбик; меньше пяти значений или ровный ноль — линии нет
   const known = list
     .filter((d) => d.has !== false)
@@ -117,18 +136,18 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
       : 0;
   const medY = top + plotH - Math.round((plotH * med) / max);
   const medLine = med > 0 ? `<line class="med" x1="${left}" y1="${medY}" x2="${width}" y2="${medY}"/>` : "";
-  return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}${med > 0 ? `; медиана ${fmtN(med)}` : ""}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" class="axis"/>${list.map(bar).join("")}${medLine}${ticks}</svg>${med > 0 ? `<p class="muted med-k"><i aria-hidden="true"></i>пунктир — медиана: ${fmtN(med)}</p>` : ""}${note}`;
+  return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}${med > 0 ? `; ${t("ui.median", { median: fmtN(med) })}` : ""}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" class="axis"/>${list.map(bar).join("")}${medLine}${ticks}</svg>${med > 0 ? `<p class="muted med-k"><i aria-hidden="true"></i>${t("ui.medianKey", { median: fmtN(med) })}</p>` : ""}${note}`;
 }
 /** Столбики: элементы { n, tick?, has? }, labelOf(элемент) — подпись оси; на телефоне не больше 31 столбика. */
-export function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null, ariaLabel = "по дням") {
+export function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null, ariaLabel = t("ui.byDay")) {
   const wide = barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel);
-  if (!wide) return '<p class="muted">нет данных</p>';
+  if (!wide) return `<p class="muted">${t("ui.noData")}</p>`;
   return `<div class="chart-d">${wide}</div><div class="chart-m">${barsSvg(items, labelOf, 360, Math.min(maxBars, 31), titleOf, ariaLabel)}</div>`;
 }
 /** Столбики по дням архива: days — [{ date, … }], pick(день) → число или null (нет данных за день — серый столбик). */
 export const dayBars = (days, pick, label, width = 1100) => {
   const list = days.map((d) => ({ d: d.date, n: pick(d) ?? 0, has: pick(d) != null }));
-  if (!list.length || !list.some((d) => d.has)) return '<p class="muted">нет данных за этот период</p>';
+  if (!list.length || !list.some((d) => d.has)) return `<p class="muted">${t("ui.noDataPeriod")}</p>`;
   return bars(list, (x) => dm(x.d), width, 365, null, label);
 };
 
@@ -156,24 +175,24 @@ function lineSvg(points, width, height, label) {
 export function line(points, label, { width = 760, height = 120 } = {}) {
   const pts = (points || []).filter((p) => p && p.v != null);
   if (pts.length < 2)
-    return `<p class="muted">${pts.length ? `пока одна точка (${esc(dm(pts[0].d))}): график появится, когда накопится история` : "истории пока нет"}</p>`;
+    return `<p class="muted">${pts.length ? t("ui.onePoint", { date: esc(dm(pts[0].d)) }) : t("ui.noHistory")}</p>`;
   return `<div class="chart-d">${lineSvg(pts, width, height, label)}</div><div class="chart-m">${lineSvg(pts, 360, 110, label)}</div>`;
 }
 
 // ---------- таблицы ----------
 const keyOf = (r) => (r.key !== undefined ? r.key : r.k);
 /** Таблица долей: строки { key | k, n, u? } (u — разных людей), total — знаменатель долей, limit строк; полоса — от самой большой строки (порядок строк любой). */
-export const topTable = (rows, nameOf, total, label, limit = 12, unit = "Переходов") =>
+export const topTable = (rows, nameOf, total, label, limit = 12, unit = t("ui.clicks")) =>
   rows?.length
     ? ((max) =>
-        `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th>${rows[0].u != null ? '<th class="num">Людей</th>' : ""}<th class="fill"></th></tr>${rows
+        `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th>${rows[0].u != null ? `<th class="num">${t("ui.people")}</th>` : ""}<th class="fill"></th></tr>${rows
           .slice(0, limit)
           .map(
             (r) =>
               `<tr><td>${esc(nameOf(keyOf(r)))}</td><td class="num">${fmtN(r.n)} <span class="muted">${total ? Math.round((100 * r.n) / total) : 0}%</span></td>${r.u != null ? `<td class="num muted">${fmtN(r.u)}</td>` : ""}<td class="fill"><span style="width:${Math.max(2, Math.round((100 * r.n) / max))}%"></span></td></tr>`,
           )
           .join("")}</table>`)(Math.max(...rows.map((r) => r.n || 0)) || 1)
-    : '<p class="muted">нет данных</p>';
+    : `<p class="muted">${t("ui.noData")}</p>`;
 /** Таблица долей, где знаменатель — сумма строк (срезы архива Cloudflare и аудитории). */
 export const shareTable = (rows, label, unit, nameOf = (k) => k, limit = 15) =>
   topTable(
@@ -184,13 +203,13 @@ export const shareTable = (rows, label, unit, nameOf = (k) => k, limit = 15) =>
     limit,
     unit,
   );
-export const listTable = (rows, label, unit = "Визитов") =>
+export const listTable = (rows, label, unit = t("ui.visits")) =>
   rows?.length
     ? `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th></tr>${rows.map((r) => `<tr><td class="wrap">${esc(keyOf(r))}</td><td class="num">${fmtN(r.n)}</td></tr>`).join("")}</table>`
-    : '<p class="muted">нет данных</p>';
+    : `<p class="muted">${t("ui.noData")}</p>`;
 /** Тепловая карта «день недели × час» (Вена): чем темнее, тем больше. */
 export function heat(grid) {
-  if (!grid?.length) return '<p class="muted">нет данных</p>';
+  if (!grid?.length) return `<p class="muted">${t("ui.noData")}</p>`;
   const max = Math.max(1, ...grid.flat());
   const head = `<tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th>${h % 3 === 0 ? h : ""}</th>`).join("")}</tr>`;
   const rows = grid
@@ -199,27 +218,28 @@ export function heat(grid) {
         `<tr><th>${WEEKDAYS[d]}</th>${row.map((n, h) => `<td style="background:rgba(255,61,154,${n ? (0.12 + (0.88 * n) / max).toFixed(2) : 0})"><span class="sr-only">${WEEKDAYS[d]} ${h}:00 — ${n}</span></td>`).join("")}</tr>`,
     )
     .join("");
-  return `<table class="heat" title="день недели × час, Вена">${head}${rows}</table>`;
+  return `<table class="heat" title="${t("ui.heatTitle")}">${head}${rows}</table>`;
 }
-export const STATUS = {
-  200: "ок",
-  204: "пусто",
-  301: "переезд",
-  302: "редирект",
-  304: "не изменилось",
-  307: "редирект",
-  308: "редирект",
-  400: "плохой запрос",
-  401: "нужен пароль",
-  403: "запрещено",
-  404: "не найдено",
-  405: "метод",
-  410: "удалено",
-  429: "слишком часто",
-  500: "ошибка",
-  502: "воркер не ответил",
-  503: "недоступно",
-  520: "ошибка источника",
-  522: "таймаут",
-  524: "таймаут",
-};
+/** Words for HTTP status codes (the Cloudflare archive's «Код ответа»). @type {Record<number, string>} */
+export const STATUS = phraseNames({
+  200: "ui.statusOk",
+  204: "ui.statusEmpty",
+  301: "ui.statusMoved",
+  302: "ui.statusRedirect",
+  304: "ui.statusNotModified",
+  307: "ui.statusRedirect",
+  308: "ui.statusRedirect",
+  400: "ui.statusBadRequest",
+  401: "ui.statusAuth",
+  403: "ui.statusForbidden",
+  404: "ui.statusNotFound",
+  405: "ui.statusMethod",
+  410: "ui.statusGone",
+  429: "ui.statusTooMany",
+  500: "ui.statusError",
+  502: "ui.statusBadGateway",
+  503: "ui.statusUnavailable",
+  520: "ui.statusOriginError",
+  522: "ui.statusTimeout",
+  524: "ui.statusTimeout",
+});
