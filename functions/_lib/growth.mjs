@@ -4,6 +4,9 @@
 import { esc, fmtN, when, whenDay, page } from "./html.mjs";
 import { delta, kpi, line, bars, dm, periods, periodList } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
+import { navName } from "./nav.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
+// The words are phrases of shared/phrases/<language>/admin/growth.mjs; the page's title is its name in the menu (nav).
 
 const WINDOWS = periodList([30, 90, 365, 730]);
 
@@ -11,11 +14,15 @@ export function growthPage({ g, days, msg, error = "", wrap = page }) {
   const base = "/admin/analytics/growth/",
     current = base;
   const intro = pageHead({
-    title: "Рост",
-    lead: `Подписчики и просмотры по всем сетям вместе и по каждой отдельно. Точка истории пишется раз в день после синхронизации, поэтому приросты честные: разница между днями, а не оценка площадки. Сборка от ${g?.built_at ? when(g.built_at) : "—"} (Вена).`,
-    dev: `${jsonLink("growth")}; те же цифры — <a href="/truth.json">/truth.json</a>.`,
+    title: navName("analytics.growth"),
+    lead: t("growth.lead", { built: g?.built_at ? when(g.built_at) : "—" }),
+    dev: t("growth.devHtml", { json: jsonLink("growth") }),
   });
-  if (!g) return wrap("Рост", `${intro}<p class="msg">${esc(error || "Нет данных сборки.")}</p>`, { current, msg });
+  if (!g)
+    return wrap(navName("analytics.growth"), `${intro}<p class="msg">${esc(error || t("growth.noBuild"))}</p>`, {
+      current,
+      msg,
+    });
   const T = g.totals || {};
   const nets = (g.networks || []).filter((n) => n.followers != null || n.history?.length);
   const viewsTotal = T.views ?? null; // единый источник истины сборки (то же число, что на сайте)
@@ -25,14 +32,22 @@ export function growthPage({ g, days, msg, error = "", wrap = page }) {
   };
   const gt = (d) => T.growth?.[d]?.followers ?? null;
   const kpis = `<div class="grid">
-${kpi(fmtN(T.followers), "подписчиков всего", `${delta(gt(7), "за 7 дней")} за 7 дней · ${delta(gt(30), "за 30 дней")} за 30 · ${delta(gt(90), "за 90 дней")} за 90`)}
+${kpi(
+  fmtN(T.followers),
+  t("growth.followersTotal"),
+  t("growth.followersNote", {
+    d7: delta(gt(7), t("growth.in7")),
+    d30: delta(gt(30), t("growth.in30")),
+    d90: delta(gt(90), t("growth.in90")),
+  }),
+)}
 ${kpi(
   fmtN(viewsTotal),
-  "просмотров всего",
-  `${delta(viewsGrowth(7))} за 7 дней · ${delta(viewsGrowth(30))} за 30 · ${
+  t("growth.viewsTotal"),
+  `${t("growth.growthNote", { d7: delta(viewsGrowth(7)), d30: delta(viewsGrowth(30)) })} · ${
     Object.keys(T.views_by || {})
       .map((id) => nets.find((n) => n.id === id)?.name || id)
-      .join(", ") || "сети с роликами"
+      .join(", ") || t("growth.netsWithVideos")
   }`,
 )}
 ${nets
@@ -40,8 +55,8 @@ ${nets
   .map((n) =>
     kpi(
       fmtN(n.followers),
-      `${n.name}: подписчики`,
-      `${delta(n.growth[7].followers)} за 7 дней · ${delta(n.growth[30].followers)} за 30${n.monthly_views != null ? ` · показов ${fmtN(n.monthly_views)} за 30 дней` : ""}`,
+      t("growth.netFollowers", { net: n.name }),
+      `${t("growth.growthNote", { d7: delta(n.growth[7].followers), d30: delta(n.growth[30].followers) })}${n.monthly_views != null ? ` · ${t("growth.monthlyViews", { views: fmtN(n.monthly_views) })}` : ""}`,
       { spark: (n.history || []).map((h) => h.n) },
     ),
   )
@@ -54,27 +69,27 @@ ${nets
   const fw = [7, 30, 90].filter((d) => has(d, "followers")),
     vw = [7, 30].filter((d) => has(d, "views"));
   const short = [7, 30, 90].filter((d) => !fw.includes(d));
-  const th = (d, cls = "") => `<th class="num${cls}">+${d} д</th>`;
-  const table = `<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Сеть</th><th class="num">Подписчиков</th>${fw.map((d) => th(d)).join("")}<th class="num m-hide">Просмотров</th>${vw.map((d) => th(d, " m-hide")).join("")}<th class="m-hide">История</th></tr>
-${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followers != null ? fmtN(n.followers) : "—"}</td>${fw.map((d) => `<td class="num">${delta(n.growth[d].followers)}</td>`).join("")}<td class="num m-hide">${n.views_total != null ? fmtN(n.views_total) : "—"}</td>${vw.map((d) => `<td class="num m-hide">${delta(n.growth[d].views)}</td>`).join("")}<td class="muted m-hide">${n.history_points ? `${fmtN(n.history_points)} дн. с ${esc(n.history_since)}` : "ещё нет"}</td></tr>`).join("")}
-<tr><td><b>Всего</b></td><td class="num"><b>${fmtN(T.followers)}</b></td>${fw.map((d) => `<td class="num">${delta(gt(d))}</td>`).join("")}<td class="num m-hide">${fmtN(viewsTotal)}</td>${vw.map((d) => `<td class="num m-hide">${delta(viewsGrowth(d))}</td>`).join("")}<td class="m-hide"></td></tr></table></div>
-<p class="muted">${short.length ? `Прирост за ${short.join(" и ")} дн. появится, когда истории хватит на это окно. ` : ""}«—» в приросте — у сети ещё нет точки на обоих концах окна; каждая ночная синхронизация добавляет день.</p></div>`;
+  const th = (d, cls = "") => `<th class="num${cls}">${t("growth.plusDays", { days: d })}</th>`;
+  const table = `<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>${t("growth.colNet")}</th><th class="num">${t("growth.colFollowers")}</th>${fw.map((d) => th(d)).join("")}<th class="num m-hide">${t("growth.colViews")}</th>${vw.map((d) => th(d, " m-hide")).join("")}<th class="m-hide">${t("growth.colHistory")}</th></tr>
+${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followers != null ? fmtN(n.followers) : "—"}</td>${fw.map((d) => `<td class="num">${delta(n.growth[d].followers)}</td>`).join("")}<td class="num m-hide">${n.views_total != null ? fmtN(n.views_total) : "—"}</td>${vw.map((d) => `<td class="num m-hide">${delta(n.growth[d].views)}</td>`).join("")}<td class="muted m-hide">${n.history_points ? t("growth.historySince", { days: fmtN(n.history_points), since: esc(n.history_since) }) : t("growth.historyNone")}</td></tr>`).join("")}
+<tr><td><b>${t("growth.total")}</b></td><td class="num"><b>${fmtN(T.followers)}</b></td>${fw.map((d) => `<td class="num">${delta(gt(d))}</td>`).join("")}<td class="num m-hide">${fmtN(viewsTotal)}</td>${vw.map((d) => `<td class="num m-hide">${delta(viewsGrowth(d))}</td>`).join("")}<td class="m-hide"></td></tr></table></div>
+<p class="muted">${short.length ? `${t("growth.windowsLater", { days: short.reduce((a, b) => t("growth.and", { a, b })) })} ` : ""}${t("growth.dashNote")}</p></div>`;
   const charts = nets
     .map((n) => {
       const pts = n.history || [];
       const followers = line(
         pts.map((h) => ({ d: h.d, v: h.n })),
-        `${n.name}: подписчики`,
+        t("growth.netFollowers", { net: n.name }),
         { width: 1100, height: 140 },
       );
       const views = pts.some((h) => h.v != null)
-        ? `<h3>Просмотров всего</h3>${line(
+        ? `<h3>${t("growth.viewsTotalHeading")}</h3>${line(
             pts.map((h) => ({ d: h.d, v: h.v })),
-            `${n.name}: просмотры`,
+            t("growth.netViews", { net: n.name }),
             { width: 1100, height: 140 },
           )}`
         : "";
-      return `<div class="card"><h2 class="first">${esc(n.name)}</h2><h3>Подписчики</h3>${followers}${views}</div>`;
+      return `<div class="card"><h2 class="first">${esc(n.name)}</h2><h3>${t("growth.followers")}</h3>${followers}${views}</div>`;
     })
     .join("");
   const a = g.instagram_account;
@@ -82,23 +97,23 @@ ${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followe
     (a?.daily?.[metric] || []).map((x) => ({ d: x.d, n: x.n ?? 0, has: x.n != null, tick: dm(x.d) }));
   // reach и новые подписчики Meta отдаёт по дням, просмотры профиля и клики по ссылке в био — только итогом за 30 дней
   const ig = a
-    ? `<h2>Instagram за 30 дней (инсайты аккаунта, ${esc(whenDay(a.since))} — ${esc(whenDay(a.until))})</h2>
+    ? `<h2>${t("growth.igHeading", { since: esc(whenDay(a.since)), until: esc(whenDay(a.until)) })}</h2>
 <div class="grid">
-${kpi(fmtN(a.totals?.reach), "охват за 30 дней", "разных аккаунтов, видевших публикации")}
-${kpi(fmtN(a.totals?.profile_views), "просмотров профиля", "итог за 30 дней")}
-${kpi(fmtN(a.totals?.website_clicks), "кликов по ссылке в био", "итог за 30 дней — верх воронки на сайт")}
-${kpi(delta(a.totals?.follower_count ?? null), "новых подписчиков", "сумма по дням за 30 дней")}
+${kpi(fmtN(a.totals?.reach), t("growth.reach"), t("growth.reachNote"))}
+${kpi(fmtN(a.totals?.profile_views), t("growth.profileViews"), t("growth.total30"))}
+${kpi(fmtN(a.totals?.website_clicks), t("growth.bioClicks"), t("growth.bioClicksNote"))}
+${kpi(delta(a.totals?.follower_count ?? null), t("growth.newFollowers"), t("growth.newFollowersNote"))}
 </div>
 <div class="cols">
-<div class="card"><h2 class="first">Охват по дням</h2>${bars(daily("reach"), (x) => dm(x.d), 760, 31, null, "охват по дням")}</div>
-<div class="card"><h2 class="first">Новые подписчики по дням</h2>${bars(daily("follower_count"), (x) => dm(x.d), 760, 31, null, "новые подписчики по дням")}</div>
-</div>${Object.keys(a.errors || {}).length ? `<p class="muted">Meta не отдала: ${esc(Object.keys(a.errors).join(", "))}.</p>` : ""}`
+<div class="card"><h2 class="first">${t("growth.reachByDay")}</h2>${bars(daily("reach"), (x) => dm(x.d), 760, 31, null, t("growth.reachByDayLabel"))}</div>
+<div class="card"><h2 class="first">${t("growth.newFollowersByDay")}</h2>${bars(daily("follower_count"), (x) => dm(x.d), 760, 31, null, t("growth.newFollowersByDayLabel"))}</div>
+</div>${Object.keys(a.errors || {}).length ? `<p class="muted">${t("growth.metaMissing", { what: esc(Object.keys(a.errors).join(", ")) })}</p>` : ""}`
     : "";
   const pick = periods(base, days, `<a href="/admin/api/growth?days=${days}">JSON</a>`, WINDOWS);
   return wrap(
-    "Рост",
-    `${intro}${kpis}<h2>По сетям</h2>${table}<h2>История</h2>${pick}${charts || '<p class="muted">сетей с историей пока нет</p>'}${ig}
-<p class="muted">Откуда цифры: подписчики и просмотры — из фидов воркера (TikTok Display API, YouTube Data API, Instagram Graph API, публичная страница канала Telegram); инсайты аккаунта Instagram — Graph API за 30 дней. Кто эти люди — блок <a href="#audience">«Аудитория»</a> ниже; как ведут себя на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`,
+    navName("analytics.growth"),
+    `${intro}${kpis}<h2>${t("growth.byNetwork")}</h2>${table}<h2>${t("growth.history")}</h2>${pick}${charts || `<p class="muted">${t("growth.noHistory")}</p>`}${ig}
+<p class="muted">${t("growth.sourcesHtml")}</p>`,
     { current, msg },
   );
 }
