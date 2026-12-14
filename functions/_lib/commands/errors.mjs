@@ -3,8 +3,7 @@
 // Ошибка, у которой пока есть только фраза (fail("…") в командах, текст отказа воркера), получает код FREE_TEXT: её переводят на код
 // по мере правок, а tests/errors.test.mjs не даёт числу таких мест расти.
 import { workerProblem, workerProblemCode, GO_NAME, SOCIAL_NAME } from "../html.mjs";
-import { ARCHIVE_DENIED } from "../../../shared/org.mjs";
-import { spoken } from "../../../shared/phrases/refusals.mjs";
+import { spoken, refusalPhrase } from "../../../shared/phrases/refusals.mjs";
 
 /** Код ошибки, у которой есть только фраза. */
 export const FREE_TEXT = "message";
@@ -22,7 +21,7 @@ export const ERRORS = {
     "Нужна роль из команды: пароль админки или токен роли (как нанять — docs/TEAM.md, раздел «Команда» админки)",
   review_only: () =>
     "Принимать и отклонять задачи может только тимлид (роль lead) или Тёма; задачи тимлида — ceo или поставивший их руководитель",
-  archive_only: () => ARCHIVE_DENIED,
+  archive_only: () => refusalPhrase("org.archive_denied"), // the same words as the worker's refusal
   no_storage: () => "У сайта нет привязки KV ADMIN_KV: контент-плану негде жить (docs/DEPLOY.md)",
 };
 

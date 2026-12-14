@@ -70,9 +70,9 @@ test("права: бриф правят Тёма и ceo (не себе); ост�
       403,
       actor || "без роли",
     );
-  assert.match(
+  assert.equal(
     (await api("POST", "/api/team/analyst/brief", { text: "x", actor_id: "analyst" })).body.error,
-    /правят только Тёма и ceo/,
+    "team.brief_denied",
   );
 });
 

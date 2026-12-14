@@ -369,7 +369,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         r.error,
         r.data?.retry_after
           ? 429
-          : /паузе/.test(r.error)
+          : /\.role_(unreachable_)?paused/.test(r.data?.code ?? "") // the worker's refusal by its code: the role is paused
             ? 423
             : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error
               ? 502

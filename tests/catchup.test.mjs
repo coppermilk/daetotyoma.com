@@ -97,7 +97,7 @@ test(
     assert.ok(long.status < 300, "длинная памятка не отказ: ход роли не пропадает");
     assert.equal([...long.body.memo.text].length, MEMO_MAX, `обрезано до ${MEMO_MAX} знаков`);
     assert.equal(long.body.trimmed, 11);
-    assert.match(long.body.warning, /обрезано 11/);
+    assert.deepEqual(long.body.warning, { error: "catchup.memo_trimmed", params: { max: MEMO_MAX, cut: 11 } });
     assert.equal((await api(env, "memo", { text: "без роли" })).status, 403);
     const hijack = await createNote(
       env,

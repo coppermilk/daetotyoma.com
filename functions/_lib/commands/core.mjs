@@ -5,7 +5,7 @@ import { cleanDecisions } from "../../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../../shared/networks.mjs";
 import { call, socialUrl, goUrl, workerProblem, platformLimit, GO_NAME } from "../html.mjs";
 import { promptCheck, rulesHash, transportOf } from "../team.mjs";
-import { isFull, mayArchive as kindMayArchive, ARCHIVE_DENIED, TASK_TYPES } from "../../../shared/org.mjs";
+import { isFull, mayArchive as kindMayArchive, TASK_TYPES } from "../../../shared/org.mjs";
 import { OWNER } from "../mcp-tokens.mjs";
 import { surfaceOf, noteCommand } from "../admin-usage.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
@@ -206,7 +206,7 @@ export const REVIEW = ["approved", "rejected"];
 export const mayReview = (ctx) => ["owner", "lead", "ceo"].includes(ctx.role?.kind);
 export const REVIEW_ONLY = ERRORS.review_only();
 export const mayArchive = (ctx) => kindMayArchive(ctx.role?.kind);
-export const ARCHIVE_ONLY = ARCHIVE_DENIED;
+export const ARCHIVE_ONLY = ERRORS.archive_only();
 /** Номер задачи №N (#384) или id заметки из входа команды: no главнее id; путь к заметке у воркера — /api/board/task/<№> или /api/board/<id>. */
 export function noteRef(input = {}) {
   const no = Number(input.no),
