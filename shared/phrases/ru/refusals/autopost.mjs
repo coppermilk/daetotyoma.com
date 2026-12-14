@@ -46,4 +46,8 @@ export default {
   not_found: "Нет такой записи в очереди",
   already_published: "Ролик уже вышел: посты удаляются в самих сетях",
   publishing_now: "Ролик публикуется прямо сейчас — дождитесь итога",
+  // the line about the Drive right on the page of a Google login with ?drive=1 (driveLine)
+  drive_right_granted: "Право на Диск: есть.",
+  drive_right_missing:
+    "Право на Диск: нет (галочку не поставили): войдите ещё раз по /login/youtube?drive=1 и оставьте галочку Диска.",
 };

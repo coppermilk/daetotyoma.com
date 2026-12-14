@@ -15,6 +15,7 @@ import board from "./ru/refusals/board.mjs";
 import brief from "./ru/refusals/brief.mjs";
 import catchup from "./ru/refusals/catchup.mjs";
 import competitors from "./ru/refusals/competitors.mjs";
+import connections from "./ru/refusals/connections.mjs";
 import event_rules from "./ru/refusals/event_rules.mjs";
 import events from "./ru/refusals/events.mjs";
 import gateway from "./ru/refusals/gateway.mjs";
@@ -27,6 +28,7 @@ import mcpcalls from "./ru/refusals/mcpcalls.mjs";
 import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
 import plan from "./ru/refusals/plan.mjs";
+import postlinks from "./ru/refusals/postlinks.mjs";
 import posts from "./ru/refusals/posts.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
 import publish from "./ru/refusals/publish.mjs";
@@ -39,6 +41,7 @@ import team from "./ru/refusals/team.mjs";
 import tgedits from "./ru/refusals/tgedits.mjs";
 import tgpoll from "./ru/refusals/tgpoll.mjs";
 import tgposts from "./ru/refusals/tgposts.mjs";
+import tgreact from "./ru/refusals/tgreact.mjs";
 import tgtext from "./ru/refusals/tgtext.mjs";
 import threads from "./ru/refusals/threads.mjs";
 import tokens from "./ru/refusals/tokens.mjs";
@@ -56,6 +59,7 @@ export const REFUSALS = {
     brief,
     catchup,
     competitors,
+    connections,
     event_rules,
     events,
     gateway,
@@ -68,6 +72,7 @@ export const REFUSALS = {
     oauth,
     org,
     plan,
+    postlinks,
     posts,
     postreview,
     publish,
@@ -80,6 +85,7 @@ export const REFUSALS = {
     tgedits,
     tgpoll,
     tgposts,
+    tgreact,
     tgtext,
     threads,
     tokens,

@@ -6,7 +6,7 @@
 // The reason of a decision is a code with parameters (shared/refusal.mjs, area socialcomment: "autocomment.json" is an address
 // of the worker); the line of the journal is written here, for a person, with the phrase from the catalog.
 import { refuse } from "../../../shared/refusal.mjs";
-import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said, say } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOCOMMENT_NETWORKS = ["youtube", "instagram"];
 /** Права на комментарий от владельца: у фида они не спрашиваются, чтобы не ломать его проверку прав (scopeOk). */
@@ -100,15 +100,19 @@ export function remember(state = {}, videoId, question, at, extra = {}) {
 
 /** Строка журнала feeds_log (platform: autocomment) по решению. error: the network's words or our refusal ({ error, params }). */
 export function logEntry({ network, video, decision, at, error = null, source = "fresh" }) {
+  // the line is put together here from phrases of the catalog: the mode, the text with its question, the reason
   const mode = error
-    ? "ошибка"
+    ? say("socialcomment.mode_error")
     : decision.action === "post"
-      ? "опубликовано"
+      ? say("socialcomment.mode_posted")
       : decision.action === "dry-run"
-        ? "пробный режим"
-        : "пропуск";
+        ? say("socialcomment.mode_dry_run")
+        : say("socialcomment.mode_skipped");
   const where = video?.url || video?.id || "?";
-  const note = `${network} · ${where} · ${mode}${decision.text ? ` · «${decision.text}» (вопрос ${decision.question.n})` : ""} · ${said(decision.reason)}`;
+  const question = decision.text
+    ? ` · ${say("socialcomment.note_question", { text: decision.text, question: decision.question.n })}`
+    : "";
+  const note = `${network} · ${where} · ${mode}${question} · ${said(decision.reason)}`;
   return {
     at,
     platform: "autocomment",

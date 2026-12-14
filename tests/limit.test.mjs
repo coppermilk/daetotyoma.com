@@ -127,7 +127,7 @@ test("dispatch: при 80 % — ни одного запуска, даже ср�
   const f = fetchOk();
   const r = await dispatch(env, [ev], { store: memoryStore(), fetchFn: f, byId: roles, now: NOW, stop: stop80 });
   assert.equal(r[0].state, "deferred");
-  assert.equal(r[0].detail, "стоп запусков");
+  assert.equal(r[0].detail.error, "wake.launch_stop");
   assert.equal(f.n, 0, "80 % → 0 запусков");
   const g = fetchOk();
   const ok = await dispatch(env, [ev], {

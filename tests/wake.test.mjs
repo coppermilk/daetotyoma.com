@@ -16,8 +16,10 @@ import {
   isDry,
   POLICY,
   cooldownOf,
+  DEFERRED,
 } from "../workers/go/src/wake.mjs";
 import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR, routineMap } from "../shared/wake.mjs";
+import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const TOK = (c = "a") => "sk-ant-oat01-" + c.repeat(24);
 // Роли этого теста — не из схемы команды: даём им рутины в реестре (каждый тестовый файл живёт в своём процессе) и токены запуска секретами
@@ -381,7 +383,7 @@ test("dispatch: пауза между запусками, потолки, рол
   assert.equal(again[0].state, "deferred");
   assert.equal(f.calls.length, 1);
   assert.equal(store.rows.at(-1).state, "deferred");
-  assert.match(store.rows.at(-1).detail, /пауза/);
+  assert.equal(store.rows.at(-1).detail.error, "wake.row_cooldown");
   // через пересменку пауза прошла, а прошлый сигнал роль уже взяла (заходила по токену) — уходит
   const later = now + POLICY.cooldownMs.default + 1;
   const picked = new Map(roles);
@@ -705,7 +707,7 @@ test("dispatch: прошлый сигнал роль ещё не взяла (п�
   assert.equal((await go(now))[0].state, "sent");
   const r = await go(now + POLICY.cooldownMs.default + 60_000);
   assert.equal(r[0].state, "deferred");
-  assert.match(r[0].detail, /не взят/);
+  assert.equal(r[0].detail.error, "wake.not_picked_up");
   assert.equal(
     (await go(now + POLICY.pickupMs + 1))[0].state,
     "sent",
@@ -1073,4 +1075,14 @@ test("агент Actions: ручной запуск при стопе не ух�
     stop,
   });
   assert.equal(r[0].state, "sent");
+});
+
+test("журнал будильника: причина отсрочки — три кода, и фразы складываются из одной (отложено: …, …: итог)", () => {
+  assert.ok(Object.keys(DEFERRED).length >= 11);
+  for (const [why, [alone, held, logged]] of Object.entries(DEFERRED)) {
+    const reason = refusalPhrase(alone);
+    assert.ok(reason, `${why}: фраза ${alone}`);
+    assert.equal(refusalPhrase(held), `отложено: ${reason}`, held);
+    assert.equal(refusalPhrase(logged, { summary: "событие" }), `${reason}: событие`, logged);
+  }
 });

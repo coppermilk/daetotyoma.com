@@ -1,6 +1,8 @@
 // Отказы доски команды (workers/go/src/board.mjs): проверка заметки, план и связи задачи, роль автора, лимиты, статусы, архив.
 // Только фразы — см. ../../refusals.mjs.
 export default {
+  // the board as the author of the notes and tasks a worker posts itself (events, connections, posts of the channel, reactions)
+  author: "Доска",
   text_too_short: "Текст заметки — от 3 символов",
   text_too_long: "Текст не длиннее {max} символов (сейчас {got})",
   expect_required: "У задачи нужно «ГОТОВО, КОГДА» (expect): что увидит тот, кто проверяет",

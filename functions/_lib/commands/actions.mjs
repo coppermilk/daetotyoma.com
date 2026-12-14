@@ -4,6 +4,7 @@ import { cleanNames, changeDecision } from "../../../shared/sketch.mjs";
 import { isFull } from "../../../shared/org.mjs";
 import { ok, fromGo, fromSocial, text, MERGE_KEY, readMerge } from "./core.mjs";
 import { problem, workerFailedSaying } from "./errors.mjs";
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const commands = [
   {
@@ -125,7 +126,8 @@ export const commands = [
         timeoutMs: 90_000,
       }),
       finish: (r) => {
-        if (r.ok) return ok(r.data || { message: "Готово" });
+        // a task of MCP brings the raw answer of the worker (its message may be coded words): the phrase, as call() gives it
+        if (r.ok) return ok(spoken(r.data) || { message: "Готово" });
         // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
         if (!r.status)
           return r.error ? problem("refresh_timeout", { message: r.error }) : problem("refresh_timeout_offline");

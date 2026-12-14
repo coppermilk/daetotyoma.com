@@ -7,6 +7,7 @@ import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from "../workers/go/src/team.
 import { WAKE_SCHEMA, wakeAfter, sweep, handleWake } from "../workers/go/src/wake.mjs";
 import { updateRole, getRole } from "../workers/go/src/team.mjs";
 import { ROUTINES, TOKENS_VAR } from "../shared/wake.mjs";
+import { refuse, fromText } from "../shared/refusal.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -491,7 +492,7 @@ test(
         await updateRole(env, "growth", { routine: "" });
         const res = await manual("growth");
         assert.equal(res.state, "skipped");
-        assert.match(res.detail, /Адрес рутины/);
+        assert.deepEqual(res.detail, refuse("wake.no_routine", { role: "growth", secret: TOKENS_VAR }));
       } finally {
         ROUTINES.growth = old;
       }
@@ -527,7 +528,7 @@ test(
         ["sent", "held", "deferred"],
         "отложенная вторая задача — в копилке: следующий сигнал назовёт её адрес",
       );
-      assert.match(log[2].detail, /параллельный сигнал/);
+      assert.equal(fromText(log[2].detail).error, "wake.row_parallel_signal");
       // работник отвечает в треде вопроса ceo — ceo лишь автор: запуска нет, строка в копилке
       await env.DB.prepare("DELETE FROM board_wakes").run();
       t.calls.length = 0;

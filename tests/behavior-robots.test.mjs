@@ -196,6 +196,12 @@ test("заход с меткой владельца пишется с own = 1, �
   assert.ok(brief, "цель «бриф отправлен» есть в сводке");
   assert.equal(brief.visitors, 1, "бриф владельца в цель не идёт, чужой — идёт");
   assert.equal(brief.conversion, 1);
+  // a goal is its key in the worker's answer; the commands behavior and site name it (labels.mjs), the page shows the name
+  assert.equal("title" in brief, false, "названия цели в ответе воркера нет");
+  const { sitePage } = await import("../functions/_lib/site.mjs");
+  const { namedBehavior } = await import("../functions/_lib/labels.mjs");
+  const html = await sitePage({ s: { behavior: namedBehavior(b) }, days: 7 }).text();
+  assert.ok(html.includes("<b>Отправить бриф</b>"), "на странице «Сайт» цель названа словами");
 });
 
 test("цель «бриф отправлен»: событие brief:sent считается, обычное нажатие на кнопку — нет", { skip }, async () => {

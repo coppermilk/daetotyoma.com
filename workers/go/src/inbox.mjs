@@ -9,15 +9,15 @@ import { refuse } from "../../../shared/refusal.mjs";
 /** Разрешённые виды: о чём сообщение и сколько последних хранить. Имя вида — ^[a-z0-9-]{1,32}$, как файл <вид>.json в outbox.
  *  sender — чьим ключом вид пишется: machine (VERSIONS_KEY, NAS и Windows) по умолчанию или ifttt (IFTTT_KEY, апплеты IFTTT, №184);
  *  ключ одного отправителя на виды другого не действует (422). limit — свой предел тела; perHour — сколько сообщений вида в час
- *  (сверх — 429); clean — что из тела вообще попадает в базу (остальное отбрасывается до записи); refresh — пересборка по событию. */
+ *  (сверх — 429); clean — что из тела вообще попадает в базу (остальное отбрасывается до записи); refresh — пересборка по событию.
+ *  about is coded words (the list GET /api/inbox answers with): the edge turns it into the line, the code alongside in about_code. */
 export const INBOX_KINDS = {
   "tgedit-report": {
-    about:
-      "итог редактора канала minion2 (tgedit_report.json): какие пакеты /tgedit.json движок прошёл и что в них применено, пропущено, упало",
+    about: refuse("inbox.about_tgedit_report"),
     history: 50,
   },
   "mail-in": {
-    about: "новое письмо на почту сайта (апплет IFTTT): только время и домен отправителя — без адреса, темы и текста",
+    about: refuse("inbox.about_mail_in"),
     history: 500,
     sender: "ifttt",
     limit: 2000,
@@ -25,7 +25,7 @@ export const INBOX_KINDS = {
     clean: mailIn,
   },
   "video-new": {
-    about: "новый ролик в TikTok, YouTube или Instagram (апплет IFTTT): синхронизировать эту сеть и пересобрать сайт",
+    about: refuse("inbox.about_video_new"),
     history: 200,
     sender: "ifttt",
     limit: 2000,
@@ -35,26 +35,22 @@ export const INBOX_KINDS = {
     refresh: { everyMs: 10 * 60_000, perDay: 12 },
   },
   "tg-comments": {
-    about:
-      "комментарии под последними постами канала (юзербот minion2, outbox/tg-comments.json): discussion — есть ли у канала чат обсуждения, posts — id поста → число комментариев",
+    about: refuse("inbox.about_tg_comments"),
     history: 50,
     clean: tgComments,
   },
   "tg-comment-texts": {
-    about:
-      "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
+    about: refuse("inbox.about_tg_comment_texts"),
     history: 50,
     clean: tgCommentTexts,
   },
   "tg-drafts": {
-    about:
-      "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+    about: refuse("inbox.about_tg_drafts"),
     history: 20,
     clean: tgDrafts,
   },
   "post-drafts": {
-    about:
-      "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
+    about: refuse("inbox.about_post_drafts"),
     history: 50,
     clean: postDrafts,
   },
