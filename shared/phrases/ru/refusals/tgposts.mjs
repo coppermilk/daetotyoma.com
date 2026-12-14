@@ -63,4 +63,17 @@ export default {
   archive_in_channel: "ссылка ролика уже в посте канала: {id} вышел, черновик не нужен",
   archive_link_taken: "ссылка ролика уже в посте {post}: тот же ролик собран под другим id",
   changed_while_archiving: "{id} изменился, пока шла сборка: перечитай post_drafts",
+  // the notes the worker posts on the board for the one who decides (their author is board.author)
+  note_new:
+    "Пост о новом ролике «{title}» собран и ждёт решения (id {id}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.",
+  note_archive:
+    "Пост об архивном ролике «{title}» собран и ждёт решения (id {id}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.",
+  note_poll:
+    "Опрос «{question}» собран и ждёт решения (id {id}, вариантов {options}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev опроса — юзербот опубликует ровно этот вопрос и эти варианты один раз; no с причиной — опрос не выйдет.",
+  note_own:
+    "Текстовый пост без ролика собран и ждёт решения (id {id}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз, без обложки и ссылок; no с причиной — пост не выйдет.",
+  note_stuck:
+    "Пост «{title}» (id {id}) согласован {decided_at}, но в канале его нет: снимок канала {fetched_at} (инструмент telegram).\nЮзербот его не опубликовал — проверить юзербота на NAS (лог userbot, строки poster). Статус в post_drafts — stuck.",
+  note_revoked:
+    "«Да» по посту «{title}» (id {id}) отозвано ({by}): {reason}.\nОн стоял согласованным с {decided_at}; теперь статус no, из /post-approvals.json ушёл — юзербот его не опубликует.",
 };

@@ -53,7 +53,7 @@ test("№509: два queue подряд после пустого запуска
   for (const dt of [0, 45 * MIN]) {
     const { r, calls } = await go([Q], store, NOW + dt);
     assert.equal(r.state, "skipped");
-    assert.equal(r.detail, "прошлый запуск без действий, новых событий нет");
+    assert.equal(r.detail.error, "wake.queue_idle");
     assert.equal(calls, 0);
   }
   assert.equal(store.rows.length, 1, "пропущенный queue не пишется ни в копилку, ни в «отложено»");

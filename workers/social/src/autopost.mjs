@@ -17,7 +17,7 @@ import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, SLOT_TZ, parseSchedule, planSlots } from "../../../shared/slots.mjs";
 import { PUBLISHERS, heldBeforePublish } from "./publish.mjs";
 import { refuse, Refused, refusalOf } from "../../../shared/refusal.mjs";
-import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said, say } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
@@ -253,7 +253,8 @@ export function pickerConfig(env) {
   const client_id = env.YOUTUBE_CLIENT_ID || "";
   const key = env.GOOGLE_PICKER_KEY || "";
   const app_id = (client_id.match(/^(\d+)-/) || [])[1] || "";
-  const missing = [!key && "ключ Google Picker", !client_id && "клиент Google OAuth"].filter(Boolean);
+  // what is missing, by key: the site names them (PICKER_PARTS in functions/_lib/publish.mjs)
+  const missing = [!key && "picker_key", !client_id && "oauth_client"].filter(Boolean);
   return {
     configured: !missing.length,
     missing,
@@ -318,13 +319,13 @@ async function driveFault(res) {
   return { reasons, reason: reasons[0] || "", message };
 }
 
-/** Итог входа ?drive=1: выдал ли Google право читать Диск — по scope из его ответа. */
+/** Итог входа ?drive=1: выдал ли Google право читать Диск — по scope из его ответа. A line of the login's page (index.mjs). */
 export const driveLine = (scope) =>
   String(scope || "")
     .split(/\s+/)
     .includes(DRIVE_SCOPE)
-    ? "Право на Диск: есть."
-    : "Право на Диск: нет (галочку не поставили): войдите ещё раз по /login/youtube?drive=1 и оставьте галочку Диска.";
+    ? say("autopost.drive_right_granted")
+    : say("autopost.drive_right_missing");
 
 /**
  * Причина отказа Drive кодом (№479; фраза — в каталоге): «войдите заново» — только для права и для 401, остальное названо своим именем.

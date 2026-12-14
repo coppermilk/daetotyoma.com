@@ -584,7 +584,8 @@ export async function listGrants(env, { principal = null, now = Date.now() } = {
     client_name: g.client_name,
     redirect_host: g.redirect_host,
     principal: g.principal,
-    principal_name: g.principal === OWNER_ID ? "Тёма (владелец)" : g.principal_name || g.principal,
+    // the owner's name is a label of the site: the worker gives the key (OWNER_ID), the command oauth_grants names it
+    principal_name: g.principal === OWNER_ID ? OWNER_ID : g.principal_name || g.principal,
     created_at: iso(g.created_at),
     last_used_at: iso(g.last_used_at),
     refresh_expires: iso(g.refresh_expires),

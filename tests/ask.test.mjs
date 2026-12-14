@@ -101,7 +101,7 @@ test("на лету — без паузы между запусками (у ти
     .run();
   const dup = await ask("analyst", "strateg", "вопрос, пока ceo только что разбудили");
   assert.equal(dup.body.wake.state, "deferred");
-  assert.match(dup.body.wake.detail, /параллельный сигнал/);
+  assert.equal(dup.body.wake.detail.error, "wake.parallel_signal");
   assert.equal(dup.body.waitable, true, "его сессия только стартует — вопрос она увидит в catchup");
   assert.ok(POLICY.liveDedupMs <= 120_000);
 });
@@ -169,7 +169,9 @@ test("тихие часы держат и вопрос на лету: ждать
   assert.equal(r.body.live, true);
   assert.equal(r.body.waitable, false);
   assert.equal(r.body.reason.error, "ask.not_woken");
-  assert.match(r.body.reason.params.why, /тихие часы/);
+  assert.equal(r.body.reason.problems[0].error, "wake.quiet_hours");
+  // the site reads the reason of the wake in the phrase of the refusal
+  assert.match(spoken(r.body).reason.error, /сейчас не разбудить \(тихие часы\)/);
 });
 
 test("будильник: «вопрос на лету» — первым в тексте запуска, с адресом ответа", () => {
@@ -214,7 +216,7 @@ const fakeCtx = ({
             note: { id: 77, parent_id: null, kind: "question", text: body.text, tags: [] },
             live: waitable,
             waitable,
-            wake: { state: waitable ? "sent" : "deferred", detail: waitable ? null : "тихие часы" },
+            wake: { state: waitable ? "sent" : "deferred", detail: waitable ? null : refuse("wake.quiet_hours") },
             reason: waitable ? null : reason,
             wait_max_s: waitMax,
           }),
@@ -264,7 +266,10 @@ test("команда ask: не дождался — answered=false и «отве
   // the worker gives the reason as a refusal with a code: the command hands on its phrase, word for word
   const coded = fakeCtx({
     waitable: false,
-    reason: refuse("ask.not_woken", { name: "Тимлид сайта", why: "тихие часы" }),
+    reason: {
+      ...refuse("ask.not_woken", { name: "Тимлид сайта", problems: "wake.quiet_hours" }),
+      problems: [refuse("wake.quiet_hours")],
+    },
   });
   const c = await run("ask", coded.ctx, { to: "site-lead", question: "x" });
   assert.equal(c.data.reason, "Тимлид сайта сейчас не разбудить (тихие часы) — ответ придёт в catchup");

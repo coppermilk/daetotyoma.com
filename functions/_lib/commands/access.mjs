@@ -4,6 +4,13 @@ import { isFull } from "../../../shared/org.mjs";
 import { ok } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 
+/** Who stands behind an OAuth connection of the owner: the worker answers with the key (principal_name = "admin"), the site
+ *  names him here. */
+const OWNER = "admin";
+const OWNER_NAME = "Тёма (владелец)";
+/** @param {{ principal?: string, principal_name?: string }} g */
+const named = (g) => (g?.principal === OWNER ? { ...g, principal_name: OWNER_NAME } : g);
+
 export const commands = [
   {
     name: "oauth_grants",
@@ -25,7 +32,7 @@ export const commands = [
       if (who && !/^[a-z][a-z0-9_-]{1,31}$/.test(who)) return problem("principal_invalid");
       const r = await ctx.callGo(`/api/oauth/grants${who ? `?principal=${encodeURIComponent(who)}` : ""}`);
       return r.ok && Array.isArray(r.data?.grants)
-        ? ok({ grants: r.data.grants, live: r.data.grants.filter((g) => g.live).length })
+        ? ok({ grants: r.data.grants.map(named), live: r.data.grants.filter((g) => g.live).length })
         : r.status === 404
           ? problem("route_unknown", { path: "/api/oauth" }, r.data)
           : workerFailed("go", r);

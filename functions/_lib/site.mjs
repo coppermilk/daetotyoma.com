@@ -161,7 +161,7 @@ ${kpi(fmtN(T.clicks), "нажатий", T.views ? `${per(T.clicks / T.views)} н
 <div class="card"><h2 class="first">Пути</h2>${V.paths?.length ? listTable(V.paths, "Цепочка страниц (визиты из двух и больше)") : '<p class="muted">визитов из нескольких страниц пока нет</p>'}</div>
 </div>`;
   const goals = b.goals?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Цель</th><th class="num">Нажатий</th><th class="num">Людей</th><th class="num">Конверсия</th><th class="m-hide">Где нажимают</th></tr>${b.goals.map((g) => `<tr><td><b>${esc(g.title)}</b></td><td class="num">${fmtN(g.clicks)}</td><td class="num">${fmtN(g.visitors)}</td><td class="num"><b>${pct(g.conversion)}</b></td><td class="muted m-hide">${g.by_page.map((p) => `${esc(p.key)} (${fmtN(p.n)})`).join(", ")}</td></tr>`).join("")}</table></div>`
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Цель</th><th class="num">Нажатий</th><th class="num">Людей</th><th class="num">Конверсия</th><th class="m-hide">Где нажимают</th></tr>${b.goals.map((g) => `<tr><td><b>${esc(g.title ?? g.key)}</b></td><td class="num">${fmtN(g.clicks)}</td><td class="num">${fmtN(g.visitors)}</td><td class="num"><b>${pct(g.conversion)}</b></td><td class="muted m-hide">${g.by_page.map((p) => `${esc(p.key)} (${fmtN(p.n)})`).join(", ")}</td></tr>`).join("")}</table></div>`
     : '<p class="muted">нажатий по целям за период пока нет</p>';
   const ig = s?.instagram;
   const igApp = appRow(b, "instagram"),

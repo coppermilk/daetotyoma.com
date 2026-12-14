@@ -183,7 +183,7 @@ test("«Все документы» — действительно все: ка�
     /^skills\/[^/]+\/SKILL\.md$/.test(f) ||
     f === "AGENTS.md" ||
     f === "README.md";
-  const skip = new Set(["node_modules", "dist", ".astro", ".git", ".wrangler"]);
+  const skip = new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".claude"]); // .claude: agent worktrees are whole copies of the repo
   const walk = (dir) =>
     fs
       .readdirSync(new URL(dir || "./", root), { withFileTypes: true })

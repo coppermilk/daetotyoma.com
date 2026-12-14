@@ -14,6 +14,7 @@ import { STATUS_NAMES } from "../board.mjs";
 import { RESOURCES, roleSkillsOf } from "./resources.mjs";
 import { problem, workerError, workerFailed, workerRefused, ERRORS } from "./errors.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 /** Собранный список команд: его наполняет реестр (../commands.mjs), когда загружены все домены. Команды читают его при вызове. */
 export const COMMANDS = [];
@@ -132,9 +133,10 @@ export function context(env, request, extra = {}) {
       }
     },
     /** открытый JSON без пароля (например /status воркера фидов) */
+    // coded words in it (a warning of a status, the note of a journal: { error, params }) get their phrase, as in call()
     fetchJson: async (url) =>
       fetch(url, { signal: AbortSignal.timeout(10_000) })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json().then((data) => spoken(data)) : null))
         .catch(() => null),
   };
 }

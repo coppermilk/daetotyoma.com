@@ -12,4 +12,10 @@ export default {
   disabled: "выключено: enabled.{network} = false в data/comment-bank.json",
   no_scope: "нет права {scope}: вход заново {login}",
   post_ready: "включено, право есть",
+  // the line of the journal: «network · video · mode · «text» (вопрос N) · reason», put together by the worker
+  mode_error: "ошибка",
+  mode_posted: "опубликовано",
+  mode_dry_run: "пробный режим",
+  mode_skipped: "пропуск",
+  note_question: "«{text}» (вопрос {question})",
 };

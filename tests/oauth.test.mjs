@@ -468,13 +468,27 @@ test("отзыв: по токену (RFC 7009) и из «Штата»; спис�
   assert.equal((await revokeToken(env, "dto_unknown")).status, 200, "неизвестный токен — тоже готово");
   const list = await listGrants(env);
   assert.equal(list.length, 2);
+  // the owner's name is a label of the site: the worker gives the key, the command oauth_grants names him
   assert.deepEqual(
     list.map((g) => [g.principal_name, g.live]),
     [
       ["Дизайнер", true],
-      ["Тёма (владелец)", false],
+      ["admin", false],
     ],
     "живые сверху",
+  );
+  const { command } = await import("../functions/_lib/commands.mjs");
+  const shown = await command("oauth_grants").run({
+    role: { kind: "owner" },
+    callGo: async () => ({ ok: true, status: 200, data: { grants: list } }),
+  });
+  assert.deepEqual(
+    shown.data.grants.map((g) => [g.principal_name, g.live]),
+    [
+      ["Дизайнер", true],
+      ["Тёма (владелец)", false],
+    ],
+    "в ответе команды владелец назван словами",
   );
   assert.deepEqual(
     (await listGrants(env, { principal: "designer" })).map((g) => g.principal),

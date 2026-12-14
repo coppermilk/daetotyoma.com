@@ -21,13 +21,7 @@ export const APP_NAMES = {
   web: "другие сайты",
   direct: "напрямую (без referrer)",
 };
-export const DEVICE_NAMES = {
-  phone: "телефон",
-  mobile: "телефон",
-  tablet: "планшет",
-  desktop: "компьютер",
-  "—": "неизвестно",
-};
+export { DEVICE_NAMES } from "./labels.mjs";
 export const PLATFORM_NAMES = { ...NET_NAMES, other: "другие адреса" };
 export const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
