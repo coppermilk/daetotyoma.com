@@ -29,27 +29,35 @@ import grants from "./ru/admin/grants.mjs";
 import growth from "./ru/admin/growth.mjs";
 import kanban from "./ru/admin/kanban.mjs";
 import labels from "./ru/admin/labels.mjs";
+import limit from "./ru/admin/limit.mjs";
 import links from "./ru/admin/links.mjs";
 import mcp from "./ru/admin/mcp.mjs";
 import nav from "./ru/admin/nav.mjs";
 import oauth from "./ru/admin/oauth.mjs";
+import org from "./ru/admin/org.mjs";
 import periods from "./ru/admin/periods.mjs";
 import plan from "./ru/admin/plan.mjs";
 import publish from "./ru/admin/publish.mjs";
+import role from "./ru/admin/role.mjs";
 import router from "./ru/admin/router.mjs";
 import search from "./ru/admin/search.mjs";
 import shell from "./ru/admin/shell.mjs";
 import site from "./ru/admin/site.mjs";
 import sitePages from "./ru/admin/sitePages.mjs";
 import skills from "./ru/admin/skills.mjs";
+import spend from "./ru/admin/spend.mjs";
 import status from "./ru/admin/status.mjs";
+import team from "./ru/admin/team.mjs";
+import timesheet from "./ru/admin/timesheet.mjs";
 import today from "./ru/admin/today.mjs";
+import tokens from "./ru/admin/tokens.mjs";
 import tools from "./ru/admin/tools.mjs";
 import triggers from "./ru/admin/triggers.mjs";
 import ui from "./ru/admin/ui.mjs";
 import usage from "./ru/admin/usage.mjs";
 import versions from "./ru/admin/versions.mjs";
 import video from "./ru/admin/video.mjs";
+import wake from "./ru/admin/wake.mjs";
 import worker from "./ru/admin/worker.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
@@ -74,27 +82,35 @@ export const ADMIN = {
     growth,
     kanban,
     labels,
+    limit,
     links,
     mcp,
     nav,
     oauth,
+    org,
     periods,
     plan,
     publish,
+    role,
     router,
     search,
     shell,
     site,
     sitePages,
     skills,
+    spend,
     status,
+    team,
+    timesheet,
     today,
+    tokens,
     tools,
     triggers,
     ui,
     usage,
     versions,
     video,
+    wake,
     worker,
   },
 };
