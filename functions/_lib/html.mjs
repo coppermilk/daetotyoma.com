@@ -37,7 +37,7 @@ export const whenDay = (iso) => when(iso, DAY);
 /** The word for a count (without the number): plural(5, "ролик", "ролика", "роликов") → «роликов». One helper for the whole admin. */
 export const plural = (k, one, few, many) => pluralForm(k, [one, few, many], adminIntl());
 export const countryName = (code) => {
-  if (!code) return "неизвестно";
+  if (!code) return t("shell.unknownCountry");
   try {
     return new Intl.DisplayNames([intlLocale(adminIntl())], { type: "region" }).of(code) || code;
   } catch {
@@ -152,11 +152,10 @@ export function page(title, body, opts = {}) {
  */
 export function foreignForm(request, url) {
   const site = request.headers.get("sec-fetch-site");
-  if (site)
-    return site === "same-origin" || site === "none" ? null : `форма пришла с другого сайта (Sec-Fetch-Site: ${site})`;
+  if (site) return site === "same-origin" || site === "none" ? null : t("shell.formForeignSite", { site });
   const origin = request.headers.get("origin");
   if (!origin || origin === url.origin) return null;
-  return `форма пришла с другого адреса (Origin: ${origin}, ожидался ${url.origin})`;
+  return t("shell.formForeignOrigin", { origin, expected: url.origin });
 }
 export const redirect = (to) =>
   new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
@@ -195,8 +194,7 @@ const failStore = (env) =>
  *  deny() → ответ при отказе. null — можно работать; иначе готовый ответ (отказ или 429). Счётчик неверных попыток один на IP. */
 export async function throttle(env, request, check, deny, attempted = () => !!request.headers.get("authorization")) {
   const g = await countedGate(failStore(env), clientIp(request), check, { attempted });
-  if (g.locked)
-    return text("Слишком много неверных попыток, попробуйте через час", 429, { "Retry-After": String(LOCK_SECONDS) });
+  if (g.locked) return text(t("shell.tooManyAttempts"), 429, { "Retry-After": String(LOCK_SECONDS) });
   return g.ok ? null : deny();
 }
 /** Пароль админки: null — можно работать; иначе готовый ответ (401 или 429). */
@@ -209,6 +207,9 @@ export const gate = (env, request) =>
   );
 
 const BASIC = { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' };
+/** The section of the Cloudflare dashboard as Cloudflare writes it, for the phrases that show the way to a setting: a
+ *  parameter, because a phrase without markup carries no «&». */
+export const CF_MENU = "Workers & Pages";
 // Браузер сначала спрашивает пароль; «Отмена» показывает тело ответа — там кнопка входа через Google, если он настроен.
 const loginPage = () =>
   new Response(
@@ -220,11 +221,8 @@ export const denied = (env) =>
   env.DASHBOARD_PASSWORD || googleReady(env)
     ? googleReady(env)
       ? loginPage()
-      : text("Нужен пароль админки (имя пользователя любое)", 401, BASIC)
-    : text(
-        "Пароль админки не задан. Cloudflare → Workers & Pages → проект сайта → Settings → Variables and Secrets → Production: переменная DASHBOARD_PASSWORD (тот же пароль, что у воркеров). Pages применяет переменные только к новому деплою: после добавления нажмите Deployments → последний деплой → Retry deployment (или дождитесь следующей сборки).",
-        503,
-      );
+      : text(t("shell.passwordNeeded"), 401, BASIC)
+    : text(t("shell.passwordUnset", { menu: CF_MENU }), 503);
 
 // ---------- воркеры ----------
 
@@ -272,50 +270,49 @@ export function workerProblem(r, worker) {
 /** Почему воркер не ответил как надо: [код, условие, фраза] — первое подошедшее. Один список на код ошибки и на фразу.
  *  @type {Array<[string, (r: any) => boolean, (r: any, worker: string) => string]>} */
 const WORKER_PROBLEMS = [
-  [
-    "worker_auth",
-    (r) => r.status === 401,
-    (r, worker) =>
-      `${worker} не принял пароль сайта: секрет DASHBOARD_PASSWORD у этого воркера не задан или отличается от пароля проекта Pages. Cloudflare → Workers & Pages → воркер → Settings → Variables and Secrets → DASHBOARD_PASSWORD (Secret) — то же значение, что у сайта; затем Deploy.`,
-  ],
+  ["worker_auth", (r) => r.status === 401, (r, worker) => t("worker.auth", { worker, menu: CF_MENU })],
   // Замок перебора — только 429 с телом tooMany() воркера go ({ error: "too many attempts" }). Остальное 429 и ошибки базы — лимиты
   // Cloudflare (запросы воркера за сутки, чтение D1): пароль тут ни при чём, и советовать его менять — уводить не туда (#262, #266).
   [
     "worker_locked",
     (r) => r.status === 429 && r.data?.error === LOCK_ERROR,
-    (r, worker) =>
-      `${worker} временно не пускает этот адрес после неверных попыток входа (обычно это и есть несовпавший пароль DASHBOARD_PASSWORD). Исправьте секрет и подождите час.`,
+    (r, worker) => t("worker.locked", { worker }),
   ],
   // Код 1015 в теле — правило WAF Rate limiting: отпускает через retry-after секунд, а не в 00:00 UTC, и D1 тут ни при чём (#315).
   [
     "worker_rate_limited",
     (r) => r.raw?.code === "1015",
     (r, worker) =>
-      `${worker}: ответило правило Rate limiting Cloudflare (код 1015), это не пароль — повтор через ${r.raw.retryAfter ? `${r.raw.retryAfter} с` : "несколько секунд"}; пароль и секреты не трогать.`,
+      r.raw.retryAfter
+        ? t("worker.rateLimited", { worker, seconds: r.raw.retryAfter })
+        : t("worker.rateLimitedSoon", { worker }),
   ],
   [
     "worker_platform_limit",
     (r) => platformLimit(r),
     (r, worker) =>
-      `${worker}: упёрлись в лимит Cloudflare (запросы или чтение D1), это не пароль — ответ ${r.status}${r.data?.error ? `: ${String(r.data.error).slice(0, 200)}` : ""}. Лимит сбрасывается в 00:00 UTC; пароль и секреты не трогать.`,
+      r.data?.error
+        ? t("worker.platformLimitError", { worker, status: r.status, error: String(r.data.error).slice(0, 200) })
+        : t("worker.platformLimit", { worker, status: r.status }),
   ],
   [
     "worker_crashed",
     (r) => r.status >= 500 && !r.data,
-    (r, worker) =>
-      `${worker} упал с ошибкой ${r.status}: обычно это сбой базы D1, в том числе исчерпанный лимит чтения, — это не пароль. Журнал — Cloudflare → Workers & Pages → воркер → Logs.`,
+    (r, worker) => t("worker.crashed", { worker, status: r.status, menu: CF_MENU }),
   ],
-  ["worker_unconfigured", (r) => r.status === 503, (r, worker) => `${worker}: ${r.data?.error || "не настроен"}`],
   [
-    "worker_stale",
-    (r) => r.status === 404,
-    (r, worker) => `${worker} отвечает, но такого пути у него нет: развёрнут старый код, нужен деплой из ветки main.`,
+    "worker_unconfigured",
+    (r) => r.status === 503,
+    (r, worker) => `${worker}: ${r.data?.error || t("worker.notConfigured")}`,
   ],
+  ["worker_stale", (r) => r.status === 404, (r, worker) => t("worker.stale", { worker })],
   [
     "worker_unreachable",
     () => true,
     (r, worker) =>
-      `${worker} не ответил (${r.status || r.error || "нет связи"})${r.status ? "" : ": воркер не развёрнут или к нему не подключён домен, см. README рядом с его кодом"}.`,
+      r.status
+        ? t("worker.unreachableStatus", { worker, status: r.status })
+        : t("worker.unreachable", { worker, error: r.error || t("worker.offline") }),
   ],
 ];
 const problemOf = (r) => WORKER_PROBLEMS.find(([, test]) => test(r));
@@ -323,9 +320,23 @@ const problemText = (r, worker) => problemOf(r)[2](r, worker);
 /** Причина кодом — для ответа команды ({ code, params }); фраза для человека — workerProblem. */
 export const workerProblemCode = (r) => problemOf(r || {})[0];
 /** Коды причин: их же знает словарь ошибок команд (commands/errors.mjs). */
-export const WORKER_PROBLEM_CODES = WORKER_PROBLEMS.map(([code]) => code);
-export const GO_NAME = "Сокращатель go.daetotyoma.com (воркер daetotyoma-go)";
-export const SOCIAL_NAME = "Воркер фидов social.daetotyoma.com (daetotyoma-social)";
+export const WORKER_PROBLEM_CODES = /* @__PURE__ */ WORKER_PROBLEMS.map(([code]) => code);
+/** Names read from the catalog each time one is asked for: phraseMap({ done: "status.done" }).done is t("status.done") in the
+ *  language of the request, over the names of `base`. For maps other modules import by name: an object of strings would
+ *  keep the language of the import. @param {Record<string, string>} keys @param {Record<string, string>} [base] */
+export const phraseMap = (keys, base = {}) =>
+  /** @type {Record<string, string>} */ (
+    Object.defineProperties(
+      { ...base },
+      Object.fromEntries(Object.entries(keys).map(([k, key]) => [k, { get: () => t(key), enumerable: true }])),
+    )
+  );
+/** A name read from the catalog each time it is turned into text (`${GO_NAME}`, String(GO_NAME)): a string constant would
+ *  keep the language of the import, the request chooses its own. */
+const phraseText = (key) => ({ toString: () => t(key), valueOf: () => t(key), toJSON: () => t(key) });
+/** The workers by name (worker.goName, worker.socialName), for the phrases of workerProblem. */
+export const GO_NAME = /* @__PURE__ */ phraseText("worker.goName");
+export const SOCIAL_NAME = /* @__PURE__ */ phraseText("worker.socialName");
 
 /** Кто ответил не-JSON (#285): воркер go/social всегда отвечает JSON, значит, не JSON — это Cloudflare (WAF, лимит, платформа) или прокси.
  *  Только безопасные приметы, проверенные по форме: тип тела, cf-mitigated, retry-after, номер ошибки Cloudflare из тела («error code: 1015»).
@@ -343,12 +354,12 @@ export function rawHint(r) {
   const x = r?.raw;
   if (!x || !r.status) return "";
   const parts = [
-    "не JSON",
+    t("worker.rawNotJson"),
     x.type || null,
-    x.empty ? "тело пустое" : null,
+    x.empty ? t("worker.rawEmpty") : null,
     x.mitigated ? `cf-mitigated: ${x.mitigated}` : null,
-    x.retryAfter ? `retry-after: ${x.retryAfter} с` : null,
-    x.code ? `код ${x.code}` : null,
+    x.retryAfter ? t("worker.rawRetryAfter", { seconds: x.retryAfter }) : null,
+    x.code ? t("worker.rawCode", { code: x.code }) : null,
   ];
   return ` (${parts.filter(Boolean).join(", ")})`;
 }

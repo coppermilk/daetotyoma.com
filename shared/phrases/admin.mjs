@@ -11,15 +11,31 @@
 // isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
+import components from "./ru/admin/components.mjs";
+import connections from "./ru/admin/connections.mjs";
+import feeds from "./ru/admin/feeds.mjs";
 import nav from "./ru/admin/nav.mjs";
+import router from "./ru/admin/router.mjs";
 import shell from "./ru/admin/shell.mjs";
+import sitePages from "./ru/admin/sitePages.mjs";
+import status from "./ru/admin/status.mjs";
+import versions from "./ru/admin/versions.mjs";
+import worker from "./ru/admin/worker.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
 export const ADMIN = {
   ru: {
+    components,
+    connections,
+    feeds,
     nav,
+    router,
     shell,
+    sitePages,
+    status,
+    versions,
+    worker,
   },
 };
 /** Languages the admin offers (a catalog for each), in the order of the switch. */

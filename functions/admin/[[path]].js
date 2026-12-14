@@ -27,7 +27,7 @@ import { touchAdmin } from "../_lib/presence.mjs";
 import { keyMatches } from "../../shared/auth.mjs";
 import { loginQuery } from "../../shared/connections.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
-import { adminLocaleOf, inLocale, LANG_COOKIE } from "../../shared/phrases/admin.mjs";
+import { adminLocaleOf, inLocale, LANG_COOKIE, t } from "../../shared/phrases/admin.mjs";
 import { PSEUDO, markContent } from "../../shared/pseudo.mjs";
 import {
   gate,
@@ -72,7 +72,7 @@ import { handleGoogleLogin } from "../_lib/google-login.mjs";
 import { queuePage, publishAt, ownCaptions } from "../_lib/publish.mjs";
 import { searchPage } from "../_lib/search.mjs";
 import { noteVisit, noteHit, flushCommands, HIT_BYTES } from "../_lib/admin-usage.mjs";
-import { HOME, href, moved, MOVED_PERMANENT } from "../_lib/nav.mjs";
+import { HOME, href, moved, navName, MOVED_PERMANENT } from "../_lib/nav.mjs";
 import { limitInput } from "../_lib/limit.mjs";
 import { commandsGet, commandsPost } from "../_lib/commands-page.mjs";
 import { planPage, planPost } from "../_lib/plan-page.mjs";
@@ -350,11 +350,7 @@ async function handle({ request, env, waitUntil }) {
     // Формы только со своих страниц: чужой сайт не сможет нажать «Обновить» или удалить ссылку паролем из кэша браузера
     // (foreignForm: Sec-Fetch-Site, Origin — запасной признак). Отказ — словами, куда идти, а не голое «origin»
     const foreign = foreignForm(request, url);
-    if (foreign)
-      return text(
-        `Нажатие не принято: ${foreign}. Откройте админку по адресу ${url.origin}/admin/ и нажмите ещё раз.`,
-        403,
-      );
+    if (foreign) return text(t("router.pressRefused", { why: foreign, origin: url.origin }), 403);
     const form = await request.formData().catch(() => null);
     // Склейка со страницы скетча: «Склеить с…», «Разделить», «убрать решение» (команда video_merge; video.mjs)
     if (sketch?.[2])
@@ -390,7 +386,7 @@ async function handle({ request, env, waitUntil }) {
             ? {
                 saved: when(Date.now(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
               }
-            : { error: r.error || "Не удалось сохранить" },
+            : { error: r.error || t("router.notSaved") },
         );
         return new Response(null, {
           status: 303,
@@ -404,7 +400,7 @@ async function handle({ request, env, waitUntil }) {
     const del = sub.match(new RegExp(`^/analytics/links/${NAME}/delete$`));
     if (del) {
       const r = await run("delete_link", ctx, { name: del[1] });
-      return back("/admin/analytics/links/", r.ok ? r.summary : `Не удалилась: ${r.error}`);
+      return back("/admin/analytics/links/", r.ok ? r.summary : t("router.notDeleted", { error: r.error }));
     }
     return text("not found", 404);
   }
@@ -470,12 +466,12 @@ async function handle({ request, env, waitUntil }) {
     // план живёт в KV; не прочитался — страница говорит об этом, а не показывает пустой план (он вышел бы поверх настоящего)
     let plan = null,
       error = "";
-    if (!env.ADMIN_KV) error = "У сайта нет привязки KV ADMIN_KV: контент-плану негде жить (docs/DEPLOY.md)";
+    if (!env.ADMIN_KV) error = t("router.planNoStorage");
     else
       try {
         plan = await loadPlan(env);
       } catch (e) {
-        error = `не прочитался: ${e.message}`;
+        error = t("router.planUnreadable", { error: e.message });
       }
     return planPage({
       plan,
@@ -493,7 +489,7 @@ async function handle({ request, env, waitUntil }) {
     const soft = (name, ttl) =>
       Promise.race([
         cached(name, ctx, {}, { ttl, fresh }),
-        new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), 9_000)),
+        new Promise((res) => setTimeout(() => res({ ok: false, error: t("router.tooSlow") }), 9_000)),
       ]);
     const [q, dr, ac, te, cn, acks] = await Promise.all([
       soft("autopost_queue", 30),
@@ -503,22 +499,15 @@ async function handle({ request, env, waitUntil }) {
       soft("connections", 60),
       readAcks(env),
     ]);
-    const errors = [
-      [q, "очередь роликов"],
-      [dr, "черновики постов"],
-      [ac, "автокомментарий"],
-      [te, "правки канала"],
-      [cn, "подключения"],
-    ]
-      .filter(([r]) => !r.ok)
-      .map(([r, name]) => `${name}: ${r.error}`);
-    const stale = [
-      [q, "очередь роликов"],
-      [dr, "черновики постов"],
-      [ac, "автокомментарий"],
-      [te, "правки канала"],
-      [cn, "подключения"],
-    ]
+    const sources = [
+      [q, t("router.srcQueue")],
+      [dr, t("router.srcDrafts")],
+      [ac, t("router.srcAutocomment")],
+      [te, t("router.srcEdits")],
+      [cn, t("router.srcConnections")],
+    ];
+    const errors = sources.filter(([r]) => !r.ok).map(([r, name]) => `${name}: ${r.error}`);
+    const stale = sources
       .filter(([r]) => r.cache?.from === "stale")
       .map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
     return queuePage({
@@ -551,8 +540,8 @@ async function handle({ request, env, waitUntil }) {
       cached("autopost_queue", ctx, {}, { ttl: 30, fresh }),
     ]);
     const stale = [
-      [c, "подключения"],
-      [q, "очередь публикаций"],
+      [c, t("router.srcConnections")],
+      [q, t("router.srcPublishQueue")],
     ]
       .filter(([r]) => r.cache?.from === "stale")
       .map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
@@ -593,7 +582,7 @@ async function handle({ request, env, waitUntil }) {
     const [r, a] = await Promise.all([run("growth", ctx, { days: window }), cached("audience", ctx, {}, { ttl: 300 })]);
     const audience = block(
       "audience",
-      "Аудитория: кто смотрит и подписывается",
+      t("router.audienceBlock"),
       audiencePage({ a: a.ok ? a.data : null, error: a.ok ? "" : a.error, wrap: bodyOf }),
       { open: false },
     );
@@ -605,7 +594,7 @@ async function handle({ request, env, waitUntil }) {
       wrap: (title, body, opts) =>
         page(
           title,
-          `${body}${staleNote(a.cache?.from === "stale" ? [{ name: "аудитория", at: a.cache.at, error: a.cache.error }] : [])}${audience.html}`,
+          `${body}${staleNote(a.cache?.from === "stale" ? [{ name: t("router.srcAudience"), at: a.cache.at, error: a.cache.error }] : [])}${audience.html}`,
           opts,
         ),
     });
@@ -623,7 +612,7 @@ async function handle({ request, env, waitUntil }) {
   }
   if (sub === "/analytics/site.csv") {
     const r = await run("traffic", ctx, { days: 3660 });
-    if (!r.ok) return text(`не удалось получить архив: ${r.error}`, 502);
+    if (!r.ok) return text(t("router.archiveFailed", { error: r.error }), 502);
     return new Response(trafficCsv(r.data), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
@@ -637,8 +626,8 @@ async function handle({ request, env, waitUntil }) {
     const r = await run("visitor", ctx, { code: who[1] });
     if (!r.ok)
       return page(
-        "Сайт",
-        `<h1>Нет такого человека</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/site/">К сайту</a></p>`,
+        navName("analytics.site"),
+        `<h1>${t("router.noPerson")}</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/site/">${t("router.toSite")}</a></p>`,
         { current: "/admin/analytics/site/", status: 404 },
       );
     return visitorPage({ v: r.data });
@@ -666,15 +655,19 @@ async function handle({ request, env, waitUntil }) {
     const r = await run("link", ctx, { name: one[1] });
     if (!r.ok)
       return page(
-        "Ссылки",
-        `<h1>Такой ссылки нет</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/links/">Ко всем ссылкам</a></p>`,
+        navName("analytics.links"),
+        `<h1>${t("router.noLink")}</h1><p class="muted">${esc(r.error)}</p><p><a href="/admin/analytics/links/">${t("router.allLinks")}</a></p>`,
         { current: "/admin/analytics/links/", status: 404 },
       );
     return linkDetail({ d: r.data });
   }
-  return page("Нет такого раздела", `<h1>Нет такого раздела</h1><p><a href="/admin/">В админку</a></p>`, {
-    status: 404,
-  });
+  return page(
+    t("router.noSection"),
+    `<h1>${t("router.noSection")}</h1><p><a href="/admin/">${t("router.toAdmin")}</a></p>`,
+    {
+      status: 404,
+    },
+  );
 }
 
 /** Возврат после формы на адрес с якорем блока объединённой страницы. */
@@ -704,7 +697,7 @@ async function shellAsset(request, env, url, sub) {
 async function proxy(env, url, filename) {
   const res = await workerFetch(env, url, { signal: AbortSignal.timeout(25_000) }).catch(() => null);
   if (!res || !res.ok)
-    return text(`не удалось получить выгрузку: ${workerProblem({ status: res?.status || 0 }, GO_NAME)}`, 502);
+    return text(t("router.exportFailed", { why: workerProblem({ status: res?.status || 0 }, GO_NAME) }), 502);
   return new Response(res.body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
@@ -732,9 +725,7 @@ async function reportAccess(request, env, names = ["VERSIONS_KEY"]) {
   const isAdmin = await authorized(env, request);
   // Отказ называет причину, но не имена секретов и не настройки сайта: их видит любой. Не задан ли ключ на сайте — пишет
   // страница «Версии» админки (keyNote); счётчик перебора (10 с IP — час) остаётся.
-  const why = key
-    ? "Ключ отчётов не принят: проверьте, что на NAS или Windows тот же ключ, что на сайте (без пробелов и переносов); если ключ верный — загляните в «Версии» админки"
-    : "Отчёт о версии: нужен ключ (заголовок X-Board-Key или Authorization: Bearer) или пароль админки";
+  const why = key ? t("router.reportKeyRejected") : t("router.reportKeyMissing");
   const deny = () => text(why, 401, { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' });
   return {
     blocked: await throttle(
@@ -818,7 +809,10 @@ async function networkLogin(env, network, url) {
     body: JSON.stringify({ network, query }),
   });
   if (!r.ok || !r.data?.location || !/^[A-Za-z0-9.]{8,80}$/.test(String(r.data.state || "")))
-    return back(href("settings.connections"), `Вход не начат: ${r.data?.error || workerProblem(r, SOCIAL_NAME)}`);
+    return back(
+      href("settings.connections"),
+      t("router.loginNotStarted", { why: r.data?.error || workerProblem(r, SOCIAL_NAME) }),
+    );
   return new Response(null, {
     status: 302,
     headers: {
