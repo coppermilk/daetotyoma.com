@@ -5,6 +5,7 @@
 // Скрипт внешним файлом (CSP: script-src 'self' и Google только на этой странице), без обработчиков в атрибутах.
 (() => {
   "use strict";
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const form = document.getElementById("ap");
   if (!form) return;
   document.documentElement.classList.add("js");
@@ -22,7 +23,7 @@
       s.src = src;
       s.async = true;
       s.onload = ok;
-      s.onerror = () => fail(new Error(`не загрузился ${src}`));
+      s.onerror = () => fail(new Error(phrase("clientAutopost.loadFailed", { src })));
       document.head.appendChild(s);
     });
   const say = (t) => {
@@ -43,8 +44,10 @@
         client_id: cfg.client,
         scope: cfg.scope,
         callback: (r) =>
-          r && r.access_token ? ok(r.access_token) : fail(new Error(r?.error || "вход в Google не завершён")),
-        error_callback: (e) => fail(new Error(e?.message || e?.type || "окно входа Google закрыто")),
+          r && r.access_token
+            ? ok(r.access_token)
+            : fail(new Error(r?.error || phrase("clientAutopost.googleUnfinished"))),
+        error_callback: (e) => fail(new Error(e?.message || e?.type || phrase("clientAutopost.googleClosed"))),
       });
       client.requestAccessToken({ prompt: token ? "" : "consent" });
     });
@@ -65,7 +68,7 @@
         if (!doc) return;
         form.elements.file_id.value = doc[P.Document.ID];
         form.elements.access_token.value = token;
-        say(doc[P.Document.NAME] || "файл выбран");
+        say(doc[P.Document.NAME] || phrase("clientAutopost.fileChosen"));
         check();
       })
       .build()
@@ -79,7 +82,7 @@
       token = await getToken();
       showPicker();
     } catch (e) {
-      say(`Не вышло: ${e.message}`);
+      say(phrase("clientAutopost.failed", { error: e.message }));
     } finally {
       pick.disabled = false;
     }
@@ -94,16 +97,16 @@
   });
   /** Что мешает отправить — словами; пусто — можно. */
   function problem() {
-    if (!form.elements.file_id.value) return "Сначала выберите ролик на Диске.";
-    if (!form.querySelector('input[name="networks"]:checked')) return "Отметьте хотя бы одну сеть.";
+    if (!form.elements.file_id.value) return phrase("clientAutopost.needFile");
+    if (!form.querySelector('input[name="networks"]:checked')) return phrase("clientAutopost.needNetwork");
     const when = form.querySelector('input[name="when"]:checked')?.value;
-    if (when === "custom" && !AT.test(custom.value.trim())) return "Своё время — в виде ДД.ММ.ГГГГ ЧЧ:ММ, по Вене.";
+    if (when === "custom" && !AT.test(custom.value.trim())) return phrase("clientAutopost.badTime");
     return "";
   }
   function check() {
     const p = problem();
-    complain(p || "Готово к постановке в очередь.");
-    custom?.setAttribute("aria-invalid", String(/Своё время/.test(p)));
+    complain(p || phrase("clientAutopost.ready"));
+    custom?.setAttribute("aria-invalid", String(p === phrase("clientAutopost.badTime")));
     return p;
   }
   form.addEventListener("input", check);
@@ -114,7 +117,9 @@
     const note = document.createElement("small");
     note.className = "muted pb-count";
     const show = () => {
-      note.textContent = ta.value.length ? `${ta.value.length} из ${ta.maxLength}` : "";
+      note.textContent = ta.value.length
+        ? phrase("clientAutopost.count", { used: ta.value.length, max: ta.maxLength })
+        : "";
     };
     ta.addEventListener("input", show);
     ta.after(note);
@@ -129,6 +134,6 @@
       return;
     }
     go.disabled = true;
-    go.textContent = "Копирую в хранилище…";
+    go.textContent = phrase("clientAutopost.copying");
   });
 })();

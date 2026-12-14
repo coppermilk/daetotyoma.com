@@ -71,7 +71,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   и `data/instagram-views.json` переписывает только `npm run snapshot`; его результат коммитить.
 - MCP — на официальном SDK (`@modelcontextprotocol/server`, `docs/MCP.md`, «Транспорт»): версия в `package.json` точная, без `^`; обновление —
   смена номера, `npm install`, `npm test` и проверка официальными клиентами. Протокол руками не писать — только вход, права и реестр.
-- Стрелка «наружу» — `Arrow.astro` на сайте и `ARROW` в `functions/_lib/html.mjs` в админке, не символ ↗ (телефоны рисуют его эмодзи).
+- Стрелка «наружу» — `Arrow.astro` на сайте и `ARROW` в админке (`functions/_lib/arrow.mjs`, модуль без импортов — его берут и окна MCP; `html.mjs` отдаёт его дальше), не символ ↗ (телефоны рисуют его эмодзи).
 - Логотип — `assets/logo.png` (обязателен), портрет главной — `assets/photos/portrait.jpg`.
 - Плееры — только оригинальные (TikTok player/v1, youtube-nocookie, Instagram embed), без постеров и кнопок поверх.
 

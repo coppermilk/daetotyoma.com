@@ -2,7 +2,7 @@
 // fmtStat из shared/metrics.mjs (один формат на сайт, документы и окна), стрелка «наружу» — ARROW админки, мини-графики — SVG.
 import { fmtStat } from "../../shared/metrics.mjs";
 import { TIME_ZONE, dateFormat } from "../../shared/i18n.mjs";
-import { ARROW } from "../../functions/_lib/html.mjs";
+import { ARROW } from "../../functions/_lib/arrow.mjs";
 import { callTool, openLink } from "./bridge.mjs";
 
 export { fmtStat };

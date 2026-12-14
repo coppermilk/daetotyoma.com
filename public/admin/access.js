@@ -4,6 +4,7 @@
 // вопрос «Дать роли X право на Y?» с обязательной причиной при включении записи и переход по выбору колонки.
 (() => {
   "use strict";
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const form = document.querySelector("form[data-ac]"),
     grid = document.querySelector("[data-ac-grid]");
   if (!grid) return;
@@ -64,7 +65,7 @@
 
   // ---------- подсказка клетки: «роль · команда · разрешено» ----------
   const say = (el) => {
-    el.title = `${el.getAttribute("aria-label")} · ${el.checked ? "разрешено" : "запрещено"}`;
+    el.title = `${el.getAttribute("aria-label")} · ${phrase(el.checked ? "clientAccess.allowed" : "clientAccess.denied")}`;
   };
   grid.addEventListener("focusin", (e) => {
     if (e.target.name === "c") say(e.target);
@@ -111,21 +112,17 @@
       ask.textContent = grants.length
         ? `${grants
             .slice(0, 3)
-            .map((el) => `Дать «${nameOf(el)}» право на ${cmdOf(el)}?`)
-            .join(" ")}${grants.length > 3 ? ` И ещё ${grants.length - 3}.` : ""} Нужна причина.`
+            .map((el) => phrase("clientAccess.grantAsk", { role: nameOf(el), command: cmdOf(el) }))
+            .join(
+              " ",
+            )}${grants.length > 3 ? ` ${phrase("clientAccess.grantMore", { more: grants.length - 3 })}` : ""} ${phrase("clientAccess.reasonNeeded")}`
         : "";
     }
     // подпись панели — после общей (admin.js называет поля): здесь счёт прав
-    const n = list.length,
-      word =
-        n % 10 === 1 && n % 100 !== 11
-          ? "право"
-          : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)
-            ? "права"
-            : "прав";
+    const n = list.length;
     if (what && n)
       setTimeout(() => {
-        what.textContent = `Изменено: ${n} ${word}`;
+        what.textContent = phrase("clientAccess.changed", { n });
       }, 0);
   }
 

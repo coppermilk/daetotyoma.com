@@ -4,6 +4,7 @@
 // Всё собирается из DOM-узлов и textContent — имя роли ни разу не становится разметкой.
 (() => {
   "use strict";
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   // «@» в начале строки или после пробела/скобки/кавычки; дальше — то, что набрано (id латиницей или часть имени)
   const TOKEN = /(^|[\s(\[«"'—-])@([^\s@]{0,32})$/u;
   const MAX = 8;
@@ -134,7 +135,7 @@
         pop = el("ul", "mention-pop");
         pop.id = uid;
         pop.setAttribute("role", "listbox");
-        pop.setAttribute("aria-label", "Кого позвать");
+        pop.setAttribute("aria-label", phrase("client.mentionLabel"));
         // фокус остаётся в поле: нажатие на строку не должно его отнимать
         pop.addEventListener("mousedown", (e) => e.preventDefault());
         document.body.append(pop);
@@ -148,7 +149,7 @@
             avatar(r),
             el("span", "mn-name", r.name || r.id),
             el("span", "mn-id", `@${r.id}`),
-            el("span", "mn-kind", r.human ? "человек" : "агент"),
+            el("span", "mn-kind", phrase(r.human ? "client.roleHuman" : "client.roleAgent")),
           );
           li.addEventListener("click", () => pick(i));
           return li;
