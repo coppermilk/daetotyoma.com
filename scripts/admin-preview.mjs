@@ -6,6 +6,7 @@
  *   node scripts/admin-preview.mjs --port 9000    свой порт
  *   node scripts/admin-preview.mjs --net          пускать наружу запросы, которых предпросмотр не знает (по умолчанию — ответ 503)
  *   node scripts/admin-preview.mjs --empty        без демо-данных: пустые состояния страниц
+ *   node scripts/admin-preview.mjs --pseudo       пускать псевдоязык: любая страница с ?lang=qps (что осталось русским — зашито в код)
  *
  * Что внутри:
  *  - страницы — настоящий роутер functions/admin/[[path]].js; пароль (выдуманный) и Sec-Fetch-Site подставляются сами, входа нет;
@@ -120,12 +121,14 @@ function fileFor(dir, pathname) {
     if (fs.existsSync(f) && fs.statSync(f).isFile()) return f;
   return null;
 }
-/** Ответ статикой: оболочка админки — из public/, остальное — из dist/, потом public/; 404 — страница 404 сборки. */
-function staticResponse(pathname, method = "GET") {
+/** Ответ статикой: оболочка админки — из public/, остальное — из dist/, потом public/; 404 — страница 404 сборки.
+ *  dist: false — как без сборки (страницы и снимки сборки не отдаются). */
+function staticResponse(pathname, method = "GET", dist = true) {
+  const fromDist = (p) => (dist ? fileFor(DIST, p) : null);
   const file = LIVE.test(pathname)
-    ? fileFor(PUBLIC, pathname) || fileFor(DIST, pathname)
-    : fileFor(DIST, pathname) || fileFor(PUBLIC, pathname);
-  const missing = !file && fileFor(DIST, "/404.html");
+    ? fileFor(PUBLIC, pathname) || fromDist(pathname)
+    : fromDist(pathname) || fileFor(PUBLIC, pathname);
+  const missing = !file && fromDist("/404.html");
   if (!file && !missing)
     return new Response("not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const body = method === "HEAD" ? null : fs.readFileSync(file || missing);
@@ -226,9 +229,10 @@ export function previewPages(seed = {}, facts = {}) {
 
 /**
  * Поднять предпросмотр: { base, pages, warnings, close }. port 0 — любой свободный; net — пускать незнакомые запросы наружу;
- * seed: false — без демо-данных.
+ * seed: false — без демо-данных; pseudo — пускать псевдоязык админки (?lang=qps, shared/pseudo.mjs); build: false — не брать
+ * dist/, даже если он есть (одинаковые страницы со сборкой и без: тест псевдоязыка).
  */
-export async function startPreview({ port = 8799, net = false, seed = true } = {}) {
+export async function startPreview({ port = 8799, net = false, seed = true, pseudo = false, build = true } = {}) {
   jsonImports();
   globalThis.caches ??= cachesShim();
   const at = (rel) => pathToFileURL(path.join(root, rel)).href;
@@ -238,7 +242,7 @@ export async function startPreview({ port = 8799, net = false, seed = true } = {
     import(at("workers/social/src/index.mjs")).then((m) => m.default),
     import(at("functions/admin/[[path]].js")),
   ]);
-  const hasDist = fs.existsSync(path.join(DIST, "admin", "data.json")),
+  const hasDist = build && fs.existsSync(path.join(DIST, "admin", "data.json")),
     facts = hasDist ? buildFacts() : { videos: [], projects: [], sketch: null };
   const background = {
     waitUntil: (p) => {
@@ -282,10 +286,11 @@ export async function startPreview({ port = 8799, net = false, seed = true } = {
     SOCIAL_URL: SOCIAL,
     VERSIONS_KEY: "preview-versions-key-000000000000",
     ADMIN_KV: adminKv,
+    ...(pseudo ? { ADMIN_PSEUDO: "1" } : {}),
     ASSETS: {
       fetch: async (input) => {
         const r = typeof input === "string" || input instanceof URL ? new Request(input) : input;
-        return staticResponse(new URL(r.url).pathname, r.method);
+        return staticResponse(new URL(r.url).pathname, r.method, build);
       },
     },
   };
@@ -321,7 +326,7 @@ export async function startPreview({ port = 8799, net = false, seed = true } = {
       return url.pathname === "/autocomment.json"
         ? json(autocommentFixture(now))
         : socialWorker.fetch(request, social, background);
-    if (SITE_HOSTS.has(url.hostname)) return staticResponse(url.pathname, request.method);
+    if (SITE_HOSTS.has(url.hostname)) return staticResponse(url.pathname, request.method, build);
     return net
       ? real(input, init)
       : json(
@@ -375,7 +380,7 @@ export async function startPreview({ port = 8799, net = false, seed = true } = {
           env: site,
           waitUntil: background.waitUntil,
         });
-      } else out = staticResponse(url.pathname, req.method);
+      } else out = staticResponse(url.pathname, req.method, build);
       const headers = {};
       for (const [k, v] of out.headers)
         if (k !== "set-cookie" && k !== "content-length" && k !== "content-encoding") headers[k] = v;
@@ -429,6 +434,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     port: Number(flag(argv, "port")) || 8799,
     net: !!flag(argv, "net"),
     seed: !flag(argv, "empty"),
+    pseudo: !!flag(argv, "pseudo"),
   });
   console.log(
     `Предпросмотр админки: ${base}/admin/  (демо-данные${flag(argv, "empty") ? " выключены" : ""}, внешняя сеть ${flag(argv, "net") ? "открыта" : "закрыта"}; остановить — Ctrl+C)\n`,

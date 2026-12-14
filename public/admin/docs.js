@@ -3,6 +3,7 @@
 // Старые ссылки на якоря одной длинной страницы (/admin/team/docs/#deploy-…) скрипт переводит на страницу документа.
 (() => {
   "use strict";
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const input = document.querySelector("[data-docs-find]"),
     out = document.querySelector("[data-docs-results]"),
     list = document.querySelector("[data-docs-list]");
@@ -24,7 +25,7 @@
     loading = null;
   const load = () =>
     (loading ||= fetch("/admin/docs-index.json", { credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`ответ ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(phrase("client.answer", { status: r.status })))))
       .then((j) => {
         index = j.docs || [];
         return index;
@@ -66,7 +67,7 @@
     list.hidden = true;
     out.hidden = false;
     if (!index) {
-      out.append(el("p", "muted", "Ищу…"));
+      out.append(el("p", "muted", phrase("clientDocs.searching")));
       return;
     }
     const hits = [];
@@ -80,13 +81,13 @@
     const head = el(
       "h2",
       "",
-      hits.length ? `Найдено: ${hits.length}${hits.length > 40 ? ", показаны первые 40" : ""}` : "Ничего не найдено",
+      hits.length
+        ? phrase(hits.length > 40 ? "clientDocs.foundFirst" : "clientDocs.found", { count: hits.length })
+        : phrase("clientDocs.nothing"),
     );
     out.append(head);
     if (!hits.length) {
-      out.append(
-        el("p", "muted", "Попробуй другое слово или часть слова. Ищется точное вхождение в тексте документов."),
-      );
+      out.append(el("p", "muted", phrase("clientDocs.tryOther")));
       return;
     }
     const ul = el("ul", "dc-hits");
@@ -109,7 +110,7 @@
         load().then(
           () => show(input.value),
           (e) => {
-            out.replaceChildren(el("p", "msg", `Указатель документов не загрузился (${e.message}). Обнови страницу.`));
+            out.replaceChildren(el("p", "msg", phrase("clientDocs.indexFailed", { error: e.message })));
             out.hidden = false;
           },
         );

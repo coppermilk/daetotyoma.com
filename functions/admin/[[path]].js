@@ -27,6 +27,8 @@ import { touchAdmin } from "../_lib/presence.mjs";
 import { keyMatches } from "../../shared/auth.mjs";
 import { loginQuery } from "../../shared/connections.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
+import { adminLocaleOf, inLocale, LANG_COOKIE } from "../../shared/phrases/admin.mjs";
+import { PSEUDO, markContent } from "../../shared/pseudo.mjs";
 import {
   gate,
   page,
@@ -75,6 +77,7 @@ import { limitInput } from "../_lib/limit.mjs";
 import { commandsGet, commandsPost } from "../_lib/commands-page.mjs";
 import { planPage, planPost } from "../_lib/plan-page.mjs";
 import { loadPlan, followersNow } from "../_lib/plan.mjs";
+import { phrasesResponse } from "../_lib/client-phrases.mjs";
 
 const STATIC =
   /^\/(content\/video|team\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|more\.js|board\.js|staff\.js|access\.js|autopost\.js|plan\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
@@ -196,11 +199,52 @@ const FORMS = [
 
 /** Обёртка: после ответа сбросить в счётчик то, что команды набрали за запрос (поверхности — admin-usage.mjs), не задерживая ответ. */
 export async function onRequest(args) {
-  const res = wrote(args.request, await handle(args));
+  // the language of the request (shared/phrases/admin.mjs): every page and phrase of this request is rendered in it
+  const locale = adminLocaleOf(args.request, args.env);
+  const env = locale === PSEUDO ? pseudoEnv(args.env) : args.env;
+  const res = langCookie(
+    args.request,
+    locale,
+    wrote(args.request, await inLocale(locale, () => handle({ ...args, env }))),
+  );
   const flush = flushCommands(args.env, args.request);
   if (args.waitUntil) args.waitUntil(flush);
   else await flush;
   return res;
+}
+/** A pseudo-locale page (shared/pseudo.mjs) shows what came from data as content: the KV and the JSON of the build answer
+ *  with each run of Cyrillic marked (the workers' answers are marked in call()). Only where ADMIN_PSEUDO=1 lets it in. */
+function pseudoEnv(env) {
+  const out = { ...env };
+  const kv = env.ADMIN_KV;
+  if (kv)
+    out.ADMIN_KV = {
+      ...kv,
+      get: async (key, type) => markContent(await kv.get(key, type)),
+      list: (o) => kv.list(o),
+      put: (...a) => kv.put(...a),
+      delete: (k) => kv.delete(k),
+    };
+  const assets = env.ASSETS;
+  if (assets)
+    out.ASSETS = {
+      fetch: async (input, init) => {
+        const res = await assets.fetch(input, init);
+        if (!/json/.test(res.headers.get("content-type") || "")) return res;
+        const data = await res.json().catch(() => undefined);
+        return data === undefined
+          ? res
+          : new Response(JSON.stringify(markContent(data)), { status: res.status, headers: res.headers });
+      },
+    };
+  return out;
+}
+/** ?lang= chose a language: the cookie keeps it for the next pages (and the scripts' own requests). */
+function langCookie(request, locale, res) {
+  if (new URL(request.url).searchParams.get("lang") !== locale) return res;
+  const h = new Headers(res.headers);
+  h.append("Set-Cookie", `${LANG_COOKIE}=${locale}; Path=/admin; Max-Age=31536000; SameSite=Lax; Secure; HttpOnly`);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 /** После своей записи (любой POST и PUT, кроме счётчика нажатий) — cookie со временем записи: копии команд, снятые раньше, страницы
  *  свежими не считают (cache.mjs). Отказы (401, 403, 429) и ответы машинам по ключу cookie не получают. */
@@ -230,6 +274,14 @@ async function handle({ request, env, waitUntil }) {
   // Общие файлы оболочки (/admin/assets/admin.css, admin.js, шрифты): без пароля — их подключают экран входа и публичная /developers/;
   // секретов в них нет. Адрес с версией (?v=) кэшируется надолго, без версии — на пять минут.
   if (sub.startsWith("/assets/")) return shellAsset(request, env, url, sub);
+  // Phrases of the client scripts (/admin/phrases.<language>.js, client-phrases.mjs): before the password too, as the shell
+  // files are, since the sign-in screen loads them; words of the interface only, no data
+  const phrasesFile = sub.match(/^\/phrases\.([a-z]{2,3})\.js$/);
+  if (phrasesFile && (request.method === "GET" || request.method === "HEAD"))
+    return (
+      phrasesResponse(phrasesFile[1], { pseudo: env.ADMIN_PSEUDO === "1", versioned: url.searchParams.has("v") }) ??
+      text("not found", 404)
+    );
   // Вход через Google и выход (№332): до пароля — сюда приходят ещё без входа
   const login = await handleGoogleLogin(request, env, sub);
   if (login) return login;

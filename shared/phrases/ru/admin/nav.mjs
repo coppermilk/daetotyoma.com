@@ -1,0 +1,28 @@
+// Names of the admin's sections and pages (functions/_lib/nav.mjs): the key is the id of a section or a page, the id of a
+// page inside a page (SUBPAGES) included. A section of one page and that page share a name, and a key («today»).
+export default {
+  content: "Контент",
+  "content.plan": "Контент-план",
+  "content.video": "Видео",
+  "content.queue": "Очередь",
+  today: "Сегодня",
+  team: "Команда",
+  "team.board": "Доска",
+  "team.staff": "Штат",
+  "team.spend": "Расход",
+  "team.docs": "Документы",
+  "team.commands": "Команды",
+  analytics: "Аналитика",
+  "analytics.growth": "Рост",
+  "analytics.site": "Сайт",
+  "analytics.links": "Ссылки",
+  settings: "Настройки",
+  "settings.connections": "Подключения",
+  "settings.status": "Состояние",
+  "settings.site-pages": "Страницы сайта",
+  "team.commands.access": "Матрица прав",
+  "team.docs.start": "Что получает агент",
+  "team.docs.competitors": "Конкуренты",
+  "content.video.posts": "Посты канала",
+  "settings.connections.sources": "Цепочки данных",
+};

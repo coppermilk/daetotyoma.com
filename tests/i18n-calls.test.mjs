@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { placeholders } from "../shared/i18n.mjs";
+import { keysOfObject } from "./setup/source.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -70,46 +71,6 @@ function bindings(src) {
   return map;
 }
 
-/** Index just past a string or template literal that starts at `i` (templates may nest through `${…}`). */
-function skipString(src, i) {
-  const quote = src[i];
-  for (i++; i < src.length; i++) {
-    if (src[i] === "\\") i++;
-    else if (src[i] === quote) return i + 1;
-    else if (quote === "`" && src[i] === "$" && src[i + 1] === "{") i = closing(src, i + 1);
-  }
-  return i;
-}
-/** Index of the bracket that closes the one at `open`. */
-function closing(src, open) {
-  let depth = 0;
-  for (let i = open; i < src.length; i++) {
-    const c = src[i];
-    if (c === '"' || c === "'" || c === "`") i = skipString(src, i) - 1;
-    else if ("{([".includes(c)) depth++;
-    else if ("})]".includes(c) && --depth === 0) return i;
-  }
-  return src.length;
-}
-/** Top-level keys of the object literal whose `{` is at `open`. */
-function keysOfObject(src, open) {
-  const end = closing(src, open);
-  const keys = [];
-  let start = open + 1;
-  const take = (to) => {
-    const entry = src.slice(start, to).trim();
-    if (entry) keys.push(entry.match(/^['"]?(\w+)/)?.[1] ?? entry);
-    start = to + 1;
-  };
-  for (let i = open + 1; i < end; i++) {
-    const c = src[i];
-    if (c === '"' || c === "'" || c === "`") i = skipString(src, i) - 1;
-    else if ("{([".includes(c)) i = closing(src, i);
-    else if (c === ",") take(i);
-  }
-  take(end);
-  return keys.sort();
-}
 const resolve = (map, expr) => {
   const direct = expr.match(new RegExp(`^${FROM_CATALOG}$`));
   if (direct) return [direct[1], ...keysAfterDot(direct[2])];
