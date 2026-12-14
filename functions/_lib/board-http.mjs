@@ -34,6 +34,7 @@ import { viewHref, href, roleHref } from "./nav.mjs";
 import { roleBody, saveRoleTab } from "./role.mjs";
 import { staleNote, alertBox } from "./components.mjs";
 import { triggersBlock } from "./triggers.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 const BASE = {
   "X-Robots-Tag": "noindex, nofollow",
@@ -122,8 +123,8 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const r = await run("board", ctx, { no: Number(byNo[1]) });
     if (!(r.ok && r.data?.note))
       return fmt === "html"
-        ? redirect(withMsg(HOME_BOARD, "Нет задачи с таким номером"))
-        : respond(JSON.stringify({ ok: false, error: "Нет задачи с таким номером" }, null, 1), "json", { status: 404 });
+        ? redirect(withMsg(HOME_BOARD, t("board.noTaskNo")))
+        : respond(JSON.stringify({ ok: false, error: t("board.noTaskNo") }, null, 1), "json", { status: 404 });
     if (byNo[2]) s = `/${r.data.note.id}${byNo[2]}`;
     else numbered = r.data;
   }
@@ -155,7 +156,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     return r;
   };
   const team = async () => {
-    const r = await soft("team", {}, 30, "штат");
+    const r = await soft("team", {}, 30, t("board.copyStaff"));
     return r.ok ? r.data : null;
   };
   const copyNote = () => staleNote(stale, `${url.pathname}${url.pathname.endsWith("/") ? "" : "/"}?fresh=1`);
@@ -176,9 +177,9 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         ),
         "json",
       );
-    const t = await team();
-    const roles = t?.roles || [],
-      today = t?.timeline?.today || dayIn(Date.now());
+    const staff = await team();
+    const roles = staff?.roles || [],
+      today = staff?.timeline?.today || dayIn(Date.now());
     return respond(
       boardHtml({ thread, msg: url.searchParams.get("msg") || "", canArchive: true, roles, today }),
       "html",
@@ -189,14 +190,14 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     if (which === "access") {
       // «Команды» → «Матрица прав»: роли и отделы — из базы (команда team), права — та же проверка, что у сервера MCP (access.mjs)
       // правки Тёмы и их журнал — из хранилища админки, свежим чтением: страница показывает то, что сейчас решит сервер
-      const [t, rules, lg] = await Promise.all([team(), loadAccess(env, { fresh: true }), readAccessLog(env)]);
+      const [staff, rules, lg] = await Promise.all([team(), loadAccess(env, { fresh: true }), readAccessLog(env)]);
       const open = String(url.searchParams.get("open") || "")
         .split(",")
         .filter((x) => x === "same" || x === "owner");
-      const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: t?.roles, departments: t?.departments, rules }), open, only: url.searchParams.get("col") || "", log: lg.log, logOk: lg.ok, base: b.base, error: t ? "" : "Штат не получен: роли не показаны" })}`;
+      const body = `${headBar(b.base, "access")}${accessBody({ m: accessModel({ roles: staff?.roles, departments: staff?.departments, rules }), open, only: url.searchParams.get("col") || "", log: lg.log, logOk: lg.ok, base: b.base, error: staff ? "" : t("board.accessNoStaff") })}`;
       return respond(
         shell({
-          title: "Матрица прав",
+          title: t("kanban.viewAccess"),
           body,
           current: "team.commands.access",
           msg: url.searchParams.get("msg") || "",
@@ -207,10 +208,10 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     }
     if (which === "tools") {
       // «Доска» → «Заявки»: заявки ролей «нужен инструмент» (команда tool_requests, functions/_lib/tools.mjs), имена ролей — из team
-      const [r, t] = await Promise.all([run("tool_requests", ctx), team()]);
-      const body = `${headBar(b.base, "tools")}<div class="kb-bar">${viewSwitch({ active: "tools" })}</div>${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: t?.roles || [], error: r.ok ? "" : `Заявки не получены: ${r.error}` })}`;
+      const [r, staff] = await Promise.all([run("tool_requests", ctx), team()]);
+      const body = `${headBar(b.base, "tools")}<div class="kb-bar">${viewSwitch({ active: "tools" })}</div>${toolsBody({ m: r.ok ? r.data : null, base: b.base, roles: staff?.roles || [], error: r.ok ? "" : t("board.toolsFailed", { error: r.error }) })}`;
       return respond(
-        shell({ title: "Инструменты", body, current: "team.board", msg: url.searchParams.get("msg") || "" }),
+        shell({ title: t("board.toolsTitle"), body, current: "team.board", msg: url.searchParams.get("msg") || "" }),
         "html",
       );
     }
@@ -220,23 +221,23 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         tab = url.searchParams.get("tab") || "now",
         all = tab === "all";
       const need = (tabs) => all || tabs.includes(tab);
-      const [t, wk, cu, rn, br, oa, bd, sk, tk, rg] = await Promise.all([
+      const [staff, wk, cu, rn, br, oa, bd, sk, tk, rg] = await Promise.all([
         team(),
-        need(["launch"]) ? soft("wake", { id: rid }, 30, "запуск") : null,
-        need(["now", "instructions"]) ? soft("catchup", { role: rid }, 30, "сводка роли") : null,
-        soft("runs", { role: rid }, 30, "запуски"),
-        need(["instructions"]) ? soft("role_brief", { id: rid }, 60, "бриф") : null,
-        need(["launch"]) || rid === "admin" ? soft("oauth_grants", { principal: rid }, 60, "подключения роли") : null,
-        soft("board", { kind: "task", assignee: rid, limit: 200, all: true }, 30, "задачи роли"),
+        need(["launch"]) ? soft("wake", { id: rid }, 30, t("board.copyWake")) : null,
+        need(["now", "instructions"]) ? soft("catchup", { role: rid }, 30, t("board.copyCatchup")) : null,
+        soft("runs", { role: rid }, 30, t("board.copyRuns")),
+        need(["instructions"]) ? soft("role_brief", { id: rid }, 60, t("board.copyBrief")) : null,
+        need(["launch"]) || rid === "admin" ? soft("oauth_grants", { principal: rid }, 60, t("board.copyOauth")) : null,
+        soft("board", { kind: "task", assignee: rid, limit: 200, all: true }, 30, t("board.copyTasks")),
         need(["instructions"]) ? ctx.assets("/admin/skills.json") : null,
-        need(["now"]) ? soft("tokens", { days: 7 }, 60, "расход") : null,
+        need(["now"]) ? soft("tokens", { days: 7 }, 60, t("board.copyTokens")) : null,
         need(["rights", "org"]) ? loadGrants(env, rid) : null,
       ]);
-      const r = (t?.roles || []).find((x) => x.id === rid);
-      const body = t
+      const r = (staff?.roles || []).find((x) => x.id === rid);
+      const body = staff
         ? roleBody({
-            t,
-            roles: t.roles || [],
+            t: staff,
+            roles: staff.roles || [],
             base: b.base,
             id: rid,
             tab,
@@ -255,36 +256,36 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
           })
         : alertBox(
             "bad",
-            "Команда не получена",
-            "Сервис доски не ответил, и сохранённой копии штата нет. Обычно это проходит за десять секунд: сервис ограничивает частые запросы с одного адреса.",
-            `<a class="btn ghost" href="${roleHref(rid, { tab, fresh: 1 })}">Повторить</a>`,
+            t("board.teamFailed"),
+            t("board.teamFailedText"),
+            `<a class="btn ghost" href="${roleHref(rid, { tab, fresh: 1 })}">${t("board.retry")}</a>`,
           );
       // не получили штат — это отказ сервиса, а не пустая страница: код 503, чтобы его видели и браузер, и проверки
       return respond(
         shell({
-          title: r ? r.name : t ? "Нет такой роли" : "Команда не получена",
+          title: r ? r.name : staff ? t("board.noRole") : t("board.teamFailed"),
           body: `${copyNote()}${body}`,
           current: "team.staff",
           msg: url.searchParams.get("msg") || "",
         }),
         "html",
-        { status: !t ? 503 : !r ? 404 : 200 },
+        { status: !staff ? 503 : !r ? 404 : 200 },
       );
     }
-    const t = await team();
-    const roles = t?.roles || [],
+    const staff = await team();
+    const roles = staff?.roles || [],
       msg = url.searchParams.get("msg") || "";
     let body,
-      title = "Доска",
+      title = t("kanban.viewBoard"),
       head = PAGE_HEAD,
       failed = false;
     if (which === "staff") {
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
       // только граф и форма найма или отдела под ним (ссылки ?add=<id>, ?deptcard=, ?deptnew=1; со скриптом — окном); карточка роли — своя страница
-      body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
-      const trig = await soft("triggers", {}, 60, "триггеры");
+      body = `${headBar(b.base, "staff")}${orgSection({ t: staff, base: b.base, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, staff?.departments) })}`;
+      const trig = await soft("triggers", {}, 60, t("board.copyTriggers"));
       body += triggersBlock(trig.ok ? { data: trig.data } : { error: trig.error });
-      title = "Штат";
+      title = t("kanban.viewStaff");
       head = STAFF_HEAD;
     } else {
       // доска: заодно число задач в архиве для вкладки и строки состояния (отдельная выборка; не получилась — числа просто нет)
@@ -305,16 +306,18 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
             ? { kind: "task", archived: "1", limit: 200, all: true }
             : { kind: "task", limit: 500, all: true, ...(q ? { q } : {}) },
           20,
-          "доска",
+          t("board.copyBoard"),
         ),
-        which === "archive" ? null : soft("board", { kind: "task", archived: "1", limit: 200, all: true }, 60, "архив"),
+        which === "archive"
+          ? null
+          : soft("board", { kind: "task", archived: "1", limit: 200, all: true }, 60, t("board.copyArchive")),
         q ? run("board", ctx, { q, limit: 60, all: true, archived: "all" }) : null,
-        soft("tool_requests", {}, 120, "заявки"), // вкладка «Заявки» скрыта, пока заявок нет (шаг 7)
+        soft("tool_requests", {}, 120, t("board.copyTools")), // вкладка «Заявки» скрыта, пока заявок нет (шаг 7)
       ]);
       const tools = tl?.ok ? (tl.data.total ?? null) : null;
       const also = found?.ok ? (found.data.notes || []).filter((n) => n.kind !== "task" || n.archived) : [];
       // Ошибку воркера показываем на самой странице: редирект на себя зациклился бы
-      const error = r.ok ? "" : `Доска не получена: ${r.error}`;
+      const error = r.ok ? "" : t("board.boardFailed", { error: r.error });
       failed = !r.ok;
       const tasks = r.ok ? r.data.notes || [] : [];
       if (which === "archive") {
@@ -327,7 +330,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
           refs: r.ok ? r.data.refs : null,
           shown: Number(url.searchParams.get("n")) || undefined,
         });
-        title = "Архив";
+        title = t("kanban.tabArchive");
       } else
         body = kanbanBody({
           k: kanban(tasks, {
@@ -338,7 +341,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
             col: url.searchParams.get("col") || "",
             type: url.searchParams.get("type") || "",
             doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN,
-            departments: t?.departments,
+            departments: staff?.departments,
             archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null,
             q,
             also,
@@ -361,7 +364,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         head,
       }),
       "html",
-      { status: failed || (which === "staff" && !t) ? 503 : 200 },
+      { status: failed || (which === "staff" && !staff) ? 503 : 200 },
     );
   };
   const outcome = (r, what, undoOf = null) => {
@@ -410,7 +413,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
   };
   if (method === "POST" || method === "PUT") {
     const foreign = foreignForm(request, url);
-    if (foreign) return text(`Форма не принята: ${foreign}`, 403);
+    if (foreign) return text(t("board.formRejected", { reason: foreign }), 403);
   }
 
   // Команда: найм, карточка и состояние ролей (только Тёма под паролем). Ошибка и успех возвращают в «Штат», а не на доску
@@ -444,7 +447,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     if (!r.data.token) return staffBack(r.summary);
     return respond(
       shell({
-        title: `Роль ${r.data.role.name}: ключ`,
+        title: t("board.roleKey", { name: r.data.role.name }),
         body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }),
         current: "team.staff",
       }),
@@ -473,8 +476,8 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     forgetRoles();
     const note = r.ok
       ? r.data.role.routine
-        ? `${r.data.role.name}: адрес рутины сохранён`
-        : `${r.data.role.name}: адрес рутины — стартовый`
+        ? t("board.routineSaved", { name: r.data.role.name })
+        : t("board.routineDefault", { name: r.data.role.name })
       : r.error;
     if (fmt === "html") return redirect(roleHref(wr[1], { tab: "launch", msg: note }));
     return respond(
@@ -507,15 +510,12 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
   // (форма с чужого сайта отклонена выше): команды реестра для правки прав нет нарочно — роль не должна выдать права себе
   if ((s === "/access/save" || s === "/access/undo") && method === "POST") {
     const form = await request.formData().catch(() => new FormData());
-    const t = await team();
-    if (!t)
-      return redirect(
-        `${href("team.commands.access")}?msg=${encodeURIComponent("Штат не получен: права не изменены, повторите")}`,
-      );
+    const staff = await team();
+    if (!staff) return redirect(`${href("team.commands.access")}?msg=${encodeURIComponent(t("board.accessNotSaved"))}`);
     const r =
       s === "/access/save"
-        ? await saveAccess({ env, form, roles: t.roles || [], departments: t.departments || [] })
-        : await undoAccess({ env, id: form.get("id"), roles: t.roles || [] });
+        ? await saveAccess({ env, form, roles: staff.roles || [], departments: staff.departments || [] })
+        : await undoAccess({ env, id: form.get("id"), roles: staff.roles || [] });
     const q = new URLSearchParams();
     if (form.get("col")) q.set("col", String(form.get("col")));
     const shown = String(form.get("shown") || "")
@@ -635,7 +635,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       if (fmt !== "html") return respond(JSON.stringify(withToken(r.data, r.summary), null, 1), "json");
       return respond(
         shell({
-          title: `Роль ${r.data.role.name}: новый ключ`,
+          title: t("board.roleNewKey", { name: r.data.role.name }),
           body: tokenHtml({ role: r.data.role, token: r.data.token, base: b.base, origin }),
           current: "team.staff",
         }),
@@ -664,7 +664,9 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       }
       moved++;
     }
-    const summary = `В архив: ${moved} из ${ids.length}${stop ? ` — остановилось: ${stop}` : ""}`;
+    const summary = stop
+      ? t("board.archivedDoneStopped", { moved, total: ids.length, error: stop })
+      : t("board.archivedDone", { moved, total: ids.length });
     if (fmt === "html") return redirect(withMsg(backPath || HOME_BOARD, summary));
     return respond(
       JSON.stringify(
@@ -742,7 +744,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
   const parsed = await noteFromRequest(request, url);
   if (parsed.error) return fail(parsed.error, parsed.status);
   if (parsed.note || method === "POST" || method === "PUT") {
-    if (!parsed.note) return fail('Нет текста заметки: поле text в форме или JSON {"text": …}', 400);
+    if (!parsed.note) return fail(t("board.noText", { example: '{"text": …}' }), 400);
     if (id && action === "reply") parsed.note.parent = id;
     const v = validate(parsed.note, "admin");
     if (!v.ok) return fail(v.error, v.status);
@@ -771,7 +773,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       });
     if (r.ok && r.data?.note) return render(r.data, r.data);
     // нет такой заметки: в браузере — на доску с сообщением (редирект на тот же тред зациклился бы), машине — 404
-    return fmt === "html" ? redirect(withMsg(HOME_BOARD, "Нет такой заметки")) : fail("Нет такой заметки", 404);
+    return fmt === "html" ? redirect(withMsg(HOME_BOARD, t("board.noNote"))) : fail(t("board.noNote"), 404);
   }
   // вид задаёт адрес страницы (/admin/team/staff/ → staff); у доски ?view=archive|tools — её виды
   if (fmt === "html" && url.searchParams.get("view") === "rules") return redirect(RULES_PATH); // правила — страница сборки
