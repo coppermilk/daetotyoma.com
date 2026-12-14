@@ -9,7 +9,7 @@
 // pseudo-locale (shared/pseudo.mjs) only where the environment allows it (ADMIN_PSEUDO=1: the preview, the tests).
 // The language lives in this module for the time of a request: while every request speaks Russian, two requests in one
 // isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
-import { DEFAULT_LOCALE, fill, pluralForm } from "../i18n.mjs";
+import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import nav from "./ru/admin/nav.mjs";
 import shell from "./ru/admin/shell.mjs";
@@ -95,8 +95,9 @@ export function adminLocaleOf(request, env = {}) {
 }
 
 /**
- * The phrase of a key in the language now; params fill its {placeholders}, `n` chooses the form of a plural. A key the
- * catalog does not know comes back as it is (tests/admin-i18n.test.mjs keeps that from happening).
+ * The phrase of a key in the language now; params fill its {placeholders}, `n` chooses the form of a plural and, a number,
+ * is written with the separators of the language ({n} in «{n} ролика» reads «1 234»). A key the catalog does not know comes
+ * back as it is (tests/admin-i18n.test.mjs keeps that from happening).
  * @param {string} key "area.name"
  * @param {Record<string, unknown>} [params]
  */
@@ -107,10 +108,15 @@ export function t(key, params = {}) {
   const catalog = (ADMIN[current] ?? ADMIN[DEFAULT_LOCALE])[area];
   const phrase = catalog && Object.hasOwn(catalog, name) ? catalog[name] : undefined;
   if (phrase === undefined) return key;
-  const values = /** @type {Record<string, string | number>} */ (params);
-  const form = typeof phrase === "string" ? phrase : pluralForm(values.n, phrase, adminIntl());
+  let values = /** @type {Record<string, string | number>} */ (params);
+  let form = phrase;
+  if (typeof phrase !== "string") {
+    form = pluralForm(values.n, phrase, adminIntl());
+    // a count in a phrase with forms is written as fmtN writes it: «1 234 ролика»
+    if (typeof values.n === "number") values = { ...values, n: fmtNumber(values.n, adminIntl()) };
+  }
   // the pseudo-locale changes the phrase, not what fills it: a title or a name in a placeholder stays as it came
-  return fill(current === PSEUDO ? pseudo(form) : form, values);
+  return fill(current === PSEUDO ? pseudo(/** @type {string} */ (form)) : /** @type {string} */ (form), values);
 }
 /** Whether the catalog has a key: for the names a page looks up by an id it got from data (a section, a status). */
 export const hasPhrase = (key) => {

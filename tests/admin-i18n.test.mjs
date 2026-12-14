@@ -158,6 +158,23 @@ test("псевдоязык меняет фразу, а не то, что её з
   assert.doesNotMatch(said.replace("Тёма", ""), /[А-Яа-яЁё]/);
 });
 
+test("фраза с формами числа: форма по n, а {n} — с разрядами, как пишет fmtN", () => {
+  ADMIN.ru.zz = { videos: { one: "{n} ролик", few: "{n} ролика", many: "{n} роликов", other: "{n} ролика" } };
+  try {
+    assert.equal(t("zz.videos", { n: 1 }), "1 ролик");
+    assert.equal(t("zz.videos", { n: 3 }), "3 ролика");
+    assert.equal(t("zz.videos", { n: 1234 }), `${fmtN(1234)} ролика`);
+    assert.equal(t("zz.videos", { n: 25 }), "25 роликов");
+    assert.equal(
+      inLocale(PSEUDO, () => t("zz.videos", { n: 1234 })),
+      "[1,234 rólíká]",
+      "на псевдоязыке форма и разряды — по-английски",
+    );
+  } finally {
+    delete ADMIN.ru.zz;
+  }
+});
+
 test("псевдоязык: числа, даты и падежи — по-английски, страница помечена en-x-qps", () => {
   inLocale(PSEUDO, () => {
     assert.equal(htmlLang(), PSEUDO_TAG);
