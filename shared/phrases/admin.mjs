@@ -12,14 +12,22 @@
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import nav from "./ru/admin/nav.mjs";
+import plan from "./ru/admin/plan.mjs";
+import publish from "./ru/admin/publish.mjs";
 import shell from "./ru/admin/shell.mjs";
+import today from "./ru/admin/today.mjs";
+import video from "./ru/admin/video.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
 export const ADMIN = {
   ru: {
     nav,
+    plan,
+    publish,
     shell,
+    today,
+    video,
   },
 };
 /** Languages the admin offers (a catalog for each), in the order of the switch. */
