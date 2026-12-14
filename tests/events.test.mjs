@@ -331,7 +331,7 @@ test("вход POST /api/signals и /api/signals/tick: только POST, бит
       parts,
       json,
     );
-  assert.equal((await call("GET", ["api", "signals"])).status, 405);
+  assert.equal((await call("PUT", ["api", "signals"])).status, 405);
   assert.equal((await call("POST", ["api", "signals"], { nope: 1 })).status, 400);
   assert.equal((await call("POST", ["api", "signals"], { event: "zzz" })).status, 400);
   assert.equal((await call("POST", ["api", "signals", "zzz"], {})).status, 404);
@@ -366,4 +366,22 @@ test("docs/EVENTS.md: таблица правил совпадает с конф
   assert.ok(m, "в docs/EVENTS.md нет блока rules");
   assert.equal(m[1], eventsTable(), "таблица устарела: npm run events:doc");
   assert.match(fs.readFileSync(new URL("../docs/BOARD.md", import.meta.url), "utf8"), /EVENTS\.md/);
+});
+
+test("GET /api/signals: последние строки журнала новыми сверху, без нагрузки и не больше 50", { skip }, async () => {
+  const s = await stack();
+  for (let i = 0; i < 52; i++)
+    await s.env.DB.prepare(
+      "INSERT INTO event_log (rule, event, key, at, state, payload) VALUES ('video-fresh', 'video_fresh', ?1, ?2, 'woken', '{\"title\":\"секрет\"}')",
+    )
+      .bind(`tiktok:${i}`, T0 + i)
+      .run();
+  const res = await handleSignals(new Request("https://x/api/signals"), s.env, ["api", "signals"], (b, st = 200) =>
+    Response.json(b, { status: st }),
+  );
+  const body = await res.json();
+  assert.equal(body.log.length, 50);
+  assert.equal(body.log[0].key, "tiktok:51");
+  assert.equal(body.rules, 3);
+  assert.ok(!JSON.stringify(body).includes("секрет"));
 });

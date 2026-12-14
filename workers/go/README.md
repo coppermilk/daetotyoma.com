@@ -164,7 +164,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 | `POST /api/brief` | бриф с формы на `/contact/` и от агентов, без пароля | `201 { ok, id }` |
 | `/api/board…`, `/api/team…`, `/api/wake…` | доска, роли, будильник | см. ниже |
 | `/api/oauth…` | вход через OAuth в MCP сайта: клиенты, коды, токены, подключения (зовёт только сайт) | см. «OAuth для MCP» |
-| `/api/signals…` | события → роли (`docs/EVENTS.md`): `POST /api/signals {event, payload}`, `POST /api/signals/tick` | под паролем |
+| `/api/signals…` | события → роли (`docs/EVENTS.md`): `GET /api/signals` — число правил и последние 50 строк журнала `event_log` (rule, key, state, at, followup_at, done_at, detail; без нагрузки; админка «Штат» → «Триггеры», команда `triggers`), `POST /api/signals {event, payload}`, `POST /api/signals/tick` | под паролем |
 | `/api/versions…`, `/api/inbox…`, `/api/tg-posts` | версии проектов, входящие, согласование автопоста | см. ниже |
 | `GET /version.json` | коммит и время сборки воркера, id версии Cloudflare (без пароля, CORS `*`) | JSON |
 

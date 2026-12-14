@@ -243,8 +243,22 @@ export async function tick(env, o = {}) {
   return out;
 }
 
-/** Вход воркера: POST /api/signals, POST /api/signals/tick; авторизация — общая (gate в index.mjs: пароль, как у social → go). */
+/** Последние строки журнала для админки «Триггеры», новые сверху: правило, ключ, состояние, время, что сделал движок (detail). Нагрузка не отдаётся. */
+export const LOG_LIMIT = 50;
+export async function recentLog(env, limit = LOG_LIMIT) {
+  const rows = (
+    await env.DB.prepare(
+      "SELECT rule, key, state, at, followup_at, done_at, detail FROM event_log ORDER BY id DESC LIMIT ?1 /* scan: reads the primary key from the end, at most LIMIT rows */",
+    )
+      .bind(limit)
+      .all()
+  ).results;
+  return { rules: RULES.length, log: rows };
+}
+
+/** Вход воркера: GET /api/signals (журнал), POST /api/signals, POST /api/signals/tick; авторизация — общая (gate в index.mjs: пароль, как у social → go). */
 export async function handleSignals(request, env, parts, json) {
+  if (request.method === "GET" && parts.length === 2) return json(await recentLog(env));
   if (request.method !== "POST") return json({ error: "method" }, 405);
   if (parts.length === 3 && parts[2] === "tick") return json(await tick(env));
   if (parts.length !== 2) return json({ error: "not found" }, 404);
