@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { command } from "../functions/_lib/commands.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const SAMPLE = {
   generated_at: "2026-11-25T13:00:00.000Z",
@@ -18,7 +20,7 @@ const SAMPLE = {
       preview: {
         video: { id: "abc" },
         action: "dry-run",
-        reason: "выключено: enabled.youtube = false в data/comment-bank.json",
+        reason: refuse("socialcomment.disabled", { network: "youtube" }),
         question: 1,
         text: "а вы как думаете: …",
       },
@@ -33,9 +35,10 @@ test("autocomment: есть в реестре, право read, зовёт /auto
   assert.equal(c.scope, "read");
   const calls = [];
   const ctx = {
+    // as call() gives it: the reason of the worker comes as a code, the edge puts the phrase in
     callSocial: async (path, init) => {
       calls.push({ path, init });
-      return { ok: true, status: 200, data: SAMPLE };
+      return { ok: true, status: 200, data: spoken(SAMPLE) };
     },
   };
   const r = await c.run(ctx, {});
@@ -46,7 +49,7 @@ test("autocomment: есть в реестре, право read, зовёт /auto
   );
   assert.equal(calls[0].init, undefined, "только GET");
   assert.equal(r.ok, true);
-  assert.deepEqual(r.data, SAMPLE);
+  assert.deepEqual(r.data, spoken(SAMPLE));
   assert.equal(
     c.summary(r.data),
     "YouTube: dry-run — выключено: enabled.youtube = false в data/comment-bank.json; Instagram: не подключена",

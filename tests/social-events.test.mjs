@@ -81,7 +81,12 @@ test("ошибка go (500 и обрыв сети) → ролик остаётс
     const r = await flushFresh(env, k, { fetchImpl: go.fetchImpl, now: NOW + 60_000 });
     assert.equal(go.calls.length, 1);
     assert.equal(r.sent, 0);
-    assert.match(r.errors[0], /tiktok 111: (go ответил 500|go не ответил: сеть недоступна)/);
+    assert.deepEqual(
+      r.errors[0],
+      bad === 500
+        ? { event: "tiktok 111", error: "socialevents.go_answered", params: { status: 500 } }
+        : { event: "tiktok 111", error: "socialevents.go_unreachable", params: { message: "сеть недоступна" } },
+    );
     assert.equal((await k.get(PENDING_KEY)).length, 1, "остаётся в очереди");
   }
   const ok = goMock([200]);
@@ -170,9 +175,10 @@ test("контроль: POST /api/signals/tick с тем же входом; бе
   const none = goMock();
   const r = await callGo({}, "/api/signals/tick", {}, { fetchImpl: none.fetchImpl });
   assert.equal(r.ok, false);
+  assert.equal(r.error, "socialevents.no_service_password");
   assert.equal(none.calls.length, 0);
   const bad = await tickEvents(env, { fetchImpl: goMock([404]).fetchImpl });
-  assert.deepEqual([bad.ok, bad.error], [false, "go ответил 404"]);
+  assert.deepEqual([bad.ok, bad.error, bad.params], [false, "socialevents.go_answered", { status: 404 }]);
 });
 
 test("вход: пароль службы → Basic, нового секрета нет; в тексте ошибок секретов нет", async () => {

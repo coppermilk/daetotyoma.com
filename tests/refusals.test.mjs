@@ -243,6 +243,15 @@ test("каталог — только фразы: строка или формы
 /** @type {Record<string, string>} */
 const WORKER_EDGES = {
   "workers/go/src/brief.mjs": "the answer of the public brief form: a visitor and a brand's agent read it as it comes",
+  "workers/go/src/connections.mjs":
+    "the task for Тёма when a connection breaks: the reason of the failed sync of the worker social is in its text",
+  "workers/social/src/autocomment.mjs": "the line of the journal about a decision of the autocomment, with its reason",
+  "workers/social/src/autopost.mjs":
+    "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal",
+  "workers/social/src/index.mjs":
+    "the pages of a login, the message of «Обновить» and the lines of the journal it composes from several reasons",
+  "workers/social/src/publish.mjs":
+    "the summary of a failed record of the queue («network: reason; …») and the lines of a run for the journal",
 };
 
 test("воркеры не знают фраз: каталог импортирует только тот, кто сам пишет человеку, и он назван в списке", () => {
@@ -288,13 +297,11 @@ const RUSSIAN_LEFT = {
   "workers/go/src/traffic.mjs": 5,
   "workers/go/src/versions.mjs": 4,
   "workers/go/src/wake.mjs": 35,
-  "workers/social/src/autocomment.mjs": 15,
-  "workers/social/src/autopost.mjs": 46,
-  "workers/social/src/events.mjs": 3,
-  "workers/social/src/index.mjs": 66,
+  "workers/social/src/autocomment.mjs": 5,
+  "workers/social/src/autopost.mjs": 4,
+  "workers/social/src/index.mjs": 41,
   "workers/social/src/lib.mjs": 9,
-  "workers/social/src/publish.mjs": 52,
-  "workers/social/src/threads.mjs": 9,
+  "workers/social/src/publish.mjs": 2,
 };
 const russianLines = (file) =>
   read(file)

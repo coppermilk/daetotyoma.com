@@ -76,18 +76,18 @@ test("обмен кода: отказ сети — ошибка её слова�
       () => Response.json({ error_type: "OAuthException", error_message: "Invalid code" }, { status: 400 }),
     ],
   ]);
-  await assert.rejects(
-    threadsExchange(ENV, REDIRECT, "BAD", { fetchImpl: refused.fetchImpl, now: NOW }),
-    /Threads, обмен кода: Invalid code/,
-  );
+  await assert.rejects(threadsExchange(ENV, REDIRECT, "BAD", { fetchImpl: refused.fetchImpl, now: NOW }), {
+    code: "threads.code_exchange_failed",
+    params: { message: "Invalid code" },
+  });
   const noLong = net([
     ["/oauth/access_token", () => Response.json({ access_token: "SHORT" })],
     ["/access_token?", () => Response.json({ error: { message: "secret mismatch" } }, { status: 400 })],
   ]);
-  await assert.rejects(
-    threadsExchange(ENV, REDIRECT, "CODE", { fetchImpl: noLong.fetchImpl, now: NOW }),
-    /долгий токен: secret mismatch/,
-  );
+  await assert.rejects(threadsExchange(ENV, REDIRECT, "CODE", { fetchImpl: noLong.fetchImpl, now: NOW }), {
+    code: "threads.long_token_failed",
+    params: { message: "secret mismatch" },
+  });
 });
 
 test("продление: свежий токен не трогаем; осталось меньше 30 дней — ещё 60 и запись; моложе суток — рано", async () => {
@@ -127,6 +127,6 @@ test("продление: сбой сети не мешает работе, по
   assert.equal(await threadsRefreshIfNeeded(live, { fetchImpl: down.fetchImpl, now: NOW }), live);
   await assert.rejects(
     threadsRefreshIfNeeded({ ...live, expires_at: NOW - 1 }, { fetchImpl: down.fetchImpl, now: NOW }),
-    /Вход Threads истёк: откройте \/login\/threads/,
+    { code: "threads.login_expired" },
   );
 });

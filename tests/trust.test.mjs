@@ -594,7 +594,10 @@ test("site: the login address of the admin starts the login over the binding and
   const refused = await open(
     {
       DASHBOARD_PASSWORD: "pw",
-      SOCIAL_API: { fetch: async () => Response.json({ error: "Нет такой сети со входом" }, { status: 400 }) },
+      // the worker refuses with a code; call() turns it into the catalog phrase
+      SOCIAL_API: {
+        fetch: async () => Response.json({ error: "social.no_login_network", params: {} }, { status: 400 }),
+      },
     },
     `${LOGIN_PATH}/nothing`,
   );
