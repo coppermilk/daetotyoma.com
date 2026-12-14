@@ -1,5 +1,5 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
 import { MCP_INSTRUCTIONS } from '../../../../../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../../../../../functions/_lib/team.mjs';
 import { wakeText } from '../../../../../shared/wake.mjs';
@@ -30,7 +30,7 @@ const docs = [
     <meta name="robots" content="noindex" />
     <title>Что получает агент при запуске — админка daetotyoma.com</title>
     <meta name="description" content="Что получает агент команды: промпт, сигнал будильника, инструкция MCP, права и регламент." />
-    <Fragment set:html={HEAD_ASSETS} />
+    <Fragment set:html={headAssets()} />
   </head>
   <body>
     <Fragment set:html={header('team.docs.start')} />

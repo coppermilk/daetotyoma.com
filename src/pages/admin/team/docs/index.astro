@@ -1,5 +1,5 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
 import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
 
 /**
@@ -20,7 +20,7 @@ const sections = docs.reduce((n, d) => n + d.toc.length, 0);
     <meta name="robots" content="noindex" />
     <title>Документы — админка daetotyoma.com</title>
     <meta name="description" content="Все документы репозитория сайта: список с поиском, у каждого документа своя страница." />
-    <Fragment set:html={HEAD_ASSETS} />
+    <Fragment set:html={headAssets()} />
     <script src="/admin/docs.js" defer></script>
   </head>
   <body>

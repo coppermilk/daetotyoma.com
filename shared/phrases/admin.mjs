@@ -11,6 +11,7 @@
 // isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
+import client from "./ru/admin/client.mjs";
 import nav from "./ru/admin/nav.mjs";
 import shell from "./ru/admin/shell.mjs";
 
@@ -18,6 +19,7 @@ import shell from "./ru/admin/shell.mjs";
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
 export const ADMIN = {
   ru: {
+    client,
     nav,
     shell,
   },

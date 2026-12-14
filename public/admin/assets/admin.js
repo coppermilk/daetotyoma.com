@@ -7,6 +7,8 @@
   const typing = (el) => !!el && (/^(input|textarea|select)$/i.test(el.tagName) || el.isContentEditable);
   const search = $("#adm-q");
   const LANG = document.documentElement.lang; // the page's language (<html lang>): dates and numbers follow it
+  // words come from /admin/phrases.<language>.js (loaded before this script); without it a key stands for its phrase
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
 
   // ---------- клавиши ----------
   let help = null;
@@ -14,13 +16,13 @@
     if (!help) {
       help = document.createElement("dialog");
       help.className = "pop";
-      help.setAttribute("aria-label", "Клавиши админки");
-      const rows = [["⌘K · Ctrl+K · /", "поиск по админке"], ["?", "этот список"], ["Esc", "закрыть меню или окно"], ...[...document.querySelectorAll("[data-keys]")].flatMap((el) => { try { return JSON.parse(el.dataset.keys); } catch { return []; } })];
+      help.setAttribute("aria-label", phrase("client.keysLabel"));
+      const rows = [["⌘K · Ctrl+K · /", phrase("client.keysSearch")], ["?", phrase("client.keysList")], ["Esc", phrase("client.keysEsc")], ...[...document.querySelectorAll("[data-keys]")].flatMap((el) => { try { return JSON.parse(el.dataset.keys); } catch { return []; } })];
       const dl = document.createElement("dl");
       dl.className = "keys";
       for (const [k, what] of rows) { const dt = document.createElement("dt"), dd = document.createElement("dd"), kbd = document.createElement("kbd"); kbd.textContent = k; dt.append(kbd); dd.textContent = what; dl.append(dt, dd); }
-      const h = document.createElement("h2"); h.className = "first"; h.textContent = "Клавиши";
-      const close = document.createElement("form"); close.method = "dialog"; const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Закрыть"; close.append(b);
+      const h = document.createElement("h2"); h.className = "first"; h.textContent = phrase("client.keysTitle");
+      const close = document.createElement("form"); close.method = "dialog"; const b = document.createElement("button"); b.className = "ghost"; b.textContent = phrase("client.close"); close.append(b);
       help.append(h, dl, close);
       document.body.append(help);
     }
@@ -73,7 +75,7 @@
   // «Открыть карточку». Enter или нажатие открывает, Esc закрывает, фокус возвращается на чип; на телефоне панель — нижний лист.
   // Чип внутри другой кнопки, ссылки или меню (смена исполнителя, фильтр) оставляет действие своему контейнеру.
   const ROLE_PAGE = (id) => `/admin/team/staff/${id}/`;
-  const STATE = { planned: "в плане", paused: "на паузе", fired: "расстались" };
+  const STATE = { planned: "client.rolePlanned", paused: "client.rolePaused", fired: "client.roleFired" };
   const whenOf = (iso) => (iso ? new Date(iso).toLocaleString(LANG, { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");
   const jsonOf = (path) => fetch(path, { credentials: "same-origin", headers: { accept: "application/json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
   let teamOnce = null, quick = null;
@@ -83,13 +85,13 @@
     const id = chip.dataset.role;
     quick?.remove();
     quick = mk("dialog", "pop rq");
-    quick.setAttribute("aria-label", `Роль ${chip.textContent.trim()}`);
+    quick.setAttribute("aria-label", phrase("client.roleLabel", { name: chip.textContent.trim() }));
     const head = mk("div", "rq-h"), av = chip.querySelector(".av")?.cloneNode(true), name = mk("b", "", chip.querySelector(".tc-n")?.textContent || id);
     if (av) { av.classList.remove("xs"); av.classList.add("md"); head.append(av); }
     head.append(name, mk("code", "rq-id", id));
     const facts = mk("dl", "rq-f"), fact = (k, v) => { const dt = mk("dt", "", k), dd = mk("dd", "", v); facts.append(dt, dd); return dd; };
-    const st = fact("статус", "…"), queue = fact("в очереди", "…"), run = fact("последний пуск", "…"), seen = fact("вход на сайт", "…");
-    const acts = mk("div", "rq-a"), open = mk("a", "btn", "Открыть карточку"), tasks = mk("a", "btn ghost", "Задачи роли"), close = mk("button", "ghost", "Закрыть");
+    const st = fact(phrase("client.roleStatus"), "…"), queue = fact(phrase("client.roleQueue"), "…"), run = fact(phrase("client.roleLastRun"), "…"), seen = fact(phrase("client.roleSeen"), "…");
+    const acts = mk("div", "rq-a"), open = mk("a", "btn", phrase("client.roleOpen")), tasks = mk("a", "btn ghost", phrase("client.roleTasks")), close = mk("button", "ghost", phrase("client.close"));
     open.href = ROLE_PAGE(id); tasks.href = `/admin/team/board/?who=${encodeURIComponent(id)}&scope=all`; close.type = "button";
     close.addEventListener("click", () => quick.close());
     acts.append(open, tasks, close);
@@ -105,12 +107,12 @@
     open.focus();
     (teamOnce ||= jsonOf("/admin/api/team").catch((e) => { teamOnce = null; throw e; })).then((j) => {
       const role = (j.data?.roles || j.roles || []).find((x) => x.id === id);
-      if (!role) { st.textContent = "роли нет в штате"; queue.textContent = run.textContent = seen.textContent = "—"; return; }
+      if (!role) { st.textContent = phrase("client.roleMissing"); queue.textContent = run.textContent = seen.textContent = "—"; return; }
       name.textContent = role.name;
-      st.textContent = `${STATE[role.state] || "работает"}${role.dept_name ? ` · ${role.dept_name}` : ""}${role.mode === "human" || role.kind === "human" ? " · человек" : role.kind === "owner" ? "" : " · агент"}${role.state === "paused" && role.pause_note ? ` — ${role.pause_note}` : ""}`;
+      st.textContent = `${phrase(STATE[role.state] || "client.roleWorking")}${role.dept_name ? ` · ${role.dept_name}` : ""}${role.mode === "human" || role.kind === "human" ? ` · ${phrase("client.roleHuman")}` : role.kind === "owner" ? "" : ` · ${phrase("client.roleAgent")}`}${role.state === "paused" && role.pause_note ? ` — ${role.pause_note}` : ""}`;
       queue.textContent = role.stats?.queue != null ? String(role.stats.queue) : "—";
       seen.textContent = whenOf(role.last_seen_at);
-    }, () => { st.textContent = "не получено — открой карточку"; queue.textContent = seen.textContent = "—"; });
+    }, () => { st.textContent = phrase("client.roleFailed"); queue.textContent = seen.textContent = "—"; });
     jsonOf(`/admin/api/runs?role=${encodeURIComponent(id)}`).then((j) => { run.textContent = whenOf((j.data || j).last_run_at); }, () => { run.textContent = "—"; });
   }
   for (const c of document.querySelectorAll(".tc[data-role]")) {
@@ -160,7 +162,7 @@
     const action = el.form?.getAttribute("action");
     return `b|${zone}|${action ? targetOf(action).split(/[?#]/)[0] : ""}|${named || captionOf(el)}`;
   }
-  const hit = (body) => { try { fetch(HIT, { method: "POST", body: JSON.stringify(body), keepalive: true, credentials: "same-origin" }).catch(() => {}); } catch { /* счётчик не мешает работе */ } };
+  const hit = (body) => { try { fetch(HIT, { method: "POST", body: JSON.stringify(body), keepalive: true, credentials: "same-origin" }).catch(() => {}); } catch { /* the counter never gets in the way of the page */ } };
   // Список из сотен строк (188 скетчей, у каждого свои адреса ссылок) шлёт по одному представителю на группу «вид, место, начало
   // адреса до страницы раздела, подпись»: сервер всё равно сведёт их к одному маршруту, а сообщение остаётся коротким.
   const groupOf = (key) => {
@@ -198,7 +200,7 @@
     if (g.bar) {
       g.bar.hidden = !list.length;
       const what = $(".what", g.bar), names = [...new Set(list.map(labelOf))];
-      if (what && names.length) what.textContent = `Изменено: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` и ещё ${names.length - 4}` : ""}`;
+      if (what && names.length) { const list = names.slice(0, 4).join(", "); what.textContent = phrase("client.changed", { fields: names.length > 4 ? phrase("client.changedMore", { fields: list, more: names.length - 4 }) : list }); }
     }
   };
   for (const g of guarded) {

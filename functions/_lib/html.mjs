@@ -10,6 +10,7 @@ import { LOCK_SECONDS, safeEqual, passwordMatches, cacheFailStore, countedGate }
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
 import { ASSETS_V } from "./assets.gen.mjs";
+import { phrasesSrc } from "./client-phrases.mjs";
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
@@ -65,6 +66,9 @@ export const FONT_V = "1";
 // выбросить остальное — вызов функции на верхнем уровне он считает побочным эффектом и оставил бы <link> в окне (tests/mcp-apps.test.mjs)
 const preloadFont = '<link rel="preload" as="font" type="font/woff2" href="/admin/assets/';
 export const HEAD_ASSETS = `${preloadFont}inter-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}inter-latin.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-latin.woff2?v=${FONT_V}" crossorigin>${STYLE_LINK}<script src="/admin/assets/admin.js?v=${ASSETS_V.js}" defer></script>`;
+/** The shared head of a page in the language it is drawn in: the phrases of the client scripts first (functions/_lib/client-phrases.mjs),
+ *  then HEAD_ASSETS, whose shell script reads them, as do the page's scripts after it (deferred scripts run in order). */
+export const headAssets = () => `<script src="${phrasesSrc(adminLocale())}" defer></script>${HEAD_ASSETS}`;
 /** Градиенты графиков — один раз на страницу, вместе с шапкой: столбики и спарклайны ссылаются на них атрибутом fill="url(#g-bar)",
  *  цвета ступеней задаёт общий файл стилей из токенов. */
 const CHART_DEFS =
@@ -134,7 +138,7 @@ export const STATIC_ADMIN_CSP =
  *  дополнительные теги в <head> (скрипт страницы). Стили — только общий файл, встроенного CSS у страниц нет. */
 export function shell({ title, body, current = HOME, msg = "", head = "", wide = false }) {
   const suffix = t("shell.titleSuffix");
-  return `<!doctype html><html lang="${htmlLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${esc(title)} — ${suffix}</title>${HEAD_ASSETS}${head}</head>
+  return `<!doctype html><html lang="${htmlLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${esc(title)} — ${suffix}</title>${headAssets()}${head}</head>
 <body>${header(current)}<main id="main"${wide ? ' class="wide"' : ""}>${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ""}${body}</main>${bottomNav(current)}</body></html>`;
 }
 /** Страница админки как ответ функции. */

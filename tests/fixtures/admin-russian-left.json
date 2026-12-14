@@ -67,6 +67,7 @@
   "functions/mcp.js": 4,
   "functions/post-approvals.json.js": 1,
   "public/admin/access.js": 7,
+  "public/admin/assets/admin.js": 3,
   "public/admin/autopost.js": 12,
   "public/admin/board.js": 139,
   "public/admin/docs.js": 6,
