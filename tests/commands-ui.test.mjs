@@ -68,6 +68,10 @@ test("паритет: 10 команд без страницы выполняют
       .sort(),
     [
       "ask:agent",
+      "file_delete:agent",
+      "file_get:agent",
+      "file_list:agent",
+      "file_put:agent",
       "inbox_report:machine",
       "memo:agent",
       "session_fail:machine",

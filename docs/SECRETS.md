@@ -70,6 +70,7 @@ Cloudflare или CI.
 | `WAKE_DRY_RUN`, `WAKE_QUIET`, `WAKE_NONSTOP` | переменная | нет | сухой режим будильника; тихие часы по Вене (`23-7`, `off`); `on` — без тихих часов и потолков для агентов, действует только вместе со стопом по лимиту (`workers/go/README.md`, «Защита») |
 | `DEV` | локально | нет | `DEV=1` в `.dev.vars`: маячок принимает события с `localhost` |
 | `DB` | привязка | да | база D1 `daetotyoma-go` |
+| `FILES` | привязка | нет | бакет R2 `daetotyoma-files`: байты файлов переписки с агентами (`files.mjs`, команды `file_put` · `file_get` · `file_list` · `file_delete`); нет привязки — команды файлов отвечают «хранилище не подключено». Ссылку на файл (`/f/<id>`) подписывает ключ, выведенный из `VISITOR_SALT` с меткой назначения, отдельного секрета нет. Бакет заводит Тёма: `npx wrangler r2 bucket create daetotyoma-files`; строка привязки в `wrangler.toml` — отдельный PR (его сливает Тёма) |
 | `MCP_TASKS` | привязка | нет | Workflow `daetotyoma-mcp-tasks` (`tasks.mjs`, `flow.mjs`, блок `[[workflows]]` в `wrangler.toml`): долгие команды MCP (`refresh`, `traffic_sync`, `sync_links`) у клиентов, объявивших задачи; нет привязки — команды выполняются сразу, как раньше |
 | `CF_VERSION_METADATA` | платформа | да | версия деплоя для `/version.json` |
 

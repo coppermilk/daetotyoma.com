@@ -49,6 +49,7 @@ import { handleTeam } from "./team.mjs";
 import { handleOAuth, purgeOAuth } from "./oauth.mjs";
 import { handleMcpTasks, purgeTasks } from "./tasks.mjs";
 import { handleMcpCalls } from "./mcpcalls.mjs";
+import { handleFiles, handleFileLink, purgeFiles } from "./files.mjs";
 import { handleTokens } from "./tokens.mjs";
 import { handleWake, sweep } from "./wake.mjs";
 import { handleSignals } from "./events.mjs";
@@ -1458,6 +1459,8 @@ async function api(request, env, url, ctx = null, internal = false) {
   }
   // Доска агентов: GET /api/board (список), POST /api/board (заметка), /api/board/<id> (тред), /<id>/vote|status|hide (board.mjs)
   if (parts[1] === "board") return handleBoard(request, env, url, parts, ctx);
+  // Файлы переписки (№647): GET/POST /api/files, GET /api/files/<id>, POST /api/files/<id>/delete — files.mjs
+  if (parts[1] === "files") return handleFiles(request, env, url, parts);
   // Будильник ролей: GET /api/wake (настройка и журнал), POST /api/wake/<роль> (проверка подключения) — wake.mjs
   if (parts[1] === "wake") return handleWake(request, env, url, parts);
   // События → роли (№597): POST /api/signals {event, payload}, POST /api/signals/tick (контроль) — events.mjs, правила — shared/event-rules.mjs.
@@ -1594,6 +1597,7 @@ async function route(request, env, ctx, internal = false) {
   if (path === "/robots.txt") return text("User-agent: *\nDisallow: /api\n");
   if (path === "/favicon.ico") return new Response(null, { status: 204 });
   if (path === "/api/events") return handleEvents(request, env, ctx, EVENT_HELPERS); // маячок сайта, без пароля
+  if (path.startsWith("/f/") && !internal) return ensureSchema(env).then(() => handleFileLink(request, env, url)); // файл по короткой подписанной ссылке (files.mjs)
   if (path === "/api/brief") return handleBrief(request, env, EVENT_HELPERS); // бриф с формы на /contact/ и от агентов, без пароля: задача Тёме на доске (brief.mjs)
   // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
   if (path === "/version.json")
@@ -1806,6 +1810,7 @@ export default {
           .catch(logError("крон: чистка auth_fail"));
         await purgeOAuth(env).catch(logError("крон: чистка OAuth")); // просроченные коды, старые подключения и клиенты без подключений (oauth.mjs)
         await purgeTasks(env).catch(logError("крон: чистка задач MCP")); // строки задач старше 3 дней (tasks.mjs)
+        await purgeFiles(env).catch(logError("cron: files purge")); // файлы, удалённые больше 90 дней назад (files.mjs)
         await purgeOld(env).catch(logError("крон: срок хранения 48 месяцев")); // переходы и события старше 48 месяцев → суммы по дням (retention.mjs)
         await purgeEventLog(env).catch(logError("крон: чистка журнала событий")); // закрытые строки event_log старше 90 дней (retention.mjs)
         await syncTraffic(env).catch(logError("крон: архив посещаемости"));
