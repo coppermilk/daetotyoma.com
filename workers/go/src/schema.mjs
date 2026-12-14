@@ -17,7 +17,7 @@ import { OAUTH_SCHEMA } from "./oauth.mjs";
 import { MCP_TASKS_SCHEMA } from "./tasks.mjs";
 import { MCP_CALLS_SCHEMA } from "./mcpcalls.mjs";
 import { NAMES_SCHEMA } from "./names.mjs";
-import { TG_POSTS_SCHEMA, TG_POSTS_EXTRA } from "./tgposts.mjs";
+import { TG_POSTS_SCHEMA, TG_POSTS_EXTRA, TG_POSTS_LATE_INDEXES } from "./tgposts.mjs";
 import { TG_EDITS_SCHEMA } from "./tgedits.mjs";
 import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
@@ -78,7 +78,11 @@ export const LATE_COLUMNS = {
 };
 
 /** Индексы на поздних колонках: создаются после ALTER, иначе на старой базе CREATE INDEX упал бы раньше, чем колонка появилась. */
-export const LATE_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)", ...BOARD_LATE_INDEXES];
+export const LATE_INDEXES = [
+  "CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)",
+  ...BOARD_LATE_INDEXES,
+  ...TG_POSTS_LATE_INDEXES,
+];
 
 /** Отпечаток текста схемы: FNV-1a по JSON + длина. Нужен, чтобы не гонять миграцию на каждом холодном старте воркера, когда база уже
  *  на этой схеме. Считается из самих определений, поэтому меняется сам, когда меняются они, — помнить о нём руками не нужно. */
