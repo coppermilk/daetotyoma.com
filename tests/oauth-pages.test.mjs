@@ -163,7 +163,12 @@ test("регистрация через сайт: 201 и client_id; чужой �
   const ok = await register();
   assert.equal(ok.status, 201);
   assert.ok(ok.body.client_id.startsWith("dtcl_"));
-  assert.equal((await register({ redirect_uris: ["https://evil.example/cb"] })).status, 400);
+  const evil = await register({ redirect_uris: ["https://evil.example/cb"] });
+  assert.equal(evil.status, 400);
+  assert.equal(
+    evil.body.error_description,
+    "Адрес возврата не в списке разрешённых (колбэки claude.ai, claude.com, chatgpt.com, vscode.dev, loopback, cursor://): https://evil.example/cb. Добавить клиента — PR в shared/oauth.mjs",
+  );
   for (let i = 0; i < REGISTER_PER_MINUTE; i++) await register();
   assert.equal((await register()).status, 429);
 });
@@ -259,7 +264,8 @@ test("/token: обмен с PKCE, refresh, ошибки JSON RFC 6749; чужо�
     });
   const bad = await tok({ grant_type: "refresh_token", refresh_token: "dtr_nope", client_id: client.client_id });
   assert.equal(bad.status, 400);
-  assert.equal((await bad.json()).error, "invalid_grant");
+  // the worker refuses with a code; the client gets error_description as a line (RFC 6749): the phrase, word for word
+  assert.deepEqual(await bad.json(), { error: "invalid_grant", error_description: "refresh_token не найден" });
   assert.equal(bad.headers.get("cache-control"), "no-store");
   assert.equal(
     (

@@ -31,8 +31,10 @@ test("отчёт: project из пути, sha в нижнем регистре, e
 });
 
 test("отчёт: кривые project и event отклоняются, длинные поля режутся", () => {
-  assert.match(validateReport({}, "плохой проект").error, /project/);
-  assert.match(validateReport({ event: "reboot" }, "ok").error, /event/);
+  // a refusal is a code and parameters (shared/refusal.mjs); the site puts the phrase together
+  assert.equal(validateReport({}, "плохой проект").error, "versions.project_invalid");
+  const bad = validateReport({ event: "reboot" }, "ok");
+  assert.deepEqual([bad.error, bad.params], ["versions.event_invalid", { events: EVENTS.join(", ") }]);
   assert.ok(EVENTS.includes("heartbeat") && HISTORY_PER_PROJECT === 50);
   assert.equal(validateReport({ message: "x".repeat(2000) }, "p").report.message.length, 500);
 });

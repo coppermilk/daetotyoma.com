@@ -8,6 +8,7 @@ import { NETWORKS } from "../shared/networks.mjs";
 import { STYLE, composePost, plainOf } from "../shared/tgpost.mjs";
 import { postPlacement } from "../workers/go/src/postlinks.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
+import { refuse } from "../shared/refusal.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -40,7 +41,8 @@ test("create_link на адрес с хостом go. — отказ с прич
     body: JSON.stringify({ url: "https://go.daetotyoma.com/tg-collabs" }),
   });
   assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /go\./);
+  // a refusal is a code (shared/refusal.mjs); the site puts the phrase together
+  assert.deepEqual(await res.json(), refuse("go.go_host_address"));
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM links").get().n, 0);
 });
 

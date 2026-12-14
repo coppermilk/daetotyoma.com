@@ -13,6 +13,7 @@ import { createNote, roleGate, getNote } from "./board.mjs";
 import { getRole, listRoles, unreachableProblem } from "./team.mjs";
 import { eventsFor, dispatch, canWake, viennaDate } from "./wake.mjs";
 import { markRead } from "./catchup.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 /** Тег вопроса на лету: по нему вопрос видно на доске и в «кого ждут». */
 export const ASK_TAG = "на-лету";
@@ -111,9 +112,9 @@ export async function nudgeAsk(env, qid, body, { dispatchFn = dispatch, now = Da
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
   const a = await askAnswer(env, qid, now);
-  if (!a) return { status: 404, body: { error: "Нет вопроса на лету с таким номером" } };
+  if (!a) return { status: 404, body: refuse("ask.not_found") };
   if (gate.actor.kind !== "owner" && a.question.role !== gate.actor.id)
-    return { status: 403, body: { error: "Будить адресата заново может только тот, кто спросил" } };
+    return { status: 403, body: refuse("ask.nudge_denied") };
   if (a.answered || a.delivery !== "inflight")
     return { status: 200, body: { nudged: false, delivery: a.delivery, answered: a.answered } };
   const roles = await listRoles(env),
@@ -167,30 +168,20 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
     .trim()
     .toLowerCase()
     .replace(/^@/, "");
-  if (!ID_RE.test(to)) return { status: 400, body: { error: "Кого спросить: to — id роли (например analyst)" } };
-  if (to === actor.id) return { status: 400, body: { error: "Себя на лету не спрашивают" } };
+  if (!ID_RE.test(to)) return { status: 400, body: refuse("ask.to_invalid") };
+  if (to === actor.id) return { status: 400, body: refuse("ask.self") };
   const unreachable = await unreachableProblem(env, actor, { assignee: to });
   if (unreachable) return { status: 422, body: unreachable };
   const target = await getRole(env, to);
-  if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${to} нет в команде` } };
-  if (target.kind === "owner")
-    return {
-      status: 400,
-      body: { error: "Тёму не будят: вопрос ему — задачей (board_post kind=task assignee=admin)" },
-    };
-  if (!canWake(target))
-    return {
-      status: 400,
-      body: {
-        error: `«${target.name}» сейчас не будится (в плане, на паузе или человек): спроси обычной заявкой — kind=question с тегом для-${to}`,
-      },
-    };
+  if (!target || target.state === "fired") return { status: 400, body: refuse("ask.role_missing", { to }) };
+  if (target.kind === "owner") return { status: 400, body: refuse("ask.owner") };
+  if (!canWake(target)) return { status: 400, body: refuse("ask.not_wakeable", { name: target.name, to }) };
   let live = true,
     reason = null;
   const waiting = actor.kind === "owner" ? [] : await pendingAsks(env, actor.id, now);
   if (waiting.length) {
     live = false;
-    reason = `тебя самого ждут на лету: сначала ответь на #${waiting[0].id} (роль ${waiting[0].from}) — вопрос ушёл обычной заявкой`;
+    reason = refuse("ask.waiting_on_you", { id: waiting[0].id, from: waiting[0].from });
   } else if (actor.kind !== "owner") {
     const asked = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM board_notes WHERE role = ? AND created_at >= ? AND kind = 'question' AND (',' || tags || ',') LIKE ? ESCAPE '\\'",
@@ -199,7 +190,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
       .first();
     if ((asked?.n || 0) >= ASK.perHour) {
       live = false;
-      reason = `не больше ${ASK.perHour} вопросов на лету в час — этот ушёл обычной заявкой, ответ придёт в catchup`;
+      reason = refuse("ask.hour_limit", { max: ASK.perHour });
     }
   }
   const input = {
@@ -225,7 +216,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
         live: !!a,
         waitable: !!a && !a.answered && Date.parse(note.created_at) >= now - ASK.windowMs,
         wake: null,
-        reason: "тот же вопрос уже задан — жду ответа на него",
+        reason: refuse("ask.already_asked"),
         wait_max_s: ASK.waitMaxS,
       },
     };
@@ -250,8 +241,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
   const waitable =
     live &&
     (w.state === "sent" || w.state === "dry" || w.state === "inflight" || /параллельный сигнал/.test(w.detail || ""));
-  if (live && !waitable && !reason)
-    reason = `${target.name} сейчас не разбудить (${w.detail || w.state}) — ответ придёт в catchup`;
+  if (live && !waitable && !reason) reason = refuse("ask.not_woken", { name: target.name, why: w.detail || w.state });
   return {
     status: 201,
     body: {
@@ -270,8 +260,7 @@ export async function handleAsk(request, env, url, parts, client) {
   if (parts.length === 3) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object")
-      return json({ error: 'Нужен JSON: {"to": "<id роли>", "text": "вопрос", "actor_id": "<id>"}' }, 400);
+    if (!body || typeof body !== "object") return json(refuse("ask.body_required"), 400);
     const r = await createAsk(env, body, client(body));
     return json(r.body, r.status);
   }
@@ -302,5 +291,5 @@ export async function handleAsk(request, env, url, parts, client) {
   }
   if (parts.length !== 4 || request.method !== "GET") return json({ error: "not found" }, 404);
   const a = await askAnswer(env, id);
-  return a ? json(a) : json({ error: "Нет вопроса на лету с таким номером" }, 404);
+  return a ? json(a) : json(refuse("ask.not_found"), 404);
 }

@@ -56,15 +56,17 @@ test("пауза закрывает и grants; явный запрет Тёмы 
 
 test("запретное не выдаётся: ни при записи, ни при проверке", () => {
   for (const action of ["team_hire", "team_update", "grants", "tokens_report", "role_brief", "board_archive"]) {
-    assert.match(checkGrant({ roleId: "worker-1", action }).error, /запретный список/);
+    // a refusal is a code and parameters (shared/refusal.mjs); the site puts the phrase together
+    const { error, params } = checkGrant({ roleId: "worker-1", action });
+    assert.deepEqual([error, params], ["grants.action_forbidden", { action }]);
     assert.equal(decide({ role, action, grants: [{ action, scope: "all" }], byDefault: true }).why, "запретное");
   }
-  assert.match(checkGrant({ roleId: "worker-1", action: "unknown_thing" }).error, /нет такого действия/);
-  assert.match(checkGrant({ roleId: "worker-1", action: "post_text", scope: "own" }).error, /область/);
+  assert.equal(checkGrant({ roleId: "worker-1", action: "unknown_thing" }).error, "grants.action_unknown");
+  assert.equal(checkGrant({ roleId: "worker-1", action: "post_text", scope: "own" }).error, "grants.scope_invalid");
   assert.equal(checkGrant({ roleId: "worker-1", action: "tgedit.edit" }).scope, "own", "пустая область — самая узкая");
-  assert.match(
+  assert.equal(
     checkGrant({ roleId: "worker-1", action: "post_text", expiresAt: past }, { now: NOW }).error,
-    /expires_at/,
+    "grants.expires_invalid",
   );
 });
 
