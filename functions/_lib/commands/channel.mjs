@@ -18,8 +18,25 @@ import {
   POLLS_PER_WEEK,
   QUESTION_LIMIT,
 } from "../../../shared/tgpoll.mjs";
+import { refusalPhrase } from "../../../shared/phrases/refusals.mjs";
 import { ok, fail, findDraftMessage, fromGo, text, actorBody } from "./core.mjs";
 import { problem, workerFailed } from "./errors.mjs";
+
+/**
+ * A refusal of the worker that lists several problems — the rules of the text of a post or of a poll: { code, params,
+ * problems }, each problem a refusal of its own that call() has already turned into its phrase. The sentence is the one the
+ * worker used to write: the phrase of the code with the problems' phrases joined into its parameter `problems`.
+ * @template {{ data?: any }} R
+ * @param {R} r the result of call()
+ * @returns {R}
+ */
+function listed(r) {
+  const d = r?.data;
+  if (!d?.code || !Array.isArray(d.problems)) return r;
+  const problems = d.problems.map((/** @type {{ error?: unknown }} */ p) => String(p?.error ?? "")).join("; ");
+  const error = refusalPhrase(d.code, { ...d.params, problems });
+  return error === null ? r : { ...r, data: { ...d, error } };
+}
 
 export const commands = [
   {
@@ -126,17 +143,19 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
-      const r = await ctx.callGo("/api/tg-posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: text(input.id),
-          rev: text(input.rev),
-          text: input.text == null ? "" : String(input.text),
-          basis: input.basis == null ? "" : String(input.basis),
-          ...actorBody(ctx),
+      const r = listed(
+        await ctx.callGo("/api/tg-posts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: text(input.id),
+            rev: text(input.rev),
+            text: input.text == null ? "" : String(input.text),
+            basis: input.basis == null ? "" : String(input.basis),
+            ...actorBody(ctx),
+          }),
         }),
-      });
+      );
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.draft.id}: текст принят, новый rev ${d.draft.rev}`,
@@ -197,18 +216,20 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
-      const r = await ctx.callGo("/api/tg-posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: input.question == null ? "" : String(input.question),
-          options: input.options,
-          basis: input.basis == null ? "" : String(input.basis),
-          quiz: input.quiz,
-          multiple_choice: input.multiple_choice,
-          ...actorBody(ctx),
+      const r = listed(
+        await ctx.callGo("/api/tg-posts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: input.question == null ? "" : String(input.question),
+            options: input.options,
+            basis: input.basis == null ? "" : String(input.basis),
+            quiz: input.quiz,
+            multiple_choice: input.multiple_choice,
+            ...actorBody(ctx),
+          }),
         }),
-      });
+      );
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) =>
@@ -244,17 +265,19 @@ export const commands = [
         const found = await findDraftMessage(ctx, draftMsg);
         if (found.error) return fail(found.error);
       }
-      const r = await ctx.callGo("/api/tg-posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          own: true,
-          text: input.text == null ? "" : String(input.text),
-          basis: input.basis == null ? "" : String(input.basis),
-          ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
-          ...actorBody(ctx),
+      const r = listed(
+        await ctx.callGo("/api/tg-posts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            own: true,
+            text: input.text == null ? "" : String(input.text),
+            basis: input.basis == null ? "" : String(input.basis),
+            ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
+            ...actorBody(ctx),
+          }),
         }),
-      });
+      );
       return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) => `${d.draft.id}: текстовый пост ждёт «да» — post_approve с rev ${d.draft.rev}`,
@@ -314,19 +337,21 @@ export const commands = [
       // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
       const built =
         (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];
-      const r = await ctx.callGo("/api/tg-edits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: text(input.id),
-          post: input.post,
-          built,
-          old: input.old == null ? "" : String(input.old),
-          new: input.new == null ? "" : String(input.new),
-          basis: input.basis == null ? "" : String(input.basis),
-          ...actorBody(ctx),
+      const r = listed(
+        await ctx.callGo("/api/tg-edits", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: text(input.id),
+            post: input.post,
+            built,
+            old: input.old == null ? "" : String(input.old),
+            new: input.new == null ? "" : String(input.new),
+            basis: input.basis == null ? "" : String(input.basis),
+            ...actorBody(ctx),
+          }),
         }),
-      });
+      );
       return r.data?.edit ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) =>

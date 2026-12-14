@@ -108,16 +108,18 @@ test("знаки поста: премиум-эмодзи отмечены, сс�
 test("правила правки: один раз, первая строка, мимо премиум-эмодзи, new по правилам строки автора", () => {
   const c = cellsOf(`@da_eto_tyoma ${PREMIUM} ку ку, смотри где удобно\n\nПост ку`);
   assert.deepEqual(checkEdit(c, "смотри где удобно", "посмотри").ok, true);
-  assert.match(checkEdit(c, "ку", "я").error, /3 раза/);
-  assert.match(checkEdit(c, "нет такого", "я").error, /не найден/);
-  assert.match(checkEdit(c, "Пост", "я").error, /первой строке/);
-  assert.match(checkEdit(c, "@da_eto_tyoma", "я").error, /первой строке/);
-  assert.match(checkEdit(c, "🤭", "я").error, /премиум/);
-  assert.match(checkEdit(c, "смотри где удобно", "🤭 ну").error, /обычный эмодзи/);
-  assert.match(checkEdit(c, "смотри где удобно", "ну ⬇️").error, /стрелки вниз/);
-  assert.match(checkEdit(c, "смотри где удобно", "<b>ну</b>").error, /< и >/);
-  assert.match(checkEdit(c, "смотри где удобно", "смотри где удобно").error, /совпадает/);
-  assert.match(checkEdit(c, "смотри где удобно", "а\nб").error, /одна строка/);
+  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт. Правила строки автора — список отказов tgtext
+  assert.deepEqual(checkEdit(c, "ку", "я"), { error: "tgedits.old_repeated", params: { count: 3 } });
+  assert.equal(checkEdit(c, "нет такого", "я").error, "tgedits.old_not_found");
+  assert.equal(checkEdit(c, "Пост", "я").error, "tgedits.old_outside_first_line");
+  assert.equal(checkEdit(c, "@da_eto_tyoma", "я").error, "tgedits.old_outside_first_line");
+  assert.equal(checkEdit(c, "🤭", "я").error, "tgedits.old_touches_emoji");
+  const listed = (r) => [r.error, r.problems?.map((p) => p.error)];
+  assert.deepEqual(listed(checkEdit(c, "смотри где удобно", "🤭 ну")), ["tgedits.new_rules", ["tgtext.plain_emoji"]]);
+  assert.deepEqual(listed(checkEdit(c, "смотри где удобно", "ну ⬇️")), ["tgedits.new_rules", ["tgtext.arrow_down"]]);
+  assert.equal(checkEdit(c, "смотри где удобно", "<b>ну</b>").error, "tgedits.new_angle_brackets");
+  assert.equal(checkEdit(c, "смотри где удобно", "смотри где удобно").error, "tgedits.new_same");
+  assert.equal(checkEdit(c, "смотри где удобно", "а\nб").error, "tgedits.new_multiline");
 });
 
 test(
