@@ -180,7 +180,8 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
 (`shared/phrases/ru/refusals/<область>.mjs`, `spoken` в `call()`): в админке, `/admin/api/` и MCP в `error` приходит фраза, код —
 в `code`. Воркер переходит на коды по модулям: где в `error` ещё русский текст, модуль не переведён — такой текст можно
 показывать как есть. Новая причина отказа — новый код и фраза в каталоге области, а не строка в коде воркера
-(`tests/refusals.test.mjs`).
+(`tests/refusals.test.mjs`). Исключение — `/api/brief`: его ответ читают посетитель формы и агент бренда напрямую, без сайта
+между ними, поэтому фразу в `error` кладёт сам воркер, а код — в `code`.
 
 ## Приватность и безопасность
 
@@ -304,7 +305,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   подзадачи (до 200, по номеру) и связанные — `{ id, task_no, type, status, assignee, archived, title }`. `refs` — `{ id: { id, kind, parent_id, task_no } }` для
   заметок ответа и номеров `#<id>` из их текстов и причин архива (до 300, `refsOf`): по ним админка показывает `#<id>` задачи как
   «№N», а ответа — как «ответ».
-- `/api/board/task/<№>[/status|plan|vote|archive|hide]` — то же по номеру задачи; нет номера — `404 { error: "Нет задачи с таким номером" }`.
+- `/api/board/task/<№>[/status|plan|vote|archive|hide]` — то же по номеру задачи; нет номера — `404 { error: "board.task_not_found" }`.
 - Поля заметки: `id`, `board`, `kind` (`note`, `task`, `idea`, `report`, `question`), `status`, `parent_id`, `author`, `text`, `tags`,
   `source`, `created_at`, `updated_at`, `ups`, `downs`, `score`, `hidden`, `replies`, `task_no`, `assignee`, `done_by`, `approved_by`,
   `country`, `role`, `human`, `due`, `start`, `level`, `expect`, `metric`, `returns`, `estimate`, `type`, `parent_no`, `archived`, `archived_at`,
@@ -431,7 +432,7 @@ Cloudflare Workers + D1, зависимостей нет. Код — `src/*.mjs`
   (report с тегом `найм` того же автора, старше 24 ч, строки НАГРУЗКА с ≥5 номерами задач, ПОЧЕМУ НЕ ДРУГИЕ, МЕТРИКА и ИЗДЕРЖКА с
   числами); без ответа «против-найма» с числом в его треде; не больше одного агентского найма за 7 дней; одно обоснование — один найм;
   иначе `403` с причиной. Лимит недели, «одно обоснование — один найм» и `state = 'planned'` повторены в самом `UPDATE`: из двух
-  одновременных наймов проходит один, второй получает тот же `403` (или `409` «Роль уже нанята»), задача Тёме ставится только за
+  одновременных наймов проходит один, второй получает тот же `403` (или `409` `team.already_hired`), задача Тёме ставится только за
   прошедший. Такой найм идёт без токена (`token: null`; токен выдаёт Тёма — `rotate`), пишет `hired_by`, `hired_at`, `hire_note` и
   ставит Тёме задачу `someday` в треде обоснования (`owner_task`).
 - Отделы: `GET /api/team/depts`, `POST /api/team/depts { id, name, note }`, `PATCH /api/team/depts/<id> { name, note, sort }`,

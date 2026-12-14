@@ -7,11 +7,17 @@
 // phrase is named by a service, and the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";
+import board from "./ru/refusals/board.mjs";
+import brief from "./ru/refusals/brief.mjs";
+import catchup from "./ru/refusals/catchup.mjs";
 import competitors from "./ru/refusals/competitors.mjs";
+import hiring from "./ru/refusals/hiring.mjs";
+import org from "./ru/refusals/org.mjs";
+import team from "./ru/refusals/team.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
-export const REFUSALS = { ru: { competitors } };
+export const REFUSALS = { ru: { board, brief, catchup, competitors, hiring, org, team } };
 
 /**
  * The phrase of a refusal, or null when the catalog has no such code (a worker newer than the site, an error in plain

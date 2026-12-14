@@ -150,7 +150,7 @@ test("петли и расходы: кого ждут — сам на лету �
   {
     const r = await ask("analyst", "smm", "на паузе");
     assert.equal(r.status, 422);
-    assert.match(r.body.error, /роль smm на паузе — пиши её руководителю strateg/);
+    assert.deepEqual(r.body, { error: "team.role_unreachable_paused", params: { id: "smm", boss: "strateg" } });
   }
   assert.match((await ask("analyst", "nobody", "кто ты")).body.error, /нет в команде/);
   assert.equal((await ask("", "analyst", "без роли")).status, 403);

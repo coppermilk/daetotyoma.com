@@ -18,16 +18,7 @@ import {
   KIND_NAMES,
 } from "../workers/go/src/team.mjs";
 import { WAKE_SCHEMA, canWake } from "../workers/go/src/wake.mjs";
-import {
-  RIGHTS,
-  kindFor,
-  rated,
-  bossProblem,
-  mayTuneWake,
-  rankRoles,
-  SERVICE_NOTE_KINDS,
-  SERVICE_DENIED,
-} from "../shared/org.mjs";
+import { RIGHTS, kindFor, rated, bossProblem, mayTuneWake, rankRoles, SERVICE_NOTE_KINDS } from "../shared/org.mjs";
 
 const OWNER = { id: "admin", name: "админ", kind: "owner", state: "active" };
 const BOT = {
@@ -70,8 +61,8 @@ test("вид service: без задач, рейтинга, будильника,
   assert.equal(mayAssign(LEAD, BOT), false);
   assert.equal(mayAssign(BOT, OWNER), false, "служебная учётка не ставит задач и Тёме");
   assert.equal(
-    mayTransition(BOT, { assignee: "admin", assignee_kind: "owner", status: "open" }, "done"),
-    SERVICE_DENIED,
+    mayTransition(BOT, { assignee: "admin", assignee_kind: "owner", status: "open" }, "done").error,
+    "org.service_denied",
   );
   assert.equal(mayEditBrief(OWNER, BOT), false);
   assert.equal(mayAssignSkills(OWNER, BOT), false);
@@ -82,10 +73,7 @@ test("вид service: без задач, рейтинга, будильника,
   assert.equal(ranks.has("userbot"), false);
   assert.equal(ranks.get("site-lead").of, 2, "служебная учётка не увеличивает «из скольких»");
   const roles = [OWNER, CEO, LEAD, BOT];
-  assert.match(
-    bossProblem(roles, "new", "userbot", { kind: "worker", dept: null }),
-    /служебная учётка, начальником не бывает/,
-  );
+  assert.equal(bossProblem(roles, "new", "userbot", { kind: "worker", dept: null }).error, "org.boss_service");
 });
 
 const sqlite = await import("node:sqlite").catch(() => null);
@@ -173,12 +161,12 @@ test("service пишет только question, report, note; задачу, ид
     expect: "готово",
   });
   assert.equal(task.status, 403);
-  assert.equal(task.body.error, SERVICE_DENIED);
+  assert.equal(task.body.error, "org.service_denied");
   const memo = await api(env, "memo", { actor_id: "userbot", text: "памятка бота" });
   assert.equal(memo.status, 403);
   const cu = await api(env, "catchup", null, "?role=userbot&mark=1");
   assert.equal(cu.status, 403);
-  assert.equal(cu.body.error, SERVICE_DENIED);
+  assert.equal(cu.body.error, "org.service_denied");
 });
 
 test("задачу service не поставить (403) — ни Тёме, ни руководителю; в начальники не назначить", { skip }, async () => {
@@ -187,11 +175,11 @@ test("задачу service не поставить (403) — ни Тёме, ни
   for (const actor of ["admin", "site-lead"]) {
     const r = await post(env, actor, { kind: "task", text: "опубликуй пост", assignee: "userbot", ...PLAN });
     assert.equal(r.status, 403, `${actor}: ${r.body.error}`);
-    assert.match(r.body.error, /служебная учётка/);
+    assert.equal(r.body.error, "board.assignee_service");
   }
   const boss = await updateRole(env, "astro-dev", { reports_to: "userbot" });
   assert.equal(boss.status, 400);
-  assert.match(boss.body.error, /начальником не бывает/);
+  assert.equal(boss.body.error, "org.boss_service");
   const demote = await updateRole(env, "site-lead", { kind: "service" });
   assert.equal(demote.status, 400, "роль с подчинёнными в служебную учётку не перевести");
 });

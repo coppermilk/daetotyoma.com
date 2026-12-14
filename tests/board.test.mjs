@@ -41,8 +41,9 @@ test("validate: чистка текста, лимиты доски команд�
     [ok.note.assignee, ok.note.due, ok.note.expect, ok.note.metric, ok.note.level],
     ["marketer", "2026-11-30", "готово", "м · 1 · 2", undefined],
   );
-  assert.equal(validate({ text: "ab" }).error, "Текст заметки — от 3 символов");
-  assert.match(validate({ text: "я".repeat(4001) }, "admin").error, /не длиннее 4000/);
+  assert.equal(validate({ text: "ab" }).error, "board.text_too_short");
+  const long = validate({ text: "я".repeat(4001) }, "admin");
+  assert.deepEqual([long.error, long.params], ["board.text_too_long", { max: 4000, got: 4001 }]);
   assert.equal(validate({ text: "😀😀😀" }).ok, true, "эмодзи считаются символами, а не парами");
   const d = validate({
     text: "note",
@@ -59,9 +60,10 @@ test("validate: чистка текста, лимиты доски команд�
     [60, "note", null, 12, "hook", "abc", null],
     "у заметки полей плана нет",
   );
-  assert.match(validate({ text: "задача", kind: "task", due: "завтра" }).error, /ГГГГ-ММ-ДД/);
-  assert.match(validate({ text: "задача", kind: "task", level: "now" }).error, /urgent, week, normal, someday/);
-  assert.match(validate({ text: "задача", kind: "task", assignee: "Директор" }).error, /id роли/);
+  assert.equal(validate({ text: "задача", kind: "task", due: "завтра" }).error, "board.due_invalid");
+  const level = validate({ text: "задача", kind: "task", level: "now" });
+  assert.deepEqual([level.error, level.params], ["board.level_invalid", { levels: "urgent, week, normal, someday" }]);
+  assert.equal(validate({ text: "задача", kind: "task", assignee: "Директор" }).error, "board.assignee_invalid");
 });
 
 test("поля плана: дата, уровень, пустая строка очищает, отсутствие не трогает", () => {

@@ -8,14 +8,8 @@
 // письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
 import { wakeAfter, wakeAfterRun } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, unreachableProblem, LEVELS } from "./team.mjs";
-import {
-  mayArchive,
-  ARCHIVE_DENIED,
-  isService,
-  SERVICE_NOTE_KINDS,
-  SERVICE_DENIED,
-  TASK_TYPES,
-} from "../../../shared/org.mjs";
+import { mayArchive, isService, SERVICE_NOTE_KINDS, TASK_TYPES } from "../../../shared/org.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { stopNow, STOP_REPLY } from "./limit.mjs";
 import { handleAsk } from "./ask.mjs";
@@ -181,7 +175,8 @@ const json = (data, status = 200, headers = {}) =>
       ...headers,
     },
   });
-const bad = (error, status = 400) => ({ ok: false, error, status });
+/** A check that did not pass: a refusal (shared/refusal.mjs) with the status of the answer. */
+const bad = (code, params = {}, status = 400) => ({ ok: false, ...refuse(code, params), status });
 const chars = (s) => [...s].length; // длина в символах, а не в единицах UTF-16: эмодзи — один символ
 const cut = (s, n) => (chars(s) > n ? [...s].slice(0, n).join("") : s);
 
@@ -210,8 +205,8 @@ export const cleanLine = (s, n) =>
 export function validate(input, board = "public") {
   const lim = LIMITS[board] || LIMITS.public;
   const text = cleanText(input?.text);
-  if (chars(text) < 3) return bad("Текст заметки — от 3 символов");
-  if (chars(text) > lim.text) return bad(`Текст не длиннее ${lim.text} символов (сейчас ${chars(text)})`);
+  if (chars(text) < 3) return bad("board.text_too_short");
+  if (chars(text) > lim.text) return bad("board.text_too_long", { max: lim.text, got: chars(text) });
   const author = cleanLine(input?.author, lim.author) || "anonymous";
   const kind = KINDS.includes(input?.kind) ? input.kind : "note";
   const status = kind === "task" ? (STATUSES.includes(input?.status) ? input.status : "open") : null;
@@ -257,23 +252,20 @@ export function validate(input, board = "public") {
  *  Работнику: due не раньше сегодня и не дальше MAX_DUE_DAYS, expect и metric обязательны. Тёме: expect обязателен (level — уровень срочности). */
 export const MAX_DUE_DAYS = 60;
 export function planNeeds(note, targetKind, today = new Date().toISOString().slice(0, 10)) {
-  if (!note.expect) return "У задачи нужно «ГОТОВО, КОГДА» (expect): что увидит тот, кто проверяет";
+  if (!note.expect) return refuse("board.expect_required");
   // начало работы необязательно, но не позже срока проверки и не дальше того же горизонта, что у срока
   if (note.start && note.due && note.start > note.due)
-    return `Начало работы ${note.start} позже срока проверки ${note.due} — сдвиньте срок или начало`;
+    return refuse("board.start_after_due", { start: note.start, due: note.due });
   const horizon = new Date(Date.parse(today) + MAX_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
   if (note.start && note.start > horizon)
-    return `Начало работы дальше ${MAX_DUE_DAYS} дней (${note.start}) — не дальше ${horizon}`;
+    return refuse("board.start_too_far", { days: MAX_DUE_DAYS, start: note.start, horizon });
   if (targetKind === "owner") return null;
-  if (!note.due)
-    return `У задачи нужен срок проверки (due, ГГГГ-ММ-ДД, не дальше ${MAX_DUE_DAYS} дней): без срока задача не ставится`;
-  if (note.due < today) return `Срок проверки ${note.due} уже прошёл — поставьте дату не раньше ${today}`;
+  if (!note.due) return refuse("board.due_required", { days: MAX_DUE_DAYS });
+  if (note.due < today) return refuse("board.due_passed", { due: note.due, today });
   const max = new Date(Date.parse(today) + MAX_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
-  if (note.due > max)
-    return `Срок проверки дальше ${MAX_DUE_DAYS} дней (${note.due}) — разбейте задачу: не дальше ${max}`;
-  if (!note.metric) return "У задачи нужна метрика · база · цель (metric): какое число сдвинется";
-  if (!note.estimate)
-    return "У задачи нужна оценка (estimate): сколько прогонов агенту («2 прогона») или часов человеку («3 ч»)";
+  if (note.due > max) return refuse("board.due_too_far", { days: MAX_DUE_DAYS, due: note.due, max });
+  if (!note.metric) return refuse("board.metric_required");
+  if (!note.estimate) return refuse("board.estimate_required");
   return null;
 }
 /** Поля плана задачи из входа: { ok, fields } или ошибка. Пустая строка — «очистить» (null), отсутствие поля — undefined (не трогать). */
@@ -283,25 +275,24 @@ export function planFields(input) {
     const a = String(input.assignee ?? "")
       .trim()
       .toLowerCase();
-    if (a && !ROLE_ID_RE.test(a)) return bad("assignee — id роли из команды (например director, marketer, admin)");
+    if (a && !ROLE_ID_RE.test(a)) return bad("board.assignee_invalid");
     f.assignee = a || null;
   }
   if (input?.due !== undefined) {
     const d = dueOf(input.due);
-    if (d === undefined) return bad("due — дата проверки в виде ГГГГ-ММ-ДД");
+    if (d === undefined) return bad("board.due_invalid");
     f.due = d;
   }
   if (input?.start !== undefined) {
     const d = dueOf(input.start);
-    if (d === undefined)
-      return bad("start — начало работы в виде ГГГГ-ММ-ДД (до этого дня задача не будит исполнителя)");
+    if (d === undefined) return bad("board.start_invalid");
     f.start = d;
   }
   if (input?.level !== undefined) {
     const l = String(input.level ?? "")
       .trim()
       .toLowerCase();
-    if (l && !LEVELS.includes(l)) return bad(`level — ${LEVELS.join(", ")} (срочно, на неделе, обычная, когда-нибудь)`);
+    if (l && !LEVELS.includes(l)) return bad("board.level_invalid", { levels: LEVELS.join(", ") });
     f.level = l || null;
   }
   if (input?.expect !== undefined) {
@@ -314,8 +305,7 @@ export function planFields(input) {
   }
   if (input?.estimate !== undefined) {
     const e = estimateOf(input.estimate);
-    if (e === undefined)
-      return bad("estimate — оценка: число прогонов («2 прогона») или время («3 ч», «30 мин»), прогонов не больше 50");
+    if (e === undefined) return bad("board.estimate_invalid");
     f.estimate = e;
   }
   return { ok: true, fields: f };
@@ -335,20 +325,20 @@ export function linkFields(input) {
     const t = String(input.type ?? "")
       .trim()
       .toLowerCase();
-    if (t && !TASK_TYPES.includes(t)) return bad(`type — ${TASK_TYPES.join(", ")} (эпик, задача, дефект)`);
+    if (t && !TASK_TYPES.includes(t)) return bad("board.type_invalid", { types: TASK_TYPES.join(", ") });
     f.type = t || null;
   }
   if (input?.parent_no !== undefined) {
     const n = noOf(input.parent_no);
-    if (n === undefined) return bad("parent_no — номер задачи-родителя, например 310");
+    if (n === undefined) return bad("board.parent_no_invalid");
     f.parent_no = n;
   }
   if (input?.related !== undefined) {
     const raw = Array.isArray(input.related) ? input.related : String(input.related ?? "").split(/[\s,;]+/);
     const nos = raw.map(noOf).filter((n) => n !== null);
-    if (nos.includes(undefined)) return bad("related — номера связанных задач через запятую, например 310, 338");
+    if (nos.includes(undefined)) return bad("board.related_invalid");
     f.related = [...new Set(nos)];
-    if (f.related.length > RELATED_MAX) return bad(`related — не больше ${RELATED_MAX} связанных задач`);
+    if (f.related.length > RELATED_MAX) return bad("board.related_too_many", { max: RELATED_MAX });
   }
   return { ok: true, fields: f };
 }
@@ -356,19 +346,19 @@ export function linkFields(input) {
  *  не эта задача). selfNo — номер задачи (у новой — null). Ошибка словами или null. */
 export async function linksProblem(env, board, selfNo, f) {
   if (f.parent_no) {
-    if (f.parent_no === selfNo) return "Задача не может быть родителем самой себе";
+    if (f.parent_no === selfNo) return refuse("board.parent_self");
     let cur = f.parent_no;
     for (let depth = 0; cur && depth < PARENT_DEPTH; depth++) {
-      if (cur === selfNo) return `Круг: №${f.parent_no} уже подзадача №${selfNo} — родителем её не сделать`;
+      if (cur === selfNo) return refuse("board.parent_cycle", { parent: f.parent_no, self: selfNo });
       const r = await env.DB.prepare("SELECT parent_no FROM board_notes WHERE board = ? AND task_no = ?")
         .bind(board, cur)
         .first();
-      if (!r) return depth === 0 ? `Нет задачи №${f.parent_no}: родитель — номер задачи этой доски` : null;
+      if (!r) return depth === 0 ? refuse("board.parent_not_found", { parent: f.parent_no }) : null;
       cur = r.parent_no;
     }
   }
   if (f.related?.length) {
-    if (f.related.includes(selfNo)) return "Задача не связывается сама с собой";
+    if (f.related.includes(selfNo)) return refuse("board.related_self");
     const found = new Set(
       (
         await env.DB.prepare(
@@ -379,13 +369,12 @@ export async function linksProblem(env, board, selfNo, f) {
       ).results.map((r) => r.task_no),
     );
     const missing = f.related.filter((n) => !found.has(n));
-    if (missing.length)
-      return `Нет задач ${missing.map((n) => `№${n}`).join(", ")}: связать можно только задачи этой доски`;
+    if (missing.length) return refuse("board.related_not_found", { tasks: missing.map((n) => `№${n}`).join(", ") });
     // связь пишется с обеих сторон: у связанной задачи не должно стать больше RELATED_MAX (её связь с этой задачей уже в счёте)
     const theirs = await relatedOf(env, board, f.related);
     const full = f.related.filter((n) => (theirs.get(n) || []).filter((m) => m !== selfNo).length >= RELATED_MAX);
     if (full.length)
-      return `У ${full.map((n) => `№${n}`).join(", ")} уже ${RELATED_MAX} связанных задач — сначала снимите лишние связи там`;
+      return refuse("board.related_full", { tasks: full.map((n) => `№${n}`).join(", "), max: RELATED_MAX });
   }
   return null;
 }
@@ -464,10 +453,7 @@ const voterOf = async (env, client) => {
   const code = await visitorCode(env, client.ip, client.ua);
   return code ? `v:${code}` : null;
 };
-const NOT_CONFIGURED = {
-  status: 503,
-  body: { error: "Доска не настроена: нет секрета для кодов людей (см. README воркера)" },
-};
+const NOT_CONFIGURED = { status: 503, body: refuse("board.not_configured") };
 const iso = (ms) => new Date(ms).toISOString();
 /** Доска, в которой заметку ищет вызывающий: заметка другой доски для него не существует (тред команды не открыть с публичного адреса). */
 const boardMismatch = (note, want) => !!want && note.board !== boardOf(want);
@@ -825,78 +811,64 @@ export async function createNote(env, input, client) {
   const board = boardOf(input?.board);
   if (board === "public") return GONE;
   const v = validate(input, board);
-  if (!v.ok) return { status: v.status, body: { error: v.error } };
+  if (!v.ok) return { status: v.status, body: refuse(v.error, v.params) };
   const note = v.note,
     lim = LIMITS[board],
     now = Date.now();
   // Роль автора: actor_id от доверенного вызова (Pages: пароль админки → admin, токен роли → её id, старый именованный токен → по имени).
   // Подпись ставит сервер: агент не напишет от имени человека или другой роли. Без роли — 403: на доске команды анонимов нет.
   const actor = await actorOf(env, input);
-  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } };
+  if (!actor) return { status: 403, body: refuse("board.role_required") };
   if (actor.state === "paused")
     return {
       status: 423,
-      body: {
-        error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""} — писать нельзя, пока Тёма не снимет паузу`,
-      },
+      body: actor.pause_note
+        ? refuse("board.role_paused_write_note", { name: actor.name, note: actor.pause_note })
+        : refuse("board.role_paused_write", { name: actor.name }),
     };
-  if (actor.state === "fired") return { status: 401, body: { error: "Роль уволена" } };
+  if (actor.state === "fired") return { status: 401, body: refuse("board.role_fired") };
   if (isService(actor) && !SERVICE_NOTE_KINDS.includes(note.kind))
-    return { status: 403, body: { error: SERVICE_DENIED } };
+    return { status: 403, body: refuse("org.service_denied") };
   const unreachable = await unreachableProblem(env, actor, {
     text: note.text,
     tags: note.tags,
     assignee: note.kind === "task" ? note.assignee : null,
   });
-  if (unreachable) return { status: 422, body: { error: unreachable } };
+  if (unreachable) return { status: 422, body: unreachable };
   note.author = actor.kind === "owner" ? cleanLine(input?.author, 60) || actor.name : actor.name;
   const human = actor.kind === "owner" || actor.kind === "human" ? 1 : 0;
   if (note.kind === "task") {
     // задача всегда кому-то: вниз по цепочке или Тёме (тогда с уровнем срочности)
-    if (!note.assignee)
-      return {
-        status: 400,
-        body: {
-          error:
-            "У задачи должен быть исполнитель (assignee): кому по цепочке — ceo → тимлиду, тимлид → работнику или тимлиду другого отдела — или admin, если это задача Тёме",
-        },
-      };
+    if (!note.assignee) return { status: 400, body: refuse("board.assignee_required") };
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired")
-      return { status: 400, body: { error: `Роли ${note.assignee} нет в команде` } };
+      return { status: 400, body: refuse("board.assignee_not_found", { id: note.assignee }) };
     if (target.state === "planned")
-      return {
-        status: 400,
-        body: { error: `«${target.name}» ещё в плане, не нанята: задачу ей не поставить — сначала «нанять» в «Штате»` },
-      };
-    if (isService(target))
-      return { status: 403, body: { error: `«${target.name}» — служебная учётка: задач ей не ставят` } };
+      return { status: 400, body: refuse("board.assignee_planned_hire", { name: target.name }) };
+    if (isService(target)) return { status: 403, body: refuse("board.assignee_service", { name: target.name }) };
     const viaBoss = target.kind === "owner" && ownerTaskViaBoss(actor, target);
-    if (viaBoss) return { status: 403, body: { error: viaBoss } };
+    if (viaBoss) return { status: 403, body: viaBoss };
     if (!mayAssign(actor, target))
       return {
         status: 403,
-        body: {
-          error: `${actor.name} не ставит задачи роли «${target.name}»: ceo — тимлидам и работникам без руководителя, тимлид — работникам и тимлидам других отделов, остальные — только Тёме (assignee: admin), работник под руководителем — через него`,
-        },
+        body: refuse("board.assign_denied_chain", { actor: actor.name, target: target.name }),
       };
     if (target.kind === "owner" && !note.level) note.level = "week"; // задача Тёме без приоритета — «на неделе»; остальным приоритет не обязателен
     const need = planNeeds(note, target.kind);
-    if (need) return { status: 400, body: { error: need } };
+    if (need) return { status: 400, body: need };
     const allowedStatus = mayTransition(
       actor,
       { assignee: note.assignee, assignee_kind: target.kind, status: "open" },
       note.status,
     );
-    if (note.status !== "open" && allowedStatus) return { status: 403, body: { error: allowedStatus } };
+    if (note.status !== "open" && allowedStatus) return { status: 403, body: allowedStatus };
     const linkErr = await linksProblem(env, board, null, note);
-    if (linkErr) return { status: 400, body: { error: linkErr } };
+    if (linkErr) return { status: 400, body: linkErr };
   }
   const voter = await voterOf(env, client);
   if (!voter) return NOT_CONFIGURED;
   // ref памятки занят под памятку роли (catchup.mjs): обычной заметкой её не занять и не перехватить
-  if (note.ref && note.ref.startsWith("memo:"))
-    return { status: 400, body: { error: "ref «memo:…» — памятка роли: она пишется командой memo" } };
+  if (note.ref && note.ref.startsWith("memo:")) return { status: 400, body: refuse("board.memo_ref_reserved") };
   if (note.ref) {
     const same = await env.DB.prepare("SELECT id FROM board_notes WHERE ref = ?").bind(note.ref).first();
     if (same) return { status: 200, body: { note: await getNote(env, same.id), existing: true } };
@@ -918,26 +890,25 @@ export async function createNote(env, input, client) {
     if ((c?.h || 0) >= lim.perHour)
       return {
         status: 429,
-        body: { error: `Не больше ${lim.perHour} заметок в час от одного автора`, retry_after: 3600 },
+        body: { ...refuse("board.notes_per_hour", { max: lim.perHour }), retry_after: 3600 },
       };
     if ((c?.d || 0) >= lim.perDay)
       return {
         status: 429,
-        body: { error: `Не больше ${lim.perDay} заметок в сутки от одного автора`, retry_after: 86_400 },
+        body: { ...refuse("board.notes_per_day", { max: lim.perDay }), retry_after: 86_400 },
       };
   }
   const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE board = ? AND created_at >= ?")
     .bind(board, dayAgo)
     .first();
   if ((total?.n || 0) >= lim.boardPerDay)
-    return { status: 429, body: { error: "Доска на сегодня переполнена, попробуйте завтра", retry_after: 3600 } };
+    return { status: 429, body: { ...refuse("board.board_full"), retry_after: 3600 } };
   let parent = null;
   if (note.parent) {
     const p = await env.DB.prepare("SELECT id, parent_id, board, hidden FROM board_notes WHERE id = ?")
       .bind(note.parent)
       .first();
-    if (!p || p.board !== board || p.hidden)
-      return { status: 400, body: { error: "Нет такой заметки, чтобы на неё ответить" } };
+    if (!p || p.board !== board || p.hidden) return { status: 400, body: refuse("board.parent_note_not_found") };
     parent = p.parent_id || p.id; // ответы — в один уровень, в корень треда
   }
   const at = iso(now);
@@ -1051,7 +1022,10 @@ export async function vote(env, id, body, client) {
       .bind(voter, iso(now - 86_400_000))
       .first();
     if ((c?.n || 0) >= lim.votesPerDay)
-      return { status: 429, body: { error: `Не больше ${lim.votesPerDay} голосов в сутки`, retry_after: 3600 } };
+      return {
+        status: 429,
+        body: { ...refuse("board.votes_per_day", { max: lim.votesPerDay }), retry_after: 3600 },
+      };
   }
   const at = iso(now);
   const stmts = [
@@ -1076,15 +1050,19 @@ export async function setStatus(env, id, body, client) {
     .bind(id)
     .first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
-  if (cur.kind !== "task") return { status: 400, body: { error: "Статус есть только у задач (kind: task)" } };
+  if (cur.kind !== "task") return { status: 400, body: refuse("board.status_tasks_only") };
   const to = STATUSES.includes(body?.status) ? body.status : null;
-  if (!to) return { status: 400, body: { error: `Статус: ${STATUSES.join(", ")}` } };
+  if (!to) return { status: 400, body: refuse("board.status_invalid", { statuses: STATUSES.join(", ") }) };
   const from = cur.status || "open",
     allowed = TRANSITIONS[from] || [];
   if (!allowed.includes(to))
     return {
       status: 409,
-      body: { error: `Из «${from}» можно только в: ${allowed.join(", ")}`, status: from, allowed },
+      body: {
+        ...refuse("board.transition_invalid", { from, allowed: allowed.join(", ") }),
+        status: from,
+        allowed,
+      },
     };
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
@@ -1095,7 +1073,7 @@ export async function setStatus(env, id, body, client) {
     { assignee: cur.assignee, assignee_kind: target?.kind || null, status: from, poster: cur.role },
     to,
   );
-  if (why) return { status: 403, body: { error: why } };
+  if (why) return { status: 403, body: why };
   const by = actor.name;
   const sets = ["status = ?", "updated_at = ?"],
     args = [to, iso(Date.now())];
@@ -1120,35 +1098,34 @@ export async function setPlan(env, id, body) {
     .bind(id)
     .first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
-  if (cur.kind !== "task") return { status: 400, body: { error: "План есть только у задач (kind: task)" } };
+  if (cur.kind !== "task") return { status: 400, body: refuse("board.plan_tasks_only") };
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
   const actor = gate.actor;
   if (!(actor.kind === "owner" || actor.kind === "lead" || actor.kind === "ceo" || actor.id === cur.role))
-    return { status: 403, body: { error: "Срок и ожидание задачи меняют Тёма, тимлид, ceo или тот, кто её поставил" } };
+    return { status: 403, body: refuse("board.plan_denied") };
   const p = planFields(body),
     l = linkFields(body);
-  if (!p.ok) return { status: p.status, body: { error: p.error } };
-  if (!l.ok) return { status: l.status, body: { error: l.error } };
+  if (!p.ok) return { status: p.status, body: refuse(p.error, p.params) };
+  if (!l.ok) return { status: l.status, body: refuse(l.error, l.params) };
   const f = p.fields,
     links = l.fields;
   if (f.assignee !== undefined && f.assignee) {
     if (f.assignee !== cur.assignee) {
       const unreachable = await unreachableProblem(env, actor, { assignee: f.assignee });
-      if (unreachable) return { status: 422, body: { error: unreachable } };
+      if (unreachable) return { status: 422, body: unreachable };
     }
     const target = await getRole(env, f.assignee);
     if (!target || target.state === "fired")
-      return { status: 400, body: { error: `Роли ${f.assignee} нет в команде` } };
-    if (target.state === "planned") return { status: 400, body: { error: `«${target.name}» ещё в плане, не нанята` } };
+      return { status: 400, body: refuse("board.assignee_not_found", { id: f.assignee }) };
+    if (target.state === "planned")
+      return { status: 400, body: refuse("board.assignee_planned", { name: target.name }) };
     if (!mayAssign(actor, target))
       return {
         status: 403,
-        body: {
-          error:
-            (target.kind === "owner" && ownerTaskViaBoss(actor, target)) ||
-            `${actor.name} не ставит задачи роли «${target.name}»`,
-        },
+        body:
+          (target.kind === "owner" && ownerTaskViaBoss(actor, target)) ||
+          refuse("board.assign_denied", { actor: actor.name, target: target.name }),
       };
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
@@ -1164,10 +1141,10 @@ export async function setPlan(env, id, body) {
   const planTouched = Object.values(f).some((v) => v !== undefined);
   if (targetKind && planTouched) {
     const need = planNeeds(merged, targetKind);
-    if (need) return { status: 400, body: { error: need } };
+    if (need) return { status: 400, body: need };
   }
   const linkErr = await linksProblem(env, cur.board, full.task_no, links);
-  if (linkErr) return { status: 400, body: { error: linkErr } };
+  if (linkErr) return { status: 400, body: linkErr };
   const sets = [],
     args = [];
   for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate"])
@@ -1180,13 +1157,7 @@ export async function setPlan(env, id, body) {
       sets.push(`${k} = ?`);
       args.push(links[k]);
     }
-  if (!sets.length && links.related === undefined)
-    return {
-      status: 400,
-      body: {
-        error: "Нечего менять: assignee, due, start, level, expect, metric, estimate, type, parent_no или related",
-      },
-    };
+  if (!sets.length && links.related === undefined) return { status: 400, body: refuse("board.nothing_to_change") };
   const at = iso(Date.now());
   sets.push("updated_at = ?");
   args.push(at);
@@ -1212,24 +1183,20 @@ async function actorOf(env, body) {
 /** Проверка роли для записи: нет роли — 403, пауза — 423, уволена — 401. */
 export async function roleGate(env, body) {
   const actor = await actorOf(env, body);
-  if (!actor)
-    return { error: { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } } };
+  if (!actor) return { error: { status: 403, body: refuse("board.role_required") } };
   if (actor.state === "paused")
     return {
       error: {
         status: 423,
-        body: { error: `Роль «${actor.name}» на паузе${actor.pause_note ? `: ${actor.pause_note}` : ""}` },
+        body: actor.pause_note
+          ? refuse("board.role_paused_note", { name: actor.name, note: actor.pause_note })
+          : refuse("board.role_paused", { name: actor.name }),
       },
     };
-  if (actor.state === "fired") return { error: { status: 401, body: { error: "Роль уволена" } } };
+  if (actor.state === "fired") return { error: { status: 401, body: refuse("board.role_fired") } };
   return { actor };
 }
-const GONE = {
-  status: 410,
-  body: {
-    error: "Публичной доски больше нет (решение Тёмы 23.11.2026): осталась доска команды — по паролю или токену роли",
-  },
-};
+const GONE = { status: 410, body: refuse("board.public_gone") };
 
 /** Скрыть или вернуть заметку (модерация админки). */
 export async function hide(env, id, body) {
@@ -1251,24 +1218,16 @@ export async function archive(env, id, body, client) {
     .bind(id)
     .first();
   if (!cur || cur.hidden || boardMismatch(cur, body?.board)) return { status: 404, body: { error: "not found" } };
-  if (cur.parent_id && cur.kind !== "task")
-    return {
-      status: 400,
-      body: { error: "В архив уходит заметка целиком: ответ отдельно не архивируется (кроме задачи)" },
-    };
+  if (cur.parent_id && cur.kind !== "task") return { status: 400, body: refuse("board.archive_whole_note") };
   const at = iso(Date.now());
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
-  if (!mayArchive(gate.actor.kind)) return { status: 403, body: { error: ARCHIVE_DENIED } };
+  if (!mayArchive(gate.actor.kind)) return { status: 403, body: refuse("org.archive_denied") };
   // Убрать из архива насовсем (план упрощения админки 08.12.2026, шаг 7): только Тёма и только то, что уже в архиве. Строка в базе
   // остаётся скрытой (hidden) — из списков, поиска и по номеру она больше не открывается; вернуть можно только руками в D1.
   if (body?.remove === true || body?.remove === "1" || body?.remove === 1) {
-    if (gate.actor.kind !== "owner") return { status: 403, body: { error: "Удалять из архива может только Тёма" } };
-    if (!cur.archived_at)
-      return {
-        status: 400,
-        body: { error: "Удалить можно только то, что уже в архиве: сначала уберите задачу в архив с причиной" },
-      };
+    if (gate.actor.kind !== "owner") return { status: 403, body: refuse("board.remove_owner_only") };
+    if (!cur.archived_at) return { status: 400, body: refuse("board.remove_archived_only") };
     await env.DB.prepare("UPDATE board_notes SET hidden = 1, updated_at = ? WHERE id = ?").bind(at, id).run();
     return {
       status: 200,
@@ -1285,8 +1244,7 @@ export async function archive(env, id, body, client) {
       .run();
   } else {
     const reason = cleanLine(body?.reason, 200);
-    if (!reason)
-      return { status: 400, body: { error: "Нужна причина: сделано, не нужна, заменена → #номер или дубль #номер" } };
+    if (!reason) return { status: 400, body: refuse("board.archive_reason_required") };
     const by = gate.actor.name;
     await env.DB.prepare(
       "UPDATE board_notes SET archived_at = ?, archived_by = ?, archive_note = ?, updated_at = ? WHERE id = ?",
@@ -1304,7 +1262,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
   if (parts[2] === "task") {
     if (parts.length < 4 || parts.length > 5) return json({ error: "not found" }, 404);
     const tid = await idOfTaskNo(env, parts[3], url.searchParams.get("board"));
-    if (!tid) return json({ error: "Нет задачи с таким номером" }, 404);
+    if (!tid) return json(refuse("board.task_not_found"), 404);
     parts = [parts[0], parts[1], String(tid), ...parts.slice(4)];
   }
   // памятка и «что изменилось с прошлого запуска» (№151): POST /api/board/memo, GET /api/board/catchup?role=<id>[&mark=1]
@@ -1332,8 +1290,8 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (url.searchParams.get("mark") === "1" && (await stopNow(env)))
       return json({ error: STOP_REPLY, stopped: true }, 423);
     const r = role ? await catchup(env, role, { mark: url.searchParams.get("mark") === "1" }) : null;
-    if (r?.denied) return json({ error: r.denied }, 403);
-    return r ? json(r) : json({ error: "Нет такой роли" }, 404);
+    if (r?.denied) return json(r.denied, 403);
+    return r ? json(r) : json(refuse("team.role_not_found"), 404);
   }
   const id = parts[2] ? Number(parts[2]) : null,
     action = parts[3] || null;
@@ -1342,8 +1300,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (request.method === "GET") return json(await listNotes(env, url.searchParams));
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object")
-      return json({ error: 'Нужен JSON: {"board": "public", "text": "…", "author": "…", "kind": "note"}' }, 400);
+    if (!body || typeof body !== "object") return json(refuse("board.json_required"), 400);
     const r = await createNote(env, body, clientOf(request, body));
     if (r.status < 300 && !r.body?.existing)
       await markRead(

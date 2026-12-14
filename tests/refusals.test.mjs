@@ -158,12 +158,13 @@ const needs = (phrase) =>
     : [...new Set(["n", ...Object.values(phrase).flatMap((form) => placeholders(form))])].sort();
 const LITERAL = /["']([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)["']/g;
 
-/** Every call refuse(code, params) in the services: the codes its first argument can be and the keys of the parameters. */
+/** Every call refuse(code, params) in the services — and of a module's own shorthand with the same two first arguments,
+ *  bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
 function calls() {
   const found = [];
   for (const file of SERVICES) {
     const src = read(file);
-    for (const m of src.matchAll(/\brefuse\(/g)) {
+    for (const m of src.matchAll(/\b(?:refuse|bad)\(/g)) {
       const [first = "", second] = argsOf(src, m.index + m[0].length - 1);
       const codes = [...first.matchAll(LITERAL)].map((c) => c[1]);
       if (!codes.length) continue; // a refusal passed on: refuse(v.error, v.params)
@@ -240,7 +241,9 @@ test("каталог — только фразы: строка или формы
 // A worker is also an edge where it writes for a person itself: a page it renders, a message it sends, a note it posts.
 // There — and only there — it may turn a code into a phrase. Each such file is named here with what it writes.
 /** @type {Record<string, string>} */
-const WORKER_EDGES = {};
+const WORKER_EDGES = {
+  "workers/go/src/brief.mjs": "the answer of the public brief form: a visitor and a brand's agent read it as it comes",
+};
 
 test("воркеры не знают фраз: каталог импортирует только тот, кто сам пишет человеку, и он назван в списке", () => {
   for (const file of WORKERS) {
@@ -256,16 +259,16 @@ test("воркеры не знают фраз: каталог импортиру
 const RUSSIAN_LEFT = {
   "workers/go/src/ask.mjs": 21,
   "workers/go/src/behavior.mjs": 10,
-  "workers/go/src/board.mjs": 74,
-  "workers/go/src/brief.mjs": 29,
-  "workers/go/src/catchup.mjs": 7,
+  "workers/go/src/board.mjs": 14,
+  "workers/go/src/brief.mjs": 20,
+  "workers/go/src/catchup.mjs": 3,
   "workers/go/src/competitors.mjs": 2,
   "workers/go/src/connections.mjs": 5,
   "workers/go/src/events.mjs": 13,
   "workers/go/src/flow.mjs": 1,
   "workers/go/src/gateway.mjs": 2,
   "workers/go/src/grants.mjs": 9,
-  "workers/go/src/hiring.mjs": 22,
+  "workers/go/src/hiring.mjs": 8,
   "workers/go/src/inbox.mjs": 41,
   "workers/go/src/index.mjs": 47,
   "workers/go/src/limit.mjs": 21,
@@ -277,7 +280,7 @@ const RUSSIAN_LEFT = {
   "workers/go/src/retention.mjs": 1,
   "workers/go/src/schema.mjs": 1,
   "workers/go/src/tasks.mjs": 11,
-  "workers/go/src/team.mjs": 88,
+  "workers/go/src/team.mjs": 17,
   "workers/go/src/tgedits.mjs": 19,
   "workers/go/src/tgposts.mjs": 80,
   "workers/go/src/tgreact.mjs": 7,
