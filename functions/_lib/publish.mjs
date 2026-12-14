@@ -49,6 +49,8 @@ export const CHANNELS = {
   comment: "автокомментарий",
   edit: "правка канала",
 };
+/** What the file picker lacks: the worker social names it by key (picker.missing), the page by these words. */
+export const PICKER_PARTS = { picker_key: "ключ Google Picker", oauth_client: "клиент Google OAuth" };
 /** Слоты публикаций, пока воркер не отдал свои: понедельник и четверг 17:00–19:00 по Вене (shared/slots.mjs). */
 export const SLOTS = DEFAULT_SCHEDULE;
 /** Расписание слотов из ответа очереди (его меняют в «Подхвате с Диска»); очередь не ответила — расписание по умолчанию. */
@@ -653,7 +655,7 @@ export function queueView({
           alertBox(
             "warn",
             "Выбор файла с Диска не настроен",
-            `Не хватает: ${esc((q.picker?.missing || []).join(", "))}. Пока это не сделано, кнопка «Выбрать на Диске» недоступна.`,
+            `Не хватает: ${esc((q.picker?.missing || []).map((k) => PICKER_PARTS[k] ?? k).join(", "))}. Пока это не сделано, кнопка «Выбрать на Диске» недоступна.`,
           ),
       ]
         .filter(Boolean)

@@ -1,6 +1,8 @@
 // Чистая логика воркера social: разбор подписей, нормализация фидов Instagram и Pinterest.
 // Без зависимостей и без доступа к сети, поэтому проверяется обычным node.
 import { refuse } from "../../../shared/refusal.mjs";
+// The warning of an Instagram sync is a line of words when the errors it lists hold words of ours (insightsVerdict).
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 const norm = (s) =>
@@ -132,14 +134,38 @@ export function pinMetrics90d(pinMetrics) {
   return hasNumber(s) ? s : null;
 }
 
-/** Ответ /pins/{id}/analytics пришёл 200, но без цифр: короткое описание формы для errors (ключи и статусы дней, без значений). */
-export function pinEmptyReason(resp) {
+/** The address of a pin's analytics as the errors of the feed name it. */
+export const PIN_ANALYTICS_PATH = "/v5/pins/…/analytics";
+/**
+ * Ответ /pins/{id}/analytics пришёл 200, но без цифр: короткое описание формы для errors (ключи и статусы дней, без значений) —
+ * an item of feed.analytics.errors, coded words { error, params }; `times` — how many pins answered the same (×N).
+ */
+export function pinEmptyReason(resp, times = 1) {
+  const path = PIN_ANALYTICS_PATH,
+    many = times > 1;
   const all = resp?.all || resp?.ALL || null;
-  if (!resp || typeof resp !== "object" || !Object.keys(resp).length) return "200 без чисел: пустой ответ";
-  if (!all) return `200 без чисел: ключи ответа ${Object.keys(resp).slice(0, 6).join(",")}`;
+  if (!resp || typeof resp !== "object" || !Object.keys(resp).length)
+    return many
+      ? refuse("social.pin_analytics_empty_times", { path, times })
+      : refuse("social.pin_analytics_empty", { path });
+  if (!all) {
+    const keys = Object.keys(resp).slice(0, 6).join(",");
+    return many
+      ? refuse("social.pin_analytics_keys_times", { path, keys, times })
+      : refuse("social.pin_analytics_keys", { path, keys });
+  }
   const keys = (o) => (o && typeof o === "object" ? `{${Object.keys(o).slice(0, 6).join(",")}}` : String(o));
   const statuses = [...new Set((all.daily_metrics || []).map((d) => d?.data_status).filter(Boolean))].join(",");
-  return `200 без чисел: summary ${keys(all.summary_metrics)}, lifetime ${keys(all.lifetime_metrics)}, дней ${(all.daily_metrics || []).length}${statuses ? ` (${statuses})` : ""}`;
+  const summary = keys(all.summary_metrics),
+    lifetime = keys(all.lifetime_metrics),
+    days = (all.daily_metrics || []).length;
+  if (statuses)
+    return many
+      ? refuse("social.pin_analytics_shape_statuses_times", { path, summary, lifetime, days, statuses, times })
+      : refuse("social.pin_analytics_shape_statuses", { path, summary, lifetime, days, statuses });
+  return many
+    ? refuse("social.pin_analytics_shape_times", { path, summary, lifetime, days, times })
+    : refuse("social.pin_analytics_shape", { path, summary, lifetime, days });
 }
 
 export const PIN_STATS_DAYS = 90; // окно аналитики пинов: Pinterest отдаёт не больше 90 дней за запрос
@@ -564,6 +590,8 @@ export function filterLog(log, { days = 7, platform = null, limit = 100, now = D
  * Разбор пакетного ответа Graph API на insights: chunk — ролики пакета, res — массив ответов ({ code, body }) в том же порядке.
  * Возвращает { out: { [mediaId]: { views, likes, … } }, errors: ["сообщение ×N"] } — одинаковые ошибки схлопываются со счётчиком.
  * Пустой res (пакет вовсе не ответил) ошибок по роликам не плодит: об этом уже сказал сам запрос.
+ * An error the network did not name is coded words of ours ({ error, params }: social.insights_unnamed…), the network's words
+ * stay a string.
  */
 export function parseInsightsBatch(chunk, res) {
   const out = {},
@@ -583,41 +611,59 @@ export function parseInsightsBatch(chunk, res) {
       );
       return;
     }
-    const msg = `${r.code} ${body.error?.message || body.error?.type || "ошибка insights"}`.trim();
-    counts.set(msg, (counts.get(msg) || 0) + 1);
+    const named = body.error?.message || body.error?.type;
+    const msg = named ? `${r.code} ${named}`.trim() : null;
+    const key = msg ?? `\u0000${r.code}`; // unnamed errors are counted by their status
+    const seen = counts.get(key);
+    counts.set(key, { msg, status: String(r.code), n: (seen?.n || 0) + 1 });
   });
-  return { out, errors: [...counts].map(([msg, n]) => (n > 1 ? `${msg} ×${n}` : msg)) };
+  const errors = [...counts.values()].map(({ msg, status, n }) =>
+    msg != null
+      ? n > 1
+        ? `${msg} ×${n}`
+        : msg
+      : n > 1
+        ? refuse("social.insights_unnamed_times", { status, times: n })
+        : refuse("social.insights_unnamed", { status }),
+  );
+  return { out, errors };
 }
 
 /**
  * Приговор фиду Instagram по insights (feed.insights = { asked, got, errors }): просмотров нет ни у одного из спрошенных роликов,
  * а в прошлом фиде (prev) просмотры были — это сбой запроса, а не жизнь: fatal, прошлый фид и история остаются. Нет прошлых
  * просмотров (первая синхронизация) — фид сохраняется с предупреждением. Часть без просмотров или ошибки — warning.
- * The error is a refusal: { error: code, params } (shared/refusal.mjs); the warning is a line of words, as before.
+ * The error and the warning are coded words: { error: code, params } (shared/refusal.mjs), the errors of the feed joined into
+ * `errors`. When that list holds words of ours (a failed batch, an unnamed error), the line holds two phrases: it is put
+ * together here, and the error or the warning is that line.
  */
 export function insightsVerdict(feed, prev) {
   const ins = feed?.insights || { asked: 0, got: 0, errors: [] };
-  const errText = ins.errors?.length ? ins.errors.join("; ") : "";
+  const list = Array.isArray(ins.errors) ? ins.errors : [];
+  const errText = list.map((e) => said(e)).join("; ");
+  const own = list.some((e) => e && typeof e === "object");
+  const words = (coded) => (own ? said(coded) : coded);
   const prevHad = (prev?.items || []).some((i) => i.views != null);
-  if (ins.asked > 0 && ins.got === 0) {
-    if (prevHad)
-      return {
-        fatal: true,
-        error: errText
-          ? refuse("social.insights_none_errors", { asked: ins.asked, errors: errText })
-          : refuse("social.insights_none", { asked: ins.asked }),
-        warning: null,
-      };
-    const warning = `insights: просмотров нет ни у одного из ${ins.asked} роликов${errText ? ` — ${errText}` : ""}`;
-    return { fatal: false, error: null, warning };
+  const { asked, got } = ins;
+  if (asked > 0 && got === 0) {
+    const none = errText
+      ? words(refuse("social.insights_none_errors", { asked, errors: errText }))
+      : refuse("social.insights_none", { asked });
+    return prevHad ? { fatal: true, error: none, warning: null } : { fatal: false, error: null, warning: none };
   }
-  if (ins.asked > 0 && ins.got < ins.asked)
+  if (asked > 0 && got < asked)
     return {
       fatal: false,
       error: null,
-      warning: `insights: просмотры есть у ${ins.got} из ${ins.asked} роликов${errText ? ` — ${errText}` : ""}`,
+      warning: errText
+        ? words(refuse("social.insights_some_errors", { got, asked, errors: errText }))
+        : refuse("social.insights_some", { got, asked }),
     };
-  return { fatal: false, error: null, warning: errText ? `insights: ${errText}` : null };
+  return {
+    fatal: false,
+    error: null,
+    warning: errText ? words(refuse("social.insights_errors", { errors: errText })) : null,
+  };
 }
 
 // ---------- субтитры YouTube (воркер: ytCaptionsSync; сайт: scripts/fetch-feeds.mjs → docs/SUBTITLES.md) ----------

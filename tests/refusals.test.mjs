@@ -312,9 +312,11 @@ const WORKER_EDGES = {
     "the note on the board about a post of the channel with no reactions a day after it came out",
   "workers/social/src/autocomment.mjs": "the line of the journal about a decision of the autocomment, with its reason",
   "workers/social/src/autopost.mjs":
-    "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal",
+    "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal, and the line about the Drive right on the page of a Google login",
   "workers/social/src/index.mjs":
-    "the pages of a login, the message of «Обновить» and the lines of the journal it composes from several reasons",
+    "the pages of a login, the message of «Обновить», the lines of the journal it composes from several reasons and the warning of a sync it composes from several warnings",
+  "workers/social/src/lib.mjs":
+    "the warning of an Instagram sync about views, when the list of errors it quotes holds words of the worker",
   "workers/social/src/publish.mjs":
     "the summary of a failed record of the queue («network: reason; …») and the lines of a run for the journal",
 };
@@ -354,10 +356,8 @@ const RUSSIAN_LEFT = {
   "workers/go/src/tgposts.mjs": 9,
   "workers/go/src/tgreact.mjs": 3,
   "workers/go/src/wake.mjs": 2,
-  "workers/social/src/autocomment.mjs": 5,
-  "workers/social/src/autopost.mjs": 4,
-  "workers/social/src/index.mjs": 41,
-  "workers/social/src/lib.mjs": 9,
+  "workers/social/src/autopost.mjs": 1,
+  "workers/social/src/lib.mjs": 3,
   "workers/social/src/publish.mjs": 2,
 };
 const russianLines = (file) =>
