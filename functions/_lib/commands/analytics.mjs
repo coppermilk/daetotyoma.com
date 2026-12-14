@@ -28,6 +28,10 @@ import {
   GROWTH_DAYS,
 } from "./core.mjs";
 import { problem, workerFailed } from "./errors.mjs";
+import { namedBehavior, namedLink } from "../labels.mjs";
+
+/** A successful answer with the worker's keys named for people (labels.mjs); a refusal passes as it is. */
+const named = (name) => (r) => (r.ok ? { ...r, data: name(r.data) } : r);
 
 export const commands = [
   {
@@ -172,7 +176,7 @@ export const commands = [
       const acc = ig.ok ? ig.data?.account : null; // клики по ссылке в био Instagram — верх воронки «площадки → сайт»
       return ok({
         days,
-        behavior: b.ok ? b.data : null,
+        behavior: b.ok ? namedBehavior(b.data) : null,
         behavior_error: b.ok ? null : b.error,
         traffic: t.ok ? t.data : null,
         traffic_error: t.ok ? null : t.error,
@@ -459,10 +463,11 @@ export const commands = [
     }),
     run: async (ctx, { name } = /** @type {any} */ ({})) => {
       const n = lower(name);
-      if (NAME_RE.test(n)) return ctx.callGo(`/api/links/${n}`).then(fromGo);
+      const summary = (slug) => ctx.callGo(`/api/links/${slug}`).then(fromGo).then(named(namedLink));
+      if (NAME_RE.test(n)) return summary(n);
       if (!SHORT_ADDRESS_RE.test(n)) return problem("link_name_or_address");
       const found = await ctx.callGo(`/api/links?url=${encodeURIComponent(n)}`); // имя по адресу знает только воркер: правило то же, что у редиректа
-      return found.ok && found.data?.slug ? ctx.callGo(`/api/links/${found.data.slug}`).then(fromGo) : fromGo(found);
+      return found.ok && found.data?.slug ? summary(found.data.slug) : fromGo(found);
     },
   },
   {
@@ -525,7 +530,11 @@ export const commands = [
     description:
       "Что люди делают на страницах сайта за период (свой маячок без куки): просмотры, загрузки, люди (код на сутки), среднее и медианное время на странице, доля долиставших до половины, нажатия; по дням; страницы; кнопки и ссылки (нажатий, людей, на человека, доля зрителей страницы); откуда пришли, страны, устройства, браузеры; последние люди.",
     schema: z.object({ ...DAYS }),
-    run: (ctx, input = {}) => ctx.callGo(`/api/behavior?days=${clampDays(input.days)}`).then(fromGo),
+    run: (ctx, input = {}) =>
+      ctx
+        .callGo(`/api/behavior?days=${clampDays(input.days)}`)
+        .then(fromGo)
+        .then(named(namedBehavior)),
   },
   {
     name: "visitor",

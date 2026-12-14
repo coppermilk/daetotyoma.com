@@ -404,7 +404,7 @@ test("крон: обход ссылок — в запуск на 45-й мину�
 });
 
 test(
-  "срез «устройство · ОС» ссылки: воркер отдаёт ключ устройства, страница ссылки называет его словами",
+  "срез «устройство · ОС» ссылки: воркер отдаёт ключ устройства, команда link называет его словами для страницы и агентов",
   { skip },
   async () => {
     const t = await setup([]);
@@ -413,7 +413,11 @@ test(
       const d = await t.call("https://go.daetotyoma.com/api/links/youtube-ajjd", AUTH).then((r) => r.json());
       assert.match(d.by_device_os[0].key, /^phone · /, "в ответе воркера — ключ устройства");
       const { linkDetail } = await import("../functions/_lib/links.mjs");
-      const html = await linkDetail({ d }).text();
+      const named = await command("link").run(
+        { callGo: async () => ({ ok: true, status: 200, data: d }) },
+        { name: "youtube-ajjd" },
+      );
+      const html = await linkDetail({ d: named.data }).text();
       assert.ok(
         html.includes(`<td>${d.by_device_os[0].key.replace(/^phone/, "телефон")}</td>`),
         "на странице — словами",
