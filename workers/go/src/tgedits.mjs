@@ -7,9 +7,10 @@ import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
 /** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
 export const LINE_EMOJI_MAX = 3;
-import { TEXT_LIMIT, markPublishedNow } from "./tgposts.mjs";
+import { TEXT_LIMIT, markPublishedNow, listed } from "./tgposts.mjs";
 import { mayAct } from "./grants.mjs";
 import { refusal } from "../../../shared/grants.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 /** Сколько правок одного поста можно поставить и как долго пакет остаётся в фиде. */
 export const EDITS_PER_POST = 10;
@@ -110,40 +111,31 @@ const oneLine = (s, n) =>
     .trim()
     .slice(0, n);
 
-/** Проверки правки по тексту поста (чистая функция, без базы): { error } или { ok: true }. cells — текст поста с прежними правками.
+/** Проверки правки по тексту поста (чистая функция, без базы): отказ кодом { error, params } (shared/refusal.mjs) или { ok: true }. cells — текст поста с прежними правками.
  *  Старый кусок — ровно один раз, целиком внутри первой строки после «@da_eto_tyoma » и мимо премиум-эмодзи; новый — строка автора
  *  по правилам post_text (эмодзи только из набора, без ⬇️, не больше LINE_EMOJI_MAX), без угловых скобок вне тегов. */
 export function checkEdit(cells, old, next) {
   // посты прежнего вида начинаются с «@da_eto_tyoma »: правка идёт после него; у постов нового вида первая строка — заголовок целиком
   const legacy = `${plainOf(STYLE.author)} `;
   const head = cells.text.startsWith(legacy) ? legacy.length : 0;
-  if (!old) return { error: "old: какой кусок первой строки поста заменить — обычным текстом, как он виден в канале" };
-  if (old.length > TEXT_LIMIT) return { error: `old: не длиннее ${TEXT_LIMIT} знаков` };
-  if (/[\r\n]/.test(old)) return { error: "old: только первая строка поста, без переносов" };
-  if (!next) return { error: "new: новый текст не пустой" };
-  if (next.length > TEXT_LIMIT) return { error: `new: не длиннее ${TEXT_LIMIT} знаков, одна строка` };
-  if (/[\r\n]/.test(next)) return { error: "new: одна строка, без переносов" };
-  if (next === old) return { error: "new совпадает с old: править нечего" };
+  if (!old) return refuse("tgedits.old_required");
+  if (old.length > TEXT_LIMIT) return refuse("tgedits.old_too_long", { max: TEXT_LIMIT });
+  if (/[\r\n]/.test(old)) return refuse("tgedits.old_multiline");
+  if (!next) return refuse("tgedits.new_required");
+  if (next.length > TEXT_LIMIT) return refuse("tgedits.new_too_long", { max: TEXT_LIMIT });
+  if (/[\r\n]/.test(next)) return refuse("tgedits.new_multiline");
+  if (next === old) return refuse("tgedits.new_same");
   const rules = checkAuthorLine(next, LINE_EMOJI_MAX);
   const bad = [...rules.errors, ...checkDuration(next)];
-  if (bad.length) return { error: `new: ${bad.join("; ")}` };
-  if (/[<>]/.test(next.replace(TAG, ""))) return { error: "new: знаки < и > в тексте не ставим" };
+  if (bad.length) return listed("tgedits.new_rules", bad);
+  if (/[<>]/.test(next.replace(TAG, ""))) return refuse("tgedits.new_angle_brackets");
   const found = hits(cells.text, old);
   if (found.length !== 1)
-    return {
-      error: found.length
-        ? `old встречается в посте ${found.length} раза: нужно ровно один, возьми кусок подлиннее`
-        : "old не найден в тексте поста: правка идёт на обычный текст первой строки без эмодзи-тегов (прочитай post_drafts → decided → plain)",
-    };
+    return found.length ? refuse("tgedits.old_repeated", { count: found.length }) : refuse("tgedits.old_not_found");
   const [i] = found;
   const lineEnd = cells.text.indexOf("\n") < 0 ? cells.text.length : cells.text.indexOf("\n");
-  if (i < head || i + old.length > lineEnd)
-    return {
-      error:
-        "old должен лежать в первой строке поста (в постах прежнего вида — после «@da_eto_tyoma »): строка ссылок и текст под ней — не её",
-    };
-  if (cells.prot.slice(i, i + old.length).some(Boolean))
-    return { error: "old задевает премиум-эмодзи поста: движок их не трогает, возьми кусок текста без них" };
+  if (i < head || i + old.length > lineEnd) return refuse("tgedits.old_outside_first_line");
+  if (cells.prot.slice(i, i + old.length).some(Boolean)) return refuse("tgedits.old_touches_emoji");
   return { ok: true, at: i };
 }
 
@@ -165,7 +157,8 @@ async function tgEditDenied(env, by, row) {
   return { status: 403, error: text, request };
 }
 
-/** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error }. */
+/** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error, params } — отказ
+ *  кодом; отказ по правам (tgEditDenied) — текстом и заявкой, как их собирает shared/grants.mjs. */
 export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   const draft = String(input?.id ?? "");
@@ -174,25 +167,24 @@ export async function addEdit(env, input, now = Date.now(), o = {}) {
   )
     .bind(draft)
     .first();
-  if (!row || row.status !== "yes")
-    return { status: 404, error: `поста ${draft} нет среди согласованных (post_drafts → decided, status published)` };
+  if (!row || row.status !== "yes") return { status: 404, ...refuse("tgedits.not_approved", { id: draft }) };
   const denied = await tgEditDenied(env, by, row);
   if (denied) return denied;
-  if (row.kind === "poll")
-    return { status: 400, error: `${draft} — опрос: правки анонса к нему не относятся, вышедший опрос не меняется` };
+  if (row.kind === "poll") return { status: 400, ...refuse("tgedits.is_poll", { id: draft }) };
   if (!row.published_at) row = await markPublishedNow(env, row, { ...o, now }); // вышел, а обход ещё не отметил: сверяем со снимком канала сейчас
-  if (!row.published_at)
-    return {
-      status: 409,
-      error: `пост ${draft} ещё не вышел в канал (в снимке канала его нет — после выхода поста обнови снимок командой refresh): пока он ждёт, строку меняет post_text`,
-    };
+  if (!row.published_at) return { status: 409, ...refuse("tgedits.not_published", { id: draft }) };
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
   const post =
     input?.post == null || input.post === "" ? (channel.length === 1 ? channel[0] : null) : Number(input.post);
   if (!Number.isInteger(post) || !channel.includes(post))
-    return { status: 400, error: `post: номер поста канала из post_drafts → posts (${channel.join(", ") || "нет"})` };
+    return {
+      status: 400,
+      ...(channel.length
+        ? refuse("tgedits.post_invalid", { posts: channel.join(", ") })
+        : refuse("tgedits.post_invalid_none")),
+    };
   const why = checkBasis(input?.basis);
-  if (why.error) return { status: 400, error: why.error };
+  if (why.error) return { status: 400, ...why };
   const old = String(input?.old ?? ""),
     next = String(input?.new ?? "");
   const earlier = (
@@ -201,14 +193,14 @@ export async function addEdit(env, input, now = Date.now(), o = {}) {
       .all()
   ).results;
   if (earlier.length >= EDITS_PER_POST)
-    return { status: 429, error: `у поста уже ${EDITS_PER_POST} правок: хватит, дальше — тимлид сайта пакетом` };
+    return { status: 429, ...refuse("tgedits.too_many_edits", { max: EDITS_PER_POST }) };
   // прежние правки поста считаем легшими: не легшая — пропущена движком, тогда эта тоже пропустится и это видно в tgedit.
   // Порядок как в фиде /tgedit.json: сначала пакеты сборки (по номеру пакета), затем правки из tg_edits по времени (№528)
   let cells = cellsOf(row.text);
   for (const e of builtEditsOf(input?.built, post)) cells = apply(cells, e.old, e.new);
   for (const e of earlier) cells = apply(cells, e.old, e.new);
   const checked = checkEdit(cells, old, next);
-  if (checked.error) return { status: 400, error: checked.error };
+  if (checked.error) return { status: 400, ...checked };
   const at = new Date(now).toISOString();
   const sec = Math.floor(now / 1000);
   for (let n = 0; n < 5; n++) {
@@ -220,7 +212,7 @@ export async function addEdit(env, input, now = Date.now(), o = {}) {
       .first();
     if (saved) return { status: 201, edit: { id, draft_id: draft, post, old, new: next, basis: why.basis, by, at } };
   }
-  return { status: 409, error: "не удалось занять номер пакета: повтори через секунду" };
+  return { status: 409, ...refuse("tgedits.id_taken") };
 }
 
 const rowOut = (r) => ({
@@ -269,5 +261,14 @@ export async function handleTgEdits(request, env) {
   const r = await addEdit(env, await request.json().catch(() => null));
   return r.edit
     ? json({ ok: true, edit: r.edit }, r.status)
-    : json({ error: r.error, ...(r.request ? { request: r.request } : {}) }, r.status);
+    : json(
+        {
+          // a refusal of ours is a code with parameters (and the listed problems); the one about rights comes as text with a request
+          error: r.error,
+          ...(r.params ? { params: r.params } : {}),
+          ...(r.problems ? { problems: r.problems } : {}),
+          ...(r.request ? { request: r.request } : {}),
+        },
+        r.status,
+      );
 }

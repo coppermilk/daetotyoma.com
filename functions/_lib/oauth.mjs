@@ -60,6 +60,14 @@ const goDown = (r) =>
   (r.status === 429 && r.data.error === LOCK_ERROR);
 const unavailable = () =>
   oauthError(503, "temporarily_unavailable", "Сервер авторизации временно недоступен, попробуйте через минуту");
+/** The reason go gives in error_description is a refusal with a code, whose phrase call() has put into its `error`
+ *  (shared/phrases/refusals.mjs → spoken); a client reads error_description as a line (RFC 6749), so the phrase goes there. */
+const described = (d) => {
+  const why = d?.error_description;
+  return why && typeof why === "object" ? why.error : why;
+};
+const forClient = (d) =>
+  d?.error_description && typeof d.error_description === "object" ? { ...d, error_description: described(d) } : d;
 
 /** Зов воркера go под паролем админки (как /api/team/whois у MCP). */
 export const goCaller = (env) => (path, init) => call(env, `${goUrl(env)}${path}`, init);
@@ -134,7 +142,7 @@ async function registerClient(request, callGo) {
   if (!meta || typeof meta !== "object")
     return oauthError(400, "invalid_client_metadata", "Тело — JSON-объект метаданных клиента (RFC 7591)");
   const r = await post(callGo, "/api/oauth/register", meta);
-  return goDown(r) ? unavailable() : json(r.data, r.status);
+  return goDown(r) ? unavailable() : json(forClient(r.data), r.status);
 }
 
 /** Тело формы или JSON (некоторые клиенты шлют /token JSON-ом). */
@@ -192,7 +200,7 @@ async function tokenEndpoint(request, url, callGo, env) {
   );
   if (goDown(r)) return unavailable();
   return json(
-    r.data,
+    forClient(r.data),
     r.status,
     r.status === 401 && basic ? { "WWW-Authenticate": 'Basic realm="daetotyoma-oauth"' } : {},
   );
@@ -319,7 +327,7 @@ async function authorizePost(request, env, url, callGo) {
       roles: await agentRoles(callGo),
       origin: url.origin,
       principal,
-      error: r.data?.error_description || "Код не выдан",
+      error: described(r.data) || "Код не выдан",
       status: 400,
     });
   return back(p, url.origin, { code: r.data.code });

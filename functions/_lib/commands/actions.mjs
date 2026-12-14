@@ -159,6 +159,6 @@ export const commands = [
       finish: (r) => (r.data?.at ? ok(r.data) : fromGo(r)), // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
     },
     summary: (d) =>
-      `${d.ok ? `Собрано${d.backfill ? " за всё окно" : ""}: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`}${d.warning ? ` — внимание: ${d.warning}` : ""}`,
+      `${d.ok ? `Собрано${d.backfill ? " за всё окно" : ""}: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`}${d.warning ? ` — внимание: ${d.warning?.error ?? d.warning}` : ""}`,
   },
 ];

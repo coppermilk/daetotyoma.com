@@ -7,6 +7,7 @@
 // Вызывать можно только то, что в CALLS: задача не исполняет произвольный адрес. Срок — 3 дня, как хранение итога в Workflows; уборка —
 // ночной проход крона (index.mjs, purgeTasks). Модуль без cloudflare:workers: его проверяют тесты в Node (tests/mcp-tasks.test.mjs).
 import { SOCIAL_URL, GO_URL } from "../../../shared/site.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const CALL_TIMEOUT_MS = 240_000; // шаг Workflow ждёт дольше, чем запрос сайта (90 с): у шага нет лимита времени, только процессора
@@ -120,14 +121,16 @@ const view = (r, extra = {}) => ({
   ...extra,
 });
 
+/** Why a task failed: the words of the Workflow's error as they are, or our own reason as a code. */
+const failure = (wf) => (wf.error?.message ? { error: wf.error.message } : refuse("tasks.step_failed"));
+
 /** Завести задачу: строка в D1 (кто, команда), затем экземпляр Workflow с вызовом. Без привязки MCP_TASKS — отказ, сайт выполнит команду сразу. */
 export async function createTask(env, { who, command, call }, now = Date.now()) {
-  if (!env.MCP_TASKS) return { status: 503, body: { error: "Задачи не подключены: нет привязки Workflow MCP_TASKS" } };
-  if (!WHO_RE.test(String(who || ""))) return { status: 400, body: { error: "who — id роли или owner" } };
-  if (!/^[a-z_]{2,40}$/.test(String(command || "")))
-    return { status: 400, body: { error: "command — имя команды реестра" } };
+  if (!env.MCP_TASKS) return { status: 503, body: refuse("tasks.not_connected") };
+  if (!WHO_RE.test(String(who || ""))) return { status: 400, body: refuse("tasks.who_invalid") };
+  if (!/^[a-z_]{2,40}$/.test(String(command || ""))) return { status: 400, body: refuse("tasks.command_invalid") };
   const checked = checkCall(call);
-  if (!checked) return { status: 400, body: { error: "Такой вызов задача не делает" } };
+  if (!checked) return { status: 400, body: refuse("tasks.call_not_allowed") };
   const id = newId();
   await env.DB.prepare(
     "INSERT INTO mcp_tasks (id, who, command, status, created_at, updated_at, expires_at) VALUES (?1, ?2, ?3, 'working', ?4, ?4, ?5)",
@@ -138,7 +141,7 @@ export async function createTask(env, { who, command, call }, now = Date.now()) 
     await env.MCP_TASKS.create({ id, params: { call: checked } });
   } catch (err) {
     await env.DB.prepare("DELETE FROM mcp_tasks WHERE id = ?1").bind(id).run();
-    return { status: 503, body: { error: `Workflow не принял задачу: ${err?.message || err}` } };
+    return { status: 503, body: refuse("tasks.workflow_rejected", { message: String(err?.message || err) }) };
   }
   return {
     status: 201,
@@ -151,13 +154,13 @@ export async function createTask(env, { who, command, call }, now = Date.now()) 
 /** Статус задачи для того, кто её завёл: статус Workflow, сырой итог (output) или ошибка; смена статуса запоминается (updated_at). */
 export async function getTask(env, id, who, now = Date.now()) {
   const r = ID_RE.test(String(id)) && WHO_RE.test(String(who || "")) ? await row(env, id, who) : null;
-  if (!r) return { status: 404, body: { error: "Нет такой задачи" } };
+  if (!r) return { status: 404, body: refuse("tasks.not_found") };
   if (r.status !== "working") return { status: 200, body: { task: view(r, await finalOf(env, r)) } };
   let wf;
   try {
     wf = await (await env.MCP_TASKS.get(id)).status();
   } catch (err) {
-    return { status: 503, body: { error: `Workflow не ответил: ${err?.message || err}` } };
+    return { status: 503, body: refuse("tasks.workflow_unavailable", { message: String(err?.message || err) }) };
   }
   const status = taskStatusOf(wf.status);
   if (status !== r.status)
@@ -168,11 +171,7 @@ export async function getTask(env, id, who, now = Date.now()) {
     body: {
       task: view(
         { ...r, status, updated_at: at },
-        status === "completed"
-          ? { output: wf.output ?? null }
-          : status === "failed"
-            ? { error: wf.error?.message || "Шаг задачи не выполнен" }
-            : {},
+        status === "completed" ? { output: wf.output ?? null } : status === "failed" ? failure(wf) : {},
       ),
     },
   };
@@ -183,18 +182,16 @@ async function finalOf(env, r) {
   if (r.status === "cancelled") return {};
   try {
     const wf = await (await env.MCP_TASKS.get(r.id)).status();
-    return r.status === "completed"
-      ? { output: wf.output ?? null }
-      : { error: wf.error?.message || "Шаг задачи не выполнен" };
+    return r.status === "completed" ? { output: wf.output ?? null } : failure(wf);
   } catch {
-    return r.status === "completed" ? { output: null } : { error: "Итог задачи недоступен" };
+    return r.status === "completed" ? { output: null } : refuse("tasks.result_unavailable");
   }
 }
 
 /** Отменить задачу: Workflow останавливается (если ещё идёт), статус — cancelled. Конечную задачу отмена не меняет. */
 export async function cancelTask(env, id, who, now = Date.now()) {
   const r = ID_RE.test(String(id)) && WHO_RE.test(String(who || "")) ? await row(env, id, who) : null;
-  if (!r) return { status: 404, body: { error: "Нет такой задачи" } };
+  if (!r) return { status: 404, body: refuse("tasks.not_found") };
   if (r.status !== "working") return { status: 200, body: { task: view(r) } };
   try {
     await (await env.MCP_TASKS.get(id)).terminate();

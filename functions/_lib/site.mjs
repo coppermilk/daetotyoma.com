@@ -72,7 +72,7 @@ function cloudflareGroup(t, error) {
     return `<div class="card"><details><summary>Сеть (Cloudflare): архив не ответил</summary><p class="msg">${esc(error || "Сокращатель не ответил.")}</p><p class="muted">Архив трафика живёт в базе сокращателя.</p></details></div>`;
   const st = t.status;
   const status = st
-    ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning)}</span>` : ""}.`
+    ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning?.error ?? st.warning)}</span>` : ""}.`
     : "Сбор ещё не запускался.";
   const archive = t.archive?.days
     ? ` В архиве ${fmtN(t.archive.days)} дней, с ${esc(dm(t.archive.first))}.${esc(String(t.archive.first).slice(0, 4))}.`

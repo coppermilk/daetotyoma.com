@@ -171,7 +171,8 @@ export const commands = [
           ok: !!t.ok && !t.error,
           items: (t.zone ?? 0) + (t.rum ?? 0),
           ...(t.error ? { error: t.error } : {}),
-          ...(t.warning ? { warning: t.warning } : {}),
+          // the warning of a sync is a refusal with a code; the edge has put its phrase into `error` (an older status: a string)
+          ...(t.warning ? { warning: t.warning?.error ?? t.warning } : {}),
         });
       events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
       return ok({

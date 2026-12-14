@@ -25,6 +25,7 @@
 
 import { NETWORKS } from "./networks.mjs";
 import { TIME_ZONE, dateFormat } from "./i18n.mjs";
+import { refuse } from "./refusal.mjs";
 
 /** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
 export const DONE_CHECKS = ["tg_post_published"];
@@ -177,16 +178,19 @@ export function assertRules(rules = EVENT_RULES) {
 /** Ключ идемпотентности: значения полей key через «:». */
 export const keyOf = (rule, payload) => rule.key.map((f) => String(payload[f])).join(":");
 
+// The reason is a refusal with a code and parameters (shared/refusal.mjs), not words: the edge puts the phrase in.
 /** Проверка нагрузки по when: null — подходит, иначе причина словами. */
 export function whyNotMatch(rule, payload) {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "нагрузка — объект";
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return refuse("event_rules.payload_not_object");
   for (const f of rule.when.require)
     if (typeof payload[f] !== "string" || !payload[f].trim() || payload[f].length > 2000)
-      return `поле ${f}: нужна непустая строка до 2000 знаков`;
+      return refuse("event_rules.field_not_string", { field: f });
   for (const [f, list] of Object.entries(rule.when.oneOf || {}))
-    if (!list.includes(payload[f])) return `поле ${f}: допустимо ${list.join(", ")}`;
+    if (!list.includes(payload[f]))
+      return refuse("event_rules.field_not_allowed", { field: f, values: list.join(", ") });
   if (rule.fresh && !Number.isFinite(Date.parse(payload[rule.fresh])))
-    return `поле ${rule.fresh}: нужно время в формате ISO`;
+    return refuse("event_rules.field_not_time", { field: rule.fresh });
   return null;
 }
 

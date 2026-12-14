@@ -3,6 +3,7 @@
 // нет рутины), САМИ ТОКЕНЫ НЕ ПЕЧАТАЕТ. Код возврата 1 — файл не разобрался или есть ошибки; тогда загружать его не надо.
 import fs from "node:fs";
 import { ROUTINES, FIRE_TOKEN_PREFIX, TOKENS_VAR, parseTokens } from "../shared/wake.mjs";
+import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const file = process.argv[2] || new URL("../wake-tokens.json", import.meta.url).pathname;
 if (!fs.existsSync(file)) {
@@ -12,7 +13,8 @@ if (!fs.existsSync(file)) {
 const raw = fs.readFileSync(file, "utf8");
 const p = parseTokens(raw);
 if (p.error) {
-  console.error(`[wake] файл не принят: ${p.error}`);
+  // the reason is a refusal code (shared/refusal.mjs): the person reads its phrase
+  console.error(`[wake] файл не принят: ${refusalPhrase(p.error, p.params) ?? p.error}`);
   process.exit(1);
 }
 

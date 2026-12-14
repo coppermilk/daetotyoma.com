@@ -8,6 +8,8 @@ import { parseWakeCron, cronDue, parseModel, ROUTINES, TOKENS_VAR, wakeText } fr
 import { mayTuneWake } from "../shared/org.mjs";
 import { sweep, dispatch, memoryStore, scheduleEvents, LIMIT_STOP, POLICY } from "../workers/go/src/wake.mjs";
 import { handleTeam, tokenHash, modelRef } from "../workers/go/src/team.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const TOK = "sk-ant-oat01-" + "p".repeat(24);
 Object.assign(ROUTINES, { dev: "trig_ppppp1", "lead-site": "trig_ppppp2" });
@@ -62,6 +64,16 @@ test("parseWakeCron: минута одна из 0/15/30/45 (не чаще раз
   ]) {
     assert.ok(parseWakeCron(bad).error, `«${bad}» не принимается`);
   }
+  // the reason is a code with parameters (shared/refusal.mjs); the edge puts the phrase in, word for word as before
+  assert.deepEqual(parseWakeCron("0 9 * *"), refuse("wake.cron_fields"));
+  assert.deepEqual(parseWakeCron("5 9 * * *"), refuse("wake.cron_minute", { step: 15 }));
+  assert.deepEqual(parseWakeCron("0 9 1 * *"), refuse("wake.cron_month"));
+  assert.deepEqual(parseWakeCron("0 24 * * *"), refuse("wake.cron_hours"));
+  assert.deepEqual(parseWakeCron("0 9 * * 8"), refuse("wake.cron_days"));
+  assert.equal(
+    spoken(parseWakeCron("5 9 * * *")).error,
+    "Минута — одно число из 0, 15, 30, 45: обход будильника идёт раз в 15 минут, плановый запуск — не чаще раза в час",
+  );
 });
 
 test("cronDue: окно обхода по Вене, с переходом на летнее время; не тот день или час — нет", () => {
@@ -79,6 +91,7 @@ test("parseModel: название из селектора рутины; пус�
   assert.deepEqual(parseModel(""), { model: null });
   assert.ok(parseModel("<b>x</b>").error);
   assert.ok(parseModel("m".repeat(41)).error);
+  assert.deepEqual(parseModel("<b>x</b>"), refuse("wake.model_invalid", { max: 40 }));
 });
 
 test("mayTuneWake: Тёма — у всех агентов; ceo и руководитель — у прямых подчинённых, кроме независимой проверки; себе и вверх — нет", () => {
@@ -276,7 +289,7 @@ test("POST /wake: руководитель ставит расписание с�
   assert.equal((await post(e, "dev", { cron: "0 9 * * *", actor_id: "dev" })).status, 403, "себе — нет");
   const bad = await post(e, "dev", { cron: "*/5 * * * *", actor_id: "lead-site" });
   assert.equal(bad.status, 400);
-  assert.match(bad.body.error, /Минута/);
+  assert.deepEqual([bad.body.error, bad.body.params], ["wake.cron_minute", { step: 15 }]);
   assert.equal(
     (await post(e, "dev", { cron: "", actor_id: "admin" })).body.role.wake_cron,
     null,

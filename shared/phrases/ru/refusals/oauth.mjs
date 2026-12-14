@@ -1,0 +1,42 @@
+// Refusals of the OAuth authorization server's data (workers/go/src/oauth.mjs, /api/oauth/*): code → phrase. Phrases only —
+// see ../../refusals.mjs. Most come as the error_description of an RFC 6749 error (its `error` stays the RFC code); the site
+// puts the phrase there before the client gets the answer (functions/_lib/oauth.mjs). cimd_* — why the client's document
+// by address (CIMD) is not accepted.
+export default {
+  metadata_not_object: "Тело — JSON-объект метаданных клиента (RFC 7591)",
+  redirect_uris_count: "redirect_uris — от одного до десяти адресов",
+  redirect_not_allowed:
+    "Адрес возврата не в списке разрешённых (колбэки claude.ai, claude.com, chatgpt.com, vscode.dev, loopback, cursor://): {uri}. Добавить клиента — PR в shared/oauth.mjs",
+  too_many_registrations: "Слишком много регистраций, попробуйте через несколько минут",
+  cimd_unavailable: "документ клиента недоступен по этому адресу",
+  cimd_too_big: "документ клиента больше 16 КБ",
+  cimd_not_json: "документ клиента — не JSON",
+  cimd_id_mismatch: "client_id в документе не совпадает с его адресом",
+  cimd_no_redirect_uris: "в документе клиента нет redirect_uris",
+  cimd_not_public: "клиент по адресу — только публичный (token_endpoint_auth_method: none)",
+  client_id_missing: "нет client_id",
+  client_unknown: "клиент не зарегистрирован: начните подключение заново",
+  redirect_mismatch: "redirect_uri не совпадает ни с одним адресом клиента",
+  redirect_not_listed: "адрес возврата не в списке разрешённых (shared/oauth.mjs)",
+  secret_invalid: "Неверный client_secret",
+  pkce_required: "нужен PKCE: code_challenge с методом S256",
+  resource_missing: "нет resource",
+  principal_invalid: "От имени этой роли подключиться нельзя: она не нанята или уволена",
+  grant_type_invalid: "grant_type: authorization_code или refresh_token",
+  code_not_found: "Код не найден",
+  code_used: "Код уже использован",
+  code_expired: "Код просрочен: войдите заново",
+  code_other_client: "Код выдан другому клиенту",
+  redirect_changed: "redirect_uri не тот, что при входе",
+  verifier_invalid: "PKCE: code_verifier не подходит",
+  resource_changed: "resource не тот, что при входе",
+  role_gone: "Роль уволена или не нанята",
+  refresh_not_found: "refresh_token не найден",
+  refresh_reused: "refresh_token уже заменён: подключение отключено, войдите заново",
+  refresh_other_client: "refresh_token выдан другому клиенту",
+  grant_revoked: "Подключение отключено: войдите заново",
+  refresh_expired: "refresh_token просрочен: войдите заново",
+  grant_invalid: "Подключение больше не действует: войдите заново",
+  refresh_replaced: "refresh_token уже заменён",
+  grant_not_found: "Нет такого живого подключения",
+};

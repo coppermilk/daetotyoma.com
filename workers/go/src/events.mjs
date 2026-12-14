@@ -6,6 +6,7 @@
 import { EVENT_RULES, assertRules, keyOf, whyNotMatch, render } from "../../../shared/event-rules.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const EVENT_LOG_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS event_log (id INTEGER PRIMARY KEY AUTOINCREMENT, rule TEXT NOT NULL, event TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL,
@@ -72,6 +73,8 @@ const wakeEvents = (roles, signal, rule, key, p, now, extra = {}) =>
     ...extra,
   }));
 
+// An unknown event is a refusal with a code (error, params); the detail of a rejected payload is a refusal object too
+// (whyNotMatch), so the edge puts the phrase in there.
 /**
  * Принять событие. → { event, results: [{ rule, key, state, detail? }] }; state: woken | duplicate | capped | stale | rejected | skipped.
  * Правило с implemented: false не срабатывает вовсе (state skipped, в журнал не пишется).
@@ -79,7 +82,7 @@ const wakeEvents = (roles, signal, rule, key, p, now, extra = {}) =>
 export async function emit(env, event, payload, o = {}) {
   const now = o.now ?? Date.now();
   const rules = RULES.filter((r) => r.event === event);
-  if (!rules.length) return { event, results: [], error: `неизвестное событие ${oneLine(event, 40)}` };
+  if (!rules.length) return { event, results: [], ...refuse("events.unknown_event", { event: oneLine(event, 40) }) };
   const results = [];
   for (const rule of rules) {
     if (!rule.implemented) {
@@ -263,8 +266,7 @@ export async function handleSignals(request, env, parts, json) {
   if (parts.length === 3 && parts[2] === "tick") return json(await tick(env));
   if (parts.length !== 2) return json({ error: "not found" }, 404);
   const body = await request.json().catch(() => null);
-  if (!body || typeof body.event !== "string")
-    return json({ error: 'Нужен JSON {"event": "video_fresh", "payload": {…}}' }, 400);
+  if (!body || typeof body.event !== "string") return json(refuse("events.body_required"), 400);
   const res = await emit(env, body.event, body.payload);
   return json(res, res.error ? 400 : 200);
 }

@@ -18,6 +18,7 @@
 import { createNote } from "./board.mjs";
 import { TIME_ZONE, dateFormat } from "../../../shared/i18n.mjs";
 import { GATEWAY, parseSpend, readSpend, monthKey, nextMonthStart } from "./gateway.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const LIMIT = {
   stopPct: 75,
@@ -32,9 +33,8 @@ export const LIMIT = {
 const DEFAULT_WEEKLY_RULE = { weekday: 2, time: "04:00" };
 /** Два чтения относятся к одному окну, если их сбросы расходятся не больше чем на столько (секунды у Claude Code, минуты у правила недели). */
 const STATUS_SAME_MS = 300_000;
-/** Что получает роль, которая пришла во время стопа: без процента и без слова «лимит» — ей не о чем думать, только закончить. */
-export const STOP_REPLY =
-  "Сейчас запуски команды приостановлены сервером. Заверши сессию без действий: памятку не пиши, на доску не пиши. Будильник позовёт, когда работа продолжится.";
+// What a role that comes during the stop gets is the refusal limit.stopped (board.mjs, catchup with mark=1): its phrase has
+// no percent and no word "лимит" — the role has nothing to think about, only to finish.
 
 const pctOf = (v) => {
   if (v === null || v === undefined || v === "") return null;
@@ -214,6 +214,7 @@ export function limitStop(state, now = Date.now()) {
   return out;
 }
 
+// { error, params } is a refusal with a code (shared/refusal.mjs): the edge puts the phrase in.
 /** Ввод Тёмы → новое состояние или { error }. Не переданное поле остаётся прежним; пустой процент — окно убрано. */
 export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
   const s = parseLimit(prev, now),
@@ -229,8 +230,8 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
     const cap =
       "gateway_cap_usd" in input ? Number(String(input.gateway_cap_usd).replace(",", ".")) : out.gateway.cap_usd;
     const thr = "gateway_stop_pct" in input ? pctOf(input.gateway_stop_pct) : out.gateway.stop_pct;
-    if (!Number.isFinite(cap) || cap <= 0 || cap > 100_000) return { error: "Шлюз: потолок — число долларов больше 0" };
-    if (thr === null || Number.isNaN(thr)) return { error: "Шлюз: порог остановки должен быть от 0 до 100" };
+    if (!Number.isFinite(cap) || cap <= 0 || cap > 100_000) return refuse("limit.gateway_cap_invalid");
+    if (thr === null || Number.isNaN(thr)) return refuse("limit.gateway_stop_pct_invalid");
     out.gateway = { cap_usd: Math.round(cap * 100) / 100, stop_pct: thr };
   }
   if ("seven_day_weekday" in input || "seven_day_time" in input) {
@@ -244,16 +245,19 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
       out.weekly_rule.weekday > 6 ||
       !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(out.weekly_rule.time)
     )
-      return { error: "Правило недели: выбери день и время" };
+      return refuse("limit.weekly_rule_invalid");
   }
   const status = input.src === "status";
   for (const [id, w] of Object.entries(LIMIT.windows)) {
+    // the window's name is part of the phrase, so each window has a code of its own
+    const five = id === "five_hour";
     if (!(id in input) && !(`${id}_resets` in input) && !(`${id}_stop_pct` in input)) continue;
     const pct = pctOf(input[id]),
       stop_pct = pctOf(input[`${id}_stop_pct`] ?? s[id]?.stop_pct ?? LIMIT.stopPct),
       at = id === "seven_day" ? nextWeeklyReset(now, out.weekly_rule) : msOf(input[`${id}_resets`]);
-    if (Number.isNaN(pct)) return { error: `${w.name}: процент — число от 0 до 100` };
-    if (Number.isNaN(stop_pct)) return { error: `${w.name}: порог остановки должен быть от 0 до 100` };
+    if (Number.isNaN(pct)) return refuse(five ? "limit.five_hour_pct_invalid" : "limit.seven_day_pct_invalid");
+    if (Number.isNaN(stop_pct))
+      return refuse(five ? "limit.five_hour_stop_pct_invalid" : "limit.seven_day_stop_pct_invalid");
     // пустой процент недели — «расход неизвестен»: порог и сброс остаются, число не выдумывается
     if (pct === null && id === "seven_day") {
       out[id] = { pct: 0, stop_pct, resets_at: at, unknown: true };
@@ -265,9 +269,9 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
       continue;
     }
     if (at === null || Number.isNaN(at))
-      return { error: `${w.name}: нужно время сброса окна (как в Claude Code: /usage)` };
-    if (at <= now) return { error: `${w.name}: время сброса уже прошло` };
-    if (id === "five_hour" && at - now > w.maxMs + 60_000) return { error: `${w.name}: сброс дальше, чем длится окно` };
+      return refuse(five ? "limit.five_hour_reset_required" : "limit.seven_day_reset_required");
+    if (at <= now) return refuse(five ? "limit.five_hour_reset_passed" : "limit.seven_day_reset_passed");
+    if (id === "five_hour" && at - now > w.maxMs + 60_000) return refuse("limit.five_hour_reset_too_far");
     // когда и кем записано число: форма шлёт оба окна при любой правке, поэтому отметка меняется только вместе с числом
     const was = s[id],
       live = was && was.resets_at > now && (id !== "seven_day" || was.known);
@@ -352,6 +356,7 @@ export function parseHit(message, now = Date.now()) {
   } // незнакомая зона
 }
 
+// { error, params } is a refusal with a code (shared/refusal.mjs).
 /**
  * Сессия упёрлась в лимит (хук StopFailure, error = rate_limit) → новое состояние: окно на 100 % до сброса.
  * Сброс из текста принимается, только если он в пределах длины окна; иначе неделя стоит до своего сброса (сохранённого или по
@@ -359,7 +364,7 @@ export function parseHit(message, now = Date.now()) {
  * Сигнал только останавливает: снять стоп или понизить процент им нельзя. → { state } или { error }.
  */
 export function applyHit(prev, input = {}, now = Date.now(), by = null) {
-  if (input.error !== "rate_limit") return { error: "Принимается только error = rate_limit" };
+  if (input.error !== "rate_limit") return refuse("limit.only_rate_limit");
   const s = parseLimit(prev, now),
     parsed = parseHit(input.message, now);
   const id = parsed.window || "five_hour",
@@ -479,7 +484,7 @@ export async function handleLimit(request, env, json, action = "") {
       now,
       String(body.by || "").slice(0, 60) || null,
     );
-    if (r.error) return json({ error: r.error }, 400);
+    if (r.error) return json(refuse(r.error, r.params), 400);
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")
       .bind(LIMIT.key, JSON.stringify(r.state))
       .run();
@@ -495,7 +500,7 @@ export async function handleLimit(request, env, json, action = "") {
   const body = (await request.json().catch(() => null)) || {};
   const prev = await readLimit(env);
   const r = applyLimit(prev, body, now, String(body.by || "admin").slice(0, 60));
-  if (r.error) return json({ error: r.error }, 400);
+  if (r.error) return json(refuse(r.error, r.params), 400);
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")
     .bind(LIMIT.key, JSON.stringify(r.state))
     .run();

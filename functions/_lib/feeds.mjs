@@ -61,7 +61,7 @@ function sourceRows(f) {
           : !s.configured
             ? '<span class="down">архив не настроен</span>'
             : st
-              ? `${st.ok ? "" : '<span class="down">с ошибкой</span> '}${when(st.at)}: сеть — ${fmtN(st.zone ?? 0)} дн., Web Analytics — ${fmtN(st.rum ?? 0)} дн.${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning)}</span>` : ""}`
+              ? `${st.ok ? "" : '<span class="down">с ошибкой</span> '}${when(st.at)}: сеть — ${fmtN(st.zone ?? 0)} дн., Web Analytics — ${fmtN(st.rum ?? 0)} дн.${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning?.error ?? st.warning)}</span>` : ""}`
               : "сбор ещё не запускался";
         note = s.archive?.days ? `в архиве ${fmtN(s.archive.days)} дн. с ${esc(s.archive.first)}` : "";
       }

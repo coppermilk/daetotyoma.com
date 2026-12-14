@@ -3,6 +3,7 @@
 // (actor_id = admin): ролевой токен до этого маршрута не доходит, а команды реестра для выдачи нет. Эти файлы читает и точка
 // исполнения (mayAct), поэтому отзыв действует сразу, а не через кэш роли на сайте.
 import { checkGrant, decide, liveGrants, grantsForStart, ACTIONS } from "../../../shared/grants.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const GRANTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS role_grants (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id TEXT NOT NULL, action TEXT NOT NULL, scope TEXT NOT NULL,
@@ -61,19 +62,17 @@ export async function grant(
   { by, role_id, action, scope, expires_at = null, note = "", reason = "" },
   now = Date.now(),
 ) {
-  if (by !== "admin")
-    return { status: 403, error: "выдаёт права только Тёма со страницы «Матрица прав» («Команда» → «Команды»)" };
+  if (by !== "admin") return { status: 403, ...refuse("grants.grant_denied") };
   const target = await env.DB.prepare("SELECT id, kind FROM team_roles WHERE id = ?1 AND state != 'fired'")
     .bind(String(role_id))
     .first();
-  if (!target) return { status: 404, error: `нет роли ${role_id}` };
-  if (target.kind === "owner")
-    return { status: 400, error: "владельцу выдавать нечего: у него и так всё, кроме запретного списка" };
+  if (!target) return { status: 404, ...refuse("grants.role_missing", { role_id: String(role_id) }) };
+  if (target.kind === "owner") return { status: 400, ...refuse("grants.owner_has_all") };
   const ok = checkGrant({ roleId: role_id, action, scope, expiresAt: expires_at || null }, { now });
-  if (!ok.ok) return { status: 400, error: ok.error };
+  if (!ok.ok) return { status: 400, ...refuse(ok.error, ok.params) };
   const at = new Date(now).toISOString(),
     why = oneLine(reason, 300);
-  if (!why) return { status: 400, error: "reason: зачем выдаём — одной строкой (идёт в журнал)" };
+  if (!why) return { status: 400, ...refuse("grants.reason_required") };
   await wrote(env, [
     env.DB.prepare(
       "UPDATE role_grants SET revoked_at = ?3 WHERE role_id = ?1 AND action = ?2 AND revoked_at IS NULL",
@@ -90,14 +89,14 @@ export async function grant(
 
 /** Снять: отметка revoked_at и строка журнала вместе. Снять можно и запретное, если оно как-то попало в базу. */
 export async function revoke(env, { by, role_id, action, reason = "" }, now = Date.now()) {
-  if (by !== "admin")
-    return { status: 403, error: "снимает права только Тёма со страницы «Матрица прав» («Команда» → «Команды»)" };
+  if (by !== "admin") return { status: 403, ...refuse("grants.revoke_denied") };
   const row = await env.DB.prepare(
     "SELECT scope FROM role_grants WHERE role_id = ?1 AND action = ?2 AND revoked_at IS NULL",
   )
     .bind(String(role_id), String(action))
     .first();
-  if (!row) return { status: 404, error: `у ${role_id} нет выданного «${action}»` };
+  if (!row)
+    return { status: 404, ...refuse("grants.not_granted", { role_id: String(role_id), action: String(action) }) };
   const at = new Date(now).toISOString();
   await wrote(env, [
     env.DB.prepare(
@@ -144,6 +143,6 @@ export async function handleGrants(request, env, url) {
       ? await revoke(env, input)
       : body.op === "grant"
         ? await grant(env, input)
-        : { status: 400, error: "op: grant или revoke" };
-  return json(r.error ? { error: r.error } : { ok: true, grants: r.grants }, r.status);
+        : { status: 400, ...refuse("grants.op_invalid") };
+  return json(r.error ? refuse(r.error, r.params) : { ok: true, grants: r.grants }, r.status);
 }

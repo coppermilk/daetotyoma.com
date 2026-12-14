@@ -240,7 +240,8 @@ export const commands = [
           .replace(/^@/, ""),
         live: !!q.live,
         wake: q.wake || null,
-        ...(q.reason ? { reason: q.reason } : {}),
+        // the worker gives the reason as a refusal with a code; the edge has put its phrase into `error` (an older worker: a string)
+        ...(q.reason ? { reason: q.reason?.error ?? q.reason } : {}),
       };
       const limit = Math.min(
         Math.max(Number.isFinite(Number(input.wait)) ? Math.round(Number(input.wait)) : ASK_WAIT.defaultS, 0),

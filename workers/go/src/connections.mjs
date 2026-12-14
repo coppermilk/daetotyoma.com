@@ -5,6 +5,9 @@
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { connectionsModel, alertTask } from "../../../shared/connections.mjs";
 import { insertSystemNote } from "./board.mjs";
+// The worker social refuses with codes (shared/refusal.mjs); the reason of a failed sync goes into the text of a task Тёма
+// reads, so here — an edge — its answers get the phrases, as at the site's call().
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const CONN_ALERT = {
   voter: "system:board",
@@ -21,7 +24,7 @@ export async function checkConnections(env, o = {}) {
       now = o.now ?? Date.now();
     const get = (path) =>
       fetchFn(`${SOCIAL_URL}${path}`, { signal: AbortSignal.timeout(15_000) })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json().then(spoken) : null))
         .catch(() => null);
     const [statuses, log] = await Promise.all([get("/status"), get("/log.json?days=90&limit=300")]);
     if (!statuses) {

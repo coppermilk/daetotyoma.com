@@ -26,6 +26,8 @@ import { connectionsBody } from "../functions/_lib/connections.mjs";
 import { loginUrl } from "../shared/connections.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
 import { withAdmin } from "./setup/admin.mjs";
+import { refuse, Refused } from "../shared/refusal.mjs";
+import { refusalPhrase, spoken } from "../shared/phrases/refusals.mjs";
 
 const iso = (ms) => new Date(ms).toISOString();
 const SUN = Date.parse("2026-11-22T21:00:00Z"); // воскресенье 22.11, 22:00 по Вене — как в примере Тёмы (№409)
@@ -326,10 +328,11 @@ test("checkDrive: сбои видны словами — нет входа Googl
     json,
   );
   const run = (opts) => checkDrive(env, { now: SUN, fetchImpl: fakeDrive(FILES), ...opts });
-  assert.match((await run({ google: async () => null })).error, /Google не подключён/);
-  assert.match(
+  const refusal = ({ error, params }) => ({ error, params });
+  assert.equal((await run({ google: async () => null })).error, "autopost.google_not_connected");
+  assert.equal(
     (await run({ google: async () => ({ token: "t", scope: "youtube.readonly" }) })).error,
-    /нет права читать Диск/,
+    "autopost.drive_scope_missing",
   );
   assert.match(
     (
@@ -341,22 +344,38 @@ test("checkDrive: сбои видны словами — нет входа Googl
     ).error,
     /отозван/,
   );
-  assert.match(
-    (await run({ google, fetchImpl: async () => new Response("", { status: 403 }) })).error,
-    /^Google Диск ответил 403$/,
+  assert.deepEqual(
+    refusal(
+      await run({
+        google: async () => {
+          throw new Refused("social.youtube_access_revoked");
+        },
+      }),
+    ),
+    refuse("social.youtube_access_revoked"),
+    "отказ входа кодом — так и записан",
+  );
+  assert.deepEqual(
+    refusal(await run({ google, fetchImpl: async () => new Response("", { status: 403 }) })),
+    refuse("autopost.drive_answered", { status: 403 }),
     "тело пустое — код как есть",
   );
   assert.equal(JSON.parse(kv.get(DRIVE_KEY)).last.ok, false);
   assert.equal(kv.has(AUTOPOST_KEY), false, "при сбое очередь не тронута");
-  assert.match(
+  assert.equal(
     (await checkDrive({ ...env, AUTOPOST: undefined }, { google, now: SUN, fetchImpl: fakeDrive(FILES) })).error,
-    /нет хранилища/,
+    "autopost.storage_missing",
   );
   const broken = async (url, init) =>
     url.includes("alt=media") ? new Response("", { status: 500 }) : fakeDrive(FILES)(url, init);
   const last = await run({ google, fetchImpl: broken });
   assert.equal(last.ok, false);
-  assert.match(last.error, /Скачать с Диска не вышло: 500/);
+  assert.match(last.error, /Скачать с Диска не вышло: 500/, "сводку по файлам воркер пишет словами");
+  assert.deepEqual(
+    last.failed.map(refusal),
+    last.failed.map(() => refuse("autopost.download_failed", { status: 500 })),
+    "те же причины — кодом",
+  );
   assert.ok(
     JSON.parse(kv.get(AUTOPOST_KEY)).every((x) => x.status === "error"),
     "ролик с ошибкой виден в очереди",
@@ -533,12 +552,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     folder_id: FOLDER,
     networks: [],
     access: true,
-    last: {
-      at: "2026-12-01T11:00:00Z",
-      ok: false,
-      added: [],
-      error: "У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска",
-    },
+    last: spoken({ at: "2026-12-01T11:00:00Z", ok: false, added: [], ...refuse("autopost.drive_read_denied") }),
   });
   assert.ok(
     f403.includes("Последняя проверка Диска не удалась") &&
@@ -551,12 +565,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     folder_id: FOLDER,
     networks: [],
     access: true,
-    last: {
-      at: "2026-12-01T11:00:00Z",
-      ok: false,
-      added: [],
-      error: "Google Drive API выключен в проекте Google Cloud: его включает Тёма в консоли проекта приложения входа",
-    },
+    last: spoken({ at: "2026-12-01T11:00:00Z", ok: false, added: [], ...refuse("autopost.drive_api_disabled") }),
   });
   assert.ok(
     apiOff.includes("Последняя проверка Диска не удалась") &&
@@ -617,12 +626,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     folder_id: FOLDER,
     networks: [],
     access: true,
-    last: {
-      at: "2026-12-01T11:00:00Z",
-      ok: false,
-      added: [],
-      error: "У входа нет права читать Диск: войдите в Google заново и оставьте галочку Диска",
-    },
+    last: spoken({ at: "2026-12-01T11:00:00Z", ok: false, added: [], ...refuse("autopost.drive_read_denied") }),
   });
   assert.ok(
     rowErr.includes("нет права на Диск") &&
@@ -651,7 +655,12 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       folder_id: FOLDER,
       networks: [],
       access: true,
-      last: { at: "2026-12-01T11:00:00Z", ok: false, added: [], error: "Google Диск ответил 500" },
+      last: spoken({
+        at: "2026-12-01T11:00:00Z",
+        ok: false,
+        added: [],
+        ...refuse("autopost.drive_answered", { status: 500 }),
+      }),
     },
     null,
   );
@@ -777,7 +786,12 @@ test("expireCopying: «копируется» дольше срока — «ош
     items.map((x) => x.status),
     ["error", "copying", "ready"],
   );
-  assert.match(items[0].error, /15 минут.*подхватится/);
+  assert.deepEqual(
+    [items[0].error, items[0].params],
+    ["autopost.copy_timed_out", { minutes: 15 }],
+    "причина кодом, срок — параметром",
+  );
+  assert.match(spoken(items[0]).error, /15 минут.*подхватится/);
   assert.equal(items[0].stale, true);
   assert.equal(
     pickNew([{ id: "drive-file-a00", createdTime: old }], items, []).length,
@@ -823,63 +837,81 @@ test("причина отказа Диска словами (№479): API вык
     null,
     json,
   );
-  const err = async (status, error) =>
-    (await checkDrive(env, { google, now: SUN, fetchImpl: driveFails(status, error) })).error;
+  const err = async (status, error) => {
+    const out = await checkDrive(env, { google, now: SUN, fetchImpl: driveFails(status, error) });
+    return { error: out.error, params: out.params };
+  };
+  const phrase = (r) => refusalPhrase(r.error, r.params);
   const off = await err(403, {
     code: 403,
     message: "Google Drive API has not been used in project 123 before or it is disabled.",
     errors: [{ reason: "accessNotConfigured" }],
     status: "PERMISSION_DENIED",
   });
-  assert.match(off, /Drive API выключен в проекте Google Cloud/);
-  assert.doesNotMatch(off, /войдите/i, "вход тут не поможет");
-  assert.match(
+  assert.deepEqual(off, refuse("autopost.drive_api_disabled"));
+  assert.match(phrase(off), /Drive API выключен в проекте Google Cloud/);
+  assert.doesNotMatch(phrase(off), /войдите/i, "вход тут не поможет");
+  assert.deepEqual(
     await err(403, {
       code: 403,
       message: "x",
       details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "SERVICE_DISABLED" }],
     }),
-    /Drive API выключен/,
+    refuse("autopost.drive_api_disabled"),
     "SERVICE_DISABLED в details",
   );
-  assert.match(
-    await err(403, { code: 403, message: "Insufficient Permission", errors: [{ reason: "insufficientPermissions" }] }),
-    /нет права читать Диск: войдите в Google заново/,
-  );
-  assert.match(
+  const scope = await err(403, {
+    code: 403,
+    message: "Insufficient Permission",
+    errors: [{ reason: "insufficientPermissions" }],
+  });
+  assert.deepEqual(scope, refuse("autopost.drive_read_denied"));
+  assert.match(phrase(scope), /нет права читать Диск: войдите в Google заново/);
+  assert.deepEqual(
     await err(403, {
       code: 403,
       message: "Request had insufficient authentication scopes.",
       details: [{ reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }],
     }),
-    /нет права читать Диск/,
+    refuse("autopost.drive_read_denied"),
   );
-  assert.match(
-    await err(401, { code: 401, message: "Invalid Credentials", errors: [{ reason: "authError" }] }),
-    /не принял токен.*войдите в Google заново/,
-  );
+  const token = await err(401, { code: 401, message: "Invalid Credentials", errors: [{ reason: "authError" }] });
+  assert.deepEqual(token, refuse("autopost.google_token_rejected"));
+  assert.match(phrase(token), /не принял токен.*войдите в Google заново/);
   const folder = await err(404, { code: 404, message: "File not found: abc.", errors: [{ reason: "notFound" }] });
-  assert.match(folder, /Папка не открыта аккаунту Google, которым вошёл воркер/);
-  assert.doesNotMatch(folder, /войдите/i);
-  assert.match(
+  assert.deepEqual(folder, refuse("autopost.folder_not_shared"));
+  assert.match(phrase(folder), /Папка не открыта аккаунту Google, которым вошёл воркер/);
+  assert.doesNotMatch(phrase(folder), /войдите/i);
+  assert.deepEqual(
     await err(403, {
       code: 403,
       message: "The user does not have sufficient permissions for this file.",
       errors: [{ reason: "insufficientFilePermissions" }],
     }),
-    /Папка не открыта аккаунту/,
+    refuse("autopost.folder_not_shared"),
   );
   const other = await err(403, {
     code: 403,
     message: "User rate limit exceeded. Bearer ya29.SECRET-token_1",
     errors: [{ reason: "userRateLimitExceeded" }],
   });
-  assert.match(other, /^Google Диск ответил 403 \(userRateLimitExceeded\): User rate limit exceeded\./);
-  assert.doesNotMatch(other, /SECRET|ya29/, "токен в текст не попадает");
-  assert.ok((await err(500, { code: 500, message: "x".repeat(500) })).length < 260, "сообщение Google — до 200 знаков");
-  assert.equal(
-    (await checkDrive(env, { google, now: SUN, fetchImpl: async () => new Response("<html>", { status: 502 }) })).error,
-    "Google Диск ответил 502",
+  assert.equal(other.error, "autopost.drive_answered_reason_message");
+  assert.deepEqual([other.params.status, other.params.reason], [403, "userRateLimitExceeded"]);
+  assert.match(phrase(other), /^Google Диск ответил 403 \(userRateLimitExceeded\): User rate limit exceeded\./);
+  assert.doesNotMatch(JSON.stringify(other), /SECRET|ya29/, "токен в текст не попадает");
+  const long = await err(500, { code: 500, message: "x".repeat(500) });
+  assert.equal(long.error, "autopost.drive_answered_message");
+  assert.equal(long.params.message.length, 200, "сообщение Google — до 200 знаков");
+  assert.deepEqual(
+    await (async () => {
+      const out = await checkDrive(env, {
+        google,
+        now: SUN,
+        fetchImpl: async () => new Response("<html>", { status: 502 }),
+      });
+      return { error: out.error, params: out.params };
+    })(),
+    refuse("autopost.drive_answered", { status: 502 }),
     "не JSON — только код",
   );
 });
